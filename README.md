@@ -1,0 +1,66 @@
+# ripdatagrip
+
+A fast, native database tool in the style of DataGrip, written in Rust with
+[egui](https://github.com/emilk/egui). It works with PostgreSQL, MySQL/MariaDB
+and SQLite.
+
+![A query console with its result](docs/images/console.png)
+
+![Table data with changes that are not submitted yet](docs/images/edits.png)
+
+## Run
+
+```sh
+cargo run --release
+```
+
+Click **+** in the Database Explorer, choose a database type and fill in the
+connection. Double-click a table to see its data, or press `Cmd+Shift+L` for a
+query console.
+
+Settings and consoles are kept in the system's settings folder (on macOS
+`~/Library/Application Support/ripdatagrip`). Passwords are never written there.
+They go to the system keychain, or stay in memory if you turn that off.
+
+## Shortcuts
+
+On Windows and Linux, use `Ctrl` in place of `Cmd`.
+
+| Where | Keys | Action |
+| --- | --- | --- |
+| Everywhere | `Cmd+Shift+L` | New query console |
+| | `Cmd+W` | Close the tab |
+| | `Cmd+1` | Show or hide the Database Explorer |
+| Console | `Cmd+Enter` | Run the statement at the caret, or the selection |
+| | `Ctrl+Space` | Complete |
+| Table data | `Enter`, `F2`, or just type | Edit the cell |
+| | `Cmd+Alt+N` | Set NULL |
+| | `Cmd+Backspace` | Delete the selected rows |
+| | `Cmd+Enter` | Submit all changes |
+| | `Cmd+R` | Reload |
+
+## Test
+
+```sh
+cargo test --workspace                        # SQL, SQLite and the user interface
+docker compose up -d --wait                   # throwaway PostgreSQL and MySQL
+cargo test --workspace -- --include-ignored   # everything
+docker compose down -v
+```
+
+The user interface tests click through the real app without opening a window. To
+see what they see:
+
+```sh
+RDG_SCREENSHOTS=/tmp/shots cargo test -p rdg-app --test app
+```
+
+## Documentation
+
+- [Features](docs/features.md): what DataGrip does, and what this app has so far
+- [Architecture](docs/architecture.md): how the code is organised, and why
+- [Roadmap](docs/roadmap.md): what comes next, and the known limits
+- [Third-party material](THIRD_PARTY.md)
+
+This project is not connected to JetBrains. DataGrip and IntelliJ are
+trademarks of JetBrains s.r.o.

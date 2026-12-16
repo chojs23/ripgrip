@@ -1,0 +1,266 @@
+mod mysql;
+mod postgres;
+mod sqlite;
+
+use rdg_sql::{StatementKind, TokenKind, statement_kind, tokenize};
+
+use crate::{
+    Catalog, Collector, Column, DataSource, DbError, Engine, ErrorKind, Result, ResultSet, Value, Window,
+    catalog::{Assembler, CatalogQueries, text},
+};
+
+/// Receives the rows of a statement as they arrive.
+pub trait Sink: Send {
+    /// Starts a result set. One statement can return several, like `CALL` in MySQL.
+    fn begin(&mut self, columns: Vec<Column>) -> Result<()>;
+    fn row(&mut self, row: Vec<Value>) -> Result<Flow>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flow {
+    Continue,
+    /// The sink has enough rows: the server should stop sending them.
+    Stop,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Finish {
+    /// The statement returned rows.
+    Rows,
+    /// The statement changed this many rows.
+    Affected(u64),
+    /// The statement finished and has no row count, like DDL.
+    Done,
+}
+
+/// One open connection.
+///
+/// A session runs one statement at a time. To stop a running statement, use a
+/// [`Canceller`], which works from any other task.
+pub struct Session {
+    driver: Driver,
+    engine: Engine,
+    database: String,
+    manual: bool,
+    /// A transaction is open, started by us in manual mode or by the user's SQL.
+    in_transaction: bool,
+}
+
+enum Driver {
+    Postgres(postgres::Connection),
+    Mysql(Box<mysql::Connection>),
+    Sqlite(sqlite::Connection),
+}
+
+/// Stops the running statement of one session.
+#[derive(Clone)]
+pub enum Canceller {
+    Postgres(Box<postgres::Canceller>),
+    Mysql(Box<mysql::Canceller>),
+    Sqlite(sqlite::Canceller),
+}
+
+impl Canceller {
+    pub async fn cancel(&self) -> Result<()> {
+        match self {
+            Canceller::Postgres(canceller) => canceller.cancel().await,
+            Canceller::Mysql(canceller) => canceller.cancel().await,
+            Canceller::Sqlite(canceller) => {
+                canceller.cancel();
+                Ok(())
+            }
+        }
+    }
+}
+
+impl Session {
+    pub async fn connect(source: &DataSource, password: Option<&str>) -> Result<Self> {
+        let driver = match source.engine {
+            Engine::Postgres => Driver::Postgres(postgres::Connection::open(source, password).await?),
+            Engine::Mysql => Driver::Mysql(Box::new(mysql::Connection::open(source, password).await?)),
+            Engine::Sqlite => Driver::Sqlite(sqlite::Connection::open(source)?),
+        };
+        Ok(Self {
+            driver,
+            engine: source.engine,
+            database: source.database.clone(),
+            manual: false,
+            in_transaction: false,
+        })
+    }
+
+    pub fn canceller(&self) -> Canceller {
+        match &self.driver {
+            Driver::Postgres(c) => Canceller::Postgres(Box::new(c.canceller())),
+            Driver::Mysql(c) => Canceller::Mysql(Box::new(c.canceller())),
+            Driver::Sqlite(c) => Canceller::Sqlite(c.canceller()),
+        }
+    }
+
+    pub fn in_transaction(&self) -> bool {
+        self.in_transaction
+    }
+
+    /// Server messages since the last call, such as `RAISE NOTICE` in Postgres.
+    pub fn take_notices(&mut self) -> Vec<String> {
+        match &mut self.driver {
+            Driver::Postgres(c) => c.take_notices(),
+            Driver::Mysql(_) | Driver::Sqlite(_) => Vec::new(),
+        }
+    }
+
+    /// Switches between committing every statement and waiting for [`Self::commit`].
+    pub async fn set_manual(&mut self, manual: bool) -> Result<()> {
+        // MySQL commits by itself around DDL. A `BEGIN` sent earlier would then be
+        // gone and later writes would commit at once, so there the server has to
+        // keep track of the mode.
+        if self.engine == Engine::Mysql {
+            self.exec(if manual { "SET autocommit = 0" } else { "SET autocommit = 1" }).await?;
+        }
+        if !manual {
+            self.commit().await?;
+        }
+        self.manual = manual;
+        Ok(())
+    }
+
+    pub async fn commit(&mut self) -> Result<()> {
+        self.end_transaction("COMMIT").await
+    }
+
+    pub async fn rollback(&mut self) -> Result<()> {
+        self.end_transaction("ROLLBACK").await
+    }
+
+    async fn end_transaction(&mut self, command: &str) -> Result<()> {
+        if self.in_transaction {
+            self.exec(command).await?;
+            self.in_transaction = false;
+        }
+        Ok(())
+    }
+
+    /// Runs one statement and passes the rows of `window` to the sink.
+    pub async fn run(&mut self, sql: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {
+        let control = transaction_control(sql, self.engine);
+        if self.manual && !self.in_transaction && control.is_none() {
+            if self.engine != Engine::Mysql {
+                self.exec("BEGIN").await?;
+            }
+            self.in_transaction = true;
+        }
+        let finish = self.fetch(sql, window, sink).await?;
+        if let Some(open) = control {
+            self.in_transaction = open;
+        }
+        Ok(match finish {
+            Finish::Affected(_) if statement_kind(sql, self.engine.dialect()) != StatementKind::Write => Finish::Done,
+            finish => finish,
+        })
+    }
+
+    /// Runs one statement and gathers its rows.
+    pub async fn query(&mut self, sql: &str, window: Window) -> Result<(Vec<ResultSet>, Finish)> {
+        let mut collector = Collector::new(window);
+        let finish = self.run(sql, window, &mut collector).await?;
+        Ok((collector.results, finish))
+    }
+
+    /// Submits grid edits as one transaction.
+    ///
+    /// Each statement is meant for exactly one row. If one changes none (someone
+    /// else edited the row) or several (a table without a primary key holds
+    /// duplicates), everything is undone.
+    pub async fn apply(&mut self, statements: &[String]) -> Result<()> {
+        if self.in_transaction {
+            return Err(DbError::query("Commit or roll back the open transaction first"));
+        }
+        self.exec("BEGIN").await?;
+        let result = self.apply_all(statements).await;
+        // The first error explains the problem. A failing ROLLBACK after it only
+        // means that the connection, and with it the transaction, is gone.
+        match result {
+            Ok(()) => self.exec("COMMIT").await,
+            Err(error) => {
+                let _ = self.exec("ROLLBACK").await;
+                Err(error)
+            }
+        }
+    }
+
+    async fn apply_all(&mut self, statements: &[String]) -> Result<()> {
+        for sql in statements {
+            let mut ignore = Collector::new(Window::ALL);
+            let finish = self.fetch(sql, Window::ALL, &mut ignore).await?;
+            if let Finish::Affected(count) = finish
+                && count != 1
+            {
+                return Err(DbError::query(format!(
+                    "Nothing was saved: a change matched {count} rows instead of 1.\n{sql}"
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn introspect(&mut self) -> Result<Catalog> {
+        let queries = CatalogQueries::new(self.engine, &[], &self.database);
+        let schemas = self.rows(&queries.schemas).await?;
+        let names: Vec<String> = schemas.iter().map(|row| text(row, 0)).collect();
+        let queries = CatalogQueries::new(self.engine, &names, &self.database);
+
+        let mut assembler = Assembler::default();
+        assembler.schemas(&schemas);
+        assembler.tables(&self.rows(&queries.tables).await?);
+        assembler.columns(&self.rows(&queries.columns).await?);
+        assembler.indexes(&self.rows(&queries.indexes).await?);
+        assembler.foreign_keys(&self.rows(&queries.foreign_keys).await?);
+        if let Some(routines) = &queries.routines {
+            assembler.routines(&self.rows(routines).await?);
+        }
+        let default = self.rows(&queries.default_schema).await?;
+        assembler.finish(default.first().map(|row| text(row, 0)).filter(|name| !name.is_empty()))
+    }
+
+    async fn rows(&mut self, sql: &str) -> Result<Vec<Vec<Value>>> {
+        let mut collector = Collector::new(Window::ALL);
+        self.fetch(sql, Window::ALL, &mut collector).await?;
+        Ok(collector.results.pop().map(|r| r.rows).unwrap_or_default())
+    }
+
+    async fn exec(&mut self, sql: &str) -> Result<()> {
+        self.fetch(sql, Window::ALL, &mut Collector::new(Window::ALL)).await.map(|_| ())
+    }
+
+    async fn fetch(&mut self, sql: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {
+        let query = statement_kind(sql, self.engine.dialect()) == StatementKind::Query;
+        match &mut self.driver {
+            Driver::Postgres(c) => c.fetch(sql, query, self.in_transaction, window, sink).await,
+            Driver::Mysql(c) => c.fetch(sql, window, sink).await,
+            Driver::Sqlite(c) => c.fetch(sql, window, sink),
+        }
+    }
+}
+
+/// Whether a transaction is open after this statement. `None` if the statement
+/// does not start or end one.
+fn transaction_control(sql: &str, engine: Engine) -> Option<bool> {
+    let words: Vec<String> = tokenize(sql, engine.dialect())
+        .into_iter()
+        .filter(|t| matches!(t.kind, TokenKind::Keyword | TokenKind::Ident))
+        .take(3)
+        .map(|t| sql[t.range()].to_ascii_uppercase())
+        .collect();
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    match words.as_slice() {
+        ["BEGIN", ..] | ["START", "TRANSACTION", ..] => Some(true),
+        // Rolling back to a savepoint keeps the transaction open.
+        ["ROLLBACK", "TO", ..] | ["ROLLBACK", _, "TO"] => Some(true),
+        ["COMMIT" | "ROLLBACK" | "END" | "ABORT", ..] => Some(false),
+        _ => None,
+    }
+}
+
+fn connection_error(error: impl std::fmt::Display) -> DbError {
+    DbError::new(ErrorKind::Connection, error.to_string())
+}

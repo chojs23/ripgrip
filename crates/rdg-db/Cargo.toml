@@ -1,0 +1,26 @@
+[package]
+name = "rdg-db"
+description = "Data sources, connections, introspection, query execution, data editing and export"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+directories.workspace = true
+futures-util.workspace = true
+keyring.workspace = true
+mysql_async.workspace = true
+native-tls.workspace = true
+postgres-native-tls.workspace = true
+rdg-sql.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-postgres.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

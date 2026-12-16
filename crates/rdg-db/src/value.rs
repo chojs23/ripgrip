@@ -1,0 +1,135 @@
+use crate::{Flow, Result, Sink};
+
+/// A cell.
+///
+/// Servers send values as text, and they stay text here. Turning them into native
+/// types would lose detail (numeric scale, time zones, types we do not know) that
+/// the user expects to see, and to write back, unchanged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Value {
+    Null,
+    Number(String),
+    Text(String),
+    Bytes(Vec<u8>),
+}
+
+impl Value {
+    /// The cell as text. `None` for NULL.
+    pub fn display(&self) -> Option<String> {
+        match self {
+            Value::Null => None,
+            Value::Number(text) | Value::Text(text) => Some(text.clone()),
+            Value::Bytes(bytes) => Some(format!("0x{}", hex(bytes))),
+        }
+    }
+
+    /// Reads what the user typed into a cell of the given kind.
+    ///
+    /// An empty string is only a valid value for text. Everywhere else it can only
+    /// mean "no value".
+    pub fn parse(text: &str, kind: ValueKind) -> Value {
+        match kind {
+            ValueKind::Text => Value::Text(text.to_owned()),
+            _ if text.is_empty() => Value::Null,
+            ValueKind::Number if is_plain_number(text) => Value::Number(text.to_owned()),
+            ValueKind::Binary => unhex(text.strip_prefix("0x").unwrap_or(text))
+                .map_or_else(|| Value::Text(text.to_owned()), Value::Bytes),
+            _ => Value::Text(text.to_owned()),
+        }
+    }
+}
+
+/// `-12.5e3` yes, `NaN` and `Infinity` no: those need quotes in SQL.
+pub(crate) fn is_plain_number(text: &str) -> bool {
+    text.parse::<f64>().is_ok_and(f64::is_finite)
+        && text.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.' | b'e' | b'E'))
+}
+
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut out, byte| {
+        let _ = write!(out, "{byte:02x}");
+        out
+    })
+}
+
+pub(crate) fn unhex(text: &str) -> Option<Vec<u8>> {
+    if !text.is_ascii() || !text.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok()).collect()
+}
+
+/// How a column's values are shown, aligned, edited and exported.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValueKind {
+    Number,
+    Bool,
+    Text,
+    Json,
+    DateTime,
+    Binary,
+    Other,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Column {
+    pub name: String,
+    pub type_name: String,
+    pub kind: ValueKind,
+}
+
+/// Which rows of a result to keep.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Window {
+    pub offset: usize,
+    pub limit: Option<usize>,
+}
+
+impl Window {
+    pub const ALL: Window = Window { offset: 0, limit: None };
+
+    pub fn first(limit: usize) -> Self {
+        Self { offset: 0, limit: Some(limit) }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ResultSet {
+    pub columns: Vec<Column>,
+    pub rows: Vec<Vec<Value>>,
+    /// Number of rows before the first one in `rows`.
+    pub offset: usize,
+    /// There are more rows after the last one in `rows`.
+    pub has_more: bool,
+}
+
+/// Gathers rows in memory, up to a limit.
+pub struct Collector {
+    window: Window,
+    pub results: Vec<ResultSet>,
+}
+
+impl Collector {
+    pub fn new(window: Window) -> Self {
+        Self { window, results: Vec::new() }
+    }
+}
+
+impl Sink for Collector {
+    fn begin(&mut self, columns: Vec<Column>) -> Result<()> {
+        self.results.push(ResultSet { columns, offset: self.window.offset, ..Default::default() });
+        Ok(())
+    }
+
+    fn row(&mut self, row: Vec<Value>) -> Result<Flow> {
+        let result = self.results.last_mut().expect("begin is called before row");
+        // One row past the limit is read, only to know that it exists.
+        if self.window.limit.is_some_and(|limit| result.rows.len() >= limit) {
+            result.has_more = true;
+            return Ok(Flow::Stop);
+        }
+        result.rows.push(row);
+        Ok(Flow::Continue)
+    }
+}

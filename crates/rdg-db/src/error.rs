@@ -1,0 +1,55 @@
+use std::fmt;
+
+pub type Result<T, E = DbError> = std::result::Result<T, E>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ErrorKind {
+    /// The server could not be reached or dropped the connection.
+    Connection,
+    /// The server refused the user name or password.
+    Auth,
+    /// The server rejected or failed the statement.
+    Query,
+    /// The user stopped the statement.
+    Cancelled,
+    /// Reading or writing a local file failed.
+    Io,
+}
+
+#[derive(Debug, Clone)]
+pub struct DbError {
+    pub kind: ErrorKind,
+    pub message: String,
+    /// Byte offset of the problem in the statement that was sent.
+    pub position: Option<usize>,
+}
+
+impl DbError {
+    pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
+        Self { kind, message: message.into(), position: None }
+    }
+
+    pub fn query(message: impl Into<String>) -> Self {
+        Self::new(ErrorKind::Query, message)
+    }
+}
+
+impl fmt::Display for DbError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for DbError {}
+
+impl From<std::io::Error> for DbError {
+    fn from(error: std::io::Error) -> Self {
+        Self::new(ErrorKind::Io, error.to_string())
+    }
+}
+
+impl From<serde_json::Error> for DbError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::new(ErrorKind::Io, error.to_string())
+    }
+}

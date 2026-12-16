@@ -1,0 +1,50 @@
+use rdg_db::{Console, Engine};
+use uuid::Uuid;
+
+/// Something a panel asks the app to do.
+///
+/// Panels only see their own state. Whatever reaches beyond it goes through one of
+/// these, and the app handles them after all panels have been drawn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    NewSource(Engine),
+    EditSource(Uuid),
+    DuplicateSource(Uuid),
+    RemoveSource(Uuid),
+    /// Connects and loads the structure again.
+    Refresh(Uuid),
+    NewConsole(Uuid),
+    OpenConsole(Console),
+    DeleteConsole(Console),
+    OpenTable {
+        source: Uuid,
+        schema: String,
+        table: String,
+    },
+    AskPassword(Uuid),
+    Copy(String),
+    Status(Status),
+}
+
+/// The message in the status bar.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Status {
+    pub text: String,
+    pub is_error: bool,
+}
+
+impl Action {
+    pub fn info(text: impl Into<String>) -> Self {
+        Action::Status(Status { text: text.into(), is_error: false })
+    }
+
+    pub fn error(text: impl Into<String>) -> Self {
+        Action::Status(Status { text: text.into(), is_error: true })
+    }
+}
+
+/// "1 row", "2 rows".
+pub fn counted(count: impl ToString, noun: &str) -> String {
+    let count = count.to_string();
+    format!("{count} {noun}{}", if count == "1" { "" } else { "s" })
+}

@@ -1,0 +1,65 @@
+//! SQL text analysis that needs no database connection.
+//!
+//! Everything here works on tokens, not on a parse tree. A console almost always
+//! holds SQL that is half typed, so the analysis has to give a useful answer for
+//! text a strict parser would reject.
+
+mod context;
+mod lexer;
+mod split;
+mod words;
+
+pub use context::{CompletionContext, Expected, Relation, completion_context};
+pub use lexer::{Token, TokenKind, tokenize};
+pub use split::{Statement, split, statement_at};
+pub use words::{FUNCTIONS, KEYWORDS, TYPES, is_keyword};
+
+/// The SQL dialects that differ in quoting, comments and compound statements.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Dialect {
+    Postgres,
+    Mysql,
+    Sqlite,
+}
+
+/// What a statement does, judged by its leading keyword.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatementKind {
+    /// Reads rows and changes nothing, so it can run through a cursor.
+    Query,
+    /// Changes rows and reports how many.
+    Write,
+    /// DDL, session settings, transaction control and anything else.
+    Other,
+}
+
+pub fn statement_kind(sql: &str, dialect: Dialect) -> StatementKind {
+    let mut words = tokenize(sql, dialect)
+        .into_iter()
+        .filter(|t| t.kind == TokenKind::Keyword)
+        .map(|t| sql[t.range()].to_ascii_uppercase());
+    match words.next().as_deref() {
+        Some("SELECT" | "VALUES" | "TABLE") => StatementKind::Query,
+        // A CTE can wrap a write: `WITH x AS (DELETE ... RETURNING *) SELECT ...`.
+        Some("WITH") => {
+            if words.any(|w| matches!(w.as_str(), "INSERT" | "UPDATE" | "DELETE" | "MERGE")) {
+                StatementKind::Write
+            } else {
+                StatementKind::Query
+            }
+        }
+        Some("INSERT" | "UPDATE" | "DELETE" | "MERGE" | "REPLACE") => StatementKind::Write,
+        _ => StatementKind::Other,
+    }
+}
+
+/// Removes the quotes from an identifier: `"a""b"` becomes `a"b`.
+pub fn unquote(ident: &str) -> String {
+    let mut chars = ident.chars();
+    let (first, last) = (chars.next(), chars.next_back());
+    match (first, last) {
+        (Some(q @ ('"' | '`')), Some(end)) if q == end => chars.as_str().replace(&format!("{q}{q}"), &q.to_string()),
+        (Some('['), Some(']')) => chars.as_str().to_owned(),
+        _ => ident.to_owned(),
+    }
+}

@@ -1,0 +1,25 @@
+//! Everything the app does with a database, without any UI.
+//!
+//! - [`DataSource`] and [`Store`]: what to connect to, and where that is saved
+//! - [`Session`]: one open connection that runs statements
+//! - [`Catalog`]: the introspected schemas, tables and columns
+//! - [`edit`], [`export`] and [`complete`]: features built on top of those
+
+mod catalog;
+pub mod complete;
+pub mod edit;
+mod error;
+pub mod export;
+mod secrets;
+mod session;
+mod source;
+mod store;
+mod value;
+
+pub use catalog::{Catalog, ColumnInfo, ForeignKey, Index, Routine, Schema, Table, TableKind};
+pub use error::{DbError, ErrorKind, Result};
+pub use secrets::{KeychainSecrets, MemorySecrets, SecretStore};
+pub use session::{Canceller, Finish, Flow, Session, Sink};
+pub use source::{DataSource, Engine, SourceColor, TlsMode};
+pub use store::{Console, Store};
+pub use value::{Collector, Column, ResultSet, Value, ValueKind, Window};

@@ -1,0 +1,263 @@
+use std::{
+    pin::pin,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+use futures_util::{StreamExt, future::poll_fn};
+use postgres_native_tls::MakeTlsConnector;
+use tokio_postgres::{
+    AsyncMessage, CancelToken, Client, Config, SimpleQueryMessage, SimpleQueryRow,
+    config::SslMode,
+    error::{ErrorPosition, SqlState},
+};
+
+use super::connection_error;
+use crate::{Column, DataSource, DbError, ErrorKind, Finish, Flow, Result, Sink, TlsMode, Value, ValueKind, Window};
+
+/// Rows per round trip when there is no limit.
+const BATCH: usize = 2000;
+
+pub struct Connection {
+    client: Client,
+    tls: MakeTlsConnector,
+    notices: Arc<Mutex<Vec<String>>>,
+}
+
+#[derive(Clone)]
+pub struct Canceller {
+    token: CancelToken,
+    tls: MakeTlsConnector,
+}
+
+impl Canceller {
+    pub async fn cancel(&self) -> Result<()> {
+        self.token.cancel_query(self.tls.clone()).await.map_err(error)
+    }
+}
+
+impl Connection {
+    pub async fn open(source: &DataSource, password: Option<&str>) -> Result<Self> {
+        let mut config = Config::new();
+        config
+            .host(&source.host)
+            .port(source.port)
+            .application_name("ripdatagrip")
+            .connect_timeout(Duration::from_secs(10))
+            .ssl_mode(match source.tls {
+                TlsMode::Disable => SslMode::Disable,
+                TlsMode::Prefer => SslMode::Prefer,
+                TlsMode::Require | TlsMode::VerifyFull => SslMode::Require,
+            });
+        if !source.user.is_empty() {
+            config.user(&source.user);
+        }
+        if !source.database.is_empty() {
+            config.dbname(&source.database);
+        }
+        // Without a password the driver fails with a vague configuration error. An empty
+        // one makes the server answer with a login error, so the app can ask for it.
+        config.password(password.unwrap_or_default());
+
+        let tls = native_tls::TlsConnector::builder()
+            .danger_accept_invalid_certs(!source.tls.verifies())
+            .danger_accept_invalid_hostnames(!source.tls.verifies())
+            .build()
+            .map_err(connection_error)?;
+        let tls = MakeTlsConnector::new(tls);
+        let (client, mut connection) = config.connect(tls.clone()).await.map_err(error)?;
+
+        // The connection future does the socket work and ends when `client` is
+        // dropped. Connection errors also reach the statement that is waiting.
+        let notices = Arc::new(Mutex::new(Vec::new()));
+        let sink = notices.clone();
+        tokio::spawn(async move {
+            while let Some(Ok(message)) = poll_fn(|cx| connection.poll_message(cx)).await {
+                if let AsyncMessage::Notice(notice) = message {
+                    sink.lock().unwrap().push(format!("{}: {}", notice.severity(), notice.message()));
+                }
+            }
+        });
+
+        if source.read_only {
+            client.batch_execute("SET default_transaction_read_only = on").await.map_err(error)?;
+        }
+        Ok(Self { client, tls, notices })
+    }
+
+    pub fn canceller(&self) -> Canceller {
+        Canceller { token: self.client.cancel_token(), tls: self.tls.clone() }
+    }
+
+    pub fn take_notices(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.notices.lock().unwrap())
+    }
+
+    pub async fn fetch(
+        &mut self,
+        sql: &str,
+        is_query: bool,
+        in_transaction: bool,
+        window: Window,
+        sink: &mut dyn Sink,
+    ) -> Result<Finish> {
+        // The simple query protocol returns every type as text, which is what we
+        // want, but no column types. Preparing the statement first provides them,
+        // and reports syntax errors with a position in the user's own SQL.
+        let statement = self.client.prepare(sql).await.map_err(|e| error_in(e, sql))?;
+        let columns: Vec<Column> = statement
+            .columns()
+            .iter()
+            .map(|c| Column {
+                name: c.name().to_owned(),
+                type_name: type_name(c.type_().name()),
+                kind: value_kind(c.type_().name()),
+            })
+            .collect();
+
+        if is_query && !columns.is_empty() {
+            self.fetch_cursor(sql, columns, in_transaction, window, sink).await?;
+            return Ok(Finish::Rows);
+        }
+
+        let kinds: Vec<ValueKind> = columns.iter().map(|c| c.kind).collect();
+        let has_rows = !columns.is_empty();
+        if has_rows {
+            sink.begin(columns)?;
+        }
+        let mut stream = pin!(self.client.simple_query_raw(sql).await.map_err(|e| error_in(e, sql))?);
+        let mut affected = 0;
+        let mut flow = Flow::Continue;
+        while let Some(message) = stream.next().await {
+            match message.map_err(|e| error_in(e, sql))? {
+                SimpleQueryMessage::Row(row) if flow == Flow::Continue => flow = sink.row(values(&row, &kinds)?)?,
+                SimpleQueryMessage::CommandComplete(count) => affected = count,
+                _ => {}
+            }
+        }
+        Ok(if has_rows { Finish::Rows } else { Finish::Affected(affected) })
+    }
+
+    /// Reads a query through a cursor, so that only the needed rows leave the server.
+    async fn fetch_cursor(
+        &mut self,
+        sql: &str,
+        columns: Vec<Column>,
+        in_transaction: bool,
+        window: Window,
+        sink: &mut dyn Sink,
+    ) -> Result<()> {
+        // Cursors only live inside a transaction. Reuse the user's if there is one:
+        // our COMMIT would otherwise end it.
+        if !in_transaction {
+            self.client.batch_execute("BEGIN").await.map_err(error)?;
+        }
+        let result = self.read_cursor(sql, columns, window, sink).await;
+        let cleanup = match (&result, in_transaction) {
+            (Ok(()), false) => "COMMIT",
+            (Err(_), false) => "ROLLBACK",
+            (Ok(()), true) => "CLOSE rdg_cursor",
+            // The transaction has failed and now waits for the user to roll it back.
+            (Err(_), true) => return result,
+        };
+        let cleaned = self.client.batch_execute(cleanup).await.map_err(error);
+        result.and(cleaned)
+    }
+
+    async fn read_cursor(&self, sql: &str, columns: Vec<Column>, window: Window, sink: &mut dyn Sink) -> Result<()> {
+        let declare = format!("DECLARE rdg_cursor NO SCROLL CURSOR FOR {sql}");
+        self.client.batch_execute(&declare).await.map_err(error)?;
+        if window.offset > 0 {
+            let skip = format!("MOVE FORWARD {} IN rdg_cursor", window.offset);
+            self.client.batch_execute(&skip).await.map_err(error)?;
+        }
+        let kinds: Vec<ValueKind> = columns.iter().map(|c| c.kind).collect();
+        sink.begin(columns)?;
+
+        let batch = window.limit.map_or(BATCH, |limit| (limit + 1).min(BATCH));
+        let fetch = format!("FETCH FORWARD {batch} FROM rdg_cursor");
+        loop {
+            let mut count = 0;
+            for message in self.client.simple_query(&fetch).await.map_err(error)? {
+                if let SimpleQueryMessage::Row(row) = message {
+                    count += 1;
+                    if sink.row(values(&row, &kinds)?)? == Flow::Stop {
+                        return Ok(());
+                    }
+                }
+            }
+            if count < batch {
+                return Ok(());
+            }
+        }
+    }
+}
+
+fn values(row: &SimpleQueryRow, kinds: &[ValueKind]) -> Result<Vec<Value>> {
+    kinds
+        .iter()
+        .enumerate()
+        .map(|(index, kind)| {
+            let Some(text) = row.try_get(index).map_err(error)? else { return Ok(Value::Null) };
+            Ok(match kind {
+                ValueKind::Number => Value::Number(text.to_owned()),
+                ValueKind::Bool => Value::Text(if text == "t" { "true" } else { "false" }.to_owned()),
+                ValueKind::Binary => text
+                    .strip_prefix("\\x")
+                    .and_then(crate::value::unhex)
+                    .map_or_else(|| Value::Text(text.to_owned()), Value::Bytes),
+                _ => Value::Text(text.to_owned()),
+            })
+        })
+        .collect()
+}
+
+/// Array types are named `_int4` internally and shown as `int4[]`.
+fn type_name(name: &str) -> String {
+    name.strip_prefix('_').map_or_else(|| name.to_owned(), |element| format!("{element}[]"))
+}
+
+fn value_kind(type_name: &str) -> ValueKind {
+    match type_name {
+        "int2" | "int4" | "int8" | "float4" | "float8" | "numeric" | "oid" => ValueKind::Number,
+        "bool" => ValueKind::Bool,
+        "json" | "jsonb" => ValueKind::Json,
+        "bytea" => ValueKind::Binary,
+        "date" | "time" | "timetz" | "timestamp" | "timestamptz" | "interval" => ValueKind::DateTime,
+        "text" | "varchar" | "bpchar" | "char" | "name" | "citext" => ValueKind::Text,
+        _ => ValueKind::Other,
+    }
+}
+
+fn error(error: tokio_postgres::Error) -> DbError {
+    let Some(db) = error.as_db_error() else {
+        // The outer message is only "error connecting to server". The cause says why.
+        let cause = std::error::Error::source(&error).map(|c| format!(": {c}")).unwrap_or_default();
+        return connection_error(format!("{error}{cause}"));
+    };
+    let mut message = format!("[{}] {}: {}", db.code().code(), db.severity(), db.message());
+    if let Some(detail) = db.detail() {
+        message.push_str(&format!("\nDetail: {detail}"));
+    }
+    if let Some(hint) = db.hint() {
+        message.push_str(&format!("\nHint: {hint}"));
+    }
+    let kind = match *db.code() {
+        SqlState::INVALID_PASSWORD | SqlState::INVALID_AUTHORIZATION_SPECIFICATION => ErrorKind::Auth,
+        SqlState::QUERY_CANCELED => ErrorKind::Cancelled,
+        _ => ErrorKind::Query,
+    };
+    DbError::new(kind, message)
+}
+
+/// Like [`error`], for an error whose position refers to `sql`.
+fn error_in(source: tokio_postgres::Error, sql: &str) -> DbError {
+    let position = match source.as_db_error().and_then(|db| db.position()) {
+        // Postgres counts characters and starts at 1.
+        Some(ErrorPosition::Original(position)) => {
+            Some(sql.char_indices().nth(*position as usize - 1).map_or(sql.len(), |(byte, _)| byte))
+        }
+        _ => None,
+    };
+    DbError { position, ..error(source) }
+}

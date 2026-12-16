@@ -1,0 +1,183 @@
+use std::ops::Range;
+
+use crate::{Dialect, Token, TokenKind, statement_at, tokenize, unquote};
+
+/// A table, view or CTE named in the statement.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Relation {
+    pub schema: Option<String>,
+    pub name: String,
+    pub alias: Option<String>,
+}
+
+impl Relation {
+    /// The name other parts of the statement use for this relation.
+    pub fn label(&self) -> &str {
+        self.alias.as_deref().unwrap_or(&self.name)
+    }
+}
+
+/// What can come next at the caret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Expected {
+    /// A table or schema name, after `FROM`, `JOIN`, `INTO`...
+    Relation,
+    /// Whatever belongs to this qualifier: columns of a table or alias, or the
+    /// tables of a schema.
+    Member(String),
+    /// Columns, functions and keywords.
+    Expression,
+    /// The start of a statement.
+    Statement,
+    /// Inside a string, comment or number: nothing to complete.
+    Nothing,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompletionContext {
+    /// The partly typed word. Accepting a suggestion replaces this range.
+    pub prefix: Range<usize>,
+    pub expected: Expected,
+    pub relations: Vec<Relation>,
+    /// Names defined by `WITH` in the same statement.
+    pub ctes: Vec<String>,
+}
+
+pub fn completion_context(text: &str, offset: usize, dialect: Dialect) -> CompletionContext {
+    // Relations come from the whole statement, because in `SELECT | FROM users`
+    // the table is named after the caret.
+    let statement = statement_at(text, offset, dialect).map_or(offset..offset, |s| s.range);
+    let body = &text[statement.clone()];
+    let statement_tokens = significant(body, dialect);
+
+    let before = &text[..offset];
+    let all = tokenize(before, dialect);
+    let last = all.last().copied();
+    let in_literal = last.is_some_and(|t| match t.kind {
+        TokenKind::Number => true,
+        TokenKind::Comment => !text[t.start..].starts_with("/*") || !text[t.range()].ends_with("*/"),
+        TokenKind::String => !is_closed(&before[t.range()]),
+        _ => false,
+    });
+
+    let prefix = match last {
+        Some(t) if matches!(t.kind, TokenKind::Ident | TokenKind::Keyword | TokenKind::QuotedIdent) => t.range(),
+        _ => offset..offset,
+    };
+    let preceding: Vec<Token> = all.iter().filter(|t| !t.is_trivia() && t.end <= prefix.start).copied().collect();
+
+    let expected = if in_literal { Expected::Nothing } else { expected(before, &preceding) };
+    CompletionContext {
+        prefix,
+        expected,
+        relations: relations(body, &statement_tokens),
+        ctes: ctes(body, &statement_tokens),
+    }
+}
+
+fn is_closed(literal: &str) -> bool {
+    literal.len() > 1 && matches!(literal.as_bytes().last(), Some(b'\'' | b'"' | b'$'))
+}
+
+fn significant(text: &str, dialect: Dialect) -> Vec<Token> {
+    tokenize(text, dialect).into_iter().filter(|t| !t.is_trivia()).collect()
+}
+
+fn is_name(token: &Token) -> bool {
+    matches!(token.kind, TokenKind::Ident | TokenKind::QuotedIdent)
+}
+
+/// Keywords that name a relation right after them.
+fn introduces_relation(word: &str) -> bool {
+    matches!(word, "FROM" | "JOIN" | "INTO" | "UPDATE" | "TABLE" | "TRUNCATE" | "REFERENCES" | "DESCRIBE" | "VIEW")
+}
+
+fn expected(text: &str, preceding: &[Token]) -> Expected {
+    let word = |t: &Token| text[t.range()].to_ascii_uppercase();
+    let Some(last) = preceding.last() else {
+        return Expected::Statement;
+    };
+    match &text[last.range()] {
+        ";" => return Expected::Statement,
+        "." => {
+            return match preceding.iter().rev().nth(1) {
+                Some(t) if is_name(t) => Expected::Member(unquote(&text[t.range()])),
+                _ => Expected::Nothing,
+            };
+        }
+        // `FROM a, |` continues the table list, but `SELECT a, |` does not. The
+        // closest clause keyword tells them apart.
+        "," => {
+            let clause = preceding.iter().rev().filter(|t| t.kind == TokenKind::Keyword).map(word).find(|w| {
+                matches!(
+                    w.as_str(),
+                    "SELECT" | "FROM" | "WHERE" | "SET" | "BY" | "ON" | "VALUES" | "INTO" | "HAVING" | "RETURNING"
+                )
+            });
+            return if clause.as_deref() == Some("FROM") { Expected::Relation } else { Expected::Expression };
+        }
+        _ => {}
+    }
+    if last.kind == TokenKind::Keyword && introduces_relation(&word(last)) {
+        Expected::Relation
+    } else {
+        Expected::Expression
+    }
+}
+
+fn relations(text: &str, tokens: &[Token]) -> Vec<Relation> {
+    let mut found = Vec::new();
+    let mut index = 0;
+    while index < tokens.len() {
+        let token = &tokens[index];
+        index += 1;
+        let word = text[token.range()].to_ascii_uppercase();
+        if token.kind != TokenKind::Keyword || !introduces_relation(&word) {
+            continue;
+        }
+        // Only FROM takes a comma separated list. `INSERT INTO t (a, b)` does not.
+        while let Some((relation, next)) = relation(text, tokens, index) {
+            found.push(relation);
+            index = next;
+            let comma = tokens.get(index).is_some_and(|t| &text[t.range()] == ",");
+            if word != "FROM" || !comma {
+                break;
+            }
+            index += 1;
+        }
+    }
+    found
+}
+
+/// Reads `[schema.]name [[AS] alias]` and returns the index after it.
+fn relation(text: &str, tokens: &[Token], start: usize) -> Option<(Relation, usize)> {
+    let name_at = |i: usize| tokens.get(i).filter(|t| is_name(t)).map(|t| unquote(&text[t.range()]));
+    let is = |i: usize, s: &str| tokens.get(i).is_some_and(|t| text[t.range()].eq_ignore_ascii_case(s));
+
+    let mut name = name_at(start)?;
+    let mut schema = None;
+    let mut index = start + 1;
+    while is(index, ".") {
+        let Some(part) = name_at(index + 1) else { break };
+        schema = Some(std::mem::replace(&mut name, part));
+        index += 2;
+    }
+    let alias_at = if is(index, "AS") { index + 1 } else { index };
+    let alias = name_at(alias_at);
+    if alias.is_some() {
+        index = alias_at + 1;
+    }
+    Some((Relation { schema, name, alias }, index))
+}
+
+fn ctes(text: &str, tokens: &[Token]) -> Vec<String> {
+    let starts_with = tokens.first().is_some_and(|t| text[t.range()].eq_ignore_ascii_case("WITH"));
+    if !starts_with {
+        return Vec::new();
+    }
+    tokens
+        .windows(3)
+        .filter(|w| is_name(&w[0]) && text[w[1].range()].eq_ignore_ascii_case("AS") && &text[w[2].range()] == "(")
+        .map(|w| unquote(&text[w[0].range()]))
+        .collect()
+}

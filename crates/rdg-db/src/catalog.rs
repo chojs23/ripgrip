@@ -1,0 +1,408 @@
+use std::collections::BTreeMap;
+
+use crate::{DbError, Engine, ErrorKind, Result, Value};
+
+/// The structure of a database, loaded once per connection and on refresh.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Catalog {
+    pub schemas: Vec<Schema>,
+    /// The schema that unqualified names resolve to.
+    pub default_schema: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Schema {
+    pub name: String,
+    pub tables: Vec<Table>,
+    pub routines: Vec<Routine>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableKind {
+    Table,
+    View,
+    MaterializedView,
+    ForeignTable,
+}
+
+impl TableKind {
+    pub fn is_view(self) -> bool {
+        matches!(self, TableKind::View | TableKind::MaterializedView)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Table {
+    pub name: String,
+    pub kind: TableKind,
+    pub comment: Option<String>,
+    pub columns: Vec<ColumnInfo>,
+    pub indexes: Vec<Index>,
+    pub foreign_keys: Vec<ForeignKey>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ColumnInfo {
+    pub name: String,
+    pub type_name: String,
+    pub not_null: bool,
+    pub primary_key: bool,
+    /// The database computes the value, so it cannot be edited.
+    pub generated: bool,
+    pub default: Option<String>,
+    pub comment: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Index {
+    pub name: String,
+    pub unique: bool,
+    pub columns: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ForeignKey {
+    pub name: String,
+    pub columns: Vec<String>,
+    pub target_schema: String,
+    pub target_table: String,
+    pub target_columns: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Routine {
+    pub name: String,
+    pub arguments: String,
+}
+
+impl Catalog {
+    pub fn schema(&self, name: &str) -> Option<&Schema> {
+        self.schemas.iter().find(|s| s.name.eq_ignore_ascii_case(name))
+    }
+
+    /// Finds a table by name. Without a schema, the default schema wins.
+    pub fn table(&self, schema: Option<&str>, name: &str) -> Option<(&Schema, &Table)> {
+        let find = |s: &'_ &Schema| s.tables.iter().any(|t| t.name.eq_ignore_ascii_case(name));
+        let schema = match schema {
+            Some(schema) => self.schema(schema),
+            None => self
+                .default_schema
+                .as_deref()
+                .and_then(|d| self.schema(d))
+                .filter(|s| find(s))
+                .or_else(|| self.schemas.iter().find(find)),
+        }?;
+        schema.tables.iter().find(|t| t.name.eq_ignore_ascii_case(name)).map(|t| (schema, t))
+    }
+}
+
+/// The introspection queries of one engine.
+///
+/// Every engine returns the same columns in the same order, so a single
+/// [`Assembler`] builds the catalog for all of them.
+pub(crate) struct CatalogQueries {
+    /// `name`
+    pub schemas: String,
+    /// `name`
+    pub default_schema: String,
+    /// `schema, table, kind, comment`
+    pub tables: String,
+    /// `schema, table, name, type, not_null, primary_key, generated, default, comment`
+    pub columns: String,
+    /// `schema, table, index, unique, column`
+    pub indexes: String,
+    /// `schema, table, name, column, target_schema, target_table, target_column`
+    pub foreign_keys: String,
+    /// `schema, name, arguments`
+    pub routines: Option<String>,
+}
+
+impl CatalogQueries {
+    /// `schemas` is only needed for SQLite, where every attached database has its
+    /// own system table. `database` narrows MySQL down to one schema.
+    pub fn new(engine: Engine, schemas: &[String], database: &str) -> Self {
+        match engine {
+            Engine::Postgres => postgres(),
+            Engine::Mysql => mysql(database),
+            Engine::Sqlite => sqlite(schemas),
+        }
+    }
+}
+
+type Row = Vec<Value>;
+
+#[derive(Default)]
+pub(crate) struct Assembler {
+    schemas: Vec<Schema>,
+    /// `(schema, table)` to its position, so that assembling stays linear.
+    tables: BTreeMap<(String, String), (usize, usize)>,
+}
+
+impl Assembler {
+    pub fn schemas(&mut self, rows: &[Row]) {
+        self.schemas = rows.iter().map(|r| Schema { name: text(r, 0), ..Default::default() }).collect();
+    }
+
+    pub fn tables(&mut self, rows: &[Row]) {
+        for row in rows {
+            let Some(schema) = self.schemas.iter().position(|s| s.name == text(row, 0)) else { continue };
+            let tables = &mut self.schemas[schema].tables;
+            self.tables.insert((text(row, 0), text(row, 1)), (schema, tables.len()));
+            tables.push(Table {
+                name: text(row, 1),
+                kind: match text(row, 2).as_str() {
+                    "view" => TableKind::View,
+                    "matview" => TableKind::MaterializedView,
+                    "foreign" => TableKind::ForeignTable,
+                    _ => TableKind::Table,
+                },
+                comment: optional(row, 3),
+                columns: Vec::new(),
+                indexes: Vec::new(),
+                foreign_keys: Vec::new(),
+            });
+        }
+    }
+
+    pub fn columns(&mut self, rows: &[Row]) {
+        for row in rows {
+            let Some(table) = self.table(row) else { continue };
+            table.columns.push(ColumnInfo {
+                name: text(row, 2),
+                type_name: text(row, 3),
+                not_null: flag(row, 4),
+                primary_key: flag(row, 5),
+                generated: flag(row, 6),
+                default: optional(row, 7),
+                comment: optional(row, 8),
+            });
+        }
+    }
+
+    pub fn indexes(&mut self, rows: &[Row]) {
+        for row in rows {
+            let Some(table) = self.table(row) else { continue };
+            let name = text(row, 2);
+            // The rows of one index follow each other, one per column.
+            if table.indexes.last().is_none_or(|i| i.name != name) {
+                table.indexes.push(Index { name, unique: flag(row, 3), columns: Vec::new() });
+            }
+            let index = table.indexes.last_mut().expect("just pushed");
+            index.columns.push(optional(row, 4).unwrap_or_else(|| "<expression>".into()));
+        }
+    }
+
+    pub fn foreign_keys(&mut self, rows: &[Row]) {
+        for row in rows {
+            let Some(table) = self.table(row) else { continue };
+            let name = text(row, 2);
+            if table.foreign_keys.last().is_none_or(|k| k.name != name) {
+                table.foreign_keys.push(ForeignKey {
+                    name,
+                    columns: Vec::new(),
+                    target_schema: text(row, 4),
+                    target_table: text(row, 5),
+                    target_columns: Vec::new(),
+                });
+            }
+            let key = table.foreign_keys.last_mut().expect("just pushed");
+            key.columns.push(text(row, 3));
+            key.target_columns.extend(optional(row, 6));
+        }
+    }
+
+    pub fn routines(&mut self, rows: &[Row]) {
+        for row in rows {
+            if let Some(schema) = self.schemas.iter_mut().find(|s| s.name == text(row, 0)) {
+                schema.routines.push(Routine { name: text(row, 1), arguments: text(row, 2) });
+            }
+        }
+    }
+
+    pub fn finish(self, default_schema: Option<String>) -> Result<Catalog> {
+        if self.schemas.is_empty() {
+            return Err(DbError::new(ErrorKind::Query, "No schemas are visible to this user"));
+        }
+        Ok(Catalog { schemas: self.schemas, default_schema })
+    }
+
+    fn table(&mut self, row: &Row) -> Option<&mut Table> {
+        let &(schema, table) = self.tables.get(&(text(row, 0), text(row, 1)))?;
+        Some(&mut self.schemas[schema].tables[table])
+    }
+}
+
+pub(crate) fn text(row: &Row, index: usize) -> String {
+    optional(row, index).unwrap_or_default()
+}
+
+fn optional(row: &Row, index: usize) -> Option<String> {
+    row.get(index).and_then(Value::display).filter(|text| !text.is_empty())
+}
+
+fn flag(row: &Row, index: usize) -> bool {
+    text(row, index) == "1"
+}
+
+fn postgres() -> CatalogQueries {
+    const VISIBLE: &str = "n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'";
+    CatalogQueries {
+        schemas: format!(
+            "SELECT n.nspname FROM pg_namespace n
+             WHERE {VISIBLE} AND has_schema_privilege(n.oid, 'USAGE') ORDER BY 1"
+        ),
+        default_schema: "SELECT current_schema()".into(),
+        tables: format!(
+            "SELECT n.nspname, c.relname,
+                    CASE c.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'matview' WHEN 'f' THEN 'foreign' ELSE 'table' END,
+                    obj_description(c.oid, 'pg_class')
+             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+             WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND {VISIBLE}
+             ORDER BY 1, 2"
+        ),
+        columns: format!(
+            "SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod),
+                    a.attnotnull::int,
+                    EXISTS (SELECT 1 FROM pg_index i
+                            WHERE i.indrelid = c.oid AND i.indisprimary AND a.attnum = ANY (i.indkey))::int,
+                    (to_jsonb(a) ->> 'attgenerated' <> '')::int,
+                    pg_get_expr(d.adbin, d.adrelid), col_description(c.oid, a.attnum)
+             FROM pg_attribute a
+             JOIN pg_class c ON c.oid = a.attrelid
+             JOIN pg_namespace n ON n.oid = c.relnamespace
+             LEFT JOIN pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum
+             WHERE a.attnum > 0 AND NOT a.attisdropped AND c.relkind IN ('r', 'p', 'v', 'm', 'f') AND {VISIBLE}
+             ORDER BY c.oid, a.attnum"
+        ),
+        indexes: format!(
+            "SELECT n.nspname, c.relname, ic.relname, i.indisunique::int, a.attname
+             FROM pg_index i
+             JOIN pg_class c ON c.oid = i.indrelid
+             JOIN pg_class ic ON ic.oid = i.indexrelid
+             JOIN pg_namespace n ON n.oid = c.relnamespace
+             CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY k (attnum, position)
+             LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum AND k.attnum > 0
+             WHERE {VISIBLE}
+             ORDER BY 1, 2, 3, k.position"
+        ),
+        foreign_keys: format!(
+            "SELECT n.nspname, c.relname, f.conname, a.attname, tn.nspname, tc.relname, ta.attname
+             FROM pg_constraint f
+             JOIN pg_class c ON c.oid = f.conrelid
+             JOIN pg_namespace n ON n.oid = c.relnamespace
+             JOIN pg_class tc ON tc.oid = f.confrelid
+             JOIN pg_namespace tn ON tn.oid = tc.relnamespace
+             CROSS JOIN LATERAL unnest(f.conkey, f.confkey) WITH ORDINALITY k (source, target, position)
+             JOIN pg_attribute a ON a.attrelid = f.conrelid AND a.attnum = k.source
+             JOIN pg_attribute ta ON ta.attrelid = f.confrelid AND ta.attnum = k.target
+             WHERE f.contype = 'f' AND {VISIBLE}
+             ORDER BY 1, 2, 3, k.position"
+        ),
+        // Routines of extensions would bury the user's own: PostGIS alone adds hundreds.
+        routines: Some(format!(
+            "SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)
+             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+             WHERE {VISIBLE} AND NOT EXISTS (
+                 SELECT 1 FROM pg_depend d
+                 WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
+             ORDER BY 1, 2, 3"
+        )),
+    }
+}
+
+fn mysql(database: &str) -> CatalogQueries {
+    let visible = |column: &str| {
+        if database.is_empty() {
+            format!("{column} NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')")
+        } else {
+            format!("{column} = {}", crate::edit::literal(Engine::Mysql, &Value::Text(database.into())))
+        }
+    };
+    let in_schema = visible("TABLE_SCHEMA");
+    CatalogQueries {
+        schemas: format!(
+            "SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE {} ORDER BY 1",
+            visible("SCHEMA_NAME")
+        ),
+        default_schema: "SELECT DATABASE()".into(),
+        tables: format!(
+            "SELECT TABLE_SCHEMA, TABLE_NAME, IF(TABLE_TYPE LIKE '%VIEW', 'view', 'table'),
+                    IF(TABLE_TYPE LIKE '%VIEW', '', TABLE_COMMENT)
+             FROM information_schema.TABLES WHERE {in_schema} ORDER BY 1, 2"
+        ),
+        columns: format!(
+            "SELECT TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IF(IS_NULLABLE = 'NO', 1, 0),
+                    IF(COLUMN_KEY = 'PRI', 1, 0),
+                    IF(EXTRA LIKE '%VIRTUAL GENERATED%' OR EXTRA LIKE '%STORED GENERATED%', 1, 0),
+                    COALESCE(COLUMN_DEFAULT, IF(EXTRA = 'auto_increment', EXTRA, NULL)), COLUMN_COMMENT
+             FROM information_schema.COLUMNS WHERE {in_schema}
+             ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION"
+        ),
+        indexes: format!(
+            "SELECT TABLE_SCHEMA, TABLE_NAME, INDEX_NAME, IF(NON_UNIQUE, 0, 1), COLUMN_NAME
+             FROM information_schema.STATISTICS WHERE {in_schema}
+             ORDER BY TABLE_SCHEMA, TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX"
+        ),
+        foreign_keys: format!(
+            "SELECT TABLE_SCHEMA, TABLE_NAME, CONSTRAINT_NAME, COLUMN_NAME,
+                    REFERENCED_TABLE_SCHEMA, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME
+             FROM information_schema.KEY_COLUMN_USAGE
+             WHERE REFERENCED_TABLE_NAME IS NOT NULL AND {in_schema}
+             ORDER BY TABLE_SCHEMA, TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION"
+        ),
+        routines: Some(format!(
+            "SELECT r.ROUTINE_SCHEMA, r.ROUTINE_NAME,
+                    (SELECT GROUP_CONCAT(PARAMETER_NAME, ' ', DTD_IDENTIFIER ORDER BY ORDINAL_POSITION SEPARATOR ', ')
+                     FROM information_schema.PARAMETERS p
+                     WHERE p.SPECIFIC_SCHEMA = r.ROUTINE_SCHEMA AND p.SPECIFIC_NAME = r.SPECIFIC_NAME
+                       AND p.ROUTINE_TYPE = r.ROUTINE_TYPE AND p.ORDINAL_POSITION > 0)
+             FROM information_schema.ROUTINES r WHERE {} ORDER BY 1, 2",
+            visible("r.ROUTINE_SCHEMA")
+        )),
+    }
+}
+
+fn sqlite(schemas: &[String]) -> CatalogQueries {
+    // Each attached database has its own sqlite_master, so one query per schema
+    // is glued together.
+    let per_schema = |template: &str, order: &str| {
+        let parts: Vec<String> = schemas
+            .iter()
+            .map(|schema| {
+                template
+                    .replace("{s}", &crate::edit::literal(Engine::Sqlite, &Value::Text(schema.clone())))
+                    .replace("{master}", &crate::edit::qualified(Engine::Sqlite, schema, "sqlite_master"))
+            })
+            .collect();
+        format!("SELECT * FROM ({}) ORDER BY {order}", parts.join(" UNION ALL "))
+    };
+    const TABLES: &str = "m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite\\_%' ESCAPE '\\'";
+    CatalogQueries {
+        schemas: "SELECT name FROM pragma_database_list WHERE name <> 'temp' ORDER BY seq".into(),
+        default_schema: "SELECT 'main'".into(),
+        tables: per_schema(&format!("SELECT {{s}}, m.name, m.type, NULL FROM {{master}} m WHERE {TABLES}"), "1, 2"),
+        // `hidden` is 2 or 3 for generated columns and 1 for columns of virtual tables.
+        columns: per_schema(
+            &format!(
+                "SELECT {{s}}, m.name, c.name, c.type, c.\"notnull\", c.pk > 0, c.hidden > 1, c.dflt_value, NULL, c.cid
+                 FROM {{master}} m JOIN pragma_table_xinfo(m.name, {{s}}) c WHERE c.hidden <> 1 AND {TABLES}"
+            ),
+            "1, 2, 10",
+        ),
+        indexes: per_schema(
+            &format!(
+                "SELECT {{s}}, m.name, i.name, i.\"unique\", c.name, c.seqno
+                 FROM {{master}} m JOIN pragma_index_list(m.name, {{s}}) i JOIN pragma_index_info(i.name, {{s}}) c WHERE {TABLES}"
+            ),
+            "1, 2, 3, 6",
+        ),
+        foreign_keys: per_schema(
+            &format!(
+                "SELECT {{s}}, m.name, m.name || '_fk_' || f.id, f.\"from\", {{s}}, f.\"table\", f.\"to\", f.seq
+                 FROM {{master}} m JOIN pragma_foreign_key_list(m.name, {{s}}) f WHERE {TABLES}"
+            ),
+            "1, 2, 3, 8",
+        ),
+        routines: None,
+    }
+}

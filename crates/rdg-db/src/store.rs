@@ -1,0 +1,121 @@
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+use uuid::Uuid;
+
+use crate::{DataSource, Result};
+
+/// The files the app keeps between runs:
+///
+/// ```text
+/// data_sources.json
+/// consoles/<data source id>/console.sql
+/// ```
+///
+/// Consoles are plain `.sql` files, so they can be searched, backed up or opened
+/// in another editor.
+pub struct Store {
+    root: PathBuf,
+}
+
+/// A saved query console.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Console {
+    pub source: Uuid,
+    /// File name without the `.sql` extension, also shown as the tab title.
+    pub name: String,
+}
+
+impl Store {
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    /// The per-user settings directory of the operating system.
+    pub fn default_location() -> Option<Self> {
+        directories::ProjectDirs::from("", "", "ripdatagrip").map(|dirs| Self::new(dirs.config_dir()))
+    }
+
+    pub fn load_sources(&self) -> Result<Vec<DataSource>> {
+        match read_optional(&self.root.join("data_sources.json"))? {
+            Some(text) => Ok(serde_json::from_str(&text)?),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    pub fn save_sources(&self, sources: &[DataSource]) -> Result<()> {
+        write_atomic(&self.root.join("data_sources.json"), &serde_json::to_string_pretty(sources)?)
+    }
+
+    pub fn consoles(&self, source: Uuid) -> Result<Vec<Console>> {
+        let entries = match fs::read_dir(self.console_dir(source)) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error.into()),
+        };
+        let mut consoles = Vec::new();
+        for entry in entries {
+            let path = entry?.path();
+            if path.extension().is_some_and(|e| e == "sql")
+                && let Some(name) = path.file_stem()
+            {
+                consoles.push(Console { source, name: name.to_string_lossy().into_owned() });
+            }
+        }
+        consoles.sort_by(|a, b| (a.name.len(), &a.name).cmp(&(b.name.len(), &b.name)));
+        Ok(consoles)
+    }
+
+    /// The first free name: `console`, `console_1`, `console_2`...
+    pub fn new_console(&self, source: Uuid) -> Result<Console> {
+        let taken = self.consoles(source)?;
+        let name = std::iter::once("console".to_owned())
+            .chain((1..).map(|n| format!("console_{n}")))
+            .find(|name| taken.iter().all(|c| &c.name != name))
+            .expect("the name sequence is endless");
+        let console = Console { source, name };
+        self.save_console(&console, "")?;
+        Ok(console)
+    }
+
+    pub fn load_console(&self, console: &Console) -> Result<String> {
+        Ok(read_optional(&self.console_path(console))?.unwrap_or_default())
+    }
+
+    pub fn save_console(&self, console: &Console, text: &str) -> Result<()> {
+        write_atomic(&self.console_path(console), text)
+    }
+
+    pub fn delete_console(&self, console: &Console) -> Result<()> {
+        Ok(fs::remove_file(self.console_path(console))?)
+    }
+
+    fn console_dir(&self, source: Uuid) -> PathBuf {
+        self.root.join("consoles").join(source.to_string())
+    }
+
+    fn console_path(&self, console: &Console) -> PathBuf {
+        self.console_dir(console.source).join(format!("{}.sql", console.name))
+    }
+}
+
+fn read_optional(path: &Path) -> Result<Option<String>> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Writes to a temporary file and renames it, so a crash cannot leave half a file.
+fn write_atomic(path: &Path, text: &str) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let temporary = path.with_extension("tmp");
+    fs::write(&temporary, text)?;
+    fs::rename(&temporary, path)?;
+    Ok(())
+}

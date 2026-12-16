@@ -1,0 +1,40 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = ["crates/rdg-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[workspace.dependencies]
+rdg-sql = { path = "crates/rdg-sql" }
+rdg-db = { path = "crates/rdg-db" }
+
+directories = "6"
+eframe = { version = "0.38.1", features = ["persistence"] }
+egui = "0.38.1"
+egui-phosphor = "0.15"
+egui_kittest = { version = "0.38.1", features = ["eframe", "wgpu", "snapshot"] }
+egui_system_font_provider = "0.38.1"
+futures-util = "0.3"
+keyring = "4"
+mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust", "native-tls-tls"] }
+native-tls = "0.2"
+postgres-native-tls = "0.5"
+rfd = "0.18"
+rusqlite = { version = "0.44", features = ["bundled", "column_decltype"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "macros", "time"] }
+tokio-postgres = "0.7"
+uuid = { version = "1", features = ["v4", "serde"] }
+winit = "0.30"
+
+# The grid and the SQL lexer are too slow to judge in a plain debug build.
+[profile.dev.package."*"]
+opt-level = 2

@@ -1,0 +1,26 @@
+# Throwaway servers for `cargo test -p rdg-db -- --include-ignored`.
+#
+# The health checks use TCP on purpose. While an image sets up its database, a
+# temporary server already answers on the socket, but not yet on the port.
+name: ripdatagrip-test
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: rdg
+      POSTGRES_DB: rdg
+    ports: ["127.0.0.1:55432:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      retries: 60
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: rdg
+      MYSQL_DATABASE: rdg
+    ports: ["127.0.0.1:53306:3306"]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-prdg"]
+      interval: 1s
+      retries: 60

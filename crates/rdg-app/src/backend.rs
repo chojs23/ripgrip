@@ -1,0 +1,330 @@
+//! Runs all database work away from the UI thread.
+//!
+//! The UI never waits. It starts a [`Job`] or sends a [`Command`] to a
+//! [`SessionHandle`], and looks for the answer on a later frame. Each answer asks
+//! egui for a repaint, so nothing has to poll while the app is idle.
+
+use std::{
+    fs::File,
+    io::BufWriter,
+    path::PathBuf,
+    sync::{Arc, Mutex, mpsc},
+    time::{Duration, Instant},
+};
+
+use rdg_db::{
+    Canceller, Catalog, DataSource, DbError, Engine, ErrorKind, Finish, MemorySecrets, Result, ResultSet, SecretStore,
+    Session, Window,
+    export::{Exporter, Format},
+};
+use tokio::{runtime::Runtime, sync::mpsc as queue};
+
+/// The result of a background task, once it is there.
+pub struct Job<T>(mpsc::Receiver<T>);
+
+impl<T> Job<T> {
+    pub fn poll(&self) -> Option<T> {
+        self.0.try_recv().ok()
+    }
+}
+
+pub struct Backend {
+    runtime: Runtime,
+    passwords: Arc<Passwords>,
+    repaint: egui::Context,
+}
+
+/// Where passwords come from: typed in this run first, then the keychain.
+struct Passwords {
+    memory: MemorySecrets,
+    saved: Arc<dyn SecretStore>,
+}
+
+impl Backend {
+    pub fn new(repaint: egui::Context, saved: Arc<dyn SecretStore>) -> std::io::Result<Self> {
+        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build()?;
+        let passwords = Arc::new(Passwords { memory: MemorySecrets::default(), saved });
+        Ok(Self { runtime, passwords, repaint })
+    }
+
+    /// Keeps a password for this run, and in the keychain if the source asks for it.
+    pub fn set_password(&self, source: &DataSource, password: &str) -> Result<()> {
+        self.passwords.memory.set(source.id, password)?;
+        if source.save_password {
+            self.passwords.saved.set(source.id, password)
+        } else {
+            self.passwords.saved.remove(source.id)
+        }
+    }
+
+    /// Moves a known password after "save the password" was switched on or off.
+    pub fn move_password(&self, source: &DataSource) -> Result<()> {
+        let known = match self.passwords.memory.get(source.id)? {
+            Some(password) => Some(password),
+            None => self.passwords.saved.get(source.id)?,
+        };
+        known.map_or(Ok(()), |password| self.set_password(source, &password))
+    }
+
+    pub fn forget_password(&self, source: &DataSource) -> Result<()> {
+        self.passwords.memory.remove(source.id)?;
+        self.passwords.saved.remove(source.id)
+    }
+
+    pub fn introspect(&self, source: &DataSource) -> Job<Result<Catalog>> {
+        let (source, passwords) = (source.clone(), self.passwords.clone());
+        self.spawn(async move { connect(&source, &passwords).await?.introspect().await })
+    }
+
+    /// Tries a data source that is still being edited, so the password is not saved.
+    pub fn test(&self, source: &DataSource, password: Option<String>) -> Job<Result<()>> {
+        let (source, passwords) = (source.clone(), self.passwords.clone());
+        self.spawn(async move {
+            match password {
+                Some(password) => Session::connect(&source, Some(&password)).await.map(|_| ()),
+                None => connect(&source, &passwords).await.map(|_| ()),
+            }
+        })
+    }
+
+    fn spawn<T: Send + 'static>(&self, task: impl Future<Output = T> + Send + 'static) -> Job<T> {
+        let (sender, receiver) = mpsc::channel();
+        let repaint = self.repaint.clone();
+        self.runtime.spawn(async move {
+            // The receiver is gone when the user closed the dialog or tab. Fine.
+            let _ = sender.send(task.await);
+            repaint.request_repaint();
+        });
+        Job(receiver)
+    }
+
+    /// Creates a session for one tab. It connects when the first command arrives.
+    pub fn session(&self, source: &DataSource) -> SessionHandle {
+        let (commands, inbox) = queue::unbounded_channel();
+        let (sender, events) = mpsc::channel();
+        let canceller = Arc::new(Mutex::new(None));
+        let actor = Actor {
+            source: source.clone(),
+            passwords: self.passwords.clone(),
+            session: None,
+            manual: false,
+            canceller: canceller.clone(),
+            events: sender,
+            repaint: self.repaint.clone(),
+        };
+        self.runtime.spawn(actor.run(inbox));
+        SessionHandle { commands, events, canceller, runtime: self.runtime.handle().clone() }
+    }
+}
+
+async fn connect(source: &DataSource, passwords: &Arc<Passwords>) -> Result<Session> {
+    let password = match (source.engine, passwords.memory.get(source.id)?) {
+        (Engine::Sqlite, _) => None,
+        (_, Some(password)) => Some(password),
+        (_, None) if source.save_password => {
+            // The keychain can show a prompt and block for as long as the user likes.
+            let (id, store) = (source.id, passwords.clone());
+            let saved = tokio::task::spawn_blocking(move || store.saved.get(id))
+                .await
+                .map_err(|e| DbError::new(ErrorKind::Io, e.to_string()))??;
+            if let Some(password) = &saved {
+                passwords.memory.set(source.id, password)?;
+            }
+            saved
+        }
+        (_, None) => None,
+    };
+    Session::connect(source, password.as_deref()).await
+}
+
+pub enum Command {
+    /// Runs statements in order and stops at the first error.
+    Run {
+        statements: Vec<String>,
+        window: Window,
+    },
+    /// Submits grid edits as one transaction.
+    Apply(Vec<String>),
+    Count(String),
+    Export {
+        sql: String,
+        table: String,
+        format: Format,
+        path: PathBuf,
+    },
+    SetManual(bool),
+    Commit,
+    Rollback,
+}
+
+pub enum Event {
+    Started {
+        sql: String,
+    },
+    Finished(Box<Execution>),
+    /// All statements of a [`Command::Run`] are done, or one has failed.
+    RunDone,
+    Applied(Result<()>),
+    Counted(Result<String>),
+    Exported(Result<(PathBuf, usize)>),
+    Transaction {
+        open: bool,
+        result: Result<()>,
+    },
+}
+
+pub struct Execution {
+    /// Position in [`Command::Run`].
+    pub index: usize,
+    pub sql: String,
+    pub window: Window,
+    pub result: Result<(Vec<ResultSet>, Finish)>,
+    pub notices: Vec<String>,
+    pub elapsed: Duration,
+}
+
+/// The UI side of a session.
+pub struct SessionHandle {
+    commands: queue::UnboundedSender<Command>,
+    events: mpsc::Receiver<Event>,
+    canceller: Arc<Mutex<Option<Canceller>>>,
+    runtime: tokio::runtime::Handle,
+}
+
+impl SessionHandle {
+    pub fn send(&self, command: Command) {
+        // The actor runs until this handle is dropped, so sending cannot fail.
+        let _ = self.commands.send(command);
+    }
+
+    pub fn poll(&self) -> Option<Event> {
+        self.events.try_recv().ok()
+    }
+
+    /// Stops the running statement. Its `Finished` event then reports the cancel.
+    pub fn cancel(&self) {
+        if let Some(canceller) = self.canceller.lock().unwrap().clone() {
+            self.runtime.spawn(async move { canceller.cancel().await });
+        }
+    }
+}
+
+/// Owns one session and works through its commands one by one.
+struct Actor {
+    source: DataSource,
+    passwords: Arc<Passwords>,
+    session: Option<Session>,
+    manual: bool,
+    canceller: Arc<Mutex<Option<Canceller>>>,
+    events: mpsc::Sender<Event>,
+    repaint: egui::Context,
+}
+
+impl Actor {
+    async fn run(mut self, mut inbox: queue::UnboundedReceiver<Command>) {
+        while let Some(command) = inbox.recv().await {
+            match command {
+                Command::Run { statements, window } => self.run_all(statements, window).await,
+                Command::Apply(statements) => {
+                    let result = match self.session().await {
+                        Ok(session) => session.apply(&statements).await,
+                        Err(error) => Err(error),
+                    };
+                    self.emit(Event::Applied(result));
+                }
+                Command::Count(sql) => {
+                    let result = self.count(&sql).await;
+                    self.emit(Event::Counted(result));
+                }
+                Command::Export { sql, table, format, path } => {
+                    let result = self.export(&sql, &table, format, &path).await.map(|rows| (path, rows));
+                    self.emit(Event::Exported(result));
+                }
+                Command::SetManual(manual) => {
+                    self.manual = manual;
+                    // Without a connection, `session` applies the mode on connecting.
+                    let result = match &mut self.session {
+                        Some(session) => session.set_manual(manual).await,
+                        None => Ok(()),
+                    };
+                    self.emit_transaction(result);
+                }
+                Command::Commit => {
+                    let result = match &mut self.session {
+                        Some(session) => session.commit().await,
+                        None => Ok(()),
+                    };
+                    self.emit_transaction(result);
+                }
+                Command::Rollback => {
+                    let result = match &mut self.session {
+                        Some(session) => session.rollback().await,
+                        None => Ok(()),
+                    };
+                    self.emit_transaction(result);
+                }
+            }
+        }
+    }
+
+    async fn run_all(&mut self, statements: Vec<String>, window: Window) {
+        for (index, sql) in statements.into_iter().enumerate() {
+            self.emit(Event::Started { sql: sql.clone() });
+            let started = Instant::now();
+            let result = match self.session().await {
+                Ok(session) => session.query(&sql, window).await,
+                Err(error) => Err(error),
+            };
+            let elapsed = started.elapsed();
+            let notices = self.session.as_mut().map(Session::take_notices).unwrap_or_default();
+            let failed = result.is_err();
+            // A dropped connection cannot recover. The next command opens a new one.
+            if result.as_ref().is_err_and(|e| e.kind == ErrorKind::Connection) {
+                self.session = None;
+                *self.canceller.lock().unwrap() = None;
+            }
+            self.emit(Event::Finished(Box::new(Execution { index, sql, window, result, notices, elapsed })));
+            self.emit_transaction(Ok(()));
+            if failed {
+                break;
+            }
+        }
+        self.emit(Event::RunDone);
+    }
+
+    async fn count(&mut self, sql: &str) -> Result<String> {
+        let (results, _) = self.session().await?.query(sql, Window::first(1)).await?;
+        let cell = results.first().and_then(|r| r.rows.first()).and_then(|row| row.first());
+        Ok(cell.and_then(rdg_db::Value::display).unwrap_or_default())
+    }
+
+    async fn export(&mut self, sql: &str, table: &str, format: Format, path: &PathBuf) -> Result<usize> {
+        let engine = self.source.engine;
+        let file = BufWriter::new(File::create(path)?);
+        let mut exporter = Exporter::new(file, format, engine, table);
+        self.session().await?.run(sql, Window::ALL, &mut exporter).await?;
+        Ok(exporter.finish()?.1)
+    }
+
+    async fn session(&mut self) -> Result<&mut Session> {
+        if self.session.is_none() {
+            let mut session = connect(&self.source, &self.passwords).await?;
+            if self.manual {
+                session.set_manual(true).await?;
+            }
+            *self.canceller.lock().unwrap() = Some(session.canceller());
+            self.session = Some(session);
+        }
+        Ok(self.session.as_mut().expect("connected above"))
+    }
+
+    fn emit_transaction(&self, result: Result<()>) {
+        let open = self.session.as_ref().is_some_and(Session::in_transaction);
+        self.emit(Event::Transaction { open, result });
+    }
+
+    fn emit(&self, event: Event) {
+        let _ = self.events.send(event);
+        self.repaint.request_repaint();
+    }
+}

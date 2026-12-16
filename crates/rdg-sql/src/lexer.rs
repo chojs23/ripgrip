@@ -1,0 +1,188 @@
+use std::ops::Range;
+
+use crate::{Dialect, words};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenKind {
+    Whitespace,
+    Comment,
+    Keyword,
+    Ident,
+    QuotedIdent,
+    String,
+    Number,
+    /// A bind parameter: `$1`, `:name`, `?`, `@var`.
+    Param,
+    /// `(`, `)`, `,`, `;`, `.`
+    Punct,
+    Operator,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Token {
+    pub kind: TokenKind,
+    pub start: usize,
+    pub end: usize,
+}
+
+impl Token {
+    pub fn range(&self) -> Range<usize> {
+        self.start..self.end
+    }
+
+    pub fn is_trivia(&self) -> bool {
+        matches!(self.kind, TokenKind::Whitespace | TokenKind::Comment)
+    }
+}
+
+/// Splits `text` into tokens that cover every byte, in order.
+///
+/// Unterminated strings and comments run to the end of the text. That is what
+/// the user sees while typing, and it keeps the tokens gap-free for highlighting.
+pub fn tokenize(text: &str, dialect: Dialect) -> Vec<Token> {
+    let mut lexer = Lexer { text, bytes: text.as_bytes(), dialect };
+    let mut tokens = Vec::new();
+    let mut pos = 0;
+    while pos < text.len() {
+        let (kind, end) = lexer.next(pos);
+        tokens.push(Token { kind, start: pos, end });
+        pos = end;
+    }
+    tokens
+}
+
+struct Lexer<'a> {
+    text: &'a str,
+    bytes: &'a [u8],
+    dialect: Dialect,
+}
+
+impl Lexer<'_> {
+    fn next(&mut self, pos: usize) -> (TokenKind, usize) {
+        use TokenKind::*;
+        let byte = self.bytes[pos];
+        let peek = self.bytes.get(pos + 1).copied().unwrap_or(0);
+        let mysql = self.dialect == Dialect::Mysql;
+        let postgres = self.dialect == Dialect::Postgres;
+
+        match byte {
+            b if b.is_ascii_whitespace() => (Whitespace, self.scan(pos, |c| c.is_ascii_whitespace())),
+            // MySQL only reads `--` as a comment when whitespace follows it.
+            b'-' if peek == b'-' && (!mysql || self.bytes.get(pos + 2).is_none_or(u8::is_ascii_whitespace)) => {
+                (Comment, self.line_end(pos))
+            }
+            b'#' if mysql => (Comment, self.line_end(pos)),
+            b'/' if peek == b'*' => (Comment, self.block_comment(pos)),
+
+            b'\'' => (String, self.quoted(pos, b'\'', mysql)),
+            b'"' if mysql => (String, self.quoted(pos, b'"', true)),
+            b'"' => (QuotedIdent, self.quoted(pos, b'"', false)),
+            b'`' if !postgres => (QuotedIdent, self.quoted(pos, b'`', false)),
+            b'[' if self.dialect == Dialect::Sqlite => (QuotedIdent, self.quoted(pos, b']', false)),
+            // Postgres E'..' strings are the only ones there with backslash escapes.
+            b'e' | b'E' if postgres && peek == b'\'' => (String, self.quoted(pos + 1, b'\'', true)),
+            b'x' | b'X' | b'b' | b'B' if peek == b'\'' => (String, self.quoted(pos + 1, b'\'', false)),
+            b'$' if postgres => match self.dollar_quoted(pos) {
+                Some(end) => (String, end),
+                None => (Param, self.scan(pos + 1, |c| c.is_ascii_digit())),
+            },
+
+            b'0'..=b'9' => (Number, self.number(pos)),
+            b'.' if peek.is_ascii_digit() => (Number, self.number(pos)),
+            b'(' | b')' | b',' | b';' | b'.' => (Punct, pos + 1),
+            b'?' if !postgres => (Param, pos + 1),
+            // `::` is a Postgres cast. A single colon starts a named parameter.
+            b':' if peek == b':' => (Operator, pos + 2),
+            b':' | b'@' if is_word_byte(peek) => (Param, self.scan(pos + 1, is_word_byte)),
+
+            b if is_word_byte(b) => {
+                let end = self.scan(pos, is_word_byte);
+                let keyword = words::is_keyword(&self.text[pos..end]);
+                (if keyword { Keyword } else { Ident }, end)
+            }
+            _ => (Operator, pos + 1),
+        }
+    }
+
+    fn scan(&self, start: usize, accept: impl Fn(u8) -> bool) -> usize {
+        self.bytes[start..].iter().position(|&b| !accept(b)).map_or(self.text.len(), |n| start + n)
+    }
+
+    fn line_end(&self, start: usize) -> usize {
+        self.scan(start, |b| b != b'\n')
+    }
+
+    fn block_comment(&self, start: usize) -> usize {
+        // Postgres block comments nest, the others end at the first `*/`.
+        let mut depth = 0;
+        let mut pos = start;
+        while pos < self.bytes.len() {
+            match &self.bytes[pos..self.bytes.len().min(pos + 2)] {
+                b"/*" if depth == 0 || self.dialect == Dialect::Postgres => {
+                    depth += 1;
+                    pos += 2;
+                }
+                b"*/" => {
+                    depth -= 1;
+                    pos += 2;
+                    if depth == 0 {
+                        return pos;
+                    }
+                }
+                _ => pos += 1,
+            }
+        }
+        self.text.len()
+    }
+
+    /// Scans a quoted token whose opening quote is at `open`.
+    fn quoted(&self, open: usize, close: u8, backslash: bool) -> usize {
+        let mut pos = open + 1;
+        while pos < self.bytes.len() {
+            match self.bytes[pos] {
+                b'\\' if backslash => pos += 2,
+                b if b == close => {
+                    if self.bytes.get(pos + 1) == Some(&close) && close != b']' {
+                        pos += 2;
+                    } else {
+                        return pos + 1;
+                    }
+                }
+                _ => pos += 1,
+            }
+        }
+        self.text.len()
+    }
+
+    /// `$$ ... $$` and `$tag$ ... $tag$`. Returns `None` for `$1`.
+    fn dollar_quoted(&self, start: usize) -> Option<usize> {
+        let tag_end = self.scan(start + 1, |b| b != b'$' && is_word_byte(b));
+        if self.bytes.get(tag_end) != Some(&b'$') || self.bytes.get(start + 1).is_some_and(u8::is_ascii_digit) {
+            return None;
+        }
+        let tag = &self.text[start..=tag_end];
+        let body = tag_end + 1;
+        Some(self.text[body..].find(tag).map_or(self.text.len(), |n| body + n + tag.len()))
+    }
+
+    fn number(&self, start: usize) -> usize {
+        if self.bytes[start] == b'0' && matches!(self.bytes.get(start + 1), Some(b'x' | b'X')) {
+            return self.scan(start + 2, |b| b.is_ascii_hexdigit());
+        }
+        let mut end = self.scan(start, |b| b.is_ascii_digit() || b == b'.');
+        if matches!(self.bytes.get(end), Some(b'e' | b'E')) {
+            let sign = usize::from(matches!(self.bytes.get(end + 1), Some(b'+' | b'-')));
+            if self.bytes.get(end + 1 + sign).is_some_and(u8::is_ascii_digit) {
+                end = self.scan(end + 1 + sign, |b| b.is_ascii_digit());
+            }
+        }
+        end
+    }
+}
+
+/// Bytes above 0x7F belong to multi-byte characters, which are valid in
+/// identifiers. Treating them as word bytes also keeps token edges on character
+/// boundaries.
+fn is_word_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b == b'$' || b >= 0x80
+}
