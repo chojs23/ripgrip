@@ -23,6 +23,7 @@ use gpui_kit::{
 };
 use rdg_db::{
     Console, DataSource, DbError, DbObject, ObjectKind, SecretStore, Store, TableKind, WindowState, change::Item,
+    import::Imported,
 };
 use uuid::Uuid;
 
@@ -607,10 +608,14 @@ impl MainWindow {
         let Some(table) = workspace.read(cx).table(id, &object.schema, &object.name).cloned() else { return };
         let (app, object) = (cx.weak_entity(), object.clone());
         let to = (object.schema.clone(), &table);
-        let on_done = move |count: usize, window: &mut Window, cx: &mut App| {
+        let on_done = move |Imported { rows, warning }: Imported, window: &mut Window, cx: &mut App| {
             let _ = app.update(cx, |app, cx| {
-                let text = format!("{} imported into {}", counted(count, "row"), object.name);
-                app.status = Status { text, is_error: false };
+                let mut text = format!("{} imported into {}", counted(rows, "row"), object.name);
+                let is_error = warning.is_some();
+                if let Some(warning) = warning {
+                    text += &format!(". New rows may get numbers that are taken: {warning}");
+                }
+                app.status = Status { text, is_error };
                 app.rows_changed(id, &object, window, cx);
             });
         };

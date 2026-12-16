@@ -21,7 +21,7 @@ use rdg_db::{
     ResultSet, SecretStore, Session, Tunnels, Window,
     csv::{CsvFormat, Preview},
     export::{Exporter, Format},
-    import::Import,
+    import::{Import, Imported},
 };
 use tokio::{
     runtime::Runtime,
@@ -216,7 +216,7 @@ pub enum Event {
     Exported(Result<(PathBuf, usize)>),
     /// The number of rows so far.
     Importing(usize),
-    Imported(Result<usize>),
+    Imported(Result<Imported>),
     Transaction {
         open: bool,
         result: Result<()>,

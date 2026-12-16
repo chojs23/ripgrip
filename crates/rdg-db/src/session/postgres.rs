@@ -106,7 +106,7 @@ impl Connection {
     pub async fn fetch(
         &mut self,
         sql: &str,
-        is_query: bool,
+        with_cursor: bool,
         with_origins: bool,
         in_transaction: bool,
         window: Window,
@@ -128,7 +128,7 @@ impl Connection {
             })
             .collect();
 
-        if is_query && !columns.is_empty() {
+        if with_cursor && !columns.is_empty() {
             self.fetch_cursor(sql, columns, in_transaction, window, sink).await?;
             return Ok(Finish::Rows);
         }

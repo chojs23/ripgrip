@@ -10,7 +10,8 @@ use crate::{
     Catalog, Collector, Column, DataSource, DbError, Engine, ErrorKind, Plan, Result, ResultSet, Value, Window,
     catalog::{Assembler, CatalogQueries, text},
     csv::Reader,
-    import::{BATCH_BYTES, BATCH_ROWS, Import},
+    edit,
+    import::{BATCH_BYTES, BATCH_ROWS, Import, Imported},
     plan,
     tunnel::{Tunnel, Tunnels},
 };
@@ -231,13 +232,16 @@ impl Session {
     ///
     /// `progress` gets the number of rows so far. It can stop the import by returning
     /// `false`.
-    pub async fn import(&mut self, import: &Import, mut progress: impl FnMut(usize) -> bool) -> Result<usize> {
+    pub async fn import(&mut self, import: &Import, mut progress: impl FnMut(usize) -> bool) -> Result<Imported> {
         self.begin_if_manual().await?;
         let [begin, accept, undo] = self.step();
         self.exec(begin).await?;
-        let result = self.import_all(import, &mut progress).await;
+        let result = match self.import_all(import, &mut progress).await {
+            Ok(rows) => self.pass_numbers(import).await.map(|warning| Imported { rows, warning }),
+            Err(error) => Err(error),
+        };
         match result {
-            Ok(count) => self.exec(accept).await.map(|()| count),
+            Ok(imported) => self.exec(accept).await.map(|()| imported),
             Err(error) => {
                 let _ = self.exec(undo).await;
                 Err(error)
@@ -287,6 +291,43 @@ impl Session {
             }
         }
         Err(error)
+    }
+
+    /// Makes PostgreSQL go on behind the numbers that came from the file. The other
+    /// databases do this by themselves.
+    ///
+    /// The rows are worth keeping if this fails, for example because the user may not
+    /// change the sequence. Then it returns the reason.
+    async fn pass_numbers(&mut self, import: &Import) -> Result<Option<String>> {
+        if self.engine != Engine::Postgres {
+            return Ok(None);
+        }
+        self.exec("SAVEPOINT rdg_numbers").await?;
+        match self.move_sequences(import).await {
+            Ok(()) => self.exec("RELEASE SAVEPOINT rdg_numbers").await.map(|()| None),
+            Err(error) if error.kind == ErrorKind::Query => {
+                self.exec("ROLLBACK TO SAVEPOINT rdg_numbers").await.map(|()| Some(error.message))
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn move_sequences(&mut self, import: &Import) -> Result<()> {
+        let table = import.table_name(self.engine);
+        for row in self.rows(&import.sequences()).await? {
+            let (column, sequence) = (edit::quote(self.engine, &text(&row, 0)), text(&row, 1));
+            // On its own, as it can take a while. Others may take numbers in the meantime,
+            // and the sequence must never go back.
+            let largest = self.rows(&format!("SELECT max({column}) FROM {table}")).await?;
+            let Some(Value::Number(largest)) = largest.first().and_then(|row| row.first()) else { continue };
+            let name = edit::literal(self.engine, &Value::Text(sequence.clone()));
+            // Without `is_called`, the last value is the next number and not a used one.
+            self.exec(&format!(
+                "SELECT setval({name}, {largest}) FROM {sequence} WHERE last_value + is_called::int <= {largest}"
+            ))
+            .await?;
+        }
+        Ok(())
     }
 
     /// The commands that start, keep and undo a step. In an open transaction the step is
@@ -401,11 +442,13 @@ impl Session {
         self.fetch(sql, Window::ALL, &mut Collector::new(Window::ALL), false).await.map(|_| ())
     }
 
-    /// `with_origins` fills [`Column::origin`], which takes extra work on PostgreSQL.
-    async fn fetch(&mut self, sql: &str, window: Window, sink: &mut dyn Sink, with_origins: bool) -> Result<Finish> {
-        let query = statement_kind(sql, self.engine.dialect()) == StatementKind::Query;
+    /// A statement `of_user` gets [`Column::origin`], which takes extra work on PostgreSQL.
+    /// Its rows come through a cursor, and that can open and commit a transaction. The
+    /// statements of the app itself must not do this, as they can be a part of a step.
+    async fn fetch(&mut self, sql: &str, window: Window, sink: &mut dyn Sink, of_user: bool) -> Result<Finish> {
+        let with_cursor = of_user && statement_kind(sql, self.engine.dialect()) == StatementKind::Query;
         match &mut self.driver {
-            Driver::Postgres(c) => c.fetch(sql, query, with_origins, self.in_transaction, window, sink).await,
+            Driver::Postgres(c) => c.fetch(sql, with_cursor, of_user, self.in_transaction, window, sink).await,
             Driver::Mysql(c) => c.fetch(sql, window, sink).await,
             Driver::Sqlite(c) => c.fetch(sql, window, sink),
         }

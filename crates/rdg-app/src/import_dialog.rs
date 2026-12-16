@@ -25,7 +25,7 @@ use gpui_kit::{
 use rdg_db::{
     ColumnInfo, DataSource, ErrorKind, Table,
     csv::{CsvFormat, DELIMITERS, ENCODINGS, Preview},
-    import::Import,
+    import::{Import, Imported},
 };
 
 use crate::{
@@ -36,7 +36,7 @@ use crate::{
     workspace::Workspace,
 };
 
-type OnDone = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+type OnDone = Rc<dyn Fn(Imported, &mut Window, &mut App)>;
 
 pub struct ImportDialog {
     path: PathBuf,
@@ -59,13 +59,13 @@ pub struct ImportDialog {
 }
 
 impl ImportDialog {
-    /// `on_done` gets the number of rows.
+    /// `on_done` is called once the rows are in the table.
     pub fn open(
         path: PathBuf,
         (schema, table): (String, &Table),
         source: &DataSource,
         workspace: &Entity<Workspace>,
-        on_done: impl Fn(usize, &mut Window, &mut App) + 'static,
+        on_done: impl Fn(Imported, &mut Window, &mut App) + 'static,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -218,10 +218,10 @@ impl ImportDialog {
             Event::Imported(result) => {
                 self.running = None;
                 match result {
-                    Ok(count) => {
+                    Ok(imported) => {
                         window.close_dialog(cx);
                         let on_done = self.on_done.clone();
-                        window.defer(cx, move |window, cx| on_done(count, window, cx));
+                        window.defer(cx, move |window, cx| on_done(imported, window, cx));
                     }
                     Err(error) if error.kind == ErrorKind::Cancelled => {
                         self.error = Some("The import was stopped. Nothing was imported.".into());

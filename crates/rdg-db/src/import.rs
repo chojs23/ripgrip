@@ -26,12 +26,50 @@ pub struct Import {
     pub empty_is_null: bool,
 }
 
+/// What an import has done.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Imported {
+    pub rows: usize,
+    /// Why the next new row may get a number that a row of the file already has.
+    pub warning: Option<String>,
+}
+
 impl Import {
     /// The start of an `INSERT`, up to the rows.
     pub(crate) fn head(&self, engine: Engine) -> String {
-        let table = edit::qualified(engine, &self.schema, &self.table);
+        let table = self.table_name(engine);
         let names: Vec<String> = self.columns.iter().map(|(column, _)| edit::quote(engine, &column.name)).collect();
         format!("INSERT INTO {table} ({}) VALUES ", names.join(", "))
+    }
+
+    /// Finds the PostgreSQL sequences that number the filled columns, each with its column.
+    ///
+    /// Such a column is an identity, or its default takes the next number of a sequence.
+    /// Sequences that count down are left out, as the largest number does not matter there.
+    pub(crate) fn sequences(&self) -> String {
+        let table = edit::literal(Engine::Postgres, &Value::Text(self.table_name(Engine::Postgres)));
+        let names = self.columns.iter().map(|(column, _)| Value::Text(column.name.clone()));
+        let names: Vec<String> = names.map(|name| edit::literal(Engine::Postgres, &name)).collect();
+        format!(
+            "SELECT a.attname, s.seqrelid::regclass::text
+             FROM pg_attribute a
+             CROSS JOIN LATERAL (
+                 SELECT pg_get_serial_sequence({table}, a.attname)::regclass::oid AS id
+                 UNION
+                 SELECT d.refobjid
+                 FROM pg_attrdef f
+                 JOIN pg_depend d ON d.classid = 'pg_attrdef'::regclass AND d.objid = f.oid
+                 WHERE f.adrelid = a.attrelid AND f.adnum = a.attnum AND d.refclassid = 'pg_class'::regclass
+             ) used
+             JOIN pg_sequence s ON s.seqrelid = used.id AND s.seqincrement > 0
+             WHERE a.attrelid = {table}::regclass AND a.attname IN ({})
+                 AND a.atttypid IN ('int2'::regtype, 'int4'::regtype, 'int8'::regtype)",
+            names.join(", ")
+        )
+    }
+
+    pub(crate) fn table_name(&self, engine: Engine) -> String {
+        edit::qualified(engine, &self.schema, &self.table)
     }
 
     pub(crate) fn row(&self, engine: Engine, record: &Record) -> String {
