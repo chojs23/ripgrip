@@ -21,7 +21,7 @@ use rdg_db::{
     DataSource, Engine,
     complete::{Candidate, CandidateKind, complete},
 };
-use rdg_sql::{Edit, TokenKind, format, same_place, split, statement_at, toggle_comment, tokenize};
+use rdg_sql::{Edit, TokenKind, format, inspect, same_place, split, statement_at, toggle_comment, tokenize};
 use uuid::Uuid;
 
 use crate::{
@@ -88,12 +88,13 @@ impl SqlEditor {
             state.lsp_mut().completion_menu.max_width = px(420.);
             state.set_value(text, window, cx);
             state.set_selected_range(end..end, cx);
+            mark_problems(&mut state, engine.get(), None, cx);
             state
         });
         let frame = state.update(cx, |state, cx| state.create_range_decorations_collection(Vec::new(), cx));
         let changed = cx.subscribe(&state, |editor, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
-                editor.clear_error(cx);
+                editor.mark_problems(None, cx);
                 cx.emit(Changed);
             }
         });
@@ -130,6 +131,7 @@ impl SqlEditor {
     /// Replaces everything, without a way back through Undo.
     pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| state.set_value(text, window, cx));
+        self.mark_problems(None, cx);
     }
 
     pub fn text(&self, cx: &App) -> String {
@@ -140,6 +142,7 @@ impl SqlEditor {
         self.source.set(source.id);
         self.engine.set(source.engine);
         self.state.update(cx, |state, cx| highlight(state, &self.engine, cx));
+        self.mark_problems(None, cx);
     }
 
     /// The statements that Execute runs: those in the selection, or the one at the
@@ -203,28 +206,21 @@ impl SqlEditor {
 
     /// Underlines the word where a statement failed.
     pub fn show_error(&mut self, offset: usize, message: &str, cx: &mut Context<Self>) {
-        self.state.update(cx, |state, cx| {
-            let text = state.text().to_string();
-            let Some(rest) = text.get(offset..) else { return };
-            let word = rest.find(|c: char| !c.is_alphanumeric() && c != '_').unwrap_or(rest.len());
-            let length = word.max(rest.chars().next().map_or(0, char::len_utf8));
-            let range = state.text().offset_to_position(offset)..state.text().offset_to_position(offset + length);
-            let error = Diagnostic::new(range, message.to_owned()).with_severity(DiagnosticSeverity::Error);
-            if let Some(diagnostics) = state.diagnostics_mut() {
-                diagnostics.clear();
-                diagnostics.push(error);
-            }
-            cx.notify();
-        });
+        let text = self.text(cx);
+        let Some(rest) = text.get(offset..) else { return };
+        let word = rest.find(|c: char| !c.is_alphanumeric() && c != '_').unwrap_or(rest.len());
+        let length = word.max(rest.chars().next().map_or(0, char::len_utf8));
+        self.mark_problems(Some((offset..offset + length, message.to_owned())), cx);
     }
 
     pub fn clear_error(&mut self, cx: &mut Context<Self>) {
-        self.state.update(cx, |state, cx| {
-            if let Some(diagnostics) = state.diagnostics_mut().filter(|d| !d.is_empty()) {
-                diagnostics.clear();
-                cx.notify();
-            }
-        });
+        self.mark_problems(None, cx);
+    }
+
+    fn mark_problems(&mut self, error: Option<(Range<usize>, String)>, cx: &mut Context<Self>) {
+        if !self.read_only {
+            self.state.update(cx, |state, cx| mark_problems(state, self.engine.get(), error, cx));
+        }
     }
 
     /// Runs whenever the caret, the text or the popup changes.
@@ -269,6 +265,28 @@ impl Render for SqlEditor {
             .on_action(cx.listener(|editor, _: &Format, window, cx| editor.format(window, cx)))
             .child(editor.h(relative(1.)).aria_label("SQL").appearance(false).text_size(TEXT))
     }
+}
+
+/// Underlines what a check of the SQL finds, and the error of the last run.
+fn mark_problems(
+    state: &mut EditorState,
+    engine: Engine,
+    error: Option<(Range<usize>, String)>,
+    cx: &mut Context<EditorState>,
+) {
+    let warnings = inspect(&state.text().to_string(), engine.dialect()).into_iter();
+    let mut problems: Vec<_> = warnings.map(|w| (w.range, w.message, DiagnosticSeverity::Warning)).collect();
+    problems.extend(error.map(|(range, message)| (range, message, DiagnosticSeverity::Error)));
+    // The editor looks them up by their place.
+    problems.sort_by_key(|(range, ..)| range.start);
+    let text = state.text().clone();
+    let Some(marks) = state.diagnostics_mut().filter(|marks| !marks.is_empty() || !problems.is_empty()) else { return };
+    marks.reset(&text);
+    marks.extend(problems.into_iter().map(|(range, message, severity)| {
+        let range = text.offset_to_position(range.start)..text.offset_to_position(range.end);
+        Diagnostic::new(range, message).with_severity(severity)
+    }));
+    cx.notify();
 }
 
 // ----------------------------------------------------------------------------

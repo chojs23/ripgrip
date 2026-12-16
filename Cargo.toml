@@ -16,7 +16,9 @@ rdg-db = { path = "crates/rdg-db" }
 directories = "6"
 futures-util = "0.3"
 # Both are young and change fast, so updates are taken on purpose.
-gpui-kit = "=1.0.0"
+# The editor colours warnings and their notes only with `tree-sitter`. Otherwise they
+# are transparent.
+gpui-kit = { version = "=1.0.0", features = ["tree-sitter"] }
 gpui_platform_apple = { version = "=0.3.0", features = ["font-kit", "test-support"] }
 keyring = "4"
 # Types in the editor's completion interface. Has to match gpui-kit.

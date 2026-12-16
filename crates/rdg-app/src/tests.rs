@@ -125,6 +125,17 @@ impl Driver {
         )
     }
 
+    /// Waits until a statement of the app has changed the shop.
+    #[track_caller]
+    fn until_scalar(&mut self, sql: &str, expected: &str) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.scalar(sql) != expected {
+            assert!(Instant::now() < deadline, "timed out waiting for {expected} from {sql}");
+            self.act(|_, _| ());
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     /// Does something in the window, and lets the app react to it.
     fn act<R>(&mut self, act: impl FnOnce(&mut Window, &mut App) -> R) -> R {
         let result = self.cx.update_window(self.window, |_, window, cx| act(window, cx)).unwrap();
@@ -424,6 +435,24 @@ fn hidden_schemas_stay_hidden_after_a_restart() {
     app.screenshot("schemas hidden");
     let items = app.act(|window, _| window.find_all_by_role(Role::TreeItem));
     assert!(!items.iter().any(|item| matches!(item.label(), Some("archive" | "staging"))));
+}
+
+#[test]
+fn a_delete_without_where_asks_first() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    app.key("cmd-shift-l");
+    app.until_label("SQL");
+    app.type_text("DELETE FROM orders");
+    app.key("cmd-enter");
+    app.until_label("Run Without WHERE?");
+    app.screenshot("risky");
+    app.click("Cancel");
+    assert_eq!(app.scalar("SELECT count(*) FROM orders"), "1200");
+    app.key("cmd-enter");
+    app.click("Run");
+    app.until_scalar("SELECT count(*) FROM orders", "0");
 }
 
 #[test]

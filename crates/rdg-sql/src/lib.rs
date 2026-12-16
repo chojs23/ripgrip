@@ -7,6 +7,7 @@
 mod comment;
 mod context;
 mod format;
+mod inspect;
 mod lexer;
 mod parameters;
 mod split;
@@ -15,6 +16,7 @@ mod words;
 pub use comment::toggle_comment;
 pub use context::{CompletionContext, Expected, Relation, completion_context, single_table};
 pub use format::{format, same_place};
+pub use inspect::{Warning, inspect};
 pub use lexer::{Token, TokenKind, tokenize};
 pub use parameters::{Bound, Parameter, parameters};
 pub use split::{Statement, split, statement_at};

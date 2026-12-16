@@ -20,7 +20,7 @@ use gpui_kit::{
     px,
 };
 use rdg_db::{Console, DataSource, DbError, Engine, ErrorKind, Finish, Window as RowWindow};
-use rdg_sql::{Bound, StatementKind, completion_context, statement_kind, tokenize};
+use rdg_sql::{Bound, StatementKind, completion_context, inspect, statement_kind, tokenize};
 use uuid::Uuid;
 
 use crate::{
@@ -362,7 +362,23 @@ impl ConsoleTab {
         });
     }
 
+    /// Runs the SQL, after a question if that writes to every row of a table.
     fn run_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (text, dialect) = (self.text(cx), self.source.engine.dialect());
+        let ranges = self.editor.read(cx).statements_to_run(&text, cx);
+        let warnings = ranges.into_iter().flat_map(|range| inspect(&text[range], dialect));
+        let risks: Vec<String> = warnings.filter(|warning| warning.is_risky).map(|warning| warning.message).collect();
+        if risks.is_empty() || self.run.is_some() {
+            return self.run_statements(window, cx);
+        }
+        let question = Question { title: "Run Without WHERE?", message: risks.join("\n"), button: "Run" };
+        let tab = cx.weak_entity();
+        ask(question, window, cx, move |window, cx| {
+            let _ = tab.update(cx, |tab, cx| tab.run_statements(window, cx));
+        });
+    }
+
+    fn run_statements(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.with_statements(window, cx, |tab, script, cx| {
             let statements = script.iter().map(|(_, bound)| bound.sql.clone()).collect();
             tab.output.update(cx, |output, cx| output.clear(cx));

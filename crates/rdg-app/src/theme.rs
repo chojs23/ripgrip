@@ -231,4 +231,10 @@ fn style(theme: &mut Theme, p: &Palette) {
         "property": { "color": p.property },
     }))
     .expect("the names are those of the library");
+    // The marks under errors and warnings, and the notes that explain them.
+    editor.status = serde_json::from_value(json!({
+        "error": p.danger, "error.background": p.popup, "error.border": p.border,
+        "warning": p.warning, "warning.background": p.popup, "warning.border": p.border,
+    }))
+    .expect("the names are those of the library");
 }

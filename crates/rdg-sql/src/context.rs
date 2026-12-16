@@ -109,7 +109,7 @@ fn is_closed(literal: &str) -> bool {
     literal.len() > 1 && matches!(literal.as_bytes().last(), Some(b'\'' | b'"' | b'$'))
 }
 
-fn significant(text: &str, dialect: Dialect) -> Vec<Token> {
+pub(crate) fn significant(text: &str, dialect: Dialect) -> Vec<Token> {
     tokenize(text, dialect).into_iter().filter(|t| !t.is_trivia()).collect()
 }
 
@@ -180,7 +180,7 @@ fn relations(text: &str, tokens: &[Token]) -> Vec<Relation> {
 }
 
 /// Reads `[schema.]name [[AS] alias]` and returns the index after it.
-fn relation(text: &str, tokens: &[Token], start: usize) -> Option<(Relation, usize)> {
+pub(crate) fn relation(text: &str, tokens: &[Token], start: usize) -> Option<(Relation, usize)> {
     let name_at = |i: usize| tokens.get(i).filter(|t| is_name(t)).map(|t| unquote(&text[t.range()]));
     let is = |i: usize, s: &str| tokens.get(i).is_some_and(|t| text[t.range()].eq_ignore_ascii_case(s));
 

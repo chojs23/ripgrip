@@ -1,0 +1,130 @@
+//! Finds SQL that a database accepts, but that is rarely what somebody wants.
+
+use std::ops::Range;
+
+use crate::{
+    Dialect, Token, TokenKind,
+    context::{relation, significant},
+    split,
+};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Warning {
+    pub range: Range<usize>,
+    pub message: String,
+    /// Running the statement can lose data, so it is worth a question first.
+    pub is_risky: bool,
+}
+
+/// Checks every statement of a script. The warnings are in the order of the text.
+pub fn inspect(text: &str, dialect: Dialect) -> Vec<Warning> {
+    let mut warnings = Vec::new();
+    for statement in split(text, dialect) {
+        let sql = &text[statement.range.clone()];
+        let tokens = significant(sql, dialect);
+        let found = writes_to_every_row(sql, &tokens).into_iter().chain(comparisons_with_null(sql, &tokens));
+        warnings.extend(found.map(|warning| {
+            let Range { start, end } = warning.range;
+            Warning { range: start + statement.range.start..end + statement.range.start, ..warning }
+        }));
+    }
+    warnings.sort_by_key(|warning| warning.range.start);
+    warnings
+}
+
+fn upper(sql: &str, token: &Token) -> String {
+    sql[token.range()].to_ascii_uppercase()
+}
+
+/// `UPDATE` and `DELETE` without anything that picks rows.
+fn writes_to_every_row(sql: &str, tokens: &[Token]) -> Vec<Warning> {
+    let word = |index: usize| tokens.get(index).map(|token| upper(sql, token)).unwrap_or_default();
+    // The body of a routine or trigger is only stored here, and runs later.
+    if word(0) == "CREATE" {
+        return Vec::new();
+    }
+    let mut warnings = Vec::new();
+    for (index, token) in tokens.iter().enumerate() {
+        // Other places of these words are no statements: `ON DELETE CASCADE`,
+        // `FOR UPDATE`. A parenthesis comes before a write in or after a CTE.
+        if token.kind != TokenKind::Keyword || index > 0 && !matches!(word(index - 1).as_str(), "(" | ")") {
+            continue;
+        }
+        let (verb, mut name) = match (word(index).as_str(), word(index + 1).as_str()) {
+            ("UPDATE", _) => ("Changes", index + 1),
+            ("DELETE", "FROM") => ("Deletes", index + 2),
+            _ => continue,
+        };
+        // `UPDATE ONLY t` in PostgreSQL, `UPDATE OR IGNORE t` in SQLite.
+        while tokens.get(name).is_some_and(|token| token.kind == TokenKind::Keyword) {
+            name += 1;
+        }
+        let Some((table, next)) = relation(sql, tokens, name) else { continue };
+
+        let (mut depth, mut picks_rows) = (0_usize, false);
+        // A half typed UPDATE does nothing yet.
+        let mut is_complete = verb == "Deletes";
+        for token in &tokens[next..] {
+            match upper(sql, token).as_str() {
+                "(" => depth += 1,
+                ")" if depth == 0 => break,
+                ")" => depth -= 1,
+                "SET" if depth == 0 => is_complete = true,
+                "WHERE" | "JOIN" | "STRAIGHT_JOIN" | "LIMIT" if depth == 0 => picks_rows = true,
+                _ => {}
+            }
+        }
+        if is_complete && !picks_rows {
+            warnings.push(Warning {
+                range: token.start..tokens[next - 1].end,
+                message: format!("{verb} every row of {}, as there is no WHERE.", table.name),
+                is_risky: true,
+            });
+        }
+    }
+    warnings
+}
+
+/// `x = NULL` in a condition. The result is never true, not even if `x` is null.
+fn comparisons_with_null(sql: &str, tokens: &[Token]) -> Vec<Warning> {
+    let mut warnings = Vec::new();
+    // In `SET x = NULL` the same characters are an assignment. After a parenthesis the
+    // text goes on with what it was before.
+    let (mut in_condition, mut outer) = (false, Vec::new());
+    for (index, token) in tokens.iter().enumerate() {
+        match upper(sql, token).as_str() {
+            "(" => outer.push(in_condition),
+            ")" => in_condition = outer.pop().unwrap_or_default(),
+            "WHERE" | "ON" | "HAVING" | "WHEN" => in_condition = true,
+            "SELECT" | "SET" | "UPDATE" | "THEN" | "VALUES" | "GROUP" | "ORDER" | "RETURNING" => in_condition = false,
+            "NULL" if in_condition => {
+                let operator = operator_before(tokens, index);
+                let instead = match &sql[operator.clone()] {
+                    "=" | "==" => "IS NULL",
+                    "<>" | "!=" => "IS NOT NULL",
+                    _ => continue,
+                };
+                warnings.push(Warning {
+                    range: operator.start..token.end,
+                    message: format!("This is never true, as nothing compares with NULL. Use {instead}."),
+                    is_risky: false,
+                });
+            }
+            _ => {}
+        }
+    }
+    warnings
+}
+
+/// The whole operator in front of a token. The lexer takes it apart, but `<=>` and `=>`
+/// mean something else than `=`.
+fn operator_before(tokens: &[Token], index: usize) -> Range<usize> {
+    let mut operator = tokens[index].start..tokens[index].start;
+    for token in tokens[..index].iter().rev().take_while(|token| token.kind == TokenKind::Operator) {
+        if !operator.is_empty() && token.end != operator.start {
+            break;
+        }
+        operator = if operator.is_empty() { token.range() } else { token.start..operator.end };
+    }
+    operator
+}

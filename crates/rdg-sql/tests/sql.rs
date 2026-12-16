@@ -1,6 +1,6 @@
 use rdg_sql::{
-    Bound, Dialect, Expected, TokenKind, completion_context, format, parameters, single_table, split, statement_at,
-    toggle_comment, tokenize,
+    Bound, Dialect, Expected, TokenKind, completion_context, format, inspect, parameters, single_table, split,
+    statement_at, toggle_comment, tokenize,
 };
 
 fn statements(text: &str, dialect: Dialect) -> Vec<&str> {
@@ -176,4 +176,26 @@ fn comments_lines_out_and_in_again() {
     let commented = toggle_comment(text, all.clone()).text;
     assert_eq!(commented, "-- select a,\n--   b\n\n-- from t");
     assert_eq!(toggle_comment(&commented, 0..commented.len()).text, text);
+}
+
+#[test]
+fn warns_about_writes_to_every_row() {
+    let risky = |sql: &str, dialect| {
+        let warnings = inspect(sql, dialect).into_iter().filter(|warning| warning.is_risky);
+        warnings.map(|warning| sql[warning.range].to_owned()).collect::<Vec<_>>()
+    };
+    let script = "DELETE FROM a WHERE id = 1; DELETE FROM shop.b RETURNING id; UPDATE c SET x = (SELECT 1 WHERE true);\n\
+                  WITH old AS (DELETE FROM d RETURNING *) SELECT * FROM old WHERE id = 1;\n\
+                  SELECT * FROM e FOR UPDATE; CREATE TABLE f (g int REFERENCES g ON DELETE CASCADE)";
+    assert_eq!(risky(script, Dialect::Postgres), ["DELETE FROM shop.b", "UPDATE c", "DELETE FROM d"]);
+    let limited = "UPDATE a JOIN b ON a.id = b.id SET a.x = 1; DELETE FROM a ORDER BY id LIMIT 5";
+    assert!(risky(limited, Dialect::Mysql).is_empty());
+}
+
+#[test]
+fn warns_about_comparisons_with_null() {
+    let sql = "UPDATE t SET a = NULL, b = (SELECT c FROM u WHERE d <> NULL) WHERE (e = NULL OR f = 1)";
+    let warnings = inspect(sql, Dialect::Postgres);
+    assert_eq!(warnings.iter().map(|w| &sql[w.range.clone()]).collect::<Vec<_>>(), ["<> NULL", "= NULL"]);
+    assert!(warnings[1].message.ends_with("Use IS NULL."));
 }
