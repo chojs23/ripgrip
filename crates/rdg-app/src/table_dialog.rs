@@ -1,0 +1,591 @@
+//! Creates a table, or changes one.
+
+use gpui_kit::{
+    App, Context, Div, Entity, FocusHandle, Focusable as _, Pixels, SharedString, Subscription, Window,
+    assets::IconName,
+    component::{
+        Disableable as _,
+        button::{Button, ButtonVariants as _},
+        checkbox::Checkbox,
+        h_flex,
+        input::{Input, InputEvent, InputState},
+        menu::{DropdownMenu as _, PopupMenuItem},
+        v_flex,
+    },
+    div,
+    prelude::*,
+    px,
+};
+use rdg_db::{
+    ColumnInfo, DataSource, Engine, ForeignKey, Index, Table,
+    design::{Design, DesignedColumn, can_change_columns, key_type},
+};
+
+use crate::{
+    change_dialog::{ChangeDialog, ChangeForm, Look},
+    theme::{CODE_FONT, SMALL_TEXT, palette},
+    widgets::{icon_button, small_text, tab},
+    workspace::Workspace,
+};
+
+const LIST_HEIGHT: Pixels = px(250.);
+
+const CHECK_WIDTH: Pixels = px(52.);
+const REMOVE_WIDTH: Pixels = px(28.);
+
+/// Menus with more tables than this are slow to open and to read. Typing still works.
+const MAX_CHOICES: usize = 200;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Section {
+    Columns,
+    Indexes,
+    ForeignKeys,
+}
+
+/// A line of text that the table is made from.
+struct Field {
+    input: Entity<InputState>,
+    /// What the database has, and how the input shows it, which is without line breaks.
+    original: String,
+    shown: SharedString,
+    _typed: Subscription,
+}
+
+impl Field {
+    fn new(text: &str, placeholder: &'static str, window: &mut Window, cx: &mut Context<TableForm>) -> Self {
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder).default_value(text.to_owned()));
+        let typed = cx.subscribe(&input, |_, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        });
+        Self { original: text.to_owned(), shown: input.read(cx).value(), input, _typed: typed }
+    }
+
+    fn text(&self, cx: &App) -> String {
+        let value = self.input.read(cx).value();
+        if value == self.shown { self.original.clone() } else { value.trim().to_owned() }
+    }
+
+    fn optional(&self, cx: &App) -> Option<String> {
+        Some(self.text(cx)).filter(|text| !text.is_empty())
+    }
+
+    /// The parts between commas, except for commas in parentheses.
+    fn list(&self, cx: &App) -> Vec<String> {
+        let mut depth = 0;
+        let text = self.text(cx);
+        let parts = text.split(|c| {
+            depth += i32::from(c == '(') - i32::from(c == ')');
+            c == ',' && depth == 0
+        });
+        parts.map(|part| part.trim().to_owned()).filter(|part| !part.is_empty()).collect()
+    }
+
+    fn view(&self, label: impl Into<SharedString>, enabled: bool) -> Div {
+        div().flex_1().min_w_0().child(Input::new(&self.input).aria_label(label).disabled(!enabled))
+    }
+}
+
+struct ColumnRow {
+    id: usize,
+    origin: Option<String>,
+    /// What is not in one of the fields.
+    info: ColumnInfo,
+    name: Field,
+    type_name: Field,
+    default: Field,
+    comment: Field,
+}
+
+struct IndexRow {
+    id: usize,
+    /// One that the table has. It can only be kept or dropped.
+    existing: Option<Index>,
+    name: Field,
+    columns: Field,
+    unique: bool,
+}
+
+struct KeyRow {
+    id: usize,
+    existing: Option<ForeignKey>,
+    columns: Field,
+    target: Field,
+    target_columns: Field,
+}
+
+pub struct TableForm {
+    engine: Engine,
+    schema: String,
+    old: Option<Table>,
+    source: DataSource,
+    workspace: Entity<Workspace>,
+    name: Field,
+    comment: Field,
+    columns: Vec<ColumnRow>,
+    indexes: Vec<IndexRow>,
+    keys: Vec<KeyRow>,
+    section: Section,
+    next_id: usize,
+}
+
+impl TableForm {
+    /// Without `old`, this creates a table. `on_done` gets its name.
+    pub fn open(
+        schema: String,
+        old: Option<Table>,
+        source: DataSource,
+        workspace: &Entity<Workspace>,
+        on_done: impl Fn(String, &mut Window, &mut App) + 'static,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let (title, button) = match &old {
+            Some(table) => (format!("Modify Table {}", table.name), "Modify"),
+            None => (format!("New Table in {schema}"), "Create"),
+        };
+        let look = Look { title, button, width: px(900.), preview_height: px(150.) };
+        let form = cx.new(|cx| Self::new(schema, old, source.clone(), workspace, window, cx));
+        let weak = form.downgrade();
+        let done = move |window: &mut Window, cx: &mut App| {
+            if let Ok(name) = weak.read_with(cx, |form, cx| form.name.text(cx)) {
+                on_done(name, window, cx);
+            }
+        };
+        ChangeDialog::open(look, form, source, workspace, done, window, cx);
+    }
+
+    fn new(
+        schema: String,
+        old: Option<Table>,
+        source: DataSource,
+        workspace: &Entity<Workspace>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let engine = source.engine;
+        let design = match &old {
+            Some(table) => Design::of(&schema, table),
+            None => {
+                let identity = engine != Engine::Sqlite;
+                let (name, type_name) = ("id".into(), key_type(engine).into());
+                let info = ColumnInfo { name, type_name, primary_key: true, identity, ..ColumnInfo::default() };
+                Design { columns: vec![DesignedColumn { origin: None, info }], ..Design::default() }
+            }
+        };
+        let mut form = Self {
+            engine,
+            schema,
+            old,
+            source,
+            workspace: workspace.clone(),
+            name: Field::new(&design.name, "", window, cx),
+            comment: Field::new(&design.comment, "", window, cx),
+            columns: Vec::new(),
+            indexes: Vec::new(),
+            keys: Vec::new(),
+            section: Section::Columns,
+            next_id: 0,
+        };
+        for column in design.columns {
+            form.add_column(column, window, cx);
+        }
+        for index in design.indexes {
+            form.add_index(Some(index), window, cx);
+        }
+        for key in design.foreign_keys {
+            form.add_key(Some(key), window, cx);
+        }
+        form
+    }
+
+    fn new_id(&mut self) -> usize {
+        self.next_id += 1;
+        self.next_id
+    }
+
+    fn add_column(&mut self, column: DesignedColumn, window: &mut Window, cx: &mut Context<Self>) {
+        let DesignedColumn { origin, info } = column;
+        let mut field = |text: Option<&String>, hint| Field::new(text.map_or("", String::as_str), hint, window, cx);
+        let (name, type_name) = (field(Some(&info.name), "name"), field(Some(&info.type_name), "type"));
+        let (default, comment) = (field(info.default.as_ref(), ""), field(info.comment.as_ref(), ""));
+        let id = self.new_id();
+        self.columns.push(ColumnRow { id, origin, info, name, type_name, default, comment });
+    }
+
+    fn add_index(&mut self, existing: Option<Index>, window: &mut Window, cx: &mut Context<Self>) {
+        let name = Field::new("", "automatic name", window, cx);
+        let columns = Field::new("", "columns, such as: city, name", window, cx);
+        let id = self.new_id();
+        self.indexes.push(IndexRow { id, existing, name, columns, unique: false });
+    }
+
+    fn add_key(&mut self, existing: Option<ForeignKey>, window: &mut Window, cx: &mut Context<Self>) {
+        let columns = Field::new("", "columns", window, cx);
+        let target = Field::new("", "table", window, cx);
+        let target_columns = Field::new("", "its primary key", window, cx);
+        let id = self.new_id();
+        self.keys.push(KeyRow { id, existing, columns, target, target_columns });
+    }
+
+    /// Adds an empty row to the list in front, ready for typing.
+    fn add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let first = match self.section {
+            Section::Columns => {
+                self.add_column(DesignedColumn::default(), window, cx);
+                self.columns.last().map(|row| &row.name)
+            }
+            Section::Indexes => {
+                self.add_index(None, window, cx);
+                self.indexes.last().map(|row| &row.columns)
+            }
+            Section::ForeignKeys => {
+                self.add_key(None, window, cx);
+                self.keys.last().map(|row| &row.columns)
+            }
+        };
+        if let Some(field) = first {
+            field.input.focus_handle(cx).focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn design(&self, cx: &App) -> Design {
+        let columns = self.columns.iter().map(|row| DesignedColumn {
+            origin: row.origin.clone(),
+            info: ColumnInfo {
+                name: row.name.text(cx),
+                type_name: row.type_name.text(cx),
+                default: row.default.optional(cx),
+                comment: row.comment.optional(cx),
+                ..row.info.clone()
+            },
+        });
+        let indexes = self.indexes.iter().map(|row| {
+            let new = || Index {
+                name: row.name.text(cx),
+                unique: row.unique,
+                constraint: false,
+                columns: row.columns.list(cx),
+            };
+            row.existing.clone().unwrap_or_else(new)
+        });
+        let keys = self.keys.iter().map(|row| row.existing.clone().unwrap_or_else(|| self.new_key(row, cx)));
+        Design {
+            schema: self.schema.clone(),
+            name: self.name.text(cx),
+            comment: self.comment.text(cx),
+            columns: columns.collect(),
+            indexes: indexes.collect(),
+            foreign_keys: keys.collect(),
+        }
+    }
+
+    fn new_key(&self, row: &KeyRow, cx: &App) -> ForeignKey {
+        let workspace = self.workspace.read(cx);
+        let target = row.target.text(cx);
+        let here = workspace.table(self.source.id, &self.schema, &target);
+        let (schema, table) = match target.split_once('.') {
+            Some((schema, table)) if here.is_none() => (schema.to_owned(), table.to_owned()),
+            _ => (self.schema.clone(), target),
+        };
+        let mut target_columns = row.target_columns.list(cx);
+        if target_columns.is_empty()
+            && let Some(table) = workspace.table(self.source.id, &schema, &table)
+        {
+            // MySQL wants to see them.
+            target_columns = table.columns.iter().filter(|c| c.primary_key).map(|c| c.name.clone()).collect();
+        }
+        ForeignKey {
+            name: String::new(),
+            columns: row.columns.list(cx),
+            target_schema: schema,
+            target_table: table,
+            target_columns,
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // Rows
+    // ------------------------------------------------------------------------
+
+    fn column(&self, row: &ColumnRow, index: usize, cx: &Context<Self>) -> Div {
+        let number = index + 1;
+        let is_new = row.origin.is_none();
+        let free = !row.info.generated && (is_new || can_change_columns(self.engine));
+        let has_comments = self.engine != Engine::Sqlite;
+        let id = row.id;
+        let check = |name: &'static str, on: bool, set: fn(&mut ColumnInfo, bool)| {
+            let toggle = cx.listener(move |form, on: &bool, _, cx| {
+                if let Some(row) = form.columns.iter_mut().find(|row| row.id == id) {
+                    set(&mut row.info, *on);
+                    cx.notify();
+                }
+            });
+            let label = format!("{name} {number}");
+            div().w(CHECK_WIDTH).flex_none().flex().justify_center().child(
+                Checkbox::new((name, id)).accessibility_label(label).checked(on).disabled(!free).on_change(toggle),
+            )
+        };
+        let is_sqlite = self.engine == Engine::Sqlite;
+        // Everywhere else, a key is never NULL.
+        let set_key: fn(&mut ColumnInfo, bool) = match is_sqlite {
+            true => |info, on| info.primary_key = on,
+            false => |info, on| (info.primary_key, info.not_null) = (on, info.not_null || on),
+        };
+        let types = free.then(|| choices(("types", id), "Types", common_types(self.engine), &row.type_name.input));
+        h_flex()
+            .gap(px(6.))
+            .child(row.name.view(format!("Name {number}"), true))
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(2.))
+                    .child(row.type_name.view(format!("Type {number}"), free))
+                    .children(types),
+            )
+            .child(check("Not Null", row.info.not_null, |info, on| info.not_null = on))
+            .child(check("Primary Key", row.info.primary_key, set_key))
+            .when(!is_sqlite, |line| line.child(check("Auto", row.info.identity, |info, on| info.identity = on)))
+            .child(row.default.view(format!("Default {number}"), free))
+            .when(has_comments, |line| line.child(row.comment.view(format!("Comment {number}"), !row.info.generated)))
+            .child(remove_button(id, "Remove Column", true, cx, |form, id| form.columns.retain(|row| row.id != id)))
+    }
+
+    fn index(&self, row: &IndexRow, index: usize, cx: &Context<Self>) -> Div {
+        let (id, number) = (row.id, index + 1);
+        let removable = row.existing.as_ref().is_none_or(|index| !index.constraint || self.engine != Engine::Sqlite);
+        let line = h_flex().gap(px(6.));
+        let line = match &row.existing {
+            Some(index) => {
+                let unique = if index.unique { "unique, " } else { "" };
+                line.child(existing(&index.name, format!("({unique}{})", index.columns.join(", ")), cx))
+            }
+            None => {
+                let toggle = cx.listener(move |form, on: &bool, _, cx| {
+                    if let Some(row) = form.indexes.iter_mut().find(|row| row.id == id) {
+                        row.unique = *on;
+                        cx.notify();
+                    }
+                });
+                line.child(row.columns.view(format!("Index Columns {number}"), true))
+                    .child(row.name.view(format!("Index Name {number}"), true))
+                    .child(Checkbox::new(("unique", id)).label("Unique").checked(row.unique).on_change(toggle))
+            }
+        };
+        line.child(remove_button(id, "Remove Index", removable, cx, |form, id| form.indexes.retain(|r| r.id != id)))
+    }
+
+    fn key(&self, row: &KeyRow, index: usize, cx: &Context<Self>) -> Div {
+        let (id, number) = (row.id, index + 1);
+        let line = h_flex().gap(px(6.));
+        let line = match &row.existing {
+            Some(key) => {
+                let (from, to) = (key.columns.join(", "), key.target_columns.join(", "));
+                line.child(existing(&key.name, format!("({from}) → {} ({to})", key.target_table), cx))
+            }
+            None => {
+                let catalog = self.workspace.read(cx).catalog(self.source.id);
+                let schema = catalog.and_then(|catalog| catalog.schemas.iter().find(|s| s.name == self.schema));
+                let tables = schema.into_iter().flat_map(|schema| &schema.tables).filter(|t| !t.kind.is_view());
+                let tables: Vec<SharedString> = tables.take(MAX_CHOICES).map(|t| t.name.clone().into()).collect();
+                let target = h_flex().flex_1().min_w_0().gap(px(2.));
+                line.child(row.columns.view(format!("Key Columns {number}"), true))
+                    .child(small_text("refers to", palette(cx).text_muted))
+                    .child(target.child(row.target.view(format!("Target Table {number}"), true)).child(choices(
+                        ("tables", id),
+                        "Tables",
+                        tables,
+                        &row.target.input,
+                    )))
+                    .child(row.target_columns.view(format!("Target Columns {number}"), true))
+            }
+        };
+        let removable = row.existing.is_none() || self.engine != Engine::Sqlite;
+        line.child(remove_button(id, "Remove Foreign Key", removable, cx, |form, id| form.keys.retain(|r| r.id != id)))
+    }
+
+    fn headings(&self, cx: &App) -> Div {
+        let heading = |text: &'static str| div().flex_1().min_w_0().child(text);
+        let narrow = |text: &'static str| div().w(CHECK_WIDTH).flex_none().text_center().child(text);
+        let is_sqlite = self.engine == Engine::Sqlite;
+        h_flex()
+            .gap(px(6.))
+            .px(px(3.))
+            .text_size(SMALL_TEXT)
+            .text_color(palette(cx).text_muted)
+            .child(heading("Name"))
+            .child(heading("Type"))
+            .child(narrow("Not null"))
+            .child(narrow("Key"))
+            .when(!is_sqlite, |line| line.child(narrow("Auto")))
+            .child(heading("Default (SQL)"))
+            .when(!is_sqlite, |line| line.child(heading("Comment")))
+            .child(div().w(REMOVE_WIDTH).flex_none())
+    }
+}
+
+/// Something that the table has, and that cannot be changed in place.
+fn existing(name: &str, details: String, cx: &App) -> Div {
+    h_flex()
+        .flex_1()
+        .min_w_0()
+        .h(px(30.))
+        .gap(px(8.))
+        .font_family(CODE_FONT)
+        .child(div().flex_none().child(name.to_owned()))
+        .child(div().min_w_0().truncate().text_color(palette(cx).text_muted).child(details))
+}
+
+fn remove_button(
+    id: usize,
+    label: &'static str,
+    enabled: bool,
+    cx: &Context<TableForm>,
+    remove: fn(&mut TableForm, usize),
+) -> Div {
+    let on_click = cx.listener(move |form, _, _, cx| {
+        remove(form, id);
+        cx.notify();
+    });
+    let button = icon_button(IconName::X, label, enabled, cx).on_click(on_click);
+    // The buttons of all rows have the same id, so the row has to tell them apart.
+    div().w(REMOVE_WIDTH).flex_none().child(div().id(("remove", id)).child(button))
+}
+
+/// Opens a list, and puts the chosen text into the field.
+fn choices(
+    id: (&'static str, usize),
+    label: &'static str,
+    options: Vec<SharedString>,
+    input: &Entity<InputState>,
+) -> impl IntoElement {
+    let input = input.clone();
+    Button::new(id).ghost().accessibility_label(label).icon(IconName::ChevronDown).dropdown_menu(move |menu, _, _| {
+        options.iter().fold(menu.scrollable(options.len() > 12).max_h(px(320.)), |menu, option| {
+            let (input, text) = (input.clone(), option.clone());
+            menu.item(PopupMenuItem::new(option.clone()).on_click(move |_, window, cx| {
+                input.update(cx, |input, cx| input.set_value(text.clone(), window, cx));
+            }))
+        })
+    })
+}
+
+fn common_types(engine: Engine) -> Vec<SharedString> {
+    let types: &[&str] = match engine {
+        Engine::Postgres => &[
+            "integer",
+            "bigint",
+            "text",
+            "varchar(255)",
+            "boolean",
+            "numeric(10,2)",
+            "double precision",
+            "date",
+            "timestamp with time zone",
+            "timestamp without time zone",
+            "uuid",
+            "jsonb",
+            "bytea",
+        ],
+        Engine::Mysql => &[
+            "int",
+            "bigint",
+            "varchar(255)",
+            "text",
+            "tinyint(1)",
+            "decimal(10,2)",
+            "double",
+            "date",
+            "datetime",
+            "timestamp",
+            "json",
+            "char(36)",
+            "blob",
+        ],
+        Engine::Sqlite => &["INTEGER", "TEXT", "REAL", "NUMERIC", "BLOB"],
+    };
+    types.iter().map(|name| SharedString::from(*name)).collect()
+}
+
+impl ChangeForm for TableForm {
+    fn statements(&self, cx: &App) -> Result<Vec<String>, SharedString> {
+        let design = self.design(cx);
+        let sql = match &self.old {
+            Some(old) => design.alter(self.engine, old),
+            None => design.create(self.engine),
+        };
+        sql.map_err(SharedString::from)
+    }
+
+    fn first_field(&self, cx: &App) -> Option<FocusHandle> {
+        Some(self.name.input.focus_handle(cx))
+    }
+}
+
+impl Render for TableForm {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = palette(cx);
+        let has_comments = self.engine != Engine::Sqlite;
+        let names = h_flex()
+            .gap(px(12.))
+            .child("Name")
+            .child(self.name.view("Table Name", true))
+            .when(has_comments, |line| line.child("Comment").child(self.comment.view("Table Comment", true)));
+
+        let sections = [
+            (Section::Columns, "Columns", IconName::Columns3, self.columns.len()),
+            (Section::Indexes, "Indexes", IconName::List, self.indexes.len()),
+            (Section::ForeignKeys, "Foreign Keys", IconName::Link, self.keys.len()),
+        ];
+        let tabs = sections.map(|(section, title, icon, count)| {
+            let title = if count == 0 { title.to_owned() } else { format!("{title} {count}") };
+            tab(title.clone().into(), icon, colors.text_muted, title.into(), self.section == section, cx).on_click(
+                cx.listener(move |form, _, _, cx| {
+                    form.section = section;
+                    cx.notify();
+                }),
+            )
+        });
+
+        let rows: Vec<Div> = match self.section {
+            Section::Columns => self.columns.iter().enumerate().map(|(i, row)| self.column(row, i, cx)).collect(),
+            Section::Indexes => self.indexes.iter().enumerate().map(|(i, row)| self.index(row, i, cx)).collect(),
+            Section::ForeignKeys => self.keys.iter().enumerate().map(|(i, row)| self.key(row, i, cx)).collect(),
+        };
+        let (add, can_add) = match self.section {
+            Section::Columns => ("Add Column", true),
+            Section::Indexes => ("Add Index", true),
+            Section::ForeignKeys => ("Add Foreign Key", self.old.is_none() || can_change_columns(self.engine)),
+        };
+        let add = Button::new("add").label(add).icon(IconName::Plus).disabled(!can_add);
+        let limits = (self.old.is_some() && !can_change_columns(self.engine)).then(|| {
+            small_text(
+                "SQLite can add, rename and drop columns and indexes, but not change the rest of a table.",
+                colors.text_muted,
+            )
+        });
+
+        let list = v_flex().id("rows").flex_1().min_h_0().overflow_y_scroll().p(px(3.)).gap(px(6.)).children(rows);
+        v_flex()
+            .gap(px(10.))
+            .child(names)
+            .child(h_flex().gap(px(4.)).children(tabs))
+            .child(
+                v_flex()
+                    .h(LIST_HEIGHT)
+                    .gap(px(4.))
+                    .when(self.section == Section::Columns, |list| list.child(self.headings(cx)))
+                    .child(list),
+            )
+            .child(
+                h_flex()
+                    .gap(px(12.))
+                    .child(add.on_click(cx.listener(|form, _, window, cx| form.add(window, cx))))
+                    .children(limits),
+            )
+    }
+}

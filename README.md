@@ -38,6 +38,7 @@ On Windows and Linux, use `Ctrl` in place of `Cmd`.
 | | `Cmd+1` | Show or hide the Database Explorer |
 | Database Explorer | `Enter`, `F4` | Open the data of a table |
 | | `Cmd+B` | Show the SQL that creates the object |
+| | `Cmd+F6` | Change the columns, indexes and keys of a table. The SQL is shown first |
 | | `Shift+F6`, `Cmd+Backspace` | Rename or drop it. The SQL is shown first |
 | Console | `Cmd+Enter` | Run the statement at the caret, or the selection |
 | | `Cmd+Shift+E` | Explain the plan of the statement |

@@ -114,11 +114,7 @@ impl TableData {
             table.columns.iter().find(|c| c.name == column.name).cloned().unwrap_or_else(|| ColumnInfo {
                 name: column.name.clone(),
                 type_name: column.type_name.clone(),
-                not_null: false,
-                primary_key: false,
-                generated: false,
-                default: None,
-                comment: None,
+                ..ColumnInfo::default()
             })
         };
         let info = result.columns.iter().map(|column| Some(info(column))).collect();

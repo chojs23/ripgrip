@@ -44,7 +44,7 @@ pub struct Table {
     pub foreign_keys: Vec<ForeignKey>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ColumnInfo {
     pub name: String,
     pub type_name: String,
@@ -52,8 +52,14 @@ pub struct ColumnInfo {
     pub primary_key: bool,
     /// The database computes the value, so it cannot be edited.
     pub generated: bool,
+    /// As SQL.
     pub default: Option<String>,
     pub comment: Option<String>,
+    /// The database numbers new rows with this column.
+    pub identity: bool,
+    /// What a statement that sets the type has to repeat, as SQL: a collation of its
+    /// own, and in MySQL also `ON UPDATE`. The column would lose it otherwise.
+    pub attributes: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,7 +125,8 @@ pub(crate) struct CatalogQueries {
     pub default_schema: String,
     /// `schema, table, kind, comment`
     pub tables: String,
-    /// `schema, table, name, type, not_null, primary_key, generated, default, comment`
+    /// `schema, table, name, type, not_null, primary_key, generated, default, comment,
+    /// identity, attributes`
     pub columns: String,
     /// `schema, table, index, unique, column, constraint`
     pub indexes: String,
@@ -189,6 +196,8 @@ impl Assembler {
                 generated: flag(row, 6),
                 default: optional(row, 7),
                 comment: optional(row, 8),
+                identity: flag(row, 9),
+                attributes: optional(row, 10),
             });
         }
     }
@@ -281,7 +290,13 @@ fn postgres() -> CatalogQueries {
                     EXISTS (SELECT 1 FROM pg_index i
                             WHERE i.indrelid = c.oid AND i.indisprimary AND a.attnum = ANY (i.indkey))::int,
                     (to_jsonb(a) ->> 'attgenerated' <> '')::int,
-                    pg_get_expr(d.adbin, d.adrelid), col_description(c.oid, a.attnum)
+                    pg_get_expr(d.adbin, d.adrelid), col_description(c.oid, a.attnum),
+                    (to_jsonb(a) ->> 'attidentity' <> '')::int,
+                    (SELECT format('COLLATE %I.%I', ln.nspname, l.collname)
+                     FROM pg_collation l
+                     JOIN pg_namespace ln ON ln.oid = l.collnamespace
+                     JOIN pg_type t ON t.oid = a.atttypid
+                     WHERE l.oid = a.attcollation AND a.attcollation <> t.typcollation)
              FROM pg_attribute a
              JOIN pg_class c ON c.oid = a.attrelid
              JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -334,6 +349,17 @@ fn postgres() -> CatalogQueries {
     }
 }
 
+/// MySQL keeps plain values without quotes. Expressions have no parentheses, which they
+/// need, and a backslash before each quote and backslash. MariaDB keeps SQL.
+const MYSQL_DEFAULT: &str = r"CASE
+    WHEN COLUMN_DEFAULT IS NULL THEN NULL
+    WHEN VERSION() LIKE '%MariaDB%' THEN NULLIF(COLUMN_DEFAULT, 'NULL')
+    WHEN COLUMN_DEFAULT LIKE 'CURRENT_TIMESTAMP%' AND DATETIME_PRECISION IS NOT NULL THEN COLUMN_DEFAULT
+    WHEN EXTRA LIKE '%DEFAULT_GENERATED%' THEN CONCAT('(', REPLACE(REPLACE(REPLACE(
+        COLUMN_DEFAULT, '\\\\', CHAR(1)), '\\''', ''''), CHAR(1), '\\'), ')')
+    WHEN NUMERIC_PRECISION IS NOT NULL OR COLUMN_DEFAULT LIKE '0x_%' AND DATA_TYPE LIKE '%binary' THEN COLUMN_DEFAULT
+    ELSE QUOTE(COLUMN_DEFAULT) END";
+
 fn mysql(database: &str) -> CatalogQueries {
     let visible = |column: &str| {
         if database.is_empty() {
@@ -358,8 +384,14 @@ fn mysql(database: &str) -> CatalogQueries {
             "SELECT TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IF(IS_NULLABLE = 'NO', 1, 0),
                     IF(COLUMN_KEY = 'PRI', 1, 0),
                     IF(EXTRA LIKE '%VIRTUAL GENERATED%' OR EXTRA LIKE '%STORED GENERATED%', 1, 0),
-                    COALESCE(COLUMN_DEFAULT, IF(EXTRA = 'auto_increment', EXTRA, NULL)), COLUMN_COMMENT
-             FROM information_schema.COLUMNS WHERE {in_schema}
+                    {MYSQL_DEFAULT}, COLUMN_COMMENT, IF(EXTRA LIKE '%auto_increment%', 1, 0),
+                    CONCAT_WS(' ',
+                        IF(COLLATION_NAME <> TABLE_COLLATION, CONCAT('COLLATE ', COLLATION_NAME), NULL),
+                        IF(EXTRA LIKE '%on update %', CONCAT('ON UPDATE ',
+                           SUBSTRING_INDEX(SUBSTRING(EXTRA, LOCATE('on update ', EXTRA) + 10), ' ', 1)), NULL),
+                        IF(EXTRA LIKE '%INVISIBLE%', 'INVISIBLE', NULL))
+             FROM information_schema.COLUMNS JOIN information_schema.TABLES USING (TABLE_SCHEMA, TABLE_NAME)
+             WHERE {in_schema}
              ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION"
         ),
         indexes: format!(
@@ -411,10 +443,10 @@ fn sqlite(schemas: &[String]) -> CatalogQueries {
         // `hidden` is 2 or 3 for generated columns and 1 for columns of virtual tables.
         columns: per_schema(
             &format!(
-                "SELECT {{s}}, m.name, c.name, c.type, c.\"notnull\", c.pk > 0, c.hidden > 1, c.dflt_value, NULL, c.cid
+                "SELECT {{s}}, m.name, c.name, c.type, c.\"notnull\", c.pk > 0, c.hidden > 1, c.dflt_value, NULL, 0, NULL, c.cid
                  FROM {{master}} m JOIN pragma_table_xinfo(m.name, {{s}}) c WHERE c.hidden <> 1 AND {TABLES}"
             ),
-            "1, 2, 10",
+            "1, 2, 12",
         ),
         indexes: per_schema(
             &format!(

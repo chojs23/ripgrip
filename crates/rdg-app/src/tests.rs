@@ -186,6 +186,12 @@ impl Driver {
         self.click_element(&element, 1);
     }
 
+    #[track_caller]
+    fn click_role(&mut self, role: Role, label: &str) {
+        let element = self.until_role(role, label);
+        self.click_element(&element, 1);
+    }
+
     fn click_element(&mut self, element: &ElementSnapshot, times: usize) {
         let at = element.bounds().center();
         self.act(|window, cx| press_at(window, MouseButton::Left, at, times, cx));
@@ -743,4 +749,42 @@ fn a_table_is_renamed_and_dropped() {
         app.scalar("SELECT group_concat(name) FROM sqlite_master WHERE type IN ('table', 'view')"),
         "people,orders"
     );
+}
+
+#[test]
+fn a_table_is_created_and_changed() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.choose_in_menu(Role::TreeItem, "tables", "New Table…");
+    app.until_label("New Table in main");
+    app.type_text("visits");
+    app.click("Add Column");
+    app.type_text("customer");
+    app.click_field("Type 2");
+    app.type_text("INTEGER");
+    app.click_role(Role::CheckBox, "Not Null 2");
+    app.click_role(Role::Tab, "Foreign Keys");
+    app.click("Add Foreign Key");
+    app.type_text("customer");
+    app.click_field("Target Table 1");
+    app.type_text("customers");
+    app.screenshot("new-table");
+    app.click("Create");
+    let table = app.until_role(Role::TreeItem, "visits");
+    assert_eq!(
+        app.scalar("SELECT sql FROM sqlite_master WHERE name = 'visits'"),
+        "CREATE TABLE visits (\n    id INTEGER PRIMARY KEY,\n    customer INTEGER NOT NULL,\n    \
+         FOREIGN KEY (customer) REFERENCES customers (id)\n)"
+    );
+
+    app.click_element(&table, 1);
+    app.key("secondary-f6");
+    app.until_label("Modify Table visits");
+    app.click("Add Column");
+    app.type_text("note");
+    app.click_field("Type 3");
+    app.type_text("TEXT");
+    app.screenshot("modify-table");
+    app.key("enter");
+    app.until_scalar("SELECT group_concat(name) FROM pragma_table_info('visits')", "id,customer,note");
 }

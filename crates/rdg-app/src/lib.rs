@@ -25,6 +25,7 @@ mod results;
 mod schema_dialog;
 mod source_dialog;
 mod table_data;
+mod table_dialog;
 mod table_tab;
 #[cfg(test)]
 mod tests;

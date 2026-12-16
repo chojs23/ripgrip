@@ -53,6 +53,7 @@ enum Key {
     Fold,
     Open,
     ShowDdl,
+    Modify,
     Rename,
     Drop,
 }
@@ -65,6 +66,7 @@ pub fn bind_keys(cx: &mut App) {
     bind("enter", Key::Open, Some(CONTEXT), cx);
     bind("f4", Key::Open, Some(CONTEXT), cx);
     bind("secondary-b", Key::ShowDdl, Some(CONTEXT), cx);
+    bind("secondary-f6", Key::Modify, Some(CONTEXT), cx);
     bind("shift-f6", Key::Rename, Some(CONTEXT), cx);
     bind("secondary-backspace", Key::Drop, Some(CONTEXT), cx);
     bind("delete", Key::Drop, Some(CONTEXT), cx);
@@ -129,6 +131,8 @@ enum Target {
     Console(Console),
     Object(DbObject),
     Schema(String),
+    /// The folder with the tables of this schema.
+    Tables(String),
     /// A column, index or key of a table.
     Part(Item),
     Folder,
@@ -142,6 +146,18 @@ impl Target {
             Target::Object(object) => Some(Item::Object(object.clone())),
             Target::Schema(name) => Some(Item::Schema(name.clone())),
             Target::Part(item) => Some(item.clone()),
+            _ => None,
+        }
+    }
+
+    /// Opens the dialog for the table that this is, or is a part of.
+    fn table_to_edit(&self, source: Uuid) -> Option<Action> {
+        match self {
+            Target::Object(table) | Target::Part(Item::Part { table, .. })
+                if table.kind == ObjectKind::Table(TableKind::Table) =>
+            {
+                Some(Action::EditTable { source, schema: table.schema.clone(), table: Some(table.name.clone()) })
+            }
             _ => None,
         }
     }
@@ -289,7 +305,11 @@ impl Tree<'_> {
         }
         let (views, tables): (Vec<&Table>, Vec<&Table>) = tables.into_iter().partition(|t| t.kind.is_view());
         for (name, group) in [("tables", tables), ("views", views)] {
-            if let Some(folder) = self.folder(id, depth + 1, name, group.len()) {
+            let folder = self.folder(id, depth + 1, name, group.len());
+            if let Some(node) = self.nodes.last_mut().filter(|_| name == "tables" && !group.is_empty()) {
+                node.target = Target::Tables(schema.name.clone());
+            }
+            if let Some(folder) = folder {
                 for table in group {
                     self.table(folder, depth + 2, schema, table);
                 }
@@ -340,6 +360,9 @@ impl Tree<'_> {
                 node.detail = column.type_name.clone();
                 if column.not_null {
                     node.detail += " not null";
+                }
+                if column.identity {
+                    node.detail += " auto increment";
                 }
                 if let Some(default) = &column.default {
                     node.detail += &format!(" = {default}");
@@ -484,6 +507,7 @@ impl Explorer {
                     cx.emit(Action::ShowDdl { source: node.source, object: object.clone(), column: None });
                 }
             }
+            (Key::Modify, _) => node.target.table_to_edit(node.source).into_iter().for_each(|action| cx.emit(action)),
             (Key::Rename | Key::Drop, _) => {
                 if let (Some(item), source) = (node.target.item(), node.source) {
                     let rename = *key == Key::Rename;
@@ -611,9 +635,9 @@ impl Explorer {
             .context_menu(move |menu, _, _| {
                 let emit = emit_from(explorer.clone());
                 let menu = context_menu(menu, &menu_node, has_schemas, emit.clone());
-                match (engine, menu_node.target.item()) {
-                    (Some(engine), Some(item)) => change_menu(menu, menu_node.source, engine, &item, emit),
-                    _ => menu,
+                match engine {
+                    Some(engine) => change_menu(menu, &menu_node, engine, emit),
+                    None => menu,
                 }
             })
     }
@@ -731,29 +755,39 @@ fn context_menu(
                 .item(item("Copy Name", Action::Copy(object.name.clone())))
         }
         Target::Part(_) | Target::Message => menu.item(item("Copy", Action::Copy(node.label.to_string()))),
-        Target::Folder => menu.item(item("Refresh", Action::Refresh(source))),
+        Target::Folder | Target::Tables(_) => menu.item(item("Refresh", Action::Refresh(source))),
     }
 }
 
 /// Offers the changes that the engine has statements for.
 fn change_menu(
     menu: PopupMenu,
-    source: Uuid,
+    node: &Node,
     engine: Engine,
-    item: &Item,
     emit: impl Fn(Action, &mut App) + Clone + 'static,
 ) -> PopupMenu {
-    let entry = |label: &'static str, action: Action| {
+    let source = node.source;
+    let mut entries = Vec::new();
+    if let Target::Schema(schema) | Target::Tables(schema) = &node.target {
+        entries.push(("New Table…", Action::EditTable { source, schema: schema.clone(), table: None }));
+    }
+    entries.extend(node.target.table_to_edit(source).map(|action| ("Modify Table…", action)));
+    if let Some(item) = node.target.item() {
+        if change::rename(engine, &item, "name").is_some() {
+            entries.push(("Rename…", Action::Rename { source, item: item.clone() }));
+        }
+        if let Item::Object(table) = &item
+            && table.kind == ObjectKind::Table(TableKind::Table)
+        {
+            entries.push(("Truncate…", Action::Truncate { source, table: table.clone() }));
+        }
+        if change::drop(engine, &item, false).is_some() {
+            entries.push(("Drop…", Action::Drop { source, item }));
+        }
+    }
+    let menu = menu.when(!entries.is_empty(), PopupMenu::separator);
+    entries.into_iter().fold(menu, |menu, (label, action)| {
         let emit = emit.clone();
-        PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
-    };
-    let table = match item {
-        Item::Object(object) if object.kind == ObjectKind::Table(TableKind::Table) => Some(object.clone()),
-        _ => None,
-    };
-    let (rename, drop) = (change::rename(engine, item, "name"), change::drop(engine, item, false));
-    menu.when(rename.is_some() || drop.is_some(), PopupMenu::separator)
-        .when(rename.is_some(), |menu| menu.item(entry("Rename…", Action::Rename { source, item: item.clone() })))
-        .when_some(table, |menu, table| menu.item(entry("Truncate…", Action::Truncate { source, table })))
-        .when(drop.is_some(), |menu| menu.item(entry("Drop…", Action::Drop { source, item: item.clone() })))
+        menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx)))
+    })
 }

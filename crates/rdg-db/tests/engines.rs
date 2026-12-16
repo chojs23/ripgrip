@@ -6,10 +6,12 @@
 use std::time::{Duration, Instant};
 
 use rdg_db::{
-    Catalog, DataSource, DbObject, Engine, ErrorKind, Finish, ObjectKind, RoutineKind, Session, Ssh, TableKind,
-    Tunnels, Value, ValueKind, Window,
+    Catalog, ColumnInfo, DataSource, DbObject, Engine, ErrorKind, Finish, ForeignKey, Index, ObjectKind, RoutineKind,
+    Session, Ssh, TableKind, Tunnels, Value, ValueKind, Window,
     change::{self, Item, PartKind},
-    complete, edit,
+    complete,
+    design::{Design, DesignedColumn, can_change_columns, key_type},
+    edit,
     edit::{EditTarget, NewValue, RowChange, RowKey},
     export::{self, Exporter, Format},
     navigate,
@@ -349,6 +351,81 @@ async fn renames_and_drops_what_is_in_a_database(engine: Engine) {
     assert_eq!(sales.foreign_keys.is_empty(), engine != Engine::Sqlite);
 }
 
+async fn creates_and_changes_a_table(engine: Engine) {
+    let fixture = Fixture::new(engine).await;
+    let mut session = fixture.shop().await;
+    let column = |name: &str, type_name: &str| DesignedColumn {
+        origin: None,
+        info: ColumnInfo { name: name.into(), type_name: type_name.into(), ..ColumnInfo::default() },
+    };
+    let key = ColumnInfo { primary_key: true, identity: engine != Engine::Sqlite, ..ColumnInfo::default() };
+    let id = ColumnInfo { name: "id".into(), type_name: key_type(engine).into(), ..key };
+    let mut state = column("state", "varchar(10)");
+    (state.info.not_null, state.info.default) = (true, Some("'it''s new'".into()));
+    let mut design = Design {
+        schema: fixture.schema.clone(),
+        name: "visits".into(),
+        columns: vec![
+            DesignedColumn { origin: None, info: id },
+            column("customer_id", "int"),
+            state,
+            column("Seen at", "timestamp"),
+        ],
+        indexes: vec![Index {
+            name: String::new(),
+            unique: false,
+            constraint: false,
+            columns: vec!["state".into(), "seen at".into()],
+        }],
+        foreign_keys: vec![ForeignKey {
+            name: "visits_customer".into(),
+            columns: vec!["customer_id".into()],
+            target_schema: String::new(),
+            target_table: "customers".into(),
+            target_columns: vec!["id".into()],
+        }],
+        comment: String::new(),
+    };
+    session.execute(&design.create(engine).unwrap()).await.unwrap();
+    run(&mut session, "INSERT INTO visits (customer_id) VALUES (1)").await;
+    assert_eq!(rows(&mut session, "SELECT id, state FROM visits").await, [[Some("1".into()), Some("it's new".into())]]);
+
+    // What the catalog says about the table has to be enough to change it.
+    let read = async |session: &mut Session| {
+        session.introspect().await.unwrap().table(Some(&fixture.schema), "visits").unwrap().1.clone()
+    };
+    let old = read(&mut session).await;
+    assert_eq!(old.indexes.iter().filter(|index| index.name == "visits_state_Seen_at_idx").count(), 1);
+    design = Design::of(&fixture.schema, &old);
+    design.columns[2].info.name = "status".into();
+    design.columns.push(column("note", "varchar(50)"));
+    design.indexes.clear();
+    if can_change_columns(engine) {
+        let status = &mut design.columns[2].info;
+        (status.type_name, status.not_null, status.comment) =
+            ("varchar(20)".into(), false, Some("how it's going".into()));
+        design.foreign_keys.clear();
+        design.comment = "Who was here".into();
+    }
+    session.execute(&design.alter(engine, &old).unwrap()).await.unwrap();
+
+    let new = read(&mut session).await;
+    let names: Vec<&str> = new.columns.iter().map(|column| column.name.as_str()).collect();
+    assert_eq!(names, ["id", "customer_id", "status", "Seen at", "note"]);
+    if can_change_columns(engine) {
+        let status = &new.columns[2];
+        assert!(status.type_name.ends_with("(20)") && !status.not_null, "{status:?}");
+        assert_eq!(status.comment.as_deref(), Some("how it's going"));
+        assert_eq!(new.comment.as_deref(), Some("Who was here"));
+        assert!(new.foreign_keys.is_empty());
+    }
+    run(&mut session, "INSERT INTO visits (customer_id) VALUES (2)").await;
+    assert_eq!(rows(&mut session, "SELECT status FROM visits WHERE id = 2").await, [[Some("it's new".into())]]);
+
+    // Then there is nothing left to do.
+    assert!(Design::of(&fixture.schema, &new).alter(engine, &new).is_err());
+}
+
 macro_rules! for_each_engine {
     ($($test:ident),* $(,)?) => {
         mod sqlite {
@@ -373,6 +450,7 @@ for_each_engine!(
     finds_the_table_behind_a_query,
     finds_the_rows_that_belong_to_a_row,
     renames_and_drops_what_is_in_a_database,
+    creates_and_changes_a_table,
     shows_how_to_create_a_table,
     explains_a_statement,
     keeps_edits_in_a_manual_transaction,

@@ -29,7 +29,12 @@ pub enum Action {
         /// Selects the line of this column.
         column: Option<String>,
     },
-    /// These ask first, and show the SQL.
+    /// These ask first, and show the SQL. Without a name, the table is a new one.
+    EditTable {
+        source: Uuid,
+        schema: String,
+        table: Option<String>,
+    },
     Rename {
         source: Uuid,
         item: Item,

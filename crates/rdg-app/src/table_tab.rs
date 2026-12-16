@@ -168,9 +168,11 @@ impl TableTab {
         self.source.engine
     }
 
-    fn workspace_changed(&mut self, workspace: &Entity<Workspace>, window: &Window, cx: &mut Context<Self>) {
+    fn workspace_changed(&mut self, workspace: &Entity<Workspace>, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = workspace.read(cx);
+        let mut has_new_columns = false;
         if let Some(table) = workspace.table(self.source.id, &self.schema, &self.table).filter(|t| **t != self.info) {
+            has_new_columns = table.columns != self.info.columns;
             self.info = table.clone();
         }
         if let Some(source) = workspace.source(self.source.id).filter(|s| **s != self.source) {
@@ -178,6 +180,10 @@ impl TableTab {
             self.use_next_source(window, cx);
         }
         self.find_links(cx);
+        // Edits are worth more than the new columns. The next reload shows those.
+        if has_new_columns && self.data.read(cx).unsaved(cx) == 0 {
+            self.reload(window, cx);
+        }
     }
 
     fn use_next_source(&mut self, window: &Window, cx: &mut Context<Self>) {
