@@ -155,7 +155,10 @@ async fn connect(source: &DataSource, access: &Arc<Access>) -> Result<Session> {
             let (id, store) = (source.root(), access.clone());
             let saved = tokio::task::spawn_blocking(move || store.saved.get(id))
                 .await
-                .map_err(|e| DbError::new(ErrorKind::Io, e.to_string()))??;
+                .map_err(|e| DbError::new(ErrorKind::Io, e.to_string()))?;
+            // The user may have refused access. Then the server misses the password, and
+            // that makes the app ask for it.
+            let saved = saved.unwrap_or_default();
             if let Some(password) = &saved {
                 access.memory.set(source.root(), password)?;
             }

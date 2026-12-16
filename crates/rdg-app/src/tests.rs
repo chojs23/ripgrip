@@ -18,7 +18,8 @@ use gpui_kit::{
     px, size,
     test::{ElementSnapshot, TestInput, TestQueryExt as _, TestWindowExt as _},
 };
-use rdg_db::{DataSource, DbObject, Engine, MemorySecrets, ObjectKind, Store, TableKind};
+use rdg_db::{DataSource, DbError, DbObject, Engine, MemorySecrets, ObjectKind, SecretStore, Store, TableKind};
+use uuid::Uuid;
 
 use crate::{MainWindow, backend::Backend, theme};
 
@@ -75,12 +76,16 @@ impl Driver {
 
     /// Starts the app with the PostgreSQL server of `compose.yaml` as its data source.
     fn open_postgres() -> Self {
+        Self::open_postgres_with(MemorySecrets::default())
+    }
+
+    fn open_postgres_with(secrets: impl SecretStore + 'static) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let mut source = DataSource::new(Engine::Postgres);
         (source.name, source.host, source.port) = ("server".into(), "127.0.0.1".into(), 55432);
-        (source.user, source.database, source.save_password) = ("postgres".into(), "rdg".into(), false);
+        (source.user, source.database) = ("postgres".into(), "rdg".into());
         Store::new(folder.path()).save_sources(&[source]).unwrap();
-        let mut app = Self::start(folder);
+        let mut app = Self::start_with(folder, secrets);
         app.open_server();
         app
     }
@@ -95,6 +100,10 @@ impl Driver {
     }
 
     fn start(folder: tempfile::TempDir) -> Self {
+        Self::start_with(folder, MemorySecrets::default())
+    }
+
+    fn start_with(folder: tempfile::TempDir, secrets: impl SecretStore + 'static) -> Self {
         let store = Store::new(folder.path());
         let renderer = gpui_kit::platform::current_headless_renderer;
         let mut cx = HeadlessAppContext::with_platform(text_system(), Arc::new(AllAssets), renderer);
@@ -107,7 +116,7 @@ impl Driver {
         let mut main = None;
         let window = cx
             .open_window(size(px(1280.), px(800.)), |window, cx| {
-                let backend = Backend::new(Arc::new(MemorySecrets::default())).unwrap();
+                let backend = Backend::new(Arc::new(secrets)).unwrap();
                 let view = cx.new(|cx| MainWindow::new(store, backend, Some(true), window, cx));
                 main = Some(view.clone());
                 // Carets and selections are only drawn in the active window.
@@ -424,6 +433,30 @@ fn the_editor_formats_sql_and_comments_lines_out() {
     app.key("secondary-/");
     app.screenshot("commented");
     assert_eq!(app.copy_all(), text.replace("SELECT id", "-- SELECT id").replace("FROM", "-- FROM"));
+}
+
+/// A keychain that the user does not open.
+struct LockedKeychain;
+
+impl SecretStore for LockedKeychain {
+    fn get(&self, _: Uuid) -> rdg_db::Result<Option<String>> {
+        Err(DbError::query("locked"))
+    }
+
+    fn set(&self, _: Uuid, _: &str) -> rdg_db::Result<()> {
+        Err(DbError::query("locked"))
+    }
+
+    fn remove(&self, _: Uuid) -> rdg_db::Result<()> {
+        Err(DbError::query("locked"))
+    }
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
+fn the_app_asks_for_a_password_that_the_keychain_does_not_give() {
+    let mut app = Driver::open_postgres_with(LockedKeychain);
+    app.until_label("locked");
 }
 
 #[test]
