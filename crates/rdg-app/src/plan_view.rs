@@ -1,0 +1,147 @@
+//! Shows how the database runs a statement: its steps as a tree, with the expensive
+//! ones marked.
+
+use gpui_kit::{
+    AnyElement, App, ClipboardItem, Context, Div, Hsla, SharedString, UniformListScrollHandle, Window,
+    assets::IconName,
+    base::TestSupportExt as _,
+    component::{h_flex, scroll::ScrollableElement as _, tooltip::Tooltip, v_flex},
+    div,
+    prelude::{FluentBuilder as _, *},
+    px, relative, uniform_list,
+};
+use rdg_db::{Plan, Step};
+
+use crate::{
+    theme::{CODE_FONT, ROW_HEIGHT, SMALL_TEXT, TEXT, palette},
+    widgets::{icon_button, small_text, toolbar},
+};
+
+const INDENT: f32 = 18.;
+const NUMBER_WIDTH: f32 = 84.;
+/// A step with this much of the whole work is worth a look.
+const EXPENSIVE: f64 = 0.3;
+
+/// A number that a server may know about each step.
+type Number = (&'static str, fn(&Step) -> Option<f64>);
+
+const NUMBERS: [Number; 5] = [
+    ("Rows", |step| step.rows),
+    ("Cost", |step| step.cost),
+    ("Actual rows", |step| step.actual.map(|actual| actual.rows)),
+    ("Loops", |step| step.actual.map(|actual| actual.loops)),
+    ("Time, ms", |step| step.actual.map(|actual| actual.milliseconds)),
+];
+
+pub struct PlanView {
+    plan: Plan,
+    /// Those that this server knows. SQLite has none.
+    numbers: Vec<Number>,
+    /// Empty without a cost or time to compare.
+    shares: Vec<f64>,
+    scroll: UniformListScrollHandle,
+}
+
+impl PlanView {
+    pub fn new(plan: Plan) -> Self {
+        let known = |(_, number): &Number| plan.steps.iter().any(|step| number(step).is_some());
+        let shares = Some(plan.shares()).filter(|shares| shares.iter().any(|share| *share > 0.));
+        Self {
+            numbers: NUMBERS.into_iter().filter(known).collect(),
+            shares: shares.unwrap_or_default(),
+            plan,
+            scroll: UniformListScrollHandle::new(),
+        }
+    }
+
+    fn header(&self, cx: &App) -> Div {
+        let colors = palette(cx);
+        row("Operation", self.numbers.iter().map(|(name, _)| (*name).into()))
+            .when(!self.shares.is_empty(), |row| row.child(share_column().child("Share")))
+            .border_b_1()
+            .border_color(colors.border)
+            .text_size(SMALL_TEXT)
+            .text_color(colors.text_muted)
+    }
+
+    fn step(&self, index: usize, cx: &App) -> AnyElement {
+        let colors = palette(cx);
+        let step = &self.plan.steps[index];
+        let share = self.shares.get(index).map(|&share| {
+            let tint = if share >= EXPENSIVE { colors.warning } else { colors.link };
+            let percent = format!("{:.0}%", share * 100.);
+            share_column().when(share > 0., |column| column.child(bar(share, tint, colors.hover)).child(percent))
+        });
+        let details = SharedString::from(step.details.clone());
+        let operation = h_flex()
+            .size_full()
+            .children((0..step.depth).map(|_| indent_guide(colors.border)))
+            .child(div().flex_none().child(step.operation.clone()))
+            .child(div().min_w_0().truncate().pl(px(10.)).text_color(colors.text_muted).child(details.clone()));
+        let numbers = self.numbers.iter().map(|(_, number)| number(step).map(short).unwrap_or_default().into());
+        row(operation, numbers)
+            .children(share)
+            .id(("step", index))
+            .aria_label(format!("{} {}", step.operation, step.details))
+            .test_support()
+            .hover(|style| style.bg(colors.hover))
+            .when(!details.is_empty(), |row| {
+                row.tooltip(move |window, cx| Tooltip::new(details.clone()).build(window, cx))
+            })
+            .into_any_element()
+    }
+}
+
+/// One line of the table. The numbers keep their width, the operation gets the rest.
+fn row(operation: impl IntoElement, numbers: impl Iterator<Item = SharedString>) -> Div {
+    let number = |number| div().w(px(NUMBER_WIDTH)).flex_none().text_right().child(number);
+    h_flex()
+        .w_full()
+        .h(ROW_HEIGHT)
+        .flex_none()
+        .px(px(12.))
+        .gap(px(12.))
+        .child(div().flex_1().min_w_0().h_full().flex().items_center().overflow_hidden().child(operation))
+        .children(numbers.map(number))
+}
+
+/// A thin line for each level, so that the eye finds the parent of a step.
+fn indent_guide(color: Hsla) -> Div {
+    div().w(px(INDENT)).h_full().flex_none().child(div().ml(px(5.)).w(px(1.)).h_full().bg(color))
+}
+
+fn share_column() -> Div {
+    h_flex().w(px(110.)).flex_none().gap(px(8.)).text_size(SMALL_TEXT)
+}
+
+fn bar(share: f64, color: Hsla, track: Hsla) -> Div {
+    let filled = div().h_full().w(relative(share as f32)).rounded(px(2.)).bg(color);
+    div().w(px(64.)).h(px(6.)).flex_none().rounded(px(2.)).bg(track).child(filled)
+}
+
+/// At most two decimals, and none for large numbers.
+fn short(number: f64) -> String {
+    let text = if number.abs() >= 1000. { format!("{number:.0}") } else { format!("{number:.2}") };
+    if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_owned() } else { text }
+}
+
+impl Render for PlanView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = palette(cx);
+        let summary = match self.plan.steps.first().and_then(|step| step.actual) {
+            Some(actual) => format!("Measured: {} ms. Changes were undone.", short(actual.milliseconds)),
+            None => "Estimated. The statement did not run.".into(),
+        };
+        let copy = icon_button(IconName::Copy, "Copy Plan", true, cx).on_click(cx.listener(|view, _, _, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(view.plan.text.clone()));
+        }));
+        let bar =
+            toolbar(cx).pl(px(12.)).child(small_text(summary, colors.text_muted)).child(div().flex_1()).child(copy);
+        let steps = cx.processor(|view, range: std::ops::Range<usize>, _, cx| {
+            range.map(|index| view.step(index, cx)).collect::<Vec<_>>()
+        });
+        let list = uniform_list("plan", self.plan.steps.len(), steps).track_scroll(&self.scroll).size_full();
+        let list = div().flex_1().min_h_0().font_family(CODE_FONT).text_size(TEXT).child(list);
+        v_flex().size_full().child(bar).child(self.header(cx)).child(list.vertical_scrollbar(&self.scroll))
+    }
+}

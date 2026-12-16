@@ -35,6 +35,7 @@ On Windows and Linux, use `Ctrl` in place of `Cmd`.
 | | `Cmd+W` | Close the tab |
 | | `Cmd+1` | Show or hide the Database Explorer |
 | Console | `Cmd+Enter` | Run the statement at the caret, or the selection |
+| | `Cmd+Shift+E` | Explain the plan of the statement |
 | | `Ctrl+Space` | Complete |
 | | `Cmd+F` | Find and replace |
 | Table data and query results | `Enter`, `F2`, or just type | Edit the cell |

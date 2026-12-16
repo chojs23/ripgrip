@@ -5,8 +5,9 @@ mod sqlite;
 use rdg_sql::{StatementKind, TokenKind, statement_kind, tokenize};
 
 use crate::{
-    Catalog, Collector, Column, DataSource, DbError, Engine, ErrorKind, Result, ResultSet, Value, Window,
+    Catalog, Collector, Column, DataSource, DbError, Engine, ErrorKind, Plan, Result, ResultSet, Value, Window,
     catalog::{Assembler, CatalogQueries, text},
+    plan,
 };
 
 /// Receives the rows of a statement as they arrive.
@@ -183,11 +184,7 @@ impl Session {
     /// duplicates), everything is undone.
     pub async fn apply(&mut self, statements: &[String]) -> Result<()> {
         self.begin_if_manual().await?;
-        let [begin, accept, undo] = if self.in_transaction {
-            ["SAVEPOINT rdg_edits", "RELEASE SAVEPOINT rdg_edits", "ROLLBACK TO SAVEPOINT rdg_edits"]
-        } else {
-            ["BEGIN", "COMMIT", "ROLLBACK"]
-        };
+        let [begin, accept, undo] = self.step();
         self.exec(begin).await?;
         let result = self.apply_all(statements).await;
         // The first error explains the problem. A failing rollback after it only
@@ -199,6 +196,69 @@ impl Session {
                 Err(error)
             }
         }
+    }
+
+    /// The commands that start, keep and undo a step. In an open transaction the step is
+    /// only a part of it.
+    fn step(&self) -> [&'static str; 3] {
+        if self.in_transaction {
+            ["SAVEPOINT rdg_step", "RELEASE SAVEPOINT rdg_step", "ROLLBACK TO SAVEPOINT rdg_step"]
+        } else {
+            ["BEGIN", "COMMIT", "ROLLBACK"]
+        }
+    }
+
+    /// Asks how the database would run a statement.
+    ///
+    /// With `analyze` it does run, to measure each part. Its changes are undone, but
+    /// not what lies outside of transactions, such as the next number of a sequence.
+    pub async fn explain(&mut self, sql: &str, analyze: bool) -> Result<Plan> {
+        // Also without `analyze`: in Postgres, a mistake in the SQL would otherwise
+        // break the open transaction.
+        let [begin, _, undo] = self.step();
+        self.exec(begin).await?;
+        let plan = self.read_plan(sql, analyze).await;
+        let undone = self.exec(undo).await;
+        let plan = plan?;
+        undone.map(|()| plan)
+    }
+
+    async fn read_plan(&mut self, sql: &str, analyze: bool) -> Result<Plan> {
+        let command = match (self.engine, analyze) {
+            (Engine::Postgres, false) => "EXPLAIN (FORMAT JSON) ",
+            (Engine::Postgres, true) => "EXPLAIN (ANALYZE, FORMAT JSON) ",
+            (Engine::Mysql, false) => "EXPLAIN FORMAT=TREE ",
+            (Engine::Mysql, true) => "EXPLAIN ANALYZE ",
+            (Engine::Sqlite, _) => "EXPLAIN QUERY PLAN ",
+        };
+        let rows = self.rows(&format!("{command}{sql}")).await;
+        // Older servers and MariaDB have no trees.
+        let no_tree = self.engine == Engine::Mysql && rows.as_ref().is_err_and(|e| e.kind == ErrorKind::Query);
+        if no_tree && !analyze {
+            return self.read_plan_table(sql).await;
+        }
+        let rows = rows.map_err(|error| DbError {
+            position: error.position.and_then(|position| position.checked_sub(command.len())),
+            ..error
+        })?;
+        let cell = rows.first().map(|row| text(row, 0)).unwrap_or_default();
+        match self.engine {
+            Engine::Postgres => plan::postgres(cell),
+            Engine::Sqlite => Ok(plan::sqlite(&rows)),
+            Engine::Mysql => match plan::mysql_tree(cell) {
+                Some(plan) => Ok(plan),
+                None if analyze => {
+                    Err(DbError::query("MySQL cannot measure this statement. Explain it without running it."))
+                }
+                None => self.read_plan_table(sql).await,
+            },
+        }
+    }
+
+    async fn read_plan_table(&mut self, sql: &str) -> Result<Plan> {
+        let mut collector = Collector::new(Window::ALL);
+        self.fetch(&format!("EXPLAIN {sql}"), Window::ALL, &mut collector, false).await?;
+        Ok(plan::mysql_table(&collector.results.pop().unwrap_or_default()))
     }
 
     async fn apply_all(&mut self, statements: &[String]) -> Result<()> {

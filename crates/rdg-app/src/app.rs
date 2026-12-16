@@ -45,7 +45,7 @@ const STATUS_BAR_HEIGHT: Pixels = px(28.);
 const STRIPE_WIDTH: Pixels = px(40.);
 const TAB_BAR_HEIGHT: Pixels = px(38.);
 
-actions!(app, [NewConsole, CloseTab, ToggleExplorer, Run, Reload, Quit, Hide, HideOthers, Minimize]);
+actions!(app, [NewConsole, CloseTab, ToggleExplorer, Run, Explain, Reload, Quit, Hide, HideOthers, Minimize]);
 
 /// Sets up everything that is shared by all windows. Call this once.
 pub fn init(cx: &mut App) {
@@ -59,6 +59,7 @@ pub fn init(cx: &mut App) {
     bind("secondary-1", ToggleExplorer, Some(CONTEXT), cx);
     bind("secondary-r", Reload, Some(CONTEXT), cx);
     bind("secondary-enter", Run, Some(CONTEXT), cx);
+    bind("secondary-shift-e", Explain, Some(CONTEXT), cx);
     // Text fields have their own use for this key, and they come first.
     bind("secondary-enter", Run, Some("MainWindow > Input"), cx);
     bind("secondary-q", Quit, None, cx);
@@ -89,7 +90,11 @@ pub fn init(cx: &mut App) {
             MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
         ]),
         Menu::new("View").items([MenuItem::action("Database Explorer", ToggleExplorer)]),
-        Menu::new("Run").items([MenuItem::action("Execute or Submit", Run), MenuItem::action("Reload Page", Reload)]),
+        Menu::new("Run").items([
+            MenuItem::action("Execute or Submit", Run),
+            MenuItem::action("Explain Plan", Explain),
+            MenuItem::action("Reload Page", Reload),
+        ]),
         Menu::new("Window").items([MenuItem::action("Minimize", Minimize)]),
     ]);
 }
@@ -550,6 +555,12 @@ impl MainWindow {
         }
     }
 
+    fn on_explain(&mut self, _: &Explain, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Tab::Console(tab)) = self.tabs.get(self.active) {
+            tab.update(cx, |tab, cx| tab.explain(false, cx));
+        }
+    }
+
     fn on_reload(&mut self, _: &Reload, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(Tab::Table(tab)) = self.tabs.get(self.active) {
             tab.update(cx, |tab, cx| tab.reload(window, cx));
@@ -695,6 +706,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_close_tab))
             .on_action(cx.listener(Self::on_toggle_explorer))
             .on_action(cx.listener(Self::on_run))
+            .on_action(cx.listener(Self::on_explain))
             .on_action(cx.listener(Self::on_reload))
             .size_full()
             .bg(colors.frame)

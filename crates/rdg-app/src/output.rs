@@ -1,4 +1,4 @@
-//! The panel below a console: its log and the results of its queries.
+//! The panel below a console: its log, the results of its queries, and their plans.
 
 use gpui_kit::{
     AnyElement, ClipboardItem, Context, Entity, Hsla, ListHorizontalSizingBehavior, SharedString,
@@ -16,6 +16,7 @@ use gpui_kit::{
 };
 
 use crate::{
+    plan_view::PlanView,
     results::ResultView,
     theme::{CODE_FONT, TEXT, palette},
     widgets::{tab, toolbar},
@@ -28,11 +29,17 @@ pub enum LogKind {
     Error,
 }
 
+/// A tab next to the log.
+pub enum Pane {
+    Result(Entity<ResultView>),
+    Plan(Entity<PlanView>),
+}
+
 #[derive(Default)]
 pub struct Output {
     /// One entry per line on the screen, so that every entry is equally high.
     log: Vec<(LogKind, SharedString)>,
-    results: Vec<Entity<ResultView>>,
+    panes: Vec<Pane>,
     /// `None` shows the log.
     shown: Option<usize>,
     scroll: UniformListScrollHandle,
@@ -49,21 +56,33 @@ impl Output {
         cx.notify();
     }
 
-    pub fn add(&mut self, result: Entity<ResultView>, cx: &mut Context<Self>) {
-        self.results.push(result);
-        self.show(Some(self.results.len() - 1), cx);
+    pub fn add(&mut self, pane: Pane, cx: &mut Context<Self>) {
+        self.panes.push(pane);
+        self.show(Some(self.panes.len() - 1), cx);
     }
 
-    pub fn results(&self) -> &[Entity<ResultView>] {
-        &self.results
+    pub fn results(&self) -> impl Iterator<Item = &Entity<ResultView>> {
+        self.panes.iter().filter_map(|pane| match pane {
+            Pane::Result(result) => Some(result),
+            Pane::Plan(_) => None,
+        })
     }
 
     pub fn shown_result(&self) -> Option<&Entity<ResultView>> {
-        self.results.get(self.shown?)
+        match self.panes.get(self.shown?)? {
+            Pane::Result(result) => Some(result),
+            Pane::Plan(_) => None,
+        }
     }
 
-    pub fn clear_results(&mut self, cx: &mut Context<Self>) {
-        self.results.clear();
+    pub fn clear(&mut self, cx: &mut Context<Self>) {
+        self.panes.clear();
+        self.show(None, cx);
+    }
+
+    /// Makes room for new plans. The results stay.
+    pub fn clear_plans(&mut self, cx: &mut Context<Self>) {
+        self.panes.retain(|pane| matches!(pane, Pane::Result(_)));
         self.show(None, cx);
     }
 
@@ -137,14 +156,19 @@ impl Render for Output {
         let colors = palette(cx);
         let log = tab("output".into(), IconName::List, colors.text_muted, "Output".into(), self.shown.is_none(), cx)
             .on_click(cx.listener(|output, _, _, cx| output.show(None, cx)));
-        let results = self.results.iter().enumerate().map(|(index, result)| {
-            let title = result.read(cx).title.clone().into();
-            tab(("result", index).into(), IconName::Table, colors.link, title, self.shown == Some(index), cx)
+        let panes = self.panes.iter().enumerate().map(|(index, pane)| {
+            let (icon, title) = match pane {
+                Pane::Result(result) => (IconName::Table, result.read(cx).title.clone().into()),
+                Pane::Plan(_) => (IconName::ListTree, "Plan".into()),
+            };
+            tab(("pane", index).into(), icon, colors.link, title, self.shown == Some(index), cx)
                 .on_click(cx.listener(move |output, _, _, cx| output.show(Some(index), cx)))
         });
-        let tabs = toolbar(cx).id("results").overflow_x_scroll().child(log).children(results);
-        let content = match self.shown_result() {
-            Some(result) => div().flex_1().min_h_0().child(result.clone()).into_any_element(),
+        let tabs = toolbar(cx).id("results").overflow_x_scroll().child(log).children(panes);
+        let frame = div().flex_1().min_h_0();
+        let content = match self.shown.and_then(|index| self.panes.get(index)) {
+            Some(Pane::Result(result)) => frame.child(result.clone()).into_any_element(),
+            Some(Pane::Plan(plan)) => frame.child(plan.clone()).into_any_element(),
             None => self.render_log(cx),
         };
         v_flex().size_full().child(tabs).child(content)

@@ -287,6 +287,19 @@ fn the_result_of_a_query_is_edited() {
 }
 
 #[test]
+fn a_console_explains_a_statement() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    app.key("cmd-shift-l");
+    app.until_label("SQL");
+    app.type_text("SELECT * FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.status = 'new'");
+    app.key("cmd-shift-e");
+    app.until_label("SEARCH o USING INDEX orders_by_status (status=?)");
+    app.screenshot("plan");
+}
+
+#[test]
 fn table_edits_are_submitted_together() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

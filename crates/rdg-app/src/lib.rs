@@ -14,6 +14,7 @@ mod explorer;
 mod grid;
 mod keys;
 mod output;
+mod plan_view;
 mod results;
 mod source_dialog;
 mod table_data;

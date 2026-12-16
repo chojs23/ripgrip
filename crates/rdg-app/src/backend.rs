@@ -14,8 +14,8 @@ use std::{
 
 use gpui_kit::{Context, Task, Window as UiWindow};
 use rdg_db::{
-    Canceller, Catalog, DataSource, DbError, Engine, ErrorKind, Finish, MemorySecrets, Result, ResultSet, SecretStore,
-    Session, Window,
+    Canceller, Catalog, DataSource, DbError, Engine, ErrorKind, Finish, MemorySecrets, Plan, Result, ResultSet,
+    SecretStore, Session, Window,
     export::{Exporter, Format},
 };
 use tokio::{
@@ -153,6 +153,11 @@ pub enum Command {
         statements: Vec<String>,
         window: Window,
     },
+    /// Asks for the plans of statements. `analyze` runs them, and undoes their changes.
+    Explain {
+        statements: Vec<String>,
+        analyze: bool,
+    },
     /// Submits grid edits: either all of them, or none.
     Apply(Vec<String>),
     Count(String),
@@ -172,7 +177,12 @@ pub enum Event {
         sql: String,
     },
     Finished(Box<Execution>),
-    /// All statements of a [`Command::Run`] are done, or one has failed.
+    Explained {
+        /// Position in [`Command::Explain`].
+        index: usize,
+        result: Result<Plan>,
+    },
+    /// All statements are done, or one has failed.
     RunDone,
     Applied(Result<()>),
     Counted(Result<String>),
@@ -231,6 +241,7 @@ impl Actor {
         while let Some(command) = inbox.recv().await {
             match command {
                 Command::Run { statements, window } => self.run_all(statements, window).await,
+                Command::Explain { statements, analyze } => self.explain_all(statements, analyze).await,
                 Command::Apply(statements) => {
                     let result = match self.session().await {
                         Ok(session) => session.apply(&statements).await,
@@ -291,6 +302,24 @@ impl Actor {
             self.drop_broken(&result);
             self.emit(Event::Finished(Box::new(Execution { index, sql, window, result, notices, elapsed })));
             self.emit_transaction(Ok(()));
+            if failed {
+                break;
+            }
+        }
+        self.emit(Event::RunDone);
+    }
+
+    async fn explain_all(&mut self, statements: Vec<String>, analyze: bool) {
+        for (index, sql) in statements.into_iter().enumerate() {
+            let command = if analyze { "EXPLAIN ANALYZE" } else { "EXPLAIN" };
+            self.emit(Event::Started { sql: format!("{command} {sql}") });
+            let result = match self.session().await {
+                Ok(session) => session.explain(&sql, analyze).await,
+                Err(error) => Err(error),
+            };
+            self.drop_broken(&result);
+            let failed = result.is_err();
+            self.emit(Event::Explained { index, result });
             if failed {
                 break;
             }

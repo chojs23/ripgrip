@@ -10,6 +10,7 @@ pub mod complete;
 pub mod edit;
 mod error;
 pub mod export;
+mod plan;
 mod secrets;
 mod session;
 mod source;
@@ -18,6 +19,7 @@ mod value;
 
 pub use catalog::{Catalog, ColumnInfo, ForeignKey, Index, Routine, Schema, Table, TableKind};
 pub use error::{DbError, ErrorKind, Result};
+pub use plan::{Actual, Plan, Step};
 pub use secrets::{KeychainSecrets, MemorySecrets, SecretStore};
 pub use session::{Canceller, Finish, Flow, Session, Sink};
 pub use source::{DataSource, Engine, SourceColor, TlsMode};

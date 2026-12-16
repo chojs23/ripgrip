@@ -37,6 +37,11 @@ impl Engine {
         }
     }
 
+    /// Whether a plan can hold measured times.
+    pub fn can_analyze(self) -> bool {
+        self != Engine::Sqlite
+    }
+
     /// SQLite is a file: it has no host, user or password.
     pub fn is_file(self) -> bool {
         self == Engine::Sqlite

@@ -195,6 +195,23 @@ async fn finds_the_table_behind_a_query(engine: Engine) {
     assert_eq!(names, [Some("email"), Some("id"), None]);
 }
 
+async fn explains_a_statement(engine: Engine) {
+    let fixture = Fixture::new(engine).await;
+    let mut session = fixture.shop().await;
+    let plan = session.explain("SELECT email FROM customers ORDER BY notes", false).await.unwrap();
+    assert!(plan.steps.iter().any(|step| step.details.contains("customers")), "{plan:?}");
+
+    let plan = session.explain("DELETE FROM customers WHERE id = 1", false).await.unwrap();
+    assert!(plan.steps.iter().any(|step| step.details.contains("customers")), "{plan:?}");
+
+    if engine.can_analyze() {
+        let join = "SELECT * FROM customers c JOIN big_orders o ON o.customer_id = c.id";
+        let plan = session.explain(join, true).await.unwrap();
+        assert!(plan.steps.len() > 2 && plan.steps[0].actual.is_some(), "{plan:?}");
+        assert!((plan.shares().iter().sum::<f64>() - 1.).abs() < 0.001, "{:?}", plan.shares());
+    }
+}
+
 async fn keeps_edits_in_a_manual_transaction(engine: Engine) {
     let fixture = Fixture::new(engine).await;
     let mut session = fixture.shop().await;
@@ -272,6 +289,7 @@ for_each_engine!(
     saves_grid_edits,
     rolls_back_a_manual_transaction,
     finds_the_table_behind_a_query,
+    explains_a_statement,
     keeps_edits_in_a_manual_transaction,
     cancels_a_running_statement,
     exports_every_row,

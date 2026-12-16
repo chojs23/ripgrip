@@ -280,7 +280,8 @@ impl TableTab {
                     Err(error) => Action::error(error.message),
                 });
             }
-            Event::Started { .. } | Event::Transaction { .. } => {}
+            // Only consoles ask for plans.
+            Event::Started { .. } | Event::Transaction { .. } | Event::Explained { .. } => {}
         }
     }
 

@@ -6,7 +6,7 @@ use std::{
 };
 
 use gpui_kit::{
-    App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Task, Window,
+    AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Task, Window,
     assets::IconName,
     component::{
         Sizable as _, Size,
@@ -19,14 +19,15 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px,
 };
-use rdg_db::{Console, DataSource, Engine, ErrorKind, Finish, Window as RowWindow};
+use rdg_db::{Console, DataSource, DbError, Engine, ErrorKind, Finish, Window as RowWindow};
 use rdg_sql::{StatementKind, completion_context, statement_kind, tokenize};
 
 use crate::{
     action::{Action, counted},
     backend::{Command, Event, Execution, SessionHandle},
     editor::{Changed, SqlEditor},
-    output::{LogKind, Output},
+    output::{LogKind, Output, Pane},
+    plan_view::PlanView,
     results::{ResultRequest, ResultView},
     table_tab::read_only_mark,
     theme::palette,
@@ -135,12 +136,12 @@ impl ConsoleTab {
     }
 
     fn unsaved_edits(&self, cx: &App) -> usize {
-        self.output.read(cx).results().iter().map(|result| result.read(cx).data.read(cx).unsaved(cx)).sum()
+        self.output.read(cx).results().map(|result| result.read(cx).data.read(cx).unsaved(cx)).sum()
     }
 
     /// Finds out again which results can be edited.
     fn find_targets(&self, cx: &mut Context<Self>) {
-        for result in self.output.read(cx).results().to_vec() {
+        for result in self.output.read(cx).results().cloned().collect::<Vec<_>>() {
             self.find_target(&result, cx);
         }
     }
@@ -221,22 +222,31 @@ impl ConsoleTab {
     }
 
     fn run_editor(&mut self, cx: &mut Context<Self>) {
-        if self.run.is_some() {
-            return;
+        if let Some((statements, ranges)) = self.next_statements(cx) {
+            self.output.update(cx, |output, cx| output.clear(cx));
+            self.start(RunKind::Script(ranges), Command::Run { statements, window: RowWindow::first(PAGE_SIZE) }, cx);
         }
-        let (text, ranges) = {
-            let editor = self.editor.read(cx);
-            let text = editor.text(cx);
-            let ranges = editor.statements_to_run(&text, cx);
-            (text, ranges)
-        };
-        if ranges.is_empty() {
-            return;
+    }
+
+    /// Shows how the database runs the statements, instead of their rows.
+    pub fn explain(&mut self, analyze: bool, cx: &mut Context<Self>) {
+        if let Some((statements, ranges)) = self.next_statements(cx) {
+            self.output.update(cx, |output, cx| output.clear_plans(cx));
+            self.start(RunKind::Script(ranges), Command::Explain { statements, analyze }, cx);
         }
-        let statements = ranges.iter().map(|r| text[r.clone()].to_owned()).collect();
+    }
+
+    /// The selected statements, or the one at the caret, with their places in the text.
+    /// `None` if there are none, or if the session is busy.
+    fn next_statements(&mut self, cx: &mut Context<Self>) -> Option<(Vec<String>, Vec<Range<usize>>)> {
+        let editor = self.editor.read(cx);
+        let text = editor.text(cx);
+        let ranges = editor.statements_to_run(&text, cx);
+        if self.run.is_some() || ranges.is_empty() {
+            return None;
+        }
         self.editor.update(cx, |editor, cx| editor.clear_error(cx));
-        self.output.update(cx, |output, cx| output.clear_results(cx));
-        self.start(RunKind::Script(ranges), Command::Run { statements, window: RowWindow::first(PAGE_SIZE) }, cx);
+        Some((ranges.iter().map(|range| text[range.clone()].to_owned()).collect(), ranges))
     }
 
     fn start(&mut self, kind: RunKind, command: Command, cx: &mut Context<Self>) {
@@ -261,7 +271,7 @@ impl ConsoleTab {
 
     fn busy_changed(&mut self, cx: &mut Context<Self>) {
         let busy = self.run.is_some();
-        for result in self.output.read(cx).results().to_vec() {
+        for result in self.output.read(cx).results().cloned().collect::<Vec<_>>() {
             result.update(cx, |result, cx| result.set_busy(busy, cx));
         }
         cx.notify();
@@ -317,6 +327,13 @@ impl ConsoleTab {
         match event {
             Event::Started { sql } => self.log(LogKind::Statement, &format!("{}> {sql}", self.source.name), cx),
             Event::Finished(execution) => self.finished(*execution, window, cx),
+            Event::Explained { index, result } => match result {
+                Ok(plan) => {
+                    let view = cx.new(|_| PlanView::new(plan));
+                    self.output.update(cx, |output, cx| output.add(Pane::Plan(view), cx));
+                }
+                Err(error) => self.failed(index, &error, cx),
+            },
             Event::RunDone => self.stop(window, cx),
             Event::Transaction { open, result } => {
                 self.in_transaction = open;
@@ -377,20 +394,23 @@ impl ConsoleTab {
                     }
                 }
             }
-            Err(error) => {
-                if let Some(Run { kind: RunKind::Script(ranges), .. }) = &self.run
-                    && let (Some(range), Some(position)) = (ranges.get(index), error.position)
-                {
-                    let offset = range.start + position;
-                    self.editor.update(cx, |editor, cx| editor.show_error(offset, &error.message, cx));
-                }
-                if error.kind == ErrorKind::Auth {
-                    cx.emit(Action::AskPassword(self.source.id));
-                }
-                self.log(LogKind::Error, &error.message, cx);
-                self.output.update(cx, |output, cx| output.show_log(cx));
-            }
+            Err(error) => self.failed(index, &error, cx),
         }
+    }
+
+    /// Reports an error in the log, and marks its place in the text.
+    fn failed(&mut self, index: usize, error: &DbError, cx: &mut Context<Self>) {
+        if let Some(Run { kind: RunKind::Script(ranges), .. }) = &self.run
+            && let (Some(range), Some(position)) = (ranges.get(index), error.position)
+        {
+            let offset = range.start + position;
+            self.editor.update(cx, |editor, cx| editor.show_error(offset, &error.message, cx));
+        }
+        if error.kind == ErrorKind::Auth {
+            cx.emit(Action::AskPassword(self.source.id));
+        }
+        self.log(LogKind::Error, &error.message, cx);
+        self.output.update(cx, |output, cx| output.show_log(cx));
     }
 
     fn add_result(&mut self, sql: &str, result: rdg_db::ResultSet, window: &mut Window, cx: &mut Context<Self>) {
@@ -402,7 +422,7 @@ impl ConsoleTab {
         cx.subscribe(&view, |tab, view, request: &ResultRequest, cx| tab.on_request(&view, request, cx)).detach();
         cx.subscribe(&view, |_, _, action: &Action, cx| cx.emit(action.clone())).detach();
         self.find_target(&view, cx);
-        self.output.update(cx, |output, cx| output.add(view, cx));
+        self.output.update(cx, |output, cx| output.add(Pane::Result(view), cx));
     }
 
     fn log(&mut self, kind: LogKind, text: &str, cx: &mut Context<Self>) {
@@ -428,6 +448,7 @@ impl ConsoleTab {
         toolbar(cx)
             .child(execute.on_click(cx.listener(|tab, _, window, cx| tab.execute(window, cx))))
             .child(cancel.on_click(cx.listener(|tab, _, _, _| tab.session.cancel())))
+            .child(self.explain_button(!running, cx))
             .child(toolbar_separator(cx))
             .child(self.transaction_menu(cx))
             .child(commit.on_click(cx.listener(|tab, _, _, _| tab.session.send(Command::Commit))))
@@ -439,6 +460,24 @@ impl ConsoleTab {
             .child(div().flex_1())
             .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
             .child(small_text(self.source.name.clone(), colors.text_muted))
+    }
+
+    fn explain_button(&self, enabled: bool, cx: &mut Context<Self>) -> AnyElement {
+        let button = icon_button(IconName::ListTree, "Explain Plan", enabled, cx);
+        if !self.source.engine.can_analyze() {
+            return button.on_click(cx.listener(|tab, _, _, cx| tab.explain(false, cx))).into_any_element();
+        }
+        let tab = cx.weak_entity();
+        let menu = button.dropdown_menu(move |menu, _, _| {
+            let item = |label: &'static str, analyze| {
+                let tab = tab.clone();
+                PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                    let _ = tab.update(cx, |tab, cx| tab.explain(analyze, cx));
+                })
+            };
+            menu.item(item("Explain Plan", false)).item(item("Run and Measure, Then Undo", true))
+        });
+        menu.into_any_element()
     }
 
     fn transaction_menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
