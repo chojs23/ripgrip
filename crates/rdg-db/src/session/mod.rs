@@ -140,16 +140,25 @@ impl Session {
         Ok(())
     }
 
-    /// Runs one statement and passes the rows of `window` to the sink.
-    pub async fn run(&mut self, sql: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {
-        let control = transaction_control(sql, self.engine);
-        if self.manual && !self.in_transaction && control.is_none() {
+    /// In manual mode the first statement opens the transaction.
+    async fn begin_if_manual(&mut self) -> Result<()> {
+        if self.manual && !self.in_transaction {
+            // Without autocommit, MySQL does this by itself.
             if self.engine != Engine::Mysql {
                 self.exec("BEGIN").await?;
             }
             self.in_transaction = true;
         }
-        let finish = self.fetch(sql, window, sink).await?;
+        Ok(())
+    }
+
+    /// Runs one statement and passes the rows of `window` to the sink.
+    pub async fn run(&mut self, sql: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {
+        let control = transaction_control(sql, self.engine);
+        if control.is_none() {
+            self.begin_if_manual().await?;
+        }
+        let finish = self.fetch(sql, window, sink, true).await?;
         if let Some(open) = control {
             self.in_transaction = open;
         }
@@ -166,23 +175,27 @@ impl Session {
         Ok((collector.results, finish))
     }
 
-    /// Submits grid edits as one transaction.
+    /// Submits grid edits: either all of them, or none.
     ///
-    /// Each statement is meant for exactly one row. If one changes none (someone
+    /// They become part of an open transaction, and commit by themselves if there is
+    /// none. Each statement is meant for exactly one row. If one changes none (someone
     /// else edited the row) or several (a table without a primary key holds
     /// duplicates), everything is undone.
     pub async fn apply(&mut self, statements: &[String]) -> Result<()> {
-        if self.in_transaction {
-            return Err(DbError::query("Commit or roll back the open transaction first"));
-        }
-        self.exec("BEGIN").await?;
+        self.begin_if_manual().await?;
+        let [begin, accept, undo] = if self.in_transaction {
+            ["SAVEPOINT rdg_edits", "RELEASE SAVEPOINT rdg_edits", "ROLLBACK TO SAVEPOINT rdg_edits"]
+        } else {
+            ["BEGIN", "COMMIT", "ROLLBACK"]
+        };
+        self.exec(begin).await?;
         let result = self.apply_all(statements).await;
-        // The first error explains the problem. A failing ROLLBACK after it only
+        // The first error explains the problem. A failing rollback after it only
         // means that the connection, and with it the transaction, is gone.
         match result {
-            Ok(()) => self.exec("COMMIT").await,
+            Ok(()) => self.exec(accept).await,
             Err(error) => {
-                let _ = self.exec("ROLLBACK").await;
+                let _ = self.exec(undo).await;
                 Err(error)
             }
         }
@@ -191,7 +204,7 @@ impl Session {
     async fn apply_all(&mut self, statements: &[String]) -> Result<()> {
         for sql in statements {
             let mut ignore = Collector::new(Window::ALL);
-            let finish = self.fetch(sql, Window::ALL, &mut ignore).await?;
+            let finish = self.fetch(sql, Window::ALL, &mut ignore, false).await?;
             if let Finish::Affected(count) = finish
                 && count != 1
             {
@@ -224,18 +237,19 @@ impl Session {
 
     async fn rows(&mut self, sql: &str) -> Result<Vec<Vec<Value>>> {
         let mut collector = Collector::new(Window::ALL);
-        self.fetch(sql, Window::ALL, &mut collector).await?;
+        self.fetch(sql, Window::ALL, &mut collector, false).await?;
         Ok(collector.results.pop().map(|r| r.rows).unwrap_or_default())
     }
 
     async fn exec(&mut self, sql: &str) -> Result<()> {
-        self.fetch(sql, Window::ALL, &mut Collector::new(Window::ALL)).await.map(|_| ())
+        self.fetch(sql, Window::ALL, &mut Collector::new(Window::ALL), false).await.map(|_| ())
     }
 
-    async fn fetch(&mut self, sql: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {
+    /// `with_origins` fills [`Column::origin`], which takes extra work on PostgreSQL.
+    async fn fetch(&mut self, sql: &str, window: Window, sink: &mut dyn Sink, with_origins: bool) -> Result<Finish> {
         let query = statement_kind(sql, self.engine.dialect()) == StatementKind::Query;
         match &mut self.driver {
-            Driver::Postgres(c) => c.fetch(sql, query, self.in_transaction, window, sink).await,
+            Driver::Postgres(c) => c.fetch(sql, query, with_origins, self.in_transaction, window, sink).await,
             Driver::Mysql(c) => c.fetch(sql, window, sink).await,
             Driver::Sqlite(c) => c.fetch(sql, window, sink),
         }

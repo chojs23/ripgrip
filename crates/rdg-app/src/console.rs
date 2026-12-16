@@ -27,10 +27,10 @@ use crate::{
     backend::{Command, Event, Execution, SessionHandle},
     editor::{Changed, SqlEditor},
     output::{LogKind, Output},
-    results::{PageMove, ResultRequest, ResultView},
+    results::{ResultRequest, ResultView},
     table_tab::read_only_mark,
     theme::palette,
-    widgets::{icon_button, small_text, tinted_icon_button, toolbar, toolbar_separator},
+    widgets::{Question, ask, icon_button, small_text, tinted_icon_button, toolbar, toolbar_separator},
     workspace::Workspace,
 };
 
@@ -72,6 +72,8 @@ enum RunKind {
     Script(Vec<Range<usize>>),
     /// Another page for a result.
     Page(Entity<ResultView>),
+    /// Edits in the rows of a result.
+    Submit(Entity<ResultView>),
     Export,
 }
 
@@ -101,6 +103,7 @@ impl ConsoleTab {
                     tab.next_source = Some(source.clone());
                     tab.use_next_source(window, cx);
                 }
+                tab.find_targets(cx);
             }),
         ];
         Self {
@@ -122,9 +125,32 @@ impl ConsoleTab {
     }
 
     /// Why closing this tab would lose something.
-    pub fn unsaved(&self) -> Option<String> {
-        self.in_transaction
-            .then(|| format!("{} has an open transaction. Closing it rolls the transaction back.", self.console.name))
+    pub fn unsaved(&self, cx: &App) -> Option<String> {
+        let name = &self.console.name;
+        if self.in_transaction {
+            return Some(format!("{name} has an open transaction. Closing it rolls the transaction back."));
+        }
+        let count = self.unsaved_edits(cx);
+        (count > 0).then(|| format!("{name}: {} to its results not submitted.", counted(count, "change")))
+    }
+
+    fn unsaved_edits(&self, cx: &App) -> usize {
+        self.output.read(cx).results().iter().map(|result| result.read(cx).data.read(cx).unsaved(cx)).sum()
+    }
+
+    /// Finds out again which results can be edited.
+    fn find_targets(&self, cx: &mut Context<Self>) {
+        for result in self.output.read(cx).results().to_vec() {
+            self.find_target(&result, cx);
+        }
+    }
+
+    fn find_target(&self, result: &Entity<ResultView>, cx: &mut Context<Self>) {
+        let workspace = self.workspace.clone();
+        result.update(cx, |result, cx| {
+            let catalog = workspace.read(cx).catalog(self.source.id).cloned();
+            result.find_target(&self.source, catalog.as_ref(), cx);
+        });
     }
 
     /// Saves after a pause in typing.
@@ -162,11 +188,39 @@ impl ConsoleTab {
             self.session = session;
             self.editor.update(cx, |editor, _| editor.set_engine(source.engine));
             self.source = source;
+            self.find_targets(cx);
             cx.notify();
         }
     }
 
-    pub fn execute(&mut self, cx: &mut Context<Self>) {
+    /// Submits the edits of a result while the user works in it, and otherwise runs
+    /// the SQL in the editor.
+    pub fn execute_or_submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let shown = self.output.read(cx).shown_result().map(|result| result.read(cx).data.clone());
+        match shown.filter(|data| data.read(cx).is_editable(cx) && data.read(cx).contains_focus(window, cx)) {
+            Some(data) => data.update(cx, |data, cx| data.submit(window, cx)),
+            None => self.execute(window, cx),
+        }
+    }
+
+    /// Runs the SQL in the editor, after asking if that would throw away edits.
+    fn execute(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let count = self.unsaved_edits(cx);
+        if count == 0 {
+            return self.run_editor(cx);
+        }
+        let question = Question {
+            title: "Discard Changes?",
+            message: format!("{} not submitted. New results replace the current ones.", counted(count, "change")),
+            button: "Discard",
+        };
+        let tab = cx.weak_entity();
+        ask(question, window, cx, move |_, cx| {
+            let _ = tab.update(cx, |tab, cx| tab.run_editor(cx));
+        });
+    }
+
+    fn run_editor(&mut self, cx: &mut Context<Self>) {
         if self.run.is_some() {
             return;
         }
@@ -219,19 +273,42 @@ impl ConsoleTab {
         }
         let (sql, offset) = (view.read(cx).sql.clone(), view.read(cx).offset(cx));
         match request.clone() {
-            ResultRequest::Page(movement) => {
-                let offset = match movement {
-                    PageMove::First => 0,
-                    PageMove::Previous => offset.saturating_sub(PAGE_SIZE),
-                    PageMove::Next => offset + PAGE_SIZE,
-                    PageMove::Reload => offset,
-                };
-                let window = RowWindow { offset, limit: Some(PAGE_SIZE) };
-                self.start(RunKind::Page(view.clone()), Command::Run { statements: vec![sql], window }, cx);
+            ResultRequest::Page(movement) => self.load_page(view, sql, movement.from(offset), cx),
+            ResultRequest::Submit(statements) => {
+                for sql in &statements {
+                    self.log(LogKind::Statement, &format!("{}> {sql}", self.source.name), cx);
+                }
+                view.update(cx, |view, cx| view.set_error(None, cx));
+                self.start(RunKind::Submit(view.clone()), Command::Apply(statements), cx);
             }
             ResultRequest::ExportAll { format, path } => {
                 let table = rdg_db::complete::identifier(self.source.engine, &self.table_name(&sql));
                 self.start(RunKind::Export, Command::Export { sql, table, format, path }, cx);
+            }
+        }
+    }
+
+    fn load_page(&mut self, view: &Entity<ResultView>, sql: String, offset: usize, cx: &mut Context<Self>) {
+        let window = RowWindow { offset, limit: Some(PAGE_SIZE) };
+        self.start(RunKind::Page(view.clone()), Command::Run { statements: vec![sql], window }, cx);
+    }
+
+    fn submitted(&mut self, result: rdg_db::Result<()>, window: &Window, cx: &mut Context<Self>) {
+        let Some(Run { kind: RunKind::Submit(view), started, .. }) = &self.run else { return };
+        let (view, elapsed) = (view.clone(), started.elapsed());
+        match result {
+            Ok(()) => {
+                self.log(LogKind::Info, &format!("changes submitted in {} ms", elapsed.as_millis()), cx);
+                cx.emit(Action::info(format!("Changes to {} submitted", view.read(cx).title)));
+                view.update(cx, |view, cx| view.accept(cx));
+                // Only the database knows defaults and what triggers have changed.
+                let (sql, offset) = (view.read(cx).sql.clone(), view.read(cx).offset(cx));
+                self.load_page(&view, sql, offset, cx);
+            }
+            Err(error) => {
+                self.log(LogKind::Error, &error.message, cx);
+                view.update(cx, |view, cx| view.set_error(Some(error.message), cx));
+                self.stop(window, cx);
             }
         }
     }
@@ -262,8 +339,9 @@ impl ConsoleTab {
                     Err(error) => Action::error(error.message),
                 });
             }
-            // Only table tabs submit edits and count rows.
-            Event::Applied(_) | Event::Counted(_) => {}
+            Event::Applied(result) => self.submitted(result, window, cx),
+            // Only table tabs count rows.
+            Event::Counted(_) => {}
         }
     }
 
@@ -291,7 +369,10 @@ impl ConsoleTab {
                     let (count, from) = (counted(result.rows.len(), "row"), rows.offset + 1);
                     self.log(LogKind::Info, &format!("{count} retrieved starting from {from} {took}"), cx);
                     match &page {
-                        Some(view) => view.update(cx, |view, cx| view.replace(result, cx)),
+                        Some(view) => {
+                            view.update(cx, |view, cx| view.replace(result, cx));
+                            self.find_target(view, cx);
+                        }
                         None => self.add_result(&sql, result, window, cx),
                     }
                 }
@@ -320,6 +401,7 @@ impl ConsoleTab {
         // These end together with the result.
         cx.subscribe(&view, |tab, view, request: &ResultRequest, cx| tab.on_request(&view, request, cx)).detach();
         cx.subscribe(&view, |_, _, action: &Action, cx| cx.emit(action.clone())).detach();
+        self.find_target(&view, cx);
         self.output.update(cx, |output, cx| output.add(view, cx));
     }
 
@@ -344,7 +426,7 @@ impl ConsoleTab {
         let roll_back = icon_button(IconName::Undo2, "Roll Back", pending, cx);
         let elapsed = self.run.as_ref().map(|run| format!("{:.1} s", run.started.elapsed().as_secs_f32()));
         toolbar(cx)
-            .child(execute.on_click(cx.listener(|tab, _, _, cx| tab.execute(cx))))
+            .child(execute.on_click(cx.listener(|tab, _, window, cx| tab.execute(window, cx))))
             .child(cancel.on_click(cx.listener(|tab, _, _, _| tab.session.cancel())))
             .child(toolbar_separator(cx))
             .child(self.transaction_menu(cx))

@@ -37,11 +37,11 @@ On Windows and Linux, use `Ctrl` in place of `Cmd`.
 | Console | `Cmd+Enter` | Run the statement at the caret, or the selection |
 | | `Ctrl+Space` | Complete |
 | | `Cmd+F` | Find and replace |
-| Table data | `Enter`, `F2`, or just type | Edit the cell |
+| Table data and query results | `Enter`, `F2`, or just type | Edit the cell |
 | | `Cmd+Alt+N` | Set NULL |
 | | `Cmd+Backspace` | Delete the selected rows |
 | | `Cmd+Enter` | Submit all changes |
-| | `Cmd+R` | Reload |
+| | `Cmd+R` | Reload (table data) |
 
 ## Test
 

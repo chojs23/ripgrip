@@ -75,6 +75,36 @@ pub fn completion_context(text: &str, offset: usize, dialect: Dialect) -> Comple
     }
 }
 
+/// The table that a query reads row by row, as in `SELECT … FROM table WHERE …`.
+///
+/// `None` if the cells of one result row can come from several rows: joins, set
+/// operations, grouping, and subqueries among the columns or in place of the table.
+pub fn single_table(sql: &str, dialect: Dialect) -> Option<Relation> {
+    let tokens = significant(sql, dialect);
+    let word = |t: &Token| sql[t.range()].to_ascii_uppercase();
+    if word(tokens.first()?) != "SELECT" {
+        return None;
+    }
+    let mut depth = 0_usize;
+    let mut from = None;
+    for (index, token) in tokens.iter().enumerate().skip(1) {
+        match word(token).as_str() {
+            "(" => depth += 1,
+            ")" => depth = depth.saturating_sub(1),
+            "SELECT" if from.is_none() => return None,
+            // The second one can belong to `IS DISTINCT FROM`. Then it is not clear
+            // which of them names the table.
+            "FROM" if depth == 0 && from.replace(index).is_some() => return None,
+            "JOIN" | "STRAIGHT_JOIN" | "UNION" | "INTERSECT" | "EXCEPT" | "GROUP" if depth == 0 => return None,
+            _ => {}
+        }
+    }
+    let (relation, next) = relation(sql, &tokens, from? + 1)?;
+    // A comma goes on to a second table. A parenthesis makes it a function call.
+    let alone = tokens.get(next).is_none_or(|t| !matches!(&sql[t.range()], "," | "("));
+    alone.then_some(relation)
+}
+
 fn is_closed(literal: &str) -> bool {
     literal.len() > 1 && matches!(literal.as_bytes().last(), Some(b'\'' | b'"' | b'$'))
 }

@@ -196,7 +196,7 @@ impl Driver {
     fn compose(&mut self, text: &str, done: bool) {
         let main = self.main.clone();
         self.act(|window, cx| {
-            let grid = main.read(cx).open_table_tab().expect("a table is open").read(cx).grid.clone();
+            let grid = main.read(cx).open_table_tab().expect("a table is open").read(cx).data.read(cx).grid.clone();
             let editor = grid.read(cx).editor.clone();
             let bounds = Bounds::default();
             let mut input = if editor.focus_handle(cx).is_focused(window) {
@@ -263,6 +263,27 @@ fn console_completes_runs_and_shows_results() {
     app.screenshot("console");
     assert_eq!(app.copy_cell("status", 1), "new");
     assert_eq!(app.copy_cell("orders", 1), "400");
+}
+
+#[test]
+fn the_result_of_a_query_is_edited() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    app.key("cmd-shift-l");
+    app.until_label("SQL");
+    app.type_text("SELECT id, city AS town, upper(name) FROM customers WHERE id < 4");
+    app.key("cmd-enter");
+
+    app.click_cell("town", 1, 2);
+    app.type_text("Porto");
+    app.key("enter");
+    app.screenshot("result edit");
+    app.key("cmd-enter");
+    app.until_label("Changes to customers submitted");
+    app.screenshot("result submitted");
+    assert_eq!(app.scalar("SELECT city FROM customers WHERE id = 2"), "Porto");
+    assert_eq!(app.copy_cell("town", 1), "Porto");
 }
 
 #[test]

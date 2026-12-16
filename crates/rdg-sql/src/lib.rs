@@ -9,7 +9,7 @@ mod lexer;
 mod split;
 mod words;
 
-pub use context::{CompletionContext, Expected, Relation, completion_context};
+pub use context::{CompletionContext, Expected, Relation, completion_context, single_table};
 pub use lexer::{Token, TokenKind, tokenize};
 pub use split::{Statement, split, statement_at};
 pub use words::{FUNCTIONS, KEYWORDS, TYPES, is_keyword};

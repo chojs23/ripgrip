@@ -1,6 +1,14 @@
 //! Turns grid edits into SQL.
 
-use crate::{ColumnInfo, Engine, Value, value::hex};
+use crate::{Catalog, ColumnInfo, Engine, Origin, ResultSet, Value, value::hex};
+
+/// The table that edits are written to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditTarget {
+    pub engine: Engine,
+    pub schema: String,
+    pub table: String,
+}
 
 /// One pending change to a table row.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,8 +38,8 @@ pub struct RowKey {
 }
 
 impl RowKey {
-    pub fn new(columns: &[ColumnInfo], row: &[Value]) -> Self {
-        let pairs = || columns.iter().zip(row).map(|(c, v)| (c, (c.name.clone(), v.clone())));
+    pub fn new<'a>(row: impl Iterator<Item = (&'a ColumnInfo, &'a Value)> + Clone) -> Self {
+        let pairs = || row.clone().map(|(c, v)| (c, (c.name.clone(), v.clone())));
         let primary: Vec<_> = pairs().filter(|(c, _)| c.primary_key).map(|(_, pair)| pair).collect();
         if primary.is_empty() {
             Self { columns: pairs().map(|(_, pair)| pair).collect(), whole_row: true }
@@ -61,8 +69,9 @@ impl RowKey {
 }
 
 impl RowChange {
-    pub fn to_sql(&self, engine: Engine, schema: &str, table: &str) -> String {
-        let table = qualified(engine, schema, table);
+    pub fn to_sql(&self, target: &EditTarget) -> String {
+        let engine = target.engine;
+        let table = qualified(engine, &target.schema, &target.table);
         match self {
             RowChange::Insert { values } if values.is_empty() => match engine {
                 Engine::Mysql => format!("INSERT INTO {table} () VALUES ()"),
@@ -113,6 +122,39 @@ fn text_literal(engine: Engine, value: &Value) -> String {
     };
     // Sessions never turn on NO_BACKSLASH_ESCAPES, so MySQL always reads `\` as an escape.
     if engine == Engine::Mysql { format!("'{}'", text.replace('\\', "\\\\")) } else { format!("'{text}'") }
+}
+
+/// Finds the table behind the result of a query, if its rows can be edited, and
+/// the table column behind each result column.
+///
+/// That takes a query on one table, and a result with the whole primary key: every
+/// change has to find its row again.
+pub fn query_target(
+    sql: &str,
+    result: &ResultSet,
+    engine: Engine,
+    catalog: &Catalog,
+) -> Option<(EditTarget, Vec<Option<ColumnInfo>>)> {
+    let relation = rdg_sql::single_table(sql, engine.dialect())?;
+    let Origin { schema, table, .. } = result.columns.iter().find_map(|c| c.origin.as_ref())?;
+    // Through a view, SQLite reports the tables that the view reads.
+    if !relation.name.eq_ignore_ascii_case(table) {
+        return None;
+    }
+    let schema = catalog.schemas.iter().find(|s| s.name == *schema)?;
+    let table = schema.tables.iter().find(|t| t.name == *table && !t.kind.is_view())?;
+
+    // In `SELECT id, name, name` only the first `name` can be edited.
+    let mut left: Vec<&ColumnInfo> = table.columns.iter().collect();
+    let columns = result.columns.iter().map(|column| {
+        let origin = column.origin.as_ref()?;
+        let position = left.iter().position(|info| info.name == origin.column)?;
+        Some(left.swap_remove(position).clone())
+    });
+    let columns: Vec<_> = columns.collect();
+    let has_key = table.columns.iter().any(|c| c.primary_key) && !left.iter().any(|c| c.primary_key);
+    let target = EditTarget { engine, schema: schema.name.clone(), table: table.name.clone() };
+    has_key.then_some((target, columns))
 }
 
 /// The query behind a data tab. `filter` and `order` are SQL the user typed.

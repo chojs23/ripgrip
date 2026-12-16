@@ -153,7 +153,7 @@ pub enum Command {
         statements: Vec<String>,
         window: Window,
     },
-    /// Submits grid edits as one transaction.
+    /// Submits grid edits: either all of them, or none.
     Apply(Vec<String>),
     Count(String),
     Export {
@@ -236,14 +236,18 @@ impl Actor {
                         Ok(session) => session.apply(&statements).await,
                         Err(error) => Err(error),
                     };
+                    self.drop_broken(&result);
                     self.emit(Event::Applied(result));
+                    self.emit_transaction(Ok(()));
                 }
                 Command::Count(sql) => {
                     let result = self.count(&sql).await;
+                    self.drop_broken(&result);
                     self.emit(Event::Counted(result));
                 }
                 Command::Export { sql, table, format, path } => {
                     let result = self.export(&sql, &table, format, &path).await.map(|rows| (path, rows));
+                    self.drop_broken(&result);
                     self.emit(Event::Exported(result));
                 }
                 Command::SetManual(manual) => {
@@ -284,11 +288,7 @@ impl Actor {
             let elapsed = started.elapsed();
             let notices = self.session.as_mut().map(Session::take_notices).unwrap_or_default();
             let failed = result.is_err();
-            // A dropped connection cannot recover. The next command opens a new one.
-            if result.as_ref().is_err_and(|e| e.kind == ErrorKind::Connection) {
-                self.session = None;
-                *self.canceller.lock().unwrap() = None;
-            }
+            self.drop_broken(&result);
             self.emit(Event::Finished(Box::new(Execution { index, sql, window, result, notices, elapsed })));
             self.emit_transaction(Ok(()));
             if failed {
@@ -296,6 +296,14 @@ impl Actor {
             }
         }
         self.emit(Event::RunDone);
+    }
+
+    /// A lost connection cannot recover. The next command opens a new one.
+    fn drop_broken<T>(&mut self, result: &Result<T>) {
+        if result.as_ref().is_err_and(|e| e.kind == ErrorKind::Connection) {
+            self.session = None;
+            *self.canceller.lock().unwrap() = None;
+        }
     }
 
     async fn count(&mut self, sql: &str) -> Result<String> {

@@ -24,7 +24,7 @@ lsp-types = "0.97"
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust", "native-tls-tls"] }
 native-tls = "0.2"
 postgres-native-tls = "0.5"
-rusqlite = { version = "0.44", features = ["bundled", "column_decltype"] }
+rusqlite = { version = "0.44", features = ["bundled", "column_decltype", "column_metadata"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 tempfile = "3"

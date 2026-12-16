@@ -175,7 +175,7 @@ impl Tab {
 
     fn unsaved(&self, cx: &App) -> Option<String> {
         match self {
-            Tab::Console(tab) => tab.read(cx).unsaved(),
+            Tab::Console(tab) => tab.read(cx).unsaved(cx),
             Tab::Table(tab) => tab.read(cx).unsaved(cx),
         }
     }
@@ -544,7 +544,7 @@ impl MainWindow {
 
     fn on_run(&mut self, _: &Run, window: &mut Window, cx: &mut Context<Self>) {
         match self.tabs.get(self.active) {
-            Some(Tab::Console(tab)) => tab.update(cx, |tab, cx| tab.execute(cx)),
+            Some(Tab::Console(tab)) => tab.update(cx, |tab, cx| tab.execute_or_submit(window, cx)),
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             None => {}
         }

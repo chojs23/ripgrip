@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use rdg_db::{
     DataSource, Engine, ErrorKind, Finish, Session, Value, ValueKind, Window, complete, edit,
-    edit::{RowChange, RowKey},
+    edit::{EditTarget, RowChange, RowKey},
     export::{self, Exporter, Format},
 };
 use uuid::Uuid;
@@ -155,7 +155,7 @@ async fn saves_grid_edits(engine: Engine) {
     let catalog = session.introspect().await.unwrap();
     let (_, table) = catalog.table(None, "customers").unwrap();
     let (loaded, _) = session.query("SELECT * FROM customers ORDER BY id", Window::ALL).await.unwrap();
-    let key = |row: usize| RowKey::new(&table.columns, &loaded[0].rows[row]);
+    let key = |row: usize| RowKey::new(table.columns.iter().zip(&loaded[0].rows[row]));
 
     let tricky = "O'Brien \\ \"quoted\"\nnew line 한국어";
     let changes = [
@@ -163,7 +163,8 @@ async fn saves_grid_edits(engine: Engine) {
         RowChange::Delete { key: key(1) },
         RowChange::Insert { values: vec![("email".into(), Value::Text("eve@example.com".into()))] },
     ];
-    let statements: Vec<String> = changes.iter().map(|c| c.to_sql(engine, &fixture.schema, "customers")).collect();
+    let target = EditTarget { engine, schema: fixture.schema.clone(), table: "customers".into() };
+    let statements: Vec<String> = changes.iter().map(|c| c.to_sql(&target)).collect();
     session.apply(&statements).await.unwrap();
 
     let saved = rows(&mut session, "SELECT email, notes FROM customers ORDER BY id").await;
@@ -180,6 +181,30 @@ async fn rolls_back_a_manual_transaction(engine: Engine) {
     assert_eq!(rows(&mut session, "SELECT COUNT(*) FROM customers").await, [[Some("0".into())]]);
     session.rollback().await.unwrap();
     assert_eq!(rows(&mut session, "SELECT COUNT(*) FROM customers").await, [[Some("2".into())]]);
+}
+
+async fn finds_the_table_behind_a_query(engine: Engine) {
+    let fixture = Fixture::new(engine).await;
+    let mut session = fixture.shop().await;
+    let catalog = session.introspect().await.unwrap();
+    let sql = "SELECT c.email AS mail, c.id, upper(notes) AS notes FROM customers c WHERE id > 0";
+    let (results, _) = session.query(sql, Window::ALL).await.unwrap();
+    let (target, columns) = edit::query_target(sql, &results[0], engine, &catalog).unwrap();
+    assert_eq!(target, EditTarget { engine, schema: fixture.schema.clone(), table: "customers".into() });
+    let names: Vec<_> = columns.iter().map(|c| c.as_ref().map(|c| c.name.as_str())).collect();
+    assert_eq!(names, [Some("email"), Some("id"), None]);
+}
+
+async fn keeps_edits_in_a_manual_transaction(engine: Engine) {
+    let fixture = Fixture::new(engine).await;
+    let mut session = fixture.shop().await;
+    session.set_manual(true).await.unwrap();
+    let edit = "UPDATE customers SET notes = 'edited' WHERE id = 1".to_owned();
+    session.apply(&[edit]).await.unwrap();
+    let notes = "SELECT notes FROM customers WHERE id = 1";
+    assert_eq!(rows(&mut session, notes).await, [[Some("edited".into())]]);
+    session.rollback().await.unwrap();
+    assert_eq!(rows(&mut session, notes).await, [[Some("it's fine".into())]]);
 }
 
 async fn cancels_a_running_statement(engine: Engine) {
@@ -246,6 +271,8 @@ for_each_engine!(
     pages_through_a_query,
     saves_grid_edits,
     rolls_back_a_manual_transaction,
+    finds_the_table_behind_a_query,
+    keeps_edits_in_a_manual_transaction,
     cancels_a_running_statement,
     exports_every_row,
 );

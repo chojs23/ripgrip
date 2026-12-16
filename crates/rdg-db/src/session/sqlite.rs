@@ -3,7 +3,7 @@ use std::{sync::Arc, time::Duration};
 use rusqlite::{InterruptHandle, OpenFlags, types::ValueRef};
 
 use super::connection_error;
-use crate::{Column, DataSource, DbError, ErrorKind, Finish, Flow, Result, Sink, Value, ValueKind, Window};
+use crate::{Column, DataSource, DbError, ErrorKind, Finish, Flow, Origin, Result, Sink, Value, ValueKind, Window};
 
 pub struct Connection {
     conn: rusqlite::Connection,
@@ -54,9 +54,17 @@ impl Connection {
 
         let columns: Vec<Column> = statement
             .columns()
-            .map(|c| {
-                let type_name = c.decl_type().unwrap_or_default().to_owned();
-                Column { name: c.name().to_owned(), kind: value_kind(&type_name), type_name }
+            .zip(statement.columns_with_metadata())
+            .map(|(column, metadata)| {
+                let type_name = column.decl_type().unwrap_or_default().to_owned();
+                let names = (metadata.database_name(), metadata.table_name(), metadata.origin_name());
+                let origin = match names {
+                    (Some(schema), Some(table), Some(column)) => {
+                        Some(Origin { schema: schema.into(), table: table.into(), column: column.into() })
+                    }
+                    _ => None,
+                };
+                Column { name: column.name().to_owned(), kind: value_kind(&type_name), type_name, origin }
             })
             .collect();
         let count = columns.len();

@@ -1,0 +1,387 @@
+//! Rows in a grid, and edits that are submitted together. Table tabs and query
+//! results both show their rows in one of these.
+
+use gpui_kit::{
+    AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Subscription, Window,
+    assets::IconName,
+    component::{
+        WindowExt as _,
+        button::Button,
+        h_flex,
+        input::{InputEvent, Textarea, TextareaState},
+        resizable::{h_resizable, resizable_panel},
+        v_flex,
+    },
+    div,
+    prelude::{FluentBuilder as _, *},
+    px, relative,
+};
+use rdg_db::{Value, ValueKind};
+
+use crate::{
+    action::counted,
+    grid::{Grid, GridEvent, GridModel as _},
+    table_data::{Arrangement, TableData},
+    theme::{CODE_FONT, SMALL_TEXT, TEXT, palette},
+    widgets::{
+        Question, ask, dialog_footer, icon_button, plain, small_text, tinted_icon_button, toggle_button,
+        toolbar_separator,
+    },
+};
+
+pub struct DataView {
+    pub grid: Entity<Grid<TableData>>,
+    value: Entity<ValuePanel>,
+    show_value: bool,
+    _subscriptions: [Subscription; 3],
+}
+
+/// What the owner of the view has to do.
+pub enum DataEvent {
+    Sort {
+        column: usize,
+    },
+    /// Run these statements as one transaction.
+    Submit(Vec<String>),
+}
+
+impl EventEmitter<DataEvent> for DataView {}
+
+impl Focusable for DataView {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.grid.focus_handle(cx)
+    }
+}
+
+impl DataView {
+    pub fn new(data: TableData, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let grid = cx.new(|cx| Grid::new(data, window, cx));
+        let value = cx.new(|cx| ValuePanel::new(window, cx));
+        let subscriptions = [
+            cx.subscribe(&grid, |view, _, event: &GridEvent, cx| view.on_grid(event, cx)),
+            cx.observe_in(&grid, window, |view, _, window, cx| {
+                view.follow(window, cx);
+                cx.notify();
+            }),
+            cx.subscribe(&value, |view, _, ValueEdited(text), cx| {
+                if let Some((row, column)) = view.grid.read(cx).current(cx) {
+                    view.edit(row, column, text, cx);
+                }
+            }),
+        ];
+        Self { grid, value, show_value: false, _subscriptions: subscriptions }
+    }
+
+    pub fn data<'a>(&self, cx: &'a App) -> &'a TableData {
+        self.grid.read(cx).model(cx)
+    }
+
+    /// Changes the rows, and redraws everything that depends on them.
+    pub fn change<R>(&self, cx: &mut Context<Self>, change: impl FnOnce(&mut TableData) -> R) -> R {
+        self.grid.update(cx, |grid, cx| grid.change(cx, change))
+    }
+
+    /// Shows other rows. `keep_place` is for a reload.
+    pub fn replace(&self, data: TableData, keep_place: bool, cx: &mut Context<Self>) {
+        self.grid.update(cx, |grid, cx| grid.replace(data, keep_place, cx));
+    }
+
+    /// Sorts or filters the loaded rows.
+    pub fn arrange(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Arrangement) + 'static) {
+        // Text in an open cell editor belongs to its row, which is about to move. The
+        // grid reports it as an event, which arrives before the deferred part runs.
+        self.grid.update(cx, |grid, cx| grid.commit(cx));
+        let grid = self.grid.clone();
+        cx.defer(move |cx| {
+            grid.update(cx, |grid, cx| {
+                grid.clear_selection(cx);
+                grid.change(cx, |data| {
+                    let mut arrangement = data.arrangement().clone();
+                    change(&mut arrangement);
+                    data.arrange(arrangement);
+                });
+                grid.scroll_to_top(cx);
+            });
+        });
+    }
+
+    pub fn is_editable(&self, cx: &App) -> bool {
+        self.data(cx).target.is_some()
+    }
+
+    /// Whether the user is working in the grid or the value panel.
+    pub fn contains_focus(&self, window: &Window, cx: &App) -> bool {
+        let text = self.value.read(cx).text.focus_handle(cx);
+        self.grid.focus_handle(cx).contains_focused(window, cx) || text.contains_focused(window, cx)
+    }
+
+    // ------------------------------------------------------------------------
+    // Editing
+    // ------------------------------------------------------------------------
+
+    /// How many changes would be lost, with the text that is being typed.
+    pub fn unsaved(&self, cx: &App) -> usize {
+        self.data(cx).change_count() + usize::from(self.grid.read(cx).has_uncommitted_text(cx))
+    }
+
+    /// Puts text from an open cell editor into the rows, and then goes on.
+    fn after_edit(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        self.grid.update(cx, |grid, cx| grid.commit(cx));
+        // The grid reports the edit as an event, which arrives before this.
+        cx.defer_in(window, then);
+    }
+
+    /// Does something that replaces the rows, after asking if that would throw away
+    /// edits.
+    pub fn before_loading(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        load: impl Fn(&mut Window, &mut App) + 'static,
+    ) {
+        self.after_edit(window, cx, |view, window, cx| {
+            let count = view.unsaved(cx);
+            if count == 0 {
+                // The owner may be drawing on this view, so it has to be free again.
+                return window.defer(cx, load);
+            }
+            let question = Question {
+                title: "Discard Changes?",
+                message: format!("{} not submitted. Loading new data discards all changes.", counted(count, "change")),
+                button: "Discard",
+            };
+            ask(question, window, cx, load);
+        });
+    }
+
+    fn on_grid(&mut self, event: &GridEvent, cx: &mut Context<Self>) {
+        match event {
+            GridEvent::Edit { row, column, text } => self.edit(*row, *column, text, cx),
+            GridEvent::SetNull => {
+                let grid = self.grid.read(cx);
+                let (Some(rows), Some(columns)) = (grid.selected_rows(cx), grid.selected_columns(cx)) else { return };
+                self.change(cx, |data| {
+                    for (row, column) in rows.flat_map(|row| columns.clone().map(move |column| (row, column))) {
+                        if data.is_editable(column) {
+                            data.set(row, column, Value::Null);
+                        }
+                    }
+                });
+            }
+            GridEvent::DeleteRows => self.delete_rows(cx),
+            GridEvent::Sort { column } => cx.emit(DataEvent::Sort { column: *column }),
+        }
+    }
+
+    fn edit(&mut self, row: usize, column: usize, text: &str, cx: &mut Context<Self>) {
+        self.change(cx, |data| {
+            let value = Value::parse(text, data.result.columns[column].kind);
+            data.set(row, column, value);
+        });
+    }
+
+    fn add_row(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (row, column) = self.change(cx, |data| (data.add_row(), data.first_value_column()));
+        self.grid.update(cx, |grid, cx| grid.select(row, column, window, cx));
+    }
+
+    fn delete_rows(&mut self, cx: &mut Context<Self>) {
+        if let Some(rows) = self.grid.read(cx).selected_rows(cx) {
+            self.change(cx, |data| data.delete(rows));
+        }
+    }
+
+    fn revert(&mut self, cx: &mut Context<Self>) {
+        self.change(cx, TableData::revert);
+        self.grid.update(cx, |grid, cx| grid.clear_selection(cx));
+    }
+
+    pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.after_edit(window, cx, |view, _, cx| {
+            let statements = view.data(cx).statements();
+            if !statements.is_empty() {
+                cx.emit(DataEvent::Submit(statements));
+            }
+        });
+    }
+
+    fn preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.after_edit(window, cx, |view, window, cx| {
+            let sql = view.data(cx).statements().join(";\n") + ";";
+            let text = cx.new(|cx| {
+                let mut text = TextareaState::new(window, cx).default_value(sql);
+                text.set_readonly(true, cx);
+                text
+            });
+            let view = cx.weak_entity();
+            window.open_dialog(cx, move |dialog, _, cx| {
+                let submit = {
+                    let view = view.clone();
+                    move |window: &mut Window, cx: &mut App| {
+                        let _ = view.update(cx, |view, cx| view.submit(window, cx));
+                    }
+                };
+                let (enter, click) = (submit.clone(), submit);
+                let sql = Textarea::new(&text).aria_label("Pending Changes").h(px(320.)).text_size(TEXT);
+                plain(dialog, cx)
+                    .w(px(640.))
+                    .title("Preview Pending Changes")
+                    .child(div().font_family(CODE_FONT).child(sql))
+                    .on_ok(move |_, window, cx| {
+                        enter(window, cx);
+                        true
+                    })
+                    .footer(dialog_footer("Submit", true, move |window, cx| {
+                        window.close_dialog(cx);
+                        click(window, cx);
+                    }))
+            });
+        });
+    }
+
+    // ------------------------------------------------------------------------
+    // Drawing
+    // ------------------------------------------------------------------------
+
+    fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.show_value {
+            let grid = self.grid.clone();
+            self.value.update(cx, |value, cx| value.follow(&grid, window, cx));
+        }
+    }
+
+    fn toggle_value(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_value = !self.show_value;
+        self.follow(window, cx);
+        cx.notify();
+    }
+}
+
+/// The buttons that change rows, for the toolbar of the owner. A busy session cannot
+/// submit, and its answer may replace the rows.
+pub fn edit_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: &App) -> Div {
+    let colors = palette(cx);
+    let state = view.read(cx);
+    let grid = state.grid.read(cx);
+    let changed = idle && (state.data(cx).has_changes() || grid.has_uncommitted_text(cx));
+    let selected = idle && grid.current(cx).is_some();
+    let button = |button: Button, press: fn(&mut DataView, &mut Window, &mut Context<DataView>)| {
+        button.on_click(window.listener_for(view, move |view, _, window, cx| press(view, window, cx)))
+    };
+    let add = icon_button(IconName::Plus, "Add Row", idle, cx);
+    let delete = icon_button(IconName::Minus, "Delete Rows", selected, cx);
+    let revert = icon_button(IconName::RotateCcw, "Revert Changes", changed, cx);
+    let preview = icon_button(IconName::Code, "Preview Pending Changes", changed, cx);
+    let submit = tinted_icon_button(IconName::Upload, "Submit", changed, colors.success, cx);
+    h_flex()
+        .gap(px(4.))
+        .child(button(add, DataView::add_row))
+        .child(button(delete, |view, _, cx| view.delete_rows(cx)))
+        .child(button(revert, |view, _, cx| view.revert(cx)))
+        .child(button(preview, DataView::preview))
+        .child(button(submit, DataView::submit))
+        .child(toolbar_separator(cx))
+}
+
+/// The button that opens the value panel.
+pub fn value_toggle(view: &Entity<DataView>, window: &Window, cx: &App) -> Button {
+    toggle_button(IconName::PanelRight, "Show Value Panel", view.read(cx).show_value, cx)
+        .on_click(window.listener_for(view, |view, _, window, cx| view.toggle_value(window, cx)))
+}
+
+impl Render for DataView {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let value = self.show_value.then(|| self.value.clone());
+        beside_value(self.grid.clone().into_any_element(), value)
+    }
+}
+
+/// A grid with the value panel at its right, if it is open.
+fn beside_value(grid: AnyElement, value: Option<Entity<ValuePanel>>) -> Div {
+    let open = value.is_some();
+    let value = resizable_panel()
+        .visible(open)
+        .size(px(280.))
+        .size_range(px(160.)..px(900.))
+        .when_some(value, |panel, value| panel.child(value));
+    let panels = h_resizable("value-split").child(resizable_panel().child(grid)).child(value);
+    div().size_full().child(panels)
+}
+
+// ----------------------------------------------------------------------------
+// The value panel
+// ----------------------------------------------------------------------------
+
+/// Shows the selected cell in full, next to the grid.
+struct ValuePanel {
+    title: Option<SharedString>,
+    text: Entity<TextareaState>,
+    _changed: Subscription,
+}
+
+/// The text in the panel was changed by the user.
+struct ValueEdited(String);
+
+impl EventEmitter<ValueEdited> for ValuePanel {}
+
+impl ValuePanel {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let text = cx.new(|cx| TextareaState::new(window, cx));
+        let changed = cx.subscribe(&text, |_, text, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.emit(ValueEdited(text.read(cx).value().to_string()));
+            }
+        });
+        Self { title: None, text, _changed: changed }
+    }
+
+    /// Shows the cell that is selected in the grid now.
+    fn follow(&mut self, grid: &Entity<Grid<TableData>>, window: &mut Window, cx: &mut Context<Self>) {
+        cx.notify();
+        let grid = grid.read(cx);
+        let Some((row, column)) = grid.current(cx) else {
+            self.title = None;
+            return;
+        };
+        let (data, editable) = (grid.model(cx), grid.can_edit(cx));
+        let (column, value) = (&data.columns()[column], data.value(row, column));
+        self.title = Some(format!("{}  {}", column.name, column.type_name).into());
+        let mut text = value.display().unwrap_or_default();
+        if !editable && column.kind == ValueKind::Json {
+            text = pretty_json(&text).unwrap_or(text);
+        }
+        let hint = if *value == Value::Null { "<null>" } else { "" };
+        self.text.update(cx, |state, cx| {
+            state.set_placeholder(hint, window, cx);
+            state.set_readonly(!editable, cx);
+            // The panel also hears about its own edits. Setting the same text again
+            // would move the caret.
+            if state.value() != text {
+                state.set_value(text, window, cx);
+            }
+        });
+    }
+}
+
+impl Render for ValuePanel {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = palette(cx);
+        let panel = v_flex().size_full().p(px(8.)).gap(px(6.)).border_l_1().border_color(colors.border);
+        let Some(title) = self.title.clone() else {
+            return panel.child(small_text("Select a cell to see its value", colors.text_faint));
+        };
+        let text = Textarea::new(&self.text).aria_label("Value").h(relative(1.)).text_size(TEXT);
+        panel
+            .child(div().text_size(SMALL_TEXT).text_color(colors.text_muted).truncate().child(title))
+            .child(div().flex_1().min_h_0().font_family(CODE_FONT).child(text))
+    }
+}
+
+fn pretty_json(text: &str) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(text).ok().and_then(|v| serde_json::to_string_pretty(&v).ok())
+}

@@ -1,31 +1,29 @@
-//! Read-only query results, and the controls they share with table data.
+//! Query results, and the controls they share with table data.
 
-use std::{
-    cmp::Ordering,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, EventEmitter, SharedString, Subscription, Window,
+    App, Context, Div, Entity, EventEmitter, Subscription, Window,
     assets::IconName,
     component::{
         Sizable as _, Size, h_flex,
-        input::{Input, InputEvent, InputState, Textarea, TextareaState},
+        input::{Input, InputEvent, InputState},
         menu::{DropdownMenu as _, PopupMenuItem},
-        resizable::{h_resizable, resizable_panel},
         v_flex,
     },
     div,
-    prelude::{FluentBuilder as _, *},
-    px, relative,
+    prelude::*,
+    px,
 };
-use rdg_db::{Column, Engine, ResultSet, Value, ValueKind, export, export::Format};
+use rdg_db::{Catalog, DataSource, Engine, ResultSet, edit, export, export::Format};
 
 use crate::{
     action::{Action, counted},
-    grid::{Grid, GridEvent, GridModel},
-    theme::{CODE_FONT, SMALL_TEXT, TEXT, palette},
-    widgets::{icon_button, small_text, toggle_button, toolbar, toolbar_separator},
+    console::PAGE_SIZE,
+    data_view::{DataEvent, DataView, edit_buttons, value_toggle},
+    table_data::{Arrangement, TableData},
+    theme::palette,
+    widgets::{error_bar, icon_button, small_text, toolbar, toolbar_separator},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +34,18 @@ pub enum PageMove {
     Reload,
 }
 
+impl PageMove {
+    /// The offset of the page that this leads to.
+    pub fn from(self, offset: usize) -> usize {
+        match self {
+            PageMove::First => 0,
+            PageMove::Previous => offset.saturating_sub(PAGE_SIZE),
+            PageMove::Next => offset + PAGE_SIZE,
+            PageMove::Reload => offset,
+        }
+    }
+}
+
 /// One result set of a console.
 pub struct ResultView {
     /// The first table of the query. It names the tab and exported files.
@@ -43,13 +53,12 @@ pub struct ResultView {
     pub sql: String,
     /// The statement only reads, so it may run again to get another page or to
     /// export every row. Running an `INSERT ... RETURNING` again would add rows.
-    repeatable: bool,
+    pub repeatable: bool,
     engine: Engine,
     busy: bool,
-    grid: Entity<Grid<LocalRows>>,
+    error: Option<String>,
+    pub data: Entity<DataView>,
     filter: Entity<InputState>,
-    value: Entity<ValuePanel>,
-    show_value: bool,
     _subscriptions: [Subscription; 3],
 }
 
@@ -62,75 +71,12 @@ pub enum ResultRequest {
         format: Format,
         path: PathBuf,
     },
+    /// Runs the statements as one transaction.
+    Submit(Vec<String>),
 }
 
 impl EventEmitter<ResultRequest> for ResultView {}
 impl EventEmitter<Action> for ResultView {}
-
-/// The loaded rows, sorted and filtered in memory.
-struct LocalRows {
-    result: ResultSet,
-    /// Positions in `result.rows`, in display order.
-    visible: Vec<usize>,
-    sort: Option<(usize, bool)>,
-    filter: String,
-}
-
-impl LocalRows {
-    fn new(result: ResultSet, sort: Option<(usize, bool)>, filter: String) -> Self {
-        let mut rows = Self { result, visible: Vec::new(), sort, filter };
-        rows.refresh();
-        rows
-    }
-
-    fn refresh(&mut self) {
-        let filter = self.filter.to_lowercase();
-        let rows = &self.result.rows;
-        self.visible = (0..rows.len())
-            .filter(|&row| {
-                filter.is_empty()
-                    || rows[row].iter().any(|v| v.display().is_some_and(|text| text.to_lowercase().contains(&filter)))
-            })
-            .collect();
-        if let Some((column, ascending)) = self.sort {
-            self.visible.sort_by(|&a, &b| {
-                let order = compare(&rows[a][column], &rows[b][column]);
-                if ascending { order } else { order.reverse() }
-            });
-        }
-    }
-}
-
-fn compare(a: &Value, b: &Value) -> Ordering {
-    match (a, b) {
-        (Value::Null, Value::Null) => Ordering::Equal,
-        (Value::Null, _) => Ordering::Less,
-        (_, Value::Null) => Ordering::Greater,
-        (Value::Number(a), Value::Number(b)) => {
-            let number = |text: &str| text.parse::<f64>().unwrap_or(f64::NAN);
-            number(a).total_cmp(&number(b))
-        }
-        _ => a.display().cmp(&b.display()),
-    }
-}
-
-impl GridModel for LocalRows {
-    fn columns(&self) -> &[Column] {
-        &self.result.columns
-    }
-    fn row_count(&self) -> usize {
-        self.visible.len()
-    }
-    fn value(&self, row: usize, column: usize) -> &Value {
-        &self.result.rows[self.visible[row]][column]
-    }
-    fn row_label(&self, row: usize) -> String {
-        (self.result.offset + self.visible[row] + 1).to_string()
-    }
-    fn sorted(&self, column: usize) -> Option<bool> {
-        self.sort.filter(|(c, _)| *c == column).map(|(_, ascending)| ascending)
-    }
-}
 
 impl ResultView {
     pub fn new(
@@ -142,45 +88,53 @@ impl ResultView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let grid = cx.new(|cx| Grid::new(LocalRows::new(result, None, String::new()), window, cx));
+        let data = TableData::of_query(result, Arrangement::default());
+        let data = cx.new(|cx| DataView::new(data, window, cx));
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter loaded rows").clean_on_escape());
-        let value = cx.new(|cx| ValuePanel::new(window, cx));
         let subscriptions = [
-            cx.subscribe(&grid, |view, _, event: &GridEvent, cx| {
-                // Query results cannot be changed, so sorting is all that can happen.
-                if let GridEvent::Sort { column } = *event {
-                    view.sort(column, cx);
-                }
+            cx.subscribe(&data, |view, _, event: &DataEvent, cx| match event {
+                DataEvent::Sort { column } => view.sort(*column, cx),
+                DataEvent::Submit(_) if view.busy => {}
+                DataEvent::Submit(statements) => cx.emit(ResultRequest::Submit(statements.clone())),
             }),
+            cx.observe(&data, |_, _, cx| cx.notify()),
             cx.subscribe(&filter, |view, filter, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
                     let filter = filter.read(cx).value().to_string();
-                    view.rearrange(cx, |rows| rows.filter = filter);
+                    view.data.update(cx, |data, cx| data.arrange(cx, |arrangement| arrangement.filter = filter));
                 }
             }),
-            cx.observe_in(&grid, window, |view, _, window, cx| view.show_value(window, cx)),
         ];
-        Self {
-            title,
-            sql,
-            repeatable,
-            engine,
-            busy: false,
-            grid,
-            filter,
-            value,
-            show_value: false,
-            _subscriptions: subscriptions,
-        }
+        Self { title, sql, repeatable, engine, busy: false, error: None, data, filter, _subscriptions: subscriptions }
     }
 
     /// Shows another page of the same query.
     pub fn replace(&mut self, result: ResultSet, cx: &mut Context<Self>) {
-        let rows = self.grid.read(cx).model(cx);
-        let same_columns = rows.result.columns == result.columns;
-        let keep_place = same_columns && rows.result.offset == result.offset;
-        let rows = LocalRows::new(result, rows.sort.filter(|_| same_columns), rows.filter.clone());
-        self.grid.update(cx, |grid, cx| grid.replace(rows, keep_place, cx));
+        let old = self.data.read(cx).data(cx);
+        let same_columns = old.result.columns == result.columns;
+        let keep_place = same_columns && old.result.offset == result.offset;
+        let Arrangement { sort, filter } = old.arrangement().clone();
+        let data = TableData::of_query(result, Arrangement { sort: sort.filter(|_| same_columns), filter });
+        self.data.update(cx, |view, cx| view.replace(data, keep_place, cx));
+        self.error = None;
+    }
+
+    /// Finds out if the rows can be edited. That changes with the data source and
+    /// with what is known about its structure.
+    pub fn find_target(&mut self, source: &DataSource, catalog: Option<&Catalog>, cx: &mut Context<Self>) {
+        let result = &self.data.read(cx).data(cx).result;
+        let catalog = catalog.filter(|_| !source.read_only && self.repeatable);
+        let target = catalog.and_then(|catalog| edit::query_target(&self.sql, result, source.engine, catalog));
+        self.data.update(cx, |view, cx| view.change(cx, |data| data.set_target(target)));
+    }
+
+    /// The database has the edits now.
+    pub fn accept(&mut self, cx: &mut Context<Self>) {
+        self.data.update(cx, |view, cx| view.change(cx, TableData::accept));
+    }
+
+    pub fn set_error(&mut self, error: Option<String>, cx: &mut Context<Self>) {
+        self.error = error;
         cx.notify();
     }
 
@@ -191,7 +145,7 @@ impl ResultView {
     }
 
     fn result<'a>(&self, cx: &'a App) -> &'a ResultSet {
-        &self.grid.read(cx).model(cx).result
+        &self.data.read(cx).data(cx).result
     }
 
     pub fn offset(&self, cx: &App) -> usize {
@@ -199,31 +153,23 @@ impl ResultView {
     }
 
     fn sort(&mut self, column: usize, cx: &mut Context<Self>) {
-        self.rearrange(cx, |rows| {
-            rows.sort = match rows.sort {
+        let next = move |arrangement: &mut Arrangement| {
+            arrangement.sort = match arrangement.sort {
                 Some((c, true)) if c == column => Some((c, false)),
                 Some((c, false)) if c == column => None,
                 _ => Some((column, true)),
             };
-        });
+        };
+        self.data.update(cx, |data, cx| data.arrange(cx, next));
     }
 
-    fn rearrange(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut LocalRows)) {
-        self.grid.update(cx, |grid, cx| {
-            grid.clear_selection(cx);
-            grid.change(cx, |rows| {
-                change(rows);
-                rows.refresh();
+    fn load(&mut self, movement: PageMove, window: &mut Window, cx: &mut Context<Self>) {
+        let this = cx.weak_entity();
+        self.data.update(cx, |data, cx| {
+            data.before_loading(window, cx, move |_, cx| {
+                let _ = this.update(cx, |_, cx| cx.emit(ResultRequest::Page(movement)));
             });
-            grid.scroll_to_top(cx);
         });
-    }
-
-    fn show_value(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.show_value {
-            let grid = self.grid.clone();
-            self.value.update(cx, |value, cx| value.follow(&grid, false, window, cx));
-        }
     }
 
     fn export(&mut self, format: Format, target: Target, window: &mut Window, cx: &mut Context<Self>) {
@@ -246,37 +192,37 @@ impl ResultView {
 }
 
 impl Render for ResultView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
         let result = self.result(cx);
         let view = cx.weak_entity();
         let label = small_text(page_label(result, None), colors.text);
         let pager = pager(label, result, self.repeatable && !self.busy, cx, {
-            move |movement, _, cx| {
-                let _ = view.update(cx, |_, cx| cx.emit(ResultRequest::Page(movement)));
+            move |movement, window, cx| {
+                let _ = view.update(cx, |view, cx| view.load(movement, window, cx));
             }
         });
         let view = cx.weak_entity();
         let exports = export_menus(cx, move |format, target, window, cx| {
             let _ = view.update(cx, |view, cx| view.export(format, target, window, cx));
         });
-        let toggle = toggle_button(IconName::PanelRight, "Show Value Panel", self.show_value, cx).on_click(
-            cx.listener(|view, _, window, cx| {
-                view.show_value = !view.show_value;
-                view.show_value(window, cx);
-                cx.notify();
-            }),
-        );
+        let editable = self.data.read(cx).is_editable(cx);
+        let edits = editable.then(|| edit_buttons(&self.data, !self.busy, window, cx));
         let filter = Input::new(&self.filter).aria_label("Filter loaded rows").with_size(Size::Small).w(px(180.));
         let bar = toolbar(cx)
             .child(pager)
             .child(toolbar_separator(cx))
+            .children(edits)
             .child(exports)
             .child(div().flex_1())
             .child(filter)
-            .child(toggle);
-        let value = self.show_value.then(|| self.value.clone());
-        v_flex().size_full().child(bar).child(beside_value(self.grid.clone().into_any_element(), value))
+            .child(value_toggle(&self.data, window, cx));
+        let error = self.error.clone().map(|error| error_bar(error, cx));
+        v_flex()
+            .size_full()
+            .child(bar)
+            .children(error)
+            .child(div().flex_1().min_h_0().w_full().child(self.data.clone()))
     }
 }
 
@@ -375,95 +321,4 @@ fn save_loaded(result: &ResultSet, format: Format, engine: Engine, table: &str, 
         Ok(()) => Action::info(format!("{} saved to {}", counted(result.rows.len(), "row"), path.display())),
         Err(error) => Action::error(error.message),
     }
-}
-
-// ----------------------------------------------------------------------------
-// The value panel
-// ----------------------------------------------------------------------------
-
-/// Shows the selected cell in full, next to the grid.
-pub struct ValuePanel {
-    title: Option<SharedString>,
-    text: Entity<TextareaState>,
-    _changed: Subscription,
-}
-
-/// The text in the panel was changed by the user.
-pub struct ValueEdited(pub String);
-
-impl EventEmitter<ValueEdited> for ValuePanel {}
-
-impl ValuePanel {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let text = cx.new(|cx| TextareaState::new(window, cx));
-        let changed = cx.subscribe(&text, |_, text, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                cx.emit(ValueEdited(text.read(cx).value().to_string()));
-            }
-        });
-        Self { title: None, text, _changed: changed }
-    }
-
-    /// Shows the cell that is selected in the grid now.
-    pub fn follow<M: GridModel>(
-        &mut self,
-        grid: &Entity<Grid<M>>,
-        editable: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        cx.notify();
-        let grid = grid.read(cx);
-        let Some((row, column)) = grid.current(cx) else {
-            self.title = None;
-            return;
-        };
-        let model = grid.model(cx);
-        let (column, value) = (&model.columns()[column], model.value(row, column));
-        self.title = Some(format!("{}  {}", column.name, column.type_name).into());
-        let mut text = value.display().unwrap_or_default();
-        if !editable && column.kind == ValueKind::Json {
-            text = pretty_json(&text).unwrap_or(text);
-        }
-        let hint = if *value == Value::Null { "<null>" } else { "" };
-        self.text.update(cx, |state, cx| {
-            state.set_placeholder(hint, window, cx);
-            state.set_readonly(!editable, cx);
-            // The panel also hears about its own edits. Setting the same text again
-            // would move the caret.
-            if state.value() != text {
-                state.set_value(text, window, cx);
-            }
-        });
-    }
-}
-
-impl Render for ValuePanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = palette(cx);
-        let panel = v_flex().size_full().p(px(8.)).gap(px(6.)).border_l_1().border_color(colors.border);
-        let Some(title) = self.title.clone() else {
-            return panel.child(small_text("Select a cell to see its value", colors.text_faint));
-        };
-        let text = Textarea::new(&self.text).aria_label("Value").h(relative(1.)).text_size(TEXT);
-        panel
-            .child(div().text_size(SMALL_TEXT).text_color(colors.text_muted).truncate().child(title))
-            .child(div().flex_1().min_h_0().font_family(CODE_FONT).child(text))
-    }
-}
-
-/// A grid with the value panel at its right, if it is open.
-pub fn beside_value(grid: AnyElement, value: Option<Entity<ValuePanel>>) -> Div {
-    let open = value.is_some();
-    let value = resizable_panel()
-        .visible(open)
-        .size(px(280.))
-        .size_range(px(160.)..px(900.))
-        .when_some(value, |panel, value| panel.child(value));
-    let panels = h_resizable("value-split").child(resizable_panel().child(grid)).child(value);
-    div().flex_1().min_h_0().w_full().child(panels)
-}
-
-fn pretty_json(text: &str) -> Option<String> {
-    serde_json::from_str::<serde_json::Value>(text).ok().and_then(|v| serde_json::to_string_pretty(&v).ok())
 }

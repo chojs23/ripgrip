@@ -5,7 +5,9 @@ use mysql_async::{
 };
 
 use super::connection_error;
-use crate::{Column, DataSource, DbError, ErrorKind, Finish, Flow, Result, Sink, TlsMode, Value, ValueKind, Window};
+use crate::{
+    Column, DataSource, DbError, ErrorKind, Finish, Flow, Origin, Result, Sink, TlsMode, Value, ValueKind, Window,
+};
 
 const ER_ACCESS_DENIED: u16 = 1045;
 const ER_QUERY_INTERRUPTED: u16 = 1317;
@@ -172,7 +174,17 @@ fn column(column: &mysql_async::Column) -> Column {
         MYSQL_TYPE_VARCHAR | MYSQL_TYPE_VAR_STRING => ("varchar", ValueKind::Text),
         _ => ("unknown", ValueKind::Other),
     };
-    Column { name: column.name_str().into_owned(), type_name: name.to_owned(), kind }
+    let origin = Origin {
+        schema: column.schema_str().into_owned(),
+        table: column.org_table_str().into_owned(),
+        column: column.org_name_str().into_owned(),
+    };
+    Column {
+        name: column.name_str().into_owned(),
+        type_name: name.to_owned(),
+        kind,
+        origin: Some(origin).filter(|o| !o.table.is_empty() && !o.column.is_empty()),
+    }
 }
 
 fn error(error: mysql_async::Error) -> DbError {

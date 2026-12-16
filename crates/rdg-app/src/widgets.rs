@@ -84,6 +84,13 @@ pub fn icon_label(icon: IconName, text: impl Into<SharedString>, color: Hsla) ->
         .child(div().id("message").aria_label(text.clone()).test_support().flex_1().min_w_0().child(text))
 }
 
+/// Says above the content what went wrong.
+pub fn error_bar(error: impl Into<SharedString>, cx: &App) -> Div {
+    let colors = palette(cx);
+    let message = icon_label(IconName::CircleAlert, error, colors.danger);
+    message.flex_none().px(px(12.)).py(px(6.)).border_b_1().border_color(colors.border)
+}
+
 /// A hairline between toolbar groups.
 pub fn toolbar_separator(cx: &App) -> Div {
     div().w(px(1.)).h(px(18.)).mx(px(2.)).flex_none().bg(palette(cx).control_edge)

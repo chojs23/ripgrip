@@ -1,4 +1,4 @@
-use rdg_sql::{Dialect, Expected, TokenKind, completion_context, split, statement_at, tokenize};
+use rdg_sql::{Dialect, Expected, TokenKind, completion_context, single_table, split, statement_at, tokenize};
 
 fn statements(text: &str, dialect: Dialect) -> Vec<&str> {
     split(text, dialect).into_iter().map(|s| &text[s.range]).collect()
@@ -86,4 +86,10 @@ fn completes_expressions_with_the_tables_of_the_statement() {
     assert_eq!(context.relations[0].name, "users");
     assert_eq!(context.relations.len(), 1);
     assert_eq!(context.ctes, ["recent"]);
+}
+
+#[test]
+fn finds_the_single_table_of_a_query() {
+    let sql = "select u.id, extract(year from born) from app.users as u where id in (select 1 from b) order by 1, 2";
+    assert_eq!(single_table(sql, Dialect::Postgres).unwrap().name, "users");
 }

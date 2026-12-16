@@ -8,6 +8,7 @@ mod action;
 mod app;
 mod backend;
 mod console;
+mod data_view;
 mod editor;
 mod explorer;
 mod grid;

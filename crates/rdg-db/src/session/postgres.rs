@@ -1,4 +1,5 @@
 use std::{
+    collections::{BTreeSet, HashMap},
     pin::pin,
     sync::{Arc, Mutex},
     time::Duration,
@@ -13,7 +14,9 @@ use tokio_postgres::{
 };
 
 use super::connection_error;
-use crate::{Column, DataSource, DbError, ErrorKind, Finish, Flow, Result, Sink, TlsMode, Value, ValueKind, Window};
+use crate::{
+    Column, DataSource, DbError, ErrorKind, Finish, Flow, Origin, Result, Sink, TlsMode, Value, ValueKind, Window,
+};
 
 /// Rows per round trip when there is no limit.
 const BATCH: usize = 2000;
@@ -93,10 +96,12 @@ impl Connection {
         std::mem::take(&mut self.notices.lock().unwrap())
     }
 
+    /// `with_origins` costs one more round trip.
     pub async fn fetch(
         &mut self,
         sql: &str,
         is_query: bool,
+        with_origins: bool,
         in_transaction: bool,
         window: Window,
         sink: &mut dyn Sink,
@@ -105,6 +110,7 @@ impl Connection {
         // want, but no column types. Preparing the statement first provides them,
         // and reports syntax errors with a position in the user's own SQL.
         let statement = self.client.prepare(sql).await.map_err(|e| error_in(e, sql))?;
+        let origins = if with_origins { self.origins(statement.columns()).await? } else { HashMap::new() };
         let columns: Vec<Column> = statement
             .columns()
             .iter()
@@ -112,6 +118,7 @@ impl Connection {
                 name: c.name().to_owned(),
                 type_name: type_name(c.type_().name()),
                 kind: value_kind(c.type_().name()),
+                origin: origin_id(c).and_then(|id| origins.get(&id).cloned()),
             })
             .collect();
 
@@ -136,6 +143,30 @@ impl Connection {
             }
         }
         Ok(if has_rows { Finish::Rows } else { Finish::Affected(affected) })
+    }
+
+    /// The names behind the table and column numbers in the description of a result.
+    async fn origins(&self, columns: &[tokio_postgres::Column]) -> Result<HashMap<OriginId, Origin>> {
+        let tables: BTreeSet<String> = columns.iter().filter_map(origin_id).map(|(table, _)| table).collect();
+        if tables.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let names = format!(
+            "SELECT a.attrelid, a.attnum, n.nspname, c.relname, a.attname
+             FROM pg_catalog.pg_attribute a
+             JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+             JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+             WHERE a.attnum > 0 AND a.attrelid IN ({})",
+            Vec::from_iter(tables).join(", ")
+        );
+        let mut origins = HashMap::new();
+        for message in self.client.simple_query(&names).await.map_err(error)? {
+            if let SimpleQueryMessage::Row(row) = message {
+                let text = |index: usize| row.get(index).unwrap_or_default().to_owned();
+                origins.insert((text(0), text(1)), Origin { schema: text(2), table: text(3), column: text(4) });
+            }
+        }
+        Ok(origins)
     }
 
     /// Reads a query through a cursor, so that only the needed rows leave the server.
@@ -191,6 +222,13 @@ impl Connection {
             }
         }
     }
+}
+
+/// The numbers of a table and one of its columns, as text.
+type OriginId = (String, String);
+
+fn origin_id(column: &tokio_postgres::Column) -> Option<OriginId> {
+    Some((column.table_oid()?.to_string(), column.column_id()?.to_string()))
 }
 
 fn values(row: &SimpleQueryRow, kinds: &[ValueKind]) -> Result<Vec<Value>> {

@@ -77,6 +77,19 @@ pub struct Column {
     pub name: String,
     pub type_name: String,
     pub kind: ValueKind,
+    /// `None` for a calculated value.
+    pub origin: Option<Origin>,
+}
+
+/// The table column that a result column shows unchanged.
+///
+/// The name of a result column cannot tell: in `SELECT upper(email) AS email` it
+/// only looks like one of the table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Origin {
+    pub schema: String,
+    pub table: String,
+    pub column: String,
 }
 
 /// Which rows of a result to keep.

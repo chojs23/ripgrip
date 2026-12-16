@@ -22,4 +22,4 @@ pub use secrets::{KeychainSecrets, MemorySecrets, SecretStore};
 pub use session::{Canceller, Finish, Flow, Session, Sink};
 pub use source::{DataSource, Engine, SourceColor, TlsMode};
 pub use store::{Console, Store, WindowState};
-pub use value::{Collector, Column, ResultSet, Value, ValueKind, Window};
+pub use value::{Collector, Column, Origin, ResultSet, Value, ValueKind, Window};

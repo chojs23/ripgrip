@@ -58,6 +58,10 @@ impl Output {
         &self.results
     }
 
+    pub fn shown_result(&self) -> Option<&Entity<ResultView>> {
+        self.results.get(self.shown?)
+    }
+
     pub fn clear_results(&mut self, cx: &mut Context<Self>) {
         self.results.clear();
         self.show(None, cx);
@@ -139,7 +143,7 @@ impl Render for Output {
                 .on_click(cx.listener(move |output, _, _, cx| output.show(Some(index), cx)))
         });
         let tabs = toolbar(cx).id("results").overflow_x_scroll().child(log).children(results);
-        let content = match self.shown.and_then(|index| self.results.get(index)) {
+        let content = match self.shown_result() {
             Some(result) => div().flex_1().min_h_0().child(result.clone()).into_any_element(),
             None => self.render_log(cx),
         };
