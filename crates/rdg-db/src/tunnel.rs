@@ -200,5 +200,8 @@ fn command() -> Command {
 fn command() -> Command {
     let mut command = Command::new("ssh");
     command.stdin(Stdio::null()).kill_on_drop(true);
+    // `CREATE_NO_WINDOW`: an app without a console would open one for `ssh`.
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000);
     command
 }
