@@ -11,7 +11,7 @@ use gpui_kit::{
     component::{
         FocusableExt as _, Icon, Sizable as _, Size, h_flex,
         input::{Copy, Input, InputEvent, InputState, SelectAll},
-        menu::{PopupMenu, PopupMenuItem},
+        menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem},
         table::{Column as TableColumn, DataTable, TableDelegate, TableEvent, TableState},
         tooltip::Tooltip,
     },
@@ -24,6 +24,7 @@ use rdg_db::{Column, Value};
 use crate::{
     keys::bind,
     theme::{CODE_FONT, CODE_GLYPH, ROW_HEIGHT, SMALL_TEXT, TEXT, palette},
+    widgets::icon_button,
 };
 
 const HEADER_HEIGHT: Pixels = px(26.);
@@ -137,6 +138,8 @@ pub fn bind_keys(cx: &mut App) {
     bind("secondary-backspace", DeleteRows, Some(CONTEXT), cx);
 }
 
+/// Row and column, as they are on the screen. Everyone else counts the columns of the
+/// model, which [`Cells::shown`] translates to.
 type Cell = (usize, usize);
 
 pub struct Grid<M: GridModel> {
@@ -151,6 +154,10 @@ pub struct Cells<M: GridModel> {
     model: M,
     /// One per column of the model. The gutter is not in here.
     widths: Vec<Pixels>,
+    /// The columns of the model in display order, without the hidden ones.
+    shown: Vec<usize>,
+    /// This many of them stay at the left while the others scroll.
+    pinned: usize,
     /// Where the selection started, and the cell that moves with the arrow keys.
     selection: Option<(Cell, Cell)>,
     editing: Option<Cell>,
@@ -173,6 +180,8 @@ impl<M: GridModel> Grid<M> {
         let editor = cx.new(|cx| InputState::new(window, cx));
         let cells = Cells {
             widths: fit_widths(&model),
+            shown: (0..model.columns().len()).collect(),
+            pinned: 0,
             model,
             selection: None,
             editing: None,
@@ -185,13 +194,17 @@ impl<M: GridModel> Grid<M> {
             // Selecting, sorting and keys work on ranges of cells, which the table
             // does not know. Only its scrolling and column sizes are in use.
             (table.row_selectable, table.col_selectable, table.cell_selectable) = (false, false, false);
-            (table.sortable, table.col_movable) = (false, false);
+            table.sortable = false;
             table
         });
         let resized = cx.subscribe(&table, |grid, _, event: &TableEvent, cx| {
             if let TableEvent::ColumnWidthsChanged(widths) = event {
-                let widths = widths.iter().skip(1).copied().collect();
-                grid.table.update(cx, |table, _| table.delegate_mut().widths = widths);
+                grid.table.update(cx, |table, _| {
+                    let cells = table.delegate_mut();
+                    for (&column, &width) in cells.shown.iter().zip(widths.iter().skip(1)) {
+                        cells.widths[column] = width;
+                    }
+                });
             }
         });
         let left = cx.subscribe(&editor, |grid, _, event: &InputEvent, cx| {
@@ -219,7 +232,7 @@ impl<M: GridModel> Grid<M> {
         })
     }
 
-    /// Shows other data. The column widths stay if the columns are the same.
+    /// Shows other data. The layout of the columns stays if they are the same.
     /// `keep_place` is for a reload: the selection and the scroll position stay too.
     pub fn replace(&mut self, model: M, keep_place: bool, cx: &mut Context<Self>) {
         self.update_cells(cx, |cells| {
@@ -227,6 +240,7 @@ impl<M: GridModel> Grid<M> {
             cells.model = model;
             if !same {
                 cells.widths = fit_widths(&cells.model);
+                (cells.shown, cells.pinned) = ((0..cells.model.columns().len()).collect(), 0);
             }
             cells.editing = None;
             if !keep_place {
@@ -259,21 +273,25 @@ impl<M: GridModel> Grid<M> {
 
     /// Moves to a cell, so that typing goes there.
     pub fn select(&mut self, row: usize, column: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.move_to((row, column), false, window, cx);
+        let shown = self.cells(cx).shown.iter().position(|shown| *shown == column);
+        self.move_to((row, shown.unwrap_or(0)), false, window, cx);
     }
 
-    pub fn current(&self, cx: &App) -> Option<Cell> {
-        self.cells(cx).selection.map(|(_, lead)| lead)
+    /// The row and column of the model that the selected cell shows.
+    pub fn current(&self, cx: &App) -> Option<(usize, usize)> {
+        let cells = self.cells(cx);
+        cells.selection.map(|(_, (row, column))| (row, cells.shown[column]))
     }
 
     pub fn selected_rows(&self, cx: &App) -> Option<RangeInclusive<usize>> {
         self.cells(cx).selected_rows()
     }
 
-    /// The selected cells that can be changed.
-    pub fn editable_cells(&self, cx: &App) -> Vec<Cell> {
+    /// The rows and columns of the model behind the selected cells that can be changed.
+    pub fn editable_cells(&self, cx: &App) -> Vec<(usize, usize)> {
         let cells = self.cells(cx);
         let (Some(rows), Some(columns)) = (cells.selected_rows(), cells.selected_columns()) else { return Vec::new() };
+        let columns = cells.shown[columns].iter().copied();
         let columns: Vec<usize> = columns.filter(|&column| cells.model.is_editable(column)).collect();
         rows.flat_map(|row| columns.iter().map(move |&column| (row, column))).collect()
     }
@@ -294,7 +312,7 @@ impl<M: GridModel> Grid<M> {
     fn on_move(&mut self, action: &Move, window: &mut Window, cx: &mut Context<Self>) {
         let cells = self.cells(cx);
         let (Some((_, (row, column))), None) = (cells.selection, cells.editing) else { return };
-        let (last_row, last_column) = (cells.model.row_count() - 1, cells.model.columns().len() - 1);
+        let (last_row, last_column) = (cells.model.row_count() - 1, cells.shown.len() - 1);
         let cell = match action.direction {
             Direction::Up => (row.saturating_sub(1), column),
             Direction::Down => ((row + 1).min(last_row), column),
@@ -313,7 +331,7 @@ impl<M: GridModel> Grid<M> {
     fn select_all(&mut self, cx: &mut Context<Self>) {
         self.update_cells(cx, |cells| {
             if let (Some(row), Some(column)) =
-                (cells.model.row_count().checked_sub(1), cells.model.columns().len().checked_sub(1))
+                (cells.model.row_count().checked_sub(1), cells.shown.len().checked_sub(1))
             {
                 cells.selection = Some(((0, 0), (row, column)));
             }
@@ -368,7 +386,7 @@ impl<M: GridModel> Grid<M> {
     pub fn can_edit(&self, cx: &App) -> bool {
         let cells = self.cells(cx);
         cells.selection.is_some_and(|(_, (row, column))| {
-            cells.model.is_editable(column) && cells.model.row_state(row) != RowState::Deleted
+            cells.model.is_editable(cells.shown[column]) && cells.model.row_state(row) != RowState::Deleted
         })
     }
 
@@ -380,7 +398,7 @@ impl<M: GridModel> Grid<M> {
         }
         let cells = self.cells(cx);
         let Some((_, cell)) = cells.selection else { return };
-        let text = cells.model.value(cell.0, cell.1).display().filter(|_| keep).unwrap_or_default();
+        let text = cells.model.value(cell.0, cells.shown[cell.1]).display().filter(|_| keep).unwrap_or_default();
         self.editor.update(cx, |editor, cx| {
             let end = text.len();
             editor.set_value(text, window, cx);
@@ -393,9 +411,11 @@ impl<M: GridModel> Grid<M> {
         });
     }
 
-    /// The text in the cell editor, if it is open and differs from the cell.
-    fn typed(&self, cx: &App) -> Option<(Cell, String)> {
-        let (row, column) = self.cells(cx).editing?;
+    /// The text in the cell editor, if it is open and differs from the cell, with the
+    /// row and column of the model.
+    fn typed(&self, cx: &App) -> Option<((usize, usize), String)> {
+        let cells = self.cells(cx);
+        let (row, column) = cells.editing.map(|(row, column)| (row, cells.shown[column]))?;
         let text = self.editor.read(cx).value().to_string();
         // Leaving a cell unchanged must not turn NULL into an empty string.
         let before = self.model(cx).value(row, column).display().unwrap_or_default();
@@ -434,7 +454,7 @@ impl<M: GridModel> Grid<M> {
 
     fn on_edit_next(&mut self, _: &EditNext, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((row, column)) = self.cells(cx).editing {
-            let last = self.model(cx).columns().len() - 1;
+            let last = self.cells(cx).shown.len() - 1;
             self.move_to((row, (column + 1).min(last)), false, window, cx);
         }
     }
@@ -450,11 +470,17 @@ impl<M: GridModel> Grid<M> {
         let cells = self.cells(cx);
         let (Some(rows), Some(columns)) = (cells.selected_rows(), cells.selected_columns()) else { return };
         let line = |row| {
-            let text = |column| cells.model.value(row, column).display().unwrap_or_default();
-            columns.clone().map(text).collect::<Vec<_>>().join("\t")
+            let text = |column: &usize| cells.model.value(row, *column).display().unwrap_or_default();
+            cells.shown[columns.clone()].iter().map(text).collect::<Vec<_>>().join("\t")
         };
         let text = rows.map(line).collect::<Vec<_>>().join("\n");
         cx.write_to_clipboard(ClipboardItem::new_string(text));
+    }
+
+    /// Changes which columns are shown, and where.
+    fn arrange_columns(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Cells<M>)) {
+        self.commit(cx);
+        self.update_cells(cx, |cells| cells.arrange(change));
     }
 
     fn emit_if_editable(&mut self, event: GridEvent, cx: &mut Context<Self>) {
@@ -604,7 +630,7 @@ impl<M: GridModel> Cells<M> {
     }
 
     fn clamp_selection(&mut self) {
-        let (rows, columns) = (self.model.row_count(), self.model.columns().len());
+        let (rows, columns) = (self.model.row_count(), self.shown.len());
         if rows == 0 || columns == 0 {
             self.selection = None;
         } else if let Some((anchor, lead)) = &mut self.selection {
@@ -615,6 +641,47 @@ impl<M: GridModel> Cells<M> {
         if self.editing.is_some_and(|(row, column)| row >= rows || column >= columns) {
             self.editing = None;
         }
+    }
+
+    /// Changes the layout of the columns. The selected cell stays the same one.
+    fn arrange(&mut self, change: impl FnOnce(&mut Self)) {
+        let of_model = |(row, column): Cell| (row, self.shown[column]);
+        let (lead, editing) = (self.selection.map(|(_, lead)| of_model(lead)), self.editing.map(of_model));
+        change(self);
+        let on_screen = |(row, column)| Some((row, self.shown.iter().position(|shown| *shown == column)?));
+        self.selection = lead.and_then(on_screen).map(|cell| (cell, cell));
+        self.editing = editing.and_then(on_screen);
+    }
+
+    fn hide(&mut self, position: usize) {
+        self.shown.remove(position);
+        self.pinned -= usize::from(position < self.pinned);
+    }
+
+    /// Pins the column behind the other pinned ones, or puts it back in front of the rest.
+    fn toggle_pin(&mut self, position: usize) {
+        let column = self.shown.remove(position);
+        if position < self.pinned {
+            self.pinned -= 1;
+            self.shown.insert(self.pinned, column);
+        } else {
+            self.shown.insert(self.pinned, column);
+            self.pinned += 1;
+        }
+    }
+
+    /// Puts every hidden column behind the one that precedes it in the model.
+    fn show_all(&mut self) {
+        for column in 0..self.model.columns().len() {
+            if !self.shown.contains(&column) {
+                let before = self.shown.iter().position(|shown| shown + 1 == column);
+                self.shown.insert(before.map_or(0, |before| before + 1).max(self.pinned), column);
+            }
+        }
+    }
+
+    fn hidden(&self) -> usize {
+        self.model.columns().len() - self.shown.len()
     }
 
     fn gutter_width(&self) -> Pixels {
@@ -637,6 +704,25 @@ impl<M: GridModel> Cells<M> {
             .child(self.model.row_label(row))
     }
 
+    fn header_menu(
+        &self,
+        position: usize,
+    ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
+        let (grid, pinned) = (self.grid.clone(), position < self.pinned);
+        let (can_hide, has_hidden) = (self.shown.len() > 1, self.hidden() > 0);
+        move |menu, _, _| {
+            let item = |label: &'static str, change: fn(&mut Self, usize)| {
+                let grid = grid.clone();
+                PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                    let _ = grid.update(cx, |grid, cx| grid.arrange_columns(cx, |cells| change(cells, position)));
+                })
+            };
+            menu.item(item(if pinned { "Unpin Column" } else { "Pin Column" }, Self::toggle_pin))
+                .item(item("Hide Column", Self::hide).disabled(!can_hide))
+                .when(has_hidden, |menu| menu.item(item("Show All Columns", |cells, _| cells.show_all())))
+        }
+    }
+
     /// The text of a cell, and whether it stands for a value or describes it.
     fn cell_text(&self, row: usize, column: usize) -> (SharedString, bool) {
         if self.model.is_default(row, column) {
@@ -656,7 +742,7 @@ impl<M: GridModel> Cells<M> {
 
 impl<M: GridModel> TableDelegate for Cells<M> {
     fn columns_count(&self, _: &App) -> usize {
-        self.model.columns().len() + 1
+        self.shown.len() + 1
     }
 
     fn rows_count(&self, _: &App) -> usize {
@@ -665,11 +751,21 @@ impl<M: GridModel> TableDelegate for Cells<M> {
 
     /// Column 0 is the gutter with the row numbers.
     fn column(&self, index: usize, _: &App) -> TableColumn {
-        let Some(column) = index.checked_sub(1) else {
-            return TableColumn::new("gutter", "").width(self.gutter_width()).p_0().fixed_left().resizable(false);
+        let Some(position) = index.checked_sub(1) else {
+            let gutter = TableColumn::new("gutter", "").width(self.gutter_width()).p_0();
+            return gutter.fixed_left().resizable(false).movable(false);
         };
+        let column = self.shown[position];
         let name = self.model.columns()[column].name.clone();
-        TableColumn::new(index.to_string(), name).width(self.widths[column]).min_width(px(MIN_WIDTH)).p_0()
+        let shown = TableColumn::new(column.to_string(), name).width(self.widths[column]).min_width(px(MIN_WIDTH));
+        if position < self.pinned { shown.p_0().fixed_left() } else { shown.p_0() }
+    }
+
+    fn move_column(&mut self, from: usize, to: usize, _: &mut Window, _: &mut Context<TableState<Self>>) {
+        self.arrange(|cells| {
+            let column = cells.shown.remove(from - 1);
+            cells.shown.insert(to - 1, column);
+        });
     }
 
     fn render_th(&mut self, index: usize, _: &mut Window, cx: &mut Context<TableState<Self>>) -> impl IntoElement {
@@ -677,14 +773,25 @@ impl<M: GridModel> TableDelegate for Cells<M> {
         // The table keeps room for its own sort arrow at the right. The header has
         // one already, so it covers that too.
         let header = h_flex().absolute().inset_0().border_r_1().border_b_1().border_color(colors.border);
-        let Some(column) = index.checked_sub(1) else { return header.into_any_element() };
+        let Some(position) = index.checked_sub(1) else {
+            if self.hidden() == 0 {
+                return header.into_any_element();
+            }
+            let grid = self.grid.clone();
+            let button = icon_button(IconName::EyeOff, "Show Hidden Columns", true, cx).on_click(move |_, _, cx| {
+                let _ = grid.update(cx, |grid, cx| grid.arrange_columns(cx, Cells::show_all));
+            });
+            return header.justify_center().child(button).into_any_element();
+        };
+        let column = self.shown[position];
         let info = &self.model.columns()[column];
         let tooltip = match &*info.type_name {
             "" => info.name.clone(),
             type_name => format!("{}: {type_name}", info.name),
         };
-        let selected = self.selected_columns().is_some_and(|columns| columns.contains(&column));
+        let selected = self.selected_columns().is_some_and(|columns| columns.contains(&position));
         let grid = self.grid.clone();
+        let menu = self.header_menu(position);
         let arrow = self.model.sorted(column).map(|ascending| {
             let icon = if ascending { IconName::ChevronUp } else { IconName::ChevronDown };
             Icon::new(icon).size(px(13.)).text_color(colors.link)
@@ -707,6 +814,7 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             .on_click(move |_, _, cx| {
                 let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::Sort { column }));
             })
+            .context_menu(menu)
             .into_any_element()
     }
 
@@ -727,9 +835,9 @@ impl<M: GridModel> TableDelegate for Cells<M> {
         _: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        let Some(column) = index.checked_sub(1) else { return self.gutter_cell(row, cx).into_any_element() };
+        let Some(position) = index.checked_sub(1) else { return self.gutter_cell(row, cx).into_any_element() };
         let colors = palette(cx);
-        let cell = (row, column);
+        let (cell, column) = ((row, position), self.shown[position]);
         let background = match self.model.row_state(row) {
             _ if self.contains(cell) => Some(colors.selected),
             RowState::Inserted => Some(colors.inserted),
@@ -781,7 +889,7 @@ impl<M: GridModel> TableDelegate for Cells<M> {
 
     fn cell_label(&self, row: usize, index: usize, _: &App) -> Option<SharedString> {
         Some(match index.checked_sub(1) {
-            Some(column) => self.cell_text(row, column).0,
+            Some(position) => self.cell_text(row, self.shown[position]).0,
             None => self.model.row_label(row).into(),
         })
     }
@@ -800,7 +908,7 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             })
         };
         let menu = menu.item(item("Copy", |grid, _, cx| grid.copy(cx)));
-        if !self.selection.is_some_and(|(_, (_, column))| self.model.is_editable(column)) {
+        if !self.selection.is_some_and(|(_, (_, column))| self.model.is_editable(self.shown[column])) {
             return menu;
         }
         menu.item(item("Edit", |grid, window, cx| grid.edit(true, window, cx)))

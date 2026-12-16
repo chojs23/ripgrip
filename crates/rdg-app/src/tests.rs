@@ -9,7 +9,7 @@ use std::{
 };
 
 use gpui_kit::{
-    AnyWindowHandle, App, Bounds, ElementInputHandler, Entity, Focusable as _, HeadlessAppContext, Pixels,
+    AnyWindowHandle, App, Bounds, ElementInputHandler, Entity, Focusable as _, HeadlessAppContext, MouseButton, Pixels,
     PlatformTextSystem, Role, Window,
     assets::AllAssets,
     base::Root,
@@ -172,7 +172,7 @@ impl Driver {
 
     fn click_element(&mut self, element: &ElementSnapshot, times: usize) {
         let at = element.bounds().center();
-        self.act(|window, cx| press_at(window, at, times, cx));
+        self.act(|window, cx| press_at(window, MouseButton::Left, at, times, cx));
     }
 
     #[track_caller]
@@ -196,7 +196,26 @@ impl Driver {
     fn click_cell(&mut self, column: &str, row: usize, times: usize) {
         let header = self.until_role(Role::ColumnHeader, column).bounds();
         let below = header.bottom() + px(24.) * (row as f32 + 0.5);
-        self.act(|window, cx| press_at(window, gpui_kit::point(header.center().x, below), times, cx));
+        self.act(|window, cx| {
+            press_at(window, MouseButton::Left, gpui_kit::point(header.center().x, below), times, cx)
+        });
+    }
+
+    #[track_caller]
+    fn choose_in_header(&mut self, column: &str, item: &str) {
+        let at = self.until_role(Role::ColumnHeader, column).bounds().center();
+        self.act(|window, cx| press_at(window, MouseButton::Right, at, 1, cx));
+        let item = self.until_role(Role::MenuItem, item);
+        self.click_element(&item, 1);
+    }
+
+    /// Drags a column to the left edge of another one.
+    #[track_caller]
+    fn drag_header(&mut self, column: &str, to: &str) {
+        let from = self.until_role(Role::ColumnHeader, column).bounds().center();
+        let to = self.until_role(Role::ColumnHeader, to).bounds();
+        let to = gpui_kit::point(to.left() + px(4.), to.center().y);
+        self.act(|window, cx| window.drag(from, to, cx));
     }
 
     /// Selects a cell, copies it, and returns the text from the clipboard.
@@ -249,12 +268,11 @@ impl Driver {
     }
 }
 
-fn press_at(window: &mut Window, position: gpui_kit::Point<Pixels>, times: usize, cx: &mut App) {
-    use gpui_kit::{InputEvent as _, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent};
+fn press_at(window: &mut Window, button: MouseButton, position: gpui_kit::Point<Pixels>, times: usize, cx: &mut App) {
+    use gpui_kit::{InputEvent as _, MouseDownEvent, MouseMoveEvent, MouseUpEvent};
     window.dispatch_event(MouseMoveEvent { position, ..Default::default() }.to_platform_input(), cx);
     window.render_frame(cx);
     for click_count in 1..=times {
-        let button = MouseButton::Left;
         let down = MouseDownEvent { button, position, click_count, ..Default::default() };
         window.dispatch_event(down.to_platform_input(), cx);
         window.render_frame(cx);
@@ -499,6 +517,30 @@ fn a_row_is_cloned_and_a_cell_gets_its_default() {
     app.until_label("Changes to customers submitted");
     assert_eq!(app.scalar("SELECT vip FROM customers WHERE id = 1"), "0");
     assert_eq!(app.scalar("SELECT id || name || city FROM customers WHERE email LIKE 'second%'"), "7Chloe RouxLyon");
+}
+
+#[test]
+fn columns_are_pinned_hidden_and_moved() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_role(Role::ColumnHeader, "vip");
+
+    app.choose_in_header("city", "Pin Column");
+    app.choose_in_header("email", "Hide Column");
+    app.drag_header("vip", "id");
+    app.screenshot("columns");
+    app.click_cell("city", 0, 1);
+    app.key("shift-end");
+    app.key("cmd-c");
+    assert_eq!(app.clipboard(), "Seoul\t1\t1\tAda Park");
+
+    app.click_cell("name", 0, 2);
+    app.type_text("!");
+    app.click("Show Hidden Columns");
+    app.key("cmd-enter");
+    app.until_label("Changes to customers submitted");
+    assert_eq!(app.scalar("SELECT name || email FROM customers WHERE id = 1"), "Ada Park!ada@example.com");
 }
 
 #[test]
