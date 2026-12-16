@@ -5,7 +5,7 @@ use std::{collections::BTreeSet, path::PathBuf, rc::Rc, sync::Arc, time::Duratio
 use gpui_kit::{
     AnyWindowHandle, App, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, Focusable as _, FontWeight, Menu,
     MenuItem, OsAction, Pixels, QuitMode, SharedString, Subscription, Task, TitlebarOptions, WeakEntity, Window,
-    WindowBounds, WindowOptions, actions,
+    WindowBounds, WindowDecorations, WindowOptions, actions,
     assets::IconName,
     component::{
         ActiveTheme as _, ThemeMode, TitleBar, WindowExt as _,
@@ -166,6 +166,8 @@ pub fn open_window(store: Store, secrets: Arc<dyn SecretStore>, cx: &mut App) ->
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(800.), px(500.))),
         app_id: Some(NAME.into()),
+        // On Linux the window manager would draw a second title bar above ours.
+        window_decorations: Some(WindowDecorations::Client),
         titlebar: Some(TitlebarOptions {
             title: Some(NAME.into()),
             traffic_light_position: Some(point(px(13.), px(13.))),
@@ -1035,7 +1037,13 @@ impl MainWindow {
             theme::set_mode(if dark { ThemeMode::Light } else { ThemeMode::Dark }, cx);
         }));
         let name = h_flex().gap(px(8.)).font_weight(FontWeight::SEMIBOLD).children(badge).child(title);
-        TitleBar::new().h(TITLE_BAR_HEIGHT).child(name).child(div().pr(px(8.)).child(theme))
+        // On Linux the button of the title bar closes the window without asking.
+        let close = cx.listener(|app, _, window, cx| {
+            if app.may_close(window, cx) {
+                window.remove_window();
+            }
+        });
+        TitleBar::new().h(TITLE_BAR_HEIGHT).on_close_window(close).child(name).child(div().pr(px(8.)).child(theme))
     }
 
     fn stripe(&self, cx: &mut Context<Self>) -> Div {
