@@ -14,24 +14,19 @@ name = "ripdatagrip"
 path = "src/main.rs"
 
 [dependencies]
-directories.workspace = true
-eframe.workspace = true
-egui.workspace = true
-egui-phosphor.workspace = true
+gpui-kit.workspace = true
+lsp-types.workspace = true
 rdg-db.workspace = true
 rdg-sql.workspace = true
-rfd.workspace = true
-serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 uuid.workspace = true
 
-[target.'cfg(target_os = "macos")'.dependencies]
-# Only for the switch that turns off the default menu. Has to match eframe.
-winit.workspace = true
-
 [dev-dependencies]
-egui_kittest.workspace = true
-egui_system_font_provider.workspace = true
+gpui-kit = { workspace = true, features = ["test-support"] }
 rusqlite.workspace = true
 tempfile.workspace = true
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+# Text shaping for tests, which run without a window and off the main thread.
+gpui_platform_apple.workspace = true

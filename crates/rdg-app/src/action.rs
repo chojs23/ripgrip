@@ -4,7 +4,7 @@ use uuid::Uuid;
 /// Something a panel asks the app to do.
 ///
 /// Panels only see their own state. Whatever reaches beyond it goes through one of
-/// these, and the app handles them after all panels have been drawn.
+/// these, which a panel emits as an event and the main window handles.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     NewSource(Engine),

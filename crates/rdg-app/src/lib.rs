@@ -1,7 +1,8 @@
 //! The ripdatagrip user interface.
 //!
-//! [`App`] draws the window and owns all state. Database work runs in
-//! `backend`, and answers are picked up once per frame.
+//! [`MainWindow`] holds the tabs and handles what the panels ask for. Every panel is
+//! an entity with its own state. Database work runs in `backend`, and its answers
+//! arrive as events on the UI thread.
 
 mod action;
 mod app;
@@ -10,11 +11,17 @@ mod console;
 mod editor;
 mod explorer;
 mod grid;
-mod icons;
+mod keys;
+mod output;
 mod results;
 mod source_dialog;
+mod table_data;
 mod table_tab;
+#[cfg(test)]
+mod tests;
 mod theme;
 mod widgets;
+mod workspace;
 
-pub use app::App;
+pub use app::{MainWindow, init, open_window};
+pub use backend::Backend;

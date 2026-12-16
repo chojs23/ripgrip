@@ -1,32 +1,39 @@
-//! The data grid: draws only the visible cells, so its cost does not depend on the
-//! number of rows.
+//! The data grid: a table of cells with a movable selection and in-place editing.
 
-use std::ops::RangeInclusive;
+use std::ops::{Range, RangeInclusive};
 
-use egui::{
-    Align2, Color32, CursorIcon, Event, FontId, IMEPurpose, Id, ImeEvent, Key, Modifiers, Rect, ScrollArea, Sense,
-    Stroke, StrokeKind, TextEdit, Ui, UiBuilder, WidgetInfo,
-    accesskit::Role,
-    output::IMEOutput,
-    pos2,
-    text::{CCursor, CCursorRange, LayoutJob},
-    text_edit::TextEditState,
-    vec2,
+use gpui_kit::{
+    Action, App, Bounds, ClipboardItem, Context, ElementInputHandler, Entity, EntityInputHandler, EventEmitter,
+    FocusHandle, Focusable, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, SharedString, Subscription,
+    UTF16Selection, WeakEntity, Window, actions,
+    assets::IconName,
+    canvas,
+    component::{
+        FocusableExt as _, Icon, Sizable as _, Size, h_flex,
+        input::{Copy, Input, InputEvent, InputState, SelectAll},
+        menu::{PopupMenu, PopupMenuItem},
+        table::{Column as TableColumn, DataTable, TableDelegate, TableEvent, TableState},
+        tooltip::Tooltip,
+    },
+    div,
+    prelude::{FluentBuilder as _, *},
+    px,
 };
 use rdg_db::{Column, Value};
 
 use crate::{
-    icons,
-    theme::{self, Palette, palette},
+    keys::bind,
+    theme::{CODE_FONT, CODE_GLYPH, ROW_HEIGHT, SMALL_TEXT, TEXT, palette},
 };
 
-const HEADER_HEIGHT: f32 = 26.0;
-const ROW_HEIGHT: f32 = 24.0;
-const PADDING: f32 = 8.0;
-const MIN_WIDTH: f32 = 40.0;
-const MAX_AUTO_WIDTH: f32 = 320.0;
+const HEADER_HEIGHT: Pixels = px(26.);
+const PADDING: f32 = 8.;
+const MIN_WIDTH: f32 = 40.;
+const MAX_AUTO_WIDTH: f32 = 320.;
+const PAGE_ROWS: usize = 20;
 /// Longer values are cut for display. The value panel shows them in full.
 const MAX_CHARS: usize = 300;
+const CONTEXT: &str = "Grid";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowState {
@@ -36,7 +43,7 @@ pub enum RowState {
 }
 
 /// What a grid shows. Implemented by query results and by editable table data.
-pub trait GridModel {
+pub trait GridModel: 'static {
     fn columns(&self) -> &[Column];
     fn row_count(&self) -> usize;
     fn value(&self, row: usize, column: usize) -> &Value;
@@ -63,133 +70,531 @@ pub trait GridModel {
     }
 }
 
-/// What the user did in the grid during this frame.
+/// What the user wants to change. The grid only knows how to show a model, so its
+/// owner does the work.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum GridAction {
+pub enum GridEvent {
     Sort { column: usize },
     Edit { row: usize, column: usize, text: String },
     SetNull,
     DeleteRows,
-    Copy,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Direction {
+    Up,
+    Down,
+    Left,
+    Right,
+    PageUp,
+    PageDown,
+    FirstRow,
+    LastRow,
+    FirstColumn,
+    LastColumn,
+}
+
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = grid, no_json)]
+struct Move {
+    direction: Direction,
+    /// Keep the start of the selection, as the shift key does.
+    extend: bool,
+}
+
+actions!(grid, [Edit, EditNext, CancelEdit, SetNull, DeleteRows]);
+
+pub fn bind_keys(cx: &mut App) {
+    let moves = [
+        ("up", Direction::Up),
+        ("down", Direction::Down),
+        ("left", Direction::Left),
+        ("right", Direction::Right),
+        ("pageup", Direction::PageUp),
+        ("pagedown", Direction::PageDown),
+        ("home", Direction::FirstColumn),
+        ("end", Direction::LastColumn),
+        ("secondary-up", Direction::FirstRow),
+        ("secondary-down", Direction::LastRow),
+        ("secondary-left", Direction::FirstColumn),
+        ("secondary-right", Direction::LastColumn),
+    ];
+    for (key, direction) in moves {
+        bind(key, Move { direction, extend: false }, Some(CONTEXT), cx);
+        bind(&format!("shift-{key}"), Move { direction, extend: true }, Some(CONTEXT), cx);
+    }
+    bind("enter", Edit, Some(CONTEXT), cx);
+    bind("f2", Edit, Some(CONTEXT), cx);
+    bind("tab", EditNext, Some("Grid > Input"), cx);
+    bind("escape", CancelEdit, Some("Grid > Input"), cx);
+    bind("secondary-c", Copy, Some(CONTEXT), cx);
+    bind("secondary-a", SelectAll, Some(CONTEXT), cx);
+    bind("secondary-alt-n", SetNull, Some(CONTEXT), cx);
+    bind("secondary-backspace", DeleteRows, Some(CONTEXT), cx);
 }
 
 type Cell = (usize, usize);
 
-#[derive(Default)]
-pub struct Grid {
-    widths: Vec<f32>,
+pub struct Grid<M: GridModel> {
+    table: Entity<TableState<Cells<M>>>,
+    pub editor: Entity<InputState>,
+    focus: FocusHandle,
+    _subscriptions: [Subscription; 2],
+}
+
+/// The state that a cell needs to draw itself. The table owns it.
+pub struct Cells<M: GridModel> {
+    model: M,
+    /// One per column of the model. The gutter is not in here.
+    widths: Vec<Pixels>,
     /// Where the selection started, and the cell that moves with the arrow keys.
     selection: Option<(Cell, Cell)>,
-    editing: Option<Editing>,
-    reveal: bool,
-    /// Take the keyboard focus on the next frame.
-    focus: bool,
+    editing: Option<Cell>,
+    /// The pointer went down on a cell and is still down.
+    dragging: bool,
+    editor: Entity<InputState>,
+    grid: WeakEntity<Grid<M>>,
 }
 
-struct Editing {
-    cell: Cell,
-    text: String,
+impl<M: GridModel> EventEmitter<GridEvent> for Grid<M> {}
+
+impl<M: GridModel> Focusable for Grid<M> {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
 }
 
-/// The id that has the keyboard focus, for the grid and for its cell editor.
-///
-/// An input method cancels its composition when the focus moves. With one id for
-/// both, the first key of a Korean syllable can open the editor and still become
-/// part of that syllable.
-fn focus_id(grid: Id) -> Id {
-    grid.with("focus")
-}
-
-impl Grid {
-    /// Forgets widths and selection, for a result with other columns.
-    pub fn reset(&mut self) {
-        *self = Self::default();
+impl<M: GridModel> Grid<M> {
+    pub fn new(model: M, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let editor = cx.new(|cx| InputState::new(window, cx));
+        let cells = Cells {
+            widths: fit_widths(&model),
+            model,
+            selection: None,
+            editing: None,
+            dragging: false,
+            editor: editor.clone(),
+            grid: cx.weak_entity(),
+        };
+        let table = cx.new(|cx| {
+            let mut table = TableState::new(cells, window, cx);
+            // Selecting, sorting and keys work on ranges of cells, which the table
+            // does not know. Only its scrolling and column sizes are in use.
+            (table.row_selectable, table.col_selectable, table.cell_selectable) = (false, false, false);
+            (table.sortable, table.col_movable) = (false, false);
+            table
+        });
+        let resized = cx.subscribe(&table, |grid, _, event: &TableEvent, cx| {
+            if let TableEvent::ColumnWidthsChanged(widths) = event {
+                let widths = widths.iter().skip(1).copied().collect();
+                grid.table.update(cx, |table, _| table.delegate_mut().widths = widths);
+            }
+        });
+        let left = cx.subscribe(&editor, |grid, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Blur) {
+                grid.commit(cx);
+            }
+        });
+        Self { table, editor, focus: cx.focus_handle(), _subscriptions: [resized, left] }
     }
 
-    pub fn clear_selection(&mut self) {
-        self.selection = None;
-        self.editing = None;
+    fn cells<'a>(&self, cx: &'a App) -> &'a Cells<M> {
+        self.table.read(cx).delegate()
+    }
+
+    pub fn model<'a>(&self, cx: &'a App) -> &'a M {
+        &self.cells(cx).model
+    }
+
+    /// Changes the model and redraws everything that depends on it.
+    pub fn change<R>(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut M) -> R) -> R {
+        self.update_cells(cx, |cells| {
+            let result = change(&mut cells.model);
+            cells.clamp_selection();
+            result
+        })
+    }
+
+    /// Shows other data. The column widths stay if the columns are the same.
+    /// `keep_place` is for a reload: the selection and the scroll position stay too.
+    pub fn replace(&mut self, model: M, keep_place: bool, cx: &mut Context<Self>) {
+        self.update_cells(cx, |cells| {
+            let same = cells.model.columns() == model.columns();
+            cells.model = model;
+            if !same {
+                cells.widths = fit_widths(&cells.model);
+            }
+            cells.editing = None;
+            if !keep_place {
+                cells.selection = None;
+            }
+            cells.clamp_selection();
+        });
+        if !keep_place {
+            self.scroll_to_top(cx);
+        }
+    }
+
+    pub fn scroll_to_top(&mut self, cx: &mut Context<Self>) {
+        self.table.update(cx, |table, cx| table.scroll_to_row(0, cx));
+    }
+
+    fn update_cells<R>(&mut self, cx: &mut Context<Self>, update: impl FnOnce(&mut Cells<M>) -> R) -> R {
+        cx.notify();
+        self.table.update(cx, |table, cx| {
+            let result = update(table.delegate_mut());
+            table.refresh(cx);
+            cx.notify();
+            result
+        })
+    }
+
+    pub fn clear_selection(&mut self, cx: &mut Context<Self>) {
+        self.update_cells(cx, |cells| (cells.selection, cells.editing) = (None, None));
     }
 
     /// Moves to a cell, so that typing goes there.
-    pub fn select(&mut self, row: usize, column: usize) {
-        self.selection = Some(((row, column), (row, column)));
-        self.reveal = true;
-        self.focus = true;
+    pub fn select(&mut self, row: usize, column: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.move_to((row, column), false, window, cx);
     }
 
-    pub fn current(&self) -> Option<Cell> {
-        self.selection.map(|(_, lead)| lead)
+    pub fn current(&self, cx: &App) -> Option<Cell> {
+        self.cells(cx).selection.map(|(_, lead)| lead)
     }
 
-    pub fn selected_rows(&self) -> Option<RangeInclusive<usize>> {
+    pub fn selected_rows(&self, cx: &App) -> Option<RangeInclusive<usize>> {
+        self.cells(cx).selected_rows()
+    }
+
+    pub fn selected_columns(&self, cx: &App) -> Option<RangeInclusive<usize>> {
+        self.cells(cx).selected_columns()
+    }
+
+    fn move_to(&mut self, cell: Cell, extend: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.commit(cx);
+        self.update_cells(cx, |cells| {
+            let anchor = cells.selection.filter(|_| extend).map_or(cell, |(anchor, _)| anchor);
+            cells.selection = Some((anchor, cell));
+        });
+        self.table.update(cx, |table, cx| {
+            table.scroll_to_row(cell.0, cx);
+            table.scroll_to_col(cell.1 + 1, cx);
+        });
+        self.focus.focus(window, cx);
+    }
+
+    fn on_move(&mut self, action: &Move, window: &mut Window, cx: &mut Context<Self>) {
+        let cells = self.cells(cx);
+        let (Some((_, (row, column))), None) = (cells.selection, cells.editing) else { return };
+        let (last_row, last_column) = (cells.model.row_count() - 1, cells.model.columns().len() - 1);
+        let cell = match action.direction {
+            Direction::Up => (row.saturating_sub(1), column),
+            Direction::Down => ((row + 1).min(last_row), column),
+            Direction::Left => (row, column.saturating_sub(1)),
+            Direction::Right => (row, (column + 1).min(last_column)),
+            Direction::PageUp => (row.saturating_sub(PAGE_ROWS), column),
+            Direction::PageDown => ((row + PAGE_ROWS).min(last_row), column),
+            Direction::FirstRow => (0, column),
+            Direction::LastRow => (last_row, column),
+            Direction::FirstColumn => (row, 0),
+            Direction::LastColumn => (row, last_column),
+        };
+        self.move_to(cell, action.extend, window, cx);
+    }
+
+    fn select_all(&mut self, cx: &mut Context<Self>) {
+        self.update_cells(cx, |cells| {
+            if let (Some(row), Some(column)) =
+                (cells.model.row_count().checked_sub(1), cells.model.columns().len().checked_sub(1))
+            {
+                cells.selection = Some(((0, 0), (row, column)));
+            }
+        });
+    }
+
+    fn on_mouse_down(&mut self, cell: Cell, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.cells(cx).editing == Some(cell) {
+            return;
+        }
+        // The table would take the focus.
+        window.prevent_default();
+        // A right click inside the selection is for all selected cells.
+        if event.button == MouseButton::Right && self.cells(cx).contains(cell) {
+            self.focus.focus(window, cx);
+            return;
+        }
+        self.move_to(cell, event.modifiers.shift, window, cx);
+        if event.button == MouseButton::Left {
+            self.table.update(cx, |table, _| table.delegate_mut().dragging = true);
+            if event.click_count == 2 {
+                self.edit(true, window, cx);
+            }
+        }
+    }
+
+    fn on_mouse_move(&mut self, cell: Cell, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let cells = self.cells(cx);
+        if !cells.dragging || cells.editing.is_some() {
+            return;
+        }
+        let held = event.pressed_button == Some(MouseButton::Left);
+        if !held || cells.selection.is_some_and(|(_, lead)| lead != cell) {
+            self.update_cells(cx, |cells| {
+                cells.dragging = held;
+                if let Some((_, lead)) = cells.selection.as_mut().filter(|_| held) {
+                    *lead = cell;
+                }
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // Editing
+    // ------------------------------------------------------------------------
+
+    fn is_editing(&self, cx: &App) -> bool {
+        self.cells(cx).editing.is_some()
+    }
+
+    /// Whether the current cell can be changed.
+    pub fn can_edit(&self, cx: &App) -> bool {
+        let cells = self.cells(cx);
+        cells.selection.is_some_and(|(_, (row, column))| {
+            cells.model.is_editable(column) && cells.model.row_state(row) != RowState::Deleted
+        })
+    }
+
+    /// Opens the cell editor. Typing on a selected cell replaces its value, so then
+    /// the editor starts empty.
+    fn edit(&mut self, keep: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_editing(cx) || !self.can_edit(cx) {
+            return;
+        }
+        let cells = self.cells(cx);
+        let Some((_, cell)) = cells.selection else { return };
+        let text = cells.model.value(cell.0, cell.1).display().filter(|_| keep).unwrap_or_default();
+        self.editor.update(cx, |editor, cx| {
+            let end = text.len();
+            editor.set_value(text, window, cx);
+            editor.set_selected_range(end..end, cx);
+            editor.focus(window, cx);
+        });
+        self.update_cells(cx, |cells| {
+            cells.selection = Some((cell, cell));
+            cells.editing = Some(cell);
+        });
+    }
+
+    /// The text in the cell editor, if it is open and differs from the cell.
+    fn typed(&self, cx: &App) -> Option<(Cell, String)> {
+        let (row, column) = self.cells(cx).editing?;
+        let text = self.editor.read(cx).value().to_string();
+        // Leaving a cell unchanged must not turn NULL into an empty string.
+        let before = self.model(cx).value(row, column).display().unwrap_or_default();
+        (before != text).then_some(((row, column), text))
+    }
+
+    /// There is text in the cell editor that the model does not have yet.
+    pub fn has_uncommitted_text(&self, cx: &App) -> bool {
+        self.typed(cx).is_some()
+    }
+
+    /// Closes the cell editor and reports its text.
+    pub fn commit(&mut self, cx: &mut Context<Self>) {
+        let typed = self.typed(cx);
+        self.close_editor(cx);
+        if let Some(((row, column), text)) = typed {
+            cx.emit(GridEvent::Edit { row, column, text });
+        }
+    }
+
+    fn close_editor(&mut self, cx: &mut Context<Self>) {
+        if self.is_editing(cx) {
+            self.update_cells(cx, |cells| cells.editing = None);
+        }
+    }
+
+    /// Enter: opens the editor, or closes it again.
+    fn on_edit(&mut self, _: &Edit, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_editing(cx) {
+            self.commit(cx);
+            self.focus.focus(window, cx);
+        } else {
+            self.edit(true, window, cx);
+        }
+    }
+
+    fn on_edit_next(&mut self, _: &EditNext, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((row, column)) = self.cells(cx).editing {
+            let last = self.model(cx).columns().len() - 1;
+            self.move_to((row, (column + 1).min(last)), false, window, cx);
+        }
+    }
+
+    fn on_cancel_edit(&mut self, _: &CancelEdit, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_editor(cx);
+        self.focus.focus(window, cx);
+    }
+
+    /// Copies the selected cells, with tabs and newlines between them, as
+    /// spreadsheets expect.
+    fn copy(&mut self, cx: &mut Context<Self>) {
+        let cells = self.cells(cx);
+        let (Some(rows), Some(columns)) = (cells.selected_rows(), cells.selected_columns()) else { return };
+        let line = |row| {
+            let text = |column| cells.model.value(row, column).display().unwrap_or_default();
+            columns.clone().map(text).collect::<Vec<_>>().join("\t")
+        };
+        let text = rows.map(line).collect::<Vec<_>>().join("\n");
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+    }
+
+    fn emit_if_editable(&mut self, event: GridEvent, cx: &mut Context<Self>) {
+        if !self.is_editing(cx) && self.current(cx).is_some_and(|(_, column)| self.model(cx).is_editable(column)) {
+            cx.emit(event);
+        }
+    }
+}
+
+/// Receives typed text while a cell is selected, opens the editor, and passes the
+/// text on. An input method can so start a syllable on the selected cell and finish
+/// it in the editor.
+impl<M: GridModel> EntityInputHandler for Grid<M> {
+    fn text_for_range(
+        &mut self,
+        range: Range<usize>,
+        adjusted: &mut Option<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<String> {
+        if !self.is_editing(cx) {
+            return None;
+        }
+        self.editor.update(cx, |editor, cx| editor.text_for_range(range, adjusted, window, cx))
+    }
+
+    fn selected_text_range(
+        &mut self,
+        ignore_disabled: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        if !self.is_editing(cx) {
+            return Some(UTF16Selection { range: 0..0, reversed: false });
+        }
+        self.editor.update(cx, |editor, cx| editor.selected_text_range(ignore_disabled, window, cx))
+    }
+
+    fn marked_text_range(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Range<usize>> {
+        if !self.is_editing(cx) {
+            return None;
+        }
+        self.editor.update(cx, |editor, cx| editor.marked_text_range(window, cx))
+    }
+
+    fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_editing(cx) {
+            self.editor.update(cx, |editor, cx| editor.unmark_text(window, cx));
+        }
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.edit(false, window, cx);
+        if self.is_editing(cx) {
+            self.editor.update(cx, |editor, cx| editor.replace_text_in_range(range, text, window, cx));
+        }
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        selected: Option<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.edit(false, window, cx);
+        if self.is_editing(cx) {
+            self.editor
+                .update(cx, |editor, cx| editor.replace_and_mark_text_in_range(range, text, selected, window, cx));
+        }
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        _: Range<usize>,
+        bounds: Bounds<Pixels>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        Some(bounds)
+    }
+
+    fn character_index_for_point(&mut self, _: Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
+        None
+    }
+}
+
+impl<M: GridModel> Render for Grid<M> {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let table = DataTable::new(&self.table)
+            .accessibility_label("Data")
+            .with_size(Size::Size(ROW_HEIGHT))
+            .header_row_height(HEADER_HEIGHT)
+            .bordered(false)
+            .focus_ring(false);
+        // Without a handler an input method stays off, so only cells that can be
+        // edited get one.
+        let input = self.can_edit(cx).then(|| {
+            let (focus, grid) = (self.focus.clone(), cx.entity());
+            let paint = move |bounds, _, window: &mut Window, cx: &mut App| {
+                window.handle_input(&focus, ElementInputHandler::new(bounds, grid), cx);
+            };
+            canvas(|_, _, _| (), paint).absolute().size_full()
+        });
+        div()
+            .id("grid")
+            .key_context(CONTEXT)
+            .track_focus(&self.focus)
+            .relative()
+            .size_full()
+            .font_family(CODE_FONT)
+            .text_size(TEXT)
+            .on_action(cx.listener(Self::on_move))
+            .on_action(cx.listener(Self::on_edit))
+            .on_action(cx.listener(Self::on_edit_next))
+            .on_action(cx.listener(Self::on_cancel_edit))
+            .on_action(cx.listener(|grid, _: &Copy, _, cx| grid.copy(cx)))
+            .on_action(cx.listener(|grid, _: &SelectAll, _, cx| grid.select_all(cx)))
+            .on_action(cx.listener(|grid, _: &SetNull, _, cx| grid.emit_if_editable(GridEvent::SetNull, cx)))
+            .on_action(cx.listener(|grid, _: &DeleteRows, _, cx| grid.emit_if_editable(GridEvent::DeleteRows, cx)))
+            .child(table)
+            .children(input)
+    }
+}
+
+impl<M: GridModel> Cells<M> {
+    fn selected_rows(&self) -> Option<RangeInclusive<usize>> {
         self.selection.map(|(a, b)| a.0.min(b.0)..=a.0.max(b.0))
     }
 
-    pub fn selected_columns(&self) -> Option<RangeInclusive<usize>> {
+    fn selected_columns(&self) -> Option<RangeInclusive<usize>> {
         self.selection.map(|(a, b)| a.1.min(b.1)..=a.1.max(b.1))
     }
 
-    fn contains(&self, row: usize, column: usize) -> bool {
+    fn contains(&self, (row, column): Cell) -> bool {
         self.selected_rows().is_some_and(|r| r.contains(&row))
             && self.selected_columns().is_some_and(|c| c.contains(&column))
     }
 
-    pub fn show(&mut self, ui: &mut Ui, id: Id, model: &dyn GridModel) -> Vec<GridAction> {
-        let mut actions = Vec::new();
-        let colors = palette(ui);
-        self.fit_widths(ui, model);
-        self.clamp_selection(model);
-
-        let outer = ui.available_rect_before_wrap();
-        ui.allocate_rect(outer, Sense::hover());
-        let gutter = gutter_width(ui, model);
-        let body = Rect::from_min_max(outer.min + vec2(gutter, HEADER_HEIGHT), outer.max);
-        if body.width() <= 0.0 || body.height() <= 0.0 {
-            return actions;
-        }
-
-        let mut body_ui = ui.new_child(UiBuilder::new().max_rect(body).id_salt(id));
-        body_ui.set_clip_rect(body.intersect(ui.clip_rect()));
-        let content = vec2(self.widths.iter().sum::<f32>(), model.row_count() as f32 * ROW_HEIGHT);
-        let scroll = ScrollArea::both().id_salt(id).auto_shrink(false).show_viewport(&mut body_ui, |ui, viewport| {
-            ui.set_min_size(content);
-            let origin = ui.min_rect().min;
-            self.interact(ui, id, origin, model, &mut actions);
-            self.paint_cells(ui, origin, viewport, model, colors);
-            self.show_editor(ui, id, origin, model, &mut actions);
-            if std::mem::take(&mut self.reveal)
-                && let Some(cell) = self.current()
-            {
-                ui.scroll_to_rect(self.cell_rect(origin, cell), None);
-            }
-        });
-
-        let offset = scroll.state.clamped_offset();
-        self.show_header(ui, id, outer, gutter, offset.x, model, &mut actions);
-        self.paint_gutter(ui, outer, gutter, offset.y, model);
-        actions
-    }
-
-    /// Picks column widths from the header and the first rows.
-    fn fit_widths(&mut self, ui: &Ui, model: &dyn GridModel) {
-        let columns = model.columns();
-        if self.widths.len() == columns.len() {
-            return;
-        }
-        let glyph = ui.ctx().fonts_mut(|f| f.glyph_width(&theme::code(), '0'));
-        self.widths = (0..columns.len())
-            .map(|c| {
-                let cells = (0..model.row_count().min(100)).map(|r| text_length(model.value(r, c))).max().unwrap_or(0);
-                // The header also holds the sort arrow and, for keys, an icon.
-                let header = columns[c].name.chars().count() + 4;
-                (cells.max(header) as f32 * glyph + 2.0 * PADDING).clamp(60.0, MAX_AUTO_WIDTH)
-            })
-            .collect();
-    }
-
-    fn clamp_selection(&mut self, model: &dyn GridModel) {
-        let (rows, columns) = (model.row_count(), model.columns().len());
+    fn clamp_selection(&mut self) {
+        let (rows, columns) = (self.model.row_count(), self.model.columns().len());
         if rows == 0 || columns == 0 {
             self.selection = None;
         } else if let Some((anchor, lead)) = &mut self.selection {
@@ -197,368 +602,219 @@ impl Grid {
                 *cell = (cell.0.min(rows - 1), cell.1.min(columns - 1));
             }
         }
-        if self.editing.as_ref().is_some_and(|e| e.cell.0 >= rows || e.cell.1 >= columns) {
+        if self.editing.is_some_and(|(row, column)| row >= rows || column >= columns) {
             self.editing = None;
         }
     }
 
-    fn column_left(&self, column: usize) -> f32 {
-        self.widths[..column].iter().sum()
+    fn gutter_width(&self) -> Pixels {
+        let digits = self.model.row_count().checked_sub(1).map_or(1, |last| self.model.row_label(last).chars().count());
+        px((digits as f32 * CODE_GLYPH + 2. * PADDING + 4.).max(36.))
     }
 
-    fn cell_rect(&self, origin: egui::Pos2, (row, column): Cell) -> Rect {
-        let min = origin + vec2(self.column_left(column), row as f32 * ROW_HEIGHT);
-        Rect::from_min_size(min, vec2(self.widths[column], ROW_HEIGHT))
+    fn gutter_cell(&self, row: usize, cx: &App) -> impl IntoElement + use<M> {
+        let colors = palette(cx);
+        let selected = self.selected_rows().is_some_and(|rows| rows.contains(&row));
+        h_flex()
+            .size_full()
+            .justify_end()
+            .px(px(PADDING))
+            .border_r_1()
+            .border_color(colors.border)
+            .text_size(SMALL_TEXT)
+            .text_color(colors.text_faint)
+            .when(selected, |cell| cell.bg(colors.selected_inactive))
+            .child(self.model.row_label(row))
     }
 
-    fn cell_at(&self, position: egui::Vec2, model: &dyn GridModel) -> Option<Cell> {
-        if model.row_count() == 0 || self.widths.is_empty() {
-            return None;
+    /// The text of a cell, and whether it stands for a value or describes it.
+    fn cell_text(&self, row: usize, column: usize) -> (SharedString, bool) {
+        if self.model.is_default(row, column) {
+            return ("<default>".into(), false);
         }
-        let row = (position.y / ROW_HEIGHT).max(0.0) as usize;
-        let mut right = 0.0;
-        let column = self.widths.iter().position(|w| {
-            right += w;
-            position.x < right
-        });
-        Some((row.min(model.row_count() - 1), column.unwrap_or(self.widths.len() - 1)))
-    }
-
-    fn interact(
-        &mut self,
-        ui: &mut Ui,
-        id: Id,
-        origin: egui::Pos2,
-        model: &dyn GridModel,
-        actions: &mut Vec<GridAction>,
-    ) {
-        let area = ui.clip_rect();
-        let response = ui.interact(area, id.with("cells"), Sense::click_and_drag());
-        response.widget_info(|| WidgetInfo::labeled(Role::Grid, true, "Data"));
-        if self.editing.is_none() {
-            ui.interact(area, focus_id(id), Sense::focusable_noninteractive());
-        }
-        if std::mem::take(&mut self.focus) {
-            ui.memory_mut(|m| m.request_focus(focus_id(id)));
-        }
-        let pointer = response.interact_pointer_pos().and_then(|p| self.cell_at(p - origin, model));
-
-        if let Some(cell) = pointer {
-            let pressed = ui.input(|i| i.pointer.any_pressed());
-            let secondary = ui.input(|i| i.pointer.secondary_down());
-            if pressed {
-                self.focus = true;
-                let keep = secondary && self.contains(cell.0, cell.1);
-                let extend = ui.input(|i| i.modifiers.shift);
-                match &mut self.selection {
-                    _ if keep => {}
-                    Some((_, lead)) if extend => *lead = cell,
-                    selection => *selection = Some((cell, cell)),
-                }
-            } else if response.dragged_by(egui::PointerButton::Primary)
-                && let Some((_, lead)) = &mut self.selection
-            {
-                *lead = cell;
-            }
-            if response.double_clicked() {
-                self.start_editing(ui, id, model, false);
+        match self.model.value(row, column) {
+            Value::Null => ("<null>".into(), false),
+            Value::Number(text) | Value::Text(text) => (one_line(text).into(), true),
+            Value::Bytes(bytes) => {
+                let shown = Value::Bytes(bytes[..bytes.len().min(32)].to_vec()).display().unwrap_or_default();
+                let size = if bytes.len() > 32 { format!("{shown}… ({} bytes)", bytes.len()) } else { shown };
+                (size.into(), true)
             }
         }
-        if ui.memory(|m| m.has_focus(focus_id(id))) && self.editing.is_none() {
-            // Arrow keys move the cell, not the focus.
-            ui.memory_mut(|m| {
-                m.set_focus_lock_filter(
-                    focus_id(id),
-                    egui::EventFilter { tab: false, horizontal_arrows: true, vertical_arrows: true, escape: true },
-                );
-            });
-            self.accept_input_method(ui, origin, model);
-            self.keyboard(ui, id, model, actions);
-        }
-
-        let editable = self.current().is_some_and(|(_, column)| model.is_editable(column));
-        response.context_menu(|ui| {
-            if ui.button("Copy").clicked() {
-                actions.push(GridAction::Copy);
-            }
-            if editable {
-                if ui.button("Edit").clicked() {
-                    self.start_editing(ui, id, model, false);
-                    self.focus = true;
-                }
-                if ui.button("Set NULL").clicked() {
-                    actions.push(GridAction::SetNull);
-                }
-                ui.separator();
-                if ui.button("Delete Rows").clicked() {
-                    actions.push(GridAction::DeleteRows);
-                }
-            }
-        });
-    }
-
-    /// Tells the system that text can be typed here. Without this, an input method
-    /// stays off while a cell is selected.
-    fn accept_input_method(&self, ui: &Ui, origin: egui::Pos2, model: &dyn GridModel) {
-        if let Some(cell) = self.current().filter(|cell| model.is_editable(cell.1)) {
-            let rect = self.cell_rect(origin, cell);
-            ui.output_mut(|o| {
-                o.ime = Some(IMEOutput {
-                    purpose: IMEPurpose::Normal,
-                    rect,
-                    cursor_rect: rect,
-                    should_interrupt_composition: false,
-                });
-            });
-        }
-    }
-
-    fn keyboard(&mut self, ui: &mut Ui, id: Id, model: &dyn GridModel, actions: &mut Vec<GridAction>) {
-        let Some((anchor, lead)) = self.selection else { return };
-        let (rows, columns) = (model.row_count(), model.columns().len());
-        let events = ui.input(|i| i.events.clone());
-        let editable = model.is_editable(lead.1);
-        for event in events {
-            match event {
-                Event::Copy => actions.push(GridAction::Copy),
-                Event::Text(_) if editable => self.start_editing(ui, id, model, true),
-                Event::Ime(ImeEvent::Preedit { text, .. } | ImeEvent::Commit(text)) if editable && !text.is_empty() => {
-                    self.start_editing(ui, id, model, true);
-                }
-                Event::Key { key, pressed: true, modifiers, .. } => {
-                    let (mut row, mut column) = lead;
-                    let jump = modifiers.command;
-                    match key {
-                        Key::ArrowUp => row = if jump { 0 } else { row.saturating_sub(1) },
-                        Key::ArrowDown => row = if jump { rows - 1 } else { (row + 1).min(rows - 1) },
-                        Key::ArrowLeft => column = if jump { 0 } else { column.saturating_sub(1) },
-                        Key::ArrowRight => column = if jump { columns - 1 } else { (column + 1).min(columns - 1) },
-                        Key::PageUp => row = row.saturating_sub(20),
-                        Key::PageDown => row = (row + 20).min(rows - 1),
-                        Key::Home => column = 0,
-                        Key::End => column = columns - 1,
-                        Key::A if jump => {
-                            self.selection = Some(((0, 0), (rows - 1, columns - 1)));
-                            continue;
-                        }
-                        Key::Enter | Key::F2 if editable && modifiers == Modifiers::NONE => {
-                            // Otherwise the new editor sees the same Enter and closes.
-                            ui.input_mut(|i| i.consume_key(modifiers, key));
-                            self.start_editing(ui, id, model, false);
-                            continue;
-                        }
-                        Key::N if editable && modifiers.command && modifiers.alt => {
-                            actions.push(GridAction::SetNull);
-                            continue;
-                        }
-                        Key::Backspace if editable && modifiers.command => {
-                            actions.push(GridAction::DeleteRows);
-                            continue;
-                        }
-                        _ => continue,
-                    }
-                    let lead = (row, column);
-                    self.selection = Some((if modifiers.shift { anchor } else { lead }, lead));
-                    self.reveal = true;
-                }
-                _ => {}
-            }
-        }
-    }
-
-    /// Opens the cell editor. Typing on a selected cell replaces its value, so then
-    /// the editor starts empty. It handles the typed text itself, in the same frame.
-    fn start_editing(&mut self, ui: &Ui, id: Id, model: &dyn GridModel, typed: bool) {
-        let Some(cell) = self.current() else { return };
-        if self.editing.is_some() || !model.is_editable(cell.1) || model.row_state(cell.0) == RowState::Deleted {
-            return;
-        }
-        let text = if typed { String::new() } else { model.value(cell.0, cell.1).display().unwrap_or_default() };
-        let mut state = TextEditState::default();
-        state.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(text.chars().count()))));
-        state.store(ui.ctx(), focus_id(id));
-        self.editing = Some(Editing { cell, text });
-    }
-
-    fn show_editor(
-        &mut self,
-        ui: &mut Ui,
-        id: Id,
-        origin: egui::Pos2,
-        model: &dyn GridModel,
-        actions: &mut Vec<GridAction>,
-    ) {
-        let Some(mut editing) = self.editing.take() else { return };
-        let (row, column) = editing.cell;
-        let rect = self.cell_rect(origin, editing.cell);
-        let (cancel, next) = ui.input(|i| (i.key_pressed(Key::Escape), i.key_pressed(Key::Tab)));
-        let clicked_away =
-            ui.input(|i| i.pointer.any_pressed() && i.pointer.latest_pos().is_some_and(|p| !rect.contains(p)));
-        let colors = palette(ui);
-        ui.painter().rect(rect, 0.0, colors.island, Stroke::new(1.5, colors.accent), StrokeKind::Inside);
-        let edit = TextEdit::singleline(&mut editing.text)
-            .id(focus_id(id))
-            .font(theme::code())
-            .frame(egui::Frame::NONE)
-            .margin(egui::Margin::symmetric(PADDING as i8, 3));
-        let response = ui.put(rect, edit);
-        if response.has_focus() && !clicked_away && !cancel {
-            self.editing = Some(editing);
-            return;
-        }
-        // Leaving the cell unchanged must not turn NULL into an empty string.
-        if !cancel && model.value(row, column).display().unwrap_or_default() != editing.text {
-            actions.push(GridAction::Edit { row, column, text: editing.text });
-        }
-        if next && !cancel && column + 1 < model.columns().len() {
-            self.select(row, column + 1);
-        }
-        // Enter, Tab and Escape go back to the grid. After a click somewhere else,
-        // whatever was clicked keeps the focus.
-        if !clicked_away {
-            self.focus = true;
-        }
-    }
-
-    fn paint_cells(&self, ui: &Ui, origin: egui::Pos2, viewport: Rect, model: &dyn GridModel, colors: &Palette) {
-        let painter = ui.painter();
-        let first = (viewport.top() / ROW_HEIGHT).max(0.0) as usize;
-        let last = ((viewport.bottom() / ROW_HEIGHT).ceil() as usize).min(model.row_count());
-        let line = Stroke::new(1.0, colors.border);
-
-        let mut left = 0.0;
-        for column in 0..model.columns().len() {
-            let width = self.widths[column];
-            let visible = left + width >= viewport.left() && left <= viewport.right();
-            if visible {
-                for row in first..last {
-                    let rect = self.cell_rect(origin, (row, column));
-                    let background = if self.contains(row, column) {
-                        Some(colors.selected)
-                    } else {
-                        match model.row_state(row) {
-                            RowState::Inserted => Some(colors.inserted),
-                            RowState::Deleted => Some(colors.deleted),
-                            RowState::Unchanged => model.is_modified(row, column).then_some(colors.modified),
-                        }
-                    };
-                    if let Some(color) = background {
-                        painter.rect_filled(rect, 0.0, color);
-                    }
-                    paint_value(painter, rect, model, row, column, colors);
-                }
-                let x = origin.x + left + width;
-                let bottom = origin.y + last as f32 * ROW_HEIGHT;
-                painter.vline(x, origin.y + viewport.top()..=bottom, line);
-            }
-            left += width;
-        }
-        let right = origin.x + left;
-        for row in first..last {
-            let y = origin.y + (row + 1) as f32 * ROW_HEIGHT;
-            painter.hline(origin.x + viewport.left()..=right.min(origin.x + viewport.right()), y, line);
-        }
-        if let Some(cell) = self.current() {
-            let rect = self.cell_rect(origin, cell);
-            painter.rect_stroke(rect, 0.0, Stroke::new(1.5, colors.accent), StrokeKind::Inside);
-        }
-    }
-
-    #[expect(clippy::too_many_arguments, reason = "only called from `show`, with its local geometry")]
-    fn show_header(
-        &mut self,
-        ui: &mut Ui,
-        id: Id,
-        outer: Rect,
-        gutter: f32,
-        scroll: f32,
-        model: &dyn GridModel,
-        actions: &mut Vec<GridAction>,
-    ) {
-        let colors = palette(ui);
-        let header = Rect::from_min_max(outer.min, pos2(outer.right(), outer.top() + HEADER_HEIGHT));
-        ui.painter().rect_filled(header, 0.0, colors.island);
-        let clip = Rect::from_min_max(pos2(outer.left() + gutter, outer.top()), header.max);
-        let painter = ui.painter().with_clip_rect(clip.intersect(ui.clip_rect()));
-        let line = Stroke::new(1.0, colors.border);
-
-        let mut left = clip.left() - scroll;
-        for (column, info) in model.columns().iter().enumerate() {
-            let rect = Rect::from_min_size(pos2(left, outer.top()), vec2(self.widths[column], HEADER_HEIGHT));
-            left += self.widths[column];
-            let visible = rect.intersect(clip);
-            if visible.width() <= 0.0 {
-                continue;
-            }
-            let response = ui.interact(visible, id.with(("header", column)), Sense::click());
-            response.widget_info(|| WidgetInfo::labeled(Role::ColumnHeader, true, &info.name));
-            if self.selected_columns().is_some_and(|c| c.contains(&column)) {
-                painter.rect_filled(rect, 0.0, colors.selected_inactive);
-            } else if response.hovered() {
-                painter.rect_filled(rect, 0.0, colors.hover);
-            }
-            if response.clicked() {
-                actions.push(GridAction::Sort { column });
-            }
-            let tooltip = if info.type_name.is_empty() {
-                info.name.clone()
-            } else {
-                format!("{}: {}", info.name, info.type_name)
-            };
-            response.on_hover_text(tooltip);
-
-            let mut text_left = rect.left() + PADDING;
-            if model.is_key(column) {
-                let at = pos2(text_left, rect.center().y);
-                painter.text(at, Align2::LEFT_CENTER, icons::KEY, theme::icon(13.0), colors.warning);
-                text_left += 18.0;
-            }
-            let arrow = model.sorted(column);
-            let text_right = rect.right() - if arrow.is_some() { 22.0 } else { PADDING };
-            paint_text(&painter, rect, (text_left, text_right), &info.name, theme::body(), colors.text, false);
-            if let Some(ascending) = arrow {
-                let icon = if ascending { icons::CARET_UP } else { icons::CARET_DOWN };
-                let at = pos2(rect.right() - 8.0, rect.center().y);
-                painter.text(at, Align2::RIGHT_CENTER, icon, theme::icon(12.0), colors.link);
-            }
-            painter.vline(rect.right(), rect.y_range(), line);
-
-            let handle = Rect::from_center_size(pos2(rect.right(), rect.center().y), vec2(7.0, HEADER_HEIGHT));
-            let resize = ui.interact(handle.intersect(clip), id.with(("resize", column)), Sense::drag());
-            if resize.hovered() || resize.dragged() {
-                ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
-            }
-            self.widths[column] = (self.widths[column] + resize.drag_delta().x).max(MIN_WIDTH);
-        }
-        ui.painter().hline(header.x_range(), header.bottom(), line);
-    }
-
-    fn paint_gutter(&self, ui: &Ui, outer: Rect, width: f32, scroll: f32, model: &dyn GridModel) {
-        let colors = palette(ui);
-        let gutter =
-            Rect::from_min_max(outer.min + vec2(0.0, HEADER_HEIGHT), pos2(outer.left() + width, outer.bottom()));
-        let painter = ui.painter().with_clip_rect(gutter.intersect(ui.clip_rect()));
-        painter.rect_filled(gutter, 0.0, colors.island);
-        let first = (scroll / ROW_HEIGHT).max(0.0) as usize;
-        let last = (((scroll + gutter.height()) / ROW_HEIGHT).ceil() as usize).min(model.row_count());
-        let selected = self.selected_rows();
-        for row in first..last {
-            let top = gutter.top() + row as f32 * ROW_HEIGHT - scroll;
-            let rect = Rect::from_min_size(pos2(gutter.left(), top), vec2(width, ROW_HEIGHT));
-            if selected.as_ref().is_some_and(|r| r.contains(&row)) {
-                painter.rect_filled(rect, 0.0, colors.selected_inactive);
-            }
-            let at = pos2(rect.right() - PADDING, rect.center().y);
-            painter.text(at, Align2::RIGHT_CENTER, model.row_label(row), theme::small(), colors.text_faint);
-        }
-        ui.painter().vline(outer.left() + width, outer.y_range(), Stroke::new(1.0, colors.border));
     }
 }
 
-fn gutter_width(ui: &Ui, model: &dyn GridModel) -> f32 {
-    let digits = model.row_count().checked_sub(1).map_or(1, |last| model.row_label(last).chars().count());
-    let glyph = ui.ctx().fonts_mut(|f| f.glyph_width(&theme::small(), '0'));
-    (digits as f32 * glyph + 2.0 * PADDING + 4.0).max(36.0)
+impl<M: GridModel> TableDelegate for Cells<M> {
+    fn columns_count(&self, _: &App) -> usize {
+        self.model.columns().len() + 1
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        self.model.row_count()
+    }
+
+    /// Column 0 is the gutter with the row numbers.
+    fn column(&self, index: usize, _: &App) -> TableColumn {
+        let Some(column) = index.checked_sub(1) else {
+            return TableColumn::new("gutter", "").width(self.gutter_width()).p_0().fixed_left().resizable(false);
+        };
+        let name = self.model.columns()[column].name.clone();
+        TableColumn::new(index.to_string(), name).width(self.widths[column]).min_width(px(MIN_WIDTH)).p_0()
+    }
+
+    fn render_th(&mut self, index: usize, _: &mut Window, cx: &mut Context<TableState<Self>>) -> impl IntoElement {
+        let colors = palette(cx);
+        // The table keeps room for its own sort arrow at the right. The header has
+        // one already, so it covers that too.
+        let header = h_flex().absolute().inset_0().border_r_1().border_b_1().border_color(colors.border);
+        let Some(column) = index.checked_sub(1) else { return header.into_any_element() };
+        let info = &self.model.columns()[column];
+        let tooltip = match &*info.type_name {
+            "" => info.name.clone(),
+            type_name => format!("{}: {type_name}", info.name),
+        };
+        let selected = self.selected_columns().is_some_and(|columns| columns.contains(&column));
+        let grid = self.grid.clone();
+        let arrow = self.model.sorted(column).map(|ascending| {
+            let icon = if ascending { IconName::ChevronUp } else { IconName::ChevronDown };
+            Icon::new(icon).size(px(13.)).text_color(colors.link)
+        });
+        let key =
+            self.model.is_key(column).then(|| Icon::new(IconName::KeyRound).size(px(13.)).text_color(colors.warning));
+        header
+            .id(("header", column))
+            .px(px(PADDING))
+            .gap(px(5.))
+            .font_family("Inter")
+            .map(|header| match selected {
+                true => header.bg(colors.selected_inactive),
+                false => header.hover(|style| style.bg(colors.hover)),
+            })
+            .children(key)
+            .child(div().flex_1().min_w_0().truncate().child(info.name.clone()))
+            .children(arrow)
+            .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+            .on_click(move |_, _, cx| {
+                let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::Sort { column }));
+            })
+            .into_any_element()
+    }
+
+    /// The cells draw the lines, so that these end with the last column.
+    fn render_tr(
+        &mut self,
+        row: usize,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+        div().id(("row", row)).border_b_0()
+    }
+
+    fn render_td(
+        &mut self,
+        row: usize,
+        index: usize,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        let Some(column) = index.checked_sub(1) else { return self.gutter_cell(row, cx).into_any_element() };
+        let colors = palette(cx);
+        let cell = (row, column);
+        let background = match self.model.row_state(row) {
+            _ if self.contains(cell) => Some(colors.selected),
+            RowState::Inserted => Some(colors.inserted),
+            RowState::Deleted => Some(colors.deleted),
+            RowState::Unchanged => self.model.is_modified(row, column).then_some(colors.modified),
+        };
+        let current = self.selection.is_some_and(|(_, lead)| lead == cell);
+        let press = |button| {
+            let grid = self.grid.clone();
+            move |element: gpui_kit::Stateful<gpui_kit::Div>| {
+                element.on_mouse_down(button, move |event, window, cx| {
+                    let _ = grid.update(cx, |grid, cx| grid.on_mouse_down(cell, event, window, cx));
+                })
+            }
+        };
+        let grid = self.grid.clone();
+        let element = h_flex()
+            .id(("cell", row * self.model.columns().len() + column))
+            .relative()
+            .size_full()
+            .px(px(PADDING))
+            .border_r_1()
+            .border_b_1()
+            .border_color(colors.border)
+            .when_some(background, |element, color| element.bg(color))
+            .map(press(MouseButton::Left))
+            .map(press(MouseButton::Right))
+            .on_mouse_move(move |event, _, cx| {
+                let _ = grid.update(cx, |grid, cx| grid.on_mouse_move(cell, event, cx));
+            });
+        let frame = div().absolute().inset_0().border_2().border_color(colors.accent);
+
+        if self.editing == Some(cell) {
+            // The same padding as the text, so that it does not jump.
+            let input = Input::new(&self.editor).appearance(false).px_0().h(ROW_HEIGHT - px(2.)).text_size(TEXT);
+            return element.bg(colors.island).child(frame).child(input).into_any_element();
+        }
+        let (text, is_value) = self.cell_text(row, column);
+        let value = self.model.value(row, column);
+        let color = match value {
+            Value::Bytes(_) => colors.text_muted,
+            _ if is_value => colors.text,
+            _ => colors.text_faint,
+        };
+        let right = matches!(value, Value::Number(_));
+        let text = div().w_full().truncate().text_color(color).when(right, |text| text.text_right()).child(text);
+        element.child(text).when(current, |element| element.child(frame)).into_any_element()
+    }
+
+    fn cell_label(&self, row: usize, index: usize, _: &App) -> Option<SharedString> {
+        Some(match index.checked_sub(1) {
+            Some(column) => self.cell_text(row, column).0,
+            None => self.model.row_label(row).into(),
+        })
+    }
+
+    fn context_menu(
+        &mut self,
+        _: usize,
+        menu: PopupMenu,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) -> PopupMenu {
+        let item = |label: &'static str, run: fn(&mut Grid<M>, &mut Window, &mut Context<Grid<M>>)| {
+            let grid = self.grid.clone();
+            PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                let _ = grid.update(cx, |grid, cx| run(grid, window, cx));
+            })
+        };
+        let menu = menu.item(item("Copy", |grid, _, cx| grid.copy(cx)));
+        if !self.selection.is_some_and(|(_, (_, column))| self.model.is_editable(column)) {
+            return menu;
+        }
+        menu.item(item("Edit", |grid, window, cx| grid.edit(true, window, cx)))
+            .item(item("Set NULL", |_, _, cx| cx.emit(GridEvent::SetNull)))
+            .separator()
+            .item(item("Delete Rows", |_, _, cx| cx.emit(GridEvent::DeleteRows)))
+    }
+
+    fn render_empty(&mut self, _: &mut Window, _: &mut Context<TableState<Self>>) -> impl IntoElement {
+        // The pager already says "0 rows".
+        div()
+    }
+}
+
+/// Picks column widths from the header and the first rows.
+fn fit_widths(model: &impl GridModel) -> Vec<Pixels> {
+    let columns = model.columns().iter().enumerate();
+    let width = |(index, column): (usize, &Column)| {
+        let cells = (0..model.row_count().min(100)).map(|row| text_length(model.value(row, index))).max().unwrap_or(0);
+        // The header also holds the sort arrow and, for keys, an icon.
+        let header = column.name.chars().count() + 4;
+        px((cells.max(header) as f32 * CODE_GLYPH + 2. * PADDING + 2.).clamp(60., MAX_AUTO_WIDTH))
+    };
+    columns.map(width).collect()
 }
 
 fn text_length(value: &Value) -> usize {
@@ -569,52 +825,6 @@ fn text_length(value: &Value) -> usize {
     }
 }
 
-fn paint_value(
-    painter: &egui::Painter,
-    rect: Rect,
-    model: &dyn GridModel,
-    row: usize,
-    column: usize,
-    colors: &Palette,
-) {
-    let span = (rect.left() + PADDING, rect.right() - PADDING);
-    if model.is_default(row, column) {
-        return paint_text(painter, rect, span, "<default>", theme::code(), colors.text_faint, false);
-    }
-    let value = model.value(row, column);
-    let (text, color) = match value {
-        Value::Null => ("<null>".to_owned(), colors.text_faint),
-        Value::Number(text) | Value::Text(text) => (one_line(text), colors.text),
-        Value::Bytes(bytes) => {
-            let shown = Value::Bytes(bytes[..bytes.len().min(32)].to_vec()).display().unwrap_or_default();
-            let size = if bytes.len() > 32 { format!("{shown}… ({} bytes)", bytes.len()) } else { shown };
-            (size, colors.text_muted)
-        }
-    };
-    let right = matches!(value, Value::Number(_));
-    paint_text(painter, rect, span, &text, theme::code(), color, right);
-}
-
 fn one_line(text: &str) -> String {
     text.chars().take(MAX_CHARS).map(|c| if c == '\n' { '↵' } else { c }).filter(|c| !c.is_control()).collect()
-}
-
-/// Paints one line between two x positions and cuts it with `…` when it is longer.
-fn paint_text(
-    painter: &egui::Painter,
-    rect: Rect,
-    (left, right): (f32, f32),
-    text: &str,
-    font: FontId,
-    color: Color32,
-    align_right: bool,
-) {
-    let mut job = LayoutJob::simple_singleline(text.to_owned(), font, color);
-    job.wrap.max_width = (right - left).max(0.0);
-    job.wrap.max_rows = 1;
-    job.wrap.break_anywhere = true;
-    let galley = painter.layout_job(job);
-    let x = if align_right { (right - galley.size().x).max(left) } else { left };
-    let y = rect.center().y - galley.size().y / 2.0;
-    painter.galley(pos2(x, y), galley, color);
 }

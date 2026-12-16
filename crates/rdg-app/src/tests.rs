@@ -1,0 +1,356 @@
+//! Drives the real window through clicks and keys, without a screen.
+//!
+//! Set `RDG_SCREENSHOTS` to a folder to get a picture of each step.
+
+use std::{
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use gpui_kit::{
+    AnyWindowHandle, App, Bounds, ElementInputHandler, Entity, Focusable as _, HeadlessAppContext, Pixels,
+    PlatformTextSystem, Role, Window,
+    assets::AllAssets,
+    base::Root,
+    component::ThemeMode,
+    prelude::*,
+    px, size,
+    test::{ElementSnapshot, TestInput, TestQueryExt as _, TestWindowExt as _},
+};
+use rdg_db::{DataSource, Engine, MemorySecrets, Store};
+
+use crate::{MainWindow, backend::Backend, theme};
+
+const SHOP: &str = "
+    CREATE TABLE customers (
+        id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE, city TEXT, vip BOOLEAN NOT NULL DEFAULT 0
+    );
+    CREATE TABLE orders (
+        id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id),
+        status TEXT NOT NULL DEFAULT 'new', total DECIMAL(10, 2) NOT NULL, note TEXT, created_at TIMESTAMP NOT NULL
+    );
+    CREATE INDEX orders_by_status ON orders (status, created_at);
+    CREATE VIEW open_orders AS SELECT * FROM orders WHERE status <> 'done';
+    INSERT INTO customers (name, email, city, vip) VALUES
+        ('Ada Park', 'ada@example.com', 'Seoul', 1), ('Ben Ortiz', 'ben@example.com', NULL, 0),
+        ('Chloe Roux', 'chloe@example.com', 'Lyon', 0), ('Daan Vos', NULL, 'Utrecht', 1),
+        ('Emi Sato', 'emi@example.com', 'Osaka', 0), ('Test User', 'test@example.com', NULL, 0);
+    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1200)
+    INSERT INTO orders (customer_id, status, total, note, created_at)
+    SELECT i % 5 + 1, CASE i % 3 WHEN 0 THEN 'new' WHEN 1 THEN 'paid' ELSE 'done' END, i * 1.25,
+        CASE WHEN i % 4 = 0 THEN 'gift wrap' END, datetime('2026-01-01', '+' || i || ' hours') FROM n;
+";
+
+struct Driver {
+    cx: HeadlessAppContext,
+    window: AnyWindowHandle,
+    main: Entity<MainWindow>,
+    folder: tempfile::TempDir,
+}
+
+#[cfg(target_os = "macos")]
+fn text_system() -> Arc<dyn PlatformTextSystem> {
+    Arc::new(gpui_platform_apple::AppleTextSystem::new())
+}
+
+impl Driver {
+    /// Starts the app with the shop database as its only data source.
+    fn open() -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let database = folder.path().join("shop.db");
+        rusqlite::Connection::open(&database).unwrap().execute_batch(SHOP).unwrap();
+        let mut source = DataSource::new(Engine::Sqlite);
+        source.name = "shop".into();
+        source.database = database.to_string_lossy().into_owned();
+        Store::new(folder.path()).save_sources(&[source]).unwrap();
+        Self::start(folder)
+    }
+
+    fn start(folder: tempfile::TempDir) -> Self {
+        let store = Store::new(folder.path());
+        let renderer = gpui_kit::platform::current_headless_renderer;
+        let mut cx = HeadlessAppContext::with_platform(text_system(), Arc::new(AllAssets), renderer);
+        // Database work runs on threads that the test clock does not know.
+        cx.allow_parking();
+        cx.update(|cx| {
+            crate::init(cx);
+            theme::set_mode(ThemeMode::Dark, cx);
+        });
+        let mut main = None;
+        let window = cx
+            .open_window(size(px(1280.), px(800.)), |window, cx| {
+                let backend = Backend::new(Arc::new(MemorySecrets::default())).unwrap();
+                let view = cx.new(|cx| MainWindow::new(store, backend, Some(true), window, cx));
+                main = Some(view.clone());
+                // Carets and selections are only drawn in the active window.
+                window.activate_window();
+                cx.new(|cx| Root::new(view, window, cx))
+            })
+            .unwrap();
+        cx.run_until_parked();
+        Self { window: window.into(), main: main.unwrap(), cx, folder }
+    }
+
+    fn scalar(&self, sql: &str) -> String {
+        let database = rusqlite::Connection::open(self.folder.path().join("shop.db")).unwrap();
+        database.query_row(sql, [], |row| row.get::<_, rusqlite::types::Value>(0)).map_or_else(
+            |error| error.to_string(),
+            |value| match value {
+                rusqlite::types::Value::Text(text) => text,
+                rusqlite::types::Value::Integer(number) => number.to_string(),
+                other => format!("{other:?}"),
+            },
+        )
+    }
+
+    /// Does something in the window, and lets the app react to it.
+    fn act<R>(&mut self, act: impl FnOnce(&mut Window, &mut App) -> R) -> R {
+        let result = self.cx.update_window(self.window, |_, window, cx| act(window, cx)).unwrap();
+        self.cx.run_until_parked();
+        self.cx.update_window(self.window, |_, window, cx| window.render_frame(cx)).unwrap();
+        self.cx.run_until_parked();
+        result
+    }
+
+    /// Draws frames until the app shows what is expected. Queries run in the
+    /// background, so their results arrive some frames later.
+    #[track_caller]
+    fn until<R>(&mut self, what: &str, mut find: impl FnMut(&Window) -> Option<R>) -> R {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(found) = self.act(|window, _| find(window)) {
+                return found;
+            }
+            if Instant::now() > deadline {
+                self.screenshot(&format!("timeout {}", std::thread::current().name().unwrap_or("")));
+                panic!("timed out waiting for {what}");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[track_caller]
+    fn until_label(&mut self, label: &str) -> ElementSnapshot {
+        self.until(label, |window| window.find_all_by_label(label).into_iter().find(|e| e.visible()))
+    }
+
+    #[track_caller]
+    fn until_role(&mut self, role: Role, label: &str) -> ElementSnapshot {
+        self.until(label, |window| {
+            window.find_all_by_role(role).into_iter().find(|e| e.visible() && e.label() == Some(label))
+        })
+    }
+
+    #[track_caller]
+    fn click(&mut self, label: &str) {
+        let element = self.until_label(label);
+        self.click_element(&element, 1);
+    }
+
+    #[track_caller]
+    fn click_field(&mut self, label: &str) {
+        let element = self.until_role(Role::TextInput, label);
+        self.click_element(&element, 1);
+    }
+
+    fn click_element(&mut self, element: &ElementSnapshot, times: usize) {
+        let at = element.bounds().center();
+        self.act(|window, cx| press_at(window, at, times, cx));
+    }
+
+    #[track_caller]
+    fn open_tree_item(&mut self, label: &str) {
+        let item = self.until_role(Role::TreeItem, label);
+        self.click_element(&item, 2);
+    }
+
+    /// Presses a key, such as `cmd-enter`.
+    fn key(&mut self, key: &str) {
+        self.act(|window, cx| window.press(key, cx));
+    }
+
+    fn type_text(&mut self, text: &str) {
+        for character in text.chars() {
+            self.act(|window, cx| window.input(&character.to_string(), cx));
+        }
+    }
+
+    #[track_caller]
+    fn click_cell(&mut self, column: &str, row: usize, times: usize) {
+        let header = self.until_role(Role::ColumnHeader, column).bounds();
+        let below = header.bottom() + px(24.) * (row as f32 + 0.5);
+        self.act(|window, cx| press_at(window, gpui_kit::point(header.center().x, below), times, cx));
+    }
+
+    /// Selects a cell, copies it, and returns the text from the clipboard.
+    #[track_caller]
+    fn copy_cell(&mut self, column: &str, row: usize) -> String {
+        self.click_cell(column, row, 1);
+        self.key("cmd-c");
+        self.cx.update(|cx| cx.read_from_clipboard()).and_then(|item| item.text()).expect("the grid copies on Cmd+C")
+    }
+
+    /// What the system does while a syllable is composed: it talks to the control
+    /// that has the focus.
+    fn compose(&mut self, text: &str, done: bool) {
+        let main = self.main.clone();
+        self.act(|window, cx| {
+            let grid = main.read(cx).open_table_tab().expect("a table is open").read(cx).grid.clone();
+            let editor = grid.read(cx).editor.clone();
+            let bounds = Bounds::default();
+            let mut input = if editor.focus_handle(cx).is_focused(window) {
+                TestInput::new(ElementInputHandler::new(bounds, editor), window)
+            } else {
+                TestInput::new(ElementInputHandler::new(bounds, grid), window)
+            };
+            match done {
+                true => input.commit_text(text, cx),
+                false => input.compose_text(None, text, None, cx),
+            }
+        });
+    }
+
+    fn screenshot(&mut self, name: &str) {
+        if let Some(folder) = std::env::var_os("RDG_SCREENSHOTS") {
+            self.act(|_, _| ());
+            let image = self.cx.capture_screenshot(self.window).expect("a GPU or software renderer");
+            image.save(PathBuf::from(folder).join(format!("{name}.png"))).unwrap();
+        }
+    }
+}
+
+fn press_at(window: &mut Window, position: gpui_kit::Point<Pixels>, times: usize, cx: &mut App) {
+    use gpui_kit::{InputEvent as _, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent};
+    window.dispatch_event(MouseMoveEvent { position, ..Default::default() }.to_platform_input(), cx);
+    window.render_frame(cx);
+    for click_count in 1..=times {
+        let button = MouseButton::Left;
+        let down = MouseDownEvent { button, position, click_count, ..Default::default() };
+        window.dispatch_event(down.to_platform_input(), cx);
+        window.render_frame(cx);
+        let up = MouseUpEvent { button, position, click_count, ..Default::default() };
+        window.dispatch_event(up.to_platform_input(), cx);
+        window.render_frame(cx);
+    }
+}
+
+#[test]
+fn explorer_shows_the_structure_of_a_data_source() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    app.screenshot("explorer");
+    for label in ["customers", "open_orders"] {
+        app.until_role(Role::TreeItem, label);
+    }
+}
+
+#[test]
+fn console_completes_runs_and_shows_results() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    app.key("cmd-shift-l");
+    app.until_label("SQL");
+
+    app.type_text("SELECT status, count(*) AS orders FROM ord");
+    app.screenshot("completion");
+    app.key("tab");
+    app.type_text(" GROUP BY status ORDER BY status;");
+    app.key("cmd-enter");
+    app.until_role(Role::ColumnHeader, "status");
+    app.screenshot("console");
+    assert_eq!(app.copy_cell("status", 1), "new");
+    assert_eq!(app.copy_cell("orders", 1), "400");
+}
+
+#[test]
+fn table_edits_are_submitted_together() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_role(Role::ColumnHeader, "city");
+
+    app.click_cell("city", 1, 2);
+    app.type_text("Porto");
+    app.key("enter");
+    app.click_cell("name", 5, 1);
+    app.click("Delete Rows");
+    app.click("Add Row");
+    app.type_text("Finn Berg");
+    app.key("enter");
+    app.screenshot("edits");
+    app.click("Preview Pending Changes");
+    app.screenshot("preview");
+    app.key("escape");
+    assert_eq!(app.scalar("SELECT count(*) FROM customers WHERE city = 'Porto'"), "0");
+
+    app.key("cmd-enter");
+    app.until_label("Changes to customers submitted");
+    app.screenshot("submitted");
+    assert_eq!(app.scalar("SELECT name FROM customers WHERE city = 'Porto'"), "Ben Ortiz");
+    assert_eq!(app.scalar("SELECT count(*) FROM customers WHERE name = 'Test User'"), "0");
+    assert_eq!(app.scalar("SELECT city FROM customers WHERE name = 'Finn Berg'"), "Null");
+    assert_eq!(app.scalar("SELECT count(*) FROM customers"), "6");
+}
+
+#[test]
+fn an_input_method_can_start_typing_on_a_selected_cell() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.click_cell("city", 1, 1);
+    for composed in ["ㅅ", "서", "성"] {
+        app.compose(composed, false);
+    }
+    app.screenshot("composing");
+    app.compose("성", true);
+    app.compose("남", true);
+    app.key("enter");
+    assert_eq!(app.copy_cell("city", 1), "성남");
+}
+
+#[test]
+fn table_data_is_paged_sorted_and_filtered() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("orders");
+    app.until_label("1-500 of 500+");
+    app.click("Next Page");
+    app.until_label("501-1000 of 1000+");
+    assert_eq!(app.copy_cell("id", 0), "501");
+
+    for _ in 0..2 {
+        let header = app.until_role(Role::ColumnHeader, "total");
+        app.click_element(&header, 1);
+        app.until_label("1-500 of 500+");
+    }
+    assert_eq!(app.copy_cell("id", 0), "1200");
+
+    app.click_field("WHERE");
+    app.type_text("status = 'paid' AND id < 100");
+    app.key("enter");
+    app.until_label("1-33 of 33");
+    app.screenshot("filtered");
+    assert_eq!(app.copy_cell("id", 0), "97");
+}
+
+#[test]
+fn a_data_source_is_added_in_the_dialog() {
+    let folder = tempfile::tempdir().unwrap();
+    let database = folder.path().join("shop.db");
+    rusqlite::Connection::open(&database).unwrap().execute_batch(SHOP).unwrap();
+    let mut app = Driver::start(folder);
+    app.screenshot("empty");
+    app.click("New Data Source");
+    app.click("SQLite");
+    app.click_field("File");
+    app.type_text(&database.to_string_lossy());
+    app.click("Test Connection");
+    app.until_label("Connection works");
+    app.screenshot("dialog");
+    app.click("OK");
+    app.until_role(Role::TreeItem, "orders");
+    assert_eq!(Store::new(app.folder.path()).load_sources().unwrap()[0].name, "shop.db");
+}

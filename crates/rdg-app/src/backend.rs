@@ -1,37 +1,36 @@
 //! Runs all database work away from the UI thread.
 //!
-//! The UI never waits. It starts a [`Job`] or sends a [`Command`] to a
-//! [`SessionHandle`], and looks for the answer on a later frame. Each answer asks
-//! egui for a repaint, so nothing has to poll while the app is idle.
+//! The UI never blocks. It starts a [`Job`] or sends a [`Command`] to a
+//! [`SessionHandle`]. The answers are awaited by tasks on the UI thread, so nothing
+//! runs while the app is idle.
 
 use std::{
     fs::File,
     io::BufWriter,
     path::PathBuf,
-    sync::{Arc, Mutex, mpsc},
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
+use gpui_kit::{Context, Task, Window as UiWindow};
 use rdg_db::{
     Canceller, Catalog, DataSource, DbError, Engine, ErrorKind, Finish, MemorySecrets, Result, ResultSet, SecretStore,
     Session, Window,
     export::{Exporter, Format},
 };
-use tokio::{runtime::Runtime, sync::mpsc as queue};
+use tokio::{
+    runtime::Runtime,
+    sync::{mpsc, oneshot},
+};
 
-/// The result of a background task, once it is there.
-pub struct Job<T>(mpsc::Receiver<T>);
+/// The result of a background task. Await it on the UI thread.
+pub type Job<T> = oneshot::Receiver<T>;
 
-impl<T> Job<T> {
-    pub fn poll(&self) -> Option<T> {
-        self.0.try_recv().ok()
-    }
-}
-
+/// Cloning it gives another handle to the same threads and passwords.
+#[derive(Clone)]
 pub struct Backend {
-    runtime: Runtime,
+    runtime: Arc<Runtime>,
     passwords: Arc<Passwords>,
-    repaint: egui::Context,
 }
 
 /// Where passwords come from: typed in this run first, then the keychain.
@@ -41,10 +40,10 @@ struct Passwords {
 }
 
 impl Backend {
-    pub fn new(repaint: egui::Context, saved: Arc<dyn SecretStore>) -> std::io::Result<Self> {
+    pub fn new(saved: Arc<dyn SecretStore>) -> std::io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build()?;
         let passwords = Arc::new(Passwords { memory: MemorySecrets::default(), saved });
-        Ok(Self { runtime, passwords, repaint })
+        Ok(Self { runtime: Arc::new(runtime), passwords })
     }
 
     /// Keeps a password for this run, and in the keychain if the source asks for it.
@@ -88,20 +87,25 @@ impl Backend {
     }
 
     fn spawn<T: Send + 'static>(&self, task: impl Future<Output = T> + Send + 'static) -> Job<T> {
-        let (sender, receiver) = mpsc::channel();
-        let repaint = self.repaint.clone();
+        let (sender, receiver) = oneshot::channel();
         self.runtime.spawn(async move {
             // The receiver is gone when the user closed the dialog or tab. Fine.
             let _ = sender.send(task.await);
-            repaint.request_repaint();
         });
-        Job(receiver)
+        receiver
     }
 
-    /// Creates a session for one tab. It connects when the first command arrives.
-    pub fn session(&self, source: &DataSource) -> SessionHandle {
-        let (commands, inbox) = queue::unbounded_channel();
-        let (sender, events) = mpsc::channel();
+    /// Creates a session for one tab. It connects when the first command arrives,
+    /// and `handle` gets everything it reports.
+    pub fn session<T: 'static>(
+        &self,
+        source: &DataSource,
+        window: &UiWindow,
+        cx: &mut Context<T>,
+        handle: fn(&mut T, Event, &mut UiWindow, &mut Context<T>),
+    ) -> SessionHandle {
+        let (commands, inbox) = mpsc::unbounded_channel();
+        let (sender, mut events) = mpsc::unbounded_channel();
         let canceller = Arc::new(Mutex::new(None));
         let actor = Actor {
             source: source.clone(),
@@ -110,10 +114,16 @@ impl Backend {
             manual: false,
             canceller: canceller.clone(),
             events: sender,
-            repaint: self.repaint.clone(),
         };
         self.runtime.spawn(actor.run(inbox));
-        SessionHandle { commands, events, canceller, runtime: self.runtime.handle().clone() }
+        let _events = cx.spawn_in(window, async move |tab, cx| {
+            while let Some(event) = events.recv().await {
+                if tab.update_in(cx, |tab, window, cx| handle(tab, event, window, cx)).is_err() {
+                    break;
+                }
+            }
+        });
+        SessionHandle { commands, canceller, runtime: self.runtime.handle().clone(), _events }
     }
 }
 
@@ -185,20 +195,17 @@ pub struct Execution {
 
 /// The UI side of a session.
 pub struct SessionHandle {
-    commands: queue::UnboundedSender<Command>,
-    events: mpsc::Receiver<Event>,
+    commands: mpsc::UnboundedSender<Command>,
     canceller: Arc<Mutex<Option<Canceller>>>,
     runtime: tokio::runtime::Handle,
+    /// Delivers the events for as long as this handle lives.
+    _events: Task<()>,
 }
 
 impl SessionHandle {
     pub fn send(&self, command: Command) {
         // The actor runs until this handle is dropped, so sending cannot fail.
         let _ = self.commands.send(command);
-    }
-
-    pub fn poll(&self) -> Option<Event> {
-        self.events.try_recv().ok()
     }
 
     /// Stops the running statement. Its `Finished` event then reports the cancel.
@@ -216,12 +223,11 @@ struct Actor {
     session: Option<Session>,
     manual: bool,
     canceller: Arc<Mutex<Option<Canceller>>>,
-    events: mpsc::Sender<Event>,
-    repaint: egui::Context,
+    events: mpsc::UnboundedSender<Event>,
 }
 
 impl Actor {
-    async fn run(mut self, mut inbox: queue::UnboundedReceiver<Command>) {
+    async fn run(mut self, mut inbox: mpsc::UnboundedReceiver<Command>) {
         while let Some(command) = inbox.recv().await {
             match command {
                 Command::Run { statements, window } => self.run_all(statements, window).await,
@@ -325,6 +331,5 @@ impl Actor {
 
     fn emit(&self, event: Event) {
         let _ = self.events.send(event);
-        self.repaint.request_repaint();
     }
 }

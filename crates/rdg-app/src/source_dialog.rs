@@ -1,265 +1,466 @@
 //! The data source properties, and the prompt for a missing password.
 
-use egui::{Grid, TextEdit, Ui, vec2};
+use std::rc::Rc;
+
+use gpui_kit::{
+    App, Context, Div, Entity, Focusable as _, Role, SharedString, Subscription, Task, WeakEntity, Window,
+    assets::IconName,
+    base::TestSupportExt as _,
+    component::{
+        Disableable as _, WindowExt as _,
+        button::Button,
+        checkbox::Checkbox,
+        h_flex,
+        input::{Input, InputEvent, InputState},
+        menu::{DropdownMenu as _, PopupMenuItem},
+        tooltip::Tooltip,
+        v_flex,
+    },
+    div,
+    prelude::{FluentBuilder as _, *},
+    px,
+};
 use rdg_db::{DataSource, Engine, Result, SourceColor, TlsMode};
 
 use crate::{
-    backend::{Backend, Job},
-    icons, theme,
-    theme::palette,
-    widgets::{dialog, icon_label, primary_button, secondary_button},
+    backend::Backend,
+    theme::{self, TEXT, palette},
+    widgets::{dialog_button, dialog_footer, icon_label, plain},
 };
 
-const FIELD_WIDTH: f32 = 340.0;
+/// The settings the user confirmed. `password` is `None` unless one was typed.
+pub struct Confirmed {
+    pub source: DataSource,
+    pub password: Option<String>,
+}
+
+/// Receives the settings. This is not an event, because the dialog is gone before an
+/// event could arrive.
+pub type OnConfirm = Rc<dyn Fn(&Confirmed, &mut Window, &mut App)>;
 
 pub struct SourceDialog {
+    backend: Backend,
+    on_confirm: OnConfirm,
+    /// Everything that is not in one of the text fields.
     source: DataSource,
-    is_new: bool,
     /// The name follows the other fields until the user types one.
     named: bool,
-    port: String,
-    /// `None` until the user types. An existing password is never shown.
-    password: Option<String>,
+    /// An existing password is never shown, so this starts out empty.
+    password_typed: bool,
+    fields: Fields,
     test: Test,
+    _subscriptions: Vec<Subscription>,
+}
+
+struct Fields {
+    name: Entity<InputState>,
+    host: Entity<InputState>,
+    port: Entity<InputState>,
+    user: Entity<InputState>,
+    password: Entity<InputState>,
+    /// The name of the database, or its file.
+    database: Entity<InputState>,
 }
 
 enum Test {
     None,
-    Running(Job<Result<()>>),
+    Running(#[expect(dead_code, reason = "dropping it stops the test")] Task<()>),
     Done(Result<()>),
 }
 
-pub enum DialogResult {
-    Open,
-    Cancelled,
-    Saved { source: DataSource, password: Option<String> },
-}
-
 impl SourceDialog {
-    pub fn create(engine: Engine) -> Self {
-        Self::new(DataSource::new(engine), true)
+    pub fn create(engine: Engine, backend: Backend, on_confirm: OnConfirm, window: &mut Window, cx: &mut App) {
+        Self::open(DataSource::new(engine), true, false, backend, on_confirm, window, cx);
     }
 
-    pub fn edit(source: DataSource) -> Self {
-        Self::new(source, false)
+    pub fn edit(source: DataSource, backend: Backend, on_confirm: OnConfirm, window: &mut Window, cx: &mut App) {
+        Self::open(source, false, true, backend, on_confirm, window, cx);
     }
 
     /// Starts a new data source with the settings of another one. The password is
     /// not copied, as the copy usually points to another server.
-    pub fn duplicate(source: &DataSource) -> Self {
+    pub fn duplicate(source: &DataSource, backend: Backend, on_confirm: OnConfirm, window: &mut Window, cx: &mut App) {
         let mut copy = source.clone();
         copy.id = DataSource::new(source.engine).id;
         copy.name = format!("{} [2]", source.name);
-        Self { named: true, ..Self::new(copy, true) }
+        Self::open(copy, true, true, backend, on_confirm, window, cx);
     }
 
-    fn new(source: DataSource, is_new: bool) -> Self {
-        let port = source.port.to_string();
-        Self { named: !is_new, source, is_new, port, password: None, test: Test::None }
-    }
+    fn open(
+        source: DataSource,
+        is_new: bool,
+        named: bool,
+        backend: Backend,
+        on_confirm: OnConfirm,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let form = cx.new(|cx| Self::new(source, is_new, named, backend, on_confirm, window, cx));
+        // The dialog takes the focus when it is first drawn, so this has to wait.
+        let fields = &form.read(cx).fields;
+        let first = if form.read(cx).source.engine.is_file() { &fields.database } else { &fields.host };
+        let first = first.focus_handle(cx);
+        window.defer(cx, move |window, cx| first.focus(window, cx));
 
-    pub fn show(&mut self, ui: &mut Ui, backend: &Backend) -> DialogResult {
-        if let Test::Running(job) = &self.test
-            && let Some(result) = job.poll()
-        {
-            self.test = Test::Done(result);
-        }
-        let title = if self.is_new { "New Data Source" } else { "Data Source Properties" };
-        let before = (self.source.clone(), self.password.clone());
-        let (result, dismissed) = dialog(ui, "data source", title, 480.0, |ui| {
-            Grid::new("fields").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| self.fields(ui));
-            self.test_result(ui);
-            self.buttons(ui, backend)
+        let title = if is_new { "New Data Source" } else { "Data Source Properties" };
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let content = form.clone();
+            plain(dialog, cx)
+                .w(px(500.))
+                .title(title)
+                .child(form.clone())
+                .on_ok(move |_, window, cx| Self::confirm(&content, window, cx))
         });
-        // An old test says nothing about changed settings.
-        if before != (self.source.clone(), self.password.clone()) {
-            self.test = Test::None;
-        }
-        if dismissed { DialogResult::Cancelled } else { result }
     }
 
-    fn fields(&mut self, ui: &mut Ui) {
-        let source = &mut self.source;
-        if !self.named {
+    fn new(
+        source: DataSource,
+        is_new: bool,
+        named: bool,
+        backend: Backend,
+        on_confirm: OnConfirm,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut field = |text: &str| {
+            let text = text.to_owned();
+            cx.new(|cx| InputState::new(window, cx).default_value(text))
+        };
+        let fields = Fields {
+            name: field(&source.name),
+            host: field(&source.host),
+            port: field(&source.port.to_string()),
+            user: field(&source.user),
+            password: field(""),
+            database: field(&source.database),
+        };
+        fields.password.update(cx, |field, cx| {
+            field.set_masked(true, window, cx);
+            field.set_placeholder(if is_new { "" } else { "<unchanged>" }, window, cx);
+        });
+        let all = [&fields.name, &fields.host, &fields.port, &fields.user, &fields.password, &fields.database];
+        let subscriptions = all.map(|field| {
+            cx.subscribe_in(field, window, |form, field, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::Change) {
+                    form.named |= *field == form.fields.name;
+                    form.password_typed |= *field == form.fields.password;
+                    form.changed(window, cx);
+                }
+            })
+        });
+        let mut form = Self {
+            backend,
+            on_confirm,
+            source,
+            named,
+            password_typed: false,
+            fields,
+            test: Test::None,
+            _subscriptions: subscriptions.into(),
+        };
+        form.changed(window, cx);
+        form
+    }
+
+    /// The data source as it is in the form now.
+    fn settings(&self, cx: &App) -> DataSource {
+        let text = |field: &Entity<InputState>| field.read(cx).value().to_string();
+        let mut source = self.source.clone();
+        source.name = text(&self.fields.name);
+        source.database = text(&self.fields.database);
+        if !source.engine.is_file() {
+            source.host = text(&self.fields.host);
+            source.port = text(&self.fields.port).trim().parse().unwrap_or(source.engine.default_port());
+            source.user = text(&self.fields.user);
+        }
+        if source.name.trim().is_empty() || !self.named {
             source.name = source.suggested_name();
         }
-        self.named |= text_row(ui, "Name", &mut source.name, "");
-        ui.label("Database type");
-        let mut engine = source.engine;
-        egui::ComboBox::from_id_salt("engine").selected_text(engine.label()).width(FIELD_WIDTH).show_ui(ui, |ui| {
-            for option in Engine::ALL {
-                ui.selectable_value(&mut engine, option, option.label());
-            }
-        });
-        ui.end_row();
-        if engine != source.engine {
-            let fresh = DataSource::new(engine);
-            (source.engine, source.host, source.port) = (engine, fresh.host, fresh.port);
-            source.database.clear();
-            self.port = source.port.to_string();
-        }
-
-        if source.engine.is_file() {
-            ui.label("File");
-            let right_to_left = egui::Layout::right_to_left(egui::Align::Center);
-            ui.allocate_ui_with_layout(vec2(FIELD_WIDTH, theme::ROW_HEIGHT), right_to_left, |ui| {
-                if ui.button("Browse…").clicked()
-                    && let Some(path) = rfd::FileDialog::new().pick_file()
-                {
-                    source.database = path.to_string_lossy().into_owned();
-                }
-                let field = TextEdit::singleline(&mut source.database).hint_text("/path/to/database.sqlite");
-                let field = ui.add(field.desired_width(ui.available_width()));
-                field.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::TextInput, true, "File"));
-            });
-            ui.end_row();
-        } else {
-            text_row(ui, "Host", &mut source.host, "localhost");
-            let default = source.engine.default_port();
-            text_row(ui, "Port", &mut self.port, &default.to_string());
-            self.port.retain(|c| c.is_ascii_digit());
-            source.port = self.port.parse().unwrap_or(default);
-            text_row(ui, "User", &mut source.user, "");
-
-            ui.label("Password");
-            let mut password = self.password.clone().unwrap_or_default();
-            let hint = if self.is_new { "" } else { "<unchanged>" };
-            let field = TextEdit::singleline(&mut password).password(true).hint_text(hint).desired_width(FIELD_WIDTH);
-            if ui.add(field).changed() {
-                self.password = Some(password);
-            }
-            ui.end_row();
-            ui.label("");
-            ui.checkbox(&mut source.save_password, "Save the password in the system keychain");
-            ui.end_row();
-
-            text_row(ui, "Database", &mut source.database, "");
-            ui.label("TLS");
-            egui::ComboBox::from_id_salt("tls").selected_text(source.tls.label()).width(FIELD_WIDTH).show_ui(
-                ui,
-                |ui| {
-                    for mode in TlsMode::ALL {
-                        ui.selectable_value(&mut source.tls, mode, mode.label());
-                    }
-                },
-            );
-            ui.end_row();
-        }
-
-        ui.label("Color");
-        ui.horizontal(|ui| {
-            color_choice(ui, &mut source.color, None);
-            for color in SourceColor::ALL {
-                color_choice(ui, &mut source.color, Some(color));
-            }
-        });
-        ui.end_row();
-        ui.label("");
-        ui.checkbox(&mut source.read_only, "Read-only");
-        ui.end_row();
+        source
     }
 
-    fn test_result(&self, ui: &mut Ui) {
-        let colors = palette(ui);
-        let (icon, text, color) = match &self.test {
-            Test::None => return,
-            Test::Running(_) => (icons::ARROWS_CLOCKWISE, "Connecting…", colors.text_muted),
-            Test::Done(Ok(())) => (icons::CHECK, "Connection works", colors.success),
-            Test::Done(Err(error)) => (icons::WARNING_CIRCLE, &*error.message, colors.danger),
-        };
-        ui.add_space(8.0);
-        icon_label(ui, icon, text, color);
+    fn password(&self, cx: &App) -> Option<String> {
+        self.password_typed.then(|| self.fields.password.read(cx).value().to_string())
     }
 
-    fn buttons(&mut self, ui: &mut Ui, backend: &Backend) -> DialogResult {
-        let complete = if self.source.engine.is_file() {
-            !self.source.database.trim().is_empty()
-        } else {
-            !self.source.host.trim().is_empty()
-        };
-        let mut result = DialogResult::Open;
-        ui.add_space(12.0);
-        ui.horizontal(|ui| {
-            let testing = matches!(self.test, Test::Running(_));
-            if secondary_button(ui, "Test Connection", complete && !testing).clicked() {
-                self.test = Test::Running(backend.test(&self.source, self.password.clone()));
+    fn is_complete(&self, cx: &App) -> bool {
+        let source = self.settings(cx);
+        let place = if source.engine.is_file() { source.database } else { source.host };
+        !place.trim().is_empty()
+    }
+
+    fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // An old test says nothing about changed settings.
+        self.test = Test::None;
+        if !self.named {
+            let name = self.settings(cx).name;
+            self.fields.name.update(cx, |field, cx| field.set_value(name, window, cx));
+        }
+        cx.notify();
+    }
+
+    fn set_engine(&mut self, engine: Engine, window: &mut Window, cx: &mut Context<Self>) {
+        if engine == self.source.engine {
+            return;
+        }
+        let fresh = DataSource::new(engine);
+        self.source.engine = engine;
+        let fields = &self.fields;
+        for (field, text) in
+            [(&fields.host, fresh.host), (&fields.port, fresh.port.to_string()), (&fields.database, String::new())]
+        {
+            field.update(cx, |field, cx| field.set_value(text, window, cx));
+        }
+        self.changed(window, cx);
+    }
+
+    fn browse(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let answer = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn_in(window, async move |form, cx| {
+            let Ok(Ok(Some(paths))) = answer.await else { return };
+            let Some(path) = paths.into_iter().next() else { return };
+            let _ = form.update_in(cx, |form, window, cx| {
+                let path = path.to_string_lossy().into_owned();
+                form.fields.database.update(cx, |field, cx| field.set_value(path, window, cx));
+                form.changed(window, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn run_test(&mut self, cx: &mut Context<Self>) {
+        let job = self.backend.test(&self.settings(cx), self.password(cx));
+        self.test = Test::Running(cx.spawn(async move |form, cx| {
+            if let Ok(result) = job.await {
+                let _ = form.update(cx, |form, cx| {
+                    form.test = Test::Done(result);
+                    cx.notify();
+                });
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if primary_button(ui, "OK", complete).clicked() {
-                    let mut source = self.source.clone();
-                    if source.name.trim().is_empty() {
-                        source.name = source.suggested_name();
-                    }
-                    result = DialogResult::Saved { source, password: self.password.clone() };
-                }
-                if secondary_button(ui, "Cancel", true).clicked() {
-                    result = DialogResult::Cancelled;
+        }));
+        cx.notify();
+    }
+
+    /// Hands over the settings. Returns whether the dialog can close.
+    fn confirm(form: &Entity<Self>, window: &mut Window, cx: &mut App) -> bool {
+        let this = form.read(cx);
+        let complete = this.is_complete(cx);
+        if complete {
+            let (confirmed, on_confirm) =
+                (Confirmed { source: this.settings(cx), password: this.password(cx) }, this.on_confirm.clone());
+            on_confirm(&confirmed, window, cx);
+        }
+        complete
+    }
+
+    // ------------------------------------------------------------------------
+    // Drawing
+    // ------------------------------------------------------------------------
+
+    fn rows(&self, cx: &mut Context<Self>) -> Div {
+        let fields = &self.fields;
+        let input = |label: &'static str, state| row(label, Input::new(state).aria_label(label));
+        let engine = choice("Database type", Engine::ALL, self.source.engine, Engine::label, {
+            let form = cx.weak_entity();
+            move |engine, window, cx| {
+                let _ = form.update(cx, |form, cx| form.set_engine(engine, window, cx));
+            }
+        });
+        let rows = v_flex().gap(px(8.)).child(input("Name", &fields.name)).child(row("Database type", engine));
+        let rows = if self.source.engine.is_file() {
+            let form = cx.weak_entity();
+            let browse = dialog_button(Button::new("browse").label("Browse…"), move |window, cx| {
+                let _ = form.update(cx, |form, cx| form.browse(window, cx));
+            });
+            let path = Input::new(&fields.database).aria_label("File");
+            rows.child(row("File", h_flex().gap(px(8.)).child(div().flex_1().child(path)).child(browse)))
+        } else {
+            let tls = choice("TLS", TlsMode::ALL, self.source.tls, TlsMode::label, {
+                let form = cx.weak_entity();
+                move |mode, window, cx| {
+                    let _ = form.update(cx, |form, cx| {
+                        form.source.tls = mode;
+                        form.changed(window, cx);
+                    });
                 }
             });
+            let save = cx.listener(|form, save: &bool, _, cx| {
+                form.source.save_password = *save;
+                cx.notify();
+            });
+            rows.child(input("Host", &fields.host))
+                .child(input("Port", &fields.port))
+                .child(input("User", &fields.user))
+                .child(input("Password", &fields.password))
+                .child(row("", keychain_checkbox(self.source.save_password).on_change(save)))
+                .child(input("Database", &fields.database))
+                .child(row("TLS", tls))
+        };
+        let read_only = Checkbox::new("read-only").label("Read-only").checked(self.source.read_only).on_change(
+            cx.listener(|form, read_only: &bool, _, cx| {
+                form.source.read_only = *read_only;
+                cx.notify();
+            }),
+        );
+        let colors = std::iter::once(None).chain(SourceColor::ALL.map(Some));
+        let colors = colors.map(|color| self.color_choice(color, cx)).collect::<Vec<_>>();
+        rows.child(row("Color", h_flex().gap(px(4.)).children(colors))).child(row("", read_only))
+    }
+
+    fn color_choice(&self, color: Option<SourceColor>, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = palette(cx);
+        let label = SharedString::from(color.map_or_else(|| "No color".to_owned(), |color| format!("{color:?}")));
+        let chosen = self.source.color == color;
+        let dot = div().size(px(14.)).rounded_full().map(|dot| match color {
+            Some(color) => dot.bg(theme::source_color(color)),
+            None => dot.border_1().border_color(colors.text_faint),
         });
-        result
+        let tooltip = label.clone();
+        div()
+            .id(label.clone())
+            .role(Role::RadioButton)
+            .aria_label(label)
+            .aria_selected(chosen)
+            .test_support()
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(22.))
+            .rounded_full()
+            .border_2()
+            .border_color(if chosen { colors.accent } else { gpui_kit::transparent_black() })
+            .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+            .on_click(cx.listener(move |form, _, _, cx| {
+                form.source.color = color;
+                cx.notify();
+            }))
+            .child(dot)
+    }
+
+    fn test_result(&self, cx: &App) -> Option<Div> {
+        let colors = palette(cx);
+        Some(match &self.test {
+            Test::None => return None,
+            Test::Running(_) => icon_label(IconName::RefreshCw, "Connecting…", colors.text_muted),
+            Test::Done(Ok(())) => icon_label(IconName::Check, "Connection works", colors.success),
+            Test::Done(Err(error)) => icon_label(IconName::CircleAlert, error.message.clone(), colors.danger),
+        })
     }
 }
 
-/// A labelled text field. Returns whether the user changed it.
-fn text_row(ui: &mut Ui, label: &str, text: &mut String, hint: &str) -> bool {
-    ui.label(label);
-    let response = ui.add(TextEdit::singleline(text).hint_text(hint).desired_width(FIELD_WIDTH));
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::TextInput, true, label));
-    ui.end_row();
-    response.changed()
+impl Render for SourceDialog {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let complete = self.is_complete(cx);
+        let testing = matches!(self.test, Test::Running(_));
+        let form = cx.weak_entity();
+        let tested = form.clone();
+        let test = Button::new("test").label("Test Connection").disabled(!complete || testing);
+        let test = dialog_button(test, move |_, cx| {
+            let _ = tested.update(cx, |form, cx| form.run_test(cx));
+        });
+        let buttons = dialog_footer("OK", complete, move |window, cx| {
+            if form.upgrade().is_none_or(|form| Self::confirm(&form, window, cx)) {
+                window.close_dialog(cx);
+            }
+        });
+        v_flex()
+            .text_size(TEXT)
+            .gap(px(12.))
+            .child(self.rows(cx))
+            .children(self.test_result(cx))
+            .child(h_flex().justify_between().pt(px(4.)).child(test).child(buttons))
+    }
 }
 
-fn color_choice(ui: &mut Ui, chosen: &mut Option<SourceColor>, option: Option<SourceColor>) {
-    let colors = palette(ui);
-    let (rect, response) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::click());
-    let label = option.map_or_else(|| "No color".to_owned(), |color| format!("{color:?}"));
-    match option {
-        Some(color) => _ = ui.painter().circle_filled(rect.center(), 7.0, theme::source_color(color)),
-        None => _ = ui.painter().circle_stroke(rect.center(), 6.5, egui::Stroke::new(1.0, colors.text_faint)),
-    }
-    if *chosen == option {
-        ui.painter().circle_stroke(rect.center(), 10.0, egui::Stroke::new(1.5, colors.accent));
-    }
-    if response.clicked() {
-        *chosen = option;
-    }
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::accesskit::Role::RadioButton, true, *chosen == option, &label)
-    });
-    response.on_hover_text(label);
+fn row(label: &'static str, field: impl IntoElement) -> Div {
+    h_flex().gap(px(12.)).child(div().w(px(100.)).flex_none().child(label)).child(div().flex_1().min_w_0().child(field))
+}
+
+/// A button that opens a list of options.
+fn choice<T: Copy + PartialEq + 'static, const N: usize>(
+    id: &'static str,
+    options: [T; N],
+    current: T,
+    label: fn(T) -> &'static str,
+    on_choose: impl Fn(T, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let on_choose = Rc::new(on_choose);
+    Button::new(id).label(label(current)).accessibility_label(id).dropdown_caret(true).dropdown_menu(
+        move |menu, _, _| {
+            options.into_iter().fold(menu.min_w(px(200.)), |menu, option| {
+                let on_choose = on_choose.clone();
+                let item = PopupMenuItem::new(label(option)).checked(option == current);
+                menu.item(item.on_click(move |_, window, cx| on_choose(option, window, cx)))
+            })
+        },
+    )
+}
+
+fn keychain_checkbox(checked: bool) -> Checkbox {
+    Checkbox::new("save-password").label("Save the password in the system keychain").checked(checked)
 }
 
 /// Asks for a password that is missing or was refused.
 pub struct PasswordPrompt {
-    pub source: DataSource,
-    password: String,
-    focus: bool,
+    source: DataSource,
+    password: Entity<InputState>,
+    on_confirm: OnConfirm,
 }
 
 impl PasswordPrompt {
-    pub fn new(source: DataSource) -> Self {
-        Self { source, password: String::new(), focus: true }
+    pub fn open(source: DataSource, on_confirm: OnConfirm, window: &mut Window, cx: &mut App) -> WeakEntity<Self> {
+        let title = SharedString::from(format!("Password for {}", source.name));
+        let password = cx.new(|cx| InputState::new(window, cx).masked(true));
+        let focus = password.focus_handle(cx);
+        window.defer(cx, move |window, cx| focus.focus(window, cx));
+        let prompt = cx.new(|_| Self { source, password, on_confirm });
+        let opened = prompt.downgrade();
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let (enter, click) = (prompt.clone(), prompt.clone());
+            plain(dialog, cx)
+                .w(px(380.))
+                .title(title.clone())
+                .child(prompt.clone())
+                .on_ok(move |_, window, cx| {
+                    Self::confirm(&enter, window, cx);
+                    true
+                })
+                .footer(dialog_footer("OK", true, move |window, cx| {
+                    Self::confirm(&click, window, cx);
+                    window.close_dialog(cx);
+                }))
+        });
+        opened
     }
 
-    /// Returns `Some(None)` when cancelled.
-    pub fn show(&mut self, ui: &mut Ui) -> Option<Option<String>> {
-        let title = format!("Password for {}", self.source.name);
-        let (result, dismissed) = dialog(ui, "password", &title, 360.0, |ui| {
-            ui.weak(format!("{} on {}:{}", self.source.user, self.source.host, self.source.port));
-            let field = TextEdit::singleline(&mut self.password).password(true).desired_width(f32::INFINITY);
-            let response = ui.add(field);
-            if std::mem::take(&mut self.focus) {
-                response.request_focus();
-            }
-            let entered = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            ui.checkbox(&mut self.source.save_password, "Save the password in the system keychain");
-            crate::widgets::dialog_buttons(ui, |ui| {
-                let ok = primary_button(ui, "OK", true).clicked() || entered;
-                let cancel = secondary_button(ui, "Cancel", true).clicked();
-                if ok { Some(Some(self.password.clone())) } else { cancel.then_some(None) }
-            })
+    fn confirm(prompt: &Entity<Self>, window: &mut Window, cx: &mut App) {
+        let this = prompt.read(cx);
+        let password = Some(this.password.read(cx).value().to_string());
+        let (confirmed, on_confirm) = (Confirmed { source: this.source.clone(), password }, this.on_confirm.clone());
+        on_confirm(&confirmed, window, cx);
+    }
+}
+
+impl Render for PasswordPrompt {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let DataSource { user, host, port, save_password, .. } = &self.source;
+        let server = format!("{host}:{port}");
+        let place = if user.is_empty() { server } else { format!("{user} on {server}") };
+        let place = div().text_color(palette(cx).text_muted).child(place);
+        let save = cx.listener(|prompt, save: &bool, _, cx| {
+            prompt.source.save_password = *save;
+            cx.notify();
         });
-        if dismissed { Some(None) } else { result }
+        v_flex()
+            .text_size(TEXT)
+            .gap(px(10.))
+            .child(place)
+            .child(Input::new(&self.password).aria_label("Password"))
+            .child(keychain_checkbox(*save_password).on_change(save))
     }
 }

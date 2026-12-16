@@ -1,97 +1,124 @@
-//! A query console: an SQL editor, its session, and the results below it.
+//! A query console: an SQL editor and its session. The results are shown below it.
 
 use std::{
     ops::Range,
     time::{Duration, Instant},
 };
 
-use egui::{Id, Key, Modifiers, ScrollArea, Ui};
-use rdg_db::{Catalog, Console, DataSource, Engine, ErrorKind, Finish, Store, Window};
+use gpui_kit::{
+    App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Task, Window,
+    assets::IconName,
+    component::{
+        Sizable as _, Size,
+        button::{Button, ButtonVariants as _},
+        menu::{DropdownMenu as _, PopupMenuItem},
+        spinner::Spinner,
+        v_flex,
+    },
+    div,
+    prelude::{FluentBuilder as _, *},
+    px,
+};
+use rdg_db::{Console, DataSource, Engine, ErrorKind, Finish, Window as RowWindow};
 use rdg_sql::{StatementKind, completion_context, statement_kind, tokenize};
 
 use crate::{
     action::{Action, counted},
-    backend::{Backend, Command, Event, Execution, SessionHandle},
-    editor::SqlEditor,
-    icons,
+    backend::{Command, Event, Execution, SessionHandle},
+    editor::{Changed, SqlEditor},
+    output::{LogKind, Output},
     results::{PageMove, ResultRequest, ResultView},
-    theme::{self, TOOLBAR_HEIGHT, palette},
-    widgets::{hairline, icon_button, tab, tinted_icon_button, toolbar, toolbar_separator},
+    table_tab::read_only_mark,
+    theme::palette,
+    widgets::{icon_button, small_text, tinted_icon_button, toolbar, toolbar_separator},
+    workspace::Workspace,
 };
 
 pub const PAGE_SIZE: usize = 500;
 /// Typing pauses this long before the console is saved.
 const SAVE_DELAY: Duration = Duration::from_secs(1);
+/// How often the running time is updated.
+const TICK: Duration = Duration::from_millis(100);
 
 pub struct ConsoleTab {
     pub console: Console,
+    pub output: Entity<Output>,
+    workspace: Entity<Workspace>,
     source: DataSource,
-    id: Id,
-    editor: SqlEditor,
+    editor: Entity<SqlEditor>,
     session: SessionHandle,
     run: Option<Run>,
-    output: Vec<LogLine>,
-    results: Vec<ResultView>,
-    /// `None` shows the output log.
-    shown: Option<usize>,
     manual: bool,
     in_transaction: bool,
-    changed_at: Option<Instant>,
     /// A statement changed the structure, so the explorer has to load it again.
     schema_changed: bool,
     /// New settings that wait until the session has nothing to lose.
     next_source: Option<DataSource>,
+    unsaved_text: bool,
+    autosave: Task<()>,
+    _subscriptions: [Subscription; 2],
 }
 
 /// What the session is working on.
 struct Run {
     started: Instant,
     kind: RunKind,
+    /// Redraws the running time.
+    _ticker: Task<()>,
 }
 
 enum RunKind {
     /// Statements from the editor, with their place in the text for error marks.
     Script(Vec<Range<usize>>),
-    /// Another page for the result with this index.
-    Page(usize),
+    /// Another page for a result.
+    Page(Entity<ResultView>),
     Export,
 }
 
-enum LogKind {
-    Statement,
-    Info,
-    Error,
-}
+impl EventEmitter<Action> for ConsoleTab {}
 
-struct LogLine {
-    kind: LogKind,
-    text: String,
+impl Focusable for ConsoleTab {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.editor.focus_handle(cx)
+    }
 }
 
 impl ConsoleTab {
-    pub fn open(backend: &Backend, source: &DataSource, console: Console, text: String) -> Self {
-        let id = Id::unique(("console", console.source, &console.name));
+    pub fn new(
+        workspace: &Entity<Workspace>,
+        source: DataSource,
+        console: Console,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let backend = workspace.read(cx).backend.clone();
+        let editor = cx.new(|cx| SqlEditor::new(text, source.id, source.engine, workspace, window, cx));
+        let subscriptions = [
+            cx.subscribe(&editor, |tab, _, _: &Changed, cx| tab.text_changed(cx)),
+            cx.observe_in(workspace, window, |tab, workspace, window, cx| {
+                if let Some(source) = workspace.read(cx).source(tab.source.id).filter(|s| **s != tab.source) {
+                    tab.next_source = Some(source.clone());
+                    tab.use_next_source(window, cx);
+                }
+            }),
+        ];
         Self {
-            editor: SqlEditor::new(id.with("editor"), text),
-            session: backend.session(source),
             console,
-            source: source.clone(),
-            id,
+            output: cx.new(|_| Output::default()),
+            session: backend.session(&source, window, cx, Self::on_event),
+            workspace: workspace.clone(),
+            source,
+            editor,
             run: None,
-            output: Vec::new(),
-            results: Vec::new(),
-            shown: None,
             manual: false,
             in_transaction: false,
-            changed_at: None,
             schema_changed: false,
             next_source: None,
+            unsaved_text: false,
+            autosave: Task::ready(()),
+            _subscriptions: subscriptions,
         }
-    }
-
-    /// Uses changed connection settings as soon as no statement or transaction is open.
-    pub fn update_source(&mut self, source: &DataSource) {
-        self.next_source = Some(source.clone());
     }
 
     /// Why closing this tab would lose something.
@@ -100,109 +127,150 @@ impl ConsoleTab {
             .then(|| format!("{} has an open transaction. Closing it rolls the transaction back.", self.console.name))
     }
 
-    pub fn save(&mut self, store: &Store) -> Option<Action> {
-        self.changed_at.take()?;
-        store.save_console(&self.console, &self.editor.text).err().map(|e| Action::error(e.message))
+    /// Saves after a pause in typing.
+    fn text_changed(&mut self, cx: &mut Context<Self>) {
+        self.unsaved_text = true;
+        self.autosave = cx.spawn(async move |tab, cx| {
+            cx.background_executor().timer(SAVE_DELAY).await;
+            let _ = tab.update(cx, |tab, cx| {
+                if let Err(error) = tab.save(cx) {
+                    cx.emit(Action::error(error.message));
+                }
+            });
+        });
     }
 
-    /// Saves after a pause in typing. Called on every frame, also while hidden.
-    pub fn autosave(&mut self, ctx: &egui::Context, store: &Store) -> Option<Action> {
-        let waited = self.changed_at?.elapsed();
-        if waited >= SAVE_DELAY {
-            return self.save(store);
+    pub fn save(&mut self, cx: &App) -> rdg_db::Result<()> {
+        if self.unsaved_text {
+            let text = self.editor.read(cx).text(cx);
+            self.workspace.read(cx).store.save_console(&self.console, &text)?;
+            self.unsaved_text = false;
         }
-        ctx.request_repaint_after(SAVE_DELAY - waited);
-        None
+        Ok(())
     }
 
-    pub fn has_results(&self) -> bool {
-        !self.output.is_empty()
+    /// Switches to changed connection settings, unless a statement or transaction
+    /// is open.
+    fn use_next_source(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.run.is_some() || self.in_transaction {
+            return;
+        }
+        if let Some(source) = self.next_source.take() {
+            let backend = self.workspace.read(cx).backend.clone();
+            let session = backend.session(&source, window, cx, Self::on_event);
+            session.send(Command::SetManual(self.manual));
+            self.session = session;
+            self.editor.update(cx, |editor, _| editor.set_engine(source.engine));
+            self.source = source;
+            cx.notify();
+        }
     }
 
-    fn execute(&mut self) {
+    pub fn execute(&mut self, cx: &mut Context<Self>) {
         if self.run.is_some() {
             return;
         }
-        let ranges = self.editor.statements_to_run(self.source.engine);
+        let (text, ranges) = {
+            let editor = self.editor.read(cx);
+            let text = editor.text(cx);
+            let ranges = editor.statements_to_run(&text, cx);
+            (text, ranges)
+        };
         if ranges.is_empty() {
             return;
         }
-        let statements = ranges.iter().map(|r| self.editor.text[r.clone()].to_owned()).collect();
-        self.editor.error = None;
-        self.results.clear();
-        self.shown = None;
-        self.start(RunKind::Script(ranges), Command::Run { statements, window: Window::first(PAGE_SIZE) });
+        let statements = ranges.iter().map(|r| text[r.clone()].to_owned()).collect();
+        self.editor.update(cx, |editor, cx| editor.clear_error(cx));
+        self.output.update(cx, |output, cx| output.clear_results(cx));
+        self.start(RunKind::Script(ranges), Command::Run { statements, window: RowWindow::first(PAGE_SIZE) }, cx);
     }
 
-    fn start(&mut self, kind: RunKind, command: Command) {
-        self.run = Some(Run { started: Instant::now(), kind });
+    fn start(&mut self, kind: RunKind, command: Command, cx: &mut Context<Self>) {
+        let ticker = cx.spawn(async move |tab, cx| {
+            loop {
+                cx.background_executor().timer(TICK).await;
+                if tab.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        });
+        self.run = Some(Run { started: Instant::now(), kind, _ticker: ticker });
         self.session.send(command);
+        self.busy_changed(cx);
     }
 
-    fn request(&mut self, index: usize, request: ResultRequest) {
-        let view = &self.results[index];
-        let sql = view.sql.clone();
-        match request {
+    fn stop(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.run = None;
+        self.use_next_source(window, cx);
+        self.busy_changed(cx);
+    }
+
+    fn busy_changed(&mut self, cx: &mut Context<Self>) {
+        let busy = self.run.is_some();
+        for result in self.output.read(cx).results().to_vec() {
+            result.update(cx, |result, cx| result.set_busy(busy, cx));
+        }
+        cx.notify();
+    }
+
+    fn on_request(&mut self, view: &Entity<ResultView>, request: &ResultRequest, cx: &mut Context<Self>) {
+        if self.run.is_some() {
+            return;
+        }
+        let (sql, offset) = (view.read(cx).sql.clone(), view.read(cx).offset(cx));
+        match request.clone() {
             ResultRequest::Page(movement) => {
                 let offset = match movement {
                     PageMove::First => 0,
-                    PageMove::Previous => view.offset().saturating_sub(PAGE_SIZE),
-                    PageMove::Next => view.offset() + PAGE_SIZE,
-                    PageMove::Reload => view.offset(),
+                    PageMove::Previous => offset.saturating_sub(PAGE_SIZE),
+                    PageMove::Next => offset + PAGE_SIZE,
+                    PageMove::Reload => offset,
                 };
-                let window = Window { offset, limit: Some(PAGE_SIZE) };
-                self.start(RunKind::Page(index), Command::Run { statements: vec![sql], window });
+                let window = RowWindow { offset, limit: Some(PAGE_SIZE) };
+                self.start(RunKind::Page(view.clone()), Command::Run { statements: vec![sql], window }, cx);
             }
             ResultRequest::ExportAll { format, path } => {
                 let table = rdg_db::complete::identifier(self.source.engine, &self.table_name(&sql));
-                self.start(RunKind::Export, Command::Export { sql, table, format, path });
+                self.start(RunKind::Export, Command::Export { sql, table, format, path }, cx);
             }
         }
     }
 
-    /// Handles what the session reported since the last frame.
-    pub fn poll(&mut self, backend: &Backend, actions: &mut Vec<Action>) {
-        if self.run.is_none()
-            && !self.in_transaction
-            && let Some(source) = self.next_source.take()
-        {
-            self.session = backend.session(&source);
-            self.session.send(Command::SetManual(self.manual));
-            self.source = source;
-        }
-        while let Some(event) = self.session.poll() {
-            match event {
-                Event::Started { sql } => self.log(LogKind::Statement, sql),
-                Event::Finished(execution) => self.finished(*execution, actions),
-                Event::RunDone => self.run = None,
-                Event::Transaction { open, result } => {
-                    self.in_transaction = open;
-                    // Other sessions only see the new structure after the commit.
-                    if !open && std::mem::take(&mut self.schema_changed) {
-                        actions.push(Action::Refresh(self.source.id));
-                    }
-                    if let Err(error) = result {
-                        self.log(LogKind::Error, error.message);
-                    }
+    fn on_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            Event::Started { sql } => self.log(LogKind::Statement, &format!("{}> {sql}", self.source.name), cx),
+            Event::Finished(execution) => self.finished(*execution, window, cx),
+            Event::RunDone => self.stop(window, cx),
+            Event::Transaction { open, result } => {
+                self.in_transaction = open;
+                // Other sessions only see the new structure after the commit.
+                if !open && std::mem::take(&mut self.schema_changed) {
+                    cx.emit(Action::Refresh(self.source.id));
                 }
-                Event::Exported(result) => {
-                    self.run = None;
-                    actions.push(match result {
-                        Ok((path, rows)) => {
-                            Action::info(format!("{} exported to {}", counted(rows, "row"), path.display()))
-                        }
-                        Err(error) => Action::error(error.message),
-                    });
+                if let Err(error) = result {
+                    self.log(LogKind::Error, &error.message, cx);
                 }
-                Event::Applied(_) | Event::Counted(_) => {}
+                self.use_next_source(window, cx);
+                cx.notify();
             }
+            Event::Exported(result) => {
+                self.stop(window, cx);
+                cx.emit(match result {
+                    Ok((path, rows)) => {
+                        Action::info(format!("{} exported to {}", counted(rows, "row"), path.display()))
+                    }
+                    Err(error) => Action::error(error.message),
+                });
+            }
+            // Only table tabs submit edits and count rows.
+            Event::Applied(_) | Event::Counted(_) => {}
         }
     }
 
-    fn finished(&mut self, execution: Execution, actions: &mut Vec<Action>) {
-        let Execution { index, sql, window, result, notices, elapsed } = execution;
+    fn finished(&mut self, execution: Execution, window: &mut Window, cx: &mut Context<Self>) {
+        let Execution { index, sql, window: rows, result, notices, elapsed } = execution;
         for notice in notices {
-            self.log(LogKind::Info, notice);
+            self.log(LogKind::Info, &notice, cx);
         }
         let took = format!("in {} ms", elapsed.as_millis());
         match result {
@@ -210,46 +278,54 @@ impl ConsoleTab {
                 self.schema_changed |= changes_schema(&sql, self.source.engine);
                 match finish {
                     Finish::Affected(rows) => {
-                        self.log(LogKind::Info, format!("{} affected {took}", counted(rows, "row")))
+                        self.log(LogKind::Info, &format!("{} affected {took}", counted(rows, "row")), cx)
                     }
-                    Finish::Done => self.log(LogKind::Info, format!("completed {took}")),
+                    Finish::Done => self.log(LogKind::Info, &format!("completed {took}"), cx),
                     Finish::Rows => {}
                 }
                 let page = match self.run.as_ref().map(|run| &run.kind) {
-                    Some(RunKind::Page(page)) => Some(*page),
+                    Some(RunKind::Page(view)) => Some(view.clone()),
                     _ => None,
                 };
                 for result in results {
-                    let rows = result.rows.len();
-                    let from = window.offset + 1;
-                    self.log(LogKind::Info, format!("{} retrieved starting from {from} {took}", counted(rows, "row")));
-                    if let Some(view) = page.and_then(|page| self.results.get_mut(page)) {
-                        view.replace(result);
-                        continue;
+                    let (count, from) = (counted(result.rows.len(), "row"), rows.offset + 1);
+                    self.log(LogKind::Info, &format!("{count} retrieved starting from {from} {took}"), cx);
+                    match &page {
+                        Some(view) => view.update(cx, |view, cx| view.replace(result, cx)),
+                        None => self.add_result(&sql, result, window, cx),
                     }
-                    let repeatable = statement_kind(&sql, self.source.engine.dialect()) == StatementKind::Query;
-                    let title = self.table_name(&sql);
-                    self.results.push(ResultView::new(title, sql.clone(), repeatable, result));
-                    self.shown = Some(self.results.len() - 1);
                 }
             }
             Err(error) => {
                 if let Some(Run { kind: RunKind::Script(ranges), .. }) = &self.run
                     && let (Some(range), Some(position)) = (ranges.get(index), error.position)
                 {
-                    self.editor.error = Some(range.start + position);
+                    let offset = range.start + position;
+                    self.editor.update(cx, |editor, cx| editor.show_error(offset, &error.message, cx));
                 }
                 if error.kind == ErrorKind::Auth {
-                    actions.push(Action::AskPassword(self.source.id));
+                    cx.emit(Action::AskPassword(self.source.id));
                 }
-                self.log(LogKind::Error, error.message);
-                self.shown = None;
+                self.log(LogKind::Error, &error.message, cx);
+                self.output.update(cx, |output, cx| output.show_log(cx));
             }
         }
     }
 
-    fn log(&mut self, kind: LogKind, text: String) {
-        self.output.push(LogLine { kind, text });
+    fn add_result(&mut self, sql: &str, result: rdg_db::ResultSet, window: &mut Window, cx: &mut Context<Self>) {
+        let engine = self.source.engine;
+        let repeatable = statement_kind(sql, engine.dialect()) == StatementKind::Query;
+        let (title, sql) = (self.table_name(sql), sql.to_owned());
+        let view = cx.new(|cx| ResultView::new(title, sql, repeatable, engine, result, window, cx));
+        // These end together with the result.
+        cx.subscribe(&view, |tab, view, request: &ResultRequest, cx| tab.on_request(&view, request, cx)).detach();
+        cx.subscribe(&view, |_, _, action: &Action, cx| cx.emit(action.clone())).detach();
+        self.output.update(cx, |output, cx| output.add(view, cx));
+    }
+
+    fn log(&mut self, kind: LogKind, text: &str, cx: &mut Context<Self>) {
+        self.output.update(cx, |output, cx| output.log(kind, text, cx));
+        cx.notify();
     }
 
     /// Names a result after the first table in its query.
@@ -258,115 +334,64 @@ impl ConsoleTab {
         context.relations.into_iter().next().map_or_else(|| "result".into(), |r| r.name)
     }
 
-    pub fn show_editor(&mut self, ui: &mut Ui, catalog: Option<&Catalog>) {
-        // Taken before the editor runs, so that Enter does not also add a line.
-        if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter)) {
-            self.execute();
-        }
-        toolbar(ui, TOOLBAR_HEIGHT, |ui| self.controls(ui));
-        hairline(ui);
-        if self.editor.show(ui, self.source.engine, catalog) {
-            self.changed_at = Some(Instant::now());
-        }
-    }
-
-    fn controls(&mut self, ui: &mut Ui) {
-        let colors = palette(ui);
+    fn controls(&self, cx: &mut Context<Self>) -> Div {
+        let colors = palette(cx);
         let running = self.run.is_some();
-        if tinted_icon_button(ui, icons::PLAY, "Execute", !running, false, colors.success).clicked() {
-            self.execute();
-        }
-        if tinted_icon_button(ui, icons::STOP, "Cancel Running Statement", running, false, colors.danger).clicked() {
-            self.session.cancel();
-        }
-        toolbar_separator(ui);
-
-        let mode = |manual| if manual { "Tx: Manual" } else { "Tx: Auto" };
-        let before = self.manual;
-        egui::ComboBox::from_id_salt(self.id.with("tx")).selected_text(mode(self.manual)).width(96.0).show_ui(
-            ui,
-            |ui| {
-                for manual in [false, true] {
-                    ui.selectable_value(&mut self.manual, manual, mode(manual));
-                }
-            },
-        );
-        if self.manual != before {
-            self.session.send(Command::SetManual(self.manual));
-        }
         let pending = self.in_transaction && !running;
-        if icon_button(ui, icons::CHECK, "Commit", pending).clicked() {
-            self.session.send(Command::Commit);
-        }
-        if icon_button(ui, icons::ARROW_U_UP_LEFT, "Roll Back", pending).clicked() {
-            self.session.send(Command::Rollback);
-        }
-
-        if let Some(run) = &self.run {
-            let seconds = run.started.elapsed().as_secs_f32();
-            ui.add(egui::Spinner::new().size(14.0).color(colors.text_muted));
-            ui.label(egui::RichText::new(format!("{seconds:.1} s")).font(theme::small()).color(colors.text_muted));
-            ui.ctx().request_repaint_after(Duration::from_millis(100));
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let name = egui::RichText::new(&self.source.name).font(theme::small()).color(colors.text_muted);
-            ui.label(name);
-            if self.source.read_only {
-                let lock = egui::RichText::new(icons::LOCK_SIMPLE).font(theme::icon(15.0)).color(colors.warning);
-                ui.label(lock).on_hover_text("Read-only");
-            }
-        });
+        let execute = tinted_icon_button(IconName::Play, "Execute", !running, colors.success, cx);
+        let cancel = tinted_icon_button(IconName::Square, "Cancel Running Statement", running, colors.danger, cx);
+        let commit = icon_button(IconName::Check, "Commit", pending, cx);
+        let roll_back = icon_button(IconName::Undo2, "Roll Back", pending, cx);
+        let elapsed = self.run.as_ref().map(|run| format!("{:.1} s", run.started.elapsed().as_secs_f32()));
+        toolbar(cx)
+            .child(execute.on_click(cx.listener(|tab, _, _, cx| tab.execute(cx))))
+            .child(cancel.on_click(cx.listener(|tab, _, _, _| tab.session.cancel())))
+            .child(toolbar_separator(cx))
+            .child(self.transaction_menu(cx))
+            .child(commit.on_click(cx.listener(|tab, _, _, _| tab.session.send(Command::Commit))))
+            .child(roll_back.on_click(cx.listener(|tab, _, _, _| tab.session.send(Command::Rollback))))
+            .when_some(elapsed, |bar, elapsed| {
+                bar.child(Spinner::new().with_size(Size::Size(px(14.))).color(colors.text_muted))
+                    .child(div().text_size(crate::theme::SMALL_TEXT).text_color(colors.text_muted).child(elapsed))
+            })
+            .child(div().flex_1())
+            .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
+            .child(small_text(self.source.name.clone(), colors.text_muted))
     }
 
-    pub fn show_results(&mut self, ui: &mut Ui, actions: &mut Vec<Action>) {
-        let colors = palette(ui);
-        toolbar(ui, TOOLBAR_HEIGHT, |ui| {
-            if tab(ui, icons::LIST_BULLETS, colors.text_muted, "Output", self.shown.is_none(), false).clicked {
-                self.shown = None;
-            }
-            for (index, result) in self.results.iter().enumerate() {
-                let selected = self.shown == Some(index);
-                if tab(ui, icons::TABLE, colors.link, &result.title, selected, false).clicked {
-                    self.shown = Some(index);
-                }
-            }
-        });
-        hairline(ui);
-
-        let busy = self.run.is_some();
-        match self.shown {
-            Some(index) => {
-                let table = self.results[index].title.clone();
-                let id = self.id.with(("result", index));
-                let view = &mut self.results[index];
-                if let Some(request) = view.show(ui, id, self.source.engine, &table, busy, actions) {
-                    self.request(index, request);
-                }
-            }
-            None => self.show_output(ui),
-        }
+    fn transaction_menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let mode = |manual| if manual { "Tx: Manual" } else { "Tx: Auto" };
+        let (tab, current) = (cx.weak_entity(), self.manual);
+        Button::new("transaction")
+            .ghost()
+            .with_size(Size::Small)
+            .label(mode(current))
+            .dropdown_caret(true)
+            .tooltip("Transaction Mode")
+            .dropdown_menu(move |menu, _, _| {
+                [false, true].into_iter().fold(menu, |menu, manual| {
+                    let tab = tab.clone();
+                    let choose = move |_: &_, _: &mut Window, cx: &mut App| {
+                        let _ = tab.update(cx, |tab, cx| tab.set_manual(manual, cx));
+                    };
+                    menu.item(PopupMenuItem::new(mode(manual)).checked(manual == current).on_click(choose))
+                })
+            })
     }
 
-    fn show_output(&self, ui: &mut Ui) {
-        let colors = palette(ui);
-        let frame = egui::Frame::new().inner_margin(egui::Margin::symmetric(12, 6));
-        frame.show(ui, |ui| {
-            ScrollArea::both().id_salt(self.id.with("output")).auto_shrink(false).stick_to_bottom(true).show(
-                ui,
-                |ui| {
-                    ui.spacing_mut().item_spacing.y = 3.0;
-                    for line in &self.output {
-                        let (text, color) = match line.kind {
-                            LogKind::Statement => (format!("{}> {}", self.source.name, line.text), colors.text),
-                            LogKind::Info => (line.text.clone(), colors.text_muted),
-                            LogKind::Error => (line.text.clone(), colors.danger),
-                        };
-                        let text = egui::RichText::new(text).font(theme::code()).color(color);
-                        ui.add(egui::Label::new(text).extend());
-                    }
-                },
-            );
-        });
+    fn set_manual(&mut self, manual: bool, cx: &mut Context<Self>) {
+        if self.manual != manual {
+            self.manual = manual;
+            self.session.send(Command::SetManual(manual));
+            cx.notify();
+        }
+    }
+}
+
+impl Render for ConsoleTab {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let editor = div().flex_1().min_h_0().child(self.editor.clone());
+        v_flex().size_full().child(self.controls(cx)).child(editor)
     }
 }
 

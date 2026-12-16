@@ -4,71 +4,82 @@
 //! the openidea project (Apache-2.0). No JetBrains icons or product assets are
 //! bundled. The code font, JetBrains Mono, is open source (OFL).
 
-use std::sync::Arc;
+use std::{
+    borrow::Cow,
+    sync::{Arc, LazyLock},
+};
 
-use egui::{
-    Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Shadow, Stroke, TextStyle, Theme,
-    Visuals, vec2,
+use gpui_kit::{
+    App, Hsla, Pixels, SharedString,
+    component::{ActiveTheme as _, Theme, ThemeMode},
+    px, transparent_black,
 };
 use rdg_db::SourceColor;
+use serde_json::json;
 
-pub const ISLAND_RADIUS: u8 = 10;
-pub const ISLAND_GAP: f32 = 6.0;
-pub const ROW_HEIGHT: f32 = 24.0;
-pub const TITLE_BAR_HEIGHT: f32 = 40.0;
-pub const TOOLBAR_HEIGHT: f32 = 36.0;
+pub const ISLAND_RADIUS: Pixels = px(10.);
+pub const ISLAND_GAP: Pixels = px(6.);
+pub const ROW_HEIGHT: Pixels = px(24.);
+pub const TITLE_BAR_HEIGHT: Pixels = px(40.);
+pub const TOOLBAR_HEIGHT: Pixels = px(36.);
+pub const TEXT: Pixels = px(13.);
+pub const SMALL_TEXT: Pixels = px(12.);
+
+pub const CODE_FONT: &str = "JetBrains Mono";
+/// Every JetBrains Mono glyph is 0.6 em wide.
+pub const CODE_GLYPH: f32 = 13. * 0.6;
 
 pub struct Palette {
     /// The window behind the islands.
-    pub frame: Color32,
+    pub frame: Hsla,
     /// Panels that hold content.
-    pub island: Color32,
-    pub popup: Color32,
-    pub border: Color32,
-    pub control_edge: Color32,
-    pub hover: Color32,
-    pub selected: Color32,
-    pub selected_inactive: Color32,
-    pub tab_selected: Color32,
-    pub tab_edge: Color32,
+    pub island: Hsla,
+    pub popup: Hsla,
+    pub border: Hsla,
+    pub control_edge: Hsla,
+    pub hover: Hsla,
+    pub selected: Hsla,
+    pub selected_inactive: Hsla,
+    pub tab_selected: Hsla,
+    pub tab_edge: Hsla,
 
-    pub text: Color32,
-    pub text_muted: Color32,
-    pub text_faint: Color32,
-    pub accent: Color32,
-    pub link: Color32,
-    pub danger: Color32,
-    pub warning: Color32,
-    pub success: Color32,
+    pub text: Hsla,
+    pub text_muted: Hsla,
+    pub text_faint: Hsla,
+    pub accent: Hsla,
+    pub link: Hsla,
+    pub danger: Hsla,
+    pub warning: Hsla,
+    pub success: Hsla,
 
-    pub code: Color32,
-    pub keyword: Color32,
-    pub string: Color32,
-    pub number: Color32,
-    pub comment: Color32,
-    pub function: Color32,
-    pub property: Color32,
-    pub current_line: Color32,
-    pub line_number: Color32,
-    pub line_number_current: Color32,
-    pub code_selection: Color32,
+    pub code: Hsla,
+    pub keyword: Hsla,
+    pub string: Hsla,
+    pub number: Hsla,
+    pub comment: Hsla,
+    pub function: Hsla,
+    pub property: Hsla,
+    pub current_line: Hsla,
+    pub line_number: Hsla,
+    pub line_number_current: Hsla,
+    pub code_selection: Hsla,
 
-    pub modified: Color32,
-    pub inserted: Color32,
-    pub deleted: Color32,
+    pub modified: Hsla,
+    pub inserted: Hsla,
+    pub deleted: Hsla,
 }
 
-const fn rgb(hex: u32) -> Color32 {
-    Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
+fn rgb(hex: u32) -> Hsla {
+    gpui_kit::rgb(hex).into()
 }
 
-static DARK: Palette = Palette {
+static DARK: LazyLock<Palette> = LazyLock::new(|| Palette {
     frame: rgb(0x26282c),
     island: rgb(0x191a1c),
     popup: rgb(0x26282c),
     border: rgb(0x2b2d31),
     control_edge: rgb(0x40434a),
-    hover: Color32::from_rgba_premultiplied(0x17, 0x17, 0x17, 0x17),
+    hover: gpui_kit::white().opacity(0.09),
     selected: rgb(0x2a4371),
     selected_inactive: rgb(0x33353b),
     tab_selected: rgb(0x233558),
@@ -95,15 +106,15 @@ static DARK: Palette = Palette {
     modified: rgb(0x385570),
     inserted: rgb(0x294436),
     deleted: rgb(0x484a4a),
-};
+});
 
-static LIGHT: Palette = Palette {
+static LIGHT: LazyLock<Palette> = LazyLock::new(|| Palette {
     frame: rgb(0xe9eaee),
     island: rgb(0xffffff),
     popup: rgb(0xffffff),
     border: rgb(0xe9eaee),
     control_edge: rgb(0xd1d3d9),
-    hover: Color32::from_rgba_premultiplied(0, 0, 0, 0x12),
+    hover: gpui_kit::black().opacity(0.07),
     selected: rgb(0xd0dffe),
     selected_inactive: rgb(0xe9eaee),
     tab_selected: rgb(0xe3ebfe),
@@ -130,134 +141,94 @@ static LIGHT: Palette = Palette {
     modified: rgb(0xc2d8f2),
     inserted: rgb(0xbee6be),
     deleted: rgb(0xd6d6d6),
-};
+});
 
 /// The colours of the active theme.
-pub fn palette(ui: &egui::Ui) -> &'static Palette {
-    palette_for(ui.visuals().dark_mode)
+pub fn palette(cx: &App) -> &'static Palette {
+    if cx.theme().is_dark() { &DARK } else { &LIGHT }
 }
 
-pub fn palette_for(dark: bool) -> &'static Palette {
-    if dark { &DARK } else { &LIGHT }
+pub fn source_color(color: SourceColor) -> Hsla {
+    rgb(match color {
+        SourceColor::Red => 0xdb5c5c,
+        SourceColor::Orange => 0xd9822b,
+        SourceColor::Green => 0x57965c,
+        SourceColor::Blue => 0x548af7,
+        SourceColor::Violet => 0x955ae0,
+    })
 }
 
-pub fn source_color(color: SourceColor) -> Color32 {
-    match color {
-        SourceColor::Red => rgb(0xdb5c5c),
-        SourceColor::Orange => rgb(0xd9822b),
-        SourceColor::Green => rgb(0x57965c),
-        SourceColor::Blue => rgb(0x548af7),
-        SourceColor::Violet => rgb(0x955ae0),
-    }
-}
-
-pub fn body() -> FontId {
-    FontId::proportional(13.0)
-}
-
-pub fn small() -> FontId {
-    FontId::proportional(12.0)
-}
-
-pub fn title() -> FontId {
-    FontId::new(13.0, FontFamily::Name("semibold".into()))
-}
-
-pub fn code() -> FontId {
-    FontId::monospace(13.0)
-}
-
-/// Icons have a font family of their own. Inter uses some of the same code points
-/// for other symbols, so a shared family would show the wrong picture.
-pub fn icon(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name("icons".into()))
-}
-
-pub fn install(ctx: &egui::Context) {
-    ctx.set_fonts(fonts());
-    for theme in [Theme::Dark, Theme::Light] {
-        let palette = palette_for(theme == Theme::Dark);
-        ctx.set_visuals_of(theme, visuals(palette, theme == Theme::Dark));
-    }
-    ctx.all_styles_mut(|style| {
-        style.text_styles = [
-            (TextStyle::Heading, title()),
-            (TextStyle::Body, body()),
-            (TextStyle::Button, body()),
-            (TextStyle::Small, small()),
-            (TextStyle::Monospace, code()),
-        ]
-        .into();
-        style.spacing.item_spacing = vec2(8.0, 6.0);
-        style.spacing.button_padding = vec2(12.0, 4.0);
-        style.spacing.interact_size.y = ROW_HEIGHT;
-        style.spacing.menu_margin = Margin::same(6);
-        style.spacing.scroll.fade.strength = 0.0;
-        // IntelliJ changes state at once. Fading would make the tool feel slower.
-        style.animation_time = 0.0;
-    });
-}
-
-fn fonts() -> FontDefinitions {
-    let mut fonts = FontDefinitions::default();
-    let bundled: [(&str, &'static [u8]); 3] = [
-        ("inter", include_bytes!("../assets/fonts/Inter-Regular.ttf")),
-        ("inter-semibold", include_bytes!("../assets/fonts/Inter-SemiBold.ttf")),
-        ("jetbrains-mono", include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf")),
+pub fn install(cx: &mut App) {
+    let fonts: [&'static [u8]; 3] = [
+        include_bytes!("../assets/fonts/Inter-Regular.ttf"),
+        include_bytes!("../assets/fonts/Inter-SemiBold.ttf"),
+        include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf"),
     ];
-    for (name, bytes) in bundled {
-        fonts.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
-    }
-    fonts.families.get_mut(&FontFamily::Proportional).expect("default family").insert(0, "inter".into());
-    fonts.families.get_mut(&FontFamily::Monospace).expect("default family").insert(0, "jetbrains-mono".into());
-    fonts.font_data.insert("phosphor".into(), Arc::new(egui_phosphor::Variant::Regular.font_data()));
-    fonts.families.insert(FontFamily::Name("icons".into()), vec!["phosphor".into()]);
-
-    let mut semibold = fonts.families[&FontFamily::Proportional].clone();
-    semibold.insert(0, "inter-semibold".into());
-    fonts.families.insert(FontFamily::Name("semibold".into()), semibold);
-    fonts
+    cx.text_system().add_fonts(fonts.map(Cow::Borrowed).into()).expect("the bundled fonts are valid");
+    set_mode(cx.window_appearance().into(), cx);
 }
 
-fn visuals(palette: &Palette, dark: bool) -> Visuals {
-    let mut visuals = if dark { Visuals::dark() } else { Visuals::light() };
-    visuals.override_text_color = Some(palette.text);
-    visuals.weak_text_color = Some(palette.text_muted);
-    visuals.panel_fill = palette.frame;
-    visuals.window_fill = palette.popup;
-    visuals.window_stroke = Stroke::new(1.0, palette.control_edge);
-    visuals.window_corner_radius = CornerRadius::same(ISLAND_RADIUS);
-    visuals.menu_corner_radius = CornerRadius::same(8);
-    visuals.popup_shadow =
-        Shadow { offset: [0, 6], blur: 20, spread: 0, color: Color32::from_black_alpha(if dark { 110 } else { 31 }) };
-    visuals.window_shadow = visuals.popup_shadow;
-    visuals.extreme_bg_color = palette.island;
-    visuals.text_edit_bg_color = Some(palette.island);
-    visuals.faint_bg_color = palette.current_line;
-    visuals.hyperlink_color = palette.link;
-    visuals.error_fg_color = palette.danger;
-    visuals.warn_fg_color = palette.warning;
-    visuals.selection.bg_fill = palette.code_selection;
-    // egui paints all selected text in this one color, so SQL loses its highlighting
-    // while it is selected.
-    visuals.selection.stroke = Stroke::new(1.0, palette.text);
+/// Switches to the dark or light theme, in all windows.
+pub fn set_mode(mode: ThemeMode, cx: &mut App) {
+    Theme::change(mode, None, cx);
+    let colors = palette(cx);
+    Theme::update(cx, |theme| style(theme, colors));
+}
 
-    let radius = CornerRadius::same(4);
-    let edge = Stroke::new(1.0, palette.control_edge);
-    for (widget, fill) in [
-        (&mut visuals.widgets.noninteractive, palette.island),
-        (&mut visuals.widgets.inactive, palette.island),
-        (&mut visuals.widgets.hovered, palette.selected_inactive),
-        (&mut visuals.widgets.active, palette.selected_inactive),
-        (&mut visuals.widgets.open, palette.selected_inactive),
-    ] {
-        widget.bg_fill = fill;
-        widget.weak_bg_fill = fill;
-        widget.bg_stroke = edge;
-        widget.fg_stroke = Stroke::new(1.0, palette.text);
-        widget.corner_radius = radius;
-        widget.expansion = 0.0;
-    }
-    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, palette.border);
-    visuals
+/// Gives the component library our colours and metrics.
+fn style(theme: &mut Theme, p: &Palette) {
+    theme.font_family = SharedString::new_static("Inter");
+    theme.mono_font_family = SharedString::new_static(CODE_FONT);
+    theme.mono_font_size = TEXT;
+    // The library sizes its controls in rem and their text at 0.875 rem. With this
+    // base, that text is as large as ours.
+    theme.font_size = TEXT / 0.875;
+    theme.radius = px(4.);
+    theme.radius_lg = ISLAND_RADIUS;
+    theme.list.active_highlight = false;
+
+    let none = transparent_black();
+    let white = gpui_kit::white();
+    let c = &mut theme.colors;
+    (c.background, c.foreground) = (p.island, p.text);
+    (c.muted, c.muted_foreground) = (p.selected_inactive, p.text_muted);
+    (c.border, c.input, c.ring) = (p.border, p.control_edge, p.accent);
+    (c.caret, c.selection) = (p.text, p.code_selection);
+    (c.accent, c.accent_foreground) = (p.selected, p.text);
+    (c.popover, c.popover_foreground) = (p.popup, p.text);
+    (c.primary, c.primary_hover, c.primary_active) = (p.accent, p.accent, p.accent);
+    c.primary_foreground = white;
+    (c.button_primary, c.button_primary_hover, c.button_primary_active) = (p.accent, p.accent, p.accent);
+    c.button_primary_foreground = white;
+    (c.button, c.button_hover, c.button_active) = (none, p.hover, p.selected_inactive);
+    c.button_foreground = p.text;
+    (c.secondary, c.secondary_hover, c.secondary_active) = (none, p.hover, p.selected_inactive);
+    c.secondary_foreground = p.text;
+    (c.link, c.link_hover, c.link_active) = (p.link, p.link, p.link);
+    (c.danger, c.warning, c.success) = (p.danger, p.warning, p.success);
+    (c.list, c.list_active, c.list_hover) = (none, p.selected, p.hover);
+    (c.table, c.table_head, c.table_head_foreground) = (p.island, p.island, p.text);
+    // The grid draws its own lines and backgrounds, one cell at a time.
+    (c.table_row_border, c.table_hover, c.table_active) = (none, none, none);
+    (c.title_bar, c.title_bar_border) = (p.frame, none);
+    (c.scrollbar, c.scrollbar_thumb) = (none, p.text_faint.opacity(0.5));
+    c.scrollbar_thumb_hover = p.text_faint;
+    (c.drag_border, c.window_border) = (p.accent, p.border);
+    // IntelliJ dialogs block the window behind them without dimming it.
+    c.overlay = none;
+
+    let editor = &mut Arc::make_mut(&mut theme.highlight_theme).style;
+    (editor.editor_background, editor.editor_foreground) = (Some(p.island), Some(p.code));
+    (editor.editor_gutter_background, editor.editor_active_line) = (Some(p.island), Some(p.current_line));
+    (editor.editor_line_number, editor.editor_active_line_number) = (Some(p.line_number), Some(p.line_number_current));
+    // The fields of a syntax style are private. JSON is the way in.
+    editor.syntax = serde_json::from_value(json!({
+        "keyword": { "color": p.keyword },
+        "string": { "color": p.string },
+        "number": { "color": p.number },
+        "comment": { "color": p.comment },
+        "function": { "color": p.function },
+        "property": { "color": p.property },
+    }))
+    .expect("the names are those of the library");
 }

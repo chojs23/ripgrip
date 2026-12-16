@@ -1,415 +1,558 @@
 //! The main window: title bar, tool window stripe, islands and status bar.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{rc::Rc, sync::Arc};
 
-use eframe::CreationContext;
-use egui::{
-    Align, Align2, Color32, Frame, Key, KeyboardShortcut, Layout, Margin, Modifiers, Panel, Rect, RichText, Sense,
-    Stroke, Theme, Ui, UiBuilder, ViewportCommand, pos2, vec2,
+use gpui_kit::{
+    AnyWindowHandle, App, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, Focusable as _, FontWeight, Menu,
+    MenuItem, OsAction, Pixels, QuitMode, SharedString, Subscription, Task, TitlebarOptions, WeakEntity, Window,
+    WindowBounds, WindowOptions, actions,
+    assets::IconName,
+    component::{
+        ActiveTheme as _, ThemeMode, TitleBar, WindowExt as _,
+        button::Button,
+        dialog::DialogId,
+        h_flex,
+        input::{Copy, Cut, Paste, Redo, SelectAll, Undo},
+        menu::DropdownMenu as _,
+        resizable::{h_resizable, resizable_panel, v_resizable},
+        v_flex,
+    },
+    div, point,
+    prelude::*,
+    px, size,
 };
-use rdg_db::{Catalog, Console, DataSource, ErrorKind, SecretStore, Store, Table};
+use rdg_db::{Console, DbError, SecretStore, Store, WindowState};
 use uuid::Uuid;
 
 use crate::{
     action::{Action, Status},
     backend::Backend,
     console::ConsoleTab,
-    explorer::{Explorer, SourceState, new_source_menu},
-    icons,
-    source_dialog::{DialogResult, PasswordPrompt, SourceDialog},
+    editor,
+    explorer::{self, Explorer, emit_from, new_source_menu},
+    grid,
+    keys::bind,
+    source_dialog::{Confirmed, OnConfirm, PasswordPrompt, SourceDialog},
     table_tab::TableTab,
-    theme::{self, ISLAND_GAP, TITLE_BAR_HEIGHT, palette},
-    widgets::{
-        dialog, dialog_buttons, hairline, icon_button, island, primary_button, secondary_button, tab, toggle_button,
-        toolbar,
-    },
+    theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, palette},
+    widgets::{Question, ask, closable_tab, icon_button, island, small_text, tab, text_button, toggle_button, toolbar},
+    workspace::Workspace,
 };
 
-const STATUS_BAR_HEIGHT: f32 = 28.0;
-const STRIPE_WIDTH: f32 = 40.0;
-const TAB_BAR_HEIGHT: f32 = 38.0;
+const NAME: &str = "ripdatagrip";
+const CONTEXT: &str = "MainWindow";
+const STATUS_BAR_HEIGHT: Pixels = px(28.);
+const STRIPE_WIDTH: Pixels = px(40.);
+const TAB_BAR_HEIGHT: Pixels = px(38.);
 
-const NEW_CONSOLE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::L);
-const CLOSE_TAB: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::W);
-const TOGGLE_EXPLORER: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Num1);
-const QUIT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Q);
+actions!(app, [NewConsole, CloseTab, ToggleExplorer, Run, Reload, Quit, Hide, HideOthers, Minimize]);
 
-pub struct App {
-    store: Store,
-    backend: Backend,
-    sources: Vec<DataSource>,
-    states: HashMap<Uuid, SourceState>,
-    explorer: Explorer,
+/// Sets up everything that is shared by all windows. Call this once.
+pub fn init(cx: &mut App) {
+    gpui_kit::init(cx);
+    theme::install(cx);
+    grid::bind_keys(cx);
+    editor::bind_keys(cx);
+    explorer::bind_keys(cx);
+    bind("secondary-shift-l", NewConsole, Some(CONTEXT), cx);
+    bind("secondary-w", CloseTab, Some(CONTEXT), cx);
+    bind("secondary-1", ToggleExplorer, Some(CONTEXT), cx);
+    bind("secondary-r", Reload, Some(CONTEXT), cx);
+    bind("secondary-enter", Run, Some(CONTEXT), cx);
+    // Text fields have their own use for this key, and they come first.
+    bind("secondary-enter", Run, Some("MainWindow > Input"), cx);
+    bind("secondary-q", Quit, None, cx);
+    if cfg!(target_os = "macos") {
+        bind("cmd-h", Hide, None, cx);
+        bind("cmd-alt-h", HideOthers, None, cx);
+        bind("cmd-m", Minimize, Some(CONTEXT), cx);
+        cx.on_action(|_: &Hide, cx| cx.hide());
+        cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
+    }
+    // Only macOS shows these menus, so they may hold its own items.
+    cx.set_menus([
+        Menu::new(NAME).items([
+            MenuItem::action("Hide ripdatagrip", Hide),
+            MenuItem::action("Hide Others", HideOthers),
+            MenuItem::separator(),
+            MenuItem::action("Quit ripdatagrip", Quit),
+        ]),
+        Menu::new("File")
+            .items([MenuItem::action("New Query Console", NewConsole), MenuItem::action("Close Tab", CloseTab)]),
+        Menu::new("Edit").items([
+            MenuItem::os_action("Undo", Undo, OsAction::Undo),
+            MenuItem::os_action("Redo", Redo, OsAction::Redo),
+            MenuItem::separator(),
+            MenuItem::os_action("Cut", Cut, OsAction::Cut),
+            MenuItem::os_action("Copy", Copy, OsAction::Copy),
+            MenuItem::os_action("Paste", Paste, OsAction::Paste),
+            MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
+        ]),
+        Menu::new("View").items([MenuItem::action("Database Explorer", ToggleExplorer)]),
+        Menu::new("Run").items([MenuItem::action("Execute or Submit", Run), MenuItem::action("Reload Page", Reload)]),
+        Menu::new("Window").items([MenuItem::action("Minimize", Minimize)]),
+    ]);
+}
+
+/// The window, once the system has made it.
+pub type Opened = Task<gpui_kit::Result<(AnyWindowHandle, Entity<MainWindow>)>>;
+
+/// Opens the main window. The app ends when it is closed.
+pub fn open_window(store: Store, secrets: Arc<dyn SecretStore>, cx: &mut App) -> std::io::Result<Opened> {
+    let backend = Backend::new(secrets)?;
+    let saved = store.load_window();
+    if let Some(dark) = saved.dark {
+        theme::set_mode(if dark { ThemeMode::Dark } else { ThemeMode::Light }, cx);
+    }
+    let saved_bounds = saved
+        .bounds
+        .map(|[x, y, width, height]| Bounds { origin: point(px(x), px(y)), size: size(px(width), px(height)) });
+    // The display it was on may be gone.
+    let visible = saved_bounds.filter(|bounds| cx.displays().iter().any(|d| d.bounds().intersects(bounds)));
+    let bounds = visible.unwrap_or_else(|| Bounds::centered(None, size(px(1280.), px(820.)), cx));
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        window_min_size: Some(size(px(800.), px(500.))),
+        app_id: Some(NAME.into()),
+        titlebar: Some(TitlebarOptions {
+            title: Some(NAME.into()),
+            traffic_light_position: Some(point(px(13.), px(13.))),
+            ..TitleBar::title_bar_options()
+        }),
+        ..TitleBar::window_options()
+    };
+    cx.set_quit_mode(QuitMode::LastWindowClosed);
+    Ok(gpui_kit::open_window(options, cx, move |window, cx| {
+        cx.new(|cx| MainWindow::new(store, backend, saved.dark, window, cx))
+    }))
+}
+
+pub struct MainWindow {
+    workspace: Entity<Workspace>,
+    explorer: Entity<Explorer>,
     explorer_visible: bool,
     tabs: Vec<Tab>,
     active: usize,
     status: Status,
-    source_dialog: Option<SourceDialog>,
-    password_prompt: Option<PasswordPrompt>,
-    confirm: Option<Confirm>,
+    /// Has the focus while there is no tab, so that shortcuts still work.
+    focus: FocusHandle,
+    password_prompt: WeakEntity<PasswordPrompt>,
+    quit_question: Option<DialogId>,
     /// The user agreed to lose what is not saved.
     quitting: bool,
+    /// The theme the user has chosen. `None` follows the operating system.
+    dark: Option<bool>,
+    _subscriptions: Vec<Subscription>,
 }
 
+#[derive(Clone)]
 enum Tab {
-    Console(Box<ConsoleTab>),
-    Table(Box<TableTab>),
-}
-
-/// A question to answer before something is lost.
-struct Confirm {
-    title: &'static str,
-    message: String,
-    button: &'static str,
-    then: Confirmed,
-}
-
-enum Confirmed {
-    CloseTab(usize),
-    Quit,
-    RemoveSource(Uuid),
-    DeleteConsole(Console),
+    Console(Entity<ConsoleTab>),
+    Table(Entity<TableTab>),
 }
 
 impl Tab {
-    fn source(&self) -> Uuid {
+    fn source(&self, cx: &App) -> Uuid {
         match self {
-            Tab::Console(tab) => tab.console.source,
-            Tab::Table(tab) => tab.source.id,
+            Tab::Console(tab) => tab.read(cx).console.source,
+            Tab::Table(tab) => tab.read(cx).source.id,
         }
     }
 
-    fn title(&self) -> &str {
+    fn title(&self, cx: &App) -> String {
         match self {
-            Tab::Console(tab) => &tab.console.name,
-            Tab::Table(tab) => &tab.table,
+            Tab::Console(tab) => tab.read(cx).console.name.clone(),
+            Tab::Table(tab) => tab.read(cx).table.clone(),
         }
     }
 
-    fn icon(&self) -> &'static str {
+    fn icon(&self) -> IconName {
         match self {
-            Tab::Console(_) => icons::TERMINAL_WINDOW,
-            Tab::Table(_) => icons::TABLE,
+            Tab::Console(_) => IconName::SquareTerminal,
+            Tab::Table(_) => IconName::Table,
         }
     }
 
-    fn unsaved(&self) -> Option<String> {
+    fn unsaved(&self, cx: &App) -> Option<String> {
         match self {
-            Tab::Console(tab) => tab.unsaved(),
-            Tab::Table(tab) => tab.unsaved(),
+            Tab::Console(tab) => tab.read(cx).unsaved(),
+            Tab::Table(tab) => tab.read(cx).unsaved(cx),
         }
+    }
+
+    fn focus(&self, window: &mut Window, cx: &mut App) {
+        let handle = match self {
+            Tab::Console(tab) => tab.focus_handle(cx),
+            Tab::Table(tab) => tab.focus_handle(cx),
+        };
+        handle.focus(window, cx);
     }
 }
 
-impl App {
-    pub fn new(cc: &CreationContext<'_>, store: Store, secrets: Arc<dyn SecretStore>) -> std::io::Result<Self> {
-        theme::install(&cc.egui_ctx);
-        let backend = Backend::new(cc.egui_ctx.clone(), secrets)?;
-        let mut status = Status::default();
-        let sources = store.load_sources().unwrap_or_else(|error| {
-            let text = format!("Data sources could not be loaded: {}", error.message);
-            status = Status { text, is_error: true };
-            Vec::new()
+impl MainWindow {
+    pub fn new(
+        store: Store,
+        backend: Backend,
+        dark: Option<bool>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let (workspace, error) = Workspace::open(store, backend);
+        let status = error.map_or_else(Status::default, |error| Status {
+            text: format!("Saved data could not be loaded: {}", error.message),
+            is_error: true,
         });
-        let mut app = Self {
-            store,
-            backend,
-            sources,
-            states: HashMap::new(),
-            explorer: Explorer::default(),
+        let workspace = cx.new(|_| workspace);
+        let explorer = cx.new(|cx| Explorer::new(&workspace, window, cx));
+        let subscriptions = vec![
+            // The control that had the focus may go away, such as a menu that opened a
+            // dialog. Shortcuts only work while something in the window has the focus.
+            cx.on_focus_lost(window, |app, window, cx| {
+                if !window.has_active_dialog(cx) {
+                    app.activate(app.active, window, cx);
+                }
+            }),
+            cx.observe(&workspace, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&workspace, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)),
+            cx.subscribe_in(&explorer, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)),
+            cx.observe_window_appearance(window, |app, window, cx| {
+                if app.dark.is_none() {
+                    theme::set_mode(window.appearance().into(), cx);
+                }
+            }),
+            cx.on_app_quit(|app, cx| {
+                let _ = app.save_consoles(cx);
+                async {}
+            }),
+        ];
+
+        let (app, handle) = (cx.weak_entity(), window.window_handle());
+        App::on_action(cx, move |_: &Quit, cx| {
+            let app = app.clone();
+            // While an action is handled, its window cannot be updated.
+            cx.defer(move |cx| {
+                let quit = handle.update(cx, |_, window, cx| app.update(cx, |app, cx| app.may_close(window, cx)));
+                if let Ok(Ok(true)) = quit {
+                    cx.quit();
+                }
+            });
+        });
+        let app = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            app.update(cx, |app, cx| app.may_close(window, cx)).unwrap_or(true)
+        });
+
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
+        Self {
+            workspace,
+            explorer,
             explorer_visible: true,
             tabs: Vec::new(),
             active: 0,
             status,
-            source_dialog: None,
-            password_prompt: None,
-            confirm: None,
+            focus,
+            password_prompt: WeakEntity::new_invalid(),
+            quit_question: None,
             quitting: false,
-        };
-        for id in app.sources.iter().map(|s| s.id).collect::<Vec<_>>() {
-            app.load_consoles(id);
+            dark,
+            _subscriptions: subscriptions,
         }
-        Ok(app)
     }
 
-    fn source(&self, id: Uuid) -> Option<&DataSource> {
-        self.sources.iter().find(|s| s.id == id)
-    }
-
-    fn catalog(&self, source: Uuid) -> Option<&Catalog> {
-        self.states.get(&source)?.catalog.as_ref()
-    }
-
-    fn table(&self, source: Uuid, schema: &str, table: &str) -> Option<&Table> {
-        self.catalog(source)?.schemas.iter().find(|s| s.name == schema)?.tables.iter().find(|t| t.name == table)
-    }
-
-    fn load_consoles(&mut self, source: Uuid) {
-        match self.store.consoles(source) {
-            Ok(consoles) => self.states.entry(source).or_default().consoles = consoles,
-            Err(error) => self.status = Status { text: error.message, is_error: true },
+    /// The table in the active tab.
+    #[cfg(test)]
+    pub fn open_table_tab(&self) -> Option<&Entity<TableTab>> {
+        match self.tabs.get(self.active)? {
+            Tab::Table(tab) => Some(tab),
+            Tab::Console(_) => None,
         }
     }
 
     /// The data source of the open tab, or the only sensible other choice.
-    fn current_source(&self) -> Option<Uuid> {
-        self.tabs.get(self.active).map(Tab::source).or_else(|| self.sources.first().map(|s| s.id))
+    fn current_source(&self, cx: &App) -> Option<Uuid> {
+        let open = self.tabs.get(self.active).map(|tab| tab.source(cx));
+        open.or_else(|| self.workspace.read(cx).sources().first().map(|s| s.id))
+    }
+
+    fn show(&mut self, result: rdg_db::Result<()>, cx: &mut Context<Self>) {
+        if let Err(DbError { message, .. }) = result {
+            self.status = Status { text: message, is_error: true };
+            cx.notify();
+        }
     }
 
     // ------------------------------------------------------------------------
     // Actions
     // ------------------------------------------------------------------------
 
-    fn handle(&mut self, ctx: &egui::Context, action: Action) {
+    fn handle(&mut self, action: &Action, window: &mut Window, cx: &mut Context<Self>) {
+        let backend = self.workspace.read(cx).backend.clone();
+        let source = |id: &Uuid| self.workspace.read(cx).source(*id).cloned();
         match action {
-            Action::NewSource(engine) => self.source_dialog = Some(SourceDialog::create(engine)),
-            Action::EditSource(id) => self.source_dialog = self.source(id).cloned().map(SourceDialog::edit),
-            Action::DuplicateSource(id) => self.source_dialog = self.source(id).map(SourceDialog::duplicate),
+            Action::NewSource(engine) => {
+                SourceDialog::create(*engine, backend, self.on_confirm(cx), window, cx);
+            }
+            Action::EditSource(id) => {
+                if let Some(source) = source(id) {
+                    SourceDialog::edit(source, backend, self.on_confirm(cx), window, cx);
+                }
+            }
+            Action::DuplicateSource(id) => {
+                if let Some(source) = source(id) {
+                    SourceDialog::duplicate(&source, backend, self.on_confirm(cx), window, cx);
+                }
+            }
             Action::RemoveSource(id) => {
-                if let Some(source) = self.source(id) {
-                    self.confirm = Some(Confirm {
-                        title: "Remove Data Source?",
-                        message: format!(
-                            "{} and its password are removed from this app, and its tabs are closed. \
-                             The database does not change. Its consoles stay on disk.",
-                            source.name
-                        ),
-                        button: "Remove",
-                        then: Confirmed::RemoveSource(id),
-                    });
-                }
+                let (Some(source), id) = (source(id), *id) else { return };
+                let question = Question {
+                    title: "Remove Data Source?",
+                    message: format!(
+                        "{} and its password are removed from this app, and its tabs are closed. \
+                         The database does not change. Its consoles stay on disk.",
+                        source.name
+                    ),
+                    button: "Remove",
+                };
+                self.confirm(question, window, cx, move |app, window, cx| app.remove_source(id, window, cx));
             }
-            Action::Refresh(id) => {
-                if let Some(source) = self.source(id) {
-                    let job = self.backend.introspect(source);
-                    let state = self.states.entry(id).or_default();
-                    (state.loading, state.error) = (Some(job), None);
-                }
-            }
-            Action::NewConsole(id) => match self.store.new_console(id) {
-                Ok(console) => {
-                    self.load_consoles(id);
-                    self.open_console(console);
-                }
-                Err(error) => self.status = Status { text: error.message, is_error: true },
+            Action::Refresh(id) => self.workspace.update(cx, |workspace, cx| workspace.refresh(*id, cx)),
+            Action::NewConsole(id) => match self.workspace.update(cx, |workspace, cx| workspace.new_console(*id, cx)) {
+                Ok(console) => self.open_console(&console, window, cx),
+                Err(error) => self.show(Err(error), cx),
             },
-            Action::OpenConsole(console) => self.open_console(console),
+            Action::OpenConsole(console) => self.open_console(console, window, cx),
             Action::DeleteConsole(console) => {
-                self.confirm = Some(Confirm {
+                let question = Question {
                     title: "Delete Console?",
                     message: format!("The file {}.sql is deleted for good.", console.name),
                     button: "Delete",
-                    then: Confirmed::DeleteConsole(console),
-                });
+                };
+                let console = console.clone();
+                self.confirm(question, window, cx, move |app, window, cx| app.delete_console(&console, window, cx));
             }
-            Action::OpenTable { source, schema, table } => self.open_table(source, &schema, &table),
+            Action::OpenTable { source, schema, table } => self.open_table(*source, schema, table, window, cx),
             Action::AskPassword(id) => {
-                if self.password_prompt.is_none()
-                    && let Some(source) = self.source(id)
+                // Several tabs can miss the same password.
+                if self.password_prompt.upgrade().is_none()
+                    && let Some(source) = source(id)
                 {
-                    self.password_prompt = Some(PasswordPrompt::new(source.clone()));
+                    self.password_prompt = PasswordPrompt::open(source, self.on_confirm(cx), window, cx);
                 }
             }
-            Action::Copy(text) => ctx.copy_text(text),
-            Action::Status(status) => self.status = status,
+            Action::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text.clone())),
+            Action::Status(status) => {
+                self.status = status.clone();
+                cx.notify();
+            }
         }
     }
 
-    fn open_console(&mut self, console: Console) {
-        let open = self.tabs.iter().position(|t| matches!(t, Tab::Console(tab) if tab.console == console));
-        if let Some(index) = open {
-            self.active = index;
-            return;
+    fn confirm(
+        &mut self,
+        question: Question,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        on_yes: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> DialogId {
+        let app = cx.weak_entity();
+        ask(question, window, cx, move |window, cx| {
+            let _ = app.update(cx, |app, cx| on_yes(app, window, cx));
+        })
+    }
+
+    /// What the dialogs do with their settings.
+    fn on_confirm(&self, cx: &mut Context<Self>) -> OnConfirm {
+        Rc::new(cx.listener(|app, Confirmed { source, password }: &Confirmed, _, cx| {
+            let id = source.id;
+            let saved = app.workspace.update(cx, |workspace, cx| workspace.put(source.clone(), password.clone(), cx));
+            app.show(saved, cx);
+            app.explorer.update(cx, |explorer, cx| explorer.select_source(id, cx));
+            app.workspace.update(cx, |workspace, cx| workspace.refresh(id, cx));
+        }))
+    }
+
+    fn remove_source(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
+        for error in self.save_consoles(cx) {
+            self.show(Err(error), cx);
         }
-        let Some(source) = self.source(console.source) else { return };
-        match self.store.load_console(&console) {
+        self.close_tabs(window, cx, |tab, cx| tab.source(cx) == id);
+        let removed = self.workspace.update(cx, |workspace, cx| workspace.remove(id, cx));
+        self.show(removed, cx);
+    }
+
+    fn delete_console(&mut self, console: &Console, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_tabs(window, cx, |tab, cx| matches!(tab, Tab::Console(tab) if tab.read(cx).console == *console));
+        let deleted = self.workspace.update(cx, |workspace, cx| workspace.delete_console(console, cx));
+        self.show(deleted, cx);
+    }
+
+    // ------------------------------------------------------------------------
+    // Tabs
+    // ------------------------------------------------------------------------
+
+    fn open_console(&mut self, console: &Console, window: &mut Window, cx: &mut Context<Self>) {
+        let is_open = |tab: &Tab| matches!(tab, Tab::Console(tab) if tab.read(cx).console == *console);
+        if let Some(index) = self.tabs.iter().position(is_open) {
+            return self.activate(index, window, cx);
+        }
+        let workspace = self.workspace.read(cx);
+        let Some(source) = workspace.source(console.source).cloned() else { return };
+        match workspace.store.load_console(console) {
             Ok(text) => {
-                let tab = ConsoleTab::open(&self.backend, source, console, text);
-                let id = source.id;
-                self.add_tab(Tab::Console(Box::new(tab)));
+                let (workspace, console) = (self.workspace.clone(), console.clone());
+                let tab = cx.new(|cx| ConsoleTab::new(&workspace, source, console, text, window, cx));
+                cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx))
+                    .detach();
+                // The island for results appears with the first output.
+                cx.observe(&tab, |_, _, cx| cx.notify()).detach();
                 // Completion needs the structure, so load it along with the console.
-                if self.states.get(&id).is_none_or(|s| s.catalog.is_none() && s.loading.is_none()) {
-                    let source = self.source(id).expect("found above");
-                    let job = self.backend.introspect(source);
-                    self.states.entry(id).or_default().loading = Some(job);
-                }
+                let id = tab.read(cx).console.source;
+                self.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(id, cx));
+                self.add_tab(Tab::Console(tab), window, cx);
             }
-            Err(error) => self.status = Status { text: error.message, is_error: true },
+            Err(error) => self.show(Err(error), cx),
         }
     }
 
-    fn open_table(&mut self, source: Uuid, schema: &str, table: &str) {
-        let open = self.tabs.iter().position(
-            |t| matches!(t, Tab::Table(tab) if (tab.source.id, &*tab.schema, &*tab.table) == (source, schema, table)),
-        );
-        if let Some(index) = open {
-            self.active = index;
-        } else if let (Some(source), Some(table)) = (self.source(source), self.table(source, schema, table)) {
-            let tab = TableTab::open(&self.backend, source, schema, table);
-            self.add_tab(Tab::Table(Box::new(tab)));
+    fn open_table(&mut self, source: Uuid, schema: &str, table: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let is_open = |tab: &Tab| {
+            let Tab::Table(tab) = tab else { return false };
+            let tab = tab.read(cx);
+            (tab.source.id, &*tab.schema, &*tab.table) == (source, schema, table)
+        };
+        if let Some(index) = self.tabs.iter().position(is_open) {
+            return self.activate(index, window, cx);
         }
+        let workspace = self.workspace.read(cx);
+        let Some((source, info)) = workspace.source(source).zip(workspace.table(source, schema, table)) else { return };
+        let (source, info, schema) = (source.clone(), info.clone(), schema.to_owned());
+        let workspace = self.workspace.clone();
+        let tab = cx.new(|cx| TableTab::new(&workspace, source, schema, info, window, cx));
+        cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)).detach();
+        self.add_tab(Tab::Table(tab), window, cx);
     }
 
     /// New tabs open next to the active one, as in IntelliJ.
-    fn add_tab(&mut self, tab: Tab) {
+    fn add_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
         let index = (self.active + 1).min(self.tabs.len());
         self.tabs.insert(index, tab);
+        self.activate(index, window, cx);
+    }
+
+    fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.active = index;
-    }
-
-    fn request_close(&mut self, index: usize) {
-        match self.tabs[index].unsaved() {
-            Some(message) => {
-                let then = Confirmed::CloseTab(index);
-                self.confirm = Some(Confirm { title: "Close Tab?", message, button: "Close", then });
-            }
-            None => self.close(index),
+        match self.tabs.get(index) {
+            Some(tab) => tab.focus(window, cx),
+            None => self.focus.focus(window, cx),
         }
+        cx.notify();
     }
 
-    fn close(&mut self, index: usize) {
-        if let Tab::Console(tab) = &mut self.tabs[index]
-            && let Some(Action::Status(status)) = tab.save(&self.store)
+    fn request_close(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.tabs.get(index) else { return };
+        let Some(message) = tab.unsaved(cx) else { return self.close(index, window, cx) };
+        let tab = tab.clone();
+        self.confirm(Question { title: "Close Tab?", message, button: "Close" }, window, cx, move |app, window, cx| {
+            let same = |other: &Tab| match (other, &tab) {
+                (Tab::Console(a), Tab::Console(b)) => a == b,
+                (Tab::Table(a), Tab::Table(b)) => a == b,
+                _ => false,
+            };
+            if let Some(index) = app.tabs.iter().position(same) {
+                app.close(index, window, cx);
+            }
+        });
+    }
+
+    fn close(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Tab::Console(tab) = &self.tabs[index]
+            && let Err(error) = tab.update(cx, |tab, cx| tab.save(cx))
         {
             // The text is only in this tab, so a failed save has to keep it open.
-            self.status = status;
-            return;
+            return self.show(Err(error), cx);
         }
         self.tabs.remove(index);
         if self.active > index || self.active == self.tabs.len() {
             self.active = self.active.saturating_sub(1);
         }
+        self.activate(self.active, window, cx);
     }
 
-    fn save_consoles(&mut self) {
-        for tab in &mut self.tabs {
-            if let Tab::Console(tab) = tab
-                && let Some(Action::Status(status)) = tab.save(&self.store)
-            {
-                self.status = status;
-            }
-        }
-    }
-
-    fn save_sources(&mut self) {
-        if let Err(error) = self.store.save_sources(&self.sources) {
-            self.status = Status { text: error.message, is_error: true };
-        }
-    }
-
-    fn save_source(&mut self, ctx: &egui::Context, source: DataSource, password: Option<String>) {
-        let id = source.id;
-        let old = self.sources.iter_mut().find(|s| s.id == id);
-        let moved = old.as_ref().is_some_and(|old| old.save_password != source.save_password);
-        match old {
-            Some(old) => *old = source.clone(),
-            None => self.sources.push(source.clone()),
-        }
-        self.save_sources();
-
-        if !source.engine.is_file() {
-            let result = match password {
-                Some(password) => self.backend.set_password(&source, &password),
-                None if moved => self.backend.move_password(&source),
-                None => Ok(()),
-            };
-            if let Err(error) = result {
-                self.status = Status { text: error.message, is_error: true };
-            }
-        }
-        for tab in self.tabs.iter_mut().filter(|t| t.source() == id) {
-            match tab {
-                Tab::Console(tab) => tab.update_source(&source),
-                Tab::Table(tab) => tab.update_source(&source),
-            }
-        }
-        self.explorer.select_source(id);
-        self.handle(ctx, Action::Refresh(id));
-    }
-
-    fn confirmed(&mut self, ctx: &egui::Context, confirmed: Confirmed) {
-        match confirmed {
-            Confirmed::CloseTab(index) => self.close(index),
-            Confirmed::Quit => {
-                self.quitting = true;
-                ctx.send_viewport_cmd(ViewportCommand::Close);
-            }
-            Confirmed::RemoveSource(id) => {
-                self.save_consoles();
-                self.tabs.retain(|t| t.source() != id);
-                self.active = self.active.min(self.tabs.len().saturating_sub(1));
-                if let Some(source) = self.source(id).filter(|s| !s.engine.is_file())
-                    && let Err(error) = self.backend.forget_password(source)
-                {
-                    self.status = Status { text: error.message, is_error: true };
-                }
-                self.sources.retain(|s| s.id != id);
-                self.states.remove(&id);
-                self.save_sources();
-            }
-            Confirmed::DeleteConsole(console) => {
-                self.tabs.retain(|t| !matches!(t, Tab::Console(tab) if tab.console == console));
-                self.active = self.active.min(self.tabs.len().saturating_sub(1));
-                if let Err(error) = self.store.delete_console(&console) {
-                    self.status = Status { text: error.message, is_error: true };
-                }
-                self.load_consoles(console.source);
-            }
-        }
+    fn close_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>, which: impl Fn(&Tab, &App) -> bool) {
+        self.tabs.retain(|tab| !which(tab, cx));
+        self.activate(self.active.min(self.tabs.len().saturating_sub(1)), window, cx);
     }
 
     // ------------------------------------------------------------------------
-    // Background work
+    // Closing the window
     // ------------------------------------------------------------------------
 
-    fn poll(&mut self, ctx: &egui::Context) {
-        let mut actions = Vec::new();
-        for (&id, state) in &mut self.states {
-            let Some(result) = state.loading.as_ref().and_then(|job| job.poll()) else { continue };
-            state.loading = None;
-            match result {
-                Ok(catalog) => {
-                    if state.catalog.is_none() {
-                        self.explorer.reveal_tables(id, &catalog);
-                    }
-                    state.catalog = Some(catalog);
-                }
-                Err(error) => {
-                    if error.kind == ErrorKind::Auth {
-                        actions.push(Action::AskPassword(id));
-                    }
-                    state.error = Some(error.message);
-                }
-            }
+    fn save_consoles(&mut self, cx: &mut Context<Self>) -> Vec<DbError> {
+        let consoles = self.tabs.iter().filter_map(|tab| match tab {
+            Tab::Console(tab) => Some(tab.clone()),
+            Tab::Table(_) => None,
+        });
+        consoles.filter_map(|tab| tab.update(cx, |tab, cx| tab.save(cx)).err()).collect()
+    }
+
+    /// Saves what can be saved, and asks about the rest.
+    fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Bounds { origin, size } = window.window_bounds().get_bounds();
+        let bounds = [origin.x, origin.y, size.width, size.height].map(f32::from);
+        // Losing the window position is not worth a question.
+        let _ = self.workspace.read(cx).store.save_window(&WindowState { bounds: Some(bounds), dark: self.dark });
+
+        let failed = self.save_consoles(cx).into_iter().map(|e| format!("A console could not be saved: {}", e.message));
+        let reasons: Vec<String> = failed.chain(self.tabs.iter().filter_map(|tab| tab.unsaved(cx))).collect();
+        if self.quitting || reasons.is_empty() {
+            return true;
         }
-        for tab in &mut self.tabs {
-            match tab {
-                Tab::Console(tab) => {
-                    tab.poll(&self.backend, &mut actions);
-                    actions.extend(tab.autosave(ctx, &self.store));
-                }
-                Tab::Table(tab) => {
-                    let catalog = self.states.get(&tab.source.id).and_then(|s| s.catalog.as_ref());
-                    let schema = catalog.and_then(|c| c.schemas.iter().find(|s| s.name == tab.schema));
-                    let table = schema.and_then(|s| s.tables.iter().find(|t| t.name == tab.table));
-                    tab.poll(&self.backend, table, &mut actions);
-                }
-            }
+        if let Some(open) = self.quit_question.take() {
+            window.close_dialog_by_id(open, cx);
         }
-        for action in actions {
-            self.handle(ctx, action);
+        let question = Question { title: "Quit?", message: reasons.join("\n"), button: "Quit" };
+        self.quit_question = Some(self.confirm(question, window, cx, |app, _, cx| {
+            app.quitting = true;
+            cx.quit();
+        }));
+        false
+    }
+
+    // ------------------------------------------------------------------------
+    // Shortcuts
+    // ------------------------------------------------------------------------
+
+    fn on_new_console(&mut self, _: &NewConsole, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(source) = self.current_source(cx) {
+            self.handle(&Action::NewConsole(source), window, cx);
         }
     }
 
-    fn guard_quit(&mut self, ctx: &egui::Context) {
-        if !ctx.input(|i| i.viewport().close_requested()) || self.quitting {
-            return;
+    fn on_close_tab(&mut self, _: &CloseTab, window: &mut Window, cx: &mut Context<Self>) {
+        self.request_close(self.active, window, cx);
+    }
+
+    fn on_toggle_explorer(&mut self, _: &ToggleExplorer, window: &mut Window, cx: &mut Context<Self>) {
+        self.explorer_visible = !self.explorer_visible;
+        // A hidden panel cannot keep the focus.
+        if !self.explorer_visible {
+            self.activate(self.active, window, cx);
         }
-        let unsaved: Vec<String> = self.tabs.iter().filter_map(Tab::unsaved).collect();
-        if !unsaved.is_empty() {
-            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            let message = unsaved.join("\n");
-            self.confirm = Some(Confirm { title: "Quit?", message, button: "Quit", then: Confirmed::Quit });
+        cx.notify();
+    }
+
+    fn on_run(&mut self, _: &Run, window: &mut Window, cx: &mut Context<Self>) {
+        match self.tabs.get(self.active) {
+            Some(Tab::Console(tab)) => tab.update(cx, |tab, cx| tab.execute(cx)),
+            Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
+            None => {}
+        }
+    }
+
+    fn on_reload(&mut self, _: &Reload, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Tab::Table(tab)) = self.tabs.get(self.active) {
+            tab.update(cx, |tab, cx| tab.reload(window, cx));
         }
     }
 
@@ -417,267 +560,148 @@ impl App {
     // Drawing
     // ------------------------------------------------------------------------
 
-    fn shortcuts(&mut self, ui: &Ui, actions: &mut Vec<Action>) {
-        let pressed = |shortcut| ui.input_mut(|i| i.consume_shortcut(&shortcut));
-        if pressed(QUIT) {
-            ui.ctx().send_viewport_cmd(ViewportCommand::Close);
-        }
-        // A dialog has to be answered first.
-        if self.source_dialog.is_some() || self.password_prompt.is_some() || self.confirm.is_some() {
-            return;
-        }
-        if pressed(NEW_CONSOLE) {
-            actions.extend(self.current_source().map(Action::NewConsole));
-        }
-        if pressed(CLOSE_TAB) && !self.tabs.is_empty() {
-            self.request_close(self.active);
-        }
-        if pressed(TOGGLE_EXPLORER) {
-            self.explorer_visible = !self.explorer_visible;
-        }
-    }
-
-    fn title_bar(&mut self, ui: &mut Ui, frame: &eframe::Frame) {
-        let colors = palette(ui);
-        let rect = ui.max_rect();
-        let bar = ui.interact(rect, ui.scope_id().with("drag"), Sense::click_and_drag());
-        if bar.drag_started_by(egui::PointerButton::Primary) {
-            ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
-        }
-        if bar.double_clicked() {
-            let maximized = ui.input(|i| i.viewport().maximized.unwrap_or(false));
-            ui.ctx().send_viewport_cmd(ViewportCommand::Maximized(!maximized));
-        }
-        // On macOS the window buttons sit inside our own title bar.
-        let left = if cfg!(target_os = "macos") { 84.0 } else { 12.0 };
-        frame.set_traffic_lights_position(ui.ctx(), rect.y_range(), 14.0);
-
-        let inner = Rect::from_min_max(rect.min + vec2(left, 0.0), rect.max - vec2(10.0, 0.0));
-        let mut ui = ui.new_child(UiBuilder::new().max_rect(inner).layout(Layout::left_to_right(Align::Center)));
-        let source = self.current_source().and_then(|id| self.source(id));
-        match source {
-            Some(source) => {
-                let tint = source.color.map_or(colors.accent, theme::source_color);
-                let (badge, _) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
-                ui.painter().rect_filled(badge, 5.0, tint);
-                let initial = source.name.chars().next().unwrap_or('?').to_uppercase().to_string();
-                let white = Color32::WHITE;
-                ui.painter().text(badge.center(), Align2::CENTER_CENTER, initial, theme::title(), white);
-                ui.label(RichText::new(&source.name).font(theme::title()));
-            }
-            None => _ = ui.label(RichText::new("ripdatagrip").font(theme::title())),
-        }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let dark = ui.visuals().dark_mode;
-            let (icon, label, other) =
-                if dark { (icons::SUN, "Light Theme", Theme::Light) } else { (icons::MOON, "Dark Theme", Theme::Dark) };
-            if icon_button(ui, icon, label, true).clicked() {
-                ui.ctx().set_theme(other);
-            }
+    fn title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = palette(cx);
+        let source = self.current_source(cx).and_then(|id| self.workspace.read(cx).source(id));
+        let badge = source.map(|source| {
+            h_flex()
+                .justify_center()
+                .size(px(20.))
+                .rounded(px(5.))
+                .bg(source.color.map_or(colors.accent, theme::source_color))
+                .text_color(gpui_kit::white())
+                .child(source.name.chars().next().unwrap_or('?').to_uppercase().to_string())
         });
+        let title = source.map_or_else(|| NAME.to_owned(), |source| source.name.clone());
+        let dark = cx.theme().is_dark();
+        let (icon, label) = if dark { (IconName::Sun, "Light Theme") } else { (IconName::Moon, "Dark Theme") };
+        let theme = icon_button(icon, label, true, cx).on_click(cx.listener(move |app, _, _, cx| {
+            app.dark = Some(!dark);
+            theme::set_mode(if dark { ThemeMode::Light } else { ThemeMode::Dark }, cx);
+        }));
+        let name = h_flex().gap(px(8.)).font_weight(FontWeight::SEMIBOLD).children(badge).child(title);
+        TitleBar::new().h(TITLE_BAR_HEIGHT).child(name).child(div().pr(px(8.)).child(theme))
     }
 
-    fn status_bar(&self, ui: &mut Ui) {
-        let colors = palette(ui);
-        toolbar(ui, STATUS_BAR_HEIGHT, |ui| {
-            ui.add_space(6.0);
-            let color = if self.status.is_error { colors.danger } else { colors.text_muted };
-            ui.add(egui::Label::new(RichText::new(&self.status.text).font(theme::small()).color(color)).truncate());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space(6.0);
-                let Some(source) = self.tabs.get(self.active).and_then(|t| self.source(t.source())) else { return };
-                let place = if source.engine.is_file() {
-                    source.database.clone()
-                } else {
-                    format!("{}@{}:{}", source.user, source.host, source.port)
-                };
-                let text = format!("{}  {place}", source.engine.label());
-                ui.label(RichText::new(text).font(theme::small()).color(colors.text_muted));
-            });
+    fn stripe(&self, cx: &mut Context<Self>) -> Div {
+        let toggle = toggle_button(IconName::Database, "Database Explorer", self.explorer_visible, cx)
+            .on_click(cx.listener(|app, _, window, cx| app.on_toggle_explorer(&ToggleExplorer, window, cx)));
+        v_flex().w(STRIPE_WIDTH).flex_none().h_full().items_center().pt(px(4.)).child(toggle)
+    }
+
+    fn status_bar(&self, cx: &App) -> Div {
+        let colors = palette(cx);
+        let color = if self.status.is_error { colors.danger } else { colors.text_muted };
+        let text = small_text(self.status.text.clone(), color).flex_1().min_w_0().truncate();
+        let source = self.tabs.get(self.active).and_then(|tab| self.workspace.read(cx).source(tab.source(cx)));
+        let connection = source.map(|source| {
+            let place = match source.engine.is_file() {
+                true => source.database.clone(),
+                false => format!("{}@{}:{}", source.user, source.host, source.port),
+            };
+            small_text(format!("{}  {place}", source.engine.label()), colors.text_muted)
         });
+        h_flex().h(STATUS_BAR_HEIGHT).flex_none().px(px(14.)).gap(px(16.)).child(text).children(connection)
     }
 
-    fn editor_area(&mut self, ui: &mut Ui, actions: &mut Vec<Action>) {
-        if self.tabs.is_empty() {
-            island(ui, |ui| welcome(ui, self.current_source(), actions));
-            return;
-        }
+    fn tab_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = palette(cx);
+        let tabs = self.tabs.iter().enumerate().map(|(index, item)| {
+            let color = self.workspace.read(cx).source(item.source(cx)).and_then(|s| s.color);
+            let tint = color.map_or(colors.text_muted, theme::source_color);
+            let (title, selected) = (item.title(cx), index == self.active);
+            let app = cx.weak_entity();
+            let select = cx.listener(move |app, _, window, cx| app.activate(index, window, cx));
+            let tab =
+                tab(("tab", index).into(), item.icon(), tint, title.clone().into(), selected, cx).on_click(select);
+            closable_tab(tab, &title, selected, cx, move |window, cx| {
+                let _ = app.update(cx, |app, cx| app.request_close(index, window, cx));
+            })
+        });
+        let tabs = tabs.collect::<Vec<_>>();
+        toolbar(cx).id("tabs").h(TAB_BAR_HEIGHT).overflow_x_scroll().children(tabs)
+    }
+
+    fn editor_area(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let Some(tab) = self.tabs.get(self.active) else {
+            return div().size_full().child(island(self.welcome(cx), cx)).into_any_element();
+        };
         // The result area is an island of its own below the editor.
-        if let Tab::Console(tab) = &mut self.tabs[self.active]
-            && tab.has_results()
-        {
-            let height = ui.available_height();
-            Panel::bottom("results")
-                .resizable(true)
-                .show_separator_line(false)
-                .default_size(height * 0.45)
-                .size_range(120.0..=(height - 160.0).max(120.0))
-                .frame(Frame::new().inner_margin(Margin { top: ISLAND_GAP as i8, ..Margin::ZERO }))
-                .show(ui, |ui| island(ui, |ui| tab.show_results(ui, actions)));
-        }
-        island(ui, |ui| {
-            self.tab_bar(ui);
-            hairline(ui);
-            let Some(tab) = self.tabs.get_mut(self.active) else { return };
-            match tab {
-                Tab::Console(tab) => {
-                    let catalog = self.states.get(&tab.console.source).and_then(|s| s.catalog.as_ref());
-                    ui.push_id(tab.console.name.clone(), |ui| tab.show_editor(ui, catalog));
-                }
-                Tab::Table(tab) => tab.show(ui, actions),
+        let (content, output) = match tab {
+            Tab::Console(tab) => {
+                let output = tab.read(cx).output.clone();
+                let has_output = !output.read(cx).is_empty();
+                (tab.clone().into_any_element(), has_output.then_some(output))
             }
-        });
+            Tab::Table(tab) => (tab.clone().into_any_element(), None),
+        };
+        let content = v_flex().size_full().child(self.tab_bar(cx)).child(div().flex_1().min_h_0().child(content));
+        let Some(output) = output else {
+            return div().size_full().child(island(content, cx)).into_any_element();
+        };
+        let output = div().size_full().pt(ISLAND_GAP).child(island(output, cx));
+        v_resizable("editor-split")
+            .child(resizable_panel().size_range(px(160.)..px(4000.)).child(island(content, cx)))
+            .child(resizable_panel().size(px(340.)).size_range(px(120.)..px(2000.)).child(output))
+            .into_any_element()
     }
 
-    fn tab_bar(&mut self, ui: &mut Ui) {
-        let (mut select, mut close) = (None, None);
-        toolbar(ui, TAB_BAR_HEIGHT, |ui| {
-            egui::ScrollArea::horizontal()
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                .show(ui, |ui| {
-                    let colors = palette(ui);
-                    for (index, item) in self.tabs.iter().enumerate() {
-                        let color = self.source(item.source()).and_then(|s| s.color);
-                        let tint = color.map_or(colors.text_muted, theme::source_color);
-                        let response = tab(ui, item.icon(), tint, item.title(), index == self.active, true);
-                        if response.closed {
-                            close = Some(index);
-                        } else if response.clicked {
-                            select = Some(index);
-                        }
-                    }
-                });
-        });
-        self.active = select.unwrap_or(self.active);
-        if let Some(index) = close {
-            self.request_close(index);
+    /// What to do next, shown while no tab is open.
+    fn welcome(&self, cx: &mut Context<Self>) -> Div {
+        let colors = palette(cx);
+        let lines = v_flex().size_full().items_center().justify_center().gap(px(10.)).text_color(colors.text_muted);
+        if self.current_source(cx).is_none() {
+            let explorer = self.explorer.downgrade();
+            let add = Button::new("welcome-source")
+                .label("New Data Source")
+                .dropdown_menu(move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
+            return lines.child("Add a data source to start").child(add);
         }
-    }
-
-    fn dialogs(&mut self, ui: &mut Ui) {
-        let ctx = ui.ctx().clone();
-        if let Some(form) = &mut self.source_dialog {
-            match form.show(ui, &self.backend) {
-                DialogResult::Open => {}
-                DialogResult::Cancelled => self.source_dialog = None,
-                DialogResult::Saved { source, password } => {
-                    self.source_dialog = None;
-                    self.save_source(&ctx, source, password);
-                }
-            }
-        }
-        if let Some(prompt) = &mut self.password_prompt
-            && let Some(answer) = prompt.show(ui)
-        {
-            let source = prompt.source.clone();
-            self.password_prompt = None;
-            if answer.is_some() {
-                self.save_source(&ctx, source, answer);
-            }
-        }
-        if let Some(confirm) = &self.confirm {
-            let (choice, dismissed) = dialog(ui, "confirm", confirm.title, 380.0, |ui| {
-                ui.label(&confirm.message);
-                dialog_buttons(ui, |ui| {
-                    let yes = primary_button(ui, confirm.button, true).clicked();
-                    let no = secondary_button(ui, "Cancel", true).clicked();
-                    if yes { Some(true) } else { no.then_some(false) }
-                })
-            });
-            if choice.is_some() || dismissed {
-                let confirm = self.confirm.take().expect("shown above");
-                if choice == Some(true) {
-                    self.confirmed(&ctx, confirm.then);
-                }
-            }
-        }
+        let shortcut = if cfg!(target_os = "macos") { "⇧⌘L" } else { "Ctrl+Shift+L" };
+        let console = text_button("welcome-console", "New Query Console", colors.link)
+            .on_click(cx.listener(|app, _, window, cx| app.on_new_console(&NewConsole, window, cx)));
+        let shortcut = div().text_size(SMALL_TEXT).child(SharedString::new_static(shortcut));
+        lines.child(h_flex().gap(px(8.)).child(console).child(shortcut)).child("Double-click a table to see its data")
     }
 }
 
-/// What to do next, shown while no tab is open.
-fn welcome(ui: &mut Ui, source: Option<Uuid>, actions: &mut Vec<Action>) {
-    let colors = palette(ui);
-    ui.add_space(ui.available_height() * 0.36);
-    ui.vertical_centered(|ui| {
-        ui.spacing_mut().item_spacing.y = 10.0;
-        match source {
-            Some(source) => {
-                let shortcut = ui.ctx().format_shortcut(&NEW_CONSOLE);
-                let text = RichText::new(format!("New Query Console   {shortcut}")).color(colors.link);
-                if ui.add(egui::Button::new(text).frame(false)).clicked() {
-                    actions.push(Action::NewConsole(source));
-                }
-                ui.label(RichText::new("Double-click a table to see its data").color(colors.text_muted));
-            }
-            None => {
-                ui.label(RichText::new("Add a data source to start").color(colors.text_muted));
-                let text = RichText::new("New Data Source").color(colors.link);
-                ui.menu_button(text, |ui| new_source_menu(ui, actions));
-            }
-        }
-    });
-}
-
-impl eframe::App for App {
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.poll(ctx);
-        self.guard_quit(ctx);
-    }
-
-    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
-        let mut actions = Vec::new();
-        self.shortcuts(ui, &mut actions);
-        let colors = palette(ui);
-        let plain = Frame::new().fill(colors.frame);
-        ui.painter().rect_filled(ui.max_rect(), 0.0, colors.frame);
-
-        Panel::top("title bar")
-            .exact_size(TITLE_BAR_HEIGHT)
-            .show_separator_line(false)
-            .frame(plain)
-            .show(ui, |ui| self.title_bar(ui, frame));
-        Panel::bottom("status bar")
-            .exact_size(STATUS_BAR_HEIGHT)
-            .show_separator_line(false)
-            .frame(plain)
-            .show(ui, |ui| self.status_bar(ui));
-        Panel::left("stripe").exact_size(STRIPE_WIDTH).show_separator_line(false).resizable(false).frame(plain).show(
-            ui,
-            |ui| {
-                ui.vertical_centered(|ui| {
-                    let label = "Database Explorer";
-                    if toggle_button(ui, icons::DATABASE, label, self.explorer_visible).clicked() {
-                        self.explorer_visible = !self.explorer_visible;
-                    }
-                });
-            },
-        );
-        if self.explorer_visible {
-            Panel::left("explorer")
-                .resizable(true)
-                .show_separator_line(false)
-                .default_size(300.0)
-                .size_range(180.0..=600.0)
-                .frame(plain.inner_margin(Margin { right: ISLAND_GAP as i8, ..Margin::ZERO }))
-                .show(ui, |ui| {
-                    island(ui, |ui| self.explorer.show(ui, &self.sources, &self.states, &mut actions));
-                });
-        }
-        egui::CentralPanel::no_frame()
-            .frame(plain.inner_margin(Margin { right: ISLAND_GAP as i8, ..Margin::ZERO }))
-            .show(ui, |ui| self.editor_area(ui, &mut actions));
-
-        self.dialogs(ui);
-        for action in actions {
-            self.handle(ui.ctx(), action);
-        }
-        // Without a title bar, the window needs an edge against other dark windows.
-        let window = ui.max_rect();
-        let edge = Stroke::new(1.0, colors.border);
-        ui.painter().line_segment([pos2(window.left(), window.top()), pos2(window.right(), window.top())], edge);
-    }
-
-    fn on_exit(&mut self) {
-        self.save_consoles();
+impl Render for MainWindow {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = palette(cx);
+        let explorer = div().size_full().pr(ISLAND_GAP).child(island(self.explorer.clone(), cx));
+        let panels = h_resizable("window-split")
+            .child(
+                resizable_panel()
+                    .visible(self.explorer_visible)
+                    .size(px(300.))
+                    .size_range(px(180.)..px(600.))
+                    .fixed()
+                    .child(explorer),
+            )
+            .child(resizable_panel().child(self.editor_area(cx)));
+        let center = h_flex()
+            .items_stretch()
+            .flex_1()
+            .min_h_0()
+            .pr(ISLAND_GAP)
+            .child(self.stripe(cx))
+            .child(div().flex_1().min_w_0().h_full().child(panels));
+        v_flex()
+            .id("main-window")
+            .key_context(CONTEXT)
+            .track_focus(&self.focus)
+            .on_action(|_: &Minimize, window, _| window.minimize_window())
+            .on_action(cx.listener(Self::on_new_console))
+            .on_action(cx.listener(Self::on_close_tab))
+            .on_action(cx.listener(Self::on_toggle_explorer))
+            .on_action(cx.listener(Self::on_run))
+            .on_action(cx.listener(Self::on_reload))
+            .size_full()
+            .bg(colors.frame)
+            .text_color(colors.text)
+            .text_size(TEXT)
+            .child(self.title_bar(cx))
+            .child(center)
+            .child(self.status_bar(cx))
     }
 }

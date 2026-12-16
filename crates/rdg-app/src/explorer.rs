@@ -1,48 +1,103 @@
 //! The Database Explorer: data sources and everything inside them, as a tree.
 
-use std::collections::{HashMap, HashSet};
-
-use egui::{
-    Align2, Color32, EventFilter, Id, Key, Rect, ScrollArea, Sense, TextEdit, Ui, WidgetInfo, accesskit::Role, pos2,
-    vec2,
+use std::{
+    collections::HashSet,
+    hash::{DefaultHasher, Hash, Hasher},
+    ops::Range,
+    rc::Rc,
 };
-use rdg_db::{Catalog, Console, DataSource, Engine, Result, Schema, Table, TableKind};
+
+use gpui_kit::{
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, FontWeight, Hsla, MouseButton, Role, ScrollStrategy,
+    SharedString, Subscription, UniformListScrollHandle, Window,
+    assets::IconName,
+    base::TestSupportExt as _,
+    component::{
+        Icon, Sizable as _, Size,
+        button::Button,
+        h_flex,
+        input::{Input, InputEvent, InputState},
+        menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem},
+        scroll::ScrollableElement as _,
+        tooltip::Tooltip,
+        v_flex,
+    },
+    div,
+    prelude::{FluentBuilder as _, *},
+    px, uniform_list,
+};
+use rdg_db::{Catalog, Console, DataSource, Engine, Schema, Table, TableKind};
 use uuid::Uuid;
 
 use crate::{
     action::Action,
-    backend::Job,
-    icons,
-    theme::{self, Palette, ROW_HEIGHT, TOOLBAR_HEIGHT, palette},
-    widgets::{hairline, icon_button, toolbar},
+    keys::bind,
+    theme::{self, Palette, ROW_HEIGHT, SMALL_TEXT, TEXT, palette},
+    widgets::{icon_button, toolbar},
+    workspace::{FirstLoaded, SourceState, Workspace},
 };
 
-const INDENT: f32 = 16.0;
+const INDENT: f32 = 16.;
+const CONTEXT: &str = "Explorer";
 
-/// What is known about a data source besides its settings.
-#[derive(Default)]
-pub struct SourceState {
-    pub catalog: Option<Catalog>,
-    pub loading: Option<Job<Result<Catalog>>>,
-    pub error: Option<String>,
-    pub consoles: Vec<Console>,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, gpui_kit::Action)]
+#[action(namespace = explorer, no_json)]
+enum Key {
+    Previous,
+    Next,
+    Unfold,
+    Fold,
+    Open,
 }
 
-#[derive(Default)]
+pub fn bind_keys(cx: &mut App) {
+    bind("up", Key::Previous, Some(CONTEXT), cx);
+    bind("down", Key::Next, Some(CONTEXT), cx);
+    bind("right", Key::Unfold, Some(CONTEXT), cx);
+    bind("left", Key::Fold, Some(CONTEXT), cx);
+    bind("enter", Key::Open, Some(CONTEXT), cx);
+}
+
 pub struct Explorer {
-    expanded: HashSet<Id>,
-    selected: Option<Id>,
-    filter: String,
-    reveal: bool,
+    workspace: Entity<Workspace>,
+    expanded: HashSet<NodeId>,
+    selected: Option<NodeId>,
+    filter: Entity<InputState>,
+    /// The visible lines, as drawn last.
+    nodes: Rc<Vec<Node>>,
+    focus: FocusHandle,
+    scroll: UniformListScrollHandle,
+    _subscriptions: [Subscription; 3],
+}
+
+/// The path to a node, as a hash. It stays the same when the tree is loaded again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct NodeId(u64);
+
+impl NodeId {
+    fn source(source: Uuid) -> Self {
+        Self(0).with(source)
+    }
+
+    fn schema(source: Uuid, schema: &str) -> Self {
+        Self::source(source).with(("schema", schema))
+    }
+
+    fn with(self, part: impl Hash) -> Self {
+        let mut hasher = DefaultHasher::new();
+        (self.0, part).hash(&mut hasher);
+        Self(hasher.finish())
+    }
 }
 
 /// One visible line of the tree.
+#[derive(Clone)]
 struct Node {
-    id: Id,
+    id: NodeId,
     depth: usize,
-    icon: &'static str,
-    tint: Color32,
-    label: String,
+    icon: IconName,
+    tint: Hsla,
+    label: SharedString,
     detail: String,
     /// `None` for a leaf.
     open: Option<bool>,
@@ -67,28 +122,20 @@ enum Target {
 /// Collects the visible nodes from top to bottom.
 struct Tree<'a> {
     nodes: Vec<Node>,
-    expanded: &'a HashSet<Id>,
+    expanded: &'a HashSet<NodeId>,
     filter: String,
     colors: &'static Palette,
     source: Uuid,
 }
 
 impl Tree<'_> {
-    fn push(
-        &mut self,
-        id: Id,
-        depth: usize,
-        icon: &'static str,
-        tint: Color32,
-        label: &str,
-        target: Target,
-    ) -> &mut Node {
+    fn push(&mut self, id: NodeId, depth: usize, icon: IconName, tint: Hsla, label: &str, target: Target) -> &mut Node {
         self.nodes.push(Node {
             id,
             depth,
             icon,
             tint,
-            label: label.to_owned(),
+            label: label.to_owned().into(),
             detail: String::new(),
             open: None,
             source: self.source,
@@ -98,7 +145,7 @@ impl Tree<'_> {
     }
 
     /// A folder with the number of its children. Returns its id if it is open.
-    fn folder(&mut self, parent: Id, depth: usize, name: &str, count: usize) -> Option<Id> {
+    fn folder(&mut self, parent: NodeId, depth: usize, name: &str, count: usize) -> Option<NodeId> {
         if count == 0 {
             return None;
         }
@@ -106,7 +153,7 @@ impl Tree<'_> {
         // While filtering, folders open by themselves to show what matches.
         let open = !self.filter.is_empty() || self.expanded.contains(&id);
         let tint = self.colors.text_muted;
-        let node = self.push(id, depth, icons::FOLDER, tint, name, Target::Folder);
+        let node = self.push(id, depth, IconName::Folder, tint, name, Target::Folder);
         node.detail = count.to_string();
         node.open = Some(open);
         open.then_some(id)
@@ -118,19 +165,19 @@ impl Tree<'_> {
 
     fn source(&mut self, source: &DataSource, state: Option<&SourceState>) {
         self.source = source.id;
-        let id = source_id(source.id);
+        let id = NodeId::source(source.id);
         let open = self.expanded.contains(&id);
         let tint = source.color.map_or(self.colors.link, theme::source_color);
-        let node = self.push(id, 0, icons::DATABASE, tint, &source.name, Target::Source);
+        let node = self.push(id, 0, IconName::Database, tint, &source.name, Target::Source);
         node.open = Some(open);
         node.detail = match state {
-            Some(SourceState { loading: Some(_), .. }) => "loading…".into(),
+            Some(state) if state.is_loading() => "loading…".into(),
             _ => source.engine.label().into(),
         };
         let Some(state) = state.filter(|_| open) else { return };
 
         if let Some(error) = &state.error {
-            self.push(id.with("error"), 1, icons::WARNING_CIRCLE, self.colors.danger, error, Target::Message);
+            self.push(id.with("error"), 1, IconName::CircleAlert, self.colors.danger, error, Target::Message);
         }
         if self.filter.is_empty()
             && let Some(folder) = self.folder(id, 1, "consoles", state.consoles.len())
@@ -138,24 +185,24 @@ impl Tree<'_> {
             for console in &state.consoles {
                 let target = Target::Console(console.clone());
                 let tint = self.colors.text_muted;
-                self.push(folder.with(&console.name), 2, icons::FILE_SQL, tint, &console.name, target);
+                self.push(folder.with(&console.name), 2, IconName::FileCode, tint, &console.name, target);
             }
         }
         for schema in state.catalog.iter().flat_map(|c| &c.schemas) {
-            self.schema(id, schema);
+            self.schema(source.id, schema);
         }
     }
 
-    fn schema(&mut self, source: Id, schema: &Schema) {
+    fn schema(&mut self, source: Uuid, schema: &Schema) {
         let tables: Vec<&Table> = schema.tables.iter().filter(|t| self.matches(&t.name)).collect();
         let routines: Vec<_> = schema.routines.iter().filter(|r| self.matches(&r.name)).collect();
         if !self.filter.is_empty() && tables.is_empty() && routines.is_empty() {
             return;
         }
-        let id = schema_id(source, &schema.name);
+        let id = NodeId::schema(source, &schema.name);
         let open = !self.filter.is_empty() || self.expanded.contains(&id);
         let tint = self.colors.warning;
-        self.push(id, 1, icons::STACK, tint, &schema.name, Target::Folder).open = Some(open);
+        self.push(id, 1, IconName::Layers, tint, &schema.name, Target::Folder).open = Some(open);
         if !open {
             return;
         }
@@ -171,20 +218,21 @@ impl Tree<'_> {
             for (index, routine) in routines.into_iter().enumerate() {
                 // Routines can share a name and differ only in their arguments.
                 let id = folder.with((&routine.name, index));
-                let node = self.push(id, 3, icons::FUNCTION, self.colors.danger, &routine.name, Target::Name);
+                let icon = IconName::SquareFunction;
+                let node = self.push(id, 3, icon, self.colors.danger, &routine.name, Target::Name);
                 node.detail = format!("({})", routine.arguments);
             }
         }
     }
 
-    fn table(&mut self, folder: Id, schema: &Schema, table: &Table) {
+    fn table(&mut self, folder: NodeId, schema: &Schema, table: &Table) {
         let colors = self.colors;
         let id = folder.with(&table.name);
         let open = self.expanded.contains(&id);
         let (icon, tint) = match table.kind {
-            TableKind::Table => (icons::TABLE, colors.link),
-            TableKind::ForeignTable => (icons::LINK, colors.link),
-            TableKind::View | TableKind::MaterializedView => (icons::EYE, colors.property),
+            TableKind::Table => (IconName::Table, colors.link),
+            TableKind::ForeignTable => (IconName::Link, colors.link),
+            TableKind::View | TableKind::MaterializedView => (IconName::Eye, colors.property),
         };
         let target = Target::Table { schema: schema.name.clone(), table: table.name.clone() };
         let node = self.push(id, 3, icon, tint, &table.name, target);
@@ -198,8 +246,10 @@ impl Tree<'_> {
         let filter = std::mem::take(&mut self.filter);
         if let Some(folder) = self.folder(id, 4, "columns", table.columns.len()) {
             for column in &table.columns {
-                let (icon, tint) =
-                    if column.primary_key { (icons::KEY, colors.warning) } else { (icons::COLUMNS, colors.text_muted) };
+                let (icon, tint) = match column.primary_key {
+                    true => (IconName::KeyRound, colors.warning),
+                    false => (IconName::Columns3, colors.text_muted),
+                };
                 let node = self.push(folder.with(&column.name), 5, icon, tint, &column.name, Target::Name);
                 node.detail = column.type_name.clone();
                 if column.not_null {
@@ -212,7 +262,7 @@ impl Tree<'_> {
         }
         if let Some(folder) = self.folder(id, 4, "foreign keys", table.foreign_keys.len()) {
             for key in &table.foreign_keys {
-                let node = self.push(folder.with(&key.name), 5, icons::LINK, colors.link, &key.name, Target::Name);
+                let node = self.push(folder.with(&key.name), 5, IconName::Link, colors.link, &key.name, Target::Name);
                 let (from, to) = (key.columns.join(", "), key.target_columns.join(", "));
                 node.detail = format!("({from}) → {} ({to})", key.target_table);
             }
@@ -220,7 +270,7 @@ impl Tree<'_> {
         if let Some(folder) = self.folder(id, 4, "indexes", table.indexes.len()) {
             for index in &table.indexes {
                 let tint = colors.text_muted;
-                let node = self.push(folder.with(&index.name), 5, icons::LIST_BULLETS, tint, &index.name, Target::Name);
+                let node = self.push(folder.with(&index.name), 5, IconName::List, tint, &index.name, Target::Name);
                 let unique = if index.unique { " UNIQUE" } else { "" };
                 node.detail = format!("({}){unique}", index.columns.join(", "));
             }
@@ -229,256 +279,314 @@ impl Tree<'_> {
     }
 }
 
-fn source_id(source: Uuid) -> Id {
-    Id::unique(("source", source))
-}
-
-fn schema_id(source: Id, schema: &str) -> Id {
-    source.with(("schema", schema))
-}
+impl EventEmitter<Action> for Explorer {}
 
 impl Explorer {
+    pub fn new(workspace: &Entity<Workspace>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter tables").clean_on_escape());
+        let subscriptions = [
+            cx.observe(workspace, |_, _, cx| cx.notify()),
+            cx.subscribe(workspace, |explorer, workspace, FirstLoaded(source), cx| {
+                if let Some(catalog) = workspace.read(cx).catalog(*source) {
+                    explorer.reveal_tables(*source, catalog);
+                    cx.notify();
+                }
+            }),
+            cx.subscribe(&filter, |_, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    cx.notify();
+                }
+            }),
+        ];
+        Self {
+            workspace: workspace.clone(),
+            expanded: HashSet::new(),
+            selected: None,
+            filter,
+            nodes: Rc::default(),
+            focus: cx.focus_handle(),
+            scroll: UniformListScrollHandle::new(),
+            _subscriptions: subscriptions,
+        }
+    }
+
     /// Opens a data source down to the tables of its default schema.
-    pub fn reveal_tables(&mut self, source: Uuid, catalog: &Catalog) {
-        let id = source_id(source);
-        self.expanded.insert(id);
+    fn reveal_tables(&mut self, source: Uuid, catalog: &Catalog) {
+        self.expanded.insert(NodeId::source(source));
         let default = catalog.default_schema.as_deref().and_then(|name| catalog.schema(name));
         if let Some(schema) = default.or(catalog.schemas.first()) {
-            let schema = schema_id(id, &schema.name);
+            let schema = NodeId::schema(source, &schema.name);
             self.expanded.extend([schema, schema.with("tables"), schema.with("views")]);
         }
     }
 
-    pub fn select_source(&mut self, source: Uuid) {
-        self.selected = Some(source_id(source));
-        self.expanded.insert(source_id(source));
+    pub fn select_source(&mut self, source: Uuid, cx: &mut Context<Self>) {
+        self.selected = Some(NodeId::source(source));
+        self.expanded.insert(NodeId::source(source));
+        cx.notify();
     }
 
-    /// Draws the panel. `current` is the data source that toolbar buttons act on.
-    pub fn show(
-        &mut self,
-        ui: &mut Ui,
-        sources: &[DataSource],
-        states: &HashMap<Uuid, SourceState>,
-        actions: &mut Vec<Action>,
-    ) {
-        let colors = palette(ui);
+    /// The data source of the selected node. Toolbar buttons act on it.
+    pub fn current_source(&self) -> Option<Uuid> {
+        self.selected_index().map(|index| self.nodes[index].source)
+    }
+
+    fn selected_index(&self) -> Option<usize> {
+        self.nodes.iter().position(|node| Some(node.id) == self.selected)
+    }
+
+    fn rebuild(&mut self, cx: &App) {
+        let workspace = self.workspace.read(cx);
         let mut tree = Tree {
             nodes: Vec::new(),
             expanded: &self.expanded,
-            filter: self.filter.trim().to_lowercase(),
-            colors,
+            filter: self.filter.read(cx).value().trim().to_lowercase(),
+            colors: palette(cx),
             source: Uuid::nil(),
         };
-        for source in sources {
-            tree.source(source, states.get(&source.id));
+        for source in workspace.sources() {
+            tree.source(source, workspace.state(source.id));
         }
-        let nodes = tree.nodes;
-
-        let current = self.selected.and_then(|id| nodes.iter().find(|n| n.id == id)).map(|n| n.source);
-        toolbar(ui, TOOLBAR_HEIGHT, |ui| {
-            ui.label(egui::RichText::new("Database Explorer").font(theme::title()));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let mut with_source = |ui: &mut Ui, icon, label, action: fn(Uuid) -> Action| {
-                    if icon_button(ui, icon, label, current.is_some()).clicked() {
-                        actions.extend(current.map(action));
-                    }
-                };
-                with_source(ui, icons::TERMINAL_WINDOW, "New Query Console", Action::NewConsole);
-                with_source(ui, icons::ARROWS_CLOCKWISE, "Refresh", Action::Refresh);
-                let add = icon_button(ui, icons::PLUS, "New Data Source", true);
-                egui::Popup::menu(&add).show(|ui| new_source_menu(ui, actions));
-            });
-        });
-        let field = TextEdit::singleline(&mut self.filter).hint_text("Filter tables").desired_width(f32::INFINITY);
-        egui::Frame::new().inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| ui.add(field));
-        hairline(ui);
-
-        if sources.is_empty() {
-            ui.add_space(24.0);
-            ui.vertical_centered(|ui| {
-                ui.weak("No data sources yet");
-                ui.add_space(6.0);
-                ui.menu_button("New Data Source", |ui| new_source_menu(ui, actions));
-            });
-            return;
-        }
-        self.show_nodes(ui, &nodes, states, actions);
+        self.nodes = Rc::new(tree.nodes);
     }
 
-    fn show_nodes(
-        &mut self,
-        ui: &mut Ui,
-        nodes: &[Node],
-        states: &HashMap<Uuid, SourceState>,
-        actions: &mut Vec<Action>,
-    ) {
-        let id = Id::unique("explorer tree");
-        let focus = ui.interact(ui.available_rect_before_wrap(), id, Sense::click());
-        focus.widget_info(|| WidgetInfo::labeled(Role::Tree, true, "Database Explorer"));
-        let focused = focus.has_focus();
-        if focused {
-            let filter = EventFilter { tab: false, horizontal_arrows: true, vertical_arrows: true, escape: true };
-            ui.memory_mut(|m| m.set_focus_lock_filter(id, filter));
-            self.keyboard(ui, nodes, states, actions);
-        }
-
-        ui.spacing_mut().item_spacing.y = 0.0;
-        let reveal = std::mem::take(&mut self.reveal);
-        let selected = self.selected.and_then(|id| nodes.iter().position(|n| n.id == id));
-        ScrollArea::vertical().auto_shrink(false).show_viewport(ui, |ui, viewport| {
-            ui.set_height(nodes.len() as f32 * ROW_HEIGHT);
-            let origin = ui.min_rect().min;
-            let row_rect = |index: usize| {
-                let min = origin + vec2(0.0, index as f32 * ROW_HEIGHT);
-                Rect::from_min_size(min, vec2(ui.max_rect().width(), ROW_HEIGHT))
-            };
-            if let Some(index) = selected.filter(|_| reveal) {
-                ui.scroll_to_rect(row_rect(index), None);
-            }
-            let first = (viewport.top() / ROW_HEIGHT).max(0.0) as usize;
-            let last = ((viewport.bottom() / ROW_HEIGHT).ceil() as usize).min(nodes.len());
-            for (index, node) in nodes.iter().enumerate().take(last).skip(first) {
-                let rect = row_rect(index);
-                let response = ui.interact(rect, node.id, Sense::click());
-                paint_node(ui, rect, node, (Some(index) == selected).then_some(focused), response.hovered());
-                response
-                    .widget_info(|| WidgetInfo::selected(Role::TreeItem, true, Some(index) == selected, &node.label));
-
-                let on_arrow = response.interact_pointer_pos().is_some_and(|p| p.x < arrow_x(rect, node) + 10.0);
-                if response.clicked() || response.secondary_clicked() {
-                    self.selected = Some(node.id);
-                    ui.memory_mut(|m| m.request_focus(id));
-                }
-                if response.clicked() && on_arrow && node.open.is_some() {
-                    self.toggle(node, states, actions);
-                } else if response.double_clicked() && !on_arrow {
-                    self.activate(node, states, actions);
-                }
-                response.context_menu(|ui| context_menu(ui, node, actions));
-            }
-        });
+    fn select(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.selected = Some(self.nodes[index].id);
+        self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+        cx.notify();
     }
 
-    fn toggle(&mut self, node: &Node, states: &HashMap<Uuid, SourceState>, actions: &mut Vec<Action>) {
-        if self.expanded.remove(&node.id) {
-            return;
+    fn toggle(&mut self, node: &Node, cx: &mut Context<Self>) {
+        if !self.expanded.remove(&node.id) {
+            self.expanded.insert(node.id);
+            if node.target == Target::Source {
+                self.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(node.source, cx));
+            }
         }
-        self.expanded.insert(node.id);
-        let untouched = states.get(&node.source).is_none_or(|s| s.catalog.is_none() && s.loading.is_none());
-        if node.target == Target::Source && untouched {
-            actions.push(Action::Refresh(node.source));
-        }
+        cx.notify();
     }
 
     /// Double click or Enter: opens what can be opened, and unfolds the rest.
-    fn activate(&mut self, node: &Node, states: &HashMap<Uuid, SourceState>, actions: &mut Vec<Action>) {
+    fn activate(&mut self, node: &Node, cx: &mut Context<Self>) {
         match &node.target {
             Target::Table { schema, table } => {
-                actions.push(Action::OpenTable { source: node.source, schema: schema.clone(), table: table.clone() });
+                cx.emit(Action::OpenTable { source: node.source, schema: schema.clone(), table: table.clone() });
             }
-            Target::Console(console) => actions.push(Action::OpenConsole(console.clone())),
-            _ if node.open.is_some() => self.toggle(node, states, actions),
+            Target::Console(console) => cx.emit(Action::OpenConsole(console.clone())),
+            _ if node.open.is_some() => self.toggle(node, cx),
             _ => {}
         }
     }
 
-    fn keyboard(&mut self, ui: &Ui, nodes: &[Node], states: &HashMap<Uuid, SourceState>, actions: &mut Vec<Action>) {
-        let Some(index) = self.selected.and_then(|id| nodes.iter().position(|n| n.id == id)) else { return };
-        let pressed = |key| ui.input(|i| i.key_pressed(key));
-        let node = &nodes[index];
-        let mut target = index;
-        if pressed(Key::ArrowDown) {
-            target = (index + 1).min(nodes.len() - 1);
-        } else if pressed(Key::ArrowUp) {
-            target = index.saturating_sub(1);
-        } else if pressed(Key::ArrowRight) {
-            match node.open {
-                Some(false) => self.toggle(node, states, actions),
-                Some(true) => target = (index + 1).min(nodes.len() - 1),
-                None => {}
+    fn on_key(&mut self, key: &Key, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(index) = self.selected_index() else { return };
+        let nodes = self.nodes.clone();
+        let (node, last) = (&nodes[index], nodes.len() - 1);
+        match (key, node.open) {
+            (Key::Previous, _) => self.select(index.saturating_sub(1), cx),
+            (Key::Next, _) | (Key::Unfold, Some(true)) => self.select((index + 1).min(last), cx),
+            (Key::Unfold, Some(false)) | (Key::Fold, Some(true)) => self.toggle(node, cx),
+            (Key::Unfold, None) => {}
+            (Key::Fold, _) => {
+                if let Some(parent) = nodes[..index].iter().rposition(|n| n.depth < node.depth) {
+                    self.select(parent, cx);
+                }
             }
-        } else if pressed(Key::ArrowLeft) {
-            if node.open == Some(true) {
-                self.toggle(node, states, actions);
-            } else if let Some(parent) = nodes[..index].iter().rposition(|n| n.depth < node.depth) {
-                target = parent;
-            }
-        } else if pressed(Key::Enter) {
-            self.activate(node, states, actions);
+            (Key::Open, _) => self.activate(node, cx),
         }
-        if target != index {
-            self.selected = Some(nodes[target].id);
-            self.reveal = true;
-        }
+    }
+
+    // ------------------------------------------------------------------------
+    // Drawing
+    // ------------------------------------------------------------------------
+
+    fn header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let current = self.current_source();
+        let with_source = |icon, label, action: fn(Uuid) -> Action| {
+            icon_button(icon, label, current.is_some(), cx).on_click(cx.listener(move |_, _, _, cx| {
+                if let Some(source) = current {
+                    cx.emit(action(source));
+                }
+            }))
+        };
+        let refresh = with_source(IconName::RefreshCw, "Refresh", Action::Refresh);
+        let console = with_source(IconName::SquareTerminal, "New Query Console", Action::NewConsole);
+        let explorer = cx.weak_entity();
+        let add = icon_button(IconName::Plus, "New Data Source", true, cx)
+            .dropdown_menu(move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
+        toolbar(cx)
+            .border_b_0()
+            .child(div().flex_1().pl(px(4.)).font_weight(FontWeight::SEMIBOLD).child("Database Explorer"))
+            .child(add)
+            .child(refresh)
+            .child(console)
+    }
+
+    fn rows(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let focused = self.focus.is_focused(window);
+        let row = |index| div().w_full().px(px(6.)).child(self.row(index, focused, cx)).into_any_element();
+        range.map(row).collect()
+    }
+
+    fn row(&self, index: usize, focused: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = palette(cx);
+        let node = &self.nodes[index];
+        let selected = self.selected == Some(node.id);
+        let is_message = node.target == Target::Message;
+        let on_node = |run: fn(&mut Self, &Node, &mut Context<Self>)| {
+            let nodes = self.nodes.clone();
+            cx.listener(move |explorer, _: &gpui_kit::ClickEvent, _, cx| {
+                cx.stop_propagation();
+                run(explorer, &nodes[index], cx);
+            })
+        };
+        let press = cx.listener(move |explorer, _: &gpui_kit::MouseDownEvent, window, cx| {
+            window.prevent_default();
+            explorer.focus.focus(window, cx);
+            explorer.select(index, cx);
+        });
+        let right_press = cx.listener(move |explorer, _: &gpui_kit::MouseDownEvent, window, cx| {
+            explorer.focus.focus(window, cx);
+            explorer.select(index, cx);
+        });
+        let arrow = node.open.map(|open| {
+            let icon = if open { IconName::ChevronDown } else { IconName::ChevronRight };
+            Icon::new(icon).size(px(12.)).text_color(colors.text_muted)
+        });
+        let arrow = h_flex()
+            .id("arrow")
+            .size(px(18.))
+            .justify_center()
+            .flex_none()
+            .children(arrow)
+            .when(node.open.is_some(), |arrow| arrow.on_click(on_node(Self::toggle)));
+        let label = div()
+            .when(!is_message, |label| label.flex_none())
+            .when(is_message, |label| label.min_w_0().truncate().text_color(colors.danger))
+            .child(node.label.clone());
+        let detail = div()
+            .min_w_0()
+            .truncate()
+            .text_size(SMALL_TEXT)
+            .text_color(colors.text_faint)
+            .child(SharedString::from(node.detail.clone()));
+
+        let (explorer, menu_node) = (cx.weak_entity(), node.clone());
+        let nodes = self.nodes.clone();
+        let full_text = node.label.clone();
+        h_flex()
+            .id(("node", index))
+            .role(Role::TreeItem)
+            .aria_label(node.label.clone())
+            .aria_selected(selected)
+            .test_support()
+            .w_full()
+            .pl(px(6. + node.depth as f32 * INDENT))
+            .pr(px(6.))
+            .h(ROW_HEIGHT)
+            .gap(px(4.))
+            .rounded(px(5.))
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .map(|row| match (selected, focused) {
+                (true, true) => row.bg(colors.selected),
+                (true, false) => row.bg(colors.selected_inactive),
+                _ => row.hover(|style| style.bg(colors.hover)),
+            })
+            .on_mouse_down(MouseButton::Left, press)
+            .on_mouse_down(MouseButton::Right, right_press)
+            .on_click(cx.listener(move |explorer, event: &gpui_kit::ClickEvent, _, cx| {
+                if event.click_count() == 2 {
+                    explorer.activate(&nodes[index], cx);
+                }
+            }))
+            .when(is_message, |row| row.tooltip(move |window, cx| Tooltip::new(full_text.clone()).build(window, cx)))
+            .child(arrow)
+            .child(Icon::new(node.icon).size(px(15.)).text_color(node.tint).mr(px(2.)))
+            .child(label)
+            .child(detail)
+            .context_menu(move |menu, _, _| context_menu(menu, &menu_node, emit_from(explorer.clone())))
     }
 }
 
-pub fn new_source_menu(ui: &mut Ui, actions: &mut Vec<Action>) {
-    ui.set_min_width(160.0);
-    for engine in Engine::ALL {
-        if ui.button(engine.label()).clicked() {
-            actions.push(Action::NewSource(engine));
+impl Render for Explorer {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.rebuild(cx);
+        let colors = palette(cx);
+        let field = Input::new(&self.filter).aria_label("Filter tables").with_size(Size::Small);
+        let panel = v_flex()
+            .size_full()
+            .text_size(TEXT)
+            .child(self.header(cx))
+            .child(div().px(px(10.)).pb(px(8.)).border_b_1().border_color(colors.border).child(field));
+        if self.workspace.read(cx).sources().is_empty() {
+            let explorer = cx.weak_entity();
+            let add = Button::new("first-source")
+                .label("New Data Source")
+                .dropdown_menu(move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
+            let hint = div().text_color(colors.text_faint).child("No data sources yet");
+            return panel.child(v_flex().items_center().pt(px(28.)).gap(px(10.)).child(hint).child(add));
         }
+        let list =
+            uniform_list("tree", self.nodes.len(), cx.processor(Self::rows)).track_scroll(&self.scroll).size_full();
+        let tree = div()
+            .id("explorer")
+            .role(Role::Tree)
+            .aria_label("Database Explorer")
+            .key_context(CONTEXT)
+            .track_focus(&self.focus)
+            .on_action(cx.listener(Self::on_key))
+            .flex_1()
+            .min_h_0()
+            .pt(px(4.))
+            .child(list)
+            .vertical_scrollbar(&self.scroll);
+        panel.child(tree)
     }
 }
 
-fn context_menu(ui: &mut Ui, node: &Node, actions: &mut Vec<Action>) {
-    ui.set_min_width(180.0);
-    let mut item = |ui: &mut Ui, label: &str, action: Action| {
-        if ui.button(label).clicked() {
-            actions.push(action);
-        }
+/// Sends what a menu item does through the panel that shows the menu.
+pub fn emit_from<T: EventEmitter<Action>>(
+    panel: gpui_kit::WeakEntity<T>,
+) -> impl Fn(Action, &mut App) + Clone + 'static {
+    move |action, cx| {
+        let _ = panel.update(cx, |_, cx| cx.emit(action));
+    }
+}
+
+pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone + 'static) -> PopupMenu {
+    Engine::ALL.into_iter().fold(menu.min_w(px(160.)), |menu, engine| {
+        let emit = emit.clone();
+        menu.item(PopupMenuItem::new(engine.label()).on_click(move |_, _, cx| emit(Action::NewSource(engine), cx)))
+    })
+}
+
+fn context_menu(menu: PopupMenu, node: &Node, emit: impl Fn(Action, &mut App) + Clone + 'static) -> PopupMenu {
+    let item = |label: &'static str, action: Action| {
+        let emit = emit.clone();
+        PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
     };
+    let source = node.source;
+    let menu = menu.min_w(px(180.));
     match &node.target {
-        Target::Source => {
-            item(ui, "New Query Console", Action::NewConsole(node.source));
-            item(ui, "Refresh", Action::Refresh(node.source));
-            ui.separator();
-            item(ui, "Properties…", Action::EditSource(node.source));
-            item(ui, "Duplicate", Action::DuplicateSource(node.source));
-            item(ui, "Remove…", Action::RemoveSource(node.source));
-        }
-        Target::Console(console) => {
-            item(ui, "Open", Action::OpenConsole(console.clone()));
-            item(ui, "Delete…", Action::DeleteConsole(console.clone()));
-        }
+        Target::Source => menu
+            .item(item("New Query Console", Action::NewConsole(source)))
+            .item(item("Refresh", Action::Refresh(source)))
+            .separator()
+            .item(item("Properties…", Action::EditSource(source)))
+            .item(item("Duplicate", Action::DuplicateSource(source)))
+            .item(item("Remove…", Action::RemoveSource(source))),
+        Target::Console(console) => menu
+            .item(item("Open", Action::OpenConsole(console.clone())))
+            .item(item("Delete…", Action::DeleteConsole(console.clone()))),
         Target::Table { schema, table } => {
             let (schema, table) = (schema.clone(), table.clone());
-            item(ui, "Open Data", Action::OpenTable { source: node.source, schema, table: table.clone() });
-            item(ui, "New Query Console", Action::NewConsole(node.source));
-            ui.separator();
-            item(ui, "Copy Name", Action::Copy(table));
+            menu.item(item("Open Data", Action::OpenTable { source, schema, table: table.clone() }))
+                .item(item("New Query Console", Action::NewConsole(source)))
+                .separator()
+                .item(item("Copy Name", Action::Copy(table)))
         }
-        Target::Name | Target::Message => item(ui, "Copy", Action::Copy(node.label.clone())),
-        Target::Folder => item(ui, "Refresh", Action::Refresh(node.source)),
+        Target::Name | Target::Message => menu.item(item("Copy", Action::Copy(node.label.to_string()))),
+        Target::Folder => menu.item(item("Refresh", Action::Refresh(source))),
     }
-}
-
-fn arrow_x(rect: Rect, node: &Node) -> f32 {
-    rect.left() + 16.0 + node.depth as f32 * INDENT
-}
-
-/// `selected` says whether the tree has the focus, if this node is selected.
-fn paint_node(ui: &Ui, rect: Rect, node: &Node, selected: Option<bool>, hovered: bool) {
-    let colors = palette(ui);
-    let background = rect.shrink2(vec2(6.0, 0.0));
-    if let Some(focused) = selected {
-        let color = if focused { colors.selected } else { colors.selected_inactive };
-        ui.painter().rect_filled(background, 5.0, color);
-    } else if hovered {
-        ui.painter().rect_filled(background, 5.0, colors.hover);
-    }
-    let (x, y) = (arrow_x(rect, node), rect.center().y);
-    if let Some(open) = node.open {
-        let arrow = if open { icons::CARET_DOWN } else { icons::CARET_RIGHT };
-        ui.painter().text(pos2(x, y), Align2::CENTER_CENTER, arrow, theme::icon(11.0), colors.text_muted);
-    }
-    ui.painter().text(pos2(x + 10.0, y), Align2::LEFT_CENTER, node.icon, theme::icon(15.0), node.tint);
-
-    let painter = ui.painter().with_clip_rect(background.shrink2(vec2(4.0, 0.0)).intersect(ui.clip_rect()));
-    let color = if node.target == Target::Message { colors.danger } else { colors.text };
-    let label = painter.text(pos2(x + 31.0, y), Align2::LEFT_CENTER, &node.label, theme::body(), color);
-    let at = pos2(label.right() + 8.0, y);
-    painter.text(at, Align2::LEFT_CENTER, &node.detail, theme::small(), colors.text_faint);
 }
