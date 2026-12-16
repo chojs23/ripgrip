@@ -188,7 +188,20 @@ impl Driver {
     fn copy_cell(&mut self, column: &str, row: usize) -> String {
         self.click_cell(column, row, 1);
         self.key("cmd-c");
-        self.cx.update(|cx| cx.read_from_clipboard()).and_then(|item| item.text()).expect("the grid copies on Cmd+C")
+        self.clipboard()
+    }
+
+    /// The text of the editor that has the focus.
+    #[track_caller]
+    fn copy_all(&mut self) -> String {
+        self.key("cmd-a");
+        self.key("cmd-c");
+        self.clipboard()
+    }
+
+    #[track_caller]
+    fn clipboard(&mut self) -> String {
+        self.cx.update(|cx| cx.read_from_clipboard()).and_then(|item| item.text()).expect("something was copied")
     }
 
     /// What the system does while a syllable is composed: it talks to the control
@@ -300,6 +313,26 @@ fn a_console_explains_a_statement() {
 }
 
 #[test]
+fn the_editor_formats_sql_and_comments_lines_out() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    app.key("cmd-shift-l");
+    app.until_label("SQL");
+    app.type_text("select id, total from orders where status='new' -- 새 주문\n;select 1");
+    app.key("cmd-alt-l");
+    app.screenshot("formatted");
+    let text = "SELECT id, total\nFROM orders\nWHERE status = 'new' -- 새 주문\n;SELECT 1";
+    assert_eq!(app.copy_all(), text);
+
+    app.key("cmd-up");
+    app.key("cmd-/");
+    app.key("cmd-/");
+    app.screenshot("commented");
+    assert_eq!(app.copy_all(), text.replace("SELECT id", "-- SELECT id").replace("FROM", "-- FROM"));
+}
+
+#[test]
 fn the_definition_of_a_table_is_shown() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
@@ -309,7 +342,7 @@ fn the_definition_of_a_table_is_shown() {
     app.until("the definition", |window| window.find_all_by_label("Loading").is_empty().then_some(()));
     app.screenshot("ddl");
     app.click("Copy All");
-    let copied = app.cx.update(|cx| cx.read_from_clipboard()).and_then(|item| item.text()).unwrap();
+    let copied = app.clipboard();
     assert!(copied.starts_with("CREATE TABLE orders"), "{copied}");
     assert!(copied.contains("CREATE INDEX orders_by_status"), "{copied}");
 }

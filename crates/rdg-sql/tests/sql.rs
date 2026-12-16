@@ -1,4 +1,7 @@
-use rdg_sql::{Dialect, Expected, TokenKind, completion_context, single_table, split, statement_at, tokenize};
+use rdg_sql::{
+    Dialect, Expected, TokenKind, completion_context, format, single_table, split, statement_at, toggle_comment,
+    tokenize,
+};
 
 fn statements(text: &str, dialect: Dialect) -> Vec<&str> {
     split(text, dialect).into_iter().map(|s| &text[s.range]).collect()
@@ -92,4 +95,67 @@ fn completes_expressions_with_the_tables_of_the_statement() {
 fn finds_the_single_table_of_a_query() {
     let sql = "select u.id, extract(year from born) from app.users as u where id in (select 1 from b) order by 1, 2";
     assert_eq!(single_table(sql, Dialect::Postgres).unwrap().name, "users");
+}
+
+fn formatted(sql: &str, dialect: Dialect) -> String {
+    format(sql, 0..0, dialect).unwrap().text
+}
+
+#[test]
+fn formats_a_query_with_a_line_per_clause() {
+    let sql = "with big as (select id from orders where total>100) select o.id, count(*) as items, \
+               case when o.status='new' then 'just arrived' else 'on its way' end as state, (a).b::text \
+               from orders o left join items i on i.order_id=o.id where o.id in (select id from big) \
+               and o.made between '2026-01-01' and now() order by 1 limit 10 offset 5";
+    let expected = "\
+WITH big AS (
+    SELECT id
+    FROM orders
+    WHERE total > 100
+)
+SELECT o.id,
+       count(*) AS items,
+       CASE WHEN o.status = 'new' THEN 'just arrived' ELSE 'on its way' END AS state,
+       (a).b::text
+FROM orders o
+    LEFT JOIN items i ON i.order_id = o.id
+WHERE o.id IN (SELECT id FROM big) AND o.made BETWEEN '2026-01-01' AND now()
+ORDER BY 1
+LIMIT 10 OFFSET 5";
+    assert_eq!(formatted(sql, Dialect::Postgres), expected);
+    assert_eq!(formatted(expected, Dialect::Postgres), expected);
+}
+
+#[test]
+fn formats_the_columns_of_a_new_table() {
+    let sql = "create table t(id int primary key, price numeric(8,2) default 0, check(price>=0))";
+    let expected = "\
+CREATE TABLE t (
+    id int PRIMARY KEY,
+    price numeric(8, 2) DEFAULT 0,
+    CHECK (price >= 0)
+)";
+    assert_eq!(formatted(sql, Dialect::Postgres), expected);
+}
+
+#[test]
+fn formatting_keeps_comments_in_their_place() {
+    let sql = "select a, -- first\n b from t # the table\n/* only\n new */ where x=1; -- done";
+    let expected = "\
+SELECT a, -- first
+       b
+FROM t # the table
+/* only
+ new */
+WHERE x = 1";
+    assert_eq!(formatted(sql, Dialect::Mysql), expected);
+}
+
+#[test]
+fn comments_lines_out_and_in_again() {
+    let text = "select a,\n  b\n\nfrom t";
+    let all = 0..text.len();
+    let commented = toggle_comment(text, all.clone()).text;
+    assert_eq!(commented, "-- select a,\n--   b\n\n-- from t");
+    assert_eq!(toggle_comment(&commented, 0..commented.len()).text, text);
 }

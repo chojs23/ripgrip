@@ -29,7 +29,7 @@ use crate::{
     backend::Backend,
     console::ConsoleTab,
     ddl_tab::DdlTab,
-    editor,
+    editor::{self, Format, ToggleComment},
     explorer::{self, Explorer, emit_from, new_source_menu},
     grid,
     keys::bind,
@@ -89,6 +89,10 @@ pub fn init(cx: &mut App) {
             MenuItem::os_action("Copy", Copy, OsAction::Copy),
             MenuItem::os_action("Paste", Paste, OsAction::Paste),
             MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
+        ]),
+        Menu::new("Code").items([
+            MenuItem::action("Comment with Line Comment", ToggleComment),
+            MenuItem::action("Format SQL", Format),
         ]),
         Menu::new("View").items([MenuItem::action("Database Explorer", ToggleExplorer)]),
         Menu::new("Run").items([

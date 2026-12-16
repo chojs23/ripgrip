@@ -440,6 +440,7 @@ impl ConsoleTab {
         let pending = self.in_transaction && !running;
         let execute = tinted_icon_button(IconName::Play, "Execute", !running, colors.success, cx);
         let cancel = tinted_icon_button(IconName::Square, "Cancel Running Statement", running, colors.danger, cx);
+        let format = icon_button(IconName::WandSparkles, "Format SQL", true, cx);
         let commit = icon_button(IconName::Check, "Commit", pending, cx);
         let roll_back = icon_button(IconName::Undo2, "Roll Back", pending, cx);
         let elapsed = self.run.as_ref().map(|run| format!("{:.1} s", run.started.elapsed().as_secs_f32()));
@@ -447,6 +448,9 @@ impl ConsoleTab {
             .child(execute.on_click(cx.listener(|tab, _, window, cx| tab.execute(window, cx))))
             .child(cancel.on_click(cx.listener(|tab, _, _, _| tab.session.cancel())))
             .child(self.explain_button(!running, cx))
+            .child(format.on_click(cx.listener(|tab, _, window, cx| {
+                tab.editor.update(cx, |editor, cx| editor.format(window, cx));
+            })))
             .child(toolbar_separator(cx))
             .child(self.transaction_menu(cx))
             .child(commit.on_click(cx.listener(|tab, _, _, _| tab.session.send(Command::Commit))))

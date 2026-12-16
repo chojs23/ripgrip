@@ -37,6 +37,8 @@ On Windows and Linux, use `Ctrl` in place of `Cmd`.
 | Database Explorer | `Cmd+B` | Show the SQL that creates the object |
 | Console | `Cmd+Enter` | Run the statement at the caret, or the selection |
 | | `Cmd+Shift+E` | Explain the plan of the statement |
+| | `Cmd+Alt+L` | Format the selected statements, or all |
+| | `Cmd+/` | Comment lines out, or in again |
 | | `Ctrl+Space` | Complete |
 | | `Cmd+F` | Find and replace |
 | Table data and query results | `Enter`, `F2`, or just type | Edit the cell |

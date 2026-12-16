@@ -4,12 +4,16 @@
 //! holds SQL that is half typed, so the analysis has to give a useful answer for
 //! text a strict parser would reject.
 
+mod comment;
 mod context;
+mod format;
 mod lexer;
 mod split;
 mod words;
 
+pub use comment::toggle_comment;
 pub use context::{CompletionContext, Expected, Relation, completion_context, single_table};
+pub use format::{format, same_place};
 pub use lexer::{Token, TokenKind, tokenize};
 pub use split::{Statement, split, statement_at};
 pub use words::{FUNCTIONS, KEYWORDS, TYPES, is_keyword};
@@ -20,6 +24,13 @@ pub enum Dialect {
     Postgres,
     Mysql,
     Sqlite,
+}
+
+/// A change to a text: what `range` holds becomes `text`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Edit {
+    pub range: std::ops::Range<usize>,
+    pub text: String,
 }
 
 /// What a statement does, judged by its leading keyword.

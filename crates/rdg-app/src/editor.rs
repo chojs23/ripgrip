@@ -21,7 +21,7 @@ use rdg_db::{
     Engine,
     complete::{Candidate, CandidateKind, complete},
 };
-use rdg_sql::{TokenKind, split, statement_at, tokenize};
+use rdg_sql::{Edit, TokenKind, format, same_place, split, statement_at, toggle_comment, tokenize};
 use uuid::Uuid;
 
 use crate::{
@@ -30,11 +30,13 @@ use crate::{
     workspace::Workspace,
 };
 
-actions!(sql_editor, [AcceptCompletion]);
+actions!(sql_editor, [AcceptCompletion, ToggleComment, Format]);
 
 pub fn bind_keys(cx: &mut App) {
     bind("tab", AcceptCompletion, Some("SqlEditor > Input"), cx);
     bind("ctrl-space", ShowCompletions, Some("SqlEditor > Input"), cx);
+    bind("secondary-/", ToggleComment, Some("SqlEditor > Input"), cx);
+    bind("secondary-alt-l", Format, Some("SqlEditor > Input"), cx);
 }
 
 pub struct SqlEditor {
@@ -138,6 +140,48 @@ impl SqlEditor {
         statements.into_iter().map(|s| s.range.start + selection.start..s.range.end + selection.start).collect()
     }
 
+    fn on_toggle_comment(&mut self, _: &ToggleComment, window: &mut Window, cx: &mut Context<Self>) {
+        let (text, selection) = (self.text(cx), self.state.read(cx).selected_range());
+        let edit = toggle_comment(&text, selection.clone());
+        let start = edit.range.start;
+        let changed = start..start + edit.text.len();
+        // Without a selection the caret goes to the next line, ready for the next press.
+        let next_line = changed.end + usize::from(edit.range.end < text.len());
+        self.apply(edit, if selection.is_empty() { next_line..next_line } else { changed }, window, cx);
+    }
+
+    /// Formats the selected statements, or all of them.
+    pub fn format(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (text, selection) = (self.text(cx), self.state.read(cx).selected_range());
+        let Some(edit) = format(&text, selection.clone(), self.engine.get().dialect()) else { return };
+        let Range { start, end } = edit.range;
+        let selected = if !selection.is_empty() {
+            start..start + edit.text.len()
+        } else {
+            let caret = match self.state.read(cx).cursor() {
+                caret if caret < start => caret,
+                caret if caret > end => caret - end + start + edit.text.len(),
+                caret => start + same_place(&text[start..end], caret - start, &edit.text),
+            };
+            caret..caret
+        };
+        self.apply(edit, selected, window, cx);
+    }
+
+    /// Changes the text in a way that one Undo takes back.
+    fn apply(&mut self, edit: Edit, selected: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
+        self.state.update(cx, |state, cx| {
+            if state.text().slice(edit.range.clone()) != edit.text.as_str() {
+                state.set_selected_range(edit.range, cx);
+                state.replace(edit.text, window, cx);
+            }
+            state.set_selected_range(selected, cx);
+        });
+    }
+
     /// Underlines the word where a statement failed.
     pub fn show_error(&mut self, offset: usize, message: &str, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| {
@@ -202,6 +246,8 @@ impl Render for SqlEditor {
             .font_family(CODE_FONT)
             .text_size(TEXT)
             .on_action(cx.listener(Self::on_accept))
+            .on_action(cx.listener(Self::on_toggle_comment))
+            .on_action(cx.listener(|editor, _: &Format, window, cx| editor.format(window, cx)))
             .child(editor.h(relative(1.)).aria_label("SQL").appearance(false).text_size(TEXT))
     }
 }
