@@ -884,6 +884,21 @@ fn selected_cells_show_their_totals() {
 }
 
 #[test]
+fn a_table_is_read_with_the_keyboard() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    let table = app.until_role(Role::TreeItem, "customers");
+    app.click_element(&table, 1);
+    app.key("enter");
+    app.until_role(Role::ColumnHeader, "email");
+    // The first arrow key selects the first cell, and the next ones move on from there.
+    for key in ["down", "down", "right", "cmd-c"] {
+        app.key(key);
+    }
+    assert_eq!(app.clipboard(), app.scalar("SELECT name FROM customers WHERE id = 2"));
+}
+
+#[test]
 fn a_row_is_shown_as_a_record() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

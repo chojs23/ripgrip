@@ -344,8 +344,12 @@ impl<M: GridModel> Grid<M> {
 
     fn on_move(&mut self, action: &Move, window: &mut Window, cx: &mut Context<Self>) {
         let cells = self.cells(cx);
-        let (Some((_, (row, column))), None) = (cells.selection, cells.editing) else { return };
-        let (last_row, last_column) = (cells.model.row_count() - 1, cells.shown.len() - 1);
+        let last = (cells.model.row_count().checked_sub(1), cells.shown.len().checked_sub(1));
+        let ((Some(last_row), Some(last_column)), None) = (last, cells.editing) else { return };
+        let Some((_, (row, column))) = cells.selection else {
+            // The first key only shows where the arrow keys start from.
+            return self.move_to((0, 0), false, window, cx);
+        };
         let cell = match action.direction {
             Direction::Up => (row.saturating_sub(1), column),
             Direction::Down => ((row + 1).min(last_row), column),
