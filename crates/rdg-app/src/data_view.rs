@@ -52,6 +52,8 @@ pub enum DataEvent {
     },
     /// Run these statements as one transaction.
     Submit(Vec<String>),
+    /// The changes are gone, and with them the reason for an error.
+    Reverted,
     /// Show the rows of another table that match the filter.
     Follow {
         schema: String,
@@ -233,6 +235,7 @@ impl DataView {
 
     fn revert(&mut self, cx: &mut Context<Self>) {
         self.change(cx, TableData::revert);
+        cx.emit(DataEvent::Reverted);
         self.grid.update(cx, |grid, cx| grid.clear_selection(cx));
     }
 

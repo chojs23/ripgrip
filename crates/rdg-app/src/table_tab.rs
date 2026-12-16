@@ -95,6 +95,7 @@ impl TableTab {
                 DataEvent::Sort { column } => tab.sort_by(*column, window, cx),
                 DataEvent::Submit(_) if tab.busy => {}
                 DataEvent::Submit(statements) => tab.send(Command::Apply(statements.clone()), cx),
+                DataEvent::Reverted => tab.error = None,
                 DataEvent::Follow { schema, table, filter } => cx.emit(Action::OpenTable {
                     source: tab.source.id,
                     schema: schema.clone(),

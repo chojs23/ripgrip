@@ -103,6 +103,7 @@ impl ResultView {
                 DataEvent::Sort { column } => view.sort(*column, cx),
                 DataEvent::Submit(_) if view.busy => {}
                 DataEvent::Submit(statements) => cx.emit(ResultRequest::Submit(statements.clone())),
+                DataEvent::Reverted => view.error = None,
                 DataEvent::Follow { schema, table, filter } => {
                     let (schema, table, filter) = (schema.clone(), table.clone(), filter.clone());
                     cx.emit(ResultRequest::Follow { schema, table, filter });
