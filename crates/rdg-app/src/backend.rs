@@ -8,7 +8,10 @@ use std::{
     fs::File,
     io::BufWriter,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -179,7 +182,12 @@ pub enum Command {
     /// Changes the structure. This also ends with [`Event::Applied`].
     Execute(Vec<String>),
     Count(String),
-    Import(Box<Import>),
+    Import {
+        import: Box<Import>,
+        /// Set by the user interface when the import has to stop. Cancelling the running
+        /// statement is not enough, as the session may be between two of them.
+        stop: Arc<AtomicBool>,
+    },
     Export {
         sql: String,
         table: String,
@@ -224,6 +232,10 @@ pub struct Execution {
     pub notices: Vec<String>,
     pub elapsed: Duration,
 }
+
+/// Often enough for a number that counts up. An import can do hundreds of steps a second,
+/// and each event draws the window again.
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 
 /// The UI side of a session.
 pub struct SessionHandle {
@@ -288,10 +300,16 @@ impl Actor {
                     self.drop_broken(&result);
                     self.emit(Event::Exported(result));
                 }
-                Command::Import(import) => {
-                    let events = self.events.clone();
-                    // Nobody receives this if the window is closed. Then the import stops.
-                    let progress = move |count| events.send(Event::Importing(count)).is_ok();
+                Command::Import { import, stop } => {
+                    let (events, mut shown) = (self.events.clone(), Instant::now());
+                    let progress = move |count| {
+                        if shown.elapsed() >= PROGRESS_INTERVAL {
+                            shown = Instant::now();
+                            let _ = events.send(Event::Importing(count));
+                        }
+                        // Nobody receives the events if the window is closed.
+                        !events.is_closed() && !stop.load(Ordering::Relaxed)
+                    };
                     let result = match self.session().await {
                         Ok(session) => session.import(&import, progress).await,
                         Err(error) => Err(error),

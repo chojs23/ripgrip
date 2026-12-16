@@ -267,6 +267,19 @@ impl Driver {
         self.clipboard()
     }
 
+    /// Opens the import dialog, as if the user had chosen a file with this text.
+    #[track_caller]
+    fn import_customers(&mut self, text: &str) {
+        let path = self.folder.path().join("people.csv");
+        std::fs::write(&path, text).unwrap();
+        let source = Store::new(self.folder.path()).load_sources().unwrap()[0].id;
+        let kind = ObjectKind::Table(TableKind::Table);
+        let table = DbObject { schema: "main".into(), name: "customers".into(), kind };
+        let main = self.main.clone();
+        self.act(|window, cx| main.update(cx, |main, cx| main.import_file(path, source, &table, window, cx)));
+        self.until_label("Field for email");
+    }
+
     /// The text of the editor that has the focus.
     #[track_caller]
     fn copy_all(&mut self) -> String {
@@ -833,20 +846,26 @@ fn a_file_is_imported_into_a_table() {
     app.open_tree_item("shop");
     app.open_tree_item("customers");
     app.until_role(Role::ColumnHeader, "email");
-    let path = app.folder.path().join("people.csv");
-    std::fs::write(&path, "E-Mail,Name,Remark\nzoe@example.com,Zoe,new\n,\"Yu, Min\",\n").unwrap();
-    let source = Store::new(app.folder.path()).load_sources().unwrap()[0].id;
-    let table = DbObject { schema: "main".into(), name: "customers".into(), kind: ObjectKind::Table(TableKind::Table) };
-    let main = app.main.clone();
-    app.act(|window, cx| main.update(cx, |main, cx| main.import_file(path, source, &table, window, cx)));
-
     // The names say which field belongs to which column.
-    app.until_label("Field for email");
+    app.import_customers("E-Mail,Name,Remark\nzoe@example.com,Zoe,new\n,\"Yu, Min\",\n");
     app.screenshot("import");
     app.click("Import");
     app.until_scalar("SELECT group_concat(name, ';') FROM customers WHERE id > 6", "Zoe;Yu, Min");
     assert_eq!(app.scalar("SELECT count(*) FROM customers WHERE id > 6 AND email IS NULL"), "1");
     app.until_label("2 rows imported into customers");
+}
+
+#[test]
+fn a_running_import_is_stopped() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "customers");
+    app.import_customers(&format!("name\n{}", "Zoe\n".repeat(1_000_000)));
+    app.click("Import");
+    app.key("escape");
+    app.until_label("The import was stopped. Nothing was imported.");
+    app.screenshot("import stopped");
+    assert_eq!(app.scalar("SELECT count(*) FROM customers"), "6");
 }
 
 #[test]

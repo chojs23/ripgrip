@@ -1,6 +1,13 @@
 //! Puts the records of a file into a table.
 
-use std::{path::PathBuf, rc::Rc};
+use std::{
+    path::PathBuf,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use gpui_kit::{
     App, Context, Div, Entity, FocusHandle, SharedString, Task, Window,
@@ -16,7 +23,7 @@ use gpui_kit::{
     px,
 };
 use rdg_db::{
-    ColumnInfo, DataSource, Table,
+    ColumnInfo, DataSource, ErrorKind, Table,
     csv::{CsvFormat, DELIMITERS, ENCODINGS, Preview},
     import::Import,
 };
@@ -43,7 +50,8 @@ pub struct ImportDialog {
     session: SessionHandle,
     /// The number of rows so far.
     running: Option<usize>,
-    stopping: bool,
+    /// Tells the import that runs now to stop. Every import has its own.
+    stop: Arc<AtomicBool>,
     error: Option<SharedString>,
     on_done: OnDone,
     cancel: FocusHandle,
@@ -76,7 +84,7 @@ impl ImportDialog {
                 workspace: workspace.clone(),
                 session: backend.session(source, window, cx, Self::on_event),
                 running: None,
-                stopping: false,
+                stop: Arc::default(),
                 error: None,
                 on_done: Rc::new(on_done),
                 cancel: cx.focus_handle(),
@@ -116,7 +124,7 @@ impl ImportDialog {
             run.update(cx, |dialog, cx| dialog.run(cx));
         });
         let progress = this.running.map(|count| {
-            let text = if this.stopping { "Stopping…".into() } else { counted(count, "row") };
+            let text = if this.stop.load(Ordering::Relaxed) { "Stopping…".into() } else { counted(count, "row") };
             h_flex().gap(px(8.)).child(spinner(cx)).child(small_text(text, palette(cx).text_muted))
         });
         h_flex().justify_end().gap(px(8.)).children(progress).child(cancel).child(ok)
@@ -125,8 +133,10 @@ impl ImportDialog {
     /// Cancel first stops the import, which takes back its rows.
     fn may_close(&mut self, cx: &mut Context<Self>) -> bool {
         if self.running.is_some() {
-            self.stopping = true;
-            self.session.cancel();
+            // Only once, as a second cancel could hit the rollback.
+            if !self.stop.swap(true, Ordering::Relaxed) {
+                self.session.cancel();
+            }
             cx.notify();
         }
         self.running.is_none()
@@ -196,27 +206,25 @@ impl ImportDialog {
             && let Some(import) = self.import()
         {
             (self.running, self.error) = (Some(0), None);
-            self.session.send(Command::Import(Box::new(import)));
+            self.stop = Arc::default();
+            self.session.send(Command::Import { import: Box::new(import), stop: self.stop.clone() });
             cx.notify();
         }
     }
 
     fn on_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
         match event {
-            Event::Importing(count) => {
-                self.running = Some(count);
-                // It was between two statements, so there was nothing to stop.
-                if self.stopping {
-                    self.session.cancel();
-                }
-            }
+            Event::Importing(count) => self.running = Some(count),
             Event::Imported(result) => {
-                (self.running, self.stopping) = (None, false);
+                self.running = None;
                 match result {
                     Ok(count) => {
                         window.close_dialog(cx);
                         let on_done = self.on_done.clone();
                         window.defer(cx, move |window, cx| on_done(count, window, cx));
+                    }
+                    Err(error) if error.kind == ErrorKind::Cancelled => {
+                        self.error = Some("The import was stopped. Nothing was imported.".into());
                     }
                     Err(error) => self.error = Some(format!("Nothing was imported. {}", error.message).into()),
                 }
