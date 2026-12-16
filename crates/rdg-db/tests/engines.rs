@@ -19,6 +19,25 @@ use rdg_db::{
 };
 use uuid::Uuid;
 
+/// The databases of `compose.yaml`, and SQLite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Server {
+    Sqlite,
+    Postgres,
+    Mysql,
+    Mariadb,
+}
+
+impl Server {
+    fn engine(self) -> Engine {
+        match self {
+            Server::Sqlite => Engine::Sqlite,
+            Server::Postgres => Engine::Postgres,
+            Server::Mysql | Server::Mariadb => Engine::Mysql,
+        }
+    }
+}
+
 /// A schema of its own for each test, so that tests can run at the same time.
 struct Fixture {
     source: DataSource,
@@ -27,7 +46,8 @@ struct Fixture {
 }
 
 impl Fixture {
-    async fn new(engine: Engine) -> Self {
+    async fn new(server: Server) -> Self {
+        let engine = server.engine();
         let mut source = DataSource::new(engine);
         let mut schema = format!("t{}", Uuid::new_v4().simple());
         let mut directory = None;
@@ -43,7 +63,8 @@ impl Fixture {
                 (source.user, source.database) = ("postgres".into(), "rdg".into());
             }
             Engine::Mysql => {
-                (source.host, source.port) = ("127.0.0.1".into(), 53306);
+                let port = if server == Server::Mariadb { 53307 } else { 53306 };
+                (source.host, source.port) = ("127.0.0.1".into(), port);
                 source.user = "root".into();
             }
         }
@@ -106,14 +127,17 @@ async fn rows(session: &mut Session, sql: &str) -> Vec<Vec<Option<String>>> {
 /// 1 to 1200, without needing a table.
 const NUMBERS: &str = "WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1200) SELECT i FROM n";
 
-async fn allow_deep_recursion(session: &mut Session, engine: Engine) {
-    if engine == Engine::Mysql {
-        run(session, "SET SESSION cte_max_recursion_depth = 1000000000").await;
-    }
+async fn allow_deep_recursion(session: &mut Session, server: Server) {
+    match server {
+        Server::Mysql => run(session, "SET SESSION cte_max_recursion_depth = 1000000000").await,
+        Server::Mariadb => run(session, "SET SESSION max_recursive_iterations = 1000000000").await,
+        Server::Sqlite | Server::Postgres => return,
+    };
 }
 
-async fn introspects_the_structure(engine: Engine) {
-    let fixture = Fixture::new(engine).await;
+async fn introspects_the_structure(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
     let mut session = fixture.shop().await;
     let catalog = session.introspect().await.unwrap();
 
@@ -140,10 +164,10 @@ async fn introspects_the_structure(engine: Engine) {
     assert_eq!(completion.candidates[0].label, "customer_id");
 }
 
-async fn pages_through_a_query(engine: Engine) {
-    let fixture = Fixture::new(engine).await;
+async fn pages_through_a_query(server: Server) {
+    let fixture = Fixture::new(server).await;
     let mut session = fixture.session().await;
-    allow_deep_recursion(&mut session, engine).await;
+    allow_deep_recursion(&mut session, server).await;
 
     let (first, _) = session.query(NUMBERS, Window::first(500)).await.unwrap();
     assert_eq!((first[0].rows.len(), first[0].has_more), (500, true));
@@ -156,8 +180,9 @@ async fn pages_through_a_query(engine: Engine) {
     assert_eq!(rows(&mut session, "SELECT 1").await, [[Some("1".into())]]);
 }
 
-async fn saves_grid_edits(engine: Engine) {
-    let fixture = Fixture::new(engine).await;
+async fn saves_grid_edits(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
     let mut session = fixture.shop().await;
     run(&mut session, "ALTER TABLE customers ADD COLUMN level INT DEFAULT 3").await;
     let catalog = session.introspect().await.unwrap();
@@ -185,8 +210,8 @@ async fn saves_grid_edits(engine: Engine) {
     assert_eq!(saved, [[Some("ada@example.com".into()), Some(tricky.into())], [Some("eve@example.com".into()), None]]);
 }
 
-async fn rolls_back_a_manual_transaction(engine: Engine) {
-    let fixture = Fixture::new(engine).await;
+async fn rolls_back_a_manual_transaction(server: Server) {
+    let fixture = Fixture::new(server).await;
     let mut session = fixture.shop().await;
     session.set_manual(true).await.unwrap();
     assert_eq!(run(&mut session, "DELETE FROM customers").await, Finish::Affected(2));
@@ -197,8 +222,9 @@ async fn rolls_back_a_manual_transaction(engine: Engine) {
     assert_eq!(rows(&mut session, "SELECT COUNT(*) FROM customers").await, [[Some("2".into())]]);
 }
 
-async fn finds_the_table_behind_a_query(engine: Engine) {
-    let fixture = Fixture::new(engine).await;
+async fn finds_the_table_behind_a_query(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
     let mut session = fixture.shop().await;
     let catalog = session.introspect().await.unwrap();
     let sql = "SELECT c.email AS mail, c.id, upper(notes) AS notes FROM customers c WHERE id > 0";
@@ -210,8 +236,9 @@ async fn finds_the_table_behind_a_query(engine: Engine) {
 }
 
 /// The test of a definition is that it creates the same table again.
-async fn shows_how_to_create_a_table(engine: Engine) {
-    let fixture = Fixture::new(engine).await;
+async fn shows_how_to_create_a_table(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
     let mut session = fixture.shop().await;
     run(&mut session, "CREATE INDEX orders_by_total ON orders (total, customer_id)").await;
     let before = session.introspect().await.unwrap();
@@ -229,8 +256,9 @@ async fn shows_how_to_create_a_table(engine: Engine) {
     assert_eq!(orders(&after), orders(&before), "{ddl}");
 }
 
-async fn explains_a_statement(engine: Engine) {
-    let fixture = Fixture::new(engine).await;
+async fn explains_a_statement(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
     let mut session = fixture.shop().await;
     let plan = session.explain("SELECT email FROM customers ORDER BY notes", false).await.unwrap();
     assert!(plan.steps.iter().any(|step| step.details.contains("customers")), "{plan:?}");
@@ -246,8 +274,8 @@ async fn explains_a_statement(engine: Engine) {
     }
 }
 
-async fn keeps_edits_in_a_manual_transaction(engine: Engine) {
-    let fixture = Fixture::new(engine).await;
+async fn keeps_edits_in_a_manual_transaction(server: Server) {
+    let fixture = Fixture::new(server).await;
     let mut session = fixture.shop().await;
     session.set_manual(true).await.unwrap();
     let edit = "UPDATE customers SET notes = 'edited' WHERE id = 1".to_owned();
@@ -258,10 +286,11 @@ async fn keeps_edits_in_a_manual_transaction(engine: Engine) {
     assert_eq!(rows(&mut session, notes).await, [[Some("it's fine".into())]]);
 }
 
-async fn cancels_a_running_statement(engine: Engine) {
-    let fixture = Fixture::new(engine).await;
+async fn cancels_a_running_statement(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
     let mut session = fixture.session().await;
-    allow_deep_recursion(&mut session, engine).await;
+    allow_deep_recursion(&mut session, server).await;
     let canceller = session.canceller();
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -280,8 +309,9 @@ async fn cancels_a_running_statement(engine: Engine) {
     assert_eq!(rows(&mut session, "SELECT 1").await, [[Some("1".into())]]);
 }
 
-async fn exports_every_row(engine: Engine) {
-    let fixture = Fixture::new(engine).await;
+async fn exports_every_row(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
     let mut session = fixture.shop().await;
     let query = edit::table_query(engine, &fixture.schema, "customers", "id > 0 -- all", "id");
     let mut export = async |format| {
@@ -301,8 +331,8 @@ async fn exports_every_row(engine: Engine) {
     assert_eq!(serde_json::from_str::<serde_json::Value>(&json).unwrap(), serde_json::json!([{ "n": 2 }]));
 }
 
-async fn imports_a_file(engine: Engine) {
-    let fixture = Fixture::new(engine).await;
+async fn imports_a_file(server: Server) {
+    let fixture = Fixture::new(server).await;
     let mut session = fixture.shop().await;
     let catalog = session.introspect().await.unwrap();
     let (_, table) = catalog.table(Some(&fixture.schema), "customers").unwrap();
@@ -343,7 +373,7 @@ async fn imports_a_file(engine: Engine) {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]
 async fn new_rows_are_numbered_after_the_imported_ones() {
-    let fixture = Fixture::new(Engine::Postgres).await;
+    let fixture = Fixture::new(Server::Postgres).await;
     let mut session = fixture.session().await;
     // The ways in which a column can get its numbers. The last one is far ahead already.
     run(&mut session, "CREATE SEQUENCE own").await;
@@ -370,8 +400,9 @@ async fn new_rows_are_numbered_after_the_imported_ones() {
     assert_eq!(numbers, [["5", "8", "21", "500"].map(|number| Some(number.to_owned()))]);
 }
 
-async fn finds_the_rows_that_belong_to_a_row(engine: Engine) {
-    let fixture = Fixture::new(engine).await;
+async fn finds_the_rows_that_belong_to_a_row(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
     let mut session = fixture.shop().await;
     run(&mut session, "INSERT INTO orders (customer_id, total) VALUES (2, 5)").await;
     let catalog = session.introspect().await.unwrap();
@@ -386,8 +417,9 @@ async fn finds_the_rows_that_belong_to_a_row(engine: Engine) {
     assert_eq!(found.collect::<Vec<_>>(), ["customers WHERE id = 2", "orders WHERE customer_id = 2"]);
 }
 
-async fn renames_and_drops_what_is_in_a_database(engine: Engine) {
-    let fixture = Fixture::new(engine).await;
+async fn renames_and_drops_what_is_in_a_database(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
     let mut session = fixture.shop().await;
     let table = |name: &str, kind| DbObject {
         schema: fixture.schema.clone(),
@@ -421,8 +453,9 @@ async fn renames_and_drops_what_is_in_a_database(engine: Engine) {
     assert_eq!(sales.foreign_keys.is_empty(), engine != Engine::Sqlite);
 }
 
-async fn creates_and_changes_a_table(engine: Engine) {
-    let fixture = Fixture::new(engine).await;
+async fn creates_and_changes_a_table(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
     let mut session = fixture.shop().await;
     let column = |name: &str, type_name: &str| DesignedColumn {
         origin: None,
@@ -499,15 +532,19 @@ async fn creates_and_changes_a_table(engine: Engine) {
 macro_rules! for_each_engine {
     ($($test:ident),* $(,)?) => {
         mod sqlite {
-            $(#[tokio::test(flavor = "multi_thread")] async fn $test() { super::$test(rdg_db::Engine::Sqlite).await })*
+            $(#[tokio::test(flavor = "multi_thread")] async fn $test() { super::$test(super::Server::Sqlite).await })*
         }
         mod postgres {
             $(#[tokio::test(flavor = "multi_thread")] #[ignore = "needs docker compose up"]
-            async fn $test() { super::$test(rdg_db::Engine::Postgres).await })*
+            async fn $test() { super::$test(super::Server::Postgres).await })*
         }
         mod mysql {
             $(#[tokio::test(flavor = "multi_thread")] #[ignore = "needs docker compose up"]
-            async fn $test() { super::$test(rdg_db::Engine::Mysql).await })*
+            async fn $test() { super::$test(super::Server::Mysql).await })*
+        }
+        mod mariadb {
+            $(#[tokio::test(flavor = "multi_thread")] #[ignore = "needs docker compose up"]
+            async fn $test() { super::$test(super::Server::Mariadb).await })*
         }
     };
 }
@@ -555,7 +592,7 @@ async fn connects_through_an_ssh_server() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]
 async fn postgres_shows_any_type_as_text() {
-    let mut session = Fixture::new(Engine::Postgres).await.session().await;
+    let mut session = Fixture::new(Server::Postgres).await.session().await;
     let sql =
         "SELECT 12345678901234567890.1234::numeric AS n, '{\"a\": 1}'::jsonb AS j, true AS b, '\\x00ff'::bytea AS y,
                ARRAY[1, 2] AS a, '10.0.0.1'::inet AS i, '2024-02-29 12:00:00+00'::timestamptz AT TIME ZONE 'UTC' AS t";
@@ -581,8 +618,9 @@ async fn calls_routines() {
         "CREATE FUNCTION half(n int) RETURNS int DETERMINISTIC RETURN n DIV 2",
         "CREATE PROCEDURE add_up(a int, INOUT b int) SET b = a + b",
     ];
-    for (engine, create) in [(Engine::Postgres, postgres), (Engine::Mysql, mysql)] {
-        let fixture = Fixture::new(engine).await;
+    for (server, create) in [(Server::Postgres, postgres), (Server::Mysql, mysql), (Server::Mariadb, mysql)] {
+        let engine = server.engine();
+        let fixture = Fixture::new(server).await;
         let mut session = fixture.session().await;
         for sql in create {
             run(&mut session, sql).await;
@@ -606,7 +644,7 @@ async fn calls_routines() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]
 async fn postgres_shows_every_part_of_a_definition() {
-    let fixture = Fixture::new(Engine::Postgres).await;
+    let fixture = Fixture::new(Server::Postgres).await;
     let mut session = fixture.session().await;
     for sql in [
         "CREATE TABLE parts (

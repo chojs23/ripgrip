@@ -356,6 +356,13 @@ impl Session {
     }
 
     async fn read_plan(&mut self, sql: &str, analyze: bool) -> Result<Plan> {
+        if self.engine == Engine::Mysql
+            && self.rows("SELECT VERSION()").await?.first().is_some_and(|row| text(row, 0).contains("MariaDB"))
+        {
+            let command = if analyze { "ANALYZE FORMAT=JSON" } else { "EXPLAIN FORMAT=JSON" };
+            let rows = self.rows(&format!("{command} {sql}")).await?;
+            return plan::mariadb(rows.first().map(|row| text(row, 0)).unwrap_or_default(), analyze);
+        }
         let command = match (self.engine, analyze) {
             (Engine::Postgres, false) => "EXPLAIN (FORMAT JSON) ",
             (Engine::Postgres, true) => "EXPLAIN (ANALYZE, FORMAT JSON) ",
@@ -364,7 +371,7 @@ impl Session {
             (Engine::Sqlite, _) => "EXPLAIN QUERY PLAN ",
         };
         let rows = self.rows(&format!("{command}{sql}")).await;
-        // Older servers and MariaDB have no trees.
+        // Older servers have no trees.
         let no_tree = self.engine == Engine::Mysql && rows.as_ref().is_err_and(|e| e.kind == ErrorKind::Query);
         if no_tree && !analyze {
             return self.read_plan_table(sql).await;

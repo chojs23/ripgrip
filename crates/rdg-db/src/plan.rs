@@ -1,8 +1,12 @@
 //! Execution plans. Each engine describes a plan in its own way. Here they all become
 //! the same list of steps.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, fmt};
 
+use serde::{
+    Deserialize, Deserializer,
+    de::{MapAccess, SeqAccess, Visitor},
+};
 use serde_json::{Map, Value as Json};
 
 use crate::{DbError, Result, ResultSet, Value};
@@ -31,8 +35,8 @@ pub struct Step {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Actual {
     /// Average rows each time the step ran.
-    pub rows: f64,
-    pub loops: f64,
+    pub rows: Option<f64>,
+    pub loops: Option<f64>,
     /// For all loops together, with the steps below it.
     pub milliseconds: f64,
 }
@@ -114,8 +118,8 @@ fn postgres_step(node: &Map<String, Json>, depth: usize, steps: &mut Vec<Step>) 
         rows: number("Plan Rows"),
         cost: number("Total Cost"),
         actual: number("Actual Rows").map(|rows| Actual {
-            rows,
-            loops,
+            rows: Some(rows),
+            loops: Some(loops),
             milliseconds: number("Actual Total Time").unwrap_or(0.) * loops,
         }),
     });
@@ -161,8 +165,8 @@ fn mysql_step(depth: usize, line: &str) -> Step {
         rows: mysql_number(estimated, "rows="),
         cost: mysql_number(estimated, "cost="),
         actual: mysql_number(measured, "rows=").map(|rows| Actual {
-            rows,
-            loops,
+            rows: Some(rows),
+            loops: Some(loops),
             milliseconds: mysql_number(measured, "time=").unwrap_or(0.) * loops,
         }),
     }
@@ -200,6 +204,184 @@ pub(crate) fn mysql_table(result: &ResultSet) -> Plan {
 }
 
 // ----------------------------------------------------------------------------
+// MariaDB: one JSON document, in which the name of an object is the kind of step
+// ----------------------------------------------------------------------------
+
+/// JSON that keeps every entry with the same name. Before version 11, MariaDB writes the
+/// tables of a join as several entries with the name `table`.
+enum Node {
+    Value(Json),
+    List(Vec<Node>),
+    Object(Vec<(String, Node)>),
+}
+
+impl<'de> Deserialize<'de> for Node {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        deserializer.deserialize_any(NodeVisitor)
+    }
+}
+
+struct NodeVisitor;
+
+impl<'de> Visitor<'de> for NodeVisitor {
+    type Value = Node;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a part of a plan")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> std::result::Result<Node, A::Error> {
+        let mut entries = Vec::new();
+        while let Some(entry) = map.next_entry()? {
+            entries.push(entry);
+        }
+        Ok(Node::Object(entries))
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut list: A) -> std::result::Result<Node, A::Error> {
+        let mut parts = Vec::new();
+        while let Some(part) = list.next_element()? {
+            parts.push(part);
+        }
+        Ok(Node::List(parts))
+    }
+
+    fn visit_str<E>(self, text: &str) -> std::result::Result<Node, E> {
+        Ok(Node::Value(text.into()))
+    }
+
+    fn visit_bool<E>(self, value: bool) -> std::result::Result<Node, E> {
+        Ok(Node::Value(value.into()))
+    }
+
+    fn visit_u64<E>(self, number: u64) -> std::result::Result<Node, E> {
+        Ok(Node::Value(number.into()))
+    }
+
+    fn visit_i64<E>(self, number: i64) -> std::result::Result<Node, E> {
+        Ok(Node::Value(number.into()))
+    }
+
+    fn visit_f64<E>(self, number: f64) -> std::result::Result<Node, E> {
+        Ok(Node::Value(number.into()))
+    }
+
+    fn visit_unit<E>(self) -> std::result::Result<Node, E> {
+        Ok(Node::Value(Json::Null))
+    }
+}
+
+impl Node {
+    fn get(&self, name: &str) -> Option<&Node> {
+        let Node::Object(entries) = self else { return None };
+        entries.iter().find(|(key, _)| key == name).map(|(_, node)| node)
+    }
+
+    fn text(&self, name: &str) -> Option<&str> {
+        if let Some(Node::Value(value)) = self.get(name) { value.as_str() } else { None }
+    }
+
+    fn number(&self, name: &str) -> Option<f64> {
+        if let Some(Node::Value(value)) = self.get(name) { value.as_f64() } else { None }
+    }
+}
+
+/// `measured` says that the statement did run.
+pub(crate) fn mariadb(text: String, measured: bool) -> Result<Plan> {
+    let root: Node = serde_json::from_str(&text).map_err(|e| DbError::query(format!("Unknown plan format: {e}")))?;
+    let mut steps = Vec::new();
+    mariadb_steps(&root, 0, measured, &mut steps);
+    Ok(Plan { steps, text })
+}
+
+/// Adds the steps inside of a node. Returns the milliseconds that they took together.
+fn mariadb_steps(node: &Node, depth: usize, measured: bool, steps: &mut Vec<Step>) -> f64 {
+    let Node::Object(entries) = node else { return 0. };
+    let mut milliseconds = 0.;
+    for (name, child) in entries {
+        milliseconds += match (name.as_str(), child) {
+            ("query_optimization" | "r_engine_stats", _) | (_, Node::Value(_)) => 0.,
+            // These hold steps, but do nothing by themselves.
+            ("read_sorted_file" | "sorts", Node::Object(_)) => mariadb_steps(child, depth, measured, steps),
+            (name, Node::List(parts)) if name != "nested_loop" || parts.len() < 2 => {
+                parts.iter().map(|part| mariadb_steps(part, depth, measured, steps)).sum()
+            }
+            _ => mariadb_step(name, child, depth, measured, steps),
+        };
+    }
+    milliseconds
+}
+
+fn mariadb_step(name: &str, node: &Node, depth: usize, measured: bool, steps: &mut Vec<Step>) -> f64 {
+    let index = steps.len();
+    steps.push(Step {
+        depth,
+        operation: mariadb_operation(name, node),
+        details: mariadb_details(node),
+        rows: node.number("rows"),
+        cost: node.number("cost"),
+        actual: None,
+    });
+    let below: f64 = match node {
+        Node::List(parts) => parts.iter().map(|part| mariadb_steps(part, depth + 1, measured, steps)).sum(),
+        _ => mariadb_steps(node, depth + 1, measured, steps),
+    };
+    let milliseconds = match node.number("r_total_time_ms") {
+        // The time of a sort has that of the table which it reads, but not of any other step.
+        Some(own) if name == "filesort" && node.get("table").is_none() => own + below,
+        Some(total) => total,
+        None => {
+            let parts = ["r_table_time_ms", "r_other_time_ms", "r_unpack_time_ms"];
+            parts.into_iter().filter_map(|part| node.number(part)).sum::<f64>() + below
+        }
+    };
+    steps[index].actual = measured.then(|| Actual {
+        rows: node.number("r_rows").or_else(|| node.number("r_output_rows")),
+        loops: node.number("r_loops"),
+        milliseconds,
+    });
+    milliseconds
+}
+
+fn mariadb_operation(name: &str, node: &Node) -> String {
+    let words = match (name, node.text("access_type")) {
+        ("table", _) if node.get("update").is_some() => "Update",
+        ("table", _) if node.get("delete").is_some() => "Delete",
+        ("table", Some("ALL")) => "Table scan",
+        ("table", Some("index")) => "Index scan",
+        ("table", Some("range" | "index_merge")) => "Index range scan",
+        ("table", Some("ref" | "eq_ref" | "ref_or_null" | "fulltext")) => "Index lookup",
+        ("table", Some("const" | "system")) => "Single row",
+        // Only `INSERT` names a table without reading it.
+        ("table", None) if node.get("table_name").is_some() => "Insert",
+        ("query_block", _) => "Query",
+        ("block-nl-join", _) => "Block nested loop join",
+        ("nested_loop", _) => "Nested loop join",
+        _ => name,
+    };
+    let words = words.replace(['_', '-'], " ");
+    words[..1].to_uppercase() + &words[1..]
+}
+
+fn mariadb_details(node: &Node) -> String {
+    let mut details = Vec::new();
+    // Other steps refer to this number, as in `<derived2>`.
+    details.extend(node.number("select_id").map(|id| format!("#{id}")));
+    details.extend(node.text("operation").map(str::to_owned));
+    details.extend(node.text("message").map(str::to_owned));
+    details.extend(node.text("table_name").map(|table| format!("on {table}")));
+    details.extend(node.text("key").map(|key| format!("using {key}")));
+    let conditions = [
+        ("index_condition", "Index Cond"),
+        ("attached_condition", "Filter"),
+        ("having_condition", "Having"),
+        ("sort_key", "Sort Key"),
+    ];
+    details.extend(conditions.iter().filter_map(|(key, label)| Some(format!("{label}: {}", node.text(key)?))));
+    details.join("  ")
+}
+
+// ----------------------------------------------------------------------------
 // SQLite: a table of steps, each with the number of its parent
 // ----------------------------------------------------------------------------
 
@@ -219,4 +401,28 @@ pub(crate) fn sqlite(rows: &[Vec<Value>]) -> Plan {
         plan.steps.push(Step { depth, operation: operation.into(), details: details.into(), ..Step::default() });
     }
     plan
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mariadb_10_names_every_table_of_a_join() {
+        let text = r#"{"query_block": {
+            "select_id": 1, "r_loops": 1, "r_total_time_ms": 4,
+            "table": {"table_name": "c", "access_type": "ALL", "rows": 50, "r_loops": 1, "r_rows": 40,
+                      "r_table_time_ms": 0.5, "r_other_time_ms": 0.5},
+            "table": {"table_name": "o", "access_type": "ref", "key": "by_customer", "r_loops": 40, "r_rows": 2,
+                      "r_table_time_ms": 3}
+        }}"#;
+        let plan = mariadb(text.into(), true).unwrap();
+        let steps =
+            plan.steps.iter().map(|step| format!("{}{} {}", "-".repeat(step.depth), step.operation, step.details));
+        assert_eq!(
+            steps.collect::<Vec<_>>(),
+            ["Query #1", "-Table scan on c", "-Index lookup on o  using by_customer"]
+        );
+        assert_eq!(plan.shares(), [0., 0.25, 0.75]);
+    }
 }

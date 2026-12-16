@@ -24,6 +24,15 @@ services:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-prdg"]
       interval: 1s
       retries: 60
+  mariadb:
+    image: mariadb:11.8
+    environment:
+      MARIADB_ROOT_PASSWORD: rdg
+    ports: ["127.0.0.1:53307:3306"]
+    healthcheck:
+      test: ["CMD", "mariadb-admin", "ping", "-h", "127.0.0.1", "-uroot", "-prdg"]
+      interval: 1s
+      retries: 60
   # Lets anyone in without a password or key, but only from this computer, and only to
   # open tunnels to the servers above.
   ssh:

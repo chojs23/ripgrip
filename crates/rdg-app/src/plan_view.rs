@@ -28,8 +28,8 @@ type Number = (&'static str, fn(&Step) -> Option<f64>);
 const NUMBERS: [Number; 5] = [
     ("Rows", |step| step.rows),
     ("Cost", |step| step.cost),
-    ("Actual rows", |step| step.actual.map(|actual| actual.rows)),
-    ("Loops", |step| step.actual.map(|actual| actual.loops)),
+    ("Actual rows", |step| step.actual.and_then(|actual| actual.rows)),
+    ("Loops", |step| step.actual.and_then(|actual| actual.loops)),
     ("Time, ms", |step| step.actual.map(|actual| actual.milliseconds)),
 ];
 

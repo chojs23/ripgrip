@@ -64,7 +64,7 @@ On Windows and Linux, use `Ctrl` in place of `Cmd`.
 
 ```sh
 cargo test --workspace                        # SQL, SQLite and the user interface
-docker compose up -d --wait                   # throwaway PostgreSQL, MySQL and SSH servers
+docker compose up -d --wait                   # throwaway PostgreSQL, MySQL, MariaDB and SSH servers
 cargo test --workspace -- --include-ignored   # everything
 docker compose down -v
 ```
