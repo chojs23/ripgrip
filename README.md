@@ -8,6 +8,8 @@ PostgreSQL, MySQL/MariaDB and SQLite, also through an SSH tunnel.
 
 ![Table data with changes that are not submitted yet](docs/images/edits.png)
 
+![A new column, with the SQL that adds it](docs/images/modify-table.png)
+
 ## Run
 
 ```sh
