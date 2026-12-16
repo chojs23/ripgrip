@@ -26,7 +26,10 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px, uniform_list,
 };
-use rdg_db::{Console, DataSource, DbObject, Engine, ObjectKind, Schema, Table, TableKind};
+use rdg_db::{
+    Console, DataSource, DbObject, Engine, ObjectKind, Schema, Table, TableKind,
+    change::{self, Item, PartKind},
+};
 use uuid::Uuid;
 
 use crate::{
@@ -50,6 +53,8 @@ enum Key {
     Fold,
     Open,
     ShowDdl,
+    Rename,
+    Drop,
 }
 
 pub fn bind_keys(cx: &mut App) {
@@ -60,6 +65,9 @@ pub fn bind_keys(cx: &mut App) {
     bind("enter", Key::Open, Some(CONTEXT), cx);
     bind("f4", Key::Open, Some(CONTEXT), cx);
     bind("secondary-b", Key::ShowDdl, Some(CONTEXT), cx);
+    bind("shift-f6", Key::Rename, Some(CONTEXT), cx);
+    bind("secondary-backspace", Key::Drop, Some(CONTEXT), cx);
+    bind("delete", Key::Drop, Some(CONTEXT), cx);
 }
 
 pub struct Explorer {
@@ -121,10 +129,22 @@ enum Target {
     Console(Console),
     Object(DbObject),
     Schema(String),
-    /// A column or key: only its name is useful.
-    Name,
+    /// A column, index or key of a table.
+    Part(Item),
     Folder,
     Message,
+}
+
+impl Target {
+    /// What can be renamed or dropped.
+    fn item(&self) -> Option<Item> {
+        match self {
+            Target::Object(object) => Some(Item::Object(object.clone())),
+            Target::Schema(name) => Some(Item::Schema(name.clone())),
+            Target::Part(item) => Some(item.clone()),
+            _ => None,
+        }
+    }
 }
 
 /// Collects the visible nodes from top to bottom.
@@ -299,7 +319,8 @@ impl Tree<'_> {
         };
         let kind = ObjectKind::Table(table.kind);
         let object = DbObject { schema: schema.name.clone(), name: table.name.clone(), kind };
-        let node = self.push(id, depth, icon, tint, &table.name, Target::Object(object));
+        let part = |name: &str, kind| Target::Part(Item::Part { table: object.clone(), name: name.to_owned(), kind });
+        let node = self.push(id, depth, icon, tint, &table.name, Target::Object(object.clone()));
         node.open = Some(open);
         node.detail = table.comment.clone().unwrap_or_default();
         if !open {
@@ -314,7 +335,8 @@ impl Tree<'_> {
                     true => (IconName::KeyRound, colors.warning),
                     false => (IconName::Columns3, colors.text_muted),
                 };
-                let node = self.push(folder.with(&column.name), depth + 2, icon, tint, &column.name, Target::Name);
+                let target = part(&column.name, PartKind::Column);
+                let node = self.push(folder.with(&column.name), depth + 2, icon, tint, &column.name, target);
                 node.detail = column.type_name.clone();
                 if column.not_null {
                     node.detail += " not null";
@@ -326,8 +348,8 @@ impl Tree<'_> {
         }
         if let Some(folder) = self.folder(id, depth + 1, "foreign keys", table.foreign_keys.len()) {
             for key in &table.foreign_keys {
-                let node =
-                    self.push(folder.with(&key.name), depth + 2, IconName::Link, colors.link, &key.name, Target::Name);
+                let target = part(&key.name, PartKind::ForeignKey);
+                let node = self.push(folder.with(&key.name), depth + 2, IconName::Link, colors.link, &key.name, target);
                 let (from, to) = (key.columns.join(", "), key.target_columns.join(", "));
                 node.detail = format!("({from}) → {} ({to})", key.target_table);
             }
@@ -335,8 +357,8 @@ impl Tree<'_> {
         if let Some(folder) = self.folder(id, depth + 1, "indexes", table.indexes.len()) {
             for index in &table.indexes {
                 let tint = colors.text_muted;
-                let node =
-                    self.push(folder.with(&index.name), depth + 2, IconName::List, tint, &index.name, Target::Name);
+                let target = part(&index.name, if index.constraint { PartKind::Constraint } else { PartKind::Index });
+                let node = self.push(folder.with(&index.name), depth + 2, IconName::List, tint, &index.name, target);
                 let unique = if index.unique { " UNIQUE" } else { "" };
                 node.detail = format!("({}){unique}", index.columns.join(", "));
             }
@@ -462,6 +484,12 @@ impl Explorer {
                     cx.emit(Action::ShowDdl { source: node.source, object: object.clone(), column: None });
                 }
             }
+            (Key::Rename | Key::Drop, _) => {
+                if let (Some(item), source) = (node.target.item(), node.source) {
+                    let rename = *key == Key::Rename;
+                    cx.emit(if rename { Action::Rename { source, item } } else { Action::Drop { source, item } });
+                }
+            }
         }
     }
 
@@ -545,6 +573,8 @@ impl Explorer {
         let has_schemas = self.workspace.read(cx).catalog(node.source).is_some_and(|catalog| {
             catalog.schemas.len() > 1 && (node.target == Target::Database || catalog.databases.is_empty())
         });
+        let source = self.workspace.read(cx).source(node.source).filter(|source| !source.read_only);
+        let engine = source.map(|source| source.engine);
         let nodes = self.nodes.clone();
         let full_text = node.label.clone();
         h_flex()
@@ -578,7 +608,14 @@ impl Explorer {
             .child(Icon::new(node.icon).size(px(15.)).text_color(node.tint).mr(px(2.)))
             .child(label)
             .child(detail)
-            .context_menu(move |menu, _, _| context_menu(menu, &menu_node, has_schemas, emit_from(explorer.clone())))
+            .context_menu(move |menu, _, _| {
+                let emit = emit_from(explorer.clone());
+                let menu = context_menu(menu, &menu_node, has_schemas, emit.clone());
+                match (engine, menu_node.target.item()) {
+                    (Some(engine), Some(item)) => change_menu(menu, menu_node.source, engine, &item, emit),
+                    _ => menu,
+                }
+            })
     }
 }
 
@@ -693,7 +730,30 @@ fn context_menu(
                 .separator()
                 .item(item("Copy Name", Action::Copy(object.name.clone())))
         }
-        Target::Name | Target::Message => menu.item(item("Copy", Action::Copy(node.label.to_string()))),
+        Target::Part(_) | Target::Message => menu.item(item("Copy", Action::Copy(node.label.to_string()))),
         Target::Folder => menu.item(item("Refresh", Action::Refresh(source))),
     }
+}
+
+/// Offers the changes that the engine has statements for.
+fn change_menu(
+    menu: PopupMenu,
+    source: Uuid,
+    engine: Engine,
+    item: &Item,
+    emit: impl Fn(Action, &mut App) + Clone + 'static,
+) -> PopupMenu {
+    let entry = |label: &'static str, action: Action| {
+        let emit = emit.clone();
+        PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
+    };
+    let table = match item {
+        Item::Object(object) if object.kind == ObjectKind::Table(TableKind::Table) => Some(object.clone()),
+        _ => None,
+    };
+    let (rename, drop) = (change::rename(engine, item, "name"), change::drop(engine, item, false));
+    menu.when(rename.is_some() || drop.is_some(), PopupMenu::separator)
+        .when(rename.is_some(), |menu| menu.item(entry("Rename…", Action::Rename { source, item: item.clone() })))
+        .when_some(table, |menu, table| menu.item(entry("Truncate…", Action::Truncate { source, table })))
+        .when(drop.is_some(), |menu| menu.item(entry("Drop…", Action::Drop { source, item: item.clone() })))
 }

@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 
 use rdg_db::{
     Catalog, DataSource, DbObject, Engine, ErrorKind, Finish, ObjectKind, RoutineKind, Session, Ssh, TableKind,
-    Tunnels, Value, ValueKind, Window, complete, edit,
+    Tunnels, Value, ValueKind, Window,
+    change::{self, Item, PartKind},
+    complete, edit,
     edit::{EditTarget, NewValue, RowChange, RowKey},
     export::{self, Exporter, Format},
     navigate,
@@ -312,6 +314,41 @@ async fn finds_the_rows_that_belong_to_a_row(engine: Engine) {
     assert_eq!(found.collect::<Vec<_>>(), ["customers WHERE id = 2", "orders WHERE customer_id = 2"]);
 }
 
+async fn renames_and_drops_what_is_in_a_database(engine: Engine) {
+    let fixture = Fixture::new(engine).await;
+    let mut session = fixture.shop().await;
+    let table = |name: &str, kind| DbObject {
+        schema: fixture.schema.clone(),
+        name: name.into(),
+        kind: ObjectKind::Table(kind),
+    };
+    let orders = table("orders", TableKind::Table);
+    let part = |name: &str, kind| Item::Part { table: orders.clone(), name: name.into(), kind };
+    run(&mut session, "CREATE INDEX orders_total ON orders (total)").await;
+
+    let view = Item::Object(table("big_orders", TableKind::View));
+    let mut statements = vec![
+        change::drop(engine, &view, false).unwrap(),
+        change::drop(engine, &part("orders_total", PartKind::Index), false).unwrap(),
+        change::rename(engine, &part("total", PartKind::Column), "Sum of all").unwrap(),
+        change::truncate(engine, &orders, false),
+        change::rename(engine, &Item::Object(orders.clone()), "sales").unwrap(),
+    ];
+    // SQLite has no statement for this.
+    if let Some(sql) = change::drop(engine, &part("orders_customer", PartKind::ForeignKey), false) {
+        statements.insert(0, sql);
+    }
+    session.execute(&statements).await.unwrap();
+
+    let catalog = session.introspect().await.unwrap();
+    let tables: Vec<&str> = catalog.schema(&fixture.schema).unwrap().tables.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(tables, ["customers", "sales"]);
+    let (_, sales) = catalog.table(Some(&fixture.schema), "sales").unwrap();
+    assert_eq!(sales.columns.last().unwrap().name, "Sum of all");
+    assert!(sales.indexes.iter().all(|index| index.name != "orders_total"), "{:?}", sales.indexes);
+    assert_eq!(sales.foreign_keys.is_empty(), engine != Engine::Sqlite);
+}
+
 macro_rules! for_each_engine {
     ($($test:ident),* $(,)?) => {
         mod sqlite {
@@ -335,6 +372,7 @@ for_each_engine!(
     rolls_back_a_manual_transaction,
     finds_the_table_behind_a_query,
     finds_the_rows_that_belong_to_a_row,
+    renames_and_drops_what_is_in_a_database,
     shows_how_to_create_a_table,
     explains_a_statement,
     keeps_edits_in_a_manual_transaction,

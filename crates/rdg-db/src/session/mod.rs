@@ -199,10 +199,21 @@ impl Session {
     /// else edited the row) or several (a table without a primary key holds
     /// duplicates), everything is undone.
     pub async fn apply(&mut self, statements: &[String]) -> Result<()> {
+        self.run_together(statements, true).await
+    }
+
+    /// Runs statements that change the structure: either all of them, or none.
+    ///
+    /// MySQL commits each of these by itself, so there the ones before an error stay.
+    pub async fn execute(&mut self, statements: &[String]) -> Result<()> {
+        self.run_together(statements, false).await
+    }
+
+    async fn run_together(&mut self, statements: &[String], one_row_each: bool) -> Result<()> {
         self.begin_if_manual().await?;
         let [begin, accept, undo] = self.step();
         self.exec(begin).await?;
-        let result = self.apply_all(statements).await;
+        let result = self.run_each(statements, one_row_each).await;
         // The first error explains the problem. A failing rollback after it only
         // means that the connection, and with it the transaction, is gone.
         match result {
@@ -277,11 +288,12 @@ impl Session {
         Ok(plan::mysql_table(&collector.results.pop().unwrap_or_default()))
     }
 
-    async fn apply_all(&mut self, statements: &[String]) -> Result<()> {
+    async fn run_each(&mut self, statements: &[String], one_row_each: bool) -> Result<()> {
         for sql in statements {
             let mut ignore = Collector::new(Window::ALL);
             let finish = self.fetch(sql, Window::ALL, &mut ignore, false).await?;
             if let Finish::Affected(count) = finish
+                && one_row_each
                 && count != 1
             {
                 return Err(DbError::query(format!(

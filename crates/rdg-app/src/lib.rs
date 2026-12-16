@@ -7,6 +7,7 @@
 mod action;
 mod app;
 mod backend;
+mod change_dialog;
 mod console;
 mod data_view;
 mod ddl_tab;
@@ -16,6 +17,7 @@ mod files;
 mod grid;
 mod history;
 mod keys;
+mod object_dialogs;
 mod output;
 mod parameters;
 mod plan_view;

@@ -60,6 +60,8 @@ pub struct ColumnInfo {
 pub struct Index {
     pub name: String,
     pub unique: bool,
+    /// Belongs to a primary key or a unique constraint, and ends together with it.
+    pub constraint: bool,
     pub columns: Vec<String>,
 }
 
@@ -119,7 +121,7 @@ pub(crate) struct CatalogQueries {
     pub tables: String,
     /// `schema, table, name, type, not_null, primary_key, generated, default, comment`
     pub columns: String,
-    /// `schema, table, index, unique, column`
+    /// `schema, table, index, unique, column, constraint`
     pub indexes: String,
     /// `schema, table, name, column, target_schema, target_table, target_column`
     pub foreign_keys: String,
@@ -197,7 +199,7 @@ impl Assembler {
             let name = text(row, 2);
             // The rows of one index follow each other, one per column.
             if table.indexes.last().is_none_or(|i| i.name != name) {
-                table.indexes.push(Index { name, unique: flag(row, 3), columns: Vec::new() });
+                table.indexes.push(Index { name, unique: flag(row, 3), constraint: flag(row, 5), columns: Vec::new() });
             }
             let index = table.indexes.last_mut().expect("just pushed");
             index.columns.push(optional(row, 4).unwrap_or_else(|| "<expression>".into()));
@@ -288,7 +290,9 @@ fn postgres() -> CatalogQueries {
              ORDER BY c.oid, a.attnum"
         ),
         indexes: format!(
-            "SELECT n.nspname, c.relname, ic.relname, i.indisunique::int, a.attname
+            "SELECT n.nspname, c.relname, ic.relname, i.indisunique::int, a.attname,
+                    EXISTS (SELECT 1 FROM pg_constraint p
+                            WHERE p.conindid = i.indexrelid AND p.contype IN ('p', 'u', 'x'))::int
              FROM pg_index i
              JOIN pg_class c ON c.oid = i.indrelid
              JOIN pg_class ic ON ic.oid = i.indexrelid
@@ -359,7 +363,8 @@ fn mysql(database: &str) -> CatalogQueries {
              ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION"
         ),
         indexes: format!(
-            "SELECT TABLE_SCHEMA, TABLE_NAME, INDEX_NAME, IF(NON_UNIQUE, 0, 1), COLUMN_NAME
+            "SELECT TABLE_SCHEMA, TABLE_NAME, INDEX_NAME, IF(NON_UNIQUE, 0, 1), COLUMN_NAME,
+                    IF(INDEX_NAME = 'PRIMARY', 1, 0)
              FROM information_schema.STATISTICS WHERE {in_schema}
              ORDER BY TABLE_SCHEMA, TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX"
         ),
@@ -413,10 +418,10 @@ fn sqlite(schemas: &[String]) -> CatalogQueries {
         ),
         indexes: per_schema(
             &format!(
-                "SELECT {{s}}, m.name, i.name, i.\"unique\", c.name, c.seqno
+                "SELECT {{s}}, m.name, i.name, i.\"unique\", c.name, i.origin <> 'c', c.seqno
                  FROM {{master}} m JOIN pragma_index_list(m.name, {{s}}) i JOIN pragma_index_info(i.name, {{s}}) c WHERE {TABLES}"
             ),
-            "1, 2, 3, 6",
+            "1, 2, 3, 7",
         ),
         foreign_keys: per_schema(
             &format!(

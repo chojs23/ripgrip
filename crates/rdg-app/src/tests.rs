@@ -716,3 +716,31 @@ fn names_in_sql_lead_to_their_declaration() {
     app.key("cmd-c");
     assert_eq!(app.clipboard(), "customer_id");
 }
+
+#[test]
+fn a_table_is_renamed_and_dropped() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_role(Role::ColumnHeader, "email");
+    let table = app.until_role(Role::TreeItem, "customers");
+    app.click_element(&table, 1);
+    app.key("shift-f6");
+    app.until_label("Rename Table customers");
+    app.type_text("people");
+    app.screenshot("rename");
+    app.key("enter");
+    // The open tab follows.
+    app.until_role(Role::Tab, "people");
+    app.until_role(Role::TreeItem, "people");
+
+    app.choose_in_menu(Role::TreeItem, "open_orders", "Drop…");
+    app.until_label("Drop View open_orders");
+    app.screenshot("drop");
+    app.click("Drop");
+    app.until("the view to go", |window| window.find_all_by_label("open_orders").is_empty().then_some(()));
+    assert_eq!(
+        app.scalar("SELECT group_concat(name) FROM sqlite_master WHERE type IN ('table', 'view')"),
+        "people,orders"
+    );
+}

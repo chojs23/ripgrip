@@ -21,7 +21,7 @@ use gpui_kit::{
     prelude::*,
     px, size,
 };
-use rdg_db::{Console, DataSource, DbError, DbObject, SecretStore, Store, WindowState};
+use rdg_db::{Console, DataSource, DbError, DbObject, ObjectKind, SecretStore, Store, WindowState, change::Item};
 use uuid::Uuid;
 
 use crate::{
@@ -34,6 +34,7 @@ use crate::{
     files::{SqlFile, choose_file, choose_new_file},
     grid, history,
     keys::bind,
+    object_dialogs::{Removal, RemoveForm, RenameForm},
     schema_dialog::SchemaDialog,
     source_dialog::{Confirmed, OnConfirm, PasswordPrompt, SourceDialog},
     table_tab::TableTab,
@@ -398,6 +399,33 @@ impl MainWindow {
             Action::ShowDdl { source, object, column } => {
                 self.show_ddl(*source, object, column.clone(), window, cx);
             }
+            Action::Rename { source: id, item } => {
+                let Some(source) = self.writable(*id, cx) else { return };
+                let (app, old, id, workspace) = (cx.weak_entity(), item.clone(), *id, self.workspace.clone());
+                let on_done = move |name: String, window: &mut Window, cx: &mut App| {
+                    let _ = app.update(cx, |app, cx| app.renamed(id, &old, &name, window, cx));
+                };
+                RenameForm::open(item.clone(), source, &workspace, on_done, window, cx);
+            }
+            Action::Drop { source: id, item } => {
+                let Some(source) = self.writable(*id, cx) else { return };
+                let (app, old, id, workspace) = (cx.weak_entity(), item.clone(), *id, self.workspace.clone());
+                let on_done = move |window: &mut Window, cx: &mut App| {
+                    let _ = app.update(cx, |app, cx| app.dropped(id, &old, window, cx));
+                };
+                RemoveForm::open(Removal::Drop(item.clone()), source, &workspace, on_done, window, cx);
+            }
+            Action::Truncate { source: id, table } => {
+                let Some(source) = self.writable(*id, cx) else { return };
+                let (app, old, id, workspace) = (cx.weak_entity(), table.clone(), *id, self.workspace.clone());
+                let on_done = move |window: &mut Window, cx: &mut App| {
+                    let _ = app.update(cx, |app, cx| {
+                        app.status = Status { text: format!("{} is empty now", old.name), is_error: false };
+                        app.reload_table(id, &old, window, cx);
+                    });
+                };
+                RemoveForm::open(Removal::Truncate(table.clone()), source, &workspace, on_done, window, cx);
+            }
             Action::ChooseSchemas(id) => {
                 let workspace = self.workspace.read(cx);
                 let (Some(source), Some(catalog)) = (source(id), workspace.catalog(*id)) else { return };
@@ -429,6 +457,106 @@ impl MainWindow {
                 cx.notify();
             }
         }
+    }
+
+    // ------------------------------------------------------------------------
+    // Changes of the structure
+    // ------------------------------------------------------------------------
+
+    /// The data source, unless it must not be changed.
+    fn writable(&mut self, id: Uuid, cx: &mut Context<Self>) -> Option<DataSource> {
+        let source = self.workspace.read(cx).source(id).cloned()?;
+        if source.read_only {
+            self.show(Err(DbError::query(format!("{} is read-only", source.title()))), cx);
+            return None;
+        }
+        Some(source)
+    }
+
+    fn renamed(&mut self, source: Uuid, item: &Item, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        // Where an object is now, if this has moved it.
+        let moved = |schema: &str, object: &str, is_routine: bool| match item {
+            Item::Schema(old) if old == schema => Some((name.to_owned(), object.to_owned())),
+            Item::Object(old) if (&*old.schema, &*old.name) == (schema, object) => {
+                let same_kind = matches!(old.kind, ObjectKind::Routine { .. }) == is_routine;
+                same_kind.then(|| (schema.to_owned(), name.to_owned()))
+            }
+            _ => None,
+        };
+        for tab in self.tabs_of(source, cx) {
+            match tab {
+                Tab::Table(tab) => tab.update(cx, |tab, cx| {
+                    if let Some((schema, table)) = moved(&tab.schema, &tab.table, false) {
+                        tab.move_to(schema, table, cx);
+                    }
+                }),
+                Tab::Ddl(tab) => tab.update(cx, |tab, _| {
+                    let is_routine = matches!(tab.object.kind, ObjectKind::Routine { .. });
+                    if let Some(moved) = moved(&tab.object.schema, &tab.object.name, is_routine) {
+                        (tab.object.schema, tab.object.name) = moved;
+                    }
+                }),
+                Tab::Console(_) => {}
+            }
+        }
+        let item = match item {
+            Item::Object(object) => Item::Object(DbObject { name: name.to_owned(), ..object.clone() }),
+            item => item.clone(),
+        };
+        self.status = Status { text: format!("Renamed to {name}"), is_error: false };
+        self.structure_changed(source, &item, window, cx);
+    }
+
+    fn dropped(&mut self, source: Uuid, item: &Item, window: &mut Window, cx: &mut Context<Self>) {
+        let is_gone = |schema: &str, object: &str, kind: &ObjectKind| match item {
+            Item::Schema(name) => name == schema,
+            Item::Object(gone) => (&*gone.schema, &*gone.name, &gone.kind) == (schema, object, kind),
+            Item::Part { .. } => false,
+        };
+        self.close_tabs(window, cx, |tab, cx| {
+            let gone = match tab {
+                Tab::Table(tab) => {
+                    let tab = tab.read(cx);
+                    is_gone(&tab.schema, &tab.table, &ObjectKind::Table(tab.kind()))
+                }
+                Tab::Ddl(tab) => {
+                    let object = &tab.read(cx).object;
+                    is_gone(&object.schema, &object.name, &object.kind)
+                }
+                Tab::Console(_) => false,
+            };
+            gone && tab.source(cx).id == source
+        });
+        self.status = Status { text: format!("{} dropped", item.name()), is_error: false };
+        self.structure_changed(source, item, window, cx);
+    }
+
+    /// Loads the structure again, and what the tabs show of the changed object.
+    fn structure_changed(&mut self, source: Uuid, item: &Item, window: &mut Window, cx: &mut Context<Self>) {
+        self.workspace.update(cx, |workspace, cx| workspace.refresh(source, cx));
+        if let Item::Object(object) | Item::Part { table: object, .. } = item {
+            self.reload_table(source, object, window, cx);
+        }
+        cx.notify();
+    }
+
+    fn reload_table(&mut self, source: Uuid, object: &DbObject, window: &mut Window, cx: &mut Context<Self>) {
+        for tab in self.tabs_of(source, cx) {
+            match tab {
+                Tab::Table(tab) => tab.update(cx, |tab, cx| {
+                    if (&tab.schema, &tab.table) == (&object.schema, &object.name) {
+                        tab.reload(window, cx);
+                    }
+                }),
+                Tab::Ddl(tab) => tab.update(cx, |tab, cx| {
+                    if tab.object == *object {
+                        tab.load(None, window, cx);
+                    }
+                }),
+                Tab::Console(_) => {}
+            }
+        }
+        cx.notify();
     }
 
     fn hide_schemas(&mut self, source: Uuid, hidden: BTreeSet<String>, cx: &mut Context<Self>) {
@@ -636,6 +764,10 @@ impl MainWindow {
             self.active = self.active.saturating_sub(1);
         }
         self.activate(self.active, window, cx);
+    }
+
+    fn tabs_of(&self, source: Uuid, cx: &App) -> Vec<Tab> {
+        self.tabs.iter().filter(|tab| tab.source(cx).id == source).cloned().collect()
     }
 
     fn close_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>, which: impl Fn(&Tab, &App) -> bool) {

@@ -1,4 +1,4 @@
-use rdg_db::{Console, DbObject, Engine};
+use rdg_db::{Console, DbObject, Engine, change::Item};
 use uuid::Uuid;
 
 /// Something a panel asks the app to do.
@@ -28,6 +28,19 @@ pub enum Action {
         object: DbObject,
         /// Selects the line of this column.
         column: Option<String>,
+    },
+    /// These ask first, and show the SQL.
+    Rename {
+        source: Uuid,
+        item: Item,
+    },
+    Drop {
+        source: Uuid,
+        item: Item,
+    },
+    Truncate {
+        source: Uuid,
+        table: DbObject,
     },
     /// Asks which schemas of a database the explorer shows.
     ChooseSchemas(Uuid),

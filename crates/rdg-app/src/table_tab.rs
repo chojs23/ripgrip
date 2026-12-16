@@ -14,7 +14,7 @@ use gpui_kit::{
     px,
 };
 use rdg_db::{
-    DataSource, DbObject, Engine, ErrorKind, ObjectKind, Table, Window as RowWindow,
+    DataSource, DbObject, Engine, ErrorKind, ObjectKind, Table, TableKind, Window as RowWindow,
     edit::{self, EditTarget},
     navigate::links,
 };
@@ -160,6 +160,10 @@ impl TableTab {
         editable.then(|| EditTarget { engine: self.engine(), schema: self.schema.clone(), table: self.table.clone() })
     }
 
+    pub fn kind(&self) -> TableKind {
+        self.info.kind
+    }
+
     fn engine(&self) -> Engine {
         self.source.engine
     }
@@ -243,6 +247,15 @@ impl TableTab {
     pub fn filter(&mut self, filter: String, window: &mut Window, cx: &mut Context<Self>) {
         self.filter.update(cx, |field, cx| field.set_value(filter, window, cx));
         self.request(self.page(0, cx), window, cx);
+    }
+
+    /// The table has another name now. Edits stay, and will go to the new one.
+    pub fn move_to(&mut self, schema: String, table: String, cx: &mut Context<Self>) {
+        self.info.name = table.clone();
+        (self.schema, self.table) = (schema, table);
+        let target = self.target();
+        self.data.update(cx, |view, cx| view.change(cx, |data| data.target = target));
+        cx.notify();
     }
 
     /// Finds the rows of other tables that belong to the rows in the grid.

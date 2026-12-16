@@ -167,6 +167,8 @@ pub enum Command {
     },
     /// Submits grid edits: either all of them, or none.
     Apply(Vec<String>),
+    /// Changes the structure. This also ends with [`Event::Applied`].
+    Execute(Vec<String>),
     Count(String),
     Export {
         sql: String,
@@ -254,9 +256,14 @@ impl Actor {
                         Ok(session) => session.apply(&statements).await,
                         Err(error) => Err(error),
                     };
-                    self.drop_broken(&result);
-                    self.emit(Event::Applied(result));
-                    self.emit_transaction(Ok(()));
+                    self.applied(result);
+                }
+                Command::Execute(statements) => {
+                    let result = match self.session().await {
+                        Ok(session) => session.execute(&statements).await,
+                        Err(error) => Err(error),
+                    };
+                    self.applied(result);
                 }
                 Command::Count(sql) => {
                     let result = self.count(&sql).await;
@@ -293,6 +300,12 @@ impl Actor {
                 }
             }
         }
+    }
+
+    fn applied(&mut self, result: Result<()>) {
+        self.drop_broken(&result);
+        self.emit(Event::Applied(result));
+        self.emit_transaction(Ok(()));
     }
 
     async fn run_all(&mut self, statements: Vec<String>, window: Window) {
