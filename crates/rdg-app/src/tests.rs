@@ -54,6 +54,12 @@ fn text_system() -> Arc<dyn PlatformTextSystem> {
     Arc::new(gpui_platform_apple::AppleTextSystem::new())
 }
 
+/// The one of Linux. GPUI does not offer the one of Windows to tests.
+#[cfg(not(target_os = "macos"))]
+fn text_system() -> Arc<dyn PlatformTextSystem> {
+    Arc::new(gpui_renderer_wgpu::CosmicTextSystem::new("Inter"))
+}
+
 impl Driver {
     /// Starts the app with the shop database as its only data source.
     fn open() -> Self {
@@ -263,7 +269,7 @@ impl Driver {
     #[track_caller]
     fn copy_cell(&mut self, column: &str, row: usize) -> String {
         self.click_cell(column, row, 1);
-        self.key("cmd-c");
+        self.key("secondary-c");
         self.clipboard()
     }
 
@@ -283,8 +289,8 @@ impl Driver {
     /// The text of the editor that has the focus.
     #[track_caller]
     fn copy_all(&mut self) -> String {
-        self.key("cmd-a");
-        self.key("cmd-c");
+        self.key("secondary-a");
+        self.key("secondary-c");
         self.clipboard()
     }
 
@@ -352,14 +358,14 @@ fn console_completes_runs_and_shows_results() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
     app.until_role(Role::TreeItem, "orders");
-    app.key("cmd-shift-l");
+    app.key("secondary-shift-l");
     app.until_label("SQL");
 
     app.type_text("SELECT status, count(*) AS orders FROM ord");
     app.screenshot("completion");
     app.key("tab");
     app.type_text(" GROUP BY status ORDER BY status;");
-    app.key("cmd-enter");
+    app.key("secondary-enter");
     app.until_role(Role::ColumnHeader, "status");
     app.screenshot("console");
     assert_eq!(app.copy_cell("status", 1), "new");
@@ -371,16 +377,16 @@ fn the_result_of_a_query_is_edited() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
     app.until_role(Role::TreeItem, "orders");
-    app.key("cmd-shift-l");
+    app.key("secondary-shift-l");
     app.until_label("SQL");
     app.type_text("SELECT id, city AS town, upper(name) FROM customers WHERE id < 4");
-    app.key("cmd-enter");
+    app.key("secondary-enter");
 
     app.click_cell("town", 1, 2);
     app.type_text("Porto");
     app.key("enter");
     app.screenshot("result edit");
-    app.key("cmd-enter");
+    app.key("secondary-enter");
     app.until_label("Changes to customers submitted");
     app.screenshot("result submitted");
     assert_eq!(app.scalar("SELECT city FROM customers WHERE id = 2"), "Porto");
@@ -392,10 +398,10 @@ fn a_console_explains_a_statement() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
     app.until_role(Role::TreeItem, "orders");
-    app.key("cmd-shift-l");
+    app.key("secondary-shift-l");
     app.until_label("SQL");
     app.type_text("SELECT * FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.status = 'new'");
-    app.key("cmd-shift-e");
+    app.key("secondary-shift-e");
     app.until_label("SEARCH o USING INDEX orders_by_status (status=?)");
     app.screenshot("plan");
 }
@@ -405,17 +411,17 @@ fn the_editor_formats_sql_and_comments_lines_out() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
     app.until_role(Role::TreeItem, "orders");
-    app.key("cmd-shift-l");
+    app.key("secondary-shift-l");
     app.until_label("SQL");
     app.type_text("select id, total from orders where status='new' -- 새 주문\n;select 1");
-    app.key("cmd-alt-l");
+    app.key("secondary-alt-l");
     app.screenshot("formatted");
     let text = "SELECT id, total\nFROM orders\nWHERE status = 'new' -- 새 주문\n;SELECT 1";
     assert_eq!(app.copy_all(), text);
 
-    app.key("cmd-up");
-    app.key("cmd-/");
-    app.key("cmd-/");
+    app.key(if cfg!(target_os = "macos") { "cmd-up" } else { "ctrl-home" });
+    app.key("secondary-/");
+    app.key("secondary-/");
     app.screenshot("commented");
     assert_eq!(app.copy_all(), text.replace("SELECT id", "-- SELECT id").replace("FROM", "-- FROM"));
 }
@@ -427,17 +433,17 @@ fn a_console_runs_on_any_database_of_the_server() {
     // Folds the first database, as the schemas of other tests push the next one away.
     app.open_tree_item("rdg");
     app.open_tree_item("postgres");
-    app.key("cmd-shift-l");
+    app.key("secondary-shift-l");
     app.until_label("server / postgres");
     app.type_text("SELECT current_database()");
-    app.key("cmd-enter");
+    app.key("secondary-enter");
     assert_eq!(app.copy_cell("current_database", 0), "postgres");
     app.screenshot("databases");
 
     app.click("server / postgres");
     let item = app.until_role(Role::MenuItem, "server");
     app.click_element(&item, 1);
-    app.key("cmd-enter");
+    app.key("secondary-enter");
     assert_eq!(app.copy_cell("current_database", 0), "rdg");
 }
 
@@ -448,11 +454,11 @@ fn hidden_schemas_stay_hidden_after_a_restart() {
     app.open_tree_item("rdg");
     app.open_tree_item("postgres");
     app.until_role(Role::TreeItem, "public");
-    app.key("cmd-shift-l");
+    app.key("secondary-shift-l");
     app.until_label("server / postgres");
     app.type_text("CREATE SCHEMA IF NOT EXISTS archive; CREATE SCHEMA IF NOT EXISTS staging");
-    app.key("cmd-a");
-    app.key("cmd-enter");
+    app.key("secondary-a");
+    app.key("secondary-enter");
     app.choose_in_menu(Role::TreeItem, "archive", "Hide Schema");
     app.choose_in_menu(Role::TreeItem, "postgres", "Choose Schemas…");
     let staging = app.until_role(Role::CheckBox, "staging");
@@ -475,15 +481,15 @@ fn a_delete_without_where_asks_first() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
     app.until_role(Role::TreeItem, "orders");
-    app.key("cmd-shift-l");
+    app.key("secondary-shift-l");
     app.until_label("SQL");
     app.type_text("DELETE FROM orders");
-    app.key("cmd-enter");
+    app.key("secondary-enter");
     app.until_label("Run Without WHERE?");
     app.screenshot("risky");
     app.click("Cancel");
     assert_eq!(app.scalar("SELECT count(*) FROM orders"), "1200");
-    app.key("cmd-enter");
+    app.key("secondary-enter");
     app.click("Run");
     app.until_scalar("SELECT count(*) FROM orders", "0");
 }
@@ -493,10 +499,10 @@ fn a_query_asks_for_its_parameters() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
     app.until_role(Role::TreeItem, "orders");
-    app.key("cmd-shift-l");
+    app.key("secondary-shift-l");
     app.until_label("SQL");
     app.type_text("SELECT id, :greeting AS hi FROM customers WHERE city = :city OR id = :id ORDER BY id");
-    app.key("cmd-enter");
+    app.key("secondary-enter");
     app.until_role(Role::TextInput, ":greeting");
     app.type_text("it's");
     app.click_field(":city");
@@ -519,14 +525,14 @@ fn an_sql_file_is_opened_run_and_saved() {
     std::fs::write(&path, "SELECT name FROM customers\r\nWHERE vip").unwrap();
     let (main, opened) = (app.main.clone(), path.clone());
     app.act(|window, cx| main.update(cx, |main, cx| main.open_file(opened, window, cx)));
-    app.key("cmd-enter");
+    app.key("secondary-enter");
     app.until_role(Role::ColumnHeader, "name");
 
-    app.key("cmd-down");
+    app.key("secondary-down");
     app.type_text(" AND id = 1");
     app.until_role(Role::Tab, "report.sql •");
     app.screenshot("file");
-    app.key("cmd-s");
+    app.key("secondary-s");
     app.until_role(Role::Tab, "report.sql");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "SELECT name FROM customers\r\nWHERE vip AND id = 1");
 }
@@ -536,16 +542,16 @@ fn an_old_statement_comes_back_from_the_history() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
     app.until_role(Role::TreeItem, "orders");
-    app.key("cmd-shift-l");
+    app.key("secondary-shift-l");
     app.until_label("SQL");
     for sql in ["SELECT max(total) AS highest FROM orders", "SELECT count(*) AS people FROM customers"] {
-        app.key("cmd-a");
+        app.key("secondary-a");
         app.type_text(sql);
-        app.key("cmd-enter");
+        app.key("secondary-enter");
         app.until_role(Role::ColumnHeader, sql.split(' ').nth(3).unwrap());
     }
-    app.key("cmd-a");
-    app.key("cmd-alt-e");
+    app.key("secondary-a");
+    app.key("secondary-alt-e");
     app.key("down");
     app.screenshot("history");
     app.type_text("total orders");
@@ -558,7 +564,7 @@ fn the_definition_of_a_table_is_shown() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
     app.click("orders");
-    app.key("cmd-b");
+    app.key("secondary-b");
     app.until_role(Role::Tab, "orders DDL");
     app.until("the definition", |window| window.find_all_by_label("Loading").is_empty().then_some(()));
     app.screenshot("ddl");
@@ -589,7 +595,7 @@ fn table_edits_are_submitted_together() {
     app.key("escape");
     assert_eq!(app.scalar("SELECT count(*) FROM customers WHERE city = 'Porto'"), "0");
 
-    app.key("cmd-enter");
+    app.key("secondary-enter");
     app.until_label("Changes to customers submitted");
     app.screenshot("submitted");
     assert_eq!(app.scalar("SELECT name FROM customers WHERE city = 'Porto'"), "Ben Ortiz");
@@ -606,15 +612,15 @@ fn a_row_is_cloned_and_a_cell_gets_its_default() {
     app.until_role(Role::ColumnHeader, "vip");
 
     app.click_cell("vip", 0, 1);
-    app.key("cmd-alt-d");
+    app.key("secondary-alt-d");
     app.click_cell("name", 2, 1);
-    app.key("cmd-d");
+    app.key("secondary-d");
     app.click_cell("email", 6, 2);
-    app.key("cmd-a");
+    app.key("secondary-a");
     app.type_text("second@example.com");
     app.key("enter");
     app.screenshot("clone");
-    app.key("cmd-enter");
+    app.key("secondary-enter");
     app.until_label("Changes to customers submitted");
     assert_eq!(app.scalar("SELECT vip FROM customers WHERE id = 1"), "0");
     assert_eq!(app.scalar("SELECT id || name || city FROM customers WHERE email LIKE 'second%'"), "7Chloe RouxLyon");
@@ -633,13 +639,13 @@ fn columns_are_pinned_hidden_and_moved() {
     app.screenshot("columns");
     app.click_cell("city", 0, 1);
     app.key("shift-end");
-    app.key("cmd-c");
+    app.key("secondary-c");
     assert_eq!(app.clipboard(), "Seoul\t1\t1\tAda Park");
 
     app.click_cell("name", 0, 2);
     app.type_text("!");
     app.click("Show Hidden Columns");
-    app.key("cmd-enter");
+    app.key("secondary-enter");
     app.until_label("Changes to customers submitted");
     assert_eq!(app.scalar("SELECT name || email FROM customers WHERE id = 1"), "Ada Park!ada@example.com");
 }
@@ -710,7 +716,7 @@ fn foreign_keys_lead_to_the_rows_of_other_tables() {
     app.open_tree_item("shop");
     app.open_tree_item("orders");
     app.click_cell("customer_id", 1, 1);
-    app.key("cmd-b");
+    app.key("secondary-b");
     app.until_role(Role::ColumnHeader, "email");
     assert_eq!(app.copy_cell("email", 0), "chloe@example.com");
 
@@ -725,14 +731,14 @@ fn names_in_sql_lead_to_their_declaration() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
     app.until_role(Role::TreeItem, "orders");
-    app.key("cmd-shift-l");
+    app.key("secondary-shift-l");
     app.until_label("SQL");
     app.type_text("SELECT c.id FROM orders o JOIN customers c ON c.id = o.customer_id");
-    app.key("cmd-b");
+    app.key("secondary-b");
     app.until_role(Role::Tab, "orders DDL");
     app.until("the definition", |window| window.find_all_by_label("Loading").is_empty().then_some(()));
     app.screenshot("declaration");
-    app.key("cmd-c");
+    app.key("secondary-c");
     assert_eq!(app.clipboard(), "customer_id");
 }
 
@@ -817,16 +823,16 @@ fn a_routine_is_called_in_a_new_schema() {
     app.key("enter");
     app.until_role(Role::TreeItem, &schema);
 
-    app.key("cmd-shift-l");
+    app.key("secondary-shift-l");
     app.until_role(Role::Tab, "console");
     app.type_text(&format!("CREATE FUNCTION {schema}.twice(n int) RETURNS int LANGUAGE sql AS 'SELECT n * 2'"));
-    app.key("cmd-enter");
+    app.key("secondary-enter");
     app.open_tree_item(&schema);
     app.until_role(Role::TreeItem, "routines");
     app.open_tree_item("routines");
     app.choose_in_menu(Role::TreeItem, "twice", "Call in Console");
     app.until_role(Role::Tab, "console_1");
-    app.key("cmd-enter");
+    app.key("secondary-enter");
     app.until_label("Parameters");
     app.type_text("21");
     app.screenshot("call");
@@ -872,13 +878,13 @@ fn a_running_import_is_stopped() {
 fn selected_cells_show_their_totals() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
-    app.key("cmd-shift-l");
+    app.key("secondary-shift-l");
     app.until_role(Role::Tab, "console");
     app.type_text("SELECT 0.1 AS price UNION ALL SELECT 0.2 UNION ALL SELECT NULL");
-    app.key("cmd-enter");
+    app.key("secondary-enter");
     app.until_role(Role::ColumnHeader, "price");
     app.click_cell("price", 0, 1);
-    app.key("cmd-a");
+    app.key("secondary-a");
     app.until_label("3 cells, 2 not null   Sum 0.3   Avg 0.15   Min 0.1   Max 0.2");
     app.screenshot("totals");
 }
@@ -892,7 +898,7 @@ fn a_table_is_read_with_the_keyboard() {
     app.key("enter");
     app.until_role(Role::ColumnHeader, "email");
     // The first arrow key selects the first cell, and the next ones move on from there.
-    for key in ["down", "down", "right", "cmd-c"] {
+    for key in ["down", "down", "right", "secondary-c"] {
         app.key(key);
     }
     assert_eq!(app.clipboard(), app.scalar("SELECT name FROM customers WHERE id = 2"));
@@ -902,8 +908,8 @@ fn a_table_is_read_with_the_keyboard() {
 fn a_message_goes_away() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
-    app.key("cmd-shift-l");
-    app.key("cmd-s");
+    app.key("secondary-shift-l");
+    app.key("secondary-s");
     app.until_label("Saved");
     app.cx.advance_clock(Duration::from_secs(10));
     assert!(app.act(|window, _| window.find_all_by_label("Saved").is_empty()));
@@ -919,7 +925,7 @@ fn the_toolbar_acts_on_the_only_data_source() {
 #[test]
 fn the_explorer_is_used_with_the_keyboard() {
     let mut app = Driver::open();
-    app.key("cmd-1");
+    app.key("secondary-1");
     app.key("right");
     app.until_role(Role::TreeItem, "customers");
     for key in ["down", "down", "down", "enter"] {
@@ -927,11 +933,11 @@ fn the_explorer_is_used_with_the_keyboard() {
     }
     app.until_role(Role::ColumnHeader, "email");
     // From a table it goes back to the tree, and from there it hides the tree.
-    for key in ["cmd-1", "down", "enter"] {
+    for key in ["secondary-1", "down", "enter"] {
         app.key(key);
     }
     app.until_role(Role::ColumnHeader, "status");
-    for key in ["cmd-1", "cmd-1"] {
+    for key in ["secondary-1", "secondary-1"] {
         app.key(key);
     }
     assert!(app.act(|window, _| window.find_all_by_role(Role::TreeItem).is_empty()));
@@ -972,6 +978,6 @@ fn a_row_is_shown_as_a_record() {
     app.screenshot("record");
     // The click has selected the cell, and the arrow keys go to the next record.
     app.key("down");
-    app.key("cmd-c");
+    app.key("secondary-c");
     assert_eq!(app.clipboard(), app.scalar("SELECT name FROM customers WHERE id = 3"));
 }

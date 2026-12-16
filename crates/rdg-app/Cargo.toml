@@ -27,6 +27,9 @@ gpui-kit = { workspace = true, features = ["test-support"] }
 rusqlite.workspace = true
 tempfile.workspace = true
 
-[target.'cfg(target_os = "macos")'.dev-dependencies]
 # Text shaping for tests, which run without a window and off the main thread.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
 gpui_platform_apple.workspace = true
+
+[target.'cfg(not(target_os = "macos"))'.dev-dependencies]
+gpui_renderer_wgpu.workspace = true

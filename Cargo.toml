@@ -22,6 +22,7 @@ futures-util = "0.3"
 # are transparent.
 gpui-kit = { version = "=1.0.0", features = ["tree-sitter"] }
 gpui_platform_apple = { version = "=0.3.0", features = ["font-kit", "test-support"] }
+gpui_renderer_wgpu = "=0.3.0"
 keyring = "4"
 # Types in the editor's completion interface. Has to match gpui-kit.
 lsp-types = "0.97"

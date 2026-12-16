@@ -6259,6 +6259,7 @@ version = "0.1.0"
 dependencies = [
  "gpui-kit",
  "gpui_platform_apple",
+ "gpui_renderer_wgpu",
  "lsp-types",
  "rdg-db",
  "rdg-sql",
