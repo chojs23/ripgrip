@@ -440,9 +440,14 @@ impl Explorer {
         cx.notify();
     }
 
-    /// The data source of the selected node. Toolbar buttons act on it.
+    /// The data source of the selected node, or else the only one that there is. Toolbar
+    /// buttons act on it.
     pub fn current_source(&self) -> Option<Uuid> {
-        self.selected_index().map(|index| self.nodes[index].source)
+        if let Some(index) = self.selected_index() {
+            return Some(self.nodes[index].source);
+        }
+        let first = self.nodes.first()?.source;
+        self.nodes.iter().all(|node| node.source == first).then_some(first)
     }
 
     fn selected_index(&self) -> Option<usize> {

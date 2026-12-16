@@ -910,6 +910,13 @@ fn a_message_goes_away() {
 }
 
 #[test]
+fn the_toolbar_acts_on_the_only_data_source() {
+    let mut app = Driver::open();
+    app.click("Refresh");
+    app.until_role(Role::TreeItem, "customers");
+}
+
+#[test]
 fn the_explorer_is_used_with_the_keyboard() {
     let mut app = Driver::open();
     app.key("cmd-1");
