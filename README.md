@@ -2,7 +2,7 @@
 
 A fast, native database tool in the style of DataGrip, written in Rust with
 [GPUI](https://gpui-kit.com), the interface library of the Zed editor. It works with
-PostgreSQL, MySQL/MariaDB and SQLite.
+PostgreSQL, MySQL/MariaDB and SQLite, also through an SSH tunnel.
 
 ![A query console with its result](docs/images/console.png)
 
@@ -55,7 +55,7 @@ On Windows and Linux, use `Ctrl` in place of `Cmd`.
 
 ```sh
 cargo test --workspace                        # SQL, SQLite and the user interface
-docker compose up -d --wait                   # throwaway PostgreSQL and MySQL
+docker compose up -d --wait                   # throwaway PostgreSQL, MySQL and SSH servers
 cargo test --workspace -- --include-ignored   # everything
 docker compose down -v
 ```
