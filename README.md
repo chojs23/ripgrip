@@ -1,8 +1,8 @@
 # ripdatagrip
 
 A fast, native database tool in the style of DataGrip, written in Rust with
-[egui](https://github.com/emilk/egui). It works with PostgreSQL, MySQL/MariaDB
-and SQLite.
+[GPUI](https://gpui-kit.com), the interface library of the Zed editor. It works with
+PostgreSQL, MySQL/MariaDB and SQLite.
 
 ![A query console with its result](docs/images/console.png)
 
@@ -13,6 +13,9 @@ and SQLite.
 ```sh
 cargo run --release
 ```
+
+This needs [rustup](https://rustup.rs), which installs the Rust version from
+`rust-toolchain.toml` by itself.
 
 Click **+** in the Database Explorer, choose a database type and fill in the
 connection. Double-click a table to see its data, or press `Cmd+Shift+L` for a
@@ -33,6 +36,7 @@ On Windows and Linux, use `Ctrl` in place of `Cmd`.
 | | `Cmd+1` | Show or hide the Database Explorer |
 | Console | `Cmd+Enter` | Run the statement at the caret, or the selection |
 | | `Ctrl+Space` | Complete |
+| | `Cmd+F` | Find and replace |
 | Table data | `Enter`, `F2`, or just type | Edit the cell |
 | | `Cmd+Alt+N` | Set NULL |
 | | `Cmd+Backspace` | Delete the selected rows |
@@ -52,7 +56,7 @@ The user interface tests click through the real app without opening a window. To
 see what they see:
 
 ```sh
-RDG_SCREENSHOTS=/tmp/shots cargo test -p rdg-app --test app
+RDG_SCREENSHOTS=/tmp/shots cargo test -p rdg-app
 ```
 
 ## Documentation
