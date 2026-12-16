@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeSet, HashMap},
+    net::Ipv4Addr,
     pin::pin,
     sync::{Arc, Mutex},
     time::Duration,
@@ -40,11 +41,12 @@ impl Canceller {
 }
 
 impl Connection {
-    pub async fn open(source: &DataSource, password: Option<&str>) -> Result<Self> {
+    /// `tunnel` is the local port that leads to the server, if there is one.
+    pub async fn open(source: &DataSource, password: Option<&str>, tunnel: Option<u16>) -> Result<Self> {
         let mut config = Config::new();
         config
             .host(&source.host)
-            .port(source.port)
+            .port(tunnel.unwrap_or(source.port))
             .application_name("ripdatagrip")
             .connect_timeout(Duration::from_secs(10))
             .ssl_mode(match source.tls {
@@ -52,6 +54,10 @@ impl Connection {
                 TlsMode::Prefer => SslMode::Prefer,
                 TlsMode::Require | TlsMode::VerifyFull => SslMode::Require,
             });
+        if tunnel.is_some() {
+            // The certificate is still checked against `host`.
+            config.hostaddr(Ipv4Addr::LOCALHOST.into());
+        }
         if !source.user.is_empty() {
             config.user(&source.user);
         }

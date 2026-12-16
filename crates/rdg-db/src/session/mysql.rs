@@ -35,14 +35,17 @@ impl Canceller {
 }
 
 impl Connection {
-    pub async fn open(source: &DataSource, password: Option<&str>) -> Result<Self> {
+    /// `tunnel` is the local port that leads to the server, if there is one.
+    pub async fn open(source: &DataSource, password: Option<&str>, tunnel: Option<u16>) -> Result<Self> {
+        let (host, port) = tunnel.map_or((source.host.as_str(), source.port), |port| ("127.0.0.1", port));
         let opts = |tls: bool| -> Opts {
             let ssl = SslOpts::default()
+                .with_danger_tls_hostname_override(tunnel.map(|_| source.host.clone()))
                 .with_danger_accept_invalid_certs(!source.tls.verifies())
                 .with_danger_skip_domain_validation(!source.tls.verifies());
             OptsBuilder::default()
-                .ip_or_hostname(&source.host)
-                .tcp_port(source.port)
+                .ip_or_hostname(host)
+                .tcp_port(port)
                 .user(Some(&source.user).filter(|u| !u.is_empty()))
                 .pass(password)
                 .db_name(Some(&source.database).filter(|d| !d.is_empty()))

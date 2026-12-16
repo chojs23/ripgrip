@@ -24,3 +24,19 @@ services:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-prdg"]
       interval: 1s
       retries: 60
+  # Lets anyone in without a password or key, but only from this computer, and only to
+  # open tunnels to the servers above.
+  ssh:
+    image: alpine:3.22
+    command:
+      - sh
+      - -c
+      - |
+        apk add --no-cache openssh-server && ssh-keygen -A
+        adduser -D -s /sbin/nologin tunnel && passwd -d tunnel
+        exec /usr/sbin/sshd -D -e -o PermitEmptyPasswords=yes -o AllowTcpForwarding=local
+    ports: ["127.0.0.1:52222:22"]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "22"]
+      interval: 1s
+      retries: 60

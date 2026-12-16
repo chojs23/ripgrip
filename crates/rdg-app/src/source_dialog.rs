@@ -20,7 +20,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px,
 };
-use rdg_db::{DataSource, Engine, Result, SourceColor, TlsMode};
+use rdg_db::{DataSource, Engine, Result, SourceColor, Ssh, TlsMode};
 
 use crate::{
     backend::Backend,
@@ -61,6 +61,8 @@ struct Fields {
     password: Entity<InputState>,
     /// The name of the database, or its file.
     database: Entity<InputState>,
+    ssh_server: Entity<InputState>,
+    ssh_key: Entity<InputState>,
 }
 
 enum Test {
@@ -123,6 +125,7 @@ impl SourceDialog {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let ssh = source.ssh.clone().unwrap_or_default();
         let mut field = |text: &str| {
             let text = text.to_owned();
             cx.new(|cx| InputState::new(window, cx).default_value(text))
@@ -134,12 +137,29 @@ impl SourceDialog {
             user: field(&source.user),
             password: field(""),
             database: field(&source.database),
+            ssh_server: field(&ssh.server),
+            ssh_key: field(&ssh.key_file),
         };
+        for (field, hint) in [
+            (&fields.ssh_server, "user@host, if the database is behind one"),
+            (&fields.ssh_key, "~/.ssh/…, or empty for the agent and the usual keys"),
+        ] {
+            field.update(cx, |field, cx| field.set_placeholder(hint, window, cx));
+        }
         fields.password.update(cx, |field, cx| {
             field.set_masked(true, window, cx);
             field.set_placeholder(if is_new { "" } else { "<unchanged>" }, window, cx);
         });
-        let all = [&fields.name, &fields.host, &fields.port, &fields.user, &fields.password, &fields.database];
+        let all = [
+            &fields.name,
+            &fields.host,
+            &fields.port,
+            &fields.user,
+            &fields.password,
+            &fields.database,
+            &fields.ssh_server,
+            &fields.ssh_key,
+        ];
         let subscriptions = all.map(|field| {
             cx.subscribe_in(field, window, |form, field, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::Change) {
@@ -173,6 +193,9 @@ impl SourceDialog {
             source.host = text(&self.fields.host);
             source.port = text(&self.fields.port).trim().parse().unwrap_or(source.engine.default_port());
             source.user = text(&self.fields.user);
+            let server = text(&self.fields.ssh_server).trim().to_owned();
+            let key_file = text(&self.fields.ssh_key).trim().to_owned();
+            source.ssh = (!server.is_empty()).then_some(Ssh { server, key_file });
         }
         if source.name.trim().is_empty() || !self.named {
             source.name = source.suggested_name();
@@ -290,6 +313,10 @@ impl SourceDialog {
                 .child(row("", keychain_checkbox(self.source.save_password).on_change(save)))
                 .child(input("Database", &fields.database))
                 .child(row("TLS", tls))
+                .child(input("SSH server", &fields.ssh_server))
+                .when(!fields.ssh_server.read(cx).value().trim().is_empty(), |rows| {
+                    rows.child(input("SSH key", &fields.ssh_key))
+                })
         };
         let read_only = Checkbox::new("read-only").label("Read-only").checked(self.source.read_only).on_change(
             cx.listener(|form, read_only: &bool, _, cx| {

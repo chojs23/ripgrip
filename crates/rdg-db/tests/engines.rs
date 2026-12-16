@@ -6,8 +6,8 @@
 use std::time::{Duration, Instant};
 
 use rdg_db::{
-    Catalog, DataSource, DbObject, Engine, ErrorKind, Finish, ObjectKind, RoutineKind, Session, TableKind, Value,
-    ValueKind, Window, complete, edit,
+    Catalog, DataSource, DbObject, Engine, ErrorKind, Finish, ObjectKind, RoutineKind, Session, Ssh, TableKind,
+    Tunnels, Value, ValueKind, Window, complete, edit,
     edit::{EditTarget, RowChange, RowKey},
     export::{self, Exporter, Format},
 };
@@ -85,7 +85,7 @@ impl Fixture {
 }
 
 async fn connect(source: &DataSource) -> Session {
-    Session::connect(source, Some("rdg")).await.unwrap()
+    Session::connect(source, Some("rdg"), &Tunnels::default()).await.unwrap()
 }
 
 async fn run(session: &mut Session, sql: &str) -> Finish {
@@ -316,6 +316,29 @@ for_each_engine!(
     cancels_a_running_statement,
     exports_every_row,
 );
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn connects_through_an_ssh_server() {
+    let directory = tempfile::tempdir().unwrap();
+    let (config, known_hosts) = (directory.path().join("config"), directory.path().join("known_hosts"));
+    let keys = std::process::Command::new("ssh-keyscan").args(["-p", "52222", "127.0.0.1"]).output().unwrap();
+    std::fs::write(&known_hosts, keys.stdout).unwrap();
+    let known_hosts = known_hosts.display();
+    let text = format!(
+        "Host bastion\n HostName 127.0.0.1\n Port 52222\n User tunnel\n UserKnownHostsFile \"{known_hosts}\"\n"
+    );
+    std::fs::write(&config, text).unwrap();
+
+    let tunnels = Tunnels::with_config(config);
+    for (engine, host, user) in [(Engine::Postgres, "postgres", "postgres"), (Engine::Mysql, "mysql", "root")] {
+        // These host names only exist in the network of the containers.
+        let ssh = Some(Ssh { server: "bastion".into(), ..Ssh::default() });
+        let source = DataSource { host: host.into(), user: user.into(), ssh, ..DataSource::new(engine) };
+        let mut session = Session::connect(&source, Some("rdg"), &tunnels).await.unwrap();
+        assert_eq!(rows(&mut session, "SELECT 1").await, [[Some("1".to_owned())]]);
+    }
+}
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]

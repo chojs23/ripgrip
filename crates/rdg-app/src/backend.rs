@@ -15,7 +15,7 @@ use std::{
 use gpui_kit::{Context, Task, Window as UiWindow};
 use rdg_db::{
     Canceller, Catalog, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, MemorySecrets, Plan, Result,
-    ResultSet, SecretStore, Session, Window,
+    ResultSet, SecretStore, Session, Tunnels, Window,
     export::{Exporter, Format},
 };
 use tokio::{
@@ -30,63 +30,65 @@ pub type Job<T> = oneshot::Receiver<T>;
 #[derive(Clone)]
 pub struct Backend {
     runtime: Arc<Runtime>,
-    passwords: Arc<Passwords>,
+    access: Arc<Access>,
 }
 
-/// Where passwords come from: typed in this run first, then the keychain.
-struct Passwords {
+/// What connecting takes besides the settings of a data source.
+struct Access {
+    /// The passwords that were typed in this run come before those in the keychain.
     memory: MemorySecrets,
     saved: Arc<dyn SecretStore>,
+    tunnels: Tunnels,
 }
 
 impl Backend {
     pub fn new(saved: Arc<dyn SecretStore>) -> std::io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build()?;
-        let passwords = Arc::new(Passwords { memory: MemorySecrets::default(), saved });
-        Ok(Self { runtime: Arc::new(runtime), passwords })
+        let access = Arc::new(Access { memory: MemorySecrets::default(), saved, tunnels: Tunnels::default() });
+        Ok(Self { runtime: Arc::new(runtime), access })
     }
 
     /// Keeps a password for this run, and in the keychain if the source asks for it.
     pub fn set_password(&self, source: &DataSource, password: &str) -> Result<()> {
-        self.passwords.memory.set(source.root(), password)?;
+        self.access.memory.set(source.root(), password)?;
         if source.save_password {
-            self.passwords.saved.set(source.root(), password)
+            self.access.saved.set(source.root(), password)
         } else {
-            self.passwords.saved.remove(source.root())
+            self.access.saved.remove(source.root())
         }
     }
 
     /// Moves a known password after "save the password" was switched on or off.
     pub fn move_password(&self, source: &DataSource) -> Result<()> {
-        let known = match self.passwords.memory.get(source.root())? {
+        let known = match self.access.memory.get(source.root())? {
             Some(password) => Some(password),
-            None => self.passwords.saved.get(source.root())?,
+            None => self.access.saved.get(source.root())?,
         };
         known.map_or(Ok(()), |password| self.set_password(source, &password))
     }
 
     pub fn forget_password(&self, source: &DataSource) -> Result<()> {
-        self.passwords.memory.remove(source.root())?;
-        self.passwords.saved.remove(source.root())
+        self.access.memory.remove(source.root())?;
+        self.access.saved.remove(source.root())
     }
 
     pub fn introspect(&self, source: &DataSource) -> Job<Result<Catalog>> {
-        let (source, passwords) = (source.clone(), self.passwords.clone());
-        self.spawn(async move { connect(&source, &passwords).await?.introspect().await })
+        let (source, access) = (source.clone(), self.access.clone());
+        self.spawn(async move { connect(&source, &access).await?.introspect().await })
     }
 
     pub fn ddl(&self, source: &DataSource, object: &DbObject) -> Job<Result<String>> {
-        let (source, object, passwords) = (source.clone(), object.clone(), self.passwords.clone());
-        self.spawn(async move { connect(&source, &passwords).await?.ddl(&object).await })
+        let (source, object, access) = (source.clone(), object.clone(), self.access.clone());
+        self.spawn(async move { connect(&source, &access).await?.ddl(&object).await })
     }
 
     /// Tries a data source that is still being edited, so the password is not saved.
     pub fn test(&self, source: &DataSource, password: Option<String>) -> Job<Result<()>> {
-        let (source, passwords) = (source.clone(), self.passwords.clone());
+        let (source, access) = (source.clone(), self.access.clone());
         self.spawn(async move {
             match password {
-                Some(password) => Session::connect(&source, Some(&password)).await.map(|_| ()),
-                None => connect(&source, &passwords).await.map(|_| ()),
+                Some(password) => Session::connect(&source, Some(&password), &access.tunnels).await.map(|_| ()),
+                None => connect(&source, &access).await.map(|_| ()),
             }
         })
     }
@@ -114,7 +116,7 @@ impl Backend {
         let canceller = Arc::new(Mutex::new(None));
         let actor = Actor {
             source: source.clone(),
-            passwords: self.passwords.clone(),
+            access: self.access.clone(),
             session: None,
             manual: false,
             canceller: canceller.clone(),
@@ -132,24 +134,24 @@ impl Backend {
     }
 }
 
-async fn connect(source: &DataSource, passwords: &Arc<Passwords>) -> Result<Session> {
-    let password = match (source.engine, passwords.memory.get(source.root())?) {
+async fn connect(source: &DataSource, access: &Arc<Access>) -> Result<Session> {
+    let password = match (source.engine, access.memory.get(source.root())?) {
         (Engine::Sqlite, _) => None,
         (_, Some(password)) => Some(password),
         (_, None) if source.save_password => {
             // The keychain can show a prompt and block for as long as the user likes.
-            let (id, store) = (source.root(), passwords.clone());
+            let (id, store) = (source.root(), access.clone());
             let saved = tokio::task::spawn_blocking(move || store.saved.get(id))
                 .await
                 .map_err(|e| DbError::new(ErrorKind::Io, e.to_string()))??;
             if let Some(password) = &saved {
-                passwords.memory.set(source.root(), password)?;
+                access.memory.set(source.root(), password)?;
             }
             saved
         }
         (_, None) => None,
     };
-    Session::connect(source, password.as_deref()).await
+    Session::connect(source, password.as_deref(), &access.tunnels).await
 }
 
 pub enum Command {
@@ -234,7 +236,7 @@ impl SessionHandle {
 /// Owns one session and works through its commands one by one.
 struct Actor {
     source: DataSource,
-    passwords: Arc<Passwords>,
+    access: Arc<Access>,
     session: Option<Session>,
     manual: bool,
     canceller: Arc<Mutex<Option<Canceller>>>,
@@ -356,7 +358,7 @@ impl Actor {
 
     async fn session(&mut self) -> Result<&mut Session> {
         if self.session.is_none() {
-            let mut session = connect(&self.source, &self.passwords).await?;
+            let mut session = connect(&self.source, &self.access).await?;
             if self.manual {
                 session.set_manual(true).await?;
             }

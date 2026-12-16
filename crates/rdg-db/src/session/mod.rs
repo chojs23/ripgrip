@@ -2,12 +2,15 @@ mod mysql;
 mod postgres;
 mod sqlite;
 
+use std::sync::Arc;
+
 use rdg_sql::{StatementKind, TokenKind, statement_kind, tokenize};
 
 use crate::{
     Catalog, Collector, Column, DataSource, DbError, Engine, ErrorKind, Plan, Result, ResultSet, Value, Window,
     catalog::{Assembler, CatalogQueries, text},
     plan,
+    tunnel::{Tunnel, Tunnels},
 };
 
 /// Receives the rows of a statement as they arrive.
@@ -40,6 +43,8 @@ pub enum Finish {
 /// [`Canceller`], which works from any other task.
 pub struct Session {
     driver: Driver,
+    /// Stays open for as long as a session uses it.
+    _tunnel: Option<Arc<Tunnel>>,
     engine: Engine,
     database: String,
     manual: bool,
@@ -75,14 +80,21 @@ impl Canceller {
 }
 
 impl Session {
-    pub async fn connect(source: &DataSource, password: Option<&str>) -> Result<Self> {
+    pub async fn connect(source: &DataSource, password: Option<&str>, tunnels: &Tunnels) -> Result<Self> {
+        let tunnel = tunnels.open(source).await?;
+        let port = tunnel.as_ref().map(|tunnel| tunnel.port);
         let driver = match source.engine {
-            Engine::Postgres => Driver::Postgres(postgres::Connection::open(source, password).await?),
-            Engine::Mysql => Driver::Mysql(Box::new(mysql::Connection::open(source, password).await?)),
-            Engine::Sqlite => Driver::Sqlite(sqlite::Connection::open(source)?),
+            Engine::Postgres => postgres::Connection::open(source, password, port).await.map(Driver::Postgres),
+            Engine::Mysql => mysql::Connection::open(source, password, port).await.map(Box::new).map(Driver::Mysql),
+            Engine::Sqlite => sqlite::Connection::open(source).map(Driver::Sqlite),
+        };
+        let driver = match (driver, &tunnel) {
+            (Err(error), Some(tunnel)) => return Err(tunnel.explain(error).await),
+            (driver, _) => driver?,
         };
         Ok(Self {
             driver,
+            _tunnel: tunnel,
             engine: source.engine,
             database: source.database.clone(),
             manual: false,

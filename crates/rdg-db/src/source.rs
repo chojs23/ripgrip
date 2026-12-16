@@ -2,6 +2,8 @@ use rdg_sql::Dialect;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::Ssh;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Engine {
@@ -115,6 +117,9 @@ pub struct DataSource {
     #[serde(default)]
     pub database: String,
     pub tls: TlsMode,
+    /// The way to a server that cannot be reached from here.
+    #[serde(default)]
+    pub ssh: Option<Ssh>,
     #[serde(default)]
     pub read_only: bool,
     #[serde(default)]
@@ -136,6 +141,7 @@ impl DataSource {
             user: String::new(),
             database: String::new(),
             tls: TlsMode::Prefer,
+            ssh: None,
             read_only: false,
             color: None,
             save_password: true,
