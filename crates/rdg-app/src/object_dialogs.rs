@@ -1,4 +1,4 @@
-//! Renames, drops and empties one thing in a database.
+//! Names, drops and empties one thing in a database.
 
 use gpui_kit::{
     App, Context, Entity, FocusHandle, Focusable as _, SharedString, Subscription, Window,
@@ -15,6 +15,7 @@ use gpui_kit::{
 use rdg_db::{
     DataSource, DbObject, Engine,
     change::{self, Item},
+    template,
 };
 
 use crate::{
@@ -23,36 +24,38 @@ use crate::{
 };
 
 // ----------------------------------------------------------------------------
-// Rename
+// Name
 // ----------------------------------------------------------------------------
 
-pub struct RenameForm {
+/// Gives something another name, or makes a new schema.
+pub struct NameForm {
     engine: Engine,
-    item: Item,
+    item: Option<Item>,
     name: Entity<InputState>,
     _typed: Subscription,
 }
 
-impl RenameForm {
-    /// `on_done` gets the new name.
+impl NameForm {
+    /// Without an item, this makes a schema. `on_done` gets the new name.
     pub fn open(
-        item: Item,
+        item: Option<Item>,
         source: DataSource,
         workspace: &Entity<Workspace>,
         on_done: impl Fn(String, &mut Window, &mut App) + 'static,
         window: &mut Window,
         cx: &mut App,
     ) {
-        let look = Look {
-            title: format!("Rename {} {}", item.noun(), item.name()),
-            button: "Rename",
-            width: px(480.),
-            preview_height: px(84.),
+        let (title, button) = match &item {
+            Some(item) => (format!("Rename {} {}", item.noun(), item.name()), "Rename"),
+            None => (format!("New Schema in {}", source.title()), "Create"),
         };
+        let look = Look { title, button, width: px(480.), preview_height: px(84.) };
         let form = cx.new(|cx| {
+            let old = item.as_ref().map_or("", Item::name).to_owned();
             let name = cx.new(|cx| {
-                let mut name = InputState::new(window, cx).default_value(item.name().to_owned());
-                name.set_selected_range(0..item.name().len(), cx);
+                let end = old.len();
+                let mut name = InputState::new(window, cx).default_value(old);
+                name.set_selected_range(0..end, cx);
                 name
             });
             let typed = cx.subscribe(&name, |_, _, event: &InputEvent, cx| {
@@ -71,15 +74,19 @@ impl RenameForm {
     }
 }
 
-impl ChangeForm for RenameForm {
+impl ChangeForm for NameForm {
     fn statements(&self, cx: &App) -> Result<Vec<String>, SharedString> {
         let name = self.name.read(cx).value();
-        match name.trim() {
-            name if name.is_empty() || name == self.item.name() => Err("Type a new name".into()),
-            name => change::rename(self.engine, &self.item, name)
-                .map(|sql| vec![sql])
-                .ok_or_else(|| format!("{} cannot rename this", self.engine.label()).into()),
+        let name = name.trim();
+        if name.is_empty() || self.item.as_ref().is_some_and(|item| item.name() == name) {
+            let hint = if self.item.is_some() { "Type a new name" } else { "Type a name" };
+            return Err(hint.into());
         }
+        let sql = match &self.item {
+            Some(item) => change::rename(self.engine, item, name),
+            None => template::schema(self.engine, name),
+        };
+        sql.map(|sql| vec![sql]).ok_or_else(|| format!("{} has no statement for this", self.engine.label()).into())
     }
 
     fn first_field(&self, cx: &App) -> Option<FocusHandle> {
@@ -87,10 +94,10 @@ impl ChangeForm for RenameForm {
     }
 }
 
-impl Render for RenameForm {
+impl Render for NameForm {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let field = div().flex_1().child(Input::new(&self.name).aria_label("New Name"));
-        h_flex().gap(px(12.)).child("New name").child(field)
+        let field = div().flex_1().child(Input::new(&self.name).aria_label("Name"));
+        h_flex().gap(px(12.)).child("Name").child(field)
     }
 }
 
@@ -136,7 +143,7 @@ impl ChangeForm for RemoveForm {
             Removal::Drop(item) => change::drop(self.engine, item, self.cascade),
             Removal::Truncate(table) => Some(change::truncate(self.engine, table, self.cascade)),
         };
-        sql.map(|sql| vec![sql]).ok_or_else(|| format!("{} cannot drop this", self.engine.label()).into())
+        sql.map(|sql| vec![sql]).ok_or_else(|| format!("{} has no statement for this", self.engine.label()).into())
     }
 }
 

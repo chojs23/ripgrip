@@ -3,7 +3,7 @@
 //! - [`DataSource`] and [`Store`]: what to connect to, and where that is saved
 //! - [`Session`]: one open connection that runs statements
 //! - [`Catalog`]: the introspected schemas, tables and columns
-//! - [`edit`], [`change`], [`design`], [`export`], [`complete`] and [`navigate`]: features
+//! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`complete`] and [`navigate`]: features
 //!   built on top of those
 
 mod catalog;
@@ -21,6 +21,7 @@ mod secrets;
 mod session;
 mod source;
 mod store;
+pub mod template;
 mod tunnel;
 mod value;
 

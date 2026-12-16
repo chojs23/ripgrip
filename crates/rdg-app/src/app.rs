@@ -36,7 +36,7 @@ use crate::{
     files::{SqlFile, choose_file, choose_new_file},
     grid, history,
     keys::bind,
-    object_dialogs::{Removal, RemoveForm, RenameForm},
+    object_dialogs::{NameForm, Removal, RemoveForm},
     schema_dialog::SchemaDialog,
     source_dialog::{Confirmed, OnConfirm, PasswordPrompt, SourceDialog},
     table_dialog::TableForm,
@@ -386,6 +386,18 @@ impl MainWindow {
                     Err(error) => self.show(Err(error), cx),
                 }
             }
+            Action::NewQuery { source: id, sql } => {
+                let Some(source) = source(id) else { return };
+                let console = self.workspace.update(cx, |workspace, cx| {
+                    let console = workspace.new_console(&source, cx)?;
+                    workspace.store.save_console(&console, sql)?;
+                    Ok(console)
+                });
+                match console {
+                    Ok(console) => self.open_console(&console, window, cx),
+                    Err(error) => self.show(Err(error), cx),
+                }
+            }
             Action::OpenConsole(console) => self.open_console(console, window, cx),
             Action::DeleteConsole(console) => {
                 let question = Question {
@@ -421,13 +433,24 @@ impl MainWindow {
                 };
                 TableForm::open(schema.clone(), old, source, &workspace, on_done, window, cx);
             }
+            Action::NewSchema(id) => {
+                let Some(source) = self.writable(*id, cx) else { return };
+                let (app, id, workspace) = (cx.weak_entity(), *id, self.workspace.clone());
+                let on_done = move |name: String, window: &mut Window, cx: &mut App| {
+                    let _ = app.update(cx, |app, cx| {
+                        app.status = Status { text: format!("{name} created"), is_error: false };
+                        app.structure_changed(id, None, window, cx);
+                    });
+                };
+                NameForm::open(None, source, &workspace, on_done, window, cx);
+            }
             Action::Rename { source: id, item } => {
                 let Some(source) = self.writable(*id, cx) else { return };
                 let (app, old, id, workspace) = (cx.weak_entity(), item.clone(), *id, self.workspace.clone());
                 let on_done = move |name: String, window: &mut Window, cx: &mut App| {
                     let _ = app.update(cx, |app, cx| app.renamed(id, &old, &name, window, cx));
                 };
-                RenameForm::open(item.clone(), source, &workspace, on_done, window, cx);
+                NameForm::open(Some(item.clone()), source, &workspace, on_done, window, cx);
             }
             Action::Drop { source: id, item } => {
                 let Some(source) = self.writable(*id, cx) else { return };

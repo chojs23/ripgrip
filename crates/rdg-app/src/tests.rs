@@ -788,3 +788,41 @@ fn a_table_is_created_and_changed() {
     app.key("enter");
     app.until_scalar("SELECT group_concat(name) FROM pragma_table_info('visits')", "id,customer,note");
 }
+
+#[test]
+#[ignore = "needs docker compose up"]
+fn a_routine_is_called_in_a_new_schema() {
+    let mut app = Driver::open_postgres();
+    let schema = format!("calls_{}", uuid::Uuid::new_v4().simple());
+    // Folds the first database, as the schemas of other tests push the next one away.
+    app.open_tree_item("rdg");
+    app.open_tree_item("postgres");
+    app.until_role(Role::TreeItem, "public");
+    app.choose_in_menu(Role::TreeItem, "postgres", "New Schema…");
+    app.until_label("New Schema in server / postgres");
+    app.type_text(&schema);
+    app.key("enter");
+    app.until_role(Role::TreeItem, &schema);
+
+    app.key("cmd-shift-l");
+    app.until_role(Role::Tab, "console");
+    app.type_text(&format!("CREATE FUNCTION {schema}.twice(n int) RETURNS int LANGUAGE sql AS 'SELECT n * 2'"));
+    app.key("cmd-enter");
+    app.open_tree_item(&schema);
+    app.until_role(Role::TreeItem, "routines");
+    app.open_tree_item("routines");
+    app.choose_in_menu(Role::TreeItem, "twice", "Call in Console");
+    app.until_role(Role::Tab, "console_1");
+    app.key("cmd-enter");
+    app.until_label("Parameters");
+    app.type_text("21");
+    app.screenshot("call");
+    app.key("enter");
+    assert_eq!(app.copy_cell("twice", 0), "42");
+
+    app.choose_in_menu(Role::TreeItem, &schema, "Drop…");
+    app.until_label(&format!("Drop Schema {schema}"));
+    app.click("Drop dependent objects too");
+    app.click("Drop");
+    app.until("the schema to go", |window| window.find_all_by_label(&schema).is_empty().then_some(()));
+}

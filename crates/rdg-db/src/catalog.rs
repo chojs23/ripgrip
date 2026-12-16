@@ -83,6 +83,7 @@ pub struct ForeignKey {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Routine {
     pub name: String,
+    /// Such as `a integer, OUT b text`.
     pub arguments: String,
     pub kind: RoutineKind,
 }
@@ -409,7 +410,9 @@ fn mysql(database: &str) -> CatalogQueries {
         ),
         routines: Some(format!(
             "SELECT r.ROUTINE_SCHEMA, r.ROUTINE_NAME,
-                    (SELECT GROUP_CONCAT(PARAMETER_NAME, ' ', DTD_IDENTIFIER ORDER BY ORDINAL_POSITION SEPARATOR ', ')
+                    (SELECT GROUP_CONCAT(IF(PARAMETER_MODE = 'IN', '', CONCAT(PARAMETER_MODE, ' ')),
+                                         PARAMETER_NAME, ' ', DTD_IDENTIFIER
+                                         ORDER BY ORDINAL_POSITION SEPARATOR ', ')
                      FROM information_schema.PARAMETERS p
                      WHERE p.SPECIFIC_SCHEMA = r.ROUTINE_SCHEMA AND p.SPECIFIC_NAME = r.SPECIFIC_NAME
                        AND p.ROUTINE_TYPE = r.ROUTINE_TYPE AND p.ORDINAL_POSITION > 0),

@@ -14,6 +14,11 @@ pub enum Action {
     /// Connects and loads the structure again.
     Refresh(Uuid),
     NewConsole(Uuid),
+    /// Opens a new console with this text, and leaves it to the user to run it.
+    NewQuery {
+        source: Uuid,
+        sql: String,
+    },
     OpenConsole(Console),
     DeleteConsole(Console),
     OpenTable {
@@ -35,6 +40,7 @@ pub enum Action {
         schema: String,
         table: Option<String>,
     },
+    NewSchema(Uuid),
     Rename {
         source: Uuid,
         item: Item,

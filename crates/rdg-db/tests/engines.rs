@@ -14,7 +14,7 @@ use rdg_db::{
     edit,
     edit::{EditTarget, NewValue, RowChange, RowKey},
     export::{self, Exporter, Format},
-    navigate,
+    navigate, template,
 };
 use uuid::Uuid;
 
@@ -497,6 +497,39 @@ async fn postgres_shows_any_type_as_text() {
     let kinds: Vec<_> = results[0].columns.iter().map(|c| c.kind).collect();
     assert_eq!(kinds[..4], [ValueKind::Number, ValueKind::Json, ValueKind::Bool, ValueKind::Binary]);
     assert_eq!(results[0].columns[4].type_name, "int4[]");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn calls_routines() {
+    let postgres = [
+        "CREATE FUNCTION half(n int, OUT h int) LANGUAGE sql AS 'SELECT n / 2'",
+        "CREATE PROCEDURE add_up(a int, INOUT b int) LANGUAGE plpgsql AS 'BEGIN b := a + b; END'",
+    ];
+    let mysql = [
+        "CREATE FUNCTION half(n int) RETURNS int DETERMINISTIC RETURN n DIV 2",
+        "CREATE PROCEDURE add_up(a int, INOUT b int) SET b = a + b",
+    ];
+    for (engine, create) in [(Engine::Postgres, postgres), (Engine::Mysql, mysql)] {
+        let fixture = Fixture::new(engine).await;
+        let mut session = fixture.session().await;
+        for sql in create {
+            run(&mut session, sql).await;
+        }
+        let catalog = session.introspect().await.unwrap();
+        for (name, expected) in [("half", "10"), ("add_up", "40")] {
+            let routine = catalog.schema(&fixture.schema).unwrap().routines.iter().find(|r| r.name == name).unwrap();
+            let kind = ObjectKind::Routine { kind: routine.kind, arguments: routine.arguments.clone() };
+            let object = DbObject { schema: fixture.schema.clone(), name: name.into(), kind };
+            let sql = template::call(engine, &object).unwrap();
+            let sql = sql.replace(":n", "20").replace(":a", "20").replace(":b", "20");
+            let (last, before) = sql.lines().collect::<Vec<_>>().split_last().map(|(a, b)| (*a, b.to_vec())).unwrap();
+            for statement in before {
+                run(&mut session, statement).await;
+            }
+            assert_eq!(rows(&mut session, last).await, [[Some(expected.to_owned())]], "{sql}");
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

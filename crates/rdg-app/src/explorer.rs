@@ -29,6 +29,7 @@ use gpui_kit::{
 use rdg_db::{
     Console, DataSource, DbObject, Engine, ObjectKind, Schema, Table, TableKind,
     change::{self, Item, PartKind},
+    template,
 };
 use uuid::Uuid;
 
@@ -597,8 +598,10 @@ impl Explorer {
         let has_schemas = self.workspace.read(cx).catalog(node.source).is_some_and(|catalog| {
             catalog.schemas.len() > 1 && (node.target == Target::Database || catalog.databases.is_empty())
         });
-        let source = self.workspace.read(cx).source(node.source).filter(|source| !source.read_only);
-        let engine = source.map(|source| source.engine);
+        let source = self.workspace.read(cx).source(node.source);
+        let engine = source.map_or(Engine::Sqlite, |source| source.engine);
+        let source = source.filter(|source| !source.read_only);
+        let changeable = source.cloned();
         let nodes = self.nodes.clone();
         let full_text = node.label.clone();
         h_flex()
@@ -634,9 +637,9 @@ impl Explorer {
             .child(detail)
             .context_menu(move |menu, _, _| {
                 let emit = emit_from(explorer.clone());
-                let menu = context_menu(menu, &menu_node, has_schemas, emit.clone());
-                match engine {
-                    Some(engine) => change_menu(menu, &menu_node, engine, emit),
+                let menu = context_menu(menu, &menu_node, engine, has_schemas, emit.clone());
+                match &changeable {
+                    Some(source) => change_menu(menu, &menu_node, source, emit),
                     None => menu,
                 }
             })
@@ -713,6 +716,7 @@ pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone 
 fn context_menu(
     menu: PopupMenu,
     node: &Node,
+    engine: Engine,
     has_schemas: bool,
     emit: impl Fn(Action, &mut App) + Clone + 'static,
 ) -> PopupMenu {
@@ -749,6 +753,9 @@ fn context_menu(
         Target::Object(object) => {
             let is_table = matches!(object.kind, ObjectKind::Table(_));
             menu.when(is_table, |menu| menu.item(item("Open Data", open_object(source, object))))
+                .when_some(template::call(engine, object), |menu, sql| {
+                    menu.item(item("Call in Console", Action::NewQuery { source, sql }))
+                })
                 .item(item("Show DDL", Action::ShowDdl { source, object: object.clone(), column: None }))
                 .item(item("New Query Console", Action::NewConsole(source)))
                 .separator()
@@ -763,13 +770,25 @@ fn context_menu(
 fn change_menu(
     menu: PopupMenu,
     node: &Node,
-    engine: Engine,
+    DataSource { engine, database, .. }: &DataSource,
     emit: impl Fn(Action, &mut App) + Clone + 'static,
 ) -> PopupMenu {
-    let source = node.source;
+    let (source, engine) = (node.source, *engine);
     let mut entries = Vec::new();
+    let can_have_schemas = match node.target {
+        Target::Database => engine == Engine::Postgres,
+        // With a database in its settings, the explorer would not show another one.
+        Target::Source => engine == Engine::Mysql && database.is_empty(),
+        _ => false,
+    };
+    if can_have_schemas {
+        entries.push(("New Schema…", Action::NewSchema(source)));
+    }
     if let Target::Schema(schema) | Target::Tables(schema) = &node.target {
         entries.push(("New Table…", Action::EditTable { source, schema: schema.clone(), table: None }));
+    }
+    if let Target::Schema(schema) = &node.target {
+        entries.push(("New View in Console", Action::NewQuery { source, sql: template::view(engine, schema) }));
     }
     entries.extend(node.target.table_to_edit(source).map(|action| ("Modify Table…", action)));
     if let Some(item) = node.target.item() {

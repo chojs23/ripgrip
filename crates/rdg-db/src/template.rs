@@ -1,0 +1,69 @@
+//! SQL for the user to go on from.
+
+use crate::{DbObject, Engine, ObjectKind, RoutineKind, change::path, complete::identifier};
+
+/// The parts between commas, except for commas in parentheses.
+pub fn split_list(text: &str) -> Vec<&str> {
+    let mut depth = 0;
+    let parts = text.split(|c| {
+        depth += i32::from(c == '(') - i32::from(c == ')');
+        c == ',' && depth == 0
+    });
+    parts.map(str::trim).filter(|part| !part.is_empty()).collect()
+}
+
+/// Calls a routine, with a parameter such as `:customer` for each argument. The app asks
+/// for their values before it runs the SQL. `None` if the object is not a routine.
+pub fn call(engine: Engine, object: &DbObject) -> Option<String> {
+    let ObjectKind::Routine { kind, arguments } = &object.kind else { return None };
+    let routine = path(engine, &object.schema, &object.name);
+    let (mut before, mut values, mut after) = (String::new(), Vec::new(), Vec::new());
+    for (index, argument) in split_list(arguments).into_iter().enumerate() {
+        let modes = ["IN ", "OUT ", "INOUT ", "VARIADIC "];
+        let mode = modes.into_iter().find(|mode| argument.starts_with(mode)).unwrap_or_default();
+        let name = parameter_name(&argument[mode.len()..]).unwrap_or_else(|| format!("p{}", index + 1));
+        match (engine, mode.trim_end()) {
+            // MySQL writes the result into a variable of the session.
+            (Engine::Mysql, "OUT" | "INOUT") => {
+                if mode == "INOUT " {
+                    before += &format!("SET @{name} = :{name};\n");
+                }
+                values.push(format!("@{name}"));
+                after.push(format!("@{name}"));
+            }
+            // In PostgreSQL it is a part of the result. A procedure still needs a value there.
+            (_, "OUT") if *kind == RoutineKind::Function => {}
+            (_, "OUT") => values.push("NULL".into()),
+            (_, "VARIADIC") => values.push(format!("VARIADIC :{name}")),
+            _ => values.push(format!(":{name}")),
+        }
+    }
+    let values = values.join(", ");
+    let call = match (kind, engine) {
+        (RoutineKind::Procedure, _) => format!("CALL {routine}({values})"),
+        // This also shows the columns of a function that returns rows.
+        (RoutineKind::Function, Engine::Postgres) => format!("SELECT * FROM {routine}({values})"),
+        (RoutineKind::Function, _) => format!("SELECT {routine}({values})"),
+    };
+    let after = if after.is_empty() { String::new() } else { format!("\nSELECT {};", after.join(", ")) };
+    Some(format!("{before}{call};{after}\n"))
+}
+
+/// The name in `name type`. In PostgreSQL, arguments can have only a type.
+fn parameter_name(argument: &str) -> Option<String> {
+    const TYPES: [&str; 6] =
+        ["double precision", "character varying", "bit varying", "timestamp ", "time ", "interval "];
+    let (name, _) = argument.split_once(' ')?;
+    let is_word = name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let is_type = TYPES.iter().any(|type_name| argument.starts_with(type_name));
+    (is_word && !is_type && !name.starts_with(|c: char| c.is_ascii_digit())).then(|| name.to_owned())
+}
+
+pub fn view(engine: Engine, schema: &str) -> String {
+    format!("CREATE VIEW {} AS\nSELECT *\nFROM ", path(engine, schema, "new_view"))
+}
+
+/// SQLite has no statement for this: a schema is a file there.
+pub fn schema(engine: Engine, name: &str) -> Option<String> {
+    (engine != Engine::Sqlite).then(|| format!("CREATE SCHEMA {}", identifier(engine, name)))
+}

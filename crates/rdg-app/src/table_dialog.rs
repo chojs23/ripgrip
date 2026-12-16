@@ -19,6 +19,7 @@ use gpui_kit::{
 use rdg_db::{
     ColumnInfo, DataSource, Engine, ForeignKey, Index, Table,
     design::{Design, DesignedColumn, can_change_columns, key_type},
+    template::split_list,
 };
 
 use crate::{
@@ -72,15 +73,8 @@ impl Field {
         Some(self.text(cx)).filter(|text| !text.is_empty())
     }
 
-    /// The parts between commas, except for commas in parentheses.
     fn list(&self, cx: &App) -> Vec<String> {
-        let mut depth = 0;
-        let text = self.text(cx);
-        let parts = text.split(|c| {
-            depth += i32::from(c == '(') - i32::from(c == ')');
-            c == ',' && depth == 0
-        });
-        parts.map(|part| part.trim().to_owned()).filter(|part| !part.is_empty()).collect()
+        split_list(&self.text(cx)).into_iter().map(str::to_owned).collect()
     }
 
     fn view(&self, label: impl Into<SharedString>, enabled: bool) -> Div {
