@@ -32,6 +32,8 @@ On Windows and Linux, use `Ctrl` in place of `Cmd`.
 | Where | Keys | Action |
 | --- | --- | --- |
 | Everywhere | `Cmd+Shift+L` | New query console |
+| | `Cmd+O` | Open an SQL file |
+| | `Cmd+S`, `Cmd+Shift+S` | Save the file, or save the SQL as a new one |
 | | `Cmd+W` | Close the tab |
 | | `Cmd+1` | Show or hide the Database Explorer |
 | Database Explorer | `Cmd+B` | Show the SQL that creates the object |

@@ -1,0 +1,103 @@
+//! The user's own `.sql` files, and the system dialogs that ask for a path.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::SystemTime,
+};
+
+use gpui_kit::{Context, PathPromptOptions, Window};
+use rdg_db::{DbError, ErrorKind, Result};
+
+/// Every key press reads the whole text, so a dump of a database does not belong in
+/// the editor.
+const MAX_SIZE: u64 = 10 * 1024 * 1024;
+
+/// A file that is open in a tab.
+pub struct SqlFile {
+    pub path: PathBuf,
+    /// The time of the last change that the app knows about.
+    modified: Option<SystemTime>,
+}
+
+impl SqlFile {
+    pub fn open(path: PathBuf) -> Result<(Self, String)> {
+        let size = fs::metadata(&path).map_err(|error| problem(&path, error))?.len();
+        if size > MAX_SIZE {
+            return Err(problem(&path, "too large for the editor, which takes up to 10 MB"));
+        }
+        let mut file = Self { path, modified: None };
+        let text = file.read()?;
+        Ok((file, text))
+    }
+
+    pub fn read(&mut self) -> Result<String> {
+        self.modified = modified(&self.path);
+        fs::read_to_string(&self.path).map_err(|error| problem(&self.path, error))
+    }
+
+    pub fn create(path: PathBuf, text: &str) -> Result<Self> {
+        let mut file = Self { path, modified: None };
+        file.write(text)?;
+        Ok(file)
+    }
+
+    /// Writes into the file that is there, which keeps its rights and links.
+    pub fn write(&mut self, text: &str) -> Result<()> {
+        fs::write(&self.path, text).map_err(|error| problem(&self.path, error))?;
+        self.modified = modified(&self.path);
+        Ok(())
+    }
+
+    /// Another program has written the file. A file that is gone can be written again
+    /// without losing anything.
+    pub fn changed_on_disk(&self) -> bool {
+        modified(&self.path).is_some_and(|now| Some(now) != self.modified)
+    }
+
+    pub fn name(&self) -> String {
+        self.path.file_name().unwrap_or(self.path.as_os_str()).to_string_lossy().into_owned()
+    }
+}
+
+fn modified(path: &Path) -> Option<SystemTime> {
+    fs::metadata(path).and_then(|data| data.modified()).ok()
+}
+
+fn problem(path: &Path, error: impl std::fmt::Display) -> DbError {
+    DbError::new(ErrorKind::Io, format!("{}: {error}", path.display()))
+}
+
+/// Asks for an existing file, and continues once there is one.
+pub fn choose_file<T: 'static>(
+    window: &Window,
+    cx: &mut Context<T>,
+    then: impl FnOnce(&mut T, PathBuf, &mut Window, &mut Context<T>) + 'static,
+) {
+    let options = PathPromptOptions { files: true, directories: false, multiple: false, prompt: None };
+    let answer = cx.prompt_for_paths(options);
+    cx.spawn_in(window, async move |view, cx| {
+        if let Ok(Ok(Some(paths))) = answer.await
+            && let Some(path) = paths.into_iter().next()
+        {
+            let _ = view.update_in(cx, |view, window, cx| then(view, path, window, cx));
+        }
+    })
+    .detach();
+}
+
+/// Asks where to save a file, and continues once there is an answer.
+pub fn choose_new_file<T: 'static>(
+    name: &str,
+    window: &Window,
+    cx: &mut Context<T>,
+    then: impl FnOnce(&mut T, PathBuf, &mut Window, &mut Context<T>) + 'static,
+) {
+    let answer = cx.prompt_for_new_path(&std::env::home_dir().unwrap_or_default(), Some(name));
+    cx.spawn_in(window, async move |view, cx| {
+        if let Ok(Ok(Some(path))) = answer.await {
+            let _ = view.update_in(cx, |view, window, cx| then(view, path, window, cx));
+        }
+    })
+    .detach();
+}

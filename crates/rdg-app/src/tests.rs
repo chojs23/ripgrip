@@ -333,6 +333,27 @@ fn the_editor_formats_sql_and_comments_lines_out() {
 }
 
 #[test]
+fn an_sql_file_is_opened_run_and_saved() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    let path = app.folder.path().join("report.sql");
+    std::fs::write(&path, "SELECT name FROM customers\r\nWHERE vip").unwrap();
+    let (main, opened) = (app.main.clone(), path.clone());
+    app.act(|window, cx| main.update(cx, |main, cx| main.open_file(opened, window, cx)));
+    app.key("cmd-enter");
+    app.until_role(Role::ColumnHeader, "name");
+
+    app.key("cmd-down");
+    app.type_text(" AND id = 1");
+    app.until_role(Role::Tab, "report.sql •");
+    app.screenshot("file");
+    app.key("cmd-s");
+    app.until_role(Role::Tab, "report.sql");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "SELECT name FROM customers\r\nWHERE vip AND id = 1");
+}
+
+#[test]
 fn an_old_statement_comes_back_from_the_history() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

@@ -1,6 +1,6 @@
 //! The main window: title bar, tool window stripe, islands and status bar.
 
-use std::{rc::Rc, sync::Arc};
+use std::{path::PathBuf, rc::Rc, sync::Arc};
 
 use gpui_kit::{
     AnyWindowHandle, App, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, Focusable as _, FontWeight, Menu,
@@ -27,10 +27,11 @@ use uuid::Uuid;
 use crate::{
     action::{Action, Status},
     backend::Backend,
-    console::ConsoleTab,
+    console::{ConsoleTab, Document},
     ddl_tab::DdlTab,
     editor::{self, Format, ToggleComment},
     explorer::{self, Explorer, emit_from, new_source_menu},
+    files::{SqlFile, choose_file, choose_new_file},
     grid, history,
     keys::bind,
     source_dialog::{Confirmed, OnConfirm, PasswordPrompt, SourceDialog},
@@ -48,7 +49,22 @@ const TAB_BAR_HEIGHT: Pixels = px(38.);
 
 actions!(
     app,
-    [NewConsole, CloseTab, ToggleExplorer, Run, Explain, ShowHistory, Reload, Quit, Hide, HideOthers, Minimize]
+    [
+        NewConsole,
+        CloseTab,
+        ToggleExplorer,
+        Run,
+        Explain,
+        ShowHistory,
+        Reload,
+        OpenFile,
+        Save,
+        SaveAs,
+        Quit,
+        Hide,
+        HideOthers,
+        Minimize
+    ]
 );
 
 /// Sets up everything that is shared by all windows. Call this once.
@@ -61,6 +77,9 @@ pub fn init(cx: &mut App) {
     history::bind_keys(cx);
     bind("secondary-shift-l", NewConsole, Some(CONTEXT), cx);
     bind("secondary-w", CloseTab, Some(CONTEXT), cx);
+    bind("secondary-o", OpenFile, Some(CONTEXT), cx);
+    bind("secondary-s", Save, Some(CONTEXT), cx);
+    bind("secondary-shift-s", SaveAs, Some(CONTEXT), cx);
     bind("secondary-1", ToggleExplorer, Some(CONTEXT), cx);
     bind("secondary-r", Reload, Some(CONTEXT), cx);
     bind("secondary-enter", Run, Some(CONTEXT), cx);
@@ -84,8 +103,15 @@ pub fn init(cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action("Quit ripdatagrip", Quit),
         ]),
-        Menu::new("File")
-            .items([MenuItem::action("New Query Console", NewConsole), MenuItem::action("Close Tab", CloseTab)]),
+        Menu::new("File").items([
+            MenuItem::action("New Query Console", NewConsole),
+            MenuItem::action("Open SQL File…", OpenFile),
+            MenuItem::separator(),
+            MenuItem::action("Save", Save),
+            MenuItem::action("Save As…", SaveAs),
+            MenuItem::separator(),
+            MenuItem::action("Close Tab", CloseTab),
+        ]),
         Menu::new("Edit").items([
             MenuItem::os_action("Undo", Undo, OsAction::Undo),
             MenuItem::os_action("Redo", Redo, OsAction::Redo),
@@ -171,7 +197,7 @@ enum Tab {
 impl Tab {
     fn source(&self, cx: &App) -> Uuid {
         match self {
-            Tab::Console(tab) => tab.read(cx).console.source,
+            Tab::Console(tab) => tab.read(cx).source_id(),
             Tab::Table(tab) => tab.read(cx).source.id,
             Tab::Ddl(tab) => tab.read(cx).source.id,
         }
@@ -179,14 +205,15 @@ impl Tab {
 
     fn title(&self, cx: &App) -> String {
         match self {
-            Tab::Console(tab) => tab.read(cx).console.name.clone(),
+            Tab::Console(tab) => tab.read(cx).title(),
             Tab::Table(tab) => tab.read(cx).table.clone(),
             Tab::Ddl(tab) => format!("{} DDL", tab.read(cx).object.name),
         }
     }
 
-    fn icon(&self) -> IconName {
+    fn icon(&self, cx: &App) -> IconName {
         match self {
+            Tab::Console(tab) if tab.read(cx).path().is_some() => IconName::FileText,
             Tab::Console(_) => IconName::SquareTerminal,
             Tab::Table(_) => IconName::Table,
             Tab::Ddl(_) => IconName::FileCode,
@@ -237,6 +264,11 @@ impl MainWindow {
             cx.observe(&workspace, |_, _, cx| cx.notify()),
             cx.subscribe_in(&workspace, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)),
             cx.subscribe_in(&explorer, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)),
+            cx.observe_window_activation(window, |app, window, cx| {
+                if window.is_window_active() {
+                    app.follow_files(window, cx);
+                }
+            }),
             cx.observe_window_appearance(window, |app, window, cx| {
                 if app.dark.is_none() {
                     theme::set_mode(window.appearance().into(), cx);
@@ -327,11 +359,13 @@ impl MainWindow {
             }
             Action::RemoveSource(id) => {
                 let (Some(source), id) = (source(id), *id) else { return };
+                let tabs = self.tabs.iter().filter(|tab| tab.source(cx) == id);
+                let unsaved: String = tabs.filter_map(|tab| tab.unsaved(cx)).map(|text| format!("\n{text}")).collect();
                 let question = Question {
                     title: "Remove Data Source?",
                     message: format!(
                         "{}, its password and its query history are removed from this app, and its tabs are closed. \
-                         The database does not change. Its consoles stay on disk.",
+                         The database does not change. Its consoles stay on disk.{unsaved}",
                         source.name
                     ),
                     button: "Remove",
@@ -405,7 +439,7 @@ impl MainWindow {
     }
 
     fn delete_console(&mut self, console: &Console, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_tabs(window, cx, |tab, cx| matches!(tab, Tab::Console(tab) if tab.read(cx).console == *console));
+        self.close_tabs(window, cx, |tab, cx| matches!(tab, Tab::Console(tab) if tab.read(cx).is_console(console)));
         let deleted = self.workspace.update(cx, |workspace, cx| workspace.delete_console(console, cx));
         self.show(deleted, cx);
     }
@@ -415,26 +449,56 @@ impl MainWindow {
     // ------------------------------------------------------------------------
 
     fn open_console(&mut self, console: &Console, window: &mut Window, cx: &mut Context<Self>) {
-        let is_open = |tab: &Tab| matches!(tab, Tab::Console(tab) if tab.read(cx).console == *console);
+        let is_open = |tab: &Tab| matches!(tab, Tab::Console(tab) if tab.read(cx).is_console(console));
         if let Some(index) = self.tabs.iter().position(is_open) {
             return self.activate(index, window, cx);
         }
-        let workspace = self.workspace.read(cx);
-        let Some(source) = workspace.source(console.source).cloned() else { return };
-        match workspace.store.load_console(console) {
-            Ok(text) => {
-                let (workspace, console) = (self.workspace.clone(), console.clone());
-                let tab = cx.new(|cx| ConsoleTab::new(&workspace, source, console, text, window, cx));
-                cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx))
-                    .detach();
-                // The island for results appears with the first output.
-                cx.observe(&tab, |_, _, cx| cx.notify()).detach();
-                // Completion needs the structure, so load it along with the console.
-                let id = tab.read(cx).console.source;
-                self.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(id, cx));
-                self.add_tab(Tab::Console(tab), window, cx);
-            }
+        match self.workspace.read(cx).store.load_console(console) {
+            Ok(text) => self.open_document(console.source, Document::Console(console.clone()), text, window, cx),
             Err(error) => self.show(Err(error), cx),
+        }
+    }
+
+    pub fn open_file(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let is_open = |tab: &Tab| matches!(tab, Tab::Console(tab) if tab.read(cx).path() == Some(&path));
+        if let Some(index) = self.tabs.iter().position(is_open) {
+            self.follow_files(window, cx);
+            return self.activate(index, window, cx);
+        }
+        let Some(source) = self.current_source(cx) else {
+            return self.show(Err(DbError::query("Add a data source first, so that the file can run on it")), cx);
+        };
+        match SqlFile::open(path) {
+            Ok((file, text)) => self.open_document(source, Document::File(file), text, window, cx),
+            Err(error) => self.show(Err(error), cx),
+        }
+    }
+
+    fn open_document(
+        &mut self,
+        source: Uuid,
+        document: Document,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let workspace = self.workspace.clone();
+        let Some(data_source) = workspace.read(cx).source(source).cloned() else { return };
+        let tab = cx.new(|cx| ConsoleTab::new(&workspace, data_source, document, text, window, cx));
+        cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)).detach();
+        // The island for results appears with the first output.
+        cx.observe(&tab, |_, _, cx| cx.notify()).detach();
+        // Completion needs the structure, so load it along with the text.
+        workspace.update(cx, |workspace, cx| workspace.ensure_loaded(source, cx));
+        self.add_tab(Tab::Console(tab), window, cx);
+    }
+
+    /// Shows what other programs have written to the open files.
+    fn follow_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for tab in &self.tabs {
+            if let Tab::Console(tab) = tab {
+                tab.update(cx, |tab, cx| tab.follow_file(window, cx));
+            }
         }
     }
 
@@ -511,7 +575,7 @@ impl MainWindow {
 
     fn close(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         if let Tab::Console(tab) = &self.tabs[index]
-            && let Err(error) = tab.update(cx, |tab, cx| tab.save(cx))
+            && let Err(error) = tab.update(cx, |tab, cx| tab.save_console(cx))
         {
             // The text is only in this tab, so a failed save has to keep it open.
             return self.show(Err(error), cx);
@@ -537,7 +601,7 @@ impl MainWindow {
             Tab::Console(tab) => Some(tab.clone()),
             Tab::Table(_) | Tab::Ddl(_) => None,
         });
-        consoles.filter_map(|tab| tab.update(cx, |tab, cx| tab.save(cx)).err()).collect()
+        consoles.filter_map(|tab| tab.update(cx, |tab, cx| tab.save_console(cx)).err()).collect()
     }
 
     /// Saves what can be saved, and asks about the rest.
@@ -575,6 +639,32 @@ impl MainWindow {
 
     fn on_close_tab(&mut self, _: &CloseTab, window: &mut Window, cx: &mut Context<Self>) {
         self.request_close(self.active, window, cx);
+    }
+
+    fn on_open_file(&mut self, _: &OpenFile, window: &mut Window, cx: &mut Context<Self>) {
+        choose_file(window, cx, Self::open_file);
+    }
+
+    fn on_save(&mut self, _: &Save, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Tab::Console(tab)) = self.tabs.get(self.active) {
+            tab.update(cx, |tab, cx| tab.save(window, cx));
+        }
+    }
+
+    fn on_save_as(&mut self, _: &SaveAs, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Tab::Console(tab)) = self.tabs.get(self.active).cloned() else { return };
+        let name = match tab.read(cx).path().and_then(|path| path.file_name()) {
+            Some(name) => name.to_string_lossy().into_owned(),
+            None => format!("{}.sql", tab.read(cx).title()),
+        };
+        choose_new_file(&name, window, cx, move |app, path, window, cx| {
+            match SqlFile::create(path.clone(), &tab.read(cx).text(cx)) {
+                Ok(file) if tab.read(cx).path().is_some() => tab.update(cx, |tab, cx| tab.move_to(file, cx)),
+                // A console stays what it is, and the file opens next to it.
+                Ok(_) => app.open_file(path, window, cx),
+                Err(error) => app.show(Err(error), cx),
+            }
+        });
     }
 
     fn on_toggle_explorer(&mut self, _: &ToggleExplorer, window: &mut Window, cx: &mut Context<Self>) {
@@ -671,7 +761,7 @@ impl MainWindow {
             let app = cx.weak_entity();
             let select = cx.listener(move |app, _, window, cx| app.activate(index, window, cx));
             let tab =
-                tab(("tab", index).into(), item.icon(), tint, title.clone().into(), selected, cx).on_click(select);
+                tab(("tab", index).into(), item.icon(cx), tint, title.clone().into(), selected, cx).on_click(select);
             closable_tab(tab, &title, selected, cx, move |window, cx| {
                 let _ = app.update(cx, |app, cx| app.request_close(index, window, cx));
             })
@@ -720,7 +810,12 @@ impl MainWindow {
         let console = text_button("welcome-console", "New Query Console", colors.link)
             .on_click(cx.listener(|app, _, window, cx| app.on_new_console(&NewConsole, window, cx)));
         let shortcut = div().text_size(SMALL_TEXT).child(SharedString::new_static(shortcut));
-        lines.child(h_flex().gap(px(8.)).child(console).child(shortcut)).child("Double-click a table to see its data")
+        let open = text_button("welcome-open", "Open SQL File", colors.link)
+            .on_click(cx.listener(|app, _, window, cx| app.on_open_file(&OpenFile, window, cx)));
+        lines
+            .child(h_flex().gap(px(8.)).child(console).child(shortcut))
+            .child(open)
+            .child("Double-click a table to see its data")
     }
 }
 
@@ -752,6 +847,9 @@ impl Render for MainWindow {
             .on_action(|_: &Minimize, window, _| window.minimize_window())
             .on_action(cx.listener(Self::on_new_console))
             .on_action(cx.listener(Self::on_close_tab))
+            .on_action(cx.listener(Self::on_open_file))
+            .on_action(cx.listener(Self::on_save))
+            .on_action(cx.listener(Self::on_save_as))
             .on_action(cx.listener(Self::on_toggle_explorer))
             .on_action(cx.listener(Self::on_run))
             .on_action(cx.listener(Self::on_explain))

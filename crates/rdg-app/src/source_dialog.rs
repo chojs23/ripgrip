@@ -24,6 +24,7 @@ use rdg_db::{DataSource, Engine, Result, SourceColor, TlsMode};
 
 use crate::{
     backend::Backend,
+    files::choose_file,
     theme::{self, TEXT, palette},
     widgets::{dialog_button, dialog_footer, icon_label, plain},
 };
@@ -215,22 +216,11 @@ impl SourceDialog {
     }
 
     fn browse(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let answer = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: None,
+        choose_file(window, cx, |form, path, window, cx| {
+            let path = path.to_string_lossy().into_owned();
+            form.fields.database.update(cx, |field, cx| field.set_value(path, window, cx));
+            form.changed(window, cx);
         });
-        cx.spawn_in(window, async move |form, cx| {
-            let Ok(Ok(Some(paths))) = answer.await else { return };
-            let Some(path) = paths.into_iter().next() else { return };
-            let _ = form.update_in(cx, |form, window, cx| {
-                let path = path.to_string_lossy().into_owned();
-                form.fields.database.update(cx, |field, cx| field.set_value(path, window, cx));
-                form.changed(window, cx);
-            });
-        })
-        .detach();
     }
 
     fn run_test(&mut self, cx: &mut Context<Self>) {

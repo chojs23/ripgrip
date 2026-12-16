@@ -12,6 +12,7 @@ mod data_view;
 mod ddl_tab;
 mod editor;
 mod explorer;
+mod files;
 mod grid;
 mod history;
 mod keys;

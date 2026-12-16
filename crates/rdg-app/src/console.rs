@@ -2,6 +2,7 @@
 
 use std::{
     ops::Range,
+    path::Path,
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -20,11 +21,13 @@ use gpui_kit::{
 };
 use rdg_db::{Console, DataSource, DbError, Engine, ErrorKind, Finish, Window as RowWindow};
 use rdg_sql::{StatementKind, completion_context, statement_kind, tokenize};
+use uuid::Uuid;
 
 use crate::{
     action::{Action, counted},
     backend::{Command, Event, Execution, SessionHandle},
     editor::{Changed, SqlEditor},
+    files::SqlFile,
     history::History,
     output::{LogKind, Output, Pane},
     plan_view::PlanView,
@@ -41,8 +44,16 @@ const SAVE_DELAY: Duration = Duration::from_secs(1);
 /// How often the running time is updated.
 const TICK: Duration = Duration::from_millis(100);
 
+/// Where the text of a tab is kept.
+pub enum Document {
+    /// Is saved while the user types.
+    Console(Console),
+    /// Belongs to the user, who decides when it is saved.
+    File(SqlFile),
+}
+
 pub struct ConsoleTab {
-    pub console: Console,
+    document: Document,
     pub output: Entity<Output>,
     workspace: Entity<Workspace>,
     source: DataSource,
@@ -90,7 +101,7 @@ impl ConsoleTab {
     pub fn new(
         workspace: &Entity<Workspace>,
         source: DataSource,
-        console: Console,
+        document: Document,
         text: String,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -108,7 +119,7 @@ impl ConsoleTab {
             }),
         ];
         Self {
-            console,
+            document,
             output: cx.new(|_| Output::default()),
             session: backend.session(&source, window, cx, Self::on_event),
             workspace: workspace.clone(),
@@ -125,11 +136,41 @@ impl ConsoleTab {
         }
     }
 
+    pub fn source_id(&self) -> Uuid {
+        self.source.id
+    }
+
+    pub fn title(&self) -> String {
+        match &self.document {
+            Document::Console(console) => console.name.clone(),
+            Document::File(file) if self.unsaved_text => format!("{} •", file.name()),
+            Document::File(file) => file.name(),
+        }
+    }
+
+    pub fn is_console(&self, console: &Console) -> bool {
+        matches!(&self.document, Document::Console(own) if own == console)
+    }
+
+    /// The path of the file, unless this is a console.
+    pub fn path(&self) -> Option<&Path> {
+        match &self.document {
+            Document::Console(_) => None,
+            Document::File(file) => Some(&file.path),
+        }
+    }
+
     /// Why closing this tab would lose something.
     pub fn unsaved(&self, cx: &App) -> Option<String> {
-        let name = &self.console.name;
+        let name = match &self.document {
+            Document::Console(console) => console.name.clone(),
+            Document::File(file) => file.name(),
+        };
         if self.in_transaction {
             return Some(format!("{name} has an open transaction. Closing it rolls the transaction back."));
+        }
+        if self.path().is_some() && self.unsaved_text {
+            return Some(format!("{name} has changes that are not saved."));
         }
         let count = self.unsaved_edits(cx);
         (count > 0).then(|| format!("{name}: {} to its results not submitted.", counted(count, "change")))
@@ -154,26 +195,96 @@ impl ConsoleTab {
         });
     }
 
-    /// Saves after a pause in typing.
+    /// Saves a console after a pause in typing.
     fn text_changed(&mut self, cx: &mut Context<Self>) {
         self.unsaved_text = true;
+        if self.path().is_some() {
+            return cx.notify();
+        }
         self.autosave = cx.spawn(async move |tab, cx| {
             cx.background_executor().timer(SAVE_DELAY).await;
             let _ = tab.update(cx, |tab, cx| {
-                if let Err(error) = tab.save(cx) {
+                if let Err(error) = tab.save_console(cx) {
                     cx.emit(Action::error(error.message));
                 }
             });
         });
     }
 
-    pub fn save(&mut self, cx: &App) -> rdg_db::Result<()> {
-        if self.unsaved_text {
-            let text = self.editor.read(cx).text(cx);
-            self.workspace.read(cx).store.save_console(&self.console, &text)?;
+    pub fn save_console(&mut self, cx: &App) -> rdg_db::Result<()> {
+        if let Document::Console(console) = &self.document
+            && self.unsaved_text
+        {
+            let text = self.text(cx);
+            self.workspace.read(cx).store.save_console(console, &text)?;
             self.unsaved_text = false;
         }
         Ok(())
+    }
+
+    pub fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Document::File(file) = &self.document else {
+            let action = self.save_console(cx).map_or_else(|e| Action::error(e.message), |()| Action::info("Saved"));
+            return cx.emit(action);
+        };
+        if !file.changed_on_disk() {
+            return self.write_file(cx);
+        }
+        let question = Question {
+            title: "Overwrite the File?",
+            message: format!("Another program has changed {} since it was opened.", file.name()),
+            button: "Overwrite",
+        };
+        let tab = cx.weak_entity();
+        ask(question, window, cx, move |_, cx| {
+            let _ = tab.update(cx, |tab, cx| tab.write_file(cx));
+        });
+    }
+
+    fn write_file(&mut self, cx: &mut Context<Self>) {
+        let text = self.text(cx);
+        let Document::File(file) = &mut self.document else { return };
+        cx.emit(match file.write(&text) {
+            Ok(()) => {
+                self.unsaved_text = false;
+                Action::info(format!("{} saved", file.path.display()))
+            }
+            Err(error) => Action::error(error.message),
+        });
+        cx.notify();
+    }
+
+    pub fn text(&self, cx: &App) -> String {
+        self.editor.read(cx).text(cx)
+    }
+
+    /// Goes on with the same text in another file.
+    pub fn move_to(&mut self, file: SqlFile, cx: &mut Context<Self>) {
+        self.document = Document::File(file);
+        self.unsaved_text = false;
+        cx.notify();
+    }
+
+    /// Reads the file again if another program has changed it. Unsaved changes win, and
+    /// saving them asks first.
+    pub fn follow_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Document::File(file) = &mut self.document else { return };
+        if self.unsaved_text || !file.changed_on_disk() {
+            return;
+        }
+        match file.read() {
+            Ok(text) => self.editor.update(cx, |editor, cx| editor.set_text(text, window, cx)),
+            Err(error) => cx.emit(Action::error(error.message)),
+        }
+    }
+
+    /// Runs the file on another data source from now on.
+    fn choose_source(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
+        self.replace_results(window, cx, move |tab, window, cx| {
+            tab.next_source = tab.workspace.read(cx).source(id).cloned();
+            tab.use_next_source(window, cx);
+            tab.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(id, cx));
+        });
     }
 
     /// Switches to changed connection settings, unless a statement or transaction
@@ -187,7 +298,11 @@ impl ConsoleTab {
             let session = backend.session(&source, window, cx, Self::on_event);
             session.send(Command::SetManual(self.manual));
             self.session = session;
-            self.editor.update(cx, |editor, _| editor.set_engine(source.engine));
+            self.editor.update(cx, |editor, cx| editor.set_source(&source, cx));
+            // The rows of another database cannot be edited or paged here.
+            if source.id != self.source.id {
+                self.output.update(cx, |output, cx| output.clear(cx));
+            }
             self.source = source;
             self.find_targets(cx);
             cx.notify();
@@ -204,11 +319,21 @@ impl ConsoleTab {
         }
     }
 
-    /// Runs the SQL in the editor, after asking if that would throw away edits.
     fn execute(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.replace_results(window, cx, |tab, _, cx| tab.run_editor(cx));
+    }
+
+    /// Does something that ends the current results, after asking if that would throw
+    /// away edits.
+    fn replace_results(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
         let count = self.unsaved_edits(cx);
         if count == 0 {
-            return self.run_editor(cx);
+            return then(self, window, cx);
         }
         let question = Question {
             title: "Discard Changes?",
@@ -216,8 +341,8 @@ impl ConsoleTab {
             button: "Discard",
         };
         let tab = cx.weak_entity();
-        ask(question, window, cx, move |_, cx| {
-            let _ = tab.update(cx, |tab, cx| tab.run_editor(cx));
+        ask(question, window, cx, move |window, cx| {
+            let _ = tab.update(cx, |tab, cx| then(tab, window, cx));
         });
     }
 
@@ -482,7 +607,28 @@ impl ConsoleTab {
             })
             .child(div().flex_1())
             .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
-            .child(small_text(self.source.name.clone(), colors.text_muted))
+            .child(self.source_name(cx))
+    }
+
+    /// The data source. A console always belongs to the same one, but a file does not.
+    fn source_name(&self, cx: &mut Context<Self>) -> AnyElement {
+        if self.path().is_none() {
+            return small_text(self.source.name.clone(), palette(cx).text_muted).into_any_element();
+        }
+        let sources = self.workspace.read(cx).sources();
+        let sources: Vec<_> = sources.iter().map(|source| (source.id, source.name.clone())).collect();
+        let (tab, current) = (cx.weak_entity(), self.source.id);
+        let button = Button::new("source").ghost().with_size(Size::Small).label(self.source.name.clone());
+        let menu = button.dropdown_caret(true).tooltip("Data Source").dropdown_menu(move |menu, _, _| {
+            sources.iter().fold(menu, |menu, (id, name)| {
+                let (tab, id) = (tab.clone(), *id);
+                let item = PopupMenuItem::new(name.clone()).checked(id == current);
+                menu.item(item.on_click(move |_, window, cx| {
+                    let _ = tab.update(cx, |tab, cx| tab.choose_source(id, window, cx));
+                }))
+            })
+        });
+        menu.into_any_element()
     }
 
     fn explain_button(&self, enabled: bool, cx: &mut Context<Self>) -> AnyElement {

@@ -26,7 +26,11 @@ impl Format {
         }
     }
 
-    pub fn extension(self) -> &'static str {
+    pub fn file_name(self, title: &str) -> String {
+        format!("{title}.{}", self.extension())
+    }
+
+    fn extension(self) -> &'static str {
         match self {
             Format::Csv => "csv",
             Format::Tsv => "tsv",

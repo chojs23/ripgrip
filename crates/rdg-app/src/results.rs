@@ -21,6 +21,7 @@ use crate::{
     action::{Action, counted},
     console::PAGE_SIZE,
     data_view::{DataEvent, DataView, edit_buttons, value_toggle},
+    files::choose_new_file,
     table_data::{Arrangement, TableData},
     theme::palette,
     widgets::{error_bar, icon_button, small_text, toolbar, toolbar_separator},
@@ -179,7 +180,7 @@ impl ResultView {
                     cx.emit(action);
                 }
             }
-            Target::File => choose_file(&self.title, format, window, cx, move |view, path, cx| {
+            Target::File => choose_new_file(&format.file_name(&self.title), window, cx, move |view, path, _, cx| {
                 if view.repeatable {
                     cx.emit(ResultRequest::ExportAll { format, path });
                 } else {
@@ -285,24 +286,6 @@ pub fn export_menus(cx: &App, on_choose: impl Fn(Format, Target, &mut Window, &m
         "Export All Rows",
         Target::File,
     ))
-}
-
-/// Asks for a file name, and continues once there is one.
-pub fn choose_file<T: 'static>(
-    table: &str,
-    format: Format,
-    window: &Window,
-    cx: &mut Context<T>,
-    then: impl FnOnce(&mut T, PathBuf, &mut Context<T>) + 'static,
-) {
-    let name = format!("{table}.{}", format.extension());
-    let answer = cx.prompt_for_new_path(&std::env::home_dir().unwrap_or_default(), Some(&name));
-    cx.spawn_in(window, async move |view, cx| {
-        if let Ok(Ok(Some(path))) = answer.await {
-            let _ = view.update(cx, |view, cx| then(view, path, cx));
-        }
-    })
-    .detach();
 }
 
 pub fn copy_as(result: &ResultSet, format: Format, engine: Engine, table: &str) -> Vec<Action> {

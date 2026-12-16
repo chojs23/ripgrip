@@ -18,7 +18,7 @@ use gpui_kit::{
 };
 use lsp_types::{CompletionContext, CompletionItem, CompletionResponse, CompletionTextEdit, CompletionTriggerKind};
 use rdg_db::{
-    Engine,
+    DataSource, Engine,
     complete::{Candidate, CandidateKind, complete},
 };
 use rdg_sql::{Edit, TokenKind, format, same_place, split, statement_at, toggle_comment, tokenize};
@@ -41,6 +41,7 @@ pub fn bind_keys(cx: &mut App) {
 
 pub struct SqlEditor {
     state: Entity<EditorState>,
+    source: Rc<Cell<Uuid>>,
     engine: Rc<Cell<Engine>>,
     /// A thin frame around the statement that Execute would run.
     frame: RangeDecorationCollection,
@@ -71,22 +72,18 @@ impl SqlEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let engine = Rc::new(Cell::new(engine));
+        let (source, engine) = (Rc::new(Cell::new(source)), Rc::new(Cell::new(engine)));
         let popup_open = Rc::new(Cell::new(false));
         let completion = SqlCompletion {
             workspace: workspace.clone(),
-            source,
+            source: source.clone(),
             engine: engine.clone(),
             popup_open: popup_open.clone(),
         };
         let state = cx.new(|cx| {
             let end = text.len();
             let mut state = EditorState::new(window, cx).language("sql").folding(false).soft_wrap(false);
-            let highlighter_engine = engine.clone();
-            state.set_highlighter_factory(
-                Rc::new(move |_| Some(Box::new(SqlHighlighter::new(highlighter_engine.clone())))),
-                cx,
-            );
+            highlight(&mut state, &engine, cx);
             state.lsp_mut().completion_provider = Some(Rc::new(completion));
             state.lsp_mut().completion_menu.max_width = px(420.);
             state.set_value(text, window, cx);
@@ -101,7 +98,16 @@ impl SqlEditor {
             }
         });
         let moved = cx.observe(&state, |editor, _, cx| editor.follow_caret(cx));
-        Self { state, engine, frame, framed: None, read_only: false, popup_open, _subscriptions: [changed, moved] }
+        Self {
+            state,
+            source,
+            engine,
+            frame,
+            framed: None,
+            read_only: false,
+            popup_open,
+            _subscriptions: [changed, moved],
+        }
     }
 
     /// Shows SQL that can be selected and copied, but not changed.
@@ -124,8 +130,10 @@ impl SqlEditor {
         self.state.read(cx).text().to_string()
     }
 
-    pub fn set_engine(&mut self, engine: Engine) {
-        self.engine.set(engine);
+    pub fn set_source(&mut self, source: &DataSource, cx: &mut Context<Self>) {
+        self.source.set(source.id);
+        self.engine.set(source.engine);
+        self.state.update(cx, |state, cx| highlight(state, &self.engine, cx));
     }
 
     /// The statements that Execute runs: those in the selection, or the one at the
@@ -261,6 +269,11 @@ impl Render for SqlEditor {
 // Highlighting
 // ----------------------------------------------------------------------------
 
+fn highlight(state: &mut EditorState, engine: &Rc<Cell<Engine>>, cx: &mut Context<EditorState>) {
+    let engine = engine.clone();
+    state.set_highlighter_factory(Rc::new(move |_| Some(Box::new(SqlHighlighter::new(engine.clone())))), cx);
+}
+
 /// Colours SQL with our own lexer. It knows the dialects, and it stays exact while a
 /// statement is half typed.
 pub struct SqlHighlighter {
@@ -329,7 +342,7 @@ impl InputHighlighter for SqlHighlighter {
 
 struct SqlCompletion {
     workspace: Entity<Workspace>,
-    source: Uuid,
+    source: Rc<Cell<Uuid>>,
     engine: Rc<Cell<Engine>>,
     popup_open: Rc<Cell<bool>>,
 }
@@ -344,7 +357,7 @@ impl CompletionProvider for SqlCompletion {
         cx: &mut App,
     ) -> Task<Result<CompletionResponse>> {
         let sql = text.to_string();
-        let completion = complete(self.workspace.read(cx).catalog(self.source), self.engine.get(), &sql, offset);
+        let completion = complete(self.workspace.read(cx).catalog(self.source.get()), self.engine.get(), &sql, offset);
         let typed = &sql[completion.replace.clone()];
         // Nothing left to complete once the only match is already typed out.
         let done = completion.candidates.first().is_none_or(|c| c.insert.eq_ignore_ascii_case(typed));

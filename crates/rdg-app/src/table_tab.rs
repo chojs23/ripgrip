@@ -23,8 +23,9 @@ use crate::{
     backend::{Command, Event, SessionHandle},
     console::PAGE_SIZE,
     data_view::{DataEvent, DataView, edit_buttons, value_toggle},
+    files::choose_new_file,
     grid::GridModel as _,
-    results::{Target, choose_file, copy_as, export_menus, page_label, pager},
+    results::{Target, copy_as, export_menus, page_label, pager},
     table_data::TableData,
     theme::{CODE_FONT, SMALL_TEXT, TEXT, palette},
     widgets::{error_bar, icon_button, spinner, text_button, tinted_icon_button, toolbar, toolbar_separator},
@@ -314,7 +315,7 @@ impl TableTab {
                     cx.emit(action);
                 }
             }
-            Target::File => choose_file(&self.table.clone(), format, window, cx, move |tab, path, cx| {
+            Target::File => choose_new_file(&format.file_name(&self.table), window, cx, move |tab, path, _, cx| {
                 let Page { filter, order, .. } = &tab.requested;
                 let sql = edit::table_query(tab.engine(), &tab.schema, &tab.table, filter, order);
                 let table = rdg_db::complete::identifier(tab.engine(), &tab.table);
