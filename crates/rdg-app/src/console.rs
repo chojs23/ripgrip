@@ -1,7 +1,6 @@
 //! A query console: an SQL editor and its session. The results are shown below it.
 
 use std::{
-    ops::Range,
     path::Path,
     rc::Rc,
     time::{Duration, Instant},
@@ -20,7 +19,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
 };
 use rdg_db::{Console, DataSource, DbError, Engine, ErrorKind, Finish, Window as RowWindow};
-use rdg_sql::{StatementKind, completion_context, statement_kind, tokenize};
+use rdg_sql::{Bound, StatementKind, completion_context, statement_kind, tokenize};
 use uuid::Uuid;
 
 use crate::{
@@ -30,6 +29,7 @@ use crate::{
     files::SqlFile,
     history::History,
     output::{LogKind, Output, Pane},
+    parameters::{Answers, ParameterDialog},
     plan_view::PlanView,
     results::{ResultRequest, ResultView},
     table_tab::read_only_mark,
@@ -67,6 +67,8 @@ pub struct ConsoleTab {
     /// New settings that wait until the session has nothing to lose.
     next_source: Option<DataSource>,
     unsaved_text: bool,
+    /// The last values of parameters.
+    answers: Answers,
     autosave: Task<()>,
     _subscriptions: [Subscription; 2],
 }
@@ -80,8 +82,8 @@ struct Run {
 }
 
 enum RunKind {
-    /// Statements from the editor, with their place in the text for error marks.
-    Script(Vec<Range<usize>>),
+    /// Statements from the editor, with their start in the text for error marks.
+    Script(Vec<(usize, Bound)>),
     /// Another page for a result.
     Page(Entity<ResultView>),
     /// Edits in the rows of a result.
@@ -131,6 +133,7 @@ impl ConsoleTab {
             schema_changed: false,
             next_source: None,
             unsaved_text: false,
+            answers: Answers::new(),
             autosave: Task::ready(()),
             _subscriptions: subscriptions,
         }
@@ -320,7 +323,7 @@ impl ConsoleTab {
     }
 
     fn execute(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.replace_results(window, cx, |tab, _, cx| tab.run_editor(cx));
+        self.replace_results(window, cx, Self::run_editor);
     }
 
     /// Does something that ends the current results, after asking if that would throw
@@ -346,15 +349,13 @@ impl ConsoleTab {
         });
     }
 
-    fn run_editor(&mut self, cx: &mut Context<Self>) {
-        if let Some((statements, ranges)) = self.next_statements(cx) {
-            let store = &self.workspace.read(cx).store;
-            if let Err(error) = store.add_history(self.source.id, &statements, self.source.engine.dialect()) {
-                cx.emit(Action::error(error.message));
-            }
-            self.output.update(cx, |output, cx| output.clear(cx));
-            self.start(RunKind::Script(ranges), Command::Run { statements, window: RowWindow::first(PAGE_SIZE) }, cx);
-        }
+    fn run_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.with_statements(window, cx, |tab, script, cx| {
+            let statements = script.iter().map(|(_, bound)| bound.sql.clone()).collect();
+            tab.output.update(cx, |output, cx| output.clear(cx));
+            let command = Command::Run { statements, window: RowWindow::first(PAGE_SIZE) };
+            tab.start(RunKind::Script(script), command, cx);
+        });
     }
 
     /// Lets the user put an old statement into the editor.
@@ -371,24 +372,51 @@ impl ConsoleTab {
     }
 
     /// Shows how the database runs the statements, instead of their rows.
-    pub fn explain(&mut self, analyze: bool, cx: &mut Context<Self>) {
-        if let Some((statements, ranges)) = self.next_statements(cx) {
-            self.output.update(cx, |output, cx| output.clear_plans(cx));
-            self.start(RunKind::Script(ranges), Command::Explain { statements, analyze }, cx);
-        }
+    pub fn explain(&mut self, analyze: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.with_statements(window, cx, move |tab, script, cx| {
+            let statements = script.iter().map(|(_, bound)| bound.sql.clone()).collect();
+            tab.output.update(cx, |output, cx| output.clear_plans(cx));
+            tab.start(RunKind::Script(script), Command::Explain { statements, analyze }, cx);
+        });
     }
 
-    /// The selected statements, or the one at the caret, with their places in the text.
-    /// `None` if there are none, or if the session is busy.
-    fn next_statements(&mut self, cx: &mut Context<Self>) -> Option<(Vec<String>, Vec<Range<usize>>)> {
-        let editor = self.editor.read(cx);
-        let text = editor.text(cx);
-        let ranges = editor.statements_to_run(&text, cx);
+    /// Takes the selected statements, or the one at the caret, and asks for the values
+    /// of their parameters. `then` also gets the place of each in the text.
+    fn with_statements(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl Fn(&mut Self, Vec<(usize, Bound)>, &mut Context<Self>) + Clone + 'static,
+    ) {
+        let text = self.text(cx);
+        let ranges = self.editor.read(cx).statements_to_run(&text, cx);
         if self.run.is_some() || ranges.is_empty() {
-            return None;
+            return;
         }
         self.editor.update(cx, |editor, cx| editor.clear_error(cx));
-        Some((ranges.iter().map(|range| text[range.clone()].to_owned()).collect(), ranges))
+        let statements: Vec<String> = ranges.iter().map(|range| text[range.clone()].to_owned()).collect();
+        let original = statements.clone();
+        let tab = cx.weak_entity();
+        let on_bound = Rc::new(move |bound: Vec<Bound>, answers: Answers, window: &mut Window, cx: &mut App| {
+            let script: Vec<_> = ranges.iter().map(|range| range.start).zip(bound).collect();
+            let (tab, then, original) = (tab.clone(), then.clone(), original.clone());
+            // Without parameters this is called while the tab is still busy here.
+            window.defer(cx, move |_, cx| {
+                let _ = tab.update(cx, |tab, cx| {
+                    tab.answers.extend(answers);
+                    tab.remember(&original, cx);
+                    then(tab, script, cx);
+                });
+            });
+        });
+        ParameterDialog::open(statements, self.answers.clone(), &self.source, &self.workspace, on_bound, window, cx);
+    }
+
+    fn remember(&self, statements: &[String], cx: &mut Context<Self>) {
+        let store = &self.workspace.read(cx).store;
+        if let Err(error) = store.add_history(self.source.id, statements, self.source.engine.dialect()) {
+            cx.emit(Action::error(error.message));
+        }
     }
 
     fn start(&mut self, kind: RunKind, command: Command, cx: &mut Context<Self>) {
@@ -542,10 +570,10 @@ impl ConsoleTab {
 
     /// Reports an error in the log, and marks its place in the text.
     fn failed(&mut self, index: usize, error: &DbError, cx: &mut Context<Self>) {
-        if let Some(Run { kind: RunKind::Script(ranges), .. }) = &self.run
-            && let (Some(range), Some(position)) = (ranges.get(index), error.position)
+        if let Some(Run { kind: RunKind::Script(script), .. }) = &self.run
+            && let (Some((start, bound)), Some(position)) = (script.get(index), error.position)
         {
-            let offset = range.start + position;
+            let offset = start + bound.original_offset(position);
             self.editor.update(cx, |editor, cx| editor.show_error(offset, &error.message, cx));
         }
         if error.kind == ErrorKind::Auth {
@@ -634,14 +662,16 @@ impl ConsoleTab {
     fn explain_button(&self, enabled: bool, cx: &mut Context<Self>) -> AnyElement {
         let button = icon_button(IconName::ListTree, "Explain Plan", enabled, cx);
         if !self.source.engine.can_analyze() {
-            return button.on_click(cx.listener(|tab, _, _, cx| tab.explain(false, cx))).into_any_element();
+            return button
+                .on_click(cx.listener(|tab, _, window, cx| tab.explain(false, window, cx)))
+                .into_any_element();
         }
         let tab = cx.weak_entity();
         let menu = button.dropdown_menu(move |menu, _, _| {
             let item = |label: &'static str, analyze| {
                 let tab = tab.clone();
-                PopupMenuItem::new(label).on_click(move |_, _, cx| {
-                    let _ = tab.update(cx, |tab, cx| tab.explain(analyze, cx));
+                PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                    let _ = tab.update(cx, |tab, cx| tab.explain(analyze, window, cx));
                 })
             };
             menu.item(item("Explain Plan", false)).item(item("Run and Measure, Then Undo", true))

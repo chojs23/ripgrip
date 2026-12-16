@@ -17,6 +17,7 @@ mod grid;
 mod history;
 mod keys;
 mod output;
+mod parameters;
 mod plan_view;
 mod results;
 mod source_dialog;

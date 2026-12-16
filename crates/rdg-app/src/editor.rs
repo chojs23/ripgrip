@@ -121,6 +121,12 @@ impl SqlEditor {
         Self { read_only: true, ..Self::new(String::new(), source, engine, workspace, window, cx) }
     }
 
+    /// Folds long lines, for places where nobody wants to scroll sideways.
+    pub fn wrap_lines(self, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        self.state.update(cx, |state, cx| state.set_soft_wrap(true, window, cx));
+        self
+    }
+
     /// Replaces everything, without a way back through Undo.
     pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| state.set_value(text, window, cx));

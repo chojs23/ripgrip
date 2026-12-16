@@ -78,7 +78,8 @@ impl History {
                     history.find(window, cx);
                 }
             });
-            let preview = cx.new(|cx| SqlEditor::viewer(source.id, source.engine, workspace, window, cx));
+            let preview =
+                cx.new(|cx| SqlEditor::viewer(source.id, source.engine, workspace, window, cx).wrap_lines(window, cx));
             let mut history = Self {
                 entries,
                 found: Vec::new(),

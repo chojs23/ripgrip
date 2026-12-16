@@ -333,6 +333,28 @@ fn the_editor_formats_sql_and_comments_lines_out() {
 }
 
 #[test]
+fn a_query_asks_for_its_parameters() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    app.key("cmd-shift-l");
+    app.until_label("SQL");
+    app.type_text("SELECT id, :greeting AS hi FROM customers WHERE city = :city OR id = :id ORDER BY id");
+    app.key("cmd-enter");
+    app.until_role(Role::TextInput, ":greeting");
+    app.type_text("it's");
+    app.click_field(":city");
+    app.type_text("Lyon");
+    app.click_field(":id");
+    app.type_text("5");
+    app.screenshot("parameters");
+    app.key("enter");
+    assert_eq!(app.copy_cell("id", 0), "3");
+    assert_eq!(app.copy_cell("id", 1), "5");
+    assert_eq!(app.copy_cell("hi", 1), "it's");
+}
+
+#[test]
 fn an_sql_file_is_opened_run_and_saved() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

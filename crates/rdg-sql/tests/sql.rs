@@ -1,6 +1,6 @@
 use rdg_sql::{
-    Dialect, Expected, TokenKind, completion_context, format, single_table, split, statement_at, toggle_comment,
-    tokenize,
+    Bound, Dialect, Expected, TokenKind, completion_context, format, parameters, single_table, split, statement_at,
+    toggle_comment, tokenize,
 };
 
 fn statements(text: &str, dialect: Dialect) -> Vec<&str> {
@@ -95,6 +95,24 @@ fn completes_expressions_with_the_tables_of_the_statement() {
 fn finds_the_single_table_of_a_query() {
     let sql = "select u.id, extract(year from born) from app.users as u where id in (select 1 from b) order by 1, 2";
     assert_eq!(single_table(sql, Dialect::Postgres).unwrap().name, "users");
+}
+
+#[test]
+fn finds_the_parameters_of_each_dialect() {
+    let names = |sql, dialect| parameters(sql, dialect).into_iter().map(|p| p.name).collect::<Vec<_>>();
+    let sql = "select list[1:2], a::text, '10:30', :from, $1 from t where b=:to";
+    assert_eq!(names(sql, Dialect::Postgres), [":from", "$1", ":to"]);
+    assert_eq!(names("select @x, ? from t where a = :a and b = ?", Dialect::Mysql), ["?", ":a", "?"]);
+    assert_eq!(names("select ?1, $b, @c, ?", Dialect::Sqlite), ["?1", "$b", "@c", "?"]);
+}
+
+#[test]
+fn puts_values_in_the_place_of_parameters() {
+    let sql = "select a-:n from t limit:n offset x";
+    let found = parameters(sql, Dialect::Mysql);
+    let bound = Bound::new(sql, &found, &["-5".into(), "10".into()]);
+    assert_eq!(bound.sql, "select a- -5 from t limit 10 offset x");
+    assert_eq!(bound.original_offset(bound.sql.find('x').unwrap()), sql.find('x').unwrap());
 }
 
 fn formatted(sql: &str, dialect: Dialect) -> String {

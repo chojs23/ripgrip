@@ -684,9 +684,9 @@ impl MainWindow {
         }
     }
 
-    fn on_explain(&mut self, _: &Explain, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_explain(&mut self, _: &Explain, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(Tab::Console(tab)) = self.tabs.get(self.active) {
-            tab.update(cx, |tab, cx| tab.explain(false, cx));
+            tab.update(cx, |tab, cx| tab.explain(false, window, cx));
         }
     }
 

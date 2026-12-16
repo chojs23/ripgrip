@@ -90,6 +90,9 @@ impl Lexer<'_> {
             b'0'..=b'9' => (Number, self.number(pos)),
             b'.' if peek.is_ascii_digit() => (Number, self.number(pos)),
             b'(' | b')' | b',' | b';' | b'.' => (Punct, pos + 1),
+            // SQLite also has `?1` and `$name`.
+            b'?' if self.dialect == Dialect::Sqlite => (Param, self.scan(pos + 1, |c| c.is_ascii_digit())),
+            b'$' if self.dialect == Dialect::Sqlite => (Param, self.scan(pos + 1, is_word_byte)),
             b'?' if !postgres => (Param, pos + 1),
             // `::` is a Postgres cast. A single colon starts a named parameter.
             b':' if peek == b':' => (Operator, pos + 2),
