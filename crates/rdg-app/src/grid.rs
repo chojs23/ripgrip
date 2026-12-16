@@ -651,7 +651,6 @@ impl<M: GridModel> Render for Grid<M> {
             .track_focus(&self.focus)
             .relative()
             .size_full()
-            .font_family(CODE_FONT)
             .text_size(TEXT)
             .on_action(cx.listener(Self::on_move))
             .on_action(cx.listener(Self::on_edit))
@@ -880,7 +879,8 @@ impl<M: GridModel> TableDelegate for Cells<M> {
         _: &mut Window,
         _: &mut Context<TableState<Self>>,
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
-        div().id(("row", row)).border_b_0()
+        // Set here and not on the grid, as menus would get this font too.
+        div().id(("row", row)).border_b_0().font_family(CODE_FONT)
     }
 
     fn render_td(
@@ -957,8 +957,12 @@ impl<M: GridModel> TableDelegate for Cells<M> {
         _: usize,
         menu: PopupMenu,
         _: &mut Window,
-        _: &mut Context<TableState<Self>>,
+        cx: &mut Context<TableState<Self>>,
     ) -> PopupMenu {
+        // The table keeps an outline around the row, also after the menu is closed. The
+        // selection already shows what the menu acts on.
+        let table = cx.entity();
+        cx.defer(move |cx| table.update(cx, |table, cx| table.set_right_clicked_row(None, cx)));
         let item = |label: &'static str, run: fn(&mut Grid<M>, &mut Window, &mut Context<Grid<M>>)| {
             let grid = self.grid.clone();
             PopupMenuItem::new(label).on_click(move |_, window, cx| {
