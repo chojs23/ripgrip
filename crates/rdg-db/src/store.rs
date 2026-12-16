@@ -3,6 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{DataSource, Result};
@@ -11,6 +12,7 @@ use crate::{DataSource, Result};
 ///
 /// ```text
 /// data_sources.json
+/// window.json
 /// consoles/<data source id>/console.sql
 /// ```
 ///
@@ -26,6 +28,15 @@ pub struct Console {
     pub source: Uuid,
     /// File name without the `.sql` extension, also shown as the tab title.
     pub name: String,
+}
+
+/// How the window looked when the app was closed.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct WindowState {
+    /// Left, top, width and height.
+    pub bounds: Option<[f32; 4]>,
+    /// `None` follows the operating system.
+    pub dark: Option<bool>,
 }
 
 impl Store {
@@ -47,6 +58,16 @@ impl Store {
 
     pub fn save_sources(&self, sources: &[DataSource]) -> Result<()> {
         write_atomic(&self.root.join("data_sources.json"), &serde_json::to_string_pretty(sources)?)
+    }
+
+    /// A window file that cannot be read is worth nothing, so it counts as missing.
+    pub fn load_window(&self) -> WindowState {
+        let text = read_optional(&self.root.join("window.json")).ok().flatten();
+        text.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+    }
+
+    pub fn save_window(&self, state: &WindowState) -> Result<()> {
+        write_atomic(&self.root.join("window.json"), &serde_json::to_string_pretty(state)?)
     }
 
     pub fn consoles(&self, source: Uuid) -> Result<Vec<Console>> {
