@@ -15,15 +15,36 @@ pub struct EditTarget {
 pub enum RowChange {
     /// Columns that are left out get their default value.
     Insert {
-        values: Vec<(String, Value)>,
+        values: Vec<(String, NewValue)>,
     },
     Update {
         key: RowKey,
-        set: Vec<(String, Value)>,
+        set: Vec<(String, NewValue)>,
     },
     Delete {
         key: RowKey,
     },
+}
+
+/// What an update writes into a column.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NewValue {
+    Value(Value),
+    /// The default of the column, with its SQL if there is any.
+    Default(Option<String>),
+}
+
+impl NewValue {
+    fn to_sql(&self, engine: Engine) -> String {
+        match self {
+            NewValue::Value(value) => literal(engine, value),
+            // SQLite only knows `DEFAULT VALUES`, and no default for a single column.
+            NewValue::Default(sql) if engine == Engine::Sqlite => {
+                sql.as_ref().map_or_else(|| "NULL".into(), |sql| format!("({sql})"))
+            }
+            NewValue::Default(_) => "DEFAULT".into(),
+        }
+    }
 }
 
 /// The column values that pick out exactly one row.
@@ -77,10 +98,12 @@ impl RowChange {
                 Engine::Mysql => format!("INSERT INTO {table} () VALUES ()"),
                 _ => format!("INSERT INTO {table} DEFAULT VALUES"),
             },
-            RowChange::Insert { values } => insert(engine, &table, values.iter().map(|(n, v)| (n.as_str(), v))),
+            RowChange::Insert { values } => {
+                insert(engine, &table, values.iter().map(|(n, v)| (n.as_str(), v.to_sql(engine))))
+            }
             RowChange::Update { key, set } => {
                 let set: Vec<String> =
-                    set.iter().map(|(n, v)| format!("{} = {}", quote(engine, n), literal(engine, v))).collect();
+                    set.iter().map(|(n, v)| format!("{} = {}", quote(engine, n), v.to_sql(engine))).collect();
                 format!("UPDATE {table} SET {} WHERE {}", set.join(", "), key.condition(engine))
             }
             RowChange::Delete { key } => format!("DELETE FROM {table} WHERE {}", key.condition(engine)),
@@ -88,8 +111,8 @@ impl RowChange {
     }
 }
 
-pub(crate) fn insert<'a>(engine: Engine, table: &str, values: impl Iterator<Item = (&'a str, &'a Value)>) -> String {
-    let (names, values): (Vec<_>, Vec<_>) = values.map(|(n, v)| (quote(engine, n), literal(engine, v))).unzip();
+pub(crate) fn insert<'a>(engine: Engine, table: &str, values: impl Iterator<Item = (&'a str, String)>) -> String {
+    let (names, values): (Vec<_>, Vec<_>) = values.map(|(name, value)| (quote(engine, name), value)).unzip();
     format!("INSERT INTO {table} ({}) VALUES ({})", names.join(", "), values.join(", "))
 }
 

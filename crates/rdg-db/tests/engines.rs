@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use rdg_db::{
     Catalog, DataSource, DbObject, Engine, ErrorKind, Finish, ObjectKind, RoutineKind, Session, Ssh, TableKind,
     Tunnels, Value, ValueKind, Window, complete, edit,
-    edit::{EditTarget, RowChange, RowKey},
+    edit::{EditTarget, NewValue, RowChange, RowKey},
     export::{self, Exporter, Format},
 };
 use uuid::Uuid;
@@ -153,6 +153,7 @@ async fn pages_through_a_query(engine: Engine) {
 async fn saves_grid_edits(engine: Engine) {
     let fixture = Fixture::new(engine).await;
     let mut session = fixture.shop().await;
+    run(&mut session, "ALTER TABLE customers ADD COLUMN level INT DEFAULT 3").await;
     let catalog = session.introspect().await.unwrap();
     let (_, table) = catalog.table(None, "customers").unwrap();
     let (loaded, _) = session.query("SELECT * FROM customers ORDER BY id", Window::ALL).await.unwrap();
@@ -160,13 +161,19 @@ async fn saves_grid_edits(engine: Engine) {
 
     let tricky = "O'Brien \\ \"quoted\"\nnew line 한국어";
     let changes = [
-        RowChange::Update { key: key(0), set: vec![("notes".into(), Value::Text(tricky.into()))] },
+        RowChange::Update { key: key(0), set: vec![("notes".into(), NewValue::Value(Value::Text(tricky.into())))] },
         RowChange::Delete { key: key(1) },
-        RowChange::Insert { values: vec![("email".into(), Value::Text("eve@example.com".into()))] },
+        RowChange::Insert { values: vec![("email".into(), NewValue::Value(Value::Text("eve@example.com".into())))] },
     ];
     let target = EditTarget { engine, schema: fixture.schema.clone(), table: "customers".into() };
     let statements: Vec<String> = changes.iter().map(|c| c.to_sql(&target)).collect();
     session.apply(&statements).await.unwrap();
+
+    run(&mut session, "UPDATE customers SET level = 1").await;
+    let default = table.columns.iter().find(|column| column.name == "level").unwrap().default.clone();
+    let change = RowChange::Update { key: key(0), set: vec![("level".into(), NewValue::Default(default))] };
+    session.apply(&[change.to_sql(&target)]).await.unwrap();
+    assert_eq!(rows(&mut session, "SELECT level FROM customers ORDER BY id").await[0], [Some("3".into())]);
 
     let saved = rows(&mut session, "SELECT email, notes FROM customers ORDER BY id").await;
     assert_eq!(saved, [[Some("ada@example.com".into()), Some(tricky.into())], [Some("eve@example.com".into()), None]]);

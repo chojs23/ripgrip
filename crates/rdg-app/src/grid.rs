@@ -77,6 +77,8 @@ pub enum GridEvent {
     Sort { column: usize },
     Edit { row: usize, column: usize, text: String },
     SetNull,
+    SetDefault,
+    CloneRow,
     DeleteRows,
 }
 
@@ -102,7 +104,7 @@ struct Move {
     extend: bool,
 }
 
-actions!(grid, [Edit, EditNext, CancelEdit, SetNull, DeleteRows]);
+actions!(grid, [Edit, EditNext, CancelEdit, SetNull, SetDefault, CloneRow, DeleteRows]);
 
 pub fn bind_keys(cx: &mut App) {
     let moves = [
@@ -130,6 +132,8 @@ pub fn bind_keys(cx: &mut App) {
     bind("secondary-c", Copy, Some(CONTEXT), cx);
     bind("secondary-a", SelectAll, Some(CONTEXT), cx);
     bind("secondary-alt-n", SetNull, Some(CONTEXT), cx);
+    bind("secondary-alt-d", SetDefault, Some(CONTEXT), cx);
+    bind("secondary-d", CloneRow, Some(CONTEXT), cx);
     bind("secondary-backspace", DeleteRows, Some(CONTEXT), cx);
 }
 
@@ -266,8 +270,12 @@ impl<M: GridModel> Grid<M> {
         self.cells(cx).selected_rows()
     }
 
-    pub fn selected_columns(&self, cx: &App) -> Option<RangeInclusive<usize>> {
-        self.cells(cx).selected_columns()
+    /// The selected cells that can be changed.
+    pub fn editable_cells(&self, cx: &App) -> Vec<Cell> {
+        let cells = self.cells(cx);
+        let (Some(rows), Some(columns)) = (cells.selected_rows(), cells.selected_columns()) else { return Vec::new() };
+        let columns: Vec<usize> = columns.filter(|&column| cells.model.is_editable(column)).collect();
+        rows.flat_map(|row| columns.iter().map(move |&column| (row, column))).collect()
     }
 
     fn move_to(&mut self, cell: Cell, extend: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -573,6 +581,8 @@ impl<M: GridModel> Render for Grid<M> {
             .on_action(cx.listener(|grid, _: &Copy, _, cx| grid.copy(cx)))
             .on_action(cx.listener(|grid, _: &SelectAll, _, cx| grid.select_all(cx)))
             .on_action(cx.listener(|grid, _: &SetNull, _, cx| grid.emit_if_editable(GridEvent::SetNull, cx)))
+            .on_action(cx.listener(|grid, _: &SetDefault, _, cx| grid.emit_if_editable(GridEvent::SetDefault, cx)))
+            .on_action(cx.listener(|grid, _: &CloneRow, _, cx| grid.emit_if_editable(GridEvent::CloneRow, cx)))
             .on_action(cx.listener(|grid, _: &DeleteRows, _, cx| grid.emit_if_editable(GridEvent::DeleteRows, cx)))
             .child(table)
             .children(input)
@@ -795,7 +805,9 @@ impl<M: GridModel> TableDelegate for Cells<M> {
         }
         menu.item(item("Edit", |grid, window, cx| grid.edit(true, window, cx)))
             .item(item("Set NULL", |_, _, cx| cx.emit(GridEvent::SetNull)))
+            .item(item("Set DEFAULT", |_, _, cx| cx.emit(GridEvent::SetDefault)))
             .separator()
+            .item(item("Clone Row", |_, _, cx| cx.emit(GridEvent::CloneRow)))
             .item(item("Delete Rows", |_, _, cx| cx.emit(GridEvent::DeleteRows)))
     }
 

@@ -480,6 +480,28 @@ fn table_edits_are_submitted_together() {
 }
 
 #[test]
+fn a_row_is_cloned_and_a_cell_gets_its_default() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_role(Role::ColumnHeader, "vip");
+
+    app.click_cell("vip", 0, 1);
+    app.key("cmd-alt-d");
+    app.click_cell("name", 2, 1);
+    app.key("cmd-d");
+    app.click_cell("email", 6, 2);
+    app.key("cmd-a");
+    app.type_text("second@example.com");
+    app.key("enter");
+    app.screenshot("clone");
+    app.key("cmd-enter");
+    app.until_label("Changes to customers submitted");
+    assert_eq!(app.scalar("SELECT vip FROM customers WHERE id = 1"), "0");
+    assert_eq!(app.scalar("SELECT id || name || city FROM customers WHERE email LIKE 'second%'"), "7Chloe RouxLyon");
+}
+
+#[test]
 fn an_input_method_can_start_typing_on_a_selected_cell() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

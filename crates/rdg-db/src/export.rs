@@ -83,7 +83,8 @@ impl<W: Write> Exporter<W> {
                 Ok(())
             }
             Format::SqlInserts => {
-                let values = self.columns.iter().map(|c| c.name.as_str()).zip(row);
+                let values = row.iter().map(|value| edit::literal(self.engine, value));
+                let values = self.columns.iter().map(|c| c.name.as_str()).zip(values);
                 writeln!(self.out, "{};", edit::insert(self.engine, &self.table, values))
             }
             Format::Markdown => {

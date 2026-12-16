@@ -4,7 +4,7 @@ use std::{cmp::Ordering, ops::RangeInclusive};
 
 use rdg_db::{
     Column, ColumnInfo, ResultSet, Table, Value,
-    edit::{EditTarget, RowChange, RowKey},
+    edit::{EditTarget, NewValue, RowChange, RowKey},
 };
 
 use crate::grid::{GridModel, RowState};
@@ -13,9 +13,18 @@ struct EditRow {
     /// Position in the loaded page. `None` for a new row.
     loaded: Option<usize>,
     values: Vec<Value>,
-    /// For a new row: cells that were filled in. The rest get their default.
-    changed: Vec<bool>,
+    edits: Vec<Edit>,
     deleted: bool,
+}
+
+/// What the user has done to a cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Edit {
+    /// In a new row, the database fills in the default.
+    None,
+    Value,
+    /// Brings a saved row back to the default.
+    Default,
 }
 
 /// Column and direction: `true` is ascending.
@@ -68,10 +77,14 @@ impl GridModel for TableData {
         }
     }
     fn is_modified(&self, row: usize, column: usize) -> bool {
-        self.row(row).changed[column]
+        self.row(row).edits[column] != Edit::None
     }
     fn is_default(&self, row: usize, column: usize) -> bool {
-        self.row(row).loaded.is_none() && !self.row(row).changed[column]
+        match self.row(row).edits[column] {
+            Edit::None => self.row(row).loaded.is_none(),
+            Edit::Value => false,
+            Edit::Default => true,
+        }
     }
     fn is_editable(&self, column: usize) -> bool {
         self.target.is_some() && self.info[column].as_ref().is_some_and(|info| !info.generated)
@@ -178,7 +191,7 @@ impl TableData {
         self.rows = rows
             .map(|(index, values)| EditRow {
                 loaded: Some(index),
-                changed: vec![false; values.len()],
+                edits: vec![Edit::None; values.len()],
                 values: values.clone(),
                 deleted: false,
             })
@@ -189,20 +202,44 @@ impl TableData {
     pub fn set(&mut self, row: usize, column: usize, value: Value) {
         let edited = &mut self.rows[self.visible[row]];
         // Typing the old value back removes the mark.
-        edited.changed[column] = edited.loaded.is_none_or(|loaded| self.result.rows[loaded][column] != value);
+        let is_old = edited.loaded.is_some_and(|loaded| self.result.rows[loaded][column] == value);
+        edited.edits[column] = if is_old { Edit::None } else { Edit::Value };
         edited.values[column] = value;
+    }
+
+    pub fn set_default(&mut self, row: usize, column: usize) {
+        let edited = &mut self.rows[self.visible[row]];
+        edited.edits[column] = if edited.loaded.is_some() { Edit::Default } else { Edit::None };
+        edited.values[column] = Value::Null;
     }
 
     /// Adds an empty row at the end, and returns its place in the grid.
     pub fn add_row(&mut self) -> usize {
         let count = self.result.columns.len();
-        self.visible.push(self.rows.len());
-        self.rows.push(EditRow {
-            loaded: None,
-            values: vec![Value::Null; count],
-            changed: vec![false; count],
-            deleted: false,
+        self.push(vec![Value::Null; count], vec![Edit::None; count])
+    }
+
+    /// Adds a copy of a row at the end. A copied key could never be saved, so the
+    /// database makes a new one. Only a key of several columns is copied, as there the
+    /// user has to change one of them.
+    pub fn clone_row(&mut self, row: usize) -> usize {
+        let keys = self.info.iter().flatten().filter(|info| info.primary_key).count();
+        let copies = |column: usize| {
+            let info = self.info[column].as_ref();
+            info.is_some_and(|info| !info.generated && !(info.primary_key && keys == 1))
+                && !self.is_default(row, column)
+        };
+        let cells = self.row(row).values.iter().enumerate().map(|(column, value)| match copies(column) {
+            true => (value.clone(), Edit::Value),
+            false => (Value::Null, Edit::None),
         });
+        let (values, edits) = cells.unzip();
+        self.push(values, edits)
+    }
+
+    fn push(&mut self, values: Vec<Value>, edits: Vec<Edit>) -> usize {
+        self.visible.push(self.rows.len());
+        self.rows.push(EditRow { loaded: None, values, edits, deleted: false });
         self.visible.len() - 1
     }
 
@@ -237,17 +274,25 @@ impl TableData {
             let cells = self.info.iter().zip(&self.result.rows[row.loaded?]);
             Some(RowKey::new(cells.filter_map(|(info, value)| Some((info.as_ref()?, value)))))
         };
-        let edited = |row: &EditRow| -> Vec<(String, Value)> {
-            let cells = self.info.iter().zip(row.values.iter().zip(&row.changed));
-            let edited = cells.filter(|(_, (_, changed))| **changed);
-            edited.filter_map(|(info, (value, _))| Some((info.as_ref()?.name.clone(), value.clone()))).collect()
+        let cells = |row: &EditRow| -> Vec<(String, NewValue)> {
+            let cells = self.info.iter().zip(row.values.iter().zip(&row.edits));
+            let cells = cells.filter_map(|(info, (value, edit))| {
+                let info = info.as_ref()?;
+                let value = match edit {
+                    Edit::None => return None,
+                    Edit::Value => NewValue::Value(value.clone()),
+                    Edit::Default => NewValue::Default(info.default.clone()),
+                };
+                Some((info.name.clone(), value))
+            });
+            cells.collect()
         };
         let (mut deletes, mut updates, mut inserts) = (Vec::new(), Vec::new(), Vec::new());
         for row in self.rows.iter().filter(|row| is_changed(row)) {
             match key(row) {
                 Some(key) if row.deleted => deletes.push(RowChange::Delete { key }),
-                Some(key) => updates.push(RowChange::Update { key, set: edited(row) }),
-                None => inserts.push(RowChange::Insert { values: edited(row) }),
+                Some(key) => updates.push(RowChange::Update { key, set: cells(row) }),
+                None => inserts.push(RowChange::Insert { values: cells(row) }),
             }
         }
         deletes.into_iter().chain(updates).chain(inserts).map(|change| change.to_sql(target)).collect()
@@ -255,7 +300,7 @@ impl TableData {
 }
 
 fn is_changed(row: &EditRow) -> bool {
-    row.loaded.is_none() || row.deleted || row.changed.contains(&true)
+    row.loaded.is_none() || row.deleted || row.edits.iter().any(|edit| *edit != Edit::None)
 }
 
 fn compare(a: &Value, b: &Value) -> Ordering {

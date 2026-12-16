@@ -45,7 +45,8 @@ On Windows and Linux, use `Ctrl` in place of `Cmd`.
 | | `Ctrl+Space` | Complete |
 | | `Cmd+F` | Find and replace |
 | Table data and query results | `Enter`, `F2`, or just type | Edit the cell |
-| | `Cmd+Alt+N` | Set NULL |
+| | `Cmd+Alt+N`, `Cmd+Alt+D` | Set NULL, or the default of the column |
+| | `Cmd+D` | Clone the row |
 | | `Cmd+Backspace` | Delete the selected rows |
 | | `Cmd+Enter` | Submit all changes |
 | | `Cmd+R` | Reload (table data and DDL) |

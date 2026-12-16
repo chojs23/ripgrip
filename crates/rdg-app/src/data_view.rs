@@ -58,7 +58,7 @@ impl DataView {
         let grid = cx.new(|cx| Grid::new(data, window, cx));
         let value = cx.new(|cx| ValuePanel::new(window, cx));
         let subscriptions = [
-            cx.subscribe(&grid, |view, _, event: &GridEvent, cx| view.on_grid(event, cx)),
+            cx.subscribe_in(&grid, window, |view, _, event: &GridEvent, window, cx| view.on_grid(event, window, cx)),
             cx.observe_in(&grid, window, |view, _, window, cx| {
                 view.follow(window, cx);
                 cx.notify();
@@ -159,23 +159,24 @@ impl DataView {
         });
     }
 
-    fn on_grid(&mut self, event: &GridEvent, cx: &mut Context<Self>) {
+    fn on_grid(&mut self, event: &GridEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             GridEvent::Edit { row, column, text } => self.edit(*row, *column, text, cx),
-            GridEvent::SetNull => {
-                let grid = self.grid.read(cx);
-                let (Some(rows), Some(columns)) = (grid.selected_rows(cx), grid.selected_columns(cx)) else { return };
-                self.change(cx, |data| {
-                    for (row, column) in rows.flat_map(|row| columns.clone().map(move |column| (row, column))) {
-                        if data.is_editable(column) {
-                            data.set(row, column, Value::Null);
-                        }
-                    }
-                });
+            GridEvent::SetNull => self.change_cells(cx, |data, row, column| data.set(row, column, Value::Null)),
+            GridEvent::SetDefault => self.change_cells(cx, TableData::set_default),
+            GridEvent::CloneRow => {
+                let Some((row, _)) = self.grid.read(cx).current(cx) else { return };
+                let (row, column) = self.change(cx, |data| (data.clone_row(row), data.first_value_column()));
+                self.grid.update(cx, |grid, cx| grid.select(row, column, window, cx));
             }
             GridEvent::DeleteRows => self.delete_rows(cx),
             GridEvent::Sort { column } => cx.emit(DataEvent::Sort { column: *column }),
         }
+    }
+
+    fn change_cells(&self, cx: &mut Context<Self>, change: fn(&mut TableData, usize, usize)) {
+        let cells = self.grid.read(cx).editable_cells(cx);
+        self.change(cx, |data| cells.into_iter().for_each(|(row, column)| change(data, row, column)));
     }
 
     fn edit(&mut self, row: usize, column: usize, text: &str, cx: &mut Context<Self>) {
