@@ -75,12 +75,17 @@ impl Driver {
         (source.user, source.database, source.save_password) = ("postgres".into(), "rdg".into(), false);
         Store::new(folder.path()).save_sources(&[source]).unwrap();
         let mut app = Self::start(folder);
-        app.open_tree_item("server");
-        app.until_label("OK");
-        app.type_text("rdg");
-        app.key("enter");
-        app.until_role(Role::TreeItem, "rdg");
+        app.open_server();
         app
+    }
+
+    #[track_caller]
+    fn open_server(&mut self) {
+        self.open_tree_item("server");
+        self.until_label("OK");
+        self.type_text("rdg");
+        self.key("enter");
+        self.until_role(Role::TreeItem, "rdg");
     }
 
     fn start(folder: tempfile::TempDir) -> Self {
@@ -203,7 +208,12 @@ impl Driver {
 
     #[track_caller]
     fn choose_in_header(&mut self, column: &str, item: &str) {
-        let at = self.until_role(Role::ColumnHeader, column).bounds().center();
+        self.choose_in_menu(Role::ColumnHeader, column, item);
+    }
+
+    #[track_caller]
+    fn choose_in_menu(&mut self, role: Role, label: &str, item: &str) {
+        let at = self.until_role(role, label).bounds().center();
         self.act(|window, cx| press_at(window, MouseButton::Right, at, 1, cx));
         let item = self.until_role(Role::MenuItem, item);
         self.click_element(&item, 1);
@@ -385,6 +395,35 @@ fn a_console_runs_on_any_database_of_the_server() {
     app.click_element(&item, 1);
     app.key("cmd-enter");
     assert_eq!(app.copy_cell("current_database", 0), "rdg");
+}
+
+#[test]
+#[ignore = "needs the servers of compose.yaml"]
+fn hidden_schemas_stay_hidden_after_a_restart() {
+    let mut app = Driver::open_postgres();
+    app.open_tree_item("rdg");
+    app.open_tree_item("postgres");
+    app.until_role(Role::TreeItem, "public");
+    app.key("cmd-shift-l");
+    app.until_label("server / postgres");
+    app.type_text("CREATE SCHEMA IF NOT EXISTS archive; CREATE SCHEMA IF NOT EXISTS staging");
+    app.key("cmd-a");
+    app.key("cmd-enter");
+    app.choose_in_menu(Role::TreeItem, "archive", "Hide Schema");
+    app.choose_in_menu(Role::TreeItem, "postgres", "Choose Schemas…");
+    let staging = app.until_role(Role::CheckBox, "staging");
+    app.click_element(&staging, 1);
+    app.screenshot("schemas");
+    app.key("enter");
+
+    let mut app = Driver::start(app.folder);
+    app.open_server();
+    app.open_tree_item("rdg");
+    app.open_tree_item("postgres");
+    app.until_role(Role::TreeItem, "public");
+    app.screenshot("schemas hidden");
+    let items = app.act(|window, _| window.find_all_by_role(Role::TreeItem));
+    assert!(!items.iter().any(|item| matches!(item.label(), Some("archive" | "staging"))));
 }
 
 #[test]

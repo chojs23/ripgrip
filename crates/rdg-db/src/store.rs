@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
 };
@@ -14,6 +14,7 @@ use crate::{DataSource, Result};
 /// ```text
 /// data_sources.json
 /// window.json
+/// hidden_schemas.json
 /// consoles/<data source id>/console.sql
 /// consoles/<data source id>/databases.json
 /// history/<data source id>.jsonl
@@ -34,6 +35,10 @@ pub struct Console {
     /// Where it runs, unless that is the database of the data source itself.
     pub database: Option<String>,
 }
+
+/// The names of the hidden schemas, by the id of the data source and then of the
+/// database. Keeping the hidden ones means that a new schema shows up by itself.
+pub type HiddenSchemas = BTreeMap<Uuid, BTreeMap<Uuid, BTreeSet<String>>>;
 
 /// How the window looked when the app was closed.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -73,6 +78,17 @@ impl Store {
 
     pub fn save_window(&self, state: &WindowState) -> Result<()> {
         write_atomic(&self.root.join("window.json"), &serde_json::to_string_pretty(state)?)
+    }
+
+    pub fn load_hidden_schemas(&self) -> Result<HiddenSchemas> {
+        match read_optional(&self.root.join("hidden_schemas.json"))? {
+            Some(text) => Ok(serde_json::from_str(&text)?),
+            None => Ok(HiddenSchemas::new()),
+        }
+    }
+
+    pub fn save_hidden_schemas(&self, hidden: &HiddenSchemas) -> Result<()> {
+        write_atomic(&self.root.join("hidden_schemas.json"), &serde_json::to_string_pretty(hidden)?)
     }
 
     pub fn consoles(&self, source: Uuid) -> Result<Vec<Console>> {

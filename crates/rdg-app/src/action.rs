@@ -25,6 +25,12 @@ pub enum Action {
         source: Uuid,
         object: DbObject,
     },
+    /// Asks which schemas of a database the explorer shows.
+    ChooseSchemas(Uuid),
+    HideSchema {
+        source: Uuid,
+        schema: String,
+    },
     AskPassword(Uuid),
     Copy(String),
     Status(Status),

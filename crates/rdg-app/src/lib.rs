@@ -20,6 +20,7 @@ mod output;
 mod parameters;
 mod plan_view;
 mod results;
+mod schema_dialog;
 mod source_dialog;
 mod table_data;
 mod table_tab;

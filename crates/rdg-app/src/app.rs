@@ -1,6 +1,6 @@
 //! The main window: title bar, tool window stripe, islands and status bar.
 
-use std::{path::PathBuf, rc::Rc, sync::Arc};
+use std::{collections::BTreeSet, path::PathBuf, rc::Rc, sync::Arc};
 
 use gpui_kit::{
     AnyWindowHandle, App, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, Focusable as _, FontWeight, Menu,
@@ -34,6 +34,7 @@ use crate::{
     files::{SqlFile, choose_file, choose_new_file},
     grid, history,
     keys::bind,
+    schema_dialog::SchemaDialog,
     source_dialog::{Confirmed, OnConfirm, PasswordPrompt, SourceDialog},
     table_tab::TableTab,
     theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, palette},
@@ -393,6 +394,23 @@ impl MainWindow {
             }
             Action::OpenTable { source, schema, table } => self.open_table(*source, schema, table, window, cx),
             Action::ShowDdl { source, object } => self.show_ddl(*source, object, window, cx),
+            Action::ChooseSchemas(id) => {
+                let workspace = self.workspace.read(cx);
+                let (Some(source), Some(catalog)) = (source(id), workspace.catalog(*id)) else { return };
+                let schemas = catalog.schemas.iter().map(|schema| schema.name.clone().into()).collect();
+                let hidden = workspace.hidden_schemas(*id).cloned().unwrap_or_default();
+                let (app, id) = (cx.weak_entity(), *id);
+                let on_chosen = move |hidden, cx: &mut App| {
+                    let _ = app.update(cx, |app, cx| app.hide_schemas(id, hidden, cx));
+                };
+                SchemaDialog::open(source.title(), schemas, hidden, on_chosen, window, cx);
+            }
+            Action::HideSchema { source, schema } => {
+                let mut hidden = self.workspace.read(cx).hidden_schemas(*source).cloned().unwrap_or_default();
+                hidden.insert(schema.clone());
+                self.hide_schemas(*source, hidden, cx);
+                self.explorer.update(cx, |explorer, cx| explorer.select_source(*source, cx));
+            }
             Action::AskPassword(id) => {
                 // Several tabs can miss the same password.
                 if self.password_prompt.upgrade().is_none()
@@ -406,6 +424,12 @@ impl MainWindow {
                 self.status = status.clone();
                 cx.notify();
             }
+        }
+    }
+
+    fn hide_schemas(&mut self, source: Uuid, hidden: BTreeSet<String>, cx: &mut Context<Self>) {
+        if let Err(error) = self.workspace.update(cx, |workspace, cx| workspace.hide_schemas(source, hidden, cx)) {
+            self.show(Err(error), cx);
         }
     }
 

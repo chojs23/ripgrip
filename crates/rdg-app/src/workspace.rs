@@ -1,9 +1,9 @@
 //! The data sources and everything known about them, shared by all panels.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use gpui_kit::{Context, EventEmitter, Task};
-use rdg_db::{Catalog, Console, DataSource, DbError, ErrorKind, Result, Store, Table};
+use rdg_db::{Catalog, Console, DataSource, DbError, ErrorKind, HiddenSchemas, Result, Schema, Store, Table};
 use uuid::Uuid;
 
 use crate::{action::Action, backend::Backend};
@@ -15,6 +15,7 @@ pub struct Workspace {
     pub backend: Backend,
     sources: Vec<DataSource>,
     states: HashMap<Uuid, SourceState>,
+    hidden_schemas: HiddenSchemas,
 }
 
 /// What is known about a data source besides its settings.
@@ -49,8 +50,12 @@ impl Workspace {
             Ok(sources) => (sources, None),
             Err(error) => (Vec::new(), Some(error)),
         };
-        let mut workspace = Self { store, backend, sources, states: HashMap::new() };
         let mut errors = error.into_iter().collect::<Vec<_>>();
+        let hidden_schemas = store.load_hidden_schemas().unwrap_or_else(|error| {
+            errors.push(error);
+            HiddenSchemas::new()
+        });
+        let mut workspace = Self { store, backend, sources, states: HashMap::new(), hidden_schemas };
         for id in workspace.sources.iter().map(|s| s.id).collect::<Vec<_>>() {
             errors.extend(workspace.load_consoles(id).err());
         }
@@ -79,6 +84,25 @@ impl Workspace {
 
     pub fn catalog(&self, source: Uuid) -> Option<&Catalog> {
         self.states.get(&source)?.catalog.as_ref()
+    }
+
+    /// The schemas that the user wants to see in the explorer. Completion and links
+    /// between tables still know all of them.
+    pub fn shown_schemas(&self, source: Uuid) -> impl Iterator<Item = &Schema> {
+        let hidden = self.hidden_schemas(source);
+        let schemas = self.catalog(source).into_iter().flat_map(|catalog| &catalog.schemas);
+        schemas.filter(move |schema| hidden.is_none_or(|hidden| !hidden.contains(&schema.name)))
+    }
+
+    pub fn hidden_schemas(&self, source: Uuid) -> Option<&BTreeSet<String>> {
+        self.hidden_schemas.get(&self.source(source)?.root())?.get(&source)
+    }
+
+    pub fn hide_schemas(&mut self, source: Uuid, names: BTreeSet<String>, cx: &mut Context<Self>) -> Result<()> {
+        let Some(root) = self.source(source).map(DataSource::root) else { return Ok(()) };
+        self.hidden_schemas.entry(root).or_default().insert(source, names);
+        cx.notify();
+        self.store.save_hidden_schemas(&self.hidden_schemas)
     }
 
     pub fn table(&self, source: Uuid, schema: &str, table: &str) -> Option<&Table> {
@@ -117,6 +141,10 @@ impl Workspace {
             self.states.remove(&database.id);
         }
         cx.notify();
+        let forgotten = match self.hidden_schemas.remove(&id) {
+            Some(_) => self.store.save_hidden_schemas(&self.hidden_schemas).and(forgotten),
+            None => forgotten,
+        };
         self.store.save_sources(&self.sources).and(forgotten)
     }
 

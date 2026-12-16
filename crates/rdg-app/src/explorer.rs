@@ -26,7 +26,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px, uniform_list,
 };
-use rdg_db::{Catalog, Console, DataSource, DbObject, Engine, ObjectKind, Schema, Table, TableKind};
+use rdg_db::{Console, DataSource, DbObject, Engine, ObjectKind, Schema, Table, TableKind};
 use uuid::Uuid;
 
 use crate::{
@@ -119,6 +119,7 @@ enum Target {
     Database,
     Console(Console),
     Object(DbObject),
+    Schema(String),
     /// A column or key: only its name is useful.
     Name,
     Folder,
@@ -175,12 +176,16 @@ impl Tree<'_> {
         let open = self.expanded.contains(&id);
         let tint = source.color.map_or(self.colors.link, theme::source_color);
         let state = workspace.state(source.id);
+        let has_databases = workspace.catalog(source.id).is_some_and(|catalog| !catalog.databases.is_empty());
         let node = self.push(id, 0, IconName::Database, tint, &source.name, Target::Source);
         node.open = Some(open);
         node.detail = match state {
             Some(state) if state.is_loading() => "loading…".into(),
             _ => source.engine.label().into(),
         };
+        if !has_databases {
+            self.count_schemas(workspace);
+        }
         let Some(state) = state.filter(|_| open) else { return };
 
         self.error(id, 1, state);
@@ -196,13 +201,13 @@ impl Tree<'_> {
         }
         if let Some(catalog) = &state.catalog {
             match catalog.databases.first() {
-                Some(name) => self.database(NodeId::database(source.id), name, Some(state)),
-                None => catalog.schemas.iter().for_each(|schema| self.schema(1, schema)),
+                Some(name) => self.database(NodeId::database(source.id), name, workspace),
+                None => workspace.shown_schemas(source.id).for_each(|schema| self.schema(1, schema)),
             }
         }
         for database in &state.databases {
             self.source = database.id;
-            self.database(NodeId::source(database.id), &database.database, workspace.state(database.id));
+            self.database(NodeId::source(database.id), &database.database, workspace);
         }
     }
 
@@ -213,8 +218,19 @@ impl Tree<'_> {
         }
     }
 
-    /// One of the databases on a server. `state` is there once it has been opened.
-    fn database(&mut self, id: NodeId, name: &str, state: Option<&SourceState>) {
+    /// Says next to the last node how many of its schemas are left, if some are hidden.
+    fn count_schemas(&mut self, workspace: &Workspace) {
+        let all = workspace.catalog(self.source).map_or(0, |catalog| catalog.schemas.len());
+        let shown = workspace.shown_schemas(self.source).count();
+        if let Some(node) = self.nodes.last_mut().filter(|_| shown < all) {
+            let gap = if node.detail.is_empty() { "" } else { "  " };
+            node.detail += &format!("{gap}{shown} of {all} schemas");
+        }
+    }
+
+    /// One of the databases on a server. Its state is there once it has been opened.
+    fn database(&mut self, id: NodeId, name: &str, workspace: &Workspace) {
+        let state = workspace.state(self.source);
         let (position, filtering) = (self.nodes.len(), !self.filter.is_empty());
         let open = filtering || self.expanded.contains(&id);
         // The data source itself already shows the state of its own database.
@@ -224,11 +240,12 @@ impl Tree<'_> {
         if has_state && state.is_some_and(SourceState::is_loading) {
             node.detail = "loading…".into();
         }
+        self.count_schemas(workspace);
         if let Some(state) = state.filter(|_| open) {
             if has_state {
                 self.error(id, 2, state);
             }
-            state.catalog.iter().flat_map(|c| &c.schemas).for_each(|schema| self.schema(2, schema));
+            workspace.shown_schemas(self.source).for_each(|schema| self.schema(2, schema));
         }
         if filtering && self.nodes.len() == position + 1 {
             self.nodes.pop();
@@ -244,7 +261,8 @@ impl Tree<'_> {
         let id = NodeId::schema(self.source, &schema.name);
         let open = !self.filter.is_empty() || self.expanded.contains(&id);
         let tint = self.colors.warning;
-        self.push(id, depth, IconName::Layers, tint, &schema.name, Target::Folder).open = Some(open);
+        let target = Target::Schema(schema.name.clone());
+        self.push(id, depth, IconName::Layers, tint, &schema.name, target).open = Some(open);
         if !open {
             return;
         }
@@ -334,10 +352,8 @@ impl Explorer {
         let subscriptions = [
             cx.observe(workspace, |_, _, cx| cx.notify()),
             cx.subscribe(workspace, |explorer, workspace, FirstLoaded(source), cx| {
-                if let Some(catalog) = workspace.read(cx).catalog(*source) {
-                    explorer.reveal_tables(*source, catalog);
-                    cx.notify();
-                }
+                explorer.reveal_tables(*source, workspace.read(cx));
+                cx.notify();
             }),
             cx.subscribe(&filter, |_, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
@@ -358,10 +374,12 @@ impl Explorer {
     }
 
     /// Opens a data source down to the tables of its default schema.
-    fn reveal_tables(&mut self, source: Uuid, catalog: &Catalog) {
+    fn reveal_tables(&mut self, source: Uuid, workspace: &Workspace) {
         self.expanded.extend([NodeId::source(source), NodeId::database(source)]);
-        let default = catalog.default_schema.as_deref().and_then(|name| catalog.schema(name));
-        if let Some(schema) = default.or(catalog.schemas.first()) {
+        let default = workspace.catalog(source).and_then(|catalog| catalog.default_schema.as_ref());
+        let mut schemas = workspace.shown_schemas(source);
+        let default = schemas.find(|schema| Some(&schema.name) == default);
+        if let Some(schema) = default.or_else(|| workspace.shown_schemas(source).next()) {
             let schema = NodeId::schema(source, &schema.name);
             self.expanded.extend([schema, schema.with("tables"), schema.with("views")]);
         }
@@ -522,6 +540,10 @@ impl Explorer {
             .child(SharedString::from(node.detail.clone()));
 
         let (explorer, menu_node) = (cx.weak_entity(), node.clone());
+        // With several databases, the schemas are under one of them.
+        let has_schemas = self.workspace.read(cx).catalog(node.source).is_some_and(|catalog| {
+            catalog.schemas.len() > 1 && (node.target == Target::Database || catalog.databases.is_empty())
+        });
         let nodes = self.nodes.clone();
         let full_text = node.label.clone();
         h_flex()
@@ -555,7 +577,7 @@ impl Explorer {
             .child(Icon::new(node.icon).size(px(15.)).text_color(node.tint).mr(px(2.)))
             .child(label)
             .child(detail)
-            .context_menu(move |menu, _, _| context_menu(menu, &menu_node, emit_from(explorer.clone())))
+            .context_menu(move |menu, _, _| context_menu(menu, &menu_node, has_schemas, emit_from(explorer.clone())))
     }
 }
 
@@ -623,7 +645,12 @@ pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone 
     })
 }
 
-fn context_menu(menu: PopupMenu, node: &Node, emit: impl Fn(Action, &mut App) + Clone + 'static) -> PopupMenu {
+fn context_menu(
+    menu: PopupMenu,
+    node: &Node,
+    has_schemas: bool,
+    emit: impl Fn(Action, &mut App) + Clone + 'static,
+) -> PopupMenu {
     let item = |label: &'static str, action: Action| {
         let emit = emit.clone();
         PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
@@ -634,6 +661,7 @@ fn context_menu(menu: PopupMenu, node: &Node, emit: impl Fn(Action, &mut App) + 
         Target::Source => menu
             .item(item("New Query Console", Action::NewConsole(source)))
             .item(item("Refresh", Action::Refresh(source)))
+            .when(has_schemas, |menu| menu.item(item("Choose Schemas…", Action::ChooseSchemas(source))))
             .separator()
             .item(item("Properties…", Action::EditSource(source)))
             .item(item("Duplicate", Action::DuplicateSource(source)))
@@ -641,8 +669,15 @@ fn context_menu(menu: PopupMenu, node: &Node, emit: impl Fn(Action, &mut App) + 
         Target::Database => menu
             .item(item("New Query Console", Action::NewConsole(source)))
             .item(item("Refresh", Action::Refresh(source)))
+            .when(has_schemas, |menu| menu.item(item("Choose Schemas…", Action::ChooseSchemas(source))))
             .separator()
             .item(item("Copy Name", Action::Copy(node.label.to_string()))),
+        Target::Schema(name) => menu
+            .item(item("New Query Console", Action::NewConsole(source)))
+            .item(item("Refresh", Action::Refresh(source)))
+            .item(item("Hide Schema", Action::HideSchema { source, schema: name.clone() }))
+            .separator()
+            .item(item("Copy Name", Action::Copy(name.clone()))),
         Target::Console(console) => menu
             .item(item("Open", Action::OpenConsole(console.clone())))
             .item(item("Delete…", Action::DeleteConsole(console.clone()))),

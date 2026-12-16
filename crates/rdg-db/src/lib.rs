@@ -28,6 +28,6 @@ pub use plan::{Actual, Plan, Step};
 pub use secrets::{KeychainSecrets, MemorySecrets, SecretStore};
 pub use session::{Canceller, Finish, Flow, Session, Sink};
 pub use source::{DataSource, Engine, SourceColor, TlsMode};
-pub use store::{Console, Store, WindowState};
+pub use store::{Console, HiddenSchemas, Store, WindowState};
 pub use tunnel::{Ssh, Tunnels};
 pub use value::{Collector, Column, Origin, ResultSet, Value, ValueKind, Window};
