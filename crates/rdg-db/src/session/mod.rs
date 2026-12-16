@@ -98,6 +98,10 @@ impl Session {
         }
     }
 
+    pub fn engine(&self) -> Engine {
+        self.engine
+    }
+
     pub fn in_transaction(&self) -> bool {
         self.in_transaction
     }
@@ -295,7 +299,7 @@ impl Session {
         assembler.finish(default.first().map(|row| text(row, 0)).filter(|name| !name.is_empty()))
     }
 
-    async fn rows(&mut self, sql: &str) -> Result<Vec<Vec<Value>>> {
+    pub(crate) async fn rows(&mut self, sql: &str) -> Result<Vec<Vec<Value>>> {
         let mut collector = Collector::new(Window::ALL);
         self.fetch(sql, Window::ALL, &mut collector, false).await?;
         Ok(collector.results.pop().map(|r| r.rows).unwrap_or_default())

@@ -12,12 +12,10 @@ use gpui_kit::{
         Sizable as _, Size,
         button::{Button, ButtonVariants as _},
         menu::{DropdownMenu as _, PopupMenuItem},
-        spinner::Spinner,
         v_flex,
     },
     div,
     prelude::{FluentBuilder as _, *},
-    px,
 };
 use rdg_db::{Console, DataSource, DbError, Engine, ErrorKind, Finish, Window as RowWindow};
 use rdg_sql::{StatementKind, completion_context, statement_kind, tokenize};
@@ -31,7 +29,7 @@ use crate::{
     results::{ResultRequest, ResultView},
     table_tab::read_only_mark,
     theme::palette,
-    widgets::{Question, ask, icon_button, small_text, tinted_icon_button, toolbar, toolbar_separator},
+    widgets::{Question, ask, icon_button, small_text, spinner, tinted_icon_button, toolbar, toolbar_separator},
     workspace::Workspace,
 };
 
@@ -454,7 +452,7 @@ impl ConsoleTab {
             .child(commit.on_click(cx.listener(|tab, _, _, _| tab.session.send(Command::Commit))))
             .child(roll_back.on_click(cx.listener(|tab, _, _, _| tab.session.send(Command::Rollback))))
             .when_some(elapsed, |bar, elapsed| {
-                bar.child(Spinner::new().with_size(Size::Size(px(14.))).color(colors.text_muted))
+                bar.child(spinner(cx))
                     .child(div().text_size(crate::theme::SMALL_TEXT).text_color(colors.text_muted).child(elapsed))
             })
             .child(div().flex_1())

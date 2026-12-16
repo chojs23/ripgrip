@@ -1,4 +1,4 @@
-use rdg_db::{Console, Engine};
+use rdg_db::{Console, DbObject, Engine};
 use uuid::Uuid;
 
 /// Something a panel asks the app to do.
@@ -20,6 +20,10 @@ pub enum Action {
         source: Uuid,
         schema: String,
         table: String,
+    },
+    ShowDdl {
+        source: Uuid,
+        object: DbObject,
     },
     AskPassword(Uuid),
     Copy(String),

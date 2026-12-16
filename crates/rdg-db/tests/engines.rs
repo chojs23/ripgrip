@@ -6,7 +6,8 @@
 use std::time::{Duration, Instant};
 
 use rdg_db::{
-    DataSource, Engine, ErrorKind, Finish, Session, Value, ValueKind, Window, complete, edit,
+    Catalog, DataSource, DbObject, Engine, ErrorKind, Finish, ObjectKind, RoutineKind, Session, TableKind, Value,
+    ValueKind, Window, complete, edit,
     edit::{EditTarget, RowChange, RowKey},
     export::{self, Exporter, Format},
 };
@@ -195,6 +196,26 @@ async fn finds_the_table_behind_a_query(engine: Engine) {
     assert_eq!(names, [Some("email"), Some("id"), None]);
 }
 
+/// The test of a definition is that it creates the same table again.
+async fn shows_how_to_create_a_table(engine: Engine) {
+    let fixture = Fixture::new(engine).await;
+    let mut session = fixture.shop().await;
+    run(&mut session, "CREATE INDEX orders_by_total ON orders (total, customer_id)").await;
+    let before = session.introspect().await.unwrap();
+
+    let kind = ObjectKind::Table(TableKind::Table);
+    let object = DbObject { schema: fixture.schema.clone(), name: "orders".into(), kind };
+    let ddl = session.ddl(&object).await.unwrap();
+    run(&mut session, "DROP VIEW big_orders").await;
+    run(&mut session, "DROP TABLE orders").await;
+    for statement in rdg_sql::split(&ddl, engine.dialect()) {
+        run(&mut session, &ddl[statement.range]).await;
+    }
+    let after = session.introspect().await.unwrap();
+    let orders = |catalog: &Catalog| catalog.table(None, "orders").map(|(_, table)| table.clone());
+    assert_eq!(orders(&after), orders(&before), "{ddl}");
+}
+
 async fn explains_a_statement(engine: Engine) {
     let fixture = Fixture::new(engine).await;
     let mut session = fixture.shop().await;
@@ -289,6 +310,7 @@ for_each_engine!(
     saves_grid_edits,
     rolls_back_a_manual_transaction,
     finds_the_table_behind_a_query,
+    shows_how_to_create_a_table,
     explains_a_statement,
     keeps_edits_in_a_manual_transaction,
     cancels_a_running_statement,
@@ -311,6 +333,47 @@ async fn postgres_shows_any_type_as_text() {
     let kinds: Vec<_> = results[0].columns.iter().map(|c| c.kind).collect();
     assert_eq!(kinds[..4], [ValueKind::Number, ValueKind::Json, ValueKind::Bool, ValueKind::Binary]);
     assert_eq!(results[0].columns[4].type_name, "int4[]");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn postgres_shows_every_part_of_a_definition() {
+    let fixture = Fixture::new(Engine::Postgres).await;
+    let mut session = fixture.session().await;
+    for sql in [
+        "CREATE TABLE parts (
+             id bigint GENERATED ALWAYS AS IDENTITY, \"Name\" text COLLATE \"C\" DEFAULT 'it''s' NOT NULL, price numeric(8, 2),
+             gross numeric GENERATED ALWAYS AS (price * 1.1) STORED, made date NOT NULL,
+             PRIMARY KEY (id, made), CHECK (price > 0)
+         ) PARTITION BY RANGE (made)",
+        "CREATE INDEX parts_by_price ON parts (price DESC) WHERE price > 10",
+        "COMMENT ON COLUMN parts.price IS 'without \"tax\"'",
+        "CREATE FUNCTION half(n int) RETURNS int LANGUAGE sql AS 'SELECT n / 2'",
+    ] {
+        run(&mut session, sql).await;
+    }
+    let object = |name: &str, kind| DbObject { schema: fixture.schema.clone(), name: name.into(), kind };
+    let table = session.ddl(&object("parts", ObjectKind::Table(TableKind::Table))).await.unwrap();
+    let expected = r#"CREATE TABLE SCHEMA.parts (
+    id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+    "Name" text COLLATE pg_catalog."C" DEFAULT 'it''s'::text NOT NULL,
+    price numeric(8,2),
+    gross numeric GENERATED ALWAYS AS ((price * 1.1)) STORED,
+    made date NOT NULL,
+    CONSTRAINT parts_pkey PRIMARY KEY (id, made),
+    CONSTRAINT parts_price_check CHECK (price > 0::numeric)
+)
+PARTITION BY RANGE (made);
+
+CREATE INDEX parts_by_price ON ONLY SCHEMA.parts USING btree (price DESC) WHERE (price > (10)::numeric);
+
+COMMENT ON COLUMN SCHEMA.parts.price IS 'without "tax"';
+"#;
+    assert_eq!(table, expected.replace("SCHEMA", &fixture.schema));
+
+    let kind = ObjectKind::Routine { kind: RoutineKind::Function, arguments: "n integer".into() };
+    let function = session.ddl(&object("half", kind)).await.unwrap();
+    assert!(function.contains("SELECT n / 2"), "{function}");
 }
 
 #[test]

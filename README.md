@@ -34,6 +34,7 @@ On Windows and Linux, use `Ctrl` in place of `Cmd`.
 | Everywhere | `Cmd+Shift+L` | New query console |
 | | `Cmd+W` | Close the tab |
 | | `Cmd+1` | Show or hide the Database Explorer |
+| Database Explorer | `Cmd+B` | Show the SQL that creates the object |
 | Console | `Cmd+Enter` | Run the statement at the caret, or the selection |
 | | `Cmd+Shift+E` | Explain the plan of the statement |
 | | `Ctrl+Space` | Complete |
@@ -42,7 +43,7 @@ On Windows and Linux, use `Ctrl` in place of `Cmd`.
 | | `Cmd+Alt+N` | Set NULL |
 | | `Cmd+Backspace` | Delete the selected rows |
 | | `Cmd+Enter` | Submit all changes |
-| | `Cmd+R` | Reload (table data) |
+| | `Cmd+R` | Reload (table data and DDL) |
 
 ## Test
 

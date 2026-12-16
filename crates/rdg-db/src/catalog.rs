@@ -73,6 +73,13 @@ pub struct ForeignKey {
 pub struct Routine {
     pub name: String,
     pub arguments: String,
+    pub kind: RoutineKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoutineKind {
+    Function,
+    Procedure,
 }
 
 impl Catalog {
@@ -113,7 +120,7 @@ pub(crate) struct CatalogQueries {
     pub indexes: String,
     /// `schema, table, name, column, target_schema, target_table, target_column`
     pub foreign_keys: String,
-    /// `schema, name, arguments`
+    /// `schema, name, arguments, is_procedure`
     pub routines: Option<String>,
 }
 
@@ -214,7 +221,8 @@ impl Assembler {
     pub fn routines(&mut self, rows: &[Row]) {
         for row in rows {
             if let Some(schema) = self.schemas.iter_mut().find(|s| s.name == text(row, 0)) {
-                schema.routines.push(Routine { name: text(row, 1), arguments: text(row, 2) });
+                let kind = if flag(row, 3) { RoutineKind::Procedure } else { RoutineKind::Function };
+                schema.routines.push(Routine { name: text(row, 1), arguments: text(row, 2), kind });
             }
         }
     }
@@ -236,7 +244,7 @@ pub(crate) fn text(row: &Row, index: usize) -> String {
     optional(row, index).unwrap_or_default()
 }
 
-fn optional(row: &Row, index: usize) -> Option<String> {
+pub(crate) fn optional(row: &Row, index: usize) -> Option<String> {
     row.get(index).and_then(Value::display).filter(|text| !text.is_empty())
 }
 
@@ -300,7 +308,7 @@ fn postgres() -> CatalogQueries {
         ),
         // Routines of extensions would bury the user's own: PostGIS alone adds hundreds.
         routines: Some(format!(
-            "SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)
+            "SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), (p.prokind = 'p')::int
              FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
              WHERE {VISIBLE} AND NOT EXISTS (
                  SELECT 1 FROM pg_depend d
@@ -355,7 +363,8 @@ fn mysql(database: &str) -> CatalogQueries {
                     (SELECT GROUP_CONCAT(PARAMETER_NAME, ' ', DTD_IDENTIFIER ORDER BY ORDINAL_POSITION SEPARATOR ', ')
                      FROM information_schema.PARAMETERS p
                      WHERE p.SPECIFIC_SCHEMA = r.ROUTINE_SCHEMA AND p.SPECIFIC_NAME = r.SPECIFIC_NAME
-                       AND p.ROUTINE_TYPE = r.ROUTINE_TYPE AND p.ORDINAL_POSITION > 0)
+                       AND p.ROUTINE_TYPE = r.ROUTINE_TYPE AND p.ORDINAL_POSITION > 0),
+                    IF(r.ROUTINE_TYPE = 'PROCEDURE', 1, 0)
              FROM information_schema.ROUTINES r WHERE {} ORDER BY 1, 2",
             visible("r.ROUTINE_SCHEMA")
         )),

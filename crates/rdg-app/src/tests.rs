@@ -300,6 +300,21 @@ fn a_console_explains_a_statement() {
 }
 
 #[test]
+fn the_definition_of_a_table_is_shown() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.click("orders");
+    app.key("cmd-b");
+    app.until_role(Role::Tab, "orders DDL");
+    app.until("the definition", |window| window.find_all_by_label("Loading").is_empty().then_some(()));
+    app.screenshot("ddl");
+    app.click("Copy All");
+    let copied = app.cx.update(|cx| cx.read_from_clipboard()).and_then(|item| item.text()).unwrap();
+    assert!(copied.starts_with("CREATE TABLE orders"), "{copied}");
+    assert!(copied.contains("CREATE INDEX orders_by_status"), "{copied}");
+}
+
+#[test]
 fn table_edits_are_submitted_together() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

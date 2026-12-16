@@ -14,8 +14,8 @@ use std::{
 
 use gpui_kit::{Context, Task, Window as UiWindow};
 use rdg_db::{
-    Canceller, Catalog, DataSource, DbError, Engine, ErrorKind, Finish, MemorySecrets, Plan, Result, ResultSet,
-    SecretStore, Session, Window,
+    Canceller, Catalog, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, MemorySecrets, Plan, Result,
+    ResultSet, SecretStore, Session, Window,
     export::{Exporter, Format},
 };
 use tokio::{
@@ -73,6 +73,11 @@ impl Backend {
     pub fn introspect(&self, source: &DataSource) -> Job<Result<Catalog>> {
         let (source, passwords) = (source.clone(), self.passwords.clone());
         self.spawn(async move { connect(&source, &passwords).await?.introspect().await })
+    }
+
+    pub fn ddl(&self, source: &DataSource, object: &DbObject) -> Job<Result<String>> {
+        let (source, object, passwords) = (source.clone(), object.clone(), self.passwords.clone());
+        self.spawn(async move { connect(&source, &passwords).await?.ddl(&object).await })
     }
 
     /// Tries a data source that is still being edited, so the password is not saved.

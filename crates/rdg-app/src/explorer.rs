@@ -26,7 +26,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px, uniform_list,
 };
-use rdg_db::{Catalog, Console, DataSource, Engine, Schema, Table, TableKind};
+use rdg_db::{Catalog, Console, DataSource, DbObject, Engine, ObjectKind, Schema, Table, TableKind};
 use uuid::Uuid;
 
 use crate::{
@@ -48,6 +48,7 @@ enum Key {
     Unfold,
     Fold,
     Open,
+    ShowDdl,
 }
 
 pub fn bind_keys(cx: &mut App) {
@@ -56,6 +57,7 @@ pub fn bind_keys(cx: &mut App) {
     bind("right", Key::Unfold, Some(CONTEXT), cx);
     bind("left", Key::Fold, Some(CONTEXT), cx);
     bind("enter", Key::Open, Some(CONTEXT), cx);
+    bind("secondary-b", Key::ShowDdl, Some(CONTEXT), cx);
 }
 
 pub struct Explorer {
@@ -109,11 +111,8 @@ struct Node {
 enum Target {
     Source,
     Console(Console),
-    Table {
-        schema: String,
-        table: String,
-    },
-    /// A column, key or routine: only its name is useful.
+    Object(DbObject),
+    /// A column or key: only its name is useful.
     Name,
     Folder,
     Message,
@@ -219,7 +218,9 @@ impl Tree<'_> {
                 // Routines can share a name and differ only in their arguments.
                 let id = folder.with((&routine.name, index));
                 let icon = IconName::SquareFunction;
-                let node = self.push(id, 3, icon, self.colors.danger, &routine.name, Target::Name);
+                let kind = ObjectKind::Routine { kind: routine.kind, arguments: routine.arguments.clone() };
+                let object = DbObject { schema: schema.name.clone(), name: routine.name.clone(), kind };
+                let node = self.push(id, 3, icon, self.colors.danger, &routine.name, Target::Object(object));
                 node.detail = format!("({})", routine.arguments);
             }
         }
@@ -234,8 +235,9 @@ impl Tree<'_> {
             TableKind::ForeignTable => (IconName::Link, colors.link),
             TableKind::View | TableKind::MaterializedView => (IconName::Eye, colors.property),
         };
-        let target = Target::Table { schema: schema.name.clone(), table: table.name.clone() };
-        let node = self.push(id, 3, icon, tint, &table.name, target);
+        let kind = ObjectKind::Table(table.kind);
+        let object = DbObject { schema: schema.name.clone(), name: table.name.clone(), kind };
+        let node = self.push(id, 3, icon, tint, &table.name, Target::Object(object));
         node.open = Some(open);
         node.detail = table.comment.clone().unwrap_or_default();
         if !open {
@@ -369,9 +371,7 @@ impl Explorer {
     /// Double click or Enter: opens what can be opened, and unfolds the rest.
     fn activate(&mut self, node: &Node, cx: &mut Context<Self>) {
         match &node.target {
-            Target::Table { schema, table } => {
-                cx.emit(Action::OpenTable { source: node.source, schema: schema.clone(), table: table.clone() });
-            }
+            Target::Object(object) => cx.emit(open_object(node.source, object)),
             Target::Console(console) => cx.emit(Action::OpenConsole(console.clone())),
             _ if node.open.is_some() => self.toggle(node, cx),
             _ => {}
@@ -393,6 +393,11 @@ impl Explorer {
                 }
             }
             (Key::Open, _) => self.activate(node, cx),
+            (Key::ShowDdl, _) => {
+                if let Target::Object(object) = &node.target {
+                    cx.emit(Action::ShowDdl { source: node.source, object: object.clone() });
+                }
+            }
         }
     }
 
@@ -545,6 +550,14 @@ impl Render for Explorer {
     }
 }
 
+/// A table opens with its rows, and a routine with its code.
+fn open_object(source: Uuid, object: &DbObject) -> Action {
+    match object.kind {
+        ObjectKind::Table(_) => Action::OpenTable { source, schema: object.schema.clone(), table: object.name.clone() },
+        ObjectKind::Routine { .. } => Action::ShowDdl { source, object: object.clone() },
+    }
+}
+
 /// Sends what a menu item does through the panel that shows the menu.
 pub fn emit_from<T: EventEmitter<Action>>(
     panel: gpui_kit::WeakEntity<T>,
@@ -579,12 +592,13 @@ fn context_menu(menu: PopupMenu, node: &Node, emit: impl Fn(Action, &mut App) + 
         Target::Console(console) => menu
             .item(item("Open", Action::OpenConsole(console.clone())))
             .item(item("Delete…", Action::DeleteConsole(console.clone()))),
-        Target::Table { schema, table } => {
-            let (schema, table) = (schema.clone(), table.clone());
-            menu.item(item("Open Data", Action::OpenTable { source, schema, table: table.clone() }))
+        Target::Object(object) => {
+            let is_table = matches!(object.kind, ObjectKind::Table(_));
+            menu.when(is_table, |menu| menu.item(item("Open Data", open_object(source, object))))
+                .item(item("Show DDL", Action::ShowDdl { source, object: object.clone() }))
                 .item(item("New Query Console", Action::NewConsole(source)))
                 .separator()
-                .item(item("Copy Name", Action::Copy(table)))
+                .item(item("Copy Name", Action::Copy(object.name.clone())))
         }
         Target::Name | Target::Message => menu.item(item("Copy", Action::Copy(node.label.to_string()))),
         Target::Folder => menu.item(item("Refresh", Action::Refresh(source))),

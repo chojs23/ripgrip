@@ -21,13 +21,14 @@ use gpui_kit::{
     prelude::*,
     px, size,
 };
-use rdg_db::{Console, DbError, SecretStore, Store, WindowState};
+use rdg_db::{Console, DbError, DbObject, SecretStore, Store, WindowState};
 use uuid::Uuid;
 
 use crate::{
     action::{Action, Status},
     backend::Backend,
     console::ConsoleTab,
+    ddl_tab::DdlTab,
     editor,
     explorer::{self, Explorer, emit_from, new_source_menu},
     grid,
@@ -154,6 +155,7 @@ pub struct MainWindow {
 enum Tab {
     Console(Entity<ConsoleTab>),
     Table(Entity<TableTab>),
+    Ddl(Entity<DdlTab>),
 }
 
 impl Tab {
@@ -161,6 +163,7 @@ impl Tab {
         match self {
             Tab::Console(tab) => tab.read(cx).console.source,
             Tab::Table(tab) => tab.read(cx).source.id,
+            Tab::Ddl(tab) => tab.read(cx).source.id,
         }
     }
 
@@ -168,6 +171,7 @@ impl Tab {
         match self {
             Tab::Console(tab) => tab.read(cx).console.name.clone(),
             Tab::Table(tab) => tab.read(cx).table.clone(),
+            Tab::Ddl(tab) => format!("{} DDL", tab.read(cx).object.name),
         }
     }
 
@@ -175,6 +179,7 @@ impl Tab {
         match self {
             Tab::Console(_) => IconName::SquareTerminal,
             Tab::Table(_) => IconName::Table,
+            Tab::Ddl(_) => IconName::FileCode,
         }
     }
 
@@ -182,6 +187,7 @@ impl Tab {
         match self {
             Tab::Console(tab) => tab.read(cx).unsaved(cx),
             Tab::Table(tab) => tab.read(cx).unsaved(cx),
+            Tab::Ddl(_) => None,
         }
     }
 
@@ -189,6 +195,7 @@ impl Tab {
         let handle = match self {
             Tab::Console(tab) => tab.focus_handle(cx),
             Tab::Table(tab) => tab.focus_handle(cx),
+            Tab::Ddl(tab) => tab.focus_handle(cx),
         };
         handle.focus(window, cx);
     }
@@ -270,7 +277,7 @@ impl MainWindow {
     pub fn open_table_tab(&self) -> Option<&Entity<TableTab>> {
         match self.tabs.get(self.active)? {
             Tab::Table(tab) => Some(tab),
-            Tab::Console(_) => None,
+            Tab::Console(_) | Tab::Ddl(_) => None,
         }
     }
 
@@ -337,6 +344,7 @@ impl MainWindow {
                 self.confirm(question, window, cx, move |app, window, cx| app.delete_console(&console, window, cx));
             }
             Action::OpenTable { source, schema, table } => self.open_table(*source, schema, table, window, cx),
+            Action::ShowDdl { source, object } => self.show_ddl(*source, object, window, cx),
             Action::AskPassword(id) => {
                 // Several tabs can miss the same password.
                 if self.password_prompt.upgrade().is_none()
@@ -438,6 +446,26 @@ impl MainWindow {
         self.add_tab(Tab::Table(tab), window, cx);
     }
 
+    fn show_ddl(&mut self, source: Uuid, object: &DbObject, window: &mut Window, cx: &mut Context<Self>) {
+        let open = self.tabs.iter().enumerate().find_map(|(index, tab)| match tab {
+            Tab::Ddl(tab) => {
+                let same = (tab.read(cx).source.id, &tab.read(cx).object) == (source, object);
+                same.then(|| (index, tab.clone()))
+            }
+            _ => None,
+        });
+        if let Some((index, tab)) = open {
+            // The object may have changed since then.
+            tab.update(cx, |tab, cx| tab.load(window, cx));
+            return self.activate(index, window, cx);
+        }
+        let Some(source) = self.workspace.read(cx).source(source).cloned() else { return };
+        let (workspace, object) = (self.workspace.clone(), object.clone());
+        let tab = cx.new(|cx| DdlTab::new(&workspace, source, object, window, cx));
+        cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)).detach();
+        self.add_tab(Tab::Ddl(tab), window, cx);
+    }
+
     /// New tabs open next to the active one, as in IntelliJ.
     fn add_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
         let index = (self.active + 1).min(self.tabs.len());
@@ -462,6 +490,7 @@ impl MainWindow {
             let same = |other: &Tab| match (other, &tab) {
                 (Tab::Console(a), Tab::Console(b)) => a == b,
                 (Tab::Table(a), Tab::Table(b)) => a == b,
+                (Tab::Ddl(a), Tab::Ddl(b)) => a == b,
                 _ => false,
             };
             if let Some(index) = app.tabs.iter().position(same) {
@@ -496,7 +525,7 @@ impl MainWindow {
     fn save_consoles(&mut self, cx: &mut Context<Self>) -> Vec<DbError> {
         let consoles = self.tabs.iter().filter_map(|tab| match tab {
             Tab::Console(tab) => Some(tab.clone()),
-            Tab::Table(_) => None,
+            Tab::Table(_) | Tab::Ddl(_) => None,
         });
         consoles.filter_map(|tab| tab.update(cx, |tab, cx| tab.save(cx)).err()).collect()
     }
@@ -551,7 +580,7 @@ impl MainWindow {
         match self.tabs.get(self.active) {
             Some(Tab::Console(tab)) => tab.update(cx, |tab, cx| tab.execute_or_submit(window, cx)),
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
-            None => {}
+            Some(Tab::Ddl(_)) | None => {}
         }
     }
 
@@ -562,8 +591,10 @@ impl MainWindow {
     }
 
     fn on_reload(&mut self, _: &Reload, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Tab::Table(tab)) = self.tabs.get(self.active) {
-            tab.update(cx, |tab, cx| tab.reload(window, cx));
+        match self.tabs.get(self.active) {
+            Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
+            Some(Tab::Ddl(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
+            Some(Tab::Console(_)) | None => {}
         }
     }
 
@@ -645,6 +676,7 @@ impl MainWindow {
                 (tab.clone().into_any_element(), has_output.then_some(output))
             }
             Tab::Table(tab) => (tab.clone().into_any_element(), None),
+            Tab::Ddl(tab) => (tab.clone().into_any_element(), None),
         };
         let content = v_flex().size_full().child(self.tab_bar(cx)).child(div().flex_1().min_h_0().child(content));
         let Some(output) = output else {

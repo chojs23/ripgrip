@@ -6,7 +6,6 @@ use gpui_kit::{
     component::{
         Icon, Sizable as _, Size, h_flex,
         input::{Input, InputEvent, InputState},
-        spinner::Spinner,
         tooltip::Tooltip,
         v_flex,
     },
@@ -15,7 +14,7 @@ use gpui_kit::{
     px,
 };
 use rdg_db::{
-    DataSource, Engine, ErrorKind, Table, Window as RowWindow,
+    DataSource, DbObject, Engine, ErrorKind, ObjectKind, Table, Window as RowWindow,
     edit::{self, EditTarget},
 };
 
@@ -28,7 +27,7 @@ use crate::{
     results::{Target, choose_file, copy_as, export_menus, page_label, pager},
     table_data::TableData,
     theme::{CODE_FONT, SMALL_TEXT, TEXT, palette},
-    widgets::{error_bar, text_button, tinted_icon_button, toolbar, toolbar_separator},
+    widgets::{error_bar, icon_button, spinner, text_button, tinted_icon_button, toolbar, toolbar_separator},
     workspace::Workspace,
 };
 
@@ -348,6 +347,11 @@ impl TableTab {
             let _ = tab.update(cx, |tab, cx| tab.export(format, target, window, cx));
         });
         let cancel = tinted_icon_button(IconName::Square, "Cancel", true, colors.danger, cx);
+        let ddl = icon_button(IconName::FileCode, "Show DDL", true, cx).on_click(cx.listener(|tab, _, _, cx| {
+            let kind = ObjectKind::Table(tab.info.kind);
+            let object = DbObject { schema: tab.schema.clone(), name: tab.table.clone(), kind };
+            cx.emit(Action::ShowDdl { source: tab.source.id, object });
+        }));
         let edits = data.target.is_some().then(|| edit_buttons(&self.data, idle, window, cx));
 
         toolbar(cx)
@@ -356,11 +360,11 @@ impl TableTab {
             .children(edits)
             .child(exports)
             .when(self.busy, |bar| {
-                bar.child(Spinner::new().with_size(Size::Size(px(14.))).color(colors.text_muted))
-                    .child(cancel.on_click(cx.listener(|tab, _, _, _| tab.session.cancel())))
+                bar.child(spinner(cx)).child(cancel.on_click(cx.listener(|tab, _, _, _| tab.session.cancel())))
             })
             .child(div().flex_1())
             .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
+            .child(ddl)
             .child(value_toggle(&self.data, window, cx))
     }
 

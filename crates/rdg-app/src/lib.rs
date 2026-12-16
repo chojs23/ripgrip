@@ -9,6 +9,7 @@ mod app;
 mod backend;
 mod console;
 mod data_view;
+mod ddl_tab;
 mod editor;
 mod explorer;
 mod grid;

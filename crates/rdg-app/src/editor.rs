@@ -43,6 +43,7 @@ pub struct SqlEditor {
     /// A thin frame around the statement that Execute would run.
     frame: RangeDecorationCollection,
     framed: Option<Range<usize>>,
+    read_only: bool,
     /// Shared with the completion provider, which must not read `state`.
     popup_open: Rc<Cell<bool>>,
     _subscriptions: [Subscription; 2],
@@ -98,7 +99,23 @@ impl SqlEditor {
             }
         });
         let moved = cx.observe(&state, |editor, _, cx| editor.follow_caret(cx));
-        Self { state, engine, frame, framed: None, popup_open, _subscriptions: [changed, moved] }
+        Self { state, engine, frame, framed: None, read_only: false, popup_open, _subscriptions: [changed, moved] }
+    }
+
+    /// Shows SQL that can be selected and copied, but not changed.
+    pub fn viewer(
+        source: Uuid,
+        engine: Engine,
+        workspace: &Entity<Workspace>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self { read_only: true, ..Self::new(String::new(), source, engine, workspace, window, cx) }
+    }
+
+    /// Replaces everything, without a way back through Undo.
+    pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| state.set_value(text, window, cx));
     }
 
     pub fn text(&self, cx: &App) -> String {
@@ -151,7 +168,7 @@ impl SqlEditor {
     fn follow_caret(&mut self, cx: &mut Context<Self>) {
         let state = self.state.read(cx);
         self.popup_open.set(state.completion_menu_state().open);
-        let statement = match state.selected_range().is_empty() {
+        let statement = match state.selected_range().is_empty() && !self.read_only {
             true => statement_at(&state.text().to_string(), state.cursor(), self.engine.get().dialect()),
             false => None,
         };
@@ -178,13 +195,14 @@ impl SqlEditor {
 
 impl Render for SqlEditor {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let editor = Editor::new(&self.state).readonly(self.read_only);
         div()
             .size_full()
             .key_context("SqlEditor")
             .font_family(CODE_FONT)
             .text_size(TEXT)
             .on_action(cx.listener(Self::on_accept))
-            .child(Editor::new(&self.state).h(relative(1.)).aria_label("SQL").appearance(false).text_size(TEXT))
+            .child(editor.h(relative(1.)).aria_label("SQL").appearance(false).text_size(TEXT))
     }
 }
 

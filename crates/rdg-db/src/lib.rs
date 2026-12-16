@@ -7,6 +7,7 @@
 
 mod catalog;
 pub mod complete;
+mod ddl;
 pub mod edit;
 mod error;
 pub mod export;
@@ -17,7 +18,8 @@ mod source;
 mod store;
 mod value;
 
-pub use catalog::{Catalog, ColumnInfo, ForeignKey, Index, Routine, Schema, Table, TableKind};
+pub use catalog::{Catalog, ColumnInfo, ForeignKey, Index, Routine, RoutineKind, Schema, Table, TableKind};
+pub use ddl::{DbObject, ObjectKind};
 pub use error::{DbError, ErrorKind, Result};
 pub use plan::{Actual, Plan, Step};
 pub use secrets::{KeychainSecrets, MemorySecrets, SecretStore};

@@ -10,7 +10,9 @@ use gpui_kit::{
         Disableable as _, Icon, Selectable as _, Sizable as _, Size, WindowExt as _,
         button::{Button, ButtonVariants as _},
         dialog::{Dialog, DialogEntrance, DialogId},
-        h_flex, v_flex,
+        h_flex,
+        spinner::Spinner,
+        v_flex,
     },
     div,
     prelude::{FluentBuilder as _, *},
@@ -94,6 +96,12 @@ pub fn error_bar(error: impl Into<SharedString>, cx: &App) -> Div {
 /// A hairline between toolbar groups.
 pub fn toolbar_separator(cx: &App) -> Div {
     div().w(px(1.)).h(px(18.)).mx(px(2.)).flex_none().bg(palette(cx).control_edge)
+}
+
+/// Shown while the database works.
+pub fn spinner(cx: &App) -> impl IntoElement + use<> {
+    let spinner = Spinner::new().with_size(Size::Size(px(14.))).color(palette(cx).text_muted);
+    div().id("loading").aria_label("Loading").test_support().child(spinner)
 }
 
 /// A fixed-height row with its content centred vertically, and a line below it.
