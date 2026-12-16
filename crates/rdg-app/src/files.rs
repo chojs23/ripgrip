@@ -9,6 +9,8 @@ use std::{
 use gpui_kit::{Context, PathPromptOptions, Window};
 use rdg_db::{DbError, ErrorKind, Result};
 
+use crate::widgets::tell;
+
 /// Every key press reads the whole text, so a dump of a database does not belong in
 /// the editor.
 const MAX_SIZE: u64 = 10 * 1024 * 1024;
@@ -76,14 +78,8 @@ pub fn choose_file<T: 'static>(
 ) {
     let options = PathPromptOptions { files: true, directories: false, multiple: false, prompt: None };
     let answer = cx.prompt_for_paths(options);
-    cx.spawn_in(window, async move |view, cx| {
-        if let Ok(Ok(Some(paths))) = answer.await
-            && let Some(path) = paths.into_iter().next()
-        {
-            let _ = view.update_in(cx, |view, window, cx| then(view, path, window, cx));
-        }
-    })
-    .detach();
+    let answer = async { Some(answer.await.ok()?.map(|paths| paths?.into_iter().next())) };
+    go_on(answer, window, cx, then);
 }
 
 /// Asks where to save a file, and continues once there is an answer.
@@ -94,10 +90,31 @@ pub fn choose_new_file<T: 'static>(
     then: impl FnOnce(&mut T, PathBuf, &mut Window, &mut Context<T>) + 'static,
 ) {
     let answer = cx.prompt_for_new_path(&std::env::home_dir().unwrap_or_default(), Some(name));
+    go_on(async { answer.await.ok() }, window, cx, then);
+}
+
+/// Waits for the system dialog. Without a path, the user has closed it.
+fn go_on<T: 'static>(
+    answer: impl Future<Output = Option<gpui_kit::Result<Option<PathBuf>>>> + 'static,
+    window: &Window,
+    cx: &mut Context<T>,
+    then: impl FnOnce(&mut T, PathBuf, &mut Window, &mut Context<T>) + 'static,
+) {
     cx.spawn_in(window, async move |view, cx| {
-        if let Ok(Ok(Some(path))) = answer.await {
-            let _ = view.update_in(cx, |view, window, cx| then(view, path, window, cx));
-        }
+        let Some(answer) = answer.await else { return };
+        let _ = view.update_in(cx, |view, window, cx| match answer {
+            Ok(Some(path)) => then(view, path, window, cx),
+            Ok(None) => {}
+            Err(error) => {
+                // On Linux the dialog belongs to the desktop, and small ones do not have it.
+                let hint = if cfg!(target_os = "linux") {
+                    "Install `xdg-desktop-portal` and the part for your desktop, such as `xdg-desktop-portal-gtk`.\n\n"
+                } else {
+                    ""
+                };
+                tell("The File Dialog Cannot Be Opened", format!("{hint}{error}"), window, cx);
+            }
+        });
     })
     .detach();
 }

@@ -266,6 +266,19 @@ pub fn ask(
     })
 }
 
+/// Says something that the user has to know before going on.
+pub fn tell(title: &'static str, message: String, window: &mut Window, cx: &mut App) {
+    window.open_dialog(cx, move |dialog, _, cx| {
+        let close = Button::new("ok").label("OK").primary();
+        let close = dialog_button(close, |window, cx| window.close_dialog(cx));
+        plain(dialog, cx)
+            .w(px(400.))
+            .title(title)
+            .child(div().text_size(TEXT).child(message.clone()))
+            .footer(h_flex().justify_end().child(close))
+    });
+}
+
 /// Dialogs appear at once, and only their buttons and Escape close them.
 pub fn plain(dialog: Dialog, cx: &App) -> Dialog {
     dialog.entrance(DialogEntrance::None).overlay_closable(false).bg(palette(cx).popup)
