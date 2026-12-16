@@ -12,7 +12,6 @@ use gpui_kit::{
         checkbox::Checkbox,
         h_flex,
         input::{Input, InputEvent, InputState},
-        menu::{DropdownMenu as _, PopupMenuItem},
         tooltip::Tooltip,
         v_flex,
     },
@@ -26,7 +25,7 @@ use crate::{
     backend::Backend,
     files::choose_file,
     theme::{self, TEXT, palette},
-    widgets::{dialog_button, dialog_footer, icon_label, plain},
+    widgets::{choice, dialog_button, dialog_footer, icon_label, plain},
 };
 
 /// The settings the user confirmed. `password` is `None` unless one was typed.
@@ -278,7 +277,7 @@ impl SourceDialog {
     fn rows(&self, cx: &mut Context<Self>) -> Div {
         let fields = &self.fields;
         let input = |label: &'static str, state| row(label, Input::new(state).aria_label(label));
-        let engine = choice("Database type", Engine::ALL, self.source.engine, Engine::label, {
+        let engine = choice("Database type", Engine::ALL, self.source.engine, |engine| engine.label().into(), {
             let form = cx.weak_entity();
             move |engine, window, cx| {
                 let _ = form.update(cx, |form, cx| form.set_engine(engine, window, cx));
@@ -293,7 +292,7 @@ impl SourceDialog {
             let path = Input::new(&fields.database).aria_label("File");
             rows.child(row("File", h_flex().gap(px(8.)).child(div().flex_1().child(path)).child(browse)))
         } else {
-            let tls = choice("TLS", TlsMode::ALL, self.source.tls, TlsMode::label, {
+            let tls = choice("TLS", TlsMode::ALL, self.source.tls, |mode| mode.label().into(), {
                 let form = cx.weak_entity();
                 move |mode, window, cx| {
                     let _ = form.update(cx, |form, cx| {
@@ -396,26 +395,6 @@ impl Render for SourceDialog {
 
 fn row(label: &'static str, field: impl IntoElement) -> Div {
     h_flex().gap(px(12.)).child(div().w(px(100.)).flex_none().child(label)).child(div().flex_1().min_w_0().child(field))
-}
-
-/// A button that opens a list of options.
-fn choice<T: Copy + PartialEq + 'static, const N: usize>(
-    id: &'static str,
-    options: [T; N],
-    current: T,
-    label: fn(T) -> &'static str,
-    on_choose: impl Fn(T, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    let on_choose = Rc::new(on_choose);
-    Button::new(id).label(label(current)).accessibility_label(id).dropdown_caret(true).dropdown_menu(
-        move |menu, _, _| {
-            options.into_iter().fold(menu.min_w(px(200.)), |menu, option| {
-                let on_choose = on_choose.clone();
-                let item = PopupMenuItem::new(label(option)).checked(option == current);
-                menu.item(item.on_click(move |_, window, cx| on_choose(option, window, cx)))
-            })
-        },
-    )
 }
 
 fn keychain_checkbox(checked: bool) -> Checkbox {

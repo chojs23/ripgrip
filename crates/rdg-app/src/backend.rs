@@ -16,7 +16,9 @@ use gpui_kit::{Context, Task, Window as UiWindow};
 use rdg_db::{
     Canceller, Catalog, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, MemorySecrets, Plan, Result,
     ResultSet, SecretStore, Session, Tunnels, Window,
+    csv::{CsvFormat, Preview},
     export::{Exporter, Format},
+    import::Import,
 };
 use tokio::{
     runtime::Runtime,
@@ -80,6 +82,13 @@ impl Backend {
     pub fn ddl(&self, source: &DataSource, object: &DbObject) -> Job<Result<String>> {
         let (source, object, access) = (source.clone(), object.clone(), self.access.clone());
         self.spawn(async move { connect(&source, &access).await?.ddl(&object).await })
+    }
+
+    /// Reads the start of a file that is going to be imported.
+    pub fn preview(&self, path: PathBuf, format: Option<CsvFormat>) -> Job<Result<Preview>> {
+        let (sender, receiver) = oneshot::channel();
+        self.runtime.spawn_blocking(move || sender.send(Preview::read(&path, format)));
+        receiver
     }
 
     /// Tries a data source that is still being edited, so the password is not saved.
@@ -170,6 +179,7 @@ pub enum Command {
     /// Changes the structure. This also ends with [`Event::Applied`].
     Execute(Vec<String>),
     Count(String),
+    Import(Box<Import>),
     Export {
         sql: String,
         table: String,
@@ -196,6 +206,9 @@ pub enum Event {
     Applied(Result<()>),
     Counted(Result<String>),
     Exported(Result<(PathBuf, usize)>),
+    /// The number of rows so far.
+    Importing(usize),
+    Imported(Result<usize>),
     Transaction {
         open: bool,
         result: Result<()>,
@@ -274,6 +287,17 @@ impl Actor {
                     let result = self.export(&sql, &table, format, &path).await.map(|rows| (path, rows));
                     self.drop_broken(&result);
                     self.emit(Event::Exported(result));
+                }
+                Command::Import(import) => {
+                    let events = self.events.clone();
+                    // Nobody receives this if the window is closed. Then the import stops.
+                    let progress = move |count| events.send(Event::Importing(count)).is_ok();
+                    let result = match self.session().await {
+                        Ok(session) => session.import(&import, progress).await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::Imported(result));
                 }
                 Command::SetManual(manual) => {
                     self.manual = manual;

@@ -16,6 +16,7 @@ mod explorer;
 mod files;
 mod grid;
 mod history;
+mod import_dialog;
 mod keys;
 mod object_dialogs;
 mod output;

@@ -3,18 +3,20 @@
 //! - [`DataSource`] and [`Store`]: what to connect to, and where that is saved
 //! - [`Session`]: one open connection that runs statements
 //! - [`Catalog`]: the introspected schemas, tables and columns
-//! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`complete`] and [`navigate`]: features
+//! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`complete`] and [`navigate`]: features
 //!   built on top of those
 
 mod catalog;
 pub mod change;
 pub mod complete;
+pub mod csv;
 mod ddl;
 pub mod design;
 pub mod edit;
 mod error;
 pub mod export;
 mod history;
+pub mod import;
 pub mod navigate;
 mod plan;
 mod secrets;

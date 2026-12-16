@@ -9,6 +9,8 @@ use rdg_sql::{StatementKind, TokenKind, statement_kind, tokenize};
 use crate::{
     Catalog, Collector, Column, DataSource, DbError, Engine, ErrorKind, Plan, Result, ResultSet, Value, Window,
     catalog::{Assembler, CatalogQueries, text},
+    csv::Reader,
+    import::{BATCH_BYTES, BATCH_ROWS, Import},
     plan,
     tunnel::{Tunnel, Tunnels},
 };
@@ -223,6 +225,68 @@ impl Session {
                 Err(error)
             }
         }
+    }
+
+    /// Puts every record of a file into a table, or none if one does not fit.
+    ///
+    /// `progress` gets the number of rows so far. It can stop the import by returning
+    /// `false`.
+    pub async fn import(&mut self, import: &Import, mut progress: impl FnMut(usize) -> bool) -> Result<usize> {
+        self.begin_if_manual().await?;
+        let [begin, accept, undo] = self.step();
+        self.exec(begin).await?;
+        let result = self.import_all(import, &mut progress).await;
+        match result {
+            Ok(count) => self.exec(accept).await.map(|()| count),
+            Err(error) => {
+                let _ = self.exec(undo).await;
+                Err(error)
+            }
+        }
+    }
+
+    async fn import_all(&mut self, import: &Import, progress: &mut impl FnMut(usize) -> bool) -> Result<usize> {
+        let mut reader = Reader::open(&import.path, import.format)?;
+        let head = import.head(self.engine);
+        let mut count = 0;
+        loop {
+            let (mut rows, mut lines, mut size) = (Vec::new(), Vec::new(), 0);
+            while rows.len() < BATCH_ROWS
+                && size < BATCH_BYTES
+                && let Some((line, record)) = reader.read()?
+            {
+                let row = import.row(self.engine, &record);
+                size += row.len();
+                rows.push(row);
+                lines.push(line);
+            }
+            if rows.is_empty() {
+                return Ok(count);
+            }
+            self.import_batch(&head, &rows, &lines).await?;
+            count += rows.len();
+            if !progress(count) {
+                return Err(DbError::new(ErrorKind::Cancelled, "The import was stopped"));
+            }
+        }
+    }
+
+    async fn import_batch(&mut self, head: &str, rows: &[String], lines: &[usize]) -> Result<()> {
+        self.exec("SAVEPOINT rdg_batch").await?;
+        let Err(error) = self.exec(&format!("{head}{}", rows.join(", "))).await else {
+            return self.exec("RELEASE SAVEPOINT rdg_batch").await;
+        };
+        if error.kind != ErrorKind::Query {
+            return Err(error);
+        }
+        // The database does not say which row it was. One by one, they tell.
+        self.exec("ROLLBACK TO SAVEPOINT rdg_batch").await?;
+        for (row, line) in rows.iter().zip(lines) {
+            if let Err(error) = self.exec(&format!("{head}{row}")).await {
+                return Err(DbError { message: format!("Line {line}: {}", error.message), position: None, ..error });
+            }
+        }
+        Err(error)
     }
 
     /// The commands that start, keep and undo a step. In an open transaction the step is

@@ -53,6 +53,11 @@ pub enum Action {
         source: Uuid,
         table: DbObject,
     },
+    /// Asks for a file, and puts its records into the table.
+    Import {
+        source: Uuid,
+        table: DbObject,
+    },
     /// Asks which schemas of a database the explorer shows.
     ChooseSchemas(Uuid),
     HideSchema {

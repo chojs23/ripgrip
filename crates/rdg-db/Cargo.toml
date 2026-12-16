@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 directories.workspace = true
+encoding_rs.workspace = true
+encoding_rs_io.workspace = true
 futures-util.workspace = true
 keyring.workspace = true
 mysql_async.workspace = true

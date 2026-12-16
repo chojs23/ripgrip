@@ -6274,6 +6274,8 @@ name = "rdg-db"
 version = "0.1.0"
 dependencies = [
  "directories",
+ "encoding_rs",
+ "encoding_rs_io",
  "futures-util",
  "keyring",
  "mysql_async",

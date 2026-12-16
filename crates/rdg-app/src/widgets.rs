@@ -11,6 +11,7 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         dialog::{Dialog, DialogEntrance, DialogId},
         h_flex,
+        menu::{DropdownMenu as _, PopupMenuItem},
         spinner::Spinner,
         v_flex,
     },
@@ -238,4 +239,24 @@ pub fn dialog_button(button: Button, on_press: impl Fn(&mut Window, &mut App) + 
     let enter = click.clone();
     let button = button.min_w(px(72.)).h(px(28.)).on_click(move |_, window, cx| click(window, cx));
     div().child(button).on_action(move |_: &Confirm, window, cx| enter(window, cx))
+}
+
+/// A button that opens a list of options. `name` is what a screen reader says.
+pub fn choice<T: Copy + PartialEq + 'static>(
+    name: impl Into<SharedString>,
+    options: impl IntoIterator<Item = T>,
+    current: T,
+    label: impl Fn(T) -> SharedString + 'static,
+    on_choose: impl Fn(T, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let (name, options, on_choose) = (name.into(), options.into_iter().collect::<Vec<_>>(), Rc::new(on_choose));
+    let button = Button::new(name.clone()).label(label(current)).accessibility_label(name).dropdown_caret(true);
+    button.dropdown_menu(move |menu, _, _| {
+        let menu = menu.min_w(px(200.)).scrollable(options.len() > 12).max_h(px(320.));
+        options.iter().fold(menu, |menu, option| {
+            let (on_choose, option) = (on_choose.clone(), *option);
+            let item = PopupMenuItem::new(label(option)).checked(option == current);
+            menu.item(item.on_click(move |_, window, cx| on_choose(option, window, cx)))
+        })
+    })
 }

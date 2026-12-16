@@ -273,6 +273,12 @@ impl TableTab {
         }
     }
 
+    /// Something else has added or deleted rows.
+    pub fn rows_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.total = None;
+        self.reload(window, cx);
+    }
+
     pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.request(self.page(self.offset(cx), cx), window, cx);
     }
@@ -328,8 +334,9 @@ impl TableTab {
                     Err(error) => Action::error(error.message),
                 });
             }
-            // Only consoles ask for plans.
-            Event::Started { .. } | Event::Transaction { .. } | Event::Explained { .. } => {}
+            // Only consoles ask for plans, and only a dialog imports rows.
+            Event::Explained { .. } | Event::Importing(_) | Event::Imported(_) => {}
+            Event::Started { .. } | Event::Transaction { .. } => {}
         }
     }
 

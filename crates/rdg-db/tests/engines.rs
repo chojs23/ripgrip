@@ -10,10 +10,11 @@ use rdg_db::{
     Session, Ssh, TableKind, Tunnels, Value, ValueKind, Window,
     change::{self, Item, PartKind},
     complete,
+    csv::Preview,
     design::{Design, DesignedColumn, can_change_columns, key_type},
-    edit,
-    edit::{EditTarget, NewValue, RowChange, RowKey},
+    edit::{self, EditTarget, NewValue, RowChange, RowKey},
     export::{self, Exporter, Format},
+    import::Import,
     navigate, template,
 };
 use uuid::Uuid;
@@ -300,6 +301,45 @@ async fn exports_every_row(engine: Engine) {
     assert_eq!(serde_json::from_str::<serde_json::Value>(&json).unwrap(), serde_json::json!([{ "n": 2 }]));
 }
 
+async fn imports_a_file(engine: Engine) {
+    let fixture = Fixture::new(engine).await;
+    let mut session = fixture.shop().await;
+    let catalog = session.introspect().await.unwrap();
+    let (_, table) = catalog.table(Some(&fixture.schema), "customers").unwrap();
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("customers.csv");
+    let mut text = "Email;Id;Notes\r\n\"a;b@example.com\";10;\"two \"\"lines\"\"\nc:\\dir\"\r\nc@example.com;11;\n\
+                    d@example.com;12;\"\"\n"
+        .to_owned();
+    // Enough for several statements.
+    text.extend((100..1400).map(|id| format!("{id}@example.com;{id};'{id}'\n")));
+    std::fs::write(&path, text).unwrap();
+
+    let preview = Preview::read(&path, None).unwrap();
+    assert_eq!(preview.fields, ["Email", "Id", "Notes"]);
+    let field = |name: &str| preview.fields.iter().position(|field| field.eq_ignore_ascii_case(name)).unwrap();
+    let import = Import {
+        path,
+        format: preview.format,
+        schema: fixture.schema.clone(),
+        table: "customers".into(),
+        columns: table.columns.iter().map(|column| (column.clone(), field(&column.name))).collect(),
+        empty_is_null: true,
+    };
+    assert_eq!(session.import(&import, |_| true).await.unwrap(), 1303);
+
+    let found =
+        rows(&mut session, "SELECT email, notes FROM customers WHERE id IN (10, 11, 12, 1399) ORDER BY id").await;
+    let expected = [
+        ("a;b@example.com", Some("two \"lines\"\nc:\\dir")),
+        ("c@example.com", None),
+        ("d@example.com", Some("")),
+        ("1399@example.com", Some("'1399'")),
+    ];
+    assert_eq!(found, expected.map(|(email, notes)| [Some(email.to_owned()), notes.map(str::to_owned)]));
+}
+
 async fn finds_the_rows_that_belong_to_a_row(engine: Engine) {
     let fixture = Fixture::new(engine).await;
     let mut session = fixture.shop().await;
@@ -448,6 +488,7 @@ for_each_engine!(
     saves_grid_edits,
     rolls_back_a_manual_transaction,
     finds_the_table_behind_a_query,
+    imports_a_file,
     finds_the_rows_that_belong_to_a_row,
     renames_and_drops_what_is_in_a_database,
     creates_and_changes_a_table,
@@ -571,6 +612,17 @@ COMMENT ON COLUMN SCHEMA.parts.price IS 'without "tax"';
     let kind = ObjectKind::Routine { kind: RoutineKind::Function, arguments: "n integer".into() };
     let function = session.ddl(&object("half", kind)).await.unwrap();
     assert!(function.contains("SELECT n / 2"), "{function}");
+}
+
+#[test]
+fn guesses_the_format_of_a_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("people.csv");
+    // As Excel writes it on a Korean computer: "이름;도시" and "민수;서울".
+    std::fs::write(&path, b"\xc0\xcc\xb8\xa7;\xb5\xb5\xbd\xc3\r\n\xb9\xce\xbc\xf6;\xbc\xad\xbf\xef\r\n").unwrap();
+    let preview = Preview::read(&path, None).unwrap();
+    assert_eq!(preview.fields, ["이름", "도시"]);
+    assert_eq!(preview.records, [[Some("민수".to_owned()), Some("서울".to_owned())]]);
 }
 
 #[test]

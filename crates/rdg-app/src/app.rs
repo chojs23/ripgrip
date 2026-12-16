@@ -27,7 +27,7 @@ use rdg_db::{
 use uuid::Uuid;
 
 use crate::{
-    action::{Action, Status},
+    action::{Action, Status, counted},
     backend::Backend,
     console::{ConsoleTab, Document},
     ddl_tab::DdlTab,
@@ -35,6 +35,7 @@ use crate::{
     explorer::{self, Explorer, emit_from, new_source_menu},
     files::{SqlFile, choose_file, choose_new_file},
     grid, history,
+    import_dialog::ImportDialog,
     keys::bind,
     object_dialogs::{NameForm, Removal, RemoveForm},
     schema_dialog::SchemaDialog,
@@ -466,17 +467,18 @@ impl MainWindow {
                 let on_done = move |window: &mut Window, cx: &mut App| {
                     let _ = app.update(cx, |app, cx| {
                         app.status = Status { text: format!("{} is empty now", old.name), is_error: false };
-                        for tab in app.tabs_of(id, cx) {
-                            if let Tab::Table(tab) = tab
-                                && (&tab.read(cx).schema, &tab.read(cx).table) == (&old.schema, &old.name)
-                            {
-                                tab.update(cx, |tab, cx| tab.reload(window, cx));
-                            }
-                        }
-                        cx.notify();
+                        app.rows_changed(id, &old, window, cx);
                     });
                 };
                 RemoveForm::open(Removal::Truncate(table.clone()), source, &workspace, on_done, window, cx);
+            }
+            Action::Import { source, table } => {
+                let (source, table) = (*source, table.clone());
+                if self.writable(source, cx).is_some() {
+                    choose_file(window, cx, move |app, path, window, cx| {
+                        app.import_file(path, source, &table, window, cx);
+                    });
+                }
             }
             Action::ChooseSchemas(id) => {
                 let workspace = self.workspace.read(cx);
@@ -590,6 +592,40 @@ impl MainWindow {
         self.status = Status { text: format!("{} dropped", item.name()), is_error: false };
         let table = if let Item::Part { table, .. } = item { Some(table) } else { None };
         self.structure_changed(source, table, window, cx);
+    }
+
+    pub fn import_file(
+        &mut self,
+        path: PathBuf,
+        id: Uuid,
+        object: &DbObject,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(source) = self.writable(id, cx) else { return };
+        let workspace = self.workspace.clone();
+        let Some(table) = workspace.read(cx).table(id, &object.schema, &object.name).cloned() else { return };
+        let (app, object) = (cx.weak_entity(), object.clone());
+        let to = (object.schema.clone(), &table);
+        let on_done = move |count: usize, window: &mut Window, cx: &mut App| {
+            let _ = app.update(cx, |app, cx| {
+                let text = format!("{} imported into {}", counted(count, "row"), object.name);
+                app.status = Status { text, is_error: false };
+                app.rows_changed(id, &object, window, cx);
+            });
+        };
+        ImportDialog::open(path, to, &source, &workspace, on_done, window, cx);
+    }
+
+    fn rows_changed(&mut self, source: Uuid, table: &DbObject, window: &mut Window, cx: &mut Context<Self>) {
+        for tab in self.tabs_of(source, cx) {
+            if let Tab::Table(tab) = tab
+                && (&tab.read(cx).schema, &tab.read(cx).table) == (&table.schema, &table.name)
+            {
+                tab.update(cx, |tab, cx| tab.rows_changed(window, cx));
+            }
+        }
+        cx.notify();
     }
 
     /// Loads the structure again, which table tabs follow, and the SQL of the object.

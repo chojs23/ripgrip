@@ -564,8 +564,8 @@ impl ConsoleTab {
                 });
             }
             Event::Applied(result) => self.submitted(result, window, cx),
-            // Only table tabs count rows.
-            Event::Counted(_) => {}
+            // Only table tabs count rows, and only a dialog imports them.
+            Event::Counted(_) | Event::Importing(_) | Event::Imported(_) => {}
         }
     }
 
