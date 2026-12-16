@@ -2,25 +2,29 @@
 //! results both show their rows in one of these.
 
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Subscription, Window,
+    App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Pixels, SharedString, Subscription, Window,
     assets::IconName,
     component::{
         WindowExt as _,
         button::Button,
         h_flex,
         input::{InputEvent, Textarea, TextareaState},
-        resizable::{h_resizable, resizable_panel},
+        resizable::{h_resizable, resizable_panel, v_resizable},
         v_flex,
     },
     div,
-    prelude::{FluentBuilder as _, *},
+    prelude::*,
     px, relative,
 };
-use rdg_db::{Value, ValueKind};
+use rdg_db::{
+    Value, ValueKind,
+    totals::{Numbers, Totals},
+};
 
 use crate::{
     action::counted,
     grid::{Grid, GridEvent, GridModel as _},
+    record_panel::RecordPanel,
     table_data::{Arrangement, TableData},
     theme::{CODE_FONT, SMALL_TEXT, TEXT, palette},
     widgets::{
@@ -32,7 +36,12 @@ use crate::{
 pub struct DataView {
     pub grid: Entity<Grid<TableData>>,
     value: Entity<ValuePanel>,
+    record: Entity<RecordPanel>,
     show_value: bool,
+    show_record: bool,
+    side_width: Pixels,
+    /// About the selected cells, if there are several.
+    totals: Option<SharedString>,
     _subscriptions: [Subscription; 3],
 }
 
@@ -65,7 +74,8 @@ impl DataView {
         let value = cx.new(|cx| ValuePanel::new(window, cx));
         let subscriptions = [
             cx.subscribe_in(&grid, window, |view, _, event: &GridEvent, window, cx| view.on_grid(event, window, cx)),
-            cx.observe_in(&grid, window, |view, _, window, cx| {
+            cx.observe_in(&grid, window, |view, grid, window, cx| {
+                view.totals = describe_selection(grid.read(cx), cx);
                 view.follow(window, cx);
                 cx.notify();
             }),
@@ -75,7 +85,17 @@ impl DataView {
                 }
             }),
         ];
-        Self { grid, value, show_value: false, _subscriptions: subscriptions }
+        let record = cx.new(|_| RecordPanel::new(grid.clone()));
+        Self {
+            grid,
+            value,
+            record,
+            show_value: false,
+            show_record: false,
+            side_width: px(300.),
+            totals: None,
+            _subscriptions: subscriptions,
+        }
     }
 
     pub fn data<'a>(&self, cx: &'a App) -> &'a TableData {
@@ -268,6 +288,15 @@ impl DataView {
             let grid = self.grid.clone();
             self.value.update(cx, |value, cx| value.follow(&grid, window, cx));
         }
+        if self.show_record {
+            self.record.update(cx, RecordPanel::follow);
+        }
+    }
+
+    fn toggle_record(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_record = !self.show_record;
+        self.follow(window, cx);
+        cx.notify();
     }
 
     fn toggle_value(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -303,29 +332,62 @@ pub fn edit_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: &A
         .child(toolbar_separator(cx))
 }
 
-/// The button that opens the value panel.
-pub fn value_toggle(view: &Entity<DataView>, window: &Window, cx: &App) -> Button {
-    toggle_button(IconName::PanelRight, "Show Value Panel", view.read(cx).show_value, cx)
-        .on_click(window.listener_for(view, |view, _, window, cx| view.toggle_value(window, cx)))
+/// The buttons that open the panels next to the grid.
+pub fn panel_toggles(view: &Entity<DataView>, window: &Window, cx: &App) -> Div {
+    let state = view.read(cx);
+    let record = toggle_button(IconName::TableProperties, "Show Record", state.show_record, cx);
+    let value = toggle_button(IconName::PanelRight, "Show Value Panel", state.show_value, cx);
+    h_flex()
+        .gap(px(4.))
+        .child(record.on_click(window.listener_for(view, |view, _, window, cx| view.toggle_record(window, cx))))
+        .child(value.on_click(window.listener_for(view, |view, _, window, cx| view.toggle_value(window, cx))))
+}
+
+/// Fills the free part of a toolbar with the totals of the selected cells.
+pub fn totals(view: &Entity<DataView>, cx: &App) -> Div {
+    let text = view.read(cx).totals.clone().map(|text| small_text(text, palette(cx).text_muted).truncate());
+    h_flex().flex_1().min_w_0().px(px(8.)).justify_end().children(text)
+}
+
+fn describe_selection(grid: &Grid<TableData>, cx: &App) -> Option<SharedString> {
+    let totals = Totals::of(grid.selected_values(cx));
+    let Totals { cells, values, numbers } = totals;
+    let mut text = counted(Some(cells).filter(|cells| *cells > 1)?, "cell");
+    if values < cells {
+        text += &format!(", {values} not null");
+    }
+    if let Some(Numbers { sum, average, min, max }) = numbers {
+        text += &format!("   Sum {sum}   Avg {average}   Min {min}   Max {max}");
+    }
+    Some(text.into())
 }
 
 impl Render for DataView {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let value = self.show_value.then(|| self.value.clone());
-        beside_value(self.grid.clone().into_any_element(), value)
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let side = match (self.show_record, self.show_value) {
+            (true, true) => {
+                let value = resizable_panel().size(px(180.)).size_range(px(80.)..px(900.)).child(self.value.clone());
+                let panels = v_resizable("side-split").child(resizable_panel().child(self.record.clone()));
+                panels.child(value).into_any_element()
+            }
+            (true, false) => self.record.clone().into_any_element(),
+            (false, true) => self.value.clone().into_any_element(),
+            (false, false) => return div().size_full().child(self.grid.clone()),
+        };
+        // A panel that starts hidden would open at its smallest size, so there is no
+        // split while nothing is open. That is why the width is kept here.
+        let side = resizable_panel().size(self.side_width).size_range(px(160.)..px(900.)).fixed().child(side);
+        let view = cx.weak_entity();
+        let panels = h_resizable("side-panel")
+            .on_resize(move |state, _, cx| {
+                if let Some(width) = state.read(cx).sizes().get(1).copied() {
+                    let _ = view.update(cx, |view, _| view.side_width = width);
+                }
+            })
+            .child(resizable_panel().child(self.grid.clone()))
+            .child(side);
+        div().size_full().child(panels)
     }
-}
-
-/// A grid with the value panel at its right, if it is open.
-fn beside_value(grid: AnyElement, value: Option<Entity<ValuePanel>>) -> Div {
-    let open = value.is_some();
-    let value = resizable_panel()
-        .visible(open)
-        .size(px(280.))
-        .size_range(px(160.)..px(900.))
-        .when_some(value, |panel, value| panel.child(value));
-    let panels = h_resizable("value-split").child(resizable_panel().child(grid)).child(value);
-    div().size_full().child(panels)
 }
 
 // ----------------------------------------------------------------------------

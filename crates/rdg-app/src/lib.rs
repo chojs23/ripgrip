@@ -22,6 +22,7 @@ mod object_dialogs;
 mod output;
 mod parameters;
 mod plan_view;
+mod record_panel;
 mod results;
 mod schema_dialog;
 mod source_dialog;

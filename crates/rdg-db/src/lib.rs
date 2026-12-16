@@ -24,6 +24,7 @@ mod session;
 mod source;
 mod store;
 pub mod template;
+pub mod totals;
 mod tunnel;
 mod value;
 

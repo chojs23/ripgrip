@@ -20,7 +20,7 @@ use rdg_db::{Catalog, DataSource, Engine, ResultSet, edit, export, export::Forma
 use crate::{
     action::{Action, counted},
     console::PAGE_SIZE,
-    data_view::{DataEvent, DataView, edit_buttons, value_toggle},
+    data_view::{DataEvent, DataView, edit_buttons, panel_toggles, totals},
     files::choose_new_file,
     table_data::{Arrangement, TableData},
     theme::palette,
@@ -231,9 +231,9 @@ impl Render for ResultView {
             .child(toolbar_separator(cx))
             .children(edits)
             .child(exports)
-            .child(div().flex_1())
+            .child(totals(&self.data, cx))
             .child(filter)
-            .child(value_toggle(&self.data, window, cx));
+            .child(panel_toggles(&self.data, window, cx));
         let error = self.error.clone().map(|error| error_bar(error, cx));
         v_flex()
             .size_full()

@@ -303,6 +303,23 @@ impl<M: GridModel> Grid<M> {
         self.cells(cx).selected_rows()
     }
 
+    /// The columns of the model in the order on the screen, without the hidden ones.
+    pub fn shown_columns<'a>(&self, cx: &'a App) -> &'a [usize] {
+        &self.cells(cx).shown
+    }
+
+    /// The text of a cell, and whether it stands for a value or describes it.
+    pub fn text(&self, row: usize, column: usize, cx: &App) -> (SharedString, bool) {
+        self.cells(cx).cell_text(row, column)
+    }
+
+    pub fn selected_values<'a>(&self, cx: &'a App) -> impl Iterator<Item = &'a Value> + use<'a, M> {
+        let cells = self.cells(cx);
+        let rows = cells.selected_rows().into_iter().flatten();
+        let columns = cells.selected_columns().map(|columns| &cells.shown[columns]).unwrap_or_default();
+        rows.flat_map(move |row| columns.iter().map(move |column| cells.model.value(row, *column)))
+    }
+
     /// The rows and columns of the model behind the selected cells that can be changed.
     pub fn editable_cells(&self, cx: &App) -> Vec<(usize, usize)> {
         let cells = self.cells(cx);
@@ -740,7 +757,7 @@ impl<M: GridModel> Cells<M> {
         }
     }
 
-    /// The text of a cell, and whether it stands for a value or describes it.
+    /// As in [`Grid::text`].
     fn cell_text(&self, row: usize, column: usize) -> (SharedString, bool) {
         if self.model.is_default(row, column) {
             return ("<default>".into(), false);

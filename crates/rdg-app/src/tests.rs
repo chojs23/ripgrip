@@ -848,3 +848,35 @@ fn a_file_is_imported_into_a_table() {
     assert_eq!(app.scalar("SELECT count(*) FROM customers WHERE id > 6 AND email IS NULL"), "1");
     app.until_label("2 rows imported into customers");
 }
+
+#[test]
+fn selected_cells_show_their_totals() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.key("cmd-shift-l");
+    app.until_role(Role::Tab, "console");
+    app.type_text("SELECT 0.1 AS price UNION ALL SELECT 0.2 UNION ALL SELECT NULL");
+    app.key("cmd-enter");
+    app.until_role(Role::ColumnHeader, "price");
+    app.click_cell("price", 0, 1);
+    app.key("cmd-a");
+    app.until_label("3 cells, 2 not null   Sum 0.3   Avg 0.15   Min 0.1   Max 0.2");
+    app.screenshot("totals");
+}
+
+#[test]
+fn a_row_is_shown_as_a_record() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_role(Role::ColumnHeader, "email");
+    app.click_cell("id", 1, 1);
+    app.click("Show Record");
+    let name = app.scalar("SELECT name FROM customers WHERE id = 2");
+    app.click_role(Role::ListItem, &format!("name: {name}"));
+    app.screenshot("record");
+    // The click has selected the cell, and the arrow keys go to the next record.
+    app.key("down");
+    app.key("cmd-c");
+    assert_eq!(app.clipboard(), app.scalar("SELECT name FROM customers WHERE id = 3"));
+}

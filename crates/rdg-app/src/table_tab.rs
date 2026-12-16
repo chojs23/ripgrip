@@ -23,7 +23,7 @@ use crate::{
     action::{Action, counted},
     backend::{Command, Event, SessionHandle},
     console::PAGE_SIZE,
-    data_view::{DataEvent, DataView, edit_buttons, value_toggle},
+    data_view::{DataEvent, DataView, edit_buttons, panel_toggles, totals},
     files::choose_new_file,
     grid::GridModel as _,
     results::{Target, copy_as, export_menus, page_label, pager},
@@ -418,10 +418,10 @@ impl TableTab {
             .when(self.busy, |bar| {
                 bar.child(spinner(cx)).child(cancel.on_click(cx.listener(|tab, _, _, _| tab.session.cancel())))
             })
-            .child(div().flex_1())
+            .child(totals(&self.data, cx))
             .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
             .child(ddl)
-            .child(value_toggle(&self.data, window, cx))
+            .child(panel_toggles(&self.data, window, cx))
     }
 
     /// `WHERE` and `ORDER BY`, written as SQL and applied with Enter.
