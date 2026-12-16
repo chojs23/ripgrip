@@ -899,6 +899,17 @@ fn a_table_is_read_with_the_keyboard() {
 }
 
 #[test]
+fn a_message_goes_away() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.key("cmd-shift-l");
+    app.key("cmd-s");
+    app.until_label("Saved");
+    app.cx.advance_clock(Duration::from_secs(10));
+    assert!(app.act(|window, _| window.find_all_by_label("Saved").is_empty()));
+}
+
+#[test]
 fn menus_open_with_the_keyboard() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

@@ -1,6 +1,6 @@
 //! The main window: title bar, tool window stripe, islands and status bar.
 
-use std::{collections::BTreeSet, path::PathBuf, rc::Rc, sync::Arc};
+use std::{collections::BTreeSet, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
     AnyWindowHandle, App, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, Focusable as _, FontWeight, Menu,
@@ -51,6 +51,7 @@ use crate::{
 };
 
 const NAME: &str = "ripdatagrip";
+const STATUS_TIME: Duration = Duration::from_secs(8);
 const CONTEXT: &str = "MainWindow";
 const STATUS_BAR_HEIGHT: Pixels = px(28.);
 const STRIPE_WIDTH: Pixels = px(40.);
@@ -185,6 +186,8 @@ pub struct MainWindow {
     tabs: Vec<Tab>,
     active: usize,
     status: Status,
+    /// Clears the status later. Dropping it cancels that.
+    status_timer: Option<Task<()>>,
     /// Has the focus while there is no tab, so that shortcuts still work.
     focus: FocusHandle,
     password_prompt: WeakEntity<PasswordPrompt>,
@@ -314,6 +317,7 @@ impl MainWindow {
             tabs: Vec::new(),
             active: 0,
             status,
+            status_timer: None,
             focus,
             password_prompt: WeakEntity::new_invalid(),
             quit_question: None,
@@ -341,9 +345,24 @@ impl MainWindow {
 
     fn show(&mut self, result: rdg_db::Result<()>, cx: &mut Context<Self>) {
         if let Err(DbError { message, .. }) = result {
-            self.status = Status { text: message, is_error: true };
-            cx.notify();
+            self.say(Status { text: message, is_error: true }, cx);
         }
+    }
+
+    fn say(&mut self, status: Status, cx: &mut Context<Self>) {
+        // An old "Saved" would look as if it were about the newest changes. Errors stay, so
+        // that nobody misses them.
+        self.status_timer = (!status.is_error).then(|| {
+            cx.spawn(async move |app, cx| {
+                cx.background_executor().timer(STATUS_TIME).await;
+                let _ = app.update(cx, |app, cx| {
+                    app.status = Status::default();
+                    cx.notify();
+                });
+            })
+        });
+        self.status = status;
+        cx.notify();
     }
 
     // ------------------------------------------------------------------------
@@ -442,7 +461,7 @@ impl MainWindow {
                 let (app, id, workspace) = (cx.weak_entity(), *id, self.workspace.clone());
                 let on_done = move |name: String, window: &mut Window, cx: &mut App| {
                     let _ = app.update(cx, |app, cx| {
-                        app.status = Status { text: format!("{name} created"), is_error: false };
+                        app.say(Status { text: format!("{name} created"), is_error: false }, cx);
                         app.structure_changed(id, None, window, cx);
                     });
                 };
@@ -469,7 +488,7 @@ impl MainWindow {
                 let (app, old, id, workspace) = (cx.weak_entity(), table.clone(), *id, self.workspace.clone());
                 let on_done = move |window: &mut Window, cx: &mut App| {
                     let _ = app.update(cx, |app, cx| {
-                        app.status = Status { text: format!("{} is empty now", old.name), is_error: false };
+                        app.say(Status { text: format!("{} is empty now", old.name), is_error: false }, cx);
                         app.rows_changed(id, &old, window, cx);
                     });
                 };
@@ -510,8 +529,7 @@ impl MainWindow {
             }
             Action::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text.clone())),
             Action::Status(status) => {
-                self.status = status.clone();
-                cx.notify();
+                self.say(status.clone(), cx);
             }
         }
     }
@@ -531,7 +549,7 @@ impl MainWindow {
     }
 
     fn created(&mut self, source: Uuid, schema: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.status = Status { text: format!("{name} created"), is_error: false };
+        self.say(Status { text: format!("{name} created"), is_error: false }, cx);
         let table = DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) };
         self.structure_changed(source, Some(&table), window, cx);
     }
@@ -563,7 +581,7 @@ impl MainWindow {
             }
         }
         let text = if item.name() == name { format!("{name} changed") } else { format!("Renamed to {name}") };
-        self.status = Status { text, is_error: false };
+        self.say(Status { text, is_error: false }, cx);
         let object = match item {
             Item::Object(object) => Some(DbObject { name: name.to_owned(), ..object.clone() }),
             Item::Part { table, .. } => Some(table.clone()),
@@ -592,7 +610,7 @@ impl MainWindow {
             };
             gone && tab.source(cx).id == source
         });
-        self.status = Status { text: format!("{} dropped", item.name()), is_error: false };
+        self.say(Status { text: format!("{} dropped", item.name()), is_error: false }, cx);
         let table = if let Item::Part { table, .. } = item { Some(table) } else { None };
         self.structure_changed(source, table, window, cx);
     }
@@ -617,7 +635,7 @@ impl MainWindow {
                 if let Some(warning) = warning {
                     text += &format!(". New rows may get numbers that are taken: {warning}");
                 }
-                app.status = Status { text, is_error };
+                app.say(Status { text, is_error }, cx);
                 app.rows_changed(id, &object, window, cx);
             });
         };
