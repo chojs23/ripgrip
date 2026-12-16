@@ -168,6 +168,11 @@ impl SqlEditor {
         self.apply(edit, selected, window, cx);
     }
 
+    /// Puts text in the place of the selection, or at the caret.
+    pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| state.replace(text.to_owned(), window, cx));
+    }
+
     /// Changes the text in a way that one Undo takes back.
     fn apply(&mut self, edit: Edit, selected: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
         if self.read_only {

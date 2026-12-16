@@ -13,6 +13,7 @@ mod ddl_tab;
 mod editor;
 mod explorer;
 mod grid;
+mod history;
 mod keys;
 mod output;
 mod plan_view;

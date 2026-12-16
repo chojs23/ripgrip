@@ -14,12 +14,13 @@ use crate::{DataSource, Result};
 /// data_sources.json
 /// window.json
 /// consoles/<data source id>/console.sql
+/// history/<data source id>.jsonl
 /// ```
 ///
 /// Consoles are plain `.sql` files, so they can be searched, backed up or opened
 /// in another editor.
 pub struct Store {
-    root: PathBuf,
+    pub(crate) root: PathBuf,
 }
 
 /// A saved query console.
@@ -122,7 +123,7 @@ impl Store {
     }
 }
 
-fn read_optional(path: &Path) -> Result<Option<String>> {
+pub(crate) fn read_optional(path: &Path) -> Result<Option<String>> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -131,7 +132,7 @@ fn read_optional(path: &Path) -> Result<Option<String>> {
 }
 
 /// Writes to a temporary file and renames it, so a crash cannot leave half a file.
-fn write_atomic(path: &Path, text: &str) -> Result<()> {
+pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }

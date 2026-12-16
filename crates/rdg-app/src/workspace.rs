@@ -98,6 +98,7 @@ impl Workspace {
             Some(source) => self.backend.forget_password(source),
             None => Ok(()),
         };
+        let forgotten = self.store.forget_history(id).and(forgotten);
         self.sources.retain(|s| s.id != id);
         self.states.remove(&id);
         cx.notify();

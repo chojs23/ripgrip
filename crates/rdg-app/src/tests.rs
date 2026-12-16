@@ -333,6 +333,28 @@ fn the_editor_formats_sql_and_comments_lines_out() {
 }
 
 #[test]
+fn an_old_statement_comes_back_from_the_history() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    app.key("cmd-shift-l");
+    app.until_label("SQL");
+    for sql in ["SELECT max(total) AS highest FROM orders", "SELECT count(*) AS people FROM customers"] {
+        app.key("cmd-a");
+        app.type_text(sql);
+        app.key("cmd-enter");
+        app.until_role(Role::ColumnHeader, sql.split(' ').nth(3).unwrap());
+    }
+    app.key("cmd-a");
+    app.key("cmd-alt-e");
+    app.key("down");
+    app.screenshot("history");
+    app.type_text("total orders");
+    app.key("enter");
+    assert_eq!(app.copy_all(), "SELECT max(total) AS highest FROM orders");
+}
+
+#[test]
 fn the_definition_of_a_table_is_shown() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

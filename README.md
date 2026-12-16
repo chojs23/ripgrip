@@ -39,6 +39,7 @@ On Windows and Linux, use `Ctrl` in place of `Cmd`.
 | | `Cmd+Shift+E` | Explain the plan of the statement |
 | | `Cmd+Alt+L` | Format the selected statements, or all |
 | | `Cmd+/` | Comment lines out, or in again |
+| | `Cmd+Alt+E` | Put a statement from the history into the console |
 | | `Ctrl+Space` | Complete |
 | | `Cmd+F` | Find and replace |
 | Table data and query results | `Enter`, `F2`, or just type | Edit the cell |

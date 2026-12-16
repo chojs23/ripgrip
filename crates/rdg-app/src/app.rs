@@ -31,7 +31,7 @@ use crate::{
     ddl_tab::DdlTab,
     editor::{self, Format, ToggleComment},
     explorer::{self, Explorer, emit_from, new_source_menu},
-    grid,
+    grid, history,
     keys::bind,
     source_dialog::{Confirmed, OnConfirm, PasswordPrompt, SourceDialog},
     table_tab::TableTab,
@@ -46,7 +46,10 @@ const STATUS_BAR_HEIGHT: Pixels = px(28.);
 const STRIPE_WIDTH: Pixels = px(40.);
 const TAB_BAR_HEIGHT: Pixels = px(38.);
 
-actions!(app, [NewConsole, CloseTab, ToggleExplorer, Run, Explain, Reload, Quit, Hide, HideOthers, Minimize]);
+actions!(
+    app,
+    [NewConsole, CloseTab, ToggleExplorer, Run, Explain, ShowHistory, Reload, Quit, Hide, HideOthers, Minimize]
+);
 
 /// Sets up everything that is shared by all windows. Call this once.
 pub fn init(cx: &mut App) {
@@ -55,12 +58,14 @@ pub fn init(cx: &mut App) {
     grid::bind_keys(cx);
     editor::bind_keys(cx);
     explorer::bind_keys(cx);
+    history::bind_keys(cx);
     bind("secondary-shift-l", NewConsole, Some(CONTEXT), cx);
     bind("secondary-w", CloseTab, Some(CONTEXT), cx);
     bind("secondary-1", ToggleExplorer, Some(CONTEXT), cx);
     bind("secondary-r", Reload, Some(CONTEXT), cx);
     bind("secondary-enter", Run, Some(CONTEXT), cx);
     bind("secondary-shift-e", Explain, Some(CONTEXT), cx);
+    bind("secondary-alt-e", ShowHistory, Some(CONTEXT), cx);
     // Text fields have their own use for this key, and they come first.
     bind("secondary-enter", Run, Some("MainWindow > Input"), cx);
     bind("secondary-q", Quit, None, cx);
@@ -98,6 +103,7 @@ pub fn init(cx: &mut App) {
         Menu::new("Run").items([
             MenuItem::action("Execute or Submit", Run),
             MenuItem::action("Explain Plan", Explain),
+            MenuItem::action("Query History", ShowHistory),
             MenuItem::action("Reload Page", Reload),
         ]),
         Menu::new("Window").items([MenuItem::action("Minimize", Minimize)]),
@@ -324,7 +330,7 @@ impl MainWindow {
                 let question = Question {
                     title: "Remove Data Source?",
                     message: format!(
-                        "{} and its password are removed from this app, and its tabs are closed. \
+                        "{}, its password and its query history are removed from this app, and its tabs are closed. \
                          The database does not change. Its consoles stay on disk.",
                         source.name
                     ),
@@ -594,6 +600,12 @@ impl MainWindow {
         }
     }
 
+    fn on_show_history(&mut self, _: &ShowHistory, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Tab::Console(tab)) = self.tabs.get(self.active) {
+            tab.update(cx, |tab, cx| tab.show_history(window, cx));
+        }
+    }
+
     fn on_reload(&mut self, _: &Reload, window: &mut Window, cx: &mut Context<Self>) {
         match self.tabs.get(self.active) {
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
@@ -743,6 +755,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_toggle_explorer))
             .on_action(cx.listener(Self::on_run))
             .on_action(cx.listener(Self::on_explain))
+            .on_action(cx.listener(Self::on_show_history))
             .on_action(cx.listener(Self::on_reload))
             .size_full()
             .bg(colors.frame)

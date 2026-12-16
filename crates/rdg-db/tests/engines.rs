@@ -377,6 +377,18 @@ COMMENT ON COLUMN SCHEMA.parts.price IS 'without "tax"';
 }
 
 #[test]
+fn remembers_statements_that_were_run() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = rdg_db::Store::new(directory.path());
+    let (source, dialect) = (Uuid::new_v4(), rdg_sql::Dialect::Postgres);
+    for sql in ["select 1", "select\n2", "alter user a password 'secret'", "select 1"] {
+        store.add_history(source, &[sql.to_owned()], dialect).unwrap();
+    }
+    let history = store.history(source).unwrap();
+    assert_eq!(history.iter().map(|entry| entry.sql.as_str()).collect::<Vec<_>>(), ["select 1", "select\n2"]);
+}
+
+#[test]
 fn remembers_data_sources_and_consoles() {
     let directory = tempfile::tempdir().unwrap();
     let store = rdg_db::Store::new(directory.path());

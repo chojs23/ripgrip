@@ -2,6 +2,7 @@
 
 use std::{
     ops::Range,
+    rc::Rc,
     time::{Duration, Instant},
 };
 
@@ -24,6 +25,7 @@ use crate::{
     action::{Action, counted},
     backend::{Command, Event, Execution, SessionHandle},
     editor::{Changed, SqlEditor},
+    history::History,
     output::{LogKind, Output, Pane},
     plan_view::PlanView,
     results::{ResultRequest, ResultView},
@@ -221,9 +223,26 @@ impl ConsoleTab {
 
     fn run_editor(&mut self, cx: &mut Context<Self>) {
         if let Some((statements, ranges)) = self.next_statements(cx) {
+            let store = &self.workspace.read(cx).store;
+            if let Err(error) = store.add_history(self.source.id, &statements, self.source.engine.dialect()) {
+                cx.emit(Action::error(error.message));
+            }
             self.output.update(cx, |output, cx| output.clear(cx));
             self.start(RunKind::Script(ranges), Command::Run { statements, window: RowWindow::first(PAGE_SIZE) }, cx);
         }
+    }
+
+    /// Lets the user put an old statement into the editor.
+    pub fn show_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let entries = match self.workspace.read(cx).store.history(self.source.id) {
+            Ok(entries) => entries,
+            Err(error) => return cx.emit(Action::error(error.message)),
+        };
+        let editor = self.editor.clone();
+        let insert = Rc::new(move |sql: &str, window: &mut Window, cx: &mut App| {
+            editor.update(cx, |editor, cx| editor.insert(sql, window, cx));
+        });
+        History::open(entries, &self.source, &self.workspace, insert, window, cx);
     }
 
     /// Shows how the database runs the statements, instead of their rows.
@@ -441,6 +460,7 @@ impl ConsoleTab {
         let execute = tinted_icon_button(IconName::Play, "Execute", !running, colors.success, cx);
         let cancel = tinted_icon_button(IconName::Square, "Cancel Running Statement", running, colors.danger, cx);
         let format = icon_button(IconName::WandSparkles, "Format SQL", true, cx);
+        let history = icon_button(IconName::RotateCcwClock, "Query History", true, cx);
         let commit = icon_button(IconName::Check, "Commit", pending, cx);
         let roll_back = icon_button(IconName::Undo2, "Roll Back", pending, cx);
         let elapsed = self.run.as_ref().map(|run| format!("{:.1} s", run.started.elapsed().as_secs_f32()));
@@ -451,6 +471,7 @@ impl ConsoleTab {
             .child(format.on_click(cx.listener(|tab, _, window, cx| {
                 tab.editor.update(cx, |editor, cx| editor.format(window, cx));
             })))
+            .child(history.on_click(cx.listener(|tab, _, window, cx| tab.show_history(window, cx))))
             .child(toolbar_separator(cx))
             .child(self.transaction_menu(cx))
             .child(commit.on_click(cx.listener(|tab, _, _, _| tab.session.send(Command::Commit))))
