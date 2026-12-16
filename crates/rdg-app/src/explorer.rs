@@ -17,7 +17,7 @@ use gpui_kit::{
         button::Button,
         h_flex,
         input::{Input, InputEvent, InputState},
-        menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem},
+        menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem, ShowContextMenu},
         scroll::ScrollableElement as _,
         tooltip::Tooltip,
         v_flex,
@@ -38,7 +38,7 @@ use crate::{
     app::NewConsole,
     keys::bind,
     theme::{self, Palette, ROW_HEIGHT, SMALL_TEXT, TEXT, palette},
-    widgets::{icon_button, toolbar},
+    widgets::{MenuKey, icon_button, opens_menu, toolbar},
     workspace::{FirstLoaded, SourceState, Workspace},
 };
 
@@ -82,6 +82,7 @@ pub struct Explorer {
     nodes: Rc<Vec<Node>>,
     focus: FocusHandle,
     scroll: UniformListScrollHandle,
+    menu_key: MenuKey,
     _subscriptions: [Subscription; 3],
 }
 
@@ -416,6 +417,7 @@ impl Explorer {
             nodes: Rc::default(),
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
+            menu_key: MenuKey::default(),
             _subscriptions: subscriptions,
         }
     }
@@ -534,8 +536,8 @@ impl Explorer {
         let refresh = with_source(IconName::RefreshCw, "Refresh", Action::Refresh);
         let console = with_source(IconName::SquareTerminal, "New Query Console", Action::NewConsole);
         let explorer = cx.weak_entity();
-        let add = icon_button(IconName::Plus, "New Data Source", true, cx)
-            .dropdown_menu(move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
+        let add = icon_button(IconName::Plus, "New Data Source", true, cx);
+        let add = opens_menu(add, move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
         toolbar(cx)
             .border_b_0()
             .child(div().flex_1().pl(px(4.)).font_weight(FontWeight::SEMIBOLD).child("Database Explorer"))
@@ -610,6 +612,7 @@ impl Explorer {
             .aria_label(node.label.clone())
             .aria_selected(selected)
             .test_support()
+            .relative()
             .w_full()
             .pl(px(6. + node.depth as f32 * INDENT))
             .pr(px(6.))
@@ -635,6 +638,7 @@ impl Explorer {
             .child(Icon::new(node.icon).size(px(15.)).text_color(node.tint).mr(px(2.)))
             .child(label)
             .child(detail)
+            .when(selected, |row| row.child(self.menu_key.target()))
             .context_menu(move |menu, _, _| {
                 let emit = emit_from(explorer.clone());
                 let menu = context_menu(menu, &menu_node, engine, has_schemas, emit.clone());
@@ -658,9 +662,8 @@ impl Render for Explorer {
             .child(div().px(px(10.)).pb(px(8.)).border_b_1().border_color(colors.border).child(field));
         if self.workspace.read(cx).sources().is_empty() {
             let explorer = cx.weak_entity();
-            let add = Button::new("first-source")
-                .label("New Data Source")
-                .dropdown_menu(move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
+            let add = Button::new("first-source").label("New Data Source");
+            let add = opens_menu(add, move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
             let hint = div().text_color(colors.text_faint).child("No data sources yet");
             return panel.child(v_flex().items_center().pt(px(28.)).gap(px(10.)).child(hint).child(add));
         }
@@ -673,6 +676,12 @@ impl Render for Explorer {
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::on_key))
+            .on_action(cx.listener(|explorer, _: &ShowContextMenu, _, cx| {
+                if let Some(index) = explorer.selected_index() {
+                    explorer.select(index, cx);
+                    explorer.menu_key.press();
+                }
+            }))
             .on_action(cx.listener(|explorer, _: &NewConsole, _, cx| match explorer.current_source() {
                 Some(source) => cx.emit(Action::NewConsole(source)),
                 None => cx.propagate(),

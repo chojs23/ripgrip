@@ -38,6 +38,7 @@ On Windows and Linux, use `Ctrl` in place of `Cmd`.
 | | `Cmd+S`, `Cmd+Shift+S` | Save the file, or save the SQL as a new one |
 | | `Cmd+W` | Close the tab |
 | | `Cmd+1` | Show or hide the Database Explorer |
+| | `Shift+F10` | Open the menu of the selected object or cell |
 | Database Explorer | `Enter`, `F4` | Open the data of a table |
 | | `Cmd+B` | Show the SQL that creates the object |
 | | `Cmd+F6` | Change the columns, indexes and keys of a table. The SQL is shown first |

@@ -1,21 +1,23 @@
 //! Small controls shared by every panel.
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use gpui_kit::{
-    App, Div, ElementId, Hsla, MouseButton, Role, SharedString, Window,
+    App, Context, Div, ElementId, Hsla, MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, Role, SharedString,
+    Window,
     assets::IconName,
     base::{TestSupportExt as _, actions::Confirm},
+    canvas,
     component::{
         Disableable as _, Icon, Selectable as _, Sizable as _, Size, WindowExt as _,
         button::{Button, ButtonVariants as _},
         dialog::{Dialog, DialogEntrance, DialogId},
         h_flex,
-        menu::{DropdownMenu as _, PopupMenuItem},
+        menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
         spinner::Spinner,
         v_flex,
     },
-    div,
+    div, point,
     prelude::{FluentBuilder as _, *},
     px,
 };
@@ -61,6 +63,50 @@ pub fn tinted_icon_button(icon: IconName, label: &'static str, enabled: bool, ti
 
 pub fn toggle_button(icon: IconName, label: &'static str, on: bool, cx: &App) -> Button {
     icon_button(icon, label, true, cx).selected(on)
+}
+
+/// Makes a button open a menu.
+pub fn opens_menu(
+    button: Button,
+    menu: impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static,
+) -> impl IntoElement {
+    // The menu opens when the mouse goes down and needs no click. But a screen reader can
+    // only press what takes clicks.
+    button.on_click(|_, _, _| {}).dropdown_menu(menu)
+}
+
+/// Opens the menu of the selected item from the keyboard.
+///
+/// The library only does this for an element that has the focus. Here a whole tree or grid
+/// has it, so the selected item gets a right click instead.
+#[derive(Clone, Default)]
+pub struct MenuKey(Rc<Cell<bool>>);
+
+impl MenuKey {
+    /// The menu opens when the item is drawn next, as it may have to scroll into view first.
+    pub fn press(&self) {
+        self.0.set(true);
+    }
+
+    /// Goes into the selected item. The item must be `relative`.
+    pub fn target(&self) -> impl IntoElement + use<> {
+        let pressed = self.0.clone();
+        let paint = move |bounds, (), window: &mut Window, cx: &mut App| {
+            let visible = window.content_mask().bounds.intersect(&bounds);
+            if visible.is_empty() || !pressed.take() {
+                return;
+            }
+            let position = point(visible.left() + (visible.size.width / 2.).min(px(24.)), visible.bottom() - px(2.));
+            let (button, click_count) = (MouseButton::Right, 1);
+            let down = MouseDownEvent { button, position, click_count, ..Default::default() };
+            let up = MouseUpEvent { button, position, click_count, ..Default::default() };
+            window.defer(cx, move |window, cx| {
+                window.dispatch_event(PlatformInput::MouseDown(down), cx);
+                window.dispatch_event(PlatformInput::MouseUp(up), cx);
+            });
+        };
+        canvas(|_, _, _| (), paint).absolute().inset_0()
+    }
 }
 
 /// A button that looks like a word in a sentence, for links and pager labels.
@@ -251,7 +297,7 @@ pub fn choice<T: Copy + PartialEq + 'static>(
 ) -> impl IntoElement {
     let (name, options, on_choose) = (name.into(), options.into_iter().collect::<Vec<_>>(), Rc::new(on_choose));
     let button = Button::new(name.clone()).label(label(current)).accessibility_label(name).dropdown_caret(true);
-    button.dropdown_menu(move |menu, _, _| {
+    opens_menu(button, move |menu, _, _| {
         let menu = menu.min_w(px(200.)).scrollable(options.len() > 12).max_h(px(320.));
         options.iter().fold(menu, |menu, option| {
             let (on_choose, option) = (on_choose.clone(), *option);

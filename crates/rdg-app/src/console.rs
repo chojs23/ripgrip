@@ -12,7 +12,7 @@ use gpui_kit::{
     component::{
         Sizable as _, Size,
         button::{Button, ButtonVariants as _},
-        menu::{DropdownMenu as _, PopupMenuItem},
+        menu::PopupMenuItem,
         v_flex,
     },
     div,
@@ -35,7 +35,9 @@ use crate::{
     results::{ResultRequest, ResultView},
     table_tab::read_only_mark,
     theme::palette,
-    widgets::{Question, ask, icon_button, small_text, spinner, tinted_icon_button, toolbar, toolbar_separator},
+    widgets::{
+        Question, ask, icon_button, opens_menu, small_text, spinner, tinted_icon_button, toolbar, toolbar_separator,
+    },
     workspace::Workspace,
 };
 
@@ -690,7 +692,7 @@ impl ConsoleTab {
         }
         let (tab, current) = (cx.weak_entity(), self.source.id);
         let button = Button::new("source").ghost().with_size(Size::Small).label(self.source.title());
-        let menu = button.dropdown_caret(true).tooltip("Data Source").dropdown_menu(move |menu, _, _| {
+        let menu = opens_menu(button.dropdown_caret(true).tooltip("Data Source"), move |menu, _, _| {
             sources.iter().fold(menu.scrollable(true).max_h(px(400.)), |menu, (id, name)| {
                 let (tab, id) = (tab.clone(), *id);
                 let item = PopupMenuItem::new(name.clone()).checked(id == current);
@@ -710,7 +712,7 @@ impl ConsoleTab {
                 .into_any_element();
         }
         let tab = cx.weak_entity();
-        let menu = button.dropdown_menu(move |menu, _, _| {
+        let menu = opens_menu(button, move |menu, _, _| {
             let item = |label: &'static str, analyze| {
                 let tab = tab.clone();
                 PopupMenuItem::new(label).on_click(move |_, window, cx| {
@@ -725,21 +727,21 @@ impl ConsoleTab {
     fn transaction_menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let mode = |manual| if manual { "Tx: Manual" } else { "Tx: Auto" };
         let (tab, current) = (cx.weak_entity(), self.manual);
-        Button::new("transaction")
+        let button = Button::new("transaction")
             .ghost()
             .with_size(Size::Small)
             .label(mode(current))
             .dropdown_caret(true)
-            .tooltip("Transaction Mode")
-            .dropdown_menu(move |menu, _, _| {
-                [false, true].into_iter().fold(menu, |menu, manual| {
-                    let tab = tab.clone();
-                    let choose = move |_: &_, _: &mut Window, cx: &mut App| {
-                        let _ = tab.update(cx, |tab, cx| tab.set_manual(manual, cx));
-                    };
-                    menu.item(PopupMenuItem::new(mode(manual)).checked(manual == current).on_click(choose))
-                })
+            .tooltip("Transaction Mode");
+        opens_menu(button, move |menu, _, _| {
+            [false, true].into_iter().fold(menu, |menu, manual| {
+                let tab = tab.clone();
+                let choose = move |_: &_, _: &mut Window, cx: &mut App| {
+                    let _ = tab.update(cx, |tab, cx| tab.set_manual(manual, cx));
+                };
+                menu.item(PopupMenuItem::new(mode(manual)).checked(manual == current).on_click(choose))
             })
+        })
     }
 
     fn set_manual(&mut self, manual: bool, cx: &mut Context<Self>) {

@@ -13,7 +13,6 @@ use gpui_kit::{
         dialog::DialogId,
         h_flex,
         input::{Copy, Cut, Paste, Redo, SelectAll, Undo},
-        menu::DropdownMenu as _,
         resizable::{h_resizable, resizable_panel, v_resizable},
         v_flex,
     },
@@ -44,7 +43,10 @@ use crate::{
     table_dialog::TableForm,
     table_tab::TableTab,
     theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, palette},
-    widgets::{Question, ask, closable_tab, icon_button, island, small_text, tab, text_button, toggle_button, toolbar},
+    widgets::{
+        Question, ask, closable_tab, icon_button, island, opens_menu, small_text, tab, text_button, toggle_button,
+        toolbar,
+    },
     workspace::Workspace,
 };
 
@@ -1075,9 +1077,8 @@ impl MainWindow {
         let lines = v_flex().size_full().items_center().justify_center().gap(px(10.)).text_color(colors.text_muted);
         if self.current_source(cx).is_none() {
             let explorer = self.explorer.downgrade();
-            let add = Button::new("welcome-source")
-                .label("New Data Source")
-                .dropdown_menu(move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
+            let add = Button::new("welcome-source").label("New Data Source");
+            let add = opens_menu(add, move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
             return lines.child("Add a data source to start").child(add);
         }
         let shortcut = if cfg!(target_os = "macos") { "⇧⌘L" } else { "Ctrl+Shift+L" };

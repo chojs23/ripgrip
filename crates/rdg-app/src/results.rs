@@ -8,7 +8,7 @@ use gpui_kit::{
     component::{
         Sizable as _, Size, h_flex,
         input::{Input, InputEvent, InputState},
-        menu::{DropdownMenu as _, PopupMenuItem},
+        menu::PopupMenuItem,
         v_flex,
     },
     div,
@@ -24,7 +24,7 @@ use crate::{
     files::choose_new_file,
     table_data::{Arrangement, TableData},
     theme::palette,
-    widgets::{error_bar, icon_button, small_text, toolbar, toolbar_separator},
+    widgets::{error_bar, icon_button, opens_menu, small_text, toolbar, toolbar_separator},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -290,7 +290,7 @@ pub enum Target {
 pub fn export_menus(cx: &App, on_choose: impl Fn(Format, Target, &mut Window, &mut App) + Clone + 'static) -> Div {
     let menu = |icon, title: &'static str, target| {
         let on_choose = on_choose.clone();
-        icon_button(icon, title, true, cx).dropdown_menu(move |menu, _, _| {
+        opens_menu(icon_button(icon, title, true, cx), move |menu, _, _| {
             Format::ALL.into_iter().fold(menu.min_w(px(160.)).label(title), |menu, format| {
                 let on_choose = on_choose.clone();
                 let item = PopupMenuItem::new(format.label());

@@ -899,6 +899,28 @@ fn a_table_is_read_with_the_keyboard() {
 }
 
 #[test]
+fn menus_open_with_the_keyboard() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    let table = app.until_role(Role::TreeItem, "customers");
+    app.click_element(&table, 1);
+    app.key("shift-f10");
+    app.until_role(Role::MenuItem, "Open Data");
+    for key in ["down", "enter"] {
+        app.key(key);
+    }
+    app.until_role(Role::ColumnHeader, "email");
+    for key in ["down", "down", "right", "shift-f10"] {
+        app.key(key);
+    }
+    app.until_role(Role::MenuItem, "Copy");
+    for key in ["down", "enter"] {
+        app.key(key);
+    }
+    assert_eq!(app.clipboard(), app.scalar("SELECT name FROM customers WHERE id = 2"));
+}
+
+#[test]
 fn a_row_is_shown_as_a_record() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

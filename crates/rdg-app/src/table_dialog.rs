@@ -9,7 +9,7 @@ use gpui_kit::{
         checkbox::Checkbox,
         h_flex,
         input::{Input, InputEvent, InputState},
-        menu::{DropdownMenu as _, PopupMenuItem},
+        menu::PopupMenuItem,
         v_flex,
     },
     div,
@@ -25,7 +25,7 @@ use rdg_db::{
 use crate::{
     change_dialog::{ChangeDialog, ChangeForm, Look},
     theme::{CODE_FONT, SMALL_TEXT, palette},
-    widgets::{icon_button, small_text, tab},
+    widgets::{icon_button, opens_menu, small_text, tab},
     workspace::Workspace,
 };
 
@@ -458,7 +458,8 @@ fn choices(
     input: &Entity<InputState>,
 ) -> impl IntoElement {
     let input = input.clone();
-    Button::new(id).ghost().accessibility_label(label).icon(IconName::ChevronDown).dropdown_menu(move |menu, _, _| {
+    let button = Button::new(id).ghost().accessibility_label(label).icon(IconName::ChevronDown);
+    opens_menu(button, move |menu, _, _| {
         options.iter().fold(menu.scrollable(options.len() > 12).max_h(px(320.)), |menu, option| {
             let (input, text) = (input.clone(), option.clone());
             menu.item(PopupMenuItem::new(option.clone()).on_click(move |_, window, cx| {

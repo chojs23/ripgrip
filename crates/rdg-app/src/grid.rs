@@ -11,7 +11,7 @@ use gpui_kit::{
     component::{
         FocusableExt as _, Icon, Sizable as _, Size, h_flex,
         input::{Copy, Input, InputEvent, InputState, SelectAll},
-        menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem},
+        menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem, ShowContextMenu},
         table::{Column as TableColumn, DataTable, TableDelegate, TableEvent, TableState},
         tooltip::Tooltip,
     },
@@ -24,7 +24,7 @@ use rdg_db::{Column, Value};
 use crate::{
     keys::bind,
     theme::{CODE_FONT, CODE_GLYPH, ROW_HEIGHT, SMALL_TEXT, TEXT, palette},
-    widgets::icon_button,
+    widgets::{MenuKey, icon_button},
 };
 
 const HEADER_HEIGHT: Pixels = px(26.);
@@ -179,6 +179,7 @@ pub struct Cells<M: GridModel> {
     editing: Option<Cell>,
     /// The pointer went down on a cell and is still down.
     dragging: bool,
+    menu_key: MenuKey,
     editor: Entity<InputState>,
     grid: WeakEntity<Grid<M>>,
 }
@@ -202,6 +203,7 @@ impl<M: GridModel> Grid<M> {
             selection: None,
             editing: None,
             dragging: false,
+            menu_key: MenuKey::default(),
             editor: editor.clone(),
             grid: cx.weak_entity(),
         };
@@ -335,11 +337,25 @@ impl<M: GridModel> Grid<M> {
             let anchor = cells.selection.filter(|_| extend).map_or(cell, |(anchor, _)| anchor);
             cells.selection = Some((anchor, cell));
         });
-        self.table.update(cx, |table, cx| {
-            table.scroll_to_row(cell.0, cx);
-            table.scroll_to_col(cell.1 + 1, cx);
-        });
+        self.reveal(cell, cx);
         self.focus.focus(window, cx);
+    }
+
+    fn reveal(&mut self, (row, column): Cell, cx: &mut Context<Self>) {
+        self.table.update(cx, |table, cx| {
+            table.scroll_to_row(row, cx);
+            table.scroll_to_col(column + 1, cx);
+        });
+    }
+
+    fn on_show_menu(&mut self, _: &ShowContextMenu, _: &mut Window, cx: &mut Context<Self>) {
+        // The table has a menu of its own for this key, which does not know our selection.
+        cx.stop_propagation();
+        let cells = self.cells(cx);
+        if let (Some((_, cell)), None) = (cells.selection, cells.editing) {
+            self.reveal(cell, cx);
+            self.update_cells(cx, |cells| cells.menu_key.press());
+        }
     }
 
     fn on_move(&mut self, action: &Move, window: &mut Window, cx: &mut Context<Self>) {
@@ -641,6 +657,7 @@ impl<M: GridModel> Render for Grid<M> {
             .on_action(cx.listener(Self::on_edit))
             .on_action(cx.listener(Self::on_edit_next))
             .on_action(cx.listener(Self::on_cancel_edit))
+            .capture_action(cx.listener(Self::on_show_menu))
             .on_action(cx.listener(|grid, _: &Copy, _, cx| grid.copy(cx)))
             .on_action(cx.listener(|grid, _: &SelectAll, _, cx| grid.select_all(cx)))
             .on_action(cx.listener(|grid, _: &SetNull, _, cx| grid.emit_if_editable(GridEvent::SetNull, cx)))
@@ -922,7 +939,10 @@ impl<M: GridModel> TableDelegate for Cells<M> {
         };
         let right = matches!(value, Value::Number(_));
         let text = div().w_full().truncate().text_color(color).when(right, |text| text.text_right()).child(text);
-        element.child(text).when(current, |element| element.child(frame)).into_any_element()
+        element
+            .child(text)
+            .when(current, |element| element.child(frame).child(self.menu_key.target()))
+            .into_any_element()
     }
 
     fn cell_label(&self, row: usize, index: usize, _: &App) -> Option<SharedString> {
