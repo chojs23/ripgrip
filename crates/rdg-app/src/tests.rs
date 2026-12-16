@@ -210,11 +210,14 @@ impl Driver {
 
     #[track_caller]
     fn click_cell(&mut self, column: &str, row: usize, times: usize) {
+        let at = self.cell(column, row);
+        self.act(|window, cx| press_at(window, MouseButton::Left, at, times, cx));
+    }
+
+    #[track_caller]
+    fn cell(&mut self, column: &str, row: usize) -> gpui_kit::Point<Pixels> {
         let header = self.until_role(Role::ColumnHeader, column).bounds();
-        let below = header.bottom() + px(24.) * (row as f32 + 0.5);
-        self.act(|window, cx| {
-            press_at(window, MouseButton::Left, gpui_kit::point(header.center().x, below), times, cx)
-        });
+        gpui_kit::point(header.center().x, header.bottom() + px(24.) * (row as f32 + 0.5))
     }
 
     #[track_caller]
@@ -225,6 +228,17 @@ impl Driver {
     #[track_caller]
     fn choose_in_menu(&mut self, role: Role, label: &str, item: &str) {
         let at = self.until_role(role, label).bounds().center();
+        self.choose_at(at, item);
+    }
+
+    #[track_caller]
+    fn choose_in_cell(&mut self, column: &str, row: usize, item: &str) {
+        let at = self.cell(column, row);
+        self.choose_at(at, item);
+    }
+
+    #[track_caller]
+    fn choose_at(&mut self, at: gpui_kit::Point<Pixels>, item: &str) {
         self.act(|window, cx| press_at(window, MouseButton::Right, at, 1, cx));
         let item = self.until_role(Role::MenuItem, item);
         self.click_element(&item, 1);
@@ -669,4 +683,36 @@ fn a_data_source_is_added_in_the_dialog() {
     app.click("OK");
     app.until_role(Role::TreeItem, "orders");
     assert_eq!(Store::new(app.folder.path()).load_sources().unwrap()[0].name, "shop.db");
+}
+
+#[test]
+fn foreign_keys_lead_to_the_rows_of_other_tables() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("orders");
+    app.click_cell("customer_id", 1, 1);
+    app.key("cmd-b");
+    app.until_role(Role::ColumnHeader, "email");
+    assert_eq!(app.copy_cell("email", 0), "chloe@example.com");
+
+    app.choose_in_cell("id", 0, "Go to orders where customer_id = 3");
+    app.until_role(Role::ColumnHeader, "customer_id");
+    app.screenshot("foreign key");
+    app.until_label("1-240 of 240");
+}
+
+#[test]
+fn names_in_sql_lead_to_their_declaration() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    app.key("cmd-shift-l");
+    app.until_label("SQL");
+    app.type_text("SELECT c.id FROM orders o JOIN customers c ON c.id = o.customer_id");
+    app.key("cmd-b");
+    app.until_role(Role::Tab, "orders DDL");
+    app.until("the definition", |window| window.find_all_by_label("Loading").is_empty().then_some(()));
+    app.screenshot("declaration");
+    app.key("cmd-c");
+    assert_eq!(app.clipboard(), "customer_id");
 }

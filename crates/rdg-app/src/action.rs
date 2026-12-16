@@ -20,10 +20,14 @@ pub enum Action {
         source: Uuid,
         schema: String,
         table: String,
+        /// Shows only these rows, as SQL for `WHERE`.
+        filter: Option<String>,
     },
     ShowDdl {
         source: Uuid,
         object: DbObject,
+        /// Selects the line of this column.
+        column: Option<String>,
     },
     /// Asks which schemas of a database the explorer shows.
     ChooseSchemas(Uuid),

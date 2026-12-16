@@ -113,7 +113,7 @@ pub(crate) fn significant(text: &str, dialect: Dialect) -> Vec<Token> {
     tokenize(text, dialect).into_iter().filter(|t| !t.is_trivia()).collect()
 }
 
-fn is_name(token: &Token) -> bool {
+pub(crate) fn is_name(token: &Token) -> bool {
     matches!(token.kind, TokenKind::Ident | TokenKind::QuotedIdent)
 }
 
@@ -156,6 +156,11 @@ fn expected(text: &str, preceding: &[Token]) -> Expected {
 }
 
 fn relations(text: &str, tokens: &[Token]) -> Vec<Relation> {
+    relation_places(text, tokens).into_iter().map(|(relation, _)| relation).collect()
+}
+
+/// The relations with the tokens that name them, from the schema to the alias.
+pub(crate) fn relation_places(text: &str, tokens: &[Token]) -> Vec<(Relation, Range<usize>)> {
     let mut found = Vec::new();
     let mut index = 0;
     while index < tokens.len() {
@@ -167,7 +172,7 @@ fn relations(text: &str, tokens: &[Token]) -> Vec<Relation> {
         }
         // Only FROM takes a comma separated list. `INSERT INTO t (a, b)` does not.
         while let Some((relation, next)) = relation(text, tokens, index) {
-            found.push(relation);
+            found.push((relation, index..next));
             index = next;
             let comma = tokens.get(index).is_some_and(|t| &text[t.range()] == ",");
             if word != "FROM" || !comma {

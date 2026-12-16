@@ -5,6 +5,7 @@ use std::{cmp::Ordering, ops::RangeInclusive};
 use rdg_db::{
     Column, ColumnInfo, ResultSet, Table, Value,
     edit::{EditTarget, NewValue, RowChange, RowKey},
+    navigate::Link,
 };
 
 use crate::grid::{GridModel, RowState};
@@ -51,6 +52,8 @@ pub struct TableData {
     arrangement: Arrangement,
     /// Where edits go. Without it nothing can be changed.
     pub target: Option<EditTarget>,
+    /// Lead from the rows to those of other tables.
+    pub links: Vec<Link>,
 }
 
 impl GridModel for TableData {
@@ -91,6 +94,10 @@ impl GridModel for TableData {
     }
     fn is_key(&self, column: usize) -> bool {
         self.info[column].as_ref().is_some_and(|info| info.primary_key)
+    }
+    fn links(&self, row: usize, column: usize) -> Vec<String> {
+        let label = |(link, filter): (&Link, String)| format!("{} where {filter}", link.table);
+        self.followed(row, column).into_iter().map(label).collect()
     }
 }
 
@@ -138,6 +145,15 @@ impl TableData {
             Some((target, info)) => (self.target, self.info) = (Some(target), info),
             None => self.target = None,
         }
+    }
+
+    /// The links of a row, with the filter that finds the rows at the other end. Those
+    /// that use the column come first.
+    pub fn followed(&self, row: usize, column: usize) -> Vec<(&Link, String)> {
+        let filter = |link: &Link| link.condition(|column| self.value(row, column));
+        let mut links: Vec<_> = self.links.iter().filter_map(|link| Some((link, filter(link)?))).collect();
+        links.sort_by_key(|(link, _)| !link.uses(column));
+        links
     }
 
     fn row(&self, row: usize) -> &EditRow {

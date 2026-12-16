@@ -392,8 +392,12 @@ impl MainWindow {
                 let console = console.clone();
                 self.confirm(question, window, cx, move |app, window, cx| app.delete_console(&console, window, cx));
             }
-            Action::OpenTable { source, schema, table } => self.open_table(*source, schema, table, window, cx),
-            Action::ShowDdl { source, object } => self.show_ddl(*source, object, window, cx),
+            Action::OpenTable { source, schema, table, filter } => {
+                self.open_table(*source, schema, table, filter.clone(), window, cx);
+            }
+            Action::ShowDdl { source, object, column } => {
+                self.show_ddl(*source, object, column.clone(), window, cx);
+            }
             Action::ChooseSchemas(id) => {
                 let workspace = self.workspace.read(cx);
                 let (Some(source), Some(catalog)) = (source(id), workspace.catalog(*id)) else { return };
@@ -531,25 +535,43 @@ impl MainWindow {
         }
     }
 
-    fn open_table(&mut self, source: Uuid, schema: &str, table: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_table(
+        &mut self,
+        source: Uuid,
+        schema: &str,
+        table: &str,
+        filter: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let is_open = |tab: &Tab| {
             let Tab::Table(tab) = tab else { return false };
             let tab = tab.read(cx);
             (tab.source.id, &*tab.schema, &*tab.table) == (source, schema, table)
         };
         if let Some(index) = self.tabs.iter().position(is_open) {
+            if let (Tab::Table(tab), Some(filter)) = (&self.tabs[index], filter) {
+                tab.update(cx, |tab, cx| tab.filter(filter, window, cx));
+            }
             return self.activate(index, window, cx);
         }
         let workspace = self.workspace.read(cx);
         let Some((source, info)) = workspace.source(source).zip(workspace.table(source, schema, table)) else { return };
         let (source, info, schema) = (source.clone(), info.clone(), schema.to_owned());
         let workspace = self.workspace.clone();
-        let tab = cx.new(|cx| TableTab::new(&workspace, source, schema, info, window, cx));
+        let tab = cx.new(|cx| TableTab::new(&workspace, source, schema, info, filter, window, cx));
         cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)).detach();
         self.add_tab(Tab::Table(tab), window, cx);
     }
 
-    fn show_ddl(&mut self, source: Uuid, object: &DbObject, window: &mut Window, cx: &mut Context<Self>) {
+    fn show_ddl(
+        &mut self,
+        source: Uuid,
+        object: &DbObject,
+        column: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let open = self.tabs.iter().enumerate().find_map(|(index, tab)| match tab {
             Tab::Ddl(tab) => {
                 let same = (tab.read(cx).source.id, &tab.read(cx).object) == (source, object);
@@ -559,12 +581,12 @@ impl MainWindow {
         });
         if let Some((index, tab)) = open {
             // The object may have changed since then.
-            tab.update(cx, |tab, cx| tab.load(window, cx));
+            tab.update(cx, |tab, cx| tab.load(column, window, cx));
             return self.activate(index, window, cx);
         }
         let Some(source) = self.workspace.read(cx).source(source).cloned() else { return };
         let (workspace, object) = (self.workspace.clone(), object.clone());
-        let tab = cx.new(|cx| DdlTab::new(&workspace, source, object, window, cx));
+        let tab = cx.new(|cx| DdlTab::new(&workspace, source, object, column, window, cx));
         cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)).detach();
         self.add_tab(Tab::Ddl(tab), window, cx);
     }
@@ -728,7 +750,7 @@ impl MainWindow {
     fn on_reload(&mut self, _: &Reload, window: &mut Window, cx: &mut Context<Self>) {
         match self.tabs.get(self.active) {
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
-            Some(Tab::Ddl(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
+            Some(Tab::Ddl(tab)) => tab.update(cx, |tab, cx| tab.load(None, window, cx)),
             Some(Tab::Console(_)) | None => {}
         }
     }

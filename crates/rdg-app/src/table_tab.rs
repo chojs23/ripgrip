@@ -16,6 +16,7 @@ use gpui_kit::{
 use rdg_db::{
     DataSource, DbObject, Engine, ErrorKind, ObjectKind, Table, Window as RowWindow,
     edit::{self, EditTarget},
+    navigate::links,
 };
 
 use crate::{
@@ -77,18 +78,29 @@ impl TableTab {
         source: DataSource,
         schema: String,
         info: Table,
+        filter: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let backend = workspace.read(cx).backend.clone();
         let data = cx.new(|cx| DataView::new(TableData::default(), window, cx));
-        let filter = cx.new(|cx| InputState::new(window, cx).placeholder("id > 100 AND status = 'new'"));
+        let page = Page { filter: filter.unwrap_or_default(), ..Page::default() };
+        let filter = cx.new(|cx| {
+            let field = InputState::new(window, cx).placeholder("id > 100 AND status = 'new'");
+            field.default_value(page.filter.clone())
+        });
         let order = cx.new(|cx| InputState::new(window, cx).placeholder("created_at DESC"));
         let subscriptions = [
             cx.subscribe_in(&data, window, |tab, _, event: &DataEvent, window, cx| match event {
                 DataEvent::Sort { column } => tab.sort_by(*column, window, cx),
                 DataEvent::Submit(_) if tab.busy => {}
                 DataEvent::Submit(statements) => tab.send(Command::Apply(statements.clone()), cx),
+                DataEvent::Follow { schema, table, filter } => cx.emit(Action::OpenTable {
+                    source: tab.source.id,
+                    schema: schema.clone(),
+                    table: table.clone(),
+                    filter: Some(filter.clone()),
+                }),
             }),
             cx.observe(&data, |_, _, cx| cx.notify()),
             cx.subscribe_in(&filter, window, |tab, _, event: &InputEvent, window, cx| {
@@ -124,7 +136,7 @@ impl TableTab {
             error: None,
             _subscriptions: subscriptions,
         };
-        tab.load(Page::default(), cx);
+        tab.load(page, cx);
         tab
     }
 
@@ -161,6 +173,7 @@ impl TableTab {
             self.next_source = Some(source.clone());
             self.use_next_source(window, cx);
         }
+        self.find_links(cx);
     }
 
     fn use_next_source(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -226,6 +239,21 @@ impl TableTab {
         cx.notify();
     }
 
+    /// Shows only the rows that match, as if the user had typed it.
+    pub fn filter(&mut self, filter: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.filter.update(cx, |field, cx| field.set_value(filter, window, cx));
+        self.request(self.page(0, cx), window, cx);
+    }
+
+    /// Finds the rows of other tables that belong to the rows in the grid.
+    fn find_links(&self, cx: &mut Context<Self>) {
+        let catalog = self.workspace.read(cx).catalog(self.source.id);
+        let links = catalog.map(|catalog| links(&self.data(cx).result, self.engine(), catalog)).unwrap_or_default();
+        if self.data(cx).links != links {
+            self.data.update(cx, |view, cx| view.change(cx, |data| data.links = links));
+        }
+    }
+
     pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.request(self.page(self.offset(cx), cx), window, cx);
     }
@@ -242,6 +270,7 @@ impl TableTab {
                     let data = TableData::of_table(result, &self.info, self.target(), self.sort.as_ref());
                     let reloaded = self.shown.as_ref() == Some(&self.requested);
                     self.data.update(cx, |view, cx| view.replace(data, reloaded, cx));
+                    self.find_links(cx);
                     self.shown = Some(self.requested.clone());
                 }
                 Err(error) => {
@@ -351,7 +380,7 @@ impl TableTab {
         let ddl = icon_button(IconName::FileCode, "Show DDL", true, cx).on_click(cx.listener(|tab, _, _, cx| {
             let kind = ObjectKind::Table(tab.info.kind);
             let object = DbObject { schema: tab.schema.clone(), name: tab.table.clone(), kind };
-            cx.emit(Action::ShowDdl { source: tab.source.id, object });
+            cx.emit(Action::ShowDdl { source: tab.source.id, object, column: None });
         }));
         let edits = data.target.is_some().then(|| edit_buttons(&self.data, idle, window, cx));
 

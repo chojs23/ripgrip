@@ -229,6 +229,7 @@ fn style(theme: &mut Theme, p: &Palette) {
         "comment": { "color": p.comment },
         "function": { "color": p.function },
         "property": { "color": p.property },
+        "link_text": { "color": p.link },
     }))
     .expect("the names are those of the library");
     // The marks under errors and warnings, and the notes that explain them.

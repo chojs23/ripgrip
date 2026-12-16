@@ -3,7 +3,7 @@
 //! - [`DataSource`] and [`Store`]: what to connect to, and where that is saved
 //! - [`Session`]: one open connection that runs statements
 //! - [`Catalog`]: the introspected schemas, tables and columns
-//! - [`edit`], [`export`] and [`complete`]: features built on top of those
+//! - [`edit`], [`export`], [`complete`] and [`navigate`]: features built on top of those
 
 mod catalog;
 pub mod complete;
@@ -12,6 +12,7 @@ pub mod edit;
 mod error;
 pub mod export;
 mod history;
+pub mod navigate;
 mod plan;
 mod secrets;
 mod session;

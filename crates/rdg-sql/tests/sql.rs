@@ -1,6 +1,6 @@
 use rdg_sql::{
-    Bound, Dialect, Expected, TokenKind, completion_context, format, inspect, parameters, single_table, split,
-    statement_at, toggle_comment, tokenize,
+    Bound, Dialect, Expected, Meaning, TokenKind, completion_context, format, inspect, meaning_at, parameters,
+    single_table, split, statement_at, toggle_comment, tokenize,
 };
 
 fn statements(text: &str, dialect: Dialect) -> Vec<&str> {
@@ -198,4 +198,32 @@ fn warns_about_comparisons_with_null() {
     let warnings = inspect(sql, Dialect::Postgres);
     assert_eq!(warnings.iter().map(|w| &sql[w.range.clone()]).collect::<Vec<_>>(), ["<> NULL", "= NULL"]);
     assert!(warnings[1].message.ends_with("Use IS NULL."));
+}
+
+#[test]
+fn tells_what_a_name_stands_for() {
+    // The caret is at `|`, and the answer names the text that is meant.
+    let meaning = |marked: &str| {
+        let offset = marked.find('|').unwrap();
+        let text = marked.replace('|', "");
+        let (name, meaning) = meaning_at(&text, offset, Dialect::Postgres).unwrap();
+        let meaning = match meaning {
+            Meaning::Local(range) => format!("defined in '{}'", &text[range.start.saturating_sub(7)..range.end]),
+            Meaning::Relation { schema, name } => format!("relation {}{name}", schema.map_or("".into(), |s| s + ".")),
+            Meaning::Column { name, relations } => {
+                let relations: Vec<_> = relations.into_iter().map(|relation| relation.name).collect();
+                format!("column {name} of {}", relations.join(" or "))
+            }
+            Meaning::Routine { name, .. } => format!("routine {name}"),
+        };
+        format!("{}: {meaning}", &text[name])
+    };
+    assert_eq!(meaning("SELECT * FROM shop.ord|ers o"), "orders: relation shop.orders");
+    assert_eq!(meaning("SELECT o|.id FROM orders o"), "o: defined in 'orders o'");
+    assert_eq!(meaning("SELECT o.id FROM orders o|"), "o: relation orders");
+    assert_eq!(meaning("SELECT o.to|tal FROM orders o, customers c"), "total: column total of orders");
+    assert_eq!(meaning("SELECT |email FROM orders o, customers c"), "email: column email of orders or customers");
+    assert_eq!(meaning("WITH big AS (SELECT 1) SELECT * FROM b|ig"), "big: defined in 'WITH big'");
+    assert_eq!(meaning("INSERT INTO orders (no|te) VALUES (1)"), "note: column note of orders");
+    assert_eq!(meaning("SELECT refresh_|totals(1)"), "refresh_totals: routine refresh_totals");
 }

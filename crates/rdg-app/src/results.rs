@@ -15,7 +15,7 @@ use gpui_kit::{
     prelude::*,
     px,
 };
-use rdg_db::{Catalog, DataSource, Engine, ResultSet, edit, export, export::Format};
+use rdg_db::{Catalog, DataSource, Engine, ResultSet, edit, export, export::Format, navigate};
 
 use crate::{
     action::{Action, counted},
@@ -74,6 +74,12 @@ pub enum ResultRequest {
     },
     /// Runs the statements as one transaction.
     Submit(Vec<String>),
+    /// Opens another table with the rows that match the filter.
+    Follow {
+        schema: String,
+        table: String,
+        filter: String,
+    },
 }
 
 impl EventEmitter<ResultRequest> for ResultView {}
@@ -97,6 +103,10 @@ impl ResultView {
                 DataEvent::Sort { column } => view.sort(*column, cx),
                 DataEvent::Submit(_) if view.busy => {}
                 DataEvent::Submit(statements) => cx.emit(ResultRequest::Submit(statements.clone())),
+                DataEvent::Follow { schema, table, filter } => {
+                    let (schema, table, filter) = (schema.clone(), table.clone(), filter.clone());
+                    cx.emit(ResultRequest::Follow { schema, table, filter });
+                }
             }),
             cx.observe(&data, |_, _, cx| cx.notify()),
             cx.subscribe(&filter, |view, filter, event: &InputEvent, cx| {
@@ -120,13 +130,19 @@ impl ResultView {
         self.error = None;
     }
 
-    /// Finds out if the rows can be edited. That changes with the data source and
-    /// with what is known about its structure.
+    /// Finds out if the rows can be edited, and which rows of other tables belong to
+    /// them. That changes with the data source and with what is known about its structure.
     pub fn find_target(&mut self, source: &DataSource, catalog: Option<&Catalog>, cx: &mut Context<Self>) {
         let result = &self.data.read(cx).data(cx).result;
+        let links = catalog.map(|catalog| navigate::links(result, source.engine, catalog)).unwrap_or_default();
         let catalog = catalog.filter(|_| !source.read_only && self.repeatable);
         let target = catalog.and_then(|catalog| edit::query_target(&self.sql, result, source.engine, catalog));
-        self.data.update(cx, |view, cx| view.change(cx, |data| data.set_target(target)));
+        self.data.update(cx, |view, cx| {
+            view.change(cx, |data| {
+                data.set_target(target);
+                data.links = links;
+            })
+        });
     }
 
     /// The database has the edits now.

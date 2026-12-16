@@ -22,6 +22,8 @@ pub struct DdlTab {
     pub object: DbObject,
     workspace: Entity<Workspace>,
     editor: Entity<SqlEditor>,
+    /// To be selected once the definition is there.
+    column: Option<String>,
     /// The editor shows a definition, though maybe an old one.
     has_text: bool,
     error: Option<String>,
@@ -42,17 +44,22 @@ impl DdlTab {
         workspace: &Entity<Workspace>,
         source: DataSource,
         object: DbObject,
+        column: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let editor = cx.new(|cx| SqlEditor::viewer(source.id, source.engine, workspace, window, cx));
+        // Other tables are named in here too, and can be followed.
+        cx.subscribe(&editor, |_, _, action: &Action, cx| cx.emit(action.clone())).detach();
         let workspace = workspace.clone();
-        let mut tab = Self { source, object, workspace, editor, has_text: false, error: None, loading: None };
-        tab.load(window, cx);
+        let mut tab =
+            Self { source, object, workspace, editor, column: None, has_text: false, error: None, loading: None };
+        tab.load(column, window, cx);
         tab
     }
 
-    pub fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn load(&mut self, column: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.column = column;
         let workspace = self.workspace.read(cx);
         // The settings may have changed since the tab was opened.
         if let Some(source) = workspace.source(self.source.id) {
@@ -72,7 +79,13 @@ impl DdlTab {
         self.error = None;
         match result {
             Ok(ddl) => {
-                self.editor.update(cx, |editor, cx| editor.set_text(ddl, window, cx));
+                let column = self.column.take();
+                self.editor.update(cx, |editor, cx| {
+                    editor.set_text(ddl, window, cx);
+                    if let Some(column) = column {
+                        editor.select_column(&column, cx);
+                    }
+                });
                 self.has_text = true;
             }
             Err(error) => {
@@ -90,7 +103,7 @@ impl Render for DdlTab {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
         let reload = icon_button(IconName::RefreshCw, "Reload", true, cx)
-            .on_click(cx.listener(|tab, _, window, cx| tab.load(window, cx)));
+            .on_click(cx.listener(|tab, _, window, cx| tab.load(None, window, cx)));
         let copy = icon_button(IconName::Copy, "Copy All", self.has_text, cx)
             .on_click(cx.listener(|tab, _, _, cx| cx.emit(Action::Copy(tab.editor.read(cx).text(cx)))));
         let bar = toolbar(cx)

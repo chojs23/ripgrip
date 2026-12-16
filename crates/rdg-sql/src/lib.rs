@@ -9,6 +9,7 @@ mod context;
 mod format;
 mod inspect;
 mod lexer;
+mod meaning;
 mod parameters;
 mod split;
 mod words;
@@ -18,6 +19,7 @@ pub use context::{CompletionContext, Expected, Relation, completion_context, sin
 pub use format::{format, same_place};
 pub use inspect::{Warning, inspect};
 pub use lexer::{Token, TokenKind, tokenize};
+pub use meaning::{Meaning, meaning_at};
 pub use parameters::{Bound, Parameter, parameters};
 pub use split::{Statement, split, statement_at};
 pub use words::{FUNCTIONS, KEYWORDS, TYPES, is_keyword};

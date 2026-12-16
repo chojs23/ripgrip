@@ -71,7 +71,7 @@ pub struct ConsoleTab {
     /// The last values of parameters.
     answers: Answers,
     autosave: Task<()>,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 /// What the session is working on.
@@ -113,6 +113,7 @@ impl ConsoleTab {
         let editor = cx.new(|cx| SqlEditor::new(text, source.id, source.engine, workspace, window, cx));
         let subscriptions = [
             cx.subscribe(&editor, |tab, _, _: &Changed, cx| tab.text_changed(cx)),
+            cx.subscribe(&editor, |_, _, action: &Action, cx| cx.emit(action.clone())),
             cx.observe_in(workspace, window, |tab, workspace, window, cx| {
                 if let Some(source) = workspace.read(cx).source(tab.source.id).filter(|s| **s != tab.source) {
                     tab.next_source = Some(source.clone());
@@ -477,11 +478,17 @@ impl ConsoleTab {
     }
 
     fn on_request(&mut self, view: &Entity<ResultView>, request: &ResultRequest, cx: &mut Context<Self>) {
+        if let ResultRequest::Follow { schema, table, filter } = request {
+            let (schema, table, filter) = (schema.clone(), table.clone(), Some(filter.clone()));
+            return cx.emit(Action::OpenTable { source: self.source.id, schema, table, filter });
+        }
         if self.run.is_some() {
             return;
         }
         let (sql, offset) = (view.read(cx).sql.clone(), view.read(cx).offset(cx));
         match request.clone() {
+            // It has a tab of its own, so a running statement is not in the way.
+            ResultRequest::Follow { .. } => {}
             ResultRequest::Page(movement) => self.load_page(view, sql, movement.from(offset), cx),
             ResultRequest::Submit(statements) => {
                 for sql in &statements {

@@ -36,18 +36,22 @@ On Windows and Linux, use `Ctrl` in place of `Cmd`.
 | | `Cmd+S`, `Cmd+Shift+S` | Save the file, or save the SQL as a new one |
 | | `Cmd+W` | Close the tab |
 | | `Cmd+1` | Show or hide the Database Explorer |
-| Database Explorer | `Cmd+B` | Show the SQL that creates the object |
+| Database Explorer | `Enter`, `F4` | Open the data of a table |
+| | `Cmd+B` | Show the SQL that creates the object |
 | Console | `Cmd+Enter` | Run the statement at the caret, or the selection |
 | | `Cmd+Shift+E` | Explain the plan of the statement |
 | | `Cmd+Alt+L` | Format the selected statements, or all |
 | | `Cmd+/` | Comment lines out, or in again |
 | | `Cmd+Alt+E` | Put a statement from the history into the console |
 | | `Ctrl+Space` | Complete |
+| | `Cmd+B`, or `Cmd` and a click | Go to the declaration of a name |
+| | `F4` | Open the data of the table at the caret |
 | | `Cmd+F` | Find and replace |
 | Table data and query results | `Enter`, `F2`, or just type | Edit the cell |
 | | `Cmd+Alt+N`, `Cmd+Alt+D` | Set NULL, or the default of the column |
 | | `Cmd+D` | Clone the row |
 | | `Cmd+Backspace` | Delete the selected rows |
+| | `F4`, `Cmd+B` | Go to the row that a foreign key refers to |
 | | `Cmd+Enter` | Submit all changes |
 | | `Cmd+R` | Reload (table data and DDL) |
 

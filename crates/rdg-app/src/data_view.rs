@@ -43,6 +43,12 @@ pub enum DataEvent {
     },
     /// Run these statements as one transaction.
     Submit(Vec<String>),
+    /// Show the rows of another table that match the filter.
+    Follow {
+        schema: String,
+        table: String,
+        filter: String,
+    },
 }
 
 impl EventEmitter<DataEvent> for DataView {}
@@ -170,6 +176,14 @@ impl DataView {
                 self.grid.update(cx, |grid, cx| grid.select(row, column, window, cx));
             }
             GridEvent::DeleteRows => self.delete_rows(cx),
+            GridEvent::Follow(index) => {
+                let Some((row, column)) = self.grid.read(cx).current(cx) else { return };
+                let followed = self.data(cx).followed(row, column).into_iter().nth(*index);
+                if let Some((link, filter)) = followed {
+                    let (schema, table) = (link.schema.clone(), link.table.clone());
+                    cx.emit(DataEvent::Follow { schema, table, filter });
+                }
+            }
             GridEvent::Sort { column } => cx.emit(DataEvent::Sort { column: *column }),
         }
     }

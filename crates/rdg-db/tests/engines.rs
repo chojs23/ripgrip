@@ -10,6 +10,7 @@ use rdg_db::{
     Tunnels, Value, ValueKind, Window, complete, edit,
     edit::{EditTarget, NewValue, RowChange, RowKey},
     export::{self, Exporter, Format},
+    navigate,
 };
 use uuid::Uuid;
 
@@ -295,6 +296,22 @@ async fn exports_every_row(engine: Engine) {
     assert_eq!(serde_json::from_str::<serde_json::Value>(&json).unwrap(), serde_json::json!([{ "n": 2 }]));
 }
 
+async fn finds_the_rows_that_belong_to_a_row(engine: Engine) {
+    let fixture = Fixture::new(engine).await;
+    let mut session = fixture.shop().await;
+    run(&mut session, "INSERT INTO orders (customer_id, total) VALUES (2, 5)").await;
+    let catalog = session.introspect().await.unwrap();
+
+    let sql = "SELECT o.total, o.customer_id, c.id FROM orders o JOIN customers c ON c.id = o.customer_id";
+    let (results, _) = session.query(sql, Window::ALL).await.unwrap();
+    let links = navigate::links(&results[0], engine, &catalog);
+    let found = links.iter().map(|link| {
+        let condition = link.condition(|column| &results[0].rows[0][column]).unwrap();
+        format!("{} WHERE {condition}", link.table)
+    });
+    assert_eq!(found.collect::<Vec<_>>(), ["customers WHERE id = 2", "orders WHERE customer_id = 2"]);
+}
+
 macro_rules! for_each_engine {
     ($($test:ident),* $(,)?) => {
         mod sqlite {
@@ -317,6 +334,7 @@ for_each_engine!(
     saves_grid_edits,
     rolls_back_a_manual_transaction,
     finds_the_table_behind_a_query,
+    finds_the_rows_that_belong_to_a_row,
     shows_how_to_create_a_table,
     explains_a_statement,
     keeps_edits_in_a_manual_transaction,

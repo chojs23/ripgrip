@@ -34,6 +34,8 @@ const MAX_AUTO_WIDTH: f32 = 320.;
 const PAGE_ROWS: usize = 20;
 /// Longer values are cut for display. The value panel shows them in full.
 const MAX_CHARS: usize = 300;
+/// With more links than this, the menu scrolls.
+const MAX_LINKS: usize = 5;
 const CONTEXT: &str = "Grid";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,18 +71,30 @@ pub trait GridModel: 'static {
     fn is_key(&self, _column: usize) -> bool {
         false
     }
+    /// Names the rows elsewhere that belong to this cell and its row.
+    fn links(&self, _row: usize, _column: usize) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// What the user wants to change. The grid only knows how to show a model, so its
 /// owner does the work.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GridEvent {
-    Sort { column: usize },
-    Edit { row: usize, column: usize, text: String },
+    Sort {
+        column: usize,
+    },
+    Edit {
+        row: usize,
+        column: usize,
+        text: String,
+    },
     SetNull,
     SetDefault,
     CloneRow,
     DeleteRows,
+    /// Go to what this one of [`GridModel::links`] names.
+    Follow(usize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,7 +119,7 @@ struct Move {
     extend: bool,
 }
 
-actions!(grid, [Edit, EditNext, CancelEdit, SetNull, SetDefault, CloneRow, DeleteRows]);
+actions!(grid, [Edit, EditNext, CancelEdit, SetNull, SetDefault, CloneRow, DeleteRows, FollowLink]);
 
 pub fn bind_keys(cx: &mut App) {
     let moves = [
@@ -136,6 +150,8 @@ pub fn bind_keys(cx: &mut App) {
     bind("secondary-alt-d", SetDefault, Some(CONTEXT), cx);
     bind("secondary-d", CloneRow, Some(CONTEXT), cx);
     bind("secondary-backspace", DeleteRows, Some(CONTEXT), cx);
+    bind("f4", FollowLink, Some(CONTEXT), cx);
+    bind("secondary-b", FollowLink, Some(CONTEXT), cx);
 }
 
 /// Row and column, as they are on the screen. Everyone else counts the columns of the
@@ -609,6 +625,7 @@ impl<M: GridModel> Render for Grid<M> {
             .on_action(cx.listener(|grid, _: &SetNull, _, cx| grid.emit_if_editable(GridEvent::SetNull, cx)))
             .on_action(cx.listener(|grid, _: &SetDefault, _, cx| grid.emit_if_editable(GridEvent::SetDefault, cx)))
             .on_action(cx.listener(|grid, _: &CloneRow, _, cx| grid.emit_if_editable(GridEvent::CloneRow, cx)))
+            .on_action(cx.listener(|_, _: &FollowLink, _, cx| cx.emit(GridEvent::Follow(0))))
             .on_action(cx.listener(|grid, _: &DeleteRows, _, cx| grid.emit_if_editable(GridEvent::DeleteRows, cx)))
             .child(table)
             .children(input)
@@ -908,15 +925,28 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             })
         };
         let menu = menu.item(item("Copy", |grid, _, cx| grid.copy(cx)));
-        if !self.selection.is_some_and(|(_, (_, column))| self.model.is_editable(self.shown[column])) {
+        let Some((row, column)) = self.selection.map(|(_, (row, column))| (row, self.shown[column])) else {
             return menu;
-        }
-        menu.item(item("Edit", |grid, window, cx| grid.edit(true, window, cx)))
-            .item(item("Set NULL", |_, _, cx| cx.emit(GridEvent::SetNull)))
-            .item(item("Set DEFAULT", |_, _, cx| cx.emit(GridEvent::SetDefault)))
-            .separator()
-            .item(item("Clone Row", |_, _, cx| cx.emit(GridEvent::CloneRow)))
-            .item(item("Delete Rows", |_, _, cx| cx.emit(GridEvent::DeleteRows)))
+        };
+        let edit = |menu: PopupMenu| {
+            menu.item(item("Edit", |grid, window, cx| grid.edit(true, window, cx)))
+                .item(item("Set NULL", |_, _, cx| cx.emit(GridEvent::SetNull)))
+                .item(item("Set DEFAULT", |_, _, cx| cx.emit(GridEvent::SetDefault)))
+                .separator()
+                .item(item("Clone Row", |_, _, cx| cx.emit(GridEvent::CloneRow)))
+                .item(item("Delete Rows", |_, _, cx| cx.emit(GridEvent::DeleteRows)))
+        };
+        let links = self.model.links(row, column);
+        let follow = |menu: PopupMenu, (index, name): (usize, String)| {
+            let grid = self.grid.clone();
+            menu.item(PopupMenuItem::new(format!("Go to {}", short(&name))).on_click(move |_, _, cx| {
+                let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::Follow(index)));
+            }))
+        };
+        menu.when(self.model.is_editable(column), edit)
+            // Dozens of tables can refer to a central one.
+            .scrollable(links.len() > MAX_LINKS)
+            .when(!links.is_empty(), |menu| links.into_iter().enumerate().fold(menu.separator(), follow))
     }
 
     fn render_empty(&mut self, _: &mut Window, _: &mut Context<TableState<Self>>) -> impl IntoElement {
@@ -943,6 +973,12 @@ fn text_length(value: &Value) -> usize {
         Value::Number(text) | Value::Text(text) => text.lines().next().unwrap_or("").chars().take(60).count(),
         Value::Bytes(bytes) => (bytes.len() * 2 + 2).min(40),
     }
+}
+
+/// Fits into a menu, whatever the key looks like.
+fn short(name: &str) -> String {
+    const MAX: usize = 60;
+    if name.chars().count() <= MAX { name.to_owned() } else { name.chars().take(MAX).chain(['…']).collect() }
 }
 
 fn one_line(text: &str) -> String {

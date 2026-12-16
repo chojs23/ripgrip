@@ -58,6 +58,7 @@ pub fn bind_keys(cx: &mut App) {
     bind("right", Key::Unfold, Some(CONTEXT), cx);
     bind("left", Key::Fold, Some(CONTEXT), cx);
     bind("enter", Key::Open, Some(CONTEXT), cx);
+    bind("f4", Key::Open, Some(CONTEXT), cx);
     bind("secondary-b", Key::ShowDdl, Some(CONTEXT), cx);
 }
 
@@ -458,7 +459,7 @@ impl Explorer {
             (Key::Open, _) => self.activate(node, cx),
             (Key::ShowDdl, _) => {
                 if let Target::Object(object) = &node.target {
-                    cx.emit(Action::ShowDdl { source: node.source, object: object.clone() });
+                    cx.emit(Action::ShowDdl { source: node.source, object: object.clone(), column: None });
                 }
             }
         }
@@ -624,8 +625,11 @@ impl Render for Explorer {
 /// A table opens with its rows, and a routine with its code.
 fn open_object(source: Uuid, object: &DbObject) -> Action {
     match object.kind {
-        ObjectKind::Table(_) => Action::OpenTable { source, schema: object.schema.clone(), table: object.name.clone() },
-        ObjectKind::Routine { .. } => Action::ShowDdl { source, object: object.clone() },
+        ObjectKind::Table(_) => {
+            let (schema, table) = (object.schema.clone(), object.name.clone());
+            Action::OpenTable { source, schema, table, filter: None }
+        }
+        ObjectKind::Routine { .. } => Action::ShowDdl { source, object: object.clone(), column: None },
     }
 }
 
@@ -684,7 +688,7 @@ fn context_menu(
         Target::Object(object) => {
             let is_table = matches!(object.kind, ObjectKind::Table(_));
             menu.when(is_table, |menu| menu.item(item("Open Data", open_object(source, object))))
-                .item(item("Show DDL", Action::ShowDdl { source, object: object.clone() }))
+                .item(item("Show DDL", Action::ShowDdl { source, object: object.clone(), column: None }))
                 .item(item("New Query Console", Action::NewConsole(source)))
                 .separator()
                 .item(item("Copy Name", Action::Copy(object.name.clone())))
