@@ -100,6 +100,9 @@ impl SourceColor {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DataSource {
     pub id: Uuid,
+    /// The data source that this one was made from, see [`DataSource::for_database`].
+    #[serde(skip)]
+    pub parent: Option<Uuid>,
     pub name: String,
     pub engine: Engine,
     #[serde(default)]
@@ -125,6 +128,7 @@ impl DataSource {
     pub fn new(engine: Engine) -> Self {
         Self {
             id: Uuid::new_v4(),
+            parent: None,
             name: String::new(),
             engine,
             host: if engine.is_file() { String::new() } else { "localhost".into() },
@@ -135,6 +139,32 @@ impl DataSource {
             read_only: false,
             color: None,
             save_password: true,
+        }
+    }
+
+    /// Another database on the same server.
+    ///
+    /// A PostgreSQL connection only sees one database, so each of them works like a data
+    /// source of its own. The id is always the same for the same name.
+    pub fn for_database(&self, name: &str) -> Self {
+        Self {
+            id: Uuid::new_v5(&self.id, name.as_bytes()),
+            parent: Some(self.id),
+            database: name.to_owned(),
+            ..self.clone()
+        }
+    }
+
+    /// The id of the data source that the user has set up. It has the password, the
+    /// consoles and the history.
+    pub fn root(&self) -> Uuid {
+        self.parent.unwrap_or(self.id)
+    }
+
+    pub fn title(&self) -> String {
+        match self.parent {
+            Some(_) => format!("{} / {}", self.name, self.database),
+            None => self.name.clone(),
         }
     }
 

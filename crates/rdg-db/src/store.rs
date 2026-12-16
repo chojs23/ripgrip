@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
 };
@@ -14,6 +15,7 @@ use crate::{DataSource, Result};
 /// data_sources.json
 /// window.json
 /// consoles/<data source id>/console.sql
+/// consoles/<data source id>/databases.json
 /// history/<data source id>.jsonl
 /// ```
 ///
@@ -29,6 +31,8 @@ pub struct Console {
     pub source: Uuid,
     /// File name without the `.sql` extension, also shown as the tab title.
     pub name: String,
+    /// Where it runs, unless that is the database of the data source itself.
+    pub database: Option<String>,
 }
 
 /// How the window looked when the app was closed.
@@ -77,13 +81,15 @@ impl Store {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(error) => return Err(error.into()),
         };
+        let mut databases = self.console_databases(source)?;
         let mut consoles = Vec::new();
         for entry in entries {
             let path = entry?.path();
             if path.extension().is_some_and(|e| e == "sql")
                 && let Some(name) = path.file_stem()
             {
-                consoles.push(Console { source, name: name.to_string_lossy().into_owned() });
+                let name = name.to_string_lossy().into_owned();
+                consoles.push(Console { source, database: databases.remove(&name), name });
             }
         }
         consoles.sort_by(|a, b| (a.name.len(), &a.name).cmp(&(b.name.len(), &b.name)));
@@ -91,14 +97,15 @@ impl Store {
     }
 
     /// The first free name: `console`, `console_1`, `console_2`...
-    pub fn new_console(&self, source: Uuid) -> Result<Console> {
+    pub fn new_console(&self, source: Uuid, database: Option<String>) -> Result<Console> {
         let taken = self.consoles(source)?;
         let name = std::iter::once("console".to_owned())
             .chain((1..).map(|n| format!("console_{n}")))
             .find(|name| taken.iter().all(|c| &c.name != name))
             .expect("the name sequence is endless");
-        let console = Console { source, name };
+        let console = Console { source, name, database };
         self.save_console(&console, "")?;
+        self.save_console_database(&console)?;
         Ok(console)
     }
 
@@ -111,7 +118,34 @@ impl Store {
     }
 
     pub fn delete_console(&self, console: &Console) -> Result<()> {
-        Ok(fs::remove_file(self.console_path(console))?)
+        fs::remove_file(self.console_path(console))?;
+        self.save_console_database(&Console { database: None, ..console.clone() })
+    }
+
+    /// Remembers the database of a console, so that its statements never run on another
+    /// one after a restart.
+    pub fn save_console_database(&self, console: &Console) -> Result<()> {
+        let mut databases = self.console_databases(console.source)?;
+        let old = match &console.database {
+            Some(database) => databases.insert(console.name.clone(), database.clone()),
+            None => databases.remove(&console.name),
+        };
+        if old == console.database {
+            return Ok(());
+        }
+        write_atomic(&self.databases_path(console.source), &serde_json::to_string_pretty(&databases)?)
+    }
+
+    /// The database by the name of the console.
+    fn console_databases(&self, source: Uuid) -> Result<BTreeMap<String, String>> {
+        match read_optional(&self.databases_path(source))? {
+            Some(text) => Ok(serde_json::from_str(&text)?),
+            None => Ok(BTreeMap::new()),
+        }
+    }
+
+    fn databases_path(&self, source: Uuid) -> PathBuf {
+        self.console_dir(source).join("databases.json")
     }
 
     fn console_dir(&self, source: Uuid) -> PathBuf {

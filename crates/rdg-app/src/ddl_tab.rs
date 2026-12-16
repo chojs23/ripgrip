@@ -98,7 +98,7 @@ impl Render for DdlTab {
             .child(copy)
             .when(self.loading.is_some(), |bar| bar.child(spinner(cx)))
             .child(div().flex_1())
-            .child(small_text(self.source.name.clone(), colors.text_muted));
+            .child(small_text(self.source.title(), colors.text_muted));
         let error = self.error.clone().map(|error| error_bar(error, cx));
         v_flex()
             .size_full()

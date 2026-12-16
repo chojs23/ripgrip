@@ -48,26 +48,26 @@ impl Backend {
 
     /// Keeps a password for this run, and in the keychain if the source asks for it.
     pub fn set_password(&self, source: &DataSource, password: &str) -> Result<()> {
-        self.passwords.memory.set(source.id, password)?;
+        self.passwords.memory.set(source.root(), password)?;
         if source.save_password {
-            self.passwords.saved.set(source.id, password)
+            self.passwords.saved.set(source.root(), password)
         } else {
-            self.passwords.saved.remove(source.id)
+            self.passwords.saved.remove(source.root())
         }
     }
 
     /// Moves a known password after "save the password" was switched on or off.
     pub fn move_password(&self, source: &DataSource) -> Result<()> {
-        let known = match self.passwords.memory.get(source.id)? {
+        let known = match self.passwords.memory.get(source.root())? {
             Some(password) => Some(password),
-            None => self.passwords.saved.get(source.id)?,
+            None => self.passwords.saved.get(source.root())?,
         };
         known.map_or(Ok(()), |password| self.set_password(source, &password))
     }
 
     pub fn forget_password(&self, source: &DataSource) -> Result<()> {
-        self.passwords.memory.remove(source.id)?;
-        self.passwords.saved.remove(source.id)
+        self.passwords.memory.remove(source.root())?;
+        self.passwords.saved.remove(source.root())
     }
 
     pub fn introspect(&self, source: &DataSource) -> Job<Result<Catalog>> {
@@ -133,17 +133,17 @@ impl Backend {
 }
 
 async fn connect(source: &DataSource, passwords: &Arc<Passwords>) -> Result<Session> {
-    let password = match (source.engine, passwords.memory.get(source.id)?) {
+    let password = match (source.engine, passwords.memory.get(source.root())?) {
         (Engine::Sqlite, _) => None,
         (_, Some(password)) => Some(password),
         (_, None) if source.save_password => {
             // The keychain can show a prompt and block for as long as the user likes.
-            let (id, store) = (source.id, passwords.clone());
+            let (id, store) = (source.root(), passwords.clone());
             let saved = tokio::task::spawn_blocking(move || store.saved.get(id))
                 .await
                 .map_err(|e| DbError::new(ErrorKind::Io, e.to_string()))??;
             if let Some(password) = &saved {
-                passwords.memory.set(source.id, password)?;
+                passwords.memory.set(source.root(), password)?;
             }
             saved
         }

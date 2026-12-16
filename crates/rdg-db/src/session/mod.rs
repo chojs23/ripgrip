@@ -295,8 +295,12 @@ impl Session {
         if let Some(routines) = &queries.routines {
             assembler.routines(&self.rows(routines).await?);
         }
+        let databases = match &queries.databases {
+            Some(databases) => self.rows(databases).await?.iter().map(|row| text(row, 0)).collect(),
+            None => Vec::new(),
+        };
         let default = self.rows(&queries.default_schema).await?;
-        assembler.finish(default.first().map(|row| text(row, 0)).filter(|name| !name.is_empty()))
+        assembler.finish(default.first().map(|row| text(row, 0)).filter(|name| !name.is_empty()), databases)
     }
 
     pub(crate) async fn rows(&mut self, sql: &str) -> Result<Vec<Vec<Value>>> {

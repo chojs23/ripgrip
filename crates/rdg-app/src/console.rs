@@ -17,6 +17,7 @@ use gpui_kit::{
     },
     div,
     prelude::{FluentBuilder as _, *},
+    px,
 };
 use rdg_db::{Console, DataSource, DbError, Engine, ErrorKind, Finish, Window as RowWindow};
 use rdg_sql::{Bound, StatementKind, completion_context, statement_kind, tokenize};
@@ -139,8 +140,8 @@ impl ConsoleTab {
         }
     }
 
-    pub fn source_id(&self) -> Uuid {
-        self.source.id
+    pub fn source(&self) -> &DataSource {
+        &self.source
     }
 
     pub fn title(&self) -> String {
@@ -152,7 +153,7 @@ impl ConsoleTab {
     }
 
     pub fn is_console(&self, console: &Console) -> bool {
-        matches!(&self.document, Document::Console(own) if own == console)
+        matches!(&self.document, Document::Console(own) if (own.source, &own.name) == (console.source, &console.name))
     }
 
     /// The path of the file, unless this is a console.
@@ -281,11 +282,15 @@ impl ConsoleTab {
         }
     }
 
-    /// Runs the file on another data source from now on.
+    /// Runs the SQL on another database from now on.
     fn choose_source(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
         self.replace_results(window, cx, move |tab, window, cx| {
             tab.next_source = tab.workspace.read(cx).source(id).cloned();
             tab.use_next_source(window, cx);
+            if let Some(source) = &tab.next_source {
+                let text = format!("Switches to {} when the statement and its transaction have ended", source.title());
+                cx.emit(Action::info(text));
+            }
             tab.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(id, cx));
         });
     }
@@ -305,6 +310,14 @@ impl ConsoleTab {
             // The rows of another database cannot be edited or paged here.
             if source.id != self.source.id {
                 self.output.update(cx, |output, cx| output.clear(cx));
+                cx.emit(Action::info(format!("Runs on {} now", source.title())));
+                if let Document::Console(console) = &mut self.document {
+                    console.database = source.parent.map(|_| source.database.clone());
+                    let saved = self.workspace.update(cx, |workspace, cx| workspace.console_moved(console, cx));
+                    if let Err(error) = saved {
+                        cx.emit(Action::error(error.message));
+                    }
+                }
             }
             self.source = source;
             self.find_targets(cx);
@@ -360,7 +373,7 @@ impl ConsoleTab {
 
     /// Lets the user put an old statement into the editor.
     pub fn show_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let entries = match self.workspace.read(cx).store.history(self.source.id) {
+        let entries = match self.workspace.read(cx).store.history(self.source.root()) {
             Ok(entries) => entries,
             Err(error) => return cx.emit(Action::error(error.message)),
         };
@@ -414,7 +427,7 @@ impl ConsoleTab {
 
     fn remember(&self, statements: &[String], cx: &mut Context<Self>) {
         let store = &self.workspace.read(cx).store;
-        if let Err(error) = store.add_history(self.source.id, statements, self.source.engine.dialect()) {
+        if let Err(error) = store.add_history(self.source.root(), statements, self.source.engine.dialect()) {
             cx.emit(Action::error(error.message));
         }
     }
@@ -456,7 +469,7 @@ impl ConsoleTab {
             ResultRequest::Page(movement) => self.load_page(view, sql, movement.from(offset), cx),
             ResultRequest::Submit(statements) => {
                 for sql in &statements {
-                    self.log(LogKind::Statement, &format!("{}> {sql}", self.source.name), cx);
+                    self.log(LogKind::Statement, &format!("{}> {sql}", self.source.title()), cx);
                 }
                 view.update(cx, |view, cx| view.set_error(None, cx));
                 self.start(RunKind::Submit(view.clone()), Command::Apply(statements), cx);
@@ -495,7 +508,7 @@ impl ConsoleTab {
 
     fn on_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
         match event {
-            Event::Started { sql } => self.log(LogKind::Statement, &format!("{}> {sql}", self.source.name), cx),
+            Event::Started { sql } => self.log(LogKind::Statement, &format!("{}> {sql}", self.source.title()), cx),
             Event::Finished(execution) => self.finished(*execution, window, cx),
             Event::Explained { index, result } => match result {
                 Ok(plan) => {
@@ -509,7 +522,8 @@ impl ConsoleTab {
                 self.in_transaction = open;
                 // Other sessions only see the new structure after the commit.
                 if !open && std::mem::take(&mut self.schema_changed) {
-                    cx.emit(Action::Refresh(self.source.id));
+                    let id = self.source.id;
+                    self.workspace.update(cx, |workspace, cx| workspace.refresh(id, cx));
                 }
                 if let Err(error) = result {
                     self.log(LogKind::Error, &error.message, cx);
@@ -638,17 +652,23 @@ impl ConsoleTab {
             .child(self.source_name(cx))
     }
 
-    /// The data source. A console always belongs to the same one, but a file does not.
+    /// Where the SQL runs. A console always belongs to the same data source, but a file
+    /// does not.
     fn source_name(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.path().is_none() {
-            return small_text(self.source.name.clone(), palette(cx).text_muted).into_any_element();
+        let workspace = self.workspace.read(cx);
+        let roots = match self.path() {
+            Some(_) => workspace.sources().iter().map(|source| source.id).collect(),
+            None => vec![self.source.root()],
+        };
+        let sources = roots.into_iter().flat_map(|id| workspace.with_databases(id));
+        let sources: Vec<_> = sources.map(|source| (source.id, source.title())).collect();
+        if sources.len() < 2 {
+            return small_text(self.source.title(), palette(cx).text_muted).into_any_element();
         }
-        let sources = self.workspace.read(cx).sources();
-        let sources: Vec<_> = sources.iter().map(|source| (source.id, source.name.clone())).collect();
         let (tab, current) = (cx.weak_entity(), self.source.id);
-        let button = Button::new("source").ghost().with_size(Size::Small).label(self.source.name.clone());
+        let button = Button::new("source").ghost().with_size(Size::Small).label(self.source.title());
         let menu = button.dropdown_caret(true).tooltip("Data Source").dropdown_menu(move |menu, _, _| {
-            sources.iter().fold(menu, |menu, (id, name)| {
+            sources.iter().fold(menu.scrollable(true).max_h(px(400.)), |menu, (id, name)| {
                 let (tab, id) = (tab.clone(), *id);
                 let item = PopupMenuItem::new(name.clone()).checked(id == current);
                 menu.item(item.on_click(move |_, window, cx| {

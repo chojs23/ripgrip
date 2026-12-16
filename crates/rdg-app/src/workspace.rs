@@ -23,6 +23,8 @@ pub struct SourceState {
     pub catalog: Option<Catalog>,
     pub error: Option<String>,
     pub consoles: Vec<Console>,
+    /// The other databases on the server.
+    pub databases: Vec<DataSource>,
     /// Dropping this stops waiting, so a newer refresh replaces an older one.
     loading: Option<Task<()>>,
 }
@@ -59,8 +61,16 @@ impl Workspace {
         &self.sources
     }
 
+    /// Also finds the other databases on the servers.
     pub fn source(&self, id: Uuid) -> Option<&DataSource> {
-        self.sources.iter().find(|s| s.id == id)
+        let others = self.states.values().flat_map(|state| &state.databases);
+        self.sources.iter().chain(others).find(|s| s.id == id)
+    }
+
+    /// A data source with the other databases on its server.
+    pub fn with_databases(&self, id: Uuid) -> impl Iterator<Item = &DataSource> {
+        let others = self.states.get(&id).into_iter().flat_map(|state| &state.databases);
+        self.source(id).into_iter().chain(others)
     }
 
     pub fn state(&self, id: Uuid) -> Option<&SourceState> {
@@ -83,6 +93,9 @@ impl Workspace {
             Some(old) => *old = source.clone(),
             None => self.sources.push(source.clone()),
         }
+        for database in self.states.entry(source.id).or_default().databases.iter_mut() {
+            *database = source.for_database(&database.database);
+        }
         cx.notify();
         self.store.save_sources(&self.sources)?;
         match password {
@@ -100,7 +113,9 @@ impl Workspace {
         };
         let forgotten = self.store.forget_history(id).and(forgotten);
         self.sources.retain(|s| s.id != id);
-        self.states.remove(&id);
+        for database in self.states.remove(&id).into_iter().flat_map(|state| state.databases) {
+            self.states.remove(&database.id);
+        }
         cx.notify();
         self.store.save_sources(&self.sources).and(forgotten)
     }
@@ -119,10 +134,22 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Loads the structure unless it is there or on its way.
-    pub fn ensure_loaded(&mut self, id: Uuid, cx: &mut Context<Self>) {
-        if self.states.get(&id).is_none_or(|s| s.catalog.is_none() && !s.is_loading()) {
+    /// Also refreshes the other databases on the server, if they are in use.
+    pub fn refresh_all(&mut self, id: Uuid, cx: &mut Context<Self>) {
+        let used = self.with_databases(id).map(|source| source.id).filter(|id| self.states.contains_key(id));
+        for id in used.collect::<Vec<_>>() {
             self.refresh(id, cx);
+        }
+    }
+
+    /// Loads the structure unless it is there or on its way. The data source itself
+    /// comes along with one of its databases, as it knows the list of them.
+    pub fn ensure_loaded(&mut self, id: Uuid, cx: &mut Context<Self>) {
+        let parent = self.source(id).and_then(|source| source.parent);
+        for id in [Some(id), parent].into_iter().flatten() {
+            if self.states.get(&id).is_none_or(|s| s.catalog.is_none() && !s.is_loading()) {
+                self.refresh(id, cx);
+            }
         }
     }
 
@@ -131,6 +158,10 @@ impl Workspace {
         state.loading = None;
         match result {
             Ok(catalog) => {
+                if let Some(source) = self.sources.iter().find(|s| s.id == id) {
+                    let others = catalog.databases.iter().skip(1);
+                    state.databases = others.map(|name| source.for_database(name)).collect();
+                }
                 if state.catalog.replace(catalog).is_none() {
                     cx.emit(FirstLoaded(id));
                 }
@@ -150,11 +181,30 @@ impl Workspace {
         Ok(())
     }
 
-    pub fn new_console(&mut self, source: Uuid, cx: &mut Context<Self>) -> Result<Console> {
-        let console = self.store.new_console(source)?;
+    pub fn new_console(&mut self, source: &DataSource, cx: &mut Context<Self>) -> Result<Console> {
+        let database = source.parent.map(|_| source.database.clone());
+        let console = self.store.new_console(source.root(), database)?;
         cx.notify();
-        self.load_consoles(source)?;
+        self.load_consoles(console.source)?;
         Ok(console)
+    }
+
+    /// The database that a console runs on. It may not be in the list yet.
+    pub fn console_source(&mut self, console: &Console) -> Option<DataSource> {
+        let source = self.source(console.source)?;
+        let Some(name) = &console.database else { return Some(source.clone()) };
+        let database = source.for_database(name);
+        let known = &mut self.states.entry(console.source).or_default().databases;
+        if !known.contains(&database) {
+            known.push(database.clone());
+        }
+        Some(database)
+    }
+
+    pub fn console_moved(&mut self, console: &Console, cx: &mut Context<Self>) -> Result<()> {
+        cx.notify();
+        self.store.save_console_database(console)?;
+        self.load_consoles(console.source)
     }
 
     pub fn delete_console(&mut self, console: &Console, cx: &mut Context<Self>) -> Result<()> {

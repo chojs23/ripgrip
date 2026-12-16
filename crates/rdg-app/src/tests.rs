@@ -67,6 +67,22 @@ impl Driver {
         Self::start(folder)
     }
 
+    /// Starts the app with the PostgreSQL server of `compose.yaml` as its data source.
+    fn open_postgres() -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let mut source = DataSource::new(Engine::Postgres);
+        (source.name, source.host, source.port) = ("server".into(), "127.0.0.1".into(), 55432);
+        (source.user, source.database, source.save_password) = ("postgres".into(), "rdg".into(), false);
+        Store::new(folder.path()).save_sources(&[source]).unwrap();
+        let mut app = Self::start(folder);
+        app.open_tree_item("server");
+        app.until_label("OK");
+        app.type_text("rdg");
+        app.key("enter");
+        app.until_role(Role::TreeItem, "rdg");
+        app
+    }
+
     fn start(folder: tempfile::TempDir) -> Self {
         let store = Store::new(folder.path());
         let renderer = gpui_kit::platform::current_headless_renderer;
@@ -330,6 +346,27 @@ fn the_editor_formats_sql_and_comments_lines_out() {
     app.key("cmd-/");
     app.screenshot("commented");
     assert_eq!(app.copy_all(), text.replace("SELECT id", "-- SELECT id").replace("FROM", "-- FROM"));
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
+fn a_console_runs_on_any_database_of_the_server() {
+    let mut app = Driver::open_postgres();
+    // Folds the first database, as the schemas of other tests push the next one away.
+    app.open_tree_item("rdg");
+    app.open_tree_item("postgres");
+    app.key("cmd-shift-l");
+    app.until_label("server / postgres");
+    app.type_text("SELECT current_database()");
+    app.key("cmd-enter");
+    assert_eq!(app.copy_cell("current_database", 0), "postgres");
+    app.screenshot("databases");
+
+    app.click("server / postgres");
+    let item = app.until_role(Role::MenuItem, "server");
+    app.click_element(&item, 1);
+    app.key("cmd-enter");
+    assert_eq!(app.copy_cell("current_database", 0), "rdg");
 }
 
 #[test]

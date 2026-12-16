@@ -31,6 +31,7 @@ use uuid::Uuid;
 
 use crate::{
     action::Action,
+    app::NewConsole,
     keys::bind,
     theme::{self, Palette, ROW_HEIGHT, SMALL_TEXT, TEXT, palette},
     widgets::{icon_button, toolbar},
@@ -81,6 +82,11 @@ impl NodeId {
         Self(0).with(source)
     }
 
+    /// The database that the data source itself connects to.
+    fn database(source: Uuid) -> Self {
+        Self::source(source).with("database")
+    }
+
     fn schema(source: Uuid, schema: &str) -> Self {
         Self::source(source).with(("schema", schema))
     }
@@ -110,6 +116,7 @@ struct Node {
 #[derive(Clone, PartialEq, Eq)]
 enum Target {
     Source,
+    Database,
     Console(Console),
     Object(DbObject),
     /// A column or key: only its name is useful.
@@ -162,11 +169,12 @@ impl Tree<'_> {
         self.filter.is_empty() || name.to_lowercase().contains(&self.filter)
     }
 
-    fn source(&mut self, source: &DataSource, state: Option<&SourceState>) {
+    fn source(&mut self, source: &DataSource, workspace: &Workspace) {
         self.source = source.id;
         let id = NodeId::source(source.id);
         let open = self.expanded.contains(&id);
         let tint = source.color.map_or(self.colors.link, theme::source_color);
+        let state = workspace.state(source.id);
         let node = self.push(id, 0, IconName::Database, tint, &source.name, Target::Source);
         node.open = Some(open);
         node.detail = match state {
@@ -175,58 +183,93 @@ impl Tree<'_> {
         };
         let Some(state) = state.filter(|_| open) else { return };
 
-        if let Some(error) = &state.error {
-            self.push(id.with("error"), 1, IconName::CircleAlert, self.colors.danger, error, Target::Message);
-        }
+        self.error(id, 1, state);
         if self.filter.is_empty()
             && let Some(folder) = self.folder(id, 1, "consoles", state.consoles.len())
         {
             for console in &state.consoles {
                 let target = Target::Console(console.clone());
                 let tint = self.colors.text_muted;
-                self.push(folder.with(&console.name), 2, IconName::FileCode, tint, &console.name, target);
+                let node = self.push(folder.with(&console.name), 2, IconName::FileCode, tint, &console.name, target);
+                node.detail = console.database.clone().unwrap_or_default();
             }
         }
-        for schema in state.catalog.iter().flat_map(|c| &c.schemas) {
-            self.schema(source.id, schema);
+        if let Some(catalog) = &state.catalog {
+            match catalog.databases.first() {
+                Some(name) => self.database(NodeId::database(source.id), name, Some(state)),
+                None => catalog.schemas.iter().for_each(|schema| self.schema(1, schema)),
+            }
+        }
+        for database in &state.databases {
+            self.source = database.id;
+            self.database(NodeId::source(database.id), &database.database, workspace.state(database.id));
         }
     }
 
-    fn schema(&mut self, source: Uuid, schema: &Schema) {
+    fn error(&mut self, parent: NodeId, depth: usize, state: &SourceState) {
+        if let Some(error) = &state.error {
+            let (icon, tint) = (IconName::CircleAlert, self.colors.danger);
+            self.push(parent.with("error"), depth, icon, tint, error, Target::Message);
+        }
+    }
+
+    /// One of the databases on a server. `state` is there once it has been opened.
+    fn database(&mut self, id: NodeId, name: &str, state: Option<&SourceState>) {
+        let (position, filtering) = (self.nodes.len(), !self.filter.is_empty());
+        let open = filtering || self.expanded.contains(&id);
+        // The data source itself already shows the state of its own database.
+        let has_state = id != NodeId::database(self.source);
+        let node = self.push(id, 1, IconName::Database, self.colors.text_muted, name, Target::Database);
+        node.open = Some(open);
+        if has_state && state.is_some_and(SourceState::is_loading) {
+            node.detail = "loading…".into();
+        }
+        if let Some(state) = state.filter(|_| open) {
+            if has_state {
+                self.error(id, 2, state);
+            }
+            state.catalog.iter().flat_map(|c| &c.schemas).for_each(|schema| self.schema(2, schema));
+        }
+        if filtering && self.nodes.len() == position + 1 {
+            self.nodes.pop();
+        }
+    }
+
+    fn schema(&mut self, depth: usize, schema: &Schema) {
         let tables: Vec<&Table> = schema.tables.iter().filter(|t| self.matches(&t.name)).collect();
         let routines: Vec<_> = schema.routines.iter().filter(|r| self.matches(&r.name)).collect();
         if !self.filter.is_empty() && tables.is_empty() && routines.is_empty() {
             return;
         }
-        let id = NodeId::schema(source, &schema.name);
+        let id = NodeId::schema(self.source, &schema.name);
         let open = !self.filter.is_empty() || self.expanded.contains(&id);
         let tint = self.colors.warning;
-        self.push(id, 1, IconName::Layers, tint, &schema.name, Target::Folder).open = Some(open);
+        self.push(id, depth, IconName::Layers, tint, &schema.name, Target::Folder).open = Some(open);
         if !open {
             return;
         }
         let (views, tables): (Vec<&Table>, Vec<&Table>) = tables.into_iter().partition(|t| t.kind.is_view());
         for (name, group) in [("tables", tables), ("views", views)] {
-            if let Some(folder) = self.folder(id, 2, name, group.len()) {
+            if let Some(folder) = self.folder(id, depth + 1, name, group.len()) {
                 for table in group {
-                    self.table(folder, schema, table);
+                    self.table(folder, depth + 2, schema, table);
                 }
             }
         }
-        if let Some(folder) = self.folder(id, 2, "routines", routines.len()) {
+        if let Some(folder) = self.folder(id, depth + 1, "routines", routines.len()) {
             for (index, routine) in routines.into_iter().enumerate() {
                 // Routines can share a name and differ only in their arguments.
                 let id = folder.with((&routine.name, index));
                 let icon = IconName::SquareFunction;
                 let kind = ObjectKind::Routine { kind: routine.kind, arguments: routine.arguments.clone() };
                 let object = DbObject { schema: schema.name.clone(), name: routine.name.clone(), kind };
-                let node = self.push(id, 3, icon, self.colors.danger, &routine.name, Target::Object(object));
+                let node = self.push(id, depth + 2, icon, self.colors.danger, &routine.name, Target::Object(object));
                 node.detail = format!("({})", routine.arguments);
             }
         }
     }
 
-    fn table(&mut self, folder: NodeId, schema: &Schema, table: &Table) {
+    fn table(&mut self, folder: NodeId, depth: usize, schema: &Schema, table: &Table) {
         let colors = self.colors;
         let id = folder.with(&table.name);
         let open = self.expanded.contains(&id);
@@ -237,7 +280,7 @@ impl Tree<'_> {
         };
         let kind = ObjectKind::Table(table.kind);
         let object = DbObject { schema: schema.name.clone(), name: table.name.clone(), kind };
-        let node = self.push(id, 3, icon, tint, &table.name, Target::Object(object));
+        let node = self.push(id, depth, icon, tint, &table.name, Target::Object(object));
         node.open = Some(open);
         node.detail = table.comment.clone().unwrap_or_default();
         if !open {
@@ -246,13 +289,13 @@ impl Tree<'_> {
         // The filter is for table names. Inside a table everything stays visible,
         // and its folders open and close as usual.
         let filter = std::mem::take(&mut self.filter);
-        if let Some(folder) = self.folder(id, 4, "columns", table.columns.len()) {
+        if let Some(folder) = self.folder(id, depth + 1, "columns", table.columns.len()) {
             for column in &table.columns {
                 let (icon, tint) = match column.primary_key {
                     true => (IconName::KeyRound, colors.warning),
                     false => (IconName::Columns3, colors.text_muted),
                 };
-                let node = self.push(folder.with(&column.name), 5, icon, tint, &column.name, Target::Name);
+                let node = self.push(folder.with(&column.name), depth + 2, icon, tint, &column.name, Target::Name);
                 node.detail = column.type_name.clone();
                 if column.not_null {
                     node.detail += " not null";
@@ -262,17 +305,19 @@ impl Tree<'_> {
                 }
             }
         }
-        if let Some(folder) = self.folder(id, 4, "foreign keys", table.foreign_keys.len()) {
+        if let Some(folder) = self.folder(id, depth + 1, "foreign keys", table.foreign_keys.len()) {
             for key in &table.foreign_keys {
-                let node = self.push(folder.with(&key.name), 5, IconName::Link, colors.link, &key.name, Target::Name);
+                let node =
+                    self.push(folder.with(&key.name), depth + 2, IconName::Link, colors.link, &key.name, Target::Name);
                 let (from, to) = (key.columns.join(", "), key.target_columns.join(", "));
                 node.detail = format!("({from}) → {} ({to})", key.target_table);
             }
         }
-        if let Some(folder) = self.folder(id, 4, "indexes", table.indexes.len()) {
+        if let Some(folder) = self.folder(id, depth + 1, "indexes", table.indexes.len()) {
             for index in &table.indexes {
                 let tint = colors.text_muted;
-                let node = self.push(folder.with(&index.name), 5, IconName::List, tint, &index.name, Target::Name);
+                let node =
+                    self.push(folder.with(&index.name), depth + 2, IconName::List, tint, &index.name, Target::Name);
                 let unique = if index.unique { " UNIQUE" } else { "" };
                 node.detail = format!("({}){unique}", index.columns.join(", "));
             }
@@ -314,7 +359,7 @@ impl Explorer {
 
     /// Opens a data source down to the tables of its default schema.
     fn reveal_tables(&mut self, source: Uuid, catalog: &Catalog) {
-        self.expanded.insert(NodeId::source(source));
+        self.expanded.extend([NodeId::source(source), NodeId::database(source)]);
         let default = catalog.default_schema.as_deref().and_then(|name| catalog.schema(name));
         if let Some(schema) = default.or(catalog.schemas.first()) {
             let schema = NodeId::schema(source, &schema.name);
@@ -347,7 +392,7 @@ impl Explorer {
             source: Uuid::nil(),
         };
         for source in workspace.sources() {
-            tree.source(source, workspace.state(source.id));
+            tree.source(source, workspace);
         }
         self.nodes = Rc::new(tree.nodes);
     }
@@ -361,7 +406,7 @@ impl Explorer {
     fn toggle(&mut self, node: &Node, cx: &mut Context<Self>) {
         if !self.expanded.remove(&node.id) {
             self.expanded.insert(node.id);
-            if node.target == Target::Source {
+            if matches!(node.target, Target::Source | Target::Database) {
                 self.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(node.source, cx));
             }
         }
@@ -541,6 +586,10 @@ impl Render for Explorer {
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::on_key))
+            .on_action(cx.listener(|explorer, _: &NewConsole, _, cx| match explorer.current_source() {
+                Some(source) => cx.emit(Action::NewConsole(source)),
+                None => cx.propagate(),
+            }))
             .flex_1()
             .min_h_0()
             .pt(px(4.))
@@ -589,6 +638,11 @@ fn context_menu(menu: PopupMenu, node: &Node, emit: impl Fn(Action, &mut App) + 
             .item(item("Properties…", Action::EditSource(source)))
             .item(item("Duplicate", Action::DuplicateSource(source)))
             .item(item("Remove…", Action::RemoveSource(source))),
+        Target::Database => menu
+            .item(item("New Query Console", Action::NewConsole(source)))
+            .item(item("Refresh", Action::Refresh(source)))
+            .separator()
+            .item(item("Copy Name", Action::Copy(node.label.to_string()))),
         Target::Console(console) => menu
             .item(item("Open", Action::OpenConsole(console.clone())))
             .item(item("Delete…", Action::DeleteConsole(console.clone()))),

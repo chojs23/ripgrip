@@ -8,6 +8,9 @@ pub struct Catalog {
     pub schemas: Vec<Schema>,
     /// The schema that unqualified names resolve to.
     pub default_schema: Option<String>,
+    /// The databases on the server, starting with this one. Empty for engines where one
+    /// connection sees them all.
+    pub databases: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -122,6 +125,8 @@ pub(crate) struct CatalogQueries {
     pub foreign_keys: String,
     /// `schema, name, arguments, is_procedure`
     pub routines: Option<String>,
+    /// `name`
+    pub databases: Option<String>,
 }
 
 impl CatalogQueries {
@@ -227,11 +232,11 @@ impl Assembler {
         }
     }
 
-    pub fn finish(self, default_schema: Option<String>) -> Result<Catalog> {
+    pub fn finish(self, default_schema: Option<String>, databases: Vec<String>) -> Result<Catalog> {
         if self.schemas.is_empty() {
             return Err(DbError::new(ErrorKind::Query, "No schemas are visible to this user"));
         }
-        Ok(Catalog { schemas: self.schemas, default_schema })
+        Ok(Catalog { schemas: self.schemas, default_schema, databases })
     }
 
     fn table(&mut self, row: &Row) -> Option<&mut Table> {
@@ -315,6 +320,13 @@ fn postgres() -> CatalogQueries {
                  WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
              ORDER BY 1, 2, 3"
         )),
+        databases: Some(
+            "SELECT datname FROM pg_database
+             WHERE datname = current_database()
+                OR datallowconn AND NOT datistemplate AND has_database_privilege(datname, 'CONNECT')
+             ORDER BY datname <> current_database(), datname"
+                .into(),
+        ),
     }
 }
 
@@ -368,6 +380,7 @@ fn mysql(database: &str) -> CatalogQueries {
              FROM information_schema.ROUTINES r WHERE {} ORDER BY 1, 2",
             visible("r.ROUTINE_SCHEMA")
         )),
+        databases: None,
     }
 }
 
@@ -413,5 +426,6 @@ fn sqlite(schemas: &[String]) -> CatalogQueries {
             "1, 2, 3, 8",
         ),
         routines: None,
+        databases: None,
     }
 }

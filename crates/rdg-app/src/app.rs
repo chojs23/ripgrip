@@ -21,7 +21,7 @@ use gpui_kit::{
     prelude::*,
     px, size,
 };
-use rdg_db::{Console, DbError, DbObject, SecretStore, Store, WindowState};
+use rdg_db::{Console, DataSource, DbError, DbObject, SecretStore, Store, WindowState};
 use uuid::Uuid;
 
 use crate::{
@@ -195,11 +195,11 @@ enum Tab {
 }
 
 impl Tab {
-    fn source(&self, cx: &App) -> Uuid {
+    fn source<'a>(&self, cx: &'a App) -> &'a DataSource {
         match self {
-            Tab::Console(tab) => tab.read(cx).source_id(),
-            Tab::Table(tab) => tab.read(cx).source.id,
-            Tab::Ddl(tab) => tab.read(cx).source.id,
+            Tab::Console(tab) => tab.read(cx).source(),
+            Tab::Table(tab) => &tab.read(cx).source,
+            Tab::Ddl(tab) => &tab.read(cx).source,
         }
     }
 
@@ -323,10 +323,11 @@ impl MainWindow {
         }
     }
 
-    /// The data source of the open tab, or the only sensible other choice.
+    /// The data source of the open tab, or else the one that is selected in the tree.
     fn current_source(&self, cx: &App) -> Option<Uuid> {
-        let open = self.tabs.get(self.active).map(|tab| tab.source(cx));
-        open.or_else(|| self.workspace.read(cx).sources().first().map(|s| s.id))
+        let open = self.tabs.get(self.active).map(|tab| tab.source(cx).id);
+        let selected = || self.explorer.read(cx).current_source();
+        open.or_else(selected).or_else(|| self.workspace.read(cx).sources().first().map(|s| s.id))
     }
 
     fn show(&mut self, result: rdg_db::Result<()>, cx: &mut Context<Self>) {
@@ -359,7 +360,7 @@ impl MainWindow {
             }
             Action::RemoveSource(id) => {
                 let (Some(source), id) = (source(id), *id) else { return };
-                let tabs = self.tabs.iter().filter(|tab| tab.source(cx) == id);
+                let tabs = self.tabs.iter().filter(|tab| tab.source(cx).root() == id);
                 let unsaved: String = tabs.filter_map(|tab| tab.unsaved(cx)).map(|text| format!("\n{text}")).collect();
                 let question = Question {
                     title: "Remove Data Source?",
@@ -372,11 +373,14 @@ impl MainWindow {
                 };
                 self.confirm(question, window, cx, move |app, window, cx| app.remove_source(id, window, cx));
             }
-            Action::Refresh(id) => self.workspace.update(cx, |workspace, cx| workspace.refresh(*id, cx)),
-            Action::NewConsole(id) => match self.workspace.update(cx, |workspace, cx| workspace.new_console(*id, cx)) {
-                Ok(console) => self.open_console(&console, window, cx),
-                Err(error) => self.show(Err(error), cx),
-            },
+            Action::Refresh(id) => self.workspace.update(cx, |workspace, cx| workspace.refresh_all(*id, cx)),
+            Action::NewConsole(id) => {
+                let Some(source) = source(id) else { return };
+                match self.workspace.update(cx, |workspace, cx| workspace.new_console(&source, cx)) {
+                    Ok(console) => self.open_console(&console, window, cx),
+                    Err(error) => self.show(Err(error), cx),
+                }
+            }
             Action::OpenConsole(console) => self.open_console(console, window, cx),
             Action::DeleteConsole(console) => {
                 let question = Question {
@@ -392,7 +396,7 @@ impl MainWindow {
             Action::AskPassword(id) => {
                 // Several tabs can miss the same password.
                 if self.password_prompt.upgrade().is_none()
-                    && let Some(source) = source(id)
+                    && let Some(source) = source(id).and_then(|database| source(&database.root()))
                 {
                     self.password_prompt = PasswordPrompt::open(source, self.on_confirm(cx), window, cx);
                 }
@@ -425,7 +429,7 @@ impl MainWindow {
             let saved = app.workspace.update(cx, |workspace, cx| workspace.put(source.clone(), password.clone(), cx));
             app.show(saved, cx);
             app.explorer.update(cx, |explorer, cx| explorer.select_source(id, cx));
-            app.workspace.update(cx, |workspace, cx| workspace.refresh(id, cx));
+            app.workspace.update(cx, |workspace, cx| workspace.refresh_all(id, cx));
         }))
     }
 
@@ -433,7 +437,7 @@ impl MainWindow {
         for error in self.save_consoles(cx) {
             self.show(Err(error), cx);
         }
-        self.close_tabs(window, cx, |tab, cx| tab.source(cx) == id);
+        self.close_tabs(window, cx, |tab, cx| tab.source(cx).root() == id);
         let removed = self.workspace.update(cx, |workspace, cx| workspace.remove(id, cx));
         self.show(removed, cx);
     }
@@ -453,8 +457,9 @@ impl MainWindow {
         if let Some(index) = self.tabs.iter().position(is_open) {
             return self.activate(index, window, cx);
         }
+        let Some(source) = self.workspace.update(cx, |workspace, _| workspace.console_source(console)) else { return };
         match self.workspace.read(cx).store.load_console(console) {
-            Ok(text) => self.open_document(console.source, Document::Console(console.clone()), text, window, cx),
+            Ok(text) => self.open_document(source, Document::Console(console.clone()), text, window, cx),
             Err(error) => self.show(Err(error), cx),
         }
     }
@@ -465,7 +470,8 @@ impl MainWindow {
             self.follow_files(window, cx);
             return self.activate(index, window, cx);
         }
-        let Some(source) = self.current_source(cx) else {
+        let source = self.current_source(cx).and_then(|id| self.workspace.read(cx).source(id)).cloned();
+        let Some(source) = source else {
             return self.show(Err(DbError::query("Add a data source first, so that the file can run on it")), cx);
         };
         match SqlFile::open(path) {
@@ -476,20 +482,19 @@ impl MainWindow {
 
     fn open_document(
         &mut self,
-        source: Uuid,
+        source: DataSource,
         document: Document,
         text: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let workspace = self.workspace.clone();
-        let Some(data_source) = workspace.read(cx).source(source).cloned() else { return };
-        let tab = cx.new(|cx| ConsoleTab::new(&workspace, data_source, document, text, window, cx));
+        let (workspace, id) = (self.workspace.clone(), source.id);
+        let tab = cx.new(|cx| ConsoleTab::new(&workspace, source, document, text, window, cx));
         cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)).detach();
         // The island for results appears with the first output.
         cx.observe(&tab, |_, _, cx| cx.notify()).detach();
         // Completion needs the structure, so load it along with the text.
-        workspace.update(cx, |workspace, cx| workspace.ensure_loaded(source, cx));
+        workspace.update(cx, |workspace, cx| workspace.ensure_loaded(id, cx));
         self.add_tab(Tab::Console(tab), window, cx);
     }
 
@@ -720,7 +725,7 @@ impl MainWindow {
                 .text_color(gpui_kit::white())
                 .child(source.name.chars().next().unwrap_or('?').to_uppercase().to_string())
         });
-        let title = source.map_or_else(|| NAME.to_owned(), |source| source.name.clone());
+        let title = source.map_or_else(|| NAME.to_owned(), |source| source.title());
         let dark = cx.theme().is_dark();
         let (icon, label) = if dark { (IconName::Sun, "Light Theme") } else { (IconName::Moon, "Dark Theme") };
         let theme = icon_button(icon, label, true, cx).on_click(cx.listener(move |app, _, _, cx| {
@@ -741,8 +746,7 @@ impl MainWindow {
         let colors = palette(cx);
         let color = if self.status.is_error { colors.danger } else { colors.text_muted };
         let text = small_text(self.status.text.clone(), color).flex_1().min_w_0().truncate();
-        let source = self.tabs.get(self.active).and_then(|tab| self.workspace.read(cx).source(tab.source(cx)));
-        let connection = source.map(|source| {
+        let connection = self.tabs.get(self.active).map(|tab| tab.source(cx)).map(|source| {
             let place = match source.engine.is_file() {
                 true => source.database.clone(),
                 false => format!("{}@{}:{}", source.user, source.host, source.port),
@@ -755,8 +759,7 @@ impl MainWindow {
     fn tab_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = palette(cx);
         let tabs = self.tabs.iter().enumerate().map(|(index, item)| {
-            let color = self.workspace.read(cx).source(item.source(cx)).and_then(|s| s.color);
-            let tint = color.map_or(colors.text_muted, theme::source_color);
+            let tint = item.source(cx).color.map_or(colors.text_muted, theme::source_color);
             let (title, selected) = (item.title(cx), index == self.active);
             let app = cx.weak_entity();
             let select = cx.listener(move |app, _, window, cx| app.activate(index, window, cx));

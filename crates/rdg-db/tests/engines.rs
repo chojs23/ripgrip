@@ -396,9 +396,10 @@ fn remembers_data_sources_and_consoles() {
     store.save_sources(std::slice::from_ref(&source)).unwrap();
     assert_eq!(store.load_sources().unwrap(), std::slice::from_ref(&source));
 
-    let console = store.new_console(source.id).unwrap();
+    let console = store.new_console(source.id, Some("audit".into())).unwrap();
     store.save_console(&console, "select 1").unwrap();
     assert_eq!(store.load_console(&console).unwrap(), "select 1");
-    assert_eq!(store.new_console(source.id).unwrap().name, "console_1");
-    assert_eq!(store.consoles(source.id).unwrap().len(), 2);
+    let second = store.new_console(source.id, None).unwrap();
+    assert_eq!(second.name, "console_1");
+    assert_eq!(store.consoles(source.id).unwrap(), [console, second]);
 }
