@@ -963,10 +963,21 @@ impl MainWindow {
         });
     }
 
+    /// Goes to the explorer, or hides it if the user is already there.
     fn on_toggle_explorer(&mut self, _: &ToggleExplorer, window: &mut Window, cx: &mut Context<Self>) {
-        self.explorer_visible = !self.explorer_visible;
+        // Without a data source there is no tree to go to.
+        let is_empty = self.workspace.read(cx).sources().is_empty();
+        let show = !self.explorer_visible || !(is_empty || self.explorer.read(cx).has_focus(window));
+        self.show_explorer(show, window, cx);
+        if show && !is_empty {
+            self.explorer.update(cx, |explorer, cx| explorer.focus(window, cx));
+        }
+    }
+
+    fn show_explorer(&mut self, show: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.explorer_visible = show;
         // A hidden panel cannot keep the focus.
-        if !self.explorer_visible {
+        if !show {
             self.activate(self.active, window, cx);
         }
         cx.notify();
@@ -1029,7 +1040,7 @@ impl MainWindow {
 
     fn stripe(&self, cx: &mut Context<Self>) -> Div {
         let toggle = toggle_button(IconName::Database, "Database Explorer", self.explorer_visible, cx)
-            .on_click(cx.listener(|app, _, window, cx| app.on_toggle_explorer(&ToggleExplorer, window, cx)));
+            .on_click(cx.listener(|app, _, window, cx| app.show_explorer(!app.explorer_visible, window, cx)));
         v_flex().w(STRIPE_WIDTH).flex_none().h_full().items_center().pt(px(4.)).child(toggle)
     }
 

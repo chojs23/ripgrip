@@ -910,6 +910,27 @@ fn a_message_goes_away() {
 }
 
 #[test]
+fn the_explorer_is_used_with_the_keyboard() {
+    let mut app = Driver::open();
+    app.key("cmd-1");
+    app.key("right");
+    app.until_role(Role::TreeItem, "customers");
+    for key in ["down", "down", "down", "enter"] {
+        app.key(key);
+    }
+    app.until_role(Role::ColumnHeader, "email");
+    // From a table it goes back to the tree, and from there it hides the tree.
+    for key in ["cmd-1", "down", "enter"] {
+        app.key(key);
+    }
+    app.until_role(Role::ColumnHeader, "status");
+    for key in ["cmd-1", "cmd-1"] {
+        app.key(key);
+    }
+    assert!(app.act(|window, _| window.find_all_by_role(Role::TreeItem).is_empty()));
+}
+
+#[test]
 fn menus_open_with_the_keyboard() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

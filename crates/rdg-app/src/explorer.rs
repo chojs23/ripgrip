@@ -490,8 +490,25 @@ impl Explorer {
         }
     }
 
+    pub fn has_focus(&self, window: &Window) -> bool {
+        self.focus.is_focused(window)
+    }
+
+    /// Goes on with the keyboard in the tree.
+    pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus.focus(window, cx);
+        self.select_any(cx);
+    }
+
+    fn select_any(&mut self, cx: &mut Context<Self>) {
+        if self.selected_index().is_none() && !self.nodes.is_empty() {
+            self.select(0, cx);
+        }
+    }
+
     fn on_key(&mut self, key: &Key, _: &mut Window, cx: &mut Context<Self>) {
-        let Some(index) = self.selected_index() else { return };
+        // The filter can hide the selected node.
+        let Some(index) = self.selected_index() else { return self.select_any(cx) };
         let nodes = self.nodes.clone();
         let (node, last) = (&nodes[index], nodes.len() - 1);
         match (key, node.open) {
