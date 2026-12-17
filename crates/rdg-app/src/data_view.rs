@@ -133,6 +133,13 @@ impl DataView {
         });
     }
 
+    /// Whether there are changes, and whether there are rows to change.
+    fn what_can_change(&self, idle: bool, cx: &App) -> (bool, bool) {
+        let grid = self.grid.read(cx);
+        let changed = self.data(cx).has_changes() || grid.has_uncommitted_text(cx);
+        (idle && changed, idle && grid.current(cx).is_some())
+    }
+
     pub fn is_editable(&self, cx: &App) -> bool {
         self.data(cx).target.is_some()
     }
@@ -198,6 +205,7 @@ impl DataView {
                 self.grid.update(cx, |grid, cx| grid.select(row, column, window, cx));
             }
             GridEvent::DeleteRows => self.delete_rows(cx),
+            GridEvent::RevertRows => self.revert_rows(cx),
             GridEvent::Follow(index) => {
                 let Some((row, column)) = self.grid.read(cx).current(cx) else { return };
                 let followed = self.data(cx).followed(row, column).into_iter().nth(*index);
@@ -230,6 +238,12 @@ impl DataView {
     fn delete_rows(&mut self, cx: &mut Context<Self>) {
         if let Some(rows) = self.grid.read(cx).selected_rows(cx) {
             self.change(cx, |data| data.delete(rows));
+        }
+    }
+
+    fn revert_rows(&mut self, cx: &mut Context<Self>) {
+        if let Some(rows) = self.grid.read(cx).selected_rows(cx) {
+            self.change(cx, |data| data.revert_rows(rows));
         }
     }
 
@@ -312,27 +326,45 @@ impl DataView {
 /// The buttons that change rows, for the toolbar of the owner. A busy session cannot
 /// submit, and its answer may replace the rows.
 pub fn edit_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: &App) -> Div {
-    let colors = palette(cx);
-    let state = view.read(cx);
-    let grid = state.grid.read(cx);
-    let changed = idle && (state.data(cx).has_changes() || grid.has_uncommitted_text(cx));
-    let selected = idle && grid.current(cx).is_some();
-    let button = |button: Button, press: fn(&mut DataView, &mut Window, &mut Context<DataView>)| {
-        button.on_click(window.listener_for(view, move |view, _, window, cx| press(view, window, cx)))
-    };
+    let (changed, selected) = view.read(cx).what_can_change(idle, cx);
     let add = icon_button(IconName::Plus, "Add Row", idle, cx);
     let delete = icon_button(IconName::Minus, "Delete Rows", selected, cx);
     let revert = icon_button(IconName::RotateCcw, "Revert Changes", changed, cx);
-    let preview = icon_button(IconName::Code, "Preview Pending Changes", changed, cx);
-    let submit = tinted_icon_button(IconName::Upload, "Submit", changed, colors.success, cx);
     h_flex()
         .gap(px(4.))
-        .child(button(add, DataView::add_row))
-        .child(button(delete, |view, _, cx| view.delete_rows(cx)))
-        .child(button(revert, |view, _, cx| view.revert(cx)))
-        .child(button(preview, DataView::preview))
-        .child(button(submit, DataView::submit))
+        .child(pressing(view, add, window, DataView::add_row))
+        .child(pressing(view, delete, window, |view, _, cx| view.delete_rows(cx)))
+        .child(pressing(view, revert, window, |view, _, cx| view.revert(cx)))
+        .child(submit_buttons(view, changed, window, cx))
+}
+
+/// The buttons for changes that the user only has to look through.
+pub fn review_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: &App) -> Div {
+    let (changed, selected) = view.read(cx).what_can_change(idle, cx);
+    let revert = icon_button(IconName::RotateCcw, "Revert Rows", selected, cx);
+    h_flex()
+        .gap(px(4.))
+        .child(pressing(view, revert, window, |view, _, cx| view.revert_rows(cx)))
+        .child(submit_buttons(view, changed, window, cx))
+}
+
+fn submit_buttons(view: &Entity<DataView>, changed: bool, window: &Window, cx: &App) -> Div {
+    let preview = icon_button(IconName::Code, "Preview Pending Changes", changed, cx);
+    let submit = tinted_icon_button(IconName::Upload, "Submit", changed, palette(cx).success, cx);
+    h_flex()
+        .gap(px(4.))
+        .child(pressing(view, preview, window, DataView::preview))
+        .child(pressing(view, submit, window, DataView::submit))
         .child(toolbar_separator(cx))
+}
+
+fn pressing(
+    view: &Entity<DataView>,
+    button: Button,
+    window: &Window,
+    press: fn(&mut DataView, &mut Window, &mut Context<DataView>),
+) -> Button {
+    button.on_click(window.listener_for(view, move |view, _, window, cx| press(view, window, cx)))
 }
 
 /// The buttons that open the panels next to the grid.

@@ -1054,6 +1054,30 @@ fn makes_an_old_schema_like_a_new_one() {
 }
 
 #[test]
+fn makes_the_rows_of_a_table_like_those_of_another() {
+    let changes = "UPDATE customers SET city = 'Busan' WHERE id = 1;
+                   UPDATE customers SET email = 'daan@example.com', vip = 0 WHERE id = 4;
+                   DELETE FROM customers WHERE id = 6; INSERT INTO customers (id, name) VALUES (9, 'Finn Ek')";
+    let mut app = Driver::open_files(&[("shop", SHOP), ("staging", &format!("{SHOP}{changes}"))]);
+    app.open_tree_item("shop");
+    app.choose_in_menu(Role::TreeItem, "customers", "Compare Data…");
+    app.click("Data source to match");
+    app.click_role(Role::MenuItem, "staging");
+    app.click("Compare");
+    app.until_label("2 changed");
+    app.screenshot("compare rows");
+
+    // The fourth customer stays as it is.
+    app.choose_in_cell("name", 1, "Revert Rows");
+    app.click("Submit");
+    app.until_label("3 rows of customers changed");
+    app.until_label("1 changed");
+    let names = app.scalar("SELECT group_concat(id || city || vip) FROM customers WHERE city IS NOT NULL");
+    assert_eq!(names, "1Busan1,3Lyon0,4Utrecht1,5Osaka0");
+    assert_eq!(app.scalar("SELECT group_concat(id) FROM (SELECT id FROM customers ORDER BY id)"), "1,2,3,4,5,9");
+}
+
+#[test]
 fn copies_a_table_to_another_data_source() {
     let mut app = Driver::open_files(&[("archive", "CREATE TABLE notes (id INTEGER)"), ("shop", SHOP)]);
     app.open_tree_item("shop");

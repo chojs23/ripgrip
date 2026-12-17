@@ -22,7 +22,7 @@ use crate::{
     console::PAGE_SIZE,
     data_view::{DataEvent, DataView, edit_buttons, panel_toggles, totals},
     files::choose_new_file,
-    table_data::{Arrangement, TableData},
+    table_data::{Arrangement, TableData, next_sort},
     theme::palette,
     widgets::{error_bar, icon_button, opens_menu, small_text, toolbar, toolbar_separator},
 };
@@ -171,14 +171,7 @@ impl ResultView {
     }
 
     fn sort(&mut self, column: usize, cx: &mut Context<Self>) {
-        let next = move |arrangement: &mut Arrangement| {
-            arrangement.sort = match arrangement.sort {
-                Some((c, true)) if c == column => Some((c, false)),
-                Some((c, false)) if c == column => None,
-                _ => Some((column, true)),
-            };
-        };
-        self.data.update(cx, |data, cx| data.arrange(cx, next));
+        self.data.update(cx, |data, cx| data.arrange(cx, move |rows| next_sort(rows, column)));
     }
 
     fn load(&mut self, movement: PageMove, window: &mut Window, cx: &mut Context<Self>) {

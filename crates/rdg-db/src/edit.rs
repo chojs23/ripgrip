@@ -16,6 +16,8 @@ pub enum RowChange {
     /// Columns that are left out get their default value.
     Insert {
         values: Vec<(String, NewValue)>,
+        /// One of the values is for a column that the database numbers by itself.
+        sets_identity: bool,
     },
     Update {
         key: RowKey,
@@ -94,12 +96,13 @@ impl RowChange {
         let engine = target.engine;
         let table = qualified(engine, &target.schema, &target.table);
         match self {
-            RowChange::Insert { values } if values.is_empty() => match engine {
+            RowChange::Insert { values, .. } if values.is_empty() => match engine {
                 Engine::Mysql => format!("INSERT INTO {table} () VALUES ()"),
                 _ => format!("INSERT INTO {table} DEFAULT VALUES"),
             },
-            RowChange::Insert { values } => {
-                insert(engine, &table, values.iter().map(|(n, v)| (n.as_str(), v.to_sql(engine))))
+            RowChange::Insert { values, sets_identity } => {
+                let values = values.iter().map(|(n, v)| (n.as_str(), v.to_sql(engine)));
+                insert(engine, &table, values, *sets_identity)
             }
             RowChange::Update { key, set } => {
                 let set: Vec<String> =
@@ -111,9 +114,16 @@ impl RowChange {
     }
 }
 
-pub(crate) fn insert<'a>(engine: Engine, table: &str, values: impl Iterator<Item = (&'a str, String)>) -> String {
+pub(crate) fn insert<'a>(
+    engine: Engine,
+    table: &str,
+    values: impl Iterator<Item = (&'a str, String)>,
+    sets_identity: bool,
+) -> String {
     let (names, values): (Vec<_>, Vec<_>) = values.map(|(name, value)| (quote(engine, name), value)).unzip();
-    format!("INSERT INTO {table} ({}) VALUES ({})", names.join(", "), values.join(", "))
+    // Otherwise PostgreSQL refuses numbers for a column that is always numbered by itself.
+    let overriding = if sets_identity && engine == Engine::Postgres { " OVERRIDING SYSTEM VALUE" } else { "" };
+    format!("INSERT INTO {table} ({}){overriding} VALUES ({})", names.join(", "), values.join(", "))
 }
 
 pub fn quote(engine: Engine, name: &str) -> String {
@@ -199,7 +209,7 @@ pub fn count_query(engine: Engine, schema: &str, table: &str, filter: &str) -> S
     sql
 }
 
-fn push_clauses(sql: &mut String, filter: &str, order: &str) {
+pub(crate) fn push_clauses(sql: &mut String, filter: &str, order: &str) {
     for (keyword, clause) in [("WHERE", filter.trim()), ("ORDER BY", order.trim())] {
         if !clause.is_empty() {
             sql.push_str(&format!("\n{keyword} {clause}"));

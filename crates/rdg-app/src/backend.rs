@@ -19,6 +19,7 @@ use gpui_kit::{Context, Task, Window as UiWindow};
 use rdg_db::{
     Canceller, Catalog, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, MemorySecrets, Outcome, Plan, Result,
     ResultSet, SecretStore, Session, Tunnels, Window,
+    compare_rows::{RowChanges, RowComparison, RowDifferences, compare_rows},
     copy::TableCopy,
     csv::{CsvFormat, Preview},
     dump::Dump,
@@ -31,6 +32,7 @@ use tokio::{
     runtime::Runtime,
     sync::{mpsc, oneshot},
 };
+use uuid::Uuid;
 
 /// The result of a background task. Await it on the UI thread.
 pub type Job<T> = oneshot::Receiver<T>;
@@ -200,6 +202,12 @@ pub enum Command {
         /// statement is not enough, as the session may be between two of them.
         stop: Arc<AtomicBool>,
     },
+    /// Compares a table with one of another data source, or of this one.
+    CompareRows {
+        comparison: Box<RowComparison>,
+        model: Box<DataSource>,
+        stop: Arc<AtomicBool>,
+    },
     Export {
         sql: String,
         table: String,
@@ -221,6 +229,7 @@ pub enum Work {
     },
     Dump(Dump),
     Script(Script),
+    ChangeRows(RowChanges),
 }
 
 impl Work {
@@ -245,14 +254,18 @@ pub enum Event {
     Applied(Result<()>),
     Counted(Result<String>),
     Exported(Result<(PathBuf, usize)>),
-    /// How far [`Command::Work`] is.
+    /// How far [`Command::Work`] or [`Command::CompareRows`] is.
     Progress(usize),
+    Compared(Box<Compared>),
     WorkDone(Result<Outcome>),
     Transaction {
         open: bool,
         result: Result<()>,
     },
 }
+
+/// What was compared, with the result. An error names the data source that it is about.
+pub type Compared = Result<(RowComparison, RowDifferences), (Uuid, DbError)>;
 
 pub struct Execution {
     /// Position in [`Command::Run`].
@@ -331,16 +344,13 @@ impl Actor {
                     self.drop_broken(&result);
                     self.emit(Event::Exported(result));
                 }
+                Command::CompareRows { comparison, model, stop } => {
+                    let progress = self.progress(stop);
+                    let found = self.compare_rows(&comparison, &model, progress).await;
+                    self.emit(Event::Compared(Box::new(found.map(|found| (*comparison, found)))));
+                }
                 Command::Work { work, stop } => {
-                    let (events, mut shown) = (self.events.clone(), Instant::now());
-                    let progress = move |count| {
-                        if shown.elapsed() >= PROGRESS_INTERVAL {
-                            shown = Instant::now();
-                            let _ = events.send(Event::Progress(count));
-                        }
-                        // Nobody receives the events if the window is closed.
-                        !events.is_closed() && !stop.load(Ordering::Relaxed)
-                    };
+                    let progress = self.progress(stop);
                     let result = self.work(&work, progress).await;
                     self.drop_broken(&result);
                     self.emit(Event::WorkDone(result));
@@ -372,6 +382,33 @@ impl Actor {
         }
     }
 
+    /// Tells the user interface how far it is, and returns `false` when that wants to stop.
+    fn progress(&self, stop: Arc<AtomicBool>) -> impl FnMut(usize) -> bool + Send + use<> {
+        let (events, mut shown) = (self.events.clone(), Instant::now());
+        move |count| {
+            if shown.elapsed() >= PROGRESS_INTERVAL {
+                shown = Instant::now();
+                let _ = events.send(Event::Progress(count));
+            }
+            // Nobody receives the events if the window is closed.
+            !events.is_closed() && !stop.load(Ordering::Relaxed)
+        }
+    }
+
+    /// Both tables are read at the same time, so each takes a session of its own.
+    async fn compare_rows(
+        &mut self,
+        comparison: &RowComparison,
+        model: &DataSource,
+        progress: impl FnMut(usize) -> bool,
+    ) -> std::result::Result<RowDifferences, (Uuid, DbError)> {
+        let id = self.source.id;
+        let here = |error| (id, error);
+        let target = connect(&self.source, &self.access).await.map_err(here)?;
+        let model = connect(model, &self.access).await.map_err(|error| (model.id, error))?;
+        compare_rows(comparison, model, target, progress).await.map_err(here)
+    }
+
     fn applied(&mut self, result: Result<()>) {
         self.drop_broken(&result);
         self.emit(Event::Applied(result));
@@ -394,6 +431,7 @@ impl Actor {
                 self.session = None;
                 dumped
             }
+            Work::ChangeRows(changes) => self.session().await?.change_rows(changes, progress).await,
             Work::Script(script) => {
                 let run = self.session().await?.run_script(script, progress).await;
                 // The file can have changed any setting.

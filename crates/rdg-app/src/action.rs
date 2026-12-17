@@ -46,6 +46,16 @@ pub enum Action {
         source: Uuid,
         schema: String,
     },
+    /// Opens a tab that shows which rows differ between this table and another one.
+    CompareRows {
+        source: Uuid,
+        table: DbObject,
+    },
+    /// Tabs that show the table have to load it again.
+    RowsChanged {
+        source: Uuid,
+        table: DbObject,
+    },
     /// Runs SQL that was made for this schema, after it was shown.
     Migrate {
         source: Uuid,

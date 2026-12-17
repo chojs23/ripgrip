@@ -61,6 +61,10 @@ pub trait GridModel: 'static {
     fn is_modified(&self, _row: usize, _column: usize) -> bool {
         false
     }
+    /// The old value of a modified cell, if the grid should show it next to the new one.
+    fn replaced(&self, _row: usize, _column: usize) -> Option<&Value> {
+        None
+    }
     /// An inserted row gets this cell from the database.
     fn is_default(&self, _row: usize, _column: usize) -> bool {
         false
@@ -93,6 +97,7 @@ pub enum GridEvent {
     SetDefault,
     CloneRow,
     DeleteRows,
+    RevertRows,
     /// Go to what this one of [`GridModel::links`] names.
     Follow(usize),
 }
@@ -782,14 +787,18 @@ impl<M: GridModel> Cells<M> {
         if self.model.is_default(row, column) {
             return ("<default>".into(), false);
         }
-        match self.model.value(row, column) {
-            Value::Null => ("<null>".into(), false),
-            Value::Number(text) | Value::Text(text) => (one_line(text).into(), true),
-            Value::Bytes(bytes) => {
-                let shown = Value::Bytes(bytes[..bytes.len().min(32)].to_vec()).display().unwrap_or_default();
-                let size = if bytes.len() > 32 { format!("{shown}… ({} bytes)", bytes.len()) } else { shown };
-                (size.into(), true)
-            }
+        describe(self.model.value(row, column))
+    }
+}
+
+fn describe(value: &Value) -> (SharedString, bool) {
+    match value {
+        Value::Null => ("<null>".into(), false),
+        Value::Number(text) | Value::Text(text) => (one_line(text).into(), true),
+        Value::Bytes(bytes) => {
+            let shown = Value::Bytes(bytes[..bytes.len().min(32)].to_vec()).display().unwrap_or_default();
+            let size = if bytes.len() > 32 { format!("{shown}… ({} bytes)", bytes.len()) } else { shown };
+            (size.into(), true)
         }
     }
 }
@@ -938,7 +947,15 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             _ => colors.text_faint,
         };
         let right = matches!(value, Value::Number(_));
-        let text = div().w_full().truncate().text_color(color).when(right, |text| text.text_right()).child(text);
+        let text = div().truncate().text_color(color).when(right, |text| text.text_right()).child(text);
+        let text = match self.model.replaced(row, column) {
+            Some(old) => {
+                let old =
+                    div().min_w_0().truncate().line_through().text_color(colors.text_muted).child(describe(old).0);
+                h_flex().w_full().gap(px(8.)).when(right, |pair| pair.justify_end()).child(old).child(text.flex_none())
+            }
+            None => text.w_full(),
+        };
         element
             .child(text)
             .when(current, |element| element.child(frame).child(self.menu_key.target()))
@@ -947,7 +964,14 @@ impl<M: GridModel> TableDelegate for Cells<M> {
 
     fn cell_label(&self, row: usize, index: usize, _: &App) -> Option<SharedString> {
         Some(match index.checked_sub(1) {
-            Some(position) => self.cell_text(row, self.shown[position]).0,
+            Some(position) => {
+                let column = self.shown[position];
+                let (text, _) = self.cell_text(row, column);
+                match self.model.replaced(row, column) {
+                    Some(old) => format!("{text} instead of {}", describe(old).0).into(),
+                    None => text,
+                }
+            }
             None => self.model.row_label(row).into(),
         })
     }
@@ -980,6 +1004,7 @@ impl<M: GridModel> TableDelegate for Cells<M> {
                 .separator()
                 .item(item("Clone Row", |_, _, cx| cx.emit(GridEvent::CloneRow)))
                 .item(item("Delete Rows", |_, _, cx| cx.emit(GridEvent::DeleteRows)))
+                .item(item("Revert Rows", |_, _, cx| cx.emit(GridEvent::RevertRows)))
         };
         let links = self.model.links(row, column);
         let follow = |menu: PopupMenu, (index, name): (usize, String)| {
@@ -1004,7 +1029,11 @@ impl<M: GridModel> TableDelegate for Cells<M> {
 fn fit_widths(model: &impl GridModel) -> Vec<Pixels> {
     let columns = model.columns().iter().enumerate();
     let width = |(index, column): (usize, &Column)| {
-        let cells = (0..model.row_count().min(100)).map(|row| text_length(model.value(row, index))).max().unwrap_or(0);
+        let length = |row: usize| {
+            let replaced = model.replaced(row, index).map_or(0, |old| text_length(old) + 1);
+            text_length(model.value(row, index)) + replaced
+        };
+        let cells = (0..model.row_count().min(100)).map(length).max().unwrap_or(0);
         // The header also holds the sort arrow and, for keys, an icon.
         let header = column.name.chars().count() + 4;
         px((cells.max(header) as f32 * CODE_GLYPH + 2. * PADDING + 2.).clamp(60., MAX_AUTO_WIDTH))

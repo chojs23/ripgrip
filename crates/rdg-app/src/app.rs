@@ -29,6 +29,7 @@ use uuid::Uuid;
 use crate::{
     action::{Action, Status, counted},
     backend::{Backend, Work},
+    compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
     console::{ConsoleTab, Document},
     copy_dialog::CopyForm,
@@ -211,6 +212,7 @@ enum Tab {
     Table(Entity<TableTab>),
     Ddl(Entity<DdlTab>),
     Compare(Entity<CompareTab>),
+    CompareRows(Entity<CompareRowsTab>),
 }
 
 impl Tab {
@@ -220,6 +222,7 @@ impl Tab {
             Tab::Table(tab) => &tab.read(cx).source,
             Tab::Ddl(tab) => &tab.read(cx).source,
             Tab::Compare(tab) => &tab.read(cx).source,
+            Tab::CompareRows(tab) => &tab.read(cx).source,
         }
     }
 
@@ -229,6 +232,7 @@ impl Tab {
             Tab::Table(tab) => tab.read(cx).table.clone(),
             Tab::Ddl(tab) => format!("{} DDL", tab.read(cx).object.name),
             Tab::Compare(tab) => tab.read(cx).title(),
+            Tab::CompareRows(tab) => tab.read(cx).title(),
         }
     }
 
@@ -238,7 +242,7 @@ impl Tab {
             Tab::Console(_) => IconName::SquareTerminal,
             Tab::Table(_) => IconName::Table,
             Tab::Ddl(_) => IconName::FileCode,
-            Tab::Compare(_) => IconName::GitCompare,
+            Tab::Compare(_) | Tab::CompareRows(_) => IconName::GitCompare,
         }
     }
 
@@ -246,7 +250,8 @@ impl Tab {
         match self {
             Tab::Console(tab) => tab.read(cx).unsaved(cx),
             Tab::Table(tab) => tab.read(cx).unsaved(cx),
-            Tab::Ddl(_) | Tab::Compare(_) => None,
+            // The differences can be found again at any time.
+            Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) => None,
         }
     }
 
@@ -256,6 +261,7 @@ impl Tab {
             Tab::Table(tab) => tab.focus_handle(cx),
             Tab::Ddl(tab) => tab.focus_handle(cx),
             Tab::Compare(tab) => tab.focus_handle(cx),
+            Tab::CompareRows(tab) => tab.focus_handle(cx),
         };
         handle.focus(window, cx);
     }
@@ -486,6 +492,15 @@ impl MainWindow {
                     .detach();
                 self.add_tab(Tab::Compare(tab), window, cx);
             }
+            Action::CompareRows { source: id, table } => {
+                let Some(source) = source(id) else { return };
+                let workspace = self.workspace.clone();
+                let tab = cx.new(|cx| CompareRowsTab::new(&workspace, source, table, window, cx));
+                cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx))
+                    .detach();
+                self.add_tab(Tab::CompareRows(tab), window, cx);
+            }
+            Action::RowsChanged { source, table } => self.rows_changed(*source, table, window, cx),
             Action::Migrate { source: id, schema, statements, warning } => {
                 let Some(source) = self.writable(*id, cx) else { return };
                 let (app, id, name, workspace) = (cx.weak_entity(), *id, schema.clone(), self.workspace.clone());
@@ -633,7 +648,7 @@ impl MainWindow {
                         (tab.object.schema, tab.object.name) = moved;
                     }
                 }),
-                Tab::Console(_) | Tab::Compare(_) => {}
+                Tab::Console(_) | Tab::Compare(_) | Tab::CompareRows(_) => {}
             }
         }
         let text = if item.name() == name { format!("{name} changed") } else { format!("Renamed to {name}") };
@@ -662,7 +677,7 @@ impl MainWindow {
                     let object = &tab.read(cx).object;
                     is_gone(&object.schema, &object.name, &object.kind)
                 }
-                Tab::Console(_) | Tab::Compare(_) => false,
+                Tab::Console(_) | Tab::Compare(_) | Tab::CompareRows(_) => false,
             };
             gone && tab.source(cx).id == source
         });
@@ -997,6 +1012,7 @@ impl MainWindow {
                 (Tab::Table(a), Tab::Table(b)) => a == b,
                 (Tab::Ddl(a), Tab::Ddl(b)) => a == b,
                 (Tab::Compare(a), Tab::Compare(b)) => a == b,
+                (Tab::CompareRows(a), Tab::CompareRows(b)) => a == b,
                 _ => false,
             };
             if let Some(index) = app.tabs.iter().position(same) {
@@ -1127,6 +1143,7 @@ impl MainWindow {
         match self.tabs.get(self.active) {
             Some(Tab::Console(tab)) => tab.update(cx, |tab, cx| tab.execute_or_submit(window, cx)),
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
+            Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::Ddl(_) | Tab::Compare(_)) | None => {}
         }
     }
@@ -1148,6 +1165,7 @@ impl MainWindow {
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
             Some(Tab::Ddl(tab)) => tab.update(cx, |tab, cx| tab.load(None, window, cx)),
             Some(Tab::Compare(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
+            Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.compare(window, cx)),
             Some(Tab::Console(_)) | None => {}
         }
     }
@@ -1236,6 +1254,7 @@ impl MainWindow {
             Tab::Table(tab) => (tab.clone().into_any_element(), None),
             Tab::Ddl(tab) => (tab.clone().into_any_element(), None),
             Tab::Compare(tab) => (tab.clone().into_any_element(), None),
+            Tab::CompareRows(tab) => (tab.clone().into_any_element(), None),
         };
         let content = v_flex().size_full().child(self.tab_bar(cx)).child(div().flex_1().min_h_0().child(content));
         let Some(output) = output else {

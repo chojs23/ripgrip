@@ -796,7 +796,8 @@ fn context_menu(
                 })
                 .when(object.kind == ObjectKind::Table(TableKind::Table), |menu| {
                     let (schema, table) = (object.schema.clone(), Some(object.name.clone()));
-                    menu.item(item("Dump to SQL File…", Action::Dump { source, schema, table }))
+                    menu.item(item("Compare Data…", Action::CompareRows { source, table: object.clone() }))
+                        .item(item("Dump to SQL File…", Action::Dump { source, schema, table }))
                 })
                 .separator()
                 .item(item("Copy Name", Action::Copy(object.name.clone())))

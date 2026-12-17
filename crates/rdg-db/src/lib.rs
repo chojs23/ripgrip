@@ -4,12 +4,13 @@
 //! - [`Session`]: one open connection that runs statements
 //! - [`Catalog`]: the introspected schemas, tables and columns
 //! - [`structure`]: a whole schema as SQL
-//! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`copy`], [`compare`], [`complete`]
-//!   and [`navigate`]: features built on top of those
+//! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`copy`], [`compare`], [`compare_rows`],
+//!   [`complete`] and [`navigate`]: features built on top of those
 
 mod catalog;
 pub mod change;
 pub mod compare;
+pub mod compare_rows;
 pub mod complete;
 pub mod copy;
 pub mod csv;

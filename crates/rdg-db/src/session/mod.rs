@@ -414,7 +414,7 @@ impl Session {
         Ok(plan::mysql_table(&collector.results.pop().unwrap_or_default()))
     }
 
-    async fn run_each(&mut self, statements: &[String], one_row_each: bool) -> Result<()> {
+    pub(crate) async fn run_each(&mut self, statements: &[String], one_row_each: bool) -> Result<()> {
         for sql in statements {
             let mut ignore = Collector::new(Window::ALL);
             let finish = self.fetch(sql, Window::ALL, &mut ignore, false).await?;

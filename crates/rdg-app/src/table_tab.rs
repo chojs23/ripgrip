@@ -336,7 +336,7 @@ impl TableTab {
                 });
             }
             // Only consoles ask for plans, and only a dialog imports rows.
-            Event::Explained { .. } | Event::Progress(_) | Event::WorkDone(_) => {}
+            Event::Explained { .. } | Event::Progress(_) | Event::WorkDone(_) | Event::Compared(_) => {}
             Event::Started { .. } | Event::Transaction { .. } => {}
         }
     }

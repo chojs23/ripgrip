@@ -3,27 +3,27 @@
 use std::time::Duration;
 
 use rdg_sql::{TokenKind, tokenize};
-use tokio::sync::mpsc;
+use tokio::{sync::mpsc, task::JoinHandle};
 
 use crate::{
-    Collector, Column, ColumnInfo, DbError, Engine, ErrorKind, Finish, Flow, Outcome, Result, Session, Sink, Table,
-    Value, Window,
+    Canceller, Collector, Column, ColumnInfo, DbError, Engine, ErrorKind, Finish, Flow, Outcome, Result, Session, Sink,
+    Table, Value, Window,
     design::Design,
     edit::{EditTarget, literal, qualified, quote},
     import::{BATCH_BYTES, BATCH_ROWS, is_flag},
 };
 
-/// How often a copy that waits for rows looks whether it should stop.
-const PATIENCE: Duration = Duration::from_millis(200);
+/// How often work that waits for rows looks whether it should stop.
+pub(crate) const PATIENCE: Duration = Duration::from_millis(200);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TableCopy {
-    from: EditTarget,
+    pub(crate) from: EditTarget,
     pub to: EditTarget,
     /// Makes the new table. Empty if the rows go into one that is there.
     pub create: Vec<String>,
     /// Those of the old table, each with the one that gets its values.
-    columns: Vec<(ColumnInfo, ColumnInfo)>,
+    pub(crate) columns: Vec<(ColumnInfo, ColumnInfo)>,
     pub with_rows: bool,
 }
 
@@ -84,7 +84,7 @@ impl TableCopy {
         self.columns.iter().map(|(_, column)| column.name.as_str()).collect()
     }
 
-    fn select(&self) -> String {
+    pub(crate) fn select(&self) -> String {
         let engine = self.from.engine;
         let columns = self.columns.iter().map(|(column, _)| {
             let name = quote(engine, &column.name);
@@ -109,9 +109,8 @@ impl TableCopy {
         qualified(self.to.engine, &self.to.schema, &self.to.table)
     }
 
-    fn row(&self, row: &[Value]) -> String {
-        let values = self.columns.iter().zip(row).map(|((_, column), value)| write(self.to.engine, column, value));
-        format!("({})", values.collect::<Vec<_>>().join(", "))
+    pub(crate) fn fits(&self) -> Vec<Fit> {
+        self.columns.iter().map(|(_, column)| Fit::new(self.from.engine, self.to.engine, column)).collect()
     }
 }
 
@@ -132,9 +131,8 @@ impl Session {
         mut progress: impl FnMut(usize) -> bool,
     ) -> Result<Outcome> {
         let is_mysql = self.engine() == Engine::Mysql;
+        self.keep_zeros().await?;
         if is_mysql {
-            // It would take the number 0 as a wish for the next free one.
-            self.exec("SET SESSION sql_mode = CONCAT(@@sql_mode, ',NO_AUTO_VALUE_ON_ZERO')").await?;
             // Creating a table ends a transaction there, so it has to come first.
             self.execute(&copy.create).await?;
         }
@@ -188,22 +186,21 @@ impl Session {
         mut reader: Session,
         progress: &mut impl FnMut(usize) -> bool,
     ) -> Result<usize> {
-        let (sender, mut batches) = mpsc::channel(4);
-        let (canceller, sql) = (reader.canceller(), copy.select());
-        let reading = tokio::spawn(async move {
-            let mut sink = Batches { sender, batch: Vec::new(), size: 0 };
-            reader.run(&sql, Window::ALL, &mut sink).await?;
-            sink.send();
-            Ok(())
-        });
+        reader.use_time_zone_of(self).await?;
+        let mut reader = Reader::start(reader, copy.select());
+        let (engine, fits) = (self.engine(), copy.fits());
+        let write = |row: Vec<Value>| {
+            let values = row.into_iter().zip(&fits).map(|(value, fit)| literal(engine, &fit.apply(value)));
+            format!("({})", values.collect::<Vec<_>>().join(", "))
+        };
         let head = format!("{} VALUES ", copy.head());
         let stopped = || DbError::new(ErrorKind::Cancelled, "The copy was stopped");
         let mut count = 0;
         let written = loop {
-            match tokio::time::timeout(PATIENCE, batches.recv()).await {
+            match tokio::time::timeout(PATIENCE, reader.batches.recv()).await {
                 Ok(None) => break Ok(count),
                 Ok(Some(batch)) => {
-                    let rows: Vec<String> = batch.iter().map(|row| copy.row(row)).collect();
+                    let rows: Vec<String> = batch.into_iter().map(write).collect();
                     if let Err(error) = self.exec(&format!("{head}{}", rows.join(", "))).await {
                         break Err(error);
                     }
@@ -216,13 +213,69 @@ impl Session {
                 break Err(stopped());
             }
         };
-        drop(batches);
-        if written.is_err() {
-            let _ = canceller.cancel().await;
+        match written {
+            Ok(count) => reader.finish().await.map(|_| count),
+            Err(error) => {
+                reader.stop().await;
+                Err(error)
+            }
         }
-        // A reader that failed looks as if there were no more rows, so ask it.
-        let read = reading.await.unwrap_or_else(|error| Err(DbError::new(ErrorKind::Io, error.to_string())));
-        written.and_then(|count| read.map(|()| count))
+    }
+
+    /// MySQL takes the number 0 as a wish for the next free one otherwise.
+    pub(crate) async fn keep_zeros(&mut self) -> Result<()> {
+        match self.engine() {
+            Engine::Mysql => self.exec("SET SESSION sql_mode = CONCAT(@@sql_mode, ',NO_AUTO_VALUE_ON_ZERO')").await,
+            _ => Ok(()),
+        }
+    }
+
+    /// Makes MySQL return a `timestamp` as the other session would, which can be on a
+    /// server in another time zone. The other databases name the zone in the value.
+    pub(crate) async fn use_time_zone_of(&mut self, other: &mut Session) -> Result<()> {
+        const ZONE: &str = "SELECT @@session.time_zone, @@system_time_zone";
+        if (self.engine(), other.engine()) != (Engine::Mysql, Engine::Mysql)
+            || self.rows(ZONE).await? == other.rows(ZONE).await?
+        {
+            return Ok(());
+        }
+        // Not every server knows the names of the zones, but each knows the difference.
+        let sql = "SELECT TIME_FORMAT(TIMEDIFF(NOW(), UTC_TIMESTAMP()), '%H:%i')";
+        let Some(Some(offset)) = other.rows(sql).await?.first().map(|row| row[0].display()) else { return Ok(()) };
+        let sign = if offset.starts_with('-') { "" } else { "+" };
+        self.exec(&format!("SET SESSION time_zone = '{sign}{offset}'")).await
+    }
+}
+
+/// Reads rows in a task of its own, a few batches ahead.
+pub(crate) struct Reader {
+    /// Ends after the last row, and also after an error. [`Self::finish`] tells which.
+    pub batches: mpsc::Receiver<Batch>,
+    canceller: Canceller,
+    task: JoinHandle<Result<Vec<Column>>>,
+}
+
+impl Reader {
+    pub fn start(mut session: Session, sql: String) -> Self {
+        let (sender, batches) = mpsc::channel(4);
+        let canceller = session.canceller();
+        let task = tokio::spawn(async move {
+            let mut sink = Batches { sender, columns: Vec::new(), batch: Vec::new(), size: 0 };
+            session.run(&sql, Window::ALL, &mut sink).await?;
+            sink.send();
+            Ok(sink.columns)
+        });
+        Self { batches, canceller, task }
+    }
+
+    pub async fn finish(self) -> Result<Vec<Column>> {
+        self.task.await.unwrap_or_else(|error| Err(DbError::new(ErrorKind::Io, error.to_string())))
+    }
+
+    pub async fn stop(self) {
+        drop(self.batches);
+        let _ = self.canceller.cancel().await;
+        let _ = self.task.await;
     }
 }
 
@@ -231,6 +284,7 @@ type Batch = Vec<Vec<Value>>;
 /// Hands the rows over in groups, and waits while the writer is behind.
 struct Batches {
     sender: mpsc::Sender<Batch>,
+    columns: Vec<Column>,
     batch: Batch,
     size: usize,
 }
@@ -246,7 +300,8 @@ impl Batches {
 }
 
 impl Sink for Batches {
-    fn begin(&mut self, _: Vec<Column>) -> Result<()> {
+    fn begin(&mut self, columns: Vec<Column>) -> Result<()> {
+        self.columns = columns;
         Ok(())
     }
 
@@ -263,20 +318,43 @@ impl Sink for Batches {
     }
 }
 
-/// Writes a value as the type of the new column wants it.
-fn write(engine: Engine, column: &ColumnInfo, value: &Value) -> String {
-    let is_bool = column.type_name.eq_ignore_ascii_case("boolean") || is_flag(engine, &column.type_name);
-    let yes_or_no = |yes: bool| match (engine, yes) {
-        (Engine::Postgres, yes) => yes.to_string(),
-        (_, yes) => u8::from(yes).to_string(),
-    };
-    match value {
-        Value::Text(text) if is_bool && (text == "true" || text == "false") => yes_or_no(text == "true"),
-        // As MySQL returns `BIT(1)`.
-        Value::Bytes(bytes) if is_bool => yes_or_no(bytes.iter().any(|byte| *byte != 0)),
-        // PostgreSQL takes a text for any type, but not a number for a text or a boolean.
-        Value::Number(text) if engine == Engine::Postgres => literal(engine, &Value::Text(text.clone())),
-        value => literal(engine, value),
+/// Turns a value into what the type of the new column wants.
+pub(crate) struct Fit {
+    from: Engine,
+    to: Engine,
+    family: Family,
+    is_flag: bool,
+}
+
+impl Fit {
+    fn new(from: Engine, to: Engine, column: &ColumnInfo) -> Self {
+        let family = Family::of(to, &column.type_name);
+        let is_flag = family == Family::Bool || is_flag(to, &column.type_name);
+        Self { from, to, family, is_flag }
+    }
+
+    pub fn apply(&self, value: Value) -> Value {
+        let is_postgres = self.to == Engine::Postgres;
+        let yes_or_no = |yes: bool| match is_postgres {
+            true => Value::Text(yes.to_string()),
+            false => Value::Number(u8::from(yes).to_string()),
+        };
+        match value {
+            Value::Text(text) if self.is_flag && (text == "true" || text == "false") => yes_or_no(text == "true"),
+            Value::Number(text) if self.is_flag && is_postgres && (text == "0" || text == "1") => {
+                yes_or_no(text == "1")
+            }
+            // As MySQL returns `BIT(1)`.
+            Value::Bytes(bytes) if self.is_flag => yes_or_no(bytes.iter().any(|byte| *byte != 0)),
+            // PostgreSQL takes a text for any type, but not a number for a text or a boolean.
+            Value::Number(text) if is_postgres && !self.family.is_number() => Value::Text(text),
+            // The others store UTC when they get a time from PostgreSQL, so this is the way back.
+            Value::Text(text) if is_postgres && self.family == Family::Moment && self.from != self.to => {
+                let has_zone = text.split_once(':').is_none_or(|(_, rest)| rest.contains(['+', '-', 'Z']));
+                Value::Text(if has_zone { text } else { text + "+00" })
+            }
+            value => value,
+        }
     }
 }
 
@@ -286,7 +364,7 @@ fn write(engine: Engine, column: &ColumnInfo, value: &Value) -> String {
 
 /// What a type holds, whatever its name is.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Family {
+pub(crate) enum Family {
     Bool,
     /// With the number of bytes.
     Integer(u8),
@@ -309,7 +387,11 @@ enum Family {
 }
 
 impl Family {
-    fn of(engine: Engine, type_name: &str) -> Self {
+    pub fn is_number(&self) -> bool {
+        matches!(self, Family::Integer(_) | Family::Decimal(_) | Family::Float | Family::Double)
+    }
+
+    pub fn of(engine: Engine, type_name: &str) -> Self {
         let name = type_name.to_ascii_lowercase();
         let (base, rest) = name.split_once('(').unwrap_or((&name, ""));
         let (arguments, tail) = rest.split_once(')').unwrap_or(("", ""));

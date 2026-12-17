@@ -4,6 +4,7 @@ use std::{cmp::Ordering, ops::RangeInclusive};
 
 use rdg_db::{
     Column, ColumnInfo, ResultSet, Table, Value,
+    compare_rows::{RowDifference, RowDifferences},
     edit::{EditTarget, NewValue, RowChange, RowKey},
     navigate::Link,
 };
@@ -16,6 +17,13 @@ struct EditRow {
     values: Vec<Value>,
     edits: Vec<Edit>,
     deleted: bool,
+}
+
+impl EditRow {
+    fn unchanged(loaded: usize, values: &[Value]) -> Self {
+        let edits = vec![Edit::None; values.len()];
+        Self { loaded: Some(loaded), values: values.to_vec(), edits, deleted: false }
+    }
 }
 
 /// What the user has done to a cell.
@@ -39,6 +47,15 @@ pub struct Arrangement {
     pub filter: String,
 }
 
+/// Sorts by a column: up, then down, then not at all.
+pub fn next_sort(arrangement: &mut Arrangement, column: usize) {
+    arrangement.sort = match arrangement.sort {
+        Some((sorted, true)) if sorted == column => Some((column, false)),
+        Some((sorted, false)) if sorted == column => None,
+        _ => Some((column, true)),
+    };
+}
+
 #[derive(Default)]
 pub struct TableData {
     pub result: ResultSet,
@@ -54,6 +71,8 @@ pub struct TableData {
     pub target: Option<EditTarget>,
     /// Lead from the rows to those of other tables.
     pub links: Vec<Link>,
+    /// The rows are what differs from another table, and not the content of one.
+    is_comparison: bool,
 }
 
 impl GridModel for TableData {
@@ -67,6 +86,15 @@ impl GridModel for TableData {
         &self.row(row).values[column]
     }
     fn row_label(&self, row: usize) -> String {
+        if self.is_comparison {
+            let sign = match self.row_state(row) {
+                RowState::Inserted => "+",
+                RowState::Deleted => "−",
+                RowState::Unchanged if is_changed(self.row(row)) => "~",
+                RowState::Unchanged => "",
+            };
+            return sign.into();
+        }
         self.row(row).loaded.map_or_else(|| "*".into(), |loaded| (self.result.offset + loaded + 1).to_string())
     }
     fn sorted(&self, column: usize) -> Option<bool> {
@@ -81,6 +109,10 @@ impl GridModel for TableData {
     }
     fn is_modified(&self, row: usize, column: usize) -> bool {
         self.row(row).edits[column] != Edit::None
+    }
+    fn replaced(&self, row: usize, column: usize) -> Option<&Value> {
+        let loaded = self.row(row).loaded.filter(|_| self.is_comparison && self.is_modified(row, column))?;
+        Some(&self.result.rows[loaded][column])
     }
     fn is_default(&self, row: usize, column: usize) -> bool {
         match self.row(row).edits[column] {
@@ -128,6 +160,41 @@ impl TableData {
     pub fn of_query(result: ResultSet, arrangement: Arrangement) -> Self {
         let info = vec![None; result.columns.len()];
         Self { result, info, arrangement, ..Self::default() }.loaded()
+    }
+
+    /// Shows the differences as edits that make the table like the other one.
+    pub fn of_differences(found: &RowDifferences, info: Vec<ColumnInfo>, target: Option<EditTarget>) -> Self {
+        let result = ResultSet { columns: found.columns.clone(), ..ResultSet::default() };
+        let info = info.into_iter().map(Some).collect();
+        let mut data = Self { result, info, target, is_comparison: true, ..Self::default() };
+        let unchanged = vec![Edit::None; found.columns.len()];
+        for difference in &found.rows {
+            let mut row = EditRow { loaded: None, values: Vec::new(), edits: unchanged.clone(), deleted: false };
+            match difference {
+                RowDifference::Missing(values) => {
+                    row.values = values.clone();
+                    row.edits.fill(Edit::Value);
+                }
+                RowDifference::Extra(values) => {
+                    row.values = values.clone();
+                    row.deleted = true;
+                }
+                RowDifference::Changed { row: values, changes } => {
+                    row.values = values.clone();
+                    for (column, value) in changes {
+                        row.values[*column] = value.clone();
+                        row.edits[*column] = Edit::Value;
+                    }
+                }
+            }
+            if let RowDifference::Extra(values) | RowDifference::Changed { row: values, .. } = difference {
+                row.loaded = Some(data.result.rows.len());
+                data.result.rows.push(values.clone());
+            }
+            data.rows.push(row);
+        }
+        data.refresh();
+        data
     }
 
     fn loaded(mut self) -> Self {
@@ -200,14 +267,7 @@ impl TableData {
     /// Shows the rows as they were loaded.
     pub fn revert(&mut self) {
         let rows = self.result.rows.iter().enumerate();
-        self.rows = rows
-            .map(|(index, values)| EditRow {
-                loaded: Some(index),
-                edits: vec![Edit::None; values.len()],
-                values: values.clone(),
-                deleted: false,
-            })
-            .collect();
+        self.rows = rows.map(|(index, values)| EditRow::unchanged(index, values)).collect();
         self.refresh();
     }
 
@@ -259,14 +319,33 @@ impl TableData {
     pub fn delete(&mut self, rows: RangeInclusive<usize>) {
         for row in rows.rev() {
             let index = self.visible[row];
-            if self.rows[index].loaded.is_some() {
-                self.rows[index].deleted = true;
-            } else {
-                self.rows.remove(index);
-                self.visible.remove(row);
-                self.visible.iter_mut().filter(|other| **other > index).for_each(|other| *other -= 1);
+            match self.rows[index].loaded {
+                Some(_) => self.rows[index].deleted = true,
+                None => self.remove(row),
             }
         }
+    }
+
+    /// Takes back what was done to these rows. New ones go away.
+    pub fn revert_rows(&mut self, rows: RangeInclusive<usize>) {
+        for row in rows.rev() {
+            let index = self.visible[row];
+            match self.rows[index].loaded {
+                Some(loaded) => self.rows[index] = EditRow::unchanged(loaded, &self.result.rows[loaded]),
+                None => self.remove(row),
+            }
+        }
+    }
+
+    fn remove(&mut self, row: usize) {
+        let index = self.visible.remove(row);
+        self.rows.remove(index);
+        self.visible.iter_mut().filter(|other| **other > index).for_each(|other| *other -= 1);
+    }
+
+    /// The number of rows, also of those that the filter hides.
+    pub fn row_total(&self) -> usize {
+        self.rows.len()
     }
 
     pub fn has_changes(&self) -> bool {
@@ -299,12 +378,16 @@ impl TableData {
             });
             cells.collect()
         };
+        let sets_identity = |row: &EditRow| {
+            let cells = &mut self.info.iter().flatten().zip(&row.edits);
+            cells.any(|(info, edit)| info.identity && *edit == Edit::Value)
+        };
         let (mut deletes, mut updates, mut inserts) = (Vec::new(), Vec::new(), Vec::new());
         for row in self.rows.iter().filter(|row| is_changed(row)) {
             match key(row) {
                 Some(key) if row.deleted => deletes.push(RowChange::Delete { key }),
                 Some(key) => updates.push(RowChange::Update { key, set: cells(row) }),
-                None => inserts.push(RowChange::Insert { values: cells(row) }),
+                None => inserts.push(RowChange::Insert { values: cells(row), sets_identity: sets_identity(row) }),
             }
         }
         deletes.into_iter().chain(updates).chain(inserts).map(|change| change.to_sql(target)).collect()

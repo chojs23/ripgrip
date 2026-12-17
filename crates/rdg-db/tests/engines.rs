@@ -10,6 +10,7 @@ use rdg_db::{
     RoutineKind, Session, Ssh, TableKind, Tunnels, Value, ValueKind, Window,
     change::{self, Item, PartKind},
     compare::{Change, Comparison},
+    compare_rows::{RowChanges, RowComparison, RowDifference, RowDifferences, compare_rows},
     complete,
     copy::TableCopy,
     csv::{CsvFormat, Preview},
@@ -199,7 +200,10 @@ async fn saves_grid_edits(server: Server) {
     let changes = [
         RowChange::Update { key: key(0), set: vec![("notes".into(), NewValue::Value(Value::Text(tricky.into())))] },
         RowChange::Delete { key: key(1) },
-        RowChange::Insert { values: vec![("email".into(), NewValue::Value(Value::Text("eve@example.com".into())))] },
+        RowChange::Insert {
+            values: vec![("email".into(), NewValue::Value(Value::Text("eve@example.com".into())))],
+            sets_identity: false,
+        },
     ];
     let target = EditTarget { engine, schema: fixture.schema.clone(), table: "customers".into() };
     let statements: Vec<String> = changes.iter().map(|c| c.to_sql(&target)).collect();
@@ -596,6 +600,86 @@ async fn copies_a_table_to_another_database(server: Server) {
     assert_eq!(session.copy_table(&copy, None, |_| true).await.unwrap().count, 1200);
 }
 
+/// The copy of a table in another kind of database has the same rows, until some change. The
+/// differences bring them back.
+async fn makes_the_rows_of_a_table_like_another(server: Server) {
+    let engine = server.engine();
+    let (fixture, file) = (Fixture::new(server).await, Fixture::new(Server::Sqlite).await);
+    let (mut session, mut there) = (fixture.session().await, file.session().await);
+    let (key, time, json) = match engine {
+        Engine::Postgres => ("INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY", "TIMESTAMPTZ", "JSONB"),
+        Engine::Mysql => ("INT AUTO_INCREMENT PRIMARY KEY", "DATETIME(3)", "JSON"),
+        Engine::Sqlite => ("INTEGER PRIMARY KEY", "TIMESTAMP", "JSON"),
+    };
+    let create = format!(
+        "CREATE TABLE things (id {key}, code VARCHAR(20), price DECIMAL(10, 2), sold BOOLEAN, made {time}, about {json},
+         twice DECIMAL(10, 2) GENERATED ALWAYS AS (price * 2) STORED)"
+    );
+    run(&mut session, &create).await;
+    allow_deep_recursion(&mut session, server).await;
+    let insert = "INSERT INTO things (code, price, sold, made, about)";
+    run(&mut session, &format!("{insert} SELECT CONCAT('c', i), i, i > 600, NULL, NULL FROM ({NUMBERS}) n")).await;
+    run(&mut session, "UPDATE things SET made = '2024-03-01 00:30:00.500', about = '{\"a\": [1, 2]}' WHERE id < 9")
+        .await;
+
+    let find = async |session: &mut Session, name: &str| {
+        session.introspect().await.unwrap().table(None, name).unwrap().1.clone()
+    };
+    let target = |fixture: &Fixture| EditTarget {
+        engine: fixture.source.engine,
+        schema: fixture.schema.clone(),
+        table: "things".into(),
+    };
+    let things = find(&mut session, "things").await;
+    let copy = TableCopy::into_new(target(&fixture), &things, target(&file), true).unwrap();
+    there.copy_table(&copy, Some(fixture.session().await), |_| true).await.unwrap();
+
+    let copied = find(&mut there, "things").await;
+    let comparison = RowComparison::new(target(&file), &copied, target(&fixture), &things).unwrap();
+    assert_eq!(comparison.left_out, ["twice"]);
+    let compare = async |comparison: &RowComparison| -> RowDifferences {
+        compare_rows(comparison, file.session().await, fixture.session().await, |_| true).await.unwrap()
+    };
+    let found = compare(&comparison).await;
+    assert_eq!((found.rows, found.same), (vec![], 1200));
+
+    run(&mut session, "DELETE FROM things WHERE id = 3 OR id > 1198").await;
+    run(&mut session, "UPDATE things SET sold = NOT sold, code = 'it''s' WHERE id = 5").await;
+    run(&mut session, "UPDATE things SET code = NULL WHERE id = 1000").await;
+    run(&mut there, "DELETE FROM things WHERE id = 10").await;
+    let found = compare(&comparison).await;
+    assert_eq!([found.missing, found.changed, found.extra, found.same], [3, 2, 1, 1194]);
+    let mut part = comparison.clone();
+    part.ignored.insert("code".into());
+    part.filter = "id BETWEEN 4 AND 1000 -- some".into();
+    let part = compare(&part).await;
+    assert_eq!([part.missing, part.changed, part.extra, part.same], [0, 1, 1, 995]);
+
+    let columns = comparison.columns();
+    let name = |index: usize| columns[index].name.clone();
+    let key = |row: &[Value]| RowKey::new(columns.iter().zip(row).collect::<Vec<_>>().into_iter());
+    let change = |found: &RowDifference| match found {
+        RowDifference::Extra(row) => RowChange::Delete { key: key(row) },
+        RowDifference::Changed { row, changes } => RowChange::Update {
+            key: key(row),
+            set: changes.iter().map(|(index, value)| (name(*index), NewValue::Value(value.clone()))).collect(),
+        },
+        RowDifference::Missing(row) => RowChange::Insert {
+            values: row.iter().enumerate().map(|(index, v)| (name(index), NewValue::Value(v.clone()))).collect(),
+            sets_identity: true,
+        },
+    };
+    let changes = RowChanges {
+        statements: found.rows.iter().map(|found| change(found).to_sql(comparison.target())).collect(),
+        target: comparison.target().clone(),
+        columns: columns.iter().map(|column| column.name.clone()).collect(),
+    };
+    let done = session.change_rows(&changes, |_| true).await.unwrap();
+    assert_eq!(done, Outcome { count: 6, warning: None });
+    let found = compare(&comparison).await;
+    assert_eq!((found.rows, found.same), (vec![], 1199));
+}
+
 /// The newer schema has another type, a check, a view of a view and a routine. The older
 /// one has a row that has to stay.
 async fn makes_a_schema_like_another(server: Server) {
@@ -720,6 +804,7 @@ for_each_engine!(
     copies_a_table_to_another_database,
     dumps_a_schema_and_restores_it,
     makes_a_schema_like_another,
+    makes_the_rows_of_a_table_like_another,
     shows_how_to_create_a_table,
     explains_a_statement,
     keeps_edits_in_a_manual_transaction,
