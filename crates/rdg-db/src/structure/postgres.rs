@@ -185,19 +185,24 @@ impl Session {
         for row in self.rows(&comments).await? {
             parts.push((text(&row, 0), Part::new(PartKind::Comment, text(&row, 1), text(&row, 2), Place::Apart)));
         }
+        // `last_value` opens the sequence. In a join, PostgreSQL would do so for those of all
+        // schemas, and wait for, or fail on, one that somebody else is dropping.
         let counters = format!(
-            "SELECT t.relname, format('SELECT setval(pg_get_serial_sequence(%L, %L), %s)',
-                                      quote_ident(t.relname), a.attname, v.last_value)
+            "SELECT t.relname, format('SELECT setval(pg_get_serial_sequence(%L, %L), ', quote_ident(t.relname), a.attname),
+                    (SELECT v.last_value FROM pg_sequences v
+                     WHERE v.schemaname = n.nspname AND v.sequencename = c.relname)
              FROM pg_class c
              JOIN pg_depend d ON d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'i'
              JOIN pg_class t ON t.oid = d.refobjid
              JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = d.refobjsubid
              JOIN pg_namespace n ON n.oid = c.relnamespace
-             JOIN pg_sequences v ON v.schemaname = n.nspname AND v.sequencename = c.relname
-             WHERE c.relkind = 'S' AND v.last_value IS NOT NULL AND {own} ORDER BY 1"
+             WHERE c.relkind = 'S' AND {own} ORDER BY 1"
         );
         for row in self.rows(&counters).await? {
-            parts.push((text(&row, 0), Part::new(PartKind::Counter, "", text(&row, 1), Place::Apart)));
+            if let Some(last) = optional(&row, 2) {
+                let sql = format!("{}{last})", text(&row, 1));
+                parts.push((text(&row, 0), Part::new(PartKind::Counter, "", sql, Place::Apart)));
+            }
         }
 
         let tables = format!(
