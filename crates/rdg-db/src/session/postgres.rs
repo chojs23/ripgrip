@@ -1,12 +1,13 @@
 use std::{
     collections::{BTreeSet, HashMap},
+    io::Cursor,
     net::Ipv4Addr,
     pin::pin,
     sync::{Arc, Mutex},
     time::Duration,
 };
 
-use futures_util::{StreamExt, future::poll_fn};
+use futures_util::{SinkExt, StreamExt, future::poll_fn};
 use postgres_native_tls::MakeTlsConnector;
 use tokio_postgres::{
     AsyncMessage, CancelToken, Client, Config, SimpleQueryMessage, SimpleQueryRow,
@@ -149,6 +150,21 @@ impl Connection {
             }
         }
         Ok(if has_rows { Finish::Rows } else { Finish::Affected(affected) })
+    }
+
+    pub async fn copy_in(&mut self, sql: &str, mut next: impl FnMut() -> Result<Option<Vec<u8>>> + Send) -> Result<()> {
+        // The server says in which line of the data the problem is.
+        let error = |source: tokio_postgres::Error| {
+            let place = source.as_db_error().and_then(|db| db.where_()).map(|place| format!("\n{place}"));
+            let error = error_in(source, sql);
+            DbError { message: error.message + &place.unwrap_or_default(), ..error }
+        };
+        let mut sink = pin!(self.client.copy_in(sql).await.map_err(error)?);
+        // Without `finish`, the server undoes what it has got.
+        while let Some(data) = next()? {
+            sink.send(Cursor::new(data)).await.map_err(error)?;
+        }
+        sink.finish().await.map(|_| ()).map_err(error)
     }
 
     /// The names behind the table and column numbers in the description of a result.

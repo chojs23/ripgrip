@@ -21,7 +21,7 @@ pub use inspect::{Warning, inspect};
 pub use lexer::{Token, TokenKind, tokenize};
 pub use meaning::{Meaning, meaning_at};
 pub use parameters::{Bound, Parameter, parameters};
-pub use split::{Statement, split, statement_at};
+pub use split::{Splitter, Statement, split, statement_at};
 pub use words::{FUNCTIONS, KEYWORDS, TYPES, is_keyword};
 
 /// The SQL dialects that differ in quoting, comments and compound statements.

@@ -14,10 +14,13 @@ use rdg_db::{
     copy::TableCopy,
     csv::{CsvFormat, Preview},
     design::{Design, DesignedColumn, can_change_columns, key_type},
+    dump::Dump,
     edit::{self, EditTarget, NewValue, RowChange, RowKey},
     export::{self, Exporter, Format},
     import::Import,
-    navigate, template,
+    navigate,
+    script::Script,
+    template,
 };
 use uuid::Uuid;
 
@@ -639,6 +642,51 @@ async fn makes_a_schema_like_another(server: Server) {
     assert_eq!(kept, [[Some("ada@example.com".into()), Some("3".into())]]);
 }
 
+async fn dumps_a_schema_and_restores_it(server: Server) {
+    let engine = server.engine();
+    let (shop, empty) = (Fixture::new(server).await, Fixture::new(server).await);
+    let mut session = shop.shop().await;
+    run(&mut session, "CREATE TABLE logs (id INT, text VARCHAR(50))").await;
+    let trigger = match engine {
+        Engine::Postgres => {
+            let function = "CREATE FUNCTION log_it() RETURNS trigger LANGUAGE plpgsql AS
+                            $$ BEGIN INSERT INTO logs VALUES (NEW.id, 'new;'); RETURN NEW; END $$";
+            run(&mut session, function).await;
+            "CREATE TRIGGER logged AFTER INSERT ON customers FOR EACH ROW EXECUTE FUNCTION log_it()"
+        }
+        _ => {
+            "CREATE TRIGGER logged AFTER INSERT ON customers FOR EACH ROW
+             BEGIN INSERT INTO logs VALUES (NEW.id, 'new;'); END"
+        }
+    };
+    run(&mut session, trigger).await;
+    run(&mut session, "INSERT INTO customers (id, email, notes) VALUES (40, 'a;b''\"c', '-- 한\n\\\\.')").await;
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("shop.sql");
+    let schema = shop.schema.clone();
+    let dump = Dump { schema, table: None, with_structure: true, with_rows: true, path: path.clone() };
+    let dumped = session.dump(&dump, |_| true).await.unwrap();
+    assert!(dumped.count > 3, "{dumped:?}");
+
+    let mut restored = empty.session().await;
+    let script = Script { path, schema: Some(empty.schema.clone()), keep_going: false };
+    assert_eq!(restored.run_script(&script, |_| true).await.unwrap().warning, None);
+    let (before, after) =
+        (session.structure(&shop.schema).await.unwrap(), restored.structure(&empty.schema).await.unwrap());
+    assert_eq!(Comparison::new(before, after).differences, []);
+    for table in ["customers", "orders", "logs"] {
+        let all = format!("SELECT * FROM {table} ORDER BY id");
+        assert_eq!(rows(&mut restored, &all).await, rows(&mut session, &all).await);
+    }
+    // The next row gets the same number in both, and the trigger is there again.
+    for session in [&mut session, &mut restored] {
+        run(session, "INSERT INTO customers (email) VALUES ('last@example.com')").await;
+    }
+    let logs = "SELECT * FROM logs ORDER BY id";
+    assert_eq!(rows(&mut restored, logs).await, rows(&mut session, logs).await);
+}
+
 macro_rules! for_each_engine {
     ($($test:ident),* $(,)?) => {
         mod sqlite {
@@ -670,6 +718,7 @@ for_each_engine!(
     renames_and_drops_what_is_in_a_database,
     creates_and_changes_a_table,
     copies_a_table_to_another_database,
+    dumps_a_schema_and_restores_it,
     makes_a_schema_like_another,
     shows_how_to_create_a_table,
     explains_a_statement,
@@ -699,6 +748,21 @@ async fn connects_through_an_ssh_server() {
         let mut session = Session::connect(&source, Some("rdg"), &tunnels).await.unwrap();
         assert_eq!(rows(&mut session, "SELECT 1").await, [[Some("1".to_owned())]]);
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn runs_a_file_of_pg_dump() {
+    let fixture = Fixture::new(Server::Postgres).await;
+    let mut session = fixture.session().await;
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let text = "\\restrict abc\nCREATE TABLE notes (id int, text text);\n\nCOPY notes (id, text) FROM stdin;\n\
+                1\tone; 'quoted\n2\t\\N\n\\.\n\nALTER TABLE notes ADD PRIMARY KEY (id);\n\\unrestrict abc\n";
+    std::fs::write(file.path(), text).unwrap();
+    let script = Script { path: file.path().into(), schema: Some(fixture.schema.clone()), keep_going: false };
+    assert_eq!(session.run_script(&script, |_| true).await.unwrap(), Outcome { count: 3, warning: None });
+    let notes = rows(&mut session, "SELECT * FROM notes ORDER BY id").await;
+    assert_eq!(notes, [[Some("1".into()), Some("one; 'quoted".into())], [Some("2".into()), None]]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

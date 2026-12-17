@@ -26,7 +26,10 @@ impl SqlFile {
     pub fn open(path: PathBuf) -> Result<(Self, String)> {
         let size = fs::metadata(&path).map_err(|error| problem(&path, error))?.len();
         if size > MAX_SIZE {
-            return Err(problem(&path, "too large for the editor, which takes up to 10 MB"));
+            return Err(problem(
+                &path,
+                "too large for the editor, which takes up to 10 MB. “Run SQL File…” in the menu of a schema runs it",
+            ));
         }
         let mut file = Self { path, modified: None };
         let text = file.read()?;

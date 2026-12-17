@@ -13,6 +13,7 @@ use crate::{
     edit,
     import::{self, BATCH_BYTES, BATCH_ROWS, Import},
     plan,
+    script::Ignore,
     tunnel::{Tunnel, Tunnels},
 };
 
@@ -460,6 +461,27 @@ impl Session {
 
     pub(crate) async fn exec(&mut self, sql: &str) -> Result<()> {
         self.fetch(sql, Window::ALL, &mut Collector::new(Window::ALL), false).await.map(|_| ())
+    }
+
+    /// Runs a statement of a script. Its rows are not wanted.
+    pub(crate) async fn run_quietly(&mut self, sql: &str) -> Result<()> {
+        self.fetch(sql, Window::ALL, &mut Ignore, false).await?;
+        if let Some(open) = transaction_control(sql, self.engine) {
+            self.in_transaction = open;
+        }
+        Ok(())
+    }
+
+    /// Runs a `COPY … FROM stdin` with the data that `next` returns until it has no more.
+    pub(crate) async fn copy_in(
+        &mut self,
+        sql: &str,
+        next: impl FnMut() -> Result<Option<Vec<u8>>> + Send,
+    ) -> Result<()> {
+        match &mut self.driver {
+            Driver::Postgres(c) => c.copy_in(sql, next).await,
+            Driver::Mysql(_) | Driver::Sqlite(_) => Err(DbError::query("Only PostgreSQL reads data this way")),
+        }
     }
 
     /// A statement `of_user` gets [`Column::origin`], which takes extra work on PostgreSQL.

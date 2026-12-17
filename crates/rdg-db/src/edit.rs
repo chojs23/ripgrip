@@ -132,6 +132,9 @@ pub fn literal(engine: Engine, value: &Value) -> String {
     match value {
         Value::Null => "NULL".into(),
         Value::Number(text) if crate::value::is_plain_number(text) => text.clone(),
+        // SQLite has no name for infinity, but reads a number that is too large as one.
+        Value::Number(text) if engine == Engine::Sqlite && text == "inf" => "9e999".into(),
+        Value::Number(text) if engine == Engine::Sqlite && text == "-inf" => "-9e999".into(),
         Value::Bytes(bytes) if engine != Engine::Postgres => format!("X'{}'", hex(bytes)),
         _ => text_literal(engine, value),
     }

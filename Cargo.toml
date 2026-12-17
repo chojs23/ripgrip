@@ -16,7 +16,7 @@ rdg-db = { path = "crates/rdg-db" }
 directories = "6"
 encoding_rs = "0.8"
 encoding_rs_io = "0.1"
-futures-util = "0.3"
+futures-util = { version = "0.3", features = ["sink"] }
 # Both are young and change fast, so updates are taken on purpose.
 # The editor colours warnings and their notes only with `tree-sitter`. Otherwise they
 # are transparent.

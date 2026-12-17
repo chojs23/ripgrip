@@ -1,6 +1,6 @@
 use rdg_sql::{
-    Bound, Dialect, Expected, Meaning, TokenKind, completion_context, format, inspect, meaning_at, parameters,
-    single_table, split, statement_at, toggle_comment, tokenize,
+    Bound, Dialect, Expected, Meaning, Splitter, TokenKind, completion_context, format, inspect, meaning_at,
+    parameters, single_table, split, statement_at, toggle_comment, tokenize,
 };
 
 fn statements(text: &str, dialect: Dialect) -> Vec<&str> {
@@ -56,6 +56,23 @@ fn keeps_mysql_procedure_bodies_together() {
 fn honours_the_mysql_delimiter_command() {
     let script = "DELIMITER //\ncreate procedure p() begin select 1; end//\nDELIMITER ;\nselect 2;";
     assert_eq!(statements(script, Dialect::Mysql), ["create procedure p() begin select 1; end", "select 2"]);
+}
+
+#[test]
+fn splits_a_script_that_comes_in_pieces() {
+    let script = "/*!40101 SET NAMES utf8 */;\nDELIMITER ;;\ncreate procedure p() begin select ';;'; end;;\nselect 2;;";
+    for size in 1..script.len() {
+        let (mut splitter, mut text, mut found) = (Splitter::new(Dialect::Mysql), String::new(), Vec::new());
+        for start in (0..script.len()).step_by(size) {
+            let end = script.len().min(start + size);
+            text += &script[start..end];
+            let (statements, rest) = splitter.split(&text, end == script.len());
+            found.extend(statements.into_iter().map(|statement| text[statement.range].to_owned()));
+            text.drain(..rest);
+        }
+        let procedure = "create procedure p() begin select ';;'; end";
+        assert_eq!(found, ["/*!40101 SET NAMES utf8 */", procedure, "select 2"], "pieces of {size}");
+    }
 }
 
 #[test]

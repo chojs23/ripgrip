@@ -13,6 +13,7 @@ mod console;
 mod copy_dialog;
 mod data_view;
 mod ddl_tab;
+mod dump_dialog;
 mod editor;
 mod explorer;
 mod files;

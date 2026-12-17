@@ -42,7 +42,7 @@ pub struct Words {
     pub button: &'static str,
     /// What is counted.
     pub noun: &'static str,
-    /// What is left after the work was stopped or has failed.
+    /// What is left after the work was stopped or has failed. Empty if the error says it.
     pub undone: &'static str,
 }
 
@@ -58,6 +58,7 @@ type OnDone = Rc<dyn Fn(Done, &mut Window, &mut App)>;
 pub struct WorkDialog<F: WorkForm> {
     form: Entity<F>,
     words: Words,
+    workspace: Entity<Workspace>,
     backend: Backend,
     session: Option<SessionHandle>,
     started: Option<(DataSource, Arc<Work>)>,
@@ -85,6 +86,7 @@ impl<F: WorkForm> WorkDialog<F> {
         let backend = workspace.read(cx).backend.clone();
         let dialog = cx.new(|cx| Self {
             words,
+            workspace: workspace.clone(),
             backend,
             session: None,
             started: None,
@@ -176,10 +178,18 @@ impl<F: WorkForm> WorkDialog<F> {
                             window.defer(cx, move |window, cx| on_done(Done { source, work, outcome }, window, cx));
                         }
                     }
-                    Err(error) if error.kind == ErrorKind::Cancelled => {
-                        self.error = Some(format!("Stopped. {undone}").into());
+                    Err(error) => {
+                        self.error = Some(match error.kind {
+                            _ if undone.is_empty() => error.message.into(),
+                            ErrorKind::Cancelled => format!("Stopped. {undone}").into(),
+                            _ => format!("{undone} {}", error.message).into(),
+                        });
+                        if let Some((source, work)) = self.started.take()
+                            && work.leaves_parts()
+                        {
+                            self.workspace.update(cx, |workspace, cx| workspace.refresh(source.id, cx));
+                        }
                     }
-                    Err(error) => self.error = Some(format!("{undone} {}", error.message).into()),
                 }
             }
             _ => {}

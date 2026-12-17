@@ -33,6 +33,7 @@ use crate::{
     console::{ConsoleTab, Document},
     copy_dialog::CopyForm,
     ddl_tab::DdlTab,
+    dump_dialog::{DumpForm, ScriptForm, file_name},
     editor::{self, Format, ToggleComment},
     explorer::{self, Explorer, emit_from, new_source_menu},
     files::{SqlFile, choose_file, choose_new_file},
@@ -46,8 +47,8 @@ use crate::{
     table_tab::TableTab,
     theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, palette},
     widgets::{
-        Question, ask, closable_tab, icon_button, island, opens_menu, small_text, tab, text_button, toggle_button,
-        toolbar,
+        Question, ask, closable_tab, icon_button, island, opens_menu, small_text, tab, tell, text_button,
+        toggle_button, toolbar,
     },
     work_dialog::Done,
     workspace::Workspace,
@@ -529,6 +530,21 @@ impl MainWindow {
                     });
                 }
             }
+            Action::Dump { source, schema, table } => {
+                let (source, schema, table) = (*source, schema.clone(), table.clone());
+                let name = format!("{}.sql", table.as_ref().unwrap_or(&schema));
+                choose_new_file(&name, window, cx, move |app, path, window, cx| {
+                    app.dump(path, source, (schema, table), window, cx);
+                });
+            }
+            Action::RunFile { source, schema } => {
+                let (source, schema) = (*source, schema.clone());
+                if self.writable(source, cx).is_some() {
+                    choose_file(window, cx, move |app, path, window, cx| {
+                        app.run_file(path, source, schema, window, cx);
+                    });
+                }
+            }
             Action::CopyTable { source, table } => self.copy_table(*source, table, window, cx),
             Action::ChooseSchemas(id) => {
                 let workspace = self.workspace.read(cx);
@@ -676,6 +692,60 @@ impl MainWindow {
             });
         };
         ImportForm::open(path, to, source, &workspace, on_done, window, cx);
+    }
+
+    /// Writes a schema, or only one of its tables.
+    pub fn dump(
+        &mut self,
+        path: PathBuf,
+        id: Uuid,
+        what: (String, Option<String>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let workspace = self.workspace.clone();
+        let Some(source) = workspace.read(cx).source(id).cloned() else { return };
+        let app = cx.weak_entity();
+        let on_done = move |Done { work, outcome, .. }: Done, _: &mut Window, cx: &mut App| {
+            let Work::Dump(dump) = &*work else { return };
+            let what = if dump.with_rows { counted(outcome.count, "row") } else { "Structure".into() };
+            let text = format!("{what} written to {}", file_name(&dump.path));
+            let _ = app.update(cx, |app, cx| app.say_outcome(text, outcome, cx));
+        };
+        DumpForm::open(source, what, path, &workspace, on_done, window, cx);
+    }
+
+    pub fn run_file(
+        &mut self,
+        path: PathBuf,
+        id: Uuid,
+        schema: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(source) = self.writable(id, cx) else { return };
+        let workspace = self.workspace.clone();
+        let app = cx.weak_entity();
+        let name = file_name(&path);
+        let on_done = move |Done { outcome, .. }: Done, window: &mut Window, cx: &mut App| {
+            let text = format!("{} of {name} run", counted(outcome.count, "statement"));
+            let _ = app.update(cx, |app, cx| {
+                app.say(Status { text, is_error: false }, cx);
+                app.structure_changed(id, None, window, cx);
+                for tab in app.tabs_of(id, cx) {
+                    if let Tab::Table(tab) = tab {
+                        tab.update(cx, |tab, cx| tab.rows_changed(window, cx));
+                    }
+                }
+            });
+            if let Some(warning) = outcome.warning {
+                tell("Not Everything Has Worked", warning, window, cx);
+            }
+        };
+        let opened = ScriptForm::open(source, schema, path, &workspace, on_done, window, cx);
+        if opened.is_err() {
+            self.show(opened, cx);
+        }
     }
 
     fn copy_table(&mut self, id: Uuid, object: &DbObject, window: &mut Window, cx: &mut Context<Self>) {

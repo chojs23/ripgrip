@@ -776,6 +776,7 @@ fn context_menu(
             .item(item("New Query Console", Action::NewConsole(source)))
             .item(item("Refresh", Action::Refresh(source)))
             .item(item("Compare Structure…", Action::CompareStructure { source, schema: name.clone() }))
+            .item(item("Dump to SQL File…", Action::Dump { source, schema: name.clone(), table: None }))
             .item(item("Hide Schema", Action::HideSchema { source, schema: name.clone() }))
             .separator()
             .item(item("Copy Name", Action::Copy(name.clone()))),
@@ -792,6 +793,10 @@ fn context_menu(
                 .item(item("New Query Console", Action::NewConsole(source)))
                 .when(is_table, |menu| {
                     menu.item(item("Copy Table to…", Action::CopyTable { source, table: object.clone() }))
+                })
+                .when(object.kind == ObjectKind::Table(TableKind::Table), |menu| {
+                    let (schema, table) = (object.schema.clone(), Some(object.name.clone()));
+                    menu.item(item("Dump to SQL File…", Action::Dump { source, schema, table }))
                 })
                 .separator()
                 .item(item("Copy Name", Action::Copy(object.name.clone())))
@@ -825,6 +830,12 @@ fn change_menu(
     if let Target::Schema(schema) = &node.target {
         entries.push(("New View in Console", Action::NewQuery { source, sql: template::view(engine, schema) }));
     }
+    let schema_to_run_in = match &node.target {
+        Target::Source | Target::Database => Some(None),
+        Target::Schema(schema) => Some(Some(schema.clone())),
+        _ => None,
+    };
+    entries.extend(schema_to_run_in.map(|schema| ("Run SQL File…", Action::RunFile { source, schema })));
     entries.extend(node.target.table_to_edit(source).map(|action| ("Modify Table…", action)));
     if let Some(item) = node.target.item() {
         if change::rename(engine, &item, "name").is_some() {

@@ -1068,3 +1068,29 @@ fn copies_a_table_to_another_data_source() {
     let count = archive.query_row("SELECT count(*) FROM orders", [], |row| row.get::<_, i64>(0)).unwrap();
     assert_eq!(count, 1200);
 }
+
+#[test]
+fn a_dump_is_run_in_another_data_source() {
+    let mut app = Driver::open_files(&[("archive", "CREATE TABLE notes (id INTEGER)"), ("shop", SHOP)]);
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    let sources = Store::new(app.folder.path()).load_sources().unwrap();
+    let (path, main) = (app.folder.path().join("shop.sql"), app.main.clone());
+    let what = ("main".to_owned(), None);
+    app.act(|window, cx| main.update(cx, |main, cx| main.dump(path.clone(), sources[1].id, what, window, cx)));
+    app.until_label("Structure");
+    app.screenshot("dump");
+    app.click("Dump");
+    app.until_label("1206 rows written to shop.sql");
+
+    app.act(|window, cx| {
+        main.update(cx, |main, cx| main.run_file(path, sources[0].id, Some("main".into()), window, cx));
+    });
+    app.until_label("Go on after a statement that fails");
+    app.screenshot("run file");
+    app.click("Run");
+    app.until_label("11 statements of shop.sql run");
+    let archive = rusqlite::Connection::open(app.folder.path().join("archive.db")).unwrap();
+    let count = archive.query_row("SELECT count(*) FROM orders", [], |row| row.get::<_, i64>(0)).unwrap();
+    assert_eq!(count, 1200);
+}

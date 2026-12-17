@@ -1,0 +1,137 @@
+//! Writes a schema or a table into an SQL file, and runs such files.
+
+use std::path::{Path, PathBuf};
+
+use gpui_kit::{
+    App, Context, Entity, Window,
+    component::{checkbox::Checkbox, v_flex},
+    div,
+    prelude::*,
+    px,
+};
+use rdg_db::{DataSource, Result, dump::Dump, script::Script};
+
+use crate::{
+    backend::Work,
+    editor::SqlEditor,
+    theme::palette,
+    widgets::small_text,
+    work_dialog::{Done, Words, WorkDialog, WorkForm},
+    workspace::Workspace,
+};
+
+pub struct DumpForm {
+    source: DataSource,
+    dump: Dump,
+}
+
+impl DumpForm {
+    pub fn open(
+        source: DataSource,
+        (schema, table): (String, Option<String>),
+        path: PathBuf,
+        workspace: &Entity<Workspace>,
+        on_done: impl Fn(Done, &mut Window, &mut App) + 'static,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let words = Words {
+            title: format!("Dump {} to {}", table.as_ref().unwrap_or(&schema), file_name(&path)),
+            button: "Dump",
+            noun: "row",
+            undone: "The file was not written.",
+        };
+        let dump = Dump { schema, table, with_structure: true, with_rows: true, path };
+        let form = cx.new(|_| Self { source, dump });
+        WorkDialog::open(words, px(440.), (form, None), workspace, on_done, window, cx);
+    }
+}
+
+impl WorkForm for DumpForm {
+    fn work(&self, _: &App) -> Option<(DataSource, Work)> {
+        let has_content = self.dump.with_structure || self.dump.with_rows;
+        has_content.then(|| (self.source.clone(), Work::Dump(self.dump.clone())))
+    }
+}
+
+impl Render for DumpForm {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = palette(cx).text_muted;
+        let check = |id: &'static str, label: &'static str, on: bool, set: fn(&mut Dump, bool)| {
+            Checkbox::new(id).label(label).checked(on).on_change(cx.listener(move |form, on: &bool, _, cx| {
+                set(&mut form.dump, *on);
+                cx.notify();
+            }))
+        };
+        let structure = check("structure", "Structure", self.dump.with_structure, |dump, on| dump.with_structure = on);
+        let rows = check("rows", "Rows", self.dump.with_rows, |dump, on| dump.with_rows = on);
+        v_flex()
+            .gap(px(10.))
+            .child(structure)
+            .child(rows)
+            .child(small_text("The file names no schema, so it can be run in another one.", muted))
+    }
+}
+
+pub struct ScriptForm {
+    source: DataSource,
+    script: Script,
+    /// The start of the file.
+    preview: Entity<SqlEditor>,
+}
+
+impl ScriptForm {
+    /// Without a schema, the connection decides where names without one belong.
+    pub fn open(
+        source: DataSource,
+        schema: Option<String>,
+        path: PathBuf,
+        workspace: &Entity<Workspace>,
+        on_done: impl Fn(Done, &mut Window, &mut App) + 'static,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<()> {
+        let place = schema.as_ref().map(|schema| format!("{schema} of ")).unwrap_or_default();
+        let words = Words {
+            title: format!("Run {} in {place}{}", file_name(&path), source.title()),
+            button: "Run",
+            noun: "line",
+            undone: "",
+        };
+        let script = Script { path, schema, keep_going: false };
+        let start = script.start()?;
+        let preview = cx.new(|cx| {
+            let mut preview = SqlEditor::viewer(source.id, source.engine, workspace, window, cx).wrap_lines(window, cx);
+            preview.set_text(start, window, cx);
+            preview
+        });
+        let form = cx.new(|_| Self { source, script, preview });
+        WorkDialog::open(words, px(680.), (form, None), workspace, on_done, window, cx);
+        Ok(())
+    }
+}
+
+impl WorkForm for ScriptForm {
+    fn work(&self, _: &App) -> Option<(DataSource, Work)> {
+        Some((self.source.clone(), Work::Script(self.script.clone())))
+    }
+}
+
+impl Render for ScriptForm {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let keep_going = Checkbox::new("keep-going")
+            .label("Go on after a statement that fails")
+            .checked(self.script.keep_going)
+            .on_change(cx.listener(|form, on, _, cx| {
+                form.script.keep_going = *on;
+                cx.notify();
+            }));
+        let preview =
+            div().h(px(300.)).rounded(px(6.)).overflow_hidden().bg(palette(cx).island).child(self.preview.clone());
+        v_flex().gap(px(12.)).child(preview).child(keep_going)
+    }
+}
+
+pub fn file_name(path: &Path) -> String {
+    path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
+}

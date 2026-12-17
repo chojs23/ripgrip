@@ -15,45 +15,80 @@ pub struct Statement {
 /// lexer already treats as one string. MySQL and SQLite spell the body out, so
 /// `BEGIN`/`CASE` and `END` are counted there.
 pub fn split(text: &str, dialect: Dialect) -> Vec<Statement> {
-    let mut statements = Vec::new();
-    let mut builder = Builder::default();
-    let mut delimiter = ";".to_owned();
-    let tokens = tokenize(text, dialect);
-    let mut skip_until = 0;
+    Splitter::new(dialect).split(text, true).0
+}
 
-    for (index, token) in tokens.iter().enumerate() {
-        if token.start < skip_until {
-            continue;
-        }
-        if token.is_trivia() {
-            continue;
-        }
-        let word = &text[token.range()];
+/// Splits a script that comes in pieces, as a large file does.
+pub struct Splitter {
+    dialect: Dialect,
+    /// What ends a statement. A script can change it.
+    delimiter: String,
+}
 
-        // `DELIMITER //` is an instruction to the client, the server never sees it.
-        if dialect == Dialect::Mysql && builder.is_empty() && word.eq_ignore_ascii_case("delimiter") {
-            let line_end = text[token.end..].find('\n').map_or(text.len(), |n| token.end + n);
-            let value = text[token.end..line_end].trim();
-            if !value.is_empty() {
-                delimiter = value.to_owned();
-            }
-            skip_until = line_end;
-            continue;
-        }
-
-        let at_delimiter = matches!(token.kind, TokenKind::Punct | TokenKind::Operator | TokenKind::Param)
-            && text[token.start..].starts_with(&delimiter);
-        if at_delimiter && (delimiter != ";" || builder.depth == 0) {
-            builder.finish(&mut statements);
-            skip_until = token.start + delimiter.len();
-            continue;
-        }
-
-        let next = tokens[index + 1..].iter().find(|t| !t.is_trivia());
-        builder.push(text, token, next);
+impl Splitter {
+    pub fn new(dialect: Dialect) -> Self {
+        Self { dialect, delimiter: ";".to_owned() }
     }
-    builder.finish(&mut statements);
-    statements
+
+    /// Returns the statements, and where the rest starts that needs more text. With
+    /// `is_end` no more text comes, so there is no rest.
+    pub fn split(&mut self, text: &str, is_end: bool) -> (Vec<Statement>, usize) {
+        let mut statements = Vec::new();
+        let mut builder = Builder::default();
+        let tokens = tokenize(text, self.dialect);
+        let (mut skip_until, mut rest) = (0, 0);
+
+        for (index, token) in tokens.iter().enumerate() {
+            let word = &text[token.range()];
+            if token.start < skip_until || token.is_trivia() && !self.is_run(word) {
+                continue;
+            }
+
+            // These lines are for the client, the server never sees them.
+            let is_delimiter = self.dialect == Dialect::Mysql && word.eq_ignore_ascii_case("delimiter");
+            let is_command = self.dialect == Dialect::Postgres && word == "\\";
+            if builder.is_empty() && (is_delimiter || is_command) {
+                let end = text[token.end..].find('\n').map(|n| token.end + n);
+                if end.is_none() && !is_end {
+                    return (statements, token.start);
+                }
+                let end = end.unwrap_or(text.len());
+                let line = text[token.end..end].trim();
+                if is_delimiter && !line.is_empty() {
+                    self.delimiter = line.to_owned();
+                }
+                // `pg_dump` writes `\restrict` and `\unrestrict` around each file, as a
+                // protection that only matters to `psql`. Others must not be skipped.
+                if is_command && !line.starts_with("restrict") && !line.starts_with("unrestrict") {
+                    statements.push(Statement { range: token.start..token.end + line.len() });
+                }
+                (skip_until, rest) = (end, end);
+                continue;
+            }
+
+            let at_delimiter = matches!(token.kind, TokenKind::Punct | TokenKind::Operator | TokenKind::Param)
+                && text[token.start..].starts_with(&self.delimiter);
+            if at_delimiter && (self.delimiter != ";" || builder.depth == 0) {
+                builder.finish(&mut statements);
+                skip_until = token.start + self.delimiter.len();
+                rest = skip_until;
+                continue;
+            }
+
+            let next = tokens[index + 1..].iter().find(|t| !t.is_trivia());
+            builder.push(text, token, next);
+        }
+        if is_end {
+            builder.finish(&mut statements);
+            rest = text.len();
+        }
+        (statements, rest)
+    }
+
+    /// MySQL runs what is in `/*!40101 … */`. Its dumps are full of these.
+    fn is_run(&self, comment: &str) -> bool {
+        self.dialect == Dialect::Mysql && (comment.starts_with("/*!") || comment.starts_with("/*M!"))
+    }
 }
 
 /// The statement to run when the caret is at `offset`.

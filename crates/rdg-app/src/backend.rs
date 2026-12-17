@@ -21,8 +21,10 @@ use rdg_db::{
     ResultSet, SecretStore, Session, Tunnels, Window,
     copy::TableCopy,
     csv::{CsvFormat, Preview},
+    dump::Dump,
     export::{Exporter, Format},
     import::Import,
+    script::Script,
     structure::Structure,
 };
 use tokio::{
@@ -217,6 +219,15 @@ pub enum Work {
         /// The data source of the old table, if the session cannot read it.
         from: Option<Box<DataSource>>,
     },
+    Dump(Dump),
+    Script(Script),
+}
+
+impl Work {
+    /// Whether some of it stays if it fails.
+    pub fn leaves_parts(&self) -> bool {
+        matches!(self, Work::Script(_))
+    }
 }
 
 pub enum Event {
@@ -367,7 +378,7 @@ impl Actor {
         self.emit_transaction(Ok(()));
     }
 
-    async fn work(&mut self, work: &Work, progress: impl FnMut(usize) -> bool) -> Result<Outcome> {
+    async fn work(&mut self, work: &Work, progress: impl FnMut(usize) -> bool + Send) -> Result<Outcome> {
         match work {
             Work::Import(import) => self.session().await?.import(import, progress).await,
             Work::Copy { copy, from } => {
@@ -376,6 +387,18 @@ impl Actor {
                     None => None,
                 };
                 self.session().await?.copy_table(copy, reader, progress).await
+            }
+            Work::Dump(dump) => {
+                let dumped = self.session().await?.dump(dump, progress).await;
+                // It has settings now that only fit a dump.
+                self.session = None;
+                dumped
+            }
+            Work::Script(script) => {
+                let run = self.session().await?.run_script(script, progress).await;
+                // The file can have changed any setting.
+                self.session = None;
+                run
             }
         }
     }

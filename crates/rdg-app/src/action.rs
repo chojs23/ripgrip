@@ -66,6 +66,17 @@ pub enum Action {
         source: Uuid,
         table: DbObject,
     },
+    /// Asks for a new file, and writes a schema or one of its tables into it.
+    Dump {
+        source: Uuid,
+        schema: String,
+        table: Option<String>,
+    },
+    /// Asks for an SQL file, and runs it in the schema.
+    RunFile {
+        source: Uuid,
+        schema: Option<String>,
+    },
     /// Asks for another schema or data source, and for a name.
     CopyTable {
         source: Uuid,
