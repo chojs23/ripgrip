@@ -775,6 +775,7 @@ fn context_menu(
         Target::Schema(name) => menu
             .item(item("New Query Console", Action::NewConsole(source)))
             .item(item("Refresh", Action::Refresh(source)))
+            .item(item("Show Diagram", Action::ShowDiagram { source, schema: name.clone(), table: None }))
             .item(item("Compare Structure…", Action::CompareStructure { source, schema: name.clone() }))
             .item(item("Dump to SQL File…", Action::Dump { source, schema: name.clone(), table: None }))
             .item(item("Hide Schema", Action::HideSchema { source, schema: name.clone() }))
@@ -796,7 +797,9 @@ fn context_menu(
                 })
                 .when(object.kind == ObjectKind::Table(TableKind::Table), |menu| {
                     let (schema, table) = (object.schema.clone(), Some(object.name.clone()));
-                    menu.item(item("Compare Data…", Action::CompareRows { source, table: object.clone() }))
+                    let diagram = Action::ShowDiagram { source, schema: schema.clone(), table: table.clone() };
+                    menu.item(item("Show Diagram", diagram))
+                        .item(item("Compare Data…", Action::CompareRows { source, table: object.clone() }))
                         .item(item("Dump to SQL File…", Action::Dump { source, schema, table }))
                 })
                 .separator()

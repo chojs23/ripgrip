@@ -1,0 +1,86 @@
+//! Diagrams are made from a catalog alone, so these need no database.
+
+use rdg_db::{
+    Catalog, ColumnInfo, ForeignKey, Schema, Table, TableKind,
+    diagram::{Diagram, Scope},
+};
+
+/// Each of the `parents` gets a column that refers to it.
+fn table(name: &str, columns: usize, parents: &[&str]) -> Table {
+    let column = |name: String, primary_key: bool| ColumnInfo {
+        name,
+        type_name: "bigint".into(),
+        primary_key,
+        ..ColumnInfo::default()
+    };
+    let foreign_keys = parents.iter().map(|parent| ForeignKey {
+        name: format!("{name}_{parent}"),
+        columns: vec![format!("{parent}_id")],
+        target_schema: "shop".into(),
+        target_table: (*parent).into(),
+        target_columns: vec!["id".into()],
+    });
+    let keys = parents.iter().map(|parent| column(format!("{parent}_id"), false));
+    let others = (0..columns).map(|index| column(format!("column_{index}"), false));
+    Table {
+        name: name.into(),
+        kind: TableKind::Table,
+        comment: None,
+        foreign_keys: foreign_keys.collect(),
+        columns: [column("id".into(), true)].into_iter().chain(keys).chain(others).collect(),
+        indexes: Vec::new(),
+    }
+}
+
+fn catalog(tables: Vec<Table>) -> Catalog {
+    let schema = Schema { name: "shop".into(), tables, routines: Vec::new() };
+    Catalog { schemas: vec![schema], ..Catalog::default() }
+}
+
+/// There is a table that many others refer to, two that refer to each other, one that refers
+/// to itself, and some that stand alone.
+#[test]
+fn arranges_the_tables_of_a_schema() {
+    let mut tables = vec![
+        table("users", 5, &[]),
+        table("staff", 3, &["users", "stores"]),
+        table("stores", 2, &["staff"]),
+        table("categories", 1, &["categories"]),
+        table("products", 9, &["categories", "stores"]),
+        table("settings", 4, &[]),
+    ];
+    for index in 0..40 {
+        let parents: &[&str] = if index % 4 == 0 { &["users", "products"] } else { &["users"] };
+        tables.push(table(&format!("things_{index}"), index % 11, parents));
+        tables.push(table(&format!("log_{index}"), index % 7, &[]));
+    }
+    let diagram = Diagram::new(&catalog(tables), &Scope::Schema("shop".into()), false);
+    assert_eq!((diagram.boxes.len(), diagram.links.len()), (86, 56));
+    for (index, a) in diagram.boxes.iter().enumerate() {
+        for b in &diagram.boxes[index + 1..] {
+            let beside = a.x + a.width <= b.x || b.x + b.width <= a.x;
+            assert!(beside || a.y + a.height <= b.y || b.y + b.height <= a.y, "{} covers {}", a.title, b.title);
+        }
+    }
+    let x = |name: &str| diagram.boxes.iter().find(|table| table.title == name).unwrap().x;
+    assert!(x("users") < x("things_0") && x("categories") < x("products") && x("products") < x("things_0"));
+}
+
+#[test]
+fn shows_the_keys_of_a_table_and_its_neighbours_as_a_picture() {
+    let tables = vec![
+        table("countries", 2, &[]),
+        table("customers", 3, &["countries"]),
+        table("orders", 3, &["customers"]),
+        table("items <all>", 3, &["orders"]),
+    ];
+    let scope = Scope::Table { schema: "shop".into(), table: "customers".into() };
+    let mut diagram = Diagram::new(&catalog(tables), &scope, true);
+    let boxes: Vec<(&str, usize)> = diagram.boxes.iter().map(|table| (&*table.title, table.rows.len())).collect();
+    assert_eq!(boxes, [("countries", 1), ("customers", 2), ("orders", 2)]);
+
+    diagram.move_box(2, -400., 50.);
+    let picture = diagram.to_svg();
+    assert!(picture.contains(">customers_id</text>") && picture.contains("<title>orders_customers</title>"));
+    assert!(picture.contains("viewBox=\"-424.0 "));
+}

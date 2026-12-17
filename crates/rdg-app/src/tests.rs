@@ -1054,6 +1054,24 @@ fn makes_an_old_schema_like_a_new_one() {
 }
 
 #[test]
+fn a_diagram_shows_the_tables_and_leads_to_their_rows() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.choose_in_menu(Role::TreeItem, "main", "Show Diagram");
+    app.until_label("2 tables, 1 foreign key");
+    let before = app.until_role(Role::ListItem, "orders").bounds().origin;
+    let grip = before + gpui_kit::point(px(40.), px(10.));
+    app.act(|window, cx| window.drag(grip, grip + gpui_kit::point(px(60.), px(90.)), cx));
+    let after = app.until_role(Role::ListItem, "orders").bounds().origin;
+    assert_eq!(after - before, gpui_kit::point(px(60.), px(90.)));
+    app.screenshot("diagram");
+
+    let table = app.until_role(Role::ListItem, "customers");
+    app.click_element(&table, 2);
+    app.until_role(Role::ColumnHeader, "email");
+}
+
+#[test]
 fn makes_the_rows_of_a_table_like_those_of_another() {
     let changes = "UPDATE customers SET city = 'Busan' WHERE id = 1;
                    UPDATE customers SET email = 'daan@example.com', vip = 0 WHERE id = 4;

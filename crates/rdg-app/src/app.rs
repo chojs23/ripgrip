@@ -22,7 +22,7 @@ use gpui_kit::{
 };
 use rdg_db::{
     Console, DataSource, DbError, DbObject, ObjectKind, Outcome, SecretStore, Store, TableKind, WindowState,
-    change::Item,
+    change::Item, diagram::Scope,
 };
 use uuid::Uuid;
 
@@ -34,6 +34,7 @@ use crate::{
     console::{ConsoleTab, Document},
     copy_dialog::CopyForm,
     ddl_tab::DdlTab,
+    diagram_tab::DiagramTab,
     dump_dialog::{DumpForm, ScriptForm, file_name},
     editor::{self, Format, ToggleComment},
     explorer::{self, Explorer, emit_from, new_source_menu},
@@ -213,6 +214,7 @@ enum Tab {
     Ddl(Entity<DdlTab>),
     Compare(Entity<CompareTab>),
     CompareRows(Entity<CompareRowsTab>),
+    Diagram(Entity<DiagramTab>),
 }
 
 impl Tab {
@@ -223,6 +225,7 @@ impl Tab {
             Tab::Ddl(tab) => &tab.read(cx).source,
             Tab::Compare(tab) => &tab.read(cx).source,
             Tab::CompareRows(tab) => &tab.read(cx).source,
+            Tab::Diagram(tab) => &tab.read(cx).source,
         }
     }
 
@@ -233,6 +236,7 @@ impl Tab {
             Tab::Ddl(tab) => format!("{} DDL", tab.read(cx).object.name),
             Tab::Compare(tab) => tab.read(cx).title(),
             Tab::CompareRows(tab) => tab.read(cx).title(),
+            Tab::Diagram(tab) => tab.read(cx).title(),
         }
     }
 
@@ -243,6 +247,7 @@ impl Tab {
             Tab::Table(_) => IconName::Table,
             Tab::Ddl(_) => IconName::FileCode,
             Tab::Compare(_) | Tab::CompareRows(_) => IconName::GitCompare,
+            Tab::Diagram(_) => IconName::Workflow,
         }
     }
 
@@ -251,7 +256,7 @@ impl Tab {
             Tab::Console(tab) => tab.read(cx).unsaved(cx),
             Tab::Table(tab) => tab.read(cx).unsaved(cx),
             // The differences can be found again at any time.
-            Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) => None,
+            Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) => None,
         }
     }
 
@@ -262,6 +267,7 @@ impl Tab {
             Tab::Ddl(tab) => tab.focus_handle(cx),
             Tab::Compare(tab) => tab.focus_handle(cx),
             Tab::CompareRows(tab) => tab.focus_handle(cx),
+            Tab::Diagram(tab) => tab.focus_handle(cx),
         };
         handle.focus(window, cx);
     }
@@ -500,6 +506,9 @@ impl MainWindow {
                     .detach();
                 self.add_tab(Tab::CompareRows(tab), window, cx);
             }
+            Action::ShowDiagram { source, schema, table } => {
+                self.show_diagram(*source, schema.clone(), table.clone(), window, cx);
+            }
             Action::RowsChanged { source, table } => self.rows_changed(*source, table, window, cx),
             Action::Migrate { source: id, schema, statements, warning } => {
                 let Some(source) = self.writable(*id, cx) else { return };
@@ -648,7 +657,7 @@ impl MainWindow {
                         (tab.object.schema, tab.object.name) = moved;
                     }
                 }),
-                Tab::Console(_) | Tab::Compare(_) | Tab::CompareRows(_) => {}
+                Tab::Console(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) => {}
             }
         }
         let text = if item.name() == name { format!("{name} changed") } else { format!("Renamed to {name}") };
@@ -677,7 +686,7 @@ impl MainWindow {
                     let object = &tab.read(cx).object;
                     is_gone(&object.schema, &object.name, &object.kind)
                 }
-                Tab::Console(_) | Tab::Compare(_) | Tab::CompareRows(_) => false,
+                Tab::Console(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) => false,
             };
             gone && tab.source(cx).id == source
         });
@@ -986,6 +995,32 @@ impl MainWindow {
         self.add_tab(Tab::Ddl(tab), window, cx);
     }
 
+    fn show_diagram(
+        &mut self,
+        source: Uuid,
+        schema: String,
+        table: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let scope = match table {
+            Some(table) => Scope::Table { schema, table },
+            None => Scope::Schema(schema),
+        };
+        let is_same = |tab: &Tab| match tab {
+            Tab::Diagram(tab) => (tab.read(cx).source.id, &tab.read(cx).scope) == (source, &scope),
+            _ => false,
+        };
+        if let Some(index) = self.tabs.iter().position(is_same) {
+            return self.activate(index, window, cx);
+        }
+        let Some(source) = self.workspace.read(cx).source(source).cloned() else { return };
+        let workspace = self.workspace.clone();
+        let tab = cx.new(|cx| DiagramTab::new(&workspace, source, scope, cx));
+        cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)).detach();
+        self.add_tab(Tab::Diagram(tab), window, cx);
+    }
+
     /// New tabs open next to the active one, as in IntelliJ.
     fn add_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
         let index = (self.active + 1).min(self.tabs.len());
@@ -1013,6 +1048,7 @@ impl MainWindow {
                 (Tab::Ddl(a), Tab::Ddl(b)) => a == b,
                 (Tab::Compare(a), Tab::Compare(b)) => a == b,
                 (Tab::CompareRows(a), Tab::CompareRows(b)) => a == b,
+                (Tab::Diagram(a), Tab::Diagram(b)) => a == b,
                 _ => false,
             };
             if let Some(index) = app.tabs.iter().position(same) {
@@ -1144,7 +1180,7 @@ impl MainWindow {
             Some(Tab::Console(tab)) => tab.update(cx, |tab, cx| tab.execute_or_submit(window, cx)),
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
-            Some(Tab::Ddl(_) | Tab::Compare(_)) | None => {}
+            Some(Tab::Ddl(_) | Tab::Compare(_) | Tab::Diagram(_)) | None => {}
         }
     }
 
@@ -1166,6 +1202,7 @@ impl MainWindow {
             Some(Tab::Ddl(tab)) => tab.update(cx, |tab, cx| tab.load(None, window, cx)),
             Some(Tab::Compare(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.compare(window, cx)),
+            Some(Tab::Diagram(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
             Some(Tab::Console(_)) | None => {}
         }
     }
@@ -1255,6 +1292,7 @@ impl MainWindow {
             Tab::Ddl(tab) => (tab.clone().into_any_element(), None),
             Tab::Compare(tab) => (tab.clone().into_any_element(), None),
             Tab::CompareRows(tab) => (tab.clone().into_any_element(), None),
+            Tab::Diagram(tab) => (tab.clone().into_any_element(), None),
         };
         let content = v_flex().size_full().child(self.tab_bar(cx)).child(div().flex_1().min_h_0().child(content));
         let Some(output) = output else {

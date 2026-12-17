@@ -34,6 +34,12 @@ pub enum Action {
         /// Selects the line of this column.
         column: Option<String>,
     },
+    /// Shows a schema, or a table with its neighbours, as a picture.
+    ShowDiagram {
+        source: Uuid,
+        schema: String,
+        table: Option<String>,
+    },
     /// These ask first, and show the SQL. Without a name, the table is a new one.
     EditTable {
         source: Uuid,
