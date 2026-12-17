@@ -211,9 +211,8 @@ impl Session {
 pub(crate) fn postgres_columns(condition: &str) -> String {
     format!(
         "SELECT quote_ident(a.attname), format_type(a.atttypid, a.atttypmod),
-                (SELECT format('%I.%I', n.nspname, l.collname)
-                 FROM pg_collation l JOIN pg_namespace n ON n.oid = l.collnamespace
-                 WHERE l.oid = a.attcollation AND a.attcollation <> t.typcollation),
+                (SELECT format('%s.%I', l.collnamespace::regnamespace, l.collname)
+                 FROM pg_collation l WHERE l.oid = a.attcollation AND a.attcollation <> t.typcollation),
                 a.attnotnull::int, pg_get_expr(d.adbin, d.adrelid),
                 to_jsonb(a) ->> 'attidentity', to_jsonb(a) ->> 'attgenerated',
                 col_description(a.attrelid, a.attnum), c.relname, a.attname

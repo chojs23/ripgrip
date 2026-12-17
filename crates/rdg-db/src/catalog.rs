@@ -289,6 +289,8 @@ fn postgres() -> CatalogQueries {
              WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND {VISIBLE}
              ORDER BY 1, 2"
         ),
+        // This runs for every column. A join in the subquery for the collation would read all
+        // schemas each time, which takes seconds where every customer has a schema.
         columns: format!(
             "SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod),
                     a.attnotnull::int,
@@ -297,12 +299,10 @@ fn postgres() -> CatalogQueries {
                     (to_jsonb(a) ->> 'attgenerated' <> '')::int,
                     pg_get_expr(d.adbin, d.adrelid), col_description(c.oid, a.attnum),
                     (to_jsonb(a) ->> 'attidentity' <> '')::int,
-                    (SELECT format('COLLATE %I.%I', ln.nspname, l.collname)
-                     FROM pg_collation l
-                     JOIN pg_namespace ln ON ln.oid = l.collnamespace
-                     JOIN pg_type t ON t.oid = a.atttypid
-                     WHERE l.oid = a.attcollation AND a.attcollation <> t.typcollation)
+                    (SELECT format('COLLATE %s.%I', l.collnamespace::regnamespace, l.collname)
+                     FROM pg_collation l WHERE l.oid = a.attcollation AND a.attcollation <> t.typcollation)
              FROM pg_attribute a
+             JOIN pg_type t ON t.oid = a.atttypid
              JOIN pg_class c ON c.oid = a.attrelid
              JOIN pg_namespace n ON n.oid = c.relnamespace
              LEFT JOIN pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum
