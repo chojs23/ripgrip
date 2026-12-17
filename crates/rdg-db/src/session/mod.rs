@@ -11,7 +11,7 @@ use crate::{
     catalog::{Assembler, CatalogQueries, text},
     csv::Reader,
     edit,
-    import::{BATCH_BYTES, BATCH_ROWS, Import, Imported},
+    import::{self, BATCH_BYTES, BATCH_ROWS, Import},
     plan,
     tunnel::{Tunnel, Tunnels},
 };
@@ -38,6 +38,15 @@ pub enum Finish {
     Affected(u64),
     /// The statement finished and has no row count, like DDL.
     Done,
+}
+
+/// What a long task has done.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Outcome {
+    /// Of rows or statements.
+    pub count: usize,
+    /// What the user still has to know.
+    pub warning: Option<String>,
 }
 
 /// One open connection.
@@ -232,12 +241,16 @@ impl Session {
     ///
     /// `progress` gets the number of rows so far. It can stop the import by returning
     /// `false`.
-    pub async fn import(&mut self, import: &Import, mut progress: impl FnMut(usize) -> bool) -> Result<Imported> {
+    pub async fn import(&mut self, import: &Import, mut progress: impl FnMut(usize) -> bool) -> Result<Outcome> {
         self.begin_if_manual().await?;
         let [begin, accept, undo] = self.step();
         self.exec(begin).await?;
         let result = match self.import_all(import, &mut progress).await {
-            Ok(rows) => self.pass_numbers(import).await.map(|warning| Imported { rows, warning }),
+            Ok(count) => {
+                let columns: Vec<&str> = import.columns.iter().map(|(column, _)| column.name.as_str()).collect();
+                let warning = self.pass_numbers(&import.table_name(self.engine), &columns).await;
+                warning.map(|warning| Outcome { count, warning })
+            }
             Err(error) => Err(error),
         };
         match result {
@@ -298,23 +311,23 @@ impl Session {
     ///
     /// The rows are worth keeping if this fails, for example because the user may not
     /// change the sequence. Then it returns the reason.
-    async fn pass_numbers(&mut self, import: &Import) -> Result<Option<String>> {
+    pub(crate) async fn pass_numbers(&mut self, table: &str, columns: &[&str]) -> Result<Option<String>> {
         if self.engine != Engine::Postgres {
             return Ok(None);
         }
         self.exec("SAVEPOINT rdg_numbers").await?;
-        match self.move_sequences(import).await {
+        match self.move_sequences(table, columns).await {
             Ok(()) => self.exec("RELEASE SAVEPOINT rdg_numbers").await.map(|()| None),
             Err(error) if error.kind == ErrorKind::Query => {
-                self.exec("ROLLBACK TO SAVEPOINT rdg_numbers").await.map(|()| Some(error.message))
+                let warning = format!("New rows may get numbers that are taken: {}", error.message);
+                self.exec("ROLLBACK TO SAVEPOINT rdg_numbers").await.map(|()| Some(warning))
             }
             Err(error) => Err(error),
         }
     }
 
-    async fn move_sequences(&mut self, import: &Import) -> Result<()> {
-        let table = import.table_name(self.engine);
-        for row in self.rows(&import.sequences()).await? {
+    async fn move_sequences(&mut self, table: &str, columns: &[&str]) -> Result<()> {
+        for row in self.rows(&import::sequences(table, columns)).await? {
             let (column, sequence) = (edit::quote(self.engine, &text(&row, 0)), text(&row, 1));
             // On its own, as it can take a while. Others may take numbers in the meantime,
             // and the sequence must never go back.
@@ -332,7 +345,7 @@ impl Session {
 
     /// The commands that start, keep and undo a step. In an open transaction the step is
     /// only a part of it.
-    fn step(&self) -> [&'static str; 3] {
+    pub(crate) fn step(&self) -> [&'static str; 3] {
         if self.in_transaction {
             ["SAVEPOINT rdg_step", "RELEASE SAVEPOINT rdg_step", "ROLLBACK TO SAVEPOINT rdg_step"]
         } else {
@@ -452,7 +465,13 @@ impl Session {
     /// A statement `of_user` gets [`Column::origin`], which takes extra work on PostgreSQL.
     /// Its rows come through a cursor, and that can open and commit a transaction. The
     /// statements of the app itself must not do this, as they can be a part of a step.
-    async fn fetch(&mut self, sql: &str, window: Window, sink: &mut dyn Sink, of_user: bool) -> Result<Finish> {
+    pub(crate) async fn fetch(
+        &mut self,
+        sql: &str,
+        window: Window,
+        sink: &mut dyn Sink,
+        of_user: bool,
+    ) -> Result<Finish> {
         let with_cursor = of_user && statement_kind(sql, self.engine.dialect()) == StatementKind::Query;
         match &mut self.driver {
             Driver::Postgres(c) => c.fetch(sql, with_cursor, of_user, self.in_transaction, window, sink).await,

@@ -167,6 +167,12 @@ impl DataSource {
         self.parent.unwrap_or(self.id)
     }
 
+    /// Whether a connection to one also reaches the tables of the other.
+    pub fn is_same_database(&self, other: &DataSource) -> bool {
+        let file = |source: &DataSource| std::fs::canonicalize(&source.database).ok();
+        self.id == other.id || self.engine.is_file() && other.engine.is_file() && file(self) == file(other)
+    }
+
     pub fn title(&self) -> String {
         match self.parent {
             Some(_) => format!("{} / {}", self.name, self.database),

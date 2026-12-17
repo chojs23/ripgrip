@@ -66,6 +66,11 @@ pub enum Action {
         source: Uuid,
         table: DbObject,
     },
+    /// Asks for another schema or data source, and for a name.
+    CopyTable {
+        source: Uuid,
+        table: DbObject,
+    },
     /// Asks for a file, and puts its records into the table.
     Import {
         source: Uuid,

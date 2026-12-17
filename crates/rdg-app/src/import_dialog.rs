@@ -1,45 +1,32 @@
 //! Puts the records of a file into a table.
 
-use std::{
-    path::PathBuf,
-    rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-};
+use std::path::PathBuf;
 
 use gpui_kit::{
-    App, Context, Div, Entity, FocusHandle, SharedString, Task, Window,
+    App, Context, Div, Entity, SharedString, Task, Window,
     assets::IconName,
-    component::{
-        Disableable as _, WindowExt as _,
-        button::{Button, ButtonVariants as _},
-        checkbox::Checkbox,
-        h_flex, v_flex,
-    },
+    component::{checkbox::Checkbox, h_flex, v_flex},
     div,
     prelude::*,
     px,
 };
 use rdg_db::{
-    ColumnInfo, DataSource, ErrorKind, Table,
+    ColumnInfo, DataSource, Table,
     csv::{CsvFormat, DELIMITERS, ENCODINGS, Preview},
-    import::{Import, Imported},
+    import::Import,
 };
 
 use crate::{
-    action::counted,
-    backend::{Command, Event, SessionHandle},
-    theme::{CODE_FONT, TEXT, palette},
-    widgets::{choice, dialog_button, icon_label, plain, small_text, spinner},
+    backend::Work,
+    theme::{CODE_FONT, palette},
+    widgets::{choice, icon_label},
+    work_dialog::{Done, Words, WorkDialog, WorkForm},
     workspace::Workspace,
 };
 
-type OnDone = Rc<dyn Fn(Imported, &mut Window, &mut App)>;
-
-pub struct ImportDialog {
+pub struct ImportForm {
     path: PathBuf,
+    source: DataSource,
     schema: String,
     table: String,
     /// The columns that can be filled, each with the field it gets.
@@ -47,113 +34,60 @@ pub struct ImportDialog {
     empty_is_null: bool,
     preview: Option<Preview>,
     workspace: Entity<Workspace>,
-    session: SessionHandle,
-    /// The number of rows so far.
-    running: Option<usize>,
-    /// Tells the import that runs now to stop. Every import has its own.
-    stop: Arc<AtomicBool>,
     error: Option<SharedString>,
-    on_done: OnDone,
-    cancel: FocusHandle,
     _reading: Task<()>,
 }
 
-impl ImportDialog {
+impl ImportForm {
     /// `on_done` is called once the rows are in the table.
     pub fn open(
         path: PathBuf,
         (schema, table): (String, &Table),
-        source: &DataSource,
+        source: DataSource,
         workspace: &Entity<Workspace>,
-        on_done: impl Fn(Imported, &mut Window, &mut App) + 'static,
+        on_done: impl Fn(Done, &mut Window, &mut App) + 'static,
         window: &mut Window,
         cx: &mut App,
     ) {
-        let backend = workspace.read(cx).backend.clone();
         let file = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let title = format!("Import {file} into {}", table.name);
+        let words = Words {
+            title: format!("Import {file} into {}", table.name),
+            button: "Import",
+            noun: "row",
+            undone: "Nothing was imported.",
+        };
         let columns = table.columns.iter().filter(|column| !column.generated);
-        let dialog = cx.new(|cx| {
-            let mut dialog = Self {
+        let form = cx.new(|cx| {
+            let mut form = Self {
                 path,
+                source,
                 schema,
                 table: table.name.clone(),
                 columns: columns.map(|column| (column.clone(), None)).collect(),
                 empty_is_null: true,
                 preview: None,
                 workspace: workspace.clone(),
-                session: backend.session(source, window, cx, Self::on_event),
-                running: None,
-                stop: Arc::default(),
                 error: None,
-                on_done: Rc::new(on_done),
-                cancel: cx.focus_handle(),
                 _reading: Task::ready(()),
             };
-            dialog.read(None, cx);
-            dialog
+            form.read(None, cx);
+            form
         });
-        let focus = dialog.read(cx).cancel.clone();
-        window.defer(cx, move |window, cx| focus.focus(window, cx));
-        window.open_dialog(cx, move |view, _, cx| {
-            let (enter, escape) = (dialog.clone(), dialog.clone());
-            plain(view, cx)
-                .w(px(680.))
-                .title(title.clone())
-                .child(dialog.clone())
-                .on_ok(move |_, _, cx| {
-                    enter.update(cx, |dialog, cx| dialog.run(cx));
-                    false
-                })
-                .on_cancel(move |_, _, cx| escape.update(cx, |dialog, cx| dialog.may_close(cx)))
-                .footer(Self::footer(&dialog, cx))
-        });
-    }
-
-    fn footer(dialog: &Entity<Self>, cx: &App) -> Div {
-        let this = dialog.read(cx);
-        let (cancel, run) = (dialog.clone(), dialog.clone());
-        let cancel =
-            dialog_button(Button::new("cancel").label("Cancel").track_focus(&this.cancel), move |window, cx| {
-                if cancel.update(cx, |dialog, cx| dialog.may_close(cx)) {
-                    window.close_dialog(cx);
-                }
-            });
-        let enabled = this.running.is_none() && this.import().is_some();
-        let ok = dialog_button(Button::new("ok").label("Import").primary().disabled(!enabled), move |_, cx| {
-            run.update(cx, |dialog, cx| dialog.run(cx));
-        });
-        let progress = this.running.map(|count| {
-            let text = if this.stop.load(Ordering::Relaxed) { "Stopping…".into() } else { counted(count, "row") };
-            h_flex().gap(px(8.)).child(spinner(cx)).child(small_text(text, palette(cx).text_muted))
-        });
-        h_flex().justify_end().gap(px(8.)).children(progress).child(cancel).child(ok)
-    }
-
-    /// Cancel first stops the import, which takes back its rows.
-    fn may_close(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.running.is_some() {
-            // Only once, as a second cancel could hit the rollback.
-            if !self.stop.swap(true, Ordering::Relaxed) {
-                self.session.cancel();
-            }
-            cx.notify();
-        }
-        self.running.is_none()
+        WorkDialog::open(words, px(680.), (form, None), workspace, on_done, window, cx);
     }
 
     /// Reads the first records. Without a format, it is guessed.
     fn read(&mut self, format: Option<CsvFormat>, cx: &mut Context<Self>) {
         let job = self.workspace.read(cx).backend.preview(self.path.clone(), format);
-        self._reading = cx.spawn(async move |dialog, cx| {
+        self._reading = cx.spawn(async move |form, cx| {
             let Ok(preview) = job.await else { return };
-            let _ = dialog.update(cx, |dialog, cx| {
+            let _ = form.update(cx, |form, cx| {
                 match preview {
-                    Ok(preview) => dialog.show(preview, format.is_none(), cx),
+                    Ok(preview) => form.show(preview, format.is_none(), cx),
                     Err(error) => {
-                        dialog.error = Some(error.message.into());
+                        form.error = Some(error.message.into());
                         // The choices have to stay, as another one can help.
-                        if let (Some(preview), Some(format)) = (&mut dialog.preview, format) {
+                        if let (Some(preview), Some(format)) = (&mut form.preview, format) {
                             preview.format = format;
                             preview.records.clear();
                         }
@@ -201,49 +135,16 @@ impl ImportDialog {
         .filter(|import: &Import| !import.columns.is_empty())
     }
 
-    fn run(&mut self, cx: &mut Context<Self>) {
-        if self.running.is_none()
-            && let Some(import) = self.import()
-        {
-            (self.running, self.error) = (Some(0), None);
-            self.stop = Arc::default();
-            self.session.send(Command::Import { import: Box::new(import), stop: self.stop.clone() });
-            cx.notify();
-        }
-    }
-
-    fn on_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
-        match event {
-            Event::Importing(count) => self.running = Some(count),
-            Event::Imported(result) => {
-                self.running = None;
-                match result {
-                    Ok(imported) => {
-                        window.close_dialog(cx);
-                        let on_done = self.on_done.clone();
-                        window.defer(cx, move |window, cx| on_done(imported, window, cx));
-                    }
-                    Err(error) if error.kind == ErrorKind::Cancelled => {
-                        self.error = Some("The import was stopped. Nothing was imported.".into());
-                    }
-                    Err(error) => self.error = Some(format!("Nothing was imported. {}", error.message).into()),
-                }
-            }
-            _ => {}
-        }
-        cx.notify();
-    }
-
     fn options(&self, format: CsvFormat, cx: &Context<Self>) -> Div {
-        let dialog = cx.entity();
+        let form = cx.entity();
         let reread = move |change: fn(&mut CsvFormat, CsvFormat)| {
-            let dialog = dialog.clone();
+            let form = form.clone();
             move |wanted: CsvFormat, _: &mut Window, cx: &mut App| {
-                dialog.update(cx, |dialog, cx| {
-                    let Some(preview) = &dialog.preview else { return };
+                form.update(cx, |form, cx| {
+                    let Some(preview) = &form.preview else { return };
                     let mut format = preview.format;
                     change(&mut format, wanted);
-                    dialog.read(Some(format), cx);
+                    form.read(Some(format), cx);
                 });
             }
         };
@@ -279,8 +180,8 @@ impl ImportDialog {
             .checked(format.has_header)
             .on_change(move |on, window, cx| header(CsvFormat { has_header: *on, ..format }, window, cx));
         let nulls = Checkbox::new("nulls").label("Empty is NULL").checked(self.empty_is_null).on_change(cx.listener(
-            |dialog, on, _, cx| {
-                dialog.empty_is_null = *on;
+            |form, on, _, cx| {
+                form.empty_is_null = *on;
                 cx.notify();
             },
         ));
@@ -291,7 +192,7 @@ impl ImportDialog {
     fn row(&self, index: usize, preview: &Preview, cx: &Context<Self>) -> Div {
         let colors = palette(cx);
         let (column, field) = &self.columns[index];
-        let dialog = cx.entity();
+        let form = cx.entity();
         let fields = std::iter::once(None).chain((0..preview.fields.len()).map(Some));
         let names = preview.fields.clone();
         let label = move |field: Option<usize>| match field {
@@ -300,8 +201,8 @@ impl ImportDialog {
         };
         let field_choice =
             choice(format!("Field for {}", column.name), fields, *field, label, move |field, _, cx: &mut App| {
-                dialog.update(cx, |dialog, cx| {
-                    dialog.columns[index].1 = field;
+                form.update(cx, |form, cx| {
+                    form.columns[index].1 = field;
                     cx.notify();
                 });
             });
@@ -338,7 +239,13 @@ impl ImportDialog {
     }
 }
 
-impl Render for ImportDialog {
+impl WorkForm for ImportForm {
+    fn work(&self, _: &App) -> Option<(DataSource, Work)> {
+        Some((self.source.clone(), Work::Import(self.import()?)))
+    }
+}
+
+impl Render for ImportForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
         let error = self.error.clone().map(|error| icon_label(IconName::CircleAlert, error, colors.danger));
@@ -347,6 +254,6 @@ impl Render for ImportDialog {
             let rows = v_flex().id("fields").max_h(px(320.)).overflow_y_scroll().p(px(3.)).gap(px(6.)).children(rows);
             v_flex().gap(px(14.)).child(self.options(preview.format, cx)).child(rows)
         });
-        v_flex().text_size(TEXT).gap(px(12.)).children(content).children(error)
+        v_flex().gap(px(12.)).children(content).children(error)
     }
 }

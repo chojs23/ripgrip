@@ -790,6 +790,9 @@ fn context_menu(
                 })
                 .item(item("Show DDL", Action::ShowDdl { source, object: object.clone(), column: None }))
                 .item(item("New Query Console", Action::NewConsole(source)))
+                .when(is_table, |menu| {
+                    menu.item(item("Copy Table to…", Action::CopyTable { source, table: object.clone() }))
+                })
                 .separator()
                 .item(item("Copy Name", Action::Copy(object.name.clone())))
         }

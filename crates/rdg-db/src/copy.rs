@@ -1,0 +1,526 @@
+//! Copies a table into another schema, which can be in a database of another kind.
+
+use std::time::Duration;
+
+use rdg_sql::{TokenKind, tokenize};
+use tokio::sync::mpsc;
+
+use crate::{
+    Collector, Column, ColumnInfo, DbError, Engine, ErrorKind, Finish, Flow, Outcome, Result, Session, Sink, Table,
+    Value, Window,
+    design::Design,
+    edit::{EditTarget, literal, qualified, quote},
+    import::{BATCH_BYTES, BATCH_ROWS, is_flag},
+};
+
+/// How often a copy that waits for rows looks whether it should stop.
+const PATIENCE: Duration = Duration::from_millis(200);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TableCopy {
+    from: EditTarget,
+    pub to: EditTarget,
+    /// Makes the new table. Empty if the rows go into one that is there.
+    pub create: Vec<String>,
+    /// Those of the old table, each with the one that gets its values.
+    columns: Vec<(ColumnInfo, ColumnInfo)>,
+    pub with_rows: bool,
+}
+
+impl TableCopy {
+    /// Copies into a new table.
+    ///
+    /// It gets the columns, the primary key, and the indexes and defaults that the other
+    /// database can have too. Foreign keys, checks and triggers are left out: they are about
+    /// other tables, or written in the language of one database.
+    pub fn into_new(from: EditTarget, table: &Table, to: EditTarget, with_rows: bool) -> Result<Self, String> {
+        let mut design = Design::of(&to.schema, table);
+        design.name = to.table.clone();
+        design.foreign_keys.clear();
+        let keys: Vec<String> =
+            design.columns.iter().filter(|c| c.info.primary_key).map(|c| c.info.name.clone()).collect();
+        let indexed: Vec<&String> = table.indexes.iter().flat_map(|index| &index.columns).collect();
+        for column in &mut design.columns {
+            column.origin = None;
+            let is_only_key = keys == [column.info.name.as_str()];
+            column.info =
+                convert(from.engine, to.engine, &column.info, is_only_key, indexed.contains(&&column.info.name));
+        }
+        // The name of an index is taken if both tables are in one schema, and outside of
+        // MySQL it has to differ from those of other tables.
+        let same_names = (from.engine, &from.table) == (to.engine, &to.table) && from.schema != to.schema;
+        let infos: Vec<ColumnInfo> = design.columns.iter().map(|column| column.info.clone()).collect();
+        design.indexes.retain_mut(|index| {
+            if !same_names {
+                index.name.clear();
+            }
+            let fits = |name: &String| {
+                let column = infos.iter().find(|info| info.name == *name);
+                // MySQL only indexes the start of a long text, and wants to know how much.
+                column.is_some_and(|info| to.engine != Engine::Mysql || !is_long(&info.type_name))
+            };
+            !index.partial && index.columns.iter().all(fits)
+        });
+        let create = design.create(to.engine)?;
+        let columns = table.columns.iter().cloned().zip(infos).collect();
+        Ok(Self { from, to, create, columns, with_rows })
+    }
+
+    /// Adds the rows to a table that is there. Columns with the same name belong together.
+    pub fn into_existing(from: EditTarget, table: &Table, to: EditTarget, existing: &Table) -> Result<Self, String> {
+        let find = |column: &ColumnInfo| {
+            let same = |other: &&ColumnInfo| other.name.eq_ignore_ascii_case(&column.name) && !other.generated;
+            existing.columns.iter().find(same).map(|other| (column.clone(), other.clone()))
+        };
+        let columns: Vec<_> = table.columns.iter().filter_map(find).collect();
+        if columns.is_empty() {
+            return Err(format!("{} has no column with the name of one in {}", to.table, from.table));
+        }
+        Ok(Self { from, to, create: Vec::new(), columns, with_rows: true })
+    }
+
+    /// The names of the columns that get values.
+    pub fn filled(&self) -> Vec<&str> {
+        self.columns.iter().map(|(_, column)| column.name.as_str()).collect()
+    }
+
+    fn select(&self) -> String {
+        let engine = self.from.engine;
+        let columns = self.columns.iter().map(|(column, _)| {
+            let name = quote(engine, &column.name);
+            // MySQL has no type for a time with its zone, so it gets the time in UTC.
+            let has_zone = Family::of(engine, &column.type_name) == Family::Moment;
+            if has_zone && self.to.engine == Engine::Mysql { format!("{name} AT TIME ZONE 'UTC'") } else { name }
+        });
+        let columns: Vec<String> = columns.collect();
+        format!("SELECT {} FROM {}", columns.join(", "), qualified(engine, &self.from.schema, &self.from.table))
+    }
+
+    /// The start of an `INSERT`, up to the rows or the query that returns them.
+    fn head(&self) -> String {
+        let engine = self.to.engine;
+        let names: Vec<String> = self.filled().into_iter().map(|name| quote(engine, name)).collect();
+        // Otherwise PostgreSQL refuses numbers for a column that is always numbered by itself.
+        let overriding = if engine == Engine::Postgres { " OVERRIDING SYSTEM VALUE" } else { "" };
+        format!("INSERT INTO {} ({}){overriding}", self.target(), names.join(", "))
+    }
+
+    fn target(&self) -> String {
+        qualified(self.to.engine, &self.to.schema, &self.to.table)
+    }
+
+    fn row(&self, row: &[Value]) -> String {
+        let values = self.columns.iter().zip(row).map(|((_, column), value)| write(self.to.engine, column, value));
+        format!("({})", values.collect::<Vec<_>>().join(", "))
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Moving the rows
+// ----------------------------------------------------------------------------
+
+impl Session {
+    /// Copies a table into this database: either everything, or nothing.
+    ///
+    /// `reader` is connected to the other database. There is none if both tables are in
+    /// this one, as SQLite would wait for itself then. `progress` gets the number of rows
+    /// so far, and stops the copy by returning `false`.
+    pub async fn copy_table(
+        &mut self,
+        copy: &TableCopy,
+        reader: Option<Session>,
+        mut progress: impl FnMut(usize) -> bool,
+    ) -> Result<Outcome> {
+        let is_mysql = self.engine() == Engine::Mysql;
+        if is_mysql {
+            // It would take the number 0 as a wish for the next free one.
+            self.exec("SET SESSION sql_mode = CONCAT(@@sql_mode, ',NO_AUTO_VALUE_ON_ZERO')").await?;
+            // Creating a table ends a transaction there, so it has to come first.
+            self.execute(&copy.create).await?;
+        }
+        let [begin, accept, undo] = self.step();
+        self.exec(begin).await?;
+        let copied = self.copy_all(copy, reader, &mut progress, !is_mysql).await;
+        let result = match copied {
+            Ok(outcome) => self.exec(accept).await.map(|()| outcome),
+            Err(error) => {
+                let _ = self.exec(undo).await;
+                Err(error)
+            }
+        };
+        if result.is_err() && is_mysql && !copy.create.is_empty() {
+            let _ = self.exec(&format!("DROP TABLE {}", copy.target())).await;
+        }
+        result
+    }
+
+    async fn copy_all(
+        &mut self,
+        copy: &TableCopy,
+        reader: Option<Session>,
+        progress: &mut impl FnMut(usize) -> bool,
+        create: bool,
+    ) -> Result<Outcome> {
+        for sql in copy.create.iter().filter(|_| create) {
+            self.exec(sql).await?;
+        }
+        if !copy.with_rows {
+            return Ok(Outcome::default());
+        }
+        let count = match reader {
+            Some(reader) => self.receive_rows(copy, reader, progress).await?,
+            None => {
+                let sql = format!("{} {}", copy.head(), copy.select());
+                match self.fetch(&sql, Window::ALL, &mut Collector::new(Window::ALL), false).await? {
+                    Finish::Affected(count) => count as usize,
+                    Finish::Rows | Finish::Done => 0,
+                }
+            }
+        };
+        let warning = self.pass_numbers(&copy.target(), &copy.filled()).await?;
+        Ok(Outcome { count, warning })
+    }
+
+    /// Reads and writes at the same time, with only a few batches in memory.
+    async fn receive_rows(
+        &mut self,
+        copy: &TableCopy,
+        mut reader: Session,
+        progress: &mut impl FnMut(usize) -> bool,
+    ) -> Result<usize> {
+        let (sender, mut batches) = mpsc::channel(4);
+        let (canceller, sql) = (reader.canceller(), copy.select());
+        let reading = tokio::spawn(async move {
+            let mut sink = Batches { sender, batch: Vec::new(), size: 0 };
+            reader.run(&sql, Window::ALL, &mut sink).await?;
+            sink.send();
+            Ok(())
+        });
+        let head = format!("{} VALUES ", copy.head());
+        let stopped = || DbError::new(ErrorKind::Cancelled, "The copy was stopped");
+        let mut count = 0;
+        let written = loop {
+            match tokio::time::timeout(PATIENCE, batches.recv()).await {
+                Ok(None) => break Ok(count),
+                Ok(Some(batch)) => {
+                    let rows: Vec<String> = batch.iter().map(|row| copy.row(row)).collect();
+                    if let Err(error) = self.exec(&format!("{head}{}", rows.join(", "))).await {
+                        break Err(error);
+                    }
+                    count += rows.len();
+                }
+                // The other database still looks for rows.
+                Err(_) => {}
+            }
+            if !progress(count) {
+                break Err(stopped());
+            }
+        };
+        drop(batches);
+        if written.is_err() {
+            let _ = canceller.cancel().await;
+        }
+        // A reader that failed looks as if there were no more rows, so ask it.
+        let read = reading.await.unwrap_or_else(|error| Err(DbError::new(ErrorKind::Io, error.to_string())));
+        written.and_then(|count| read.map(|()| count))
+    }
+}
+
+type Batch = Vec<Vec<Value>>;
+
+/// Hands the rows over in groups, and waits while the writer is behind.
+struct Batches {
+    sender: mpsc::Sender<Batch>,
+    batch: Batch,
+    size: usize,
+}
+
+impl Batches {
+    fn send(&mut self) -> Flow {
+        self.size = 0;
+        let batch = std::mem::take(&mut self.batch);
+        // A sink cannot await. The runtime moves its other tasks to another thread.
+        let sent = batch.is_empty() || tokio::task::block_in_place(|| self.sender.blocking_send(batch)).is_ok();
+        if sent { Flow::Continue } else { Flow::Stop }
+    }
+}
+
+impl Sink for Batches {
+    fn begin(&mut self, _: Vec<Column>) -> Result<()> {
+        Ok(())
+    }
+
+    fn row(&mut self, row: Vec<Value>) -> Result<Flow> {
+        let size = |value: &Value| match value {
+            Value::Null => 4,
+            Value::Number(text) | Value::Text(text) => text.len() + 4,
+            Value::Bytes(bytes) => bytes.len() * 2 + 4,
+        };
+        self.size += row.iter().map(size).sum::<usize>();
+        self.batch.push(row);
+        let is_full = self.batch.len() >= BATCH_ROWS || self.size >= BATCH_BYTES;
+        Ok(if is_full { self.send() } else { Flow::Continue })
+    }
+}
+
+/// Writes a value as the type of the new column wants it.
+fn write(engine: Engine, column: &ColumnInfo, value: &Value) -> String {
+    let is_bool = column.type_name.eq_ignore_ascii_case("boolean") || is_flag(engine, &column.type_name);
+    let yes_or_no = |yes: bool| match (engine, yes) {
+        (Engine::Postgres, yes) => yes.to_string(),
+        (_, yes) => u8::from(yes).to_string(),
+    };
+    match value {
+        Value::Text(text) if is_bool && (text == "true" || text == "false") => yes_or_no(text == "true"),
+        // As MySQL returns `BIT(1)`.
+        Value::Bytes(bytes) if is_bool => yes_or_no(bytes.iter().any(|byte| *byte != 0)),
+        // PostgreSQL takes a text for any type, but not a number for a text or a boolean.
+        Value::Number(text) if engine == Engine::Postgres => literal(engine, &Value::Text(text.clone())),
+        value => literal(engine, value),
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Columns in another database
+// ----------------------------------------------------------------------------
+
+/// What a type holds, whatever its name is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Family {
+    Bool,
+    /// With the number of bytes.
+    Integer(u8),
+    /// With digits and scale, as in `12,2`.
+    Decimal(Option<String>),
+    Float,
+    Double,
+    /// With the largest number of characters.
+    Char(u32),
+    Varchar(u32),
+    Text,
+    Bytes,
+    Date,
+    Time,
+    Timestamp,
+    /// In PostgreSQL, the time knows its zone.
+    Moment,
+    Json,
+    Uuid,
+}
+
+impl Family {
+    fn of(engine: Engine, type_name: &str) -> Self {
+        let name = type_name.to_ascii_lowercase();
+        let (base, rest) = name.split_once('(').unwrap_or((&name, ""));
+        let (arguments, tail) = rest.split_once(')').unwrap_or(("", ""));
+        let length = arguments.parse::<u32>().ok();
+        let digits = (!arguments.is_empty()).then(|| arguments.to_owned());
+        if name.ends_with("[]") {
+            return Family::Text;
+        }
+        if engine == Engine::Sqlite {
+            return Self::of_sqlite(base, digits);
+        }
+        let is_unsigned = name.contains("unsigned");
+        match base.trim().trim_end_matches(" unsigned") {
+            "boolean" | "bool" => Family::Bool,
+            "tinyint" | "bit" if length == Some(1) && engine == Engine::Mysql => Family::Bool,
+            "tinyint" | "year" => Family::Integer(2),
+            "smallint" if !is_unsigned => Family::Integer(2),
+            "int" if is_unsigned => Family::Integer(8),
+            "smallint" | "mediumint" | "int" | "integer" => Family::Integer(4),
+            "bigint" if is_unsigned => Family::Decimal(Some("20,0".into())),
+            "bigint" => Family::Integer(8),
+            "numeric" | "decimal" => Family::Decimal(digits),
+            "real" | "float" => Family::Float,
+            "double" | "double precision" => Family::Double,
+            "character" | "char" => Family::Char(length.unwrap_or(1)),
+            "character varying" | "varchar" => length.map_or(Family::Text, Family::Varchar),
+            "bit" if engine == Engine::Mysql => Family::Bytes,
+            "bytea" | "binary" | "varbinary" | "tinyblob" | "blob" | "mediumblob" | "longblob" => Family::Bytes,
+            "date" => Family::Date,
+            "time" | "time without time zone" => Family::Time,
+            "timestamp with time zone" => Family::Moment,
+            "timestamp" if tail.contains("with time zone") => Family::Moment,
+            "timestamp" | "timestamp without time zone" | "datetime" => Family::Timestamp,
+            "json" | "jsonb" => Family::Json,
+            "uuid" => Family::Uuid,
+            _ => Family::Text,
+        }
+    }
+
+    /// Any name is allowed there. These are the rules by which SQLite itself reads them, and
+    /// the common names for what it has no types for.
+    fn of_sqlite(base: &str, digits: Option<String>) -> Self {
+        let has = |words: &[&str]| words.iter().any(|word| base.contains(word));
+        match () {
+            () if has(&["bool"]) => Family::Bool,
+            () if has(&["int"]) => Family::Integer(8),
+            () if has(&["json"]) => Family::Json,
+            () if has(&["uuid"]) => Family::Uuid,
+            () if has(&["datetime", "timestamp"]) => Family::Timestamp,
+            () if has(&["date"]) => Family::Date,
+            () if has(&["time"]) => Family::Time,
+            () if has(&["numeric", "decimal"]) => Family::Decimal(digits),
+            () if has(&["real", "floa", "doub"]) => Family::Double,
+            () if has(&["blob"]) => Family::Bytes,
+            // The length in VARCHAR(20) is not checked, so longer texts can be in there.
+            () => Family::Text,
+        }
+    }
+
+    /// `is_indexed` says that the column is in a key or an index.
+    fn name(&self, engine: Engine, is_indexed: bool) -> String {
+        let with = |name: &str, arguments: &Option<String>| match arguments {
+            Some(arguments) => format!("{name}({arguments})"),
+            None => name.to_owned(),
+        };
+        match (engine, self) {
+            (Engine::Postgres, family) => match family {
+                Family::Bool => "boolean".into(),
+                Family::Integer(2) => "smallint".into(),
+                Family::Integer(4) => "integer".into(),
+                Family::Integer(_) => "bigint".into(),
+                Family::Decimal(digits) => with("numeric", digits),
+                Family::Float => "real".into(),
+                Family::Double => "double precision".into(),
+                Family::Char(length) => format!("character({length})"),
+                Family::Varchar(length) => format!("character varying({length})"),
+                Family::Text => "text".into(),
+                Family::Bytes => "bytea".into(),
+                Family::Date => "date".into(),
+                Family::Time => "time without time zone".into(),
+                Family::Timestamp => "timestamp without time zone".into(),
+                Family::Moment => "timestamp with time zone".into(),
+                Family::Json => "jsonb".into(),
+                Family::Uuid => "uuid".into(),
+            },
+            (Engine::Mysql, family) => match family {
+                Family::Bool => "tinyint(1)".into(),
+                Family::Integer(2) => "smallint".into(),
+                Family::Integer(4) => "int".into(),
+                Family::Integer(_) => "bigint".into(),
+                // Without digits, MySQL would keep none after the point.
+                Family::Decimal(digits) => with("decimal", &digits.clone().or(Some("65,30".into()))),
+                Family::Float => "float".into(),
+                Family::Double => "double".into(),
+                Family::Char(length) if *length <= 255 => format!("char({length})"),
+                // A row has room for 65535 bytes, and an index for 3072.
+                Family::Char(length) | Family::Varchar(length) if *length <= 4000 => format!("varchar({length})"),
+                Family::Uuid => "char(36)".into(),
+                Family::Char(_) | Family::Varchar(_) | Family::Text if is_indexed => "varchar(255)".into(),
+                Family::Char(_) | Family::Varchar(_) | Family::Text => "longtext".into(),
+                Family::Bytes if is_indexed => "varbinary(255)".into(),
+                Family::Bytes => "longblob".into(),
+                Family::Date => "date".into(),
+                Family::Time => "time(6)".into(),
+                Family::Timestamp | Family::Moment => "datetime(6)".into(),
+                Family::Json => "json".into(),
+            },
+            (Engine::Sqlite, family) => match family {
+                Family::Bool => "BOOLEAN".into(),
+                Family::Integer(_) => "INTEGER".into(),
+                Family::Decimal(digits) => with("DECIMAL", digits),
+                Family::Float | Family::Double => "REAL".into(),
+                Family::Char(length) | Family::Varchar(length) => format!("VARCHAR({length})"),
+                Family::Text | Family::Uuid => "TEXT".into(),
+                Family::Bytes => "BLOB".into(),
+                Family::Date => "DATE".into(),
+                Family::Time => "TIME".into(),
+                Family::Timestamp | Family::Moment => "TIMESTAMP".into(),
+                Family::Json => "JSON".into(),
+            },
+        }
+    }
+}
+
+/// Types that MySQL cannot put into an index as a whole, and that have no plain default.
+fn is_long(type_name: &str) -> bool {
+    let name = type_name.to_ascii_lowercase();
+    ["text", "blob", "json", "geometry"].iter().any(|word| name.contains(word))
+}
+
+fn convert(from: Engine, to: Engine, info: &ColumnInfo, is_only_key: bool, is_indexed: bool) -> ColumnInfo {
+    let mut new = info.clone();
+    // Its expression may read what is not there, so the new column keeps the values.
+    if new.generated {
+        (new.generated, new.default) = (false, None);
+    }
+    if new.default.as_ref().is_some_and(|sql| sql.starts_with("nextval(")) {
+        (new.identity, new.default) = (true, None);
+    }
+    if from == to {
+        return new;
+    }
+    let family = Family::of(from, &info.type_name);
+    // SQLite numbers such a column by itself.
+    let is_row_id = from == Engine::Sqlite && is_only_key && info.type_name.eq_ignore_ascii_case("integer");
+    new.identity = (new.identity || is_row_id) && matches!(family, Family::Integer(_));
+    if to == Engine::Mysql {
+        new.identity &= is_only_key;
+    }
+    new.type_name = family.name(to, is_indexed || info.primary_key);
+    new.attributes = None;
+    let default = info.default.as_ref().filter(|_| !new.identity && !info.generated);
+    new.default = default.and_then(|sql| convert_default(from, to, sql, &family));
+    if to == Engine::Mysql && is_long(&new.type_name) {
+        new.default = None;
+    }
+    new
+}
+
+/// Keeps a plain value and the current time. Anything else is an expression that the other
+/// database may not know.
+fn convert_default(from: Engine, to: Engine, sql: &str, family: &Family) -> Option<String> {
+    let tokens: Vec<_> = tokenize(sql, from.dialect()).into_iter().filter(|token| !token.is_trivia()).collect();
+    let words: Vec<&str> = tokens.iter().map(|token| &sql[token.range()]).collect();
+    // As in 'new'::text
+    let cast = words.iter().position(|word| *word == "::" || *word == ":").unwrap_or(words.len());
+    let (sign, words) = match &words[..cast] {
+        ["-", rest @ ..] => ("-", rest),
+        words => ("", words),
+    };
+    let first = words.first()?.to_ascii_lowercase();
+    if matches!(first.as_str(), "current_timestamp" | "now") {
+        return match (to, family) {
+            (Engine::Mysql, Family::Timestamp | Family::Moment) => Some("CURRENT_TIMESTAMP(6)".into()),
+            (_, Family::Timestamp | Family::Moment) => Some("CURRENT_TIMESTAMP".into()),
+            _ => None,
+        };
+    }
+    let &[word] = words else { return None };
+    let plain = word.trim_matches('\'');
+    if *family == Family::Bool {
+        return match (plain.to_ascii_lowercase().as_str(), to) {
+            ("true" | "1" | "t", Engine::Postgres) => Some("true".into()),
+            ("false" | "0" | "f", Engine::Postgres) => Some("false".into()),
+            ("true" | "1" | "t", _) => Some("1".into()),
+            ("false" | "0" | "f", _) => Some("0".into()),
+            _ => None,
+        };
+    }
+    match tokens[if sign.is_empty() { 0 } else { 1 }].kind {
+        TokenKind::Number => Some(format!("{sign}{word}")),
+        TokenKind::String => Some(literal(to, &Value::Text(string_value(from, word)?))),
+        _ => None,
+    }
+}
+
+/// The text behind a literal such as `'it''s'`.
+fn string_value(engine: Engine, sql: &str) -> Option<String> {
+    let mut left = sql.strip_prefix('\'')?.strip_suffix('\'')?.chars();
+    let mut text = String::new();
+    while let Some(character) = left.next() {
+        match character {
+            '\'' => text.extend(left.next()),
+            '\\' if engine == Engine::Mysql => match left.next()? {
+                'n' => text.push('\n'),
+                'r' => text.push('\r'),
+                't' => text.push('\t'),
+                other => text.push(other),
+            },
+            _ => text.push(character),
+        }
+    }
+    Some(text)
+}

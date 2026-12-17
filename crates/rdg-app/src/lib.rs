@@ -10,6 +10,7 @@ mod backend;
 mod change_dialog;
 mod compare_tab;
 mod console;
+mod copy_dialog;
 mod data_view;
 mod ddl_tab;
 mod editor;
@@ -35,6 +36,7 @@ mod table_tab;
 mod tests;
 mod theme;
 mod widgets;
+mod work_dialog;
 mod workspace;
 
 pub use app::{MainWindow, init, open_window};

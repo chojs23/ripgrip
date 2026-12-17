@@ -21,22 +21,23 @@ use gpui_kit::{
     px, size,
 };
 use rdg_db::{
-    Console, DataSource, DbError, DbObject, ObjectKind, SecretStore, Store, TableKind, WindowState, change::Item,
-    import::Imported,
+    Console, DataSource, DbError, DbObject, ObjectKind, Outcome, SecretStore, Store, TableKind, WindowState,
+    change::Item,
 };
 use uuid::Uuid;
 
 use crate::{
     action::{Action, Status, counted},
-    backend::Backend,
+    backend::{Backend, Work},
     compare_tab::CompareTab,
     console::{ConsoleTab, Document},
+    copy_dialog::CopyForm,
     ddl_tab::DdlTab,
     editor::{self, Format, ToggleComment},
     explorer::{self, Explorer, emit_from, new_source_menu},
     files::{SqlFile, choose_file, choose_new_file},
     grid, history,
-    import_dialog::ImportDialog,
+    import_dialog::ImportForm,
     keys::bind,
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
     schema_dialog::SchemaDialog,
@@ -48,6 +49,7 @@ use crate::{
         Question, ask, closable_tab, icon_button, island, opens_menu, small_text, tab, text_button, toggle_button,
         toolbar,
     },
+    work_dialog::Done,
     workspace::Workspace,
 };
 
@@ -527,6 +529,7 @@ impl MainWindow {
                     });
                 }
             }
+            Action::CopyTable { source, table } => self.copy_table(*source, table, window, cx),
             Action::ChooseSchemas(id) => {
                 let workspace = self.workspace.read(cx);
                 let (Some(source), Some(catalog)) = (source(id), workspace.catalog(*id)) else { return };
@@ -665,18 +668,47 @@ impl MainWindow {
         let Some(table) = workspace.read(cx).table(id, &object.schema, &object.name).cloned() else { return };
         let (app, object) = (cx.weak_entity(), object.clone());
         let to = (object.schema.clone(), &table);
-        let on_done = move |Imported { rows, warning }: Imported, window: &mut Window, cx: &mut App| {
+        let on_done = move |done: Done, window: &mut Window, cx: &mut App| {
             let _ = app.update(cx, |app, cx| {
-                let mut text = format!("{} imported into {}", counted(rows, "row"), object.name);
-                let is_error = warning.is_some();
-                if let Some(warning) = warning {
-                    text += &format!(". New rows may get numbers that are taken: {warning}");
-                }
-                app.say(Status { text, is_error }, cx);
+                let text = format!("{} imported into {}", counted(done.outcome.count, "row"), object.name);
+                app.say_outcome(text, done.outcome, cx);
                 app.rows_changed(id, &object, window, cx);
             });
         };
-        ImportDialog::open(path, to, &source, &workspace, on_done, window, cx);
+        ImportForm::open(path, to, source, &workspace, on_done, window, cx);
+    }
+
+    fn copy_table(&mut self, id: Uuid, object: &DbObject, window: &mut Window, cx: &mut Context<Self>) {
+        let workspace = self.workspace.clone();
+        let known = workspace.read(cx);
+        let table = known.table(id, &object.schema, &object.name).cloned();
+        let Some((source, table)) = known.source(id).cloned().zip(table) else { return };
+        let app = cx.weak_entity();
+        let on_done = move |Done { source, work, outcome }: Done, window: &mut Window, cx: &mut App| {
+            let Work::Copy { copy, .. } = &*work else { return };
+            let (schema, name) = (copy.to.schema.clone(), copy.to.table.clone());
+            let _ = app.update(cx, |app, cx| {
+                let text = match copy.with_rows {
+                    true => format!("{} copied into {name}", counted(outcome.count, "row")),
+                    false => format!("{name} was created without rows"),
+                };
+                app.say_outcome(text, outcome, cx);
+                let table = DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) };
+                match copy.create.is_empty() {
+                    true => app.rows_changed(source.id, &table, window, cx),
+                    false => app.structure_changed(source.id, Some(&table), window, cx),
+                }
+            });
+        };
+        CopyForm::open(source, object, table, &workspace, on_done, window, cx);
+    }
+
+    fn say_outcome(&mut self, mut text: String, outcome: Outcome, cx: &mut Context<Self>) {
+        let is_error = outcome.warning.is_some();
+        if let Some(warning) = outcome.warning {
+            text += &format!(". {warning}");
+        }
+        self.say(Status { text, is_error }, cx);
     }
 
     fn rows_changed(&mut self, source: Uuid, table: &DbObject, window: &mut Window, cx: &mut Context<Self>) {

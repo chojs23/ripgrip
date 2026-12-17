@@ -6,16 +6,17 @@
 use std::time::{Duration, Instant};
 
 use rdg_db::{
-    Catalog, ColumnInfo, DataSource, DbObject, Engine, ErrorKind, Finish, ForeignKey, Index, ObjectKind, RoutineKind,
-    Session, Ssh, TableKind, Tunnels, Value, ValueKind, Window,
+    Catalog, ColumnInfo, DataSource, DbObject, Engine, ErrorKind, Finish, ForeignKey, Index, ObjectKind, Outcome,
+    RoutineKind, Session, Ssh, TableKind, Tunnels, Value, ValueKind, Window,
     change::{self, Item, PartKind},
     compare::{Change, Comparison},
     complete,
+    copy::TableCopy,
     csv::{CsvFormat, Preview},
     design::{Design, DesignedColumn, can_change_columns, key_type},
     edit::{self, EditTarget, NewValue, RowChange, RowKey},
     export::{self, Exporter, Format},
-    import::{Import, Imported},
+    import::Import,
     navigate, template,
 };
 use uuid::Uuid;
@@ -358,7 +359,7 @@ async fn imports_a_file(server: Server) {
         columns: table.columns.iter().map(|column| (column.clone(), field(&column.name))).collect(),
         empty_is_null: true,
     };
-    assert_eq!(session.import(&import, |_| true).await.unwrap(), Imported { rows: 1303, warning: None });
+    assert_eq!(session.import(&import, |_| true).await.unwrap(), Outcome { count: 1303, warning: None });
 
     let found =
         rows(&mut session, "SELECT email, notes FROM customers WHERE id IN (10, 11, 12, 1399) ORDER BY id").await;
@@ -396,7 +397,7 @@ async fn new_rows_are_numbered_after_the_imported_ones() {
         columns: table.columns.iter().cloned().enumerate().map(|(field, column)| (column, field)).collect(),
         empty_is_null: true,
     };
-    assert_eq!(session.import(&import, |_| true).await.unwrap(), Imported { rows: 2, warning: None });
+    assert_eq!(session.import(&import, |_| true).await.unwrap(), Outcome { count: 2, warning: None });
     let numbers = rows(&mut session, "INSERT INTO numbers DEFAULT VALUES RETURNING *").await;
     assert_eq!(numbers, [["5", "8", "21", "500"].map(|number| Some(number.to_owned()))]);
 }
@@ -479,6 +480,7 @@ async fn creates_and_changes_a_table(server: Server) {
             name: String::new(),
             unique: false,
             constraint: false,
+            partial: false,
             columns: vec!["state".into(), "seen at".into()],
         }],
         foreign_keys: vec![ForeignKey {
@@ -528,6 +530,67 @@ async fn creates_and_changes_a_table(server: Server) {
 
     // Then there is nothing left to do.
     assert!(Design::of(&fixture.schema, &new).alter(engine, &new).is_err());
+}
+
+/// Goes to SQLite and back, so each database is both the old and the new place.
+async fn copies_a_table_to_another_database(server: Server) {
+    let engine = server.engine();
+    let (fixture, file) = (Fixture::new(server).await, Fixture::new(Server::Sqlite).await);
+    let mut session = fixture.session().await;
+    let (key, time, bytes) = match engine {
+        Engine::Postgres => ("INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY", "TIMESTAMPTZ", "BYTEA"),
+        Engine::Mysql => ("INT AUTO_INCREMENT PRIMARY KEY", "DATETIME", "BLOB"),
+        Engine::Sqlite => ("INTEGER PRIMARY KEY", "TIMESTAMP", "BLOB"),
+    };
+    let create = format!(
+        "CREATE TABLE things (id {key}, code VARCHAR(20) NOT NULL DEFAULT 'it''s new', price DECIMAL(10, 2), sold BOOLEAN
+         DEFAULT TRUE, made {time} DEFAULT CURRENT_TIMESTAMP, picture {bytes},
+         twice DECIMAL(10, 2) GENERATED ALWAYS AS (price * 2) STORED)"
+    );
+    run(&mut session, &create).await;
+    run(&mut session, "CREATE UNIQUE INDEX things_code ON things (code)").await;
+    allow_deep_recursion(&mut session, server).await;
+    run(
+        &mut session,
+        &format!("INSERT INTO things (code, price, sold) SELECT CONCAT('c', i), i, i > 600 FROM ({NUMBERS}) n"),
+    )
+    .await;
+    let image = if engine == Engine::Postgres { "'\\x00ff'" } else { "X'00FF'" };
+    run(&mut session, &format!("UPDATE things SET picture = {image}, code = 'a \"b\" 한' WHERE id = 7")).await;
+
+    let mut there = file.session().await;
+    let find = async |session: &mut Session, name: &str| {
+        session.introspect().await.unwrap().table(None, name).unwrap().1.clone()
+    };
+    let target = |fixture: &Fixture, table: &str| EditTarget {
+        engine: fixture.source.engine,
+        schema: fixture.schema.clone(),
+        table: table.into(),
+    };
+    let things = find(&mut session, "things").await;
+    let copy = TableCopy::into_new(target(&fixture, "things"), &things, target(&file, "things"), true).unwrap();
+    let reader = fixture.session().await;
+    let copied = there.copy_table(&copy, Some(reader), |_| true).await.unwrap();
+    assert_eq!(copied, Outcome { count: 1200, warning: None });
+
+    let things = find(&mut there, "things").await;
+    let copy = TableCopy::into_new(target(&file, "things"), &things, target(&fixture, "again"), true).unwrap();
+    let reader = file.session().await;
+    assert_eq!(session.copy_table(&copy, Some(reader), |_| true).await.unwrap().count, 1200);
+    let all = |table: &str| format!("SELECT id, code, price, sold, picture, twice FROM {table} ORDER BY id");
+    assert_eq!(rows(&mut session, &all("again")).await, rows(&mut session, &all("things")).await);
+
+    // Its defaults and numbers came along too.
+    run(&mut session, "INSERT INTO again (price) VALUES (5)").await;
+    let last = rows(&mut session, "SELECT id, code FROM again ORDER BY id DESC LIMIT 1").await;
+    assert_eq!(last, [[Some("1201".into()), Some("it's new".into())]]);
+
+    // Within one database there is no reader, and the table can be there already.
+    run(&mut session, "DELETE FROM again").await;
+    let (things, again) = (find(&mut session, "things").await, find(&mut session, "again").await);
+    let copy =
+        TableCopy::into_existing(target(&fixture, "things"), &things, target(&fixture, "again"), &again).unwrap();
+    assert_eq!(session.copy_table(&copy, None, |_| true).await.unwrap().count, 1200);
 }
 
 /// The newer schema has another type, a check, a view of a view and a routine. The older
@@ -606,6 +669,7 @@ for_each_engine!(
     finds_the_rows_that_belong_to_a_row,
     renames_and_drops_what_is_in_a_database,
     creates_and_changes_a_table,
+    copies_a_table_to_another_database,
     makes_a_schema_like_another,
     shows_how_to_create_a_table,
     explains_a_statement,

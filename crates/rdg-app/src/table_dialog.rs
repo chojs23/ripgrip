@@ -262,6 +262,7 @@ impl TableForm {
                 name: row.name.text(cx),
                 unique: row.unique,
                 constraint: false,
+                partial: false,
                 columns: row.columns.list(cx),
             };
             row.existing.clone().unwrap_or_else(new)

@@ -910,7 +910,7 @@ fn a_running_import_is_stopped() {
     app.import_customers(&format!("name\n{}", "Zoe\n".repeat(1_000_000)));
     app.click("Import");
     app.key("escape");
-    app.until_label("The import was stopped. Nothing was imported.");
+    app.until_label("Stopped. Nothing was imported.");
     app.screenshot("import stopped");
     assert_eq!(app.scalar("SELECT count(*) FROM customers"), "6");
 }
@@ -1051,4 +1051,20 @@ fn makes_an_old_schema_like_a_new_one() {
     let database = rusqlite::Connection::open(app.folder.path().join("old.db")).unwrap();
     let kept = database.query_row("SELECT name || vip FROM customers", [], |row| row.get::<_, String>(0)).unwrap();
     assert_eq!(kept, "Ada Park0");
+}
+
+#[test]
+fn copies_a_table_to_another_data_source() {
+    let mut app = Driver::open_files(&[("archive", "CREATE TABLE notes (id INTEGER)"), ("shop", SHOP)]);
+    app.open_tree_item("shop");
+    app.choose_in_menu(Role::TreeItem, "orders", "Copy Table to…");
+    app.until_label("Copy the rows too");
+    app.click("Target data source");
+    app.click_role(Role::MenuItem, "archive");
+    app.screenshot("copy");
+    app.click("Copy");
+    app.until_label("1200 rows copied into orders");
+    let archive = rusqlite::Connection::open(app.folder.path().join("archive.db")).unwrap();
+    let count = archive.query_row("SELECT count(*) FROM orders", [], |row| row.get::<_, i64>(0)).unwrap();
+    assert_eq!(count, 1200);
 }

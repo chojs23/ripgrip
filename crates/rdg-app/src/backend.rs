@@ -17,11 +17,12 @@ use std::{
 
 use gpui_kit::{Context, Task, Window as UiWindow};
 use rdg_db::{
-    Canceller, Catalog, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, MemorySecrets, Plan, Result,
+    Canceller, Catalog, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, MemorySecrets, Outcome, Plan, Result,
     ResultSet, SecretStore, Session, Tunnels, Window,
+    copy::TableCopy,
     csv::{CsvFormat, Preview},
     export::{Exporter, Format},
-    import::{Import, Imported},
+    import::Import,
     structure::Structure,
 };
 use tokio::{
@@ -191,9 +192,9 @@ pub enum Command {
     /// Changes the structure. This also ends with [`Event::Applied`].
     Execute(Vec<String>),
     Count(String),
-    Import {
-        import: Box<Import>,
-        /// Set by the user interface when the import has to stop. Cancelling the running
+    Work {
+        work: Arc<Work>,
+        /// Set by the user interface when the work has to stop. Cancelling the running
         /// statement is not enough, as the session may be between two of them.
         stop: Arc<AtomicBool>,
     },
@@ -206,6 +207,16 @@ pub enum Command {
     SetManual(bool),
     Commit,
     Rollback,
+}
+
+/// Something that can take long, and counts what it has done.
+pub enum Work {
+    Import(Import),
+    Copy {
+        copy: TableCopy,
+        /// The data source of the old table, if the session cannot read it.
+        from: Option<Box<DataSource>>,
+    },
 }
 
 pub enum Event {
@@ -223,9 +234,9 @@ pub enum Event {
     Applied(Result<()>),
     Counted(Result<String>),
     Exported(Result<(PathBuf, usize)>),
-    /// The number of rows so far.
-    Importing(usize),
-    Imported(Result<Imported>),
+    /// How far [`Command::Work`] is.
+    Progress(usize),
+    WorkDone(Result<Outcome>),
     Transaction {
         open: bool,
         result: Result<()>,
@@ -242,7 +253,7 @@ pub struct Execution {
     pub elapsed: Duration,
 }
 
-/// Often enough for a number that counts up. An import can do hundreds of steps a second,
+/// Often enough for a number that counts up. The work can do hundreds of steps a second,
 /// and each event draws the window again.
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -309,22 +320,19 @@ impl Actor {
                     self.drop_broken(&result);
                     self.emit(Event::Exported(result));
                 }
-                Command::Import { import, stop } => {
+                Command::Work { work, stop } => {
                     let (events, mut shown) = (self.events.clone(), Instant::now());
                     let progress = move |count| {
                         if shown.elapsed() >= PROGRESS_INTERVAL {
                             shown = Instant::now();
-                            let _ = events.send(Event::Importing(count));
+                            let _ = events.send(Event::Progress(count));
                         }
                         // Nobody receives the events if the window is closed.
                         !events.is_closed() && !stop.load(Ordering::Relaxed)
                     };
-                    let result = match self.session().await {
-                        Ok(session) => session.import(&import, progress).await,
-                        Err(error) => Err(error),
-                    };
+                    let result = self.work(&work, progress).await;
                     self.drop_broken(&result);
-                    self.emit(Event::Imported(result));
+                    self.emit(Event::WorkDone(result));
                 }
                 Command::SetManual(manual) => {
                     self.manual = manual;
@@ -357,6 +365,19 @@ impl Actor {
         self.drop_broken(&result);
         self.emit(Event::Applied(result));
         self.emit_transaction(Ok(()));
+    }
+
+    async fn work(&mut self, work: &Work, progress: impl FnMut(usize) -> bool) -> Result<Outcome> {
+        match work {
+            Work::Import(import) => self.session().await?.import(import, progress).await,
+            Work::Copy { copy, from } => {
+                let reader = match from {
+                    Some(from) => Some(connect(from, &self.access).await?),
+                    None => None,
+                };
+                self.session().await?.copy_table(copy, reader, progress).await
+            }
+        }
     }
 
     async fn run_all(&mut self, statements: Vec<String>, window: Window) {
