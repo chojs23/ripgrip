@@ -1,6 +1,6 @@
 //! Shows tables and the foreign keys between them as a picture that can be moved around.
 
-use std::{path::Path, rc::Rc};
+use std::{path::Path, rc::Rc, sync::Arc};
 
 use gpui_kit::{
     AnyElement, App, Bounds, Context, Div, Entity, EventEmitter, FillOptions, FillRule, FocusHandle, Focusable,
@@ -48,7 +48,7 @@ pub struct DiagramTab {
     pub scope: Scope,
     diagram: Rc<Diagram>,
     /// The structure that the diagram was made from.
-    catalog: Option<Catalog>,
+    catalog: Option<Arc<Catalog>>,
     keys_only: bool,
     /// Where the diagram starts, from the corner of the view.
     offset: Point<f32>,
@@ -118,8 +118,9 @@ impl DiagramTab {
             self.source = source.clone();
         }
         // While it is loaded again, there can be none.
-        if let Some(catalog) = workspace.catalog(self.source.id).filter(|now| Some(*now) != self.catalog.as_ref()) {
-            self.catalog = Some(catalog.clone());
+        let catalog = workspace.shared_catalog(self.source.id);
+        if catalog.is_some() && catalog != self.catalog {
+            self.catalog = catalog;
             self.draw_again(cx);
         }
     }

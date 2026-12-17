@@ -1,6 +1,9 @@
 //! The data sources and everything known about them, shared by all panels.
 
-use std::collections::{BTreeSet, HashMap};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Arc,
+};
 
 use gpui_kit::{Context, EventEmitter, Task};
 use rdg_db::{Catalog, Console, DataSource, DbError, ErrorKind, HiddenSchemas, Result, Schema, Store, Table};
@@ -21,7 +24,7 @@ pub struct Workspace {
 /// What is known about a data source besides its settings.
 #[derive(Default)]
 pub struct SourceState {
-    pub catalog: Option<Catalog>,
+    pub catalog: Option<Arc<Catalog>>,
     pub error: Option<String>,
     pub consoles: Vec<Console>,
     /// The other databases on the server.
@@ -83,7 +86,12 @@ impl Workspace {
     }
 
     pub fn catalog(&self, source: Uuid) -> Option<&Catalog> {
-        self.states.get(&source)?.catalog.as_ref()
+        self.states.get(&source)?.catalog.as_deref()
+    }
+
+    /// For those who keep it, as a copy can be large.
+    pub fn shared_catalog(&self, source: Uuid) -> Option<Arc<Catalog>> {
+        self.states.get(&source)?.catalog.clone()
     }
 
     /// The schemas that the user wants to see in the explorer. Completion and links
@@ -190,7 +198,7 @@ impl Workspace {
                     let others = catalog.databases.iter().skip(1);
                     state.databases = others.map(|name| source.for_database(name)).collect();
                 }
-                if state.catalog.replace(catalog).is_none() {
+                if state.catalog.replace(Arc::new(catalog)).is_none() {
                     cx.emit(FirstLoaded(id));
                 }
             }

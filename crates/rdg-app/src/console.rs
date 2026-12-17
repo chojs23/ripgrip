@@ -197,8 +197,8 @@ impl ConsoleTab {
     fn find_target(&self, result: &Entity<ResultView>, cx: &mut Context<Self>) {
         let workspace = self.workspace.clone();
         result.update(cx, |result, cx| {
-            let catalog = workspace.read(cx).catalog(self.source.id).cloned();
-            result.find_target(&self.source, catalog.as_ref(), cx);
+            let catalog = workspace.read(cx).shared_catalog(self.source.id);
+            result.find_target(&self.source, catalog.as_deref(), cx);
         });
     }
 
