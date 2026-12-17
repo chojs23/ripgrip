@@ -353,7 +353,7 @@ fn keep_attributes(before: &ColumnInfo, info: &ColumnInfo) -> ColumnInfo {
 }
 
 /// What differs, as parts of an `ALTER TABLE`.
-fn postgres_changes(before: &ColumnInfo, info: &ColumnInfo) -> Vec<String> {
+pub(crate) fn postgres_changes(before: &ColumnInfo, info: &ColumnInfo) -> Vec<String> {
     let name = identifier(Engine::Postgres, &info.name);
     let mut clauses = Vec::new();
     let mut alter = |change: String| clauses.push(format!("ALTER COLUMN {name} {change}"));

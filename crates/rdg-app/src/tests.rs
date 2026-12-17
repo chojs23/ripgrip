@@ -64,13 +64,21 @@ fn text_system() -> Arc<dyn PlatformTextSystem> {
 impl Driver {
     /// Starts the app with the shop database as its only data source.
     fn open() -> Self {
+        Self::open_files(&[("shop", SHOP)])
+    }
+
+    /// Starts the app with a database file for each name, filled by the SQL.
+    fn open_files(files: &[(&str, &str)]) -> Self {
         let folder = tempfile::tempdir().unwrap();
-        let database = folder.path().join("shop.db");
-        rusqlite::Connection::open(&database).unwrap().execute_batch(SHOP).unwrap();
-        let mut source = DataSource::new(Engine::Sqlite);
-        source.name = "shop".into();
-        source.database = database.to_string_lossy().into_owned();
-        Store::new(folder.path()).save_sources(&[source]).unwrap();
+        let sources = files.iter().map(|(name, sql)| {
+            let database = folder.path().join(format!("{name}.db"));
+            rusqlite::Connection::open(&database).unwrap().execute_batch(sql).unwrap();
+            let mut source = DataSource::new(Engine::Sqlite);
+            source.name = (*name).into();
+            source.database = database.to_string_lossy().into_owned();
+            source
+        });
+        Store::new(folder.path()).save_sources(&sources.collect::<Vec<_>>()).unwrap();
         Self::start(folder)
     }
 
@@ -1013,4 +1021,34 @@ fn a_row_is_shown_as_a_record() {
     app.key("down");
     app.key("secondary-c");
     assert_eq!(app.clipboard(), app.scalar("SELECT name FROM customers WHERE id = 3"));
+}
+
+/// What the shop was like some time ago.
+const OLD_SHOP: &str = "
+    CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE, city TEXT, fax TEXT);
+    CREATE TABLE carts (id INTEGER PRIMARY KEY);
+    INSERT INTO customers (name, city, fax) VALUES ('Ada Park', 'Seoul', '123');
+";
+
+#[test]
+fn makes_an_old_schema_like_a_new_one() {
+    let mut app = Driver::open_files(&[("old", OLD_SHOP), ("shop", SHOP)]);
+    app.open_tree_item("old");
+    app.choose_in_menu(Role::TreeItem, "main", "Compare Structure…");
+    app.click("Data source to match");
+    app.click_role(Role::MenuItem, "shop");
+    app.until_label("4 differences, 2 chosen");
+    app.screenshot("compare");
+
+    app.click("Choose all differences");
+    app.until_label("4 differences, 4 chosen");
+    app.click("Apply…");
+    app.until_label("Data is deleted in carts, customers.");
+    app.screenshot("compare apply");
+    app.click("Apply");
+    app.until_label("Both have the same structure");
+    app.screenshot("compare done");
+    let database = rusqlite::Connection::open(app.folder.path().join("old.db")).unwrap();
+    let kept = database.query_row("SELECT name || vip FROM customers", [], |row| row.get::<_, String>(0)).unwrap();
+    assert_eq!(kept, "Ada Park0");
 }

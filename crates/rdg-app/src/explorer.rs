@@ -775,6 +775,7 @@ fn context_menu(
         Target::Schema(name) => menu
             .item(item("New Query Console", Action::NewConsole(source)))
             .item(item("Refresh", Action::Refresh(source)))
+            .item(item("Compare Structure…", Action::CompareStructure { source, schema: name.clone() }))
             .item(item("Hide Schema", Action::HideSchema { source, schema: name.clone() }))
             .separator()
             .item(item("Copy Name", Action::Copy(name.clone()))),

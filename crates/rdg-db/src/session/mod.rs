@@ -445,7 +445,7 @@ impl Session {
         Ok(collector.results.pop().map(|r| r.rows).unwrap_or_default())
     }
 
-    async fn exec(&mut self, sql: &str) -> Result<()> {
+    pub(crate) async fn exec(&mut self, sql: &str) -> Result<()> {
         self.fetch(sql, Window::ALL, &mut Collector::new(Window::ALL), false).await.map(|_| ())
     }
 

@@ -71,22 +71,7 @@ impl Session {
             .await?;
         let Some(properties) = properties.first() else { return Ok(Vec::new()) };
 
-        let columns = self
-            .rows(&format!(
-                "SELECT quote_ident(a.attname), format_type(a.atttypid, a.atttypmod),
-                        (SELECT format('%I.%I', n.nspname, l.collname)
-                         FROM pg_collation l JOIN pg_namespace n ON n.oid = l.collnamespace
-                         WHERE l.oid = a.attcollation AND a.attcollation <> t.typcollation),
-                        a.attnotnull::int, pg_get_expr(d.adbin, d.adrelid),
-                        to_jsonb(a) ->> 'attidentity', to_jsonb(a) ->> 'attgenerated',
-                        col_description(a.attrelid, a.attnum)
-                 FROM pg_attribute a
-                 JOIN pg_type t ON t.oid = a.atttypid
-                 LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
-                 WHERE a.attrelid = {table} AND a.attnum > 0 AND NOT a.attisdropped
-                 ORDER BY a.attnum"
-            ))
-            .await?;
+        let columns = self.rows(&postgres_columns(&format!("a.attrelid = {table}"))).await?;
         let (partition_key, bound, parents) = (text(properties, 1), text(properties, 2), text(properties, 3));
         let definition = match kind {
             TableKind::View => format!("CREATE VIEW {name} AS\n{}", text(properties, 4).trim_end_matches(';')),
@@ -221,8 +206,28 @@ impl Session {
     }
 }
 
+/// The columns of tables. Names come last once more, those of the table and of the column
+/// without quotes.
+pub(crate) fn postgres_columns(condition: &str) -> String {
+    format!(
+        "SELECT quote_ident(a.attname), format_type(a.atttypid, a.atttypmod),
+                (SELECT format('%I.%I', n.nspname, l.collname)
+                 FROM pg_collation l JOIN pg_namespace n ON n.oid = l.collnamespace
+                 WHERE l.oid = a.attcollation AND a.attcollation <> t.typcollation),
+                a.attnotnull::int, pg_get_expr(d.adbin, d.adrelid),
+                to_jsonb(a) ->> 'attidentity', to_jsonb(a) ->> 'attgenerated',
+                col_description(a.attrelid, a.attnum), c.relname, a.attname
+         FROM pg_attribute a
+         JOIN pg_class c ON c.oid = a.attrelid
+         JOIN pg_type t ON t.oid = a.atttypid
+         LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+         WHERE a.attnum > 0 AND NOT a.attisdropped AND {condition}
+         ORDER BY c.relname, a.attnum"
+    )
+}
+
 /// Columns of the row: name, type, collation, not null, default, identity, generated.
-fn postgres_column(row: &Vec<Value>) -> String {
+pub(crate) fn postgres_column(row: &Vec<Value>) -> String {
     let mut sql = format!("{} {}", text(row, 0), text(row, 1));
     if let Some(collation) = optional(row, 2) {
         sql.push_str(&format!(" COLLATE {collation}"));

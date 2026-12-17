@@ -22,6 +22,7 @@ use rdg_db::{
     csv::{CsvFormat, Preview},
     export::{Exporter, Format},
     import::{Import, Imported},
+    structure::Structure,
 };
 use tokio::{
     runtime::Runtime,
@@ -85,6 +86,11 @@ impl Backend {
     pub fn ddl(&self, source: &DataSource, object: &DbObject) -> Job<Result<String>> {
         let (source, object, access) = (source.clone(), object.clone(), self.access.clone());
         self.spawn(async move { connect(&source, &access).await?.ddl(&object).await })
+    }
+
+    pub fn structure(&self, source: &DataSource, schema: &str) -> Job<Result<Structure>> {
+        let (source, schema, access) = (source.clone(), schema.to_owned(), self.access.clone());
+        self.spawn(async move { connect(&source, &access).await?.structure(&schema).await })
     }
 
     /// Reads the start of a file that is going to be imported.

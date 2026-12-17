@@ -9,6 +9,7 @@ use rdg_db::{
     Catalog, ColumnInfo, DataSource, DbObject, Engine, ErrorKind, Finish, ForeignKey, Index, ObjectKind, RoutineKind,
     Session, Ssh, TableKind, Tunnels, Value, ValueKind, Window,
     change::{self, Item, PartKind},
+    compare::{Change, Comparison},
     complete,
     csv::{CsvFormat, Preview},
     design::{Design, DesignedColumn, can_change_columns, key_type},
@@ -529,6 +530,52 @@ async fn creates_and_changes_a_table(server: Server) {
     assert!(Design::of(&fixture.schema, &new).alter(engine, &new).is_err());
 }
 
+/// The newer schema has another type, a check, a view of a view and a routine. The older
+/// one has a row that has to stay.
+async fn makes_a_schema_like_another(server: Server) {
+    let engine = server.engine();
+    let (newer, older) = (Fixture::new(server).await, Fixture::new(server).await);
+    let (mut model, mut target) = (newer.shop().await, older.shop().await);
+    run(&mut target, "ALTER TABLE customers ADD COLUMN old INT").await;
+    run(&mut target, "CREATE TABLE gone (id INT PRIMARY KEY)").await;
+    run(&mut model, "ALTER TABLE customers ADD COLUMN level INT DEFAULT 3").await;
+    run(&mut model, "CREATE INDEX orders_total ON orders (total)").await;
+    run(&mut model, "CREATE VIEW biggest AS SELECT id FROM big_orders WHERE total > 1000").await;
+    run(&mut model, "CREATE TABLE tags (name VARCHAR(20) PRIMARY KEY, CONSTRAINT named CHECK (name <> ''))").await;
+    if engine != Engine::Sqlite {
+        let change = if engine == Engine::Postgres { "ALTER COLUMN total TYPE" } else { "MODIFY COLUMN total" };
+        run(&mut model, "DROP VIEW biggest").await;
+        run(&mut model, "DROP VIEW big_orders").await;
+        run(&mut model, &format!("ALTER TABLE orders {change} DECIMAL(14, 2)")).await;
+        run(&mut model, "CREATE VIEW big_orders AS SELECT * FROM orders WHERE total > 500").await;
+        run(&mut model, "CREATE VIEW biggest AS SELECT id FROM big_orders WHERE total > 1000").await;
+        let routine = match engine {
+            Engine::Postgres => "CREATE FUNCTION twice(n INT) RETURNS INT LANGUAGE sql AS 'SELECT n * 2'",
+            _ => "CREATE FUNCTION twice(n INT) RETURNS INT DETERMINISTIC RETURN n * 2",
+        };
+        run(&mut model, routine).await;
+    }
+
+    let wanted = model.structure(&newer.schema).await.unwrap();
+    let comparison = Comparison::new(wanted.clone(), target.structure(&older.schema).await.unwrap());
+    let names: Vec<_> = comparison.differences.iter().map(|found| (found.change, &*found.name)).collect();
+    for expected in [
+        (Change::Alter, "customers"),
+        (Change::Drop, "gone"),
+        (Change::Alter, "orders"),
+        (Change::Create, "tags"),
+        (Change::Create, "biggest"),
+    ] {
+        assert!(names.contains(&expected), "{expected:?} is not in {names:?}");
+    }
+
+    target.execute(&comparison.migration(|_| true)).await.unwrap();
+    let after = target.structure(&older.schema).await.unwrap();
+    assert_eq!(Comparison::new(wanted, after).differences, []);
+    let kept = rows(&mut target, "SELECT email, level FROM customers ORDER BY id LIMIT 1").await;
+    assert_eq!(kept, [[Some("ada@example.com".into()), Some("3".into())]]);
+}
+
 macro_rules! for_each_engine {
     ($($test:ident),* $(,)?) => {
         mod sqlite {
@@ -559,6 +606,7 @@ for_each_engine!(
     finds_the_rows_that_belong_to_a_row,
     renames_and_drops_what_is_in_a_database,
     creates_and_changes_a_table,
+    makes_a_schema_like_another,
     shows_how_to_create_a_table,
     explains_a_statement,
     keeps_edits_in_a_manual_transaction,

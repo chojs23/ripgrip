@@ -2,6 +2,7 @@
 
 use gpui_kit::{
     App, Context, Entity, FocusHandle, Focusable as _, SharedString, Subscription, Window,
+    assets::IconName,
     component::{
         checkbox::Checkbox,
         h_flex,
@@ -20,6 +21,8 @@ use rdg_db::{
 
 use crate::{
     change_dialog::{ChangeDialog, ChangeForm, Look},
+    theme::palette,
+    widgets::icon_label,
     workspace::Workspace,
 };
 
@@ -98,6 +101,48 @@ impl Render for NameForm {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let field = div().flex_1().child(Input::new(&self.name).aria_label("Name"));
         h_flex().gap(px(12.)).child("Name").child(field)
+    }
+}
+
+// ----------------------------------------------------------------------------
+// A finished migration
+// ----------------------------------------------------------------------------
+
+/// Shows SQL that was made somewhere else, before it runs.
+pub struct MigrationForm {
+    pub schema: String,
+    pub statements: Vec<String>,
+    pub warning: Option<String>,
+}
+
+impl MigrationForm {
+    pub fn open(
+        self,
+        source: DataSource,
+        workspace: &Entity<Workspace>,
+        on_done: impl Fn(&mut Window, &mut App) + 'static,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let title = format!("Change {} in {}", self.schema, source.title());
+        let look = Look { title, button: "Apply", width: px(720.), preview_height: px(380.) };
+        ChangeDialog::open(look, cx.new(|_| self), source, workspace, on_done, window, cx);
+    }
+}
+
+impl ChangeForm for MigrationForm {
+    fn statements(&self, _: &App) -> Result<Vec<String>, SharedString> {
+        Ok(self.statements.clone())
+    }
+}
+
+impl Render for MigrationForm {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let color = palette(cx).warning;
+        match &self.warning {
+            Some(warning) => icon_label(IconName::TriangleAlert, warning.clone(), color),
+            None => div().child("These statements are run in this order."),
+        }
     }
 }
 

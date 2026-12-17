@@ -29,6 +29,7 @@ use uuid::Uuid;
 use crate::{
     action::{Action, Status, counted},
     backend::Backend,
+    compare_tab::CompareTab,
     console::{ConsoleTab, Document},
     ddl_tab::DdlTab,
     editor::{self, Format, ToggleComment},
@@ -37,7 +38,7 @@ use crate::{
     grid, history,
     import_dialog::ImportDialog,
     keys::bind,
-    object_dialogs::{NameForm, Removal, RemoveForm},
+    object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
     schema_dialog::SchemaDialog,
     source_dialog::{Confirmed, OnConfirm, PasswordPrompt, SourceDialog},
     table_dialog::TableForm,
@@ -206,6 +207,7 @@ enum Tab {
     Console(Entity<ConsoleTab>),
     Table(Entity<TableTab>),
     Ddl(Entity<DdlTab>),
+    Compare(Entity<CompareTab>),
 }
 
 impl Tab {
@@ -214,6 +216,7 @@ impl Tab {
             Tab::Console(tab) => tab.read(cx).source(),
             Tab::Table(tab) => &tab.read(cx).source,
             Tab::Ddl(tab) => &tab.read(cx).source,
+            Tab::Compare(tab) => &tab.read(cx).source,
         }
     }
 
@@ -222,6 +225,7 @@ impl Tab {
             Tab::Console(tab) => tab.read(cx).title(),
             Tab::Table(tab) => tab.read(cx).table.clone(),
             Tab::Ddl(tab) => format!("{} DDL", tab.read(cx).object.name),
+            Tab::Compare(tab) => tab.read(cx).title(),
         }
     }
 
@@ -231,6 +235,7 @@ impl Tab {
             Tab::Console(_) => IconName::SquareTerminal,
             Tab::Table(_) => IconName::Table,
             Tab::Ddl(_) => IconName::FileCode,
+            Tab::Compare(_) => IconName::GitCompare,
         }
     }
 
@@ -238,7 +243,7 @@ impl Tab {
         match self {
             Tab::Console(tab) => tab.read(cx).unsaved(cx),
             Tab::Table(tab) => tab.read(cx).unsaved(cx),
-            Tab::Ddl(_) => None,
+            Tab::Ddl(_) | Tab::Compare(_) => None,
         }
     }
 
@@ -247,6 +252,7 @@ impl Tab {
             Tab::Console(tab) => tab.focus_handle(cx),
             Tab::Table(tab) => tab.focus_handle(cx),
             Tab::Ddl(tab) => tab.focus_handle(cx),
+            Tab::Compare(tab) => tab.focus_handle(cx),
         };
         handle.focus(window, cx);
     }
@@ -334,7 +340,7 @@ impl MainWindow {
     pub fn open_table_tab(&self) -> Option<&Entity<TableTab>> {
         match self.tabs.get(self.active)? {
             Tab::Table(tab) => Some(tab),
-            Tab::Console(_) | Tab::Ddl(_) => None,
+            _ => None,
         }
     }
 
@@ -469,6 +475,23 @@ impl MainWindow {
                 };
                 NameForm::open(None, source, &workspace, on_done, window, cx);
             }
+            Action::CompareStructure { source: id, schema } => {
+                let Some(source) = source(id) else { return };
+                let (workspace, schema) = (self.workspace.clone(), schema.clone());
+                let tab = cx.new(|cx| CompareTab::new(&workspace, source, schema, window, cx));
+                cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx))
+                    .detach();
+                self.add_tab(Tab::Compare(tab), window, cx);
+            }
+            Action::Migrate { source: id, schema, statements, warning } => {
+                let Some(source) = self.writable(*id, cx) else { return };
+                let (app, id, name, workspace) = (cx.weak_entity(), *id, schema.clone(), self.workspace.clone());
+                let on_done = move |window: &mut Window, cx: &mut App| {
+                    let _ = app.update(cx, |app, cx| app.migrated(id, &name, window, cx));
+                };
+                let (schema, statements, warning) = (schema.clone(), statements.clone(), warning.clone());
+                MigrationForm { schema, statements, warning }.open(source, &workspace, on_done, window, cx);
+            }
             Action::Rename { source: id, item } => {
                 let Some(source) = self.writable(*id, cx) else { return };
                 let (app, old, id, workspace) = (cx.weak_entity(), item.clone(), *id, self.workspace.clone());
@@ -556,6 +579,18 @@ impl MainWindow {
         self.structure_changed(source, Some(&table), window, cx);
     }
 
+    fn migrated(&mut self, source: Uuid, schema: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.say(Status { text: format!("{schema} changed"), is_error: false }, cx);
+        self.structure_changed(source, None, window, cx);
+        for tab in &self.tabs {
+            if let Tab::Compare(tab) = tab
+                && tab.read(cx).is_about(source)
+            {
+                tab.update(cx, |tab, cx| tab.load(window, cx));
+            }
+        }
+    }
+
     fn renamed(&mut self, source: Uuid, item: &Item, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         // Where an object is now, if this has moved it.
         let moved = |schema: &str, object: &str, is_routine: bool| match item {
@@ -579,7 +614,7 @@ impl MainWindow {
                         (tab.object.schema, tab.object.name) = moved;
                     }
                 }),
-                Tab::Console(_) => {}
+                Tab::Console(_) | Tab::Compare(_) => {}
             }
         }
         let text = if item.name() == name { format!("{name} changed") } else { format!("Renamed to {name}") };
@@ -608,7 +643,7 @@ impl MainWindow {
                     let object = &tab.read(cx).object;
                     is_gone(&object.schema, &object.name, &object.kind)
                 }
-                Tab::Console(_) => false,
+                Tab::Console(_) | Tab::Compare(_) => false,
             };
             gone && tab.source(cx).id == source
         });
@@ -859,6 +894,7 @@ impl MainWindow {
                 (Tab::Console(a), Tab::Console(b)) => a == b,
                 (Tab::Table(a), Tab::Table(b)) => a == b,
                 (Tab::Ddl(a), Tab::Ddl(b)) => a == b,
+                (Tab::Compare(a), Tab::Compare(b)) => a == b,
                 _ => false,
             };
             if let Some(index) = app.tabs.iter().position(same) {
@@ -897,7 +933,7 @@ impl MainWindow {
     fn save_consoles(&mut self, cx: &mut Context<Self>) -> Vec<DbError> {
         let consoles = self.tabs.iter().filter_map(|tab| match tab {
             Tab::Console(tab) => Some(tab.clone()),
-            Tab::Table(_) | Tab::Ddl(_) => None,
+            _ => None,
         });
         consoles.filter_map(|tab| tab.update(cx, |tab, cx| tab.save_console(cx)).err()).collect()
     }
@@ -989,7 +1025,7 @@ impl MainWindow {
         match self.tabs.get(self.active) {
             Some(Tab::Console(tab)) => tab.update(cx, |tab, cx| tab.execute_or_submit(window, cx)),
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
-            Some(Tab::Ddl(_)) | None => {}
+            Some(Tab::Ddl(_) | Tab::Compare(_)) | None => {}
         }
     }
 
@@ -1009,6 +1045,7 @@ impl MainWindow {
         match self.tabs.get(self.active) {
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
             Some(Tab::Ddl(tab)) => tab.update(cx, |tab, cx| tab.load(None, window, cx)),
+            Some(Tab::Compare(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
             Some(Tab::Console(_)) | None => {}
         }
     }
@@ -1096,6 +1133,7 @@ impl MainWindow {
             }
             Tab::Table(tab) => (tab.clone().into_any_element(), None),
             Tab::Ddl(tab) => (tab.clone().into_any_element(), None),
+            Tab::Compare(tab) => (tab.clone().into_any_element(), None),
         };
         let content = v_flex().size_full().child(self.tab_bar(cx)).child(div().flex_1().min_h_0().child(content));
         let Some(output) = output else {

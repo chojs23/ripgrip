@@ -41,6 +41,19 @@ pub enum Action {
         table: Option<String>,
     },
     NewSchema(Uuid),
+    /// Opens a tab that shows what differs between this schema and another one.
+    CompareStructure {
+        source: Uuid,
+        schema: String,
+    },
+    /// Runs SQL that was made for this schema, after it was shown.
+    Migrate {
+        source: Uuid,
+        schema: String,
+        statements: Vec<String>,
+        /// What the user should know before that.
+        warning: Option<String>,
+    },
     Rename {
         source: Uuid,
         item: Item,
