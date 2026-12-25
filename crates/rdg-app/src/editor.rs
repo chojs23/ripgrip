@@ -33,8 +33,8 @@ use uuid::Uuid;
 
 use crate::{
     action::Action,
-    keys::bind,
-    theme::{CODE_FONT, TEXT, palette},
+    keys::{Area, Command, bind},
+    theme::{CODE_FONT, code_text, palette},
     workspace::Workspace,
 };
 
@@ -46,11 +46,17 @@ const IN_DATABASE: &str = "sql:database";
 
 pub fn bind_keys(cx: &mut App) {
     bind("tab", AcceptCompletion, Some("SqlEditor > Input"), cx);
-    bind("ctrl-space", ShowCompletions, Some("SqlEditor > Input"), cx);
-    bind("secondary-/", ToggleComment, Some("SqlEditor > Input"), cx);
-    bind("secondary-alt-l", Format, Some("SqlEditor > Input"), cx);
-    bind("secondary-b", GoToDefinition, Some("SqlEditor > Input"), cx);
-    bind("f4", OpenData, Some("SqlEditor > Input"), cx);
+}
+
+pub fn commands() -> Vec<Command> {
+    let area = Area::Editor;
+    vec![
+        Command::new(area, "editor.complete", "Show Completions", "ctrl-space", ShowCompletions),
+        Command::new(area, "editor.comment", "Comment with Line Comment", "secondary-/", ToggleComment),
+        Command::new(area, "editor.format", "Format SQL", "secondary-alt-l", Format),
+        Command::new(area, "editor.definition", "Go to Definition", "secondary-b", GoToDefinition),
+        Command::new(area, "editor.data", "Open Data", "f4", OpenData),
+    ]
 }
 
 pub struct SqlEditor {
@@ -315,12 +321,12 @@ impl Render for SqlEditor {
             .size_full()
             .key_context("SqlEditor")
             .font_family(CODE_FONT)
-            .text_size(TEXT)
+            .text_size(code_text(cx))
             .on_action(cx.listener(Self::on_accept))
             .on_action(cx.listener(Self::on_toggle_comment))
             .on_action(cx.listener(|editor, _: &Format, window, cx| editor.format(window, cx)))
             .on_action(cx.listener(|editor, _: &OpenData, _, cx| editor.open_data(cx)))
-            .child(editor.h(relative(1.)).aria_label("SQL").appearance(false).text_size(TEXT))
+            .child(editor.h(relative(1.)).aria_label("SQL").appearance(false).text_size(code_text(cx)))
     }
 }
 

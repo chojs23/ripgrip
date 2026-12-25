@@ -33,6 +33,8 @@ mod record_panel;
 mod results;
 mod schema_dialog;
 mod search_list;
+mod settings;
+mod settings_dialog;
 mod source_dialog;
 mod table_data;
 mod table_dialog;

@@ -12,7 +12,7 @@ use gpui_kit::{
     assets::IconName,
     canvas,
     component::{
-        FocusableExt as _, Icon, Sizable as _, Size, h_flex,
+        FocusableExt as _, Icon, Sizable as _, Size, Theme, h_flex,
         input::{Copy, Input, InputEvent, InputState, SelectAll},
         menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem, ShowContextMenu},
         table::{Column as TableColumn, DataTable, TableDelegate, TableEvent, TableState},
@@ -26,12 +26,11 @@ use rdg_db::{Column, ColumnLayout, Value};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr as _};
 
 use crate::{
-    keys::bind,
-    theme::{CODE_FONT, CODE_GLYPH, ROW_HEIGHT, SMALL_TEXT, TEXT, palette},
+    keys::{Area, Command, bind},
+    theme::{CODE_FONT, SMALL_TEXT, code_glyph, code_row_height, code_text, palette},
     widgets::{MenuKey, icon_button},
 };
 
-const HEADER_HEIGHT: Pixels = px(26.);
 const PADDING: f32 = 8.;
 const MIN_WIDTH: f32 = 40.;
 const MAX_AUTO_WIDTH: f32 = 320.;
@@ -158,12 +157,18 @@ pub fn bind_keys(cx: &mut App) {
     bind("escape", CancelEdit, Some("Grid > Input"), cx);
     bind("secondary-c", Copy, Some(CONTEXT), cx);
     bind("secondary-a", SelectAll, Some(CONTEXT), cx);
-    bind("secondary-alt-n", SetNull, Some(CONTEXT), cx);
-    bind("secondary-alt-d", SetDefault, Some(CONTEXT), cx);
-    bind("secondary-d", CloneRow, Some(CONTEXT), cx);
-    bind("secondary-backspace", DeleteRows, Some(CONTEXT), cx);
-    bind("f4", FollowLink, Some(CONTEXT), cx);
     bind("secondary-b", FollowLink, Some(CONTEXT), cx);
+}
+
+pub fn commands() -> Vec<Command> {
+    let area = Area::Grid;
+    vec![
+        Command::new(area, "data.null", "Set NULL", "secondary-alt-n", SetNull),
+        Command::new(area, "data.default", "Set DEFAULT", "secondary-alt-d", SetDefault),
+        Command::new(area, "data.clone", "Clone Row", "secondary-d", CloneRow),
+        Command::new(area, "data.delete", "Delete Rows", "secondary-backspace", DeleteRows),
+        Command::new(area, "data.follow", "Go to Referenced Row", "f4", FollowLink),
+    ]
 }
 
 /// Row and column, as they are on the screen. Everyone else counts the columns of the
@@ -174,12 +179,14 @@ pub struct Grid<M: GridModel> {
     table: Entity<TableState<Cells<M>>>,
     pub editor: Entity<InputState>,
     focus: FocusHandle,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 /// The state that a cell needs to draw itself. The table owns it.
 pub struct Cells<M: GridModel> {
     model: M,
+    /// The width of a letter.
+    glyph: Pixels,
     /// One per column of the model. The gutter is not in here.
     widths: Vec<Pixels>,
     /// The columns of the model that got their width from the user.
@@ -213,7 +220,8 @@ impl<M: GridModel> Grid<M> {
     pub fn new(model: M, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let editor = cx.new(|cx| InputState::new(window, cx));
         let cells = Cells {
-            widths: fit_widths(&model),
+            glyph: code_glyph(cx),
+            widths: fit_widths(&model, code_glyph(cx)),
             resized: BTreeSet::new(),
             shown: (0..model.columns().len()).collect(),
             pinned: 0,
@@ -247,7 +255,13 @@ impl<M: GridModel> Grid<M> {
                 grid.commit(cx);
             }
         });
-        Self { table, editor, focus: cx.focus_handle(), _subscriptions: [arranged, left] }
+        let settings = cx.observe_global::<Theme>(|grid, cx| {
+            let glyph = code_glyph(cx);
+            if grid.cells(cx).glyph != glyph {
+                grid.update_cells(cx, |cells| cells.use_glyph(glyph));
+            }
+        });
+        Self { table, editor, focus: cx.focus_handle(), _subscriptions: [arranged, left, settings] }
     }
 
     fn cells<'a>(&self, cx: &'a App) -> &'a Cells<M> {
@@ -673,8 +687,8 @@ impl<M: GridModel> Render for Grid<M> {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let table = DataTable::new(&self.table)
             .accessibility_label("Data")
-            .with_size(Size::Size(ROW_HEIGHT))
-            .header_row_height(HEADER_HEIGHT)
+            .with_size(Size::Size(code_row_height(cx)))
+            .header_row_height(code_row_height(cx) + px(2.))
             .bordered(false)
             .focus_ring(false);
         // Without a handler an input method stays off, so only cells that can be
@@ -692,7 +706,7 @@ impl<M: GridModel> Render for Grid<M> {
             .track_focus(&self.focus)
             .relative()
             .size_full()
-            .text_size(TEXT)
+            .text_size(code_text(cx))
             .on_action(cx.listener(Self::on_move))
             .on_action(cx.listener(Self::on_edit))
             .on_action(cx.listener(Self::on_edit_next))
@@ -779,6 +793,15 @@ impl<M: GridModel> Cells<M> {
         }
     }
 
+    /// The text has another size now. Columns that the user has resized stay as they are.
+    fn use_glyph(&mut self, glyph: Pixels) {
+        self.glyph = glyph;
+        let widths = fit_widths(&self.model, glyph).into_iter().enumerate();
+        for (column, width) in widths.filter(|(column, _)| !self.resized.contains(column)) {
+            self.widths[column] = width;
+        }
+    }
+
     /// Takes over the widths of the shown columns.
     fn resize(&mut self, widths: &[Pixels]) {
         for (&column, &width) in self.shown.iter().zip(widths) {
@@ -805,7 +828,7 @@ impl<M: GridModel> Cells<M> {
     fn use_layout(&mut self, layout: &ColumnLayout) {
         let columns = self.model.columns();
         let find = |name: &String| columns.iter().position(|column| column.name == *name);
-        self.widths = fit_widths(&self.model);
+        self.widths = fit_widths(&self.model, self.glyph);
         self.resized.clear();
         for (column, &width) in layout.widths.iter().filter_map(|(name, width)| Some((find(name)?, width))) {
             self.widths[column] = px(width);
@@ -827,7 +850,7 @@ impl<M: GridModel> Cells<M> {
 
     fn gutter_width(&self) -> Pixels {
         let digits = self.model.row_count().checked_sub(1).map_or(1, |last| self.model.row_label(last).chars().count());
-        px((digits as f32 * CODE_GLYPH + 2. * PADDING + 4.).max(36.))
+        (self.glyph * digits as f32 + px(2. * PADDING + 4.)).max(px(36.))
     }
 
     fn gutter_cell(&self, row: usize, cx: &App) -> impl IntoElement + use<M> {
@@ -1023,7 +1046,8 @@ impl<M: GridModel> TableDelegate for Cells<M> {
 
         if self.editing == Some(cell) {
             // The same padding as the text, so that it does not jump.
-            let input = Input::new(&self.editor).appearance(false).px_0().h(ROW_HEIGHT - px(2.)).text_size(TEXT);
+            let height = code_row_height(cx) - px(2.);
+            let input = Input::new(&self.editor).appearance(false).px_0().h(height).text_size(code_text(cx));
             return element.bg(colors.island).child(frame).child(input).into_any_element();
         }
         let (text, is_value) = self.cell_text(row, column);
@@ -1113,7 +1137,7 @@ impl<M: GridModel> TableDelegate for Cells<M> {
 }
 
 /// Picks column widths from the header and the first rows.
-fn fit_widths(model: &impl GridModel) -> Vec<Pixels> {
+fn fit_widths(model: &impl GridModel, glyph: Pixels) -> Vec<Pixels> {
     let columns = model.columns().iter().enumerate();
     let width = |(index, column): (usize, &Column)| {
         let length = |row: usize| {
@@ -1123,7 +1147,7 @@ fn fit_widths(model: &impl GridModel) -> Vec<Pixels> {
         let cells = (0..model.row_count().min(100)).map(length).max().unwrap_or(0);
         // The header also holds the sort arrow and, for keys, an icon.
         let header = column.name.width() + 4;
-        px((cells.max(header) as f32 * CODE_GLYPH + 2. * PADDING + 2.).clamp(60., MAX_AUTO_WIDTH))
+        (glyph * cells.max(header) as f32 + px(2. * PADDING + 2.)).clamp(px(60.), px(MAX_AUTO_WIDTH))
     };
     columns.map(width).collect()
 }

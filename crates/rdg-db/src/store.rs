@@ -14,6 +14,7 @@ use crate::{DataSource, Result};
 /// ```text
 /// data_sources.json
 /// window.json
+/// settings.json
 /// hidden_schemas.json
 /// consoles/<data source id>/console.sql
 /// consoles/<data source id>/databases.json

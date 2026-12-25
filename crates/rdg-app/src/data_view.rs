@@ -26,7 +26,7 @@ use crate::{
     grid::{Grid, GridEvent, GridModel as _},
     record_panel::RecordPanel,
     table_data::{Arrangement, TableData},
-    theme::{CODE_FONT, SMALL_TEXT, TEXT, palette},
+    theme::{CODE_FONT, SMALL_TEXT, TEXT, code_text, palette},
     widgets::{
         Question, ask, dialog_footer, icon_button, plain, small_text, tinted_icon_button, toggle_button,
         toolbar_separator,
@@ -490,7 +490,7 @@ impl Render for ValuePanel {
         let Some(title) = self.title.clone() else {
             return panel.child(small_text("Select a cell to see its value", colors.text_faint));
         };
-        let text = Textarea::new(&self.text).aria_label("Value").h(relative(1.)).text_size(TEXT);
+        let text = Textarea::new(&self.text).aria_label("Value").h(relative(1.)).text_size(code_text(cx));
         panel
             .child(div().text_size(SMALL_TEXT).text_color(colors.text_muted).truncate().child(title))
             .child(div().flex_1().min_h_0().font_family(CODE_FONT).child(text))

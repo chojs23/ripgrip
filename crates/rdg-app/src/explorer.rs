@@ -36,7 +36,7 @@ use uuid::Uuid;
 use crate::{
     action::Action,
     app::NewConsole,
-    keys::bind,
+    keys::{Area, Command, bind},
     theme::{self, Palette, ROW_HEIGHT, SMALL_TEXT, TEXT, palette},
     widgets::{MenuKey, icon_button, opens_menu, toolbar},
     workspace::{FirstLoaded, SourceState, Workspace},
@@ -66,11 +66,17 @@ pub fn bind_keys(cx: &mut App) {
     bind("left", Key::Fold, Some(CONTEXT), cx);
     bind("enter", Key::Open, Some(CONTEXT), cx);
     bind("f4", Key::Open, Some(CONTEXT), cx);
-    bind("secondary-b", Key::ShowDdl, Some(CONTEXT), cx);
-    bind("secondary-f6", Key::Modify, Some(CONTEXT), cx);
-    bind("shift-f6", Key::Rename, Some(CONTEXT), cx);
-    bind("secondary-backspace", Key::Drop, Some(CONTEXT), cx);
     bind("delete", Key::Drop, Some(CONTEXT), cx);
+}
+
+pub fn commands() -> Vec<Command> {
+    let command = |id, label, key, action: Key| Command::new(Area::Explorer, id, label, key, action);
+    vec![
+        command("explorer.ddl", "Show DDL", "secondary-b", Key::ShowDdl),
+        command("explorer.modify", "Modify Table", "secondary-f6", Key::Modify),
+        command("explorer.rename", "Rename", "shift-f6", Key::Rename),
+        command("explorer.drop", "Drop", "secondary-backspace", Key::Drop),
+    ]
 }
 
 pub struct Explorer {

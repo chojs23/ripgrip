@@ -3,8 +3,8 @@
 use std::{collections::BTreeSet, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
-    AnyWindowHandle, App, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, Focusable as _, FontWeight, Menu,
-    MenuItem, OsAction, Pixels, QuitMode, SharedString, Subscription, Task, TitlebarOptions, WeakEntity, Window,
+    AnyElement, AnyWindowHandle, App, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, Focusable as _,
+    FontWeight, Menu, MenuItem, OsAction, Pixels, QuitMode, Subscription, Task, TitlebarOptions, WeakEntity, Window,
     WindowBounds, WindowDecorations, WindowOptions, actions,
     assets::IconName,
     component::{
@@ -21,7 +21,7 @@ use gpui_kit::{
     px, size,
 };
 use rdg_db::{
-    Console, DataSource, DbError, DbObject, ObjectKind, Outcome, SecretStore, Store, TableKind, WindowState,
+    Console, DataSource, DbError, DbObject, ObjectKind, Outcome, SecretStore, Settings, Store, TableKind, WindowState,
     change::Item, diagram::Scope,
 };
 use uuid::Uuid;
@@ -42,10 +42,11 @@ use crate::{
     go_to::GoTo,
     grid,
     import_dialog::ImportForm,
-    keys::bind,
+    keys::{self, Area, Command, bind},
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
     schema_dialog::SchemaDialog,
-    search_list,
+    search_list, settings,
+    settings_dialog::SettingsDialog,
     source_dialog::{Confirmed, OnConfirm, PasswordPrompt, SourceDialog},
     table_dialog::TableForm,
     table_tab::TableTab,
@@ -72,6 +73,7 @@ actions!(
         CloseTab,
         ToggleExplorer,
         GoToName,
+        OpenSettings,
         Run,
         Explain,
         ShowHistory,
@@ -95,19 +97,6 @@ pub fn init(cx: &mut App) {
     editor::bind_keys(cx);
     explorer::bind_keys(cx);
     search_list::bind_keys(cx);
-    bind("secondary-shift-l", NewConsole, Some(CONTEXT), cx);
-    bind("secondary-w", CloseTab, Some(CONTEXT), cx);
-    bind("secondary-o", OpenFile, Some(CONTEXT), cx);
-    bind("secondary-s", Save, Some(CONTEXT), cx);
-    bind("secondary-shift-s", SaveAs, Some(CONTEXT), cx);
-    bind("secondary-1", ToggleExplorer, Some(CONTEXT), cx);
-    bind("secondary-p", GoToName, Some(CONTEXT), cx);
-    bind("secondary-r", Reload, Some(CONTEXT), cx);
-    bind("secondary-enter", Run, Some(CONTEXT), cx);
-    bind("secondary-shift-e", Explain, Some(CONTEXT), cx);
-    bind("secondary-alt-e", ShowHistory, Some(CONTEXT), cx);
-    // Text fields have their own use for this key, and they come first.
-    bind("secondary-enter", Run, Some("MainWindow > Input"), cx);
     bind("secondary-q", Quit, None, cx);
     if cfg!(target_os = "macos") {
         bind("cmd-h", Hide, None, cx);
@@ -116,9 +105,37 @@ pub fn init(cx: &mut App) {
         cx.on_action(|_: &Hide, cx| cx.hide());
         cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
     }
-    // Only macOS shows these menus, so they may hold its own items.
-    cx.set_menus([
+    let commands = [commands(), explorer::commands(), editor::commands(), grid::commands()];
+    keys::install(commands.into_iter().flatten().collect(), cx);
+    // The menus show the shortcuts, as they are at that time.
+    settings::on_change(cx, |cx| cx.set_menus(menus()));
+    settings::apply(Settings::default(), cx);
+}
+
+fn commands() -> Vec<Command> {
+    let area = Area::Window;
+    vec![
+        Command::new(area, "console.new", "New Query Console", "secondary-shift-l", NewConsole),
+        Command::new(area, "file.open", "Open SQL File", "secondary-o", OpenFile),
+        Command::new(area, "file.save", "Save", "secondary-s", Save),
+        Command::new(area, "file.save-as", "Save As", "secondary-shift-s", SaveAs),
+        Command::new(area, "tab.close", "Close Tab", "secondary-w", CloseTab),
+        Command::new(area, "go-to", "Go to", "secondary-p", GoToName),
+        Command::new(area, "explorer", "Database Explorer", "secondary-1", ToggleExplorer),
+        Command::new(area, "run", "Execute or Submit", "secondary-enter", Run),
+        Command::new(area, "explain", "Explain Plan", "secondary-shift-e", Explain),
+        Command::new(area, "history", "Query History", "secondary-alt-e", ShowHistory),
+        Command::new(area, "reload", "Reload Page", "secondary-r", Reload),
+        Command::new(area, "settings", "Settings", "secondary-,", OpenSettings),
+    ]
+}
+
+/// Only macOS shows these menus, so they may hold its own items.
+fn menus() -> [Menu; 7] {
+    [
         Menu::new(NAME).items([
+            MenuItem::action("Settings…", OpenSettings),
+            MenuItem::separator(),
             MenuItem::action("Hide ripgrip", Hide),
             MenuItem::action("Hide Others", HideOthers),
             MenuItem::separator(),
@@ -155,7 +172,7 @@ pub fn init(cx: &mut App) {
             MenuItem::action("Reload Page", Reload),
         ]),
         Menu::new("Window").items([MenuItem::action("Minimize", Minimize)]),
-    ]);
+    ]
 }
 
 /// The window, once the system has made it.
@@ -287,7 +304,10 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let settings = store.load_settings();
         let (workspace, error) = Workspace::open(store, backend);
+        let error = error.or(settings.as_ref().err().cloned());
+        settings::apply(settings.unwrap_or_default(), cx);
         let status = error.map_or_else(Status::default, |error| Status {
             text: format!("Saved data could not be loaded: {}", error.message),
             is_error: true,
@@ -1190,8 +1210,17 @@ impl MainWindow {
     }
 
     fn on_go_to_name(&mut self, _: &GoToName, window: &mut Window, cx: &mut Context<Self>) {
+        if window.has_active_dialog(cx) {
+            return;
+        }
         let on_choose = Rc::new(cx.listener(|app, action: &Action, window, cx| app.handle(action, window, cx)));
         GoTo::open(&self.workspace.clone(), self.current_source(cx), on_choose, window, cx);
+    }
+
+    fn on_settings(&mut self, _: &OpenSettings, window: &mut Window, cx: &mut Context<Self>) {
+        if !window.has_active_dialog(cx) {
+            SettingsDialog::open(&self.workspace, window, cx);
+        }
     }
 
     fn on_run(&mut self, _: &Run, window: &mut Window, cx: &mut Context<Self>) {
@@ -1258,8 +1287,10 @@ impl MainWindow {
         });
         // Windows moves the window by itself where the title bar can be dragged, and keeps the
         // end of a click there. So this place must not count as a part of the bar.
-        let theme = div().mr(px(8.)).occlude().child(theme);
-        TitleBar::new().h(TITLE_BAR_HEIGHT).on_close_window(close).child(name).child(theme)
+        let settings = icon_button(IconName::Settings, "Settings", true, cx)
+            .on_click(cx.listener(|app, _, window, cx| app.on_settings(&OpenSettings, window, cx)));
+        let buttons = h_flex().mr(px(8.)).gap(px(4.)).occlude().child(theme).child(settings);
+        TitleBar::new().h(TITLE_BAR_HEIGHT).on_close_window(close).child(name).child(buttons)
     }
 
     fn stripe(&self, cx: &mut Context<Self>) -> Div {
@@ -1337,15 +1368,20 @@ impl MainWindow {
             let add = opens_menu(add, move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
             return lines.child("Add a data source to start").child(add);
         }
-        let shortcut = if cfg!(target_os = "macos") { "⇧⌘L" } else { "Ctrl+Shift+L" };
+        let with_key = |link: AnyElement, command| {
+            let key = settings::shortcut(command, cx).map(|key| div().text_size(SMALL_TEXT).child(key));
+            h_flex().gap(px(8.)).child(link).children(key)
+        };
         let console = text_button("welcome-console", "New Query Console", colors.link)
             .on_click(cx.listener(|app, _, window, cx| app.on_new_console(&NewConsole, window, cx)));
-        let shortcut = div().text_size(SMALL_TEXT).child(SharedString::new_static(shortcut));
+        let go_to = text_button("welcome-go-to", "Go to a Table by Name", colors.link)
+            .on_click(cx.listener(|app, _, window, cx| app.on_go_to_name(&GoToName, window, cx)));
         let open = text_button("welcome-open", "Open SQL File", colors.link)
             .on_click(cx.listener(|app, _, window, cx| app.on_open_file(&OpenFile, window, cx)));
         lines
-            .child(h_flex().gap(px(8.)).child(console).child(shortcut))
-            .child(open)
+            .child(with_key(console.into_any_element(), "console.new"))
+            .child(with_key(go_to.into_any_element(), "go-to"))
+            .child(with_key(open.into_any_element(), "file.open"))
             .child("Double-click a table to see its data")
     }
 }
@@ -1383,6 +1419,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_save_as))
             .on_action(cx.listener(Self::on_toggle_explorer))
             .on_action(cx.listener(Self::on_go_to_name))
+            .on_action(cx.listener(Self::on_settings))
             .on_action(cx.listener(Self::on_run))
             .on_action(cx.listener(Self::on_explain))
             .on_action(cx.listener(Self::on_show_history))

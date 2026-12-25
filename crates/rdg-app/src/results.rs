@@ -19,9 +19,9 @@ use rdg_db::{Catalog, DataSource, Engine, ResultSet, edit, export, export::Forma
 
 use crate::{
     action::{Action, counted},
-    console::PAGE_SIZE,
     data_view::{DataEvent, DataView, edit_buttons, panel_toggles, totals},
     files::choose_new_file,
+    settings::settings,
     table_data::{Arrangement, TableData, next_sort},
     theme::palette,
     widgets::{error_bar, icon_button, opens_menu, small_text, toolbar, toolbar_separator},
@@ -37,12 +37,13 @@ pub enum PageMove {
 
 impl PageMove {
     /// The offset of the page that this leads to.
-    pub fn from(self, offset: usize) -> usize {
+    pub fn from(self, page: &ResultSet, cx: &App) -> usize {
         match self {
             PageMove::First => 0,
-            PageMove::Previous => offset.saturating_sub(PAGE_SIZE),
-            PageMove::Next => offset + PAGE_SIZE,
-            PageMove::Reload => offset,
+            PageMove::Previous => page.offset.saturating_sub(settings(cx).page_size),
+            // The user may have changed the size since this page was loaded.
+            PageMove::Next => page.offset + page.rows.len(),
+            PageMove::Reload => page.offset,
         }
     }
 }
@@ -164,7 +165,7 @@ impl ResultView {
         cx.notify();
     }
 
-    fn result<'a>(&self, cx: &'a App) -> &'a ResultSet {
+    pub fn result<'a>(&self, cx: &'a App) -> &'a ResultSet {
         &self.data.read(cx).data(cx).result
     }
 

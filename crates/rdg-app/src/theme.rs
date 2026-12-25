@@ -26,8 +26,6 @@ pub const TEXT: Pixels = px(13.);
 pub const SMALL_TEXT: Pixels = px(12.);
 
 pub const CODE_FONT: &str = "JetBrains Mono";
-/// Every JetBrains Mono glyph is 0.6 em wide.
-pub const CODE_GLYPH: f32 = 13. * 0.6;
 
 pub struct Palette {
     /// The window behind the islands.
@@ -170,6 +168,7 @@ pub fn add_fonts(cx: &mut App) {
     cx.text_system().add_fonts(fonts.map(Cow::Borrowed).into()).expect("the bundled fonts are valid");
     let mut theme = Theme::default();
     name_fonts(&mut theme);
+    theme.mono_font_size = TEXT;
     cx.set_global(theme);
 }
 
@@ -189,15 +188,38 @@ fn name_fonts(theme: &mut Theme) {
 
 /// Switches to the dark or light theme, in all windows.
 pub fn set_mode(mode: ThemeMode, cx: &mut App) {
+    // The new theme brings its own size.
+    let code_text = code_text(cx);
     Theme::change(mode, None, cx);
     let colors = palette(cx);
-    Theme::update(cx, |theme| style(theme, colors));
+    Theme::update(cx, |theme| {
+        style(theme, colors);
+        theme.mono_font_size = code_text;
+    });
+}
+
+/// The size of SQL and data, which the user can choose. All other text has a fixed size.
+pub fn code_text(cx: &App) -> Pixels {
+    cx.theme().mono_font_size
+}
+
+pub fn set_code_text(size: Pixels, cx: &mut App) {
+    Theme::update(cx, |theme| theme.mono_font_size = size);
+}
+
+/// The width of a letter. In JetBrains Mono they are all 0.6 em wide.
+pub fn code_glyph(cx: &App) -> Pixels {
+    code_text(cx) * 0.6
+}
+
+/// The height of a line of data. It is [`ROW_HEIGHT`] for the usual size.
+pub fn code_row_height(cx: &App) -> Pixels {
+    (ROW_HEIGHT + (code_text(cx) - TEXT) * 1.6).round()
 }
 
 /// Gives the component library our colours and metrics.
 fn style(theme: &mut Theme, p: &Palette) {
     name_fonts(theme);
-    theme.mono_font_size = TEXT;
     // The library sizes its controls in rem and their text at 0.875 rem. With this
     // base, that text is as large as ours.
     theme.font_size = TEXT / 0.875;

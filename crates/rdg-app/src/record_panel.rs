@@ -15,7 +15,7 @@ use gpui_kit::{
 use crate::{
     grid::{Grid, GridModel as _},
     table_data::TableData,
-    theme::{CODE_FONT, ROW_HEIGHT, SMALL_TEXT, TEXT, palette},
+    theme::{CODE_FONT, SMALL_TEXT, TEXT, code_row_height, code_text, palette},
     widgets::small_text,
 };
 
@@ -60,7 +60,7 @@ impl RecordPanel {
             .aria_label(format!("{name}: {text}"))
             .test_support()
             .w_full()
-            .h(ROW_HEIGHT)
+            .h(code_row_height(cx))
             .px(px(8.))
             .gap(px(8.))
             .map(|field| match is_current {
@@ -75,6 +75,7 @@ impl RecordPanel {
                     .min_w_0()
                     .truncate()
                     .font_family(CODE_FONT)
+                    .text_size(code_text(cx))
                     .text_color(if is_value { colors.text } else { colors.text_faint })
                     .child(text),
             )

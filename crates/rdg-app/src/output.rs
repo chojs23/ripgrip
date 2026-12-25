@@ -18,7 +18,7 @@ use gpui_kit::{
 use crate::{
     plan_view::PlanView,
     results::ResultView,
-    theme::{CODE_FONT, TEXT, palette},
+    theme::{CODE_FONT, code_text, palette},
     widgets::{tab, toolbar},
 };
 
@@ -120,7 +120,7 @@ impl Output {
             .px(px(12.))
             .py(px(6.))
             .font_family(CODE_FONT)
-            .text_size(TEXT)
+            .text_size(code_text(cx))
             .child(list)
             .vertical_scrollbar(&self.scroll)
             .into_any_element()

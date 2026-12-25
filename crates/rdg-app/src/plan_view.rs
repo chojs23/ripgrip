@@ -2,7 +2,7 @@
 //! ones marked.
 
 use gpui_kit::{
-    AnyElement, App, ClipboardItem, Context, Div, Hsla, SharedString, UniformListScrollHandle, Window,
+    AnyElement, App, ClipboardItem, Context, Div, Hsla, Pixels, SharedString, UniformListScrollHandle, Window,
     assets::IconName,
     base::TestSupportExt as _,
     component::{h_flex, scroll::ScrollableElement as _, tooltip::Tooltip, v_flex},
@@ -13,7 +13,7 @@ use gpui_kit::{
 use rdg_db::{Plan, Step};
 
 use crate::{
-    theme::{CODE_FONT, ROW_HEIGHT, SMALL_TEXT, TEXT, palette},
+    theme::{CODE_FONT, ROW_HEIGHT, SMALL_TEXT, code_row_height, code_text, palette},
     widgets::{icon_button, small_text, toolbar},
 };
 
@@ -56,7 +56,7 @@ impl PlanView {
 
     fn header(&self, cx: &App) -> Div {
         let colors = palette(cx);
-        row("Operation", self.numbers.iter().map(|(name, _)| (*name).into()))
+        row(ROW_HEIGHT, "Operation", self.numbers.iter().map(|(name, _)| (*name).into()))
             .when(!self.shares.is_empty(), |row| row.child(share_column().child("Share")))
             .border_b_1()
             .border_color(colors.border)
@@ -79,7 +79,7 @@ impl PlanView {
             .child(div().flex_none().child(step.operation.clone()))
             .child(div().min_w_0().truncate().pl(px(10.)).text_color(colors.text_muted).child(details.clone()));
         let numbers = self.numbers.iter().map(|(_, number)| number(step).map(short).unwrap_or_default().into());
-        row(operation, numbers)
+        row(code_row_height(cx), operation, numbers)
             .children(share)
             .id(("step", index))
             .aria_label(format!("{} {}", step.operation, step.details))
@@ -93,11 +93,11 @@ impl PlanView {
 }
 
 /// One line of the table. The numbers keep their width, the operation gets the rest.
-fn row(operation: impl IntoElement, numbers: impl Iterator<Item = SharedString>) -> Div {
+fn row(height: Pixels, operation: impl IntoElement, numbers: impl Iterator<Item = SharedString>) -> Div {
     let number = |number| div().w(px(NUMBER_WIDTH)).flex_none().text_right().child(number);
     h_flex()
         .w_full()
-        .h(ROW_HEIGHT)
+        .h(height)
         .flex_none()
         .px(px(12.))
         .gap(px(12.))
@@ -141,7 +141,7 @@ impl Render for PlanView {
             range.map(|index| view.step(index, cx)).collect::<Vec<_>>()
         });
         let list = uniform_list("plan", self.plan.steps.len(), steps).track_scroll(&self.scroll).size_full();
-        let list = div().flex_1().min_h_0().font_family(CODE_FONT).text_size(TEXT).child(list);
+        let list = div().flex_1().min_h_0().font_family(CODE_FONT).text_size(code_text(cx)).child(list);
         v_flex().size_full().child(bar).child(self.header(cx)).child(list.vertical_scrollbar(&self.scroll))
     }
 }

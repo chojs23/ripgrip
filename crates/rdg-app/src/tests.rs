@@ -728,6 +728,44 @@ fn the_layout_of_columns_comes_back_after_a_restart() {
 }
 
 #[test]
+fn settings_work_at_once_and_after_a_restart() {
+    let many = "CREATE TABLE numbers (id INTEGER PRIMARY KEY);
+                WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 250)
+                INSERT INTO numbers SELECT i FROM n";
+    let mut app = Driver::open_files(&[("many", many)]);
+    app.open_tree_item("many");
+    app.open_tree_item("numbers");
+    app.until_label("1-250 of 250");
+    let width = app.until_role(Role::ColumnHeader, "id").bounds().size.width;
+
+    app.click("Settings");
+    app.click("Font Size");
+    app.click_role(Role::MenuItem, "20");
+    app.click("Rows per Page");
+    app.click_role(Role::MenuItem, "100");
+    let shortcut = app.until("the shortcut of Go to", |window| {
+        let mut buttons = window.find_all_by_role(Role::Button).into_iter();
+        buttons.find(|button| button.label().is_some_and(|label| label.starts_with("Shortcut of Go to:")))
+    });
+    app.click_element(&shortcut, 1);
+    app.key("secondary-e");
+    app.screenshot("settings");
+    app.click("Close");
+    app.key("secondary-r");
+    app.until_label("1-100 of 100+");
+    app.screenshot("large text");
+
+    let mut app = Driver::start(app.folder);
+    app.open_tree_item("many");
+    app.until_role(Role::TreeItem, "numbers");
+    app.key("secondary-e");
+    app.type_text("num");
+    app.key("enter");
+    app.until_label("1-100 of 100+");
+    assert!(app.until_role(Role::ColumnHeader, "id").bounds().size.width > width);
+}
+
+#[test]
 fn a_table_is_found_by_the_start_of_its_words() {
     let tables = "CREATE TABLE orders (id INTEGER); CREATE TABLE order_items (id INTEGER);";
     let shop = format!("{tables} INSERT INTO order_items VALUES (42)");

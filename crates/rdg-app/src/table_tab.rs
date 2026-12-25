@@ -22,11 +22,11 @@ use rdg_db::{
 use crate::{
     action::{Action, counted},
     backend::{Command, Event, SessionHandle},
-    console::PAGE_SIZE,
     data_view::{DataEvent, DataView, edit_buttons, panel_toggles, totals},
     files::choose_new_file,
     grid::GridModel as _,
     results::{Target, copy_as, export_menus, page_label, pager},
+    settings::settings,
     table_data::TableData,
     theme::{CODE_FONT, SMALL_TEXT, TEXT, palette},
     widgets::{error_bar, icon_button, spinner, text_button, tinted_icon_button, toolbar, toolbar_separator},
@@ -232,7 +232,7 @@ impl TableTab {
             self.total = None;
         }
         let sql = edit::table_query(self.engine(), &self.schema, &self.table, &page.filter, &page.order);
-        let window = RowWindow { offset: page.offset, limit: Some(PAGE_SIZE) };
+        let window = RowWindow { offset: page.offset, limit: Some(settings(cx).page_size) };
         self.requested = page;
         self.send(Command::Run { statements: vec![sql], window }, cx);
     }
@@ -407,7 +407,7 @@ impl TableTab {
         let tab = cx.weak_entity();
         let pager = pager(label, &data.result, idle, cx, move |movement, window, cx| {
             let _ = tab.update(cx, |tab, cx| {
-                let offset = movement.from(tab.offset(cx));
+                let offset = movement.from(&tab.data(cx).result, cx);
                 tab.request(tab.page(offset, cx), window, cx);
             });
         });

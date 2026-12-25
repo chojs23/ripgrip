@@ -33,6 +33,7 @@ use crate::{
     parameters::{Answers, ParameterDialog},
     plan_view::PlanView,
     results::{ResultRequest, ResultView},
+    settings::settings,
     table_tab::read_only_mark,
     theme::palette,
     widgets::{
@@ -41,7 +42,6 @@ use crate::{
     workspace::Workspace,
 };
 
-pub const PAGE_SIZE: usize = 500;
 /// Typing pauses this long before the console is saved.
 const SAVE_DELAY: Duration = Duration::from_secs(1);
 /// How often the running time is updated.
@@ -385,7 +385,7 @@ impl ConsoleTab {
         self.with_statements(window, cx, |tab, script, cx| {
             let statements = script.iter().map(|(_, bound)| bound.sql.clone()).collect();
             tab.output.update(cx, |output, cx| output.clear(cx));
-            let command = Command::Run { statements, window: RowWindow::first(PAGE_SIZE) };
+            let command = Command::Run { statements, window: RowWindow::first(settings(cx).page_size) };
             tab.start(RunKind::Script(script), command, cx);
         });
     }
@@ -487,11 +487,14 @@ impl ConsoleTab {
         if self.run.is_some() {
             return;
         }
-        let (sql, offset) = (view.read(cx).sql.clone(), view.read(cx).offset(cx));
+        let sql = view.read(cx).sql.clone();
         match request.clone() {
             // It has a tab of its own, so a running statement is not in the way.
             ResultRequest::Follow { .. } => {}
-            ResultRequest::Page(movement) => self.load_page(view, sql, movement.from(offset), cx),
+            ResultRequest::Page(movement) => {
+                let offset = movement.from(view.read(cx).result(cx), cx);
+                self.load_page(view, sql, offset, cx);
+            }
             ResultRequest::Submit(statements) => {
                 for sql in &statements {
                     self.log(LogKind::Statement, &format!("{}> {sql}", self.source.title()), cx);
@@ -507,7 +510,7 @@ impl ConsoleTab {
     }
 
     fn load_page(&mut self, view: &Entity<ResultView>, sql: String, offset: usize, cx: &mut Context<Self>) {
-        let window = RowWindow { offset, limit: Some(PAGE_SIZE) };
+        let window = RowWindow { offset, limit: Some(settings(cx).page_size) };
         self.start(RunKind::Page(view.clone()), Command::Run { statements: vec![sql], window }, cx);
     }
 

@@ -1,0 +1,41 @@
+//! What the user has set for the whole app.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    Result, Store,
+    store::{read_optional, write_atomic},
+};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// The text size of SQL and data, in pixels.
+    pub code_size: u32,
+    /// How many rows a query or a table loads at once.
+    pub page_size: usize,
+    /// The keys of the commands that the user has changed, by the id of the command. `None`
+    /// takes the key away.
+    pub shortcuts: BTreeMap<String, Option<String>>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { code_size: 13, page_size: 500, shortcuts: BTreeMap::new() }
+    }
+}
+
+impl Store {
+    pub fn load_settings(&self) -> Result<Settings> {
+        let text = read_optional(&self.root.join("settings.json"))?;
+        let settings: Settings = text.map(|text| serde_json::from_str(&text)).transpose()?.unwrap_or_default();
+        // Someone may have edited the file by hand.
+        Ok(Settings { code_size: settings.code_size.clamp(8, 40), page_size: settings.page_size.max(1), ..settings })
+    }
+
+    pub fn save_settings(&self, settings: &Settings) -> Result<()> {
+        write_atomic(&self.root.join("settings.json"), &serde_json::to_string_pretty(settings)?)
+    }
+}
