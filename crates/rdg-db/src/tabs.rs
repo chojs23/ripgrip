@@ -11,12 +11,43 @@ use crate::{
     store::{read_optional, write_atomic},
 };
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SavedTabs {
+    pub layout: SavedLayout,
+}
+
+/// How groups of tabs share the window.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SavedLayout {
+    Group(SavedGroup),
+    Split(Box<SavedSplit>),
+}
+
+impl Default for SavedLayout {
+    fn default() -> Self {
+        SavedLayout::Group(SavedGroup::default())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedSplit {
+    /// Whether the second part is below the first one, and not on its right.
+    pub below: bool,
+    /// How much of the space the first part takes, from 0 to 1.
+    pub share: f32,
+    pub parts: [SavedLayout; 2],
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedGroup {
     pub tabs: Vec<SavedTab>,
     /// The position of the one that was in front.
     pub active: usize,
+    /// Whether the user worked in this group.
+    pub focused: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

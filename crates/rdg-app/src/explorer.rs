@@ -51,6 +51,7 @@ enum Key {
     Unfold,
     Fold,
     Open,
+    OpenBeside,
     ShowDdl,
     Modify,
     Rename,
@@ -63,6 +64,7 @@ pub fn bind_keys(cx: &mut App) {
     bind("right", Key::Unfold, Some(CONTEXT), cx);
     bind("left", Key::Fold, Some(CONTEXT), cx);
     bind("enter", Key::Open, Some(CONTEXT), cx);
+    bind("shift-enter", Key::OpenBeside, Some(CONTEXT), cx);
     bind("f4", Key::Open, Some(CONTEXT), cx);
     bind("delete", Key::Drop, Some(CONTEXT), cx);
 }
@@ -506,11 +508,10 @@ impl Explorer {
 
     /// Double click or Enter: opens what can be opened, and unfolds the rest.
     fn activate(&mut self, node: &Node, cx: &mut Context<Self>) {
-        match (&node.target, opening(node)) {
-            (Target::Console(console), _) => cx.emit(Action::OpenConsole(console.clone())),
-            (_, Some(action)) => cx.emit(action),
-            _ if node.open.is_some() => self.toggle(node, cx),
-            _ => {}
+        match opening(node) {
+            Some(action) => cx.emit(action),
+            None if node.open.is_some() => self.toggle(node, cx),
+            None => {}
         }
     }
 
@@ -546,6 +547,11 @@ impl Explorer {
                 }
             }
             (Key::Open, _) => self.activate(node, cx),
+            (Key::OpenBeside, _) => {
+                if let Some(action) = opening(node) {
+                    cx.emit(Action::OpenBeside(Box::new(action)));
+                }
+            }
             (Key::ShowDdl, _) => {
                 if let Target::Object(object) = &node.target {
                     cx.emit(Action::ShowDdl { source: node.source, object: object.clone(), column: None });
@@ -643,6 +649,7 @@ impl Explorer {
                 if event.click_count() == 2 {
                     explorer.activate(&nodes[index], cx);
                 } else if settings(cx).preview_tabs
+                    && !matches!(nodes[index].target, Target::Console(_))
                     && let Some(action) = opening(&nodes[index])
                 {
                     cx.emit(Action::Preview(Box::new(action)));
@@ -715,16 +722,17 @@ pub fn object_icon(kind: &ObjectKind, colors: &Palette) -> (IconName, Hsla) {
     }
 }
 
-/// A table opens with its rows, and a routine with its code.
-/// Shows the data or the SQL of what the node stands for.
+/// Opens what the node stands for, if a tab can show it.
 fn opening(node: &Node) -> Option<Action> {
     match &node.target {
         Target::Object(object) => Some(open_object(node.source, object)),
+        Target::Console(console) => Some(Action::OpenConsole(console.clone())),
         Target::Keys => Some(Action::OpenKeys(node.source)),
         _ => None,
     }
 }
 
+/// A table opens with its rows, and a routine with its code.
 pub fn open_object(source: Uuid, object: &DbObject) -> Action {
     match object.kind {
         ObjectKind::Table(_) => {
@@ -762,6 +770,7 @@ fn context_menu(
         let emit = emit.clone();
         PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
     };
+    let beside = opening(node).map(|action| item("Open in Right Split", Action::OpenBeside(Box::new(action))));
     let source = node.source;
     let menu = menu.min_w(px(180.));
     match &node.target {
@@ -783,6 +792,7 @@ fn context_menu(
             .item(item("Copy Name", Action::Copy(node.label.to_string()))),
         Target::Keys => menu
             .item(item("Show Keys", Action::OpenKeys(source)))
+            .when_some(beside, PopupMenu::item)
             .item(item("New Query Console", Action::NewConsole(source)))
             .item(item("Refresh", Action::Refresh(source))),
         Target::Schema(name) => menu
@@ -799,10 +809,12 @@ fn context_menu(
             .item(item("Copy Name", Action::Copy(name.clone()))),
         Target::Console(console) => menu
             .item(item("Open", Action::OpenConsole(console.clone())))
+            .when_some(beside, PopupMenu::item)
             .item(item("Delete…", Action::DeleteConsole(console.clone()))),
         Target::Object(object) => {
             let is_table = matches!(object.kind, ObjectKind::Table(_));
             menu.when(is_table, |menu| menu.item(item("Open Data", open_object(source, object))))
+                .when_some(beside, PopupMenu::item)
                 .when_some(template::call(engine, object), |menu, sql| {
                     menu.item(item("Call in Console", Action::NewQuery { source, sql }))
                 })

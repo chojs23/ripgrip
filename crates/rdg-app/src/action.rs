@@ -25,6 +25,8 @@ pub enum Action {
     /// Opens what another action asks for, in a tab that the next one of these takes over. The
     /// focus stays where it is.
     Preview(Box<Action>),
+    /// Opens what another action asks for in the split on the right.
+    OpenBeside(Box<Action>),
     DeleteConsole(Console),
     OpenTable {
         source: Uuid,

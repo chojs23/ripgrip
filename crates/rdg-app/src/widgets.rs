@@ -219,9 +219,20 @@ pub fn spinner(cx: &App) -> impl IntoElement + use<> {
     div().id("loading").aria_label("Loading").test_support().child(spinner)
 }
 
-/// A fixed-height row with its content centred vertically, and a line below it.
+/// A row with its content centred vertically, and a line below it. What does not fit into a
+/// narrow split goes to a second row, so that every button can be reached.
 pub fn toolbar(cx: &App) -> Div {
-    h_flex().w_full().h(TOOLBAR_HEIGHT).flex_none().px(px(8.)).gap(px(4.)).border_b_1().border_color(palette(cx).border)
+    h_flex()
+        .w_full()
+        .min_h(TOOLBAR_HEIGHT)
+        .flex_none()
+        .flex_wrap()
+        .px(px(8.))
+        .py(px(3.))
+        .gap_x(px(4.))
+        .gap_y(px(2.))
+        .border_b_1()
+        .border_color(palette(cx).border)
 }
 
 /// One tab of an editor or result area. The caller adds what a click does.

@@ -4,6 +4,7 @@
 
 mod chart;
 mod editor;
+mod splits;
 
 use std::{
     io::{Read as _, Write as _},

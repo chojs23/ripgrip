@@ -1,14 +1,16 @@
 //! The main window: title bar, tool window stripe, islands and status bar.
 
 mod commands;
+mod groups;
 mod tab;
+mod tab_area;
 mod tabs;
 mod waiting;
 
 use std::{collections::BTreeSet, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, App, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, Menu,
+    AnyElement, AnyWindowHandle, App, Axis, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, Menu,
     Pixels, QuitMode, Subscription, Task, TitlebarOptions, WeakEntity, Window, WindowBounds, WindowDecorations,
     WindowOptions,
     assets::IconName,
@@ -18,7 +20,7 @@ use gpui_kit::{
         dialog::DialogId,
         h_flex,
         menu::AppMenuBar,
-        resizable::{h_resizable, resizable_panel, v_resizable},
+        resizable::{h_resizable, resizable_panel},
         v_flex,
     },
     div, point,
@@ -38,11 +40,12 @@ use crate::{
     app::{
         commands::{
             CloseAllTabs, CloseOtherTabs, CloseTab, Explain, GoToName, Hide, HideOthers, MENUS_IN_WINDOW, Minimize,
-            NextTab, OpenFile, OpenSettings, OpenTemplates, PinTab, PreviousTab, Quit, Reload, ReopenTab, Run, Save,
-            SaveAs, ShowHistory, ToggleExplorer, commands, menus,
+            MoveToNextSplit, NextSplit, NextTab, OpenFile, OpenSettings, OpenTemplates, PinTab, PreviousSplit,
+            PreviousTab, Quit, Reload, ReopenTab, Run, Save, SaveAs, ShowHistory, SplitDown, SplitRight,
+            ToggleExplorer, TurnSplit, Unsplit, UnsplitAll, commands, menus,
         },
+        groups::{Tabs, Which},
         tab::Tab,
-        tabs::{Tabs, Which},
     },
     backend::{Backend, Work},
     compare_rows_tab::CompareRowsTab,
@@ -370,6 +373,11 @@ impl MainWindow {
             Action::Preview(action) => {
                 if let Some(wanted) = self.wanted(action, cx) {
                     self.open(SavedTab { preview: true, ..wanted }, window, cx);
+                }
+            }
+            Action::OpenBeside(action) => {
+                if let Some(wanted) = self.wanted(action, cx) {
+                    self.open_beside(wanted, window, cx);
                 }
             }
             Action::ShowDdl { column, .. } => {
@@ -857,15 +865,21 @@ impl MainWindow {
     }
 
     fn on_close_tab(&mut self, _: &CloseTab, window: &mut Window, cx: &mut Context<Self>) {
-        self.request_close(Which::This, self.tabs.active_index(), window, cx);
+        if let Some(tab) = self.tabs.active_id() {
+            self.request_close(Which::This, tab, window, cx);
+        }
     }
 
     fn on_close_other_tabs(&mut self, _: &CloseOtherTabs, window: &mut Window, cx: &mut Context<Self>) {
-        self.request_close(Which::Others, self.tabs.active_index(), window, cx);
+        if let Some(tab) = self.tabs.active_id() {
+            self.request_close(Which::Others, tab, window, cx);
+        }
     }
 
     fn on_close_all_tabs(&mut self, _: &CloseAllTabs, window: &mut Window, cx: &mut Context<Self>) {
-        self.request_close(Which::All, self.tabs.active_index(), window, cx);
+        if let Some(tab) = self.tabs.active_id() {
+            self.request_close(Which::All, tab, window, cx);
+        }
     }
 
     fn on_reopen_tab(&mut self, _: &ReopenTab, window: &mut Window, cx: &mut Context<Self>) {
@@ -873,7 +887,9 @@ impl MainWindow {
     }
 
     fn on_pin_tab(&mut self, _: &PinTab, _: &mut Window, cx: &mut Context<Self>) {
-        self.toggle_pin(self.tabs.active_index(), cx);
+        if let Some(tab) = self.tabs.active_id() {
+            self.toggle_pin(tab, cx);
+        }
     }
 
     fn on_next_tab(&mut self, _: &NextTab, window: &mut Window, cx: &mut Context<Self>) {
@@ -882,6 +898,48 @@ impl MainWindow {
 
     fn on_previous_tab(&mut self, _: &PreviousTab, window: &mut Window, cx: &mut Context<Self>) {
         self.step_tab(false, window, cx);
+    }
+
+    fn on_split_right(&mut self, _: &SplitRight, window: &mut Window, cx: &mut Context<Self>) {
+        self.split_active(Axis::Horizontal, window, cx);
+    }
+
+    fn on_split_down(&mut self, _: &SplitDown, window: &mut Window, cx: &mut Context<Self>) {
+        self.split_active(Axis::Vertical, window, cx);
+    }
+
+    fn split_active(&mut self, axis: Axis, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.tabs.active_id() {
+            self.split_off(tab, self.tabs.current().id, axis, false, window, cx);
+        }
+    }
+
+    fn on_move_to_next_split(&mut self, _: &MoveToNextSplit, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.tabs.active_id() {
+            self.move_to_next_group(tab, window, cx);
+        }
+    }
+
+    fn on_next_split(&mut self, _: &NextSplit, window: &mut Window, cx: &mut Context<Self>) {
+        self.step_group(true, window, cx);
+    }
+
+    fn on_previous_split(&mut self, _: &PreviousSplit, window: &mut Window, cx: &mut Context<Self>) {
+        self.step_group(false, window, cx);
+    }
+
+    fn on_turn_split(&mut self, _: &TurnSplit, _: &mut Window, cx: &mut Context<Self>) {
+        self.tabs.turn_split();
+        self.save_tabs(cx);
+        cx.notify();
+    }
+
+    fn on_unsplit(&mut self, _: &Unsplit, window: &mut Window, cx: &mut Context<Self>) {
+        self.join_groups(false, window, cx);
+    }
+
+    fn on_unsplit_all(&mut self, _: &UnsplitAll, window: &mut Window, cx: &mut Context<Self>) {
+        self.join_groups(true, window, cx);
     }
 
     fn on_open_file(&mut self, _: &OpenFile, window: &mut Window, cx: &mut Context<Self>) {
@@ -1048,27 +1106,6 @@ impl MainWindow {
         h_flex().h(STATUS_BAR_HEIGHT).flex_none().px(px(14.)).gap(px(16.)).child(text).children(connection)
     }
 
-    fn editor_area(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let Some(tab) = self.tabs.active() else {
-            return div().size_full().child(island(self.welcome(cx), cx)).into_any_element();
-        };
-        // The result area is an island of its own below the editor.
-        let output = match tab {
-            Tab::Console(tab) => Some(tab.read(cx).output.clone()).filter(|output| !output.read(cx).is_empty()),
-            _ => None,
-        };
-        let content = tab.view();
-        let content = v_flex().size_full().child(self.tab_bar(cx)).child(div().flex_1().min_h_0().child(content));
-        let Some(output) = output else {
-            return div().size_full().child(island(content, cx)).into_any_element();
-        };
-        let output = div().size_full().pt(ISLAND_GAP).child(island(output, cx));
-        v_resizable("editor-split")
-            .child(resizable_panel().size_range(px(160.)..px(4000.)).child(island(content, cx)))
-            .child(resizable_panel().size(px(340.)).size_range(px(120.)..px(2000.)).child(output))
-            .into_any_element()
-    }
-
     /// What to do next, shown while no tab is open.
     fn welcome(&self, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
@@ -1110,7 +1147,7 @@ impl Render for MainWindow {
                     .fixed()
                     .child(explorer),
             )
-            .child(resizable_panel().child(self.editor_area(cx)));
+            .child(resizable_panel().child(self.tab_area(cx)));
         let center = h_flex()
             .items_stretch()
             .flex_1()
@@ -1131,6 +1168,14 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_pin_tab))
             .on_action(cx.listener(Self::on_next_tab))
             .on_action(cx.listener(Self::on_previous_tab))
+            .on_action(cx.listener(Self::on_split_right))
+            .on_action(cx.listener(Self::on_split_down))
+            .on_action(cx.listener(Self::on_move_to_next_split))
+            .on_action(cx.listener(Self::on_next_split))
+            .on_action(cx.listener(Self::on_previous_split))
+            .on_action(cx.listener(Self::on_turn_split))
+            .on_action(cx.listener(Self::on_unsplit))
+            .on_action(cx.listener(Self::on_unsplit_all))
             .on_action(cx.listener(Self::on_open_file))
             .on_action(cx.listener(Self::on_save))
             .on_action(cx.listener(Self::on_save_as))

@@ -69,6 +69,6 @@ pub use session::{Canceller, Finish, Flow, Outcome, Session, Sink};
 pub use settings::{Format, Keywords, Settings};
 pub use source::{DataSource, Engine, SourceColor, TlsFiles, TlsMode};
 pub use store::{Console, HiddenSchemas, Store, WindowState};
-pub use tabs::{SavedTab, SavedTabs, TabContent};
+pub use tabs::{SavedGroup, SavedLayout, SavedSplit, SavedTab, SavedTabs, TabContent};
 pub use tunnel::{Ssh, Tunnels};
 pub use value::{Collector, Column, Origin, ResultSet, Value, ValueKind, Window};

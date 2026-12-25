@@ -25,6 +25,14 @@ actions!(
         PinTab,
         NextTab,
         PreviousTab,
+        SplitRight,
+        SplitDown,
+        MoveToNextSplit,
+        NextSplit,
+        PreviousSplit,
+        TurnSplit,
+        Unsplit,
+        UnsplitAll,
         ToggleExplorer,
         GoToName,
         OpenSettings,
@@ -48,6 +56,9 @@ pub fn commands() -> Vec<Command> {
     // Each system has its own habit. Cmd+Shift+] arrives as Cmd+}.
     let (next_tab, previous_tab) =
         if cfg!(target_os = "macos") { ("cmd-}", "cmd-{") } else { ("ctrl-pagedown", "ctrl-pageup") };
+    // Elsewhere, Alt+Tab goes to another window.
+    let (next_split, previous_split) =
+        if cfg!(target_os = "macos") { (Some("alt-tab"), Some("alt-shift-tab")) } else { (None, None) };
     vec![
         Command::new(area, "console.new", "New Query Console", "secondary-shift-l", NewConsole),
         Command::new(area, "file.open", "Open SQL File", "secondary-o", OpenFile),
@@ -60,6 +71,14 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "tab.pin", "Pin Tab", None, PinTab),
         Command::new(area, "tab.next", "Next Tab", next_tab, NextTab),
         Command::new(area, "tab.previous", "Previous Tab", previous_tab, PreviousTab),
+        Command::new(area, "split.right", "Split and Move Right", None, SplitRight),
+        Command::new(area, "split.down", "Split and Move Down", None, SplitDown),
+        Command::new(area, "split.move", "Move to Opposite Group", None, MoveToNextSplit),
+        Command::new(area, "split.next", "Next Split", next_split, NextSplit),
+        Command::new(area, "split.previous", "Previous Split", previous_split, PreviousSplit),
+        Command::new(area, "split.turn", "Change Split Direction", None, TurnSplit),
+        Command::new(area, "split.join", "Unsplit", None, Unsplit),
+        Command::new(area, "split.join-all", "Unsplit All", None, UnsplitAll),
         Command::new(area, "go-to", "Go to", "secondary-p", GoToName),
         Command::new(area, "explorer", "Database Explorer", "secondary-1", ToggleExplorer),
         Command::new(area, "run", "Execute or Submit", "secondary-enter", Run),
@@ -143,6 +162,19 @@ pub fn menus() -> Vec<Menu> {
             MenuItem::separator(),
             MenuItem::action("Next Tab", NextTab),
             MenuItem::action("Previous Tab", PreviousTab),
+            MenuItem::separator(),
+            MenuItem::submenu(Menu::new("Split").items([
+                MenuItem::action("Split and Move Right", SplitRight),
+                MenuItem::action("Split and Move Down", SplitDown),
+                MenuItem::action("Move to Opposite Group", MoveToNextSplit),
+                MenuItem::separator(),
+                MenuItem::action("Next Split", NextSplit),
+                MenuItem::action("Previous Split", PreviousSplit),
+                MenuItem::separator(),
+                MenuItem::action("Change Split Direction", TurnSplit),
+                MenuItem::action("Unsplit", Unsplit),
+                MenuItem::action("Unsplit All", UnsplitAll),
+            ])),
             MenuItem::separator(),
             MenuItem::action("Pin Tab", PinTab),
             MenuItem::action("Reopen Closed Tab", ReopenTab),
