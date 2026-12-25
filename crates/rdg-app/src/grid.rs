@@ -27,7 +27,7 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr as _};
 
 use crate::{
     keys::{Area, Command, bind},
-    theme::{CODE_FONT, SMALL_TEXT, code_glyph, code_row_height, code_text, palette},
+    theme::{CODE_FONT, SMALL_TEXT, TEXT_FONT, code_glyph, code_row_height, code_text, palette},
     widgets::{MenuKey, icon_button},
 };
 
@@ -1039,7 +1039,7 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             .id(("header", column))
             .px(px(PADDING))
             .gap(px(5.))
-            .font_family("Inter")
+            .font_family(TEXT_FONT)
             .map(|header| match selected {
                 true => header.bg(colors.selected_inactive),
                 false => header.hover(|style| style.bg(colors.hover)),

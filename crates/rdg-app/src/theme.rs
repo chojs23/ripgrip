@@ -25,6 +25,7 @@ pub const TOOLBAR_HEIGHT: Pixels = px(36.);
 pub const TEXT: Pixels = px(13.);
 pub const SMALL_TEXT: Pixels = px(12.);
 
+pub const TEXT_FONT: &str = "Inter";
 pub const CODE_FONT: &str = "JetBrains Mono";
 
 pub struct Palette {
@@ -166,16 +167,23 @@ pub fn source_color(color: SourceColor) -> Hsla {
     })
 }
 
+/// The colours for what leaves the app, such as a picture. It is often printed or put into a
+/// document.
+pub fn paper() -> &'static Palette {
+    &LIGHT
+}
+
+/// The letters of the interface. A picture needs them too.
+pub const TEXT_FONT_FILES: [&[u8]; 2] =
+    [include_bytes!("../assets/fonts/Inter-Regular.ttf"), include_bytes!("../assets/fonts/Inter-SemiBold.ttf")];
+
 /// Has to come before the component library starts. The library looks for a code font on the
 /// computer, and stops the app on a Linux that has none of the fonts it knows. It does not
 /// look when a theme already names a font.
 pub fn add_fonts(cx: &mut App) {
-    let fonts: [&'static [u8]; 3] = [
-        include_bytes!("../assets/fonts/Inter-Regular.ttf"),
-        include_bytes!("../assets/fonts/Inter-SemiBold.ttf"),
-        include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf"),
-    ];
-    cx.text_system().add_fonts(fonts.map(Cow::Borrowed).into()).expect("the bundled fonts are valid");
+    let code: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf");
+    let fonts = TEXT_FONT_FILES.into_iter().chain([code]).map(Cow::Borrowed).collect();
+    cx.text_system().add_fonts(fonts).expect("the bundled fonts are valid");
     let mut theme = Theme::default();
     name_fonts(&mut theme);
     theme.mono_font_size = TEXT;
@@ -192,7 +200,7 @@ pub fn install(cx: &mut App) {
 }
 
 fn name_fonts(theme: &mut Theme) {
-    theme.font_family = SharedString::new_static("Inter");
+    theme.font_family = SharedString::new_static(TEXT_FONT);
     theme.mono_font_family = SharedString::new_static(CODE_FONT);
 }
 

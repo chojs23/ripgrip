@@ -2,13 +2,16 @@
 //!
 //! There is no pie chart. Bars that start at the same line are easier to compare.
 
+mod frame;
 mod names;
+mod picture;
 mod plot;
 
-use std::rc::Rc;
+use std::{path::PathBuf, rc::Rc};
 
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, Hsla, Pixels, SharedString, UniformListScrollHandle, Window,
+    AnyElement, App, ClipboardItem, Context, Div, Entity, EventEmitter, Font, FontWeight, Hsla, Image, ImageFormat,
+    Pixels, SharedString, TextRun, UniformListScrollHandle, Window,
     assets::IconName,
     base::TestSupportExt as _,
     component::{Sizable as _, Size, button::Button, h_flex, menu::PopupMenuItem, v_flex},
@@ -22,17 +25,24 @@ use rdg_db::{
 };
 
 use crate::{
-    action::counted,
+    action::{Status, counted, grouped},
+    dump_dialog::file_name,
+    files::choose_new_file,
     grid::{Grid, GridModel as _},
     table_data::TableData,
-    theme::{SMALL_TEXT, TOOLBAR_HEIGHT, palette},
-    widgets::{choice_from, opens_menu, small_text, toggle_button, toolbar_separator},
+    theme::{Palette, SMALL_TEXT, TEXT_FONT, TOOLBAR_HEIGHT, palette},
+    widgets::{choice_from, icon_button, opens_menu, small_text, toggle_button, toolbar_separator},
 };
+use frame::Style;
+use picture::Weight;
 use plot::ChartPlot;
 
 /// Longer names of columns do not fit into the buttons.
 const BUTTON_LENGTH: usize = 24;
 const MIN_PLOT_HEIGHT: Pixels = px(100.);
+const NOTE_GAP: &str = " · ";
+/// Longer names of files are not possible everywhere.
+const FILE_NAME_LENGTH: usize = 80;
 
 pub struct ChartView {
     grid: Entity<Grid<TableData>>,
@@ -44,6 +54,15 @@ pub struct ChartView {
     /// What the chart leaves out.
     note: SharedString,
     scroll: UniformListScrollHandle,
+}
+
+/// What there is to say about a picture, once it is done.
+impl EventEmitter<Status> for ChartView {}
+
+#[derive(Clone, Copy, PartialEq)]
+enum PictureFormat {
+    Png,
+    Svg,
 }
 
 /// What the user has chosen, and the columns that this is about.
@@ -106,9 +125,10 @@ impl ChartView {
             notes.push(format!("{} without X", counted(left_out, "row")));
         }
         if data.result.offset > 0 || data.result.has_more {
-            notes.push(format!("Only the {} of this page", counted(count, "row")));
+            let (before, count) = (data.result.offset as u64, data.result.rows.len() as u64);
+            notes.push(format!("Only rows {}–{}", grouped(before + 1), grouped(before + count)));
         }
-        self.note = notes.join("   ").into();
+        self.note = notes.join(NOTE_GAP).into();
         self.roles = sheet.roles;
         self.chart = chart.map_err(SharedString::from);
         cx.notify();
@@ -124,6 +144,89 @@ impl ChartView {
             self.colors = Colors::default();
         }
         self.follow(cx);
+    }
+
+    // ------------------------------------------------------------------------
+    // Pictures
+    // ------------------------------------------------------------------------
+
+    /// The chart as it is now, and its title.
+    fn draw_picture(&self, window: &Window) -> Option<(String, String)> {
+        let (chart, shown) = (self.chart.as_ref().ok()?, self.shown.as_ref()?);
+        let mut measure = |text: &str, size: f32, weight: Weight| {
+            let weight = if weight == Weight::Bold { FontWeight::SEMIBOLD } else { FontWeight::NORMAL };
+            let font = Font { weight, ..gpui_kit::font(TEXT_FONT) };
+            let (len, color) = (text.len(), gpui_kit::black());
+            let run = TextRun { len, font, color, background_color: None, underline: None, strikethrough: None };
+            window.text_system().layout_line(text, px(size), &[run], None).width.as_f32()
+        };
+        let svg = picture::to_svg(chart, Style::of(&shown.options), &self.note, &mut measure);
+        Some((svg, chart.panels[0].title.clone()))
+    }
+
+    fn save_picture(&mut self, format: PictureFormat, window: &mut Window, cx: &mut Context<Self>) {
+        // The rows can change while the dialog is open.
+        let Some((svg, title)) = self.draw_picture(window) else { return };
+        let extension = if format == PictureFormat::Png { "png" } else { "svg" };
+        let title: String = title.chars().take(FILE_NAME_LENGTH).collect();
+        choose_new_file(&format!("{title}.{extension}"), window, cx, move |_, path, _, cx| {
+            Self::write_picture(svg, format, path, cx);
+        });
+    }
+
+    fn write_picture(svg: String, format: PictureFormat, path: PathBuf, cx: &mut Context<Self>) {
+        let name = file_name(&path);
+        let written = cx.background_spawn(async move {
+            let bytes = match format {
+                PictureFormat::Png => picture::to_png(&svg)?,
+                PictureFormat::Svg => svg.into_bytes(),
+            };
+            std::fs::write(&path, bytes).map_err(|error| error.to_string())
+        });
+        cx.spawn(async move |view, cx| {
+            let status = match written.await {
+                Ok(()) => Status { text: format!("Chart written to {name}"), is_error: false },
+                Err(error) => Status { text: format!("{name}: {error}"), is_error: true },
+            };
+            let _ = view.update(cx, |_, cx| cx.emit(status));
+        })
+        .detach();
+    }
+
+    fn copy_picture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((svg, _)) = self.draw_picture(window) else { return };
+        let picture = cx.background_spawn(async move { picture::to_png(&svg) });
+        cx.spawn(async move |view, cx| {
+            let picture = picture.await;
+            let _ = view.update(cx, |_, cx| match picture {
+                Ok(bytes) => {
+                    cx.write_to_clipboard(ClipboardItem::new_image(&Image::from_bytes(ImageFormat::Png, bytes)));
+                    cx.emit(Status { text: "Chart copied as a picture".into(), is_error: false });
+                }
+                Err(text) => cx.emit(Status { text, is_error: true }),
+            });
+        })
+        .detach();
+    }
+
+    fn picture_button(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        // On Linux, the library can only copy text.
+        let can_copy = cfg!(not(target_os = "linux"));
+        let label = if can_copy { "Save or Copy Picture" } else { "Save Picture" };
+        let button = icon_button(IconName::Download, label, self.chart.is_ok(), cx);
+        let view = cx.weak_entity();
+        opens_menu(button, move |menu, _, _| {
+            let item = |label: &'static str, run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+                let view = view.clone();
+                PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                    let _ = view.update(cx, |view, cx| run(view, window, cx));
+                })
+            };
+            let menu = menu
+                .item(item("Save as PNG…", |view, window, cx| view.save_picture(PictureFormat::Png, window, cx)))
+                .item(item("Save as SVG…", |view, window, cx| view.save_picture(PictureFormat::Svg, window, cx)));
+            menu.when(can_copy, |menu| menu.separator().item(item("Copy Picture", Self::copy_picture)))
+        })
     }
 
     // ------------------------------------------------------------------------
@@ -173,6 +276,7 @@ impl ChartView {
             .child(self.split_button(options, cx))
             .when(can_separate, |bar| bar.child(separate))
             .child(h_flex().flex_1().min_w_0().justify_end().child(small_text(self.note.clone(), colors.text_muted)))
+            .child(self.picture_button(cx))
     }
 
     /// The columns to choose from.
@@ -296,17 +400,15 @@ impl ChartView {
                 return h_flex().flex_1().w_full().justify_center().child(reason).into_any_element();
             }
         };
-        let legend = legend(options.kind, &chart.panels[0], cx);
-        match (options.kind, chart.role) {
-            // The names of bars can be long, and there can be many. A list has room for both.
-            (Kind::Bars, Role::Name) => names::list(chart, legend, &self.scroll, cx).into_any_element(),
-            _ => {
+        let (style, legend) = (Style::of(options), legend(options.kind, &chart.panels[0], cx));
+        match style.is_list(chart) {
+            true => names::list(chart, legend, &self.scroll, cx).into_any_element(),
+            false => {
                 // Several charts share the legend.
                 let (above, mut inside) = if chart.panels.len() > 1 { (legend, None) } else { (None, legend) };
-                let is_histogram = options.group == Group::Ranges;
                 let plots = (0..chart.panels.len()).map(|panel| {
                     let title = SharedString::from(&chart.panels[panel].title);
-                    let plot = ChartPlot::new(chart.clone(), panel, options.kind, is_histogram, cx);
+                    let plot = ChartPlot::new(chart.clone(), panel, style, cx);
                     let name = format!("Chart: {title}");
                     let plot = div().id(("plot", panel)).aria_label(name).test_support().flex_1().min_h_0().child(plot);
                     let title = small_text(title, colors.text).flex_none().truncate();
@@ -350,15 +452,14 @@ fn shorten(name: &str) -> SharedString {
     }
 }
 
-fn color_of(series: &Series, cx: &App) -> Hsla {
-    let colors = palette(cx);
+fn color_of(series: &Series, colors: &Palette) -> Hsla {
     series.color.map_or(colors.text_faint, |color| colors.series[color % colors.series.len()])
 }
 
 /// Tells which colour belongs to which series. A single one is named by the title.
 fn legend(kind: Kind, panel: &Panel, cx: &App) -> Option<Div> {
     let keys = panel.series.iter().map(|series| {
-        let key = div().flex_none().bg(color_of(series, cx));
+        let key = div().flex_none().bg(color_of(series, palette(cx)));
         let key = match kind {
             Kind::Bars => key.size(px(9.)).rounded(px(2.)),
             Kind::Line => key.w(px(14.)).h(px(2.)),

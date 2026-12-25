@@ -23,7 +23,7 @@ use rdg_db::{
 };
 
 use crate::{
-    action::counted,
+    action::{Status, counted},
     chart::{ChartView, ShownChart},
     grid::{Grid, GridEvent, GridModel as _},
     record_panel::RecordPanel,
@@ -47,7 +47,7 @@ pub struct DataView {
     side_width: Pixels,
     /// About the selected cells, if there are several.
     totals: Option<SharedString>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 /// What the owner of the view has to do.
@@ -69,6 +69,8 @@ pub enum DataEvent {
     },
     /// Remember the new layout of the columns.
     Arranged,
+    /// Show this message.
+    Tell(Status),
 }
 
 impl EventEmitter<DataEvent> for DataView {}
@@ -83,6 +85,8 @@ impl DataView {
     pub fn new(data: TableData, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let grid = cx.new(|cx| Grid::new(data, window, cx));
         let value = cx.new(|cx| ValuePanel::new(window, cx));
+        let record = cx.new(|_| RecordPanel::new(grid.clone()));
+        let chart = cx.new(|_| ChartView::new(grid.clone()));
         let subscriptions = [
             cx.subscribe_in(&grid, window, |view, _, event: &GridEvent, window, cx| view.on_grid(event, window, cx)),
             cx.observe_in(&grid, window, |view, grid, window, cx| {
@@ -95,9 +99,8 @@ impl DataView {
                     view.edit(row, column, text, cx);
                 }
             }),
+            cx.subscribe(&chart, |_, _, status: &Status, cx| cx.emit(DataEvent::Tell(status.clone()))),
         ];
-        let record = cx.new(|_| RecordPanel::new(grid.clone()));
-        let chart = cx.new(|_| ChartView::new(grid.clone()));
         Self {
             grid,
             value,

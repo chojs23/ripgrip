@@ -6,6 +6,7 @@
 //! - [`structure`]: a whole schema as SQL
 //! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`guess`], [`copy`], [`compare`], [`compare_rows`],
 //!   [`chart`], [`diagram`], [`code`], [`complete`], [`find`] and [`navigate`]: features built on top of those
+//! - [`svg`]: what the pictures of diagrams and charts share
 //! - [`keys`]: what there is in Redis, which has none of the above
 
 mod askpass;
@@ -47,6 +48,7 @@ mod source;
 pub mod status;
 mod store;
 pub mod structure;
+pub mod svg;
 pub mod template;
 mod tls;
 pub mod totals;

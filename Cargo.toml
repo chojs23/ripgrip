@@ -34,6 +34,8 @@ keyring = "4"
 # Types in the editor's completion interface. Has to match gpui-kit.
 lsp-types = "0.97"
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust", "rustls-tls", "tls12", "ring"] }
+# Turns SVG into pixels. The same version and parts as in `gpui`, which has it for icons.
+resvg = { version = "0.49", default-features = false, features = ["memmap-fonts", "raster-images", "system-fonts", "text"] }
 # Writes the rows straight into the file, which only the newest version can.
 rust_xlsxwriter = { version = "0.107", features = ["streaming"] }
 rusqlite = { version = "0.44", features = ["bundled", "column_decltype", "column_metadata"] }

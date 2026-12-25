@@ -92,7 +92,10 @@ pub fn choose_new_file<T: 'static>(
     cx: &mut Context<T>,
     then: impl FnOnce(&mut T, PathBuf, &mut Window, &mut Context<T>) + 'static,
 ) {
-    let answer = cx.prompt_for_new_path(&std::env::home_dir().unwrap_or_default(), Some(name));
+    // Names of tables can have letters that those of files cannot, above all on Windows.
+    let is_allowed = |letter: char| !letter.is_control() && !r#"/\:*?"<>|"#.contains(letter);
+    let name: String = name.chars().map(|letter| if is_allowed(letter) { letter } else { '-' }).collect();
+    let answer = cx.prompt_for_new_path(&std::env::home_dir().unwrap_or_default(), Some(&name));
     go_on(async { answer.await.ok() }, window, cx, then);
 }
 

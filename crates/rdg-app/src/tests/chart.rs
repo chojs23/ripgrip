@@ -50,3 +50,20 @@ fn a_table_is_drawn_by_day() {
     app.click("Show Chart");
     app.until_role(Role::ColumnHeader, "total");
 }
+
+/// The library cannot copy pictures on Linux.
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn a_chart_is_copied_as_a_picture() {
+    use gpui_kit::{ClipboardEntry, ImageFormat};
+
+    let mut app = Driver::open_editor("SELECT status, total FROM orders|");
+    app.key("secondary-enter");
+    app.click("Show Chart");
+    app.choose("Save or Copy Picture", "Copy Picture");
+    app.until_label("Chart copied as a picture");
+    let copied = app.cx.update(|cx| cx.read_from_clipboard()).expect("something was copied");
+    let [ClipboardEntry::Image(picture)] = copied.entries() else { panic!("{copied:?} is not a picture") };
+    assert_eq!(picture.format, ImageFormat::Png);
+    assert!(picture.bytes.starts_with(b"\x89PNG"));
+}

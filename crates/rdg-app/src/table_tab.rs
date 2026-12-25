@@ -109,6 +109,7 @@ impl TableTab {
                     cx.notify();
                 }
                 DataEvent::Reverted => tab.error = None,
+                DataEvent::Tell(status) => cx.emit(Action::Status(status.clone())),
                 DataEvent::Follow { schema, table, filter } => cx.emit(Action::OpenTable {
                     source: tab.source.id,
                     schema: schema.clone(),

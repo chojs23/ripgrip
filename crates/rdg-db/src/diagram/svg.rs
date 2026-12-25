@@ -4,6 +4,7 @@
 use std::fmt::Write;
 
 use super::{ARROW, Diagram, MARK_WIDTH, PADDING, Point, ROW_HEIGHT, TEXT_SIZE, TITLE_HEIGHT};
+use crate::svg::escape;
 
 const MARGIN: f32 = 24.;
 const TEXT: &str = "#1e1f22";
@@ -101,8 +102,4 @@ fn write_box(out: &mut String, table: &super::TableBox) -> std::fmt::Result {
     }
     out.push_str("</g>\n");
     Ok(())
-}
-
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }

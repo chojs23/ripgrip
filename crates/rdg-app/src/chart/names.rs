@@ -19,15 +19,21 @@ use crate::{
     widgets::small_text,
 };
 
-const BAR_HEIGHT: Pixels = px(16.);
-const BAR_GAP: Pixels = px(2.);
-const LINE_GAP: Pixels = px(10.);
+pub const BAR_HEIGHT: f32 = 16.;
+pub const BAR_GAP: f32 = 2.;
+const LINE_GAP: f32 = 10.;
 /// The width of an average letter of [`SMALL_TEXT`].
 const LETTER: Pixels = px(7.);
 /// Longer names are cut.
 const MAX_LETTERS: usize = 32;
 /// The place for the value after the longest bar.
 const VALUE_WIDTH: Pixels = px(84.);
+
+/// The height of a name with all of its bars.
+pub fn line_height(chart: &Chart) -> f32 {
+    let bars = chart.panels.iter().map(|panel| panel.series.len()).max().unwrap_or(1) as f32;
+    BAR_HEIGHT * bars + BAR_GAP * (bars - 1.) + LINE_GAP
+}
 
 pub fn list(chart: &Rc<Chart>, legend: Option<Div>, scroll: &UniformListScrollHandle, cx: &App) -> Div {
     let colors = palette(cx);
@@ -64,14 +70,13 @@ fn line(chart: &Chart, place: usize, name_width: Pixels, cx: &App) -> AnyElement
     let label = div().id("name").w(name_width).flex_none().text_right().truncate().text_color(colors.text_muted);
     let label =
         label.when(is_cut, |label| label.tooltip(move |window, cx| Tooltip::new(full_name.clone()).build(window, cx)));
-    let count = chart.panels.iter().map(|panel| panel.series.len()).max().unwrap_or(1) as f32;
     h_flex()
         .id(("bars", place))
         .role(Role::ListItem)
         .aria_label(format!("{name}: {}", values.join(", ")))
         .test_support()
         .w_full()
-        .h(BAR_HEIGHT * count + BAR_GAP * (count - 1.) + LINE_GAP)
+        .h(px(line_height(chart)))
         .px(px(12.))
         .gap(px(12.))
         .hover(|style| style.bg(colors.hover))
@@ -90,14 +95,14 @@ fn bars(panel: &Panel, place: usize, cx: &App) -> Div {
     let side = |is_negative: bool| {
         let longest = if is_negative { -low } else { high };
         let bars = panel.series.iter().map(|series| {
-            let bar = h_flex().h(BAR_HEIGHT).gap(px(6.)).when(is_negative, |bar| bar.flex_row_reverse());
+            let bar = h_flex().h(px(BAR_HEIGHT)).gap(px(6.)).when(is_negative, |bar| bar.flex_row_reverse());
             let Some(value) = series.values[place].filter(|value| (*value < 0.) == is_negative) else { return bar };
             let length = relative(share(value.abs(), longest));
-            let shape = div().flex_none().h_full().w(length).min_w(px(1.)).bg(color_of(series, cx));
+            let shape = div().flex_none().h_full().w(length).min_w(px(1.)).bg(color_of(series, colors));
             let shape = if is_negative { shape.rounded_l(px(4.)) } else { shape.rounded_r(px(4.)) };
             bar.child(shape).child(div().flex_none().text_color(colors.text).child(number_label(value)))
         });
-        v_flex().h_full().justify_center().gap(BAR_GAP).children(bars)
+        v_flex().h_full().justify_center().gap(px(BAR_GAP)).children(bars)
     };
     h_flex()
         .flex_1()

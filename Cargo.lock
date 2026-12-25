@@ -6718,6 +6718,7 @@ dependencies = [
  "lsp-types",
  "rdg-db",
  "rdg-sql",
+ "resvg",
  "rusqlite",
  "serde_json",
  "tempfile",

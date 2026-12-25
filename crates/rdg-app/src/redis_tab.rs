@@ -442,6 +442,7 @@ impl Pane {
                     cx.notify();
                 }
                 DataEvent::Reverted => pane.error = None,
+                DataEvent::Tell(status) => cx.emit(Action::Status(status.clone())),
                 // Rows lead nowhere else, and the next key has other columns.
                 DataEvent::Follow { .. } | DataEvent::Arranged => {}
             }),
