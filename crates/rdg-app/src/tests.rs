@@ -539,6 +539,8 @@ fn hidden_schemas_stay_hidden_after_a_restart() {
     app.type_text("CREATE SCHEMA IF NOT EXISTS archive; CREATE SCHEMA IF NOT EXISTS staging");
     app.key("secondary-a");
     app.key("secondary-enter");
+    // They are created one after the other, and the dialog only knows those that are there.
+    app.until_role(Role::TreeItem, "staging");
     app.choose_in_menu(Role::TreeItem, "archive", "Hide Schema");
     app.choose_in_menu(Role::TreeItem, "postgres", "Choose Schemas…");
     let staging = app.until_role(Role::CheckBox, "staging");
