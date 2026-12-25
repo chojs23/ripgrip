@@ -246,7 +246,7 @@ async fn reads_the_keys_and_indexes_of_tables() {
     assert_eq!(definition["GlobalSecondaryIndexes"][0]["Projection"]["ProjectionType"], "KEYS_ONLY");
     assert_eq!(definition["BillingMode"], "PAY_PER_REQUEST");
 
-    let completion = complete(Some(&catalog), Engine::DynamoDb, "SELECT * FROM mus", 17);
+    let completion = complete(Some(&catalog), &[], Engine::DynamoDb, "SELECT * FROM mus", 17);
     assert_eq!(completion.candidates[0].insert, "\"music-shop\"");
 }
 

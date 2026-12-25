@@ -3,7 +3,7 @@
 use rdg_db::{
     Catalog, ColumnInfo, Engine, ForeignKey, Schema, Table, TableKind,
     code::{changes, check, describe, extend, hints, merge, usages},
-    complete::complete,
+    complete::{Template, complete},
 };
 
 fn column(name: &str, type_name: &str) -> ColumnInfo {
@@ -320,7 +320,13 @@ fn writes_results_and_rows_in_another_way() {
 /// The first candidates at the caret.
 fn offered(text: &str) -> Vec<String> {
     let (text, offset) = at_caret(text);
-    let found = complete(Some(&shop()), Engine::Postgres, &text, offset).candidates;
+    let own = [
+        ("today", "SELECT * FROM ${orders} WHERE placed = ${CURRENT_DATE}"),
+        ("selc", "SELECT count(DISTINCT ${}) FROM ${}"),
+        ("recent", "placed > CURRENT_DATE - ${7}"),
+    ];
+    let own = own.map(|(name, text)| Template { name: name.into(), text: text.into() });
+    let found = complete(Some(&shop()), &own, Engine::Postgres, &text, offset).candidates;
     found.into_iter().map(|candidate| candidate.insert).collect()
 }
 
@@ -350,6 +356,14 @@ fn offers_the_next_words_and_whole_statements() {
     assert_eq!(offered("INSERT INTO customers |")[0], "(name, city) VALUES (name, city)");
     assert!(offered("selw|").contains(&"select * from  where ".to_owned()));
     assert_eq!(offered("orders.fr|")[0], "select * from orders");
+}
+
+#[test]
+fn offers_the_templates_of_the_user() {
+    assert_eq!(offered("select 1; today|")[0], "SELECT * FROM orders WHERE placed = CURRENT_DATE");
+    assert_eq!(offered("select * from orders where recen|"), ["placed > CURRENT_DATE - 7"]);
+    // This one replaces a built-in template.
+    assert_eq!(offered("selc|"), ["SELECT count(DISTINCT ) FROM "]);
 }
 
 #[test]

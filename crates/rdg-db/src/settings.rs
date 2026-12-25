@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Result, Store,
+    complete::Template,
     store::{read_optional, write_atomic},
 };
 
@@ -20,6 +21,8 @@ pub struct Settings {
     /// Whether the editor shows the name of the column in front of each inserted value.
     pub column_names: bool,
     pub format: Format,
+    /// Made by the user. One with the name of a built-in template replaces it.
+    pub templates: Vec<Template>,
     /// Whether the folders of the keys are shown next to them, for Redis.
     pub key_folders: bool,
     /// The keys of the commands that the user has changed, by the id of the command. `None`
@@ -70,6 +73,7 @@ impl Default for Settings {
             page_size: 500,
             column_names: true,
             format: Format::default(),
+            templates: Vec::new(),
             key_folders: false,
             shortcuts: BTreeMap::new(),
         }

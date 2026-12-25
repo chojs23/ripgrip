@@ -114,7 +114,8 @@ impl CompletionProvider for SqlLanguage {
         cx: &mut App,
     ) -> Task<Result<CompletionResponse>> {
         let sql = text.to_string();
-        let completion = complete(self.workspace.read(cx).catalog(self.source.get()), self.engine.get(), &sql, offset);
+        let catalog = self.workspace.read(cx).catalog(self.source.get());
+        let completion = complete(catalog, &settings(cx).templates, self.engine.get(), &sql, offset);
         let typed = &sql[completion.replace.clone()];
         // Nothing left to complete once the only match is already typed out.
         let done = completion.candidates.first().is_none_or(|c| c.insert.eq_ignore_ascii_case(typed));
@@ -196,7 +197,7 @@ fn item(candidate: &Candidate, replace: lsp_types::Range) -> CompletionItem {
         CandidateKind::View => "view",
         CandidateKind::Schema => "schema",
         CandidateKind::Function => "function",
-        CandidateKind::Keyword | CandidateKind::Condition | CandidateKind::Template => "",
+        CandidateKind::Keyword | CandidateKind::Condition | CandidateKind::Template | CandidateKind::OwnTemplate => "",
     };
     let mut detail = if candidate.detail.is_empty() { kind.to_owned() } else { candidate.detail.clone() };
     if detail.chars().count() > DETAIL {

@@ -15,10 +15,12 @@ use gpui_kit::{
     px,
 };
 use rdg_db::{Keywords, Settings};
+use uuid::Uuid;
 
 use crate::{
     keys::{self, Area, Command, Shortcuts},
     settings::{self, settings},
+    templates_dialog::TemplatesDialog,
     theme::{SMALL_TEXT, TEXT, palette},
     widgets::{choice, dialog_button, icon_button, icon_label, plain, small_text},
     workspace::Workspace,
@@ -31,6 +33,8 @@ const PAGE_SIZES: [usize; 7] = [100, 200, 500, 1_000, 2_000, 5_000, 10_000];
 
 pub struct SettingsDialog {
     workspace: Entity<Workspace>,
+    /// The one that the user works with.
+    source: Option<Uuid>,
     /// The command that the next key press is for.
     waiting: Option<Waiting>,
     error: Option<String>,
@@ -43,8 +47,8 @@ struct Waiting {
 }
 
 impl SettingsDialog {
-    pub fn open(workspace: &Entity<Workspace>, window: &mut Window, cx: &mut App) {
-        let form = cx.new(|_| Self { workspace: workspace.clone(), waiting: None, error: None });
+    pub fn open(workspace: &Entity<Workspace>, source: Option<Uuid>, window: &mut Window, cx: &mut App) {
+        let form = cx.new(|_| Self { workspace: workspace.clone(), source, waiting: None, error: None });
         window.open_dialog(cx, move |dialog, _, cx| {
             let close = Button::new("close").label("Close").primary();
             let close = dialog_button(close, |window, cx| window.close_dialog(cx));
@@ -182,6 +186,13 @@ impl Render for SettingsDialog {
             form.update(cx, |form, cx| form.change(|settings| settings.format.width = width, cx));
         });
 
+        let templates = Button::new("templates")
+            .label("Edit…")
+            .accessibility_label("Edit Statement Templates")
+            .on_click(cx.listener(|form, _, window, cx| {
+                TemplatesDialog::open(&form.workspace, form.source, None, window, cx);
+            }));
+
         let mut lines = Vec::new();
         for area in Area::ALL {
             lines.push(heading(area.title()).into_any_element());
@@ -189,7 +200,7 @@ impl Render for SettingsDialog {
             lines.extend(commands.map(|command| self.shortcut(command, &shortcuts, cx)));
         }
         let hint = "Click a shortcut and press the new key. Backspace takes it away, and Escape keeps the old one.";
-        let list = v_flex().id("shortcuts").max_h(px(320.)).overflow_y_scroll().pr(px(12.)).children(lines);
+        let list = v_flex().id("shortcuts").max_h(px(288.)).overflow_y_scroll().pr(px(12.)).children(lines);
         let error = self.error.clone().map(|error| icon_label(IconName::CircleAlert, error, colors.danger));
         v_flex()
             .text_size(TEXT)
@@ -205,6 +216,7 @@ impl Render for SettingsDialog {
                     .child(small_text("Longest line", colors.text_muted))
                     .child(width),
             )
+            .child(row("Statement templates").child(templates))
             .child(div().pt(px(8.)).text_size(SMALL_TEXT).text_color(colors.text_muted).child(hint))
             .child(list)
             .children(error)

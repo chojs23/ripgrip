@@ -3,52 +3,98 @@
 use std::ops::Range;
 
 use rdg_sql::{CompletionContext, Expected, statement_at, tokenize};
+use serde::{Deserialize, Serialize};
 
 use super::{Candidate, CandidateKind, Case, identifier, relation_name};
 use crate::{Catalog, Engine, code::changes::alias};
 
-/// What `⟨…⟩` contains is filled in by the user.
+/// A short word that stands for a longer text, such as `today` for a whole query. The places in
+/// the text that the user fills in are written as `${}`, or `${orders}` if they already contain
+/// something.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Template {
+    pub name: String,
+    pub text: String,
+}
+
+impl Template {
+    /// Those that are there from the start.
+    pub fn built_in() -> impl Iterator<Item = Template> {
+        STATEMENTS.iter().map(|(name, text)| Template { name: (*name).into(), text: (*text).into() })
+    }
+
+    /// Whether the editor sees this as one word while it is typed.
+    pub fn is_name(name: &str) -> bool {
+        name.chars().all(|c| c.is_alphanumeric() || c == '_') && !name.starts_with(|c: char| c.is_numeric())
+    }
+
+    /// The places in a text, with the signs around them.
+    pub fn places(text: &str) -> Vec<Range<usize>> {
+        let place = |(start, _): (usize, &str)| {
+            let inside = &text[start + 2..];
+            let inside = &inside[..inside.find('}')?];
+            // A sign that is never closed is no place.
+            let is_closed = !inside.contains('\n') && !inside.contains("${");
+            is_closed.then(|| start..start + 2 + inside.len() + 1)
+        };
+        text.match_indices("${").filter_map(place).collect()
+    }
+}
+
+/// These follow the case of the statement around them.
 const STATEMENTS: &[(&str, &str)] = &[
-    ("sel", "SELECT * FROM ⟨⟩"),
-    ("selw", "SELECT * FROM ⟨⟩ WHERE ⟨⟩"),
-    ("selc", "SELECT count(*) FROM ⟨⟩"),
-    ("selg", "SELECT ⟨⟩, count(*) FROM ⟨⟩ GROUP BY 1 ORDER BY 2 DESC"),
-    ("ins", "INSERT INTO ⟨⟩ (⟨⟩) VALUES (⟨⟩)"),
-    ("upd", "UPDATE ⟨⟩ SET ⟨⟩ = ⟨⟩ WHERE ⟨⟩"),
-    ("del", "DELETE FROM ⟨⟩ WHERE ⟨⟩"),
-    ("cte", "WITH ⟨rows⟩ AS (\n    SELECT ⟨*⟩ FROM ⟨⟩\n)\nSELECT * FROM ⟨rows⟩"),
-    ("tab", "CREATE TABLE ⟨⟩ (\n    id ⟨integer⟩ PRIMARY KEY,\n    ⟨⟩\n)"),
-    ("col", "ALTER TABLE ⟨⟩ ADD COLUMN ⟨⟩ ⟨text⟩"),
-    ("ind", "CREATE INDEX ⟨⟩ ON ⟨⟩ (⟨⟩)"),
-    ("view", "CREATE VIEW ⟨⟩ AS\nSELECT ⟨⟩"),
+    ("sel", "SELECT * FROM ${}"),
+    ("selw", "SELECT * FROM ${} WHERE ${}"),
+    ("selc", "SELECT count(*) FROM ${}"),
+    ("selg", "SELECT ${}, count(*) FROM ${} GROUP BY 1 ORDER BY 2 DESC"),
+    ("ins", "INSERT INTO ${} (${}) VALUES (${})"),
+    ("upd", "UPDATE ${} SET ${} = ${} WHERE ${}"),
+    ("del", "DELETE FROM ${} WHERE ${}"),
+    ("cte", "WITH ${rows} AS (\n    SELECT ${*} FROM ${}\n)\nSELECT * FROM ${rows}"),
+    ("tab", "CREATE TABLE ${} (\n    id ${integer} PRIMARY KEY,\n    ${}\n)"),
+    ("col", "ALTER TABLE ${} ADD COLUMN ${} ${text}"),
+    ("ind", "CREATE INDEX ${} ON ${} (${})"),
+    ("view", "CREATE VIEW ${} AS\nSELECT ${}"),
 ];
 
-pub(super) fn for_statement(case: Case) -> impl Iterator<Item = Candidate> {
-    STATEMENTS.iter().map(move |(name, text)| template(name, text, case))
+/// The templates for the start of a statement, without those that the user has replaced.
+pub(super) fn for_statement(own: &[Template], case: Case) -> impl Iterator<Item = Candidate> {
+    let is_replaced = |name: &str| own.iter().any(|own| own.name.eq_ignore_ascii_case(name));
+    STATEMENTS.iter().filter(move |(name, _)| !is_replaced(name)).map(move |(name, text)| {
+        candidate(
+            name,
+            &match case {
+                Case::Upper => (*text).to_owned(),
+                Case::Lower => text.to_lowercase(),
+            },
+            CandidateKind::Template,
+        )
+    })
 }
 
-fn template(name: &str, text: &str, case: Case) -> Candidate {
-    let (insert, stops) = parse(text, case);
-    let shown = case.write(&text.replace("⟨⟩", "…").replace(['⟨', '⟩'], ""));
-    let shown: Vec<&str> = shown.split_whitespace().collect();
-    Candidate { stops, ..Candidate::new(name, insert, CandidateKind::Template).detail(shown.join(" ")) }
+/// The templates of the user, exactly as they were written.
+pub(super) fn own(templates: &[Template]) -> impl Iterator<Item = Candidate> {
+    templates.iter().map(|template| candidate(&template.name, &template.text, CandidateKind::OwnTemplate))
 }
 
-/// Takes the marks out of a template. Behind its last place the user goes on after it.
-fn parse(text: &str, case: Case) -> (String, Vec<Range<usize>>) {
-    let (mut insert, mut stops, mut start) = (String::new(), Vec::new(), 0);
-    for letter in text.chars() {
-        match letter {
-            '⟨' => start = insert.len(),
-            '⟩' => stops.push(start..insert.len()),
-            _ if case == Case::Lower => insert.extend(letter.to_lowercase()),
-            _ => insert.push(letter),
-        }
+fn candidate(name: &str, text: &str, kind: CandidateKind) -> Candidate {
+    let (mut insert, mut shown, mut stops, mut at) = (String::new(), String::new(), Vec::new(), 0);
+    for place in Template::places(text) {
+        let (before, inside) = (&text[at..place.start], &text[place.start + 2..place.end - 1]);
+        insert.push_str(before);
+        stops.push(insert.len()..insert.len() + inside.len());
+        insert.push_str(inside);
+        shown.extend([before, if inside.is_empty() { "…" } else { inside }]);
+        at = place.end;
     }
+    insert.push_str(&text[at..]);
+    shown.push_str(&text[at..]);
+    // Behind the last place the user goes on after the text.
     if stops.last().is_some_and(|last| last.end < insert.len()) {
         stops.push(insert.len()..insert.len());
     }
-    (insert, stops)
+    let shown = shown.split_whitespace().collect::<Vec<_>>().join(" ");
+    Candidate { stops, ..Candidate::new(name, insert, kind).detail(shown) }
 }
 
 /// `customers.from` becomes a query of the table.

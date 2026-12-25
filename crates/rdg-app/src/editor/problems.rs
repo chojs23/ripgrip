@@ -40,7 +40,7 @@ impl SqlEditor {
     }
 
     pub(super) fn find_problems(&mut self, cx: &mut Context<Self>) {
-        if self.read_only {
+        if self.read_only || self.is_template {
             return;
         }
         let (source, engine) = (self.language.source.get(), self.language.engine.get());

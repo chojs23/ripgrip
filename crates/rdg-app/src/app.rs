@@ -37,8 +37,8 @@ use crate::{
     diagram_tab::DiagramTab,
     dump_dialog::{DumpForm, ScriptForm, file_name},
     editor::{
-        self, ExtendSelection, FoldAll, Format, Rename, ShowChanges, ShowDescription, ShowStatements, ShrinkSelection,
-        ToggleComment, UnfoldAll,
+        self, ExtendSelection, FoldAll, Format, Rename, SaveTemplate, ShowChanges, ShowDescription, ShowStatements,
+        ShrinkSelection, ToggleComment, UnfoldAll,
     },
     explorer::{self, Explorer, emit_from, new_source_menu},
     files::{SqlFile, choose_file, choose_new_file},
@@ -57,6 +57,7 @@ use crate::{
     status_tab::StatusTab,
     table_dialog::TableForm,
     table_tab::TableTab,
+    templates_dialog::TemplatesDialog,
     theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, palette},
     widgets::{
         Question, ask, closable_tab, icon_button, island, opens_menu, small_text, tab, tell, text_button,
@@ -81,6 +82,7 @@ actions!(
         ToggleExplorer,
         GoToName,
         OpenSettings,
+        OpenTemplates,
         Run,
         Explain,
         ShowHistory,
@@ -180,6 +182,9 @@ fn menus() -> [Menu; 7] {
             MenuItem::action("Go to Statement", ShowStatements),
             MenuItem::action("Fold All", FoldAll),
             MenuItem::action("Unfold All", UnfoldAll),
+            MenuItem::separator(),
+            MenuItem::action("Save as Template…", SaveTemplate),
+            MenuItem::action("Statement Templates…", OpenTemplates),
         ]),
         Menu::new("View")
             .items([MenuItem::action("Go to…", GoToName), MenuItem::action("Database Explorer", ToggleExplorer)]),
@@ -1324,7 +1329,13 @@ impl MainWindow {
 
     fn on_settings(&mut self, _: &OpenSettings, window: &mut Window, cx: &mut Context<Self>) {
         if !window.has_active_dialog(cx) {
-            SettingsDialog::open(&self.workspace, window, cx);
+            SettingsDialog::open(&self.workspace, self.current_source(cx), window, cx);
+        }
+    }
+
+    fn on_templates(&mut self, _: &OpenTemplates, window: &mut Window, cx: &mut Context<Self>) {
+        if !window.has_active_dialog(cx) {
+            TemplatesDialog::open(&self.workspace, self.current_source(cx), None, window, cx);
         }
     }
 
@@ -1532,6 +1543,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_toggle_explorer))
             .on_action(cx.listener(Self::on_go_to_name))
             .on_action(cx.listener(Self::on_settings))
+            .on_action(cx.listener(Self::on_templates))
             .on_action(cx.listener(Self::on_run))
             .on_action(cx.listener(Self::on_explain))
             .on_action(cx.listener(Self::on_show_history))

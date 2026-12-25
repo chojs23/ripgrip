@@ -62,7 +62,7 @@ impl SqlEditor {
     }
 
     /// Selects a part of the text, which can be folded away.
-    pub(super) fn go_to(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
+    pub fn go_to(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| {
             let place = state.text().offset_to_position(range.start);
             state.unfold_at(place, cx);

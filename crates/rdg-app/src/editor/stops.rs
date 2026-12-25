@@ -2,16 +2,28 @@
 
 use std::ops::Range;
 
+use rdg_db::code::merge;
+use rdg_sql::Edit;
+
 /// The first place is the current one. They follow what is typed into it.
 #[derive(Default)]
 pub struct Stops {
     text: String,
-    places: Vec<Range<usize>>,
+    /// In the order of the text.
+    places: Vec<Place>,
+}
+
+struct Place {
+    range: Range<usize>,
+    /// What was in it at first. Places that start with the same text also get the same one.
+    name: String,
 }
 
 impl Stops {
     /// Starts with new places. If they are in the current place, the others come after them.
-    pub fn enter(&mut self, text: String, mut places: Vec<Range<usize>>) -> Option<Range<usize>> {
+    pub fn enter(&mut self, text: String, places: Vec<Range<usize>>) -> Option<Range<usize>> {
+        let place = |range: Range<usize>| Place { name: text[range.clone()].to_owned(), range };
+        let mut places: Vec<Place> = places.into_iter().map(place).collect();
         self.text = text;
         if self.places.len() > 1 {
             // Not the one behind the inserted text, as it still goes on there.
@@ -23,7 +35,7 @@ impl Stops {
     }
 
     fn current(&mut self) -> Option<Range<usize>> {
-        let current = self.places.first().cloned();
+        let current = self.places.first().map(|place| place.range.clone());
         // There is nowhere to go from the last one.
         if self.places.len() < 2 {
             self.places.clear();
@@ -49,30 +61,49 @@ impl Stops {
         );
         let end = self.text.len() - after;
         let start = same.min(end).min(caret);
-        let current = &self.places[0];
+        let current = &self.places[0].range;
         if start < current.start || end > current.end {
             return self.places.clear();
         }
         let moved = |offset: usize| offset + text.len() - self.text.len();
-        self.places[0].end = moved(self.places[0].end);
-        for place in &mut self.places[1..] {
-            *place = moved(place.start)..moved(place.end);
+        self.places[0].range.end = moved(self.places[0].range.end);
+        for Place { range, .. } in &mut self.places[1..] {
+            *range = moved(range.start)..moved(range.end);
         }
         self.text = text.to_owned();
     }
 
-    /// Goes on from the current place, if the caret is still there.
-    pub fn next(&mut self, caret: usize) -> Option<Range<usize>> {
-        if !self.places.first().is_some_and(|place| place.start <= caret && caret <= place.end) {
+    /// Goes on from the current place, if the caret is still there. The edit puts what was typed
+    /// into the later places of the same name, so that nobody has to go there.
+    pub fn next(&mut self, caret: usize) -> Option<(Option<Edit>, Range<usize>)> {
+        if !self.places.first().is_some_and(|Place { range, .. }| range.start <= caret && caret <= range.end) {
             self.places.clear();
             return None;
         }
-        self.places.remove(0);
-        self.current()
+        let done = self.places.remove(0);
+        let typed = &self.text[done.range.clone()];
+        let (mut edits, mut added, mut removed) = (Vec::new(), 0, 0);
+        self.places.retain_mut(|Place { range, name }| {
+            let old = range.clone();
+            *range = old.start + added - removed..old.end + added - removed;
+            let is_same = !name.is_empty() && *name == done.name;
+            if is_same && *typed != done.name {
+                added += typed.len();
+                removed += old.len();
+                edits.push(Edit { range: old, text: typed.to_owned() });
+            }
+            !is_same
+        });
+        let edit = merge(&self.text, edits, caret).map(|(edit, _)| edit);
+        if let Some(Edit { range, text }) = &edit {
+            self.text.replace_range(range.clone(), text);
+        }
+        let place = self.current().or_else(|| edit.is_some().then_some(done.range))?;
+        Some((edit, place))
     }
 
     /// The places that come later and have a text to replace.
-    pub fn later(&self) -> impl Iterator<Item = &Range<usize>> {
-        self.places.iter().skip(1).filter(|place| !place.is_empty())
+    pub fn later(&self) -> impl Iterator<Item = Range<usize>> {
+        self.places.iter().skip(1).map(|place| place.range.clone()).filter(|range| !range.is_empty())
     }
 }

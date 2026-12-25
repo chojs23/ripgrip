@@ -177,7 +177,7 @@ async fn introspects_the_structure(server: Server) {
     assert!(catalog.table(None, "big_orders").unwrap().1.kind.is_view());
 
     let text = "SELECT o.cust FROM orders o";
-    let completion = complete::complete(Some(&catalog), engine, text, text.find(" FROM").unwrap());
+    let completion = complete::complete(Some(&catalog), &[], engine, text, text.find(" FROM").unwrap());
     assert_eq!(completion.candidates[0].label, "customer_id");
 }
 

@@ -415,7 +415,7 @@ async fn checks_certificates_of_the_user() {
 #[test]
 fn completes_commands_with_their_second_word() {
     let labels = |text: &str| {
-        let completion = complete(None, Engine::Redis, text, text.len());
+        let completion = complete(None, &[], Engine::Redis, text, text.len());
         let labels = completion.candidates.into_iter().take(2).map(|candidate| candidate.label);
         (completion.replace, labels.collect::<Vec<_>>())
     };

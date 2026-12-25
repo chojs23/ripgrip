@@ -45,6 +45,7 @@ mod stop_dialog;
 mod table_data;
 mod table_dialog;
 mod table_tab;
+mod templates_dialog;
 #[cfg(test)]
 mod tests;
 mod theme;

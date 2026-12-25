@@ -24,6 +24,7 @@ use gpui_kit::{
 use rdg_db::{
     Catalog, DataSource, Engine, ObjectKind,
     code::{Usages, extend, neighbour, usages},
+    complete::Template,
     navigate::Declaration,
 };
 use rdg_sql::{Dialect, Edit, Token, format, same_place, split, statement_at, toggle_comment, tokenize, unquote};
@@ -39,6 +40,7 @@ use crate::{
     action::Action,
     keys::{Area, Command, bind},
     settings,
+    templates_dialog::TemplatesDialog,
     theme::{CODE_FONT, code_text, palette},
     workspace::Workspace,
 };
@@ -70,7 +72,8 @@ actions!(
         MoveLineDown,
         JoinLines,
         ToggleCase,
-        SelectNextOccurrence
+        SelectNextOccurrence,
+        SaveTemplate
     ]
 );
 
@@ -137,6 +140,7 @@ pub struct SqlEditor {
     /// Fills the places that Tab goes to later.
     later: RangeDecorationCollection,
     read_only: bool,
+    is_template: bool,
     _subscriptions: [Subscription; 4],
 }
 
@@ -246,6 +250,7 @@ impl SqlEditor {
             stops: Stops::default(),
             later,
             read_only: false,
+            is_template: false,
             _subscriptions: [changed, moved, loaded, set],
         };
         editor.find_problems(cx);
@@ -264,6 +269,11 @@ impl SqlEditor {
         Self { read_only: true, ..Self::new(String::new(), source, engine, workspace, window, cx) }
     }
 
+    /// Edits a template. That is no whole SQL, so nothing is checked. Its places are filled instead.
+    pub fn for_template(self) -> Self {
+        Self { is_template: true, ..self }
+    }
+
     /// Breaks long lines, for small places where nobody wants to scroll sideways.
     pub fn wrap_lines(self, window: &mut Window, cx: &mut Context<Self>) -> Self {
         self.state.update(cx, |state, cx| {
@@ -280,6 +290,7 @@ impl SqlEditor {
         self.state.update(cx, |state, cx| state.set_value(text, window, cx));
         self.check_new_text(cx);
         self.find_folds(cx);
+        self.mark_stops(cx);
     }
 
     pub fn text(&self, cx: &App) -> String {
@@ -500,6 +511,20 @@ impl SqlEditor {
         }
     }
 
+    /// Makes a template of the selected SQL, or of the statement at the caret.
+    fn save_template(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (text, selection) = (self.text(cx), self.state.read(cx).selected_range());
+        let sql = match selection.is_empty() {
+            true => self.statements_to_run(&text, cx).first().map(|range| text[range.clone()].to_owned()),
+            false => Some(text[selection].to_owned()),
+        };
+        let (workspace, source) = (self.language.workspace.clone(), self.language.source.get());
+        // The dialog reads the settings of the workspace, and gives the focus back to this editor.
+        window.defer(cx, move |window, cx| {
+            TemplatesDialog::open(&workspace, Some(source), Some(sql.unwrap_or_default()), window, cx);
+        });
+    }
+
     /// Keeps the places to fill in up to date, and goes to the first one of a new text.
     fn follow_stops(&mut self, cx: &mut Context<Self>) {
         let (text, caret) = (self.text(cx), self.state.read(cx).cursor());
@@ -522,11 +547,10 @@ impl SqlEditor {
 
     fn mark_stops(&mut self, cx: &mut Context<Self>) {
         let color = palette(cx).usage;
-        let fill = |place: &Range<usize>| {
-            RangeDecoration::new(place.clone()).with_style(RangeDecorationStyle::Fill).with_color(color)
-        };
-        let marks: Vec<_> = self.stops.later().map(fill).collect();
-        self.later.set(marks, cx);
+        let fill =
+            |place: Range<usize>| RangeDecoration::new(place).with_style(RangeDecorationStyle::Fill).with_color(color);
+        let places = if self.is_template { Template::places(&self.text(cx)) } else { self.stops.later().collect() };
+        self.later.set(places.into_iter().map(fill).collect(), cx);
     }
 
     /// Tab takes the selected candidate, or goes to the next place to fill in. It indents when
@@ -540,7 +564,12 @@ impl SqlEditor {
         }
         let caret = self.state.read(cx).cursor();
         match self.stops.next(caret) {
-            Some(place) => self.go_to_stop(Some(place), cx),
+            Some((edit, place)) => {
+                if let Some(edit) = edit {
+                    self.apply(edit, place.clone(), window, cx);
+                }
+                self.go_to_stop(Some(place), cx);
+            }
             None => cx.propagate(),
         }
     }
@@ -569,13 +598,16 @@ fn replace(
 impl Render for SqlEditor {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (state, read_only) = (self.state.clone(), self.read_only);
+        // The commands of Redis have none.
+        let has_no_templates = self.is_template || self.language.engine.get() == Engine::Redis;
         let editor = Editor::new(&self.state).readonly(read_only).context_menu(move |menu, _, cx| {
             let menu = menu
                 .menu_with_disabled("Rename", read_only, Box::new(Rename))
                 .menu("Next Usage", Box::new(NextUsage))
                 .separator()
                 .menu("Open Data", Box::new(OpenData))
-                .menu_with_disabled("Format SQL", read_only, Box::new(Format));
+                .menu_with_disabled("Format SQL", read_only, Box::new(Format))
+                .menu_with_disabled("Save as Template…", has_no_templates, Box::new(SaveTemplate));
             default_context_menu(menu, state.read(cx).context_menu_capabilities())
         });
         div()
@@ -604,6 +636,7 @@ impl Render for SqlEditor {
             .on_action(cx.listener(Self::join_lines))
             .on_action(cx.listener(Self::toggle_case))
             .on_action(cx.listener(Self::select_next_occurrence))
+            .on_action(cx.listener(|editor, _: &SaveTemplate, window, cx| editor.save_template(window, cx)))
             .on_action(cx.listener(|editor, _: &Fold, _, cx| editor.fold(cx)))
             .on_action(cx.listener(|editor, _: &Unfold, _, cx| editor.unfold(cx)))
             .on_action(

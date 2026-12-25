@@ -13,6 +13,8 @@ use rdg_sql::{
     is_keyword, partiql, statement_at, tokenize, unquote,
 };
 
+pub use templates::Template;
+
 use crate::{Catalog, Engine, RoutineKind, Schema, Table, code::about, edit::quote, find::rank};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +29,8 @@ pub enum CandidateKind {
     Condition,
     /// A short word for a longer text.
     Template,
+    /// The same, made by the user.
+    OwnTemplate,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,7 +79,8 @@ pub struct Completion {
 
 const LIMIT: usize = 50;
 
-pub fn complete(catalog: Option<&Catalog>, engine: Engine, text: &str, offset: usize) -> Completion {
+/// `own` are the templates of the user.
+pub fn complete(catalog: Option<&Catalog>, own: &[Template], engine: Engine, text: &str, offset: usize) -> Completion {
     if engine == Engine::Redis {
         return redis_commands(text, offset);
     }
@@ -87,7 +92,11 @@ pub fn complete(catalog: Option<&Catalog>, engine: Engine, text: &str, offset: u
     let in_query = (engine != Engine::DynamoDb && !matches!(context.expected, Expected::Nothing | Expected::Statement))
         .then(|| query::candidates(catalog, engine, text, &context, case))
         .flatten();
-    let (found, letters) = in_query.unwrap_or_else(|| (by_context(catalog, engine, text, &context, case), 1));
+    let (mut found, letters) = in_query.unwrap_or_else(|| (by_context(catalog, own, engine, text, &context, case), 1));
+    // Inside of a statement they only come when somebody types them. The names there matter more.
+    if matches!(context.expected, Expected::Relation | Expected::Expression) && !prefix.is_empty() {
+        found.extend(templates::own(own).filter(|template| template.label.to_lowercase().starts_with(&prefix)));
+    }
     // Columns of the statement come before functions, and those before keywords.
     let mut candidates = best(found, &prefix);
     // Only now, as there can be thousands of tables.
@@ -103,6 +112,7 @@ pub fn complete(catalog: Option<&Catalog>, engine: Engine, text: &str, offset: u
 
 fn by_context(
     catalog: Option<&Catalog>,
+    own: &[Template],
     engine: Engine,
     text: &str,
     context: &CompletionContext,
@@ -122,15 +132,19 @@ fn by_context(
             found.extend(partiql::FUNCTIONS.iter().map(function));
             found.extend(words(partiql::KEYWORDS, case));
         }
-        Expected::Statement if engine == Engine::DynamoDb => found.extend(words(partiql::KEYWORDS, case)),
+        Expected::Statement if engine == Engine::DynamoDb => {
+            found.extend(templates::own(own));
+            found.extend(words(partiql::KEYWORDS, case));
+        }
         Expected::Expression => {
             found.extend(called(catalog, engine, text, context.prefix.end, case));
             found.extend(words(KEYWORDS, case));
         }
         Expected::Statement => {
             found.extend(words(STATEMENTS, case));
+            found.extend(templates::own(own));
             found.extend(words(KEYWORDS, case));
-            found.extend(templates::for_statement(case));
+            found.extend(templates::for_statement(own, case));
         }
         Expected::Member(_) | Expected::Nothing => {}
     }
@@ -191,7 +205,8 @@ impl Case {
 
 /// The candidates that fit. Within a rank they keep their order.
 fn best(found: Vec<Candidate>, prefix: &str) -> Vec<Candidate> {
-    // A template is only shorter than a keyword, not more likely.
+    // A template is only shorter than a keyword, not more likely. But who has made one and types
+    // its whole name wants it.
     let own = |c: &Candidate, rank: usize| if c.kind == CandidateKind::Template { rank.max(1) } else { rank };
     let mut ranked: Vec<(usize, Candidate)> =
         found.into_iter().filter_map(|c| rank(&c.label, prefix).map(|r| (own(&c, r), c))).collect();

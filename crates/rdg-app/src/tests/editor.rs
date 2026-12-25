@@ -129,6 +129,25 @@ fn a_statement_is_found_in_a_list() {
     app.type_text("/* here */ ");
     let text = "SELECT 1;\n\n/* here */ UPDATE orders\nSET total = 2;\nSELECT * FROM orders;";
     assert_eq!(app.copy_all(), text);
-    app.click("Settings");
-    app.screenshot("settings");
+}
+
+#[test]
+fn a_template_is_made_from_a_statement_and_used() {
+    let mut app = Driver::open_editor("SELECT ${id} FROM orders WHERE ${id} > ${0}|");
+    // The menu of the editor belongs to the system, and tests cannot open it.
+    app.act(|window, cx| window.dispatch_action(Box::new(crate::editor::SaveTemplate), cx));
+    app.until_label("Statement Templates");
+    app.type_text("above");
+    app.screenshot("template-new");
+    app.key("enter");
+
+    app.key("secondary-a");
+    app.type_text("above");
+    app.screenshot("template-popup");
+    app.key("enter");
+    app.screenshot("template-inserted");
+    app.type_text("total");
+    app.key("tab");
+    app.type_text("9.5");
+    assert_eq!(app.copy_all(), "SELECT total FROM orders WHERE total > 9.5");
 }
