@@ -66,8 +66,9 @@ pub struct SettingsDialog {
     /// The setting that the user came for.
     marked: Option<&'static str>,
     search: Entity<InputState>,
-    /// The command that the next key press is for.
     waiting: Option<Waiting>,
+    /// Only the commands with this key are listed.
+    found_key: Option<String>,
     text_font: FontChoice,
     code_font: FontChoice,
     colors: Vec<ColorChoice>,
@@ -88,7 +89,7 @@ impl SettingsDialog {
             let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find a setting or a command"));
             let typed = cx.subscribe(&search, |form: &mut Self, _, event, cx| {
                 if matches!(event, InputEvent::Change) {
-                    form.waiting = None;
+                    (form.waiting, form.found_key) = (None, None);
                     cx.notify();
                 }
             });
@@ -100,6 +101,7 @@ impl SettingsDialog {
                 marked: at,
                 search,
                 waiting: None,
+                found_key: None,
                 text_font: items::text_font(window, cx),
                 code_font: items::code_font(window, cx),
                 colors: ColorChoice::all(window, cx),
@@ -128,7 +130,7 @@ impl SettingsDialog {
     }
 
     fn show_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
-        (self.page, self.marked, self.waiting) = (page, None, None);
+        (self.page, self.marked, self.waiting, self.found_key) = (page, None, None, None);
         self.search.update(cx, |search, cx| search.set_value("", window, cx));
         cx.notify();
     }
@@ -177,6 +179,9 @@ impl SettingsDialog {
 
     /// Everything that fits what was typed, from all pages.
     fn found(&self, typed: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        if let Some(key) = &self.found_key {
+            return self.shortcuts(&|_, keys| keys.contains(key), cx);
+        }
         let words: Vec<_> = typed.to_lowercase().split_whitespace().map(str::to_owned).collect();
         let fits = |text: &str| {
             let text = text.to_lowercase();
@@ -191,9 +196,9 @@ impl SettingsDialog {
                 lines.extend(items);
             }
         }
-        let commands = |command: &keys::Command, key: &str| {
+        let commands = |command: &keys::Command, keys: &[String]| {
             let place = Page::Shortcuts.title();
-            fits(&format!("{} {key} {} {place}", command.label, command.area.title()))
+            fits(&format!("{} {} {} {place}", command.label, keys.join(" "), command.area.title()))
         };
         lines.extend(self.shortcuts(&commands, cx));
         lines
@@ -236,10 +241,12 @@ impl Render for SettingsDialog {
                 list.child(div().px(dp(8.)).py(dp(6.)).text_color(colors.text_muted).child("Nothing found"))
             });
         // The arrow keys in the field move through the pages.
-        let search = div()
+        let search = h_flex()
+            .gap(dp(8.))
             .key_context(search_list::CONTEXT)
             .on_action(cx.listener(Self::on_key))
-            .child(Input::new(&self.search).aria_label("Find Setting"));
+            .child(div().flex_1().child(Input::new(&self.search).aria_label("Find Setting")))
+            .child(self.key_search_button(cx));
         let height = pixels(dp(440.), cx).min(window.viewport_size().height - pixels(dp(190.), cx));
         let error = self.error.clone().map(|error| icon_label(IconName::CircleAlert, error, colors.danger));
         let pages = self.pages(is_searching, cx);

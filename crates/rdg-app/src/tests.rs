@@ -932,6 +932,38 @@ fn settings_work_at_once_and_after_a_restart() {
 }
 
 #[test]
+fn a_command_has_the_keys_of_another_program_and_a_key_of_the_user() {
+    let mut app = Driver::open();
+    app.click("Settings");
+    app.click_role(Role::ListItem, "Shortcuts");
+    app.click("Shortcuts as in");
+    app.click_role(Role::MenuItem, "VS Code");
+    app.screenshot("keymap");
+    app.click("Find by Shortcut");
+    app.key("secondary-b");
+    app.until("the command with this key", |window| {
+        let buttons = window.find_all_by_role(Role::Button).into_iter();
+        let names = buttons.filter_map(|button| button.label().map(str::to_owned));
+        let shortcuts: Vec<_> = names.filter(|name| name.starts_with("Shortcut of ")).collect();
+        (shortcuts.len() == 1 && shortcuts[0].starts_with("Shortcut of Database Explorer:")).then_some(())
+    });
+    app.screenshot("found by key");
+    app.click("Add a Shortcut");
+    app.key("secondary-shift-y");
+    app.screenshot("two keys");
+    app.key("escape");
+
+    // The first time only goes to the explorer.
+    app.until_role(Role::TreeItem, "shop");
+    app.key("secondary-b");
+    app.key("secondary-shift-y");
+    let explorer = |window: &Window| window.find_all_by_role(Role::TreeItem).into_iter().any(|item| item.visible());
+    app.until("no explorer", |window| (!explorer(window)).then_some(()));
+    app.key("secondary-b");
+    app.until("the explorer", |window| explorer(window).then_some(()));
+}
+
+#[test]
 fn the_theme_the_zoom_and_the_fonts_stay_after_a_restart() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

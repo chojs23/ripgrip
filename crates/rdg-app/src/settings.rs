@@ -15,7 +15,7 @@ pub fn settings(cx: &App) -> &Settings {
 
 pub fn apply(settings: Settings, cx: &mut App) {
     theme::apply(&settings, cx);
-    keys::apply(&settings.shortcuts, cx);
+    keys::apply(&settings, cx);
     cx.set_global(Current(settings));
 }
 
@@ -28,10 +28,10 @@ pub fn change(workspace: &Entity<Workspace>, cx: &mut App, change: impl FnOnce(&
     saved
 }
 
-/// The key of a command, as a person reads it.
+/// The first key of a command, as a person reads it.
 pub fn shortcut(id: &str, cx: &App) -> Option<String> {
     let command = keys::commands(cx).iter().find(|command| command.id == id)?;
-    keys::label_of(command, &settings(cx).shortcuts, cx)
+    keys::keys_of(command, settings(cx), cx).first().map(|key| keys::label(key, cx))
 }
 
 /// Runs `then` after every change.

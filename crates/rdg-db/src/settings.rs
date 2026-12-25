@@ -41,9 +41,10 @@ pub struct Settings {
     pub after_closing: AfterClosing,
     /// Whether the folders of the keys are shown next to them, for Redis.
     pub key_folders: bool,
-    /// The keys of the commands that the user has changed, by the id of the command. `None`
-    /// takes the key away.
-    pub shortcuts: BTreeMap<String, Option<String>>,
+    pub keymap: Keymap,
+    /// The keys of the commands that the user has changed, by the id of the command. One without
+    /// keys has lost those of the keymap.
+    pub shortcuts: BTreeMap<String, Keys>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +65,39 @@ pub enum AfterClosing {
     Right,
     Left,
     UsedLast,
+}
+
+/// Whose keys the commands have, as far as the user has not changed them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Keymap {
+    #[default]
+    Usual,
+    #[serde(rename = "datagrip")]
+    DataGrip,
+    #[serde(rename = "vscode")]
+    VsCode,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "SavedKeys")]
+pub struct Keys(pub Vec<String>);
+
+/// A command could only have a single key at first, or `null` for none.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SavedKeys {
+    All(Vec<String>),
+    Single(Option<String>),
+}
+
+impl From<SavedKeys> for Keys {
+    fn from(saved: SavedKeys) -> Self {
+        Keys(match saved {
+            SavedKeys::All(keys) => keys,
+            SavedKeys::Single(key) => key.into_iter().collect(),
+        })
+    }
 }
 
 /// The colours that the user has changed, by the id of the colour, such as `"#cf8e6d"`.
@@ -128,6 +162,7 @@ impl Default for Settings {
             format: Format::default(),
             templates: Vec::new(),
             key_folders: false,
+            keymap: Keymap::default(),
             shortcuts: BTreeMap::new(),
         }
     }

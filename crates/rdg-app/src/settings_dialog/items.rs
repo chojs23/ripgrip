@@ -17,7 +17,7 @@ use gpui_kit::{
     div,
     prelude::{FluentBuilder as _, *},
 };
-use rdg_db::{AfterClosing, Dates, Digits, Keywords, Look, Settings};
+use rdg_db::{AfterClosing, Dates, Digits, Keymap, Keywords, Look, Settings};
 
 use crate::{
     app::ZOOMS,
@@ -63,7 +63,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(colors).collect()
 });
 
-const OTHERS: [Item; 16] = [
+const OTHERS: [Item; 17] = [
     Item {
         id: "theme",
         page: Page::Appearance,
@@ -232,6 +232,21 @@ const OTHERS: [Item; 16] = [
             let name = |dates: Dates| dates.arrange("2026-01-31").unwrap_or("2026-01-31".into()).into();
             let now = settings(cx).display.dates;
             pick(label, Dates::ALL, now, name, |settings, dates| settings.display.dates = dates, cx)
+        },
+    },
+    Item {
+        id: "keymap",
+        page: Page::Shortcuts,
+        label: "Shortcuts as in",
+        words: "keymap keys preset",
+        control: |_, label, cx| {
+            let name = |keymap| match keymap {
+                Keymap::Usual => "ripgrip".into(),
+                Keymap::DataGrip => "DataGrip".into(),
+                Keymap::VsCode => "VS Code".into(),
+            };
+            let options = [Keymap::Usual, Keymap::DataGrip, Keymap::VsCode];
+            pick(label, options, settings(cx).keymap, name, |settings, keymap| settings.keymap = keymap, cx)
         },
     },
 ];

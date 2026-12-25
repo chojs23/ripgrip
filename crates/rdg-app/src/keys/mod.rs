@@ -3,9 +3,14 @@
 //! Keys such as the arrows always do the same, and every panel binds its own with [`bind`].
 //! The user can choose the keys of the [`Command`]s. They are bound again after each change.
 
-use std::{collections::BTreeMap, rc::Rc};
+mod presets;
+
+use std::rc::Rc;
 
 use gpui_kit::{Action, App, Global, KeyBinding, KeyBindingContextPredicate, Keystroke, component::kbd::Kbd};
+use rdg_db::Settings;
+
+use self::presets::preset;
 
 /// Makes `key` run `action` while the focus is inside `context`.
 ///
@@ -87,8 +92,6 @@ impl Command {
     }
 }
 
-pub type Shortcuts = BTreeMap<String, Option<String>>;
-
 /// Everything that the app can bind to keys.
 struct Keys {
     commands: Vec<Command>,
@@ -108,45 +111,56 @@ pub fn commands(cx: &App) -> &[Command] {
     &cx.global::<Keys>().commands
 }
 
-/// Gives the commands the keys that the user has chosen, or else their usual ones.
-pub fn apply(shortcuts: &Shortcuts, cx: &mut App) {
+/// Gives the commands their keys.
+pub fn apply(settings: &Settings, cx: &mut App) {
     let keys = cx.global::<Keys>();
     let mut bindings = keys.fixed.clone();
     for command in &keys.commands {
-        for context in command.area.contexts() {
-            let bind = |key: &str| binding(key, command.action.boxed_clone(), Some(context), cx);
-            bindings.extend(key_of(command, shortcuts, cx).as_deref().and_then(bind));
+        for key in keys_of(command, settings, cx) {
+            let contexts = command.area.contexts().iter();
+            bindings
+                .extend(contexts.filter_map(|context| binding(&key, command.action.boxed_clone(), Some(context), cx)));
         }
     }
     cx.clear_key_bindings();
     cx.bind_keys(bindings);
 }
 
-/// The key of a command, as it is in the settings.
-fn key_of(command: &Command, shortcuts: &Shortcuts, cx: &App) -> Option<String> {
-    let chosen = match shortcuts.get(command.id) {
-        Some(None) => return None,
-        Some(Some(key)) => parse(key, cx).map(|_| key.clone()),
-        None => None,
+/// The keys of a command, as they are in the settings: those that the user has chosen, or else
+/// those of the keymap, or else the usual one.
+pub fn keys_of(command: &Command, settings: &Settings, cx: &App) -> Vec<String> {
+    if let Some(chosen) = settings.shortcuts.get(command.id) {
+        // Someone may have edited the file by hand.
+        return chosen.0.iter().filter(|key| parse(key, cx).is_some()).cloned().collect();
+    }
+    let preset = preset(settings.keymap);
+    if let Some((_, keys)) = preset.iter().find(|(id, _)| *id == command.id) {
+        return keys.iter().map(|key| key.to_string()).collect();
+    }
+    // The keymap can need the key for something else.
+    let is_free = |key: &&str| {
+        let key = parse(key, cx);
+        let rivals = commands(cx).iter().filter(|other| other.area.overlaps(command.area));
+        let keys = rivals.filter_map(|other| preset.iter().find(|(id, _)| *id == other.id));
+        !keys.flat_map(|(_, keys)| *keys).any(|other| parse(other, cx) == key)
     };
-    chosen.or_else(|| command.default.map(str::to_owned))
+    command.default.filter(is_free).map(str::to_owned).into_iter().collect()
 }
 
 fn parse(key: &str, cx: &App) -> Option<Keystroke> {
     Keystroke::parse_with_os(key, cx.platform_info().os).ok()
 }
 
-/// The key of a command, as a person reads it.
-pub fn label_of(command: &Command, shortcuts: &Shortcuts, cx: &App) -> Option<String> {
-    key_of(command, shortcuts, cx).and_then(|key| parse(&key, cx)).map(|key| Kbd::format(&key))
+/// A key as a person reads it.
+pub fn label(key: &str, cx: &App) -> String {
+    parse(key, cx).map(|key| Kbd::format(&key)).unwrap_or_default()
 }
 
 /// Another command that the same key stands for.
-pub fn rival<'a>(command: &Command, shortcuts: &Shortcuts, cx: &'a App) -> Option<&'a Command> {
-    let key = |command: &Command| key_of(command, shortcuts, cx).and_then(|key| parse(&key, cx));
-    let own = key(command)?;
+pub fn rival<'a>(command: &Command, key: &str, settings: &Settings, cx: &'a App) -> Option<&'a Command> {
+    let key = parse(key, cx)?;
     let mut others = commands(cx).iter().filter(|other| other.id != command.id && other.area.overlaps(command.area));
-    others.find(|other| key(other).as_ref() == Some(&own))
+    others.find(|other| keys_of(other, settings, cx).iter().any(|other| parse(other, cx).as_ref() == Some(&key)))
 }
 
 /// The pressed key for the settings. `None` if it is needed for typing or moving around.
