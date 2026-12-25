@@ -1,7 +1,7 @@
 //! A query console: an SQL editor and its session. The results are shown below it.
 
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -319,6 +319,14 @@ impl ConsoleTab {
         self.unsaved_text = false;
         self.saved = self.editor.read(cx).rope(cx);
         cx.notify();
+    }
+
+    /// The file has another name now.
+    pub fn follow_path(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if let Document::File(file) = &mut self.document {
+            file.path = path;
+            cx.notify();
+        }
     }
 
     /// Reads the file again if another program has changed it. Unsaved changes win, and

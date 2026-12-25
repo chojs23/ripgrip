@@ -83,6 +83,10 @@ impl Windows {
         cx.default_global::<Self>().recent = recent;
     }
 
+    pub fn change_recent(cx: &mut App, change: impl Fn(&mut SavedTab)) {
+        cx.default_global::<Self>().recent.iter_mut().for_each(change);
+    }
+
     /// The user has gone to this tab.
     pub fn visited(tab: &SavedTab, cx: &mut App) {
         let mut tab = SavedTab { pinned: false, preview: false, ..tab.clone() };

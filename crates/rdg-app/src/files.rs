@@ -110,6 +110,18 @@ pub fn choose_file<T: 'static>(
     go_on(answer, window, cx, then);
 }
 
+/// Asks for a folder, and continues once there is one.
+pub fn choose_folder<T: 'static>(
+    window: &Window,
+    cx: &mut Context<T>,
+    then: impl FnOnce(&mut T, PathBuf, &mut Window, &mut Context<T>) + 'static,
+) {
+    let options = PathPromptOptions { files: false, directories: true, multiple: false, prompt: None };
+    let answer = cx.prompt_for_paths(options);
+    let answer = async { Some(answer.await.ok()?.map(|paths| paths?.into_iter().next())) };
+    go_on(answer, window, cx, then);
+}
+
 /// Asks where to save a file, and continues once there is an answer.
 pub fn choose_new_file<T: 'static>(
     name: &str,

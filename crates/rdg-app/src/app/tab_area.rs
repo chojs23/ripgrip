@@ -291,6 +291,7 @@ fn tab_menu(menu: PopupMenu, tab: EntityId, app: &WeakEntity<MainWindow>, cx: &A
     let pin = if is_pinned { tr!("Unpin Tab") } else { tr!("Pin Tab") };
     let is_main = entity.read(cx).is_main;
     let change_window = if is_main { tr!("Open in New Window") } else { tr!("Move to Main Window") };
+    let has_path = tabs.iter().any(|open| open.id() == tab && entity.read(cx).path_of(open, cx).is_some());
     let can_be_opened_again = tabs.iter().any(|open| open.id() == tab && open.saved(cx).is_some());
     let (has_others, is_split) = (group.list.len() > 1, tabs.is_split());
     menu.item(item(tr!("Reopen Closed Tab"), tabs.has_closed(), |app, _, _, window, cx| app.reopen_tab(window, cx)))
@@ -308,6 +309,16 @@ fn tab_menu(menu: PopupMenu, tab: EntityId, app: &WeakEntity<MainWindow>, cx: &A
         }))
         .item(item(change_window, can_be_opened_again, |app, tab, _, window, cx| app.change_window(tab, window, cx)))
         .separator()
+        .item(item(tr!("Copy Path"), has_path, |app, tab, _, _, cx| {
+            if let Some(tab) = app.tabs.iter().find(|open| open.id() == tab) {
+                app.copy_path(tab, cx);
+            }
+        }))
+        .item(item(tr!("Show in File Manager"), has_path, |app, tab, _, _, cx| {
+            if let Some(tab) = app.tabs.iter().find(|open| open.id() == tab) {
+                app.show_in_file_manager(tab, cx);
+            }
+        }))
         .item(item(tr!("Select in Explorer"), true, |app, tab, _, _, cx| {
             if let Some(tab) = app.tabs.iter().find(|open| open.id() == tab) {
                 app.select_in_explorer(tab, false, cx);

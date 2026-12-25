@@ -8,6 +8,7 @@ mod modes;
 mod navigate;
 mod outline;
 mod panels;
+mod paths;
 mod places;
 mod status_bar;
 mod tab;
@@ -68,6 +69,7 @@ use crate::{
     editor,
     explorer::{self, Explorer, emit_from, new_source_menu},
     files::{SqlFile, choose_file, choose_new_file},
+    files_panel::{self, FilesPanel},
     go_to::{self, Scope},
     grid,
     import_dialog::ImportForm,
@@ -113,6 +115,7 @@ pub fn init(cx: &mut App) {
     go_to::bind_keys(cx);
     outline::bind_keys(cx);
     bookmarks::bind_keys(cx);
+    files_panel::bind_keys(cx);
     panels::bind_keys(cx);
     bind("secondary-q", Quit, None, cx);
     if cfg!(target_os = "macos") {
@@ -190,6 +193,7 @@ fn window_options(bounds: Bounds<Pixels>) -> WindowOptions {
 struct Shared {
     workspace: Entity<Workspace>,
     explorer: Entity<Explorer>,
+    files: Entity<FilesPanel>,
     notifications: Entity<Notifications>,
 }
 
@@ -199,6 +203,7 @@ pub struct MainWindow {
     is_main: bool,
     workspace: Entity<Workspace>,
     explorer: Entity<Explorer>,
+    files: Entity<FilesPanel>,
     bookmarks: Entity<BookmarkList>,
     structure: Entity<Outline>,
     problems: Entity<Outline>,
@@ -233,7 +238,8 @@ impl MainWindow {
         settings::apply(settings.unwrap_or_default(), cx);
         let workspace = cx.new(|_| workspace);
         let explorer = cx.new(|cx| Explorer::new(&workspace, window, cx));
-        let shared = Shared { workspace, explorer, notifications: cx.new(Notifications::new) };
+        let files = cx.new(|cx| FilesPanel::new(&workspace.read(cx).store.clone(), cx));
+        let shared = Shared { workspace, explorer, files, notifications: cx.new(Notifications::new) };
         let mut app = Self::with(shared, true, window, cx);
         app.panels = panels;
         if let Some(error) = error {
@@ -249,6 +255,9 @@ impl MainWindow {
                 app.handle(action, window, cx);
             }),
             cx.subscribe_in(&app.notifications, window, |app, _, action: &Action, window, cx| {
+                app.handle(action, window, cx);
+            }),
+            cx.subscribe_in(&app.files, window, |app, _, action: &Action, window, cx| {
                 app.handle(action, window, cx);
             }),
             cx.subscribe_in(&app.bookmarks, window, |app, _, action: &Action, window, cx| {
@@ -285,7 +294,7 @@ impl MainWindow {
     }
 
     fn with(shared: Shared, is_main: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let Shared { workspace, explorer, notifications } = shared;
+        let Shared { workspace, explorer, files, notifications } = shared;
         let subscriptions = vec![
             // The control that had the focus may go away, such as a menu that opened a
             // dialog. Shortcuts only work while something in the window has the focus.
@@ -309,6 +318,7 @@ impl MainWindow {
                         Windows::visited(&tab, cx);
                     }
                     app.follow_files(window, cx);
+                    app.files.update(cx, |files, cx| files.refresh(cx));
                 }
             }),
             cx.observe_window_bounds(window, |app, window, cx| {
@@ -335,6 +345,7 @@ impl MainWindow {
             bookmarks: cx.new(|cx| BookmarkList::new(&workspace, cx)),
             workspace,
             explorer,
+            files,
             structure: cx.new(|cx| Outline::new(Panel::Structure, cx)),
             problems: cx.new(|cx| Outline::new(Panel::Problems, cx)),
             notifications,
@@ -361,6 +372,7 @@ impl MainWindow {
         Shared {
             workspace: self.workspace.clone(),
             explorer: self.explorer.clone(),
+            files: self.files.clone(),
             notifications: self.notifications.clone(),
         }
     }
@@ -487,6 +499,8 @@ impl MainWindow {
                     self.open(wanted, window, cx);
                 }
             }
+            Action::OpenFile(path) => self.open_file(path.clone(), window, cx),
+            Action::FileMoved { from, to } => self.file_moved(from, to, window, cx),
             Action::OpenBookmark(bookmark) => self.go_to_bookmark(bookmark, window, cx),
             Action::OpenAgain(saved) => {
                 self.open(saved.clone(), window, cx);
@@ -1357,6 +1371,10 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_save_as))
             .on_action(cx.listener(Self::on_toggle_explorer))
             .on_action(cx.listener(Self::on_structure))
+            .on_action(cx.listener(Self::on_show_files))
+            .on_action(cx.listener(Self::on_attach_folder))
+            .on_action(cx.listener(Self::on_copy_path))
+            .on_action(cx.listener(Self::on_show_in_file_manager))
             .on_action(cx.listener(Self::on_show_bookmarks))
             .on_action(cx.listener(Self::on_toggle_bookmark))
             .on_action(cx.listener(Self::on_next_bookmark))
@@ -1381,6 +1399,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_wrap_lines))
             .on_action(cx.listener(Self::on_show_spaces))
             .on_action(cx.listener(Self::on_select_in_explorer))
+            .on_drop(cx.listener(Self::on_drop_paths))
             // The two extra buttons that many mice have.
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),

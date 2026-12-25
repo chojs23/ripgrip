@@ -21,6 +21,7 @@ mod dump_dialog;
 mod editor;
 mod explorer;
 mod files;
+mod files_panel;
 mod go_to;
 mod grid;
 mod history;

@@ -13,6 +13,7 @@ use crate::{
 pub fn title(panel: Panel) -> &'static str {
     match panel {
         Panel::Explorer => tr!("Database Explorer"),
+        Panel::Files => tr!("Files"),
         Panel::Bookmarks => tr!("Bookmarks"),
         Panel::Structure => tr!("Structure"),
         Panel::Problems => tr!("Problems"),
@@ -23,6 +24,7 @@ pub fn title(panel: Panel) -> &'static str {
 pub fn icon(panel: Panel) -> IconName {
     match panel {
         Panel::Explorer => IconName::Database,
+        Panel::Files => IconName::Folder,
         Panel::Bookmarks => IconName::Bookmark,
         Panel::Structure => IconName::ListTree,
         Panel::Problems => IconName::TriangleAlert,

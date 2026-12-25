@@ -156,6 +156,11 @@ impl MainWindow {
 
     /// Shows in the explorer what a tab is about, or the table at the caret of its SQL.
     pub(super) fn select_in_explorer(&self, tab: &Tab, at_caret: bool, cx: &mut Context<Self>) {
+        if let Some(TabContent::File(path)) = tab.saved(cx).filter(|_| !at_caret).map(|saved| saved.content)
+            && self.files.update(cx, |files, cx| files.reveal(&path, cx))
+        {
+            return self.go_to_panel(Panel::Files, None, cx);
+        }
         let source = tab.source(cx).clone();
         let table = |schema: &str, name: &str| {
             let table = self.workspace.read(cx).table(source.id, schema, name);

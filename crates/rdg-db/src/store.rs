@@ -175,7 +175,7 @@ impl Store {
         self.root.join("consoles").join(source.to_string())
     }
 
-    fn console_path(&self, console: &Console) -> PathBuf {
+    pub fn console_path(&self, console: &Console) -> PathBuf {
         self.console_dir(console.source).join(format!("{}.sql", console.name))
     }
 }

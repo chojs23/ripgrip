@@ -32,6 +32,7 @@ mod error;
 mod excel;
 pub mod export;
 pub mod find;
+mod folders;
 pub mod guess;
 mod history;
 pub mod import;

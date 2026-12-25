@@ -82,6 +82,11 @@ impl SourceDialog {
         Self::open(DataSource::new(engine), true, false, backend, on_confirm, window, cx);
     }
 
+    /// Starts with some settings that are known already.
+    pub fn create_from(source: DataSource, backend: Backend, on_confirm: OnConfirm, window: &mut Window, cx: &mut App) {
+        Self::open(source, true, false, backend, on_confirm, window, cx);
+    }
+
     pub fn edit(source: DataSource, backend: Backend, on_confirm: OnConfirm, window: &mut Window, cx: &mut App) {
         Self::open(source, false, true, backend, on_confirm, window, cx);
     }

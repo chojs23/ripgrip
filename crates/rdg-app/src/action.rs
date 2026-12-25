@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use rdg_db::{Bookmark, Console, DbObject, Engine, Panel, SavedTab, Secret, change::Item, key_commands::span_text};
 use uuid::Uuid;
 
@@ -30,6 +32,12 @@ pub enum Action {
     /// Opens a tab that was open before.
     OpenAgain(SavedTab),
     OpenBookmark(Bookmark),
+    OpenFile(PathBuf),
+    /// The user has renamed a file, or a folder with files.
+    FileMoved {
+        from: PathBuf,
+        to: PathBuf,
+    },
     /// Does what the command with this id is for.
     Command(&'static str),
     /// Shows the setting with this id.
