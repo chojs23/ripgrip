@@ -8,16 +8,19 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "kebab-case")]
 pub enum Panel {
     Explorer,
+    Structure,
+    Problems,
     Notifications,
 }
 
 impl Panel {
-    pub const ALL: [Panel; 2] = [Panel::Explorer, Panel::Notifications];
+    pub const ALL: [Panel; 4] = [Panel::Explorer, Panel::Structure, Panel::Problems, Panel::Notifications];
 
     fn usual_side(self) -> Side {
         match self {
             Panel::Explorer => Side::Left,
-            Panel::Notifications => Side::Right,
+            Panel::Structure | Panel::Notifications => Side::Right,
+            Panel::Problems => Side::Bottom,
         }
     }
 }

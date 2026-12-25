@@ -41,16 +41,17 @@ struct Statements {
     _typed: Subscription,
 }
 
-struct Statement {
+/// One of the statements in the text.
+pub struct Statement {
     /// Its start, on one line.
-    title: SharedString,
-    line: usize,
-    start: usize,
+    pub title: SharedString,
+    pub line: usize,
+    pub start: usize,
 }
 
 impl SqlEditor {
-    pub(super) fn show_statements(&mut self, _: &ShowStatements, window: &mut Window, cx: &mut Context<Self>) {
-        let (text, caret) = (self.text(cx), self.state.read(cx).cursor());
+    pub fn statements(&self, cx: &App) -> Vec<Statement> {
+        let text = self.text(cx);
         let mut counted = (0, 1);
         let statement = |range: Range<usize>| {
             counted.1 += text[counted.0..range.start].matches('\n').count();
@@ -59,7 +60,11 @@ impl SqlEditor {
             let title: String = words.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(TITLE).collect();
             Statement { title: title.into(), line: counted.1, start: range.start }
         };
-        let all: Vec<_> = split(&text, self.dialect()).into_iter().map(|s| s.range).map(statement).collect();
+        split(&text, self.dialect()).into_iter().map(|s| s.range).map(statement).collect()
+    }
+
+    pub(super) fn show_statements(&mut self, _: &ShowStatements, window: &mut Window, cx: &mut Context<Self>) {
+        let (all, caret) = (self.statements(cx), self.caret(cx));
         let current = all.partition_point(|statement| statement.start <= caret).saturating_sub(1);
         let editor = cx.weak_entity();
         let list = cx.new(|cx| {

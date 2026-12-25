@@ -66,7 +66,7 @@ impl SqlEditor {
     }
 
     /// Goes to another place for the user, who can go back from there.
-    pub(super) fn jump(&mut self, offset: usize, cx: &mut Context<Self>) {
+    pub fn jump(&mut self, offset: usize, cx: &mut Context<Self>) {
         let text = self.state.read(cx).text();
         let (from, line) = (self.caret(cx), |offset| text.offset_to_point(offset).row);
         if line(from).abs_diff(line(offset)) > NEAR {

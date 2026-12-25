@@ -30,6 +30,7 @@ use rdg_db::{
 use rdg_sql::{Dialect, Edit, Token, format, same_place, split, statement_at, toggle_comment, tokenize, unquote};
 use uuid::Uuid;
 
+pub use self::problems::Finding;
 use self::{
     highlight::{Folds, highlight},
     language::{IN_DATABASE, SqlLanguage},
@@ -293,10 +294,16 @@ impl SqlEditor {
     pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         // These belong to the old text.
         self.folds.take();
+        self.version += 1;
         self.state.update(cx, |state, cx| state.set_value(text, window, cx));
         self.check_new_text(cx);
         self.find_folds(cx);
         self.mark_stops(cx);
+    }
+
+    /// Counts the changes of the text.
+    pub fn version(&self) -> usize {
+        self.version
     }
 
     pub fn text(&self, cx: &App) -> String {
@@ -433,10 +440,16 @@ impl SqlEditor {
         self.language.has_carets.set(state.selections().len() > 1);
         // It also runs when the caret blinks, and because of the marks made here.
         let now = Some((self.version, selection.clone()));
-        if self.read_only || self.marked == now {
+        if self.marked == now {
             return;
         }
         self.marked = now;
+        // Others show where the caret is.
+        cx.notify();
+        if self.read_only {
+            return;
+        }
+        let state = self.state.read(cx);
         let text = state.text().to_string();
         let caret = state.cursor();
         let statement = if selection.is_empty() { statement_at(&text, caret, self.dialect()) } else { None };

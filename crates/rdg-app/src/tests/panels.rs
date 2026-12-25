@@ -49,3 +49,47 @@ fn notifications_keep_every_message() {
     let is_empty = |window: &Window| window.find_all_by_role(Role::ListItem).is_empty().then_some(());
     app.until("no messages", is_empty);
 }
+
+#[test]
+fn the_structure_of_a_tab_leads_to_its_parts() {
+    let mut app =
+        Driver::open_editor("SELECT 1;\n\nUPDATE orders SET note = 'x';\n\nDELETE FROM orders WHERE id = 5;|");
+    app.key("secondary-7");
+    app.click_role(Role::TreeItem, "UPDATE orders SET note = 'x'");
+    app.screenshot("structure of a script");
+    // The caret is in front of the statement now.
+    app.type_text("-- all of them ");
+    assert_eq!(
+        app.copy_all(),
+        "SELECT 1;\n\n-- all of them UPDATE orders SET note = 'x';\n\nDELETE FROM orders WHERE id = 5;"
+    );
+
+    app.choose_in_menu(Role::TreeItem, "orders", "Open Data");
+    app.until_role(Role::ColumnHeader, "total");
+    app.click_role(Role::TreeItem, "status");
+    app.screenshot("structure of a table");
+    app.key("secondary-c");
+    assert_eq!(app.clipboard(), "paid");
+}
+
+#[test]
+fn problems_are_listed_and_lead_to_their_place() {
+    let mut app = Driver::open_editor("SELECT id FROM orders;\nSELECT nme FROM customers;|");
+    app.key("secondary-6");
+    let problem = app.until("the problem", |window| {
+        let lines = window.find_all_by_role(Role::TreeItem);
+        lines.into_iter().find(|line| line.label().is_some_and(|label| label.contains("nme")))
+    });
+    app.screenshot("problems");
+    app.key("escape");
+    app.key("end");
+    app.key("secondary-6");
+    app.click_element(&problem, 1);
+    app.type_text("na");
+    app.key("delete");
+    app.until("no problems", |window| {
+        let lines = window.find_all_by_role(Role::TreeItem);
+        (!lines.iter().any(|line| line.label().is_some_and(|label| label.contains("nme")))).then_some(())
+    });
+    assert_eq!(app.copy_all(), "SELECT id FROM orders;\nSELECT name FROM customers;");
+}

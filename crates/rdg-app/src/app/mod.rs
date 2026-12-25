@@ -3,6 +3,7 @@
 mod commands;
 mod groups;
 mod navigate;
+mod outline;
 mod panels;
 mod places;
 mod tab;
@@ -45,6 +46,7 @@ use crate::{
             UnsplitAll, Zoom, commands, menus,
         },
         groups::{Tabs, Which},
+        outline::Outline,
         places::Places,
         tab::Tab,
         windows::Windows,
@@ -99,6 +101,8 @@ pub fn init(cx: &mut App) {
     key_folders::bind_keys(cx);
     search_list::bind_keys(cx);
     go_to::bind_keys(cx);
+    outline::bind_keys(cx);
+    panels::bind_keys(cx);
     bind("secondary-q", Quit, None, cx);
     if cfg!(target_os = "macos") {
         bind("cmd-h", Hide, None, cx);
@@ -175,6 +179,8 @@ pub struct MainWindow {
     is_main: bool,
     workspace: Entity<Workspace>,
     explorer: Entity<Explorer>,
+    structure: Entity<Outline>,
+    problems: Entity<Outline>,
     notifications: Entity<Notifications>,
     menu_bar: Option<Entity<AppMenuBar>>,
     panels: PanelLayout,
@@ -219,6 +225,12 @@ impl MainWindow {
                 app.handle(action, window, cx);
             }),
             cx.subscribe_in(&app.notifications, window, |app, _, action: &Action, window, cx| {
+                app.handle(action, window, cx);
+            }),
+            cx.subscribe_in(&app.structure, window, |app, _, action: &Action, window, cx| {
+                app.handle(action, window, cx);
+            }),
+            cx.subscribe_in(&app.problems, window, |app, _, action: &Action, window, cx| {
                 app.handle(action, window, cx);
             }),
             cx.observe_window_appearance(window, |_, _, cx| theme::apply(&settings::settings(cx).clone(), cx)),
@@ -292,6 +304,8 @@ impl MainWindow {
             is_main,
             workspace,
             explorer,
+            structure: cx.new(|cx| Outline::new(Panel::Structure, cx)),
+            problems: cx.new(|cx| Outline::new(Panel::Problems, cx)),
             notifications,
             menu_bar: None,
             panels: PanelLayout::default(),
@@ -1321,6 +1335,8 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_save))
             .on_action(cx.listener(Self::on_save_as))
             .on_action(cx.listener(Self::on_toggle_explorer))
+            .on_action(cx.listener(Self::on_structure))
+            .on_action(cx.listener(Self::on_problems))
             .on_action(cx.listener(Self::on_notifications))
             .on_action(cx.listener(Self::on_hide_panel))
             .on_action(cx.listener(Self::on_hide_all_panels))

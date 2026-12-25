@@ -6,7 +6,7 @@
 use std::mem;
 
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, Empty, Focusable as _, Window,
+    AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, Empty, Entity, Focusable as _, Window,
     component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem},
     component::v_flex,
     div,
@@ -17,13 +17,26 @@ use rdg_db::{Panel, Side};
 use crate::{
     app::{
         MainWindow, STRIPE_WIDTH,
-        commands::{HideAllPanels, HidePanel, ShowNotifications, ToggleExplorer},
+        commands::{HideAllPanels, HidePanel, ShowNotifications, ShowProblems, ShowStructure, ToggleExplorer},
+        outline::Outline,
     },
+    keys::bind,
     language::tr,
     panel,
     theme::{ISLAND_GAP, dp, palette, pixels},
     widgets::{island, toggle_button},
 };
+
+const PANEL: &str = "Panel";
+
+/// Goes back to the tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, gpui_kit::Action)]
+#[action(namespace = panels, no_json)]
+struct LeavePanel;
+
+pub fn bind_keys(cx: &mut App) {
+    bind("escape", LeavePanel, Some(PANEL), cx);
+}
 
 /// A panel can get this small.
 const MIN_SIZE: f32 = 120.;
@@ -55,6 +68,8 @@ impl MainWindow {
     fn is_in_panel(&self, panel: Panel, window: &Window, cx: &App) -> bool {
         match panel {
             Panel::Explorer => self.explorer.read(cx).contains_focus(window, cx),
+            Panel::Structure => self.structure.focus_handle(cx).contains_focused(window, cx),
+            Panel::Problems => self.problems.focus_handle(cx).contains_focused(window, cx),
             Panel::Notifications => self.notifications.focus_handle(cx).contains_focused(window, cx),
         }
     }
@@ -62,6 +77,8 @@ impl MainWindow {
     pub(super) fn focus_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         match panel {
             Panel::Explorer => self.explorer.update(cx, |explorer, cx| explorer.focus(window, cx)),
+            Panel::Structure => self.structure.focus_handle(cx).focus(window, cx),
+            Panel::Problems => self.problems.focus_handle(cx).focus(window, cx),
             Panel::Notifications => self.notifications.focus_handle(cx).focus(window, cx),
         }
     }
@@ -80,6 +97,14 @@ impl MainWindow {
 
     pub(super) fn on_toggle_explorer(&mut self, _: &ToggleExplorer, window: &mut Window, cx: &mut Context<Self>) {
         self.toggle_panel(Panel::Explorer, window, cx);
+    }
+
+    pub(super) fn on_structure(&mut self, _: &ShowStructure, window: &mut Window, cx: &mut Context<Self>) {
+        self.toggle_panel(Panel::Structure, window, cx);
+    }
+
+    pub(super) fn on_problems(&mut self, _: &ShowProblems, window: &mut Window, cx: &mut Context<Self>) {
+        self.toggle_panel(Panel::Problems, window, cx);
     }
 
     pub(super) fn on_notifications(&mut self, _: &ShowNotifications, window: &mut Window, cx: &mut Context<Self>) {
@@ -161,6 +186,8 @@ impl MainWindow {
         let panel = self.panels.open_at(side)?;
         let view = match panel {
             Panel::Explorer => self.explorer.clone().into_any_element(),
+            Panel::Structure => self.outline(&self.structure, cx),
+            Panel::Problems => self.outline(&self.problems, cx),
             Panel::Notifications => self.notifications.clone().into_any_element(),
         };
         let edge = div()
@@ -172,7 +199,13 @@ impl MainWindow {
             })
             .on_drag(DraggedEdge(side), |_, _, _, cx| cx.new(|_| Empty));
         let size = dp(self.panels.size(side));
-        let content = div().flex_1().min_w_0().min_h_0().child(island(view, cx));
+        let content = div()
+            .key_context(PANEL)
+            .on_action(cx.listener(|app, _: &LeavePanel, window, cx| app.focus_tab(window, cx)))
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .child(island(view, cx));
         // In a small window, a panel gives way to the tabs.
         let area = div().flex().overflow_hidden().flex_basis(size).min_w_0().min_h_0();
         Some(match side {
@@ -180,6 +213,12 @@ impl MainWindow {
             Side::Right => area.h_full().child(edge).child(content),
             Side::Bottom => area.w_full().flex_col().child(edge).child(content),
         })
+    }
+
+    /// A panel about the tab in front.
+    fn outline(&self, outline: &Entity<Outline>, cx: &mut Context<Self>) -> AnyElement {
+        outline.update(cx, |outline, cx| outline.follow(self.tabs.active(), cx));
+        outline.clone().into_any_element()
     }
 
     fn stripe(&self, side: Side, cx: &mut Context<Self>) -> Div {
@@ -194,14 +233,23 @@ impl MainWindow {
         let button = toggle_button(panel::icon(panel), panel::title(panel), is_open, cx)
             .when(is_open, |button| button.bg(colors.selected))
             .on_click(cx.listener(move |app, _, window, cx| app.show_panel(panel, !is_open, window, cx)));
-        let unread = match panel {
-            Panel::Notifications if !is_open => self.notifications.read(cx).unread(),
-            _ => None,
+        let mark = match panel {
+            _ if is_open => None,
+            Panel::Explorer | Panel::Structure => None,
+            Panel::Problems => self.tabs.active().and_then(|tab| tab.editor(cx)).and_then(|editor| {
+                let worst = editor.read(cx).findings(cx).into_iter().map(|finding| finding.is_hint).min();
+                match worst? {
+                    None => Some(colors.danger),
+                    Some(false) => Some(colors.warning),
+                    Some(true) => None,
+                }
+            }),
+            Panel::Notifications => {
+                let has_error = self.notifications.read(cx).unread();
+                has_error.map(|has_error| if has_error { colors.danger } else { colors.accent })
+            }
         };
-        let mark = unread.map(|has_error| {
-            let color = if has_error { colors.danger } else { colors.accent };
-            div().absolute().top(dp(3.)).right(dp(3.)).size(dp(6.)).rounded_full().bg(color)
-        });
+        let mark = mark.map(|color| div().absolute().top(dp(3.)).right(dp(3.)).size(dp(6.)).rounded_full().bg(color));
         let (app, side) = (cx.weak_entity(), self.panels.side(panel));
         div().id(panel::title(panel)).relative().child(button).children(mark).context_menu(move |menu, _, _| {
             let places = [

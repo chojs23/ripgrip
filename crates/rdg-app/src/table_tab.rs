@@ -164,6 +164,20 @@ impl TableTab {
         TabContent::Table { schema: self.schema.clone(), table: self.table.clone(), filter, order }
     }
 
+    pub fn info(&self) -> &Table {
+        &self.info
+    }
+
+    /// Goes to a column, in the row where the user is.
+    pub fn go_to_column(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(column) = self.data(cx).result.columns.iter().position(|column| column.name == name) else { return };
+        let grid = self.data.read(cx).grid.clone();
+        grid.update(cx, |grid, cx| {
+            let row = grid.current(cx).map_or(0, |(row, _)| row);
+            grid.select(row, column, window, cx);
+        });
+    }
+
     fn data<'a>(&self, cx: &'a App) -> &'a TableData {
         self.data.read(cx).data(cx)
     }

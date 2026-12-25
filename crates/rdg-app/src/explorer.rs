@@ -26,7 +26,8 @@ use gpui_kit::{
     px, uniform_list,
 };
 use rdg_db::{
-    Console, DataSource, DbObject, Engine, ObjectKind, Panel, Routine, Schema, Table, TableKind,
+    ColumnInfo, Console, DataSource, DbObject, Engine, ForeignKey, Index, ObjectKind, Panel, Routine, Schema, Table,
+    TableKind,
     change::{self, Item, PartKind},
     template,
 };
@@ -412,32 +413,16 @@ impl Tree<'_> {
         let filter = std::mem::take(&mut self.filter);
         if let Some(folder) = self.folder(id, depth + 1, Folder::Columns, table.columns.len()) {
             for column in &table.columns {
-                let (icon, tint) = match column.primary_key {
-                    true => (IconName::KeyRound, colors.warning),
-                    false => (IconName::Columns3, colors.text_muted),
-                };
+                let (icon, tint, detail) = column_look(column, &colors);
                 let target = part(&column.name, PartKind::Column);
-                let node = self.push(folder.with(&column.name), depth + 2, icon, tint, &column.name, target);
-                node.detail = column.type_name.clone();
-                if column.not_null {
-                    node.detail += " ";
-                    node.detail += tr!("not null");
-                }
-                if column.identity {
-                    node.detail += " ";
-                    node.detail += tr!("auto increment");
-                }
-                if let Some(default) = &column.default {
-                    node.detail += &format!(" = {default}");
-                }
+                self.push(folder.with(&column.name), depth + 2, icon, tint, &column.name, target).detail = detail;
             }
         }
         if let Some(folder) = self.folder(id, depth + 1, Folder::ForeignKeys, table.foreign_keys.len()) {
             for key in &table.foreign_keys {
                 let target = part(&key.name, PartKind::ForeignKey);
                 let node = self.push(folder.with(&key.name), depth + 2, IconName::Link, colors.link, &key.name, target);
-                let (from, to) = (key.columns.join(", "), key.target_columns.join(", "));
-                node.detail = format!("({from}) → {} ({to})", key.target_table);
+                node.detail = foreign_key_detail(key);
             }
         }
         if let Some(folder) = self.folder(id, depth + 1, Folder::Indexes, table.indexes.len()) {
@@ -445,8 +430,7 @@ impl Tree<'_> {
                 let tint = colors.text_muted;
                 let target = part(&index.name, if index.constraint { PartKind::Constraint } else { PartKind::Index });
                 let node = self.push(folder.with(&index.name), depth + 2, IconName::List, tint, &index.name, target);
-                let unique = if index.unique { " UNIQUE" } else { "" };
-                node.detail = format!("({}){unique}", index.columns.join(", "));
+                node.detail = index_detail(index);
             }
         }
         self.filter = filter;
@@ -816,6 +800,31 @@ pub fn object_icon(kind: &ObjectKind, colors: &Palette) -> (IconName, Hsla) {
         ObjectKind::Table(TableKind::View | TableKind::MaterializedView) => (IconName::Eye, colors.property),
         ObjectKind::Routine { .. } => (IconName::SquareFunction, colors.danger),
     }
+}
+
+/// Its icon, and what there is to say about it.
+pub fn column_look(column: &ColumnInfo, colors: &Palette) -> (IconName, Hsla, String) {
+    let (icon, tint) = match column.primary_key {
+        true => (IconName::KeyRound, colors.warning),
+        false => (IconName::Columns3, colors.text_muted),
+    };
+    let mut detail = column.type_name.clone();
+    let marks = [(column.not_null, tr!("not null")), (column.identity, tr!("auto increment"))];
+    for (_, mark) in marks.into_iter().filter(|(is_so, _)| *is_so) {
+        detail += &format!(" {mark}");
+    }
+    if let Some(default) = &column.default {
+        detail += &format!(" = {default}");
+    }
+    (icon, tint, detail)
+}
+
+pub fn foreign_key_detail(key: &ForeignKey) -> String {
+    format!("({}) → {} ({})", key.columns.join(", "), key.target_table, key.target_columns.join(", "))
+}
+
+pub fn index_detail(index: &Index) -> String {
+    format!("({}){}", index.columns.join(", "), if index.unique { " UNIQUE" } else { "" })
 }
 
 /// Opens what the node stands for, if a tab can show it.

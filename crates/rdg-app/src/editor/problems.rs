@@ -4,7 +4,7 @@ use std::{ops::Range, sync::Arc, time::Duration};
 
 use crate::language;
 use gpui_kit::{
-    Context, Task,
+    App, Context, Task,
     component::{
         highlighter::{Diagnostic, DiagnosticSeverity},
         input::RopeExt as _,
@@ -22,6 +22,16 @@ use super::SqlEditor;
 const SMALL: usize = 50_000;
 /// How long typing has to pause before a long text is looked at.
 pub const PAUSE: Duration = Duration::from_millis(400);
+
+/// Something wrong with the text, and where.
+pub struct Finding {
+    pub start: usize,
+    /// The line and the column, both from 1.
+    pub at: (usize, usize),
+    pub message: String,
+    /// `None` for an error of the last run.
+    pub is_hint: Option<bool>,
+}
 
 #[derive(Default)]
 pub struct Problems {
@@ -78,6 +88,23 @@ impl SqlEditor {
         self.mark_problems(cx);
     }
 
+    /// All that is wrong, from the start of the text to its end.
+    pub fn findings(&self, cx: &App) -> Vec<Finding> {
+        let Problems { found, error, .. } = &self.problems;
+        let text = self.state.read(cx).text();
+        let finding = |start: usize, message: &str, is_hint| {
+            let point = text.offset_to_point(start);
+            let message = language::message(message).into_owned();
+            Finding { start, at: (point.row + 1, point.column + 1), message, is_hint }
+        };
+        let errors = error.iter().map(|(range, message)| finding(range.start, message, None));
+        let warnings =
+            found.iter().map(|problem| finding(problem.range.start, &problem.message, Some(problem.is_hint)));
+        let mut all: Vec<_> = errors.chain(warnings).collect();
+        all.sort_by_key(|finding| finding.start);
+        all
+    }
+
     pub fn clear_error(&mut self, cx: &mut Context<Self>) {
         self.problems.error = None;
         self.mark_problems(cx);
@@ -109,5 +136,6 @@ impl SqlEditor {
             }));
             cx.notify();
         });
+        cx.notify();
     }
 }

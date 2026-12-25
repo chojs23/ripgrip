@@ -1,7 +1,8 @@
 //! What can be open in a tab of the main window.
 
 use gpui_kit::{
-    AnyElement, App, Entity, EntityId, Focusable as _, Hsla, SharedString, Window, assets::IconName, prelude::*,
+    AnyElement, App, Context, Entity, EntityId, Focusable as _, Hsla, SharedString, Subscription, Window,
+    assets::IconName, prelude::*,
 };
 use rdg_db::{DataSource, SavedTab, TabContent, diagram::Scope};
 
@@ -12,6 +13,7 @@ use crate::{
     console::ConsoleTab,
     ddl_tab::DdlTab,
     diagram_tab::DiagramTab,
+    editor::SqlEditor,
     language::tr,
     redis_tab::RedisTab,
     status_tab::StatusTab,
@@ -145,22 +147,30 @@ impl Tab {
         self.saved(cx).map_or(IconName::GitCompare, |saved| icon(&saved.content))
     }
 
-    /// Where the caret is, if the tab has a text.
-    pub fn caret(&self, cx: &App) -> Option<usize> {
+    pub fn editor(&self, cx: &App) -> Option<Entity<SqlEditor>> {
         match self {
-            Tab::Console(tab) => Some(tab.read(cx).editor.read(cx).caret(cx)),
-            Tab::Ddl(tab) => Some(tab.read(cx).editor.read(cx).caret(cx)),
+            Tab::Console(tab) => Some(tab.read(cx).editor.clone()),
+            Tab::Ddl(tab) => Some(tab.read(cx).editor.clone()),
             _ => None,
         }
     }
 
+    /// Where the caret is, if the tab has a text.
+    pub fn caret(&self, cx: &App) -> Option<usize> {
+        Some(self.editor(cx)?.read(cx).caret(cx))
+    }
+
     pub fn set_caret(&self, caret: usize, cx: &mut App) {
-        let editor = match self {
-            Tab::Console(tab) => &tab.read(cx).editor,
-            Tab::Ddl(tab) => &tab.read(cx).editor,
-            _ => return,
-        };
-        editor.clone().update(cx, |editor, cx| editor.set_caret(caret, cx));
+        if let Some(editor) = self.editor(cx) {
+            editor.update(cx, |editor, cx| editor.set_caret(caret, cx));
+        }
+    }
+
+    /// Draws a view again whenever something changes in the tab.
+    pub fn on_change<T: 'static>(&self, cx: &mut Context<T>) -> Vec<Subscription> {
+        let mut changes = vec![with_view!(self, view => cx.observe(view, |_, _, cx| cx.notify()))];
+        changes.extend(self.editor(cx).map(|editor| cx.observe(&editor, |_, _, cx| cx.notify())));
+        changes
     }
 
     pub fn tint(&self, colors: &Palette, cx: &App) -> Hsla {

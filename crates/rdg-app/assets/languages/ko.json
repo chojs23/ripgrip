@@ -762,7 +762,10 @@
     "Move to the Bottom": "아래로 이동",
     "Hide Panel": "패널 숨기기",
     "Hide All Panels": "모든 패널 숨기기",
-    "No messages yet": "아직 메시지가 없습니다"
+    "No messages yet": "아직 메시지가 없습니다",
+    "Problems": "문제",
+    "No problems found": "문제가 없습니다",
+    "Nothing to show for this tab": "이 탭에는 표시할 것이 없습니다"
   },
   "messages": {
     "Schema": "스키마",
