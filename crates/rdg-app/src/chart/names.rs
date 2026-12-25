@@ -98,7 +98,7 @@ fn bars(panel: &Panel, place: usize, cx: &App) -> Div {
             let bar = h_flex().h(dp(BAR_HEIGHT)).gap(dp(6.)).when(is_negative, |bar| bar.flex_row_reverse());
             let Some(value) = series.values[place].filter(|value| (*value < 0.) == is_negative) else { return bar };
             let length = relative(share(value.abs(), longest));
-            let shape = div().flex_none().h_full().w(length).min_w(dp(1.)).bg(color_of(series, colors));
+            let shape = div().flex_none().h_full().w(length).min_w(dp(1.)).bg(color_of(series, &colors));
             let shape = if is_negative { shape.rounded_l(dp(4.)) } else { shape.rounded_r(dp(4.)) };
             bar.child(shape).child(div().flex_none().text_color(colors.text).child(number_label(value)))
         });

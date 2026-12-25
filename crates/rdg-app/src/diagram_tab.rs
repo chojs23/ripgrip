@@ -481,7 +481,7 @@ impl Render for DiagramTab {
             .on_pinch(cx.listener(|tab, event: &PinchEvent, _, cx| tab.zoom_at(event.position, 1. + event.delta, cx)))
             .child(self.lines(cx))
             .children(tables)
-            .when(self.diagram.boxes.is_empty(), |view| view.child(hint("There are no tables", colors)));
+            .when(self.diagram.boxes.is_empty(), |view| view.child(hint("There are no tables", &colors)));
         v_flex()
             .size_full()
             .track_focus(&self.focus)

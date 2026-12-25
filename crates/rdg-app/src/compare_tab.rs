@@ -288,7 +288,7 @@ impl CompareTab {
                     .on_change(cx.listener(move |tab, on, window, cx| {
                         tab.set_chosen(index..index + 1, *on, window, cx);
                     }));
-                let change = div().w(dp(52.)).flex_none().text_color(change_color(found.change, colors));
+                let change = div().w(dp(52.)).flex_none().text_color(change_color(found.change, &colors));
                 let loses = found.loses_data().then(|| small_text("deletes data", colors.warning));
                 let row = row
                     .child(check)

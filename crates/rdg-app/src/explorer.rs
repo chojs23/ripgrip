@@ -187,7 +187,7 @@ struct Tree<'a> {
     nodes: Vec<Node>,
     expanded: &'a HashSet<NodeId>,
     filter: String,
-    colors: &'static Palette,
+    colors: Rc<Palette>,
     source: Uuid,
 }
 
@@ -356,7 +356,7 @@ impl Tree<'_> {
                 // Routines can share a name and differ only in their arguments.
                 let id = folder.with((&routine.name, index));
                 let kind = ObjectKind::Routine { kind: routine.kind, arguments: routine.arguments.clone() };
-                let (icon, tint) = object_icon(&kind, self.colors);
+                let (icon, tint) = object_icon(&kind, &self.colors);
                 let object = DbObject { schema: schema.name.clone(), name: routine.name.clone(), kind };
                 let node = self.push(id, depth + 2, icon, tint, &routine.name, Target::Object(object));
                 node.detail = format!("({})", routine.arguments);
@@ -365,11 +365,11 @@ impl Tree<'_> {
     }
 
     fn table(&mut self, folder: NodeId, depth: usize, schema: &Schema, table: &Table) {
-        let colors = self.colors;
+        let colors = self.colors.clone();
         let id = folder.with(&table.name);
         let open = self.expanded.contains(&id);
         let kind = ObjectKind::Table(table.kind);
-        let (icon, tint) = object_icon(&kind, colors);
+        let (icon, tint) = object_icon(&kind, &colors);
         let object = DbObject { schema: schema.name.clone(), name: table.name.clone(), kind };
         let part = |name: &str, kind| Target::Part(Item::Part { table: object.clone(), name: name.to_owned(), kind });
         let node = self.push(id, depth, icon, tint, &table.name, Target::Object(object.clone()));

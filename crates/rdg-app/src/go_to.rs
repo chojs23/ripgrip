@@ -278,7 +278,7 @@ impl GoTo {
                         (&routine.name, ObjectKind::Routine { kind: routine.kind, arguments })
                     });
                     things.extend(tables.chain(routines).map(|(name, kind)| {
-                        let (icon, tint) = object_icon(&kind, colors);
+                        let (icon, tint) = object_icon(&kind, &colors);
                         let object = DbObject { schema: schema.name.clone(), name: name.clone(), kind };
                         Thing {
                             icon,

@@ -7,7 +7,7 @@ use gpui_kit::{
     AnyElement, App, Context, Div, Entity, Focusable as _, FontWeight, SharedString, Subscription, Window,
     assets::IconName,
     component::{
-        WindowExt as _,
+        ActiveTheme as _, WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
@@ -20,12 +20,15 @@ use rdg_db::Settings;
 use uuid::Uuid;
 
 pub use self::items::{ITEMS, Item};
-use self::{items::FontChoice, shortcuts::Waiting};
+use self::{
+    items::{ColorChoice, FontChoice},
+    shortcuts::Waiting,
+};
 use crate::{
     keys,
     search_list::{self, Key, search_row},
     settings,
-    theme::{TEXT, dp, palette, pixels},
+    theme::{SMALL_TEXT, TEXT, dp, palette, pixels},
     widgets::{dialog_button, icon_label, plain},
     workspace::Workspace,
 };
@@ -33,6 +36,7 @@ use crate::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
     Appearance,
+    Colors,
     Tabs,
     Editor,
     Data,
@@ -40,11 +44,12 @@ pub enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 5] = [Page::Appearance, Page::Tabs, Page::Editor, Page::Data, Page::Shortcuts];
+    const ALL: [Page; 6] = [Page::Appearance, Page::Colors, Page::Tabs, Page::Editor, Page::Data, Page::Shortcuts];
 
     pub fn title(self) -> &'static str {
         match self {
             Page::Appearance => "Appearance",
+            Page::Colors => "Colors",
             Page::Tabs => "Tabs",
             Page::Editor => "SQL Editor",
             Page::Data => "Data",
@@ -65,6 +70,7 @@ pub struct SettingsDialog {
     waiting: Option<Waiting>,
     text_font: FontChoice,
     code_font: FontChoice,
+    colors: Vec<ColorChoice>,
     error: Option<String>,
     _typed: Subscription,
 }
@@ -96,6 +102,7 @@ impl SettingsDialog {
                 waiting: None,
                 text_font: items::text_font(window, cx),
                 code_font: items::code_font(window, cx),
+                colors: ColorChoice::all(window, cx),
                 error: None,
                 _typed: typed,
             }
@@ -147,13 +154,17 @@ impl SettingsDialog {
 
     fn item(&self, item: &Item, cx: &mut Context<Self>) -> AnyElement {
         let is_marked = self.marked == Some(item.id);
-        let control = (item.control)(self, item.label, cx);
+        let control = item.control(self, cx);
         row(item.label).when(is_marked, |row| row.bg(palette(cx).selected_inactive)).child(control).into_any_element()
     }
 
     fn page(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let items = ITEMS.iter().filter(|item| item.page == self.page);
         let mut lines: Vec<_> = items.map(|item| self.item(item, cx)).collect();
+        if self.page == Page::Colors {
+            let theme = if cx.theme().is_dark() { "dark" } else { "light" };
+            lines.insert(0, note(format!("These are for the {theme} theme. The other one has its own."), cx));
+        }
         if self.page == Page::Shortcuts {
             lines.extend(self.shortcuts(&|_, _| true, cx));
         }
@@ -191,12 +202,18 @@ fn row(name: impl Into<SharedString>) -> Div {
     h_flex().min_h(dp(32.)).flex_none().px(dp(8.)).gap(dp(8.)).rounded(dp(5.)).child(name)
 }
 
+fn note(text: impl Into<SharedString>, cx: &App) -> AnyElement {
+    let note = div().px(dp(8.)).py(dp(6.)).text_size(SMALL_TEXT).text_color(palette(cx).text_muted);
+    note.child(text.into()).into_any_element()
+}
+
 fn heading(text: &'static str) -> AnyElement {
     div().pt(dp(8.)).px(dp(8.)).font_weight(FontWeight::SEMIBOLD).child(text).into_any_element()
 }
 
 impl Render for SettingsDialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.follow_colors(window, cx);
         let colors = palette(cx);
         let typed = self.search.read(cx).value();
         let is_searching = !typed.trim().is_empty();

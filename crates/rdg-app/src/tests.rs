@@ -27,7 +27,7 @@ use gpui_kit::{
 use rdg_db::{DataSource, DbError, DbObject, Engine, MemorySecrets, ObjectKind, Secret, SecretStore, Store, TableKind};
 use uuid::Uuid;
 
-use crate::{MainWindow, backend::Backend};
+use crate::{MainWindow, backend::Backend, theme};
 
 const SHOP: &str = "
     CREATE TABLE customers (
@@ -962,6 +962,41 @@ fn the_theme_the_zoom_and_the_fonts_stay_after_a_restart() {
         let rows = window.find_all_by_label("customers").into_iter();
         rows.into_iter().find(|item| item.bounds().size.height == row)
     });
+}
+
+#[test]
+fn a_color_is_changed_for_one_theme() {
+    let mut app = Driver::open();
+    let keyword = |app: &mut Driver| app.cx.update(|cx| theme::palette(cx).keyword);
+    let usual = keyword(&mut app);
+    app.click("Settings");
+    app.click_role(Role::ListItem, "Colors");
+    app.click("Keywords");
+    app.screenshot("color picker");
+    let is_code = |e: &ElementSnapshot| e.value().is_some_and(|value| value.starts_with('#'));
+    let code =
+        app.until("the code of the color", |window| window.find_all_by_role(Role::TextInput).into_iter().find(is_code));
+    app.click_element(&code, 1);
+    app.key("secondary-a");
+    app.type_text("#ff0000");
+    app.key("enter");
+    app.key("escape");
+    app.key("secondary-q");
+
+    let mut app = Driver::start(app.folder);
+    let red = keyword(&mut app);
+    assert_ne!(red, usual);
+    app.click("Dark Theme");
+    app.until_role(Role::Button, "Light Theme");
+    assert_ne!(keyword(&mut app), red);
+    app.click("Light Theme");
+    assert_eq!(keyword(&mut app), red);
+
+    app.click("Settings");
+    app.click_role(Role::ListItem, "Colors");
+    app.screenshot("colors");
+    app.click("Use the Usual Color");
+    assert_eq!(keyword(&mut app), usual);
 }
 
 #[test]

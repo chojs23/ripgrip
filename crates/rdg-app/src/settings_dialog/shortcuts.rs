@@ -11,8 +11,8 @@ use gpui_kit::{
 use crate::{
     keys::{self, Area, Command},
     settings::settings,
-    settings_dialog::{SettingsDialog, heading, row},
-    theme::{SMALL_TEXT, dp, palette},
+    settings_dialog::{SettingsDialog, heading, note, row},
+    theme::{dp, palette},
     widgets::{icon_button, small_text},
 };
 
@@ -71,8 +71,7 @@ impl SettingsDialog {
         }
         if !lines.is_empty() {
             let hint = "Click a shortcut and press the new key. Backspace takes it away, and Escape keeps the old one.";
-            let hint = div().px(dp(8.)).pt(dp(8.)).text_size(SMALL_TEXT).text_color(palette(cx).text_muted).child(hint);
-            lines.insert(0, hint.into_any_element());
+            lines.insert(0, note(hint, cx));
         }
         lines
     }

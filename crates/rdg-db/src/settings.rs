@@ -21,6 +21,7 @@ pub struct Settings {
     pub text_font: Option<String>,
     /// The font of SQL and data.
     pub code_font: Option<String>,
+    pub colors: Colors,
     /// The text size of SQL and data, in pixels.
     pub code_size: u32,
     /// How many rows a query or a table loads at once.
@@ -48,6 +49,14 @@ pub enum Look {
     System,
     Light,
     Dark,
+}
+
+/// The colours that the user has changed, by the id of the colour, such as `"#cf8e6d"`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Colors {
+    pub light: BTreeMap<String, String>,
+    pub dark: BTreeMap<String, String>,
 }
 
 /// How the editor formats SQL.
@@ -93,6 +102,7 @@ impl Default for Settings {
             zoom: 100,
             text_font: None,
             code_font: None,
+            colors: Colors::default(),
             code_size: 13,
             page_size: 500,
             column_names: true,

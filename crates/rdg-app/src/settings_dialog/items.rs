@@ -1,16 +1,21 @@
 //! The settings, each with its name, its page and the control that changes it.
 
+use std::sync::LazyLock;
+
 use gpui_kit::{
-    AnyElement, App, Context, Entity, SharedString, Subscription, Window,
+    Anchor, AnyElement, App, Context, Entity, SharedString, Subscription, TestSupportExt as _, Window,
+    assets::IconName,
     component::{
-        IndexPath,
+        Colorize as _, IndexPath,
         button::Button,
         checkbox::Checkbox,
+        color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState},
+        h_flex,
         searchable_list::SearchableVec,
         select::{Select, SelectEvent, SelectState},
     },
     div,
-    prelude::*,
+    prelude::{FluentBuilder as _, *},
 };
 use rdg_db::{Keywords, Look, Settings};
 
@@ -19,8 +24,8 @@ use crate::{
     settings::settings,
     settings_dialog::{Page, SettingsDialog},
     templates_dialog::TemplatesDialog,
-    theme::{self, dp},
-    widgets::choice,
+    theme::{self, PAINTS, Paint, dp},
+    widgets::{choice, icon_button},
 };
 
 pub struct Item {
@@ -29,19 +34,36 @@ pub struct Item {
     pub label: &'static str,
     /// What else somebody may call it.
     words: &'static str,
-    /// Gets the label too, as a screen reader needs it for the control.
-    pub control: fn(&SettingsDialog, &'static str, &mut Context<SettingsDialog>) -> AnyElement,
+    control: Control,
 }
+
+/// Makes the control that changes the setting. It gets the label too, as a screen reader needs it.
+type Control = fn(&SettingsDialog, &'static str, &mut Context<SettingsDialog>) -> AnyElement;
 
 impl Item {
     /// All that the search looks at.
     pub fn text(&self) -> String {
         format!("{} {} {}", self.label, self.words, self.page.title())
     }
+
+    pub fn control(&self, form: &SettingsDialog, cx: &mut Context<SettingsDialog>) -> AnyElement {
+        (self.control)(form, self.label, cx)
+    }
 }
 
 /// Everything but the shortcuts. The search of the whole app finds these too.
-pub const ITEMS: &[Item] = &[
+pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
+    let colors = PAINTS.iter().map(|paint| Item {
+        id: paint.id,
+        page: Page::Colors,
+        label: paint.label,
+        words: "color colour theme",
+        control: |form, label, cx| form.color(label, cx),
+    });
+    OTHERS.into_iter().chain(colors).collect()
+});
+
+const OTHERS: [Item; 12] = [
     Item {
         id: "theme",
         page: Page::Appearance,
@@ -164,6 +186,59 @@ pub const ITEMS: &[Item] = &[
         },
     },
 ];
+
+/// Picks one of the [`PAINTS`].
+pub(super) struct ColorChoice {
+    picker: Entity<ColorPickerState>,
+    _picked: Subscription,
+}
+
+impl ColorChoice {
+    pub fn all(window: &mut Window, cx: &mut Context<SettingsDialog>) -> Vec<Self> {
+        let choices = PAINTS.iter().map(|paint| {
+            let color = paint.now(cx);
+            let picker = cx.new(|cx| ColorPickerState::new(window, cx).default_value(color));
+            let picked = cx.subscribe(&picker, |form, _, ColorPickerEvent::Change(color), cx| {
+                let Some(color) = color else { return };
+                let mut settings = settings(cx).clone();
+                Paint::changed(&mut settings, cx).insert(paint.id.to_owned(), color.to_hex());
+                form.change(|old| *old = settings, cx);
+            });
+            Self { picker, _picked: picked }
+        });
+        choices.collect()
+    }
+}
+
+impl SettingsDialog {
+    /// The colours can change without the pickers, such as with the theme.
+    pub(super) fn follow_colors(&self, window: &mut Window, cx: &mut Context<Self>) {
+        for (paint, ColorChoice { picker, .. }) in PAINTS.iter().zip(&self.colors) {
+            let color = paint.now(cx);
+            if picker.read(cx).value().is_none_or(|shown| shown.to_hex() != color.to_hex()) {
+                picker.update(cx, |picker, cx| picker.set_value(color, window, cx));
+            }
+        }
+    }
+
+    fn color(&self, label: &'static str, cx: &mut Context<Self>) -> AnyElement {
+        let index = PAINTS.iter().position(|paint| paint.label == label).expect("made from it");
+        let id = PAINTS[index].id;
+        let is_changed = Paint::changed(&mut settings(cx).clone(), cx).contains_key(id);
+        let reset = cx.listener(move |form, _, _, cx| {
+            let mut settings = settings(cx).clone();
+            Paint::changed(&mut settings, cx).remove(id);
+            form.change(|old| *old = settings, cx);
+        });
+        let reset = icon_button(IconName::Undo2, "Use the Usual Color", true, cx).on_click(reset);
+        let picker = ColorPicker::new(&self.colors[index].picker).accessibility_label(label).anchor(Anchor::TopRight);
+        h_flex()
+            .gap(dp(8.))
+            .child(div().id(label).aria_label(label).test_support().child(picker))
+            .child(div().id(id).w(dp(26.)).flex_none().when(is_changed, |place| place.child(reset)))
+            .into_any_element()
+    }
+}
 
 type FontList = SelectState<SearchableVec<SharedString>>;
 

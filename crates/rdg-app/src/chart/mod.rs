@@ -459,7 +459,7 @@ fn color_of(series: &Series, colors: &Palette) -> Hsla {
 /// Tells which colour belongs to which series. A single one is named by the title.
 fn legend(kind: Kind, panel: &Panel, cx: &App) -> Option<Div> {
     let keys = panel.series.iter().map(|series| {
-        let key = div().flex_none().bg(color_of(series, palette(cx)));
+        let key = div().flex_none().bg(color_of(series, &palette(cx)));
         let key = match kind {
             Kind::Bars => key.size(dp(9.)).rounded(dp(2.)),
             Kind::Line => key.w(dp(14.)).h(dp(2.)),

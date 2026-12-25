@@ -153,7 +153,7 @@ impl MainWindow {
         let [.., full_name] = view.names(cx);
         let dragged = DraggedTab { id, title: title.clone() };
         let drop_edge = colors.accent;
-        let element = widgets::tab(("tab", index).into(), view.icon(cx), view.tint(colors, cx), shown, selected, cx)
+        let element = widgets::tab(("tab", index).into(), view.icon(cx), view.tint(&colors, cx), shown, selected, cx)
             .when(selected && !is_current, |tab| {
                 tab.bg(colors.selected_inactive).border_color(gpui_kit::transparent_black())
             })

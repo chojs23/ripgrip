@@ -41,7 +41,7 @@ pub struct ChartPlot {
 
 impl ChartPlot {
     pub fn new(chart: Rc<Chart>, panel: usize, style: Style, cx: &App) -> Self {
-        let colors = chart.panels[panel].series.iter().map(|series| color_of(series, palette(cx))).collect();
+        let colors = chart.panels[panel].series.iter().map(|series| color_of(series, &palette(cx))).collect();
         Self { chart, panel, style, colors, frame: None, zoom: zoom(cx) }
     }
 

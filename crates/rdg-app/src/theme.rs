@@ -6,12 +6,14 @@
 
 use std::{
     borrow::Cow,
+    collections::BTreeMap,
+    rc::Rc,
     sync::{Arc, LazyLock},
 };
 
 use gpui_kit::{
-    App, Hsla, Pixels, Rems, SharedString,
-    component::{ActiveTheme as _, Theme, ThemeMode, ThemeRegistry},
+    App, Global, Hsla, Pixels, Rems, SharedString,
+    component::{ActiveTheme as _, Colorize as _, Theme, ThemeMode, ThemeRegistry},
     font, px, rems, transparent_black,
 };
 use rdg_db::{Look, Settings, SourceColor};
@@ -50,6 +52,7 @@ pub const SMALL_TEXT: Rems = dp(12.);
 pub const TEXT_FONT: &str = "Inter";
 pub const CODE_FONT: &str = "JetBrains Mono";
 
+#[derive(Clone)]
 pub struct Palette {
     /// The window behind the islands.
     pub frame: Hsla,
@@ -95,6 +98,48 @@ pub struct Palette {
     /// the next.
     pub series: [Hsla; 8],
 }
+
+/// A colour that the user can change.
+pub struct Paint {
+    /// Stands for the colour in the settings file, so it must stay the same.
+    pub id: &'static str,
+    pub label: &'static str,
+    of: fn(&mut Palette) -> &mut Hsla,
+}
+
+pub static PAINTS: [Paint; 15] = [
+    Paint { id: "accent", label: "Buttons and focus", of: |colors| &mut colors.accent },
+    Paint { id: "selected", label: "Selected rows", of: |colors| &mut colors.selected },
+    Paint { id: "code", label: "Text of SQL and data", of: |colors| &mut colors.code },
+    Paint { id: "keyword", label: "Keywords", of: |colors| &mut colors.keyword },
+    Paint { id: "string", label: "Texts in quotes", of: |colors| &mut colors.string },
+    Paint { id: "number", label: "Numbers", of: |colors| &mut colors.number },
+    Paint { id: "comment", label: "Comments", of: |colors| &mut colors.comment },
+    Paint { id: "function", label: "Functions", of: |colors| &mut colors.function },
+    Paint { id: "property", label: "Columns", of: |colors| &mut colors.property },
+    Paint { id: "current-line", label: "Line of the caret", of: |colors| &mut colors.current_line },
+    Paint { id: "code-selection", label: "Selected text", of: |colors| &mut colors.code_selection },
+    Paint { id: "usage", label: "Usages of a name", of: |colors| &mut colors.usage },
+    Paint { id: "modified", label: "Changed cells", of: |colors| &mut colors.modified },
+    Paint { id: "inserted", label: "Added rows", of: |colors| &mut colors.inserted },
+    Paint { id: "deleted", label: "Deleted rows", of: |colors| &mut colors.deleted },
+];
+
+impl Paint {
+    pub fn now(&self, cx: &App) -> Hsla {
+        *(self.of)(&mut Palette::clone(&palette(cx)))
+    }
+
+    /// The colours that the user has changed, for the theme that is in use.
+    pub fn changed<'a>(settings: &'a mut Settings, cx: &App) -> &'a mut BTreeMap<String, String> {
+        if cx.theme().is_dark() { &mut settings.colors.dark } else { &mut settings.colors.light }
+    }
+}
+
+/// With the changes of the user.
+struct Current(Rc<Palette>);
+
+impl Global for Current {}
 
 fn rgb(hex: u32) -> Hsla {
     gpui_kit::rgb(hex).into()
@@ -175,8 +220,8 @@ static LIGHT: LazyLock<Palette> = LazyLock::new(|| Palette {
 });
 
 /// The colours of the active theme.
-pub fn palette(cx: &App) -> &'static Palette {
-    if cx.theme().is_dark() { &DARK } else { &LIGHT }
+pub fn palette(cx: &App) -> Rc<Palette> {
+    cx.global::<Current>().0.clone()
 }
 
 pub fn source_color(color: SourceColor) -> Hsla {
@@ -227,13 +272,23 @@ pub fn apply(settings: &Settings, cx: &mut App) {
         Look::Light => ThemeMode::Light,
         Look::Dark => ThemeMode::Dark,
     };
+    let (mut colors, changed) = match mode.is_dark() {
+        true => (DARK.clone(), &settings.colors.dark),
+        false => (LIGHT.clone(), &settings.colors.light),
+    };
+    for paint in &PAINTS {
+        if let Some(color) = changed.get(paint.id).and_then(|color| Hsla::parse_hex(color).ok()) {
+            *(paint.of)(&mut colors) = color;
+        }
+    }
+    let colors = Rc::new(colors);
+    cx.set_global(Current(colors.clone()));
     let text_font = installed(settings.text_font.as_deref(), TEXT_FONT, cx);
     let code_font = installed(settings.code_font.as_deref(), CODE_FONT, cx);
     // This loads the colours of the library again, so ours have to come after it.
     Theme::change(mode, None, cx);
-    let colors = palette(cx);
     Theme::update(cx, |theme| {
-        style(theme, colors);
+        style(theme, &colors);
         let zoom = settings.zoom as f32 / 100.;
         theme.font_size = px(REM * zoom);
         theme.mono_font_size = px(settings.code_size as f32 * zoom);
