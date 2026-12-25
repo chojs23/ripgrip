@@ -859,11 +859,18 @@ async fn dumps_a_schema_and_restores_it(server: Server) {
 async fn tells_how_it_is_doing(server: Server) {
     let fixture = Fixture::new(server).await;
     let mut other = fixture.shop().await;
-    if server == Server::Postgres {
-        // Another test can make it at the same time.
-        let _ = other.query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements SCHEMA public", Window::ALL).await;
+    // Only the slowest statements are listed, also those of earlier tests on the same server.
+    match server {
+        Server::Postgres => {
+            // Another test can make it at the same time.
+            let _ = other.query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements SCHEMA public", Window::ALL).await;
+            run(&mut other, "SELECT pg_sleep(0.3) AS visits").await;
+        }
+        Server::Sqlite => {}
+        _ => {
+            run(&mut other, "SELECT sleep(0.3) AS visits").await;
+        }
     }
-    run(&mut other, "SELECT count(*) AS visits FROM customers").await;
 
     let status = fixture.session().await.status().await.unwrap();
     let fact = |name: &str| status.facts.iter().find(|fact| fact.name == name).map(|fact| fact.measure.clone());
