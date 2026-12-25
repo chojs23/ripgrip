@@ -5,6 +5,7 @@
 //! runs while the app is idle.
 
 use std::{
+    ops::Deref,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -43,8 +44,28 @@ pub type Job<T> = oneshot::Receiver<T>;
 /// Cloning it gives another handle to the same threads and passwords.
 #[derive(Clone)]
 pub struct Backend {
-    runtime: Arc<Runtime>,
+    runtime: Arc<Threads>,
     access: Arc<Access>,
+}
+
+struct Threads(Option<Runtime>);
+
+impl Deref for Threads {
+    type Target = Runtime;
+
+    fn deref(&self) -> &Runtime {
+        self.0.as_ref().expect("only dropping it takes the runtime")
+    }
+}
+
+impl Drop for Threads {
+    /// Lets connections and tunnels close, but does not wait for a query of SQLite, which could
+    /// keep the app from ending for as long as it runs.
+    fn drop(&mut self) {
+        if let Some(runtime) = self.0.take() {
+            runtime.shutdown_timeout(Duration::from_secs(1));
+        }
+    }
 }
 
 /// What connecting takes besides the settings of a data source.
@@ -59,7 +80,7 @@ impl Backend {
     pub fn new(saved: Arc<dyn SecretStore>) -> std::io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build()?;
         let access = Arc::new(Access { memory: MemorySecrets::default(), saved, tunnels: Tunnels::default() });
-        Ok(Self { runtime: Arc::new(runtime), access })
+        Ok(Self { runtime: Arc::new(Threads(Some(runtime))), access })
     }
 
     /// Keeps the passwords for this run, and in the keychain if the source asks for it.
