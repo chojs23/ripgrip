@@ -197,9 +197,12 @@ impl Driver {
         })
     }
 
+    /// Some buttons are off until the structure of a database is read, and a click would do
+    /// nothing before that.
     #[track_caller]
     fn click(&mut self, label: &str) {
-        let element = self.until_label(label);
+        let is_ready = |e: &ElementSnapshot| e.visible() && e.disabled() != Some(true);
+        let element = self.until(label, |window| window.find_all_by_label(label).into_iter().find(is_ready));
         self.click_element(&element, 1);
     }
 
