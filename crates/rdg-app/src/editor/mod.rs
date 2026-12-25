@@ -12,7 +12,7 @@ mod stops;
 use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc};
 
 use gpui_kit::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Window, actions,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Task, Window, actions,
     component::input::{
         Editor, EditorState, Enter, GoToDefinition, InputEvent, RangeDecoration, RangeDecorationCollection,
         RangeDecorationStyle, RopeExt as _, ShowCompletions, default_context_menu, highlight_characters,
@@ -80,6 +80,12 @@ pub fn bind_keys(cx: &mut App) {
 
 pub fn commands() -> Vec<Command> {
     let area = Area::Editor;
+    // On Linux, the usual keys for this already add a caret above or below.
+    let (line_up, line_down) = if cfg!(target_os = "linux") {
+        ("ctrl-shift-up", "ctrl-shift-down")
+    } else {
+        ("shift-alt-up", "shift-alt-down")
+    };
     vec![
         Command::new(area, "editor.complete", "Show Completions", "ctrl-space", ShowCompletions),
         Command::new(area, "editor.changes", "Show Quick Changes", "alt-enter", ShowChanges),
@@ -102,8 +108,8 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "editor.statements", "Go to Statement", "secondary-f12", ShowStatements),
         Command::new(area, "editor.duplicate", "Duplicate Line or Selection", "secondary-d", Duplicate),
         Command::new(area, "editor.delete-line", "Delete Line", "secondary-shift-k", DeleteLine),
-        Command::new(area, "editor.move-line-up", "Move Line Up", "shift-alt-up", MoveLineUp),
-        Command::new(area, "editor.move-line-down", "Move Line Down", "shift-alt-down", MoveLineDown),
+        Command::new(area, "editor.move-line-up", "Move Line Up", line_up, MoveLineUp),
+        Command::new(area, "editor.move-line-down", "Move Line Down", line_down, MoveLineDown),
         Command::new(area, "editor.join-lines", "Join Lines", "secondary-shift-j", JoinLines),
         Command::new(area, "editor.case", "Toggle Case", "secondary-shift-u", ToggleCase),
         Command::new(area, "editor.next-occurrence", "Select Next Occurrence", "ctrl-g", SelectNextOccurrence),
@@ -126,6 +132,7 @@ pub struct SqlEditor {
     extended: (Vec<Range<usize>>, Range<usize>),
     problems: Problems,
     folds: Folds,
+    folding: Option<Task<()>>,
     stops: Stops,
     /// Fills the places that Tab goes to later.
     later: RangeDecorationCollection,
@@ -202,9 +209,7 @@ impl SqlEditor {
         let changed = cx.subscribe(&state, |editor, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 editor.version += 1;
-                // The library only looks at the lines that were edited.
-                let folds = editor.folds.borrow().clone();
-                editor.state.update(cx, |state, cx| state.apply_highlighter_fold_candidates(folds, cx));
+                editor.find_folds(cx);
                 editor.follow_stops(cx);
                 editor.follow_caret(cx);
                 editor.check_new_text(cx);
@@ -237,12 +242,14 @@ impl SqlEditor {
             extended: (Vec::new(), 0..0),
             problems: Problems::default(),
             folds,
+            folding: None,
             stops: Stops::default(),
             later,
             read_only: false,
             _subscriptions: [changed, moved, loaded, set],
         };
         editor.find_problems(cx);
+        editor.find_folds(cx);
         editor
     }
 
@@ -268,8 +275,11 @@ impl SqlEditor {
 
     /// Replaces everything, without a way back through Undo.
     pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        // These belong to the old text.
+        self.folds.take();
         self.state.update(cx, |state, cx| state.set_value(text, window, cx));
         self.check_new_text(cx);
+        self.find_folds(cx);
     }
 
     pub fn text(&self, cx: &App) -> String {
@@ -281,6 +291,7 @@ impl SqlEditor {
         self.language.engine.set(source.engine);
         self.state.update(cx, |state, cx| highlight(state, &self.language.engine, &self.folds, cx));
         self.check_new_text(cx);
+        self.find_folds(cx);
     }
 
     fn dialect(&self) -> Dialect {

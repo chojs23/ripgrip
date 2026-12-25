@@ -13,12 +13,17 @@ use gpui_kit::{
 use rdg_db::Engine;
 use rdg_sql::{TokenKind, folds, tokenize};
 
+/// Finding the folds of a longer text after every letter could be noticed, so the editor does
+/// that when the user pauses.
+pub const SMALL: usize = 200_000;
+
 /// The parts of the text that can be folded away.
 pub type Folds = Rc<RefCell<Vec<FoldRange>>>;
 
 pub fn highlight(state: &mut EditorState, engine: &Rc<Cell<Engine>>, folds: &Folds, cx: &mut Context<EditorState>) {
     let (engine, folds) = (engine.clone(), folds.clone());
-    let highlighter = move || SqlHighlighter { engine: engine.clone(), runs: Vec::new(), folds: folds.clone() };
+    let highlighter =
+        move || SqlHighlighter { engine: engine.clone(), runs: Vec::new(), folds: folds.clone(), is_small: true };
     state.set_highlighter_factory(Rc::new(move |_| Some(Box::new(highlighter()))), cx);
 }
 
@@ -29,6 +34,12 @@ pub struct SqlHighlighter {
     /// Neighbouring ranges that cover the whole text, with their style names.
     runs: Vec<(Range<usize>, Option<&'static str>)>,
     folds: Folds,
+    is_small: bool,
+}
+
+/// The folds in the form that the editor wants them.
+pub fn fold_ranges(text: &str, engine: Engine) -> Vec<FoldRange> {
+    folds(text, engine.dialect()).into_iter().map(|fold| FoldRange::new(fold.start, fold.end)).collect()
 }
 
 impl InputHighlighter for SqlHighlighter {
@@ -56,7 +67,10 @@ impl InputHighlighter for SqlHighlighter {
         };
         let dialect = self.engine.get().dialect();
         self.runs = tokenize(&text, dialect).into_iter().map(style).collect();
-        self.folds.replace(folds(&text, dialect).iter().map(|fold| FoldRange::new(fold.start, fold.end)).collect());
+        self.is_small = text.len() <= SMALL;
+        if self.is_small {
+            self.folds.replace(fold_ranges(&text, self.engine.get()));
+        }
     }
 
     fn styles(&self, range: &Range<usize>, theme: &dyn HighlightStyleResolver) -> Vec<(Range<usize>, HighlightStyle)> {
@@ -78,5 +92,10 @@ impl InputHighlighter for SqlHighlighter {
 
     fn fold_ranges(&self, _: &Rope) -> Vec<FoldRange> {
         self.folds.borrow().clone()
+    }
+
+    fn fold_ranges_for_edit(&self, _: Range<usize>, text: &Rope) -> Vec<FoldRange> {
+        // Those of a long text are still the old ones, which the library moves along itself.
+        if self.is_small { self.fold_ranges(text) } else { Vec::new() }
     }
 }

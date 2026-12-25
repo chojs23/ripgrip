@@ -19,8 +19,8 @@ use super::SqlEditor;
 /// Up to this many bytes are checked while the user types. The check of a longer text could be
 /// noticed, so it runs in the background.
 const SMALL: usize = 50_000;
-/// How long typing in a long text has to pause before it is checked.
-const PAUSE: Duration = Duration::from_millis(400);
+/// How long typing has to pause before a long text is looked at.
+pub const PAUSE: Duration = Duration::from_millis(400);
 
 #[derive(Default)]
 pub struct Problems {
