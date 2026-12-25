@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gpui_kit::{App, Context, EntityId, Window, component::WindowExt as _};
-use rdg_db::{DbObject, ObjectKind, SavedTab, TabContent, TableKind, diagram::Scope as DiagramScope};
+use rdg_db::{DbObject, ObjectKind, Panel, SavedTab, TabContent, TableKind, diagram::Scope as DiagramScope};
 
 use crate::{
     action::Action,
@@ -174,6 +174,6 @@ impl MainWindow {
             Some(TabContent::Diagram(DiagramScope::Schema(schema))) => Spot::Schema(schema),
             Some(TabContent::File(_) | TabContent::Keys | TabContent::Status) | None => Spot::Source,
         });
-        self.go_to_explorer(Some((source, spot)), cx);
+        self.go_to_panel(Panel::Explorer, Some((source, spot)), cx);
     }
 }

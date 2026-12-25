@@ -7,7 +7,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{DataSource, Result};
+use crate::{DataSource, PanelLayout, Result};
 
 /// The files the app keeps between runs:
 ///
@@ -49,6 +49,8 @@ pub type HiddenSchemas = BTreeMap<Uuid, BTreeMap<Uuid, BTreeSet<String>>>;
 pub struct WindowState {
     /// Left, top, width and height.
     pub bounds: Option<[f32; 4]>,
+    #[serde(default)]
+    pub panels: PanelLayout,
     /// The theme was kept here before it became a setting.
     #[serde(skip_serializing)]
     pub dark: Option<bool>,

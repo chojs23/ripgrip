@@ -522,7 +522,7 @@ impl MainWindow {
         Windows::remember(recent, cx);
         self.restore_layout(layout, window, cx);
         for saved in others {
-            windows::open_beside(saved, None, &self.workspace, &self.explorer, cx);
+            windows::open_beside(saved, None, self.shared(), cx);
         }
     }
 

@@ -5,17 +5,15 @@
 //! other from what is saved about it.
 
 use gpui_kit::{
-    AnyWindowHandle, App, Bounds, Context, Entity, EntityId, Global, Pixels, WeakEntity, Window, point, prelude::*, px,
-    size,
+    AnyWindowHandle, App, Bounds, Context, EntityId, Global, Pixels, WeakEntity, Window, point, prelude::*, px, size,
 };
-use rdg_db::{DataSource, SavedGroup, SavedLayout, SavedTab, SavedTabs, SavedWindow, Store, TabContent};
+use rdg_db::{DataSource, Panel, SavedGroup, SavedLayout, SavedTab, SavedTabs, SavedWindow, Store, TabContent};
 
 use crate::{
-    app::{MainWindow, groups::OpenTab, tab::Tab, window_options},
-    explorer::{Explorer, Spot},
+    app::{MainWindow, Shared, groups::OpenTab, tab::Tab, window_options},
+    explorer::Spot,
     language::{self, tr},
     widgets::Question,
-    workspace::Workspace,
 };
 
 /// What the windows know about each other. A window cannot look into another one at any time,
@@ -121,22 +119,15 @@ fn numbers(bounds: Bounds<Pixels>) -> [f32; 4] {
 }
 
 /// Opens a window that has only these tabs. `text` goes into the editor of the one in front.
-pub fn open_beside(
-    saved: SavedWindow,
-    text: Option<String>,
-    workspace: &Entity<Workspace>,
-    explorer: &Entity<Explorer>,
-    cx: &mut App,
-) {
+pub fn open_beside(saved: SavedWindow, text: Option<String>, shared: Shared, cx: &mut App) {
     let [x, y, width, height] = saved.bounds.map(px);
     let bounds = Bounds { origin: point(x, y), size: size(width, height) };
     // A new one has no place yet, and the display of an old one may be gone.
     let is_visible = cx.displays().iter().any(|display| display.bounds().intersects(&bounds));
     let bounds = if is_visible { bounds } else { Bounds::centered(None, size(px(1000.), px(700.)), cx) };
-    let (workspace, explorer) = (workspace.clone(), explorer.clone());
     let opened = gpui_kit::open_window(window_options(bounds), cx, move |window, cx| {
         cx.new(|cx| {
-            let mut app = MainWindow::beside(workspace, explorer, window, cx);
+            let mut app = MainWindow::with(shared, false, window, cx);
             app.restore_layout(saved.layout, window, cx);
             app.put_text(text, window, cx);
             app
@@ -230,7 +221,7 @@ impl MainWindow {
         if self.is_main {
             let group = SavedGroup { tabs: vec![saved], active: 0, focused: true };
             let saved = SavedWindow { bounds: [0.; 4], layout: SavedLayout::Group(group) };
-            return open_beside(saved, text, &self.workspace, &self.explorer, cx);
+            return open_beside(saved, text, self.shared(), cx);
         }
         let Some(main) = Windows::main(cx) else { return };
         cx.defer(move |cx| {
@@ -295,19 +286,17 @@ impl MainWindow {
         });
     }
 
-    /// Goes to the explorer, which is in the main window, and to a place in it.
-    pub(super) fn go_to_explorer(&self, spot: Option<(DataSource, Spot)>, cx: &mut Context<Self>) {
+    /// Goes to a panel, all of which are in the main window, and to a place in the explorer.
+    pub(super) fn go_to_panel(&self, panel: Panel, spot: Option<(DataSource, Spot)>, cx: &mut Context<Self>) {
         let Some(main) = Windows::main(cx) else { return };
         cx.defer(move |cx| {
             update(&main, cx, |app, window, cx| {
                 window.activate_window();
-                app.show_explorer(true, window, cx);
-                app.explorer.update(cx, |explorer, cx| {
-                    if let Some((source, spot)) = &spot {
-                        explorer.reveal(source, spot, window, cx);
-                    }
-                    explorer.focus(window, cx);
-                });
+                app.show_panel(panel, true, window, cx);
+                if let Some((source, spot)) = &spot {
+                    app.explorer.update(cx, |explorer, cx| explorer.reveal(source, spot, window, cx));
+                }
+                app.focus_panel(panel, window, cx);
             });
         });
     }

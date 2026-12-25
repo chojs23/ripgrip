@@ -1,0 +1,227 @@
+//! The panels around the tabs of the main window, and the stripes with a button for each.
+//!
+//! The user can hide each of them, move it to another side and change its size. All of that is
+//! the same after a restart.
+
+use std::mem;
+
+use gpui_kit::{
+    AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, Empty, Focusable as _, Window,
+    component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem},
+    component::v_flex,
+    div,
+    prelude::{FluentBuilder as _, *},
+};
+use rdg_db::{Panel, Side};
+
+use crate::{
+    app::{
+        MainWindow, STRIPE_WIDTH,
+        commands::{HideAllPanels, HidePanel, ShowNotifications, ToggleExplorer},
+    },
+    language::tr,
+    panel,
+    theme::{ISLAND_GAP, dp, palette, pixels},
+    widgets::{island, toggle_button},
+};
+
+/// A panel can get this small.
+const MIN_SIZE: f32 = 120.;
+/// What is always left for the tabs.
+const TAB_AREA: f32 = 240.;
+
+impl MainWindow {
+    // ------------------------------------------------------------------------
+    // Showing and hiding
+    // ------------------------------------------------------------------------
+
+    pub(super) fn show_panel(&mut self, panel: Panel, show: bool, window: &mut Window, cx: &mut Context<Self>) {
+        match show {
+            true => self.panels.open(panel),
+            false => self.panels.close(panel),
+        }
+        self.after_panels(window, cx);
+    }
+
+    /// A panel that is gone cannot keep the focus.
+    fn after_panels(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let is_gone = |panel: &Panel| !self.panels.is_open(*panel) && self.is_in_panel(*panel, window, cx);
+        if Panel::ALL.iter().any(is_gone) {
+            self.focus_tab(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn is_in_panel(&self, panel: Panel, window: &Window, cx: &App) -> bool {
+        match panel {
+            Panel::Explorer => self.explorer.read(cx).contains_focus(window, cx),
+            Panel::Notifications => self.notifications.focus_handle(cx).contains_focused(window, cx),
+        }
+    }
+
+    pub(super) fn focus_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
+        match panel {
+            Panel::Explorer => self.explorer.update(cx, |explorer, cx| explorer.focus(window, cx)),
+            Panel::Notifications => self.notifications.focus_handle(cx).focus(window, cx),
+        }
+    }
+
+    /// Goes to a panel, or hides it if the user is already there.
+    fn toggle_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.is_main {
+            return self.go_to_panel(panel, None, cx);
+        }
+        let show = !self.panels.is_open(panel) || !self.is_in_panel(panel, window, cx);
+        self.show_panel(panel, show, window, cx);
+        if show {
+            self.focus_panel(panel, window, cx);
+        }
+    }
+
+    pub(super) fn on_toggle_explorer(&mut self, _: &ToggleExplorer, window: &mut Window, cx: &mut Context<Self>) {
+        self.toggle_panel(Panel::Explorer, window, cx);
+    }
+
+    pub(super) fn on_notifications(&mut self, _: &ShowNotifications, window: &mut Window, cx: &mut Context<Self>) {
+        self.toggle_panel(Panel::Notifications, window, cx);
+    }
+
+    /// Hides the panel that the user is in.
+    pub(super) fn on_hide_panel(&mut self, _: &HidePanel, window: &mut Window, cx: &mut Context<Self>) {
+        let inside = Panel::ALL.into_iter().find(|panel| self.is_in_panel(*panel, window, cx));
+        if let Some(panel) = inside {
+            self.show_panel(panel, false, window, cx);
+        }
+    }
+
+    /// Leaves all the room to the tabs, or brings back what was there before.
+    pub(super) fn on_hide_all_panels(&mut self, _: &HideAllPanels, window: &mut Window, cx: &mut Context<Self>) {
+        let open = self.panels.open_panels();
+        if open.is_empty() {
+            let hidden = mem::take(&mut self.hidden_panels);
+            let back = if hidden.is_empty() { vec![Panel::Explorer] } else { hidden };
+            back.into_iter().for_each(|panel| self.panels.open(panel));
+        } else {
+            open.iter().for_each(|panel| self.panels.close(*panel));
+            self.hidden_panels = open;
+        }
+        self.after_panels(window, cx);
+    }
+
+    // ------------------------------------------------------------------------
+    // Drawing
+    // ------------------------------------------------------------------------
+
+    /// The tabs and everything around them.
+    pub(super) fn with_panels(&self, tabs: AnyElement, cx: &mut Context<Self>) -> Div {
+        let resize = cx.listener(|app, event: &DragMoveEvent<DraggedEdge>, _, cx| {
+            let (side, area, at) = (event.drag(cx).0, event.bounds, event.event.position);
+            let (size, whole) = match side {
+                Side::Left => (at.x - area.left(), area.size.width),
+                Side::Right => (area.right() - at.x, area.size.width),
+                Side::Bottom => (area.bottom() - at.y, area.size.height),
+            };
+            let unit = pixels(dp(1.), cx);
+            let most = (whole / unit - TAB_AREA).max(MIN_SIZE);
+            app.panels.resize(side, (size / unit).clamp(MIN_SIZE, most));
+            cx.notify();
+        });
+        let middle = v_flex()
+            .flex_1()
+            .h_full()
+            .min_w(dp(TAB_AREA))
+            .child(div().flex_1().min_h_0().child(tabs))
+            .children(self.panel_at(Side::Bottom, cx));
+        let area = div()
+            .id("panels")
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .on_drag_move(resize)
+            .children(self.panel_at(Side::Left, cx))
+            .child(middle)
+            .children(self.panel_at(Side::Right, cx));
+        let left = v_flex()
+            .justify_between()
+            .child(self.stripe(Side::Left, cx))
+            .child(self.stripe(Side::Bottom, cx))
+            .pb(dp(4.));
+        let has_right = Panel::ALL.iter().any(|panel| self.panels.side(*panel) == Side::Right);
+        div()
+            .flex()
+            .size_full()
+            .child(left)
+            .child(area)
+            .map(|all| if has_right { all.child(self.stripe(Side::Right, cx)) } else { all.pr(ISLAND_GAP) })
+    }
+
+    /// The open panel of a side, with the edge that changes its size.
+    fn panel_at(&self, side: Side, cx: &mut Context<Self>) -> Option<Div> {
+        let panel = self.panels.open_at(side)?;
+        let view = match panel {
+            Panel::Explorer => self.explorer.clone().into_any_element(),
+            Panel::Notifications => self.notifications.clone().into_any_element(),
+        };
+        let edge = div()
+            .id(("panel-edge", side as usize))
+            .flex_none()
+            .map(|edge| match side {
+                Side::Bottom => edge.h(ISLAND_GAP).w_full().cursor_row_resize(),
+                Side::Left | Side::Right => edge.w(ISLAND_GAP).h_full().cursor_col_resize(),
+            })
+            .on_drag(DraggedEdge(side), |_, _, _, cx| cx.new(|_| Empty));
+        let size = dp(self.panels.size(side));
+        let content = div().flex_1().min_w_0().min_h_0().child(island(view, cx));
+        // In a small window, a panel gives way to the tabs.
+        let area = div().flex().overflow_hidden().flex_basis(size).min_w_0().min_h_0();
+        Some(match side {
+            Side::Left => area.h_full().child(content).child(edge),
+            Side::Right => area.h_full().child(edge).child(content),
+            Side::Bottom => area.w_full().flex_col().child(edge).child(content),
+        })
+    }
+
+    fn stripe(&self, side: Side, cx: &mut Context<Self>) -> Div {
+        let panels = Panel::ALL.into_iter().filter(|panel| self.panels.side(*panel) == side);
+        let buttons: Vec<_> = panels.map(|panel| self.stripe_button(panel, cx)).collect();
+        v_flex().w(STRIPE_WIDTH).flex_none().items_center().pt(dp(4.)).gap(dp(6.)).children(buttons)
+    }
+
+    fn stripe_button(&self, panel: Panel, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = palette(cx);
+        let is_open = self.panels.is_open(panel);
+        let button = toggle_button(panel::icon(panel), panel::title(panel), is_open, cx)
+            .when(is_open, |button| button.bg(colors.selected))
+            .on_click(cx.listener(move |app, _, window, cx| app.show_panel(panel, !is_open, window, cx)));
+        let unread = match panel {
+            Panel::Notifications if !is_open => self.notifications.read(cx).unread(),
+            _ => None,
+        };
+        let mark = unread.map(|has_error| {
+            let color = if has_error { colors.danger } else { colors.accent };
+            div().absolute().top(dp(3.)).right(dp(3.)).size(dp(6.)).rounded_full().bg(color)
+        });
+        let (app, side) = (cx.weak_entity(), self.panels.side(panel));
+        div().id(panel::title(panel)).relative().child(button).children(mark).context_menu(move |menu, _, _| {
+            let places = [
+                (Side::Left, tr!("Move to the Left")),
+                (Side::Right, tr!("Move to the Right")),
+                (Side::Bottom, tr!("Move to the Bottom")),
+            ];
+            places.into_iter().fold(menu, |menu: PopupMenu, (to, label)| {
+                let app = app.clone();
+                let go = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                    let _ = app.update(cx, |app, cx| {
+                        app.panels.move_to(panel, to);
+                        app.after_panels(window, cx);
+                    });
+                };
+                menu.item(PopupMenuItem::new(label).checked(to == side).on_click(go))
+            })
+        })
+    }
+}
+
+/// The line between a panel and the tabs, on its way to another place.
+struct DraggedEdge(Side);

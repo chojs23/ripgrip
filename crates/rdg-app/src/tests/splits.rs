@@ -54,7 +54,7 @@ fn a_tab_is_dragged_to_an_edge_and_back() {
     }
     app.until_role(Role::ColumnHeader, "total");
     let from = app.until_role(Role::Tab, "orders").bounds().center();
-    app.act(|window, cx| window.drag(from, gpui_kit::point(px(1240.), px(400.)), cx));
+    app.act(|window, cx| window.drag(from, gpui_kit::point(px(1200.), px(400.)), cx));
     app.until_role(Role::ColumnHeader, "vip");
     app.until_role(Role::ColumnHeader, "total");
     app.screenshot("dragged to the right");

@@ -6,6 +6,7 @@ mod chart;
 mod editor;
 mod language;
 mod navigation;
+mod panels;
 mod splits;
 mod windows;
 

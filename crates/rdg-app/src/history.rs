@@ -151,7 +151,13 @@ impl History {
         search_row(index, line.clone(), index == self.selected, cx)
             .on_click(press)
             .child(div().flex_1().min_w_0().truncate().font_family(code_font(cx)).child(line))
-            .child(div().flex_none().text_size(SMALL_TEXT).text_color(colors.text_muted).child(ago(now, entry.at)))
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(SMALL_TEXT)
+                    .text_color(colors.text_muted)
+                    .child(ago(now.saturating_sub(entry.at))),
+            )
             .into_any_element()
     }
 }
@@ -191,8 +197,7 @@ impl Render for History {
 }
 
 /// How long ago something happened, in the largest unit that fits.
-fn ago(now: u64, at: u64) -> String {
-    let seconds = now.saturating_sub(at);
+pub fn ago(seconds: u64) -> String {
     match seconds / 60 {
         0 => tr!("just now").into(),
         minutes @ 1..60 => tr!("{minutes} min ago", minutes),

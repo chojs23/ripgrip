@@ -8,9 +8,10 @@ use std::{
 };
 
 use gpui_kit::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, FontWeight, Hsla, MouseButton, Role, ScrollStrategy,
-    SharedString, Subscription, UniformListScrollHandle, Window,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable as _, Hsla, MouseButton, Role,
+    ScrollStrategy, SharedString, Subscription, UniformListScrollHandle, Window,
     assets::IconName,
+    base::TestSupportExt as _,
     component::{
         Sizable as _, Size,
         button::Button,
@@ -25,7 +26,7 @@ use gpui_kit::{
     px, uniform_list,
 };
 use rdg_db::{
-    Console, DataSource, DbObject, Engine, ObjectKind, Routine, Schema, Table, TableKind,
+    Console, DataSource, DbObject, Engine, ObjectKind, Panel, Routine, Schema, Table, TableKind,
     change::{self, Item, PartKind},
     template,
 };
@@ -36,9 +37,10 @@ use crate::{
     app::NewConsole,
     keys::{Area, Command, bind},
     language::{counted, tr},
+    panel::panel_bar,
     settings::{self, settings},
     theme::{self, Palette, TEXT, dp, palette},
-    widgets::{MenuKey, TreeRow, icon_button, opens_menu, toolbar, tree_row},
+    widgets::{MenuKey, TreeRow, icon_button, opens_menu, tree_row},
     workspace::{FirstLoaded, SourceState, Workspace},
 };
 
@@ -608,13 +610,17 @@ impl Explorer {
         }
     }
 
-    pub fn has_focus(&self, window: &Window) -> bool {
-        self.focus.is_focused(window)
+    pub fn contains_focus(&self, window: &Window, cx: &App) -> bool {
+        self.focus.is_focused(window) || self.filter.focus_handle(cx).is_focused(window)
     }
 
     /// Goes on with the keyboard in the tree.
     pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.focus.focus(window, cx);
+        // Without a data source, there is no tree to go to.
+        match self.workspace.read(cx).sources().is_empty() {
+            true => self.filter.focus_handle(cx).focus(window, cx),
+            false => self.focus.focus(window, cx),
+        }
         self.select_any(cx);
     }
 
@@ -678,12 +684,8 @@ impl Explorer {
         let explorer = cx.weak_entity();
         let add = icon_button(IconName::Plus, tr!("New Data Source"), true, cx);
         let add = opens_menu(add, move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
-        toolbar(cx)
-            .border_b_0()
-            .child(div().flex_1().pl(dp(4.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Database Explorer")))
-            .child(add)
-            .child(refresh)
-            .child(console)
+        let buttons = [add.into_any_element(), refresh.into_any_element(), console.into_any_element()];
+        panel_bar(Panel::Explorer, buttons, cx).border_b_0()
     }
 
     fn rows(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -784,6 +786,7 @@ impl Render for Explorer {
             .id("explorer")
             .role(Role::Tree)
             .aria_label(tr!("Database Explorer"))
+            .test_support()
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::on_key))

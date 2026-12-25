@@ -3,6 +3,7 @@
 mod commands;
 mod groups;
 mod navigate;
+mod panels;
 mod places;
 mod tab;
 mod tab_area;
@@ -18,21 +19,16 @@ use gpui_kit::{
     WindowBounds, WindowDecorations, WindowOptions,
     assets::IconName,
     component::{
-        ActiveTheme as _, GlobalState, TitleBar, WindowExt as _,
-        button::Button,
-        dialog::DialogId,
-        h_flex,
-        menu::AppMenuBar,
-        resizable::{h_resizable, resizable_panel},
-        v_flex,
+        ActiveTheme as _, GlobalState, TitleBar, WindowExt as _, button::Button, dialog::DialogId, h_flex,
+        menu::AppMenuBar, v_flex,
     },
     div, point,
     prelude::*,
     px, size,
 };
 use rdg_db::{
-    Console, DataSource, DbError, DbObject, Engine, Look, ObjectKind, Outcome, SavedTab, SecretStore, Settings, Store,
-    TabContent, TableKind, WindowState, change::Item,
+    Console, DataSource, DbError, DbObject, Engine, Look, ObjectKind, Outcome, Panel, PanelLayout, SavedTab,
+    SecretStore, Settings, Store, TabContent, TableKind, WindowState, change::Item,
 };
 use uuid::Uuid;
 
@@ -45,8 +41,8 @@ use crate::{
             Back, ChangeWindow, CloseAllTabs, CloseOtherTabs, CloseTab, Explain, FindCommand, Forward, GoToName, Hide,
             HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit, NextSplit, NextTab, OpenFile,
             OpenSettings, OpenTemplates, PinTab, PreviousSplit, PreviousTab, Quit, Reload, ReopenTab, Run, Save,
-            SaveAs, SelectInExplorer, ShowHistory, ShowRecent, SplitDown, SplitRight, SwitchTab, ToggleExplorer,
-            TurnSplit, Unsplit, UnsplitAll, Zoom, commands, menus,
+            SaveAs, SelectInExplorer, ShowHistory, ShowRecent, SplitDown, SplitRight, SwitchTab, TurnSplit, Unsplit,
+            UnsplitAll, Zoom, commands, menus,
         },
         groups::{Tabs, Which},
         places::Places,
@@ -68,6 +64,7 @@ use crate::{
     key_folders,
     keys::{self, bind},
     language::{self, counted, tr},
+    notifications::Notifications,
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
     schema_dialog::SchemaDialog,
     search_list,
@@ -76,8 +73,8 @@ use crate::{
     source_dialog::{Confirmed, OnConfirm, PasswordPrompt, SourceDialog},
     table_dialog::TableForm,
     templates_dialog::TemplatesDialog,
-    theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, dp, palette, pixels},
-    widgets::{Question, ask, icon_button, island, opens_menu, small_text, tell, text_button, toggle_button},
+    theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, dp, palette},
+    widgets::{Question, ask, icon_button, opens_menu, small_text, tell, text_button},
     work_dialog::Done,
     workspace::Workspace,
 };
@@ -164,15 +161,25 @@ fn window_options(bounds: Bounds<Pixels>) -> WindowOptions {
     }
 }
 
-/// The window with the explorer, or one next to it that has only tabs.
+/// What all windows have in common. The panels among it are in the main window.
+#[derive(Clone)]
+struct Shared {
+    workspace: Entity<Workspace>,
+    explorer: Entity<Explorer>,
+    notifications: Entity<Notifications>,
+}
+
+/// The window with the panels, or one next to it that has only tabs.
 pub struct MainWindow {
     handle: AnyWindowHandle,
     is_main: bool,
     workspace: Entity<Workspace>,
-    /// All windows know the one that is in the main window.
     explorer: Entity<Explorer>,
+    notifications: Entity<Notifications>,
     menu_bar: Option<Entity<AppMenuBar>>,
-    explorer_visible: bool,
+    panels: PanelLayout,
+    /// What was open before all panels were hidden at once.
+    hidden_panels: Vec<Panel>,
     tabs: Tabs,
     places: Places,
     status: Status,
@@ -190,23 +197,28 @@ pub struct MainWindow {
 impl MainWindow {
     pub fn new(store: Store, backend: Backend, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let settings = store.load_settings();
+        let panels = store.load_window().panels;
         let (workspace, error) = Workspace::open(store, backend);
         let error = error.or(settings.as_ref().err().cloned());
         settings::apply(settings.unwrap_or_default(), cx);
-        let status = error.map_or_else(Status::default, |error| Status {
-            text: tr!("Saved data could not be loaded: {error}", error = language::message(&error.message)),
-            is_error: true,
-        });
         let workspace = cx.new(|_| workspace);
         let explorer = cx.new(|cx| Explorer::new(&workspace, window, cx));
-        let mut app = Self::with(workspace, explorer, true, window, cx);
-        app.status = status;
+        let shared = Shared { workspace, explorer, notifications: cx.new(Notifications::new) };
+        let mut app = Self::with(shared, true, window, cx);
+        app.panels = panels;
+        if let Some(error) = error {
+            let text = tr!("Saved data could not be loaded: {error}", error = language::message(&error.message));
+            app.say(Status { text, is_error: true }, cx);
+        }
         // The bar reads them once, and those who wait for new settings are only told later.
         renew_menus(cx);
         app.menu_bar = MENUS_IN_WINDOW.then(|| AppMenuBar::new(cx));
         let mut language = settings::settings(cx).language;
         app._subscriptions.extend([
             cx.subscribe_in(&app.explorer, window, |app, _, action: &Action, window, cx| {
+                app.handle(action, window, cx);
+            }),
+            cx.subscribe_in(&app.notifications, window, |app, _, action: &Action, window, cx| {
                 app.handle(action, window, cx);
             }),
             cx.observe_window_appearance(window, |_, _, cx| theme::apply(&settings::settings(cx).clone(), cx)),
@@ -233,23 +245,8 @@ impl MainWindow {
         app
     }
 
-    /// A window next to the main one.
-    fn beside(
-        workspace: Entity<Workspace>,
-        explorer: Entity<Explorer>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        Self::with(workspace, explorer, false, window, cx)
-    }
-
-    fn with(
-        workspace: Entity<Workspace>,
-        explorer: Entity<Explorer>,
-        is_main: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    fn with(shared: Shared, is_main: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let Shared { workspace, explorer, notifications } = shared;
         let subscriptions = vec![
             // The control that had the focus may go away, such as a menu that opened a
             // dialog. Shortcuts only work while something in the window has the focus.
@@ -295,8 +292,10 @@ impl MainWindow {
             is_main,
             workspace,
             explorer,
+            notifications,
             menu_bar: None,
-            explorer_visible: is_main,
+            panels: PanelLayout::default(),
+            hidden_panels: Vec::new(),
             tabs: Tabs::default(),
             places: Places::default(),
             status: Status::default(),
@@ -309,6 +308,14 @@ impl MainWindow {
         };
         Windows::add(&app, cx.weak_entity(), window.window_bounds().get_bounds(), cx);
         app
+    }
+
+    fn shared(&self) -> Shared {
+        Shared {
+            workspace: self.workspace.clone(),
+            explorer: self.explorer.clone(),
+            notifications: self.notifications.clone(),
+        }
     }
 
     /// The table in the active tab.
@@ -346,6 +353,7 @@ impl MainWindow {
             })
         });
         self.status = Status { text: language::message(&status.text).into_owned(), ..status };
+        self.notifications.update(cx, |notifications, cx| notifications.add(self.status.clone(), cx));
         cx.notify();
     }
 
@@ -388,7 +396,7 @@ impl MainWindow {
             }
             Action::ShowSource(id) => {
                 self.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(*id, cx));
-                self.show_explorer(true, window, cx);
+                self.show_panel(Panel::Explorer, true, window, cx);
                 self.explorer.update(cx, |explorer, cx| {
                     explorer.select_source(*id, cx);
                     explorer.focus(window, cx);
@@ -604,6 +612,7 @@ impl MainWindow {
                 }
             }
             Action::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text.clone())),
+            Action::HidePanel(panel) => self.show_panel(*panel, false, window, cx),
             Action::Status(status) => {
                 self.say(status.clone(), cx);
             }
@@ -931,7 +940,8 @@ impl MainWindow {
         if self.is_main {
             let bounds = [bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height].map(f32::from);
             // Losing the window position is not worth a question.
-            let _ = self.workspace.read(cx).store.save_window(&WindowState { bounds: Some(bounds), dark: None });
+            let state = WindowState { bounds: Some(bounds), panels: self.panels.clone(), dark: None };
+            let _ = self.workspace.read(cx).store.save_window(&state);
         }
         let lost = self.save_before_closing(cx);
         if self.quitting || lost.is_empty() {
@@ -1076,29 +1086,6 @@ impl MainWindow {
                 Err(error) => app.show(Err(error), cx),
             }
         });
-    }
-
-    /// Goes to the explorer, or hides it if the user is already there.
-    fn on_toggle_explorer(&mut self, _: &ToggleExplorer, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.is_main {
-            return self.go_to_explorer(None, cx);
-        }
-        // Without a data source there is no tree to go to.
-        let is_empty = self.workspace.read(cx).sources().is_empty();
-        let show = !self.explorer_visible || !(is_empty || self.explorer.read(cx).has_focus(window));
-        self.show_explorer(show, window, cx);
-        if show && !is_empty {
-            self.explorer.update(cx, |explorer, cx| explorer.focus(window, cx));
-        }
-    }
-
-    fn show_explorer(&mut self, show: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.explorer_visible = show;
-        // A hidden panel cannot keep the focus.
-        if !show {
-            self.focus_tab(window, cx);
-        }
-        cx.notify();
     }
 
     fn on_go_to_name(&mut self, _: &GoToName, window: &mut Window, cx: &mut Context<Self>) {
@@ -1251,16 +1238,15 @@ impl MainWindow {
         bar.child(start).child(buttons)
     }
 
-    fn stripe(&self, cx: &mut Context<Self>) -> Div {
-        let toggle = toggle_button(IconName::Database, tr!("Database Explorer"), self.explorer_visible, cx)
-            .on_click(cx.listener(|app, _, window, cx| app.show_explorer(!app.explorer_visible, window, cx)));
-        v_flex().w(STRIPE_WIDTH).flex_none().h_full().items_center().pt(dp(4.)).child(toggle)
-    }
-
-    fn status_bar(&self, cx: &App) -> Div {
+    fn status_bar(&self, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
         let color = if self.status.is_error { colors.danger } else { colors.text_muted };
-        let text = small_text(self.status.text.clone(), color).flex_1().min_w_0().truncate();
+        let text = small_text(self.status.text.clone(), color)
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            // The rest of a long message is there, and so are the older ones.
+            .on_click(cx.listener(|app, _, _, cx| app.go_to_panel(Panel::Notifications, None, cx)));
         let connection = self.tabs.active().map(|tab| tab.source(cx)).map(|source| {
             let place = match source.engine.is_file() {
                 true => source.database.clone(),
@@ -1304,32 +1290,11 @@ impl MainWindow {
 impl Render for MainWindow {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
-        let panels = match self.is_main {
-            false => self.tab_area(cx),
-            true => {
-                let explorer = div().size_full().pr(ISLAND_GAP).child(island(self.explorer.clone(), cx));
-                let explorer = resizable_panel()
-                    .visible(self.explorer_visible)
-                    .size(pixels(dp(300.), cx))
-                    .size_range(px(180.)..px(600.))
-                    .fixed()
-                    .child(explorer);
-                h_resizable("window-split")
-                    .child(explorer)
-                    .child(resizable_panel().child(self.tab_area(cx)))
-                    .into_any_element()
-            }
+        let tabs = self.tab_area(cx);
+        let center = match self.is_main {
+            true => self.with_panels(tabs, cx),
+            false => div().size_full().px(ISLAND_GAP).child(tabs),
         };
-        let center = h_flex()
-            .items_stretch()
-            .flex_1()
-            .min_h_0()
-            .pr(ISLAND_GAP)
-            .map(|center| match self.is_main {
-                true => center.child(self.stripe(cx)),
-                false => center.pl(ISLAND_GAP),
-            })
-            .child(div().flex_1().min_w_0().h_full().child(panels));
         v_flex()
             .id("main-window")
             .key_context(CONTEXT)
@@ -1356,6 +1321,9 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_save))
             .on_action(cx.listener(Self::on_save_as))
             .on_action(cx.listener(Self::on_toggle_explorer))
+            .on_action(cx.listener(Self::on_notifications))
+            .on_action(cx.listener(Self::on_hide_panel))
+            .on_action(cx.listener(Self::on_hide_all_panels))
             .on_action(cx.listener(Self::on_go_to_name))
             .on_action(cx.listener(Self::on_find_command))
             .on_action(cx.listener(Self::on_show_recent))
@@ -1385,7 +1353,7 @@ impl Render for MainWindow {
             .text_color(colors.text)
             .text_size(TEXT)
             .child(self.title_bar(cx))
-            .child(center)
+            .child(div().flex_1().min_h_0().child(center))
             .child(self.status_bar(cx))
     }
 }

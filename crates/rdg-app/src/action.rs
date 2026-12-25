@@ -1,4 +1,4 @@
-use rdg_db::{Console, DbObject, Engine, SavedTab, Secret, change::Item, key_commands::span_text};
+use rdg_db::{Console, DbObject, Engine, Panel, SavedTab, Secret, change::Item, key_commands::span_text};
 use uuid::Uuid;
 
 /// Something a panel asks the app to do.
@@ -135,6 +135,7 @@ pub enum Action {
     },
     AskPassword(Uuid, Secret),
     Copy(String),
+    HidePanel(Panel),
     Status(Status),
 }
 
