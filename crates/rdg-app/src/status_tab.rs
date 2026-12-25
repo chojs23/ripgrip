@@ -47,6 +47,8 @@ pub struct StatusTab {
     is_live: bool,
     busy: bool,
     error: Option<String>,
+    /// The user was asked for a password. The workspace tells when it is there.
+    waits_for_password: bool,
     pause: Option<Task<()>>,
     focus: FocusHandle,
     _workspace_changed: Subscription,
@@ -78,6 +80,8 @@ impl StatusTab {
                 tab.source = source;
                 (tab.busy, tab.read_at) = (false, None);
                 tab.reload(cx);
+            } else if tab.waits_for_password {
+                tab.reload(cx);
             }
         });
         let mut tab = Self {
@@ -91,6 +95,7 @@ impl StatusTab {
             is_live: true,
             busy: false,
             error: None,
+            waits_for_password: false,
             pause: None,
             focus: cx.focus_handle(),
             _workspace_changed: follow,
@@ -106,6 +111,7 @@ impl StatusTab {
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         if !self.busy {
             (self.busy, self.error, self.pause) = (true, None, None);
+            self.waits_for_password = false;
             self.session.send(Command::ReadStatus);
             cx.notify();
         }
@@ -122,6 +128,7 @@ impl StatusTab {
             }
             Err(error) => {
                 if let Some(secret) = error.missing_secret() {
+                    self.waits_for_password = true;
                     cx.emit(Action::AskPassword(self.source.id, secret));
                 }
                 self.error = Some(error.message);

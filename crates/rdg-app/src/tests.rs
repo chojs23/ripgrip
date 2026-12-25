@@ -1481,9 +1481,15 @@ fn folders_lead_to_the_keys_of_redis() {
 #[test]
 #[ignore = "needs docker compose up"]
 fn the_status_of_a_server_is_shown() {
-    let mut app = Driver::open_redis(23, &["SET visits 1"]);
-    app.until_role(Role::TreeItem, "db23");
+    let folder = tempfile::tempdir().unwrap();
+    let (name, host, port) = ("cache".into(), "127.0.0.1".into(), 56379);
+    let source = DataSource { name, host, port, ..DataSource::new(Engine::Redis) };
+    Store::new(folder.path()).save_sources(&[source]).unwrap();
+    let mut app = Driver::start(folder);
     app.choose_in_menu(Role::TreeItem, "cache", "Show Status");
+    app.until_label("OK");
+    app.type_text("rdg");
+    app.key("enter");
     app.until_label("Role: Primary");
     app.until_role(Role::ColumnHeader, "last command");
     app.screenshot("status redis");
