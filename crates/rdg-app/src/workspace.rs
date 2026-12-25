@@ -6,7 +6,10 @@ use std::{
 };
 
 use gpui_kit::{App, Context, Entity, EventEmitter, Task};
-use rdg_db::{Catalog, Console, Credentials, DataSource, DbError, HiddenSchemas, Result, Schema, Store, Table};
+use rdg_db::{
+    Catalog, Console, Credentials, DataSource, DbError, HiddenSchemas, Result, Schema, Settings, Store, Table,
+    portable::{Imported, Portable},
+};
 use uuid::Uuid;
 
 use crate::{
@@ -142,6 +145,24 @@ impl Workspace {
             self.backend.move_passwords(&source)?;
         }
         self.backend.set_passwords(&source, passwords)
+    }
+
+    /// What can go to another computer.
+    pub fn portable(&self, settings: &Settings) -> Result<Portable> {
+        Portable::collect(&self.store, settings, &self.sources, &self.hidden_schemas)
+    }
+
+    /// Adds what has come from another computer. The caller saves the settings.
+    pub fn import(&mut self, new: Portable, settings: &mut Settings, cx: &mut Context<Self>) -> Result<Imported> {
+        let added = new.add_to(&self.store, settings, &mut self.sources, &mut self.hidden_schemas);
+        cx.notify();
+        // Also after an error, as a part of it may be there.
+        self.store.save_sources(&self.sources)?;
+        self.store.save_hidden_schemas(&self.hidden_schemas)?;
+        for id in self.sources.iter().map(|source| source.id).collect::<Vec<_>>() {
+            self.load_consoles(id)?;
+        }
+        added
     }
 
     pub fn remove(&mut self, id: Uuid, cx: &mut Context<Self>) -> Result<()> {

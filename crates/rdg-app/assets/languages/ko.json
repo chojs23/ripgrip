@@ -915,7 +915,26 @@
     "Show Log File": "로그 파일 보기",
     "Save Diagnostic Report": "진단 보고서 저장",
     "Save Diagnostic Report…": "진단 보고서 저장…",
-    "The report is saved. It names your data sources and servers, so read it before you send it.": "보고서를 저장했습니다. 데이터 소스와 서버 이름이 들어 있으니 보내기 전에 읽어 보세요."
+    "The report is saved. It names your data sources and servers, so read it before you send it.": "보고서를 저장했습니다. 데이터 소스와 서버 이름이 들어 있으니 보내기 전에 읽어 보세요.",
+    "Export Settings": "설정 내보내기",
+    "Import Settings": "설정 가져오기",
+    "Export Settings…": "설정 내보내기…",
+    "Import Settings…": "설정 가져오기…",
+    "Passwords are not in the file. The app asks for them on the other computer.": "비밀번호는 파일에 들어가지 않습니다. 다른 컴퓨터에서 앱이 다시 물어봅니다.",
+    "Your settings are replaced. Data sources and consoles that are here already stay as they are.": "설정은 파일의 것으로 바뀝니다. 이미 있는 데이터 소스와 콘솔은 그대로 둡니다.",
+    "Import from {file}": "{file}에서 가져오기",
+    "Exported to {file}": "{file}(으)로 내보냈습니다",
+    "Settings, colors and shortcuts": "설정, 색, 단축키",
+    "Statement templates ({count})": "문장 틀 ({count}개)",
+    "Data sources ({count})": "데이터 소스 ({count}개)",
+    "Query consoles ({count})": "쿼리 콘솔 ({count}개)",
+    "settings": "설정",
+    "Everything in the file is here already": "파일의 내용이 모두 이미 있습니다",
+    "Imported: {parts}": "가져왔습니다: {parts}",
+    "{count} data source": "데이터 소스 {count}개",
+    "{count} console": "콘솔 {count}개",
+    "{count} template": "문장 틀 {count}개",
+    "Export": "내보내기"
   },
   "messages": {
     "Schema": "스키마",
@@ -1181,6 +1200,8 @@
     "TLS: {file} cannot be read: {error}": "TLS: {file} 파일을 읽을 수 없습니다: {error}",
     "The file is not {encoding}": "{encoding} 파일이 아닙니다",
     "This is not a text file": "텍스트 파일이 아닙니다",
-    "{encoding} has no letter {letter}. Choose another encoding": "{encoding}에는 {letter} 글자가 없습니다. 다른 인코딩을 고르세요"
+    "{encoding} has no letter {letter}. Choose another encoding": "{encoding}에는 {letter} 글자가 없습니다. 다른 인코딩을 고르세요",
+    "This is not a file with exported settings": "내보낸 설정이 든 파일이 아닙니다",
+    "A newer version of the app has made this file": "더 새로운 버전의 앱이 만든 파일입니다"
   }
 }

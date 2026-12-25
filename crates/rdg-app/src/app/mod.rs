@@ -13,6 +13,7 @@ mod outline;
 mod panels;
 mod paths;
 mod places;
+mod portable;
 mod status_bar;
 mod tab;
 mod tab_area;
@@ -1406,6 +1407,8 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_find_in_files))
             .on_action(cx.listener(Self::on_replace_in_files))
             .on_action(cx.listener(Self::on_sql_log))
+            .on_action(cx.listener(Self::on_export_settings))
+            .on_action(cx.listener(Self::on_import_settings))
             .on_action(cx.listener(Self::on_log))
             .on_action(cx.listener(Self::on_report))
             .on_action(cx.listener(Self::on_about))

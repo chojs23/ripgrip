@@ -214,18 +214,24 @@ impl Default for Settings {
     }
 }
 
+impl Settings {
+    /// Someone may have edited the file by hand.
+    pub(crate) fn checked(self) -> Self {
+        Self {
+            zoom: self.zoom.clamp(50, 300),
+            code_size: self.code_size.clamp(*CODE_SIZES.start(), *CODE_SIZES.end()),
+            page_size: self.page_size.max(1),
+            tab_limit: self.tab_limit.map(|limit| limit.max(1)),
+            ..self
+        }
+    }
+}
+
 impl Store {
     pub fn load_settings(&self) -> Result<Settings> {
         let text = read_optional(&self.root.join("settings.json"))?;
         let settings: Settings = text.map(|text| serde_json::from_str(&text)).transpose()?.unwrap_or_default();
-        // Someone may have edited the file by hand.
-        Ok(Settings {
-            zoom: settings.zoom.clamp(50, 300),
-            code_size: settings.code_size.clamp(*CODE_SIZES.start(), *CODE_SIZES.end()),
-            page_size: settings.page_size.max(1),
-            tab_limit: settings.tab_limit.map(|limit| limit.max(1)),
-            ..settings
-        })
+        Ok(settings.checked())
     }
 
     pub fn save_settings(&self, settings: &Settings) -> Result<()> {

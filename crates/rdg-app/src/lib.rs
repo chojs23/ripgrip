@@ -43,6 +43,7 @@ mod parameters;
 mod pick_dialog;
 mod place;
 mod plan_view;
+mod portable_dialog;
 mod record_panel;
 mod redis_tab;
 mod results;

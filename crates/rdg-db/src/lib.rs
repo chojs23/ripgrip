@@ -47,6 +47,7 @@ mod log_file;
 pub mod navigate;
 mod panels;
 mod plan;
+pub mod portable;
 pub mod script;
 mod secrets;
 mod session;
