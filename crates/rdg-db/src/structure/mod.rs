@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 use rdg_sql::{Dialect, Token, TokenKind, tokenize, unquote};
 
-use crate::{DbError, Engine, Result, Schema, Session, complete::identifier};
+use crate::{DbError, Engine, Result, Schema, Session, complete::identifier, session::no_tables};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Structure {
@@ -147,13 +147,13 @@ impl Part {
     }
 }
 
-/// Makes names without a schema mean those in this one. SQLite has nothing to enter.
+/// Makes names without a schema mean those in this one. SQLite and Redis have nothing to enter.
 pub fn enter(engine: Engine, schema: &str) -> Option<String> {
     let name = identifier(engine, schema);
     match engine {
         Engine::Postgres => Some(format!("SET search_path = {name}")),
         Engine::Mysql => Some(format!("USE {name}")),
-        Engine::Sqlite => None,
+        Engine::Sqlite | Engine::Redis => None,
     }
 }
 
@@ -170,6 +170,7 @@ impl Session {
             Engine::Postgres => self.postgres_structure(&mut structure).await?,
             Engine::Mysql => self.mysql_structure(&mut structure).await?,
             Engine::Sqlite => self.sqlite_structure(&mut structure).await?,
+            Engine::Redis => return Err(no_tables()),
         }
         structure.objects = in_order(structure.objects, self.engine().dialect());
         Ok(structure)

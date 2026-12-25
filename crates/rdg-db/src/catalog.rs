@@ -11,6 +11,8 @@ pub struct Catalog {
     /// The databases on the server, starting with this one. Empty for engines where one
     /// connection sees them all.
     pub databases: Vec<String>,
+    /// How many keys the databases of a Redis server hold. It has nothing else in here.
+    pub key_counts: BTreeMap<String, u64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -149,6 +151,7 @@ impl CatalogQueries {
             Engine::Postgres => postgres(),
             Engine::Mysql => mysql(database),
             Engine::Sqlite => sqlite(schemas),
+            Engine::Redis => unreachable!("the driver of Redis reads its own catalog"),
         }
     }
 }
@@ -252,7 +255,7 @@ impl Assembler {
         if self.schemas.is_empty() {
             return Err(DbError::new(ErrorKind::Query, "No schemas are visible to this user"));
         }
-        Ok(Catalog { schemas: self.schemas, default_schema, databases })
+        Ok(Catalog { schemas: self.schemas, default_schema, databases, ..Catalog::default() })
     }
 
     fn table(&mut self, row: &Row) -> Option<&mut Table> {

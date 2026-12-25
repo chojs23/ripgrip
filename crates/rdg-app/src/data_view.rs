@@ -467,7 +467,8 @@ impl ValuePanel {
         let (column, value) = (&data.columns()[column], data.value(row, column));
         self.title = Some(format!("{}  {}", column.name, column.type_name).into());
         let mut text = value.display().unwrap_or_default();
-        if !editable && column.kind == ValueKind::Json {
+        // Redis does not say which of its texts are JSON.
+        if !editable && (column.kind == ValueKind::Json || text.starts_with(['{', '['])) {
             text = pretty_json(&text).unwrap_or(text);
         }
         let hint = if *value == Value::Null { "<null>" } else { "" };
@@ -497,6 +498,6 @@ impl Render for ValuePanel {
     }
 }
 
-fn pretty_json(text: &str) -> Option<String> {
+pub fn pretty_json(text: &str) -> Option<String> {
     serde_json::from_str::<serde_json::Value>(text).ok().and_then(|v| serde_json::to_string_pretty(&v).ok())
 }

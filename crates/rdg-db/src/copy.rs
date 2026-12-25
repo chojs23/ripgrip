@@ -517,7 +517,7 @@ impl Family {
                 Family::Timestamp | Family::Moment => "datetime(6)".into(),
                 Family::Json => "json".into(),
             },
-            (Engine::Sqlite, family) => match family {
+            (Engine::Sqlite | Engine::Redis, family) => match family {
                 Family::Bool => "BOOLEAN".into(),
                 Family::Integer(_) => "INTEGER".into(),
                 Family::Decimal(digits) => with("DECIMAL", digits),

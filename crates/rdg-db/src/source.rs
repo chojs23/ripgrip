@@ -12,16 +12,19 @@ pub enum Engine {
     Postgres,
     Mysql,
     Sqlite,
+    /// Has keys in place of tables, and no SQL.
+    Redis,
 }
 
 impl Engine {
-    pub const ALL: [Engine; 3] = [Engine::Postgres, Engine::Mysql, Engine::Sqlite];
+    pub const ALL: [Engine; 4] = [Engine::Postgres, Engine::Mysql, Engine::Sqlite, Engine::Redis];
 
     pub fn label(self) -> &'static str {
         match self {
             Engine::Postgres => "PostgreSQL",
             Engine::Mysql => "MySQL / MariaDB",
             Engine::Sqlite => "SQLite",
+            Engine::Redis => "Redis",
         }
     }
 
@@ -30,6 +33,7 @@ impl Engine {
             Engine::Postgres => 5432,
             Engine::Mysql => 3306,
             Engine::Sqlite => 0,
+            Engine::Redis => 6379,
         }
     }
 
@@ -38,17 +42,34 @@ impl Engine {
             Engine::Postgres => Dialect::Postgres,
             Engine::Mysql => Dialect::Mysql,
             Engine::Sqlite => Dialect::Sqlite,
+            Engine::Redis => Dialect::Redis,
         }
+    }
+
+    /// Whether it has tables and speaks SQL. Everything that is built on these is only for
+    /// such engines.
+    pub fn has_tables(self) -> bool {
+        self != Engine::Redis
     }
 
     /// Whether a plan can hold measured times.
     pub fn can_analyze(self) -> bool {
-        self != Engine::Sqlite
+        matches!(self, Engine::Postgres | Engine::Mysql)
     }
 
     /// SQLite is a file: it has no host, user or password.
     pub fn is_file(self) -> bool {
         self == Engine::Sqlite
+    }
+
+    /// What can be chosen for the encryption. Redis cannot say whether it wants any, so there
+    /// is nothing to prefer.
+    pub fn tls_modes(self) -> impl Iterator<Item = TlsMode> {
+        TlsMode::ALL.into_iter().filter(move |mode| self != Engine::Redis || *mode != TlsMode::Prefer)
+    }
+
+    pub fn default_tls(self) -> TlsMode {
+        if self == Engine::Redis { TlsMode::Disable } else { TlsMode::Prefer }
     }
 }
 
@@ -140,7 +161,7 @@ pub struct DataSource {
     pub port: u16,
     #[serde(default)]
     pub user: String,
-    /// Database name, or the file path for SQLite.
+    /// Database name, the file path for SQLite, or the number of a Redis database.
     #[serde(default)]
     pub database: String,
     pub tls: TlsMode,
@@ -169,7 +190,7 @@ impl DataSource {
             port: engine.default_port(),
             user: String::new(),
             database: String::new(),
-            tls: TlsMode::Prefer,
+            tls: engine.default_tls(),
             tls_files: TlsFiles::default(),
             ssh: None,
             read_only: false,
@@ -208,6 +229,11 @@ impl DataSource {
             Some(_) => format!("{} / {}", self.name, self.database),
             None => self.name.clone(),
         }
+    }
+
+    /// The number of a Redis database. It starts with the first one.
+    pub fn database_number(&self) -> &str {
+        if self.database.is_empty() { "0" } else { &self.database }
     }
 
     /// The name DataGrip would suggest: `shop@localhost`, or the file name.

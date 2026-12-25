@@ -31,6 +31,7 @@ mod parameters;
 mod place;
 mod plan_view;
 mod record_panel;
+mod redis_tab;
 mod results;
 mod schema_dialog;
 mod search_list;

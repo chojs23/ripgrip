@@ -223,7 +223,7 @@ impl Render for ResultView {
             }
         });
         let view = cx.weak_entity();
-        let exports = export_menus(cx, move |target, window, cx| {
+        let exports = export_menus(self.engine, cx, move |target, window, cx| {
             let _ = view.update(cx, |view, cx| view.export(target, window, cx));
         });
         let editable = self.data.read(cx).is_editable(cx);
@@ -289,7 +289,11 @@ pub enum Target {
 }
 
 /// The "Copy as" and "Export" menus.
-pub fn export_menus(cx: &App, on_choose: impl Fn(Target, &mut Window, &mut App) + Clone + 'static) -> Div {
+pub fn export_menus(
+    engine: Engine,
+    cx: &App,
+    on_choose: impl Fn(Target, &mut Window, &mut App) + Clone + 'static,
+) -> Div {
     let menu = |icon, title: &'static str, items: Vec<(&'static str, Target)>| {
         let on_choose = on_choose.clone();
         opens_menu(icon_button(icon, title, true, cx), move |menu, _, _| {
@@ -299,12 +303,12 @@ pub fn export_menus(cx: &App, on_choose: impl Fn(Target, &mut Window, &mut App) 
             })
         })
     };
-    let copies = Format::ALL.map(|format| (format.label(), Target::Clipboard(format)));
-    let files = FileFormat::ALL.map(|format| (format.label(), Target::File(format)));
-    h_flex().gap(px(4.)).child(menu(IconName::Copy, "Copy Page As", copies.into())).child(menu(
+    let copies = Format::all_for(engine).map(|format| (format.label(), Target::Clipboard(format)));
+    let files = FileFormat::all_for(engine).map(|format| (format.label(), Target::File(format)));
+    h_flex().gap(px(4.)).child(menu(IconName::Copy, "Copy Page As", copies.collect())).child(menu(
         IconName::FileDown,
         "Export All Rows",
-        files.into(),
+        files.collect(),
     ))
 }
 

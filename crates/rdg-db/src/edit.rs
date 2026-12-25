@@ -129,7 +129,7 @@ pub(crate) fn insert<'a>(
 pub fn quote(engine: Engine, name: &str) -> String {
     match engine {
         Engine::Mysql => format!("`{}`", name.replace('`', "``")),
-        Engine::Postgres | Engine::Sqlite => format!("\"{}\"", name.replace('"', "\"\"")),
+        Engine::Postgres | Engine::Sqlite | Engine::Redis => format!("\"{}\"", name.replace('"', "\"\"")),
     }
 }
 

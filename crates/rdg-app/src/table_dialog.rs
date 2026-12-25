@@ -503,6 +503,7 @@ fn common_types(engine: Engine) -> Vec<SharedString> {
             "blob",
         ],
         Engine::Sqlite => &["INTEGER", "TEXT", "REAL", "NUMERIC", "BLOB"],
+        Engine::Redis => &[],
     };
     types.iter().map(|name| SharedString::from(*name)).collect()
 }

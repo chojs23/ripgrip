@@ -1,4 +1,4 @@
-//! Sets up encrypted connections, for both database drivers in the same way.
+//! Sets up encrypted connections, for all database drivers in the same way.
 
 use std::sync::Arc;
 
@@ -64,7 +64,7 @@ impl Tls {
         Ok(Self { mode, roots, identity })
     }
 
-    pub fn for_postgres(&self) -> Result<ClientConfig> {
+    pub fn config(&self) -> Result<ClientConfig> {
         let failed = |error: rustls::Error| DbError::new(ErrorKind::Io, format!("TLS: {error}"));
         #[expect(deprecated, reason = "it only lacks post-quantum algorithms, and the app has no second provider")]
         let provider = Arc::new(ring::default_provider());

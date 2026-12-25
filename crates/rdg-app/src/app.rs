@@ -45,6 +45,7 @@ use crate::{
     import_new_dialog::ImportNewForm,
     keys::{self, Area, Command, bind},
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
+    redis_tab::RedisTab,
     schema_dialog::SchemaDialog,
     search_list, settings,
     settings_dialog::SettingsDialog,
@@ -241,6 +242,7 @@ enum Tab {
     Compare(Entity<CompareTab>),
     CompareRows(Entity<CompareRowsTab>),
     Diagram(Entity<DiagramTab>),
+    Redis(Entity<RedisTab>),
 }
 
 impl Tab {
@@ -252,6 +254,7 @@ impl Tab {
             Tab::Compare(tab) => &tab.read(cx).source,
             Tab::CompareRows(tab) => &tab.read(cx).source,
             Tab::Diagram(tab) => &tab.read(cx).source,
+            Tab::Redis(tab) => &tab.read(cx).source,
         }
     }
 
@@ -263,6 +266,7 @@ impl Tab {
             Tab::Compare(tab) => tab.read(cx).title(),
             Tab::CompareRows(tab) => tab.read(cx).title(),
             Tab::Diagram(tab) => tab.read(cx).title(),
+            Tab::Redis(tab) => format!("db{}", tab.read(cx).source.database_number()),
         }
     }
 
@@ -274,6 +278,7 @@ impl Tab {
             Tab::Ddl(_) => IconName::FileCode,
             Tab::Compare(_) | Tab::CompareRows(_) => IconName::GitCompare,
             Tab::Diagram(_) => IconName::Workflow,
+            Tab::Redis(_) => IconName::KeyRound,
         }
     }
 
@@ -282,7 +287,7 @@ impl Tab {
             Tab::Console(tab) => tab.read(cx).unsaved(cx),
             Tab::Table(tab) => tab.read(cx).unsaved(cx),
             // The differences can be found again at any time.
-            Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) => None,
+            Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) | Tab::Redis(_) => None,
         }
     }
 
@@ -294,6 +299,7 @@ impl Tab {
             Tab::Compare(tab) => tab.focus_handle(cx),
             Tab::CompareRows(tab) => tab.focus_handle(cx),
             Tab::Diagram(tab) => tab.focus_handle(cx),
+            Tab::Redis(tab) => tab.focus_handle(cx),
         };
         handle.focus(window, cx);
     }
@@ -498,6 +504,7 @@ impl MainWindow {
             Action::OpenTable { source, schema, table, filter } => {
                 self.open_table(*source, schema, table, filter.clone(), window, cx);
             }
+            Action::OpenKeys(source) => self.open_keys(*source, window, cx),
             Action::ShowDdl { source, object, column } => {
                 self.show_ddl(*source, object, column.clone(), window, cx);
             }
@@ -706,7 +713,7 @@ impl MainWindow {
                         (tab.object.schema, tab.object.name) = moved;
                     }
                 }),
-                Tab::Console(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) => {}
+                Tab::Console(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) | Tab::Redis(_) => {}
             }
         }
         let text = if item.name() == name { format!("{name} changed") } else { format!("Renamed to {name}") };
@@ -735,7 +742,7 @@ impl MainWindow {
                     let object = &tab.read(cx).object;
                     is_gone(&object.schema, &object.name, &object.kind)
                 }
-                Tab::Console(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) => false,
+                Tab::Console(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) | Tab::Redis(_) => false,
             };
             gone && tab.source(cx).id == source
         });
@@ -1041,6 +1048,18 @@ impl MainWindow {
         self.add_tab(Tab::Table(tab), window, cx);
     }
 
+    fn open_keys(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
+        let is_open = |tab: &Tab| matches!(tab, Tab::Redis(tab) if tab.read(cx).source.id == id);
+        if let Some(index) = self.tabs.iter().position(is_open) {
+            return self.activate(index, window, cx);
+        }
+        let Some(source) = self.workspace.read(cx).source(id).cloned() else { return };
+        let workspace = self.workspace.clone();
+        let tab = cx.new(|cx| RedisTab::new(&workspace, source, window, cx));
+        cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)).detach();
+        self.add_tab(Tab::Redis(tab), window, cx);
+    }
+
     fn show_ddl(
         &mut self,
         source: Uuid,
@@ -1122,6 +1141,7 @@ impl MainWindow {
                 (Tab::Compare(a), Tab::Compare(b)) => a == b,
                 (Tab::CompareRows(a), Tab::CompareRows(b)) => a == b,
                 (Tab::Diagram(a), Tab::Diagram(b)) => a == b,
+                (Tab::Redis(a), Tab::Redis(b)) => a == b,
                 _ => false,
             };
             if let Some(index) = app.tabs.iter().position(same) {
@@ -1267,7 +1287,7 @@ impl MainWindow {
             Some(Tab::Console(tab)) => tab.update(cx, |tab, cx| tab.execute_or_submit(window, cx)),
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
-            Some(Tab::Ddl(_) | Tab::Compare(_) | Tab::Diagram(_)) | None => {}
+            Some(Tab::Ddl(_) | Tab::Compare(_) | Tab::Diagram(_) | Tab::Redis(_)) | None => {}
         }
     }
 
@@ -1290,6 +1310,7 @@ impl MainWindow {
             Some(Tab::Compare(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.compare(window, cx)),
             Some(Tab::Diagram(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
+            Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
             Some(Tab::Console(_)) | None => {}
         }
     }
@@ -1345,6 +1366,7 @@ impl MainWindow {
         let connection = self.tabs.get(self.active).map(|tab| tab.source(cx)).map(|source| {
             let place = match source.engine.is_file() {
                 true => source.database.clone(),
+                false if source.user.is_empty() => format!("{}:{}", source.host, source.port),
                 false => format!("{}@{}:{}", source.user, source.host, source.port),
             };
             small_text(format!("{}  {place}", source.engine.label()), colors.text_muted)
@@ -1385,6 +1407,7 @@ impl MainWindow {
             Tab::Compare(tab) => (tab.clone().into_any_element(), None),
             Tab::CompareRows(tab) => (tab.clone().into_any_element(), None),
             Tab::Diagram(tab) => (tab.clone().into_any_element(), None),
+            Tab::Redis(tab) => (tab.clone().into_any_element(), None),
         };
         let content = v_flex().size_full().child(self.tab_bar(cx)).child(div().flex_1().min_h_0().child(content));
         let Some(output) = output else {

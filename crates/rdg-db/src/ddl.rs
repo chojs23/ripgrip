@@ -5,6 +5,7 @@ use crate::{
     catalog::{optional, text},
     complete::identifier,
     edit::{literal, qualified},
+    session::no_tables,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +38,7 @@ impl Session {
             }
             (Engine::Mysql, kind) => self.mysql_object(object, kind).await?,
             (Engine::Sqlite, _) => self.sqlite_table(object).await?,
+            (Engine::Redis, _) => return Err(no_tables()),
         };
         if statements.is_empty() {
             return Err(DbError::query(format!("{} does not exist any more", object.name)));

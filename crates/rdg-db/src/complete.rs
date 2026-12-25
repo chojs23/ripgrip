@@ -1,6 +1,9 @@
 //! Code completion: matches what the caret expects against the catalog.
 
-use rdg_sql::{CompletionContext, Expected, FUNCTIONS, KEYWORDS, completion_context, is_keyword, unquote};
+use rdg_sql::{
+    CompletionContext, Expected, FUNCTIONS, KEYWORDS, REDIS_COMMANDS, completion_context, is_keyword, statement_at,
+    unquote,
+};
 
 use crate::{Catalog, Engine, Schema, Table, edit::quote, find::rank};
 
@@ -34,6 +37,9 @@ pub struct Completion {
 const LIMIT: usize = 50;
 
 pub fn complete(catalog: Option<&Catalog>, engine: Engine, text: &str, offset: usize) -> Completion {
+    if engine == Engine::Redis {
+        return redis_commands(text, offset);
+    }
     let context = completion_context(text, offset, engine.dialect());
     let prefix = unquote(&text[context.prefix.clone()]).trim_start_matches(['"', '`', '[']).to_lowercase();
 
@@ -58,13 +64,34 @@ pub fn complete(catalog: Option<&Catalog>, engine: Engine, text: &str, offset: u
         Expected::Member(_) | Expected::Nothing => {}
     }
 
-    // A stable sort keeps the order above within a rank: columns of the statement
-    // come before functions, and those before keywords.
+    // Columns of the statement come before functions, and those before keywords.
+    Completion { replace: context.prefix, candidates: best(found, &prefix) }
+}
+
+/// The candidates that fit. Within a rank they keep their order.
+fn best(found: Vec<Candidate>, prefix: &str) -> Vec<Candidate> {
     let mut ranked: Vec<(usize, Candidate)> =
-        found.into_iter().filter_map(|c| rank(&c.label, &prefix).map(|r| (r, c))).collect();
+        found.into_iter().filter_map(|c| rank(&c.label, prefix).map(|r| (r, c))).collect();
     ranked.sort_by_key(|(rank, _)| *rank);
     ranked.truncate(LIMIT);
-    Completion { replace: context.prefix, candidates: ranked.into_iter().map(|(_, c)| c).collect() }
+    ranked.into_iter().map(|(_, candidate)| candidate).collect()
+}
+
+/// The commands that start like the line. Some have two words, as `CONFIG GET`. What follows
+/// is up to the user: finding keys takes too long for a popup.
+fn redis_commands(text: &str, offset: usize) -> Completion {
+    let start = statement_at(text, offset, Engine::Redis.dialect()).map(|command| command.range.start);
+    let start = start.filter(|&start| start <= offset && !text[start..offset].contains('\n')).unwrap_or(offset);
+    let typed = &text[start..offset];
+    let candidates = REDIS_COMMANDS.iter().map(|command| Candidate {
+        label: command.name.to_owned(),
+        insert: command.name.to_owned(),
+        kind: CandidateKind::Keyword,
+        detail: command.arguments.to_owned(),
+    });
+    let is_name = !typed.starts_with('#') && typed.split_ascii_whitespace().count() <= 2;
+    let candidates = if is_name { best(candidates.collect(), &typed.to_lowercase()) } else { Vec::new() };
+    Completion { replace: start..offset, candidates }
 }
 
 fn from_catalog(found: &mut Vec<Candidate>, catalog: &Catalog, engine: Engine, context: &CompletionContext) {

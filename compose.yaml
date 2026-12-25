@@ -51,6 +51,32 @@ services:
       test: ["CMD", "mariadb-admin", "ping", "-h", "127.0.0.1", "-uroot", "-prdg"]
       interval: 1s
       retries: 60
+  redis:
+    image: redis:8-alpine
+    # With certificates, which the tests read as keys. The encrypted port asks clients for one.
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        apk add --no-cache openssl
+        mkdir -p /certs && cd /certs
+        openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=authority -keyout ca.key -out ca.pem
+        for name in server client; do
+          openssl ecparam -genkey -name prime256v1 -noout -out $$name.key
+          openssl req -new -key $$name.key -subj /CN=$$name -addext subjectAltName=IP:127.0.0.1 -out $$name.csr
+          openssl x509 -req -in $$name.csr -CA ca.pem -CAkey ca.key -days 3650 -copy_extensions copy -out $$name.pem
+        done
+        chown redis *.key
+        (until redis-cli ping | grep -q NOAUTH; do sleep 0.1; done
+        for name in ca.pem client.pem client.key; do redis-cli -a rdg -x set /certs/$$name < $$name; done
+        redis-cli -a rdg set ready 1) &
+        exec docker-entrypoint.sh redis-server --requirepass rdg --save "" --tls-port 6380 --tls-ca-cert-file ca.pem \
+          --tls-cert-file server.pem --tls-key-file server.key
+    ports: ["127.0.0.1:56379:6379", "127.0.0.1:56380:6380"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -h 127.0.0.1 -a rdg get ready | grep -q 1"]
+      interval: 1s
+      retries: 60
   # Lets `tunnel` in without a password or key and `visitor` with one, but only from this
   # computer, and only to open tunnels to the servers above.
   ssh:

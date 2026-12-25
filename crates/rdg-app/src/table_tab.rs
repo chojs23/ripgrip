@@ -21,7 +21,7 @@ use rdg_db::{
 
 use crate::{
     action::{Action, counted},
-    backend::{Command, Event, SessionHandle},
+    backend::{Command, Event, Rows, SessionHandle},
     data_view::{DataEvent, DataView, edit_buttons, panel_toggles, totals},
     files::choose_new_file,
     grid::GridModel as _,
@@ -344,7 +344,7 @@ impl TableTab {
             }
             // Only consoles ask for plans, and only a dialog imports rows.
             Event::Explained { .. } | Event::Progress(_) | Event::WorkDone(_) | Event::Compared(_) => {}
-            Event::Started { .. } | Event::Transaction { .. } => {}
+            Event::Started { .. } | Event::Transaction { .. } | Event::Browsed { .. } => {}
         }
     }
 
@@ -383,7 +383,7 @@ impl TableTab {
                     let Page { filter, order, .. } = &tab.requested;
                     let sql = edit::table_query(tab.engine(), &tab.schema, &tab.table, filter, order);
                     let table = tab.table.clone();
-                    tab.send(Command::Export { sql, table, format, path }, cx);
+                    tab.send(Command::Export { rows: Rows::OfQuery(sql), table, format, path }, cx);
                 })
             }
         }
@@ -409,7 +409,7 @@ impl TableTab {
             });
         });
         let tab = cx.weak_entity();
-        let exports = export_menus(cx, move |target, window, cx| {
+        let exports = export_menus(self.engine(), cx, move |target, window, cx| {
             let _ = tab.update(cx, |tab, cx| tab.export(target, window, cx));
         });
         let cancel = tinted_icon_button(IconName::Square, "Cancel", true, colors.danger, cx);

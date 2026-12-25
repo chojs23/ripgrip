@@ -19,7 +19,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px,
 };
-use rdg_db::{Credentials, DataSource, Engine, Result, Secret, SourceColor, Ssh, TlsFiles, TlsMode};
+use rdg_db::{Credentials, DataSource, Engine, Result, Secret, SourceColor, Ssh, TlsFiles};
 
 use crate::{
     backend::Backend,
@@ -153,6 +153,7 @@ impl SourceDialog {
             ssh_password: field(""),
         };
         for (field, hint) in [
+            (&fields.database, database_hint(source.engine)),
             (&fields.tls_ca, "Empty for those of the system"),
             (&fields.tls_certificate, "If the server asks for one"),
             (&fields.ssh_server, "user@host, if the database is behind one"),
@@ -275,12 +276,14 @@ impl SourceDialog {
         }
         let fresh = DataSource::new(engine);
         self.source.engine = engine;
+        self.source.tls = fresh.tls;
         let fields = &self.fields;
         for (field, text) in
             [(&fields.host, fresh.host), (&fields.port, fresh.port.to_string()), (&fields.database, String::new())]
         {
             field.update(cx, |field, cx| field.set_value(text, window, cx));
         }
+        fields.database.update(cx, |field, cx| field.set_placeholder(database_hint(engine), window, cx));
         self.changed(window, cx);
     }
 
@@ -344,7 +347,7 @@ impl SourceDialog {
         let rows = if self.source.engine.is_file() {
             rows.child(file("File", &fields.database))
         } else {
-            let tls = choice("TLS", TlsMode::ALL, self.source.tls, |mode| mode.label().into(), {
+            let tls = choice("TLS", self.source.engine.tls_modes(), self.source.tls, |mode| mode.label().into(), {
                 let form = cx.weak_entity();
                 move |mode, window, cx| {
                     let _ = form.update(cx, |form, cx| {
@@ -457,6 +460,10 @@ fn row(label: &'static str, field: impl IntoElement) -> Div {
 
 fn keychain_checkbox(checked: bool) -> Checkbox {
     Checkbox::new("save-password").label("Save passwords in the system keychain").checked(checked)
+}
+
+fn database_hint(engine: Engine) -> &'static str {
+    if engine == Engine::Redis { "A number, 0 if empty" } else { "" }
 }
 
 /// Asks for a password that is missing or was refused.

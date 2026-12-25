@@ -34,7 +34,7 @@ use rdg_db::{
 use uuid::Uuid;
 
 use crate::{
-    action::Action,
+    action::{Action, counted, grouped},
     app::NewConsole,
     keys::{Area, Command, bind},
     theme::{self, Palette, ROW_HEIGHT, SMALL_TEXT, TEXT, palette},
@@ -136,6 +136,8 @@ struct Node {
 enum Target {
     Source,
     Database,
+    /// A database of Redis, which has nothing below it.
+    Keys,
     Console(Console),
     Object(DbObject),
     Schema(String),
@@ -244,6 +246,9 @@ impl Tree<'_> {
                 node.detail = console.database.clone().unwrap_or_default();
             }
         }
+        if !source.engine.has_tables() {
+            return self.key_databases(source, state);
+        }
         if let Some(catalog) = &state.catalog {
             match catalog.databases.first() {
                 Some(name) => self.database(NodeId::database(source.id), name, workspace),
@@ -253,6 +258,20 @@ impl Tree<'_> {
         for database in &state.databases {
             self.source = database.id;
             self.database(NodeId::source(database.id), &database.database, workspace);
+        }
+    }
+
+    /// Keys can be millions, so they are not in the tree. A tab shows them page by page.
+    fn key_databases(&mut self, source: &DataSource, state: &SourceState) {
+        let Some(catalog) = state.catalog.as_ref().filter(|_| self.filter.is_empty()) else { return };
+        for database in std::iter::once(source).chain(&state.databases) {
+            self.source = database.id;
+            let is_own = database.id == source.id;
+            let id = if is_own { NodeId::database(source.id) } else { NodeId::source(database.id) };
+            let (number, tint) = (database.database_number(), self.colors.text_muted);
+            let count = catalog.key_counts.get(number).copied().unwrap_or_default();
+            let node = self.push(id, 1, IconName::Database, tint, &format!("db{number}"), Target::Keys);
+            node.detail = counted(grouped(count), "key");
         }
     }
 
@@ -492,6 +511,7 @@ impl Explorer {
         match &node.target {
             Target::Object(object) => cx.emit(open_object(node.source, object)),
             Target::Console(console) => cx.emit(Action::OpenConsole(console.clone())),
+            Target::Keys => cx.emit(Action::OpenKeys(node.source)),
             _ if node.open.is_some() => self.toggle(node, cx),
             _ => {}
         }
@@ -783,6 +803,10 @@ fn context_menu(
             .when(has_schemas, |menu| menu.item(item("Choose Schemas…", Action::ChooseSchemas(source))))
             .separator()
             .item(item("Copy Name", Action::Copy(node.label.to_string()))),
+        Target::Keys => menu
+            .item(item("Show Keys", Action::OpenKeys(source)))
+            .item(item("New Query Console", Action::NewConsole(source)))
+            .item(item("Refresh", Action::Refresh(source))),
         Target::Schema(name) => menu
             .item(item("New Query Console", Action::NewConsole(source)))
             .item(item("Refresh", Action::Refresh(source)))
@@ -829,6 +853,9 @@ fn change_menu(
     emit: impl Fn(Action, &mut App) + Clone + 'static,
 ) -> PopupMenu {
     let (source, engine) = (node.source, *engine);
+    if !engine.has_tables() {
+        return menu;
+    }
     let mut entries = Vec::new();
     let can_have_schemas = match node.target {
         Target::Database => engine == Engine::Postgres,

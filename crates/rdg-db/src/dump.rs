@@ -71,7 +71,7 @@ impl Session {
         let objects = chosen(&structure, dump.table.as_deref())?;
         let mode = match engine {
             Engine::Mysql => self.rows("SELECT @@sql_mode").await?.first().map(|row| text(row, 0)).unwrap_or_default(),
-            Engine::Postgres | Engine::Sqlite => String::new(),
+            Engine::Postgres | Engine::Sqlite | Engine::Redis => String::new(),
         };
         // A connection starts in the mode of its server.
         let out = BufWriter::new(File::create(path)?);
@@ -103,7 +103,7 @@ impl Session {
                 // by themselves. Numbers have to be accepted where the server gives them.
                 let (only, overriding) = match engine {
                     Engine::Postgres => ("ONLY ", " OVERRIDING SYSTEM VALUE"),
-                    Engine::Mysql | Engine::Sqlite => ("", ""),
+                    Engine::Mysql | Engine::Sqlite | Engine::Redis => ("", ""),
                 };
                 rows.head = format!("INSERT INTO {name} ({columns}){overriding} VALUES");
                 self.fetch(&format!("SELECT {columns} FROM {only}{name}"), Window::ALL, &mut rows, false).await?;
@@ -191,6 +191,7 @@ fn settings_to_read(engine: Engine) -> &'static [&'static str] {
             "START TRANSACTION WITH CONSISTENT SNAPSHOT",
         ],
         Engine::Sqlite => &["BEGIN"],
+        Engine::Redis => &[],
     }
 }
 
@@ -208,6 +209,7 @@ fn settings_to_run(engine: Engine) -> &'static [&'static str] {
         Engine::Mysql => &["SET NAMES utf8mb4", "SET time_zone = '+00:00'", "SET foreign_key_checks = 0"],
         // Inside of a transaction, this setting would do nothing.
         Engine::Sqlite => &["PRAGMA foreign_keys = OFF", "BEGIN"],
+        Engine::Redis => &[],
     }
 }
 

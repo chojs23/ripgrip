@@ -39,7 +39,7 @@ impl Place {
 }
 
 /// Two lists next to each other. `names` are what a screen reader says: first for the data
-/// source, then for the schema. Only sources that `fits` accepts are offered.
+/// source, then for the schema. Only sources with tables are offered, if `fits` accepts them.
 pub fn place_picker(
     names: [&'static str; 2],
     place: &Place,
@@ -51,8 +51,10 @@ pub fn place_picker(
     let on_choose = Rc::new(on_choose);
     let known = workspace.read(cx);
     let roots = known.sources().iter().flat_map(|source| known.with_databases(source.id));
-    let sources: Vec<(Uuid, SharedString)> =
-        roots.filter(|source| fits(source)).map(|source| (source.id, source.title().into())).collect();
+    let sources: Vec<(Uuid, SharedString)> = roots
+        .filter(|source| source.engine.has_tables() && fits(source))
+        .map(|source| (source.id, source.title().into()))
+        .collect();
     let ids: Vec<Option<Uuid>> = sources.iter().map(|(id, _)| Some(*id)).collect();
     let title = move |id: Option<Uuid>| {
         let found = sources.iter().find(|(known, _)| Some(*known) == id);

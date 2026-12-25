@@ -31,13 +31,13 @@ pub fn key_type(engine: Engine) -> &'static str {
     match engine {
         Engine::Postgres => "integer",
         Engine::Mysql => "int",
-        Engine::Sqlite => "INTEGER",
+        Engine::Sqlite | Engine::Redis => "INTEGER",
     }
 }
 
 /// SQLite can only add, rename and drop columns. It has no comments either.
 pub fn can_change_columns(engine: Engine) -> bool {
-    engine != Engine::Sqlite
+    matches!(engine, Engine::Postgres | Engine::Mysql)
 }
 
 fn primary_key(columns: &[ColumnInfo]) -> Vec<&str> {
@@ -175,7 +175,7 @@ impl Design {
             statements.extend(match engine {
                 Engine::Postgres => Some(comment_on_table(&table, &self.comment)),
                 Engine::Mysql => Some(format!("ALTER TABLE {table} COMMENT = {}", text(engine, &self.comment))),
-                Engine::Sqlite => None,
+                Engine::Sqlite | Engine::Redis => None,
             });
         }
         // The last one, so that the others can use the old name.

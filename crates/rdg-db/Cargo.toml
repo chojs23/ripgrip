@@ -25,6 +25,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tokio-postgres.workspace = true
 tokio-postgres-rustls.workspace = true
+tokio-rustls.workspace = true
 unicode-width.workspace = true
 uuid.workspace = true
 

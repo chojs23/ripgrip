@@ -21,7 +21,11 @@ pub enum Format {
 }
 
 impl Format {
-    pub const ALL: [Format; 5] = [Format::Csv, Format::Tsv, Format::Json, Format::SqlInserts, Format::Markdown];
+    const ALL: [Format; 5] = [Format::Csv, Format::Tsv, Format::Json, Format::SqlInserts, Format::Markdown];
+
+    pub fn all_for(engine: Engine) -> impl Iterator<Item = Format> {
+        Format::ALL.into_iter().filter(move |format| engine.has_tables() || *format != Format::SqlInserts)
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -52,7 +56,7 @@ pub enum FileFormat {
 }
 
 impl FileFormat {
-    pub const ALL: [FileFormat; 6] = [
+    const ALL: [FileFormat; 6] = [
         FileFormat::Text(Format::Csv),
         FileFormat::Text(Format::Tsv),
         FileFormat::Excel,
@@ -60,6 +64,11 @@ impl FileFormat {
         FileFormat::Text(Format::SqlInserts),
         FileFormat::Text(Format::Markdown),
     ];
+
+    pub fn all_for(engine: Engine) -> impl Iterator<Item = FileFormat> {
+        let sql = FileFormat::Text(Format::SqlInserts);
+        FileFormat::ALL.into_iter().filter(move |format| engine.has_tables() || *format != sql)
+    }
 
     pub fn label(self) -> &'static str {
         match self {

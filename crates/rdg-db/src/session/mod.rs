@@ -1,5 +1,6 @@
 mod mysql;
 mod postgres;
+mod redis;
 mod sqlite;
 
 use std::sync::Arc;
@@ -13,6 +14,7 @@ use crate::{
     csv::Reader,
     edit,
     import::{self, BATCH_BYTES, BATCH_ROWS, Import},
+    keys::Browse,
     plan,
     script::Ignore,
     tls,
@@ -71,6 +73,7 @@ enum Driver {
     Postgres(postgres::Connection),
     Mysql(Box<mysql::Connection>),
     Sqlite(sqlite::Connection),
+    Redis(Box<redis::Connection>),
 }
 
 /// Stops the running statement of one session.
@@ -79,6 +82,7 @@ pub enum Canceller {
     Postgres(Box<postgres::Canceller>),
     Mysql(Box<mysql::Canceller>),
     Sqlite(sqlite::Canceller),
+    Redis(redis::Canceller),
 }
 
 impl Canceller {
@@ -87,6 +91,10 @@ impl Canceller {
             Canceller::Postgres(canceller) => canceller.cancel().await,
             Canceller::Mysql(canceller) => canceller.cancel().await,
             Canceller::Sqlite(canceller) => {
+                canceller.cancel();
+                Ok(())
+            }
+            Canceller::Redis(canceller) => {
                 canceller.cancel();
                 Ok(())
             }
@@ -103,6 +111,7 @@ impl Session {
             Engine::Postgres => postgres::Connection::open(source, password, port).await.map(Driver::Postgres),
             Engine::Mysql => mysql::Connection::open(source, password, port).await.map(Box::new).map(Driver::Mysql),
             Engine::Sqlite => sqlite::Connection::open(source).map(Driver::Sqlite),
+            Engine::Redis => redis::Connection::open(source, password, port).await.map(Box::new).map(Driver::Redis),
         };
         let driver = match (driver.map_err(|error| tls::explain(error, source)), &tunnel) {
             (Err(error), Some(tunnel)) => return Err(tunnel.explain(error).await),
@@ -123,6 +132,7 @@ impl Session {
             Driver::Postgres(c) => Canceller::Postgres(Box::new(c.canceller())),
             Driver::Mysql(c) => Canceller::Mysql(Box::new(c.canceller())),
             Driver::Sqlite(c) => Canceller::Sqlite(c.canceller()),
+            Driver::Redis(c) => Canceller::Redis(c.canceller()),
         }
     }
 
@@ -138,6 +148,7 @@ impl Session {
     pub fn take_notices(&mut self) -> Vec<String> {
         match &mut self.driver {
             Driver::Postgres(c) => c.take_notices(),
+            Driver::Redis(c) => c.take_notices(),
             Driver::Mysql(_) | Driver::Sqlite(_) => Vec::new(),
         }
     }
@@ -187,6 +198,9 @@ impl Session {
 
     /// Runs one statement and passes the rows of `window` to the sink.
     pub async fn run(&mut self, sql: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {
+        if !self.engine.has_tables() {
+            return self.fetch(sql, window, sink, true).await;
+        }
         let control = transaction_control(sql, self.engine);
         if control.is_none() {
             self.begin_if_manual().await?;
@@ -206,6 +220,22 @@ impl Session {
         let mut collector = Collector::new(window);
         let finish = self.run(sql, window, &mut collector).await?;
         Ok((collector.results, finish))
+    }
+
+    /// Reads a page of the keys of Redis, or of a value.
+    pub async fn browse(&mut self, browse: &Browse, window: Window) -> Result<ResultSet> {
+        let mut collector = Collector::new(window);
+        let has_more = self.browse_into(browse, window, &mut collector).await?;
+        let page = collector.results.pop().unwrap_or_default();
+        Ok(ResultSet { has_more, ..page })
+    }
+
+    /// Passes the rows of `window` on. Returns whether there can be more after them.
+    pub async fn browse_into(&mut self, browse: &Browse, window: Window, sink: &mut dyn Sink) -> Result<bool> {
+        match &mut self.driver {
+            Driver::Redis(c) => c.browse(browse, window, sink).await,
+            _ => Err(DbError::query(format!("{} has no keys to look at", self.engine.label()))),
+        }
     }
 
     /// Submits grid edits: either all of them, or none.
@@ -376,6 +406,7 @@ impl Session {
             (Engine::Mysql, false) => "EXPLAIN FORMAT=TREE ",
             (Engine::Mysql, true) => "EXPLAIN ANALYZE ",
             (Engine::Sqlite, _) => "EXPLAIN QUERY PLAN ",
+            (Engine::Redis, _) => return Err(no_tables()),
         };
         let rows = self.rows(&format!("{command}{sql}")).await;
         // Older servers have no trees.
@@ -391,6 +422,7 @@ impl Session {
         match self.engine {
             Engine::Postgres => plan::postgres(cell),
             Engine::Sqlite => Ok(plan::sqlite(&rows)),
+            Engine::Redis => Err(no_tables()),
             Engine::Mysql => match plan::mysql_tree(cell) {
                 Some(plan) => Ok(plan),
                 None if analyze => {
@@ -424,6 +456,9 @@ impl Session {
     }
 
     pub async fn introspect(&mut self) -> Result<Catalog> {
+        if let Driver::Redis(c) = &mut self.driver {
+            return c.introspect().await;
+        }
         let queries = CatalogQueries::new(self.engine, &[], &self.database);
         let schemas = self.rows(&queries.schemas).await?;
         let names: Vec<String> = schemas.iter().map(|row| text(row, 0)).collect();
@@ -473,7 +508,9 @@ impl Session {
     ) -> Result<()> {
         match &mut self.driver {
             Driver::Postgres(c) => c.copy_in(sql, next).await,
-            Driver::Mysql(_) | Driver::Sqlite(_) => Err(DbError::query("Only PostgreSQL reads data this way")),
+            Driver::Mysql(_) | Driver::Sqlite(_) | Driver::Redis(_) => {
+                Err(DbError::query("Only PostgreSQL reads data this way"))
+            }
         }
     }
 
@@ -492,6 +529,7 @@ impl Session {
             Driver::Postgres(c) => c.fetch(sql, with_cursor, of_user, self.in_transaction, window, sink).await,
             Driver::Mysql(c) => c.fetch(sql, window, sink).await,
             Driver::Sqlite(c) => c.fetch(sql, window, sink),
+            Driver::Redis(c) => c.fetch(sql, window, sink).await,
         }
     }
 }
@@ -513,6 +551,11 @@ fn transaction_control(sql: &str, engine: Engine) -> Option<bool> {
         ["COMMIT" | "ROLLBACK" | "END" | "ABORT", ..] => Some(false),
         _ => None,
     }
+}
+
+/// For what the app does not offer on Redis.
+pub(crate) fn no_tables() -> DbError {
+    DbError::query("Redis has no tables")
 }
 
 fn connection_error(error: impl std::fmt::Display) -> DbError {

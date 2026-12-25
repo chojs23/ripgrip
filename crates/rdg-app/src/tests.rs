@@ -3,6 +3,7 @@
 //! Set `RDG_SCREENSHOTS` to a folder to get a picture of each step.
 
 use std::{
+    io::{Read as _, Write as _},
     path::PathBuf,
     sync::Arc,
     time::{Duration, Instant},
@@ -95,6 +96,28 @@ impl Driver {
         Store::new(folder.path()).save_sources(&[source]).unwrap();
         let mut app = Self::start_with(folder, secrets);
         app.open_server();
+        app
+    }
+
+    /// Starts the app with a database of the Redis server of `compose.yaml` as its data source.
+    /// Before that, the database is emptied and filled by these commands.
+    fn open_redis(database: u32, commands: &[&str]) -> Self {
+        let mut server = std::net::TcpStream::connect(("127.0.0.1", 56379)).unwrap();
+        let setup = format!("AUTH rdg\nSELECT {database}\nFLUSHDB\n{}\nQUIT\n", commands.join("\n"));
+        server.write_all(setup.as_bytes()).unwrap();
+        let mut replies = String::new();
+        server.read_to_string(&mut replies).unwrap();
+        assert!(!replies.contains("-ERR"), "{replies}");
+
+        let folder = tempfile::tempdir().unwrap();
+        let (name, host, database) = ("cache".into(), "127.0.0.1".into(), database.to_string());
+        let source = DataSource { name, host, port: 56379, database, ..DataSource::new(Engine::Redis) };
+        Store::new(folder.path()).save_sources(&[source]).unwrap();
+        let mut app = Self::start(folder);
+        app.open_tree_item("cache");
+        app.until_label("OK");
+        app.type_text("rdg");
+        app.key("enter");
         app
     }
 
@@ -291,6 +314,16 @@ impl Driver {
         self.click_cell(column, row, 1);
         self.key("secondary-c");
         self.clipboard()
+    }
+
+    /// Selects a cell again and again until other rows with this text have arrived.
+    #[track_caller]
+    fn until_cell(&mut self, column: &str, row: usize, expected: &str) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.copy_cell(column, row) != expected {
+            assert!(Instant::now() < deadline, "timed out waiting for {expected} in {column}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     /// Opens the import dialog, as if the user had chosen a file with this text.
@@ -1265,4 +1298,55 @@ fn a_dump_is_run_in_another_data_source() {
     let archive = rusqlite::Connection::open(app.folder.path().join("archive.db")).unwrap();
     let count = archive.query_row("SELECT count(*) FROM orders", [], |row| row.get::<_, i64>(0)).unwrap();
     assert_eq!(count, 1200);
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
+fn the_keys_of_redis_lead_to_their_values() {
+    let commands = [
+        "SET greeting hello",
+        "HSET user:1 name Ada city Seoul",
+        "HSET user:2 name Ben city Lyon",
+        r#"SET user:3 '{"name":"Chloe"}'"#,
+        "RPUSH queue first second",
+    ];
+    let mut app = Driver::open_redis(8, &commands);
+    app.open_tree_item("db8");
+    app.until_role(Role::ColumnHeader, "ttl");
+    app.screenshot("redis keys");
+
+    app.click_field("Find keys");
+    app.type_text("user:1");
+    app.key("enter");
+    app.until_label("1-1 of 1");
+    app.click_cell("key", 0, 1);
+    app.until_role(Role::ColumnHeader, "field");
+    assert_eq!(app.copy_cell("value", 0), "Ada");
+    app.screenshot("redis hash");
+
+    app.click_field("Find keys");
+    app.key("secondary-a");
+    app.type_text("user:3");
+    app.key("enter");
+    app.until_cell("key", 0, "user:3");
+    app.click_role(Role::MultilineTextInput, "Value of the key");
+    assert_eq!(app.copy_all(), "{\n  \"name\": \"Chloe\"\n}");
+    app.screenshot("redis text");
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
+fn a_console_runs_commands_of_redis() {
+    let mut app = Driver::open_redis(9, &["HSET user:1 name Ada city Seoul"]);
+    app.until_role(Role::TreeItem, "db9");
+    app.key("secondary-shift-l");
+    app.until_label("SQL");
+    app.type_text("hgeta");
+    app.screenshot("redis completion");
+    app.key("tab");
+    app.type_text(" user:1");
+    app.key("secondary-enter");
+    app.until_role(Role::ColumnHeader, "field");
+    app.screenshot("redis console");
+    assert_eq!(app.copy_cell("value", 1), "Seoul");
 }

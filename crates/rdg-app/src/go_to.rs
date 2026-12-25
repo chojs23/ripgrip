@@ -139,6 +139,13 @@ impl GoTo {
                 let open = Action::OpenConsole(console.clone());
                 thing(IconName::SquareTerminal, colors.text_muted, &console.name, open)
             }));
+            if !root.engine.has_tables() {
+                things.extend(workspace.with_databases(root.id).map(|database| {
+                    let name = format!("db{}", database.database_number());
+                    thing(IconName::Database, colors.text_muted, &name, Action::OpenKeys(database.id))
+                }));
+                continue;
+            }
             for database in workspace.with_databases(root.id) {
                 let title = SharedString::from(database.title());
                 for schema in workspace.shown_schemas(database.id) {

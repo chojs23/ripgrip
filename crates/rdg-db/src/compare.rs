@@ -457,7 +457,7 @@ impl Pair<'_> {
             }
             steps.detail(Change::Alter, Some(part.kind), describe_change(now, part));
             match engine {
-                Engine::Sqlite => {
+                Engine::Sqlite | Engine::Redis => {
                     steps.problems.push(format!("SQLite cannot change the type or the rules of {}", part.name));
                 }
                 Engine::Mysql => clauses.push(format!("MODIFY COLUMN {}", part.sql)),

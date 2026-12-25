@@ -1,0 +1,223 @@
+//! What the app does with Redis, which has keys in place of tables.
+//!
+//! The server tests need `docker compose up -d --wait` and run with
+//! `cargo test -p rdg-db -- --include-ignored`.
+
+use std::{collections::BTreeSet, time::Duration};
+
+use rdg_db::{
+    Credentials, DataSource, Engine, ErrorKind, Finish, ResultSet, Session, TlsFiles, TlsMode, Tunnels, Value, Window,
+    complete::complete,
+    export::{FileExporter, FileFormat, Format},
+    keys::{Browse, KeyKind},
+};
+
+/// Tests run at the same time, so each has a database of its own.
+fn source(database: u32) -> DataSource {
+    let (host, port, database) = ("127.0.0.1".into(), 56379, database.to_string());
+    DataSource { host, port, database, ..DataSource::new(Engine::Redis) }
+}
+
+async fn connect(source: &DataSource) -> Session {
+    let credentials = Credentials { password: Some("rdg".into()), ..Credentials::default() };
+    Session::connect(source, &credentials, &Tunnels::default()).await.unwrap()
+}
+
+/// Starts with an empty database, and runs these commands.
+async fn with_keys(database: u32, commands: &[&str]) -> Session {
+    let mut session = connect(&source(database)).await;
+    session.query("FLUSHDB", Window::ALL).await.unwrap();
+    for command in commands {
+        session.query(command, Window::ALL).await.unwrap_or_else(|error| panic!("{error}\n{command}"));
+    }
+    session
+}
+
+/// A line per row, with the names of the columns first.
+fn text(result: &ResultSet) -> Vec<String> {
+    let cell = |value: &Value| value.display().unwrap_or("(nil)".into());
+    let names = result.columns.iter().map(|column| column.name.clone()).collect::<Vec<_>>().join(" | ");
+    let rows = result.rows.iter().map(|row| row.iter().map(cell).collect::<Vec<_>>().join(" | "));
+    std::iter::once(names).chain(rows).collect()
+}
+
+async fn run(session: &mut Session, command: &str) -> Vec<String> {
+    let (results, _) = session.query(command, Window::ALL).await.unwrap_or_else(|error| panic!("{error}\n{command}"));
+    text(&results[0])
+}
+
+fn keys(pattern: &str, kind: Option<KeyKind>) -> Browse {
+    Browse::Keys { pattern: pattern.into(), kind }
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn finds_keys_by_pattern_and_type() {
+    let commands =
+        ["SET user:1 a", "SET user:2 b EX 100", "HSET user:3 name Ada", "SADD tags x", r#"SET "\xac\xed" binary"#];
+    let mut session = with_keys(1, &commands).await;
+    let mut find = async |pattern: &str, kind| {
+        let mut found = text(&session.browse(&keys(pattern, kind), Window::ALL).await.unwrap());
+        found[1..].sort();
+        found
+    };
+    assert_eq!(
+        find("user:*", None).await,
+        ["key | type | ttl", "user:1 | string | (nil)", "user:2 | string | 100", "user:3 | hash | (nil)"]
+    );
+    assert_eq!(find("", Some(KeyKind::Hash)).await[1..], ["user:3 | hash | (nil)"]);
+    assert_eq!(find("tags", None).await[1..], ["tags | set | (nil)"]);
+    assert_eq!(find("*", None).await[1], "0xaced | string | (nil)");
+
+    let catalog = session.introspect().await.unwrap();
+    assert_eq!((catalog.databases[0].as_str(), catalog.key_counts["1"]), ("1", 5));
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn goes_through_many_keys_page_by_page() {
+    let fill = "EVAL 'for i = 1, 5000 do redis.call(\"SET\", \"key:\" .. i, i) end' 0";
+    let mut session = with_keys(2, &[fill]).await;
+    let (mut found, mut offset) = (BTreeSet::new(), 0);
+    loop {
+        let window = Window { offset, limit: Some(700) };
+        let page = session.browse(&keys("key:*", None), window).await.unwrap();
+        found.extend(page.rows.iter().map(|row| row[0].display()));
+        offset += page.rows.len();
+        if !page.has_more {
+            break;
+        }
+        assert_eq!(page.rows.len(), 700);
+    }
+    assert_eq!((found.len(), offset), (5000, 5000));
+
+    // Going back has to start over, and finds the same.
+    let first = session.browse(&keys("key:*", None), Window::first(3)).await.unwrap();
+    let second = session.browse(&keys("key:*", None), Window { offset: 1, limit: Some(2) }).await.unwrap();
+    assert_eq!(first.rows[1..], second.rows);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn shows_what_is_in_a_key() {
+    let commands = [
+        "SET string 열",
+        "HSET hash name Ada city Seoul",
+        "RPUSH list a b c",
+        "SADD set x",
+        "ZADD sorted 1.5 low 20 high",
+        "XADD stream 5-0 a 1",
+        "XADD stream 5-1 a 2 b 3",
+        r#"JSON.SET json $ '{"a": [1, 2]}'"#,
+    ];
+    let mut session = with_keys(3, &commands).await;
+    let mut show = async |key: &str, kind, window| {
+        text(&session.browse(&Browse::Value { key: key.into(), kind }, window).await.unwrap())
+    };
+    assert_eq!(show("string", KeyKind::String, Window::ALL).await, ["value", "열"]);
+    assert_eq!(show("hash", KeyKind::Hash, Window::ALL).await, ["field | value", "name | Ada", "city | Seoul"]);
+    assert_eq!(show("set", KeyKind::Set, Window::ALL).await, ["member", "x"]);
+    assert_eq!(show("json", KeyKind::Json, Window::ALL).await, ["value", r#"{"a":[1,2]}"#]);
+
+    let second = Window { offset: 1, limit: Some(1) };
+    assert_eq!(show("list", KeyKind::List, second).await, ["index | value", "1 | b"]);
+    assert_eq!(show("sorted", KeyKind::SortedSet, second).await, ["member | score", "high | 20"]);
+    assert_eq!(show("stream", KeyKind::Stream, Window::first(1)).await, ["id | fields", r#"5-1 | {"a":"2","b":"3"}"#]);
+    assert_eq!(show("stream", KeyKind::Stream, second).await, ["id | fields", r#"5-0 | {"a":"1"}"#]);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn exports_a_whole_value() {
+    let fill = "EVAL 'for i = 1, 2500 do redis.call(\"RPUSH\", \"queue\", \"job \" .. i) end' 0";
+    let mut session = with_keys(7, &[fill]).await;
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("queue.csv");
+    let mut exporter = FileExporter::create(&path, FileFormat::Text(Format::Csv), Engine::Redis, "queue").unwrap();
+    let queue = Browse::Value { key: b"queue".into(), kind: KeyKind::List };
+    session.browse_into(&queue, Window::ALL, &mut exporter).await.unwrap();
+    assert_eq!(exporter.finish().unwrap().count, 2500);
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    let lines = text.lines().collect::<Vec<_>>();
+    assert_eq!((lines[0], lines[1], lines[2500]), ("index,value", "0,job 1", "2499,job 2500"));
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn shows_replies_as_rows() {
+    let mut session = with_keys(4, &["HSET hash name Ada city Seoul", "ZADD sorted 1.5 low 20 high"]).await;
+    assert_eq!(run(&mut session, "HGETALL hash").await, ["field | value", "name | Ada", "city | Seoul"]);
+    assert_eq!(run(&mut session, "ZRANGE sorted 0 -1 WITHSCORES").await, ["member | score", "low | 1.5", "high | 20"]);
+    assert_eq!(run(&mut session, "HMGET hash city none").await, ["value", "Seoul", "(nil)"]);
+    assert_eq!(run(&mut session, "INFO keyspace").await[1], "# Keyspace");
+    assert_eq!(run(&mut session, r#"EVAL "return {1, {2, 'x'}}" 0"#).await, ["value", "1", r#"[2,"x"]"#]);
+
+    assert_eq!(session.query("SET a 1", Window::ALL).await.unwrap().1, Finish::Done);
+    let error = session.query("INCR hash", Window::ALL).await.unwrap_err();
+    assert!(error.kind == ErrorKind::Query && error.message.starts_with("WRONGTYPE"), "{error}");
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_read_only_source_changes_nothing() {
+    with_keys(5, &["SET a 1", "VADD vectors VALUES 2 1 1 item"]).await;
+    let mut session = connect(&DataSource { read_only: true, ..source(5) }).await;
+    // Only the server knows what the last one does.
+    for command in ["GET a", "CONFIG GET databases", "VCARD vectors"] {
+        run(&mut session, command).await;
+    }
+    for command in ["SET a 2", "config set maxmemory 0", "EVAL \"return 1\" 0", "VREM vectors item"] {
+        let error = session.query(command, Window::ALL).await.unwrap_err();
+        assert!(error.message.ends_with("this data source is read-only"), "{command}: {error}");
+    }
+    assert_eq!(run(&mut session, "GET a").await, ["value", "1"]);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn cancels_a_command_that_waits() {
+    let mut session = with_keys(6, &[]).await;
+    let canceller = session.canceller();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        canceller.cancel().await.unwrap();
+    });
+    assert_eq!(session.query("BLPOP nothing 0", Window::ALL).await.unwrap_err().kind, ErrorKind::Cancelled);
+    assert_eq!(run(&mut session, "ECHO again").await, ["value", "again"]);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn asks_for_a_missing_password() {
+    let result = Session::connect(&source(0), &Credentials::default(), &Tunnels::default()).await;
+    assert_eq!(result.err().unwrap().kind, ErrorKind::Auth);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn checks_certificates_of_the_user() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut session = connect(&source(0)).await;
+    let mut file = async |name: &str| {
+        let path = folder.path().join(name);
+        std::fs::write(&path, run(&mut session, &format!("GET /certs/{name}")).await[1..].join("\n")).unwrap();
+        path.display().to_string()
+    };
+    let tls_files =
+        TlsFiles { ca: file("ca.pem").await, certificate: file("client.pem").await, key: file("client.key").await };
+    let source = DataSource { port: 56380, tls: TlsMode::VerifyFull, tls_files, ..source(0) };
+    assert_eq!(run(&mut connect(&source).await, "PING").await, ["value", "PONG"]);
+}
+
+#[test]
+fn completes_commands_with_their_second_word() {
+    let labels = |text: &str| {
+        let completion = complete(None, Engine::Redis, text, text.len());
+        let labels = completion.candidates.into_iter().take(2).map(|candidate| candidate.label);
+        (completion.replace, labels.collect::<Vec<_>>())
+    };
+    assert_eq!(labels("GET a\nhget"), (6..10, vec!["HGET".into(), "HGETALL".into()]));
+    assert_eq!(labels("config g"), (0..8, vec!["CONFIG GET".into()]));
+    assert_eq!(labels("GET a").1, Vec::<String>::new());
+}

@@ -25,7 +25,7 @@ use uuid::Uuid;
 
 use crate::{
     action::{Action, counted},
-    backend::{Command, Event, Execution, SessionHandle},
+    backend::{Command, Event, Execution, Rows, SessionHandle},
     editor::{Changed, SqlEditor},
     files::SqlFile,
     history::History,
@@ -374,7 +374,8 @@ impl ConsoleTab {
         if risks.is_empty() || self.run.is_some() {
             return self.run_statements(window, cx);
         }
-        let question = Question { title: "Run Without WHERE?", message: risks.join("\n"), button: "Run" };
+        let title = if self.source.engine.has_tables() { "Run Without WHERE?" } else { "Run This Command?" };
+        let question = Question { title, message: risks.join("\n"), button: "Run" };
         let tab = cx.weak_entity();
         ask(question, window, cx, move |window, cx| {
             let _ = tab.update(cx, |tab, cx| tab.run_statements(window, cx));
@@ -405,6 +406,9 @@ impl ConsoleTab {
 
     /// Shows how the database runs the statements, instead of their rows.
     pub fn explain(&mut self, analyze: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.source.engine.has_tables() {
+            return;
+        }
         self.with_statements(window, cx, move |tab, script, cx| {
             let statements = script.iter().map(|(_, bound)| bound.sql.clone()).collect();
             tab.output.update(cx, |output, cx| output.clear_plans(cx));
@@ -504,7 +508,8 @@ impl ConsoleTab {
             }
             ResultRequest::ExportAll { format, path } => {
                 let table = self.table_name(&sql);
-                self.start(RunKind::Export, Command::Export { sql, table, format, path }, cx);
+                let rows = Rows::OfQuery(sql);
+                self.start(RunKind::Export, Command::Export { rows, table, format, path }, cx);
             }
         }
     }
@@ -566,6 +571,7 @@ impl ConsoleTab {
             Event::Applied(result) => self.submitted(result, window, cx),
             // Only table tabs count rows, and only a dialog imports them.
             Event::Counted(_) | Event::Progress(_) | Event::WorkDone(_) | Event::Compared(_) => {}
+            Event::Browsed { .. } => {}
         }
     }
 
@@ -637,8 +643,11 @@ impl ConsoleTab {
         cx.notify();
     }
 
-    /// Names a result after the first table in its query.
+    /// Names a result after the first table in its query, or after the command.
     fn table_name(&self, sql: &str) -> String {
+        if !self.source.engine.has_tables() {
+            return sql.split_ascii_whitespace().next().unwrap_or_default().to_ascii_uppercase();
+        }
         let context = completion_context(sql, sql.len(), self.source.engine.dialect());
         context.relations.into_iter().next().map_or_else(|| "result".into(), |r| r.name)
     }
@@ -647,6 +656,7 @@ impl ConsoleTab {
         let colors = palette(cx);
         let running = self.run.is_some();
         let pending = self.in_transaction && !running;
+        let has_tables = self.source.engine.has_tables();
         let execute = tinted_icon_button(IconName::Play, "Execute", !running, colors.success, cx);
         let cancel = tinted_icon_button(IconName::Square, "Cancel Running Statement", running, colors.danger, cx);
         let format = icon_button(IconName::WandSparkles, "Format SQL", true, cx);
@@ -657,15 +667,22 @@ impl ConsoleTab {
         toolbar(cx)
             .child(execute.on_click(cx.listener(|tab, _, window, cx| tab.execute(window, cx))))
             .child(cancel.on_click(cx.listener(|tab, _, _, _| tab.session.cancel())))
-            .child(self.explain_button(!running, cx))
-            .child(format.on_click(cx.listener(|tab, _, window, cx| {
-                tab.editor.update(cx, |editor, cx| editor.format(window, cx));
-            })))
+            .when(has_tables, |bar| {
+                bar.child(self.explain_button(!running, cx)).child(format.on_click(cx.listener(
+                    |tab, _, window, cx| {
+                        tab.editor.update(cx, |editor, cx| editor.format(window, cx));
+                    },
+                )))
+            })
             .child(history.on_click(cx.listener(|tab, _, window, cx| tab.show_history(window, cx))))
-            .child(toolbar_separator(cx))
-            .child(self.transaction_menu(cx))
-            .child(commit.on_click(cx.listener(|tab, _, _, _| tab.session.send(Command::Commit))))
-            .child(roll_back.on_click(cx.listener(|tab, _, _, _| tab.session.send(Command::Rollback))))
+            // Redis collects the commands of a transaction and runs them at its end, so there is
+            // nothing to look at and take back.
+            .when(has_tables, |bar| {
+                bar.child(toolbar_separator(cx))
+                    .child(self.transaction_menu(cx))
+                    .child(commit.on_click(cx.listener(|tab, _, _, _| tab.session.send(Command::Commit))))
+                    .child(roll_back.on_click(cx.listener(|tab, _, _, _| tab.session.send(Command::Rollback))))
+            })
             .when_some(elapsed, |bar, elapsed| {
                 bar.child(spinner(cx))
                     .child(div().text_size(crate::theme::SMALL_TEXT).text_color(colors.text_muted).child(elapsed))
@@ -759,6 +776,9 @@ impl Render for ConsoleTab {
 }
 
 fn changes_schema(sql: &str, engine: Engine) -> bool {
+    if !engine.has_tables() {
+        return false;
+    }
     let first = tokenize(sql, engine.dialect()).into_iter().find(|t| !t.is_trivia());
     first.is_some_and(|t| {
         ["CREATE", "ALTER", "DROP", "RENAME"].iter().any(|word| word.eq_ignore_ascii_case(&sql[t.range()]))

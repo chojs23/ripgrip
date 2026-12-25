@@ -24,6 +24,7 @@ use rdg_db::{
     export::{FileExporter, FileFormat},
     guess::{self, FieldGuess},
     import::Import,
+    keys::Browse,
     script::Script,
     structure::Structure,
 };
@@ -225,6 +226,11 @@ pub enum Command {
     /// Changes the structure. This also ends with [`Event::Applied`].
     Execute(Vec<String>),
     Count(String),
+    /// Reads a page of the keys of Redis, or of a value.
+    Browse {
+        browse: Browse,
+        window: Window,
+    },
     Work {
         work: Arc<Work>,
         /// Set by the user interface when the work has to stop. Cancelling the running
@@ -238,7 +244,7 @@ pub enum Command {
         stop: Arc<AtomicBool>,
     },
     Export {
-        sql: String,
+        rows: Rows,
         table: String,
         format: FileFormat,
         path: PathBuf,
@@ -246,6 +252,12 @@ pub enum Command {
     SetManual(bool),
     Commit,
     Rollback,
+}
+
+/// What an export writes.
+pub enum Rows {
+    OfQuery(String),
+    OfRedis(Browse),
 }
 
 /// Something that can take long, and counts what it has done.
@@ -282,6 +294,10 @@ pub enum Event {
     RunDone,
     Applied(Result<()>),
     Counted(Result<String>),
+    Browsed {
+        result: Result<ResultSet>,
+        notices: Vec<String>,
+    },
     Exported(Result<(PathBuf, Outcome)>),
     /// How far [`Command::Work`] or [`Command::CompareRows`] is.
     Progress(usize),
@@ -368,8 +384,17 @@ impl Actor {
                     self.drop_broken(&result);
                     self.emit(Event::Counted(result));
                 }
-                Command::Export { sql, table, format, path } => {
-                    let result = self.export(&sql, &table, format, &path).await.map(|outcome| (path, outcome));
+                Command::Browse { browse, window } => {
+                    let result = match self.session().await {
+                        Ok(session) => session.browse(&browse, window).await,
+                        Err(error) => Err(error),
+                    };
+                    let notices = self.session.as_mut().map(Session::take_notices).unwrap_or_default();
+                    self.drop_broken(&result);
+                    self.emit(Event::Browsed { result, notices });
+                }
+                Command::Export { rows, table, format, path } => {
+                    let result = self.export(&rows, &table, format, &path).await.map(|outcome| (path, outcome));
                     self.drop_broken(&result);
                     self.emit(Event::Exported(result));
                 }
@@ -523,11 +548,14 @@ impl Actor {
         Ok(cell.and_then(rdg_db::Value::display).unwrap_or_default())
     }
 
-    async fn export(&mut self, sql: &str, table: &str, format: FileFormat, path: &Path) -> Result<Outcome> {
+    async fn export(&mut self, rows: &Rows, table: &str, format: FileFormat, path: &Path) -> Result<Outcome> {
         let engine = self.source.engine;
         let session = self.session().await?;
         let mut exporter = FileExporter::create(path, format, engine, table)?;
-        session.run(sql, Window::ALL, &mut exporter).await?;
+        match rows {
+            Rows::OfQuery(sql) => session.run(sql, Window::ALL, &mut exporter).await.map(|_| ())?,
+            Rows::OfRedis(browse) => session.browse_into(browse, Window::ALL, &mut exporter).await.map(|_| ())?,
+        }
         exporter.finish()
     }
 

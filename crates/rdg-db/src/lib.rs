@@ -6,6 +6,7 @@
 //! - [`structure`]: a whole schema as SQL
 //! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`guess`], [`copy`], [`compare`], [`compare_rows`],
 //!   [`diagram`], [`complete`], [`find`] and [`navigate`]: features built on top of those
+//! - [`keys`]: what there is in Redis, which has none of the above
 
 mod askpass;
 mod catalog;
@@ -27,6 +28,7 @@ pub mod find;
 pub mod guess;
 mod history;
 pub mod import;
+pub mod keys;
 mod layout;
 pub mod navigate;
 mod plan;

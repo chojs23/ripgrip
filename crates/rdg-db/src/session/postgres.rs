@@ -70,7 +70,7 @@ impl Connection {
         // one makes the server answer with a login error, so the app can ask for it.
         config.password(password.unwrap_or_default());
 
-        let tls = MakeRustlsConnect::new(Tls::load(source).await?.for_postgres()?);
+        let tls = MakeRustlsConnect::new(Tls::load(source).await?.config()?);
         let (client, mut connection) = config.connect(tls.clone()).await.map_err(error)?;
 
         // The connection future does the socket work and ends when `client` is

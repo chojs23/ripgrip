@@ -30,6 +30,8 @@ pub enum Action {
         /// Shows only these rows, as SQL for `WHERE`.
         filter: Option<String>,
     },
+    /// Shows the keys of this Redis database.
+    OpenKeys(Uuid),
     ShowDdl {
         source: Uuid,
         object: DbObject,
@@ -136,6 +138,13 @@ impl Action {
     pub fn error(text: impl Into<String>) -> Self {
         Action::Status(Status { text: text.into(), is_error: true })
     }
+}
+
+/// "1,234,567".
+pub fn grouped(count: u64) -> String {
+    let digits = count.to_string();
+    let groups = digits.as_bytes().rchunks(3).rev().map(String::from_utf8_lossy);
+    groups.collect::<Vec<_>>().join(",")
 }
 
 /// "1 row", "2 rows".
