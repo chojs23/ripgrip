@@ -13,6 +13,7 @@ use gpui_kit::{
 use rdg_db::{Plan, Step};
 
 use crate::{
+    language::tr,
     theme::{ROW_HEIGHT, SMALL_TEXT, code_font, code_row_height, code_text, dp, palette},
     widgets::{icon_button, small_text, toolbar},
 };
@@ -25,13 +26,15 @@ const EXPENSIVE: f64 = 0.3;
 /// A number that a server may know about each step.
 type Number = (&'static str, fn(&Step) -> Option<f64>);
 
-const NUMBERS: [Number; 5] = [
-    ("Rows", |step| step.rows),
-    ("Cost", |step| step.cost),
-    ("Actual rows", |step| step.actual.and_then(|actual| actual.rows)),
-    ("Loops", |step| step.actual.and_then(|actual| actual.loops)),
-    ("Time, ms", |step| step.actual.map(|actual| actual.milliseconds)),
-];
+fn numbers() -> [Number; 5] {
+    [
+        (tr!("Rows"), |step| step.rows),
+        (tr!("Cost"), |step| step.cost),
+        (tr!("Actual rows"), |step| step.actual.and_then(|actual| actual.rows)),
+        (tr!("Loops"), |step| step.actual.and_then(|actual| actual.loops)),
+        (tr!("Time, ms"), |step| step.actual.map(|actual| actual.milliseconds)),
+    ]
+}
 
 pub struct PlanView {
     plan: Plan,
@@ -47,7 +50,7 @@ impl PlanView {
         let known = |(_, number): &Number| plan.steps.iter().any(|step| number(step).is_some());
         let shares = Some(plan.shares()).filter(|shares| shares.iter().any(|share| *share > 0.));
         Self {
-            numbers: NUMBERS.into_iter().filter(known).collect(),
+            numbers: numbers().into_iter().filter(known).collect(),
             shares: shares.unwrap_or_default(),
             plan,
             scroll: UniformListScrollHandle::new(),
@@ -56,8 +59,8 @@ impl PlanView {
 
     fn header(&self, cx: &App) -> Div {
         let colors = palette(cx);
-        row(ROW_HEIGHT.into(), "Operation", self.numbers.iter().map(|(name, _)| (*name).into()))
-            .when(!self.shares.is_empty(), |row| row.child(share_column().child("Share")))
+        row(ROW_HEIGHT.into(), tr!("Operation"), self.numbers.iter().map(|(name, _)| (*name).into()))
+            .when(!self.shares.is_empty(), |row| row.child(share_column().child(tr!("Share"))))
             .border_b_1()
             .border_color(colors.border)
             .text_size(SMALL_TEXT)
@@ -129,10 +132,10 @@ impl Render for PlanView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
         let summary = match self.plan.steps.first().and_then(|step| step.actual) {
-            Some(actual) => format!("Measured: {} ms. Changes were undone.", short(actual.milliseconds)),
-            None => "Estimated. The statement did not run.".into(),
+            Some(actual) => tr!("Measured: {time} ms. Changes were undone.", time = short(actual.milliseconds)),
+            None => tr!("Estimated. The statement did not run.").into(),
         };
-        let copy = icon_button(IconName::Copy, "Copy Plan", true, cx).on_click(cx.listener(|view, _, _, cx| {
+        let copy = icon_button(IconName::Copy, tr!("Copy Plan"), true, cx).on_click(cx.listener(|view, _, _, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(view.plan.text.clone()));
         }));
         let bar =

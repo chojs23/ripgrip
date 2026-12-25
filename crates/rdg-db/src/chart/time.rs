@@ -99,11 +99,10 @@ fn clock_label(at: f64, with_seconds: bool) -> String {
     if with_seconds { format!("{hour:02}:{minute:02}:{second:02}") } else { format!("{hour:02}:{minute:02}") }
 }
 
-const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
+/// A part of the usual date, without the name of the month. So it is the same in every language.
 fn day_label(at: f64) -> String {
     let (_, month, day) = date(day_of(at));
-    format!("{} {day}", MONTHS[month as usize - 1])
+    format!("{month:02}-{day:02}")
 }
 
 /// The steps between marks on an axis that people count time in.
@@ -135,8 +134,8 @@ pub fn ticks(low: f64, high: f64, rough: f64) -> Vec<(f64, String)> {
             let starts: Vec<(f64, String)> = match months {
                 Some(step) => (first..=last)
                     .flat_map(|year| (1..=12).step_by(step as usize).map(move |month| (year, month)))
-                    .map(|(year, month)| (start_of_day(year, month, 1), month))
-                    .map(|(at, month)| (at, format!("{} {}", MONTHS[month as usize - 1], date(day_of(at)).0)))
+                    .map(|(year, month)| start_of_day(year, month, 1))
+                    .map(|at| (at, label(at, Group::Month)))
                     .collect(),
                 None => (first.div_euclid(years)..=last.div_euclid(years))
                     .map(|count| (start_of_day(count * years, 1, 1), (count * years).to_string()))

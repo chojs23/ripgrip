@@ -19,6 +19,7 @@ use rdg_db::{DataSource, Engine};
 use crate::{
     backend::{Command, Event, SessionHandle},
     editor::SqlEditor,
+    language::{self, tr},
     theme::{TEXT, dp, palette},
     widgets::{dialog_button, icon_label, plain, spinner},
     workspace::Workspace,
@@ -123,7 +124,7 @@ impl<F: ChangeForm> ChangeDialog<F> {
         let this = dialog.read(cx);
         let (cancel, run) = (dialog.clone(), dialog.clone());
         let cancel =
-            dialog_button(Button::new("cancel").label("Cancel").track_focus(&this.cancel), move |window, cx| {
+            dialog_button(Button::new("cancel").label(tr!("Cancel")).track_focus(&this.cancel), move |window, cx| {
                 if cancel.update(cx, |dialog, _| dialog.may_close()) {
                     window.close_dialog(cx);
                 }
@@ -152,7 +153,9 @@ impl<F: ChangeForm> ChangeDialog<F> {
                 let text = statements.iter().map(|sql| format!("{sql};")).collect::<Vec<_>>().join("\n\n");
                 (statements, text)
             }
-            Err(missing) => (Vec::new(), format!("{} {missing}", if is_redis { "#" } else { "--" })),
+            Err(missing) => {
+                (Vec::new(), format!("{} {}", if is_redis { "#" } else { "--" }, language::message(&missing)))
+            }
         };
         // Drawing the form also lands here, and setting the same text would scroll it back.
         if self.statements != statements || self.preview.read(cx).text(cx) != text {
@@ -181,7 +184,7 @@ impl<F: ChangeForm> ChangeDialog<F> {
                 window.defer(cx, move |window, cx| on_done(window, cx));
             }
             Err(error) if self.source.engine == Engine::Mysql && self.statements.len() > 1 => {
-                let note = "MySQL commits each statement, so those before this one have taken effect.";
+                let note = tr!("MySQL commits each statement, so those before this one have taken effect.");
                 self.error = Some(format!("{}\n{note}", error.message).into());
                 let id = self.source.id;
                 self.workspace.update(cx, |workspace, cx| workspace.refresh(id, cx));

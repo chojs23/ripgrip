@@ -13,6 +13,7 @@ use rdg_db::{DataSource, SavedGroup, SavedLayout, SavedTab, SavedTabs, SavedWind
 use crate::{
     app::{MainWindow, groups::OpenTab, tab::Tab, window_options},
     explorer::{Explorer, Spot},
+    language::{self, tr},
     widgets::Question,
     workspace::Workspace,
 };
@@ -206,7 +207,7 @@ impl MainWindow {
         match view.lost_by_moving(cx) {
             None => self.leave_with(&view, window, cx),
             Some(message) => {
-                let question = Question { title: "Move Tab?", message, button: "Move" };
+                let question = Question { title: tr!("Move Tab?"), message, button: tr!("Move") };
                 self.confirm(question, window, cx, move |app, window, cx| app.leave_with(&view, window, cx));
             }
         }
@@ -262,7 +263,10 @@ impl MainWindow {
 
     fn save_own_tabs(&mut self, cx: &mut Context<Self>) -> Vec<String> {
         self.save_tabs(cx);
-        let failed = self.save_consoles(cx).into_iter().map(|e| format!("A console could not be saved: {}", e.message));
+        let failed = self
+            .save_consoles(cx)
+            .into_iter()
+            .map(|e| tr!("A console could not be saved: {error}", error = language::message(&e.message)));
         failed.chain(self.tabs.iter().filter_map(|tab| tab.unsaved(cx))).collect()
     }
 

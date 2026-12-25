@@ -19,6 +19,7 @@ use rdg_db::{
 
 use crate::{
     editor::SqlEditor,
+    language::tr,
     theme::{SMALL_TEXT, TEXT, code_font, dp, palette},
     widgets::{dialog_button, plain, small_text},
     workspace::Workspace,
@@ -39,18 +40,21 @@ pub fn ask_to_stop(
 ) {
     let many = sessions.len() > 1;
     let (title, button) = match stop {
-        Stop::Query if many => (format!("Stop {} Queries on {}", sessions.len(), source.title()), "Stop"),
-        Stop::Query => (format!("Stop Query on {}", source.title()), "Stop"),
-        Stop::Session if many => {
-            (format!("Disconnect {} Sessions from {}", sessions.len(), source.title()), "Disconnect")
+        Stop::Query if many => {
+            (tr!("Stop {count} Queries on {source}", count = sessions.len(), source = source.title()), tr!("Stop"))
         }
-        Stop::Session => (format!("Disconnect Session from {}", source.title()), "Disconnect"),
+        Stop::Query => (tr!("Stop Query on {source}", source = source.title()), tr!("Stop")),
+        Stop::Session if many => (
+            tr!("Disconnect {count} Sessions from {source}", count = sessions.len(), source = source.title()),
+            tr!("Disconnect"),
+        ),
+        Stop::Session => (tr!("Disconnect Session from {source}", source = source.title()), tr!("Disconnect")),
     };
     let effect = match stop {
-        Stop::Query if many => "The programs that run them get an error, but stay connected.",
-        Stop::Query => "The program that runs it gets an error, but stays connected.",
-        Stop::Session if source.engine == Engine::Redis => "Most programs connect again by themselves.",
-        Stop::Session => "An open transaction is undone. Most programs connect again by themselves.",
+        Stop::Query if many => tr!("The programs that run them get an error, but stay connected."),
+        Stop::Query => tr!("The program that runs it gets an error, but stays connected."),
+        Stop::Session if source.engine == Engine::Redis => tr!("Most programs connect again by themselves."),
+        Stop::Session => tr!("An open transaction is undone. Most programs connect again by themselves."),
     };
     let end = if source.engine == Engine::Redis { "" } else { ";" };
     let commands: Vec<_> = sessions.iter().map(|session| format!("{}{end}", session.command(stop))).collect();
@@ -67,9 +71,9 @@ pub fn ask_to_stop(
     window.open_dialog(cx, move |view, _, cx| {
         let colors = palette(cx);
         let session = |session: &ListedSession| {
-            let part = |part: &Option<String>| part.clone().unwrap_or_else(|| "unknown".into());
+            let part = |part: &Option<String>| part.clone().unwrap_or_else(|| tr!("unknown").into());
             let who = match &session.client {
-                Some(client) => format!("{} from {client}", part(&session.user)),
+                Some(client) => tr!("{name} from {client}", name = part(&session.user), client),
                 None => part(&session.user),
             };
             // A statement can be very long, and its start tells enough.
@@ -84,11 +88,11 @@ pub fn ask_to_stop(
             .text_size(TEXT)
             .gap(dp(12.))
             .children(sessions.iter().take(MAX_SHOWN).map(session))
-            .when(hidden > 0, |body| body.child(small_text(format!("and {hidden} more"), colors.text_muted)))
+            .when(hidden > 0, |body| body.child(small_text(tr!("and {count} more", count = hidden), colors.text_muted)))
             .child(small_text(effect, colors.text_muted))
             .child(div().h(height).rounded(dp(6.)).overflow_hidden().bg(colors.island).child(preview.clone()));
         let (enter, click) = (on_yes.clone(), on_yes.clone());
-        let cancel = Button::new("cancel").label("Cancel").track_focus(&focus);
+        let cancel = Button::new("cancel").label(tr!("Cancel")).track_focus(&focus);
         let ok = dialog_button(Button::new("ok").label(button).primary(), move |window, cx| {
             window.close_dialog(cx);
             click(window, cx);

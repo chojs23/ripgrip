@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use crate::language::{self, tr};
 use gpui_kit::{
     App, Context, Entity, Result, SharedString, Task, Window,
     component::input::{CodeActionItem, CodeActionProvider, EditorState},
@@ -19,10 +20,10 @@ const TITLE: usize = 41;
 impl SqlLanguage {
     fn offer(&self, text: &str, selection: Range<usize>, cx: &App) -> Vec<CodeAction> {
         let found = changes(self.workspace.read(cx).catalog(self.source.get()), self.engine.get(), text, selection);
-        let length = |change: &Change| change.title.chars().count();
+        let length = |change: &Change| language::message(&change.title).chars().count();
         let longest = found.iter().map(length).max().unwrap_or(0).min(TITLE);
         let action = |(position, change): (usize, &Change)| {
-            let mut title: String = change.title.split_whitespace().collect::<Vec<_>>().join(" ");
+            let mut title: String = language::message(&change.title).split_whitespace().collect::<Vec<_>>().join(" ");
             if length(change) > TITLE {
                 title = title.chars().take(TITLE - 1).chain(['…']).collect();
             }
@@ -89,7 +90,7 @@ impl SqlEditor {
         let selection = self.state.read(cx).selected_range();
         let actions = self.language.offer(&self.text(cx), selection, cx);
         if actions.is_empty() {
-            return cx.emit(Action::info("There is nothing to change at the caret"));
+            return cx.emit(Action::info(tr!("There is nothing to change at the caret")));
         }
         let items = actions.into_iter().map(|action| CodeActionItem { provider_id: PROVIDER.into(), action });
         self.state.update(cx, |state, cx| state.present_code_actions(items.collect(), cx));

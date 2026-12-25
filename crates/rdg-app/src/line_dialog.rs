@@ -13,6 +13,7 @@ use gpui_kit::{
 };
 
 use crate::{
+    language::tr,
     theme::{TEXT, dp, palette},
     widgets::{dialog_footer, plain, small_text},
 };
@@ -48,7 +49,7 @@ pub fn ask_for_line(
             parse(&typed.read(cx).value()).is_some_and(|line| on_ok(line, window, cx))
         });
         let enter = go.clone();
-        let footer = dialog_footer("Go", true, move |window, cx| {
+        let footer = dialog_footer(tr!("Go"), true, move |window, cx| {
             if go(window, cx) {
                 window.close_dialog(cx);
             }
@@ -56,7 +57,7 @@ pub fn ask_for_line(
         let content = v_flex()
             .text_size(TEXT)
             .gap(dp(8.))
-            .child(Input::new(&field).aria_label("Line"))
+            .child(Input::new(&field).aria_label(tr!("Line")))
             .child(small_text(hint.clone(), palette(cx).text_muted));
         plain(dialog, dp(320.), cx)
             .title(title)

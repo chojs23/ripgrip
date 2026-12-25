@@ -26,9 +26,10 @@ use rdg_db::{
 };
 
 use crate::{
-    action::{Action, counted},
+    action::Action,
     explorer::emit_from,
     files::choose_new_file,
+    language::{counted, tr},
     theme::{Palette, code_font, palette},
     widgets::{icon_button, small_text, toggle_button, toolbar, toolbar_separator},
     workspace::Workspace,
@@ -146,7 +147,7 @@ impl DiagramTab {
     fn export(&self, path: &Path, cx: &mut Context<Self>) {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         cx.emit(match std::fs::write(path, self.diagram.to_svg()) {
-            Ok(()) => Action::info(format!("Diagram written to {name}")),
+            Ok(()) => Action::info(tr!("Diagram written to {name}", name)),
             Err(error) => Action::error(format!("{name}: {error}")),
         });
     }
@@ -243,20 +244,20 @@ impl DiagramTab {
             icon_button(icon, label, has_tables, cx)
                 .on_click(cx.listener(move |tab, _, _, cx| tab.zoom_at(tab.bounds.center(), factor, cx)))
         };
-        let smaller = zoom(IconName::ZoomOut, "Zoom Out", 1. / 1.25, cx);
-        let larger = zoom(IconName::ZoomIn, "Zoom In", 1.25, cx);
+        let smaller = zoom(IconName::ZoomOut, tr!("Zoom Out"), 1. / 1.25, cx);
+        let larger = zoom(IconName::ZoomIn, tr!("Zoom In"), 1.25, cx);
         let actual = Button::new("actual").label(format!("{:.0}%", self.zoom * 100.)).small();
-        let actual = actual.accessibility_label("Actual Size").on_click(cx.listener(|tab, _, _, cx| {
+        let actual = actual.accessibility_label(tr!("Actual Size")).on_click(cx.listener(|tab, _, _, cx| {
             let factor = 1. / tab.zoom;
             tab.zoom_at(tab.bounds.center(), factor, cx);
         }));
-        let fit = icon_button(IconName::Maximize, "Show All", has_tables, cx)
+        let fit = icon_button(IconName::Maximize, tr!("Show All"), has_tables, cx)
             .on_click(cx.listener(|tab, _, _, cx| tab.fit(cx)));
-        let arrange = icon_button(IconName::Workflow, "Arrange Again", has_tables, cx)
+        let arrange = icon_button(IconName::Workflow, tr!("Arrange Again"), has_tables, cx)
             .on_click(cx.listener(|tab, _, _, cx| tab.arrange(cx)));
-        let keys = toggle_button(IconName::KeyRound, "Show Only Keys", self.keys_only, cx)
+        let keys = toggle_button(IconName::KeyRound, tr!("Show Only Keys"), self.keys_only, cx)
             .on_click(cx.listener(|tab, _, _, cx| tab.set_keys_only(!tab.keys_only, cx)));
-        let export = icon_button(IconName::Download, "Save as SVG", has_tables, cx).on_click(cx.listener(
+        let export = icon_button(IconName::Download, tr!("Save as SVG"), has_tables, cx).on_click(cx.listener(
             |tab, _, window, cx| {
                 let (Scope::Schema(name) | Scope::Table { table: name, .. }) = &tab.scope;
                 let name = format!("{name} Diagram.svg");
@@ -351,9 +352,9 @@ impl DiagramTab {
                     PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
                 };
                 let (schema, table) = (object.schema.clone(), Some(object.name.clone()));
-                menu.item(item("Open Data", open.clone()))
-                    .item(item("Show DDL", Action::ShowDdl { source, object: object.clone(), column: None }))
-                    .item(item("Show Diagram", Action::ShowDiagram { source, schema, table }))
+                menu.item(item(tr!("Open Data"), open.clone()))
+                    .item(item(tr!("Show DDL"), Action::ShowDdl { source, object: object.clone(), column: None }))
+                    .item(item(tr!("Show Diagram"), Action::ShowDiagram { source, schema, table }))
             })
             .into_any_element()
     }
@@ -481,7 +482,7 @@ impl Render for DiagramTab {
             .on_pinch(cx.listener(|tab, event: &PinchEvent, _, cx| tab.zoom_at(event.position, 1. + event.delta, cx)))
             .child(self.lines(cx))
             .children(tables)
-            .when(self.diagram.boxes.is_empty(), |view| view.child(hint("There are no tables", &colors)));
+            .when(self.diagram.boxes.is_empty(), |view| view.child(hint(tr!("There are no tables"), &colors)));
         v_flex()
             .size_full()
             .track_focus(&self.focus)

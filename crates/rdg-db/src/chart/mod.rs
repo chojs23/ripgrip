@@ -185,6 +185,28 @@ pub struct Place {
     pub label: String,
 }
 
+/// The words in a chart. They depend on the language of the user.
+pub struct Words<'a> {
+    /// Names a series that counts the rows.
+    pub rows: &'a str,
+    /// Names the groups that are too many to have their own series.
+    pub others: &'a str,
+    pub title: &'a dyn Fn(&Title) -> String,
+}
+
+/// What a panel is about.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Title<'a> {
+    /// The columns, or the word for the number of rows.
+    pub what: String,
+    /// Set if several rows are put together.
+    pub combine: Option<Combine>,
+    /// `None` for the number of the row.
+    pub x: Option<&'a str>,
+    pub group: Group,
+    pub split: Option<&'a str>,
+}
+
 /// Series that share their axes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Panel {
@@ -258,7 +280,7 @@ impl<'a> Sheet<'a> {
     }
 
     /// `Err` says why there is nothing to see.
-    pub fn draw(&self, options: &Options, colors: &mut Colors) -> Result<Chart, String> {
+    pub fn draw(&self, options: &Options, colors: &mut Colors, words: &Words) -> Result<Chart, String> {
         if self.rows.is_empty() {
             return Err("There are no rows to draw".into());
         }
@@ -299,7 +321,7 @@ impl<'a> Sheet<'a> {
 
         // What each row adds to.
         let most = if is_points { MAX_POINT_SERIES } else { MAX_SERIES };
-        let (groups, of_group) = self.groups(options, most, colors);
+        let (groups, of_group) = self.groups(options, most, colors, words.others);
         let measures: Vec<Option<usize>> = match &options.y[..] {
             [] => vec![None],
             columns => columns.iter().take(MAX_SERIES).copied().map(Some).collect(),
@@ -335,19 +357,18 @@ impl<'a> Sheet<'a> {
         }
 
         // One chart for all, or one for each column.
-        let name = |measure: usize| measures[measure].map_or("Rows", |column| &self.columns[column].name);
+        let name = |measure: usize| measures[measure].map_or(words.rows, |column| &self.columns[column].name);
         let series = |measure: usize, group: usize| {
             let (group_name, color) = &groups[group];
             let color = if options.split.is_some() { *color } else { Some(measure) };
             let name = if options.split.is_some() { group_name.clone() } else { name(measure).to_owned() };
             Series { name, color, values: order.iter().map(|place| value(measure, group, *place)).collect() }
         };
-        let title = |names: String| {
-            let what = match is_combined || combine == Combine::Count {
-                true if !options.y.is_empty() => format!("{} of {names}", combine.label()),
-                _ => names,
-            };
-            what + &self.describe_places(options, group)
+        let name_of = |column: usize| self.columns[column].name.as_str();
+        let title = |what: String| {
+            let is_told = !options.y.is_empty() && (is_combined || combine == Combine::Count);
+            let combine = is_told.then_some(combine);
+            (words.title)(&Title { what, combine, x: options.x.map(name_of), group, split: options.split.map(name_of) })
         };
         let is_separate = measures.len() > 1
             && (options.separate || options.split.is_some() || is_points && measures.len() > MAX_POINT_SERIES);
@@ -400,6 +421,7 @@ impl<'a> Sheet<'a> {
         options: &Options,
         most: usize,
         colors: &mut Colors,
+        others: &str,
     ) -> (Vec<(String, Option<usize>)>, Vec<usize>) {
         let Some(column) = options.split else { return (vec![(String::new(), None)], vec![0; self.rows.len()]) };
         let mut sizes: HashMap<&Value, f64> = HashMap::new();
@@ -427,25 +449,9 @@ impl<'a> Sheet<'a> {
         let mut names: Vec<(String, Option<usize>)> =
             groups.into_iter().map(|(_, name, color)| (name, Some(color))).collect();
         if has_others {
-            names.push(("Others".into(), None));
+            names.push((others.to_owned(), None));
         }
         (names, of_rows)
-    }
-
-    fn describe_places(&self, options: &Options, group: Group) -> String {
-        let name = options.x.map_or("row", |column| &self.columns[column].name);
-        let by = match group {
-            Group::Exact | Group::Ranges => format!(" by {name}"),
-            Group::Hour => format!(" by hour of {name}"),
-            Group::Day => format!(" by day of {name}"),
-            Group::Week => format!(" by week of {name}"),
-            Group::Month => format!(" by month of {name}"),
-            Group::Year => format!(" by year of {name}"),
-        };
-        match options.split {
-            Some(column) => format!("{by} and {}", self.columns[column].name),
-            None => by,
-        }
     }
 }
 

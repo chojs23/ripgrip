@@ -21,6 +21,7 @@ use uuid::Uuid;
 
 use crate::{
     editor::{Changed, SqlEditor},
+    language::{self, tr},
     search_list::{self, Key, search_row},
     settings::{self, settings},
     theme::{SMALL_TEXT, TEXT, code_font, dp, palette},
@@ -29,8 +30,6 @@ use crate::{
 };
 
 const HEIGHT: f32 = 360.;
-const HINT: &str = "Tab goes through the places written as ${}. A place can start with a text, as in ${orders}, and \
-                    those with the same text are filled in together.";
 
 pub struct TemplatesDialog {
     workspace: Entity<Workspace>,
@@ -106,11 +105,11 @@ impl TemplatesDialog {
             let (enter, click, escape) = (dialog.clone(), dialog.clone(), dialog.clone());
             let can_save = dialog.read(cx).problem().is_none();
             plain(window_dialog, dp(860.), cx)
-                .title("Statement Templates")
+                .title(tr!("Statement Templates"))
                 .child(dialog.clone())
                 .on_ok(move |_, _, cx| Self::save(&enter, cx))
                 .on_cancel(move |_, window, cx| Self::may_close(&escape, window, cx))
-                .footer(dialog_footer("Save", can_save, move |window, cx| {
+                .footer(dialog_footer(tr!("Save"), can_save, move |window, cx| {
                     if Self::save(&click, cx) {
                         window.close_dialog(cx);
                     }
@@ -127,8 +126,8 @@ impl TemplatesDialog {
         if dialog.read(cx).own() == settings(cx).templates {
             return true;
         }
-        let message = "What you have changed in the templates is not saved.".into();
-        let question = Question { title: "Discard Changes", message, button: "Discard" };
+        let message = tr!("What you have changed in the templates is not saved.").into();
+        let question = Question { title: tr!("Discard Changes"), message, button: tr!("Discard") };
         ask(question, window, cx, |window, cx| window.close_dialog(cx));
         false
     }
@@ -175,13 +174,13 @@ impl TemplatesDialog {
         self.rows.iter().enumerate().find_map(|(index, Row { template: Template { name, text }, .. })| {
             let is_same = |other: &Row| other.template.name.eq_ignore_ascii_case(name);
             if name.is_empty() {
-                Some("Type a short name for the new template".into())
+                Some(tr!("Type a short name for the new template").into())
             } else if !Template::is_name(name) {
-                Some(format!("The name {name} can only have letters, digits and _, and starts with no digit"))
+                Some(tr!("The name {name} can only have letters, digits and _, and starts with no digit", name))
             } else if self.rows[..index].iter().any(is_same) {
-                Some(format!("There are two templates called {name}"))
+                Some(tr!("There are two templates called {name}", name))
             } else {
-                text.trim().is_empty().then(|| format!("The template {name} has no text"))
+                text.trim().is_empty().then(|| tr!("The template {name} has no text", name))
             }
         })
     }
@@ -194,7 +193,9 @@ impl TemplatesDialog {
             }
             let own = dialog.own();
             let saved = settings::change(&dialog.workspace, cx, |settings| settings.templates = own);
-            dialog.error = saved.err().map(|error| format!("The templates could not be saved: {}", error.message));
+            dialog.error = saved.err().map(|error| {
+                tr!("The templates could not be saved: {error}", error = language::message(&error.message))
+            });
             cx.notify();
             dialog.error.is_none()
         })
@@ -208,9 +209,9 @@ impl TemplatesDialog {
         let colors = palette(cx);
         let row = &self.rows[index];
         let Template { name, text } = &row.template;
-        let label = SharedString::from(if name.is_empty() { "New template".to_owned() } else { name.clone() });
+        let label = SharedString::from(if name.is_empty() { tr!("New template").to_owned() } else { name.clone() });
         let text = SharedString::from(text.split_whitespace().take(20).collect::<Vec<_>>().join(" "));
-        let origin = row.usual.as_ref().map(|_| if row.is_own() { "Changed" } else { "Built-in" });
+        let origin = row.usual.as_ref().map(|_| if row.is_own() { tr!("Changed") } else { tr!("Built-in") });
         let small = |text: SharedString| div().text_size(SMALL_TEXT).text_color(colors.text_muted).child(text);
         search_row(index, label.clone(), index == self.selected, cx)
             .on_click(cx.listener(move |dialog, _, window, cx| dialog.select(index, window, cx)))
@@ -245,11 +246,11 @@ impl Render for TemplatesDialog {
 
         let row = &self.rows[self.selected];
         let is_built_in = row.usual.is_some();
-        let add = icon_button(IconName::Plus, "New Template", true, cx)
+        let add = icon_button(IconName::Plus, tr!("New Template"), true, cx)
             .on_click(cx.listener(|dialog, _, window, cx| dialog.add(String::new(), window, cx)));
         let remove = match is_built_in {
-            true => icon_button(IconName::Undo2, "Use the Usual Text", row.is_own(), cx),
-            false => icon_button(IconName::Trash, "Delete Template", true, cx),
+            true => icon_button(IconName::Undo2, tr!("Use the Usual Text"), row.is_own(), cx),
+            false => icon_button(IconName::Trash, tr!("Delete Template"), true, cx),
         };
         let remove = remove.on_click(cx.listener(|dialog, _, window, cx| dialog.remove(window, cx)));
 
@@ -257,7 +258,7 @@ impl Render for TemplatesDialog {
         let name = div()
             .key_context(search_list::CONTEXT)
             .on_action(cx.listener(Self::on_key))
-            .child(Input::new(&self.name).aria_label("Name").disabled(is_built_in));
+            .child(Input::new(&self.name).aria_label(tr!("Name")).disabled(is_built_in));
         let editor = div()
             .flex_1()
             .min_h_0()
@@ -273,14 +274,12 @@ impl Render for TemplatesDialog {
             .gap(dp(4.))
             .child(h_flex().gap(dp(4.)).child(add).child(remove))
             .child(list);
-        let right = v_flex()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .gap(dp(8.))
-            .child(name)
-            .child(editor)
-            .child(div().text_size(SMALL_TEXT).text_color(colors.text_muted).child(HINT));
+        let right = v_flex().flex_1().min_w_0().h_full().gap(dp(8.)).child(name).child(editor).child(
+            div().text_size(SMALL_TEXT).text_color(colors.text_muted).child(tr!(
+                "Tab goes through the places written as ${}. A place can start with a text, as in ${orders}, and \
+                    those with the same text are filled in together."
+            )),
+        );
         let message = match (&self.error, self.problem()) {
             (Some(error), _) => Some(icon_label(IconName::CircleAlert, error.clone(), colors.danger)),
             (None, problem) => problem.map(|problem| icon_label(IconName::Info, problem, colors.text_muted)),

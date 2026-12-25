@@ -15,6 +15,7 @@ use unicode_width::UnicodeWidthStr as _;
 
 use super::color_of;
 use crate::{
+    language::tr,
     theme::{SMALL_TEXT, dp, palette},
     widgets::small_text,
 };
@@ -64,7 +65,7 @@ fn line(chart: &Chart, place: usize, name_width: Rems, cx: &App) -> AnyElement {
     let colors = palette(cx);
     let name = SharedString::from(&chart.places[place].label);
     let values = chart.panels.iter().flat_map(|panel| &panel.series).map(|series| series.values[place]);
-    let values: Vec<String> = values.map(|value| value.map_or_else(|| "none".into(), number_label)).collect();
+    let values: Vec<String> = values.map(|value| value.map_or_else(|| tr!("none").into(), number_label)).collect();
     let is_cut = name.width() > MAX_LETTERS;
     let full_name = name.clone();
     let label = div().id("name").w(name_width).flex_none().text_right().truncate().text_color(colors.text_muted);

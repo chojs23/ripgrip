@@ -162,12 +162,6 @@ pub fn grouped(count: u64) -> String {
     groups.collect::<Vec<_>>().join(",")
 }
 
-/// "1 row", "2 rows".
-pub fn counted(count: impl ToString, noun: &str) -> String {
-    let count = count.to_string();
-    format!("{count} {noun}{}", if count == "1" { "" } else { "s" })
-}
-
 /// "9.7 MB".
 pub fn size_text(bytes: u64) -> String {
     const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];

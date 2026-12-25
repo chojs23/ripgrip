@@ -24,6 +24,7 @@ use crate::{
         groups::{Group, GroupId, Layout, OpenTab, Split, Which},
         tab::{Tab, titles},
     },
+    language::tr,
     theme::{ISLAND_GAP, TEXT, dp, palette, pixels},
     widgets::{self, closable_tab, icon_button, island, opens_menu, pinned_tab, toolbar},
 };
@@ -189,7 +190,7 @@ impl MainWindow {
             (id, titles.get(&id).cloned().unwrap_or_default(), tab.view.icon(cx), index == group.active)
         };
         let tabs: Vec<_> = group.list.iter().enumerate().map(item).collect();
-        let button = icon_button(IconName::ChevronDown, "All Tabs", true, cx);
+        let button = icon_button(IconName::ChevronDown, tr!("All Tabs"), true, cx);
         opens_menu(button, move |menu, _, cx| {
             let menu = menu.scrollable(true).max_h(pixels(dp(480.), cx)).check_side(Side::Right);
             tabs.iter().fold(menu, |menu, (id, title, icon, is_active)| {
@@ -286,27 +287,27 @@ fn tab_menu(menu: PopupMenu, tab: EntityId, app: &WeakEntity<MainWindow>, cx: &A
             let _ = app.update(cx, |app, cx| app.request_close(which, tab, window, cx));
         }))
     });
-    let pin = if is_pinned { "Unpin Tab" } else { "Pin Tab" };
+    let pin = if is_pinned { tr!("Unpin Tab") } else { tr!("Pin Tab") };
     let is_main = entity.read(cx).is_main;
-    let change_window = if is_main { "Open in New Window" } else { "Move to Main Window" };
+    let change_window = if is_main { tr!("Open in New Window") } else { tr!("Move to Main Window") };
     let can_be_opened_again = tabs.iter().any(|open| open.id() == tab && open.saved(cx).is_some());
     let (has_others, is_split) = (group.list.len() > 1, tabs.is_split());
-    menu.item(item("Reopen Closed Tab", tabs.has_closed(), |app, _, _, window, cx| app.reopen_tab(window, cx)))
+    menu.item(item(tr!("Reopen Closed Tab"), tabs.has_closed(), |app, _, _, window, cx| app.reopen_tab(window, cx)))
         .separator()
         .item(item(pin, true, |app, tab, _, _, cx| app.toggle_pin(tab, cx)))
         .separator()
-        .item(item("Split and Move Right", has_others, |app, tab, group, window, cx| {
+        .item(item(tr!("Split and Move Right"), has_others, |app, tab, group, window, cx| {
             app.split_off(tab, group, Axis::Horizontal, false, window, cx);
         }))
-        .item(item("Split and Move Down", has_others, |app, tab, group, window, cx| {
+        .item(item(tr!("Split and Move Down"), has_others, |app, tab, group, window, cx| {
             app.split_off(tab, group, Axis::Vertical, false, window, cx);
         }))
-        .item(item("Move to Opposite Group", is_split, |app, tab, _, window, cx| {
+        .item(item(tr!("Move to Opposite Group"), is_split, |app, tab, _, window, cx| {
             app.move_to_next_group(tab, window, cx);
         }))
         .item(item(change_window, can_be_opened_again, |app, tab, _, window, cx| app.change_window(tab, window, cx)))
         .separator()
-        .item(item("Select in Explorer", true, |app, tab, _, _, cx| {
+        .item(item(tr!("Select in Explorer"), true, |app, tab, _, _, cx| {
             if let Some(tab) = app.tabs.iter().find(|open| open.id() == tab) {
                 app.select_in_explorer(tab, false, cx);
             }

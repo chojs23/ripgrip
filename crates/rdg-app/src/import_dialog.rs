@@ -17,6 +17,7 @@ use rdg_db::{
 
 use crate::{
     backend::Work,
+    language::tr,
     theme::{code_font, dp, palette},
     widgets::{choice, icon_label},
     work_dialog::{Done, Words, WorkDialog, WorkForm},
@@ -50,10 +51,10 @@ impl ImportForm {
     ) {
         let file = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let words = Words {
-            title: format!("Import {file} into {}", table.name),
-            button: "Import",
+            title: tr!("Import {file} into {name}", file, name = table.name),
+            button: tr!("Import"),
             noun: "row",
-            undone: "Nothing was imported.",
+            undone: tr!("Nothing was imported."),
         };
         let columns = table.columns.iter().filter(|column| !column.generated);
         let form = cx.new(|cx| {
@@ -155,15 +156,20 @@ impl ImportForm {
         let names = preview.fields.clone();
         let label = move |field: Option<usize>| match field {
             Some(field) => names[field].clone().into(),
-            None => SharedString::from("(not imported)"),
+            None => SharedString::from(tr!("(not imported)")),
         };
-        let field_choice =
-            choice(format!("Field for {}", column.name), fields, *field, label, move |field, _, cx: &mut App| {
+        let field_choice = choice(
+            tr!("Field for {column}", column = column.name),
+            fields,
+            *field,
+            label,
+            move |field, _, cx: &mut App| {
                 form.update(cx, |form, cx| {
                     form.columns[index].1 = field;
                     cx.notify();
                 });
-            });
+            },
+        );
         let values = field.map(|field| first_values(preview, field, cx));
         h_flex()
             .gap(dp(12.))
@@ -209,34 +215,34 @@ pub fn format_options(
     on_nulls: impl Fn(&bool, &mut Window, &mut App) + 'static,
 ) -> Div {
     let delimiter = choice(
-        "Delimiter",
+        tr!("Delimiter"),
         DELIMITERS.map(|delimiter| CsvFormat { delimiter, ..format }),
         format,
         |format| match format.delimiter {
-            b',' => "Comma".into(),
-            b';' => "Semicolon".into(),
-            b'\t' => "Tab".into(),
-            _ => "Pipe".into(),
+            b',' => tr!("Comma").into(),
+            b';' => tr!("Semicolon").into(),
+            b'\t' => tr!("Tab").into(),
+            _ => tr!("Pipe").into(),
         },
         on_format.clone(),
     );
     let encoding = choice(
-        "Encoding",
+        tr!("Encoding"),
         ENCODINGS.map(|encoding| CsvFormat { encoding, ..format }),
         format,
         |format| match format.encoding.name() {
-            "EUC-KR" => "Korean (EUC-KR, CP949)".into(),
-            "Shift_JIS" => "Japanese (Shift JIS)".into(),
-            "windows-1252" => "Western (Windows-1252)".into(),
+            "EUC-KR" => tr!("Korean (EUC-KR, CP949)").into(),
+            "Shift_JIS" => tr!("Japanese (Shift JIS)").into(),
+            "windows-1252" => tr!("Western (Windows-1252)").into(),
             name => name.into(),
         },
         on_format.clone(),
     );
     let header = Checkbox::new("header")
-        .label("First row has the names")
+        .label(tr!("First row has the names"))
         .checked(format.has_header)
         .on_change(move |on, window, cx| on_format(CsvFormat { has_header: *on, ..format }, window, cx));
-    let nulls = Checkbox::new("nulls").label("Empty is NULL").checked(empty_is_null).on_change(on_nulls);
+    let nulls = Checkbox::new("nulls").label(tr!("Empty is NULL")).checked(empty_is_null).on_change(on_nulls);
     h_flex().flex_wrap().gap(dp(12.)).child(delimiter).child(encoding).child(header).child(nulls)
 }
 

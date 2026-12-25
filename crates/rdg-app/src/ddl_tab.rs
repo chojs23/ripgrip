@@ -12,6 +12,7 @@ use rdg_db::{DataSource, DbObject, Result};
 use crate::{
     action::Action,
     editor::SqlEditor,
+    language::tr,
     theme::palette,
     widgets::{error_bar, icon_button, small_text, spinner, toolbar},
     workspace::Workspace,
@@ -101,9 +102,9 @@ impl DdlTab {
 impl Render for DdlTab {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
-        let reload = icon_button(IconName::RefreshCw, "Reload", true, cx)
+        let reload = icon_button(IconName::RefreshCw, tr!("Reload"), true, cx)
             .on_click(cx.listener(|tab, _, window, cx| tab.load(None, window, cx)));
-        let copy = icon_button(IconName::Copy, "Copy All", self.has_text, cx)
+        let copy = icon_button(IconName::Copy, tr!("Copy All"), self.has_text, cx)
             .on_click(cx.listener(|tab, _, _, cx| cx.emit(Action::Copy(tab.editor.read(cx).text(cx)))));
         let bar = toolbar(cx)
             .child(reload)

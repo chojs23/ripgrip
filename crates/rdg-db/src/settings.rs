@@ -14,6 +14,7 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    pub language: Language,
     pub look: Look,
     /// How large everything is, in percent.
     pub zoom: u32,
@@ -55,6 +56,17 @@ pub enum Look {
     System,
     Light,
     Dark,
+}
+
+/// The language of the menus and messages.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Language {
+    /// That of the operating system, if the app knows it.
+    #[default]
+    System,
+    English,
+    Korean,
 }
 
 /// Which tab to show when the one in front closes.
@@ -147,6 +159,7 @@ impl Format {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            language: Language::System,
             look: Look::System,
             zoom: 100,
             text_font: None,

@@ -14,6 +14,7 @@ use gpui_kit::{
 
 use crate::{
     grid::{Grid, GridModel as _},
+    language::tr,
     table_data::TableData,
     theme::{SMALL_TEXT, TEXT, code_font, code_row_height, code_text, dp, palette},
     widgets::small_text,
@@ -91,9 +92,9 @@ impl Render for RecordPanel {
         let grid = self.grid.read(cx);
         let panel = v_flex().size_full().border_l_1().border_color(colors.border).text_size(TEXT);
         let Some((row, _)) = grid.current(cx) else {
-            return panel.p(dp(8.)).child(small_text("Select a cell to see its row", colors.text_faint));
+            return panel.p(dp(8.)).child(small_text(tr!("Select a cell to see its row"), colors.text_faint));
         };
-        let title = format!("Row {}", grid.model(cx).row_label(row));
+        let title = tr!("Row {number}", number = grid.model(cx).row_label(row));
         let count = grid.shown_columns(cx).len();
         let fields = uniform_list("record", count, cx.processor(Self::fields)).track_scroll(&self.scroll).size_full();
         panel

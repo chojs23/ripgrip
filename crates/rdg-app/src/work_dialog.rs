@@ -21,8 +21,8 @@ use gpui_kit::{
 use rdg_db::{DataSource, ErrorKind, Outcome};
 
 use crate::{
-    action::counted,
     backend::{Backend, Command, Event, SessionHandle, Work},
+    language::{self, counted, tr},
     theme::{TEXT, dp, palette},
     widgets::{dialog_button, icon_label, plain, small_text, spinner},
     workspace::Workspace,
@@ -117,7 +117,7 @@ impl<F: WorkForm> WorkDialog<F> {
         let this = dialog.read(cx);
         let (cancel, run) = (dialog.clone(), dialog.clone());
         let cancel =
-            dialog_button(Button::new("cancel").label("Cancel").track_focus(&this.cancel), move |window, cx| {
+            dialog_button(Button::new("cancel").label(tr!("Cancel")).track_focus(&this.cancel), move |window, cx| {
                 if cancel.update(cx, |dialog, cx| dialog.may_close(cx)) {
                     window.close_dialog(cx);
                 }
@@ -127,7 +127,7 @@ impl<F: WorkForm> WorkDialog<F> {
         let ok = dialog_button(ok, move |window, cx| run.update(cx, |dialog, cx| dialog.run(window, cx)));
         let progress = this.running.map(|count| {
             let stopping = this.stop.load(Ordering::Relaxed);
-            let text = if stopping { "Stopping…".into() } else { counted(count, this.words.noun) };
+            let text = if stopping { tr!("Stopping…").into() } else { counted(count, this.words.noun) };
             h_flex().gap(dp(8.)).child(spinner(cx)).child(small_text(text, palette(cx).text_muted))
         });
         h_flex().justify_end().gap(dp(8.)).children(progress).child(cancel).child(ok)
@@ -179,8 +179,8 @@ impl<F: WorkForm> WorkDialog<F> {
                     Err(error) => {
                         self.error = Some(match error.kind {
                             _ if undone.is_empty() => error.message.into(),
-                            ErrorKind::Cancelled => format!("Stopped. {undone}").into(),
-                            _ => format!("{undone} {}", error.message).into(),
+                            ErrorKind::Cancelled => tr!("Stopped. {result}", result = undone).into(),
+                            _ => format!("{undone} {}", language::message(&error.message)).into(),
                         });
                         if let Some((source, work)) = self.started.take()
                             && work.leaves_parts()

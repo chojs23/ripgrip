@@ -19,6 +19,7 @@ use rdg_sql::{Bound, Parameter, parameters};
 
 use crate::{
     editor::SqlEditor,
+    language::tr,
     theme::{TEXT, code_font, dp, palette},
     widgets::{dialog_footer, plain},
     workspace::Workspace,
@@ -150,13 +151,13 @@ impl ParameterDialog {
         window.open_dialog(cx, move |view, _, cx| {
             let (enter, click) = (dialog.clone(), dialog.clone());
             plain(view, dp(560.), cx)
-                .title("Parameters")
+                .title(tr!("Parameters"))
                 .child(dialog.clone())
                 .on_ok(move |_, window, cx| {
                     Self::confirm(&enter, window, cx);
                     true
                 })
-                .footer(dialog_footer("Run", true, move |window, cx| {
+                .footer(dialog_footer(tr!("Run"), true, move |window, cx| {
                     window.close_dialog(cx);
                     Self::confirm(&click, window, cx);
                 }))

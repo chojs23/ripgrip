@@ -32,10 +32,11 @@ use rdg_db::{
 use uuid::Uuid;
 
 use crate::{
-    action::{Action, counted, grouped},
+    action::{Action, grouped},
     app::NewConsole,
     keys::{Area, Command, bind},
-    settings::settings,
+    language::{counted, tr},
+    settings::{self, settings},
     theme::{self, Palette, TEXT, dp, palette},
     widgets::{MenuKey, TreeRow, icon_button, opens_menu, toolbar, tree_row},
     workspace::{FirstLoaded, SourceState, Workspace},
@@ -95,6 +96,31 @@ pub struct Explorer {
 /// The path to a node, as a hash. It stays the same when the tree is loaded again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct NodeId(u64);
+
+#[derive(Clone, Copy, PartialEq, Hash)]
+enum Folder {
+    Consoles,
+    Tables,
+    Views,
+    Routines,
+    Columns,
+    ForeignKeys,
+    Indexes,
+}
+
+impl Folder {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Consoles => tr!("consoles"),
+            Self::Tables => tr!("tables"),
+            Self::Views => tr!("views"),
+            Self::Routines => tr!("routines"),
+            Self::Columns => tr!("columns"),
+            Self::ForeignKeys => tr!("foreign keys"),
+            Self::Indexes => tr!("indexes"),
+        }
+    }
+}
 
 impl NodeId {
     fn source(source: Uuid) -> Self {
@@ -208,15 +234,15 @@ impl Tree<'_> {
     }
 
     /// A folder with the number of its children. Returns its id if it is open.
-    fn folder(&mut self, parent: NodeId, depth: usize, name: &str, count: usize) -> Option<NodeId> {
+    fn folder(&mut self, parent: NodeId, depth: usize, folder: Folder, count: usize) -> Option<NodeId> {
         if count == 0 {
             return None;
         }
-        let id = parent.with(name);
+        let id = parent.with(folder);
         // While filtering, folders open by themselves to show what matches.
         let open = !self.filter.is_empty() || self.expanded.contains(&id);
         let tint = self.colors.text_muted;
-        let node = self.push(id, depth, IconName::Folder, tint, name, Target::Folder);
+        let node = self.push(id, depth, IconName::Folder, tint, folder.name(), Target::Folder);
         node.detail = count.to_string();
         node.open = Some(open);
         open.then_some(id)
@@ -236,7 +262,7 @@ impl Tree<'_> {
         let node = self.push(id, 0, IconName::Database, tint, &source.name, Target::Source);
         node.open = Some(open);
         node.detail = match state {
-            Some(state) if state.is_loading() => "loading…".into(),
+            Some(state) if state.is_loading() => tr!("loading…").into(),
             _ => source.engine.label().into(),
         };
         if !has_databases {
@@ -246,7 +272,7 @@ impl Tree<'_> {
 
         self.error(id, 1, state);
         if self.filter.is_empty()
-            && let Some(folder) = self.folder(id, 1, "consoles", state.consoles.len())
+            && let Some(folder) = self.folder(id, 1, Folder::Consoles, state.consoles.len())
         {
             for console in &state.consoles {
                 let target = Target::Console(console.clone());
@@ -297,7 +323,8 @@ impl Tree<'_> {
         let shown = workspace.shown_schemas(self.source).count();
         if let Some(node) = self.nodes.last_mut().filter(|_| shown < all) {
             let gap = if node.detail.is_empty() { "" } else { "  " };
-            node.detail += &format!("{gap}{shown} of {all} schemas");
+            node.detail += gap;
+            node.detail += &tr!("{count} of {all} schemas", count = shown, all);
         }
     }
 
@@ -311,7 +338,7 @@ impl Tree<'_> {
         let node = self.push(id, 1, IconName::Database, self.colors.text_muted, name, Target::Database);
         node.open = Some(open);
         if has_state && state.is_some_and(SourceState::is_loading) {
-            node.detail = "loading…".into();
+            node.detail = tr!("loading…").into();
         }
         self.count_schemas(workspace);
         if let Some(state) = state.filter(|_| open) {
@@ -340,9 +367,9 @@ impl Tree<'_> {
             return;
         }
         let (views, tables): (Vec<&Table>, Vec<&Table>) = tables.into_iter().partition(|t| t.kind.is_view());
-        for (name, group) in [("tables", tables), ("views", views)] {
-            let folder = self.folder(id, depth + 1, name, group.len());
-            if let Some(node) = self.nodes.last_mut().filter(|_| name == "tables" && !group.is_empty()) {
+        for (kind, group) in [(Folder::Tables, tables), (Folder::Views, views)] {
+            let folder = self.folder(id, depth + 1, kind, group.len());
+            if let Some(node) = self.nodes.last_mut().filter(|_| kind == Folder::Tables && !group.is_empty()) {
                 node.target = Target::Tables(schema.name.clone());
             }
             if let Some(folder) = folder {
@@ -351,7 +378,7 @@ impl Tree<'_> {
                 }
             }
         }
-        if let Some(folder) = self.folder(id, depth + 1, "routines", routines.len()) {
+        if let Some(folder) = self.folder(id, depth + 1, Folder::Routines, routines.len()) {
             for (index, routine) in routines.into_iter().enumerate() {
                 // Routines can share a name and differ only in their arguments.
                 let id = folder.with((&routine.name, index));
@@ -381,7 +408,7 @@ impl Tree<'_> {
         // The filter is for table names. Inside a table everything stays visible,
         // and its folders open and close as usual.
         let filter = std::mem::take(&mut self.filter);
-        if let Some(folder) = self.folder(id, depth + 1, "columns", table.columns.len()) {
+        if let Some(folder) = self.folder(id, depth + 1, Folder::Columns, table.columns.len()) {
             for column in &table.columns {
                 let (icon, tint) = match column.primary_key {
                     true => (IconName::KeyRound, colors.warning),
@@ -391,17 +418,19 @@ impl Tree<'_> {
                 let node = self.push(folder.with(&column.name), depth + 2, icon, tint, &column.name, target);
                 node.detail = column.type_name.clone();
                 if column.not_null {
-                    node.detail += " not null";
+                    node.detail += " ";
+                    node.detail += tr!("not null");
                 }
                 if column.identity {
-                    node.detail += " auto increment";
+                    node.detail += " ";
+                    node.detail += tr!("auto increment");
                 }
                 if let Some(default) = &column.default {
                     node.detail += &format!(" = {default}");
                 }
             }
         }
-        if let Some(folder) = self.folder(id, depth + 1, "foreign keys", table.foreign_keys.len()) {
+        if let Some(folder) = self.folder(id, depth + 1, Folder::ForeignKeys, table.foreign_keys.len()) {
             for key in &table.foreign_keys {
                 let target = part(&key.name, PartKind::ForeignKey);
                 let node = self.push(folder.with(&key.name), depth + 2, IconName::Link, colors.link, &key.name, target);
@@ -409,7 +438,7 @@ impl Tree<'_> {
                 node.detail = format!("({from}) → {} ({to})", key.target_table);
             }
         }
-        if let Some(folder) = self.folder(id, depth + 1, "indexes", table.indexes.len()) {
+        if let Some(folder) = self.folder(id, depth + 1, Folder::Indexes, table.indexes.len()) {
             for index in &table.indexes {
                 let tint = colors.text_muted;
                 let target = part(&index.name, if index.constraint { PartKind::Constraint } else { PartKind::Index });
@@ -426,7 +455,8 @@ impl EventEmitter<Action> for Explorer {}
 
 impl Explorer {
     pub fn new(workspace: &Entity<Workspace>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter tables").clean_on_escape());
+        let filter = cx.new(|cx| InputState::new(window, cx).clean_on_escape());
+        settings::hint(&filter, || tr!("Filter tables"), window, cx);
         let subscriptions = [
             cx.observe(workspace, |_, _, cx| cx.notify()),
             cx.subscribe(workspace, |explorer, workspace, FirstLoaded(source), cx| {
@@ -460,7 +490,7 @@ impl Explorer {
         let default = schemas.find(|schema| Some(&schema.name) == default);
         if let Some(schema) = default.or_else(|| workspace.shown_schemas(source).next()) {
             let schema = NodeId::schema(source, &schema.name);
-            self.expanded.extend([schema, schema.with("tables"), schema.with("views")]);
+            self.expanded.extend([schema, schema.with(Folder::Tables), schema.with(Folder::Views)]);
         }
     }
 
@@ -485,7 +515,7 @@ impl Explorer {
         let path = match spot {
             Spot::Source => vec![root],
             Spot::Console(name) => {
-                let folder = root.with("consoles");
+                let folder = root.with(Folder::Consoles);
                 vec![root, folder, folder.with(name)]
             }
             Spot::Schema(name) => vec![root, database, schema(name)],
@@ -493,7 +523,7 @@ impl Explorer {
                 let schema = schema(name);
                 let (folder, node) = match kind {
                     ObjectKind::Table(kind) => {
-                        let folder = schema.with(if kind.is_view() { "views" } else { "tables" });
+                        let folder = schema.with(if kind.is_view() { Folder::Views } else { Folder::Tables });
                         (folder, folder.with(object))
                     }
                     ObjectKind::Routine { arguments, .. } => {
@@ -501,7 +531,7 @@ impl Explorer {
                         let routines = schemas.iter().filter(|schema| schema.name == *name).flat_map(|s| &s.routines);
                         let same = |routine: &Routine| (&routine.name, &routine.arguments) == (object, arguments);
                         let index = routines.into_iter().position(same).unwrap_or_default();
-                        let folder = schema.with("routines");
+                        let folder = schema.with(Folder::Routines);
                         (folder, folder.with((object, index)))
                     }
                 };
@@ -643,14 +673,14 @@ impl Explorer {
                 }
             }))
         };
-        let refresh = with_source(IconName::RefreshCw, "Refresh", Action::Refresh);
-        let console = with_source(IconName::SquareTerminal, "New Query Console", Action::NewConsole);
+        let refresh = with_source(IconName::RefreshCw, tr!("Refresh"), Action::Refresh);
+        let console = with_source(IconName::SquareTerminal, tr!("New Query Console"), Action::NewConsole);
         let explorer = cx.weak_entity();
-        let add = icon_button(IconName::Plus, "New Data Source", true, cx);
+        let add = icon_button(IconName::Plus, tr!("New Data Source"), true, cx);
         let add = opens_menu(add, move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
         toolbar(cx)
             .border_b_0()
-            .child(div().flex_1().pl(dp(4.)).font_weight(FontWeight::SEMIBOLD).child("Database Explorer"))
+            .child(div().flex_1().pl(dp(4.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Database Explorer")))
             .child(add)
             .child(refresh)
             .child(console)
@@ -735,7 +765,7 @@ impl Render for Explorer {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.rebuild(cx);
         let colors = palette(cx);
-        let field = Input::new(&self.filter).aria_label("Filter tables").with_size(Size::Small);
+        let field = Input::new(&self.filter).aria_label(tr!("Filter tables")).with_size(Size::Small);
         let panel = v_flex()
             .size_full()
             .text_size(TEXT)
@@ -743,9 +773,9 @@ impl Render for Explorer {
             .child(div().px(dp(10.)).pb(dp(8.)).border_b_1().border_color(colors.border).child(field));
         if self.workspace.read(cx).sources().is_empty() {
             let explorer = cx.weak_entity();
-            let add = Button::new("first-source").label("New Data Source");
+            let add = Button::new("first-source").label(tr!("New Data Source"));
             let add = opens_menu(add, move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
-            let hint = div().text_color(colors.text_faint).child("No data sources yet");
+            let hint = div().text_color(colors.text_faint).child(tr!("No data sources yet"));
             return panel.child(v_flex().items_center().pt(dp(28.)).gap(dp(10.)).child(hint).child(add));
         }
         let list =
@@ -753,7 +783,7 @@ impl Render for Explorer {
         let tree = div()
             .id("explorer")
             .role(Role::Tree)
-            .aria_label("Database Explorer")
+            .aria_label(tr!("Database Explorer"))
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::on_key))
@@ -833,71 +863,74 @@ fn context_menu(
         let emit = emit.clone();
         PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
     };
-    let beside = opening(node).map(|action| item("Open in Right Split", Action::OpenBeside(Box::new(action))));
+    let beside = opening(node).map(|action| item(tr!("Open in Right Split"), Action::OpenBeside(Box::new(action))));
     let source = node.source;
     let menu = menu.min_w(px(180.));
     match &node.target {
         Target::Source => menu
-            .item(item("New Query Console", Action::NewConsole(source)))
-            .item(item("Refresh", Action::Refresh(source)))
-            .when(has_schemas, |menu| menu.item(item("Choose Schemas…", Action::ChooseSchemas(source))))
-            .when(engine.has_status(), |menu| menu.item(item("Show Status", Action::ShowStatus(source))))
+            .item(item(tr!("New Query Console"), Action::NewConsole(source)))
+            .item(item(tr!("Refresh"), Action::Refresh(source)))
+            .when(has_schemas, |menu| menu.item(item(tr!("Choose Schemas…"), Action::ChooseSchemas(source))))
+            .when(engine.has_status(), |menu| menu.item(item(tr!("Show Status"), Action::ShowStatus(source))))
             .separator()
-            .item(item("Properties…", Action::EditSource(source)))
-            .item(item("Duplicate", Action::DuplicateSource(source)))
-            .item(item("Remove…", Action::RemoveSource(source))),
+            .item(item(tr!("Properties…"), Action::EditSource(source)))
+            .item(item(tr!("Duplicate"), Action::DuplicateSource(source)))
+            .item(item(tr!("Remove…"), Action::RemoveSource(source))),
         Target::Database => menu
-            .item(item("New Query Console", Action::NewConsole(source)))
-            .item(item("Refresh", Action::Refresh(source)))
-            .when(has_schemas, |menu| menu.item(item("Choose Schemas…", Action::ChooseSchemas(source))))
-            .when(engine.has_status(), |menu| menu.item(item("Show Status", Action::ShowStatus(source))))
+            .item(item(tr!("New Query Console"), Action::NewConsole(source)))
+            .item(item(tr!("Refresh"), Action::Refresh(source)))
+            .when(has_schemas, |menu| menu.item(item(tr!("Choose Schemas…"), Action::ChooseSchemas(source))))
+            .when(engine.has_status(), |menu| menu.item(item(tr!("Show Status"), Action::ShowStatus(source))))
             .separator()
-            .item(item("Copy Name", Action::Copy(node.label.to_string()))),
+            .item(item(tr!("Copy Name"), Action::Copy(node.label.to_string()))),
         Target::Keys => menu
-            .item(item("Show Keys", Action::OpenKeys(source)))
+            .item(item(tr!("Show Keys"), Action::OpenKeys(source)))
             .when_some(beside, PopupMenu::item)
-            .item(item("New Query Console", Action::NewConsole(source)))
-            .item(item("Refresh", Action::Refresh(source))),
+            .item(item(tr!("New Query Console"), Action::NewConsole(source)))
+            .item(item(tr!("Refresh"), Action::Refresh(source))),
         Target::Schema(name) => menu
-            .item(item("New Query Console", Action::NewConsole(source)))
-            .item(item("Refresh", Action::Refresh(source)))
+            .item(item(tr!("New Query Console"), Action::NewConsole(source)))
+            .item(item(tr!("Refresh"), Action::Refresh(source)))
             .when(engine.is_relational(), |menu| {
                 let schema = name.clone();
-                menu.item(item("Show Diagram", Action::ShowDiagram { source, schema: schema.clone(), table: None }))
-                    .item(item("Compare Structure…", Action::CompareStructure { source, schema: schema.clone() }))
-                    .item(item("Dump to SQL File…", Action::Dump { source, schema, table: None }))
+                menu.item(item(
+                    tr!("Show Diagram"),
+                    Action::ShowDiagram { source, schema: schema.clone(), table: None },
+                ))
+                .item(item(tr!("Compare Structure…"), Action::CompareStructure { source, schema: schema.clone() }))
+                .item(item(tr!("Dump to SQL File…"), Action::Dump { source, schema, table: None }))
             })
-            .item(item("Hide Schema", Action::HideSchema { source, schema: name.clone() }))
+            .item(item(tr!("Hide Schema"), Action::HideSchema { source, schema: name.clone() }))
             .separator()
-            .item(item("Copy Name", Action::Copy(name.clone()))),
+            .item(item(tr!("Copy Name"), Action::Copy(name.clone()))),
         Target::Console(console) => menu
-            .item(item("Open", Action::OpenConsole(console.clone())))
+            .item(item(tr!("Open"), Action::OpenConsole(console.clone())))
             .when_some(beside, PopupMenu::item)
-            .item(item("Delete…", Action::DeleteConsole(console.clone()))),
+            .item(item(tr!("Delete…"), Action::DeleteConsole(console.clone()))),
         Target::Object(object) => {
             let is_table = matches!(object.kind, ObjectKind::Table(_));
-            menu.when(is_table, |menu| menu.item(item("Open Data", open_object(source, object))))
+            menu.when(is_table, |menu| menu.item(item(tr!("Open Data"), open_object(source, object))))
                 .when_some(beside, PopupMenu::item)
                 .when_some(template::call(engine, object), |menu, sql| {
-                    menu.item(item("Call in Console", Action::NewQuery { source, sql }))
+                    menu.item(item(tr!("Call in Console"), Action::NewQuery { source, sql }))
                 })
-                .item(item("Show DDL", Action::ShowDdl { source, object: object.clone(), column: None }))
-                .item(item("New Query Console", Action::NewConsole(source)))
+                .item(item(tr!("Show DDL"), Action::ShowDdl { source, object: object.clone(), column: None }))
+                .item(item(tr!("New Query Console"), Action::NewConsole(source)))
                 .when(is_table && engine.is_relational(), |menu| {
-                    menu.item(item("Copy Table to…", Action::CopyTable { source, table: object.clone() }))
+                    menu.item(item(tr!("Copy Table to…"), Action::CopyTable { source, table: object.clone() }))
                 })
                 .when(object.kind == ObjectKind::Table(TableKind::Table) && engine.is_relational(), |menu| {
                     let (schema, table) = (object.schema.clone(), Some(object.name.clone()));
                     let diagram = Action::ShowDiagram { source, schema: schema.clone(), table: table.clone() };
-                    menu.item(item("Show Diagram", diagram))
-                        .item(item("Compare Data…", Action::CompareRows { source, table: object.clone() }))
-                        .item(item("Dump to SQL File…", Action::Dump { source, schema, table }))
+                    menu.item(item(tr!("Show Diagram"), diagram))
+                        .item(item(tr!("Compare Data…"), Action::CompareRows { source, table: object.clone() }))
+                        .item(item(tr!("Dump to SQL File…"), Action::Dump { source, schema, table }))
                 })
                 .separator()
-                .item(item("Copy Name", Action::Copy(object.name.clone())))
+                .item(item(tr!("Copy Name"), Action::Copy(object.name.clone())))
         }
-        Target::Part(_) | Target::Message => menu.item(item("Copy", Action::Copy(node.label.to_string()))),
-        Target::Folder | Target::Tables(_) => menu.item(item("Refresh", Action::Refresh(source))),
+        Target::Part(_) | Target::Message => menu.item(item(tr!("Copy"), Action::Copy(node.label.to_string()))),
+        Target::Folder | Target::Tables(_) => menu.item(item(tr!("Refresh"), Action::Refresh(source))),
     }
 }
 
@@ -920,34 +953,34 @@ fn change_menu(
         _ => false,
     };
     if can_have_schemas {
-        entries.push(("New Schema…", Action::NewSchema(source)));
+        entries.push((tr!("New Schema…"), Action::NewSchema(source)));
     }
     if let Target::Schema(schema) | Target::Tables(schema) = &node.target {
-        entries.push(("New Table…", Action::EditTable { source, schema: schema.clone(), table: None }));
-        entries.push(("Import CSV as New Table…", Action::ImportNew { source, schema: schema.clone() }));
+        entries.push((tr!("New Table…"), Action::EditTable { source, schema: schema.clone(), table: None }));
+        entries.push((tr!("Import CSV as New Table…"), Action::ImportNew { source, schema: schema.clone() }));
     }
     if let Target::Schema(schema) = &node.target {
-        entries.push(("New View in Console", Action::NewQuery { source, sql: template::view(engine, schema) }));
+        entries.push((tr!("New View in Console"), Action::NewQuery { source, sql: template::view(engine, schema) }));
     }
     let schema_to_run_in = match &node.target {
         Target::Source | Target::Database => Some(None),
         Target::Schema(schema) => Some(Some(schema.clone())),
         _ => None,
     };
-    entries.extend(schema_to_run_in.map(|schema| ("Run SQL File…", Action::RunFile { source, schema })));
-    entries.extend(node.target.table_to_edit(source).map(|action| ("Modify Table…", action)));
+    entries.extend(schema_to_run_in.map(|schema| (tr!("Run SQL File…"), Action::RunFile { source, schema })));
+    entries.extend(node.target.table_to_edit(source).map(|action| (tr!("Modify Table…"), action)));
     if let Some(item) = node.target.item() {
         if change::rename(engine, &item, "name").is_some() {
-            entries.push(("Rename…", Action::Rename { source, item: item.clone() }));
+            entries.push((tr!("Rename…"), Action::Rename { source, item: item.clone() }));
         }
         if let Item::Object(table) = &item
             && table.kind == ObjectKind::Table(TableKind::Table)
         {
-            entries.push(("Import CSV…", Action::Import { source, table: table.clone() }));
-            entries.push(("Truncate…", Action::Truncate { source, table: table.clone() }));
+            entries.push((tr!("Import CSV…"), Action::Import { source, table: table.clone() }));
+            entries.push((tr!("Truncate…"), Action::Truncate { source, table: table.clone() }));
         }
         if change::drop(engine, &item, false).is_some() {
-            entries.push(("Drop…", Action::Drop { source, item }));
+            entries.push((tr!("Drop…"), Action::Drop { source, item }));
         }
     }
     let menu = menu.when(!entries.is_empty(), PopupMenu::separator);

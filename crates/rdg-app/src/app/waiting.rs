@@ -11,6 +11,7 @@ use gpui_kit::{
 use rdg_db::{DataSource, SavedTab};
 
 use crate::{
+    language::tr,
     theme::{dp, palette},
     widgets::{small_text, spinner},
     workspace::Workspace,
@@ -59,13 +60,14 @@ impl Render for WaitingTab {
         let colors = palette(cx);
         let content = v_flex().track_focus(&self.focus).size_full().items_center().justify_center().gap(dp(12.));
         let Some(error) = &self.error else {
-            let text = format!("Reading the structure of {}…", self.source.title());
+            let text = tr!("Reading the structure of {source}…", source = self.source.title());
             return content.child(h_flex().gap(dp(8.)).child(spinner(cx)).child(small_text(text, colors.text_muted)));
         };
         let icon = Icon::new(IconName::CircleAlert).size(dp(15.)).flex_none().text_color(colors.danger);
         let text = div().id("error").aria_label(error.clone()).test_support().child(error.clone());
         let message = h_flex().max_w(dp(560.)).gap(dp(8.)).child(icon).child(text);
-        let retry = Button::new("try-again").label("Try Again").on_click(cx.listener(|_, _, _, cx| cx.emit(TryAgain)));
+        let retry =
+            Button::new("try-again").label(tr!("Try Again")).on_click(cx.listener(|_, _, _, cx| cx.emit(TryAgain)));
         content.child(message).child(retry)
     }
 }

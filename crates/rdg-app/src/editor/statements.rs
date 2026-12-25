@@ -19,6 +19,7 @@ use rdg_sql::split;
 
 use super::{ShowStatements, SqlEditor};
 use crate::{
+    language::tr,
     search_list::{self, Key, search_row},
     theme::{ROW_HEIGHT, SMALL_TEXT, TEXT, code_font, dp, palette},
     widgets::plain,
@@ -62,7 +63,7 @@ impl SqlEditor {
         let current = all.partition_point(|statement| statement.start <= caret).saturating_sub(1);
         let editor = cx.weak_entity();
         let list = cx.new(|cx| {
-            let search = cx.new(|cx| InputState::new(window, cx).placeholder("Words of the statement"));
+            let search = cx.new(|cx| InputState::new(window, cx).placeholder(tr!("Words of the statement")));
             let typed = cx.subscribe(&search, |list: &mut Statements, _, event, cx| {
                 if matches!(event, InputEvent::Change) {
                     list.find(cx);
@@ -78,7 +79,7 @@ impl SqlEditor {
         window.open_dialog(cx, move |dialog, _, cx| {
             let enter = list.clone();
             plain(dialog, dp(720.), cx)
-                .title("Go to Statement")
+                .title(tr!("Go to Statement"))
                 .overlay_closable(true)
                 .child(list.clone())
                 .on_ok(move |_, window, cx| Statements::choose(&enter, window, cx))
@@ -144,7 +145,7 @@ impl Render for Statements {
         let rows =
             cx.processor(|list, range: Range<usize>, _, cx| range.map(|index| list.row(index, cx)).collect::<Vec<_>>());
         let list = uniform_list("statements", self.found.len(), rows).track_scroll(&self.scroll).size_full();
-        let empty = div().h(ROW_HEIGHT).px(dp(8.)).text_color(palette(cx).text_muted).child("Nothing found");
+        let empty = div().h(ROW_HEIGHT).px(dp(8.)).text_color(palette(cx).text_muted).child(tr!("Nothing found"));
         let list = div()
             .h(ROW_HEIGHT * ROWS)
             .map(|panel| if self.found.is_empty() { panel.child(empty) } else { panel.child(list) })
@@ -154,7 +155,7 @@ impl Render for Statements {
             .on_action(cx.listener(Self::on_key))
             .text_size(TEXT)
             .gap(dp(8.))
-            .child(Input::new(&self.search).aria_label("Words of the statement"))
+            .child(Input::new(&self.search).aria_label(tr!("Words of the statement")))
             .child(list)
     }
 }

@@ -13,6 +13,7 @@ use rdg_db::{DataSource, Result, dump::Dump, script::Script};
 use crate::{
     backend::Work,
     editor::SqlEditor,
+    language::tr,
     theme::{dp, palette},
     widgets::small_text,
     work_dialog::{Done, Words, WorkDialog, WorkForm},
@@ -35,10 +36,10 @@ impl DumpForm {
         cx: &mut App,
     ) {
         let words = Words {
-            title: format!("Dump {} to {}", table.as_ref().unwrap_or(&schema), file_name(&path)),
-            button: "Dump",
+            title: tr!("Dump {name} to {file}", name = table.as_ref().unwrap_or(&schema), file = file_name(&path)),
+            button: tr!("Dump"),
             noun: "row",
-            undone: "The file was not written.",
+            undone: tr!("The file was not written."),
         };
         let dump = Dump { schema, table, with_structure: true, with_rows: true, path };
         let form = cx.new(|_| Self { source, dump });
@@ -62,13 +63,14 @@ impl Render for DumpForm {
                 cx.notify();
             }))
         };
-        let structure = check("structure", "Structure", self.dump.with_structure, |dump, on| dump.with_structure = on);
-        let rows = check("rows", "Rows", self.dump.with_rows, |dump, on| dump.with_rows = on);
+        let structure =
+            check("structure", tr!("Structure"), self.dump.with_structure, |dump, on| dump.with_structure = on);
+        let rows = check("rows", tr!("Rows"), self.dump.with_rows, |dump, on| dump.with_rows = on);
         v_flex()
             .gap(dp(10.))
             .child(structure)
             .child(rows)
-            .child(small_text("The file names no schema, so it can be run in another one.", muted))
+            .child(small_text(tr!("The file names no schema, so it can be run in another one."), muted))
     }
 }
 
@@ -90,10 +92,13 @@ impl ScriptForm {
         window: &mut Window,
         cx: &mut App,
     ) -> Result<()> {
-        let place = schema.as_ref().map(|schema| format!("{schema} of ")).unwrap_or_default();
+        let place = match &schema {
+            Some(schema) => tr!("{schema} of {source}", schema, source = source.title()),
+            None => source.title(),
+        };
         let words = Words {
-            title: format!("Run {} in {place}{}", file_name(&path), source.title()),
-            button: "Run",
+            title: tr!("Run {file} in {place}", file = file_name(&path), place),
+            button: tr!("Run"),
             noun: "line",
             undone: "",
         };
@@ -119,7 +124,7 @@ impl WorkForm for ScriptForm {
 impl Render for ScriptForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let keep_going = Checkbox::new("keep-going")
-            .label("Go on after a statement that fails")
+            .label(tr!("Go on after a statement that fails"))
             .checked(self.script.keep_going)
             .on_change(cx.listener(|form, on, _, cx| {
                 form.script.keep_going = *on;

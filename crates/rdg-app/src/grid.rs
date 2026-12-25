@@ -27,6 +27,7 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr as _};
 
 use crate::{
     keys::{Area, Command, bind},
+    language::{counted, tr},
     line_dialog::{GoToLine, ask_for_line},
     settings::settings,
     theme::{SMALL_TEXT, code_font, code_glyph, code_row_height, code_text, dp, palette, text_font, zoom},
@@ -486,26 +487,34 @@ impl<M: GridModel> Grid<M> {
         let label = |row| cells.model.row_label(row);
         let Some(last) = cells.model.row_count().checked_sub(1) else { return };
         let now = cells.selection.map(|(_, (row, column))| format!("{}:{}", label(row), column + 1));
-        let hint = format!("Row or row:column. Rows {}–{} are here", label(0), label(last));
+        let hint = tr!("Row or row:column. Rows {first}–{last} are here", first = label(0), last = label(last));
         let grid = cx.weak_entity();
         // The dialog gives the focus back to this grid, which it cannot do in the middle of this.
         window.defer(cx, move |window, cx| {
-            ask_for_line("Go to Row", now.unwrap_or_default(), hint, window, cx, move |(row, column), window, cx| {
-                let found = grid.update(cx, |grid, cx| {
-                    let cells = grid.cells(cx);
-                    let wanted = row.to_string();
-                    let row = (0..cells.model.row_count()).find(|row| cells.model.row_label(*row) == wanted)?;
-                    let current = cells.selection.map_or(0, |(_, (_, column))| column);
-                    let column = column.map_or(current, |column| column - 1).min(cells.shown.len().saturating_sub(1));
-                    let grid = cx.entity();
-                    // The dialog has the focus until it is closed.
-                    window.defer(cx, move |window, cx| {
-                        grid.update(cx, |grid, cx| grid.move_to((row, column), false, window, cx));
+            ask_for_line(
+                tr!("Go to Row"),
+                now.unwrap_or_default(),
+                hint,
+                window,
+                cx,
+                move |(row, column), window, cx| {
+                    let found = grid.update(cx, |grid, cx| {
+                        let cells = grid.cells(cx);
+                        let wanted = row.to_string();
+                        let row = (0..cells.model.row_count()).find(|row| cells.model.row_label(*row) == wanted)?;
+                        let current = cells.selection.map_or(0, |(_, (_, column))| column);
+                        let column =
+                            column.map_or(current, |column| column - 1).min(cells.shown.len().saturating_sub(1));
+                        let grid = cx.entity();
+                        // The dialog has the focus until it is closed.
+                        window.defer(cx, move |window, cx| {
+                            grid.update(cx, |grid, cx| grid.move_to((row, column), false, window, cx));
+                        });
+                        Some(())
                     });
-                    Some(())
-                });
-                matches!(found, Ok(Some(())))
-            });
+                    matches!(found, Ok(Some(())))
+                },
+            );
         });
     }
 
@@ -781,7 +790,7 @@ impl<M: GridModel> EntityInputHandler for Grid<M> {
 impl<M: GridModel> Render for Grid<M> {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let table = DataTable::new(&self.table)
-            .accessibility_label("Data")
+            .accessibility_label(tr!("Data"))
             .with_size(Size::Size(code_row_height(cx)))
             .header_row_height(code_row_height(cx) + px(2.))
             .bordered(false)
@@ -990,12 +999,13 @@ impl<M: GridModel> Cells<M> {
                     let _ = grid.update(cx, |grid, cx| grid.arrange_columns(cx, |cells| change(cells, position)));
                 })
             };
-            menu.item(item(if pinned { "Unpin Column" } else { "Pin Column" }, Self::toggle_pin))
-                .item(item("Hide Column", Self::hide).disabled(!can_hide))
-                .when(has_hidden, |menu| menu.item(item("Show All Columns", |cells, _| cells.show_all())))
+            menu.item(item(if pinned { tr!("Unpin Column") } else { tr!("Pin Column") }, Self::toggle_pin))
+                .item(item(tr!("Hide Column"), Self::hide).disabled(!can_hide))
+                .when(has_hidden, |menu| menu.item(item(tr!("Show All Columns"), |cells, _| cells.show_all())))
                 .separator()
                 .item(
-                    item("Reset Columns", |cells, _| cells.use_layout(&ColumnLayout::default())).disabled(!is_arranged),
+                    item(tr!("Reset Columns"), |cells, _| cells.use_layout(&ColumnLayout::default()))
+                        .disabled(!is_arranged),
                 )
         }
     }
@@ -1029,7 +1039,7 @@ fn describe(value: &Value) -> (SharedString, bool) {
         Value::Number(text) | Value::Text(text) | Value::Document(text) => (one_line(text).into(), true),
         Value::Bytes(bytes) => {
             let shown = Value::Bytes(bytes[..bytes.len().min(32)].to_vec()).display().unwrap_or_default();
-            let size = if bytes.len() > 32 { format!("{shown}… ({} bytes)", bytes.len()) } else { shown };
+            let size = if bytes.len() > 32 { format!("{shown}… ({})", counted(bytes.len(), "byte")) } else { shown };
             (size.into(), true)
         }
     }
@@ -1075,9 +1085,10 @@ impl<M: GridModel> TableDelegate for Cells<M> {
                 return header.into_any_element();
             }
             let grid = self.grid.clone();
-            let button = icon_button(IconName::EyeOff, "Show Hidden Columns", true, cx).on_click(move |_, _, cx| {
-                let _ = grid.update(cx, |grid, cx| grid.arrange_columns(cx, Cells::show_all));
-            });
+            let button =
+                icon_button(IconName::EyeOff, tr!("Show Hidden Columns"), true, cx).on_click(move |_, _, cx| {
+                    let _ = grid.update(cx, |grid, cx| grid.arrange_columns(cx, Cells::show_all));
+                });
             return header.justify_center().child(button).into_any_element();
         };
         let column = self.shown[position];
@@ -1207,7 +1218,9 @@ impl<M: GridModel> TableDelegate for Cells<M> {
                 let column = self.shown[position];
                 let (text, _) = self.cell_text(row, column);
                 match self.model.replaced(row, column) {
-                    Some(old) => format!("{text} instead of {}", self.describe(old, column).0).into(),
+                    Some(old) => {
+                        tr!("{value} instead of {old}", value = text, old = self.describe(old, column).0).into()
+                    }
                     None => text,
                 }
             }
@@ -1232,47 +1245,47 @@ impl<M: GridModel> TableDelegate for Cells<M> {
                 let _ = grid.update(cx, |grid, cx| run(grid, window, cx));
             })
         };
-        let menu = menu.item(item("Copy", |grid, _, cx| grid.copy(cx)));
+        let menu = menu.item(item(tr!("Copy"), |grid, _, cx| grid.copy(cx)));
         let Some((row, column)) = self.selection.map(|(_, (row, column))| (row, self.shown[column])) else {
             return menu;
         };
         let edit = |menu: PopupMenu| {
             let cell = self.model.can_edit(row, column);
-            menu.when(cell, |menu| menu.item(item("Edit", |grid, window, cx| grid.edit(true, window, cx))))
+            menu.when(cell, |menu| menu.item(item(tr!("Edit"), |grid, window, cx| grid.edit(true, window, cx))))
                 .when(cell && self.model.takes_null(), |menu| {
-                    menu.item(item("Set NULL", |_, _, cx| cx.emit(GridEvent::SetNull)))
+                    menu.item(item(tr!("Set NULL"), |_, _, cx| cx.emit(GridEvent::SetNull)))
                 })
                 .when(cell && self.model.has_defaults(), |menu| {
-                    menu.item(item("Set DEFAULT", |_, _, cx| cx.emit(GridEvent::SetDefault)))
+                    menu.item(item(tr!("Set DEFAULT"), |_, _, cx| cx.emit(GridEvent::SetDefault)))
                 })
                 .separator()
-                .item(item("Clone Row", |_, _, cx| cx.emit(GridEvent::CloneRow)))
-                .item(item("Delete Rows", |_, _, cx| cx.emit(GridEvent::DeleteRows)))
-                .item(item("Revert Rows", |_, _, cx| cx.emit(GridEvent::RevertRows)))
+                .item(item(tr!("Clone Row"), |_, _, cx| cx.emit(GridEvent::CloneRow)))
+                .item(item(tr!("Delete Rows"), |_, _, cx| cx.emit(GridEvent::DeleteRows)))
+                .item(item(tr!("Revert Rows"), |_, _, cx| cx.emit(GridEvent::RevertRows)))
         };
         let links = self.model.links(row, column);
         let follow = |menu: PopupMenu, (index, name): (usize, String)| {
             let grid = self.grid.clone();
-            menu.item(PopupMenuItem::new(format!("Go to {}", short(&name))).on_click(move |_, _, cx| {
+            menu.item(PopupMenuItem::new(tr!("Go to {name}", name = short(&name))).on_click(move |_, _, cx| {
                 let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::Follow(index)));
             }))
         };
         let is_one = self.selected_rows().is_some_and(|rows| rows.start() == rows.end());
         let keys = |menu: PopupMenu| {
             menu.separator()
-                .item(item("New Key…", |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::New))))
+                .item(item(tr!("New Key…"), |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::New))))
                 .when(is_one, |menu| {
-                    menu.item(item("Rename Key…", |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Rename))))
-                        .item(item("Duplicate Key…", |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Duplicate))))
+                    menu.item(item(tr!("Rename Key…"), |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Rename))))
+                        .item(item(tr!("Duplicate Key…"), |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Duplicate))))
                 })
                 .separator()
-                .item(item("Change Expiry…", |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::ChangeExpiry))))
-                .item(item("Delete Keys…", |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Delete))))
+                .item(item(tr!("Change Expiry…"), |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::ChangeExpiry))))
+                .item(item(tr!("Delete Keys…"), |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Delete))))
         };
         let stops = self.model.stops();
         let stop = |menu: PopupMenu, stop: &Stop| match stop {
-            Stop::Query => menu.item(item("Stop Query…", |_, _, cx| cx.emit(GridEvent::Stop(Stop::Query)))),
-            Stop::Session => menu.item(item("Disconnect…", |_, _, cx| cx.emit(GridEvent::Stop(Stop::Session)))),
+            Stop::Query => menu.item(item(tr!("Stop Query…"), |_, _, cx| cx.emit(GridEvent::Stop(Stop::Query)))),
+            Stop::Session => menu.item(item(tr!("Disconnect…"), |_, _, cx| cx.emit(GridEvent::Stop(Stop::Session)))),
         };
         menu.when(self.model.has_editable_rows(), edit)
             .when(self.model.has_keys(), keys)

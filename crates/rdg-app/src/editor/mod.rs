@@ -39,6 +39,7 @@ use self::{
 use crate::{
     action::Action,
     keys::{Area, Command, bind},
+    language::tr,
     line_dialog::{GoToLine, ask_for_line},
     settings,
     templates_dialog::TemplatesDialog,
@@ -476,7 +477,7 @@ impl SqlEditor {
         }
         let (text, caret) = (self.text(cx), self.state.read(cx).cursor());
         let Some(Usages { mut places, is_local }) = self.usages(&text, caret, true, cx) else {
-            return cx.emit(Action::info("There is no name at the caret that could be changed"));
+            return cx.emit(Action::info(tr!("There is no name at the caret that could be changed")));
         };
         let current = places.iter().position(|place| place.start <= caret && caret <= place.end).unwrap_or(0);
         let name = text[places[current].clone()].to_owned();
@@ -488,7 +489,7 @@ impl SqlEditor {
             state.set_selections(selections, cx);
         });
         if !is_local {
-            cx.emit(Action::info(format!("Typing changes {name} in this text only, not in the database")));
+            cx.emit(Action::info(tr!("Typing changes {name} in this text only, not in the database", name)));
         }
     }
 
@@ -498,7 +499,7 @@ impl SqlEditor {
         let Some(current) = places.iter().position(|place| place.start <= caret && caret <= place.end) else { return };
         let next = (current + if forward { 1 } else { places.len() - 1 }) % places.len();
         self.jump(places[next].start, cx);
-        cx.emit(Action::info(format!("Usage {} of {}", next + 1, places.len())));
+        cx.emit(Action::info(tr!("Usage {number} of {all}", number = next + 1, all = places.len())));
     }
 
     fn extend_selection(&mut self, cx: &mut Context<Self>) {
@@ -540,8 +541,8 @@ impl SqlEditor {
         let editor = cx.weak_entity();
         // The dialog gives the focus back to this editor, which it cannot do in the middle of this.
         window.defer(cx, move |window, cx| {
-            let hint = format!("Line or line:column. The last line is {last}");
-            ask_for_line("Go to Line", now, hint, window, cx, move |(line, column), _, cx| {
+            let hint = tr!("Line or line:column. The last line is {last}", last);
+            ask_for_line(tr!("Go to Line"), now, hint, window, cx, move |(line, column), _, cx| {
                 let _ = editor.update(cx, |editor, cx| {
                     let offset = offset_of(&editor.text(cx), line, column.unwrap_or(1));
                     editor.jump(offset, cx);
@@ -651,12 +652,12 @@ impl Render for SqlEditor {
         let has_no_templates = self.is_template || self.language.engine.get() == Engine::Redis;
         let editor = Editor::new(&self.state).readonly(read_only).context_menu(move |menu, _, cx| {
             let menu = menu
-                .menu_with_disabled("Rename", read_only, Box::new(Rename))
-                .menu("Next Usage", Box::new(NextUsage))
+                .menu_with_disabled(tr!("Rename"), read_only, Box::new(Rename))
+                .menu(tr!("Next Usage"), Box::new(NextUsage))
                 .separator()
-                .menu("Open Data", Box::new(OpenData))
-                .menu_with_disabled("Format SQL", read_only, Box::new(Format))
-                .menu_with_disabled("Save as Template…", has_no_templates, Box::new(SaveTemplate));
+                .menu(tr!("Open Data"), Box::new(OpenData))
+                .menu_with_disabled(tr!("Format SQL"), read_only, Box::new(Format))
+                .menu_with_disabled(tr!("Save as Template…"), has_no_templates, Box::new(SaveTemplate));
             default_context_menu(menu, state.read(cx).context_menu_capabilities())
         });
         div()

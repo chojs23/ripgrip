@@ -20,6 +20,7 @@ use crate::{
     ddl_tab::DdlTab,
     diagram_tab::DiagramTab,
     files::SqlFile,
+    language::tr,
     redis_tab::RedisTab,
     settings::settings,
     status_tab::StatusTab,
@@ -118,7 +119,7 @@ impl MainWindow {
         let console = match &saved.content {
             TabContent::Console(name) => {
                 let console = workspace.read(cx).console(saved.source, name).cloned();
-                Some(console.ok_or_else(|| DbError::query(format!("The console {name} is gone")))?)
+                Some(console.ok_or_else(|| DbError::query(tr!("The console {name} is gone", name)))?)
             }
             _ => None,
         };
@@ -126,7 +127,7 @@ impl MainWindow {
             database = console.database.as_deref();
         }
         let source = workspace.update(cx, |workspace, _| workspace.database_source(saved.source, database));
-        let source = source.ok_or_else(|| DbError::query("Its data source is gone"))?;
+        let source = source.ok_or_else(|| DbError::query(tr!("Its data source is gone")))?;
 
         let tab = match &saved.content {
             TabContent::Console(_) => {
@@ -210,7 +211,8 @@ impl MainWindow {
             return Err(DbError::query(error));
         }
         if state.is_some_and(|state| state.catalog.is_some()) {
-            return Err(DbError::query(format!("There is no table {schema}.{table} in {}", source.title())));
+            let table = format!("{schema}.{table}");
+            return Err(DbError::query(tr!("There is no table {table} in {source}", table, source = source.title())));
         }
         self.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(source.id, cx));
         Ok(())
@@ -309,8 +311,8 @@ impl MainWindow {
         if unsaved.is_empty() {
             return self.close(&tabs, window, cx);
         }
-        let title = if tabs.len() == 1 { "Close Tab?" } else { "Close Tabs?" };
-        let question = Question { title, message: unsaved.join("\n"), button: "Close" };
+        let title = if tabs.len() == 1 { tr!("Close Tab?") } else { tr!("Close Tabs?") };
+        let question = Question { title, message: unsaved.join("\n"), button: tr!("Close") };
         self.confirm(question, window, cx, move |app, window, cx| app.close(&tabs, window, cx));
     }
 

@@ -21,13 +21,14 @@ use rdg_db::{
 };
 
 use crate::{
-    action::{Action, counted, size_text, time_text},
+    action::{Action, size_text, time_text},
     backend::{Command, Event, Rows, SessionHandle},
     data_view::{DataEvent, DataView, chart_toggle, edit_buttons, panel_toggles, totals},
     files::choose_new_file,
     grid::{GridEvent, GridModel as _, KeyAction},
     key_dialogs::{DeleteForm, ExpiryForm, KeyNameForm, NewKeyForm},
     key_folders::{FolderChosen, KeyFolders},
+    language::{self, counted, tr},
     results::{PageMove, Target, copy_as, export_menus, exported, page_label, pager},
     settings::{self, settings},
     table_data::{Arrangement, TableData, next_sort},
@@ -63,7 +64,8 @@ impl Focusable for RedisTab {
 
 impl RedisTab {
     pub fn new(workspace: &Entity<Workspace>, source: DataSource, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let pattern = cx.new(|cx| InputState::new(window, cx).placeholder("All keys, or a pattern such as user:*"));
+        let pattern = cx.new(|cx| InputState::new(window, cx));
+        settings::hint(&pattern, || tr!("All keys, or a pattern such as user:*"), window, cx);
         // Each has a connection of its own. So a look at a value does not lose the place among
         // the keys, which the server only finds again by going through all of them.
         let [keys, value] = [(); 2].map(|()| cx.new(|cx| Pane::new(workspace, &source, window, cx)));
@@ -137,7 +139,10 @@ impl RedisTab {
     fn toggle_folders(&mut self, cx: &mut Context<Self>) {
         let saved = settings::change(&self.workspace, cx, |settings| settings.key_folders = !settings.key_folders);
         if let Err(error) = saved {
-            cx.emit(Action::error(format!("The settings could not be saved: {}", error.message)));
+            cx.emit(Action::error(tr!(
+                "The settings could not be saved: {error}",
+                error = language::message(&error.message)
+            )));
         }
         self.read_folders(cx);
         cx.notify();
@@ -165,7 +170,8 @@ impl RedisTab {
             pane.before_loading(window, cx, move |pane, cx| match &browse {
                 Some(browse) => pane.show(name.clone(), browse.clone(), cx),
                 None => {
-                    let message = format!("There is no view for the type {type_name}. A console can still read it.");
+                    let message =
+                        tr!("There is no view for the type {type}. A console can still read it.", type = type_name);
                     pane.show_message(name.clone(), message, cx);
                 }
             });
@@ -187,7 +193,7 @@ impl RedisTab {
             KeyAction::New => self.before_leaving(window, cx, move |window, cx| {
                 let tab = tab.clone();
                 let on_done = move |name: String, kind, _: &mut Window, cx: &mut App| {
-                    let message = format!("{name} created");
+                    let message = tr!("{name} created", name);
                     let _ = tab.update(cx, |tab, cx| tab.made(name, Some(kind), None, message, cx));
                 };
                 NewKeyForm::open(source.clone(), &workspace, on_done, window, cx);
@@ -202,7 +208,10 @@ impl RedisTab {
                     let (tab, old) = (tab.clone(), old.clone());
                     let gone = (!is_copy).then(|| key.clone());
                     let on_done = move |name: String, _: &mut Window, cx: &mut App| {
-                        let message = format!("{old} {} {name}", if is_copy { "copied to" } else { "renamed to" });
+                        let message = match is_copy {
+                            true => tr!("{old} copied to {name}", old, name),
+                            false => tr!("{old} renamed to {name}", old, name),
+                        };
                         let _ = tab.update(cx, |tab, cx| tab.made(name, kind, gone.clone(), message, cx));
                     };
                     KeyNameForm::open(key.clone(), is_copy, source.clone(), &workspace, on_done, window, cx);
@@ -220,7 +229,7 @@ impl RedisTab {
                 let first = data.value(rows[0], 2);
                 let is_same = rows.iter().all(|row| data.value(*row, 2) == first);
                 let seconds = first.display().filter(|_| is_same).and_then(|seconds| seconds.parse().ok());
-                let message = format!("Expiry of {} changed", counted(keys.len(), "key"));
+                let message = tr!("Expiry of {keys} changed", keys = counted(keys.len(), "key"));
                 let on_done = move |_: &mut Window, cx: &mut App| {
                     let _ = tab.update(cx, |tab, cx| {
                         cx.emit(Action::info(message.clone()));
@@ -281,7 +290,7 @@ impl RedisTab {
 
     /// Makes the tab forget keys that are gone.
     fn deleted(&mut self, keys: &[Vec<u8>], cx: &mut Context<Self>) {
-        cx.emit(Action::info(format!("{} deleted", counted(keys.len(), "key"))));
+        cx.emit(Action::info(tr!("{keys} deleted", keys = counted(keys.len(), "key"))));
         self.folders.update(cx, |folders, cx| folders.changed(keys, None, cx));
         // The pane can still show another key than the selected one, if that has edits.
         let shown = match self.value.read(cx).wanted().map(|page| &page.browse) {
@@ -324,21 +333,24 @@ impl RedisTab {
     pub fn unsaved(&self, cx: &App) -> Option<String> {
         let pane = self.value.read(cx);
         let count = pane.data.read(cx).unsaved(cx);
-        (count > 0).then(|| format!("{}: {} not submitted.", pane.name, counted(count, "change")))
+        (count > 0)
+            .then(|| tr!("{name}: {changes} not submitted.", name = pane.name, changes = counted(count, "change")))
     }
 
     fn filter_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let kinds = std::iter::once(None).chain(KeyKind::ALL.map(Some));
-        let label = |kind: Option<KeyKind>| kind.map_or("All Types", KeyKind::label).into();
+        let label = |kind: Option<KeyKind>| {
+            kind.map_or(tr!("All Types").into(), |kind| language::message(kind.label())).into_owned().into()
+        };
         let tab = cx.weak_entity();
-        let kind = choice("Type", kinds, self.kind, label, move |kind, _, cx| {
+        let kind = choice(tr!("Type"), kinds, self.kind, label, move |kind, _, cx| {
             let _ = tab.update(cx, |tab, cx| {
                 tab.kind = kind;
                 tab.find(cx);
             });
         });
-        let pattern = Input::new(&self.pattern).aria_label("Find keys").with_size(Size::Small);
-        let folders = toggle_button(IconName::FolderTree, "Folders", settings(cx).key_folders, cx);
+        let pattern = Input::new(&self.pattern).aria_label(tr!("Find keys")).with_size(Size::Small);
+        let folders = toggle_button(IconName::FolderTree, tr!("Folders"), settings(cx).key_folders, cx);
         toolbar(cx)
             .child(folders.on_click(cx.listener(|tab, _, _, cx| tab.toggle_folders(cx))))
             .child(div().flex_1().min_w_0().child(pattern))
@@ -360,7 +372,7 @@ impl Render for RedisTab {
         let value = match self.selected {
             Some(_) => self.value.clone().into_any_element(),
             None => {
-                let hint = small_text("Select a key to see its value", colors.text_faint);
+                let hint = small_text(tr!("Select a key to see its value"), colors.text_faint);
                 h_flex().size_full().justify_center().child(hint).into_any_element()
             }
         };
@@ -586,7 +598,7 @@ impl Pane {
                 self.busy = false;
                 let problem = result.err().map(|error| error.message);
                 if problem.is_none() {
-                    cx.emit(Action::info(format!("Changes to {} submitted", self.saved_name(cx))));
+                    cx.emit(Action::info(tr!("Changes to {name} submitted", name = self.saved_name(cx))));
                     self.data.update(cx, |view, cx| view.change(cx, TableData::accept));
                 }
                 match (self.next.take(), problem) {
@@ -618,7 +630,7 @@ impl Pane {
             && result.rows.is_empty()
             && !is_pattern(pattern)
         {
-            self.notice = Some("No key has this name. A * stands for any text, as in user:*".into());
+            self.notice = Some(tr!("No key has this name. A * stands for any text, as in user:*").into());
         }
         let reloaded = self.shown == self.page;
         let same_columns = self.data.read(cx).data(cx).result.columns == result.columns;
@@ -675,7 +687,7 @@ impl Pane {
         let result = &self.data.read(cx).data(cx).result;
         let pager = if is_text {
             // It is a single value, so there is nowhere to go.
-            let reload = icon_button(IconName::RefreshCw, "Reload", !self.busy, cx);
+            let reload = icon_button(IconName::RefreshCw, tr!("Reload"), !self.busy, cx);
             let on_click = cx.listener(|pane, _, window, cx| pane.before_loading(window, cx, Pane::reload));
             reload.on_click(on_click).into_any_element()
         } else {
@@ -696,7 +708,7 @@ impl Pane {
         let exports = export_menus(self.source.engine, cx, move |target, window, cx| {
             let _ = pane.update(cx, |pane, cx| pane.export(target, window, cx));
         });
-        let cancel = tinted_icon_button(IconName::Square, "Cancel", true, colors.danger, cx);
+        let cancel = tinted_icon_button(IconName::Square, tr!("Cancel"), true, colors.danger, cx);
         toolbar(cx)
             .child(pager)
             .child(toolbar_separator(cx))
@@ -712,9 +724,9 @@ impl Pane {
     fn key_buttons(&self, cx: &App) -> [impl IntoElement + use<>; 3] {
         let grid = &self.data.read(cx).grid;
         let selected = grid.read(cx).current(cx).is_some();
-        let new = (IconName::Plus, "New Key", true, KeyAction::New);
-        let expiry = (IconName::Timer, "Change Expiry", selected, KeyAction::ChangeExpiry);
-        let delete = (IconName::Trash, "Delete Keys", selected, KeyAction::Delete);
+        let new = (IconName::Plus, tr!("New Key"), true, KeyAction::New);
+        let expiry = (IconName::Timer, tr!("Change Expiry"), selected, KeyAction::ChangeExpiry);
+        let delete = (IconName::Trash, tr!("Delete Keys"), selected, KeyAction::Delete);
         [new, expiry, delete].map(|(icon, label, enabled, action)| {
             let grid = grid.clone();
             icon_button(icon, label, enabled, cx)
@@ -737,10 +749,13 @@ impl Render for Pane {
             Some(Page { browse: Browse::Value { key, kind }, .. }) => {
                 let facts = self.facts.iter().filter(|(about, _)| about == key);
                 let facts = facts.flat_map(|(_, facts)| facts_text(*kind, facts));
-                (Some(kind.label()), facts.map(|fact| small_text(fact, colors.text_faint)).collect())
+                (
+                    Some(language::message(kind.label()).into_owned()),
+                    facts.map(|fact| small_text(fact, colors.text_faint)).collect(),
+                )
             }
             Some(_) => (None, Vec::new()),
-            None => (Some(""), Vec::new()),
+            None => (Some(String::new()), Vec::new()),
         };
         let is_value = self.wanted().is_some_and(Page::is_value);
         let has_rows = is_value && !self.wanted().is_some_and(Page::is_text);
@@ -776,10 +791,11 @@ fn facts_text(kind: KeyKind, facts: &KeyFacts) -> impl Iterator<Item = String> +
         KeyKind::Hash => counted(length, "field"),
         KeyKind::List => counted(length, "item"),
         KeyKind::Set | KeyKind::SortedSet => counted(length, "member"),
-        KeyKind::Stream if length == 1 => "1 entry".into(),
-        KeyKind::Stream => format!("{length} entries"),
+        KeyKind::Stream if length == 1 => tr!("1 entry").into(),
+        KeyKind::Stream => tr!("{count} entries", count = length),
     });
-    let memory = facts.memory.map(|bytes| format!("{} in memory", size_text(bytes)));
-    let expiry = facts.expiry.map_or("never expires".into(), |rest| format!("expires in {}", time_text(rest)));
+    let memory = facts.memory.map(|bytes| tr!("{size} in memory", size = size_text(bytes)));
+    let expiry =
+        facts.expiry.map_or(tr!("never expires").into(), |rest| tr!("expires in {time}", time = time_text(rest)));
     [length, memory, Some(expiry)].into_iter().flatten()
 }

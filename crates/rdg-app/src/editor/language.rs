@@ -23,7 +23,11 @@ use rdg_db::{
 };
 use uuid::Uuid;
 
-use crate::{settings::settings, workspace::Workspace};
+use crate::{
+    language::{self, tr},
+    settings::settings,
+    workspace::Workspace,
+};
 
 /// Where a declaration is, for the editor. It can only go to places in its own text.
 const IN_TEXT: &str = "sql:text";
@@ -151,7 +155,10 @@ impl HoverProvider for SqlLanguage {
         let around = || self.around.get().then(|| describe_call(catalog, engine, &sql, offset)).flatten();
         let found = describe(catalog, engine, &sql, offset).or_else(around);
         let hover = found.map(|(place, value)| Hover {
-            contents: HoverContents::Markup(MarkupContent { kind: MarkupKind::Markdown, value }),
+            contents: HoverContents::Markup(MarkupContent {
+                kind: MarkupKind::Markdown,
+                value: language::message(&value).into_owned(),
+            }),
             range: Some(lsp_types::Range {
                 start: text.offset_to_position(place.start),
                 end: text.offset_to_position(place.end),
@@ -192,14 +199,15 @@ const DETAIL: usize = 34;
 
 fn item(candidate: &Candidate, replace: lsp_types::Range) -> CompletionItem {
     let kind = match candidate.kind {
-        CandidateKind::Column => "column",
-        CandidateKind::Table => "table",
-        CandidateKind::View => "view",
-        CandidateKind::Schema => "schema",
-        CandidateKind::Function => "function",
+        CandidateKind::Column => tr!("column"),
+        CandidateKind::Table => tr!("table"),
+        CandidateKind::View => tr!("view"),
+        CandidateKind::Schema => tr!("schema"),
+        CandidateKind::Function => tr!("function"),
         CandidateKind::Keyword | CandidateKind::Condition | CandidateKind::Template | CandidateKind::OwnTemplate => "",
     };
-    let mut detail = if candidate.detail.is_empty() { kind.to_owned() } else { candidate.detail.clone() };
+    let mut detail =
+        if candidate.detail.is_empty() { kind.to_owned() } else { language::message(&candidate.detail).into_owned() };
     if detail.chars().count() > DETAIL {
         detail = detail.chars().take(DETAIL - 1).chain(['…']).collect();
     }

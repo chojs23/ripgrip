@@ -27,6 +27,7 @@ use crate::{
     backend::Work,
     editor::SqlEditor,
     import_dialog::{first_values, format_options},
+    language::{self, tr},
     theme::{dp, palette},
     widgets::{icon_label, small_text},
     work_dialog::{Done, Words, WorkDialog, WorkForm},
@@ -93,10 +94,10 @@ impl ImportNewForm {
     ) {
         let file = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let words = Words {
-            title: format!("Import {file} into a New Table"),
-            button: "Import",
+            title: tr!("Import {file} into a New Table", file),
+            button: tr!("Import"),
             noun: "row",
-            undone: "Nothing was imported.",
+            undone: tr!("Nothing was imported."),
         };
         let form = cx.new(|cx| {
             let name = cx.new(|cx| InputState::new(window, cx).default_value(table_name(&path)));
@@ -223,17 +224,17 @@ impl ImportNewForm {
 
     /// What will be done, or what is missing.
     fn import(&self, cx: &App) -> Result<Import, SharedString> {
-        let preview = self.preview.as_ref().ok_or("Reading the file…")?;
+        let preview = self.preview.as_ref().ok_or(tr!("Reading the file…"))?;
         if preview.fields.is_empty() {
-            return Err("The file is empty".into());
+            return Err(tr!("The file is empty").into());
         }
         if self.guesses.is_empty() {
-            return Err("Reading the file…".into());
+            return Err(tr!("Reading the file…").into());
         }
         let text = |input: &Entity<InputState>| input.read(cx).value().trim().to_owned();
         let table = text(&self.name);
         if self.workspace.read(cx).table(self.source.id, &self.schema, &table).is_some() {
-            return Err(format!("There already is a table with the name {table}").into());
+            return Err(tr!("There already is a table with the name {name}", name = table).into());
         }
         let used = self.columns.iter().enumerate().filter(|(_, column)| column.is_used);
         let info = |(field, column): (usize, &NewColumn)| {
@@ -262,7 +263,7 @@ impl ImportNewForm {
     fn show_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = match self.import(cx) {
             Ok(import) => import.create.iter().map(|sql| format!("{sql};")).collect::<Vec<_>>().join("\n\n"),
-            Err(missing) => format!("-- {missing}"),
+            Err(missing) => format!("-- {}", language::message(&missing)),
         };
         // The workspace also notifies for other reasons, and the same text would scroll back.
         if self.sql.read(cx).text(cx) != text {
@@ -295,15 +296,15 @@ impl ImportNewForm {
                 },
             ))
         };
-        let used = check("used", format!("Import {field}"), column.is_used, |column, on| column.is_used = on);
+        let used = check("used", tr!("Import {field}", field), column.is_used, |column, on| column.is_used = on);
         let key =
-            check("key", format!("{field} is in the primary key"), column.is_key, |column, on| column.is_key = on);
+            check("key", tr!("{field} is in the primary key", field), column.is_key, |column, on| column.is_key = on);
         let input = |state, label: String| Input::new(state).aria_label(label).disabled(!column.is_used);
         h_flex()
             .gap(dp(10.))
             .child(div().w(USED).flex_none().child(used))
-            .child(div().w(NAME).flex_none().child(input(&column.name, format!("Name for {field}"))))
-            .child(div().w(TYPE).flex_none().child(input(&column.type_name, format!("Type of {field}"))))
+            .child(div().w(NAME).flex_none().child(input(&column.name, tr!("Name for {field}", field))))
+            .child(div().w(TYPE).flex_none().child(input(&column.type_name, tr!("Type of {field}", field))))
             .child(div().w(KEY).flex_none().child(key.disabled(!column.is_used)))
             .child(first_values(preview, index, cx))
     }
@@ -314,10 +315,10 @@ impl ImportNewForm {
             .gap(dp(10.))
             .px(dp(3.))
             .child(div().w(USED).flex_none())
-            .child(div().w(NAME).flex_none().child(title("Column")))
-            .child(div().w(TYPE).flex_none().child(title("Type")))
-            .child(div().w(KEY).flex_none().child(title("Key")))
-            .child(title("First values"))
+            .child(div().w(NAME).flex_none().child(title(tr!("Column"))))
+            .child(div().w(TYPE).flex_none().child(title(tr!("Type"))))
+            .child(div().w(KEY).flex_none().child(title(tr!("Key"))))
+            .child(title(tr!("First values")))
     }
 }
 
@@ -337,12 +338,12 @@ impl Render for ImportNewForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
         let error = self.error.clone().map(|error| icon_label(IconName::CircleAlert, error, colors.danger));
-        let name = Input::new(&self.name).aria_label("Name of the table");
+        let name = Input::new(&self.name).aria_label(tr!("Name of the table"));
         let name = h_flex()
             .gap(dp(8.))
-            .child(small_text("Table", colors.text_muted))
+            .child(small_text(tr!("Table"), colors.text_muted))
             .child(div().w(dp(260.)).child(name))
-            .child(small_text(format!("in {}", self.schema), colors.text_muted));
+            .child(small_text(tr!("in {place}", place = self.schema), colors.text_muted));
         let content = self.preview.as_ref().map(|preview| {
             let rows = (0..self.columns.len()).map(|index| self.row(index, preview, cx));
             let rows = v_flex().id("fields").max_h(dp(260.)).overflow_y_scroll().p(dp(3.)).gap(dp(6.)).children(rows);

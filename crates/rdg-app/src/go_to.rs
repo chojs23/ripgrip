@@ -25,6 +25,7 @@ use crate::{
     action::Action,
     explorer::{object_icon, open_object},
     keys::{self, bind},
+    language::{self, tr},
     search_list::{self, search_row},
     settings,
     settings_dialog::ITEMS,
@@ -54,12 +55,12 @@ impl Scope {
 
     fn label(self) -> &'static str {
         match self {
-            Scope::All => "All",
-            Scope::Objects => "Tables",
-            Scope::Columns => "Columns",
-            Scope::Scripts => "Scripts",
-            Scope::Commands => "Commands",
-            Scope::Recent => "Recent",
+            Scope::All => tr!("All"),
+            Scope::Objects => tr!("Tables"),
+            Scope::Columns => tr!("Columns"),
+            Scope::Scripts => tr!("Scripts"),
+            Scope::Commands => tr!("Commands"),
+            Scope::Recent => tr!("Recent"),
         }
     }
 }
@@ -151,7 +152,7 @@ impl GoTo {
         // The commands are for what has the focus now, so this has to come before the dialog.
         let commands = commands(window, cx);
         let list = cx.new(|cx| {
-            let hint = "Name of a table, column, console, file, command or setting";
+            let hint = tr!("Name of a table, column, console, file, command or setting");
             let search = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
             let subscriptions = [
                 cx.subscribe(&search, |list: &mut Self, _, event, cx| {
@@ -187,7 +188,7 @@ impl GoTo {
         window.open_dialog(cx, move |dialog, _, cx| {
             let enter = list.clone();
             plain(dialog, dp(680.), cx)
-                .title("Go to")
+                .title(tr!("Go to"))
                 .overlay_closable(true)
                 .child(list.clone())
                 .on_ok(move |_, window, cx| Self::choose(&enter, false, window, cx))
@@ -459,12 +460,20 @@ impl GoTo {
         let workspace = self.workspace.read(cx);
         let unknown = workspace.sources().iter().filter(|source| workspace.catalog(source.id).is_none());
         let names = unknown.map(|source| source.name.as_str()).collect::<Vec<_>>().join(", ");
-        (!names.is_empty()).then(|| format!("Not connected yet, so without tables: {names}").into())
+        (!names.is_empty()).then(|| tr!("Not connected yet, so without tables: {names}", names).into())
     }
 }
 
 fn is_file(thing: &Thing) -> bool {
     matches!(&thing.open, Action::OpenAgain(tab) if matches!(tab.content, rdg_db::TabContent::File(_)))
+}
+
+/// The name in the language of the user, and the English one, which some know from elsewhere.
+fn both_names(label: &'static str) -> String {
+    match language::text(label) {
+        name if name == label => label.to_owned(),
+        name => format!("{name} ({label})"),
+    }
 }
 
 /// What the app can do where the focus is, what it takes to add a data source, and the settings.
@@ -482,15 +491,15 @@ fn commands(window: &Window, cx: &App) -> Vec<Thing> {
     let available = keys::commands(cx).iter().filter(|command| window.is_action_available(command.action(), cx));
     let commands = available.map(|command| {
         let key = settings::shortcut(command.id, cx).unwrap_or_default();
-        thing(IconName::Play, command.label.to_owned(), key, Action::Command(command.id))
+        thing(IconName::Play, both_names(command.label), key, Action::Command(command.id))
     });
     let sources = Engine::ALL.into_iter().map(|engine| {
-        let name = format!("New {} Data Source", engine.label());
+        let name = tr!("New {engine} Data Source", engine = engine.label());
         thing(IconName::Plus, name, String::new(), Action::NewSource(engine))
     });
     let settings = ITEMS.iter().map(|item| {
-        let place = format!("Settings: {}", item.page.title());
-        thing(IconName::Settings, item.label.to_owned(), place, Action::ShowSetting(item.id))
+        let place = tr!("Settings: {page}", page = item.page.title());
+        thing(IconName::Settings, both_names(item.label), place, Action::ShowSetting(item.id))
     });
     commands.chain(sources).chain(settings).collect()
 }
@@ -507,7 +516,7 @@ impl Render for GoTo {
             cx.processor(|list, range: Range<usize>, _, cx| range.map(|index| list.row(index, cx)).collect::<Vec<_>>());
         let list = uniform_list("things", self.found.len(), rows).track_scroll(&self.scroll).size_full();
         let needs_word = self.scope == Scope::Columns && self.search.read(cx).value().trim().is_empty();
-        let empty = if needs_word { "Type a part of the name" } else { "Nothing found" };
+        let empty = if needs_word { tr!("Type a part of the name") } else { tr!("Nothing found") };
         let empty = div().h(ROW_HEIGHT).px(dp(8.)).text_color(colors.text_muted).child(empty);
         let list = div()
             .h(ROW_HEIGHT * ROWS)
@@ -528,7 +537,7 @@ impl Render for GoTo {
             }))
             .text_size(TEXT)
             .gap(dp(8.))
-            .child(Input::new(&self.search).aria_label("Name"))
+            .child(Input::new(&self.search).aria_label(tr!("Name")))
             .child(self.scopes(cx))
             .child(list)
             .children(unknown)

@@ -16,6 +16,7 @@ use gpui_kit::{
 };
 
 use crate::{
+    language::{self, tr},
     plan_view::PlanView,
     results::ResultView,
     theme::{code_font, code_text, dp, palette},
@@ -51,6 +52,10 @@ impl Output {
     }
 
     pub fn log(&mut self, kind: LogKind, text: &str, cx: &mut Context<Self>) {
+        let text = match kind {
+            LogKind::Statement => text.into(),
+            _ => language::message(text),
+        };
         self.log.extend(text.lines().map(|line| (kind, SharedString::from(line.to_owned()))));
         self.scroll.scroll_to_bottom();
         cx.notify();
@@ -139,10 +144,10 @@ fn log_line(index: usize, text: SharedString, color: Hsla, cx: &mut Context<Outp
         .child(text.clone())
         .context_menu(move |menu, _, _| {
             let (text, output) = (text.clone(), output.clone());
-            menu.item(PopupMenuItem::new("Copy Line").on_click(move |_, _, cx| {
+            menu.item(PopupMenuItem::new(tr!("Copy Line")).on_click(move |_, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
             }))
-            .item(PopupMenuItem::new("Copy All").on_click(move |_, _, cx| {
+            .item(PopupMenuItem::new(tr!("Copy All")).on_click(move |_, _, cx| {
                 let Some(output) = output.upgrade() else { return };
                 let lines: Vec<&str> = output.read(cx).log.iter().map(|(_, line)| line.as_ref()).collect();
                 let text = lines.join("\n");
@@ -154,12 +159,13 @@ fn log_line(index: usize, text: SharedString, color: Hsla, cx: &mut Context<Outp
 impl Render for Output {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
-        let log = tab("output".into(), IconName::List, colors.text_muted, "Output".into(), self.shown.is_none(), cx)
-            .on_click(cx.listener(|output, _, _, cx| output.show(None, cx)));
+        let log =
+            tab("output".into(), IconName::List, colors.text_muted, tr!("Output").into(), self.shown.is_none(), cx)
+                .on_click(cx.listener(|output, _, _, cx| output.show(None, cx)));
         let panes = self.panes.iter().enumerate().map(|(index, pane)| {
             let (icon, title) = match pane {
                 Pane::Result(result) => (IconName::Table, result.read(cx).title.clone().into()),
-                Pane::Plan(_) => (IconName::ListTree, "Plan".into()),
+                Pane::Plan(_) => (IconName::ListTree, tr!("Plan").into()),
             };
             tab(("pane", index).into(), icon, colors.link, title, self.shown == Some(index), cx)
                 .on_click(cx.listener(move |output, _, _, cx| output.show(Some(index), cx)))

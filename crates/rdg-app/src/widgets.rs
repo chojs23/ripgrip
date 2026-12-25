@@ -2,6 +2,7 @@
 
 use std::{cell::Cell, rc::Rc};
 
+use crate::language::{self, tr};
 use gpui_kit::{
     App, ClickEvent, Context, Div, ElementId, Hsla, MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, Rems,
     Role, SharedString, Window,
@@ -192,7 +193,7 @@ pub fn text_button(id: &'static str, text: impl Into<SharedString>, color: Hsla)
 
 /// An icon and a message next to it.
 pub fn icon_label(icon: IconName, text: impl Into<SharedString>, color: Hsla) -> Div {
-    let text = text.into();
+    let text = language::message(&text.into()).into_owned();
     h_flex()
         .items_start()
         .gap(dp(6.))
@@ -216,7 +217,7 @@ pub fn toolbar_separator(cx: &App) -> Div {
 /// Shown while the database works.
 pub fn spinner(cx: &App) -> impl IntoElement + use<> {
     let spinner = Spinner::new().with_size(Size::Size(pixels(dp(14.), cx))).color(palette(cx).text_muted);
-    div().id("loading").aria_label("Loading").test_support().child(spinner)
+    div().id("loading").aria_label(tr!("Loading")).test_support().child(spinner)
 }
 
 /// A row with its content centred vertically, and a line below it. What does not fit into a
@@ -276,7 +277,7 @@ pub fn closable_tab<T: Control>(
     on_close: impl Fn(&mut Window, &mut App) + Clone + 'static,
 ) -> T {
     let (click, middle) = (on_close.clone(), on_close);
-    let button = tab_button(IconName::X, format!("Close {title}"), cx, move |_, window, cx| click(window, cx))
+    let button = tab_button(IconName::X, tr!("Close {title}", title), cx, move |_, window, cx| click(window, cx))
         .when(!selected, |button| button.invisible().group_hover("tab", |style| style.visible()));
     tab.pr(dp(6.)).child(button).on_mouse_down(MouseButton::Middle, move |_, window, cx| middle(window, cx))
 }
@@ -288,7 +289,7 @@ pub fn pinned_tab<T: Control>(
     cx: &App,
     on_unpin: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> T {
-    tab.pr(dp(6.)).child(tab_button(IconName::Pin, format!("Unpin {title}"), cx, on_unpin))
+    tab.pr(dp(6.)).child(tab_button(IconName::Pin, tr!("Unpin {title}", title), cx, on_unpin))
 }
 
 fn tab_button<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
@@ -365,7 +366,7 @@ pub fn ask(
 /// Says something that the user has to know before going on.
 pub fn tell(title: &'static str, message: String, window: &mut Window, cx: &mut App) {
     window.open_dialog(cx, move |dialog, _, cx| {
-        let close = Button::new("ok").label("OK").primary();
+        let close = Button::new("ok").label(tr!("OK")).primary();
         let close = dialog_button(close, |window, cx| window.close_dialog(cx));
         plain(dialog, dp(400.), cx)
             .title(title)
@@ -381,7 +382,7 @@ pub fn plain(dialog: Dialog, width: Rems, cx: &App) -> Dialog {
 
 /// Cancel, and the button that does what the dialog is for.
 pub fn dialog_footer(ok: &'static str, enabled: bool, on_ok: impl Fn(&mut Window, &mut App) + 'static) -> Div {
-    let cancel = dialog_button(Button::new("cancel").label("Cancel"), |window, cx| window.close_dialog(cx));
+    let cancel = dialog_button(Button::new("cancel").label(tr!("Cancel")), |window, cx| window.close_dialog(cx));
     let ok = dialog_button(Button::new("ok").label(ok).primary().disabled(!enabled), on_ok);
     h_flex().justify_end().gap(dp(8.)).child(cancel).child(ok)
 }

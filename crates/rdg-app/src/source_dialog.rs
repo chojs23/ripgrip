@@ -23,12 +23,10 @@ use rdg_db::{Credentials, DataSource, Engine, Result, Secret, SourceColor, Ssh, 
 use crate::{
     backend::Backend,
     files::choose_file,
+    language::{self, tr},
     theme::{self, TEXT, dp, palette},
     widgets::{choice, dialog_button, dialog_footer, icon_label, plain},
 };
-
-/// Stands in place of a password that is known.
-const UNCHANGED: &str = "<unchanged>";
 
 /// The settings the user confirmed. Only holds the passwords that were typed.
 pub struct Confirmed {
@@ -115,7 +113,7 @@ impl SourceDialog {
         let first = first.focus_handle(cx);
         window.defer(cx, move |window, cx| first.focus(window, cx));
 
-        let title = if is_new { "New Data Source" } else { "Data Source Properties" };
+        let title = if is_new { tr!("New Data Source") } else { tr!("Data Source Properties") };
         window.open_dialog(cx, move |dialog, _, cx| {
             let content = form.clone();
             plain(dialog, dp(500.), cx)
@@ -157,19 +155,19 @@ impl SourceDialog {
         for (field, hint) in [
             (&fields.host, host_hint(source.engine)),
             (&fields.user, user_hint(source.engine)),
-            (&fields.aws_profile, "One of ~/.aws/config, or the default if empty"),
+            (&fields.aws_profile, tr!("One of ~/.aws/config, or the default if empty")),
             (&fields.database, database_hint(source.engine)),
-            (&fields.tls_ca, "Empty for those of the system"),
-            (&fields.tls_certificate, "If the server asks for one"),
-            (&fields.ssh_server, "user@host, if the database is behind one"),
-            (&fields.ssh_key, "If it is not one of the usual keys"),
+            (&fields.tls_ca, tr!("Empty for those of the system")),
+            (&fields.tls_certificate, tr!("If the server asks for one")),
+            (&fields.ssh_server, tr!("user@host, if the database is behind one")),
+            (&fields.ssh_key, tr!("If it is not one of the usual keys")),
         ] {
             field.update(cx, |field, cx| field.set_placeholder(hint, window, cx));
         }
         for field in [&fields.password, &fields.ssh_password] {
             field.update(cx, |field, cx| {
                 field.set_masked(true, window, cx);
-                field.set_placeholder(if is_new { "" } else { UNCHANGED }, window, cx);
+                field.set_placeholder(if is_new { "" } else { tr!("<unchanged>") }, window, cx);
             });
         }
         let all = [
@@ -194,7 +192,7 @@ impl SourceDialog {
                     form.password_typed |= *field == form.fields.password;
                     form.ssh_password_typed |= *field == form.fields.ssh_password;
                     if !is_new && *field == form.fields.ssh_key {
-                        let hint = if form.has_new_ssh_password(cx) { "" } else { UNCHANGED };
+                        let hint = if form.has_new_ssh_password(cx) { "" } else { tr!("<unchanged>") };
                         form.fields.ssh_password.update(cx, |field, cx| field.set_placeholder(hint, window, cx));
                     }
                     form.changed(window, cx);
@@ -348,34 +346,41 @@ impl SourceDialog {
     fn rows(&self, cx: &mut Context<Self>) -> Div {
         let fields = &self.fields;
         let input = |label: &'static str, state| row(label, Input::new(state).aria_label(label));
-        let engine = choice("Database type", Engine::ALL, self.source.engine, |engine| engine.label().into(), {
+        let engine = choice(tr!("Database type"), Engine::ALL, self.source.engine, |engine| engine.label().into(), {
             let form = cx.weak_entity();
             move |engine, window, cx| {
                 let _ = form.update(cx, |form, cx| form.set_engine(engine, window, cx));
             }
         });
-        let rows = v_flex().gap(dp(8.)).child(input("Name", &fields.name)).child(row("Database type", engine));
+        let rows =
+            v_flex().gap(dp(8.)).child(input(tr!("Name"), &fields.name)).child(row(tr!("Database type"), engine));
         let form = cx.weak_entity();
         let file = |label: &'static str, state: &Entity<InputState>| {
             let (form, field) = (form.clone(), state.clone());
-            let browse = dialog_button(Button::new(label).label("Browse…"), move |window, cx| {
+            let browse = dialog_button(Button::new(label).label(tr!("Browse…")), move |window, cx| {
                 let _ = form.update(cx, |_, cx| Self::browse(field.clone(), window, cx));
             });
             let path = Input::new(state).aria_label(label);
             row(label, h_flex().gap(dp(8.)).child(div().flex_1().child(path)).child(browse))
         };
         let rows = if self.source.engine.is_file() {
-            rows.child(file("File", &fields.database))
+            rows.child(file(tr!("File"), &fields.database))
         } else {
-            let tls = choice("TLS", self.source.engine.tls_modes(), self.source.tls, |mode| mode.label().into(), {
-                let form = cx.weak_entity();
-                move |mode, window, cx| {
-                    let _ = form.update(cx, |form, cx| {
-                        form.source.tls = mode;
-                        form.changed(window, cx);
-                    });
-                }
-            });
+            let tls = choice(
+                "TLS",
+                self.source.engine.tls_modes(),
+                self.source.tls,
+                |mode| language::message(mode.label()).into_owned().into(),
+                {
+                    let form = cx.weak_entity();
+                    move |mode, window, cx| {
+                        let _ = form.update(cx, |form, cx| {
+                            form.source.tls = mode;
+                            form.changed(window, cx);
+                        });
+                    }
+                },
+            );
             let save = cx.listener(|form, save: &bool, _, cx| {
                 form.source.save_password = *save;
                 cx.notify();
@@ -383,32 +388,32 @@ impl SourceDialog {
             let save = row("", keychain_checkbox(self.source.save_password).on_change(save));
             if self.source.engine == Engine::DynamoDb {
                 let has_key = !fields.user.read(cx).value().is_empty();
-                rows.child(input("Region", &fields.database))
-                    .when(!has_key, |rows| rows.child(input("AWS profile", &fields.aws_profile)))
-                    .child(input("Access key ID", &fields.user))
-                    .when(has_key, |rows| rows.child(input("Secret key", &fields.password)).child(save))
-                    .child(input("Endpoint", &fields.host))
+                rows.child(input(tr!("Region"), &fields.database))
+                    .when(!has_key, |rows| rows.child(input(tr!("AWS profile"), &fields.aws_profile)))
+                    .child(input(tr!("Access key ID"), &fields.user))
+                    .when(has_key, |rows| rows.child(input(tr!("Secret key"), &fields.password)).child(save))
+                    .child(input(tr!("Endpoint"), &fields.host))
             } else {
-                rows.child(input("Host", &fields.host))
-                    .child(input("Port", &fields.port))
-                    .child(input("User", &fields.user))
-                    .child(input("Password", &fields.password))
+                rows.child(input(tr!("Host"), &fields.host))
+                    .child(input(tr!("Port"), &fields.port))
+                    .child(input(tr!("User"), &fields.user))
+                    .child(input(tr!("Password"), &fields.password))
                     .child(save)
-                    .child(input("Database", &fields.database))
+                    .child(input(tr!("Database"), &fields.database))
                     .child(row("TLS", tls))
-                    .when(self.source.tls.verifies(), |rows| rows.child(file("CA certificate", &fields.tls_ca)))
+                    .when(self.source.tls.verifies(), |rows| rows.child(file(tr!("CA certificate"), &fields.tls_ca)))
                     .when(self.source.tls.insists(), |rows| {
-                        let certificate = file("Client certificate", &fields.tls_certificate);
-                        rows.child(certificate).child(file("Client key", &fields.tls_key))
+                        let certificate = file(tr!("Client certificate"), &fields.tls_certificate);
+                        rows.child(certificate).child(file(tr!("Client key"), &fields.tls_key))
                     })
-                    .child(input("SSH server", &fields.ssh_server))
+                    .child(input(tr!("SSH server"), &fields.ssh_server))
                     .when(!fields.ssh_server.read(cx).value().trim().is_empty(), |rows| {
-                        let password = if self.has_ssh_key(cx) { "Passphrase" } else { "SSH password" };
-                        rows.child(file("SSH key", &fields.ssh_key)).child(input(password, &fields.ssh_password))
+                        let password = if self.has_ssh_key(cx) { tr!("Passphrase") } else { tr!("SSH password") };
+                        rows.child(file(tr!("SSH key"), &fields.ssh_key)).child(input(password, &fields.ssh_password))
                     })
             }
         };
-        let read_only = Checkbox::new("read-only").label("Read-only").checked(self.source.read_only).on_change(
+        let read_only = Checkbox::new("read-only").label(tr!("Read-only")).checked(self.source.read_only).on_change(
             cx.listener(|form, read_only: &bool, _, cx| {
                 form.source.read_only = *read_only;
                 cx.notify();
@@ -416,12 +421,19 @@ impl SourceDialog {
         );
         let colors = std::iter::once(None).chain(SourceColor::ALL.map(Some));
         let colors = colors.map(|color| self.color_choice(color, cx)).collect::<Vec<_>>();
-        rows.child(row("Color", h_flex().gap(dp(4.)).children(colors))).child(row("", read_only))
+        rows.child(row(tr!("Color"), h_flex().gap(dp(4.)).children(colors))).child(row("", read_only))
     }
 
     fn color_choice(&self, color: Option<SourceColor>, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = palette(cx);
-        let label = SharedString::from(color.map_or_else(|| "No color".to_owned(), |color| format!("{color:?}")));
+        let label = SharedString::from(match color {
+            None => tr!("No color"),
+            Some(SourceColor::Red) => tr!("Red"),
+            Some(SourceColor::Orange) => tr!("Orange"),
+            Some(SourceColor::Green) => tr!("Green"),
+            Some(SourceColor::Blue) => tr!("Blue"),
+            Some(SourceColor::Violet) => tr!("Violet"),
+        });
         let chosen = self.source.color == color;
         let dot = div().size(dp(14.)).rounded_full().map(|dot| match color {
             Some(color) => dot.bg(theme::source_color(color)),
@@ -453,8 +465,8 @@ impl SourceDialog {
         let colors = palette(cx);
         Some(match &self.test {
             Test::None => return None,
-            Test::Running(_) => icon_label(IconName::RefreshCw, "Connecting…", colors.text_muted),
-            Test::Done(Ok(())) => icon_label(IconName::Check, "Connection works", colors.success),
+            Test::Running(_) => icon_label(IconName::RefreshCw, tr!("Connecting…"), colors.text_muted),
+            Test::Done(Ok(())) => icon_label(IconName::Check, tr!("Connection works"), colors.success),
             Test::Done(Err(error)) => icon_label(IconName::CircleAlert, error.message.clone(), colors.danger),
         })
     }
@@ -466,11 +478,11 @@ impl Render for SourceDialog {
         let testing = matches!(self.test, Test::Running(_));
         let form = cx.weak_entity();
         let tested = form.clone();
-        let test = Button::new("test").label("Test Connection").disabled(!complete || testing);
+        let test = Button::new("test").label(tr!("Test Connection")).disabled(!complete || testing);
         let test = dialog_button(test, move |_, cx| {
             let _ = tested.update(cx, |form, cx| form.run_test(cx));
         });
-        let buttons = dialog_footer("OK", complete, move |window, cx| {
+        let buttons = dialog_footer(tr!("OK"), complete, move |window, cx| {
             if form.upgrade().is_none_or(|form| Self::confirm(&form, window, cx)) {
                 window.close_dialog(cx);
             }
@@ -489,21 +501,21 @@ fn row(label: &'static str, field: impl IntoElement) -> Div {
 }
 
 fn keychain_checkbox(checked: bool) -> Checkbox {
-    Checkbox::new("save-password").label("Save passwords in the system keychain").checked(checked)
+    Checkbox::new("save-password").label(tr!("Save passwords in the system keychain")).checked(checked)
 }
 
 fn host_hint(engine: Engine) -> &'static str {
-    if engine == Engine::DynamoDb { "http://localhost:8000, or AWS if empty" } else { "" }
+    if engine == Engine::DynamoDb { tr!("http://localhost:8000, or AWS if empty") } else { "" }
 }
 
 fn user_hint(engine: Engine) -> &'static str {
-    if engine == Engine::DynamoDb { "In place of a profile" } else { "" }
+    if engine == Engine::DynamoDb { tr!("In place of a profile") } else { "" }
 }
 
 fn database_hint(engine: Engine) -> &'static str {
     match engine {
-        Engine::Redis => "A number, 0 if empty",
-        Engine::DynamoDb => "eu-west-1, or that of the profile if empty",
+        Engine::Redis => tr!("A number, 0 if empty"),
+        Engine::DynamoDb => tr!("eu-west-1, or that of the profile if empty"),
         _ => "",
     }
 }
@@ -525,8 +537,8 @@ impl PasswordPrompt {
         cx: &mut App,
     ) -> WeakEntity<Self> {
         let title = match secret {
-            Secret::Password => format!("Password for {}", source.name),
-            Secret::Ssh => format!("SSH Password for {}", source.name),
+            Secret::Password => tr!("Password for {source}", source = source.name),
+            Secret::Ssh => tr!("SSH Password for {source}", source = source.name),
         };
         let title = SharedString::from(title);
         let password = cx.new(|cx| InputState::new(window, cx).masked(true));
@@ -543,7 +555,7 @@ impl PasswordPrompt {
                     Self::confirm(&enter, window, cx);
                     true
                 })
-                .footer(dialog_footer("OK", true, move |window, cx| {
+                .footer(dialog_footer(tr!("OK"), true, move |window, cx| {
                     Self::confirm(&click, window, cx);
                     window.close_dialog(cx);
                 }))
@@ -565,10 +577,10 @@ impl Render for PasswordPrompt {
         let DataSource { engine, user, host, port, save_password, ssh, .. } = &self.source;
         let place = match (self.secret, ssh) {
             (Secret::Ssh, Some(ssh)) if ssh.key_file.is_empty() => ssh.server.clone(),
-            (Secret::Ssh, Some(ssh)) => format!("Passphrase of the key {}", ssh.key_file),
-            _ if *engine == Engine::DynamoDb => format!("The secret of the access key {user}"),
+            (Secret::Ssh, Some(ssh)) => tr!("Passphrase of the key {file}", file = ssh.key_file),
+            _ if *engine == Engine::DynamoDb => tr!("The secret of the access key {key}", key = user),
             _ if user.is_empty() => format!("{host}:{port}"),
-            _ => format!("{user} on {host}:{port}"),
+            _ => tr!("{user} on {address}", user, address = format!("{host}:{port}")),
         };
         let place = div().text_color(palette(cx).text_muted).child(place);
         let save = cx.listener(|prompt, save: &bool, _, cx| {
@@ -579,7 +591,7 @@ impl Render for PasswordPrompt {
             .text_size(TEXT)
             .gap(dp(10.))
             .child(place)
-            .child(Input::new(&self.password).aria_label("Password"))
+            .child(Input::new(&self.password).aria_label(tr!("Password")))
             .child(keychain_checkbox(*save_password).on_change(save))
     }
 }

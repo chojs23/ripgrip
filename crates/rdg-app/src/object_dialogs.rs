@@ -20,6 +20,7 @@ use rdg_db::{
 
 use crate::{
     change_dialog::{ChangeDialog, ChangeForm, Look},
+    language::{self, tr},
     theme::{dp, palette},
     widgets::icon_label,
     workspace::Workspace,
@@ -48,8 +49,10 @@ impl NameForm {
         cx: &mut App,
     ) {
         let (title, button) = match &item {
-            Some(item) => (format!("Rename {} {}", item.noun(), item.name()), "Rename"),
-            None => (format!("New Schema in {}", source.title()), "Create"),
+            Some(item) => {
+                (tr!("Rename {kind} {name}", kind = language::message(item.noun()), name = item.name()), tr!("Rename"))
+            }
+            None => (tr!("New Schema in {source}", source = source.title()), tr!("Create")),
         };
         let look = Look { title, button, width: dp(480.), preview_height: dp(84.) };
         let form = cx.new(|cx| {
@@ -81,14 +84,15 @@ impl ChangeForm for NameForm {
         let name = self.name.read(cx).value();
         let name = name.trim();
         if name.is_empty() || self.item.as_ref().is_some_and(|item| item.name() == name) {
-            let hint = if self.item.is_some() { "Type a new name" } else { "Type a name" };
+            let hint = if self.item.is_some() { tr!("Type a new name") } else { tr!("Type a name") };
             return Err(hint.into());
         }
         let sql = match &self.item {
             Some(item) => change::rename(self.engine, item, name),
             None => template::schema(self.engine, name),
         };
-        sql.map(|sql| vec![sql]).ok_or_else(|| format!("{} has no statement for this", self.engine.label()).into())
+        sql.map(|sql| vec![sql])
+            .ok_or_else(|| tr!("{engine} has no statement for this", engine = self.engine.label()).into())
     }
 
     fn first_field(&self, cx: &App) -> Option<FocusHandle> {
@@ -98,8 +102,8 @@ impl ChangeForm for NameForm {
 
 impl Render for NameForm {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let field = div().flex_1().child(Input::new(&self.name).aria_label("Name"));
-        h_flex().gap(dp(12.)).child("Name").child(field)
+        let field = div().flex_1().child(Input::new(&self.name).aria_label(tr!("Name")));
+        h_flex().gap(dp(12.)).child(tr!("Name")).child(field)
     }
 }
 
@@ -123,8 +127,8 @@ impl MigrationForm {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let title = format!("Change {} in {}", self.schema, source.title());
-        let look = Look { title, button: "Apply", width: dp(720.), preview_height: dp(380.) };
+        let title = tr!("Change {schema} in {source}", schema = self.schema, source = source.title());
+        let look = Look { title, button: tr!("Apply"), width: dp(720.), preview_height: dp(380.) };
         ChangeDialog::open(look, cx.new(|_| self), source, workspace, on_done, window, cx);
     }
 }
@@ -140,7 +144,7 @@ impl Render for MigrationForm {
         let color = palette(cx).warning;
         match &self.warning {
             Some(warning) => icon_label(IconName::TriangleAlert, warning.clone(), color),
-            None => div().child("These statements are run in this order."),
+            None => div().child(tr!("These statements are run in this order.")),
         }
     }
 }
@@ -172,8 +176,10 @@ impl RemoveForm {
         cx: &mut App,
     ) {
         let (title, button) = match &removal {
-            Removal::Drop(item) => (format!("Drop {} {}", item.noun(), item.name()), "Drop"),
-            Removal::Truncate(table) => (format!("Truncate Table {}", table.name), "Truncate"),
+            Removal::Drop(item) => {
+                (tr!("Drop {kind} {name}", kind = language::message(item.noun()), name = item.name()), tr!("Drop"))
+            }
+            Removal::Truncate(table) => (tr!("Truncate Table {name}", name = table.name), tr!("Truncate")),
         };
         let look = Look { title, button, width: dp(480.), preview_height: dp(84.) };
         let form = cx.new(|_| Self { engine: source.engine, removal, cascade: false });
@@ -187,7 +193,8 @@ impl ChangeForm for RemoveForm {
             Removal::Drop(item) => change::drop(self.engine, item, self.cascade),
             Removal::Truncate(table) => Some(change::truncate(self.engine, table, self.cascade)),
         };
-        sql.map(|sql| vec![sql]).ok_or_else(|| format!("{} has no statement for this", self.engine.label()).into())
+        sql.map(|sql| vec![sql])
+            .ok_or_else(|| tr!("{engine} has no statement for this", engine = self.engine.label()).into())
     }
 }
 
@@ -195,10 +202,12 @@ impl Render for RemoveForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (what, others) = match &self.removal {
             Removal::Drop(Item::Schema(_)) => {
-                ("The schema and all tables in it are lost.", "Drop dependent objects too")
+                (tr!("The schema and all tables in it are lost."), tr!("Drop dependent objects too"))
             }
-            Removal::Drop(_) => ("This cannot be undone.", "Drop dependent objects too"),
-            Removal::Truncate(_) => ("All rows of the table are deleted.", "Empty the tables that refer to it too"),
+            Removal::Drop(_) => (tr!("This cannot be undone."), tr!("Drop dependent objects too")),
+            Removal::Truncate(_) => {
+                (tr!("All rows of the table are deleted."), tr!("Empty the tables that refer to it too"))
+            }
         };
         let cascade = change::can_cascade(self.engine).then(|| {
             Checkbox::new("cascade").label(others).checked(self.cascade).on_change(cx.listener(|form, on, _, cx| {

@@ -27,8 +27,9 @@ use rdg_db::{
 use uuid::Uuid;
 
 use crate::{
-    action::{Action, counted},
+    action::Action,
     editor::SqlEditor,
+    language::{self, counted, tr},
     place::{Place, place_picker},
     theme::{Palette, ROW_HEIGHT, dp, palette},
     widgets::{error_bar, icon_button, small_text, spinner, toolbar, toolbar_separator},
@@ -102,7 +103,7 @@ impl CompareTab {
     }
 
     pub fn title(&self) -> String {
-        format!("{} Compare", self.target.schema.as_deref().unwrap_or(&self.source.name))
+        tr!("{name} Compare", name = self.target.schema.as_deref().unwrap_or(&self.source.name))
     }
 
     pub fn is_about(&self, source: Uuid) -> bool {
@@ -204,7 +205,7 @@ impl CompareTab {
         let chosen = comparison.differences.iter().zip(&self.chosen).filter(|(_, chosen)| **chosen);
         let lost: Vec<&str> =
             chosen.filter(|(found, _)| found.loses_data()).map(|(found, _)| found.name.as_str()).collect();
-        let warning = (!lost.is_empty()).then(|| format!("Data is deleted in {}.", lost.join(", ")));
+        let warning = (!lost.is_empty()).then(|| tr!("Data is deleted in {names}.", names = lost.join(", ")));
         cx.emit(Action::Migrate { source: self.source.id, schema: schema.clone(), statements, warning });
     }
 
@@ -225,20 +226,26 @@ impl CompareTab {
         };
         let fits = |source: &DataSource| source.engine == engine;
         let target = place_picker(
-            ["Data source to change", "Schema to change"],
+            [tr!("Data source to change"), tr!("Schema to change")],
             &self.target,
             &self.workspace,
             fits,
             on_target,
             cx,
         );
-        let model =
-            place_picker(["Data source to match", "Schema to match"], &self.model, &self.workspace, fits, on_model, cx);
+        let model = place_picker(
+            [tr!("Data source to match"), tr!("Schema to match")],
+            &self.model,
+            &self.workspace,
+            fits,
+            on_model,
+            cx,
+        );
         h_flex()
             .gap(dp(8.))
-            .child(small_text("Change", colors.text_muted))
+            .child(small_text(tr!("Change"), colors.text_muted))
             .child(target)
-            .child(small_text("to match", colors.text_muted))
+            .child(small_text(tr!("to match"), colors.text_muted))
             .child(model)
     }
 
@@ -246,18 +253,18 @@ impl CompareTab {
         let colors = palette(cx);
         let (all, chosen) = (self.chosen.len(), self.chosen.iter().filter(|chosen| **chosen).count());
         let every = Checkbox::new("every")
-            .accessibility_label("Choose all differences")
+            .accessibility_label(tr!("Choose all differences"))
             .checked(all > 0 && chosen == all)
             .indeterminate(chosen > 0 && chosen < all)
             .disabled(all == 0)
             .on_change(cx.listener(move |tab, on, window, cx| tab.set_chosen(0..all, *on, window, cx)));
         let text = match all {
-            0 => "Both have the same structure".to_owned(),
-            _ => format!("{}, {chosen} chosen", counted(all, "difference")),
+            0 => tr!("Both have the same structure").to_owned(),
+            _ => tr!("{differences}, {count} chosen", differences = counted(all, "difference"), count = chosen),
         };
         let left_out = comparison.left_out();
         let left_out = (!left_out.is_empty()).then(|| {
-            let text = SharedString::from(format!("Not compared: {}", left_out.join(", ")));
+            let text = SharedString::from(tr!("Not compared: {names}", names = left_out.join(", ")));
             let tooltip = text.clone();
             small_text(text, colors.warning)
                 .flex_1()
@@ -289,7 +296,7 @@ impl CompareTab {
                         tab.set_chosen(index..index + 1, *on, window, cx);
                     }));
                 let change = div().w(dp(52.)).flex_none().text_color(change_color(found.change, &colors));
-                let loses = found.loses_data().then(|| small_text("deletes data", colors.warning));
+                let loses = found.loses_data().then(|| small_text(tr!("deletes data"), colors.warning));
                 let row = row
                     .child(check)
                     .child(change.child(change_label(found.change)))
@@ -310,6 +317,7 @@ impl CompareTab {
             }
             Line::Problem(index, problem) => {
                 let text = comparison.differences[index].problems[problem].clone();
+                let text = language::message(&text).into_owned();
                 let icon = Icon::new(IconName::TriangleAlert).size(dp(14.)).text_color(colors.warning);
                 let shown = div().min_w_0().truncate().text_color(colors.warning).child(text.clone());
                 (Some(text), row.pl(dp(92.)).child(icon).child(shown))
@@ -323,7 +331,7 @@ impl CompareTab {
     fn differences(&self, cx: &mut Context<Self>) -> Div {
         let Some(comparison) = &self.comparison else {
             let hint = match (&self.loading, &self.error) {
-                (None, None) => "Choose a schema to compare with",
+                (None, None) => tr!("Choose a schema to compare with"),
                 _ => "",
             };
             let colors = palette(cx);
@@ -339,19 +347,19 @@ impl CompareTab {
     fn migration(&self, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
         let enabled = self.chosen.contains(&true);
-        let console = Button::new("console").label("Open in Console").small().disabled(!enabled).on_click(cx.listener(
-            |tab, _, _, cx| {
+        let console = Button::new("console").label(tr!("Open in Console")).small().disabled(!enabled).on_click(
+            cx.listener(|tab, _, _, cx| {
                 let sql = tab.script.read(cx).text(cx);
                 cx.emit(Action::NewQuery { source: tab.source.id, sql });
-            },
-        ));
-        let apply = Button::new("apply").label("Apply…").small().primary().disabled(!enabled);
+            }),
+        );
+        let apply = Button::new("apply").label(tr!("Apply…")).small().primary().disabled(!enabled);
         let apply = apply.on_click(cx.listener(|tab, _, _, cx| tab.apply(cx)));
         let bar = toolbar(cx)
             .pl(dp(12.))
             .gap(dp(8.))
             .border_t_1()
-            .child(small_text("SQL for what is chosen", colors.text_muted))
+            .child(small_text(tr!("SQL for what is chosen"), colors.text_muted))
             .child(div().flex_1())
             .child(console)
             .child(apply);
@@ -365,14 +373,14 @@ fn describe(found: &Difference) -> String {
         true => format!("({})", found.arguments),
         false => String::new(),
     };
-    format!("{} {}{arguments}", found.kind.label(), found.name)
+    format!("{} {}{arguments}", language::message(found.kind.label()), found.name)
 }
 
 fn change_label(change: Change) -> &'static str {
     match change {
-        Change::Create => "Create",
-        Change::Drop => "Drop",
-        Change::Alter => "Change",
+        Change::Create => tr!("Create"),
+        Change::Drop => tr!("Drop"),
+        Change::Alter => tr!("Change"),
     }
 }
 
@@ -387,9 +395,9 @@ fn change_color(change: Change, colors: &Palette) -> Hsla {
 impl Render for CompareTab {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let ready = self.compared.is_some() && self.target.schema.is_some() && self.model.schema.is_some();
-        let reload = icon_button(IconName::RefreshCw, "Reload", ready, cx)
+        let reload = icon_button(IconName::RefreshCw, tr!("Reload"), ready, cx)
             .on_click(cx.listener(|tab, _, window, cx| tab.load(window, cx)));
-        let swap = icon_button(IconName::ArrowLeftRight, "Swap", self.model.source.is_some(), cx)
+        let swap = icon_button(IconName::ArrowLeftRight, tr!("Swap"), self.model.source.is_some(), cx)
             .on_click(cx.listener(|tab, _, window, cx| tab.choose(tab.model.clone(), tab.target.clone(), window, cx)));
         let bar = toolbar(cx)
             .child(reload)

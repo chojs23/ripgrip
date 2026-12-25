@@ -9,6 +9,7 @@ use gpui_kit::{
 };
 
 use crate::{
+    language::tr,
     theme::{TEXT, dp},
     widgets::{dialog_button, dialog_footer, plain},
 };
@@ -36,13 +37,13 @@ impl SchemaDialog {
         window.open_dialog(cx, move |view, _, cx| {
             let (enter, click) = (confirm.clone(), confirm.clone());
             plain(view, dp(380.), cx)
-                .title(format!("Schemas of {database}"))
+                .title(tr!("Schemas of {name}", name = database))
                 .child(dialog.clone())
                 .on_ok(move |_, _, cx| {
                     enter(cx);
                     true
                 })
-                .footer(dialog_footer("OK", true, move |window, cx| {
+                .footer(dialog_footer(tr!("OK"), true, move |window, cx| {
                     window.close_dialog(cx);
                     click(cx);
                 }))
@@ -70,8 +71,11 @@ impl Render for SchemaDialog {
                 });
             })
         };
-        let buttons =
-            h_flex().gap(dp(8.)).child(every("all", "Show All", true)).child(every("none", "Hide All", false));
+        let buttons = h_flex().gap(dp(8.)).child(every("all", tr!("Show All"), true)).child(every(
+            "none",
+            tr!("Hide All"),
+            false,
+        ));
         let rows = self.schemas.iter().enumerate().map(|(index, name)| {
             let toggle = cx.listener(move |dialog, show: &bool, _, cx| {
                 dialog.show(index, *show);

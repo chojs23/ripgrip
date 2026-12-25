@@ -21,14 +21,15 @@ use gpui_kit::{
 };
 use rdg_db::{
     Value, ValueKind,
-    chart::{Chart, Colors, Combine, Group, Kind, MAX_SERIES, Options, Panel, Role, Series, Sheet},
+    chart::{Chart, Colors, Combine, Group, Kind, MAX_SERIES, Options, Panel, Role, Series, Sheet, Title, Words},
 };
 
 use crate::{
-    action::{Status, counted, grouped},
+    action::{Status, grouped},
     dump_dialog::file_name,
     files::choose_new_file,
     grid::{Grid, GridModel as _},
+    language::{self, counted, tr},
     table_data::TableData,
     theme::{Palette, SMALL_TEXT, TEXT_FONT, TOOLBAR_HEIGHT, dp, palette},
     widgets::{choice_from, icon_button, long_menu, opens_menu, small_text, toggle_button, toolbar_separator},
@@ -118,19 +119,21 @@ impl ChartView {
             self.colors = Colors::default();
         }
         let Some(ShownChart { options, .. }) = &self.shown else { return };
-        let chart = sheet.draw(options, &mut self.colors).map(Rc::new);
+        let (rows, others) = (language::message("Rows"), language::message("Others"));
+        let words = Words { rows: &rows, others: &others, title: &title };
+        let chart = sheet.draw(options, &mut self.colors, &words).map(Rc::new);
 
         let mut notes = Vec::new();
         if let Some(left_out) = chart.as_ref().ok().map(|chart| chart.left_out).filter(|count| *count > 0) {
-            notes.push(format!("{} without X", counted(left_out, "row")));
+            notes.push(tr!("{name} without X", name = counted(left_out, "row")));
         }
         if data.result.offset > 0 || data.result.has_more {
             let (before, count) = (data.result.offset as u64, data.result.rows.len() as u64);
-            notes.push(format!("Only rows {}–{}", grouped(before + 1), grouped(before + count)));
+            notes.push(tr!("Only rows {first}–{last}", first = grouped(before + 1), last = grouped(before + count)));
         }
         self.note = notes.join(NOTE_GAP).into();
         self.roles = sheet.roles;
-        self.chart = chart.map_err(SharedString::from);
+        self.chart = chart.map_err(|reason| language::message(&reason).into_owned().into());
         cx.notify();
     }
 
@@ -185,7 +188,7 @@ impl ChartView {
         });
         cx.spawn(async move |view, cx| {
             let status = match written.await {
-                Ok(()) => Status { text: format!("Chart written to {name}"), is_error: false },
+                Ok(()) => Status { text: tr!("Chart written to {name}", name), is_error: false },
                 Err(error) => Status { text: format!("{name}: {error}"), is_error: true },
             };
             let _ = view.update(cx, |_, cx| cx.emit(status));
@@ -201,7 +204,7 @@ impl ChartView {
             let _ = view.update(cx, |_, cx| match picture {
                 Ok(bytes) => {
                     cx.write_to_clipboard(ClipboardItem::new_image(&Image::from_bytes(ImageFormat::Png, bytes)));
-                    cx.emit(Status { text: "Chart copied as a picture".into(), is_error: false });
+                    cx.emit(Status { text: tr!("Chart copied as a picture").into(), is_error: false });
                 }
                 Err(text) => cx.emit(Status { text, is_error: true }),
             });
@@ -212,7 +215,7 @@ impl ChartView {
     fn picture_button(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         // On Linux, the library can only copy text.
         let can_copy = cfg!(not(target_os = "linux"));
-        let label = if can_copy { "Save or Copy Picture" } else { "Save Picture" };
+        let label = if can_copy { tr!("Save or Copy Picture") } else { tr!("Save Picture") };
         let button = icon_button(IconName::Download, label, self.chart.is_ok(), cx);
         let view = cx.weak_entity();
         opens_menu(button, move |menu, _, _| {
@@ -223,9 +226,11 @@ impl ChartView {
                 })
             };
             let menu = menu
-                .item(item("Save as PNG…", |view, window, cx| view.save_picture(PictureFormat::Png, window, cx)))
-                .item(item("Save as SVG…", |view, window, cx| view.save_picture(PictureFormat::Svg, window, cx)));
-            menu.when(can_copy, |menu| menu.separator().item(item("Copy Picture", Self::copy_picture)))
+                .item(item(tr!("Save as PNG…"), |view, window, cx| view.save_picture(PictureFormat::Png, window, cx)))
+                .item(item(tr!("Save as SVG…"), |view, window, cx| {
+                    view.save_picture(PictureFormat::Svg, window, cx)
+                }));
+            menu.when(can_copy, |menu| menu.separator().item(item(tr!("Copy Picture"), Self::copy_picture)))
         })
     }
 
@@ -237,9 +242,9 @@ impl ChartView {
         let colors = palette(cx);
         let role = options.x.map_or(Role::Number, |column| self.roles[column]);
         let kinds = [
-            (Kind::Bars, IconName::ChartColumn, "Bars"),
-            (Kind::Line, IconName::ChartLine, "Line"),
-            (Kind::Points, IconName::ChartScatter, "Points"),
+            (Kind::Bars, IconName::ChartColumn, tr!("Bars")),
+            (Kind::Line, IconName::ChartLine, tr!("Line")),
+            (Kind::Points, IconName::ChartScatter, tr!("Points")),
         ];
         let kinds = kinds.map(|(kind, icon, label)| {
             let button = toggle_button(icon, label, options.kind == kind, cx);
@@ -249,7 +254,7 @@ impl ChartView {
         let has_groups = !is_points && Group::all_for(role).len() > 1;
         let has_values = !is_points && !options.y.is_empty();
         let can_separate = options.y.len() > 1 && options.split.is_none();
-        let separate = toggle_button(IconName::Rows2, "Separate Charts", options.separate, cx)
+        let separate = toggle_button(IconName::Rows2, tr!("Separate Charts"), options.separate, cx)
             .on_click(cx.listener(|view, _, _, cx| view.change(cx, |options| options.separate ^= true)));
         let label = |text: &'static str| div().flex_none().ml(dp(6.)).text_color(colors.text_muted).child(text);
 
@@ -272,7 +277,7 @@ impl ChartView {
             .child(label("Y"))
             .child(self.y_button(options, cx))
             .when(has_values, |bar| bar.child(self.combine_button(options, cx)))
-            .child(label("Split by"))
+            .child(label(tr!("Split by")))
             .child(self.split_button(options, cx))
             .when(can_separate, |bar| bar.child(separate))
             .child(small_text(self.note.clone(), colors.text_muted).flex_none().ml_auto())
@@ -287,7 +292,8 @@ impl ChartView {
 
     fn x_button(&self, options: &Options, cx: &Context<Self>) -> AnyElement {
         let names = self.names();
-        let label = move |column: Option<usize>| column.map_or("Row number".into(), |column| names[column].clone());
+        let label =
+            move |column: Option<usize>| column.map_or(tr!("Row number").into(), |column| names[column].clone());
         let all = (0..self.roles.len()).map(Some).chain([None]);
         self.choice("X", all, options.x, label, cx, |options, x| {
             options.x = x;
@@ -301,17 +307,17 @@ impl ChartView {
 
     fn group_button(&self, role: Role, options: &Options, cx: &Context<Self>) -> AnyElement {
         let label = |group| match group {
-            Group::Exact => "Each value",
-            Group::Ranges => "Ranges (histogram)",
-            Group::Hour => "By hour",
-            Group::Day => "By day",
-            Group::Week => "By week",
-            Group::Month => "By month",
-            Group::Year => "By year",
+            Group::Exact => tr!("Each value"),
+            Group::Ranges => tr!("Ranges (histogram)"),
+            Group::Hour => tr!("By hour"),
+            Group::Day => tr!("By day"),
+            Group::Week => tr!("By week"),
+            Group::Month => tr!("By month"),
+            Group::Year => tr!("By year"),
         };
         let all = Group::all_for(role).iter().copied();
         self.choice(
-            "Group X",
+            tr!("Group X"),
             all,
             options.group,
             move |group| label(group).into(),
@@ -323,18 +329,18 @@ impl ChartView {
     }
 
     fn combine_button(&self, options: &Options, cx: &Context<Self>) -> AnyElement {
-        let label = |combine: Combine| combine.label().into();
-        self.choice("Combine Y", Combine::ALL, options.combine, label, cx, |options, combine| {
+        let label = |combine: Combine| language::message(combine.label()).into_owned().into();
+        self.choice(tr!("Combine Y"), Combine::ALL, options.combine, label, cx, |options, combine| {
             options.combine = combine;
         })
     }
 
     fn split_button(&self, options: &Options, cx: &Context<Self>) -> AnyElement {
         let names = self.names();
-        let label = move |column: Option<usize>| column.map_or("Nothing".into(), |column| names[column].clone());
+        let label = move |column: Option<usize>| column.map_or(tr!("Nothing").into(), |column| names[column].clone());
         let others = (0..self.roles.len()).map(Some).filter(|column| *column != options.x);
         let all = [None].into_iter().chain(others);
-        self.choice("Split by", all, options.split, label, cx, |options, split| options.split = split)
+        self.choice(tr!("Split by"), all, options.split, label, cx, |options, split| options.split = split)
     }
 
     fn choice<T: Copy + PartialEq + 'static>(
@@ -361,7 +367,7 @@ impl ChartView {
             names.iter().cloned().enumerate().filter(|(column, _)| self.roles[*column] == Role::Number).collect();
         let chosen = options.y.clone();
         let label = match chosen[..] {
-            [] => "Number of rows".into(),
+            [] => tr!("Number of rows").into(),
             [column] => names[column].clone(),
             _ => counted(chosen.len(), "column").into(),
         };
@@ -375,7 +381,7 @@ impl ChartView {
                 })
             };
             let menu = long_menu(menu, numbers.len(), cx);
-            let rows = item("Number of rows".into(), chosen.is_empty(), Rc::new(|options| options.y.clear()));
+            let rows = item(tr!("Number of rows").into(), chosen.is_empty(), Rc::new(|options| options.y.clear()));
             numbers.iter().fold(menu.item(rows).separator(), |menu, (column, name)| {
                 let (column, is_chosen) = (*column, chosen.contains(column));
                 let toggle = Rc::new(move |options: &mut Options| match is_chosen {
@@ -409,7 +415,7 @@ impl ChartView {
                 let plots = (0..chart.panels.len()).map(|panel| {
                     let title = SharedString::from(&chart.panels[panel].title);
                     let plot = ChartPlot::new(chart.clone(), panel, style, cx);
-                    let name = format!("Chart: {title}");
+                    let name = tr!("Chart: {title}", title);
                     let plot = div().id(("plot", panel)).aria_label(name).test_support().flex_1().min_h_0().child(plot);
                     let title = small_text(title, colors.text).flex_none().truncate();
                     v_flex()
@@ -438,6 +444,28 @@ impl Render for ChartView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(options) = self.shown.as_ref().map(|shown| shown.options.clone()) else { return div() };
         v_flex().size_full().child(self.controls(&options, cx)).child(self.content(&options, cx))
+    }
+}
+
+/// Such as "Sum of total by day of created_at and status".
+fn title(title: &Title) -> String {
+    let Title { what, combine, x, group, split } = title;
+    let what = match combine {
+        Some(combine) => tr!("{combine} of {names}", combine = language::message(combine.label()), names = what),
+        None => what.clone(),
+    };
+    let title = match (x, group) {
+        (None, _) => tr!("{what} by row", what),
+        (Some(name), Group::Exact | Group::Ranges) => tr!("{what} by {name}", what, name),
+        (Some(name), Group::Hour) => tr!("{what} by hour of {name}", what, name),
+        (Some(name), Group::Day) => tr!("{what} by day of {name}", what, name),
+        (Some(name), Group::Week) => tr!("{what} by week of {name}", what, name),
+        (Some(name), Group::Month) => tr!("{what} by month of {name}", what, name),
+        (Some(name), Group::Year) => tr!("{what} by year of {name}", what, name),
+    };
+    match split {
+        Some(name) => tr!("{title} and {name}", title, name),
+        None => title,
     }
 }
 

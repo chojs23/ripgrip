@@ -8,6 +8,7 @@ use std::{
     sync::{Arc, LazyLock},
 };
 
+use crate::language::tr;
 use gpui_kit::{Hsla, Rgba};
 use rdg_db::{
     chart::{Chart, Kind, Panel, Series, number_label},
@@ -87,8 +88,8 @@ pub fn to_png(svg: &str) -> Result<Vec<u8>, String> {
     let options = Options { fontdb: FONTS.clone(), font_family: TEXT_FONT.into(), ..Options::default() };
     let tree = Tree::from_str(svg, &options).map_err(|error| error.to_string())?;
     let pixels = |length: f32| (length * SCALE).round() as u32;
-    let mut picture =
-        Pixmap::new(pixels(tree.size().width()), pixels(tree.size().height())).ok_or("The picture is too large")?;
+    let mut picture = Pixmap::new(pixels(tree.size().width()), pixels(tree.size().height()))
+        .ok_or(tr!("The picture is too large"))?;
     resvg::render(&tree, Transform::from_scale(SCALE, SCALE), &mut picture.as_mut());
     picture.encode_png().map_err(|error| error.to_string())
 }
@@ -380,7 +381,7 @@ impl Page<'_, '_> {
         self.y += line * shown as f32;
 
         let hidden = chart.places.len() - shown;
-        let hidden = (hidden > 0).then(|| format!("{} more are not shown", number_label(hidden as f64)));
+        let hidden = (hidden > 0).then(|| tr!("{count} more are not shown", count = number_label(hidden as f64)));
         let notes: Vec<&str> = hidden.as_deref().into_iter().chain([note]).filter(|note| !note.is_empty()).collect();
         self.note(&notes.join(NOTE_GAP));
     }

@@ -26,6 +26,7 @@ use self::{
 };
 use crate::{
     keys,
+    language::{self, tr},
     search_list::{self, Key, search_row},
     settings,
     theme::{SMALL_TEXT, TEXT, dp, palette, pixels},
@@ -48,12 +49,12 @@ impl Page {
 
     pub fn title(self) -> &'static str {
         match self {
-            Page::Appearance => "Appearance",
-            Page::Colors => "Colors",
-            Page::Tabs => "Tabs",
-            Page::Editor => "SQL Editor",
-            Page::Data => "Data",
-            Page::Shortcuts => "Shortcuts",
+            Page::Appearance => tr!("Appearance"),
+            Page::Colors => tr!("Colors"),
+            Page::Tabs => tr!("Tabs"),
+            Page::Editor => tr!("SQL Editor"),
+            Page::Data => tr!("Data"),
+            Page::Shortcuts => tr!("Shortcuts"),
         }
     }
 }
@@ -86,7 +87,7 @@ impl SettingsDialog {
         cx: &mut App,
     ) {
         let form = cx.new(|cx| {
-            let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find a setting or a command"));
+            let search = cx.new(|cx| InputState::new(window, cx).placeholder(tr!("Find a setting or a command")));
             let typed = cx.subscribe(&search, |form: &mut Self, _, event, cx| {
                 if matches!(event, InputEvent::Change) {
                     (form.waiting, form.found_key) = (None, None);
@@ -112,10 +113,10 @@ impl SettingsDialog {
         let focus = form.read(cx).search.focus_handle(cx);
         window.defer(cx, move |window, cx| focus.focus(window, cx));
         window.open_dialog(cx, move |dialog, _, cx| {
-            let close = Button::new("close").label("Close").primary();
+            let close = Button::new("close").label(tr!("Close")).primary();
             let close = dialog_button(close, |window, cx| window.close_dialog(cx));
             plain(dialog, dp(860.), cx)
-                .title("Settings")
+                .title(tr!("Settings"))
                 .child(form.clone())
                 // Enter in the search field is no reason to close.
                 .on_ok(|_, _, _| false)
@@ -125,7 +126,9 @@ impl SettingsDialog {
 
     fn change(&mut self, change: impl FnOnce(&mut Settings), cx: &mut Context<Self>) {
         let saved = settings::change(&self.workspace, cx, change);
-        self.error = saved.err().map(|error| format!("The settings could not be saved: {}", error.message));
+        self.error = saved
+            .err()
+            .map(|error| tr!("The settings could not be saved: {error}", error = language::message(&error.message)));
         cx.notify();
     }
 
@@ -157,18 +160,22 @@ impl SettingsDialog {
     fn item(&self, item: &Item, cx: &mut Context<Self>) -> AnyElement {
         let is_marked = self.marked == Some(item.id);
         let control = item.control(self, cx);
-        row(item.label).when(is_marked, |row| row.bg(palette(cx).selected_inactive)).child(control).into_any_element()
+        row(item.name()).when(is_marked, |row| row.bg(palette(cx).selected_inactive)).child(control).into_any_element()
     }
 
     fn page(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let items = ITEMS.iter().filter(|item| item.page == self.page);
         let mut lines: Vec<_> = items.map(|item| self.item(item, cx)).collect();
         if self.page == Page::Colors {
-            let theme = if cx.theme().is_dark() { "dark" } else { "light" };
-            lines.insert(0, note(format!("These are for the {theme} theme. The other one has its own."), cx));
+            let what = match cx.theme().is_dark() {
+                true => tr!("These are for the dark theme. The other one has its own."),
+                false => tr!("These are for the light theme. The other one has its own."),
+            };
+            lines.insert(0, note(what, cx));
         }
         if self.page == Page::Data {
-            let what = "Numbers and dates only look different. Editing and copying use what the database has sent.";
+            let what =
+                tr!("Numbers and dates only look different. Editing and copying use what the database has sent.");
             lines.push(note(what, cx));
         }
         if self.page == Page::Shortcuts {
@@ -198,7 +205,8 @@ impl SettingsDialog {
         }
         let commands = |command: &keys::Command, keys: &[String]| {
             let place = Page::Shortcuts.title();
-            fits(&format!("{} {} {} {place}", command.label, keys.join(" "), command.area.title()))
+            let names = format!("{} {}", command.name(), command.label);
+            fits(&format!("{names} {} {} {place}", keys.join(" "), command.area.title()))
         };
         lines.extend(self.shortcuts(&commands, cx));
         lines
@@ -238,14 +246,14 @@ impl Render for SettingsDialog {
             .pr(dp(12.))
             .children(lines)
             .when(is_empty, |list| {
-                list.child(div().px(dp(8.)).py(dp(6.)).text_color(colors.text_muted).child("Nothing found"))
+                list.child(div().px(dp(8.)).py(dp(6.)).text_color(colors.text_muted).child(tr!("Nothing found")))
             });
         // The arrow keys in the field move through the pages.
         let search = h_flex()
             .gap(dp(8.))
             .key_context(search_list::CONTEXT)
             .on_action(cx.listener(Self::on_key))
-            .child(div().flex_1().child(Input::new(&self.search).aria_label("Find Setting")))
+            .child(div().flex_1().child(Input::new(&self.search).aria_label(tr!("Find Setting"))))
             .child(self.key_search_button(cx));
         let height = pixels(dp(440.), cx).min(window.viewport_size().height - pixels(dp(190.), cx));
         let error = self.error.clone().map(|error| icon_label(IconName::CircleAlert, error, colors.danger));

@@ -2,6 +2,7 @@
 
 use std::{ops::Range, sync::Arc, time::Duration};
 
+use crate::language;
 use gpui_kit::{
     Context, Task,
     component::{
@@ -88,8 +89,13 @@ impl SqlEditor {
             true => DiagnosticSeverity::Hint,
             false => DiagnosticSeverity::Warning,
         };
-        let mut marks: Vec<_> = found.iter().map(|p| (p.range.clone(), p.message.clone(), severity(p))).collect();
-        marks.extend(error.clone().map(|(range, message)| (range, message, DiagnosticSeverity::Error)));
+        let mut marks: Vec<_> =
+            found.iter().map(|p| (p.range.clone(), language::message(&p.message).into_owned(), severity(p))).collect();
+        marks.extend(
+            error
+                .clone()
+                .map(|(range, message)| (range, language::message(&message).into_owned(), DiagnosticSeverity::Error)),
+        );
         // The editor looks them up by their place.
         marks.sort_by_key(|(range, ..)| range.start);
         self.state.update(cx, |state, cx| {

@@ -6,6 +6,7 @@ use std::{
     time::SystemTime,
 };
 
+use crate::language::tr;
 use gpui_kit::{Context, PathPromptOptions, Window};
 use rdg_db::{DbError, ErrorKind, Result};
 
@@ -28,7 +29,9 @@ impl SqlFile {
         if size > MAX_SIZE {
             return Err(problem(
                 &path,
-                "too large for the editor, which takes up to 10 MB. “Run SQL File…” in the menu of a schema runs it",
+                tr!(
+                    "too large for the editor, which takes up to 10 MB. “Run SQL File…” in the menu of a schema runs it"
+                ),
             ));
         }
         let mut file = Self { path, modified: None };
@@ -113,12 +116,12 @@ fn go_on<T: 'static>(
             Ok(None) => {}
             Err(error) => {
                 // On Linux the dialog belongs to the desktop, and small ones do not have it.
-                let hint = if cfg!(target_os = "linux") {
-                    "Install `xdg-desktop-portal` and the part for your desktop, such as `xdg-desktop-portal-gtk`.\n\n"
-                } else {
-                    ""
-                };
-                tell("The File Dialog Cannot Be Opened", format!("{hint}{error}"), window, cx);
+                let hint = cfg!(target_os = "linux").then(|| {
+                    tr!("Install `xdg-desktop-portal` and the part for your desktop, such as `xdg-desktop-portal-gtk`.")
+                });
+                let error = error.to_string();
+                let message = hint.into_iter().chain([error.as_str()]).collect::<Vec<_>>().join("\n\n");
+                tell(tr!("The File Dialog Cannot Be Opened"), message, window, cx);
             }
         });
     })

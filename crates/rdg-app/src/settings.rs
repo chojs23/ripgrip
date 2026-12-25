@@ -1,9 +1,9 @@
 //! Puts what the user has set into effect.
 
-use gpui_kit::{App, Context, Entity, Global, Subscription};
+use gpui_kit::{App, Context, Entity, Global, Subscription, Window, component::input::InputState};
 use rdg_db::{Result, Settings};
 
-use crate::{keys, theme, workspace::Workspace};
+use crate::{keys, language, theme, workspace::Workspace};
 
 struct Current(Settings);
 
@@ -14,6 +14,7 @@ pub fn settings(cx: &App) -> &Settings {
 }
 
 pub fn apply(settings: Settings, cx: &mut App) {
+    language::apply(settings.language);
     theme::apply(&settings, cx);
     keys::apply(&settings, cx);
     cx.set_global(Current(settings));
@@ -39,7 +40,16 @@ pub fn on_change(cx: &mut App, then: impl Fn(&mut App) + 'static) {
     cx.observe_global::<Current>(then).detach();
 }
 
+/// Keeps the hint of an empty field in the language of the user.
+pub fn hint(field: &Entity<InputState>, text: fn() -> &'static str, window: &mut Window, cx: &mut App) {
+    field.update(cx, |field, cx| {
+        field.set_placeholder(text(), window, cx);
+        cx.observe_global_in::<Current>(window, move |field, window, cx| field.set_placeholder(text(), window, cx))
+            .detach();
+    });
+}
+
 /// Runs `then` after every change, for as long as the subscription is kept.
-pub fn observe<T: 'static>(cx: &mut Context<T>, then: impl Fn(&mut T, &mut Context<T>) + 'static) -> Subscription {
+pub fn observe<T: 'static>(cx: &mut Context<T>, then: impl FnMut(&mut T, &mut Context<T>) + 'static) -> Subscription {
     cx.observe_global::<Current>(then)
 }

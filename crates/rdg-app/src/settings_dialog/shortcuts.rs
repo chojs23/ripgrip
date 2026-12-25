@@ -11,6 +11,7 @@ use rdg_db::Keys;
 
 use crate::{
     keys::{self, Area, Command},
+    language::tr,
     settings::settings,
     settings_dialog::{SettingsDialog, heading, note, row},
     theme::{dp, palette},
@@ -87,10 +88,10 @@ impl SettingsDialog {
     pub(super) fn key_search_button(&self, cx: &mut Context<Self>) -> Button {
         let is_waiting = self.is_waiting_for(Target::Search);
         let wait = cx.listener(|form, _, window, cx| form.wait_for_key(Target::Search, window, cx));
-        let button = Button::new("key-search").icon(IconName::Keyboard).tooltip("Find by Shortcut");
+        let button = Button::new("key-search").icon(IconName::Keyboard).tooltip(tr!("Find by Shortcut"));
         button
-            .accessibility_label("Find by Shortcut")
-            .when(is_waiting, |button| button.label("Press a key…").primary())
+            .accessibility_label(tr!("Find by Shortcut"))
+            .when(is_waiting, |button| button.label(tr!("Press a key…")).primary())
             .on_click(wait)
     }
 
@@ -114,7 +115,8 @@ impl SettingsDialog {
             }
         }
         if !lines.is_empty() {
-            let hint = "Click a shortcut and press the new key. Backspace takes it away, and Escape keeps the old one.";
+            let hint =
+                tr!("Click a shortcut and press the new key. Backspace takes it away, and Escape keeps the old one.");
             lines.insert(0, note(hint, cx));
         }
         lines
@@ -124,15 +126,16 @@ impl SettingsDialog {
         let (colors, settings, id) = (palette(cx), settings(cx), command.id);
         let keys = keys::keys_of(command, settings, cx);
         let rivals = keys.iter().filter_map(|key| keys::rival(command, key, settings, cx));
-        let rivals =
-            rivals.map(|other| small_text(format!("Also {}", other.label), colors.warning)).collect::<Vec<_>>();
+        let rivals = rivals
+            .map(|other| small_text(tr!("Also {command}", command = other.name()), colors.warning))
+            .collect::<Vec<_>>();
 
         let wait =
             |place| cx.listener(move |form, _, window, cx| form.wait_for_key(Target::Key(id, place), window, cx));
         let button = |place: usize, text: String| {
             let is_waiting = self.is_waiting_for(Target::Key(id, place));
-            let text = if is_waiting { "Press a key…".into() } else { text };
-            let name = format!("Shortcut of {}: {text}", command.label);
+            let text = if is_waiting { tr!("Press a key…").into() } else { text };
+            let name = tr!("Shortcut of {command}: {key}", command = command.name(), key = text);
             let button = Button::new((id, place)).label(text).accessibility_label(name);
             button.when(is_waiting, |button| button.primary()).on_click(wait(place))
         };
@@ -140,14 +143,14 @@ impl SettingsDialog {
             keys.iter().enumerate().map(|(place, key)| button(place, keys::label(key, cx))).collect();
         let is_adding = self.is_waiting_for(Target::Key(id, keys.len()));
         if keys.is_empty() || is_adding {
-            buttons.push(button(keys.len(), "None".into()));
+            buttons.push(button(keys.len(), tr!("None").into()));
         }
-        let add = icon_button(IconName::Plus, "Add a Shortcut", !keys.is_empty() && !is_adding, cx);
-        let reset = icon_button(IconName::Undo2, "Use the Usual Shortcut", true, cx).on_click(
+        let add = icon_button(IconName::Plus, tr!("Add a Shortcut"), !keys.is_empty() && !is_adding, cx);
+        let reset = icon_button(IconName::Undo2, tr!("Use the Usual Shortcut"), true, cx).on_click(
             cx.listener(move |form, _, _, cx| form.change(|settings| drop(settings.shortcuts.remove(id)), cx)),
         );
         let is_changed = settings.shortcuts.contains_key(id);
-        row(command.label)
+        row(command.name())
             .children(rivals)
             .children(buttons)
             .child(div().id((id, 100_usize)).flex_none().child(add.on_click(wait(keys.len()))))

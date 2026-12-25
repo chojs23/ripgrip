@@ -23,9 +23,10 @@ use rdg_db::{
 };
 
 use crate::{
-    action::{Status, counted},
+    action::Status,
     chart::{ChartView, ShownChart},
     grid::{Grid, GridEvent, GridModel as _},
+    language::{counted, tr},
     record_panel::RecordPanel,
     table_data::{Arrangement, TableData},
     theme::{SMALL_TEXT, TEXT, code_font, code_text, dp, palette},
@@ -207,9 +208,12 @@ impl DataView {
                 return window.defer(cx, load);
             }
             let question = Question {
-                title: "Discard Changes?",
-                message: format!("{} not submitted. Loading new data discards all changes.", counted(count, "change")),
-                button: "Discard",
+                title: tr!("Discard Changes?"),
+                message: tr!(
+                    "{changes} not submitted. Loading new data discards all changes.",
+                    changes = counted(count, "change")
+                ),
+                button: tr!("Discard"),
             };
             ask(question, window, cx, load);
         });
@@ -304,15 +308,15 @@ impl DataView {
                     }
                 };
                 let (enter, click) = (submit.clone(), submit);
-                let sql = Textarea::new(&text).aria_label("Pending Changes").h(dp(320.)).text_size(TEXT);
+                let sql = Textarea::new(&text).aria_label(tr!("Pending Changes")).h(dp(320.)).text_size(TEXT);
                 plain(dialog, dp(640.), cx)
-                    .title("Preview Pending Changes")
+                    .title(tr!("Preview Pending Changes"))
                     .child(div().font_family(code_font(cx)).child(sql))
                     .on_ok(move |_, window, cx| {
                         enter(window, cx);
                         true
                     })
-                    .footer(dialog_footer("Submit", true, move |window, cx| {
+                    .footer(dialog_footer(tr!("Submit"), true, move |window, cx| {
                         window.close_dialog(cx);
                         click(window, cx);
                     }))
@@ -383,9 +387,9 @@ impl DataView {
 /// submit, and its answer may replace the rows.
 pub fn edit_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: &App) -> Div {
     let (changed, selected) = view.read(cx).what_can_change(idle, cx);
-    let add = icon_button(IconName::Plus, "Add Row", idle && !view.read(cx).show_chart, cx);
-    let delete = icon_button(IconName::Minus, "Delete Rows", selected, cx);
-    let revert = icon_button(IconName::RotateCcw, "Revert Changes", changed, cx);
+    let add = icon_button(IconName::Plus, tr!("Add Row"), idle && !view.read(cx).show_chart, cx);
+    let delete = icon_button(IconName::Minus, tr!("Delete Rows"), selected, cx);
+    let revert = icon_button(IconName::RotateCcw, tr!("Revert Changes"), changed, cx);
     let has_rows = !view.read(cx).value.read(cx).is_alone;
     h_flex()
         .gap(dp(4.))
@@ -404,7 +408,7 @@ pub fn edit_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: &A
 /// The buttons for changes that the user only has to look through.
 pub fn review_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: &App) -> Div {
     let (changed, selected) = view.read(cx).what_can_change(idle, cx);
-    let revert = icon_button(IconName::RotateCcw, "Revert Rows", selected, cx);
+    let revert = icon_button(IconName::RotateCcw, tr!("Revert Rows"), selected, cx);
     h_flex()
         .gap(dp(4.))
         .child(pressing(view, revert, window, |view, _, cx| view.revert_rows(cx)))
@@ -412,8 +416,8 @@ pub fn review_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: 
 }
 
 fn submit_buttons(view: &Entity<DataView>, changed: bool, window: &Window, cx: &App) -> Div {
-    let preview = icon_button(IconName::Code, "Preview Pending Changes", changed, cx);
-    let submit = tinted_icon_button(IconName::Upload, "Submit", changed, palette(cx).success, cx);
+    let preview = icon_button(IconName::Code, tr!("Preview Pending Changes"), changed, cx);
+    let submit = tinted_icon_button(IconName::Upload, tr!("Submit"), changed, palette(cx).success, cx);
     h_flex()
         .gap(dp(4.))
         .child(pressing(view, preview, window, DataView::preview))
@@ -432,7 +436,7 @@ fn pressing(
 
 /// The button that shows the rows as a chart.
 pub fn chart_toggle(view: &Entity<DataView>, window: &Window, cx: &App) -> Button {
-    let button = toggle_button(IconName::ChartColumn, "Show Chart", view.read(cx).show_chart, cx);
+    let button = toggle_button(IconName::ChartColumn, tr!("Show Chart"), view.read(cx).show_chart, cx);
     pressing(view, button, window, DataView::toggle_chart)
 }
 
@@ -443,8 +447,8 @@ pub fn panel_toggles(view: &Entity<DataView>, window: &Window, cx: &App) -> Div 
         let has_grid = !state.show_chart;
         icon_button(icon, label, has_grid, cx).selected(has_grid && is_open)
     };
-    let record = toggle(IconName::TableProperties, "Show Record", state.show_record);
-    let value = toggle(IconName::PanelRight, "Show Value Panel", state.show_value);
+    let record = toggle(IconName::TableProperties, tr!("Show Record"), state.show_record);
+    let value = toggle(IconName::PanelRight, tr!("Show Value Panel"), state.show_value);
     h_flex()
         .gap(dp(4.))
         .child(record.on_click(window.listener_for(view, |view, _, window, cx| view.toggle_record(window, cx))))
@@ -462,10 +466,12 @@ fn describe_selection(grid: &Grid<TableData>, cx: &App) -> Option<SharedString> 
     let Totals { cells, values, numbers } = totals;
     let mut text = counted(Some(cells).filter(|cells| *cells > 1)?, "cell");
     if values < cells {
-        text += &format!(", {values} not null");
+        text += ", ";
+        text += &tr!("{count} not null", count = values);
     }
     if let Some(Numbers { sum, average, min, max }) = numbers {
-        text += &format!("   Sum {sum}   Avg {average}   Min {min}   Max {max}");
+        text += "   ";
+        text += &tr!("Sum {sum}   Avg {average}   Min {min}   Max {max}", sum, average, min, max);
     }
     Some(text.into())
 }
@@ -595,15 +601,15 @@ impl Render for ValuePanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
         if self.is_alone {
-            let text = Textarea::new(&self.text).aria_label("Value of the key").appearance(false);
+            let text = Textarea::new(&self.text).aria_label(tr!("Value of the key")).appearance(false);
             let text = text.h(relative(1.)).text_size(code_text(cx));
             return div().size_full().font_family(code_font(cx)).child(text);
         }
         let panel = v_flex().size_full().p(dp(8.)).gap(dp(6.)).border_l_1().border_color(colors.border);
         let Some(title) = self.title.clone() else {
-            return panel.child(small_text("Select a cell to see its value", colors.text_faint));
+            return panel.child(small_text(tr!("Select a cell to see its value"), colors.text_faint));
         };
-        let text = Textarea::new(&self.text).aria_label("Value").h(relative(1.)).text_size(code_text(cx));
+        let text = Textarea::new(&self.text).aria_label(tr!("Value")).h(relative(1.)).text_size(code_text(cx));
         panel
             .child(div().text_size(SMALL_TEXT).text_color(colors.text_muted).truncate().child(title))
             .child(div().flex_1().min_h_0().font_family(code_font(cx)).child(text))

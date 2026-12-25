@@ -16,6 +16,7 @@ use rdg_db::{DataSource, DbObject, Table, copy::TableCopy, edit::EditTarget};
 use crate::{
     backend::Work,
     editor::SqlEditor,
+    language::{self, tr},
     place::{Place, place_picker},
     theme::{dp, palette},
     widgets::small_text,
@@ -47,10 +48,10 @@ impl CopyForm {
         cx: &mut App,
     ) {
         let words = Words {
-            title: format!("Copy Table {}", table.name),
-            button: "Copy",
+            title: tr!("Copy Table {name}", name = table.name),
+            button: tr!("Copy"),
             noun: "row",
-            undone: "Nothing was copied.",
+            undone: tr!("Nothing was copied."),
         };
         let form = cx.new(|cx| {
             let name = cx.new(|cx| InputState::new(window, cx).default_value(format!("{}_copy", table.name)));
@@ -110,20 +111,20 @@ impl CopyForm {
     /// What will be done, or what is missing.
     fn copy(&self, cx: &App) -> Result<(DataSource, TableCopy), SharedString> {
         let workspace = self.workspace.read(cx);
-        let (source, schema) = self.place.resolve(workspace).ok_or("Choose where to copy the table to")?;
+        let (source, schema) = self.place.resolve(workspace).ok_or(tr!("Choose where to copy the table to"))?;
         let name = self.name(cx);
         if name.is_empty() {
-            return Err("Type a name".into());
+            return Err(tr!("Type a name").into());
         }
         if (source.id, &schema, &name) == (self.source.id, &self.schema, &self.table.name) {
-            return Err("Type another name, or choose another schema".into());
+            return Err(tr!("Type another name, or choose another schema").into());
         }
         let from =
             EditTarget { engine: self.source.engine, schema: self.schema.clone(), table: self.table.name.clone() };
         let existing = workspace.table(source.id, &schema, &name);
         let to = EditTarget { engine: source.engine, schema, table: name };
         let copy = match existing {
-            Some(existing) if existing.kind.is_view() => Err(format!("{} is a view", existing.name)),
+            Some(existing) if existing.kind.is_view() => Err(tr!("{name} is a view", name = existing.name)),
             Some(existing) => TableCopy::into_existing(from, &self.table, to, existing),
             None => TableCopy::into_new(from, &self.table, to, self.with_rows),
         };
@@ -136,13 +137,14 @@ impl CopyForm {
                 self.preview.update(cx, |preview, cx| preview.set_source(&source, cx));
                 match copy.create.is_empty() {
                     true => format!(
-                        "-- The table is already there. It gets the rows of these columns:\n-- {}",
+                        "-- {}\n-- {}",
+                        tr!("The table is already there. It gets the rows of these columns:"),
                         copy.filled().join(", ")
                     ),
                     false => copy.create.iter().map(|sql| format!("{sql};")).collect::<Vec<_>>().join("\n\n"),
                 }
             }
-            Err(missing) => format!("-- {missing}"),
+            Err(missing) => format!("-- {}", language::message(&missing)),
         };
         // The workspace also notifies for other reasons, and the same text would scroll back.
         if self.preview.read(cx).text(cx) != text {
@@ -171,23 +173,23 @@ impl Render for CopyForm {
         let on_choose = move |place: Place, window: &mut Window, cx: &mut App| {
             let _ = this.update(cx, |form, cx| form.choose(place, window, cx));
         };
-        let names = ["Target data source", "Target schema"];
+        let names = [tr!("Target data source"), tr!("Target schema")];
         let place = place_picker(names, &self.place, &self.workspace, |source| !source.read_only, on_choose, cx);
-        let name = div().flex_1().child(Input::new(&self.name).aria_label("Name of the copy"));
-        let rows = Checkbox::new("rows").label("Copy the rows too").checked(self.with_rows).on_change(cx.listener(
-            |form, on, window, cx| {
+        let name = div().flex_1().child(Input::new(&self.name).aria_label(tr!("Name of the copy")));
+        let rows = Checkbox::new("rows").label(tr!("Copy the rows too")).checked(self.with_rows).on_change(
+            cx.listener(|form, on, window, cx| {
                 form.with_rows = *on;
                 form.show_preview(window, cx);
-            },
-        ));
+            }),
+        );
         // For a table that is there, the rows are all there is to copy.
         let is_new = self.copy(cx).map_or(true, |(_, copy)| !copy.create.is_empty());
         let preview =
             div().h(dp(240.)).rounded(dp(6.)).overflow_hidden().bg(palette(cx).island).child(self.preview.clone());
         v_flex()
             .gap(dp(12.))
-            .child(Self::line("To", place, cx))
-            .child(Self::line("Name", name, cx))
+            .child(Self::line(tr!("To"), place, cx))
+            .child(Self::line(tr!("Name"), name, cx))
             .children(is_new.then_some(rows))
             .child(preview)
     }

@@ -2,7 +2,7 @@
 
 use rdg_db::{
     Column, Value, ValueKind,
-    chart::{Axis, Chart, Colors, Combine, Group, Kind, Options, Role, Sheet, number_label},
+    chart::{Axis, Chart, Colors, Combine, Group, Kind, Options, Role, Sheet, Title, Words, number_label},
 };
 
 fn column(name: &str, kind: ValueKind) -> Column {
@@ -38,6 +38,18 @@ fn table(chart: &Chart) -> Vec<String> {
     chart.places.iter().map(|place| &place.label).enumerate().map(line).collect()
 }
 
+const WORDS: Words = Words { rows: "Rows", others: "Others", title: &title };
+
+fn title(title: &Title) -> String {
+    let combine = title.combine.map(|combine| format!("{combine:?} of ")).unwrap_or_default();
+    let group = match title.group {
+        Group::Exact | Group::Ranges => String::new(),
+        group => format!("{group:?} of "),
+    };
+    let split = title.split.map(|column| format!(" and {column}")).unwrap_or_default();
+    format!("{combine}{} by {group}{}{split}", title.what, title.x.unwrap_or("row"))
+}
+
 fn names(chart: &Chart) -> Vec<&str> {
     chart.panels.iter().flat_map(|panel| &panel.series).map(|series| series.name.as_str()).collect()
 }
@@ -52,7 +64,7 @@ fn draws_a_report_without_being_asked() {
     let report = rows("month | #orders | #revenue", "2026-02|40|90000.5\n2026-01|30|80000");
     let sheet = sheet(&report);
     let options = sheet.guess();
-    let chart = sheet.draw(&options, &mut Colors::default()).unwrap();
+    let chart = sheet.draw(&options, &mut Colors::default(), &WORDS).unwrap();
     assert_eq!((options.kind, chart.role), (Kind::Line, Role::Time));
     assert_eq!(titles(&chart), ["orders by month", "revenue by month"]);
     assert_eq!(table(&chart), ["2026-01: 30 80,000", "2026-02: 40 90,000.5"]);
@@ -64,7 +76,7 @@ fn draws_a_line_for_each_group() {
     let report = rows("day | status | #count", text);
     let sheet = sheet(&report);
     let options = sheet.guess();
-    let chart = sheet.draw(&options, &mut Colors::default()).unwrap();
+    let chart = sheet.draw(&options, &mut Colors::default(), &WORDS).unwrap();
     assert_eq!((options.kind, names(&chart)), (Kind::Line, vec!["paid", "new"]));
     assert_eq!(table(&chart), ["2026-01-01: 5 3", "2026-01-02: 1 4", "2026-01-03: 2 -"]);
     assert_eq!(titles(&chart), ["count by day and status"]);
@@ -78,16 +90,16 @@ fn puts_rows_together() {
     let by = |group, combine| {
         let options =
             Options { kind: Kind::Bars, x: Some(0), group, y: vec![1], combine, split: None, separate: false };
-        sheet.draw(&options, &mut Colors::default()).unwrap()
+        sheet.draw(&options, &mut Colors::default(), &WORDS).unwrap()
     };
     let days = by(Group::Day, Combine::Sum);
     let expected = ["30: 10", "31: 1.5"].map(|day| format!("2026-01-{day}")).into_iter();
     let expected = expected.chain(["01: 0", "02: 5", "03: 0", "04: 0", "05: 2"].map(|day| format!("2026-02-{day}")));
     assert_eq!(table(&days), expected.collect::<Vec<_>>());
-    assert_eq!((titles(&days), days.left_out), (vec!["total by day of created_at"], 1));
+    assert_eq!((titles(&days), days.left_out), (vec!["total by Day of created_at"], 1));
     let months = by(Group::Month, Combine::Average);
     assert_eq!(table(&months), ["2026-01: 5.75", "2026-02: 3.5"]);
-    assert_eq!(titles(&months), ["Average of total by month of created_at"]);
+    assert_eq!(titles(&months), ["Average of total by Month of created_at"]);
     assert_eq!(table(&by(Group::Week, Combine::Largest)), ["2026-01-26: 10", "2026-02-02: 5"]);
 }
 
@@ -97,7 +109,7 @@ fn puts_the_largest_names_first() {
     let cities = rows("city | #total", text);
     let sheet = sheet(&cities);
     let options = sheet.guess();
-    let chart = sheet.draw(&options, &mut Colors::default()).unwrap();
+    let chart = sheet.draw(&options, &mut Colors::default(), &WORDS).unwrap();
     assert_eq!((options.kind, chart.role), (Kind::Bars, Role::Name));
     assert_eq!(table(&chart), ["Seoul: 7", "Osaka: 2.5", "<null>: 2", "Lyon: 1"]);
 }
@@ -107,7 +119,7 @@ fn draws_a_histogram_of_a_single_column() {
     let ages = rows("#age", "18\n21\n22\n25\n29\n41\n58");
     let sheet = sheet(&ages);
     let options = sheet.guess();
-    let chart = sheet.draw(&options, &mut Colors::default()).unwrap();
+    let chart = sheet.draw(&options, &mut Colors::default(), &WORDS).unwrap();
     assert_eq!((options.kind, options.group), (Kind::Bars, Group::Ranges));
     assert_eq!(table(&chart), ["10–20: 1", "20–30: 4", "30–40: 0", "40–50: 1", "50–60: 1"]);
     assert_eq!(titles(&chart), ["Rows by age"]);
@@ -118,7 +130,7 @@ fn counts_with_the_numbers_in_texts() {
     let visits = rows("field | value | code", "2026-01-01|15|0420\n2026-01-02|22|0731");
     let sheet = sheet(&visits);
     assert_eq!(sheet.roles, [Role::Time, Role::Number, Role::Name]);
-    let chart = sheet.draw(&sheet.guess(), &mut Colors::default()).unwrap();
+    let chart = sheet.draw(&sheet.guess(), &mut Colors::default(), &WORDS).unwrap();
     assert_eq!(table(&chart), ["2026-01-01: 15", "2026-01-02: 22"]);
 }
 
@@ -127,7 +139,7 @@ fn draws_points_for_two_measurements() {
     let sizes = rows("#height | #weight", "180|80\n165|60\n180|75.5");
     let sheet = sheet(&sizes);
     let options = sheet.guess();
-    let chart = sheet.draw(&options, &mut Colors::default()).unwrap();
+    let chart = sheet.draw(&options, &mut Colors::default(), &WORDS).unwrap();
     assert_eq!(options.kind, Kind::Points);
     assert_eq!(table(&chart), ["165: 60", "180: 80", "180: 75.5"]);
 }
@@ -142,7 +154,7 @@ fn keeps_the_colours_of_the_groups() {
     let options = Options { kind: Kind::Bars, x, group, y, combine, split: Some(1), separate: false };
     let mut colors = Colors::default();
     let mut series = |rows| {
-        let chart = sheet(rows).draw(&options, &mut colors).unwrap();
+        let chart = sheet(rows).draw(&options, &mut colors, &WORDS).unwrap();
         chart.panels[0].series.iter().map(|series| (series.name.clone(), series.color)).collect::<Vec<_>>()
     };
     let first = series(&all);
@@ -165,8 +177,8 @@ fn marks_the_axes_with_round_numbers_and_dates() {
         times("2026-01-05 09:10", "2026-01-05 12:20", 7),
         ["09:30", "10:00", "10:30", "11:00", "11:30", "12:00"]
     );
-    assert_eq!(times("2026-01-30 20:00", "2026-02-01 05:00", 4), ["Jan 31", "12:00", "Feb 1"]);
-    assert_eq!(times("2026-01-30", "2026-03-02", 6), ["Feb 2", "Feb 9", "Feb 16", "Feb 23", "Mar 2"]);
-    assert_eq!(times("2025-11-20", "2026-12-26", 5), ["Jan 2026", "Apr 2026", "Jul 2026", "Oct 2026"]);
+    assert_eq!(times("2026-01-30 20:00", "2026-02-01 05:00", 4), ["01-31", "12:00", "02-01"]);
+    assert_eq!(times("2026-01-30", "2026-03-02", 6), ["02-02", "02-09", "02-16", "02-23", "03-02"]);
+    assert_eq!(times("2025-11-20", "2026-12-26", 5), ["2026-01", "2026-04", "2026-07", "2026-10"]);
     assert_eq!(times("1996-07-01", "2026-12-26", 4), ["2000", "2010", "2020"]);
 }

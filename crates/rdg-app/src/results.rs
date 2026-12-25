@@ -23,10 +23,11 @@ use rdg_db::{
 };
 
 use crate::{
-    action::{Action, counted},
+    action::Action,
     data_view::{DataEvent, DataView, chart_toggle, edit_buttons, panel_toggles, totals},
     files::choose_new_file,
-    settings::settings,
+    language::{self, counted, tr},
+    settings::{self, settings},
     table_data::{Arrangement, TableData, next_sort},
     theme::{dp, palette},
     widgets::{error_bar, icon_button, opens_menu, small_text, toolbar, toolbar_separator},
@@ -104,7 +105,8 @@ impl ResultView {
     ) -> Self {
         let data = TableData::of_query(result, Arrangement::default());
         let data = cx.new(|cx| DataView::new(data, window, cx));
-        let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter loaded rows").clean_on_escape());
+        let filter = cx.new(|cx| InputState::new(window, cx).clean_on_escape());
+        settings::hint(&filter, || tr!("Filter loaded rows"), window, cx);
         let subscriptions = [
             cx.subscribe(&data, |view, _, event: &DataEvent, cx| match event {
                 DataEvent::Sort { column } => view.sort(*column, cx),
@@ -266,7 +268,7 @@ impl Render for ResultView {
         });
         let editable = self.data.read(cx).is_editable(cx);
         let edits = editable.then(|| edit_buttons(&self.data, !self.busy, window, cx));
-        let filter = Input::new(&self.filter).aria_label("Filter loaded rows").with_size(Size::Small).w(dp(180.));
+        let filter = Input::new(&self.filter).aria_label(tr!("Filter loaded rows")).with_size(Size::Small).w(dp(180.));
         let bar = toolbar(cx)
             .child(pager)
             .child(toolbar_separator(cx))
@@ -300,25 +302,25 @@ pub fn pager(
     let back = enabled && result.offset > 0;
     h_flex()
         .gap(dp(4.))
-        .child(button(IconName::ChevronFirst, "First Page", back, PageMove::First))
-        .child(button(IconName::ChevronLeft, "Previous Page", back, PageMove::Previous))
+        .child(button(IconName::ChevronFirst, tr!("First Page"), back, PageMove::First))
+        .child(button(IconName::ChevronLeft, tr!("Previous Page"), back, PageMove::Previous))
         .child(label)
-        .child(button(IconName::ChevronRight, "Next Page", enabled && result.has_more, PageMove::Next))
-        .child(button(IconName::RefreshCw, "Reload Page", enabled, PageMove::Reload))
+        .child(button(IconName::ChevronRight, tr!("Next Page"), enabled && result.has_more, PageMove::Next))
+        .child(button(IconName::RefreshCw, tr!("Reload Page"), enabled, PageMove::Reload))
 }
 
 /// "1-500 of 501+", or the exact number of rows once it is known.
 pub fn page_label(result: &ResultSet, total: Option<&str>) -> String {
     let (offset, rows) = (result.offset, result.rows.len());
     if rows == 0 {
-        return "0 rows".into();
+        return tr!("0 rows").into();
     }
     let of = match total {
         Some(total) => total.to_owned(),
         None if result.has_more => format!("{}+", offset + rows),
         None => (offset + rows).to_string(),
     };
-    format!("{}-{} of {of}", offset + 1, offset + rows)
+    tr!("{first}-{last} of {all}", first = offset + 1, last = offset + rows, all = of)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -344,9 +346,9 @@ pub fn export_menus(
     };
     let copies = Format::all_for(engine).map(|format| (format.label(), Target::Clipboard(format)));
     let files = FileFormat::all_for(engine).map(|format| (format.label(), Target::File(format)));
-    h_flex().gap(dp(4.)).child(menu(IconName::Copy, "Copy Page As", copies.collect())).child(menu(
+    h_flex().gap(dp(4.)).child(menu(IconName::Copy, tr!("Copy Page As"), copies.collect())).child(menu(
         IconName::FileDown,
-        "Export All Rows",
+        tr!("Export All Rows"),
         files.collect(),
     ))
 }
@@ -355,9 +357,9 @@ pub fn export_menus(
 pub fn exported(result: rdg_db::Result<(PathBuf, Outcome)>) -> Action {
     match result {
         Ok((path, Outcome { count, warning })) => {
-            let text = format!("{} exported to {}", counted(count, "row"), path.display());
+            let text = tr!("{rows} exported to {file}", rows = counted(count, "row"), file = path.display());
             match warning {
-                Some(warning) => Action::error(format!("{text}. {warning}")),
+                Some(warning) => Action::error(format!("{text}. {}", language::message(&warning))),
                 None => Action::info(text),
             }
         }
@@ -368,7 +370,8 @@ pub fn exported(result: rdg_db::Result<(PathBuf, Outcome)>) -> Action {
 pub fn copy_as(result: &ResultSet, format: Format, engine: Engine, table: &str) -> Vec<Action> {
     match export::to_string(result, format, engine, table) {
         Ok(text) => {
-            let done = format!("{} copied as {}", counted(result.rows.len(), "row"), format.label());
+            let done =
+                tr!("{rows} copied as {format}", rows = counted(result.rows.len(), "row"), format = format.label());
             vec![Action::Copy(text), Action::info(done)]
         }
         Err(error) => vec![Action::error(error.message)],

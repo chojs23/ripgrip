@@ -23,12 +23,13 @@ use rdg_sql::{Bound, StatementKind, completion_context, inspect, statement_kind,
 use uuid::Uuid;
 
 use crate::{
-    action::{Action, counted},
+    action::Action,
     backend::{Command, Event, Execution, Rows, SessionHandle},
     chart::ShownChart,
     editor::{Changed, SqlEditor},
     files::SqlFile,
     history::History,
+    language::{self, counted, tr},
     output::{LogKind, Output, Pane},
     parameters::{Answers, ParameterDialog},
     plan_view::PlanView,
@@ -186,13 +187,17 @@ impl ConsoleTab {
             Document::File(file) => file.name(),
         };
         if self.in_transaction {
-            return Some(format!("{name} has an open transaction. Closing it rolls the transaction back."));
+            return Some(tr!("{name} has an open transaction. Closing it rolls the transaction back.", name));
         }
         let count = self.unsaved_edits(cx);
         if count > 0 {
-            return Some(format!("{name}: {} to its results not submitted.", counted(count, "change")));
+            return Some(tr!(
+                "{name}: {changes} to its results not submitted.",
+                name,
+                changes = counted(count, "change")
+            ));
         }
-        self.is_unsaved_file().then(|| format!("{name} has changes that are not saved."))
+        self.is_unsaved_file().then(|| tr!("{name} has changes that are not saved.", name))
     }
 
     pub fn is_running(&self) -> bool {
@@ -260,16 +265,17 @@ impl ConsoleTab {
 
     pub fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Document::File(file) = &self.document else {
-            let action = self.save_console(cx).map_or_else(|e| Action::error(e.message), |()| Action::info("Saved"));
+            let action =
+                self.save_console(cx).map_or_else(|e| Action::error(e.message), |()| Action::info(tr!("Saved")));
             return cx.emit(action);
         };
         if !file.changed_on_disk() {
             return self.write_file(cx);
         }
         let question = Question {
-            title: "Overwrite the File?",
-            message: format!("Another program has changed {} since it was opened.", file.name()),
-            button: "Overwrite",
+            title: tr!("Overwrite the File?"),
+            message: tr!("Another program has changed {name} since it was opened.", name = file.name()),
+            button: tr!("Overwrite"),
         };
         let tab = cx.weak_entity();
         ask(question, window, cx, move |_, cx| {
@@ -283,7 +289,7 @@ impl ConsoleTab {
         cx.emit(match file.write(&text) {
             Ok(()) => {
                 self.unsaved_text = false;
-                Action::info(format!("{} saved", file.path.display()))
+                Action::info(tr!("{name} saved", name = file.path.display()))
             }
             Err(error) => Action::error(error.message),
         });
@@ -320,7 +326,10 @@ impl ConsoleTab {
             tab.next_source = tab.workspace.read(cx).source(id).cloned();
             tab.use_next_source(window, cx);
             if let Some(source) = &tab.next_source {
-                let text = format!("Switches to {} when the statement and its transaction have ended", source.title());
+                let text = tr!(
+                    "Switches to {source} when the statement and its transaction have ended",
+                    source = source.title()
+                );
                 cx.emit(Action::info(text));
             }
             tab.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(id, cx));
@@ -342,7 +351,7 @@ impl ConsoleTab {
             // The rows of another database cannot be edited or paged here.
             if source.id != self.source.id {
                 self.output.update(cx, |output, cx| output.clear(cx));
-                cx.emit(Action::info(format!("Runs on {} now", source.title())));
+                cx.emit(Action::info(tr!("Runs on {source} now", source = source.title())));
                 if let Document::Console(console) = &mut self.document {
                     console.database = source.parent.map(|_| source.database.clone());
                     let saved = self.workspace.update(cx, |workspace, cx| workspace.console_moved(console, cx));
@@ -384,9 +393,12 @@ impl ConsoleTab {
             return then(self, window, cx);
         }
         let question = Question {
-            title: "Discard Changes?",
-            message: format!("{} not submitted. New results replace the current ones.", counted(count, "change")),
-            button: "Discard",
+            title: tr!("Discard Changes?"),
+            message: tr!(
+                "{changes} not submitted. New results replace the current ones.",
+                changes = counted(count, "change")
+            ),
+            button: tr!("Discard"),
         };
         let tab = cx.weak_entity();
         ask(question, window, cx, move |window, cx| {
@@ -399,12 +411,15 @@ impl ConsoleTab {
         let (text, dialect) = (self.text(cx), self.source.engine.dialect());
         let ranges = self.editor.read(cx).statements_to_run(&text, cx);
         let warnings = ranges.into_iter().flat_map(|range| inspect(&text[range], dialect));
-        let risks: Vec<String> = warnings.filter(|warning| warning.is_risky).map(|warning| warning.message).collect();
+        let risks: Vec<String> = warnings
+            .filter(|warning| warning.is_risky)
+            .map(|warning| language::message(&warning.message).into_owned())
+            .collect();
         if risks.is_empty() || self.run.is_some() {
             return self.run_statements(window, cx);
         }
-        let title = if self.source.engine.has_tables() { "Run Without WHERE?" } else { "Run This Command?" };
-        let question = Question { title, message: risks.join("\n"), button: "Run" };
+        let title = if self.source.engine.has_tables() { tr!("Run Without WHERE?") } else { tr!("Run This Command?") };
+        let question = Question { title, message: risks.join("\n"), button: tr!("Run") };
         let tab = cx.weak_entity();
         ask(question, window, cx, move |window, cx| {
             let _ = tab.update(cx, |tab, cx| tab.run_statements(window, cx));
@@ -559,8 +574,8 @@ impl ConsoleTab {
         let (view, elapsed) = (view.clone(), started.elapsed());
         match result {
             Ok(()) => {
-                self.log(LogKind::Info, &format!("changes submitted in {} ms", elapsed.as_millis()), cx);
-                cx.emit(Action::info(format!("Changes to {} submitted", view.read(cx).title)));
+                self.log(LogKind::Info, &tr!("changes submitted in {time} ms", time = elapsed.as_millis()), cx);
+                cx.emit(Action::info(tr!("Changes to {name} submitted", name = view.read(cx).title)));
                 view.update(cx, |view, cx| view.accept(cx));
                 // Only the database knows defaults and what triggers have changed.
                 let (sql, offset) = (view.read(cx).sql.clone(), view.read(cx).offset(cx));
@@ -619,15 +634,15 @@ impl ConsoleTab {
         for notice in notices {
             self.log(LogKind::Info, &notice, cx);
         }
-        let took = format!("in {} ms", elapsed.as_millis());
+        let took = tr!("in {time} ms", time = elapsed.as_millis());
         match result {
             Ok((results, finish)) => {
                 self.schema_changed |= changes_schema(&sql, self.source.engine);
                 match finish {
                     Finish::Affected(rows) => {
-                        self.log(LogKind::Info, &format!("{} affected {took}", counted(rows, "row")), cx)
+                        self.log(LogKind::Info, &tr!("{rows} affected {took}", rows = counted(rows, "row"), took), cx)
                     }
-                    Finish::Done => self.log(LogKind::Info, &format!("completed {took}"), cx),
+                    Finish::Done => self.log(LogKind::Info, &tr!("completed {took}", took), cx),
                     Finish::Rows => {}
                 }
                 let page = match self.run.as_ref().map(|run| &run.kind) {
@@ -636,7 +651,11 @@ impl ConsoleTab {
                 };
                 for result in results {
                     let (count, from) = (counted(result.rows.len(), "row"), rows.offset + 1);
-                    self.log(LogKind::Info, &format!("{count} retrieved starting from {from} {took}"), cx);
+                    self.log(
+                        LogKind::Info,
+                        &tr!("{rows} retrieved starting from {first} {took}", rows = count, first = from, took),
+                        cx,
+                    );
                     match &page {
                         Some(view) => {
                             view.update(cx, |view, cx| view.replace(result, cx));
@@ -690,7 +709,7 @@ impl ConsoleTab {
             return sql.split_ascii_whitespace().next().unwrap_or_default().to_ascii_uppercase();
         }
         let context = completion_context(sql, sql.len(), self.source.engine.dialect());
-        context.relations.into_iter().next().map_or_else(|| "result".into(), |r| r.name)
+        context.relations.into_iter().next().map_or_else(|| tr!("result").into(), |r| r.name)
     }
 
     fn controls(&self, cx: &mut Context<Self>) -> Div {
@@ -698,12 +717,12 @@ impl ConsoleTab {
         let running = self.is_running();
         let pending = self.in_transaction && !running;
         let is_relational = self.source.engine.is_relational();
-        let execute = tinted_icon_button(IconName::Play, "Execute", !running, colors.success, cx);
-        let cancel = tinted_icon_button(IconName::Square, "Cancel Running Statement", running, colors.danger, cx);
-        let format = icon_button(IconName::WandSparkles, "Format SQL", true, cx);
-        let history = icon_button(IconName::RotateCcwClock, "Query History", true, cx);
-        let commit = icon_button(IconName::Check, "Commit", pending, cx);
-        let roll_back = icon_button(IconName::Undo2, "Roll Back", pending, cx);
+        let execute = tinted_icon_button(IconName::Play, tr!("Execute"), !running, colors.success, cx);
+        let cancel = tinted_icon_button(IconName::Square, tr!("Cancel Running Statement"), running, colors.danger, cx);
+        let format = icon_button(IconName::WandSparkles, tr!("Format SQL"), true, cx);
+        let history = icon_button(IconName::RotateCcwClock, tr!("Query History"), true, cx);
+        let commit = icon_button(IconName::Check, tr!("Commit"), pending, cx);
+        let roll_back = icon_button(IconName::Undo2, tr!("Roll Back"), pending, cx);
         let elapsed = self.run.as_ref().map(|run| format!("{:.1} s", run.started.elapsed().as_secs_f32()));
         toolbar(cx)
             .child(execute.on_click(cx.listener(|tab, _, window, cx| tab.execute(window, cx))))
@@ -748,7 +767,7 @@ impl ConsoleTab {
         }
         let (tab, current) = (cx.weak_entity(), self.source.id);
         let button = Button::new("source").ghost().with_size(Size::Small).label(self.source.title());
-        let menu = opens_menu(button.dropdown_caret(true).tooltip("Data Source"), move |menu, _, cx| {
+        let menu = opens_menu(button.dropdown_caret(true).tooltip(tr!("Data Source")), move |menu, _, cx| {
             sources.iter().fold(long_menu(menu, sources.len(), cx), |menu, (id, name)| {
                 let (tab, id) = (tab.clone(), *id);
                 let item = PopupMenuItem::new(name.clone()).checked(id == current);
@@ -761,7 +780,7 @@ impl ConsoleTab {
     }
 
     fn explain_button(&self, enabled: bool, cx: &mut Context<Self>) -> AnyElement {
-        let button = icon_button(IconName::ListTree, "Explain Plan", enabled, cx);
+        let button = icon_button(IconName::ListTree, tr!("Explain Plan"), enabled, cx);
         if !self.source.engine.can_analyze() {
             return button
                 .on_click(cx.listener(|tab, _, window, cx| tab.explain(false, window, cx)))
@@ -775,20 +794,20 @@ impl ConsoleTab {
                     let _ = tab.update(cx, |tab, cx| tab.explain(analyze, window, cx));
                 })
             };
-            menu.item(item("Explain Plan", false)).item(item("Run and Measure, Then Undo", true))
+            menu.item(item(tr!("Explain Plan"), false)).item(item(tr!("Run and Measure, Then Undo"), true))
         });
         menu.into_any_element()
     }
 
     fn transaction_menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let mode = |manual| if manual { "Tx: Manual" } else { "Tx: Auto" };
+        let mode = |manual| if manual { tr!("Tx: Manual") } else { tr!("Tx: Auto") };
         let (tab, current) = (cx.weak_entity(), self.manual);
         let button = Button::new("transaction")
             .ghost()
             .with_size(Size::Small)
             .label(mode(current))
             .dropdown_caret(true)
-            .tooltip("Transaction Mode");
+            .tooltip(tr!("Transaction Mode"));
         opens_menu(button, move |menu, _, _| {
             [false, true].into_iter().fold(menu, |menu, manual| {
                 let tab = tab.clone();

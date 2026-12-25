@@ -19,11 +19,12 @@ use rdg_db::{
 };
 
 use crate::{
-    action::{Action, counted},
+    action::Action,
     backend::{Command, Event, Rows, SessionHandle},
     data_view::{DataEvent, DataView, chart_toggle, edit_buttons, panel_toggles, totals},
     files::choose_new_file,
     grid::GridModel as _,
+    language::{self, counted, tr},
     results::{Target, copy_as, export_menus, exported, page_label, pager},
     settings::settings,
     table_data::{Destination, TableData, next_sort},
@@ -174,7 +175,8 @@ impl TableTab {
     /// Why closing this tab would lose something.
     pub fn unsaved(&self, cx: &App) -> Option<String> {
         let count = self.data.read(cx).unsaved(cx);
-        (count > 0).then(|| format!("{}: {} not submitted.", self.table, counted(count, "change")))
+        (count > 0)
+            .then(|| tr!("{name}: {changes} not submitted.", name = self.table, changes = counted(count, "change")))
     }
 
     /// Where edits go, if the rows can be edited.
@@ -291,7 +293,10 @@ impl TableTab {
         let Some(layout) = self.data.read(cx).grid.read(cx).layout(cx) else { return };
         let saved = self.workspace.read(cx).store.save_column_layout(&self.source, &self.schema, &self.table, layout);
         if let Err(error) = saved {
-            cx.emit(Action::error(format!("The layout of the columns could not be saved: {}", error.message)));
+            cx.emit(Action::error(tr!(
+                "The layout of the columns could not be saved: {error}",
+                error = language::message(&error.message)
+            )));
         }
     }
 
@@ -338,7 +343,7 @@ impl TableTab {
             },
             Event::RunDone => self.done(None, window, cx),
             Event::Applied(Ok(())) => {
-                cx.emit(Action::info(format!("Changes to {} submitted", self.table)));
+                cx.emit(Action::info(tr!("Changes to {name} submitted", name = self.table)));
                 self.total = None;
                 self.data.update(cx, |view, cx| view.change(cx, TableData::accept));
                 self.busy = false;
@@ -429,7 +434,7 @@ impl TableTab {
             .text_size(SMALL_TEXT)
             .whitespace_nowrap()
             .when(self.engine().is_relational(), |label| {
-                label.tooltip(|window, cx| Tooltip::new("Count all rows").build(window, cx))
+                label.tooltip(|window, cx| Tooltip::new(tr!("Count all rows")).build(window, cx))
             })
             .on_click(cx.listener(|tab, _, _, cx| tab.count(cx)));
         let tab = cx.weak_entity();
@@ -443,8 +448,8 @@ impl TableTab {
         let exports = export_menus(self.engine(), cx, move |target, window, cx| {
             let _ = tab.update(cx, |tab, cx| tab.export(target, window, cx));
         });
-        let cancel = tinted_icon_button(IconName::Square, "Cancel", true, colors.danger, cx);
-        let ddl = icon_button(IconName::FileCode, "Show DDL", true, cx).on_click(cx.listener(|tab, _, _, cx| {
+        let cancel = tinted_icon_button(IconName::Square, tr!("Cancel"), true, colors.danger, cx);
+        let ddl = icon_button(IconName::FileCode, tr!("Show DDL"), true, cx).on_click(cx.listener(|tab, _, _, cx| {
             let kind = ObjectKind::Table(tab.info.kind);
             let object = DbObject { schema: tab.schema.clone(), name: tab.table.clone(), kind };
             cx.emit(Action::ShowDdl { source: tab.source.id, object, column: None });
@@ -489,7 +494,7 @@ impl TableTab {
 /// A lock, for data sources that must not be changed.
 pub fn read_only_mark(cx: &App) -> impl IntoElement + use<> {
     let lock = Icon::new(IconName::Lock).size(dp(14.)).text_color(palette(cx).warning);
-    div().id("read-only").tooltip(|window, cx| Tooltip::new("Read-only").build(window, cx)).child(lock)
+    div().id("read-only").tooltip(|window, cx| Tooltip::new(tr!("Read-only")).build(window, cx)).child(lock)
 }
 
 impl Render for TableTab {

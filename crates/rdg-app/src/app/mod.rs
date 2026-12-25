@@ -10,7 +10,7 @@ mod tabs;
 mod waiting;
 mod windows;
 
-use std::{collections::BTreeSet, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
+use std::{collections::BTreeSet, mem, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, Axis, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, Menu,
@@ -39,7 +39,7 @@ use uuid::Uuid;
 pub use commands::NewConsole;
 
 use crate::{
-    action::{Action, Status, counted},
+    action::{Action, Status},
     app::{
         commands::{
             Back, ChangeWindow, CloseAllTabs, CloseOtherTabs, CloseTab, Explain, FindCommand, Forward, GoToName, Hide,
@@ -67,6 +67,7 @@ use crate::{
     import_new_dialog::ImportNewForm,
     key_folders,
     keys::{self, bind},
+    language::{self, counted, tr},
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
     schema_dialog::SchemaDialog,
     search_list,
@@ -111,12 +112,16 @@ pub fn init(cx: &mut App) {
     }
     let commands = [commands(), explorer::commands(), editor::commands(), grid::commands()];
     keys::install(commands.into_iter().flatten().collect(), cx);
-    // The menus show the shortcuts, as they are at that time.
-    settings::on_change(cx, |cx| cx.set_menus(menus()));
+    // The menus show the shortcuts and the language, as they are at that time.
+    settings::on_change(cx, renew_menus);
+    settings::apply(Settings::default(), cx);
+}
+
+fn renew_menus(cx: &mut App) {
+    cx.set_menus(menus());
     if MENUS_IN_WINDOW {
         GlobalState::global_mut(cx).set_app_menus(menus().into_iter().map(Menu::owned).collect());
     }
-    settings::apply(Settings::default(), cx);
 }
 
 /// The window, once the system has made it.
@@ -189,19 +194,28 @@ impl MainWindow {
         let error = error.or(settings.as_ref().err().cloned());
         settings::apply(settings.unwrap_or_default(), cx);
         let status = error.map_or_else(Status::default, |error| Status {
-            text: format!("Saved data could not be loaded: {}", error.message),
+            text: tr!("Saved data could not be loaded: {error}", error = language::message(&error.message)),
             is_error: true,
         });
         let workspace = cx.new(|_| workspace);
         let explorer = cx.new(|cx| Explorer::new(&workspace, window, cx));
         let mut app = Self::with(workspace, explorer, true, window, cx);
         app.status = status;
+        // The bar reads them once, and those who wait for new settings are only told later.
+        renew_menus(cx);
         app.menu_bar = MENUS_IN_WINDOW.then(|| AppMenuBar::new(cx));
+        let mut language = settings::settings(cx).language;
         app._subscriptions.extend([
             cx.subscribe_in(&app.explorer, window, |app, _, action: &Action, window, cx| {
                 app.handle(action, window, cx);
             }),
             cx.observe_window_appearance(window, |_, _, cx| theme::apply(&settings::settings(cx).clone(), cx)),
+            settings::observe(cx, move |app, cx| {
+                let old = mem::replace(&mut language, settings::settings(cx).language);
+                if let Some(bar) = app.menu_bar.as_ref().filter(|_| old != language) {
+                    bar.update(cx, |bar, cx| bar.reload(cx));
+                }
+            }),
         ]);
 
         let (entity, handle) = (cx.weak_entity(), app.handle);
@@ -331,7 +345,7 @@ impl MainWindow {
                 });
             })
         });
-        self.status = status;
+        self.status = Status { text: language::message(&status.text).into_owned(), ..status };
         cx.notify();
     }
 
@@ -361,13 +375,14 @@ impl MainWindow {
                 let tabs = self.tabs.iter().filter(|tab| tab.source(cx).root() == id);
                 let unsaved: String = tabs.filter_map(|tab| tab.unsaved(cx)).map(|text| format!("\n{text}")).collect();
                 let question = Question {
-                    title: "Remove Data Source?",
-                    message: format!(
-                        "{}, its passwords and its query history are removed from this app, and its tabs are closed. \
+                    title: tr!("Remove Data Source?"),
+                    message: tr!(
+                        "{name}, its passwords and its query history are removed from this app, and its tabs are closed. \
                          The database does not change. Its consoles stay on disk.{unsaved}",
-                        source.name
+                        name = source.name,
+                        unsaved
                     ),
-                    button: "Remove",
+                    button: tr!("Remove"),
                 };
                 self.confirm(question, window, cx, move |app, window, cx| app.remove_source(id, window, cx));
             }
@@ -401,9 +416,9 @@ impl MainWindow {
             }
             Action::DeleteConsole(console) => {
                 let question = Question {
-                    title: "Delete Console?",
-                    message: format!("The file {}.sql is deleted for good.", console.name),
-                    button: "Delete",
+                    title: tr!("Delete Console?"),
+                    message: tr!("The file {name}.sql is deleted for good.", name = console.name),
+                    button: tr!("Delete"),
                 };
                 let console = console.clone();
                 self.confirm(question, window, cx, move |app, window, cx| app.delete_console(&console, window, cx));
@@ -474,7 +489,7 @@ impl MainWindow {
                 let (app, id, workspace) = (cx.weak_entity(), *id, self.workspace.clone());
                 let on_done = move |name: String, window: &mut Window, cx: &mut App| {
                     let _ = app.update(cx, |app, cx| {
-                        app.say(Status { text: format!("{name} created"), is_error: false }, cx);
+                        app.say(Status { text: tr!("{name} created", name), is_error: false }, cx);
                         app.structure_changed(id, None, window, cx);
                     });
                 };
@@ -525,7 +540,7 @@ impl MainWindow {
                 let (app, old, id, workspace) = (cx.weak_entity(), table.clone(), *id, self.workspace.clone());
                 let on_done = move |window: &mut Window, cx: &mut App| {
                     let _ = app.update(cx, |app, cx| {
-                        app.say(Status { text: format!("{} is empty now", old.name), is_error: false }, cx);
+                        app.say(Status { text: tr!("{name} is empty now", name = old.name), is_error: false }, cx);
                         app.rows_changed(id, &old, window, cx);
                     });
                 };
@@ -603,20 +618,20 @@ impl MainWindow {
     fn writable(&mut self, id: Uuid, cx: &mut Context<Self>) -> Option<DataSource> {
         let source = self.workspace.read(cx).source(id).cloned()?;
         if source.read_only {
-            self.show(Err(DbError::query(format!("{} is read-only", source.title()))), cx);
+            self.show(Err(DbError::query(tr!("{name} is read-only", name = source.title()))), cx);
             return None;
         }
         Some(source)
     }
 
     fn created(&mut self, source: Uuid, schema: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.say(Status { text: format!("{name} created"), is_error: false }, cx);
+        self.say(Status { text: tr!("{name} created", name), is_error: false }, cx);
         let table = DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) };
         self.structure_changed(source, Some(&table), window, cx);
     }
 
     fn migrated(&mut self, source: Uuid, schema: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.say(Status { text: format!("{schema} changed"), is_error: false }, cx);
+        self.say(Status { text: tr!("{name} changed", name = schema), is_error: false }, cx);
         self.structure_changed(source, None, window, cx);
         self.in_all_windows(window, cx, move |app, window, cx| {
             for tab in app.tabs.iter() {
@@ -632,7 +647,7 @@ impl MainWindow {
     fn renamed(&mut self, source: Uuid, item: &Item, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         let (renamed, new_name) = (item.clone(), name.to_owned());
         self.in_all_windows(window, cx, move |app, _, cx| app.follow_rename(source, &renamed, &new_name, cx));
-        let text = if item.name() == name { format!("{name} changed") } else { format!("Renamed to {name}") };
+        let text = if item.name() == name { tr!("{name} changed", name) } else { tr!("Renamed to {name}", name) };
         self.say(Status { text, is_error: false }, cx);
         let object = match item {
             Item::Object(object) => Some(DbObject { name: name.to_owned(), ..object.clone() }),
@@ -645,7 +660,7 @@ impl MainWindow {
     fn dropped(&mut self, source: Uuid, item: &Item, window: &mut Window, cx: &mut Context<Self>) {
         let gone = item.clone();
         self.in_all_windows(window, cx, move |app, window, cx| app.close_dropped(source, &gone, window, cx));
-        self.say(Status { text: format!("{} dropped", item.name()), is_error: false }, cx);
+        self.say(Status { text: tr!("{name} dropped", name = item.name()), is_error: false }, cx);
         let table = if let Item::Part { table, .. } = item { Some(table) } else { None };
         self.structure_changed(source, table, window, cx);
     }
@@ -665,7 +680,8 @@ impl MainWindow {
         let to = (object.schema.clone(), &table);
         let on_done = move |done: Done, window: &mut Window, cx: &mut App| {
             let _ = app.update(cx, |app, cx| {
-                let text = format!("{} imported into {}", counted(done.outcome.count, "row"), object.name);
+                let text =
+                    tr!("{rows} imported into {name}", rows = counted(done.outcome.count, "row"), name = object.name);
                 app.say_outcome(text, done.outcome, cx);
                 app.rows_changed(id, &object, window, cx);
             });
@@ -681,7 +697,11 @@ impl MainWindow {
             let Work::Import(import) = &*work else { return };
             let (schema, name) = (import.schema.clone(), import.table.clone());
             let _ = app.update(cx, |app, cx| {
-                app.say_outcome(format!("{} imported into {name}", counted(outcome.count, "row")), outcome, cx);
+                app.say_outcome(
+                    tr!("{rows} imported into {name}", rows = counted(outcome.count, "row"), name),
+                    outcome,
+                    cx,
+                );
                 let table = DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) };
                 app.structure_changed(source.id, Some(&table), window, cx);
                 // It waits for the new structure, which has the table.
@@ -705,8 +725,8 @@ impl MainWindow {
         let app = cx.weak_entity();
         let on_done = move |Done { work, outcome, .. }: Done, _: &mut Window, cx: &mut App| {
             let Work::Dump(dump) = &*work else { return };
-            let what = if dump.with_rows { counted(outcome.count, "row") } else { "Structure".into() };
-            let text = format!("{what} written to {}", file_name(&dump.path));
+            let what = if dump.with_rows { counted(outcome.count, "row") } else { tr!("Structure").into() };
+            let text = tr!("{what} written to {file}", what, file = file_name(&dump.path));
             let _ = app.update(cx, |app, cx| app.say_outcome(text, outcome, cx));
         };
         DumpForm::open(source, what, path, &workspace, on_done, window, cx);
@@ -725,7 +745,7 @@ impl MainWindow {
         let app = cx.weak_entity();
         let name = file_name(&path);
         let on_done = move |Done { outcome, .. }: Done, window: &mut Window, cx: &mut App| {
-            let text = format!("{} of {name} run", counted(outcome.count, "statement"));
+            let text = tr!("{statements} of {file} run", statements = counted(outcome.count, "statement"), file = name);
             let _ = app.update(cx, |app, cx| {
                 app.say(Status { text, is_error: false }, cx);
                 app.structure_changed(id, None, window, cx);
@@ -738,7 +758,7 @@ impl MainWindow {
                 });
             });
             if let Some(warning) = outcome.warning {
-                tell("Not Everything Has Worked", warning, window, cx);
+                tell(tr!("Not Everything Has Worked"), warning, window, cx);
             }
         };
         let opened = ScriptForm::open(source, schema, path, &workspace, on_done, window, cx);
@@ -758,8 +778,8 @@ impl MainWindow {
             let (schema, name) = (copy.to.schema.clone(), copy.to.table.clone());
             let _ = app.update(cx, |app, cx| {
                 let text = match copy.with_rows {
-                    true => format!("{} copied into {name}", counted(outcome.count, "row")),
-                    false => format!("{name} was created without rows"),
+                    true => tr!("{rows} copied into {name}", rows = counted(outcome.count, "row"), name),
+                    false => tr!("{name} was created without rows", name),
                 };
                 app.say_outcome(text, outcome, cx);
                 let table = DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) };
@@ -775,7 +795,7 @@ impl MainWindow {
     fn say_outcome(&mut self, mut text: String, outcome: Outcome, cx: &mut Context<Self>) {
         let is_error = outcome.warning.is_some();
         if let Some(warning) = outcome.warning {
-            text += &format!(". {warning}");
+            text += &format!(". {}", language::message(&warning));
         }
         self.say(Status { text, is_error }, cx);
     }
@@ -875,7 +895,7 @@ impl MainWindow {
     pub fn open_file(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let source = self.current_source(cx).and_then(|id| self.workspace.read(cx).source(id));
         let Some(source) = source else {
-            return self.show(Err(DbError::query("Add a data source first, so that the file can run on it")), cx);
+            return self.show(Err(DbError::query(tr!("Add a data source first, so that the file can run on it"))), cx);
         };
         let wanted = SavedTab::new(source, TabContent::File(path));
         if self.open(wanted, window, cx) {
@@ -923,7 +943,8 @@ impl MainWindow {
         }
         // The question may be about something in another window.
         window.activate_window();
-        let (title, button) = if self.is_main { ("Quit?", "Quit") } else { ("Close Window?", "Close") };
+        let (title, button) =
+            if self.is_main { (tr!("Quit?"), tr!("Quit")) } else { (tr!("Close Window?"), tr!("Close")) };
         let question = Question { title, message: lost.join("\n"), button };
         self.quit_question = Some(self.confirm(question, window, cx, |app, window, cx| {
             app.quitting = true;
@@ -1133,13 +1154,13 @@ impl MainWindow {
         };
         if let Some(zoom) = zoom {
             self.change_settings(|settings| settings.zoom = zoom, cx);
-            self.say(Status { text: format!("Zoom {zoom}%"), is_error: false }, cx);
+            self.say(Status { text: tr!("Zoom {zoom}%", zoom), is_error: false }, cx);
         }
     }
 
     fn change_settings(&mut self, change: impl FnOnce(&mut Settings), cx: &mut Context<Self>) {
         if let Err(error) = settings::change(&self.workspace, cx, change) {
-            let text = format!("The settings could not be saved: {}", error.message);
+            let text = tr!("The settings could not be saved: {error}", error = language::message(&error.message));
             self.say(Status { text, is_error: true }, cx);
         }
     }
@@ -1214,14 +1235,15 @@ impl MainWindow {
         });
         let title = source.map_or_else(|| NAME.to_owned(), |source| source.title());
         let dark = cx.theme().is_dark();
-        let (icon, label) = if dark { (IconName::Sun, "Light Theme") } else { (IconName::Moon, "Dark Theme") };
+        let (icon, label) =
+            if dark { (IconName::Sun, tr!("Light Theme")) } else { (IconName::Moon, tr!("Dark Theme")) };
         let theme = icon_button(icon, label, true, cx).on_click(cx.listener(move |app, _, _, cx| {
             app.change_settings(|settings| settings.look = if dark { Look::Light } else { Look::Dark }, cx);
         }));
         let name = h_flex().gap(dp(8.)).font_weight(FontWeight::SEMIBOLD).children(badge).child(title);
         // Windows moves the window by itself where the title bar can be dragged, and keeps the
         // end of a click there. So this place must not count as a part of the bar.
-        let settings = icon_button(IconName::Settings, "Settings", true, cx)
+        let settings = icon_button(IconName::Settings, tr!("Settings"), true, cx)
             .on_click(cx.listener(|app, _, window, cx| app.on_settings(&OpenSettings, window, cx)));
         let buttons = h_flex().mr(dp(8.)).gap(dp(4.)).occlude().child(theme).child(settings);
         let menu_bar = self.menu_bar.clone().map(|bar| h_flex().h_full().flex_none().occlude().child(bar));
@@ -1230,7 +1252,7 @@ impl MainWindow {
     }
 
     fn stripe(&self, cx: &mut Context<Self>) -> Div {
-        let toggle = toggle_button(IconName::Database, "Database Explorer", self.explorer_visible, cx)
+        let toggle = toggle_button(IconName::Database, tr!("Database Explorer"), self.explorer_visible, cx)
             .on_click(cx.listener(|app, _, window, cx| app.show_explorer(!app.explorer_visible, window, cx)));
         v_flex().w(STRIPE_WIDTH).flex_none().h_full().items_center().pt(dp(4.)).child(toggle)
     }
@@ -1257,25 +1279,25 @@ impl MainWindow {
         let lines = v_flex().size_full().items_center().justify_center().gap(dp(10.)).text_color(colors.text_muted);
         if self.current_source(cx).is_none() {
             let explorer = self.explorer.downgrade();
-            let add = Button::new("welcome-source").label("New Data Source");
+            let add = Button::new("welcome-source").label(tr!("New Data Source"));
             let add = opens_menu(add, move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
-            return lines.child("Add a data source to start").child(add);
+            return lines.child(tr!("Add a data source to start")).child(add);
         }
         let with_key = |link: AnyElement, command| {
             let key = settings::shortcut(command, cx).map(|key| div().text_size(SMALL_TEXT).child(key));
             h_flex().gap(dp(8.)).child(link).children(key)
         };
-        let console = text_button("welcome-console", "New Query Console", colors.link)
+        let console = text_button("welcome-console", tr!("New Query Console"), colors.link)
             .on_click(cx.listener(|app, _, window, cx| app.on_new_console(&NewConsole, window, cx)));
-        let go_to = text_button("welcome-go-to", "Go to a Table by Name", colors.link)
+        let go_to = text_button("welcome-go-to", tr!("Go to a Table by Name"), colors.link)
             .on_click(cx.listener(|app, _, window, cx| app.on_go_to_name(&GoToName, window, cx)));
-        let open = text_button("welcome-open", "Open SQL File", colors.link)
+        let open = text_button("welcome-open", tr!("Open SQL File"), colors.link)
             .on_click(cx.listener(|app, _, window, cx| app.on_open_file(&OpenFile, window, cx)));
         lines
             .child(with_key(console.into_any_element(), "console.new"))
             .child(with_key(go_to.into_any_element(), "go-to"))
             .child(with_key(open.into_any_element(), "file.open"))
-            .child("Double-click a table to see its data")
+            .child(tr!("Double-click a table to see its data"))
     }
 }
 

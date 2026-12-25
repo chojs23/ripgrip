@@ -19,9 +19,10 @@ use rdg_db::{
 };
 
 use crate::{
-    action::{Action, counted, grouped, size_text, time_text},
+    action::{Action, grouped, size_text, time_text},
     backend::{Command, Event, SessionHandle},
     grid::{GridEvent, GridModel as _},
+    language::{self, counted, tr},
     results::ResultView,
     stop_dialog::ask_to_stop,
     table_tab::read_only_mark,
@@ -210,8 +211,8 @@ impl StatusTab {
         let sessions = self.chosen(stop, cx);
         if sessions.is_empty() {
             let reason = match stop {
-                Stop::Query => "This session runs nothing now",
-                Stop::Session => "This belongs to the server itself, and is not stopped from here",
+                Stop::Query => tr!("This session runs nothing now"),
+                Stop::Session => tr!("This belongs to the server itself, and is not stopped from here"),
             };
             return cx.emit(Action::info(reason));
         }
@@ -229,12 +230,12 @@ impl StatusTab {
         cx.emit(match result {
             Ok(Outcome { count, warning }) => {
                 let text = match (stop, count) {
-                    (Stop::Query, 1) => "Query stopped".into(),
-                    (Stop::Query, _) => format!("{count} queries stopped"),
-                    (Stop::Session, _) => format!("{} disconnected", counted(count, "session")),
+                    (Stop::Query, 1) => tr!("Query stopped").into(),
+                    (Stop::Query, _) => tr!("{count} queries stopped", count),
+                    (Stop::Session, _) => tr!("{sessions} disconnected", sessions = counted(count, "session")),
                 };
                 match warning {
-                    Some(warning) => Action::error(format!("{text}. {warning}")),
+                    Some(warning) => Action::error(format!("{text}. {}", language::message(&warning))),
                     None => Action::info(text),
                 }
             }
@@ -281,8 +282,12 @@ impl StatusTab {
             Measure::Bytes(bytes) => size_text(*bytes),
             Measure::Seconds(seconds) => time_text(*seconds),
             Measure::Percent(percent) => format!("{percent:.1}%"),
-            Measure::CountOf(count, most) => format!("{} of {}", grouped(*count), grouped(*most)),
-            Measure::BytesOf(bytes, most) => format!("{} of {}", size_text(*bytes), size_text(*most)),
+            Measure::CountOf(count, most) => {
+                tr!("{part} of {all}", part = grouped(*count), all = grouped(*most))
+            }
+            Measure::BytesOf(bytes, most) => {
+                tr!("{part} of {all}", part = size_text(*bytes), all = size_text(*most))
+            }
             Measure::Total(_) => match self.rates.get(fact.name) {
                 Some(rate) if *rate < 10. => format!("{rate:.1}"),
                 Some(rate) => grouped(rate.round() as u64),
@@ -296,9 +301,9 @@ impl Render for StatusTab {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.go_on(cx);
         let colors = palette(cx);
-        let reload = icon_button(IconName::RefreshCw, "Reload", !self.busy, cx);
-        let live = toggle_button(IconName::Timer, "Reload Every 5 Seconds", self.is_live, cx);
-        let cancel = tinted_icon_button(IconName::Square, "Cancel", true, colors.danger, cx);
+        let reload = icon_button(IconName::RefreshCw, tr!("Reload"), !self.busy, cx);
+        let live = toggle_button(IconName::Timer, tr!("Reload Every 5 Seconds"), self.is_live, cx);
+        let cancel = tinted_icon_button(IconName::Square, tr!("Cancel"), true, colors.danger, cx);
         let bar = toolbar(cx)
             .child(reload.on_click(cx.listener(|tab, _, _, cx| tab.reload(cx))))
             .child(live.on_click(cx.listener(|tab, _, _, cx| tab.toggle_live(cx))))
@@ -312,7 +317,7 @@ impl Render for StatusTab {
             let text = self.text(fact);
             v_flex()
                 .id(("fact", index))
-                .aria_label(SharedString::from(format!("{}: {text}", fact.name)))
+                .aria_label(SharedString::from(format!("{}: {text}", language::message(fact.name))))
                 .test_support()
                 .min_w(dp(130.))
                 .px(dp(10.))
@@ -320,7 +325,7 @@ impl Render for StatusTab {
                 .rounded(dp(6.))
                 .border_1()
                 .border_color(colors.border)
-                .child(small_text(fact.name, colors.text_muted))
+                .child(small_text(language::message(fact.name).into_owned(), colors.text_muted))
                 .child(text)
         });
         let facts = h_flex().flex_none().flex_wrap().gap(dp(8.)).p(dp(10.)).children(facts);
@@ -332,13 +337,21 @@ impl Render for StatusTab {
                 tab.shown = index;
                 cx.notify();
             });
-            tab(("list", index).into(), IconName::Table, tint, list.name.into(), selected, cx).on_click(choose)
+            tab(
+                ("list", index).into(),
+                IconName::Table,
+                tint,
+                language::message(list.name).into_owned().into(),
+                selected,
+                cx,
+            )
+            .on_click(choose)
         });
         let tabs = h_flex().id("lists").role(Role::TabList).flex_1().gap(dp(4.)).children(tabs);
         let stops = self.stops(cx).iter().map(|stop| {
             let (icon, label) = match stop {
-                Stop::Query => (IconName::Ban, "Stop Query"),
-                Stop::Session => (IconName::Unplug, "Disconnect Session"),
+                Stop::Query => (IconName::Ban, tr!("Stop Query")),
+                Stop::Session => (IconName::Unplug, tr!("Disconnect Session")),
             };
             let button = icon_button(icon, label, !self.chosen(*stop, cx).is_empty(), cx);
             button.on_click(cx.listener(|tab, _, window, cx| tab.ask_to_stop(*stop, window, cx)))

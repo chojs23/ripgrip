@@ -6,7 +6,7 @@ use gpui_kit::{App, Div, Entity, SharedString, Window, component::h_flex, prelud
 use rdg_db::DataSource;
 use uuid::Uuid;
 
-use crate::{theme::dp, widgets::choice, workspace::Workspace};
+use crate::{language::tr, theme::dp, widgets::choice, workspace::Workspace};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Place {
@@ -58,7 +58,7 @@ pub fn place_picker(
     let ids: Vec<Option<Uuid>> = sources.iter().map(|(id, _)| Some(*id)).collect();
     let title = move |id: Option<Uuid>| {
         let found = sources.iter().find(|(known, _)| Some(*known) == id);
-        found.map_or("Choose a data source".into(), |(_, title)| title.clone())
+        found.map_or(tr!("Choose a data source").into(), |(_, title)| title.clone())
     };
     let choose = on_choose.clone();
     let source = choice(names[0], ids, place.source, title, move |source, window, cx| {
@@ -72,7 +72,7 @@ pub fn place_picker(
         let (listed, id) = (schemas.clone(), place.source);
         let label = move |index: Option<usize>| match index {
             Some(index) => schemas[index].clone().into(),
-            None => SharedString::new_static("Choose a schema"),
+            None => SharedString::new_static(tr!("Choose a schema")),
         };
         choice(names[1], (0..listed.len()).map(Some), current, label, move |index, window, cx| {
             let schema = index.map(|index| listed[index].clone());

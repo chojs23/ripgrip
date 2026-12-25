@@ -5,7 +5,7 @@ use std::{mem, time::Instant};
 use gpui_kit::{App, Axis, EntityId, ScrollHandle};
 use rdg_db::{AfterClosing, SavedGroup, SavedLayout, SavedSplit, SavedTab};
 
-use crate::{app::tab::Tab, settings::settings};
+use crate::{app::tab::Tab, language::tr, settings::settings};
 
 /// Which tabs to close, as seen from one of them. Pinned ones are only closed one by one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,12 +24,12 @@ impl Which {
 
     pub fn label(self) -> &'static str {
         match self {
-            Which::This => "Close",
-            Which::Others => "Close Others",
-            Which::Left => "Close Tabs to the Left",
-            Which::Right => "Close Tabs to the Right",
-            Which::Unmodified => "Close Unmodified",
-            Which::All => "Close All",
+            Which::This => tr!("Close"),
+            Which::Others => tr!("Close Others"),
+            Which::Left => tr!("Close Tabs to the Left"),
+            Which::Right => tr!("Close Tabs to the Right"),
+            Which::Unmodified => tr!("Close Unmodified"),
+            Which::All => tr!("Close All"),
         }
     }
 }

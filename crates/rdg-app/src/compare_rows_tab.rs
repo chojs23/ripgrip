@@ -31,9 +31,10 @@ use rdg_db::{
 use uuid::Uuid;
 
 use crate::{
-    action::{Action, counted},
+    action::Action,
     backend::{Command, Event, SessionHandle, Work},
     data_view::{DataEvent, DataView, panel_toggles, review_buttons, totals},
+    language::{self, counted, tr},
     place::{Place, place_picker},
     table_data::{TableData, next_sort},
     table_tab::read_only_mark,
@@ -171,7 +172,7 @@ impl CompareRowsTab {
     }
 
     pub fn title(&self) -> String {
-        format!("{} Data Compare", self.sides[TARGET].table.as_deref().unwrap_or(&self.source.name))
+        tr!("{name} Data Compare", name = self.sides[TARGET].table.as_deref().unwrap_or(&self.source.name))
     }
 
     fn choose(&mut self, sides: [Side; 2], cx: &mut Context<Self>) {
@@ -207,10 +208,10 @@ impl CompareRowsTab {
     fn prepare(&self, workspace: &Workspace) -> Result<RowComparison, SharedString> {
         let [model, target] = self.sides.each_ref().map(|side| side.resolve(workspace));
         let (Some((from, model, table)), Some((to, target, changed))) = (model, target) else {
-            return Err("Choose a table to compare with".into());
+            return Err(tr!("Choose a table to compare with").into());
         };
         if (from.id, &model) == (to.id, &target) {
-            return Err("Choose two different tables".into());
+            return Err(tr!("Choose two different tables").into());
         }
         let mut comparison = RowComparison::new(model, table, target, changed)?;
         comparison.ignored = self.ignored.clone();
@@ -302,7 +303,7 @@ impl CompareRowsTab {
                 self.running = None;
                 match result {
                     Ok(outcome) => self.submitted(outcome, window, cx),
-                    Err(error) => self.failed(self.source.id, &error, " Nothing was changed.", cx),
+                    Err(error) => self.failed(self.source.id, &error, tr!("Nothing was changed."), cx),
                 }
             }
             _ => {}
@@ -315,7 +316,7 @@ impl CompareRowsTab {
             cx.emit(Action::AskPassword(source, secret));
         }
         self.error = Some(match error.kind {
-            ErrorKind::Cancelled => format!("Stopped.{result}"),
+            ErrorKind::Cancelled => tr!("Stopped. {result}", result).trim_end().to_owned(),
             _ => error.message.clone(),
         });
     }
@@ -323,9 +324,9 @@ impl CompareRowsTab {
     fn submitted(&mut self, outcome: Outcome, window: &mut Window, cx: &mut Context<Self>) {
         let Some((comparison, _)) = &self.shown else { return };
         let EditTarget { schema, table, .. } = comparison.target().clone();
-        let text = format!("{} of {table} changed", counted(outcome.count, "row"));
+        let text = tr!("{rows} of {table} changed", rows = counted(outcome.count, "row"), table);
         cx.emit(match outcome.warning {
-            Some(warning) => Action::error(format!("{text}. {warning}")),
+            Some(warning) => Action::error(format!("{text}. {}", language::message(&warning))),
             None => Action::info(text),
         });
         let kind = ObjectKind::Table(rdg_db::TableKind::Table);
@@ -367,7 +368,7 @@ impl CompareRowsTab {
             let current = tables.iter().position(|name| Some(&**name) == chosen.table.as_deref());
             let (options, this) = ((0..tables.len()).map(Some), cx.weak_entity());
             let listed = tables.clone();
-            let label = move |index: Option<usize>| index.map_or("Choose a table".into(), |at| tables[at].clone());
+            let label = move |index: Option<usize>| index.map_or(tr!("Choose a table").into(), |at| tables[at].clone());
             choice(names[2], options, current, label, move |index, _, cx| {
                 let table = index.map(|index| listed[index].to_string());
                 let _ = this.update(cx, |tab, cx| {
@@ -387,10 +388,10 @@ impl CompareRowsTab {
             columns.map(|column| (column.name.clone(), !self.ignored.contains(&column.name))).collect();
         let compared = columns.iter().filter(|(_, is_compared)| *is_compared).count();
         let label = match compared == columns.len() {
-            true => "All columns".to_owned(),
-            false => format!("{compared} of {} columns", columns.len()),
+            true => tr!("All columns").to_owned(),
+            false => tr!("{count} of {all} columns", count = compared, all = columns.len()),
         };
-        let button = Button::new("columns").label(label).small().accessibility_label("Columns to compare");
+        let button = Button::new("columns").label(label).small().accessibility_label(tr!("Columns to compare"));
         let this = cx.weak_entity();
         opens_menu(button.dropdown_caret(true), move |menu, _, cx| {
             let menu = long_menu(menu, columns.len(), cx);
@@ -421,16 +422,18 @@ impl CompareRowsTab {
             .child(div().flex_1().min_w_0().child(input.text_size(TEXT)));
         let progress = self.running.map(|(running, count)| {
             let text = match running {
-                _ if self.stop.load(Ordering::Relaxed) => "Stopping…".to_owned(),
-                Running::Comparing => format!("{} read", counted(count, "row")),
-                Running::Submitting => format!("{} changed", counted(count, "row")),
+                _ if self.stop.load(Ordering::Relaxed) => tr!("Stopping…").to_owned(),
+                Running::Comparing => tr!("{rows} read", rows = counted(count, "row")),
+                Running::Submitting => tr!("{rows} changed", rows = counted(count, "row")),
             };
             h_flex().gap(dp(8.)).child(spinner(cx)).child(small_text(text, colors.text_muted))
         });
         let run = match self.running {
-            Some(_) => Button::new("stop").label("Stop").small().on_click(cx.listener(|tab, _, _, cx| tab.stop(cx))),
+            Some(_) => {
+                Button::new("stop").label(tr!("Stop")).small().on_click(cx.listener(|tab, _, _, cx| tab.stop(cx)))
+            }
             None => Button::new("compare")
-                .label("Compare")
+                .label(tr!("Compare"))
                 .small()
                 .primary()
                 .disabled(self.comparison.is_err())
@@ -442,14 +445,18 @@ impl CompareRowsTab {
 
     fn summary(&self, found: &RowDifferences, window: &Window, cx: &App) -> Div {
         let colors = palette(cx);
-        let part = |count: usize, what: &str, color| (count > 0).then(|| small_text(format!("{count} {what}"), color));
+        let part = |count: usize, text: String, color| (count > 0).then(|| small_text(text, color));
         let text = match found.count() {
-            0 => small_text(format!("Both have the same {}", counted(found.same, "row")), colors.text_muted),
-            _ => small_text(format!("{} the same", found.same), colors.text_muted),
+            0 => small_text(tr!("Both have the same {rows}", rows = counted(found.same, "row")), colors.text_muted),
+            _ => small_text(tr!("{count} the same", count = found.same), colors.text_muted),
         };
         let kept = self.data.read(cx).data(cx).row_total();
-        let is_cut = (found.count() > kept)
-            .then(|| small_text(format!("The list has {kept} of {} differences", found.count()), colors.warning));
+        let is_cut = (found.count() > kept).then(|| {
+            small_text(
+                tr!("The list has {count} of {all} differences", count = kept, all = found.count()),
+                colors.warning,
+            )
+        });
         let can_submit = self.data.read(cx).is_editable(cx) && found.count() > 0;
         toolbar(cx)
             .when(can_submit, |bar| bar.child(review_buttons(&self.data, self.running.is_none(), window, cx)))
@@ -457,9 +464,9 @@ impl CompareRowsTab {
                 h_flex()
                     .px(dp(4.))
                     .gap(dp(12.))
-                    .children(part(found.missing, "new", colors.success))
-                    .children(part(found.changed, "changed", colors.link))
-                    .children(part(found.extra, "deleted", colors.danger))
+                    .children(part(found.missing, tr!("{count} new", count = found.missing), colors.success))
+                    .children(part(found.changed, tr!("{count} changed", count = found.changed), colors.link))
+                    .children(part(found.extra, tr!("{count} deleted", count = found.extra), colors.danger))
                     .child(text)
                     .children(is_cut),
             )
@@ -474,24 +481,27 @@ impl Render for CompareRowsTab {
         let colors = palette(cx);
         let (muted, warning) = (colors.text_muted, colors.warning);
         let idle = self.running.is_none();
-        let swap = icon_button(IconName::ArrowLeftRight, "Swap", idle, cx).on_click(cx.listener(|tab, _, _, cx| {
-            let [model, target] = tab.sides.clone();
-            tab.choose([target, model], cx);
-        }));
-        let target = self.picker(TARGET, ["Data source to change", "Schema to change", "Table to change"], cx);
-        let model = self.picker(MODEL, ["Data source to match", "Schema to match", "Table to match"], cx);
+        let swap =
+            icon_button(IconName::ArrowLeftRight, tr!("Swap"), idle, cx).on_click(cx.listener(|tab, _, _, cx| {
+                let [model, target] = tab.sides.clone();
+                tab.choose([target, model], cx);
+            }));
+        let target =
+            self.picker(TARGET, [tr!("Data source to change"), tr!("Schema to change"), tr!("Table to change")], cx);
+        let model =
+            self.picker(MODEL, [tr!("Data source to match"), tr!("Schema to match"), tr!("Table to match")], cx);
         let tables = toolbar(cx)
             .child(swap)
             .child(toolbar_separator(cx))
-            .child(small_text("Change", muted))
+            .child(small_text(tr!("Change"), muted))
             .child(target)
-            .child(small_text("to match", muted))
+            .child(small_text(tr!("to match"), muted))
             .child(model);
         let error = self.error.clone().map(|error| error_bar(error, cx));
         let summary = self.shown.as_ref().map(|(_, found)| self.summary(found, window, cx));
         let left_out = self.comparison.as_ref().ok().filter(|comparison| !comparison.left_out.is_empty());
         let left_out = left_out.map(|comparison| {
-            let text = format!("Not compared: {}", comparison.left_out.join(", "));
+            let text = tr!("Not compared: {names}", names = comparison.left_out.join(", "));
             div().px(dp(12.)).py(dp(6.)).child(small_text(text, warning).truncate())
         });
         let content = match &self.shown {

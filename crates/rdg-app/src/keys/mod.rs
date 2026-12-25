@@ -7,6 +7,7 @@ mod presets;
 
 use std::rc::Rc;
 
+use crate::language::{self, tr};
 use gpui_kit::{Action, App, Global, KeyBinding, KeyBindingContextPredicate, Keystroke, component::kbd::Kbd};
 use rdg_db::Settings;
 
@@ -42,10 +43,10 @@ impl Area {
 
     pub fn title(self) -> &'static str {
         match self {
-            Area::Window => "Everywhere",
-            Area::Explorer => "Database Explorer",
-            Area::Editor => "SQL Editor",
-            Area::Grid => "Data",
+            Area::Window => tr!("Everywhere"),
+            Area::Explorer => tr!("Database Explorer"),
+            Area::Editor => tr!("SQL Editor"),
+            Area::Grid => tr!("Data"),
         }
     }
 
@@ -69,6 +70,7 @@ impl Area {
 pub struct Command {
     /// Stands for the command in the settings file, so it must stay the same.
     pub id: &'static str,
+    /// In English. [`Self::name`] is what the user sees.
     pub label: &'static str,
     pub area: Area,
     default: Option<&'static str>,
@@ -85,6 +87,10 @@ impl Command {
         action: impl Action,
     ) -> Self {
         Self { id, label, area, default: default.into(), action: Box::new(action) }
+    }
+
+    pub fn name(&self) -> &'static str {
+        language::text(self.label)
     }
 
     pub fn action(&self) -> &dyn Action {

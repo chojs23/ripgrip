@@ -12,6 +12,7 @@ use crate::{
     console::ConsoleTab,
     ddl_tab::DdlTab,
     diagram_tab::DiagramTab,
+    language::tr,
     redis_tab::RedisTab,
     status_tab::StatusTab,
     table_tab::TableTab,
@@ -197,10 +198,12 @@ pub fn names(content: &TabContent, source: &DataSource) -> [String; 4] {
         }
         TabContent::Table { schema, table, .. } => in_schema(schema, table, ""),
         TabContent::Ddl(object) => in_schema(&object.schema, &object.name, " DDL"),
-        TabContent::Diagram(Scope::Table { schema, table }) => in_schema(schema, table, " Diagram"),
-        TabContent::Diagram(Scope::Schema(schema)) => with_source(format!("{schema} Diagram"), source),
+        TabContent::Diagram(Scope::Table { schema, table }) => {
+            in_schema(schema, table, "").map(|title| tr!("{name} Diagram", name = title))
+        }
+        TabContent::Diagram(Scope::Schema(schema)) => with_source(tr!("{name} Diagram", name = schema), source),
         TabContent::Keys => with_source(format!("db{}", source.database_number()), source),
-        TabContent::Status => with_source(format!("{} Status", source.title()), source),
+        TabContent::Status => with_source(tr!("{name} Status", name = source.title()), source),
     }
 }
 

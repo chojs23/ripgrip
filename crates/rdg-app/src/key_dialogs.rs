@@ -18,9 +18,9 @@ use rdg_db::{
 };
 
 use crate::{
-    action::counted,
     backend::Command,
     change_dialog::{ChangeDialog, ChangeForm, Look},
+    language::{self, counted, tr},
     theme::{TEXT, code_font, dp},
     widgets::choice,
     workspace::Workspace,
@@ -31,13 +31,15 @@ fn place(source: &DataSource) -> String {
     format!("{} / db{}", source.name, source.database_number())
 }
 
-const NO_TIME: &str = "Type a time from now, such as 90s, 15m, 2h, 7d or 1d 12h";
-
 fn row(label: &'static str, field: impl IntoElement) -> Div {
     h_flex().gap(dp(12.)).child(div().w(dp(72.)).flex_none().child(label)).child(div().flex_1().min_w_0().child(field))
 }
 
 /// The names of the keys are only in the commands, so these need more space if there are many.
+fn no_time() -> &'static str {
+    tr!("Type a time from now, such as 90s, 15m, 2h, 7d or 1d 12h")
+}
+
 fn preview_height(keys: &[Vec<u8>]) -> Rems {
     dp(if keys.len() > 3 { 200. } else { 84. })
 }
@@ -67,13 +69,13 @@ impl NewKeyForm {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let title = format!("New Key in {}", place(&source));
-        let look = Look { title, button: "Create", width: dp(560.), preview_height: dp(84.) };
+        let title = tr!("New Key in {place}", place = place(&source));
+        let look = Look { title, button: tr!("Create"), width: dp(560.), preview_height: dp(84.) };
         let form = cx.new(|cx| {
             let mut field =
                 |hint: &'static str, cx: &mut Context<Self>| cx.new(|cx| InputState::new(window, cx).placeholder(hint));
             let [name, part, score, expiry] =
-                ["user:1", "", "0", "never, or 90s, 15m, 2h, 7d"].map(|hint| field(hint, cx));
+                ["user:1", "", "0", tr!("never, or 90s, 15m, 2h, 7d")].map(|hint| field(hint, cx));
             let value = cx.new(|cx| TextareaState::new(window, cx));
             let typed = |_: &mut Self, event: &InputEvent, cx: &mut Context<Self>| {
                 if matches!(event, InputEvent::Change) {
@@ -104,8 +106,8 @@ impl NewKeyForm {
     /// What the first field of the row is called, if there is one next to the value.
     fn part_label(&self) -> Option<&'static str> {
         match self.kind {
-            KeyKind::Hash | KeyKind::Stream => Some("Field"),
-            KeyKind::Set | KeyKind::SortedSet => Some("Member"),
+            KeyKind::Hash | KeyKind::Stream => Some(tr!("Field")),
+            KeyKind::Set | KeyKind::SortedSet => Some(tr!("Member")),
             KeyKind::String | KeyKind::List | KeyKind::Json => None,
         }
     }
@@ -119,21 +121,22 @@ impl ChangeForm for NewKeyForm {
     fn statements(&self, cx: &App) -> Result<Vec<String>, SharedString> {
         let name = self.name(cx);
         if name.is_empty() {
-            return Err("Type a name for the key".into());
+            return Err(tr!("Type a name for the key").into());
         }
         let part = self.part.read(cx).value().to_string();
-        if let Some(label) = self.part_label().filter(|_| part.is_empty()) {
-            return Err(format!("Type a {}", label.to_lowercase()).into());
+        if self.part_label().is_some() && part.is_empty() {
+            let is_field = matches!(self.kind, KeyKind::Hash | KeyKind::Stream);
+            return Err(if is_field { tr!("Type a field") } else { tr!("Type a member") }.into());
         }
         let value = self.value.read(cx).value().to_string();
         let row = match self.kind {
-            KeyKind::Json if value.trim().is_empty() => return Err(r#"Type JSON, such as {"name": "Ada"}"#.into()),
+            KeyKind::Json if value.trim().is_empty() => return Err(tr!(r#"Type JSON, such as {"name": "Ada"}"#).into()),
             KeyKind::String | KeyKind::Json => vec![Value::Text(value)],
             KeyKind::Hash => vec![Value::Text(part), Value::Text(value)],
             KeyKind::List => vec![Value::Null, Value::Text(value)],
             KeyKind::Set => vec![Value::Text(part)],
             KeyKind::SortedSet => match self.score.read(cx).value().trim() {
-                "" => return Err("Type a score".into()),
+                "" => return Err(tr!("Type a score").into()),
                 score => vec![Value::Text(part), Value::Text(score.to_owned())],
             },
             KeyKind::Stream => {
@@ -143,7 +146,7 @@ impl ChangeForm for NewKeyForm {
         };
         let expiry = match self.expiry.read(cx).value().trim() {
             "" => None,
-            text => Some(key_commands::parse_span(text).ok_or(NO_TIME)?),
+            text => Some(key_commands::parse_span(text).ok_or_else(no_time)?),
         };
         Ok(NewKey { name, kind: self.kind, row, expiry }.commands()?)
     }
@@ -161,10 +164,10 @@ impl Render for NewKeyForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let form = cx.weak_entity();
         let kind = choice(
-            "Type of the key",
+            tr!("Type of the key"),
             KeyKind::ALL,
             self.kind,
-            |kind| kind.label().into(),
+            |kind| language::message(kind.label()).into_owned().into(),
             move |kind, _, cx| {
                 let _ = form.update(cx, |form, cx| {
                     form.kind = kind;
@@ -173,15 +176,15 @@ impl Render for NewKeyForm {
             },
         );
         let input = |label: &'static str, state| row(label, Input::new(state).aria_label(label));
-        let value = Textarea::new(&self.value).aria_label("Value").h(dp(96.)).text_size(TEXT);
+        let value = Textarea::new(&self.value).aria_label(tr!("Value")).h(dp(96.)).text_size(TEXT);
         v_flex()
             .gap(dp(10.))
-            .child(input("Name", &self.name))
-            .child(row("Type", h_flex().child(kind)))
+            .child(input(tr!("Name"), &self.name))
+            .child(row(tr!("Type"), h_flex().child(kind)))
             .children(self.part_label().map(|label| input(label, &self.part)))
-            .when(self.kind == KeyKind::SortedSet, |form| form.child(input("Score", &self.score)))
-            .when(self.has_value(), |form| form.child(row("Value", div().font_family(code_font(cx)).child(value))))
-            .child(input("Expires in", &self.expiry))
+            .when(self.kind == KeyKind::SortedSet, |form| form.child(input(tr!("Score"), &self.score)))
+            .when(self.has_value(), |form| form.child(row(tr!("Value"), div().font_family(code_font(cx)).child(value))))
+            .child(input(tr!("Expires in"), &self.expiry))
     }
 }
 
@@ -208,8 +211,11 @@ impl KeyNameForm {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let (verb, button) = if is_copy { ("Duplicate", "Duplicate") } else { ("Rename", "Rename") };
-        let title = format!("{verb} Key in {}", place(&source));
+        let place = place(&source);
+        let (title, button) = match is_copy {
+            true => (tr!("Duplicate Key in {place}", place), tr!("Duplicate")),
+            false => (tr!("Rename Key in {place}", place), tr!("Rename")),
+        };
         let look = Look { title, button, width: dp(520.), preview_height: dp(84.) };
         let form = cx.new(|cx| {
             // A name that is no text cannot be shown in a field, so typing starts from nothing.
@@ -241,7 +247,7 @@ impl ChangeForm for KeyNameForm {
     fn statements(&self, cx: &App) -> Result<Vec<String>, SharedString> {
         let name = self.name(cx);
         if name.is_empty() || name.as_bytes() == self.key {
-            return Err("Type a new name".into());
+            return Err(tr!("Type a new name").into());
         }
         let command = if self.is_copy { key_commands::copy } else { key_commands::rename };
         Ok(vec![command(&self.key, &name)])
@@ -258,7 +264,7 @@ impl ChangeForm for KeyNameForm {
 
 impl Render for KeyNameForm {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        row("New name", Input::new(&self.name).aria_label("New name"))
+        row(tr!("New name"), Input::new(&self.name).aria_label(tr!("New name")))
     }
 }
 
@@ -279,8 +285,8 @@ impl DeleteForm {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let title = format!("Delete {} in {}", counted(keys.len(), "Key"), place(&source));
-        let look = Look { title, button: "Delete", width: dp(520.), preview_height: preview_height(&keys) };
+        let title = tr!("Delete {keys} in {place}", keys = counted(keys.len(), "Key"), place = place(&source));
+        let look = Look { title, button: tr!("Delete"), width: dp(520.), preview_height: preview_height(&keys) };
         ChangeDialog::open(look, cx.new(|_| Self { keys }), source, workspace, on_done, window, cx);
     }
 }
@@ -293,7 +299,7 @@ impl ChangeForm for DeleteForm {
 
 impl Render for DeleteForm {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().child("The keys and everything in them are lost. This cannot be undone.")
+        div().child(tr!("The keys and everything in them are lost. This cannot be undone."))
     }
 }
 
@@ -319,13 +325,14 @@ impl ExpiryForm {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let title = format!("Change Expiry of {} in {}", counted(keys.len(), "Key"), place(&source));
-        let look = Look { title, button: "Change", width: dp(520.), preview_height: preview_height(&keys) };
+        let title =
+            tr!("Change Expiry of {keys} in {place}", keys = counted(keys.len(), "Key"), place = place(&source));
+        let look = Look { title, button: tr!("Change"), width: dp(520.), preview_height: preview_height(&keys) };
         let form = cx.new(|cx| {
             let old = seconds.map(key_commands::span_text).unwrap_or_default();
             let time = cx.new(|cx| {
                 let end = old.len();
-                let mut time = InputState::new(window, cx).placeholder("90s, 15m, 2h or 7d").default_value(old);
+                let mut time = InputState::new(window, cx).placeholder(tr!("90s, 15m, 2h or 7d")).default_value(old);
                 time.set_selected_range(0..end, cx);
                 time
             });
@@ -347,7 +354,7 @@ impl ChangeForm for ExpiryForm {
         }
         match key_commands::parse_span(&self.time.read(cx).value()) {
             Some(seconds) => Ok(key_commands::expire(&self.keys, Some(seconds))),
-            None => Err(NO_TIME.into()),
+            None => Err(no_time().into()),
         }
     }
 
@@ -358,13 +365,13 @@ impl ChangeForm for ExpiryForm {
 
 impl Render for ExpiryForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let time = Input::new(&self.time).aria_label("Expires in").disabled(self.is_never);
-        let never = Checkbox::new("never").label("Never expires").checked(self.is_never);
+        let time = Input::new(&self.time).aria_label(tr!("Expires in")).disabled(self.is_never);
+        let never = Checkbox::new("never").label(tr!("Never expires")).checked(self.is_never);
         let never = never.on_change(cx.listener(|form, on, _, cx| {
             form.is_never = *on;
             cx.notify();
         }));
-        let time = h_flex().gap(dp(12.)).child("Expires in").child(div().flex_1().child(time));
+        let time = h_flex().gap(dp(12.)).child(tr!("Expires in")).child(div().flex_1().child(time));
         v_flex().gap(dp(10.)).child(time).child(never)
     }
 }

@@ -17,10 +17,11 @@ use gpui_kit::{
     div,
     prelude::{FluentBuilder as _, *},
 };
-use rdg_db::{AfterClosing, Dates, Digits, Keymap, Keywords, Look, Settings};
+use rdg_db::{AfterClosing, Dates, Digits, Keymap, Keywords, Language, Look, Settings};
 
 use crate::{
     app::ZOOMS,
+    language::{self, tr},
     settings::settings,
     settings_dialog::{Page, SettingsDialog},
     templates_dialog::TemplatesDialog,
@@ -31,9 +32,10 @@ use crate::{
 pub struct Item {
     pub id: &'static str,
     pub page: Page,
+    /// In English. [`Self::name`] is what the user sees.
     pub label: &'static str,
     /// What else somebody may call it.
-    words: &'static str,
+    pub words: &'static str,
     control: Control,
 }
 
@@ -41,13 +43,18 @@ pub struct Item {
 type Control = fn(&SettingsDialog, &'static str, &mut Context<SettingsDialog>) -> AnyElement;
 
 impl Item {
-    /// All that the search looks at.
+    pub fn name(&self) -> &'static str {
+        language::text(self.label)
+    }
+
+    /// All that the search looks at. The English words help those who know them from elsewhere.
     pub fn text(&self) -> String {
-        format!("{} {} {}", self.label, self.words, self.page.title())
+        let (name, words) = (self.name(), language::text(self.words));
+        format!("{name} {} {words} {} {}", self.label, self.words, self.page.title())
     }
 
     pub fn control(&self, form: &SettingsDialog, cx: &mut Context<SettingsDialog>) -> AnyElement {
-        (self.control)(form, self.label, cx)
+        (self.control)(form, self.name(), cx)
     }
 }
 
@@ -63,7 +70,23 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(colors).collect()
 });
 
-const OTHERS: [Item; 17] = [
+const OTHERS: [Item; 18] = [
+    Item {
+        id: "language",
+        page: Page::Appearance,
+        label: "Language",
+        words: "korean translation",
+        control: |_, label, cx| {
+            // Everyone finds their own language, whatever the current one is.
+            let name = |language| match language {
+                Language::System => tr!("The same as the system").into(),
+                Language::English => "English".into(),
+                Language::Korean => "한국어".into(),
+            };
+            let options = [Language::System, Language::English, Language::Korean];
+            pick(label, options, settings(cx).language, name, |settings, language| settings.language = language, cx)
+        },
+    },
     Item {
         id: "theme",
         page: Page::Appearance,
@@ -71,9 +94,9 @@ const OTHERS: [Item; 17] = [
         words: "dark light system mode colours colors",
         control: |_, label, cx| {
             let name = |look| match look {
-                Look::System => "Same as the system".into(),
-                Look::Light => "Light".into(),
-                Look::Dark => "Dark".into(),
+                Look::System => tr!("Same as the system").into(),
+                Look::Light => tr!("Light").into(),
+                Look::Dark => tr!("Dark").into(),
             };
             let options = [Look::System, Look::Light, Look::Dark];
             pick(label, options, settings(cx).look, name, |settings, look| settings.look = look, cx)
@@ -127,7 +150,7 @@ const OTHERS: [Item; 17] = [
         words: "limit count maximum",
         control: |_, label, cx| {
             let limits = [None, Some(5), Some(10), Some(15), Some(20), Some(30), Some(50)];
-            let name = |limit: Option<usize>| limit.map_or("No limit".into(), number);
+            let name = |limit: Option<usize>| limit.map_or(tr!("No limit").into(), number);
             pick(label, limits, settings(cx).tab_limit, name, |settings, limit| settings.tab_limit = limit, cx)
         },
     },
@@ -139,9 +162,9 @@ const OTHERS: [Item; 17] = [
         control: |_, label, cx| {
             let options = [AfterClosing::Right, AfterClosing::Left, AfterClosing::UsedLast];
             let name = |next| match next {
-                AfterClosing::Right => "The one to the right".into(),
-                AfterClosing::Left => "The one to the left".into(),
-                AfterClosing::UsedLast => "The one used last".into(),
+                AfterClosing::Right => tr!("The one to the right").into(),
+                AfterClosing::Left => tr!("The one to the left").into(),
+                AfterClosing::UsedLast => tr!("The one used last").into(),
             };
             let now = settings(cx).after_closing;
             pick(label, options, now, name, |settings, next| settings.after_closing = next, cx)
@@ -163,7 +186,8 @@ const OTHERS: [Item; 17] = [
             let edit = cx.listener(|form: &mut SettingsDialog, _, window, cx| {
                 TemplatesDialog::open(&form.workspace, form.source, None, window, cx);
             });
-            let button = Button::new("templates").label("Edit…").accessibility_label("Edit Statement Templates");
+            let button =
+                Button::new("templates").label(tr!("Edit…")).accessibility_label(tr!("Edit Statement Templates"));
             button.on_click(edit).into_any_element()
         },
     },
@@ -177,7 +201,7 @@ const OTHERS: [Item; 17] = [
             let name = |keywords| match keywords {
                 Keywords::Upper => "SELECT".into(),
                 Keywords::Lower => "select".into(),
-                Keywords::AsWritten => "As written".into(),
+                Keywords::AsWritten => tr!("As written").into(),
             };
             pick(label, options, settings(cx).format.keywords, name, |settings, on| settings.format.keywords = on, cx)
         },
@@ -286,7 +310,7 @@ impl SettingsDialog {
     }
 
     fn color(&self, label: &'static str, cx: &mut Context<Self>) -> AnyElement {
-        let index = PAINTS.iter().position(|paint| paint.label == label).expect("made from it");
+        let index = PAINTS.iter().position(|paint| language::text(paint.label) == label).expect("made from it");
         let id = PAINTS[index].id;
         let is_changed = Paint::changed(&mut settings(cx).clone(), cx).contains_key(id);
         let reset = cx.listener(move |form, _, _, cx| {
@@ -294,7 +318,7 @@ impl SettingsDialog {
             Paint::changed(&mut settings, cx).remove(id);
             form.change(|old| *old = settings, cx);
         });
-        let reset = icon_button(IconName::Undo2, "Use the Usual Color", true, cx).on_click(reset);
+        let reset = icon_button(IconName::Undo2, tr!("Use the Usual Color"), true, cx).on_click(reset);
         let picker = ColorPicker::new(&self.colors[index].picker).accessibility_label(label).anchor(Anchor::TopRight);
         h_flex()
             .gap(dp(8.))
@@ -339,7 +363,7 @@ impl FontChoice {
     }
 
     fn control(&self, label: &'static str) -> AnyElement {
-        let list = Select::new(&self.list).accessibility_label(label).search_placeholder("Name of a font");
+        let list = Select::new(&self.list).accessibility_label(label).search_placeholder(tr!("Name of a font"));
         div().w(dp(240.)).child(list).into_any_element()
     }
 }
@@ -360,7 +384,7 @@ pub(super) fn code_font(window: &mut Window, cx: &mut Context<SettingsDialog>) -
     let current = settings(cx).code_font.clone();
     // Whether all letters are as wide is only known after loading every font. The names tell enough.
     let is_for_code = |name: &str| {
-        let words = ["Mono", "Code", "Consol", "Courier", "Menlo", "Monaco", "Terminal", "Typewriter"];
+        let words = ["Mono", tr!("Code"), "Consol", "Courier", "Menlo", "Monaco", "Terminal", "Typewriter"];
         words.iter().any(|word| name.contains(word))
     };
     FontChoice::new(

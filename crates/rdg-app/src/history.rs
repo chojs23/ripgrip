@@ -23,6 +23,7 @@ use rdg_db::{DataSource, HistoryEntry};
 
 use crate::{
     editor::SqlEditor,
+    language::tr,
     search_list::{self, Key, search_row},
     theme::{SMALL_TEXT, TEXT, code_font, dp, palette},
     widgets::{dialog_footer, plain},
@@ -57,7 +58,7 @@ impl History {
         cx: &mut App,
     ) {
         let history = cx.new(|cx| {
-            let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
+            let search = cx.new(|cx| InputState::new(window, cx).placeholder(tr!("Search")));
             let subscription = cx.subscribe_in(&search, window, |history: &mut Self, _, event, window, cx| {
                 if matches!(event, InputEvent::Change) {
                     history.find(window, cx);
@@ -80,7 +81,7 @@ impl History {
         });
         let focus = history.read(cx).search.focus_handle(cx);
         window.defer(cx, move |window, cx| focus.focus(window, cx));
-        let title = SharedString::from(format!("Query History of {}", source.name));
+        let title = SharedString::from(tr!("Query History of {source}", source = source.name));
         window.open_dialog(cx, move |dialog, _, cx| {
             let (enter, click) = (history.clone(), history.clone());
             let any = history.read(cx).chosen().is_some();
@@ -88,7 +89,7 @@ impl History {
                 .title(title.clone())
                 .child(history.clone())
                 .on_ok(move |_, window, cx| Self::choose(&enter, window, cx))
-                .footer(dialog_footer("Insert", any, move |window, cx| {
+                .footer(dialog_footer(tr!("Insert"), any, move |window, cx| {
                     if Self::choose(&click, window, cx) {
                         window.close_dialog(cx);
                     }
@@ -163,7 +164,7 @@ impl Render for History {
             range.map(|index| history.row(index, now, cx)).collect::<Vec<_>>()
         });
         let list = uniform_list("history", self.found.len(), rows).track_scroll(&self.scroll).size_full();
-        let empty = if self.entries.is_empty() { "Nothing was run yet" } else { "Nothing found" };
+        let empty = if self.entries.is_empty() { tr!("Nothing was run yet") } else { tr!("Nothing found") };
         let empty = div().p(dp(8.)).text_color(colors.text_muted).child(empty);
         let list = div()
             .w(dp(400.))
@@ -177,7 +178,7 @@ impl Render for History {
             .on_action(cx.listener(Self::on_key))
             .text_size(TEXT)
             .gap(dp(8.))
-            .child(Input::new(&self.search).aria_label("Search"))
+            .child(Input::new(&self.search).aria_label(tr!("Search")))
             .child(
                 h_flex()
                     .items_stretch()
@@ -192,7 +193,10 @@ impl Render for History {
 /// How long ago something happened, in the largest unit that fits.
 fn ago(now: u64, at: u64) -> String {
     let seconds = now.saturating_sub(at);
-    let units = [(24 * 60 * 60, "d"), (60 * 60, "h"), (60, "min")];
-    let unit = units.into_iter().find(|(length, _)| seconds >= *length);
-    unit.map_or_else(|| "just now".into(), |(length, name)| format!("{} {name} ago", seconds / length))
+    match seconds / 60 {
+        0 => tr!("just now").into(),
+        minutes @ 1..60 => tr!("{minutes} min ago", minutes),
+        minutes @ 60..1440 => tr!("{hours} h ago", hours = minutes / 60),
+        minutes => tr!("{days} d ago", days = minutes / 1440),
+    }
 }

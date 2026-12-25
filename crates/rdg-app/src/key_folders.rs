@@ -20,9 +20,10 @@ use rdg_db::{
 };
 
 use crate::{
-    action::{Action, counted, grouped},
+    action::{Action, grouped},
     backend::{Backend, Command, Event, SessionHandle},
     keys::bind,
+    language::{counted, tr},
     theme::{dp, palette},
     widgets::{TreeRow, error_bar, icon_button, small_text, spinner, tinted_icon_button, toolbar, tree_row},
 };
@@ -176,14 +177,15 @@ impl KeyFolders {
             for (name, folder) in &folder.folders {
                 let pattern = pattern(parent, name);
                 let open = (!folder.folders.is_empty()).then(|| expanded.contains(&pattern));
-                let label = if name.is_empty() { "(no name)".into() } else { name.clone().into() };
+                let label = if name.is_empty() { tr!("(no name)").into() } else { name.clone().into() };
                 nodes.push(Node { pattern: pattern.clone(), label, depth, open, keys: folder.keys });
                 if open == Some(true) {
                     below(folder, &pattern, depth + 1, expanded, nodes);
                 }
             }
         }
-        let all = Node { pattern: String::new(), label: "All Keys".into(), depth: 0, open: None, keys: self.all.keys };
+        let all =
+            Node { pattern: String::new(), label: tr!("All Keys").into(), depth: 0, open: None, keys: self.all.keys };
         let mut nodes = vec![all];
         below(&self.all, "", 0, &self.expanded, &mut nodes);
         self.nodes = Rc::new(nodes);
@@ -277,18 +279,18 @@ impl Render for KeyFolders {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
         let busy = !matches!(self.state, State::Idle | State::New);
-        let reload = icon_button(IconName::RefreshCw, "Reload Folders", !busy, cx);
-        let cancel = tinted_icon_button(IconName::Square, "Cancel", true, colors.danger, cx);
+        let reload = icon_button(IconName::RefreshCw, tr!("Reload Folders"), !busy, cx);
+        let cancel = tinted_icon_button(IconName::Square, tr!("Cancel"), true, colors.danger, cx);
         let header = toolbar(cx)
-            .child(div().flex_1().pl(dp(4.)).font_weight(FontWeight::SEMIBOLD).child("Folders"))
+            .child(div().flex_1().pl(dp(4.)).font_weight(FontWeight::SEMIBOLD).child(tr!("Folders")))
             .when(busy, |bar| {
                 bar.child(spinner(cx)).child(cancel.on_click(cx.listener(|folders, _, _, _| folders.session.cancel())))
             })
             .when(!busy, |bar| bar.child(reload.on_click(cx.listener(|folders, _, _, cx| folders.reload(cx)))));
         // To read a large database takes long and is work for the server, so the user decides.
         let more = self.next.clone().map(|from| {
-            let button = Button::new("more-keys").label("Read More").small().loading(busy);
-            let text = format!("First {}", counted(grouped(self.all.keys), "key"));
+            let button = Button::new("more-keys").label(tr!("Read More")).small().loading(busy);
+            let text = tr!("First {keys}", keys = counted(grouped(self.all.keys), "key"));
             h_flex()
                 .p(dp(8.))
                 .gap(dp(8.))
@@ -306,7 +308,7 @@ impl Render for KeyFolders {
         let tree = div()
             .id("key-folders")
             .role(Role::Tree)
-            .aria_label("Folders")
+            .aria_label(tr!("Folders"))
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::on_key))
