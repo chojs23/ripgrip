@@ -1,2 +1,3 @@
-# Otherwise GitHub counts it as the main language of the project, and shows it in every diff.
-packaging/licenses.html linguist-generated
+# Some licences in it have the line ends of Windows, which would look like a change in CI.
+# And without `linguist-generated`, GitHub counts it as the main language of the project.
+packaging/licenses.html text eol=lf linguist-generated
