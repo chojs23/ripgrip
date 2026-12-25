@@ -113,6 +113,8 @@ pub(crate) struct Tunnel {
     message: Arc<Mutex<String>>,
     /// Dropping this ends the tunnel.
     _process: Child,
+    #[cfg(windows)]
+    _job: Option<win32job::Job>,
 }
 
 impl Tunnel {
@@ -150,6 +152,8 @@ impl Tunnel {
         command.args(ssh.destination());
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut process = command.spawn().map_err(|error| ssh.problem(&error.to_string()))?;
+        #[cfg(windows)]
+        let job = job_of(&process);
 
         let message = Arc::new(Mutex::new(String::new()));
         let (errors, last) = (process.stderr.take().expect("is piped"), message.clone());
@@ -163,7 +167,14 @@ impl Tunnel {
         });
         let mut output = BufReader::new(process.stdout.take().expect("is piped")).lines();
         match tokio::time::timeout(TIMEOUT, output.next_line()).await {
-            Ok(Ok(Some(line))) if line.trim() == READY => Ok(Self { port: local, reader, message, _process: process }),
+            Ok(Ok(Some(line))) if line.trim() == READY => Ok(Self {
+                port: local,
+                reader,
+                message,
+                _process: process,
+                #[cfg(windows)]
+                _job: job,
+            }),
             Ok(_) => {
                 // The output ends when `ssh` does, and so do its messages.
                 let _ = reader.await;
@@ -204,4 +215,17 @@ fn command() -> Command {
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
     command
+}
+
+/// Does what `WATCHDOG` does elsewhere. Windows ends the processes of a job when nobody holds
+/// the job any more, and that is also the case after a crash of this app.
+///
+/// The tunnel works without a job too, so a failure is no reason to refuse the connection.
+#[cfg(windows)]
+fn job_of(process: &Child) -> Option<win32job::Job> {
+    let mut limits = win32job::ExtendedLimitInfo::new();
+    limits.limit_kill_on_job_close();
+    let job = win32job::Job::create_with_limit_info(&limits).ok()?;
+    job.assign_process(process.raw_handle()? as isize).ok()?;
+    Some(job)
 }
