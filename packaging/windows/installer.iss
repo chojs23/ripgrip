@@ -15,9 +15,10 @@ AppId={{80CAEB25-719F-4CA0-90EC-1AE67496696A}
 AppName={#App}
 AppVersion={#Version}
 VersionInfoVersion={#FullVersion}
-; Installs for one user, which needs no administrator.
+; Installs for one user, which needs no administrator. Start it with /ALLUSERS to install it
+; for everyone.
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequiredOverridesAllowed=commandline
 DefaultDirName={autopf}\{#App}
 DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
