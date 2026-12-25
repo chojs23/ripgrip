@@ -255,6 +255,9 @@ impl Session {
     /// else edited the row) or several (a table without a primary key holds
     /// duplicates), everything is undone.
     pub async fn apply(&mut self, statements: &[String]) -> Result<()> {
+        if let Driver::DynamoDb(connection) = &mut self.driver {
+            return connection.apply(statements).await;
+        }
         self.run_together(statements, true).await
     }
 

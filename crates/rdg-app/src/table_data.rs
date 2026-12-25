@@ -5,7 +5,7 @@ use std::{cmp::Ordering, ops::RangeInclusive};
 use rdg_db::{
     Column, ColumnInfo, ResultSet, Table, Value,
     compare_rows::{RowDifference, RowDifferences},
-    edit::{EditTarget, NewValue, RowChange, RowKey},
+    edit::{self, EditTarget, NewValue, RowChange, RowKey},
     navigate::Link,
 };
 
@@ -114,8 +114,12 @@ impl GridModel for TableData {
         let loaded = self.row(row).loaded.filter(|_| self.is_comparison && self.is_modified(row, column))?;
         Some(&self.result.rows[loaded][column])
     }
+    fn has_defaults(&self) -> bool {
+        self.has_types()
+    }
     fn is_default(&self, row: usize, column: usize) -> bool {
         match self.row(row).edits[column] {
+            _ if !self.has_defaults() => false,
             Edit::None => self.row(row).loaded.is_none(),
             Edit::Value => false,
             Edit::Default => true,
@@ -271,6 +275,25 @@ impl TableData {
         self.refresh();
     }
 
+    /// Takes over what the user typed into a cell.
+    pub fn enter(&mut self, row: usize, column: usize, text: &str) {
+        let info = &self.result.columns[column];
+        let value = match self.has_types() {
+            true => Value::parse(text, info.kind),
+            false => edit::read_cell(text, info, self.loaded_value(self.row(row), column)),
+        };
+        self.set(row, column, value);
+    }
+
+    /// Whether the server refuses values that do not fit into their column.
+    fn has_types(&self) -> bool {
+        self.target.as_ref().is_none_or(|target| target.engine.is_relational())
+    }
+
+    fn loaded_value(&self, row: &EditRow, column: usize) -> Option<&Value> {
+        Some(&self.result.rows[row.loaded?][column])
+    }
+
     pub fn set(&mut self, row: usize, column: usize, value: Value) {
         let edited = &mut self.rows[self.visible[row]];
         // Typing the old value back removes the mark.
@@ -280,6 +303,9 @@ impl TableData {
     }
 
     pub fn set_default(&mut self, row: usize, column: usize) {
+        if !self.has_defaults() {
+            return;
+        }
         let edited = &mut self.rows[self.visible[row]];
         edited.edits[column] = if edited.loaded.is_some() { Edit::Default } else { Edit::None };
         edited.values[column] = Value::Null;
@@ -358,9 +384,14 @@ impl TableData {
     }
 
     /// The SQL that writes the edits. Deletes come first and inserts last, so that a
-    /// deleted key can be used again.
-    pub fn statements(&self) -> Vec<String> {
-        let Some(target) = &self.target else { return Vec::new() };
+    /// deleted key can be used again. Fails if a value cannot be saved.
+    pub fn statements(&self) -> Result<Vec<String>, String> {
+        let Some(target) = &self.target else { return Ok(Vec::new()) };
+        if !self.has_types()
+            && let Some(problem) = self.misfit()
+        {
+            return Err(problem);
+        }
         let key = |row: &EditRow| {
             let cells = self.info.iter().zip(&self.result.rows[row.loaded?]);
             Some(RowKey::new(cells.filter_map(|(info, value)| Some((info.as_ref()?, value)))))
@@ -390,7 +421,15 @@ impl TableData {
                 None => inserts.push(RowChange::Insert { values: cells(row), sets_identity: sets_identity(row) }),
             }
         }
-        deletes.into_iter().chain(updates).chain(inserts).map(|change| change.to_sql(target)).collect()
+        Ok(deletes.into_iter().chain(updates).chain(inserts).map(|change| change.to_sql(target)).collect())
+    }
+
+    fn misfit(&self) -> Option<String> {
+        self.rows.iter().filter(|row| !row.deleted).find_map(|row| {
+            let mut cells =
+                self.result.columns.iter().enumerate().filter(|(index, _)| row.edits[*index] == Edit::Value);
+            cells.find_map(|(index, column)| edit::misfit(column, self.loaded_value(row, index), &row.values[index]))
+        })
     }
 }
 

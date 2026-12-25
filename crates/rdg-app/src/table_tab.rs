@@ -104,6 +104,10 @@ impl TableTab {
                 DataEvent::Sort { column } => tab.sort_by(*column, window, cx),
                 DataEvent::Submit(_) if tab.busy => {}
                 DataEvent::Submit(statements) => tab.send(Command::Apply(statements.clone()), cx),
+                DataEvent::Refused(problem) => {
+                    tab.error = Some(problem.clone());
+                    cx.notify();
+                }
                 DataEvent::Reverted => tab.error = None,
                 DataEvent::Follow { schema, table, filter } => cx.emit(Action::OpenTable {
                     source: tab.source.id,
@@ -167,8 +171,10 @@ impl TableTab {
 
     /// Where edits go, if the rows can be edited.
     fn target(&self) -> Option<EditTarget> {
-        // Items of DynamoDB have attributes and types of their own, which a grid cannot write.
-        let editable = !self.info.kind.is_view() && !self.source.read_only && self.engine().is_relational();
+        // An item of DynamoDB can only be found by its key, and that takes the right to see it.
+        let has_key = || self.info.columns.iter().any(|column| column.primary_key);
+        let can_find = self.engine().is_relational() || has_key();
+        let editable = !self.info.kind.is_view() && !self.source.read_only && can_find;
         editable.then(|| EditTarget { engine: self.engine(), schema: self.schema.clone(), table: self.table.clone() })
     }
 

@@ -326,7 +326,7 @@ impl Sink for Batches {
     fn row(&mut self, row: Vec<Value>) -> Result<Flow> {
         let size = |value: &Value| match value {
             Value::Null => 4,
-            Value::Number(text) | Value::Text(text) => text.len() + 4,
+            Value::Number(text) | Value::Text(text) | Value::Document(text) => text.len() + 4,
             Value::Bytes(bytes) => bytes.len() * 2 + 4,
         };
         self.size += row.iter().map(size).sum::<usize>();

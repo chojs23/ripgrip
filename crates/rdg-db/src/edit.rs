@@ -1,6 +1,10 @@
 //! Turns grid edits into SQL.
 
-use crate::{Catalog, ColumnInfo, Engine, Origin, ResultSet, Value, value::hex};
+use crate::{
+    Catalog, Column, ColumnInfo, Engine, Origin, ResultSet, Value, ValueKind,
+    document::Node,
+    value::{hex, unhex},
+};
 
 /// The table that edits are written to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,6 +99,9 @@ impl RowChange {
     pub fn to_sql(&self, target: &EditTarget) -> String {
         let engine = target.engine;
         let table = qualified(engine, &target.schema, &target.table);
+        if engine == Engine::DynamoDb {
+            return self.to_partiql(&table);
+        }
         match self {
             RowChange::Insert { values, .. } if values.is_empty() => match engine {
                 Engine::Mysql => format!("INSERT INTO {table} () VALUES ()"),
@@ -112,6 +119,76 @@ impl RowChange {
             RowChange::Delete { key } => format!("DELETE FROM {table} WHERE {}", key.condition(engine)),
         }
     }
+
+    /// An item does not have to have an attribute, so one without a value is left out.
+    fn to_partiql(&self, table: &str) -> String {
+        let engine = Engine::DynamoDb;
+        let value = |value: &NewValue| match value {
+            NewValue::Value(value) if *value != Value::Null => Some(Node::from(value)),
+            _ => None,
+        };
+        match self {
+            RowChange::Insert { values, .. } => {
+                let item = values.iter().filter_map(|(name, new)| Some((name.clone(), value(new)?))).collect();
+                format!("INSERT INTO {table} VALUE {}", Node::Map(item).to_partiql())
+            }
+            RowChange::Update { key, set } => {
+                let set = set.iter().map(|(name, new)| match value(new) {
+                    Some(node) => format!("SET {} = {}", quote(engine, name), node.to_partiql()),
+                    None => format!("REMOVE {}", quote(engine, name)),
+                });
+                format!("UPDATE {table} {} WHERE {}", set.collect::<Vec<_>>().join(" "), key.condition(engine))
+            }
+            RowChange::Delete { key } => format!("DELETE FROM {table} WHERE {}", key.condition(engine)),
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------
+// Cells without a type of the column
+// ----------------------------------------------------------------------------
+
+/// The type that a cell has to keep. `old` is the value that was loaded, if there was one.
+///
+/// A server without types for its columns accepts everything. A typing error in a number would
+/// make a text of it, and nobody would notice before some program fails to read it.
+fn type_to_keep<'a>(column: &'a Column, old: Option<&Value>) -> &'a str {
+    match old {
+        None | Some(Value::Null) => &column.type_name,
+        Some(old) => Node::from(old).type_name(),
+    }
+}
+
+/// Reads what the user typed into a cell. If it does not fit the type, it stays a text, which
+/// [`misfit`] finds later. So nothing that was typed gets lost.
+pub fn read_cell(text: &str, column: &Column, old: Option<&Value>) -> Value {
+    let kept = || Value::Text(text.to_owned());
+    match type_to_keep(column, old) {
+        "number" => Value::parse(text, ValueKind::Number),
+        "binary" => text.strip_prefix("0x").and_then(unhex).map_or_else(kept, Value::Bytes),
+        "boolean" | "list" | "map" | "set" if text.trim().is_empty() => Value::Null,
+        "boolean" | "list" | "map" | "set" => match Node::parse(text) {
+            Some(node @ (Node::Bool(_) | Node::List(_) | Node::Map(_) | Node::Set(_))) => node.into(),
+            _ => kept(),
+        },
+        _ => kept(),
+    }
+}
+
+/// Why a cell cannot be saved like this.
+pub fn misfit(column: &Column, old: Option<&Value>, new: &Value) -> Option<String> {
+    let kept = type_to_keep(column, old);
+    let fits = match kept {
+        "number" | "binary" | "boolean" | "list" | "map" | "set" => Node::from(new).type_name() == kept,
+        _ => true,
+    };
+    if fits || *new == Value::Null {
+        return None;
+    }
+    let text = new.display().unwrap_or_default();
+    let is_long = text.chars().count() > 60;
+    let start: String = text.chars().take(60).collect();
+    Some(format!("{} is a {kept} here, so it cannot be: {start}{}", column.name, if is_long { "…" } else { "" }))
 }
 
 pub(crate) fn insert<'a>(
@@ -146,6 +223,7 @@ pub fn qualified(engine: Engine, schema: &str, table: &str) -> String {
 /// Writes a value as an SQL literal.
 pub fn literal(engine: Engine, value: &Value) -> String {
     match value {
+        _ if engine == Engine::DynamoDb => Node::from(value).to_partiql(),
         Value::Null => "NULL".into(),
         Value::Number(text) if crate::value::is_plain_number(text) => text.clone(),
         // SQLite has no name for infinity, but reads a number that is too large as one.
@@ -159,7 +237,7 @@ pub fn literal(engine: Engine, value: &Value) -> String {
 fn text_literal(engine: Engine, value: &Value) -> String {
     let text = match value {
         Value::Null => return "NULL".into(),
-        Value::Number(text) | Value::Text(text) => text.replace('\'', "''"),
+        Value::Number(text) | Value::Text(text) | Value::Document(text) => text.replace('\'', "''"),
         Value::Bytes(bytes) => format!("\\x{}", hex(bytes)),
     };
     // Sessions never turn on NO_BACKSLASH_ESCAPES, so MySQL always reads `\` as an escape.

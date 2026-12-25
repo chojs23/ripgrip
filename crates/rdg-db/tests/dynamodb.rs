@@ -15,7 +15,7 @@ use rdg_db::{
     Credentials, DataSource, DbObject, Engine, ErrorKind, Finish, ObjectKind, ResultSet, Session, TableKind, Tunnels,
     Value, Window,
     complete::complete,
-    edit::table_query,
+    edit::{EditTarget, NewValue, RowChange, RowKey, read_cell, table_query},
     export::{FileExporter, FileFormat, Format},
 };
 
@@ -100,7 +100,7 @@ async fn shows_items_with_different_attributes() {
         shown,
         [
             "Artist string | Year number | Genre string | gone null | info map | labels set | live boolean | sold",
-            "Ada | 2001 | (nil) | (nil) | {\"by\":\"it's\",\"tags\":[\"a\",1]} | [\"x\"] | (nil) | none",
+            "Ada | 2001 | (nil) | (nil) | {\"by\":\"it's\",\"tags\":[\"a\",1]} | <<\"x\">> | (nil) | none",
             "Ada | 1999 | jazz | (nil) | (nil) | (nil) | true | 12345678901234567890.5",
         ]
     );
@@ -112,6 +112,77 @@ async fn shows_items_with_different_attributes() {
 
     let old = "DELETE FROM \"music-shop\" WHERE Artist = 'Ada' AND \"Year\" = 1999 RETURNING ALL OLD *";
     assert_eq!(rows(&mut session, old, Window::ALL).await.rows.len(), 1);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn saves_edited_items_together() {
+    let mut session = with_table("edits").await;
+    for item in [
+        "{'Artist':'Ada','Year':1999,'Genre':'jazz','sold':12,'info':{'by':'me','codes':<<1,2>>}}",
+        "{'Artist':'Ben','Year':2001,'notes':'short'}",
+        "{'Artist':'Cleo','Year':2002}",
+    ] {
+        run(&mut session, &format!("INSERT INTO \"music-shop\" VALUE {item}")).await;
+    }
+    let sql = table_query(Engine::DynamoDb, "", "music-shop", "", "");
+    let loaded = rows(&mut session, &sql, Window::ALL).await;
+    let names: Vec<&str> = loaded.columns.iter().map(|column| column.name.as_str()).collect();
+    assert_eq!(names, ["Artist", "Year", "Genre", "info", "notes", "sold"]);
+    let info = session.introspect().await.unwrap().schemas[0].tables[0].columns.clone();
+    let row = |artist: &str| loaded.rows.iter().find(|row| row[0].display().unwrap() == artist).unwrap();
+    let key = |artist: &str| RowKey::new(info.iter().zip(row(artist)));
+    let new = |column: usize, artist: &str, text: &str| {
+        let value = read_cell(text, &loaded.columns[column], Some(&row(artist)[column]));
+        (names[column].to_owned(), NewValue::Value(value))
+    };
+    let target = EditTarget { engine: Engine::DynamoDb, schema: "eu-west-1".into(), table: "music-shop".into() };
+
+    // More than DynamoDB reads of a statement.
+    let long = "it's long ".repeat(2000);
+    let changes = [
+        RowChange::Delete { key: key("Cleo") },
+        RowChange::Update {
+            key: key("Ada"),
+            set: vec![
+                ("Genre".into(), NewValue::Value(Value::Null)),
+                new(3, "Ada", "{\n  \"by\": \"you\",\n  \"codes\": <<3>>, \"live\": [true, null, -1.50]\n}"),
+                new(5, "Ada", "12345678901234567890.5"),
+            ],
+        },
+        RowChange::Update { key: key("Ben"), set: vec![new(4, "Ben", &long)] },
+        RowChange::Insert {
+            values: vec![
+                ("Artist".into(), NewValue::Value(Value::Text("Dan".into()))),
+                ("Year".into(), NewValue::Value(Value::Number("2020".into()))),
+                ("Genre".into(), NewValue::Value(Value::Null)),
+                ("cover".into(), NewValue::Value(Value::Bytes(vec![0, 255]))),
+            ],
+            sets_identity: false,
+        },
+    ];
+    let mut statements: Vec<String> = changes.iter().map(|change| change.to_sql(&target)).collect();
+    session.apply(&statements).await.unwrap();
+    let saved = rows(&mut session, &sql, Window::ALL).await;
+    let mut shown = text(&saved).into_iter().map(|row| row.replace(&long, "<long>")).collect::<Vec<_>>();
+    shown[1..].sort();
+    assert_eq!(
+        shown,
+        [
+            "Artist string | Year number | cover binary | info map | notes string | sold number",
+            "Ada | 1999 | (nil) | {\"by\":\"you\",\"codes\":<<3>>,\"live\":[true,null,-1.50]} | (nil) | 12345678901234567890.5",
+            "Ben | 2001 | (nil) | (nil) | <long> | (nil)",
+            "Dan | 2020 | 0x00ff | (nil) | (nil) | (nil)",
+        ]
+    );
+
+    // Cleo is gone now, so none of this may be saved.
+    statements = [("Ada", "blues"), ("Cleo", "blues")]
+        .map(|(artist, genre)| RowChange::Update { key: key(artist), set: vec![new(2, artist, genre)] }.to_sql(&target))
+        .to_vec();
+    let error = session.apply(&statements).await.unwrap_err();
+    assert_eq!(error.message, format!("Nothing was saved: this item does not exist any more\n{}", statements[1]));
+    assert_eq!(rows(&mut session, &sql, Window::ALL).await.rows, saved.rows);
 }
 
 #[tokio::test]

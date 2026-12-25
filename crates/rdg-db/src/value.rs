@@ -11,6 +11,11 @@ pub enum Value {
     Number(String),
     Text(String),
     Bytes(Vec<u8>),
+    /// `true`, a list, a map or a set, written as in [`crate::document`].
+    ///
+    /// Only DynamoDB has them. There the types belong to the values and not to the columns, and
+    /// a text can look the same.
+    Document(String),
 }
 
 impl Value {
@@ -18,7 +23,7 @@ impl Value {
     pub fn display(&self) -> Option<String> {
         match self {
             Value::Null => None,
-            Value::Number(text) | Value::Text(text) => Some(text.clone()),
+            Value::Number(text) | Value::Text(text) | Value::Document(text) => Some(text.clone()),
             Value::Bytes(bytes) => Some(format!("0x{}", hex(bytes))),
         }
     }

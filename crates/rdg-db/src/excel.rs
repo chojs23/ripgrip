@@ -202,7 +202,7 @@ impl Cell {
         let known = match (kind, value) {
             (_, Value::Null) => Some(Cell::Empty),
             (_, Value::Number(text)) => number(text).map(Cell::Number),
-            (ValueKind::Bool, Value::Text(text)) => text.parse().ok().map(Cell::Bool),
+            (ValueKind::Bool, Value::Text(text) | Value::Document(text)) => text.parse().ok().map(Cell::Bool),
             (ValueKind::DateTime, Value::Text(text)) => time(text).map(|(days, code)| Cell::Time(days, code)),
             _ => None,
         };

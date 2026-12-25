@@ -1369,7 +1369,7 @@ fn dynamodb(operation: &str, body: &str) -> String {
 
 #[test]
 #[ignore = "needs docker compose up"]
-fn tables_of_dynamodb_show_their_items() {
+fn tables_of_dynamodb_show_and_change_their_items() {
     dynamodb("DeleteTable", r#"{"TableName":"music-shop"}"#);
     let table = r#"{"TableName":"music-shop","BillingMode":"PAY_PER_REQUEST",
         "AttributeDefinitions":[{"AttributeName":"Artist","AttributeType":"S"},{"AttributeName":"Year","AttributeType":"N"}],
@@ -1404,6 +1404,40 @@ fn tables_of_dynamodb_show_their_items() {
     app.key("enter");
     app.until_label("1-2 of 2");
     assert_eq!(app.copy_cell("Year", 1), "2001");
+
+    app.click_cell("genre", 0, 2);
+    app.key("secondary-a");
+    app.type_text("blues");
+    app.key("enter");
+    app.click_cell("info", 1, 1);
+    app.click("Show Value Panel");
+    app.click_role(Role::MultilineTextInput, "Value");
+    app.key("secondary-a");
+    app.type_text(r#"{"tags": ["old", 2]}"#);
+    app.click("Add Row");
+    app.click_cell("Artist", 2, 2);
+    app.type_text("Ada");
+    app.key("enter");
+    app.click_cell("Year", 2, 2);
+    app.type_text("20x");
+    app.key("enter");
+    app.click("Submit");
+    app.until_label("Year is a number here, so it cannot be: 20x");
+    app.click_cell("Year", 2, 2);
+    app.key("secondary-a");
+    app.type_text("2020");
+    app.key("enter");
+    app.screenshot("dynamodb edits");
+    app.click("Preview Pending Changes");
+    app.screenshot("dynamodb preview");
+    app.key("escape");
+    app.click("Submit");
+    app.until_label("Changes to music-shop submitted");
+    app.until_label("1-3 of 3");
+    let read = r#"{"TableName":"music-shop","Key":{"Artist":{"S":"Ada"},"Year":{"N":"2001"}}}"#;
+    let saved = dynamodb("GetItem", read);
+    assert!(saved.contains(r#""info":{"M":{"tags":{"L":[{"S":"old"},{"N":"2"}]}}}"#), "{saved}");
+    assert_eq!((app.copy_cell("genre", 0), app.copy_cell("Year", 2)), ("blues".into(), "2020".into()));
 
     app.key("secondary-shift-l");
     app.until_label("SQL");

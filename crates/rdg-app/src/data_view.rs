@@ -18,6 +18,7 @@ use gpui_kit::{
 };
 use rdg_db::{
     Value, ValueKind,
+    document::{Node, Spacing, pretty_json},
     totals::{Numbers, Totals},
 };
 
@@ -52,6 +53,8 @@ pub enum DataEvent {
     },
     /// Run these statements as one transaction.
     Submit(Vec<String>),
+    /// The changes cannot be submitted, for this reason.
+    Refused(String),
     /// The changes are gone, and with them the reason for an error.
     Reverted,
     /// Show the rows of another table that match the filter.
@@ -227,10 +230,7 @@ impl DataView {
     }
 
     fn edit(&mut self, row: usize, column: usize, text: &str, cx: &mut Context<Self>) {
-        self.change(cx, |data| {
-            let value = Value::parse(text, data.result.columns[column].kind);
-            data.set(row, column, value);
-        });
+        self.change(cx, |data| data.enter(row, column, text));
     }
 
     fn add_row(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -257,17 +257,19 @@ impl DataView {
     }
 
     pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.after_edit(window, cx, |view, _, cx| {
-            let statements = view.data(cx).statements();
-            if !statements.is_empty() {
-                cx.emit(DataEvent::Submit(statements));
-            }
+        self.after_edit(window, cx, |view, _, cx| match view.data(cx).statements() {
+            Ok(statements) if statements.is_empty() => {}
+            Ok(statements) => cx.emit(DataEvent::Submit(statements)),
+            Err(problem) => cx.emit(DataEvent::Refused(problem)),
         });
     }
 
     fn preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.after_edit(window, cx, |view, window, cx| {
-            let sql = view.data(cx).statements().join(";\n") + ";";
+            let sql = match view.data(cx).statements() {
+                Ok(statements) => statements.join(";\n") + ";",
+                Err(problem) => return cx.emit(DataEvent::Refused(problem)),
+            };
             let text = cx.new(|cx| {
                 let mut text = TextareaState::new(window, cx).default_value(sql);
                 text.set_readonly(true, cx);
@@ -467,8 +469,12 @@ impl ValuePanel {
         let (column, value) = (&data.columns()[column], data.value(row, column));
         self.title = Some(format!("{}  {}", column.name, column.type_name).into());
         let mut text = value.display().unwrap_or_default();
-        // Redis does not say which of its texts are JSON.
-        if !editable && (column.kind == ValueKind::Json || text.starts_with(['{', '['])) {
+        let document = if let Value::Document(text) = value { Node::parse(text) } else { None };
+        if document.is_some() {
+            // The space in it means nothing, so it can also be edited like this.
+            text = Spacing::Lines.apply(&text);
+        } else if !editable && (column.kind == ValueKind::Json || text.starts_with(['{', '['])) {
+            // Redis does not say which of its texts are JSON.
             text = pretty_json(&text).unwrap_or(text);
         }
         let hint = if *value == Value::Null { "<null>" } else { "" };
@@ -477,7 +483,8 @@ impl ValuePanel {
             state.set_readonly(!editable, cx);
             // The panel also hears about its own edits. Setting the same text again
             // would move the caret.
-            if state.value() != text {
+            let is_same = |shown: &str| shown == text || document.is_some() && Node::parse(shown) == document;
+            if !is_same(&state.value()) {
                 state.set_value(text, window, cx);
             }
         });
@@ -496,8 +503,4 @@ impl Render for ValuePanel {
             .child(div().text_size(SMALL_TEXT).text_color(colors.text_muted).truncate().child(title))
             .child(div().flex_1().min_h_0().font_family(CODE_FONT).child(text))
     }
-}
-
-pub fn pretty_json(text: &str) -> Option<String> {
-    serde_json::from_str::<serde_json::Value>(text).ok().and_then(|v| serde_json::to_string_pretty(&v).ok())
 }

@@ -1,5 +1,6 @@
 //! DynamoDB, which takes a part of SQL that it calls PartiQL.
 
+mod changes;
 mod items;
 
 use std::{
@@ -19,7 +20,7 @@ use aws_sdk_dynamodb::{
     Client,
     config::Credentials,
     error::{ProvideErrorMetadata, SdkError},
-    operation::execute_statement::ExecuteStatementOutput,
+    operation::execute_statement::{ExecuteStatementOutput, builders::ExecuteStatementFluentBuilder},
     types::{
         AttributeDefinition, KeySchemaElement, KeyType, Projection, ProjectionType, ReturnConsumedCapacity,
         ScalarAttributeType, TableDescription,
@@ -46,6 +47,9 @@ pub struct Connection {
     cancelled: Arc<Notify>,
     /// Where the last page ended.
     reader: Option<Reader>,
+    /// The next items have to show what was written. DynamoDB may send older ones otherwise, as
+    /// that costs half as much.
+    has_written: bool,
     /// The key of each table that was read.
     keys: HashMap<String, Vec<String>>,
     /// What the statement has cost so far.
@@ -59,6 +63,8 @@ struct Reader {
     statement: String,
     /// How many items DynamoDB looks at in one step. `None` for as many as it can.
     step: Option<i32>,
+    /// Reads what was written last, for twice the price.
+    is_consistent: bool,
     /// How many items came before those that are left.
     position: usize,
     left: VecDeque<Vec<Cell>>,
@@ -140,6 +146,7 @@ impl Connection {
             read_only: source.read_only,
             cancelled: Arc::default(),
             reader: None,
+            has_written: false,
             keys: HashMap::new(),
             units: 0.0,
             notices: Vec::new(),
@@ -173,7 +180,8 @@ impl Connection {
             return Err(DbError::query("Only SELECT runs here, as this data source is read-only"));
         }
         self.reader = None;
-        let output = self.execute(statement, None, None).await?;
+        self.has_written = true;
+        let output = self.execute(self.client.execute_statement().statement(statement)).await?;
         // `RETURNING` shows the item.
         let Some(found) = output.items.filter(|found| !found.is_empty()) else { return Ok(Finish::Done) };
         let mut items = Items::in_memory();
@@ -194,10 +202,13 @@ impl Connection {
                 .limit
                 .filter(|_| reading.as_ref().is_some_and(|reading| !reading.has_condition))
                 .and_then(|limit| i32::try_from(window.offset + limit + 1).ok()),
+            // An index can only be read the other way.
+            is_consistent: self.has_written && reading.as_ref().is_some_and(|reading| reading.index.is_none()),
             position: 0,
             left: VecDeque::new(),
             next: Next::Start,
         });
+        self.has_written = false;
 
         // The columns are only known at the end, as every item can have others.
         let mut items = if window.limit.is_some() { Items::in_memory() } else { Items::in_file()? };
@@ -231,25 +242,16 @@ impl Connection {
             Next::Token(token) => Some(token),
             Next::End => return Ok(()),
         };
-        let output = self.execute(&reader.statement, reader.step, token).await?;
+        let request = self.client.execute_statement().statement(&reader.statement).set_limit(reader.step);
+        let consistent = reader.is_consistent.then_some(true);
+        let output = self.execute(request.set_next_token(token).set_consistent_read(consistent)).await?;
         reader.next = output.next_token.map_or(Next::End, Next::Token);
         reader.left.extend(output.items.unwrap_or_default().into_iter().map(cells));
         Ok(())
     }
 
-    async fn execute(
-        &mut self,
-        statement: &str,
-        limit: Option<i32>,
-        token: Option<String>,
-    ) -> Result<ExecuteStatementOutput> {
-        let request = self
-            .client
-            .execute_statement()
-            .statement(statement)
-            .set_limit(limit)
-            .set_next_token(token)
-            .return_consumed_capacity(ReturnConsumedCapacity::Total);
+    async fn execute(&mut self, request: ExecuteStatementFluentBuilder) -> Result<ExecuteStatementOutput> {
+        let request = request.return_consumed_capacity(ReturnConsumedCapacity::Total);
         let output = tokio::select! {
             output = request.send() => output.map_err(refused)?,
             () = self.cancelled.notified() => return Err(DbError::new(ErrorKind::Cancelled, "Cancelled")),

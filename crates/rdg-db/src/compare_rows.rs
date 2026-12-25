@@ -364,6 +364,7 @@ fn pack(row: &[Value]) -> Vec<u8> {
             Value::Number(text) => push(&mut bytes, 1, text.as_bytes()),
             Value::Text(text) => push(&mut bytes, 2, text.as_bytes()),
             Value::Bytes(value) => push(&mut bytes, 3, value),
+            Value::Document(text) => push(&mut bytes, 4, text.as_bytes()),
         }
     }
     bytes.shrink_to_fit();
@@ -386,7 +387,8 @@ fn unpack(mut bytes: &[u8]) -> Vec<Value> {
             0 => Value::Null,
             1 => Value::Number(text()),
             2 => Value::Text(text()),
-            _ => Value::Bytes(value.to_vec()),
+            3 => Value::Bytes(value.to_vec()),
+            _ => Value::Document(text()),
         });
         bytes = rest;
     }
@@ -468,7 +470,7 @@ impl Reading {
                 return Some(Cow::Borrowed(if is_on { b"1" } else { b"0" }));
             }
             Value::Bytes(bytes) => return Some(Cow::Borrowed(bytes)),
-            Value::Number(text) | Value::Text(text) => text.as_str(),
+            Value::Number(text) | Value::Text(text) | Value::Document(text) => text.as_str(),
         };
         let read = match self {
             Reading::Flag => match text {

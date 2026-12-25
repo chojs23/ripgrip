@@ -15,13 +15,14 @@ use gpui_kit::{
 };
 use rdg_db::{
     DataSource, ResultSet, Value, Window as RowWindow,
+    document::pretty_json,
     keys::{Browse, KeyKind, is_pattern},
 };
 
 use crate::{
     action::Action,
     backend::{Command, Event, Rows, SessionHandle},
-    data_view::{DataEvent, DataView, panel_toggles, pretty_json, totals},
+    data_view::{DataEvent, DataView, panel_toggles, totals},
     files::choose_new_file,
     grid::GridModel as _,
     results::{PageMove, Target, copy_as, export_menus, exported, page_label, pager},

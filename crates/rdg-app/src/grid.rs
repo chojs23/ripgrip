@@ -68,6 +68,10 @@ pub trait GridModel: 'static {
     fn replaced(&self, _row: usize, _column: usize) -> Option<&Value> {
         None
     }
+    /// Whether a column can have a default, which the database fills in.
+    fn has_defaults(&self) -> bool {
+        true
+    }
     /// An inserted row gets this cell from the database.
     fn is_default(&self, _row: usize, _column: usize) -> bool {
         false
@@ -904,7 +908,7 @@ impl<M: GridModel> Cells<M> {
 fn describe(value: &Value) -> (SharedString, bool) {
     match value {
         Value::Null => ("<null>".into(), false),
-        Value::Number(text) | Value::Text(text) => (one_line(text).into(), true),
+        Value::Number(text) | Value::Text(text) | Value::Document(text) => (one_line(text).into(), true),
         Value::Bytes(bytes) => {
             let shown = Value::Bytes(bytes[..bytes.len().min(32)].to_vec()).display().unwrap_or_default();
             let size = if bytes.len() > 32 { format!("{shown}… ({} bytes)", bytes.len()) } else { shown };
@@ -1111,7 +1115,9 @@ impl<M: GridModel> TableDelegate for Cells<M> {
         let edit = |menu: PopupMenu| {
             menu.item(item("Edit", |grid, window, cx| grid.edit(true, window, cx)))
                 .item(item("Set NULL", |_, _, cx| cx.emit(GridEvent::SetNull)))
-                .item(item("Set DEFAULT", |_, _, cx| cx.emit(GridEvent::SetDefault)))
+                .when(self.model.has_defaults(), |menu| {
+                    menu.item(item("Set DEFAULT", |_, _, cx| cx.emit(GridEvent::SetDefault)))
+                })
                 .separator()
                 .item(item("Clone Row", |_, _, cx| cx.emit(GridEvent::CloneRow)))
                 .item(item("Delete Rows", |_, _, cx| cx.emit(GridEvent::DeleteRows)))
@@ -1156,7 +1162,7 @@ fn fit_widths(model: &impl GridModel, glyph: Pixels) -> Vec<Pixels> {
 fn text_length(value: &Value) -> usize {
     match value {
         Value::Null => 6,
-        Value::Number(text) | Value::Text(text) => {
+        Value::Number(text) | Value::Text(text) | Value::Document(text) => {
             text.lines().next().unwrap_or("").chars().take(60).filter_map(UnicodeWidthChar::width).sum()
         }
         Value::Bytes(bytes) => (bytes.len() * 2 + 2).min(40),

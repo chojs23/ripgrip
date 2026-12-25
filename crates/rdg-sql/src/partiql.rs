@@ -42,6 +42,8 @@ pub const FUNCTIONS: &[&str] = &["attribute_type", "begins_with", "contains", "s
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reading {
     pub table: String,
+    /// Of which it reads the items, if it does not take them from the table itself.
+    pub index: Option<String>,
     /// Without one it reads all items.
     pub has_condition: bool,
     /// The names between `SELECT` and `FROM`, in their order.
@@ -60,9 +62,14 @@ pub fn reading(sql: &str) -> Option<Reading> {
     let from = (1..tokens.len()).find(|&index| is_word(index, "FROM"))?;
     let (relation, next) = relation(sql, &tokens, from + 1)?;
     let names = tokens[1..from].iter().filter(|token| matches!(token.kind, TokenKind::Ident | TokenKind::QuotedIdent));
+    // In `"table"."index"` the table is where others have the schema.
+    let (table, index) = match relation.schema {
+        Some(table) => (table, Some(relation.name)),
+        None => (relation.name, None),
+    };
     Some(Reading {
-        // In `"table"."index"` the table is where others have the schema.
-        table: relation.schema.unwrap_or(relation.name),
+        table,
+        index,
         has_condition: (next..tokens.len()).any(|index| is_word(index, "WHERE")),
         names: names.map(|token| unquote(&sql[token.range()])).collect(),
     })

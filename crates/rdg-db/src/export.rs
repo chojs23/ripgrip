@@ -7,8 +7,8 @@ use std::{
 };
 
 use crate::{
-    Column, Engine, Flow, Outcome, Result, ResultSet, Sink, Value, ValueKind, complete::identifier, edit,
-    excel::ExcelWriter, unfinished::Unfinished,
+    Column, Engine, Flow, Outcome, Result, ResultSet, Sink, Value, ValueKind, complete::identifier, document::Node,
+    edit, excel::ExcelWriter, unfinished::Unfinished,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -256,16 +256,23 @@ pub fn to_string(result: &ResultSet, format: Format, engine: Engine, table: &str
     Ok(String::from_utf8(bytes).expect("every format writes UTF-8"))
 }
 
+fn as_document(value: &Value) -> Option<Node> {
+    if let Value::Document(text) = value { Node::parse(text) } else { None }
+}
+
 /// Numbers and JSON documents keep the exact text of the database. Parsing them
 /// first would round long decimals and turn `12.50` into `12.5`.
 fn write_json(out: &mut impl Write, kind: ValueKind, value: &Value) -> io::Result<()> {
+    if let Some(node) = as_document(value) {
+        return out.write_all(node.to_json().as_bytes());
+    }
     let literal = match value {
         Value::Null => Some("null"),
         Value::Number(text) => Some(&**text).filter(|t| serde_json::from_str::<serde_json::Number>(t).is_ok()),
         Value::Text(text) if matches!(kind, ValueKind::Bool | ValueKind::Json) => {
             Some(&**text).filter(|t| serde_json::from_str::<serde::de::IgnoredAny>(t).is_ok())
         }
-        Value::Text(_) | Value::Bytes(_) => None,
+        Value::Text(_) | Value::Bytes(_) | Value::Document(_) => None,
     };
     match literal {
         Some(literal) => out.write_all(literal.as_bytes()),

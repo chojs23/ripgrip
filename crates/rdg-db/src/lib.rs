@@ -19,6 +19,7 @@ pub mod csv;
 mod ddl;
 pub mod design;
 pub mod diagram;
+pub mod document;
 pub mod dump;
 pub mod edit;
 mod error;
