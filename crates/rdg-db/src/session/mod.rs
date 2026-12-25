@@ -16,7 +16,7 @@ use crate::{
     edit,
     import::{self, BATCH_BYTES, BATCH_ROWS, Import},
     key_edit::KeyEdit,
-    keys::Browse,
+    keys::{Browse, KeyFacts, KeyKind},
     plan,
     script::Ignore,
     tls,
@@ -254,6 +254,14 @@ impl Session {
         match &mut self.driver {
             Driver::Redis(c) => c.change(edit).await,
             _ => Err(DbError::query(format!("{} has no keys to change", self.engine.label()))),
+        }
+    }
+
+    /// Asks Redis about a key.
+    pub async fn key_facts(&mut self, key: &[u8], kind: KeyKind) -> Result<KeyFacts> {
+        match &mut self.driver {
+            Driver::Redis(c) => c.facts(key, kind).await,
+            _ => Err(DbError::query(format!("{} has no keys to look at", self.engine.label()))),
         }
     }
 

@@ -25,7 +25,7 @@ use rdg_db::{
     guess::{self, FieldGuess},
     import::Import,
     key_edit::KeyEdit,
-    keys::Browse,
+    keys::{Browse, KeyFacts, KeyKind},
     script::Script,
     structure::Structure,
 };
@@ -226,6 +226,11 @@ pub enum Command {
     Apply(Vec<String>),
     /// Submits the edits of a value of Redis. This also ends with [`Event::Applied`].
     ChangeKey(KeyEdit),
+    /// Asks about a key of Redis. Without an answer, there is no event.
+    DescribeKey {
+        key: Vec<u8>,
+        kind: KeyKind,
+    },
     /// Runs commands that make this key of Redis, if there is none of this name. This also ends with
     /// [`Event::Applied`].
     MakeKey {
@@ -307,6 +312,10 @@ pub enum Event {
         result: Result<ResultSet>,
         notices: Vec<String>,
     },
+    KeyDescribed {
+        key: Vec<u8>,
+        facts: KeyFacts,
+    },
     Exported(Result<(PathBuf, Outcome)>),
     /// How far [`Command::Work`] or [`Command::CompareRows`] is.
     Progress(usize),
@@ -387,6 +396,16 @@ impl Actor {
                         Err(error) => Err(error),
                     };
                     self.applied(result);
+                }
+                Command::DescribeKey { key, kind } => {
+                    let result = match self.session().await {
+                        Ok(session) => session.key_facts(&key, kind).await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    if let Ok(facts) = result {
+                        self.emit(Event::KeyDescribed { key, facts });
+                    }
                 }
                 Command::MakeKey { name, commands } => {
                     let result = match self.session().await {

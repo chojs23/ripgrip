@@ -259,6 +259,17 @@ async fn makes_renames_and_copies_keys() {
 
 #[tokio::test]
 #[ignore = "needs docker compose up"]
+async fn tells_about_a_key() {
+    let mut session = with_keys(17, &["HSET user name Ada city Seoul", "SET text hello EX 90"]).await;
+    let user = session.key_facts(b"user", KeyKind::Hash).await.unwrap();
+    assert_eq!((user.length, user.expiry), (Some(2), None));
+    assert!(user.memory.is_some_and(|bytes| bytes > 10));
+    let text = session.key_facts(b"text", KeyKind::String).await.unwrap();
+    assert_eq!((text.length, text.expiry), (Some(5), Some(90)));
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
 async fn exports_a_whole_value() {
     let fill = "EVAL 'for i = 1, 2500 do redis.call(\"RPUSH\", \"queue\", \"job \" .. i) end' 0";
     let mut session = with_keys(7, &[fill]).await;

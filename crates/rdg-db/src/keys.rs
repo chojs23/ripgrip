@@ -73,6 +73,17 @@ pub enum Browse {
     Value { key: Vec<u8>, kind: KeyKind },
 }
 
+/// What the server tells about a key, apart from what is in it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct KeyFacts {
+    /// How many parts it has, or bytes if it is a string. Nobody counts those of JSON.
+    pub length: Option<u64>,
+    /// The bytes that it takes on the server. Not every user may ask for this.
+    pub memory: Option<u64>,
+    /// The seconds until it is gone. `None` if it stays.
+    pub expiry: Option<u64>,
+}
+
 /// Whether this can match several keys. If not, it is the name of a single one, which the server
 /// finds at once.
 pub fn is_pattern(text: &str) -> bool {

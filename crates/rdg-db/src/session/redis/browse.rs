@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{
     Column, DbError, Result, Sink, Value, ValueKind, Window,
-    keys::{Browse, KeyKind, is_pattern},
+    keys::{Browse, KeyFacts, KeyKind, is_pattern},
 };
 
 /// How many keys or parts of a value the server looks at in one step.
@@ -192,6 +192,29 @@ impl Connection {
             rows.push(vec![rows::text(key), Value::Text(name), seconds]);
         }
         Ok((rows, next))
+    }
+
+    pub async fn facts(&mut self, key: &[u8], kind: KeyKind) -> Result<KeyFacts> {
+        let length = match kind {
+            KeyKind::String => Some("STRLEN"),
+            KeyKind::Hash => Some("HLEN"),
+            KeyKind::List => Some("LLEN"),
+            KeyKind::Set => Some("SCARD"),
+            KeyKind::SortedSet => Some("ZCARD"),
+            KeyKind::Stream => Some("XLEN"),
+            KeyKind::Json => None,
+        };
+        // The server only looks at a few parts to estimate the memory, so this is quick.
+        let about = [Some("PTTL"), Some("MEMORY USAGE"), length].into_iter().flatten();
+        let command = |name: &str| name.split(' ').map(|word| word.as_bytes().to_vec()).chain([key.to_vec()]).collect();
+        let mut replies = self.send(&about.map(command).collect::<Vec<_>>()).await?.into_iter();
+        let rest = replies.next().unwrap_or(Reply::Nil).accepted()?.into_text().parse::<i64>().unwrap_or_default();
+        if rest == -2 {
+            return Err(gone());
+        }
+        let mut number = || replies.next()?.accepted().ok()?.into_text().parse().ok();
+        let (memory, length) = (number(), number());
+        Ok(KeyFacts { length, memory, expiry: u64::try_from(rest).ok().map(|rest| rest.div_ceil(1000).max(1)) })
     }
 
     /// Also returns whether this is only the start.

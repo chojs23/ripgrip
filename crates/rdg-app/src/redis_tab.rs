@@ -17,7 +17,8 @@ use gpui_kit::{
 };
 use rdg_db::{
     DataSource, ResultSet, Value, Window as RowWindow,
-    keys::{Browse, KeyKind, is_pattern},
+    key_commands::span_text,
+    keys::{Browse, KeyFacts, KeyKind, is_pattern},
 };
 
 use crate::{
@@ -190,6 +191,7 @@ impl RedisTab {
                     let _ = tab.update(cx, |tab, cx| {
                         cx.emit(Action::info(message.clone()));
                         tab.keys.update(cx, Pane::reload);
+                        tab.value.read(cx).describe();
                     });
                 };
                 ExpiryForm::open(keys, seconds, source, &workspace, on_done, window, cx);
@@ -340,6 +342,8 @@ struct Pane {
     data: Entity<DataView>,
     error: Option<String>,
     notice: Option<String>,
+    /// What was last heard about a key. It may be about one that was here before.
+    facts: Option<(Vec<u8>, KeyFacts)>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -397,6 +401,7 @@ impl Pane {
             data,
             error: None,
             notice: None,
+            facts: None,
             _subscriptions: subscriptions,
         }
     }
@@ -536,6 +541,7 @@ impl Pane {
                     (None, problem) => self.error = problem,
                 }
             }
+            Event::KeyDescribed { key, facts } => self.facts = Some((key, facts)),
             // This session does nothing else.
             _ => {}
         }
@@ -575,6 +581,14 @@ impl Pane {
             view.replace(data, reloaded, cx);
         });
         self.shown = self.page.clone();
+        self.describe();
+    }
+
+    /// Asks about the key, now that its value is here. This may take a moment without a sign of it.
+    fn describe(&self) {
+        if let Some(Page { browse: Browse::Value { key, kind }, .. }) = &self.page {
+            self.session.send(Command::DescribeKey { key: key.clone(), kind: *kind });
+        }
     }
 
     fn export(&mut self, target: Target, window: &Window, cx: &mut Context<Self>) {
@@ -661,10 +675,14 @@ impl Pane {
 impl Render for Pane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
-        let title = match self.wanted() {
-            Some(Page { browse: Browse::Value { kind, .. }, .. }) => Some(kind.label()),
-            Some(_) => None,
-            None => Some(""),
+        let (title, facts) = match self.wanted() {
+            Some(Page { browse: Browse::Value { key, kind }, .. }) => {
+                let facts = self.facts.iter().filter(|(about, _)| about == key);
+                let facts = facts.flat_map(|(_, facts)| facts_text(*kind, facts));
+                (Some(kind.label()), facts.map(|fact| small_text(fact, colors.text_faint)).collect())
+            }
+            Some(_) => (None, Vec::new()),
+            None => (Some(""), Vec::new()),
         };
         let is_value = self.wanted().is_some_and(Page::is_value);
         let has_rows = is_value && !self.wanted().is_some_and(Page::is_text);
@@ -673,7 +691,7 @@ impl Render for Pane {
             toolbar(cx)
                 .child(div().min_w_0().truncate().child(self.name.clone()))
                 .child(small_text(kind, colors.text_muted))
-                .child(div().flex_1())
+                .child(h_flex().flex_1().min_w_0().overflow_hidden().gap(px(10.)).children(facts))
                 .when(is_value && self.source.read_only, |bar| bar.child(read_only_mark(cx)))
                 .when(has_rows, |bar| bar.child(panel_toggles(&self.data, window, cx)))
         });
@@ -689,4 +707,30 @@ impl Render for Pane {
             .children(notice)
             .child(div().flex_1().min_h_0().w_full().child(self.content()))
     }
+}
+
+/// Such as `2 fields`, `72 B in memory` and `expires in 1h`.
+fn facts_text(kind: KeyKind, facts: &KeyFacts) -> impl Iterator<Item = String> + use<> {
+    let length = facts.length.map(|length| match kind {
+        KeyKind::String | KeyKind::Json => counted(length, "byte"),
+        KeyKind::Hash => counted(length, "field"),
+        KeyKind::List => counted(length, "item"),
+        KeyKind::Set | KeyKind::SortedSet => counted(length, "member"),
+        KeyKind::Stream if length == 1 => "1 entry".into(),
+        KeyKind::Stream => format!("{length} entries"),
+    });
+    let memory = facts.memory.map(|bytes| format!("{} in memory", size_text(bytes)));
+    // Nobody needs the seconds of a time in days.
+    let rough = |rest| span_text(rest).split(' ').take(2).collect::<Vec<_>>().join(" ");
+    let expiry = facts.expiry.map_or("never expires".into(), |rest| format!("expires in {}", rough(rest)));
+    [length, memory, Some(expiry)].into_iter().flatten()
+}
+
+fn size_text(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    let power = (bytes.ilog2() / 10).min(4);
+    format!("{:.1} {}", bytes as f64 / 1024_f64.powi(power as i32), UNITS[power as usize - 1])
 }
