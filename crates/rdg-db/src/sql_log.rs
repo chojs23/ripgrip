@@ -12,7 +12,7 @@ use std::{
 use jiff::{Timestamp, tz::TimeZone};
 use uuid::Uuid;
 
-use crate::{DataSource, DbError, Engine, history::names_a_password};
+use crate::{DataSource, DbError, Engine, ErrorKind, history::names_a_password};
 
 const KEPT: usize = 2000;
 /// Letters of a statement. An import has megabytes of values in each.
@@ -63,6 +63,12 @@ impl SessionLog {
 
     pub fn add(&self, sql: &str, started: Instant, ended: Result<Option<u64>, &DbError>) {
         let took = started.elapsed();
+        // That a statement is wrong is not a problem of the app. A lost connection can be one.
+        if let Err(error) = ended
+            && !matches!(error.kind, ErrorKind::Query | ErrorKind::Cancelled)
+        {
+            log::warn!("{} {}: {}", self.engine.label(), self.source_name, error.message);
+        }
         let end = sql.char_indices().nth(LENGTH).map(|(end, _)| end);
         let kept = &sql[..end.unwrap_or(sql.len())];
         let sql = match names_a_password(kept, self.engine.dialect()) {

@@ -37,7 +37,7 @@ use gpui_kit::{
     px, size,
 };
 use rdg_db::{
-    Console, DataSource, DbError, DbObject, Ended, Look, ObjectKind, Outcome, Panel, PanelLayout, SavedTab,
+    Console, DataSource, DbError, DbObject, Ended, ErrorKind, Look, ObjectKind, Outcome, Panel, PanelLayout, SavedTab,
     SecretStore, Settings, Store, TabContent, TableKind, WindowState, change::Item,
 };
 use uuid::Uuid;
@@ -336,6 +336,7 @@ impl MainWindow {
                 let _ = app.save_consoles(cx);
                 app.save_tabs(cx);
                 let _ = Bookmarks::save(cx);
+                log::info!("the app ends");
                 async {}
             }),
         ];
@@ -400,7 +401,10 @@ impl MainWindow {
     }
 
     fn show(&mut self, result: rdg_db::Result<()>, cx: &mut Context<Self>) {
-        if let Err(DbError { message, .. }) = result {
+        if let Err(DbError { message, kind, .. }) = result {
+            if kind == ErrorKind::Io {
+                log::warn!("{message}");
+            }
             self.say(Status { text: message, is_error: true }, cx);
         }
     }
@@ -1402,6 +1406,8 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_find_in_files))
             .on_action(cx.listener(Self::on_replace_in_files))
             .on_action(cx.listener(Self::on_sql_log))
+            .on_action(cx.listener(Self::on_log))
+            .on_action(cx.listener(Self::on_report))
             .on_action(cx.listener(Self::on_about))
             .on_action(cx.listener(Self::on_shortcuts))
             .on_action(cx.listener(Self::on_compare_clipboard))

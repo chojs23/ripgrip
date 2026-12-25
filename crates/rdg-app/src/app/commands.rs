@@ -72,6 +72,8 @@ actions!(
         LastEdit,
         OpenSettings,
         ShowAbout,
+        ShowLog,
+        SaveReport,
         ShowShortcuts,
         OpenTemplates,
         Run,
@@ -192,6 +194,8 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "wrap-lines", "Wrap Long Lines", "alt-z", WrapLines),
         Command::new(area, "show-spaces", "Show Spaces", None, ShowSpaces),
         Command::new(area, "shortcuts", "Keyboard Shortcuts", None, ShowShortcuts),
+        Command::new(area, "log", "Show Log File", None, ShowLog),
+        Command::new(area, "report", "Save Diagnostic Report", None, SaveReport),
         Command::new(area, "about", "About ripgrip", None, ShowAbout),
         Command::new(area, "settings", "Settings", "secondary-,", OpenSettings),
     ]
@@ -362,6 +366,9 @@ pub fn menus() -> Vec<Menu> {
     let mut help = vec![
         MenuItem::action(tr!("Find Command…"), FindCommand),
         MenuItem::action(tr!("Keyboard Shortcuts"), ShowShortcuts),
+        MenuItem::separator(),
+        MenuItem::action(tr!("Show Log File"), ShowLog),
+        MenuItem::action(tr!("Save Diagnostic Report…"), SaveReport),
     ];
     if MENUS_IN_WINDOW {
         help.extend([MenuItem::separator(), MenuItem::action(tr!("About ripgrip"), ShowAbout)]);

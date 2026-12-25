@@ -222,7 +222,13 @@ async fn connect_with(source: &DataSource, typed: Credentials, access: &Arc<Acce
             credentials.set(secret, known_password(source, secret, access).await?);
         }
     }
-    let mut session = Session::connect(source, &credentials, &access.tunnels).await?;
+    let (name, started) = (format!("{} {}", source.engine.label(), source.title()), Instant::now());
+    let session = Session::connect(source, &credentials, &access.tunnels).await;
+    match &session {
+        Ok(_) => log::info!("{name}: connected in {} ms", started.elapsed().as_millis()),
+        Err(error) => log::warn!("{name}: not connected: {}", error.message),
+    }
+    let mut session = session?;
     session.log_to(&access.log, source);
     Ok(session)
 }

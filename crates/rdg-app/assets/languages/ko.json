@@ -911,7 +911,11 @@
     "About ripgrip": "ripgrip 정보",
     "Find a command or a key": "명령이나 키 찾기",
     "Change Shortcuts…": "단축키 바꾸기…",
-    "Keyboard Shortcuts": "단축키 목록"
+    "Keyboard Shortcuts": "단축키 목록",
+    "Show Log File": "로그 파일 보기",
+    "Save Diagnostic Report": "진단 보고서 저장",
+    "Save Diagnostic Report…": "진단 보고서 저장…",
+    "The report is saved. It names your data sources and servers, so read it before you send it.": "보고서를 저장했습니다. 데이터 소스와 서버 이름이 들어 있으니 보내기 전에 읽어 보세요."
   },
   "messages": {
     "Schema": "스키마",

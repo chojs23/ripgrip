@@ -17,6 +17,7 @@ mod console;
 mod copy_dialog;
 mod data_view;
 mod ddl_tab;
+mod diagnostics;
 mod diagram_tab;
 mod diff_dialog;
 mod diff_view;
@@ -68,3 +69,4 @@ mod workspace;
 
 pub use app::{MainWindow, init, open_window};
 pub use backend::Backend;
+pub use diagnostics::start_log;

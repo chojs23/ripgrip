@@ -1,16 +1,20 @@
 //! What tells about the app itself, and helps when something goes wrong.
 
-use std::rc::Rc;
+use std::{path::Path, rc::Rc};
 
 use gpui_kit::{App, Context, Window, component::WindowExt as _};
 
 use crate::{
     about,
-    action::Action,
+    action::{Action, Status},
     app::{
         MainWindow,
-        commands::{ShowAbout, ShowShortcuts, ShowSqlLog},
+        commands::{SaveReport, ShowAbout, ShowLog, ShowShortcuts, ShowSqlLog},
     },
+    diagnostics,
+    files::choose_new_file,
+    language::tr,
+    settings::settings,
     settings_dialog::SettingsDialog,
     shortcuts_dialog::ShortcutsDialog,
     statement_list::{OnChoose, StatementList},
@@ -22,6 +26,31 @@ impl MainWindow {
             let folder = self.workspace.read(cx).store.root().to_owned();
             about::open(&folder, window, cx);
         }
+    }
+
+    pub(super) fn on_log(&mut self, _: &ShowLog, _: &mut Window, cx: &mut Context<Self>) {
+        cx.reveal_path(&self.workspace.read(cx).store.log_path());
+    }
+
+    pub(super) fn on_report(&mut self, _: &SaveReport, window: &mut Window, cx: &mut Context<Self>) {
+        choose_new_file("ripgrip-report.txt", window, cx, |app, path, window, cx| {
+            app.save_report(&path, window, cx);
+            cx.reveal_path(&path);
+        });
+    }
+
+    pub(crate) fn save_report(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let workspace = self.workspace.read(cx);
+        let written = workspace.store.read_log().and_then(|log| {
+            let report = diagnostics::report(workspace.sources(), settings(cx), &log, window);
+            Ok(std::fs::write(path, report)?)
+        });
+        if written.is_ok() {
+            let text =
+                tr!("The report is saved. It names your data sources and servers, so read it before you send it.");
+            self.say(Status { text: text.into(), is_error: false }, cx);
+        }
+        self.show(written, cx);
     }
 
     pub(super) fn on_shortcuts(&mut self, _: &ShowShortcuts, window: &mut Window, cx: &mut Context<Self>) {

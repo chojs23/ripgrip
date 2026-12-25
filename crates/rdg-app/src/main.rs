@@ -11,6 +11,7 @@ fn main() -> ExitCode {
         return done;
     }
     let store = Store::default_location().expect("this system has no settings directory");
+    rdg_app::start_log(&store);
     gpui_kit::application().with_assets(AllAssets).run(move |cx| {
         // Windows shows notifications only for an app that it can name.
         cx.set_app_identity("io.github.chojs23.ripgrip", "ripgrip");
