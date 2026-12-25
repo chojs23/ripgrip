@@ -1,8 +1,15 @@
 //! Writes query results in other formats, for files and the clipboard.
 
-use std::io::{self, Write};
+use std::{
+    fs::File,
+    io::{self, BufWriter, Write},
+    path::Path,
+};
 
-use crate::{Column, Engine, Flow, Result, ResultSet, Sink, Value, ValueKind, edit};
+use crate::{
+    Column, Engine, Flow, Outcome, Result, ResultSet, Sink, Value, ValueKind, complete::identifier, edit,
+    excel::ExcelWriter, unfinished::Unfinished,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
@@ -26,10 +33,6 @@ impl Format {
         }
     }
 
-    pub fn file_name(self, title: &str) -> String {
-        format!("{title}.{}", self.extension())
-    }
-
     fn extension(self) -> &'static str {
         match self {
             Format::Csv => "csv",
@@ -37,6 +40,89 @@ impl Format {
             Format::Json => "json",
             Format::SqlInserts => "sql",
             Format::Markdown => "md",
+        }
+    }
+}
+
+/// Excel is not a text, so it only goes into a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileFormat {
+    Text(Format),
+    Excel,
+}
+
+impl FileFormat {
+    pub const ALL: [FileFormat; 6] = [
+        FileFormat::Text(Format::Csv),
+        FileFormat::Text(Format::Tsv),
+        FileFormat::Excel,
+        FileFormat::Text(Format::Json),
+        FileFormat::Text(Format::SqlInserts),
+        FileFormat::Text(Format::Markdown),
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            FileFormat::Text(format) => format.label(),
+            FileFormat::Excel => "Excel",
+        }
+    }
+
+    pub fn file_name(self, title: &str) -> String {
+        let extension = match self {
+            FileFormat::Text(format) => format.extension(),
+            FileFormat::Excel => "xlsx",
+        };
+        format!("{title}.{extension}")
+    }
+}
+
+/// Writes rows into a file, which is only there once it is complete.
+pub struct FileExporter {
+    // This has to end first, as it closes the file.
+    out: Out,
+    file: Unfinished,
+}
+
+enum Out {
+    Text(Exporter<BufWriter<File>>),
+    Excel(Box<ExcelWriter>),
+}
+
+impl FileExporter {
+    /// The name of the table is for `INSERT` statements and for the sheet.
+    pub fn create(path: &Path, format: FileFormat, engine: Engine, table: &str) -> Result<Self> {
+        let file = Unfinished::new(path);
+        let out = BufWriter::new(File::create(file.part())?);
+        let out = match format {
+            FileFormat::Text(format) => Out::Text(Exporter::new(out, format, engine, identifier(engine, table))),
+            FileFormat::Excel => Out::Excel(Box::new(ExcelWriter::new(out, table)?)),
+        };
+        Ok(Self { out, file })
+    }
+
+    pub fn finish(self) -> Result<Outcome> {
+        let outcome = match self.out {
+            Out::Text(exporter) => Outcome { count: exporter.finish()?.1, warning: None },
+            Out::Excel(writer) => writer.finish()?,
+        };
+        self.file.keep()?;
+        Ok(outcome)
+    }
+}
+
+impl Sink for FileExporter {
+    fn begin(&mut self, columns: Vec<Column>) -> Result<()> {
+        match &mut self.out {
+            Out::Text(exporter) => exporter.begin(columns),
+            Out::Excel(writer) => writer.begin(columns),
+        }
+    }
+
+    fn row(&mut self, row: Vec<Value>) -> Result<Flow> {
+        match &mut self.out {
+            Out::Text(exporter) => exporter.row(row),
+            Out::Excel(writer) => writer.row(row),
         }
     }
 }
@@ -141,13 +227,22 @@ impl<W: Write + Send> Sink for Exporter<W> {
     }
 }
 
+fn write_loaded(result: &ResultSet, out: &mut impl Sink) -> Result<()> {
+    out.begin(result.columns.clone())?;
+    result.rows.iter().try_for_each(|row| out.row(row.clone()).map(|_| ()))
+}
+
+/// Exports rows that are already loaded into a file.
+pub fn save(result: &ResultSet, path: &Path, format: FileFormat, engine: Engine, table: &str) -> Result<Outcome> {
+    let mut exporter = FileExporter::create(path, format, engine, table)?;
+    write_loaded(result, &mut exporter)?;
+    exporter.finish()
+}
+
 /// Exports rows that are already loaded, for the clipboard.
 pub fn to_string(result: &ResultSet, format: Format, engine: Engine, table: &str) -> Result<String> {
-    let mut exporter = Exporter::new(Vec::new(), format, engine, table);
-    exporter.begin(result.columns.clone())?;
-    for row in &result.rows {
-        exporter.row(row.clone())?;
-    }
+    let mut exporter = Exporter::new(Vec::new(), format, engine, identifier(engine, table));
+    write_loaded(result, &mut exporter)?;
     let (bytes, _) = exporter.finish()?;
     Ok(String::from_utf8(bytes).expect("every format writes UTF-8"))
 }

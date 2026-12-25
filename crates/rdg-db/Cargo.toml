@@ -16,6 +16,7 @@ keyring.workspace = true
 mysql_async.workspace = true
 rdg-sql.workspace = true
 rusqlite.workspace = true
+rust_xlsxwriter.workspace = true
 rustls.workspace = true
 rustls-native-certs.workspace = true
 serde.workspace = true
@@ -31,4 +32,5 @@ uuid.workspace = true
 win32job.workspace = true
 
 [dev-dependencies]
+calamine.workspace = true
 tempfile.workspace = true

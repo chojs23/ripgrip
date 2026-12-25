@@ -5,9 +5,7 @@
 //! runs while the app is idle.
 
 use std::{
-    fs::File,
-    io::BufWriter,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -23,7 +21,7 @@ use rdg_db::{
     copy::TableCopy,
     csv::{CsvFormat, Preview},
     dump::Dump,
-    export::{Exporter, Format},
+    export::{FileExporter, FileFormat},
     guess::{self, FieldGuess},
     import::Import,
     script::Script,
@@ -242,7 +240,7 @@ pub enum Command {
     Export {
         sql: String,
         table: String,
-        format: Format,
+        format: FileFormat,
         path: PathBuf,
     },
     SetManual(bool),
@@ -284,7 +282,7 @@ pub enum Event {
     RunDone,
     Applied(Result<()>),
     Counted(Result<String>),
-    Exported(Result<(PathBuf, usize)>),
+    Exported(Result<(PathBuf, Outcome)>),
     /// How far [`Command::Work`] or [`Command::CompareRows`] is.
     Progress(usize),
     Compared(Box<Compared>),
@@ -371,7 +369,7 @@ impl Actor {
                     self.emit(Event::Counted(result));
                 }
                 Command::Export { sql, table, format, path } => {
-                    let result = self.export(&sql, &table, format, &path).await.map(|rows| (path, rows));
+                    let result = self.export(&sql, &table, format, &path).await.map(|outcome| (path, outcome));
                     self.drop_broken(&result);
                     self.emit(Event::Exported(result));
                 }
@@ -525,12 +523,12 @@ impl Actor {
         Ok(cell.and_then(rdg_db::Value::display).unwrap_or_default())
     }
 
-    async fn export(&mut self, sql: &str, table: &str, format: Format, path: &PathBuf) -> Result<usize> {
+    async fn export(&mut self, sql: &str, table: &str, format: FileFormat, path: &Path) -> Result<Outcome> {
         let engine = self.source.engine;
-        let file = BufWriter::new(File::create(path)?);
-        let mut exporter = Exporter::new(file, format, engine, table);
-        self.session().await?.run(sql, Window::ALL, &mut exporter).await?;
-        Ok(exporter.finish()?.1)
+        let session = self.session().await?;
+        let mut exporter = FileExporter::create(path, format, engine, table)?;
+        session.run(sql, Window::ALL, &mut exporter).await?;
+        exporter.finish()
     }
 
     async fn session(&mut self) -> Result<&mut Session> {

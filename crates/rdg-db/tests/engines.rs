@@ -20,7 +20,7 @@ use rdg_db::{
     design::{Design, DesignedColumn, can_change_columns, key_type},
     dump::Dump,
     edit::{self, EditTarget, NewValue, RowChange, RowKey},
-    export::{self, Exporter, Format},
+    export::{self, Exporter, FileExporter, FileFormat, Format},
     guess::guess,
     import::Import,
     navigate,
@@ -425,6 +425,37 @@ async fn imports_a_file_into_a_new_table(server: Server) {
     assert_eq!(session.import(&import, |_| true).await.unwrap(), Outcome { count: 2, warning: None });
     let found = rows(&mut session, "SELECT id, zip FROM visits WHERE price < 1.6 AND day > '2000-01-01'").await;
     assert_eq!(found, [[Some("1".to_owned()), Some("01234".to_owned())]]);
+}
+
+async fn exports_to_excel(server: Server) {
+    use calamine::{Data, Reader as _};
+
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.session().await;
+    let moment = if engine == Engine::Mysql { "DATETIME" } else { "TIMESTAMP" };
+    run(&mut session, &format!("CREATE TABLE sales (id BIGINT, price DECIMAL(10, 2), sold {moment}, code TEXT)")).await;
+    let values = "(1234567890123456789, 12.50, '2024-02-29 12:00:00', '=1+1'), (2, 3, NULL, '007')";
+    run(&mut session, &format!("INSERT INTO sales VALUES {values}")).await;
+
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("sales.xlsx");
+    let mut exporter = FileExporter::create(&path, FileFormat::Excel, engine, "sales").unwrap();
+    session.run("SELECT * FROM sales ORDER BY price DESC", Window::ALL, &mut exporter).await.unwrap();
+    assert_eq!(exporter.finish().unwrap(), Outcome { count: 2, warning: None });
+
+    let mut book: calamine::Xlsx<_> = calamine::open_workbook(&path).unwrap();
+    let sheet = book.worksheet_range("sales").unwrap();
+    let text = |text: &str| Data::String(text.to_owned());
+    let sold = sheet.get((1, 2)).unwrap();
+    assert!(matches!(sold, Data::DateTime(moment) if moment.as_f64() == 45351.5), "{sold:?}");
+    let expected = [
+        [text("id"), text("price"), text("sold"), text("code")],
+        // Excel would make zeros of the last digits.
+        [text("1234567890123456789"), Data::Float(12.5), sold.clone(), text("=1+1")],
+        [Data::Float(2.0), Data::Float(3.0), Data::Empty, text("007")],
+    ];
+    assert_eq!(sheet.rows().collect::<Vec<_>>(), expected);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -860,6 +891,7 @@ for_each_engine!(
     keeps_edits_in_a_manual_transaction,
     cancels_a_running_statement,
     exports_every_row,
+    exports_to_excel,
 );
 
 /// Copies the certificates of a server into files. `read` is the SQL for the content of `?`.

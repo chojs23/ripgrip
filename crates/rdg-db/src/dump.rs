@@ -4,7 +4,7 @@
 
 use std::{
     collections::HashSet,
-    fs::{self, File},
+    fs::File,
     io::{BufWriter, Write},
     path::{Path, PathBuf},
 };
@@ -18,6 +18,7 @@ use crate::{
     edit::literal,
     import::{BATCH_BYTES, BATCH_ROWS},
     structure::{Kind, Object, PartKind, Structure, needs},
+    unfinished::Unfinished,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,20 +52,12 @@ impl Session {
         for sql in settings_to_read(self.engine()) {
             self.exec(sql).await?;
         }
-        // Until it is complete, the file has another name. An old one stays if this fails.
-        let mut name = dump.path.clone().into_os_string();
-        name.push(".part");
-        let unfinished = PathBuf::from(name);
-        let written = self.write_dump(dump, &unfinished, progress).await;
+        let file = Unfinished::new(&dump.path);
+        let written = self.write_dump(dump, file.part(), progress).await;
         let _ = self.exec("ROLLBACK").await;
-        let result = written.and_then(|count| {
-            fs::rename(&unfinished, &dump.path)?;
-            Ok(Outcome { count, warning: None })
-        });
-        if result.is_err() {
-            let _ = fs::remove_file(&unfinished);
-        }
-        result
+        let count = written?;
+        file.keep()?;
+        Ok(Outcome { count, warning: None })
     }
 
     async fn write_dump(

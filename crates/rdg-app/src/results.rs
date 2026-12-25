@@ -1,6 +1,6 @@
 //! Query results, and the controls they share with table data.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use gpui_kit::{
     App, Context, Div, Entity, EventEmitter, Subscription, Window,
@@ -15,7 +15,11 @@ use gpui_kit::{
     prelude::*,
     px,
 };
-use rdg_db::{Catalog, DataSource, Engine, ResultSet, edit, export, export::Format, navigate};
+use rdg_db::{
+    Catalog, DataSource, Engine, Outcome, ResultSet, edit,
+    export::{self, FileFormat, Format},
+    navigate,
+};
 
 use crate::{
     action::{Action, counted},
@@ -70,7 +74,7 @@ pub enum ResultRequest {
     Page(PageMove),
     /// Runs the query again and writes every row to the file.
     ExportAll {
-        format: Format,
+        format: FileFormat,
         path: PathBuf,
     },
     /// Runs the statements as one transaction.
@@ -186,21 +190,23 @@ impl ResultView {
         });
     }
 
-    fn export(&mut self, format: Format, target: Target, window: &mut Window, cx: &mut Context<Self>) {
+    fn export(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
         match target {
-            Target::Clipboard => {
+            Target::Clipboard(format) => {
                 for action in copy_as(self.result(cx), format, self.engine, &self.title) {
                     cx.emit(action);
                 }
             }
-            Target::File => choose_new_file(&format.file_name(&self.title), window, cx, move |view, path, _, cx| {
-                if view.repeatable {
-                    cx.emit(ResultRequest::ExportAll { format, path });
-                } else {
-                    let action = save_loaded(view.result(cx), format, view.engine, &view.title, &path);
-                    cx.emit(action);
-                }
-            }),
+            Target::File(format) => {
+                choose_new_file(&format.file_name(&self.title), window, cx, move |view, path, _, cx| {
+                    if view.repeatable {
+                        cx.emit(ResultRequest::ExportAll { format, path });
+                    } else {
+                        let saved = export::save(view.result(cx), &path, format, view.engine, &view.title);
+                        cx.emit(exported(saved.map(|outcome| (path, outcome))));
+                    }
+                })
+            }
         }
     }
 }
@@ -217,8 +223,8 @@ impl Render for ResultView {
             }
         });
         let view = cx.weak_entity();
-        let exports = export_menus(cx, move |format, target, window, cx| {
-            let _ = view.update(cx, |view, cx| view.export(format, target, window, cx));
+        let exports = export_menus(cx, move |target, window, cx| {
+            let _ = view.update(cx, |view, cx| view.export(target, window, cx));
         });
         let editable = self.data.read(cx).is_editable(cx);
         let edits = editable.then(|| edit_buttons(&self.data, !self.busy, window, cx));
@@ -278,43 +284,50 @@ pub fn page_label(result: &ResultSet, total: Option<&str>) -> String {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
-    Clipboard,
-    File,
+    Clipboard(Format),
+    File(FileFormat),
 }
 
 /// The "Copy as" and "Export" menus.
-pub fn export_menus(cx: &App, on_choose: impl Fn(Format, Target, &mut Window, &mut App) + Clone + 'static) -> Div {
-    let menu = |icon, title: &'static str, target| {
+pub fn export_menus(cx: &App, on_choose: impl Fn(Target, &mut Window, &mut App) + Clone + 'static) -> Div {
+    let menu = |icon, title: &'static str, items: Vec<(&'static str, Target)>| {
         let on_choose = on_choose.clone();
         opens_menu(icon_button(icon, title, true, cx), move |menu, _, _| {
-            Format::ALL.into_iter().fold(menu.min_w(px(160.)).label(title), |menu, format| {
-                let on_choose = on_choose.clone();
-                let item = PopupMenuItem::new(format.label());
-                menu.item(item.on_click(move |_, window, cx| on_choose(format, target, window, cx)))
+            items.iter().fold(menu.min_w(px(160.)).label(title), |menu, (label, target)| {
+                let (on_choose, target) = (on_choose.clone(), *target);
+                menu.item(PopupMenuItem::new(*label).on_click(move |_, window, cx| on_choose(target, window, cx)))
             })
         })
     };
-    h_flex().gap(px(4.)).child(menu(IconName::Copy, "Copy Page As", Target::Clipboard)).child(menu(
+    let copies = Format::ALL.map(|format| (format.label(), Target::Clipboard(format)));
+    let files = FileFormat::ALL.map(|format| (format.label(), Target::File(format)));
+    h_flex().gap(px(4.)).child(menu(IconName::Copy, "Copy Page As", copies.into())).child(menu(
         IconName::FileDown,
         "Export All Rows",
-        Target::File,
+        files.into(),
     ))
 }
 
+/// Tells how an export has ended.
+pub fn exported(result: rdg_db::Result<(PathBuf, Outcome)>) -> Action {
+    match result {
+        Ok((path, Outcome { count, warning })) => {
+            let text = format!("{} exported to {}", counted(count, "row"), path.display());
+            match warning {
+                Some(warning) => Action::error(format!("{text}. {warning}")),
+                None => Action::info(text),
+            }
+        }
+        Err(error) => Action::error(error.message),
+    }
+}
+
 pub fn copy_as(result: &ResultSet, format: Format, engine: Engine, table: &str) -> Vec<Action> {
-    match export::to_string(result, format, engine, &rdg_db::complete::identifier(engine, table)) {
+    match export::to_string(result, format, engine, table) {
         Ok(text) => {
             let done = format!("{} copied as {}", counted(result.rows.len(), "row"), format.label());
             vec![Action::Copy(text), Action::info(done)]
         }
         Err(error) => vec![Action::error(error.message)],
-    }
-}
-
-fn save_loaded(result: &ResultSet, format: Format, engine: Engine, table: &str, path: &Path) -> Action {
-    let text = export::to_string(result, format, engine, &rdg_db::complete::identifier(engine, table));
-    match text.and_then(|text| Ok(std::fs::write(path, text)?)) {
-        Ok(()) => Action::info(format!("{} saved to {}", counted(result.rows.len(), "row"), path.display())),
-        Err(error) => Action::error(error.message),
     }
 }

@@ -21,6 +21,7 @@ pub mod diagram;
 pub mod dump;
 pub mod edit;
 mod error;
+mod excel;
 pub mod export;
 pub mod find;
 pub mod guess;
@@ -40,6 +41,7 @@ pub mod template;
 mod tls;
 pub mod totals;
 mod tunnel;
+mod unfinished;
 mod value;
 
 pub use askpass::answer_ssh;

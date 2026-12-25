@@ -25,7 +25,7 @@ use crate::{
     data_view::{DataEvent, DataView, edit_buttons, panel_toggles, totals},
     files::choose_new_file,
     grid::GridModel as _,
-    results::{Target, copy_as, export_menus, page_label, pager},
+    results::{Target, copy_as, export_menus, exported, page_label, pager},
     settings::settings,
     table_data::TableData,
     theme::{CODE_FONT, SMALL_TEXT, TEXT, palette},
@@ -340,12 +340,7 @@ impl TableTab {
             }
             Event::Exported(result) => {
                 self.done(None, window, cx);
-                cx.emit(match result {
-                    Ok((path, rows)) => {
-                        Action::info(format!("{} exported to {}", counted(rows, "row"), path.display()))
-                    }
-                    Err(error) => Action::error(error.message),
-                });
+                cx.emit(exported(result));
             }
             // Only consoles ask for plans, and only a dialog imports rows.
             Event::Explained { .. } | Event::Progress(_) | Event::WorkDone(_) | Event::Compared(_) => {}
@@ -376,19 +371,21 @@ impl TableTab {
         }
     }
 
-    fn export(&mut self, format: rdg_db::export::Format, target: Target, window: &Window, cx: &mut Context<Self>) {
+    fn export(&mut self, target: Target, window: &Window, cx: &mut Context<Self>) {
         match target {
-            Target::Clipboard => {
+            Target::Clipboard(format) => {
                 for action in copy_as(&self.data(cx).result, format, self.engine(), &self.table) {
                     cx.emit(action);
                 }
             }
-            Target::File => choose_new_file(&format.file_name(&self.table), window, cx, move |tab, path, _, cx| {
-                let Page { filter, order, .. } = &tab.requested;
-                let sql = edit::table_query(tab.engine(), &tab.schema, &tab.table, filter, order);
-                let table = rdg_db::complete::identifier(tab.engine(), &tab.table);
-                tab.send(Command::Export { sql, table, format, path }, cx);
-            }),
+            Target::File(format) => {
+                choose_new_file(&format.file_name(&self.table), window, cx, move |tab, path, _, cx| {
+                    let Page { filter, order, .. } = &tab.requested;
+                    let sql = edit::table_query(tab.engine(), &tab.schema, &tab.table, filter, order);
+                    let table = tab.table.clone();
+                    tab.send(Command::Export { sql, table, format, path }, cx);
+                })
+            }
         }
     }
 
@@ -412,8 +409,8 @@ impl TableTab {
             });
         });
         let tab = cx.weak_entity();
-        let exports = export_menus(cx, move |format, target, window, cx| {
-            let _ = tab.update(cx, |tab, cx| tab.export(format, target, window, cx));
+        let exports = export_menus(cx, move |target, window, cx| {
+            let _ = tab.update(cx, |tab, cx| tab.export(target, window, cx));
         });
         let cancel = tinted_icon_button(IconName::Square, "Cancel", true, colors.danger, cx);
         let ddl = icon_button(IconName::FileCode, "Show DDL", true, cx).on_click(cx.listener(|tab, _, _, cx| {

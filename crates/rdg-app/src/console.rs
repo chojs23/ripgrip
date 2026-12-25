@@ -32,7 +32,7 @@ use crate::{
     output::{LogKind, Output, Pane},
     parameters::{Answers, ParameterDialog},
     plan_view::PlanView,
-    results::{ResultRequest, ResultView},
+    results::{ResultRequest, ResultView, exported},
     settings::settings,
     table_tab::read_only_mark,
     theme::palette,
@@ -503,7 +503,7 @@ impl ConsoleTab {
                 self.start(RunKind::Submit(view.clone()), Command::Apply(statements), cx);
             }
             ResultRequest::ExportAll { format, path } => {
-                let table = rdg_db::complete::identifier(self.source.engine, &self.table_name(&sql));
+                let table = self.table_name(&sql);
                 self.start(RunKind::Export, Command::Export { sql, table, format, path }, cx);
             }
         }
@@ -561,12 +561,7 @@ impl ConsoleTab {
             }
             Event::Exported(result) => {
                 self.stop(window, cx);
-                cx.emit(match result {
-                    Ok((path, rows)) => {
-                        Action::info(format!("{} exported to {}", counted(rows, "row"), path.display()))
-                    }
-                    Err(error) => Action::error(error.message),
-                });
+                cx.emit(exported(result));
             }
             Event::Applied(result) => self.submitted(result, window, cx),
             // Only table tabs count rows, and only a dialog imports them.
