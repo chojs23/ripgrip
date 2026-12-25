@@ -6,6 +6,7 @@ mod folds;
 mod highlight;
 mod language;
 mod lines;
+mod marks;
 mod pinned;
 mod problems;
 mod statements;
@@ -16,8 +17,9 @@ use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc};
 use gpui_kit::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Task, Window, actions,
     component::input::{
-        Copy, Cut, Editor, EditorState, Enter, GoToDefinition, InputEvent, RangeDecoration, RangeDecorationCollection,
-        RangeDecorationStyle, RopeExt as _, ShowCompletions, default_context_menu, highlight_characters,
+        Copy, Cut, Editor, EditorState, Enter, GoToDefinition, GutterDecorationCollection, InputEvent, RangeDecoration,
+        RangeDecorationCollection, RangeDecorationStyle, RopeExt as _, ShowCompletions, default_context_menu,
+        highlight_characters,
     },
     div,
     prelude::*,
@@ -172,6 +174,8 @@ pub struct SqlEditor {
     columns: Columns,
     /// Fills the places that Tab goes to later.
     later: RangeDecorationCollection,
+    /// The lines that have a bookmark.
+    marks: GutterDecorationCollection,
     read_only: bool,
     is_template: bool,
     /// It is too small for scrolling sideways, whatever the user has set.
@@ -248,11 +252,13 @@ impl SqlEditor {
         let mut decorations =
             || state.update(cx, |state, cx| state.create_range_decorations_collection(Vec::new(), cx));
         let (usages, frame, later) = (decorations(), decorations(), decorations());
+        let marks = state.update(cx, |state, cx| state.create_gutter_decorations_collection(Vec::new(), cx));
         let changed = cx.subscribe(&state, |editor, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 editor.version += 1;
                 editor.find_folds(cx);
                 editor.follow_stops(cx);
+                editor.follow_marks(cx);
                 editor.follow_caret(cx);
                 editor.check_new_text(cx);
                 cx.emit(Changed);
@@ -288,6 +294,7 @@ impl SqlEditor {
             stops: Stops::default(),
             columns: Columns::default(),
             later,
+            marks,
             read_only: false,
             is_template: false,
             is_small: false,
@@ -338,7 +345,10 @@ impl SqlEditor {
         // These belong to the old text.
         self.folds.take();
         self.version += 1;
+        let marked = self.marked_lines(cx);
+        self.marks.clear(cx);
         self.state.update(cx, |state, cx| state.set_value(text, window, cx));
+        self.mark_lines(&marked, cx);
         self.check_new_text(cx);
         self.find_folds(cx);
         self.mark_stops(cx);

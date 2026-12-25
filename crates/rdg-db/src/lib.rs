@@ -10,6 +10,7 @@
 //! - [`keys`]: what there is in Redis, which has none of the above
 
 mod askpass;
+mod bookmarks;
 mod calendar;
 mod catalog;
 pub mod change;
@@ -60,6 +61,7 @@ mod unfinished;
 mod value;
 
 pub use askpass::answer_ssh;
+pub use bookmarks::{Bookmark, MarkedLine, sort_bookmarks};
 pub use catalog::{Catalog, ColumnInfo, ForeignKey, Index, Routine, RoutineKind, Schema, Table, TableKind};
 pub use ddl::{DbObject, ObjectKind};
 pub use display::{Dates, Digits, Display};

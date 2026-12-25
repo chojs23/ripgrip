@@ -1,4 +1,4 @@
-//! Asks for the number of a line or of a row.
+//! Asks for one short text, such as the number of a line.
 
 use std::rc::Rc;
 
@@ -33,6 +33,44 @@ pub fn ask_for_line(
     cx: &mut App,
     on_ok: impl Fn(LineAndColumn, &mut Window, &mut App) -> bool + 'static,
 ) {
+    let on_ok =
+        move |text: &str, window: &mut Window, cx: &mut App| parse(text).is_some_and(|line| on_ok(line, window, cx));
+    let question = Question { title, label: tr!("Line"), hint: Some(hint), button: tr!("Go") };
+    ask(question, now, window, cx, on_ok);
+}
+
+/// `now` is the text so far.
+pub fn ask_for_text(
+    title: &'static str,
+    label: &'static str,
+    now: String,
+    window: &mut Window,
+    cx: &mut App,
+    on_ok: impl Fn(&str, &mut Window, &mut App) + 'static,
+) {
+    let question = Question { title, label, hint: None, button: tr!("Save") };
+    ask(question, now, window, cx, move |text, window, cx| {
+        on_ok(text, window, cx);
+        true
+    });
+}
+
+struct Question {
+    title: &'static str,
+    label: &'static str,
+    hint: Option<String>,
+    button: &'static str,
+}
+
+/// The dialog stays open as long as `on_ok` says no.
+fn ask(
+    question: Question,
+    now: String,
+    window: &mut Window,
+    cx: &mut App,
+    on_ok: impl Fn(&str, &mut Window, &mut App) -> bool + 'static,
+) {
+    let Question { title, label, hint, button } = question;
     let field = cx.new(|cx| {
         let end = now.len();
         let mut field = InputState::new(window, cx).default_value(now);
@@ -46,10 +84,11 @@ pub fn ask_for_line(
     window.open_dialog(cx, move |dialog, _, cx| {
         let (typed, on_ok) = (field.clone(), on_ok.clone());
         let go = Rc::new(move |window: &mut Window, cx: &mut App| {
-            parse(&typed.read(cx).value()).is_some_and(|line| on_ok(line, window, cx))
+            let text = typed.read(cx).value();
+            on_ok(&text, window, cx)
         });
         let enter = go.clone();
-        let footer = dialog_footer(tr!("Go"), true, move |window, cx| {
+        let footer = dialog_footer(button, true, move |window, cx| {
             if go(window, cx) {
                 window.close_dialog(cx);
             }
@@ -57,8 +96,8 @@ pub fn ask_for_line(
         let content = v_flex()
             .text_size(TEXT)
             .gap(dp(8.))
-            .child(Input::new(&field).aria_label(tr!("Line")))
-            .child(small_text(hint.clone(), palette(cx).text_muted));
+            .child(Input::new(&field).aria_label(label))
+            .children(hint.clone().map(|hint| small_text(hint, palette(cx).text_muted)));
         plain(dialog, dp(320.), cx)
             .title(title)
             .overlay_closable(true)

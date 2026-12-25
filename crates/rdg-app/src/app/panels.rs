@@ -68,6 +68,7 @@ impl MainWindow {
     fn is_in_panel(&self, panel: Panel, window: &Window, cx: &App) -> bool {
         match panel {
             Panel::Explorer => self.explorer.read(cx).contains_focus(window, cx),
+            Panel::Bookmarks => self.bookmarks.focus_handle(cx).contains_focused(window, cx),
             Panel::Structure => self.structure.focus_handle(cx).contains_focused(window, cx),
             Panel::Problems => self.problems.focus_handle(cx).contains_focused(window, cx),
             Panel::Notifications => self.notifications.focus_handle(cx).contains_focused(window, cx),
@@ -77,6 +78,7 @@ impl MainWindow {
     pub(super) fn focus_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         match panel {
             Panel::Explorer => self.explorer.update(cx, |explorer, cx| explorer.focus(window, cx)),
+            Panel::Bookmarks => self.bookmarks.focus_handle(cx).focus(window, cx),
             Panel::Structure => self.structure.focus_handle(cx).focus(window, cx),
             Panel::Problems => self.problems.focus_handle(cx).focus(window, cx),
             Panel::Notifications => self.notifications.focus_handle(cx).focus(window, cx),
@@ -84,7 +86,7 @@ impl MainWindow {
     }
 
     /// Goes to a panel, or hides it if the user is already there.
-    fn toggle_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn toggle_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
         if !self.is_main {
             return self.go_to_panel(panel, None, cx);
         }
@@ -189,6 +191,7 @@ impl MainWindow {
         let panel = self.panels.open_at(side)?;
         let view = match panel {
             Panel::Explorer => self.explorer.clone().into_any_element(),
+            Panel::Bookmarks => self.bookmarks.clone().into_any_element(),
             Panel::Structure => self.outline(&self.structure, cx),
             Panel::Problems => self.outline(&self.problems, cx),
             Panel::Notifications => self.notifications.clone().into_any_element(),
@@ -238,7 +241,7 @@ impl MainWindow {
             .on_click(cx.listener(move |app, _, window, cx| app.show_panel(panel, !is_open, window, cx)));
         let mark = match panel {
             _ if is_open => None,
-            Panel::Explorer | Panel::Structure => None,
+            Panel::Explorer | Panel::Bookmarks | Panel::Structure => None,
             Panel::Problems => self.tabs.active().and_then(|tab| tab.editor(cx)).and_then(|editor| {
                 let worst = editor.read(cx).findings(cx).into_iter().map(|finding| finding.is_hint).min();
                 match worst? {

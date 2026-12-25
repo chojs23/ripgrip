@@ -1,4 +1,4 @@
-use rdg_db::{Console, DbObject, Engine, Panel, SavedTab, Secret, change::Item, key_commands::span_text};
+use rdg_db::{Bookmark, Console, DbObject, Engine, Panel, SavedTab, Secret, change::Item, key_commands::span_text};
 use uuid::Uuid;
 
 /// Something a panel asks the app to do.
@@ -29,6 +29,7 @@ pub enum Action {
     OpenBeside(Box<Action>),
     /// Opens a tab that was open before.
     OpenAgain(SavedTab),
+    OpenBookmark(Bookmark),
     /// Does what the command with this id is for.
     Command(&'static str),
     /// Shows the setting with this id.

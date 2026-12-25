@@ -194,10 +194,16 @@ impl MainWindow {
         let tab = cx.new(|cx| ConsoleTab::new(&workspace, source, document, text, window, cx));
         // The island for results appears with the first output.
         cx.observe(&tab, |_, _, cx| cx.notify()).detach();
-        cx.subscribe(&tab, |app, tab, _: &Edited, cx| app.edited(tab.entity_id(), cx)).detach();
+        cx.subscribe(&tab, |app, tab, _: &Edited, cx| {
+            app.edited(tab.entity_id(), cx);
+            app.follow_lines(tab.entity_id(), cx);
+        })
+        .detach();
         // Completion needs the structure, so load it along with the text.
         workspace.update(cx, |workspace, cx| workspace.ensure_loaded(id, cx));
-        Tab::Console(self.follow(tab, window, cx))
+        let tab = Tab::Console(self.follow(tab, window, cx));
+        Self::mark_lines_in(&tab, cx);
+        tab
     }
 
     /// Reads the structure if a table that is not in it can still turn up, and says why not

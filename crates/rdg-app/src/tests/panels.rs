@@ -138,3 +138,29 @@ fn the_tabs_can_have_all_the_room() {
     app.until_role(Role::TreeItem, "orders");
     assert!(!app.act(|window, _| window.is_fullscreen()));
 }
+
+#[test]
+fn a_bookmark_leads_back_to_its_line() {
+    let toggle = if cfg!(target_os = "macos") { "f3" } else { "ctrl-f2" };
+    let mut app = Driver::open_editor("SELECT 1;\nSELECT 2|;\nSELECT 3;");
+    app.key(toggle);
+    app.key("up");
+    app.key("home");
+    app.type_text("-- first\n");
+    app.key("secondary-2");
+    app.until_role(Role::TreeItem, "SELECT 2;");
+    app.key("f2");
+    app.type_text("the second");
+    app.key("enter");
+    app.until_role(Role::TreeItem, "the second");
+    app.screenshot("bookmarks");
+
+    // It is still there after a restart, and opens its console.
+    app.key("secondary-w");
+    app.key("secondary-q");
+    let mut app = Driver::start(app.folder);
+    app.click_role(Role::TreeItem, "the second");
+    app.until_role(Role::Button, "3:1");
+    app.key(toggle);
+    app.until("no bookmark", |window| window.find_all_by_label("the second").is_empty().then_some(()));
+}

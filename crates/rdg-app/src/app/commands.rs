@@ -38,6 +38,10 @@ actions!(
         UnsplitAll,
         ChangeWindow,
         ToggleExplorer,
+        ShowBookmarks,
+        ToggleBookmark,
+        NextBookmark,
+        PreviousBookmark,
         ShowStructure,
         ShowProblems,
         ShowNotifications,
@@ -108,6 +112,8 @@ pub fn commands() -> Vec<Command> {
     let (larger_text, smaller_text) =
         if cfg!(target_os = "macos") { ("ctrl->", "ctrl-<") } else { ("ctrl-shift-.", "ctrl-shift-,") };
     let full_screen = if cfg!(target_os = "macos") { "ctrl-cmd-f" } else { "f11" };
+    // Elsewhere, DataGrip has F11 for it, which is the key for a full screen in most apps.
+    let bookmark = if cfg!(target_os = "macos") { "f3" } else { "ctrl-f2" };
     vec![
         Command::new(area, "console.new", "New Query Console", "secondary-shift-l", NewConsole),
         Command::new(area, "file.open", "Open SQL File", "secondary-o", OpenFile),
@@ -137,6 +143,10 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "forward", "Forward", forward, Forward),
         Command::new(area, "last-edit", "Last Edit Location", "secondary-shift-backspace", LastEdit),
         Command::new(area, "explorer", "Database Explorer", "secondary-1", ToggleExplorer),
+        Command::new(area, "bookmarks", "Bookmarks", "secondary-2", ShowBookmarks),
+        Command::new(area, "bookmark", "Toggle Bookmark", bookmark, ToggleBookmark),
+        Command::new(area, "bookmark.next", "Next Bookmark", None, NextBookmark),
+        Command::new(area, "bookmark.previous", "Previous Bookmark", None, PreviousBookmark),
         Command::new(area, "structure", "Structure", "secondary-7", ShowStructure),
         Command::new(area, "problems", "Problems", "secondary-6", ShowProblems),
         Command::new(area, "notifications", "Notifications", None, ShowNotifications),
@@ -232,6 +242,7 @@ pub fn menus() -> Vec<Menu> {
         ]),
         Menu::new(tr!("View")).items([
             MenuItem::action(tr!("Database Explorer"), ToggleExplorer),
+            MenuItem::action(tr!("Bookmarks"), ShowBookmarks),
             MenuItem::action(tr!("Structure"), ShowStructure),
             MenuItem::action(tr!("Problems"), ShowProblems),
             MenuItem::action(tr!("Notifications"), ShowNotifications),
@@ -269,6 +280,10 @@ pub fn menus() -> Vec<Menu> {
             MenuItem::separator(),
             MenuItem::action(tr!("Next Problem"), NextProblem),
             MenuItem::action(tr!("Previous Problem"), PreviousProblem),
+            MenuItem::separator(),
+            MenuItem::action(tr!("Toggle Bookmark"), ToggleBookmark),
+            MenuItem::action(tr!("Next Bookmark"), NextBookmark),
+            MenuItem::action(tr!("Previous Bookmark"), PreviousBookmark),
             MenuItem::separator(),
             MenuItem::action(tr!("Select in Explorer"), SelectInExplorer),
         ]),

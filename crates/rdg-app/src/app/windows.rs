@@ -178,12 +178,24 @@ impl MainWindow {
 
     /// Goes to the other window that shows this, if there is one.
     pub(super) fn open_elsewhere(&self, wanted: &SavedTab, cx: &mut Context<Self>) -> bool {
+        let tab = wanted.clone();
+        self.leave_to_other(wanted, cx, move |app, window, cx| {
+            app.open(tab.clone(), window, cx);
+        })
+    }
+
+    /// Does something in the other window that shows this, if there is one.
+    pub(super) fn leave_to_other(
+        &self,
+        wanted: &SavedTab,
+        cx: &mut Context<Self>,
+        act: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> bool {
         let Some(other) = Windows::showing(self.handle, wanted, cx) else { return false };
-        let wanted = wanted.clone();
         cx.defer(move |cx| {
             update(&other, cx, |app, window, cx| {
                 window.activate_window();
-                app.open(wanted.clone(), window, cx);
+                act(app, window, cx);
             });
         });
         true

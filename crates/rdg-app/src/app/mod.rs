@@ -1,7 +1,9 @@
 //! The main window: title bar, tool window stripe, islands and status bar.
 
+mod bookmarks;
 mod commands;
 mod groups;
+mod marks;
 mod modes;
 mod navigate;
 mod outline;
@@ -40,6 +42,7 @@ pub use commands::NewConsole;
 
 use crate::{
     action::{Action, Status},
+    app::bookmarks::{BookmarkList, Bookmarks},
     app::{
         commands::{
             Back, ChangeWindow, CloseAllTabs, CloseOtherTabs, CloseTab, Explain, FindCommand, Forward, GoToName, Hide,
@@ -109,6 +112,7 @@ pub fn init(cx: &mut App) {
     search_list::bind_keys(cx);
     go_to::bind_keys(cx);
     outline::bind_keys(cx);
+    bookmarks::bind_keys(cx);
     panels::bind_keys(cx);
     bind("secondary-q", Quit, None, cx);
     if cfg!(target_os = "macos") {
@@ -195,6 +199,7 @@ pub struct MainWindow {
     is_main: bool,
     workspace: Entity<Workspace>,
     explorer: Entity<Explorer>,
+    bookmarks: Entity<BookmarkList>,
     structure: Entity<Outline>,
     problems: Entity<Outline>,
     notifications: Entity<Notifications>,
@@ -222,8 +227,9 @@ impl MainWindow {
     pub fn new(store: Store, backend: Backend, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let settings = store.load_settings();
         let panels = store.load_window().panels;
+        let bookmarks = Bookmarks::load(&store, cx);
         let (workspace, error) = Workspace::open(store, backend);
-        let error = error.or(settings.as_ref().err().cloned());
+        let error = error.or(settings.as_ref().err().cloned()).or(bookmarks.err());
         settings::apply(settings.unwrap_or_default(), cx);
         let workspace = cx.new(|_| workspace);
         let explorer = cx.new(|cx| Explorer::new(&workspace, window, cx));
@@ -243,6 +249,9 @@ impl MainWindow {
                 app.handle(action, window, cx);
             }),
             cx.subscribe_in(&app.notifications, window, |app, _, action: &Action, window, cx| {
+                app.handle(action, window, cx);
+            }),
+            cx.subscribe_in(&app.bookmarks, window, |app, _, action: &Action, window, cx| {
                 app.handle(action, window, cx);
             }),
             cx.subscribe_in(&app.structure, window, |app, _, action: &Action, window, cx| {
@@ -306,9 +315,11 @@ impl MainWindow {
                 app.save_bounds(window.window_bounds().get_bounds(), cx);
             }),
             cx.observe_global::<Tasks>(|_, cx| cx.notify()),
+            cx.observe_global::<Bookmarks>(|app, cx| app.mark_lines(cx)),
             cx.on_app_quit(|app, cx| {
                 let _ = app.save_consoles(cx);
                 app.save_tabs(cx);
+                let _ = Bookmarks::save(cx);
                 async {}
             }),
         ];
@@ -321,6 +332,7 @@ impl MainWindow {
         let app = Self {
             handle: window.window_handle(),
             is_main,
+            bookmarks: cx.new(|cx| BookmarkList::new(&workspace, cx)),
             workspace,
             explorer,
             structure: cx.new(|cx| Outline::new(Panel::Structure, cx)),
@@ -475,6 +487,7 @@ impl MainWindow {
                     self.open(wanted, window, cx);
                 }
             }
+            Action::OpenBookmark(bookmark) => self.go_to_bookmark(bookmark, window, cx),
             Action::OpenAgain(saved) => {
                 self.open(saved.clone(), window, cx);
             }
@@ -919,10 +932,12 @@ impl MainWindow {
         });
         let removed = self.workspace.update(cx, |workspace, cx| workspace.remove(id, cx));
         self.show(removed, cx);
+        self.drop_bookmarks(|tab| tab.source == id, cx);
     }
 
     fn delete_console(&mut self, console: &Console, window: &mut Window, cx: &mut Context<Self>) {
         let (source, content) = (console.source, TabContent::Console(console.name.clone()));
+        self.drop_bookmarks(|tab| (tab.source, &tab.content) == (source, &content), cx);
         self.in_all_windows(window, cx, move |app, window, cx| {
             app.drop_tabs(window, cx, |tab, cx| {
                 tab.saved(cx).is_some_and(|tab| (tab.source, &tab.content) == (source, &content))
@@ -1342,6 +1357,10 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_save_as))
             .on_action(cx.listener(Self::on_toggle_explorer))
             .on_action(cx.listener(Self::on_structure))
+            .on_action(cx.listener(Self::on_show_bookmarks))
+            .on_action(cx.listener(Self::on_toggle_bookmark))
+            .on_action(cx.listener(Self::on_next_bookmark))
+            .on_action(cx.listener(Self::on_previous_bookmark))
             .on_action(cx.listener(Self::on_problems))
             .on_action(cx.listener(Self::on_notifications))
             .on_action(cx.listener(Self::on_hide_panel))
