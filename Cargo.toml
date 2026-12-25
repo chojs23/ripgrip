@@ -32,6 +32,7 @@ gpui_platform_apple = { version = "=0.3.0", features = ["font-kit", "test-suppor
 gpui_renderer_wgpu = "=0.3.0"
 # Goes through folders in the way of the tool that this app shares its name with.
 ignore = "0.4"
+jiff = "1"
 keyring = "4"
 # Types in the editor's completion interface. Has to match gpui-kit.
 lsp-types = "0.97"

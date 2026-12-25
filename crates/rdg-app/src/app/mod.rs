@@ -5,6 +5,7 @@ mod commands;
 mod compare_texts;
 mod find_in_files;
 mod groups;
+mod help;
 mod marks;
 mod modes;
 mod navigate;
@@ -1400,6 +1401,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_structure))
             .on_action(cx.listener(Self::on_find_in_files))
             .on_action(cx.listener(Self::on_replace_in_files))
+            .on_action(cx.listener(Self::on_sql_log))
             .on_action(cx.listener(Self::on_compare_clipboard))
             .on_action(cx.listener(Self::on_compare_with))
             .on_action(cx.listener(Self::on_show_versions))

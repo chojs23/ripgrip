@@ -370,8 +370,13 @@ impl SqlEditor {
     }
 
     pub fn set_source(&mut self, source: &DataSource, cx: &mut Context<Self>) {
-        self.language.source.set(source.id);
-        self.language.engine.set(source.engine);
+        self.set_language(source.id, source.engine, cx);
+    }
+
+    /// Reads the text as that of another data source, which may even be gone by now.
+    pub fn set_language(&mut self, source: Uuid, engine: Engine, cx: &mut Context<Self>) {
+        self.language.source.set(source);
+        self.language.engine.set(engine);
         self.state.update(cx, |state, cx| highlight(state, &self.language.engine, &self.folds, cx));
         self.check_new_text(cx);
         self.find_folds(cx);

@@ -5,7 +5,7 @@ mod redis;
 mod sqlite;
 mod status;
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Instant};
 
 use rdg_sql::{StatementKind, TokenKind, statement_kind, tokenize};
 
@@ -21,6 +21,7 @@ use crate::{
     keys::{Browse, KeyFacts, KeyKind},
     plan,
     script::Ignore,
+    sql_log::{SessionLog, SqlLog},
     tls,
     tunnel::{Tunnel, Tunnels},
 };
@@ -72,6 +73,7 @@ pub struct Session {
     manual: bool,
     /// A transaction is open, started by us in manual mode or by the user's SQL.
     in_transaction: bool,
+    log: Option<SessionLog>,
 }
 
 enum Driver {
@@ -137,7 +139,18 @@ impl Session {
             database: source.database.clone(),
             manual: false,
             in_transaction: false,
+            log: None,
         })
+    }
+
+    /// Writes down all statements from now on. Those of the login are left out, as they have passwords.
+    pub fn log_to(&mut self, log: &SqlLog, source: &DataSource) {
+        let log = SessionLog::new(log.clone(), source);
+        // One command can stand for many, and Redis knows them all.
+        match &mut self.driver {
+            Driver::Redis(connection) => connection.log = Some(log),
+            _ => self.log = Some(log),
+        }
     }
 
     pub fn canceller(&self) -> Canceller {
@@ -294,7 +307,11 @@ impl Session {
     /// duplicates), everything is undone.
     pub async fn apply(&mut self, statements: &[String]) -> Result<()> {
         if let Driver::DynamoDb(connection) = &mut self.driver {
-            return connection.apply(statements).await;
+            let (started, applied) = (Instant::now(), connection.apply(statements).await);
+            if let Some(log) = &self.log {
+                log.add(&statements.join(";\n"), started, applied.as_ref().map(|()| None));
+            }
+            return applied;
         }
         self.run_together(statements, true).await
     }
@@ -513,7 +530,13 @@ impl Session {
     pub async fn introspect(&mut self) -> Result<Catalog> {
         match &mut self.driver {
             Driver::Redis(c) => return c.introspect().await,
-            Driver::DynamoDb(c) => return c.introspect().await,
+            Driver::DynamoDb(c) => {
+                let (started, catalog) = (Instant::now(), c.introspect().await);
+                if let Some(log) = &self.log {
+                    log.add("-- ListTables, DescribeTable", started, catalog.as_ref().map(|_| None));
+                }
+                return catalog;
+            }
             _ => {}
         }
         let queries = CatalogQueries::new(self.engine, &[], &self.database);
@@ -576,12 +599,17 @@ impl Session {
         sql: &str,
         next: impl FnMut() -> Result<Option<Vec<u8>>> + Send,
     ) -> Result<()> {
-        match &mut self.driver {
+        let started = Instant::now();
+        let copied = match &mut self.driver {
             Driver::Postgres(c) => c.copy_in(sql, next).await,
             Driver::Mysql(_) | Driver::Sqlite(_) | Driver::Redis(_) | Driver::DynamoDb(_) => {
                 Err(DbError::query("Only PostgreSQL reads data this way"))
             }
+        };
+        if let Some(log) = &self.log {
+            log.add(sql, started, copied.as_ref().map(|()| None));
         }
+        copied
     }
 
     /// A statement `of_user` gets [`Column::origin`], which takes extra work on PostgreSQL.
@@ -595,13 +623,40 @@ impl Session {
         of_user: bool,
     ) -> Result<Finish> {
         let with_cursor = of_user && statement_kind(sql, self.engine.dialect()) == StatementKind::Query;
-        match &mut self.driver {
+        let (started, sink) = (Instant::now(), &mut Counting { sink, rows: 0 });
+        let finish = match &mut self.driver {
             Driver::Postgres(c) => c.fetch(sql, with_cursor, of_user, self.in_transaction, window, sink).await,
             Driver::Mysql(c) => c.fetch(sql, window, sink).await,
             Driver::Sqlite(c) => c.fetch(sql, window, sink),
             Driver::Redis(c) => c.fetch(sql, window, sink).await,
             Driver::DynamoDb(c) => c.fetch(sql, window, sink).await,
+        };
+        if let Some(log) = &self.log {
+            let count = |finish: &Finish| match finish {
+                Finish::Rows => Some(sink.rows),
+                Finish::Affected(count) => Some(*count),
+                Finish::Done => None,
+            };
+            log.add(sql, started, finish.as_ref().map(count));
         }
+        finish
+    }
+}
+
+/// Counts the rows for the log.
+struct Counting<'a> {
+    sink: &'a mut dyn Sink,
+    rows: u64,
+}
+
+impl Sink for Counting<'_> {
+    fn begin(&mut self, columns: Vec<Column>) -> Result<()> {
+        self.sink.begin(columns)
+    }
+
+    fn row(&mut self, row: Vec<Value>) -> Result<Flow> {
+        self.rows += 1;
+        self.sink.row(row)
     }
 }
 

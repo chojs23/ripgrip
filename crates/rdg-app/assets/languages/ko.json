@@ -896,7 +896,9 @@
     "Both texts are the same": "두 글이 같습니다",
     "{count} equal line": "같은 줄 {count}개",
     "Previous Difference": "이전 차이",
-    "Next Difference": "다음 차이"
+    "Next Difference": "다음 차이",
+    "SQL Log": "SQL 로그",
+    "{ms} ms": "{ms} ms"
   },
   "messages": {
     "Schema": "스키마",

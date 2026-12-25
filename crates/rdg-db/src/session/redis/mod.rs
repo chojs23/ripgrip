@@ -4,7 +4,12 @@ mod protocol;
 mod rows;
 mod status;
 
-use std::{collections::BTreeMap, net::Ipv4Addr, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeMap,
+    net::Ipv4Addr,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use rdg_sql::{Effect, redis_arguments, redis_command};
 use rustls::{ClientConfig, pki_types::ServerName};
@@ -18,7 +23,11 @@ use tokio_rustls::TlsConnector;
 
 use self::protocol::Reply;
 use super::{Finish, Sink, connection_error};
-use crate::{Catalog, DataSource, DbError, ErrorKind, Flow, Result, TlsMode, Window, tls::Tls};
+use crate::{
+    Catalog, DataSource, DbError, ErrorKind, Flow, Result, TlsMode, Window,
+    sql_log::{self, SessionLog},
+    tls::Tls,
+};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -30,6 +39,7 @@ pub struct Connection {
     /// Where the last page ended.
     reader: Option<browse::Reader>,
     notices: Vec<String>,
+    pub(super) log: Option<SessionLog>,
 }
 
 /// What it takes to connect again.
@@ -86,7 +96,7 @@ impl Connection {
             read_only: source.read_only,
         };
         let stream = Some(server.connect().await?);
-        Ok(Self { server, stream, cancelled: Arc::default(), reader: None, notices: Vec::new() })
+        Ok(Self { server, stream, cancelled: Arc::default(), reader: None, notices: Vec::new(), log: None })
     }
 
     pub fn canceller(&self) -> Canceller {
@@ -104,12 +114,17 @@ impl Connection {
             Some(stream) => stream,
             None => self.server.connect().await?,
         };
+        let started = Instant::now();
         let replies = tokio::select! {
-            replies = stream.exchange(commands) => replies?,
+            replies = stream.exchange(commands) => replies,
             () = self.cancelled.notified() => {
-                return Err(DbError::new(ErrorKind::Cancelled, "Cancelled. The server may still be working on it."));
+                Err(DbError::new(ErrorKind::Cancelled, "Cancelled. The server may still be working on it."))
             }
         };
+        if let Some(log) = &self.log {
+            write_down(log, commands, &replies, started);
+        }
+        let replies = replies?;
         self.stream = Some(stream);
         Ok(replies)
     }
@@ -269,6 +284,45 @@ impl Server {
         ask(wire, &["SELECT", &self.database]).await?.accepted()?;
         Ok(is_modern)
     }
+}
+
+/// Commands that were sent together are one entry, as a page of keys takes hundreds of them.
+fn write_down(log: &SessionLog, commands: &[Vec<Vec<u8>>], replies: &Result<Vec<Reply>>, started: Instant) {
+    let mut text = String::new();
+    for command in commands {
+        for (index, argument) in command.iter().enumerate() {
+            // The value of a key can be large, and the log does not keep all of it anyway.
+            let argument = String::from_utf8_lossy(&argument[..argument.len().min(sql_log::LENGTH)]);
+            let is_plain = !argument.is_empty() && !argument.contains(|c: char| c.is_whitespace() || c == '"');
+            text += if index > 0 {
+                " "
+            } else if text.is_empty() {
+                ""
+            } else {
+                "\n"
+            };
+            text += &if is_plain { argument.into_owned() } else { format!("{argument:?}") };
+        }
+        if text.len() > sql_log::LENGTH {
+            break;
+        }
+    }
+    let refused = replies.iter().flatten().find_map(|reply| match reply {
+        Reply::Error(message) => Some(DbError::query(message.clone())),
+        _ => None,
+    });
+    let count = match replies.as_deref() {
+        Ok([Reply::List(list)]) => Some(list.len() as u64),
+        _ => None,
+    };
+    log.add(
+        &text,
+        started,
+        match (replies, &refused) {
+            (Err(error), _) | (_, Some(error)) => Err(error),
+            _ => Ok(count),
+        },
+    );
 }
 
 async fn ask(wire: &mut BufReader<Box<dyn Wire>>, command: &[&str]) -> Result<Reply> {

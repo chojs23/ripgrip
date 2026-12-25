@@ -80,7 +80,7 @@ impl Store {
 
 /// `ALTER USER … PASSWORD '…'` and `IDENTIFIED BY '…'` would put a password on disk. The
 /// `mysql` client leaves them out of its history too, and `redis-cli` those with `AUTH`.
-fn names_a_password(sql: &str, dialect: Dialect) -> bool {
+pub(crate) fn names_a_password(sql: &str, dialect: Dialect) -> bool {
     if dialect == Dialect::Redis {
         let mut words = sql.split_ascii_whitespace().map(str::to_ascii_lowercase);
         // `ACL SETUSER ada on >secret` has no word that would tell.

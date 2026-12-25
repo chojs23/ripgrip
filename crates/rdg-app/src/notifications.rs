@@ -14,9 +14,9 @@ use rdg_db::Panel;
 
 use crate::{
     action::{Action, Status},
-    history::ago,
     language::tr,
     panel::panel_bar,
+    statement_list::ago,
     theme::{SMALL_TEXT, TEXT, dp, palette},
     widgets::icon_button,
 };

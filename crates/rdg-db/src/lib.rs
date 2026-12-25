@@ -51,6 +51,7 @@ mod secrets;
 mod session;
 mod settings;
 mod source;
+mod sql_log;
 pub mod status;
 mod store;
 pub mod structure;
@@ -83,6 +84,7 @@ pub use settings::{
     AfterClosing, CODE_SIZES, Colors, EditorLook, Format, Keymap, Keys, Keywords, Language, Look, Settings,
 };
 pub use source::{DataSource, Engine, SourceColor, TlsFiles, TlsMode};
+pub use sql_log::{LogEntry, SqlLog, local_time};
 pub use store::{Console, HiddenSchemas, Store, WindowState};
 pub use tabs::{SavedGroup, SavedLayout, SavedSplit, SavedTab, SavedTabs, SavedWindow, TabContent};
 pub use text_file::{Charset, LineBreak, TextFormat};

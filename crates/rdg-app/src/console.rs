@@ -31,13 +31,13 @@ use crate::{
     chart::ShownChart,
     editor::{Changed, SqlEditor},
     files::SqlFile,
-    history::History,
     language::{self, counted, tr},
     output::{LogKind, Output, Pane},
     parameters::{Answers, ParameterDialog},
     plan_view::PlanView,
     results::{ResultRequest, ResultView, exported},
     settings::settings,
+    statement_list::StatementList,
     table_tab::read_only_mark,
     tasks::{LongTask, Origin},
     theme::palette,
@@ -528,7 +528,7 @@ impl ConsoleTab {
         let insert = Rc::new(move |sql: &str, window: &mut Window, cx: &mut App| {
             editor.update(cx, |editor, cx| editor.insert(sql, window, cx));
         });
-        History::open(entries, &self.source, &self.workspace, insert, window, cx);
+        StatementList::open_history(entries, &self.source, &self.workspace, insert, window, cx);
     }
 
     /// Shows how the database runs the statements, instead of their rows.

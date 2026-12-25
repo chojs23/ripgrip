@@ -50,3 +50,17 @@ fn a_notification_of_the_system_leads_to_the_tab() {
     app.act(|_, cx| answer(&response, cx));
     app.until_role(Role::ColumnHeader, "total");
 }
+
+#[test]
+fn the_log_has_what_the_app_runs_for_itself_too() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_role(Role::ColumnHeader, "city");
+    app.run_command("SQL Log");
+    app.until_label("SQL Log");
+    app.screenshot("log");
+    app.type_text("sqlite_master");
+    app.key("enter");
+    assert!(app.clipboard().contains("sqlite_master"), "{}", app.clipboard());
+}

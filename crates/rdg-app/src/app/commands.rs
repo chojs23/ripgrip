@@ -75,6 +75,7 @@ actions!(
         Run,
         Explain,
         ShowHistory,
+        ShowSqlLog,
         Reload,
         OpenFile,
         Save,
@@ -177,6 +178,7 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "run", "Execute or Submit", "secondary-enter", Run),
         Command::new(area, "explain", "Explain Plan", "secondary-shift-e", Explain),
         Command::new(area, "history", "Query History", "secondary-alt-e", ShowHistory),
+        Command::new(area, "sql-log", "SQL Log", None, ShowSqlLog),
         Command::new(area, "reload", "Reload Page", "secondary-r", Reload),
         Command::new(area, "zoom.in", "Zoom In", larger, Zoom::In),
         Command::new(area, "zoom.out", "Zoom Out", smaller, Zoom::Out),
@@ -321,6 +323,7 @@ pub fn menus() -> Vec<Menu> {
             MenuItem::action(tr!("Execute or Submit"), Run),
             MenuItem::action(tr!("Explain Plan"), Explain),
             MenuItem::action(tr!("Query History"), ShowHistory),
+            MenuItem::action(tr!("SQL Log"), ShowSqlLog),
             MenuItem::action(tr!("Reload Page"), Reload),
         ]),
         Menu::new(tr!("Window")).items([

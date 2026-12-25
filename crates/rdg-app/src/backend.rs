@@ -16,8 +16,8 @@ use std::{
 
 use gpui_kit::{Context, Task, Window as UiWindow};
 use rdg_db::{
-    Canceller, Catalog, Credentials, DataSource, DbError, DbObject, ErrorKind, Finish, MemorySecrets, Outcome, Plan,
-    Result, ResultSet, Secret, SecretStore, Session, Tunnels, Window,
+    Canceller, Catalog, Credentials, DataSource, DbError, DbObject, ErrorKind, Finish, LogEntry, MemorySecrets,
+    Outcome, Plan, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Tunnels, Window,
     compare_rows::{RowChanges, RowComparison, RowDifferences, compare_rows},
     copy::TableCopy,
     csv::{CsvFormat, Preview},
@@ -74,13 +74,24 @@ struct Access {
     memory: MemorySecrets,
     saved: Arc<dyn SecretStore>,
     tunnels: Tunnels,
+    log: SqlLog,
 }
 
 impl Backend {
     pub fn new(saved: Arc<dyn SecretStore>) -> std::io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build()?;
-        let access = Arc::new(Access { memory: MemorySecrets::default(), saved, tunnels: Tunnels::default() });
+        let access = Arc::new(Access {
+            memory: MemorySecrets::default(),
+            saved,
+            tunnels: Tunnels::default(),
+            log: SqlLog::default(),
+        });
         Ok(Self { runtime: Arc::new(Threads(Some(runtime))), access })
+    }
+
+    /// What the app has run since it was started, the newest first.
+    pub fn log(&self) -> Vec<LogEntry> {
+        self.access.log.entries()
     }
 
     /// Keeps the passwords for this run, and in the keychain if the source asks for it.
@@ -211,7 +222,9 @@ async fn connect_with(source: &DataSource, typed: Credentials, access: &Arc<Acce
             credentials.set(secret, known_password(source, secret, access).await?);
         }
     }
-    Session::connect(source, &credentials, &access.tunnels).await
+    let mut session = Session::connect(source, &credentials, &access.tunnels).await?;
+    session.log_to(&access.log, source);
+    Ok(session)
 }
 
 async fn known_password(source: &DataSource, secret: Secret, access: &Arc<Access>) -> Result<Option<String>> {
