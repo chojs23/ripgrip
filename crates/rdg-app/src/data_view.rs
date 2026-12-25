@@ -24,7 +24,7 @@ use rdg_db::{
 
 use crate::{
     action::counted,
-    grid::{Grid, GridEvent, GridModel as _, RowState},
+    grid::{Grid, GridEvent, GridModel as _},
     record_panel::RecordPanel,
     table_data::{Arrangement, TableData},
     theme::{CODE_FONT, SMALL_TEXT, TEXT, code_text, palette},
@@ -512,7 +512,7 @@ impl ValuePanel {
             return;
         };
         let data = grid.read(cx).model(cx);
-        let editable = data.is_editable(index) && data.row_state(row) != RowState::Deleted;
+        let editable = data.can_edit(row, index);
         let (column, value) = (&data.columns()[index], data.value(row, index));
         self.title = Some(format!("{}  {}", column.name, column.type_name).into());
         let text = value.display().unwrap_or_default();

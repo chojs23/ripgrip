@@ -1450,6 +1450,31 @@ fn keys_of_redis_can_be_made_renamed_and_copied() {
 
 #[test]
 #[ignore = "needs docker compose up"]
+fn entries_of_a_stream_can_be_added_and_deleted() {
+    let commands = ["XADD events 1-1 kind login", "XADD events 2-1 kind logout", "EXPIRE events 7200"];
+    let mut app = Driver::open_redis(19, &commands);
+    app.open_tree_item("db19");
+    app.until_cell("key", 0, "events");
+    app.click_cell("key", 0, 1);
+    app.until_label("2 entries");
+
+    app.click_cell("id", 1, 1);
+    app.key("secondary-backspace");
+    app.click("Add Row");
+    app.type_text(r#"{"kind": "view", "page": 3}"#);
+    app.key("enter");
+    app.screenshot("redis stream");
+    app.click("Submit");
+    app.until_label("Changes to events submitted");
+    app.until_cell("fields", 0, r#"{"kind":"view","page":"3"}"#);
+    app.until_label("1-2 of 2");
+    app.screenshot("redis stream saved");
+    assert_eq!(redis(19, "XLEN events"), [":2"]);
+    assert_eq!(redis(19, "XRANGE events 1-1 1-1"), Vec::<String>::new());
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
 fn the_keys_of_redis_lead_to_their_values() {
     let commands = [
         "SET greeting hello",

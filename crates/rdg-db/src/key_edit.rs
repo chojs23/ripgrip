@@ -31,11 +31,6 @@ pub struct KeyChange {
 pub(crate) type Arguments = Vec<Vec<u8>>;
 
 impl KeyKind {
-    /// The entries of a stream never change.
-    pub fn is_editable(self) -> bool {
-        self != KeyKind::Stream
-    }
-
     /// Whether the first cell of a row is a name that the key has only once.
     pub fn has_names(self) -> bool {
         matches!(self, KeyKind::Hash | KeyKind::Set | KeyKind::SortedSet)
@@ -86,6 +81,10 @@ impl KeyEdit {
                     has_deleted = true;
                     command("LSET", &[index, DELETED.as_bytes()])
                 }),
+                (KeyKind::Stream, Some(_)) if old.is_some() => {
+                    return Err("An entry of a stream never changes. Delete it, and add a new one".into());
+                }
+                (KeyKind::Stream, None) => index().map(|id| command("XDEL", &[id])),
                 (KeyKind::Stream, Some([_, fields])) => {
                     let fields = fields_of(fields)?;
                     let mut entry = vec![b"*".as_slice()];

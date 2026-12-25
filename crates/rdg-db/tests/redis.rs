@@ -270,6 +270,23 @@ async fn tells_about_a_key() {
 
 #[tokio::test]
 #[ignore = "needs docker compose up"]
+async fn adds_and_deletes_entries_of_a_stream() {
+    let mut session = with_keys(18, &["XADD events 1-1 kind login", "XADD events 2-1 kind logout"]).await;
+    let browse = Browse::Value { key: b"events".into(), kind: KeyKind::Stream };
+    let entry = |id: Value, fields: &str| vec![id, Value::Text(fields.into())];
+    let changes = vec![
+        KeyChange { old: Some(entry(Value::Text("1-1".into()), "{\"kind\":\"login\"}")), new: None },
+        KeyChange { old: None, new: Some(entry(Value::Null, "{\"kind\": \"view\", \"page\": 3}")) },
+    ];
+    session.change_key(&KeyEdit { key: b"events".into(), kind: KeyKind::Stream, changes }).await.unwrap();
+    let shown = session.browse(&browse, Window::ALL).await.unwrap();
+    // The newest comes first.
+    let fields: Vec<_> = shown.rows.iter().map(|row| row[1].display().unwrap()).collect();
+    assert_eq!(fields, [r#"{"kind":"view","page":"3"}"#, r#"{"kind":"logout"}"#]);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
 async fn exports_a_whole_value() {
     let fill = "EVAL 'for i = 1, 2500 do redis.call(\"RPUSH\", \"queue\", \"job \" .. i) end' 0";
     let mut session = with_keys(7, &[fill]).await;

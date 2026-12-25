@@ -149,6 +149,12 @@ impl GridModel for TableData {
     fn is_editable(&self, column: usize) -> bool {
         self.target.is_some() && self.info[column].as_ref().is_some_and(|info| !info.generated)
     }
+    fn can_edit(&self, row: usize, column: usize) -> bool {
+        // An entry of a stream never changes.
+        let is_fixed = matches!(self.target, Some(Destination::Key(_, KeyKind::Stream)));
+        let state = self.row_state(row);
+        self.is_editable(column) && state != RowState::Deleted && !(is_fixed && state == RowState::Unchanged)
+    }
     fn is_key(&self, column: usize) -> bool {
         self.info[column].as_ref().is_some_and(|info| info.primary_key)
     }
@@ -202,8 +208,8 @@ impl TableData {
             name: column.name.clone(),
             type_name: column.type_name.clone(),
             primary_key: index == 0 && kind.has_names(),
-            // Redis numbers the parts of a list by itself.
-            generated: index == 0 && kind == KeyKind::List,
+            // Redis numbers these by itself.
+            generated: index == 0 && matches!(kind, KeyKind::List | KeyKind::Stream),
             ..ColumnInfo::default()
         };
         let info = result.columns.iter().enumerate().map(|column| Some(info(column))).collect();

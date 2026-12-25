@@ -83,6 +83,14 @@ pub trait GridModel: 'static {
     fn is_editable(&self, _column: usize) -> bool {
         false
     }
+    /// Whether the user can type into this cell, as some rows only come and go as a whole.
+    fn can_edit(&self, row: usize, column: usize) -> bool {
+        self.is_editable(column) && self.row_state(row) != RowState::Deleted
+    }
+    /// Whether rows can be added and deleted.
+    fn has_editable_rows(&self) -> bool {
+        (0..self.columns().len()).any(|column| self.is_editable(column))
+    }
     fn is_key(&self, _column: usize) -> bool {
         false
     }
@@ -404,9 +412,9 @@ impl<M: GridModel> Grid<M> {
     pub fn editable_cells(&self, cx: &App) -> Vec<(usize, usize)> {
         let cells = self.cells(cx);
         let (Some(rows), Some(columns)) = (cells.selected_rows(), cells.selected_columns()) else { return Vec::new() };
-        let columns = cells.shown[columns].iter().copied();
-        let columns: Vec<usize> = columns.filter(|&column| cells.model.is_editable(column)).collect();
-        rows.flat_map(|row| columns.iter().map(move |&column| (row, column))).collect()
+        let columns = &cells.shown[columns];
+        let all = rows.flat_map(|row| columns.iter().map(move |&column| (row, column)));
+        all.filter(|&(row, column)| cells.model.can_edit(row, column)).collect()
     }
 
     fn move_to(&mut self, cell: Cell, extend: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -516,9 +524,7 @@ impl<M: GridModel> Grid<M> {
     /// Whether the current cell can be changed.
     pub fn can_edit(&self, cx: &App) -> bool {
         let cells = self.cells(cx);
-        cells.selection.is_some_and(|(_, (row, column))| {
-            cells.model.is_editable(cells.shown[column]) && cells.model.row_state(row) != RowState::Deleted
-        })
+        cells.selection.is_some_and(|(_, (row, column))| cells.model.can_edit(row, cells.shown[column]))
     }
 
     /// Opens the cell editor. Typing on a selected cell replaces its value, so then
@@ -616,7 +622,7 @@ impl<M: GridModel> Grid<M> {
     }
 
     fn emit_if_editable(&mut self, event: GridEvent, cx: &mut Context<Self>) {
-        if !self.is_editing(cx) && self.current(cx).is_some_and(|(_, column)| self.model(cx).is_editable(column)) {
+        if !self.is_editing(cx) && self.current(cx).is_some() && self.model(cx).has_editable_rows() {
             cx.emit(event);
         }
     }
@@ -1139,11 +1145,12 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             return menu;
         };
         let edit = |menu: PopupMenu| {
-            menu.item(item("Edit", |grid, window, cx| grid.edit(true, window, cx)))
-                .when(self.model.takes_null(), |menu| {
+            let cell = self.model.can_edit(row, column);
+            menu.when(cell, |menu| menu.item(item("Edit", |grid, window, cx| grid.edit(true, window, cx))))
+                .when(cell && self.model.takes_null(), |menu| {
                     menu.item(item("Set NULL", |_, _, cx| cx.emit(GridEvent::SetNull)))
                 })
-                .when(self.model.has_defaults(), |menu| {
+                .when(cell && self.model.has_defaults(), |menu| {
                     menu.item(item("Set DEFAULT", |_, _, cx| cx.emit(GridEvent::SetDefault)))
                 })
                 .separator()
@@ -1170,7 +1177,7 @@ impl<M: GridModel> TableDelegate for Cells<M> {
                 .item(item("Change Expiry…", |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::ChangeExpiry))))
                 .item(item("Delete Keys…", |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Delete))))
         };
-        menu.when(self.model.is_editable(column), edit)
+        menu.when(self.model.has_editable_rows(), edit)
             .when(self.model.has_keys(), keys)
             // Dozens of tables can refer to a central one.
             .scrollable(links.len() > MAX_LINKS)

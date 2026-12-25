@@ -571,7 +571,7 @@ impl Pane {
             Some(Page { browse: Browse::Value { key, kind }, .. }) => {
                 // To save the start of a text would throw away the rest.
                 let is_whole = !(is_text && result.has_more);
-                let can_edit = !self.source.read_only && kind.is_editable() && is_whole;
+                let can_edit = !self.source.read_only && is_whole;
                 TableData::of_key(result, arrangement, key, *kind, can_edit)
             }
             _ => TableData::of_keys(result, arrangement, !self.source.read_only),
