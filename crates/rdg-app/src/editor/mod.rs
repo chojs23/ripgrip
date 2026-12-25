@@ -30,6 +30,7 @@ use rdg_db::{
     code::{Usages, extend, neighbour, usages},
     complete::Template,
     navigate::Declaration,
+    text_search::{FoundLine, TextSearch},
 };
 use rdg_sql::{Dialect, Edit, Token, format, same_place, split, statement_at, toggle_comment, tokenize, unquote};
 use uuid::Uuid;
@@ -374,6 +375,44 @@ impl SqlEditor {
         self.state.update(cx, |state, cx| highlight(state, &self.language.engine, &self.folds, cx));
         self.check_new_text(cx);
         self.find_folds(cx);
+    }
+
+    pub fn selected_text(&self, cx: &App) -> String {
+        let state = self.state.read(cx);
+        state.text().slice(state.selected_range()).to_string()
+    }
+
+    /// Selects what a search has found. The text can be another one by now.
+    pub fn show_place(&mut self, place: Range<usize>, cx: &mut Context<Self>) {
+        if self.text(cx).get(place.clone()).is_none() {
+            return;
+        }
+        // The selection does not show in a preview, which never has the focus.
+        if self.read_only {
+            let mark = RangeDecoration::new(place.clone()).with_style(RangeDecorationStyle::Fill);
+            self.usages.set(vec![mark.with_color(palette(cx).found())], cx);
+        }
+        self.go_to(place, cx);
+    }
+
+    pub fn replace_found(
+        &mut self,
+        search: &TextSearch,
+        with: &str,
+        only: Option<&FoundLine>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((edit, _)) = search.replace(&self.text(cx), with, only) {
+            let end = edit.range.start + edit.text.len();
+            // The caret stays with the text around it.
+            let caret = match self.caret(cx) {
+                caret if caret <= edit.range.start => caret,
+                caret if caret >= edit.range.end => end + caret - edit.range.end,
+                _ => end,
+            };
+            self.apply(edit, caret..caret, window, cx);
+        }
     }
 
     fn dialect(&self) -> Dialect {

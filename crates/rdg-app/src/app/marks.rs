@@ -11,6 +11,7 @@ use crate::{
         commands::{NextBookmark, PreviousBookmark, ShowBookmarks, ToggleBookmark},
         tab::Tab,
     },
+    editor::SqlEditor,
     language::tr,
 };
 
@@ -80,18 +81,13 @@ impl MainWindow {
     }
 
     pub(super) fn go_to_bookmark(&mut self, bookmark: &Bookmark, window: &mut Window, cx: &mut Context<Self>) {
-        let wanted = bookmark.clone();
-        if self.find_open(&bookmark.tab, cx).is_none()
-            && self.leave_to_other(&bookmark.tab, cx, move |app, window, cx| app.go_to_bookmark(&wanted, window, cx))
-        {
-            return;
-        }
-        self.open(bookmark.tab.clone(), window, cx);
-        // It is not there if it could not be opened.
-        let open = self.tabs.active().filter(|tab| tab.saved(cx).is_some_and(|open| open.is_same_as(&bookmark.tab)));
-        if let (Some(Tab::Console(tab)), Some(line)) = (open, &bookmark.line) {
-            tab.read(cx).editor.clone().update(cx, |editor, cx| editor.go_to_line(line, cx));
-        }
+        let line = bookmark.line.clone();
+        let go = move |editor: &mut SqlEditor, cx: &mut Context<SqlEditor>| {
+            if let Some(line) = &line {
+                editor.go_to_line(line, cx);
+            }
+        };
+        self.open_at(&bookmark.tab, go, window, cx);
     }
 
     /// Shows the marks in the texts that are open.

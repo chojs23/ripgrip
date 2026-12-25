@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui_kit::{App, Context, ExternalPaths, Window};
+use gpui_kit::{App, Context, ExternalPaths, MouseButton, MouseMoveEvent, PlatformInput, Window, div, prelude::*};
 use rdg_db::{DataSource, Engine, Panel, TabContent};
 
 use crate::{
@@ -16,15 +16,37 @@ use crate::{
     clips,
     files::choose_folder,
     source_dialog::SourceDialog,
+    theme::palette,
 };
 
 /// What the file of an SQLite database is usually called.
 const DATABASES: [&str; 5] = ["db", "db3", "sqlite", "sqlite3", "s3db"];
 
 impl MainWindow {
+    /// Lies above everything while the user drags something, and shows that the window takes files.
+    /// What comes from within the app goes through it.
+    pub(super) fn file_drop_zone(window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        // After typing, nothing counts as below the pointer until the mouse moves in this window.
+        // Files that come from another app do not count as such a move, and would be ignored.
+        if window.last_input_was_keyboard() {
+            let (position, modifiers) = (window.mouse_position(), window.modifiers());
+            let moved = MouseMoveEvent { position, pressed_button: Some(MouseButton::Left), modifiers };
+            window.defer(cx, move |window, cx| {
+                window.dispatch_event(PlatformInput::MouseMove(moved), cx);
+            });
+        }
+        let light = palette(cx).accent.opacity(0.12);
+        div()
+            .id("file-drop")
+            .absolute()
+            .inset_0()
+            .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(light))
+            .on_drop(cx.listener(Self::on_drop_paths))
+    }
+
     /// Opens what the user has dropped on the window: a script in a tab, a folder in the panel,
     /// and a database as a new data source.
-    pub(super) fn on_drop_paths(&mut self, paths: &ExternalPaths, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_drop_paths(&mut self, paths: &ExternalPaths, window: &mut Window, cx: &mut Context<Self>) {
         for path in paths.paths() {
             let extension = path.extension().map(|extension| extension.to_string_lossy().to_lowercase());
             if path.is_dir() {

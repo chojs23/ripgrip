@@ -57,7 +57,7 @@ impl Windows {
         }
     }
 
-    fn others(handle: AnyWindowHandle, cx: &App) -> Vec<Other> {
+    pub fn others(handle: AnyWindowHandle, cx: &App) -> Vec<Other> {
         let windows = cx.try_global::<Self>().into_iter().flat_map(|windows| &windows.list);
         windows.filter(|window| window.handle != handle).map(|window| (window.handle, window.app.clone())).collect()
     }

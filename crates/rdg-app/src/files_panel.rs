@@ -47,6 +47,7 @@ enum Key {
     Open,
     NewFile,
     NewFolder,
+    Find,
     CopyPath,
     Show,
     Rename,
@@ -130,6 +131,10 @@ impl FilesPanel {
     // ------------------------------------------------------------------------
     // Folders
     // ------------------------------------------------------------------------
+
+    pub fn folders(&self) -> &[PathBuf] {
+        &self.folders
+    }
 
     /// Shows a folder from now on.
     pub fn attach(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
@@ -254,6 +259,7 @@ impl FilesPanel {
         match key {
             Key::Open if line.open.is_some() => self.toggle(&path, cx),
             Key::Open => cx.emit(Action::OpenFile(path)),
+            Key::Find => cx.emit(Action::FindInFolder(path)),
             Key::CopyPath => cx.emit(Action::Copy(path.display().to_string())),
             Key::Show => cx.reveal_path(&path),
             Key::NewFile => {
@@ -415,7 +421,9 @@ impl FilesPanel {
                 let menu = match line.open {
                     Some(_) => menu
                         .item(item(tr!("New SQL File…"), Key::NewFile))
-                        .item(item(tr!("New Folder…"), Key::NewFolder)),
+                        .item(item(tr!("New Folder…"), Key::NewFolder))
+                        .separator()
+                        .item(item(tr!("Find in Folder…"), Key::Find)),
                     None => menu.item(item(tr!("Open"), Key::Open)),
                 };
                 let menu = menu

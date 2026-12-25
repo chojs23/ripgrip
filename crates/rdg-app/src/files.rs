@@ -16,7 +16,7 @@ use crate::{
 
 /// Every key press reads the whole text, so a dump of a database does not belong in
 /// the editor.
-const MAX_SIZE: u64 = 10 * 1024 * 1024;
+pub const MAX_SIZE: u64 = 10 * 1024 * 1024;
 
 /// A file that is open in a tab.
 pub struct SqlFile {

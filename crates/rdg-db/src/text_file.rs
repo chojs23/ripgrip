@@ -75,6 +75,10 @@ impl Default for TextFormat {
 impl TextFormat {
     /// The text always has `\n` at the end of its lines. Without a charset, the bytes tell it.
     pub fn decode(bytes: &[u8], charset: Option<Charset>) -> Result<(String, Self)> {
+        // Trying each encoding on a picture or a database would take long.
+        if charset.is_none() && Encoding::for_bom(bytes).is_none() && bytes.contains(&0) {
+            return Err(DbError::new(ErrorKind::Io, "This is not a text file"));
+        }
         let charset = charset.unwrap_or_else(|| Charset::guess(bytes));
         let (text, has_errors) = charset.encoding.decode_with_bom_removal(bytes);
         // Saving would write the replacements for what could not be read.

@@ -6,6 +6,7 @@
 //! - [`structure`]: a whole schema as SQL
 //! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`guess`], [`copy`], [`compare`], [`compare_rows`],
 //!   [`chart`], [`diagram`], [`code`], [`complete`], [`find`] and [`navigate`]: features built on top of those
+//! - [`text_search`]: finds and replaces in many files
 //! - [`svg`]: what the pictures of diagrams and charts share
 //! - [`keys`]: what there is in Redis, which has none of the above
 
@@ -56,6 +57,7 @@ pub mod svg;
 mod tabs;
 pub mod template;
 mod text_file;
+pub mod text_search;
 mod tls;
 pub mod totals;
 mod tunnel;

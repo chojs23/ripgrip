@@ -2,6 +2,7 @@
 
 mod bookmarks;
 mod commands;
+mod find_in_files;
 mod groups;
 mod marks;
 mod modes;
@@ -52,6 +53,7 @@ use crate::{
             Run, Save, SaveAs, SelectInExplorer, ShowHistory, ShowRecent, SplitDown, SplitRight, SwitchTab, TurnSplit,
             Unsplit, UnsplitAll, Zoom, commands, menus,
         },
+        find_in_files::Within,
         groups::{Tabs, Which},
         modes::Focused,
         outline::Outline,
@@ -500,6 +502,9 @@ impl MainWindow {
                 }
             }
             Action::OpenFile(path) => self.open_file(path.clone(), window, cx),
+            Action::FindInFolder(folder) => {
+                self.find_in_files(Some(Within::Folder(folder.clone())), false, window, cx);
+            }
             Action::FileMoved { from, to } => self.file_moved(from, to, window, cx),
             Action::OpenBookmark(bookmark) => self.go_to_bookmark(bookmark, window, cx),
             Action::OpenAgain(saved) => {
@@ -966,14 +971,21 @@ impl MainWindow {
     // ------------------------------------------------------------------------
 
     pub fn open_file(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let source = self.current_source(cx).and_then(|id| self.workspace.read(cx).source(id));
-        let Some(source) = source else {
-            return self.show(Err(DbError::query(tr!("Add a data source first, so that the file can run on it"))), cx);
-        };
-        let wanted = SavedTab::new(source, TabContent::File(path));
-        if self.open(wanted, window, cx) {
+        if let Some(wanted) = self.wanted_file(path, cx)
+            && self.open(wanted, window, cx)
+        {
             self.follow_files(window, cx);
         }
+    }
+
+    /// A tab for a file, which needs a database to run on.
+    fn wanted_file(&mut self, path: PathBuf, cx: &mut Context<Self>) -> Option<SavedTab> {
+        let source = self.current_source(cx).and_then(|id| self.workspace.read(cx).source(id));
+        let wanted = source.map(|source| SavedTab::new(source, TabContent::File(path)));
+        if wanted.is_none() {
+            self.show(Err(DbError::query(tr!("Add a data source first, so that the file can run on it"))), cx);
+        }
+        wanted
     }
 
     /// Shows what other programs have written to the open files.
@@ -1337,9 +1349,10 @@ impl MainWindow {
 }
 
 impl Render for MainWindow {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
         let tabs = self.tab_area(cx);
+        let drop_zone = cx.has_active_drag().then(|| Self::file_drop_zone(window, cx));
         let center = match self.is_main {
             true => self.with_panels(tabs, cx),
             false => div().size_full().px(ISLAND_GAP).child(tabs),
@@ -1371,6 +1384,8 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_save_as))
             .on_action(cx.listener(Self::on_toggle_explorer))
             .on_action(cx.listener(Self::on_structure))
+            .on_action(cx.listener(Self::on_find_in_files))
+            .on_action(cx.listener(Self::on_replace_in_files))
             .on_action(cx.listener(Self::on_show_files))
             .on_action(cx.listener(Self::on_attach_folder))
             .on_action(cx.listener(Self::on_copy_path))
@@ -1399,7 +1414,6 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_wrap_lines))
             .on_action(cx.listener(Self::on_show_spaces))
             .on_action(cx.listener(Self::on_select_in_explorer))
-            .on_drop(cx.listener(Self::on_drop_paths))
             // The two extra buttons that many mice have.
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),
@@ -1426,5 +1440,6 @@ impl Render for MainWindow {
                 Some(_) if !self.status.is_error => window.pb(ISLAND_GAP),
                 _ => window.child(self.status_bar(cx)),
             })
+            .children(drop_zone)
     }
 }

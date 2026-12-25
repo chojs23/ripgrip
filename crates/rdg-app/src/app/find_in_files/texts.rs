@@ -1,0 +1,194 @@
+//! Goes through the texts of tabs, consoles and files.
+
+use std::{
+    collections::{HashMap, HashSet},
+    ops::Range,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use gpui_kit::{App, Context, SharedString, Task, Window, component::input::Rope, prelude::*};
+use rdg_db::{
+    Console, SavedTab,
+    text_search::{FoundLine, TextSearch},
+};
+
+use crate::{
+    action::Action,
+    app::{MainWindow, tab::Tab, windows::Windows},
+    editor::SqlEditor,
+    files::SqlFile,
+};
+
+/// The list of what was found grows in such steps.
+const STEP: Duration = Duration::from_millis(100);
+
+/// Something with a text.
+#[derive(Clone)]
+pub(super) enum Script {
+    Console(Console),
+    File(PathBuf),
+}
+
+pub(super) struct FoundFile {
+    pub script: Script,
+    pub path: PathBuf,
+    pub name: SharedString,
+    pub lines: Vec<FoundLine>,
+}
+
+/// What is left to look through.
+pub(super) struct Work {
+    scripts: Box<dyn Iterator<Item = (Script, PathBuf)> + Send>,
+    /// The texts of the tabs, which can be newer than those on disk.
+    open: HashMap<PathBuf, Rope>,
+    search: Arc<TextSearch>,
+    /// A folder can be in another one.
+    seen: HashSet<PathBuf>,
+}
+
+impl Work {
+    pub fn new(
+        scripts: Box<dyn Iterator<Item = (Script, PathBuf)> + Send>,
+        open: HashMap<PathBuf, Rope>,
+        search: Arc<TextSearch>,
+    ) -> Self {
+        Self { scripts, open, search, seen: HashSet::new() }
+    }
+
+    /// Goes on for a moment. Also says whether there is more.
+    pub fn step(&mut self) -> (Vec<FoundFile>, bool) {
+        let (end, mut found) = (Instant::now() + STEP, Vec::new());
+        while Instant::now() < end {
+            let Some((script, path)) = self.scripts.next() else { return (found, false) };
+            if !self.seen.insert(path.clone()) {
+                continue;
+            }
+            // Pictures and the like are no texts, and that is no error here.
+            let Some(text) = read(&path, self.open.get(&path)) else { continue };
+            let lines = self.search.lines(&text);
+            if !lines.is_empty() {
+                let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned().into();
+                found.push(FoundFile { script, path, name, lines });
+            }
+        }
+        (found, true)
+    }
+}
+
+pub(super) fn read(path: &Path, open: Option<&Rope>) -> Option<String> {
+    match open {
+        Some(text) => Some(text.to_string()),
+        None => SqlFile::open(path.to_owned()).ok().map(|(_, text)| text),
+    }
+}
+
+/// What to put in the place of what was found.
+pub(super) struct Replacement {
+    pub search: Arc<TextSearch>,
+    pub with: String,
+    /// The files, each with the only line that changes if not all do.
+    pub files: HashMap<PathBuf, Option<FoundLine>>,
+}
+
+impl Replacement {
+    /// Writes a file that is not open in a tab. Returns what went wrong.
+    fn write(&self, path: &Path) -> Option<String> {
+        let only = self.files.get(path)?.as_ref();
+        let written = SqlFile::open(path.to_owned()).and_then(|(mut file, mut text)| {
+            if let Some((edit, _)) = self.search.replace(&text, &self.with, only) {
+                text.replace_range(edit.range, &edit.text);
+                file.write(&text)?;
+            }
+            Ok(())
+        });
+        written.err().map(|error| error.message)
+    }
+}
+
+impl MainWindow {
+    /// The texts of the tabs in all windows, with the paths where they belong.
+    pub(super) fn open_texts(&self, cx: &App) -> HashMap<PathBuf, Rope> {
+        let mut texts = self.own_texts(cx);
+        for (_, other) in Windows::others(self.handle, cx) {
+            if let Some(other) = other.upgrade() {
+                texts.extend(other.read(cx).own_texts(cx));
+            }
+        }
+        texts
+    }
+
+    fn own_texts(&self, cx: &App) -> HashMap<PathBuf, Rope> {
+        let text = |tab: &Tab| match tab {
+            Tab::Console(view) => Some((self.path_of(tab, cx)?, view.read(cx).editor.read(cx).rope(cx))),
+            _ => None,
+        };
+        self.tabs.iter().filter_map(text).collect()
+    }
+
+    pub(super) fn open_found(
+        &mut self,
+        script: &Script,
+        place: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let wanted = match script {
+            Script::Console(console) => self.wanted(&Action::OpenConsole(console.clone()), cx),
+            Script::File(path) => self.wanted_file(path.clone(), cx),
+        };
+        if let Some(wanted) = wanted {
+            self.open_at(&wanted, move |editor, cx| editor.show_place(place.clone(), cx), window, cx);
+        }
+    }
+
+    /// Opens a text, and goes somewhere in it. It may be in another window.
+    pub(in crate::app) fn open_at(
+        &mut self,
+        wanted: &SavedTab,
+        go: impl Fn(&mut SqlEditor, &mut Context<SqlEditor>) + Clone + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.find_open(wanted, cx).is_none() {
+            let (tab, go) = (wanted.clone(), go.clone());
+            if self.leave_to_other(wanted, cx, move |app, window, cx| app.open_at(&tab, go.clone(), window, cx)) {
+                return;
+            }
+        }
+        self.open(wanted.clone(), window, cx);
+        // It is not there if it could not be opened.
+        let open = self.tabs.active().filter(|tab| tab.saved(cx).is_some_and(|open| open.is_same_as(wanted)));
+        if let Some(Tab::Console(tab)) = open {
+            tab.read(cx).editor.clone().update(cx, |editor, cx| go(editor, cx));
+        }
+    }
+
+    /// Changes the tabs through their editors, where Undo takes it back, and all other files on
+    /// the disk. The result tells what went wrong.
+    pub(super) fn replace_found(
+        &mut self,
+        replacement: Arc<Replacement>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<Vec<String>> {
+        let open = self.open_texts(cx);
+        let in_tabs = replacement.clone();
+        self.in_all_windows(window, cx, move |app, window, cx| {
+            for tab in app.tabs.iter() {
+                if let (Tab::Console(view), Some(path)) = (tab, app.path_of(tab, cx))
+                    && let Some(only) = in_tabs.files.get(&path)
+                {
+                    view.read(cx).editor.clone().update(cx, |editor, cx| {
+                        editor.replace_found(&in_tabs.search, &in_tabs.with, only.as_ref(), window, cx);
+                    });
+                }
+            }
+        });
+        cx.background_spawn(async move {
+            let closed = replacement.files.keys().filter(|path| !open.contains_key(*path));
+            closed.filter_map(|path| replacement.write(path)).collect()
+        })
+    }
+}

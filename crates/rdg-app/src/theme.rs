@@ -101,6 +101,13 @@ pub struct Palette {
     pub series: [Hsla; 8],
 }
 
+impl Palette {
+    /// Behind a text that the user has looked for.
+    pub fn found(&self) -> Hsla {
+        self.warning.opacity(0.35)
+    }
+}
+
 /// A colour that the user can change.
 pub struct Paint {
     /// Stands for the colour in the settings file, so it must stay the same.

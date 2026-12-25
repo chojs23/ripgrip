@@ -33,6 +33,7 @@ pub enum Action {
     OpenAgain(SavedTab),
     OpenBookmark(Bookmark),
     OpenFile(PathBuf),
+    FindInFolder(PathBuf),
     /// The user has renamed a file, or a folder with files.
     FileMoved {
         from: PathBuf,
