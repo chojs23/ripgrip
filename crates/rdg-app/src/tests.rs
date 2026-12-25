@@ -1508,6 +1508,38 @@ fn the_status_of_a_server_is_shown() {
 
 #[test]
 #[ignore = "needs docker compose up"]
+fn a_client_of_a_server_can_be_disconnected() {
+    // Other tests use the server too, so these have names to filter by.
+    let client = |name: &str| {
+        let mut client = std::net::TcpStream::connect(("127.0.0.1", 56379)).unwrap();
+        client.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        client.write_all(format!("AUTH rdg\nCLIENT SETNAME {name}\n").as_bytes()).unwrap();
+        client.read_exact(&mut [0; 10]).unwrap();
+        client
+    };
+    let (first, mut second) = (client("stop-first"), client("stop-second"));
+    let mut app = Driver::open_redis(24, &[]);
+    app.choose_in_menu(Role::TreeItem, "cache", "Show Status");
+    app.until_role(Role::ColumnHeader, "last command");
+    app.click_field("Filter loaded rows");
+    app.type_text("stop-");
+    app.until_cell("name", 1, "stop-second");
+
+    // The list renews itself, and the selection follows its client to another row.
+    drop(first);
+    app.cx.advance_clock(Duration::from_secs(5));
+    app.until("the first client to go", |window| window.find_all_by_label("stop-first").is_empty().then_some(()));
+    app.screenshot("stop selected");
+    app.click("Disconnect Session");
+    app.until_label("Cancel");
+    app.screenshot("stop dialog");
+    app.click_role(Role::Button, "Disconnect");
+    app.until_label("1 session disconnected");
+    assert_eq!(second.read(&mut [0; 10]).unwrap(), 0);
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
 fn entries_of_a_stream_can_be_added_and_deleted() {
     let commands = ["XADD events 1-1 kind login", "XADD events 2-1 kind logout", "EXPIRE events 7200"];
     let mut app = Driver::open_redis(19, &commands);

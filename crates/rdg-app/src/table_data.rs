@@ -9,6 +9,7 @@ use rdg_db::{
     key_edit::{KeyChange, KeyEdit},
     keys::KeyKind,
     navigate::Link,
+    status::Stop,
 };
 
 use crate::grid::{GridModel, RowState};
@@ -91,6 +92,8 @@ pub struct TableData {
     is_comparison: bool,
     /// The rows are keys of Redis, which the user may delete.
     has_keys: bool,
+    /// The rows are sessions of a server, which the user may stop.
+    stops: &'static [Stop],
 }
 
 impl GridModel for TableData {
@@ -161,6 +164,9 @@ impl GridModel for TableData {
     fn has_keys(&self) -> bool {
         self.has_keys
     }
+    fn stops(&self) -> &'static [Stop] {
+        self.stops
+    }
     fn links(&self, row: usize, column: usize) -> Vec<String> {
         let label = |(link, filter): (&Link, String)| format!("{} where {filter}", link.table);
         self.followed(row, column).into_iter().map(label).collect()
@@ -200,6 +206,11 @@ impl TableData {
     /// The keys of a Redis database.
     pub fn of_keys(result: ResultSet, arrangement: Arrangement, can_change: bool) -> Self {
         Self { has_keys: can_change, ..Self::of_query(result, arrangement) }
+    }
+
+    /// A list about a server.
+    pub fn of_list(result: ResultSet, arrangement: Arrangement, stops: &'static [Stop]) -> Self {
+        Self { stops, ..Self::of_query(result, arrangement) }
     }
 
     /// What is in a key of Redis.

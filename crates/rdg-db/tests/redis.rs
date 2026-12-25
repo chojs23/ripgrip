@@ -12,7 +12,7 @@ use rdg_db::{
     key_commands::{self, NewKey},
     key_edit::{KeyChange, KeyEdit},
     keys::{Browse, KeyKind},
-    status::Measure,
+    status::{ListedSession, Measure, Stop},
 };
 
 /// Tests run at the same time, so each has a database of its own.
@@ -280,15 +280,24 @@ async fn finds_the_folders_of_keys() {
 async fn tells_how_it_is_doing() {
     // The first one is slow enough for the list of slow commands.
     let slow = "EVAL \"for i = 1, 200000 do redis.call('SET', 'slow', i) end\" 0";
-    let status = with_keys(22, &[slow]).await.status().await.unwrap();
+    let mut session = with_keys(22, &[slow]).await;
+    let mut other = connect(&source(22)).await;
+    let status = session.status().await.unwrap();
     let fact = |name: &str| status.facts.iter().find(|fact| fact.name == name).map(|fact| fact.measure.clone());
     assert!(matches!(fact("Keys"), Some(Measure::Count(keys)) if keys > 0), "{:?}", status.facts);
     assert!(matches!(fact("Clients"), Some(Measure::CountOf(1.., 10000))), "{:?}", status.facts);
 
-    let lists: Vec<_> = status.lists.into_iter().map(|list| text(&list.rows.unwrap())).collect();
-    let [clients, commands] = &lists[..] else { panic!("{lists:?}") };
-    assert!(clients.iter().any(|client| client.contains(" | 22 | ")), "{clients:?}");
+    let mut lists = status.lists.into_iter().map(|list| list.rows.unwrap());
+    let (clients, commands) = (lists.next().unwrap(), text(&lists.next().unwrap()));
     assert!(commands.iter().any(|command| command.contains("'slow'")), "{commands:?}");
+
+    let is_other = |row: &&Vec<Value>| {
+        text(&ResultSet { rows: vec![row.to_vec()], ..ResultSet::default() })[1].contains(" | client | 22 | ")
+    };
+    let found = clients.rows.iter().find(is_other).unwrap();
+    let found = ListedSession::read(Engine::Redis, &clients.columns, |column| &found[column]).unwrap();
+    assert_eq!(session.stop(&[found], Stop::Session).await.unwrap().count, 1);
+    assert_eq!(other.query("PING", Window::ALL).await.unwrap_err().kind, ErrorKind::Connection);
 }
 
 #[tokio::test]

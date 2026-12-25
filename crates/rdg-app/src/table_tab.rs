@@ -363,7 +363,8 @@ impl TableTab {
             | Event::Browsed { .. }
             | Event::KeyDescribed { .. }
             | Event::Folders(_)
-            | Event::Status(_) => {}
+            | Event::Status(_)
+            | Event::Stopped { .. } => {}
         }
     }
 

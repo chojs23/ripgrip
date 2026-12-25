@@ -22,7 +22,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px,
 };
-use rdg_db::{Column, ColumnLayout, Value};
+use rdg_db::{Column, ColumnLayout, Value, status::Stop};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr as _};
 
 use crate::{
@@ -98,6 +98,10 @@ pub trait GridModel: 'static {
     fn has_keys(&self) -> bool {
         false
     }
+    /// What the user may do with each row, if they stand for sessions of a server.
+    fn stops(&self) -> &'static [Stop] {
+        &[]
+    }
     /// Names the rows elsewhere that belong to this cell and its row.
     fn links(&self, _row: usize, _column: usize) -> Vec<String> {
         Vec::new()
@@ -133,6 +137,8 @@ pub enum GridEvent {
     RevertRows,
     /// Only if [`GridModel::has_keys`].
     Keys(KeyAction),
+    /// Only one of [`GridModel::stops`].
+    Stop(Stop),
     /// Go to what this one of [`GridModel::links`] names.
     Follow(usize),
     /// The columns look different now. Only a grid that [`Grid::keep_layout`] was called
@@ -331,6 +337,28 @@ impl<M: GridModel> Grid<M> {
         if !keep_place {
             self.scroll_to_top(cx);
         }
+    }
+
+    /// Shows newer rows, which can be in another order. The selection stays on its rows, which this
+    /// column tells apart. If one of them is gone, or others got between them, nothing is selected.
+    pub fn follow(&mut self, model: M, column: usize, cx: &mut Context<Self>) {
+        let cells = self.cells(cx);
+        let old = cells.selection.zip(cells.selected_rows()).map(|(selection, rows)| {
+            let names: Vec<Value> = rows.map(|row| cells.model.value(row, column).clone()).collect();
+            (selection, names)
+        });
+        self.replace(model, true, cx);
+        self.update_cells(cx, |cells| {
+            cells.selection = old.and_then(|((anchor, lead), names)| {
+                let is_wanted = |row: &usize| names.contains(cells.model.value(*row, column));
+                let rows: Vec<usize> = (0..cells.model.row_count()).filter(is_wanted).collect();
+                let (first, last) = (*rows.first()?, *rows.last()?);
+                let is_whole = rows.len() == names.len() && last - first + 1 == names.len();
+                let (from, to) = if anchor.0 <= lead.0 { (first, last) } else { (last, first) };
+                is_whole.then_some(((from, anchor.1), (to, lead.1)))
+            });
+            cells.clamp_selection();
+        });
     }
 
     /// Shows the columns in this layout, and reports what the user changes about it.
@@ -1177,8 +1205,14 @@ impl<M: GridModel> TableDelegate for Cells<M> {
                 .item(item("Change Expiry…", |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::ChangeExpiry))))
                 .item(item("Delete Keys…", |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Delete))))
         };
+        let stops = self.model.stops();
+        let stop = |menu: PopupMenu, stop: &Stop| match stop {
+            Stop::Query => menu.item(item("Stop Query…", |_, _, cx| cx.emit(GridEvent::Stop(Stop::Query)))),
+            Stop::Session => menu.item(item("Disconnect…", |_, _, cx| cx.emit(GridEvent::Stop(Stop::Session)))),
+        };
         menu.when(self.model.has_editable_rows(), edit)
             .when(self.model.has_keys(), keys)
+            .when(!stops.is_empty(), |menu| stops.iter().fold(menu.separator(), stop))
             // Dozens of tables can refer to a central one.
             .scrollable(links.len() > MAX_LINKS)
             .when(!links.is_empty(), |menu| links.into_iter().enumerate().fold(menu.separator(), follow))

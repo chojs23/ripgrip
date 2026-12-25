@@ -67,6 +67,7 @@ pub struct Session {
     /// Stays open for as long as a session uses it.
     _tunnel: Option<Arc<Tunnel>>,
     engine: Engine,
+    read_only: bool,
     database: String,
     manual: bool,
     /// A transaction is open, started by us in manual mode or by the user's SQL.
@@ -132,6 +133,7 @@ impl Session {
             driver,
             _tunnel: tunnel,
             engine: source.engine,
+            read_only: source.read_only,
             database: source.database.clone(),
             manual: false,
             in_transaction: false,

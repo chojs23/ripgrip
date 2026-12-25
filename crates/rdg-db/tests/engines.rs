@@ -25,7 +25,7 @@ use rdg_db::{
     import::Import,
     navigate,
     script::Script,
-    status::Measure,
+    status::{ListedSession, Measure, Stop},
     template,
 };
 use uuid::Uuid;
@@ -880,6 +880,43 @@ async fn tells_how_it_is_doing(server: Server) {
     assert!(statements.rows.iter().any(|row| row[query].display().unwrap().contains("visits")));
 }
 
+async fn stops_queries_and_sessions(server: Server) {
+    if server == Server::Sqlite {
+        return;
+    }
+    let fixture = Fixture::new(server).await;
+    let (mut own, mut other) = (fixture.session().await, fixture.session().await);
+    let name = Uuid::new_v4().simple().to_string();
+    let query = match server {
+        // A `SELECT` is read through a cursor, and the server only lists the `FETCH`.
+        Server::Postgres => format!("DO $x{name}$ BEGIN PERFORM pg_sleep(30); END $x{name}$"),
+        _ => format!("SELECT sleep(30) AS x{name}"),
+    };
+    let running = tokio::spawn(async move { (other.query(&query, Window::ALL).await, other) });
+
+    let is_other = |session: &ListedSession| session.query.as_ref().is_some_and(|query| query.contains(&name));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let found = loop {
+        let list = own.status().await.unwrap().lists.remove(0).rows.unwrap();
+        let read = |row: &Vec<Value>| ListedSession::read(server.engine(), &list.columns, |column| &row[column]);
+        if let Some(found) = list.rows.iter().filter_map(read).find(is_other) {
+            break found;
+        }
+        assert!(Instant::now() < deadline);
+    };
+    assert_eq!(own.stop(std::slice::from_ref(&found), Stop::Query).await.unwrap().count, 1);
+    let (stopped, mut other) = running.await.unwrap();
+    // MySQL lets `sleep` return a value in place of an error.
+    assert!(stopped.is_err() || server != Server::Postgres);
+
+    run(&mut other, "SELECT 1").await;
+    assert_eq!(own.stop(&[found], Stop::Session).await.unwrap().count, 1);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while other.query("SELECT 1", Window::ALL).await.is_ok() {
+        assert!(Instant::now() < deadline);
+    }
+}
+
 macro_rules! for_each_engine {
     ($($test:ident),* $(,)?) => {
         mod sqlite {
@@ -922,6 +959,7 @@ for_each_engine!(
     exports_every_row,
     exports_to_excel,
     tells_how_it_is_doing,
+    stops_queries_and_sessions,
 );
 
 /// Copies the certificates of a server into files. `read` is the SQL for the content of `?`.

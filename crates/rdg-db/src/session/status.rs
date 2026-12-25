@@ -6,15 +6,17 @@
 
 use std::collections::HashMap;
 
-use super::{Driver, Session};
+use super::{Driver, Outcome, Session};
 use crate::{
-    DbError, Engine, Result, ResultSet, Value, Window,
+    DbError, Engine, ErrorKind, Result, ResultSet, Value, Window,
     edit::quote,
-    status::{Measure, ServerStatus, StatusList, fact, share},
+    status::{ListedSession, Measure, ServerStatus, StatusList, Stop, fact, share},
 };
 
 /// How many statements a list has at most. They start with those that take the most time.
 const MAX_STATEMENTS: usize = 100;
+
+const STOPS: &[Stop] = &[Stop::Query, Stop::Session];
 
 const POSTGRES_FACTS: &str = "\
 SELECT current_setting('server_version'),
@@ -34,7 +36,7 @@ SELECT pid, usename AS \"user\", datname AS \"database\", state,
        round(extract(epoch FROM clock_timestamp()
              - CASE WHEN state = 'active' THEN query_start ELSE state_change END)::numeric, 1) AS seconds,
        query, wait_event_type || ': ' || wait_event AS \"waiting for\",
-       application_name AS application, host(client_addr) AS client
+       application_name AS application, host(client_addr) || ':' || client_port AS client
 FROM pg_stat_activity WHERE datname IS NOT NULL AND pid <> pg_backend_pid()
 ORDER BY state = 'active' DESC NULLS LAST, state LIKE 'idle in%' DESC NULLS LAST, seconds DESC NULLS LAST";
 
@@ -64,6 +66,60 @@ impl Session {
         }
     }
 
+    /// Stops sessions from the list, or only what they run. An error means that nothing was stopped.
+    pub async fn stop(&mut self, sessions: &[ListedSession], stop: Stop) -> Result<Outcome> {
+        if self.read_only {
+            return Err(DbError::query("This data source is read-only, so its sessions cannot be stopped"));
+        }
+        // Time has passed since the user saw the list. This connection can even be a new one, which
+        // leads to another server of a cluster.
+        let now = self.sessions().await?;
+        let mut outcome = Outcome::default();
+        for session in sessions {
+            let problem = match now.iter().find(|other| other.is_same(session)) {
+                None => "The session has already ended".into(),
+                Some(other) if stop == Stop::Query && (!other.is_running || other.query != session.query) => {
+                    "The query has already ended".into()
+                }
+                Some(_) => match self.stop_one(session, stop).await {
+                    Ok(true) => {
+                        outcome.count += 1;
+                        continue;
+                    }
+                    Ok(false) => "The session has already ended".into(),
+                    Err(error) if error.kind == ErrorKind::Connection => return Err(error),
+                    Err(error) => error.message,
+                },
+            };
+            outcome.warning.get_or_insert(problem);
+        }
+        match outcome {
+            Outcome { count: 0, warning: Some(problem) } => Err(DbError::query(problem)),
+            outcome => Ok(outcome),
+        }
+    }
+
+    async fn sessions(&mut self) -> Result<Vec<ListedSession>> {
+        let list = match &mut self.driver {
+            Driver::Redis(connection) => connection.clients().await?,
+            Driver::Postgres(_) => self.table(POSTGRES_SESSIONS).await?,
+            Driver::Mysql(_) => self.table(MYSQL_SESSIONS).await?,
+            Driver::Sqlite(_) | Driver::DynamoDb(_) => ResultSet::default(),
+        };
+        let session = |row: &Vec<Value>| ListedSession::read(self.engine, &list.columns, |column| &row[column]);
+        Ok(list.rows.iter().filter_map(session).collect())
+    }
+
+    /// Returns `false` if there is no such session any more.
+    async fn stop_one(&mut self, session: &ListedSession, stop: Stop) -> Result<bool> {
+        let command = session.command(stop);
+        match &mut self.driver {
+            Driver::Redis(connection) => connection.kill(&command).await,
+            Driver::Mysql(connection) => connection.kill(&command).await,
+            _ => Ok(self.first_row(&command).await?.text(0).starts_with('t')),
+        }
+    }
+
     async fn first_row(&mut self, sql: &str) -> Result<Row> {
         Ok(Row(self.rows(sql).await?.into_iter().next().unwrap_or_default()))
     }
@@ -87,8 +143,8 @@ impl Session {
         ];
         facts.extend(share(row.number(9), row.number(10)).map(|hits| fact("Cache Hits", hits)));
         facts.push(fact("Deadlocks", Measure::Count(row.number(11))));
-        let sessions = StatusList { name: "Sessions", rows: self.table(POSTGRES_SESSIONS).await };
-        let statements = StatusList { name: "Top Statements", rows: self.postgres_statements().await };
+        let sessions = StatusList { name: "Sessions", rows: self.table(POSTGRES_SESSIONS).await, stops: STOPS };
+        let statements = StatusList { name: "Top Statements", rows: self.postgres_statements().await, stops: &[] };
         Ok(ServerStatus { facts, lists: vec![sessions, statements] })
     }
 
@@ -143,7 +199,7 @@ impl Session {
         let sessions = self.table(MYSQL_SESSIONS).await?;
         let is_active = |row: &&Vec<Value>| !matches!(row[3].display().as_deref(), Some("Sleep" | "Daemon"));
         let active = sessions.rows.iter().filter(is_active).count();
-        let sessions = StatusList { name: "Sessions", rows: Ok(sessions) };
+        let sessions = StatusList { name: "Sessions", rows: Ok(sessions), stops: STOPS };
         let mut facts = vec![
             fact("Version", Measure::Text(settings.text(0))),
             fact("Running for", Measure::Seconds(count("uptime"))),
@@ -168,7 +224,7 @@ impl Session {
             0 => Err(DbError::query("This server does not count its statements, as performance_schema is off.")),
             _ => self.table(&statements).await,
         };
-        Ok(ServerStatus { facts, lists: vec![sessions, StatusList { name: "Top Statements", rows }] })
+        Ok(ServerStatus { facts, lists: vec![sessions, StatusList { name: "Top Statements", rows, stops: &[] }] })
     }
 
     /// There is no server, so this is about the file.

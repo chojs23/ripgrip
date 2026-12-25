@@ -41,6 +41,7 @@ mod settings;
 mod settings_dialog;
 mod source_dialog;
 mod status_tab;
+mod stop_dialog;
 mod table_data;
 mod table_dialog;
 mod table_tab;

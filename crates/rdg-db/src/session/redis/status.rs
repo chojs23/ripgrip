@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     Result, ResultSet, Value, ValueKind,
-    status::{Measure, ServerStatus, StatusList, fact, share},
+    status::{Measure, ServerStatus, StatusList, Stop, fact, share},
 };
 
 /// How many slow commands to show. A server keeps 128, if nobody has changed that.
@@ -50,35 +50,55 @@ impl Connection {
         ];
         facts.extend(share(number("keyspace_hits"), number("keyspace_misses")).map(|hits| fact("Key Hits", hits)));
         facts.push(fact("Evicted Keys", Measure::Count(number("evicted_keys"))));
-        let clients = StatusList { name: "Clients", rows: self.clients().await };
-        let commands = StatusList { name: "Slow Commands", rows: self.slow_commands().await };
+        let clients = StatusList { name: "Clients", rows: self.clients().await, stops: &[Stop::Session] };
+        let commands = StatusList { name: "Slow Commands", rows: self.slow_commands().await, stops: &[] };
         Ok(ServerStatus { facts, lists: vec![clients, commands] })
     }
 
-    async fn clients(&mut self) -> Result<ResultSet> {
-        const PARTS: [(&str, &str, ValueKind); 8] = [
+    /// Returns `false` if there is no such client any more.
+    pub async fn kill(&mut self, command: &str) -> Result<bool> {
+        let command: Vec<&str> = command.split(' ').collect();
+        Ok(self.call(&command).await?.into_text() != "0")
+    }
+
+    pub async fn clients(&mut self) -> Result<ResultSet> {
+        const PARTS: [(&str, &str, ValueKind); 9] = [
             ("id", "id", ValueKind::Number),
             ("addr", "client", ValueKind::Text),
             ("name", "name", ValueKind::Text),
             ("user", "user", ValueKind::Text),
+            ("flags", "type", ValueKind::Text),
             ("db", "database", ValueKind::Number),
             ("cmd", "last command", ValueKind::Text),
             ("idle", "idle seconds", ValueKind::Number),
             ("age", "age seconds", ValueKind::Number),
         ];
         let report = self.call(&["CLIENT", "LIST"]).await?.into_text();
+        // This connection only exists to read the list, so it is not a part of it.
+        let own = self.call(&["CLIENT", "ID"]).await.map(Reply::into_text).unwrap_or_default();
         let row = |line: &str| {
-            let parts: HashMap<&str, &str> = line.split(' ').filter_map(|part| part.split_once('=')).collect();
+            let mut parts: HashMap<&str, &str> = line.split(' ').filter_map(|part| part.split_once('=')).collect();
+            if parts.get("id") == Some(&&*own) {
+                return None;
+            }
+            if let Some(flags) = parts.get_mut("flags") {
+                *flags = match *flags {
+                    flags if flags.contains('M') => "primary",
+                    flags if flags.contains('S') => "replica",
+                    flags if flags.contains('P') => "subscriber",
+                    _ => "client",
+                };
+            }
             let cell = |(name, _, kind)| match (parts.get(name), kind) {
                 (None | Some(&""), _) => Value::Null,
                 (Some(text), ValueKind::Number) => Value::Number((*text).to_owned()),
                 // Commands of two words have this between them.
                 (Some(text), _) => Value::Text(text.replace('|', " ")),
             };
-            PARTS.map(cell).to_vec()
+            Some(PARTS.map(cell).to_vec())
         };
         let columns = PARTS.map(|(_, name, kind)| column(name, kind)).to_vec();
-        Ok(ResultSet { columns, rows: report.lines().map(row).collect(), ..ResultSet::default() })
+        Ok(ResultSet { columns, rows: report.lines().filter_map(row).collect(), ..ResultSet::default() })
     }
 
     async fn slow_commands(&mut self) -> Result<ResultSet> {

@@ -15,14 +15,17 @@ use gpui_kit::{
     px,
 };
 use rdg_db::{
-    DataSource,
-    status::{Fact, Measure, ServerStatus, StatusList},
+    DataSource, Outcome, Result,
+    status::{Fact, ListedSession, Measure, ServerStatus, StatusList, Stop},
 };
 
 use crate::{
-    action::{Action, grouped, size_text, time_text},
+    action::{Action, counted, grouped, size_text, time_text},
     backend::{Command, Event, SessionHandle},
+    grid::{GridEvent, GridModel as _},
     results::ResultView,
+    stop_dialog::ask_to_stop,
+    table_tab::read_only_mark,
     theme::palette,
     widgets::{error_bar, icon_button, small_text, spinner, tab, tinted_icon_button, toggle_button, toolbar},
     workspace::Workspace,
@@ -33,8 +36,12 @@ const PAUSE: Duration = Duration::from_secs(5);
 /// It takes two answers to know how much happens in a second, so the second one comes soon.
 const FIRST_PAUSE: Duration = Duration::from_secs(1);
 
+/// A server needs a moment until a stopped session is gone from the list.
+const STOP_PAUSE: Duration = Duration::from_millis(300);
+
 pub struct StatusTab {
     pub source: DataSource,
+    workspace: Entity<Workspace>,
     session: SessionHandle,
     facts: Vec<Fact>,
     /// When the facts have arrived.
@@ -59,6 +66,7 @@ struct List {
     rows: Entity<ResultView>,
     /// Why there are no rows.
     problem: Option<String>,
+    _subscriptions: [Subscription; 3],
 }
 
 impl EventEmitter<Action> for StatusTab {}
@@ -86,6 +94,7 @@ impl StatusTab {
         });
         let mut tab = Self {
             source,
+            workspace: workspace.clone(),
             session,
             facts: Vec::new(),
             read_at: None,
@@ -118,7 +127,11 @@ impl StatusTab {
     }
 
     fn on_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
-        let Event::Status(result) = event else { return };
+        let result = match event {
+            Event::Status(result) => result,
+            Event::Stopped { stop, result } => return self.stopped(stop, result, cx),
+            _ => return,
+        };
         self.busy = false;
         match result {
             Ok(ServerStatus { facts, lists }) => {
@@ -154,23 +167,86 @@ impl StatusTab {
     }
 
     fn show_lists(&mut self, lists: Vec<StatusList>, window: &mut Window, cx: &mut Context<Self>) {
-        for (index, StatusList { name, rows }) in lists.into_iter().enumerate() {
+        for (index, StatusList { name, rows, stops }) in lists.into_iter().enumerate() {
+            if self.lists.len() == index {
+                let rows = cx.new(|cx| ResultView::of_list(name, self.source.engine, window, cx));
+                let grid = rows.read(cx).data.read(cx).grid.clone();
+                let subscriptions = [
+                    cx.subscribe(&rows, |_, _, action: &Action, cx| cx.emit(action.clone())),
+                    // The buttons depend on what is selected.
+                    cx.observe(&grid, |_, _, cx| cx.notify()),
+                    cx.subscribe_in(&grid, window, |tab, _, event: &GridEvent, window, cx| {
+                        if let GridEvent::Stop(stop) = event {
+                            tab.ask_to_stop(*stop, window, cx);
+                        }
+                    }),
+                ];
+                self.lists.push(List { name, rows, problem: None, _subscriptions: subscriptions });
+            }
+            let stops = if self.source.read_only { &[] } else { stops };
             let (rows, problem) = match rows {
                 Ok(rows) => (rows, None),
                 Err(error) => (Default::default(), Some(error.message)),
             };
-            match self.lists.get_mut(index) {
-                Some(list) => {
-                    list.problem = problem;
-                    list.rows.update(cx, |view, cx| view.replace(rows, cx));
-                }
-                None => {
-                    let engine = self.source.engine;
-                    let rows = cx.new(|cx| ResultView::of_list(name, engine, rows, window, cx));
-                    cx.subscribe(&rows, |_, _, action: &Action, cx| cx.emit(action.clone())).detach();
-                    self.lists.push(List { name, rows, problem });
+            self.lists[index].problem = problem;
+            self.lists[index].rows.update(cx, |view, cx| view.renew(rows, stops, cx));
+        }
+    }
+
+    /// What can be done with the rows of the visible list.
+    fn stops(&self, cx: &App) -> &'static [Stop] {
+        let list = self.lists.get(self.shown).filter(|list| list.problem.is_none());
+        list.map_or(&[], |list| list.rows.read(cx).data.read(cx).data(cx).stops())
+    }
+
+    /// The selected sessions that this can be done with.
+    fn chosen(&self, stop: Stop, cx: &App) -> Vec<ListedSession> {
+        if !self.stops(cx).contains(&stop) {
+            return Vec::new();
+        }
+        let view = self.lists[self.shown].rows.read(cx).data.read(cx);
+        let (data, rows) = (view.data(cx), view.grid.read(cx).selected_rows(cx));
+        let read = |row| ListedSession::read(self.source.engine, data.columns(), |column| data.value(row, column));
+        let sessions = rows.into_iter().flatten().filter_map(read);
+        sessions.filter(|session| stop == Stop::Session || session.is_running).collect()
+    }
+
+    fn ask_to_stop(&mut self, stop: Stop, window: &mut Window, cx: &mut Context<Self>) {
+        let sessions = self.chosen(stop, cx);
+        if sessions.is_empty() {
+            let reason = match stop {
+                Stop::Query => "This session runs nothing now",
+                Stop::Session => "This belongs to the server itself, and is not stopped from here",
+            };
+            return cx.emit(Action::info(reason));
+        }
+        let tab = cx.weak_entity();
+        let (source, workspace) = (self.source.clone(), self.workspace.clone());
+        ask_to_stop(&sessions.clone(), stop, &source, &workspace, window, cx, move |_, cx| {
+            // The connection that has read the list also has to do this. A new one could lead to
+            // another server of a cluster.
+            let command = Command::Stop { sessions: sessions.clone(), stop };
+            let _ = tab.update(cx, |tab, _| tab.session.send(command));
+        });
+    }
+
+    fn stopped(&mut self, stop: Stop, result: Result<Outcome>, cx: &mut Context<Self>) {
+        cx.emit(match result {
+            Ok(Outcome { count, warning }) => {
+                let text = match (stop, count) {
+                    (Stop::Query, 1) => "Query stopped".into(),
+                    (Stop::Query, _) => format!("{count} queries stopped"),
+                    (Stop::Session, _) => format!("{} disconnected", counted(count, "session")),
+                };
+                match warning {
+                    Some(warning) => Action::error(format!("{text}. {warning}")),
+                    None => Action::info(text),
                 }
             }
+            Err(error) => Action::error(error.message),
+        });
+        if !self.busy {
+            self.wait(STOP_PAUSE, cx);
         }
     }
 
@@ -186,7 +262,11 @@ impl StatusTab {
             return;
         }
         let pause = if is_first { FIRST_PAUSE } else { PAUSE };
-        let pause = cx.background_executor().timer(pause.saturating_sub(read_at.elapsed()));
+        self.wait(pause.saturating_sub(read_at.elapsed()), cx);
+    }
+
+    fn wait(&mut self, pause: Duration, cx: &mut Context<Self>) {
+        let pause = cx.background_executor().timer(pause);
         self.pause = Some(cx.spawn(async move |tab, cx| {
             pause.await;
             let _ = tab.update(cx, |tab, cx| tab.reload(cx));
@@ -259,7 +339,18 @@ impl Render for StatusTab {
             });
             tab(("list", index).into(), IconName::Table, tint, list.name.into(), selected, cx).on_click(choose)
         });
-        let tabs = toolbar(cx).id("lists").role(Role::TabList).border_t_1().children(tabs);
+        let tabs = h_flex().id("lists").role(Role::TabList).flex_1().gap(px(4.)).children(tabs);
+        let stops = self.stops(cx).iter().map(|stop| {
+            let (icon, label) = match stop {
+                Stop::Query => (IconName::Ban, "Stop Query"),
+                Stop::Session => (IconName::Unplug, "Disconnect Session"),
+            };
+            let button = icon_button(icon, label, !self.chosen(*stop, cx).is_empty(), cx);
+            button.on_click(cx.listener(|tab, _, window, cx| tab.ask_to_stop(*stop, window, cx)))
+        });
+        let stops = h_flex().gap(px(4.)).children(stops);
+        let lock = self.source.read_only.then(|| read_only_mark(cx));
+        let tabs = toolbar(cx).border_t_1().child(tabs).child(stops).children(lock);
         let list = self.lists.get(self.shown).map(|list| match &list.problem {
             Some(problem) => {
                 let text = div().max_w(px(460.)).text_center().child(small_text(problem.clone(), colors.text_muted));

@@ -571,7 +571,11 @@ impl ConsoleTab {
             Event::Applied(result) => self.submitted(result, window, cx),
             // Only table tabs count rows, and only a dialog imports them.
             Event::Counted(_) | Event::Progress(_) | Event::WorkDone(_) | Event::Compared(_) => {}
-            Event::Browsed { .. } | Event::KeyDescribed { .. } | Event::Folders(_) | Event::Status(_) => {}
+            Event::Browsed { .. }
+            | Event::KeyDescribed { .. }
+            | Event::Folders(_)
+            | Event::Status(_)
+            | Event::Stopped { .. } => {}
         }
     }
 

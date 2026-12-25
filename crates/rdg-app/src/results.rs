@@ -19,6 +19,7 @@ use rdg_db::{
     Catalog, DataSource, Engine, Outcome, ResultSet, edit,
     export::{self, FileFormat, Format},
     navigate,
+    status::Stop,
 };
 
 use crate::{
@@ -144,8 +145,22 @@ impl ResultView {
     }
 
     /// Shows rows that are complete, and that no statement of the user has read.
-    pub fn of_list(name: &str, engine: Engine, rows: ResultSet, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn of_list(name: &str, engine: Engine, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let rows = ResultSet::default();
         Self { has_pages: false, ..Self::new(name.into(), String::new(), false, engine, rows, window, cx) }
+    }
+
+    /// Shows a newer version of the list. Its first column tells the rows apart, if they are sessions.
+    pub fn renew(&mut self, rows: ResultSet, stops: &'static [Stop], cx: &mut Context<Self>) {
+        let old = self.data.read(cx).data(cx);
+        let same_columns = old.result.columns == rows.columns;
+        let Arrangement { sort, filter } = old.arrangement().clone();
+        let data = TableData::of_list(rows, Arrangement { sort: sort.filter(|_| same_columns), filter }, stops);
+        let grid = self.data.read(cx).grid.clone();
+        grid.update(cx, |grid, cx| match same_columns && !stops.is_empty() {
+            true => grid.follow(data, 0, cx),
+            false => grid.replace(data, same_columns, cx),
+        });
     }
 
     /// Shows another page of the same query.

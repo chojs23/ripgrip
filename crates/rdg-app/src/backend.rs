@@ -28,7 +28,7 @@ use rdg_db::{
     key_folders::Folder,
     keys::{Browse, KeyFacts, KeyKind},
     script::Script,
-    status::ServerStatus,
+    status::{ListedSession, ServerStatus, Stop},
     structure::Structure,
 };
 use tokio::{
@@ -232,6 +232,11 @@ pub enum Command {
     ReadFolders(Option<Vec<u8>>),
     /// Asks the server how it is doing.
     ReadStatus,
+    /// Stops sessions of that server, or only what they run.
+    Stop {
+        sessions: Vec<ListedSession>,
+        stop: Stop,
+    },
     /// Asks about a key of Redis. Without an answer, there is no event.
     DescribeKey {
         key: Vec<u8>,
@@ -321,6 +326,10 @@ pub enum Event {
     /// With where to go on, if there are more keys.
     Folders(Result<(Folder, Option<Vec<u8>>)>),
     Status(Result<ServerStatus>),
+    Stopped {
+        stop: Stop,
+        result: Result<Outcome>,
+    },
     KeyDescribed {
         key: Vec<u8>,
         facts: KeyFacts,
@@ -421,6 +430,14 @@ impl Actor {
                     };
                     self.drop_broken(&result);
                     self.emit(Event::Status(result));
+                }
+                Command::Stop { sessions, stop } => {
+                    let result = match self.session().await {
+                        Ok(session) => session.stop(&sessions, stop).await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::Stopped { stop, result });
                 }
                 Command::DescribeKey { key, kind } => {
                     let result = match self.session().await {

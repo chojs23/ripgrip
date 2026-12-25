@@ -227,8 +227,8 @@ impl DataView {
             }
             GridEvent::Sort { column } => cx.emit(DataEvent::Sort { column: *column }),
             GridEvent::Arranged => cx.emit(DataEvent::Arranged),
-            // The Redis tab hears this by itself. Nobody else has keys.
-            GridEvent::Keys(_) => {}
+            // The Redis tab and the status tab hear these by themselves. Nobody else has such rows.
+            GridEvent::Keys(_) | GridEvent::Stop(_) => {}
         }
     }
 

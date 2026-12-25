@@ -21,6 +21,8 @@ use crate::{
 };
 
 const ER_ACCESS_DENIED: u16 = 1045;
+const ER_NO_SUCH_THREAD: u16 = 1094;
+const ER_KILL_DENIED: u16 = 1095;
 const ER_QUERY_INTERRUPTED: u16 = 1317;
 /// The character set number MySQL uses for bytes that are not text.
 const BINARY_CHARSET: u16 = 63;
@@ -136,6 +138,25 @@ impl Connection {
 
     pub fn canceller(&self) -> Canceller {
         self.canceller.clone()
+    }
+
+    /// Runs a `KILL` for another session. Returns `false` if there is no such session any more.
+    pub async fn kill(&mut self, command: &str) -> Result<bool> {
+        let Some(conn) = &mut self.conn else { return Err(connection_error("The connection was closed")) };
+        let denied = match conn.query_drop(command).await {
+            Ok(()) => return Ok(true),
+            Err(mysql_async::Error::Server(e)) if e.code == ER_NO_SUCH_THREAD => return Ok(false),
+            Err(mysql_async::Error::Server(e)) if e.code == ER_KILL_DENIED => e,
+            Err(other) => return Err(error(other)),
+        };
+        // On older servers of AWS, not even the main user may do it, except through these.
+        let wrapped = match command.rsplit_once(' ') {
+            Some(("KILL QUERY", id)) => format!("CALL mysql.rds_kill_query({id})"),
+            Some((_, id)) => format!("CALL mysql.rds_kill({id})"),
+            None => return Err(error(denied.into())),
+        };
+        // Elsewhere there are none, and then the first answer is the one that helps.
+        conn.query_drop(wrapped).await.map(|()| true).map_err(|_| error(denied.into()))
     }
 
     pub async fn fetch(&mut self, sql: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {

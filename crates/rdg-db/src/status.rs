@@ -1,6 +1,6 @@
 //! How a server is doing at this moment.
 
-use crate::{Result, ResultSet};
+use crate::{Column, Engine, Result, ResultSet, Value};
 
 #[derive(Debug)]
 pub struct ServerStatus {
@@ -34,6 +34,84 @@ pub struct StatusList {
     pub name: &'static str,
     /// Not every user may see everything, so each list can fail by itself.
     pub rows: Result<ResultSet>,
+    /// What can be done with each row, if they are sessions.
+    pub stops: &'static [Stop],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stop {
+    /// Only what a session runs. It stays connected.
+    Query,
+    /// The session, by closing its connection.
+    Session,
+}
+
+/// A session of a server, as its list shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedSession {
+    engine: Engine,
+    id: u64,
+    pub user: Option<String>,
+    pub client: Option<String>,
+    /// What it runs now, or has run last.
+    pub query: Option<String>,
+    pub is_running: bool,
+}
+
+impl ListedSession {
+    /// Reads a row of the list. There is nothing for a row that is a part of the server itself, or
+    /// that feeds a replica: nobody should stop those by accident.
+    pub fn read<'a>(engine: Engine, columns: &[Column], cell: impl Fn(usize) -> &'a Value) -> Option<Self> {
+        let text = |name: &str| {
+            let column = columns.iter().position(|column| column.name == name)?;
+            cell(column).display()
+        };
+        let (id, query, is_running) = match engine {
+            Engine::Postgres => {
+                if text("query").is_some_and(|query| query.starts_with("START_REPLICATION")) {
+                    return None;
+                }
+                ("pid", "query", text("state").as_deref() == Some("active"))
+            }
+            Engine::Mysql => {
+                let command = text("command")?;
+                if command == "Daemon" || command.starts_with("Binlog Dump") {
+                    return None;
+                }
+                ("id", "query", matches!(&*command, "Query" | "Execute"))
+            }
+            Engine::Redis => {
+                if matches!(text("type").as_deref(), Some("primary" | "replica")) {
+                    return None;
+                }
+                ("id", "last command", false)
+            }
+            Engine::Sqlite | Engine::DynamoDb => return None,
+        };
+        let user = text("user");
+        if engine == Engine::Mysql && matches!(user.as_deref(), Some("system user" | "event_scheduler")) {
+            return None;
+        }
+        Some(Self { engine, id: text(id)?.parse().ok()?, user, client: text("client"), query: text(query), is_running })
+    }
+
+    /// The statement that stops it.
+    pub fn command(&self, stop: Stop) -> String {
+        let id = self.id;
+        match (self.engine, stop) {
+            (Engine::Mysql, Stop::Query) => format!("KILL QUERY {id}"),
+            (Engine::Mysql, Stop::Session) => format!("KILL CONNECTION {id}"),
+            (Engine::Redis, _) => format!("CLIENT KILL ID {id}"),
+            (_, Stop::Query) => format!("SELECT pg_cancel_backend({id})"),
+            (_, Stop::Session) => format!("SELECT pg_terminate_backend({id})"),
+        }
+    }
+
+    /// Whether both are the same connection. The number alone does not tell: it can be used again,
+    /// and each server of a cluster has its own. The client has its port with it.
+    pub(crate) fn is_same(&self, other: &Self) -> bool {
+        (self.id, &self.user, &self.client) == (other.id, &other.user, &other.client)
+    }
 }
 
 pub(crate) fn fact(name: &'static str, measure: Measure) -> Fact {
