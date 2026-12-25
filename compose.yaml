@@ -2,7 +2,7 @@
 #
 # The health checks use TCP on purpose. While an image sets up its database, a
 # temporary server already answers on the socket, but not yet on the port.
-name: ripdatagrip-test
+name: ripgrip-test
 services:
   postgres:
     image: postgres:17-alpine

@@ -48,7 +48,7 @@ impl Connection {
         config
             .host(&source.host)
             .port(tunnel.unwrap_or(source.port))
-            .application_name("ripdatagrip")
+            .application_name("ripgrip")
             .connect_timeout(Duration::from_secs(10))
             .ssl_mode(match source.tls {
                 TlsMode::Disable => SslMode::Disable,

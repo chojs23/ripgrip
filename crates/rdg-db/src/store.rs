@@ -56,7 +56,7 @@ impl Store {
 
     /// The per-user settings directory of the operating system.
     pub fn default_location() -> Option<Self> {
-        directories::ProjectDirs::from("", "", "ripdatagrip").map(|dirs| Self::new(dirs.config_dir()))
+        directories::ProjectDirs::from("", "", "ripgrip").map(|dirs| Self::new(dirs.config_dir()))
     }
 
     pub fn load_sources(&self) -> Result<Vec<DataSource>> {

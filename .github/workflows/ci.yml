@@ -95,7 +95,7 @@ jobs:
       - run: packaging/linux/package.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ripdatagrip-linux
+          name: ripgrip-linux
           path: |
             target/packages/*.deb
             target/packages/*.AppImage
@@ -136,7 +136,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.part == 'release'
         with:
-          name: ripdatagrip-windows
+          name: ripgrip-windows
           path: target/packages/*.exe
           if-no-files-found: error
           retention-days: 7

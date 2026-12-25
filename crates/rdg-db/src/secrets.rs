@@ -18,7 +18,7 @@ pub struct KeychainSecrets;
 
 impl KeychainSecrets {
     fn entry(source: Uuid) -> keyring::Result<keyring::Entry> {
-        keyring::Entry::new("ripdatagrip", &source.to_string())
+        keyring::Entry::new("ripgrip", &source.to_string())
     }
 }
 

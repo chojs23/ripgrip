@@ -1,4 +1,4 @@
-# ripdatagrip
+# ripgrip
 
 A fast, native database tool in the style of DataGrip, written in Rust with
 [GPUI](https://gpui-kit.com), the interface library of the Zed editor. It works with
@@ -24,7 +24,7 @@ connection. Double-click a table to see its data, or press `Cmd+Shift+L` for a
 query console.
 
 Settings and consoles are kept in the system's settings folder (on macOS
-`~/Library/Application Support/ripdatagrip`). Passwords are never written there.
+`~/Library/Application Support/ripgrip`). Passwords are never written there.
 They go to the system keychain, or stay in memory if you turn that off.
 
 ## Shortcuts

@@ -56,7 +56,7 @@ use crate::{
     workspace::Workspace,
 };
 
-const NAME: &str = "ripdatagrip";
+const NAME: &str = "ripgrip";
 const STATUS_TIME: Duration = Duration::from_secs(8);
 const CONTEXT: &str = "MainWindow";
 const STATUS_BAR_HEIGHT: Pixels = px(28.);
@@ -115,10 +115,10 @@ pub fn init(cx: &mut App) {
     // Only macOS shows these menus, so they may hold its own items.
     cx.set_menus([
         Menu::new(NAME).items([
-            MenuItem::action("Hide ripdatagrip", Hide),
+            MenuItem::action("Hide ripgrip", Hide),
             MenuItem::action("Hide Others", HideOthers),
             MenuItem::separator(),
-            MenuItem::action("Quit ripdatagrip", Quit),
+            MenuItem::action("Quit ripgrip", Quit),
         ]),
         Menu::new("File").items([
             MenuItem::action("New Query Console", NewConsole),

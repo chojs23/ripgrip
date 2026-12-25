@@ -18,11 +18,11 @@ mkdir -p "$packages"
 
 # The files of the app, in the folders where a Linux desktop looks for them.
 app=$work/app
-install -D -m 755 "$target/release/ripdatagrip" "$app/usr/bin/ripdatagrip"
-install -D -m 644 packaging/linux/ripdatagrip.desktop -t "$app/usr/share/applications"
-install -D -m 644 packaging/linux/ripdatagrip.svg -t "$app/usr/share/icons/hicolor/scalable/apps"
-install -D -m 644 packaging/linux/ripdatagrip.png -t "$app/usr/share/icons/hicolor/256x256/apps"
-install -D -m 644 THIRD_PARTY.md crates/rdg-app/assets/fonts/*-LICENSE.txt -t "$app/usr/share/doc/ripdatagrip"
+install -D -m 755 "$target/release/ripgrip" "$app/usr/bin/ripgrip"
+install -D -m 644 packaging/linux/ripgrip.desktop -t "$app/usr/share/applications"
+install -D -m 644 packaging/linux/ripgrip.svg -t "$app/usr/share/icons/hicolor/scalable/apps"
+install -D -m 644 packaging/linux/ripgrip.png -t "$app/usr/share/icons/hicolor/256x256/apps"
+install -D -m 644 THIRD_PARTY.md crates/rdg-app/assets/fonts/*-LICENSE.txt -t "$app/usr/share/doc/ripgrip"
 
 # ------------------------------------------------------------------------------
 # .deb
@@ -33,9 +33,9 @@ mkdir "$work/deb/DEBIAN" "$work/debian"
 # `dpkg-shlibdeps` finds the packages of all linked libraries, but wants to run in the source
 # folder of a package. It cannot see Vulkan, which the app only opens while it runs.
 touch "$work/debian/control"
-libraries=$(cd "$work" && dpkg-shlibdeps -O deb/usr/bin/ripdatagrip | sed 's/^shlibs:Depends=//')
+libraries=$(cd "$work" && dpkg-shlibdeps -O deb/usr/bin/ripgrip | sed 's/^shlibs:Depends=//')
 cat >"$work/deb/DEBIAN/control" <<CONTROL
-Package: ripdatagrip
+Package: ripgrip
 Version: $version
 Architecture: $(dpkg --print-architecture)
 Maintainer: chojs23 <chojs23@users.noreply.github.com>
@@ -45,12 +45,12 @@ Installed-Size: $(du -sk "$app" | cut -f1)
 Depends: $libraries, libvulkan1
 Recommends: mesa-vulkan-drivers, openssh-client, xdg-desktop-portal
 Suggests: gnome-keyring
-Homepage: https://github.com/chojs23/ripdatagrip
+Homepage: https://github.com/chojs23/ripgrip
 Description: Database tool for PostgreSQL, MySQL, MariaDB and SQLite
  Shows the structure of databases, runs queries, and edits, compares, copies
  and exports data.
 CONTROL
-deb=$packages/ripdatagrip-$version-linux-$machine.deb
+deb=$packages/ripgrip-$version-linux-$machine.deb
 dpkg-deb --root-owner-group --build "$work/deb" "$deb"
 
 # ------------------------------------------------------------------------------
@@ -90,7 +90,7 @@ export APPIMAGE_EXTRACT_AND_RUN=1
 # Copies the libraries that a system may lack. Those that belong to the system, such as the
 # graphics drivers, stay out.
 "$work/linuxdeploy" --appdir "$app"
-image=$packages/ripdatagrip-$version-linux-$machine.AppImage
+image=$packages/ripgrip-$version-linux-$machine.AppImage
 ARCH=$machine "$work/appimagetool" --runtime-file "$work/runtime" "$app" "$image"
 echo "$deb"
 echo "$image"

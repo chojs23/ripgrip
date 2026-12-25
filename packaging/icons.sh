@@ -19,11 +19,11 @@ done
 iconutil --convert icns --output macos/icon.icns "$work/icon.iconset"
 
 # A Mac expects a margin around the icon. Elsewhere it would only look small.
-sed 's/viewBox="0 0 1024 1024"/viewBox="92 92 840 840"/' icon.svg >linux/ripdatagrip.svg
-draw linux/ripdatagrip.svg 256 linux/ripdatagrip.png
+sed 's/viewBox="0 0 1024 1024"/viewBox="92 92 840 840"/' icon.svg >linux/ripgrip.svg
+draw linux/ripgrip.svg 256 linux/ripgrip.png
 images=()
 for size in 16 20 24 32 40 48 64 256; do
-  draw linux/ripdatagrip.svg "$size" "$work/$size.png"
+  draw linux/ripgrip.svg "$size" "$work/$size.png"
   images+=("$work/$size.png")
 done
 magick "${images[@]}" windows/icon.ico

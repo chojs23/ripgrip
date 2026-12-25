@@ -10,7 +10,7 @@ publish.workspace = true
 name = "rdg_app"
 
 [[bin]]
-name = "ripdatagrip"
+name = "ripgrip"
 path = "src/main.rs"
 
 [dependencies]

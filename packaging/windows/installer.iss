@@ -1,10 +1,10 @@
-; Makes target\packages\ripdatagrip-<version>-windows-x64-setup.exe with Inno Setup:
+; Makes target\packages\ripgrip-<version>-windows-x64-setup.exe with Inno Setup:
 ;
 ;   cargo build --locked --release
 ;   iscc packaging\windows\installer.iss
 
-#define App "ripdatagrip"
-#define Program SourcePath + "..\..\target\release\ripdatagrip.exe"
+#define App "ripgrip"
+#define Program SourcePath + "..\..\target\release\ripgrip.exe"
 ; "0.1.0.0" in the program, but the version of the app has three parts.
 #define FullVersion GetVersionNumbersString(Program)
 #define Version Copy(FullVersion, 1, RPos(".", FullVersion) - 1)
@@ -27,7 +27,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 ; The oldest Windows that Rust supports.
 MinVersion=10.0
 SetupIconFile=icon.ico
-UninstallDisplayIcon={app}\ripdatagrip.exe
+UninstallDisplayIcon={app}\ripgrip.exe
 UninstallDisplayName={#App}
 WizardStyle=modern
 Compression=lzma2/max
@@ -48,10 +48,10 @@ Source: "..\..\THIRD_PARTY.md"; DestDir: "{app}\licenses"
 Source: "..\..\crates\rdg-app\assets\fonts\*-LICENSE.txt"; DestDir: "{app}\licenses"
 
 [Icons]
-Name: "{autoprograms}\{#App}"; Filename: "{app}\ripdatagrip.exe"
-Name: "{autodesktop}\{#App}"; Filename: "{app}\ripdatagrip.exe"; Tasks: desktopicon
+Name: "{autoprograms}\{#App}"; Filename: "{app}\ripgrip.exe"
+Name: "{autodesktop}\{#App}"; Filename: "{app}\ripgrip.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\ripdatagrip.exe"; Description: "{cm:LaunchProgram,{#App}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\ripgrip.exe"; Description: "{cm:LaunchProgram,{#App}}"; Flags: nowait postinstall skipifsilent
 
-; Removing the app keeps the data sources and consoles in %APPDATA%\ripdatagrip on purpose.
+; Removing the app keeps the data sources and consoles in %APPDATA%\ripgrip on purpose.

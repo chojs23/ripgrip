@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=ripdatagrip
+Name=ripgrip
 GenericName=Database Tool
 Comment=Work with PostgreSQL, MySQL, MariaDB and SQLite databases
 Comment[ko]=PostgreSQL, MySQL, MariaDB, SQLite 데이터베이스 도구
-Exec=ripdatagrip
-Icon=ripdatagrip
+Exec=ripgrip
+Icon=ripgrip
 Terminal=false
 Categories=Development;Database;
 Keywords=sql;postgresql;mysql;mariadb;sqlite;
-StartupWMClass=ripdatagrip
+StartupWMClass=ripgrip

@@ -1,4 +1,4 @@
-//! The ripdatagrip user interface.
+//! The ripgrip user interface.
 //!
 //! [`MainWindow`] holds the tabs and handles what the panels ask for. Every panel is
 //! an entity with its own state. Database work runs in `backend`, and its answers

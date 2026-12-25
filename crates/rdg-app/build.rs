@@ -9,9 +9,9 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         winresource::WindowsResource::new()
             .set_icon(ICON)
-            .set("ProductName", "ripdatagrip")
-            .set("FileDescription", "ripdatagrip")
-            .set("OriginalFilename", "ripdatagrip.exe")
+            .set("ProductName", "ripgrip")
+            .set("FileDescription", "ripgrip")
+            .set("OriginalFilename", "ripgrip.exe")
             .compile()
             .expect("the resource compiler works");
     }
