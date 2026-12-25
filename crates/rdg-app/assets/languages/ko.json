@@ -810,7 +810,10 @@
     "Reverse Lines": "줄 순서 뒤집기",
     "Select the lines first": "먼저 줄을 선택하세요",
     "Column Selection Mode": "세로 선택 모드",
-    "Column Selection": "세로 선택"
+    "Column Selection": "세로 선택",
+    "Paste from History": "복사 기록에서 붙여넣기",
+    "Paste from History…": "복사 기록에서 붙여넣기…",
+    "Words of the text": "글에 있는 단어"
   },
   "messages": {
     "Schema": "스키마",

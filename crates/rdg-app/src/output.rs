@@ -1,8 +1,7 @@
 //! The panel below a console: its log, the results of its queries, and their plans.
 
 use gpui_kit::{
-    AnyElement, ClipboardItem, Context, Entity, Hsla, ListHorizontalSizingBehavior, SharedString,
-    UniformListScrollHandle, Window,
+    AnyElement, Context, Entity, Hsla, ListHorizontalSizingBehavior, SharedString, UniformListScrollHandle, Window,
     assets::IconName,
     base::TestSupportExt as _,
     component::{
@@ -16,6 +15,7 @@ use gpui_kit::{
 };
 
 use crate::{
+    clips,
     language::{self, tr},
     plan_view::PlanView,
     results::ResultView,
@@ -145,13 +145,13 @@ fn log_line(index: usize, text: SharedString, color: Hsla, cx: &mut Context<Outp
         .context_menu(move |menu, _, _| {
             let (text, output) = (text.clone(), output.clone());
             menu.item(PopupMenuItem::new(tr!("Copy Line")).on_click(move |_, _, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
+                clips::copy(text.to_string(), cx);
             }))
             .item(PopupMenuItem::new(tr!("Copy All")).on_click(move |_, _, cx| {
                 let Some(output) = output.upgrade() else { return };
                 let lines: Vec<&str> = output.read(cx).log.iter().map(|(_, line)| line.as_ref()).collect();
                 let text = lines.join("\n");
-                cx.write_to_clipboard(ClipboardItem::new_string(text));
+                clips::copy(text, cx);
             }))
         })
 }

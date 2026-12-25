@@ -228,3 +228,18 @@ fn a_block_is_selected_and_typed_over() {
     app.type_text(" -- x");
     assert_eq!(app.copy_all(), "SELECT t.one,\n\n       t.two, -- x\n       t.three -- x");
 }
+
+#[test]
+fn a_text_that_was_copied_earlier_is_pasted_again() {
+    let mut app = Driver::open_editor("SELECT id, total| FROM orders");
+    app.key("alt-up");
+    app.key("secondary-c");
+    app.key("secondary-a");
+    app.key("secondary-x");
+    app.key("secondary-shift-v");
+    app.until_role(Role::ListItem, "total");
+    app.screenshot("copied earlier");
+    app.key("down");
+    app.key("enter");
+    assert_eq!(app.copy_all(), "total");
+}

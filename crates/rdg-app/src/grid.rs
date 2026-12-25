@@ -6,9 +6,9 @@ use std::{
 };
 
 use gpui_kit::{
-    Action, App, Bounds, ClipboardItem, Context, ElementInputHandler, Entity, EntityInputHandler, EventEmitter,
-    FocusHandle, Focusable, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, SharedString, Subscription,
-    UTF16Selection, WeakEntity, Window, actions,
+    Action, App, Bounds, Context, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
+    Focusable, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, SharedString, Subscription, UTF16Selection,
+    WeakEntity, Window, actions,
     assets::IconName,
     canvas,
     component::{
@@ -26,6 +26,7 @@ use rdg_db::{Column, ColumnLayout, Display, Value, status::Stop};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr as _};
 
 use crate::{
+    clips,
     keys::{Area, Command, bind},
     language::{counted, tr},
     line_dialog::{GoToLine, ask_for_line},
@@ -685,7 +686,7 @@ impl<M: GridModel> Grid<M> {
             cells.shown[columns.clone()].iter().map(text).collect::<Vec<_>>().join("\t")
         };
         let text = rows.map(line).collect::<Vec<_>>().join("\n");
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        clips::copy(text, cx);
     }
 
     /// Changes which columns are shown, and where.

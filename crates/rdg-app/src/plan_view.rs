@@ -2,7 +2,7 @@
 //! ones marked.
 
 use gpui_kit::{
-    AnyElement, App, ClipboardItem, Context, Div, Hsla, Length, SharedString, UniformListScrollHandle, Window,
+    AnyElement, App, Context, Div, Hsla, Length, SharedString, UniformListScrollHandle, Window,
     assets::IconName,
     base::TestSupportExt as _,
     component::{h_flex, scroll::ScrollableElement as _, tooltip::Tooltip, v_flex},
@@ -13,6 +13,7 @@ use gpui_kit::{
 use rdg_db::{Plan, Step};
 
 use crate::{
+    clips,
     language::tr,
     theme::{ROW_HEIGHT, SMALL_TEXT, code_font, code_row_height, code_text, dp, palette},
     widgets::{icon_button, small_text, toolbar},
@@ -136,7 +137,7 @@ impl Render for PlanView {
             None => tr!("Estimated. The statement did not run.").into(),
         };
         let copy = icon_button(IconName::Copy, tr!("Copy Plan"), true, cx).on_click(cx.listener(|view, _, _, cx| {
-            cx.write_to_clipboard(ClipboardItem::new_string(view.plan.text.clone()));
+            clips::copy(view.plan.text.clone(), cx);
         }));
         let bar =
             toolbar(cx).pl(dp(12.)).child(small_text(summary, colors.text_muted)).child(div().flex_1()).child(copy);

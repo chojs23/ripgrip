@@ -15,7 +15,7 @@ use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc};
 use gpui_kit::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Task, Window, actions,
     component::input::{
-        Editor, EditorState, Enter, GoToDefinition, InputEvent, RangeDecoration, RangeDecorationCollection,
+        Copy, Cut, Editor, EditorState, Enter, GoToDefinition, InputEvent, RangeDecoration, RangeDecorationCollection,
         RangeDecorationStyle, RopeExt as _, ShowCompletions, default_context_menu, highlight_characters,
     },
     div,
@@ -41,6 +41,7 @@ use self::{
 };
 use crate::{
     action::Action,
+    clips,
     keys::{Area, Command, bind},
     language::{counted, tr},
     line_dialog::{GoToLine, ask_for_line},
@@ -469,6 +470,13 @@ impl SqlEditor {
         self.apply(edit, selected, window, cx);
     }
 
+    /// The library copies by itself, right after this.
+    fn remember_copy(&mut self, cx: &mut Context<Self>) {
+        if self.state.read(cx).selections().iter().any(|(range, _)| !range.is_empty()) {
+            cx.defer(clips::remember_clipboard);
+        }
+    }
+
     /// Puts text in the place of the selection, or at the caret.
     pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| state.replace(text.to_owned(), window, cx));
@@ -733,6 +741,8 @@ impl Render for SqlEditor {
             .font_family(code_font(cx))
             .text_size(code_text(cx))
             .on_action(cx.listener(Self::on_accept))
+            .capture_action(cx.listener(|editor, _: &Copy, _, cx| editor.remember_copy(cx)))
+            .capture_action(cx.listener(|editor, _: &Cut, _, cx| editor.remember_copy(cx)))
             .on_action(cx.listener(Self::on_toggle_comment))
             .on_action(cx.listener(|editor, _: &Format, window, cx| editor.format(window, cx)))
             .on_action(cx.listener(|editor, _: &OpenData, _, cx| editor.open_data(cx)))

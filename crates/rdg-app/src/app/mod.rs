@@ -18,9 +18,9 @@ mod windows;
 use std::{collections::BTreeSet, mem, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, App, Axis, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, Menu,
-    MouseButton, NavigationDirection, Pixels, QuitMode, Rems, Subscription, SystemNotificationResponse, Task,
-    TitlebarOptions, WeakEntity, Window, WindowBounds, WindowDecorations, WindowOptions,
+    AnyElement, AnyWindowHandle, App, Axis, Bounds, Context, Div, Entity, FocusHandle, FontWeight, Menu, MouseButton,
+    NavigationDirection, Pixels, QuitMode, Rems, Subscription, SystemNotificationResponse, Task, TitlebarOptions,
+    WeakEntity, Window, WindowBounds, WindowDecorations, WindowOptions,
     assets::IconName,
     component::{
         ActiveTheme as _, GlobalState, TitleBar, WindowExt as _, button::Button, dialog::DialogId, h_flex,
@@ -44,9 +44,9 @@ use crate::{
         commands::{
             Back, ChangeWindow, CloseAllTabs, CloseOtherTabs, CloseTab, Explain, FindCommand, Forward, GoToName, Hide,
             HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit, NextSplit, NextTab, OpenFile,
-            OpenSettings, OpenTemplates, PinTab, PreviousSplit, PreviousTab, Quit, Reload, ReopenTab, Run, Save,
-            SaveAs, SelectInExplorer, ShowHistory, ShowRecent, SplitDown, SplitRight, SwitchTab, TurnSplit, Unsplit,
-            UnsplitAll, Zoom, commands, menus,
+            OpenSettings, OpenTemplates, PasteEarlier, PinTab, PreviousSplit, PreviousTab, Quit, Reload, ReopenTab,
+            Run, Save, SaveAs, SelectInExplorer, ShowHistory, ShowRecent, SplitDown, SplitRight, SwitchTab, TurnSplit,
+            Unsplit, UnsplitAll, Zoom, commands, menus,
         },
         groups::{Tabs, Which},
         modes::Focused,
@@ -57,6 +57,7 @@ use crate::{
         windows::Windows,
     },
     backend::{Backend, Work},
+    clips,
     compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
     copy_dialog::CopyForm,
@@ -645,7 +646,7 @@ impl MainWindow {
                     self.password_prompt = PasswordPrompt::open(source, *secret, self.on_confirm(cx), window, cx);
                 }
             }
-            Action::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text.clone())),
+            Action::Copy(text) => clips::copy(text.clone(), cx),
             Action::HidePanel(panel) => self.show_panel(*panel, false, window, cx),
             Action::Status(status) => {
                 self.say(status.clone(), cx);
@@ -1186,6 +1187,10 @@ impl MainWindow {
         }
     }
 
+    fn on_paste_earlier(&mut self, _: &PasteEarlier, window: &mut Window, cx: &mut Context<Self>) {
+        clips::paste_earlier(window, cx);
+    }
+
     fn on_templates(&mut self, _: &OpenTemplates, window: &mut Window, cx: &mut Context<Self>) {
         if !window.has_active_dialog(cx) {
             TemplatesDialog::open(&self.workspace, self.current_source(cx), None, window, cx);
@@ -1353,6 +1358,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_last_edit))
             .on_action(cx.listener(Self::on_zoom))
             .on_action(cx.listener(Self::on_text_size))
+            .on_action(cx.listener(Self::on_paste_earlier))
             .on_action(cx.listener(Self::on_wrap_lines))
             .on_action(cx.listener(Self::on_show_spaces))
             .on_action(cx.listener(Self::on_select_in_explorer))
