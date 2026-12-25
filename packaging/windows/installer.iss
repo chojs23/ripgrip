@@ -1,0 +1,55 @@
+; Makes target\packages\ripdatagrip-<version>-windows-x64-setup.exe with Inno Setup:
+;
+;   cargo build --locked --release
+;   iscc packaging\windows\installer.iss
+
+#define App "ripdatagrip"
+#define Program SourcePath + "..\..\target\release\ripdatagrip.exe"
+; "0.1.0.0" in the program, but the version of the app has three parts.
+#define FullVersion GetVersionNumbersString(Program)
+#define Version Copy(FullVersion, 1, RPos(".", FullVersion) - 1)
+
+[Setup]
+; Tells Windows that a newer version replaces an older one. It must never change.
+AppId={{80CAEB25-719F-4CA0-90EC-1AE67496696A}
+AppName={#App}
+AppVersion={#Version}
+VersionInfoVersion={#FullVersion}
+; Installs for one user, which needs no administrator.
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+DefaultDirName={autopf}\{#App}
+DisableProgramGroupPage=yes
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+; The oldest Windows that Rust supports.
+MinVersion=10.0
+SetupIconFile=icon.ico
+UninstallDisplayIcon={app}\ripdatagrip.exe
+UninstallDisplayName={#App}
+WizardStyle=modern
+Compression=lzma2/max
+SolidCompression=yes
+OutputDir=..\..\target\packages
+OutputBaseFilename={#App}-{#Version}-windows-x64-setup
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
+
+[Files]
+Source: "{#Program}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\THIRD_PARTY.md"; DestDir: "{app}\licenses"
+Source: "..\..\crates\rdg-app\assets\fonts\*-LICENSE.txt"; DestDir: "{app}\licenses"
+
+[Icons]
+Name: "{autoprograms}\{#App}"; Filename: "{app}\ripdatagrip.exe"
+Name: "{autodesktop}\{#App}"; Filename: "{app}\ripdatagrip.exe"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\ripdatagrip.exe"; Description: "{cm:LaunchProgram,{#App}}"; Flags: nowait postinstall skipifsilent
+
+; Removing the app keeps the data sources and consoles in %APPDATA%\ripdatagrip on purpose.
