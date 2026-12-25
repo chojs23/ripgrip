@@ -22,6 +22,10 @@ pub fn inspect(text: &str, dialect: Dialect) -> Vec<Warning> {
     if dialect == Dialect::Redis {
         return redis::inspect(text);
     }
+    // DynamoDB only ever writes to one item, and there NULL is a value like others.
+    if dialect == Dialect::PartiQl {
+        return Vec::new();
+    }
     let mut warnings = Vec::new();
     for statement in split(text, dialect) {
         let sql = &text[statement.range.clone()];

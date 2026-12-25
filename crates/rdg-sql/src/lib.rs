@@ -13,6 +13,7 @@ mod inspect;
 mod lexer;
 mod meaning;
 mod parameters;
+pub mod partiql;
 mod redis;
 mod redis_commands;
 mod split;
@@ -38,6 +39,8 @@ pub enum Dialect {
     Sqlite,
     /// One command per line, and no SQL.
     Redis,
+    /// The SQL of DynamoDB, see [`partiql`].
+    PartiQl,
 }
 
 /// A change to a text: what `range` holds becomes `text`.

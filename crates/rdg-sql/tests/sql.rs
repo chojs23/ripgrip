@@ -1,6 +1,6 @@
 use rdg_sql::{
     Bound, Dialect, Expected, Meaning, Splitter, TokenKind, completion_context, format, inspect, meaning_at,
-    parameters, redis_arguments, single_table, split, statement_at, toggle_comment, tokenize,
+    parameters, partiql, redis_arguments, single_table, split, statement_at, toggle_comment, tokenize,
 };
 
 fn statements(text: &str, dialect: Dialect) -> Vec<&str> {
@@ -274,4 +274,17 @@ fn warns_about_redis_commands_that_hurt_everybody() {
     let warnings = inspect("GET a\nkeys *\nFLUSHDB", Dialect::Redis);
     assert_eq!(warnings.iter().map(|warning| warning.range.clone()).collect::<Vec<_>>(), [6..10, 13..20]);
     assert!(warnings.iter().all(|warning| warning.is_risky));
+}
+
+#[test]
+fn reads_statements_of_dynamodb() {
+    let sql =
+        "SELECT id, \"info\".rating -- the best\nFROM \"my-table\".\"by-year\" WHERE years = {'a':true, 'b':[1, 2]};";
+    let reading = partiql::reading(sql).unwrap();
+    assert_eq!((reading.table.as_str(), reading.has_condition), ("my-table", true));
+    assert_eq!(reading.names, ["id", "info", "rating"]);
+    assert!(parameters(sql, Dialect::PartiQl).is_empty());
+
+    let sent = partiql::without_comments("SELECT * FROM t /* all */ WHERE a = '--b'; -- end");
+    assert_eq!(sent, "SELECT * FROM t   WHERE a = '--b'");
 }

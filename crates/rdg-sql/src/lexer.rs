@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{Dialect, redis, words};
+use crate::{Dialect, partiql, redis, words};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenKind {
@@ -99,11 +99,18 @@ impl Lexer<'_> {
             b'?' if !postgres => (Param, pos + 1),
             // `::` is a Postgres cast. A single colon starts a named parameter.
             b':' if peek == b':' => (Operator, pos + 2),
-            b':' | b'@' if is_word_byte(peek) => (Param, self.scan(pos + 1, is_word_byte)),
+            // PartiQL has it between the names and values of a map, as in `{'a':true}`.
+            b':' | b'@' if is_word_byte(peek) && self.dialect != Dialect::PartiQl => {
+                (Param, self.scan(pos + 1, is_word_byte))
+            }
 
             b if is_word_byte(b) => {
                 let end = self.scan(pos, is_word_byte);
-                let keyword = words::is_keyword(&self.text[pos..end]);
+                let word = &self.text[pos..end];
+                let keyword = match self.dialect {
+                    Dialect::PartiQl => partiql::KEYWORDS.iter().any(|keyword| keyword.eq_ignore_ascii_case(word)),
+                    _ => words::is_keyword(word),
+                };
                 (if keyword { Keyword } else { Ident }, end)
             }
             _ => (Operator, pos + 1),
