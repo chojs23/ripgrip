@@ -70,7 +70,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(colors).collect()
 });
 
-const OTHERS: [Item; 23] = [
+const OTHERS: [Item; 25] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -205,6 +205,15 @@ const OTHERS: [Item; 23] = [
         },
     },
     Item {
+        id: "pinned-lines",
+        page: Page::Editor,
+        label: "First line of a statement stays in view",
+        words: "sticky scroll header",
+        control: |_, label, cx| {
+            check(label, settings(cx).editor.pinned_lines, |settings, on| settings.editor.pinned_lines = on, cx)
+        },
+    },
+    Item {
         id: "wheel-zoom",
         page: Page::Editor,
         label: "Ctrl or Cmd with the wheel changes the font size",
@@ -260,6 +269,15 @@ const OTHERS: [Item; 23] = [
         control: |_, label, cx| {
             let (widths, width) = ([80, 100, 120, 140, 160, 200], settings(cx).format.width);
             pick(label, widths, width, number, |settings, width| settings.format.width = width, cx)
+        },
+    },
+    Item {
+        id: "format-on-save",
+        page: Page::Editor,
+        label: "Format SQL when it is saved",
+        words: "automatic reformat",
+        control: |_, label, cx| {
+            check(label, settings(cx).format_on_save, |settings, on| settings.format_on_save = on, cx)
         },
     },
     Item {

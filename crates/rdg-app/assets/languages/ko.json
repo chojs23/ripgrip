@@ -813,7 +813,13 @@
     "Column Selection": "세로 선택",
     "Paste from History": "복사 기록에서 붙여넣기",
     "Paste from History…": "복사 기록에서 붙여넣기…",
-    "Words of the text": "글에 있는 단어"
+    "Words of the text": "글에 있는 단어",
+    "Next Problem": "다음 문제",
+    "Previous Problem": "이전 문제",
+    "First line of a statement stays in view": "스크롤해도 문장의 첫 줄 보이기",
+    "sticky scroll header": "고정 첫줄",
+    "Format SQL when it is saved": "저장할 때 SQL 정렬",
+    "automatic reformat": "자동 정렬 포맷"
   },
   "messages": {
     "Schema": "스키마",

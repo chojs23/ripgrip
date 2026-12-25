@@ -265,6 +265,9 @@ impl ConsoleTab {
     }
 
     pub fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if settings(cx).format_on_save {
+            self.editor.update(cx, |editor, cx| editor.format_all(window, cx));
+        }
         let Document::File(file) = &self.document else {
             let action =
                 self.save_console(cx).map_or_else(|e| Action::error(e.message), |()| Action::info(tr!("Saved")));

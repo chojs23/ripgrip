@@ -243,3 +243,40 @@ fn a_text_that_was_copied_earlier_is_pasted_again() {
     app.key("enter");
     assert_eq!(app.copy_all(), "total");
 }
+
+#[test]
+fn the_first_line_of_a_long_statement_stays_in_view() {
+    let rows = "    (1, 2, 'new', 1.5, NULL, NULL),\n".repeat(60);
+    let mut app = Driver::open_editor(&format!(
+        "SELECT 1;\n\nINSERT INTO orders VALUES\n{rows}    (2|, 2, 'new', 1, NULL, NULL);"
+    ));
+    app.key("right");
+    app.until_role(Role::Button, "INSERT INTO orders VALUES");
+    app.screenshot("pinned");
+    app.click_role(Role::Button, "INSERT INTO orders VALUES");
+    app.until_role(Role::Button, "3:1");
+}
+
+#[test]
+fn one_key_goes_from_problem_to_problem() {
+    let mut app = Driver::open_editor("|SELECT nmae FROM customers;\nSELECT * FROM ordres;");
+    app.key("f2");
+    app.until_role(Role::Button, "1:8");
+    app.key("f2");
+    app.until_role(Role::Button, "2:15");
+    app.screenshot("second problem");
+    app.key("f2");
+    app.until_role(Role::Button, "1:8");
+}
+
+#[test]
+fn saving_can_format_the_sql() {
+    let mut app = Driver::open_editor("select id from orders where id = 1|");
+    app.click("Settings");
+    app.click_role(Role::ListItem, "SQL Editor");
+    app.click("Format SQL when it is saved");
+    app.key("escape");
+    app.key("secondary-s");
+    app.until_label("Saved");
+    assert_eq!(app.copy_all(), "SELECT id\nFROM orders\nWHERE id = 1");
+}

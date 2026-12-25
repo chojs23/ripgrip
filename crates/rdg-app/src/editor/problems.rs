@@ -2,7 +2,10 @@
 
 use std::{ops::Range, sync::Arc, time::Duration};
 
-use crate::language;
+use crate::{
+    action::Action,
+    language::{self, tr},
+};
 use gpui_kit::{
     App, Context, Task,
     component::{
@@ -103,6 +106,22 @@ impl SqlEditor {
         let mut all: Vec<_> = errors.chain(warnings).collect();
         all.sort_by_key(|finding| finding.start);
         all
+    }
+
+    /// Goes to the next place with a problem, or to the one before, and says what it is.
+    pub(super) fn go_to_problem(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let (caret, mut all) = (self.caret(cx), self.findings(cx));
+        // From the last one it goes on with the first.
+        let next = match forward {
+            true => all.iter().position(|finding| finding.start > caret).unwrap_or(0),
+            false => all.iter().rposition(|finding| finding.start < caret).unwrap_or(all.len().saturating_sub(1)),
+        };
+        if all.is_empty() {
+            return cx.emit(Action::info(tr!("No problems found")));
+        }
+        let Finding { start, message, .. } = all.swap_remove(next);
+        self.jump(start, cx);
+        cx.emit(Action::info(message));
     }
 
     pub fn clear_error(&mut self, cx: &mut Context<Self>) {

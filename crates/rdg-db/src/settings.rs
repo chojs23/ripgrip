@@ -33,6 +33,8 @@ pub struct Settings {
     pub display: Display,
     /// Whether the editor shows the name of the column in front of each inserted value.
     pub column_names: bool,
+    /// Whether Save also formats the SQL. Consoles that save themselves stay as they are.
+    pub format_on_save: bool,
     pub editor: EditorLook,
     pub format: Format,
     /// Made by the user. One with the name of a built-in template replaces it.
@@ -136,13 +138,15 @@ pub struct EditorLook {
     /// Dots for spaces and arrows for tabs.
     pub spaces: bool,
     pub indent_guides: bool,
+    /// The first line of a statement stays at the top while the user scrolls through the rest.
+    pub pinned_lines: bool,
     /// Turning the wheel with Ctrl or Cmd changes the text size of SQL and data.
     pub wheel_zoom: bool,
 }
 
 impl Default for EditorLook {
     fn default() -> Self {
-        Self { wrap_lines: false, spaces: false, indent_guides: true, wheel_zoom: true }
+        Self { wrap_lines: false, spaces: false, indent_guides: true, pinned_lines: true, wheel_zoom: true }
     }
 }
 
@@ -195,6 +199,7 @@ impl Default for Settings {
             page_size: 500,
             display: Display::default(),
             column_names: true,
+            format_on_save: false,
             editor: EditorLook::default(),
             preview_tabs: false,
             tab_limit: None,

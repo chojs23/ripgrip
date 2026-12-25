@@ -11,7 +11,7 @@ use gpui_kit::{
     component::input::{EditorState, FoldRange, HighlightStyleResolver, InputEdit, InputHighlighter, Rope},
 };
 use rdg_db::Engine;
-use rdg_sql::{TokenKind, folds, tokenize};
+use rdg_sql::{Dialect, Token, TokenKind, folds, tokenize};
 
 /// Finding the folds of a longer text after every letter could be noticed, so the editor does
 /// that when the user pauses.
@@ -31,10 +31,31 @@ pub fn highlight(state: &mut EditorState, engine: &Rc<Cell<Engine>>, folds: &Fol
 /// statement is half typed.
 pub struct SqlHighlighter {
     engine: Rc<Cell<Engine>>,
-    /// Neighbouring ranges that cover the whole text, with their style names.
+    /// Those of the whole text.
     runs: Vec<(Range<usize>, Option<&'static str>)>,
     folds: Folds,
     is_small: bool,
+}
+
+/// Neighbouring parts that cover the whole text, with the names of their styles.
+pub fn runs(text: &str, dialect: Dialect) -> Vec<(Range<usize>, Option<&'static str>)> {
+    let mut after_dot = false;
+    let style = |token: Token| {
+        let called = text[token.end..].starts_with('(');
+        let name = match token.kind {
+            TokenKind::Keyword => Some("keyword"),
+            TokenKind::String => Some("string"),
+            TokenKind::Number => Some("number"),
+            TokenKind::Comment => Some("comment"),
+            TokenKind::Param => Some("property"),
+            TokenKind::Ident if called => Some("function"),
+            TokenKind::Ident | TokenKind::QuotedIdent if after_dot => Some("property"),
+            _ => None,
+        };
+        after_dot = &text[token.range()] == ".";
+        (token.range(), name)
+    };
+    tokenize(text, dialect).into_iter().map(style).collect()
 }
 
 /// The folds in the form that the editor wants them.
@@ -49,24 +70,7 @@ impl InputHighlighter for SqlHighlighter {
 
     fn update(&mut self, _: Option<InputEdit>, text: &Rope, _: bool, _: &mut Window, _: &mut Context<EditorState>) {
         let text = text.to_string();
-        let mut after_dot = false;
-        let style = |token: rdg_sql::Token| {
-            let called = text[token.end..].starts_with('(');
-            let name = match token.kind {
-                TokenKind::Keyword => Some("keyword"),
-                TokenKind::String => Some("string"),
-                TokenKind::Number => Some("number"),
-                TokenKind::Comment => Some("comment"),
-                TokenKind::Param => Some("property"),
-                TokenKind::Ident if called => Some("function"),
-                TokenKind::Ident | TokenKind::QuotedIdent if after_dot => Some("property"),
-                _ => None,
-            };
-            after_dot = &text[token.range()] == ".";
-            (token.range(), name)
-        };
-        let dialect = self.engine.get().dialect();
-        self.runs = tokenize(&text, dialect).into_iter().map(style).collect();
+        self.runs = runs(&text, self.engine.get().dialect());
         self.is_small = text.len() <= SMALL;
         if self.is_small {
             self.folds.replace(fold_ranges(&text, self.engine.get()));

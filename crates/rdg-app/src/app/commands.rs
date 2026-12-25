@@ -8,9 +8,9 @@ use gpui_kit::{
 use crate::{
     app::NAME,
     editor::{
-        ExtendSelection, FoldAll, Format, Rename, ReverseLines, SaveTemplate, ShowChanges, ShowDescription,
-        ShowStatements, ShrinkSelection, SortLines, SurroundWith, ToggleBlockComment, ToggleColumns, ToggleComment,
-        UnfoldAll,
+        ExtendSelection, FoldAll, Format, NextProblem, PreviousProblem, Rename, ReverseLines, SaveTemplate,
+        ShowChanges, ShowDescription, ShowStatements, ShrinkSelection, SortLines, SurroundWith, ToggleBlockComment,
+        ToggleColumns, ToggleComment, UnfoldAll,
     },
     keys::{Area, Command},
     language::tr,
@@ -266,6 +266,10 @@ pub fn menus() -> Vec<Menu> {
             MenuItem::action(tr!("Go to Line…"), GoToLine),
             MenuItem::action(tr!("Go to Statement…"), ShowStatements),
             MenuItem::action(tr!("Go to Definition"), GoToDefinition),
+            MenuItem::separator(),
+            MenuItem::action(tr!("Next Problem"), NextProblem),
+            MenuItem::action(tr!("Previous Problem"), PreviousProblem),
+            MenuItem::separator(),
             MenuItem::action(tr!("Select in Explorer"), SelectInExplorer),
         ]),
         Menu::new(tr!("Run")).items([

@@ -6,6 +6,7 @@ mod folds;
 mod highlight;
 mod language;
 mod lines;
+mod pinned;
 mod problems;
 mod statements;
 mod stops;
@@ -67,6 +68,8 @@ actions!(
         Rename,
         NextUsage,
         PreviousUsage,
+        NextProblem,
+        PreviousProblem,
         ExtendSelection,
         ShrinkSelection,
         NextStatement,
@@ -125,6 +128,8 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "editor.rename", "Rename", "shift-f6", Rename),
         Command::new(area, "editor.next-usage", "Next Usage of the Name", "alt-f7", NextUsage),
         Command::new(area, "editor.previous-usage", "Previous Usage of the Name", "shift-alt-f7", PreviousUsage),
+        Command::new(area, "editor.next-problem", "Next Problem", "f2", NextProblem),
+        Command::new(area, "editor.previous-problem", "Previous Problem", "shift-f2", PreviousProblem),
         Command::new(area, "editor.extend", "Extend Selection", "alt-up", ExtendSelection),
         Command::new(area, "editor.shrink", "Shrink Selection", "alt-down", ShrinkSelection),
         Command::new(area, "editor.next-statement", "Next Statement", "alt-pagedown", NextStatement),
@@ -453,11 +458,21 @@ impl SqlEditor {
 
     /// Formats the selected statements, or all of them.
     pub fn format(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (text, selection) = (self.text(cx), self.state.read(cx).selected_range());
+        let selection = self.state.read(cx).selected_range();
+        self.format_part(selection, window, cx);
+    }
+
+    pub fn format_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.format_part(0..0, window, cx);
+    }
+
+    /// Without any length, the part stands for the whole text.
+    fn format_part(&mut self, part: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.text(cx);
         let style = settings::settings(cx).format.style();
-        let Some(edit) = format(&text, selection.clone(), self.dialect(), style) else { return };
+        let Some(edit) = format(&text, part.clone(), self.dialect(), style) else { return };
         let Range { start, end } = edit.range;
-        let selected = if !selection.is_empty() {
+        let selected = if !part.is_empty() {
             start..start + edit.text.len()
         } else {
             let caret = match self.state.read(cx).cursor() {
@@ -511,7 +526,10 @@ impl SqlEditor {
         let caret = state.cursor();
         let statement = if selection.is_empty() { statement_at(&text, caret, self.dialect()) } else { None };
         let range = statement.map(|statement| statement.range);
-        let usages = range.as_ref().and_then(|_| self.usages(&text, caret, false, cx)).map(|usages| usages.places);
+        let usages = match selection.is_empty() {
+            true => range.as_ref().and_then(|_| self.usages(&text, caret, false, cx)).map(|usages| usages.places),
+            false => Some(same_as(&text, selection)),
+        };
         let color = palette(cx).usage;
         let fill = |place: Range<usize>| RangeDecoration::new(place).with_style(RangeDecorationStyle::Fill);
         // A name that is used only once needs no attention.
@@ -689,6 +707,17 @@ impl SqlEditor {
     }
 }
 
+/// All places with the same text as the selected one, if that is a word or a part of a line.
+fn same_as(text: &str, selection: Range<usize>) -> Vec<Range<usize>> {
+    /// Marks for more than this say nothing any more.
+    const MOST: usize = 1000;
+    let selected = &text[selection];
+    if selected.trim().chars().count() < 2 || selected.contains('\n') {
+        return Vec::new();
+    }
+    text.match_indices(selected).map(|(start, _)| start..start + selected.len()).take(MOST).collect()
+}
+
 /// Stands behind the first line of what is folded.
 fn placeholder() -> AnyElement {
     div().ml(dp(6.)).px(dp(4.)).rounded(dp(3.)).opacity(0.6).child("…").into_any_element()
@@ -736,6 +765,7 @@ impl Render for SqlEditor {
             default_context_menu(menu, state.read(cx).context_menu_capabilities())
         });
         div()
+            .relative()
             .size_full()
             .key_context(if self.columns.are_on { "SqlEditor SqlColumns" } else { "SqlEditor" })
             .font_family(code_font(cx))
@@ -751,6 +781,8 @@ impl Render for SqlEditor {
             .on_action(cx.listener(|editor, _: &Rename, _, cx| editor.rename(cx)))
             .on_action(cx.listener(|editor, _: &NextUsage, _, cx| editor.go_to_usage(true, cx)))
             .on_action(cx.listener(|editor, _: &PreviousUsage, _, cx| editor.go_to_usage(false, cx)))
+            .on_action(cx.listener(|editor, _: &NextProblem, _, cx| editor.go_to_problem(true, cx)))
+            .on_action(cx.listener(|editor, _: &PreviousProblem, _, cx| editor.go_to_problem(false, cx)))
             .on_action(cx.listener(|editor, _: &ExtendSelection, _, cx| editor.extend_selection(cx)))
             .on_action(cx.listener(|editor, _: &ShrinkSelection, _, cx| editor.shrink_selection(cx)))
             .on_action(cx.listener(|editor, _: &NextStatement, _, cx| editor.go_to_statement(true, cx)))
@@ -780,6 +812,7 @@ impl Render for SqlEditor {
                 cx.listener(|editor, _: &UnfoldAll, _, cx| editor.state.update(cx, |state, cx| state.unfold_all(cx))),
             )
             .child(editor.h(relative(1.)).aria_label("SQL").appearance(false).text_size(code_text(cx)))
-            .when(self.columns.are_on, |area| area.relative().child(self.column_drag()))
+            .when(self.columns.are_on, |area| area.child(self.column_drag()))
+            .children(self.pinned(cx))
     }
 }
