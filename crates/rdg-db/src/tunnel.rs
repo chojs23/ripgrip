@@ -2,16 +2,16 @@
 //!
 //! This runs the `ssh` program of the system instead of a library. It brings along the
 //! user's `~/.ssh/config`, agent, jump hosts and known hosts, so the app does not need
-//! its own version of those checks. The price is that logging in with a password does not
-//! work, as `ssh` only asks for one in a terminal.
+//! its own version of those checks.
 
 use std::{
     collections::HashMap,
+    ffi::OsStr,
     net::{Ipv4Addr, TcpListener},
     path::PathBuf,
     process::Stdio,
     sync::{Arc, Mutex, Weak},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use serde::{Deserialize, Serialize};
@@ -21,11 +21,17 @@ use tokio::{
     task::JoinHandle,
 };
 
-use crate::{DataSource, DbError, ErrorKind, Result};
+use crate::{
+    DataSource, DbError, ErrorKind, Result,
+    askpass::{Answers, Purpose},
+};
 
 /// Includes the time for a touch on a security key.
 const TIMEOUT: Duration = Duration::from_secs(30);
 const READY: &str = "ready";
+/// `CREATE_NO_WINDOW`: an app without a console would open one for `ssh`.
+#[cfg(windows)]
+const NO_WINDOW: u32 = 0x0800_0000;
 
 /// Ends `ssh` when this app closes the input of the shell. That also happens when the app
 /// crashes, which would otherwise leave the tunnel open for good.
@@ -60,13 +66,30 @@ impl Ssh {
         let hint = if message.contains("Host key verification failed") {
             let command = self.destination().join(" ").replace("-- ", "");
             format!(" Run `ssh {command}` in a terminal once, to check and accept the key of the server.")
-        } else if message.contains("Permission denied") {
-            " The app logs in with your SSH agent, keys and ~/.ssh/config, but not with a password.".into()
         } else {
             String::new()
         };
+        // In the end, `ssh` lists the ways to log in that are left.
+        let refused = message.contains("Permission denied");
+        let takes_password = message.contains("password") || message.contains("keyboard-interactive");
+        let needs_secret = refused && if self.key_file.is_empty() { takes_password } else { self.key_is_locked() };
+        let kind = if needs_secret { ErrorKind::SshAuth } else { ErrorKind::Connection };
         let message = message.trim_start_matches("ssh: ");
-        DbError::new(ErrorKind::Connection, format!("SSH: {message}{hint}"))
+        DbError::new(kind, format!("SSH: {message}{hint}"))
+    }
+
+    /// Whether the key file only opens with a passphrase.
+    fn key_is_locked(&self) -> bool {
+        // The start of a key without one, in the format that `ssh-keygen` writes: its name,
+        // and `none` as the cipher.
+        const OPEN: &str = "b3BlbnNzaC1rZXktdjEAAAAABG5vbmU";
+        let home = directories::UserDirs::new().map(|dirs| dirs.home_dir().to_owned());
+        let path = match (self.key_file.strip_prefix("~/"), home) {
+            (Some(rest), Some(home)) => home.join(rest),
+            _ => PathBuf::from(&self.key_file),
+        };
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        text.contains("ENCRYPTED") || text.contains("BEGIN OPENSSH PRIVATE KEY") && !text.contains(OPEN)
     }
 }
 
@@ -75,6 +98,7 @@ impl Ssh {
 #[derive(Default)]
 pub struct Tunnels {
     config_file: Option<PathBuf>,
+    askpass: Option<PathBuf>,
     slots: Mutex<HashMap<Route, Arc<Slot>>>,
 }
 
@@ -82,7 +106,20 @@ pub struct Tunnels {
 type Route = (Ssh, String, u16);
 
 /// Is locked while `ssh` logs in, so that other sessions wait for the same tunnel.
-type Slot = tokio::sync::Mutex<Weak<Tunnel>>;
+type Slot = tokio::sync::Mutex<Attempt>;
+
+/// How the last login ended.
+#[derive(Default)]
+struct Attempt {
+    tunnel: Weak<Tunnel>,
+    failure: Option<Failure>,
+}
+
+struct Failure {
+    at: Instant,
+    password: Option<String>,
+    error: DbError,
+}
 
 impl Tunnels {
     /// Reads another file than `~/.ssh/config`.
@@ -90,35 +127,47 @@ impl Tunnels {
         Self { config_file: Some(config_file), ..Self::default() }
     }
 
-    /// Returns `None` for a data source without SSH.
-    pub(crate) async fn open(&self, source: &DataSource) -> Result<Option<Arc<Tunnel>>> {
+    /// Has a program that calls [`crate::answer_ssh`] in its `main`. Without this, it has to
+    /// be the running one.
+    pub fn with_askpass(self, program: PathBuf) -> Self {
+        Self { askpass: Some(program), ..self }
+    }
+
+    /// Returns `None` for a data source without SSH. The password is for the server, or for
+    /// the key file if there is one.
+    pub(crate) async fn open(&self, source: &DataSource, password: Option<&str>) -> Result<Option<Arc<Tunnel>>> {
         let Some(ssh) = &source.ssh else { return Ok(None) };
         let route = (ssh.clone(), source.host.clone(), source.port);
         let slot = self.slots.lock().unwrap().entry(route).or_default().clone();
-        let mut slot = slot.lock().await;
-        if let Some(tunnel) = slot.upgrade().filter(|tunnel| !tunnel.reader.is_finished()) {
+        let password = password.filter(|password| !password.is_empty());
+        let asked = Instant::now();
+        let mut last = slot.lock().await;
+        if let Some(tunnel) = last.tunnel.upgrade().filter(|tunnel| !tunnel.reader.is_finished()) {
             return Ok(Some(tunnel));
         }
-        let tunnel = Arc::new(Tunnel::open(ssh, &source.host, source.port, self.config_file.as_ref()).await?);
-        *slot = Arc::downgrade(&tunnel);
-        Ok(Some(tunnel))
+        // The login failed while this session was waiting for it. Many servers block a computer
+        // for a while after a few failures, so all open tabs together only try once.
+        if let Some(failure) = &last.failure
+            && failure.at > asked
+            && failure.password.as_deref() == password
+        {
+            return Err(failure.error.clone());
+        }
+        match self.log_in(ssh, &source.host, source.port, password).await {
+            Ok(tunnel) => {
+                let tunnel = Arc::new(tunnel);
+                *last = Attempt { tunnel: Arc::downgrade(&tunnel), failure: None };
+                Ok(Some(tunnel))
+            }
+            Err(error) => {
+                let password = password.map(str::to_owned);
+                last.failure = Some(Failure { at: Instant::now(), password, error: error.clone() });
+                Err(error)
+            }
+        }
     }
-}
 
-/// A port on this computer that leads to the database server.
-pub(crate) struct Tunnel {
-    pub port: u16,
-    /// Follows the messages of `ssh` until it ends.
-    reader: JoinHandle<()>,
-    message: Arc<Mutex<String>>,
-    /// Dropping this ends the tunnel.
-    _process: Child,
-    #[cfg(windows)]
-    _job: Option<win32job::Job>,
-}
-
-impl Tunnel {
-    async fn open(ssh: &Ssh, host: &str, port: u16, config_file: Option<&PathBuf>) -> Result<Self> {
+    async fn log_in(&self, ssh: &Ssh, host: &str, port: u16, password: Option<&str>) -> Result<Tunnel> {
         // `ssh` cannot choose a free port and tell which one. If another program takes
         // this one in the meantime, `ssh` fails because of `ExitOnForwardFailure`.
         let local = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?.local_addr()?.port();
@@ -127,8 +176,6 @@ impl Tunnel {
         let mut command = command();
         command.args(["-N", "-T", "-L", &format!("127.0.0.1:{local}:{host}:{port}")]);
         for option in [
-            // Fail instead of asking in a terminal that nobody sees.
-            "BatchMode=yes",
             "ExitOnForwardFailure=yes",
             "ConnectTimeout=10",
             "ServerAliveInterval=30",
@@ -146,10 +193,16 @@ impl Tunnel {
         if !ssh.key_file.is_empty() {
             command.args(["-o", "IdentitiesOnly=yes", "-i", &ssh.key_file]);
         }
-        if let Some(file) = config_file {
-            command.arg("-F").arg(file);
-        }
-        command.args(ssh.destination());
+        // Lives until the login is done.
+        let _answers = match password {
+            Some(password) => Some(self.answer(&mut command, ssh, password).await?),
+            None => {
+                // Fail instead of asking in a terminal that nobody sees.
+                command.args(["-o", "BatchMode=yes"]);
+                None
+            }
+        };
+        command.args(self.destination(ssh));
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut process = command.spawn().map_err(|error| ssh.problem(&error.to_string()))?;
         #[cfg(windows)]
@@ -167,7 +220,7 @@ impl Tunnel {
         });
         let mut output = BufReader::new(process.stdout.take().expect("is piped")).lines();
         match tokio::time::timeout(TIMEOUT, output.next_line()).await {
-            Ok(Ok(Some(line))) if line.trim() == READY => Ok(Self {
+            Ok(Ok(Some(line))) if line.trim() == READY => Ok(Tunnel {
                 port: local,
                 reader,
                 message,
@@ -185,6 +238,51 @@ impl Tunnel {
         }
     }
 
+    /// Lets `ssh` ask for the password.
+    async fn answer(&self, command: &mut Command, ssh: &Ssh, password: &str) -> Result<Answers> {
+        let program = self.askpass.clone().map_or_else(std::env::current_exe, Ok)?;
+        let purpose = if ssh.key_file.is_empty() { Purpose::Server } else { Purpose::KeyFile };
+        let answers = Answers::give(password.to_owned(), purpose, self.names_of(ssh).await).await?;
+        command.envs(answers.environment(&program)).args(["-o", "NumberOfPasswordPrompts=1"]);
+        if purpose == Purpose::Server {
+            // A server can close the connection after a few keys that it does not know.
+            command.args(["-o", "PreferredAuthentications=password,keyboard-interactive,publickey"]);
+        }
+        Ok(answers)
+    }
+
+    /// The names that `ssh` can use for the server when it asks for a password.
+    async fn names_of(&self, ssh: &Ssh) -> Vec<String> {
+        let mut command = Command::new("ssh");
+        command.arg("-G").args(self.destination(ssh)).stdin(Stdio::null()).kill_on_drop(true);
+        #[cfg(windows)]
+        command.creation_flags(NO_WINDOW);
+        let settings = command.output().await.map(|output| output.stdout).unwrap_or_default();
+        let settings = String::from_utf8_lossy(&settings);
+        let settings = settings.lines().filter_map(|line| line.split_once(' '));
+        let names = settings.filter(|(key, _)| ["host", "hostname", "hostkeyalias"].contains(key));
+        names.map(|(_, name)| name.trim().to_owned()).collect()
+    }
+
+    fn destination<'a>(&'a self, ssh: &'a Ssh) -> Vec<&'a OsStr> {
+        let config = self.config_file.iter().flat_map(|file| [OsStr::new("-F"), file.as_os_str()]);
+        config.chain(ssh.destination().into_iter().map(OsStr::new)).collect()
+    }
+}
+
+/// A port on this computer that leads to the database server.
+pub(crate) struct Tunnel {
+    pub port: u16,
+    /// Follows the messages of `ssh` until it ends.
+    reader: JoinHandle<()>,
+    message: Arc<Mutex<String>>,
+    /// Dropping this ends the tunnel.
+    _process: Child,
+    #[cfg(windows)]
+    _job: Option<win32job::Job>,
+}
+
+impl Tunnel {
     /// Adds what `ssh` reports to the error of a database driver, which only sees that
     /// the connection was closed.
     pub async fn explain(&self, mut error: DbError) -> DbError {
@@ -211,9 +309,8 @@ fn command() -> Command {
 fn command() -> Command {
     let mut command = Command::new("ssh");
     command.stdin(Stdio::null()).kill_on_drop(true);
-    // `CREATE_NO_WINDOW`: an app without a console would open one for `ssh`.
     #[cfg(windows)]
-    command.creation_flags(0x0800_0000);
+    command.creation_flags(NO_WINDOW);
     command
 }
 

@@ -1,5 +1,7 @@
 use std::fmt;
 
+use crate::Secret;
+
 pub type Result<T, E = DbError> = std::result::Result<T, E>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -8,6 +10,8 @@ pub enum ErrorKind {
     Connection,
     /// The server refused the user name or password.
     Auth,
+    /// The SSH server did, or there is no passphrase for the key.
+    SshAuth,
     /// The server rejected or failed the statement.
     Query,
     /// The user stopped the statement.
@@ -27,6 +31,15 @@ pub struct DbError {
 impl DbError {
     pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
         Self { kind, message: message.into(), position: None }
+    }
+
+    /// What to ask the user for before the next try.
+    pub fn missing_secret(&self) -> Option<Secret> {
+        match self.kind {
+            ErrorKind::Auth => Some(Secret::Password),
+            ErrorKind::SshAuth => Some(Secret::Ssh),
+            _ => None,
+        }
     }
 
     pub fn query(message: impl Into<String>) -> Self {

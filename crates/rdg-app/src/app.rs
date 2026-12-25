@@ -442,7 +442,7 @@ impl MainWindow {
                 let question = Question {
                     title: "Remove Data Source?",
                     message: format!(
-                        "{}, its password and its query history are removed from this app, and its tabs are closed. \
+                        "{}, its passwords and its query history are removed from this app, and its tabs are closed. \
                          The database does not change. Its consoles stay on disk.{unsaved}",
                         source.name
                     ),
@@ -621,12 +621,12 @@ impl MainWindow {
                 self.hide_schemas(*source, hidden, cx);
                 self.explorer.update(cx, |explorer, cx| explorer.select_source(*source, cx));
             }
-            Action::AskPassword(id) => {
+            Action::AskPassword(id, secret) => {
                 // Several tabs can miss the same password.
                 if self.password_prompt.upgrade().is_none()
                     && let Some(source) = source(id).and_then(|database| source(&database.root()))
                 {
-                    self.password_prompt = PasswordPrompt::open(source, self.on_confirm(cx), window, cx);
+                    self.password_prompt = PasswordPrompt::open(source, *secret, self.on_confirm(cx), window, cx);
                 }
             }
             Action::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text.clone())),
@@ -890,9 +890,9 @@ impl MainWindow {
 
     /// What the dialogs do with their settings.
     fn on_confirm(&self, cx: &mut Context<Self>) -> OnConfirm {
-        Rc::new(cx.listener(|app, Confirmed { source, password }: &Confirmed, _, cx| {
+        Rc::new(cx.listener(|app, Confirmed { source, passwords }: &Confirmed, _, cx| {
             let id = source.id;
-            let saved = app.workspace.update(cx, |workspace, cx| workspace.put(source.clone(), password.clone(), cx));
+            let saved = app.workspace.update(cx, |workspace, cx| workspace.put(source.clone(), passwords, cx));
             app.show(saved, cx);
             app.explorer.update(cx, |explorer, cx| explorer.select_source(id, cx));
             app.workspace.update(cx, |workspace, cx| workspace.refresh_all(id, cx));

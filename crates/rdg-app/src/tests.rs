@@ -18,7 +18,7 @@ use gpui_kit::{
     px, size,
     test::{ElementSnapshot, TestInput, TestQueryExt as _, TestWindowExt as _},
 };
-use rdg_db::{DataSource, DbError, DbObject, Engine, MemorySecrets, ObjectKind, SecretStore, Store, TableKind};
+use rdg_db::{DataSource, DbError, DbObject, Engine, MemorySecrets, ObjectKind, Secret, SecretStore, Store, TableKind};
 use uuid::Uuid;
 
 use crate::{MainWindow, backend::Backend, theme};
@@ -450,15 +450,15 @@ fn the_editor_formats_sql_and_comments_lines_out() {
 struct LockedKeychain;
 
 impl SecretStore for LockedKeychain {
-    fn get(&self, _: Uuid) -> rdg_db::Result<Option<String>> {
+    fn get(&self, _: Uuid, _: Secret) -> rdg_db::Result<Option<String>> {
         Err(DbError::query("locked"))
     }
 
-    fn set(&self, _: Uuid, _: &str) -> rdg_db::Result<()> {
+    fn set(&self, _: Uuid, _: Secret, _: &str) -> rdg_db::Result<()> {
         Err(DbError::query("locked"))
     }
 
-    fn remove(&self, _: Uuid) -> rdg_db::Result<()> {
+    fn remove(&self, _: Uuid, _: Secret) -> rdg_db::Result<()> {
         Err(DbError::query("locked"))
     }
 }

@@ -19,7 +19,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px,
 };
-use rdg_db::{Console, DataSource, DbError, Engine, ErrorKind, Finish, Window as RowWindow};
+use rdg_db::{Console, DataSource, DbError, Engine, Finish, Window as RowWindow};
 use rdg_sql::{Bound, StatementKind, completion_context, inspect, statement_kind, tokenize};
 use uuid::Uuid;
 
@@ -618,8 +618,8 @@ impl ConsoleTab {
             let offset = start + bound.original_offset(position);
             self.editor.update(cx, |editor, cx| editor.show_error(offset, &error.message, cx));
         }
-        if error.kind == ErrorKind::Auth {
-            cx.emit(Action::AskPassword(self.source.id));
+        if let Some(secret) = error.missing_secret() {
+            cx.emit(Action::AskPassword(self.source.id, secret));
         }
         self.log(LogKind::Error, &error.message, cx);
         self.output.update(cx, |output, cx| output.show_log(cx));

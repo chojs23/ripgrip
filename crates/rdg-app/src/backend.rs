@@ -17,8 +17,8 @@ use std::{
 
 use gpui_kit::{Context, Task, Window as UiWindow};
 use rdg_db::{
-    Canceller, Catalog, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, MemorySecrets, Outcome, Plan, Result,
-    ResultSet, SecretStore, Session, Tunnels, Window,
+    Canceller, Catalog, Credentials, DataSource, DbError, DbObject, ErrorKind, Finish, MemorySecrets, Outcome, Plan,
+    Result, ResultSet, Secret, SecretStore, Session, Tunnels, Window,
     compare_rows::{RowChanges, RowComparison, RowDifferences, compare_rows},
     copy::TableCopy,
     csv::{CsvFormat, Preview},
@@ -59,28 +59,37 @@ impl Backend {
         Ok(Self { runtime: Arc::new(runtime), access })
     }
 
-    /// Keeps a password for this run, and in the keychain if the source asks for it.
-    pub fn set_password(&self, source: &DataSource, password: &str) -> Result<()> {
-        self.access.memory.set(source.root(), password)?;
-        if source.save_password {
-            self.access.saved.set(source.root(), password)
-        } else {
-            self.access.saved.remove(source.root())
+    /// Keeps the passwords for this run, and in the keychain if the source asks for it.
+    pub fn set_passwords(&self, source: &DataSource, passwords: &Credentials) -> Result<()> {
+        let (id, access) = (source.root(), &self.access);
+        let typed = || Secret::ALL.into_iter().filter_map(|secret| Some((secret, passwords.get(secret)?)));
+        // They still work in this run if the keychain refuses them.
+        typed().try_for_each(|(secret, password)| access.memory.set(id, secret, password))?;
+        typed().try_for_each(|(secret, password)| match source.save_password {
+            true => access.saved.set(id, secret, password),
+            false => access.saved.remove(id, secret),
+        })
+    }
+
+    /// Moves the known passwords after "save the passwords" was switched on or off.
+    pub fn move_passwords(&self, source: &DataSource) -> Result<()> {
+        let mut known = Credentials::default();
+        for secret in Secret::ALL {
+            let password = match self.access.memory.get(source.root(), secret)? {
+                Some(password) => Some(password),
+                None => self.access.saved.get(source.root(), secret)?,
+            };
+            known.set(secret, password);
         }
+        self.set_passwords(source, &known)
     }
 
-    /// Moves a known password after "save the password" was switched on or off.
-    pub fn move_password(&self, source: &DataSource) -> Result<()> {
-        let known = match self.access.memory.get(source.root())? {
-            Some(password) => Some(password),
-            None => self.access.saved.get(source.root())?,
-        };
-        known.map_or(Ok(()), |password| self.set_password(source, &password))
-    }
-
-    pub fn forget_password(&self, source: &DataSource) -> Result<()> {
-        self.access.memory.remove(source.root())?;
-        self.access.saved.remove(source.root())
+    pub fn forget_passwords(&self, source: &DataSource) -> Result<()> {
+        for secret in Secret::ALL {
+            self.access.memory.remove(source.root(), secret)?;
+            self.access.saved.remove(source.root(), secret)?;
+        }
+        Ok(())
     }
 
     pub fn introspect(&self, source: &DataSource) -> Job<Result<Catalog>> {
@@ -105,15 +114,10 @@ impl Backend {
         receiver
     }
 
-    /// Tries a data source that is still being edited, so the password is not saved.
-    pub fn test(&self, source: &DataSource, password: Option<String>) -> Job<Result<()>> {
+    /// Tries a data source that is still being edited, so the typed passwords are not saved.
+    pub fn test(&self, source: &DataSource, typed: Credentials) -> Job<Result<()>> {
         let (source, access) = (source.clone(), self.access.clone());
-        self.spawn(async move {
-            match password {
-                Some(password) => Session::connect(&source, Some(&password), &access.tunnels).await.map(|_| ()),
-                None => connect(&source, &access).await.map(|_| ()),
-            }
-        })
+        self.spawn(async move { connect_with(&source, typed, &access).await.map(|_| ()) })
     }
 
     fn spawn<T: Send + 'static>(&self, task: impl Future<Output = T> + Send + 'static) -> Job<T> {
@@ -158,26 +162,42 @@ impl Backend {
 }
 
 async fn connect(source: &DataSource, access: &Arc<Access>) -> Result<Session> {
-    let password = match (source.engine, access.memory.get(source.root())?) {
-        (Engine::Sqlite, _) => None,
-        (_, Some(password)) => Some(password),
-        (_, None) if source.save_password => {
-            // The keychain can show a prompt and block for as long as the user likes.
-            let (id, store) = (source.root(), access.clone());
-            let saved = tokio::task::spawn_blocking(move || store.saved.get(id))
-                .await
-                .map_err(|e| DbError::new(ErrorKind::Io, e.to_string()))?;
-            // The user may have refused access. Then the server misses the password, and
-            // that makes the app ask for it.
-            let saved = saved.unwrap_or_default();
-            if let Some(password) = &saved {
-                access.memory.set(source.root(), password)?;
-            }
-            saved
+    connect_with(source, Credentials::default(), access).await
+}
+
+/// Looks up the passwords that are not in `typed`.
+async fn connect_with(source: &DataSource, typed: Credentials, access: &Arc<Access>) -> Result<Session> {
+    let mut credentials = typed;
+    for secret in Secret::ALL {
+        let is_needed = match secret {
+            Secret::Password => !source.engine.is_file(),
+            Secret::Ssh => source.ssh.is_some(),
+        };
+        if is_needed && credentials.get(secret).is_none() {
+            credentials.set(secret, known_password(source, secret, access).await?);
         }
-        (_, None) => None,
-    };
-    Session::connect(source, password.as_deref(), &access.tunnels).await
+    }
+    Session::connect(source, &credentials, &access.tunnels).await
+}
+
+async fn known_password(source: &DataSource, secret: Secret, access: &Arc<Access>) -> Result<Option<String>> {
+    let id = source.root();
+    let typed = access.memory.get(id, secret)?;
+    if typed.is_some() || !source.save_password {
+        return Ok(typed);
+    }
+    // The keychain can show a prompt and block for as long as the user likes.
+    let store = access.clone();
+    let saved = tokio::task::spawn_blocking(move || store.saved.get(id, secret))
+        .await
+        .map_err(|e| DbError::new(ErrorKind::Io, e.to_string()))?;
+    // The user may have refused access. Then the server misses the password, and that makes
+    // the app ask for it.
+    let saved = saved.unwrap_or_default();
+    if let Some(password) = &saved {
+        access.memory.set(id, secret, password)?;
+    }
+    Ok(saved)
 }
 
 pub enum Command {

@@ -7,7 +7,8 @@ use std::sync::Arc;
 use rdg_sql::{StatementKind, TokenKind, statement_kind, tokenize};
 
 use crate::{
-    Catalog, Collector, Column, DataSource, DbError, Engine, ErrorKind, Plan, Result, ResultSet, Value, Window,
+    Catalog, Collector, Column, Credentials, DataSource, DbError, Engine, ErrorKind, Plan, Result, ResultSet, Secret,
+    Value, Window,
     catalog::{Assembler, CatalogQueries, text},
     csv::Reader,
     edit,
@@ -93,8 +94,9 @@ impl Canceller {
 }
 
 impl Session {
-    pub async fn connect(source: &DataSource, password: Option<&str>, tunnels: &Tunnels) -> Result<Self> {
-        let tunnel = tunnels.open(source).await?;
+    pub async fn connect(source: &DataSource, credentials: &Credentials, tunnels: &Tunnels) -> Result<Self> {
+        let tunnel = tunnels.open(source, credentials.get(Secret::Ssh)).await?;
+        let password = credentials.get(Secret::Password);
         let port = tunnel.as_ref().map(|tunnel| tunnel.port);
         let driver = match source.engine {
             Engine::Postgres => postgres::Connection::open(source, password, port).await.map(Driver::Postgres),

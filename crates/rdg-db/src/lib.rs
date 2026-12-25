@@ -7,6 +7,7 @@
 //! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`copy`], [`compare`], [`compare_rows`],
 //!   [`diagram`], [`complete`], [`find`] and [`navigate`]: features built on top of those
 
+mod askpass;
 mod catalog;
 pub mod change;
 pub mod compare;
@@ -39,13 +40,14 @@ pub mod totals;
 mod tunnel;
 mod value;
 
+pub use askpass::answer_ssh;
 pub use catalog::{Catalog, ColumnInfo, ForeignKey, Index, Routine, RoutineKind, Schema, Table, TableKind};
 pub use ddl::{DbObject, ObjectKind};
 pub use error::{DbError, ErrorKind, Result};
 pub use history::HistoryEntry;
 pub use layout::ColumnLayout;
 pub use plan::{Actual, Plan, Step};
-pub use secrets::{KeychainSecrets, MemorySecrets, SecretStore};
+pub use secrets::{Credentials, KeychainSecrets, MemorySecrets, Secret, SecretStore};
 pub use session::{Canceller, Finish, Flow, Outcome, Session, Sink};
 pub use settings::Settings;
 pub use source::{DataSource, Engine, SourceColor, TlsMode};

@@ -14,7 +14,7 @@ use gpui_kit::{
     px,
 };
 use rdg_db::{
-    DataSource, DbObject, Engine, ErrorKind, ObjectKind, Table, TableKind, Window as RowWindow,
+    DataSource, DbObject, Engine, ObjectKind, Table, TableKind, Window as RowWindow,
     edit::{self, EditTarget},
     navigate::links,
 };
@@ -312,8 +312,8 @@ impl TableTab {
                     self.shown = Some(self.requested.clone());
                 }
                 Err(error) => {
-                    if error.kind == ErrorKind::Auth {
-                        cx.emit(Action::AskPassword(self.source.id));
+                    if let Some(secret) = error.missing_secret() {
+                        cx.emit(Action::AskPassword(self.source.id, secret));
                     }
                     self.error = Some(error.message);
                 }

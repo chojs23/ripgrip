@@ -6,7 +6,7 @@ use std::{
 };
 
 use gpui_kit::{Context, EventEmitter, Task};
-use rdg_db::{Catalog, Console, DataSource, DbError, ErrorKind, HiddenSchemas, Result, Schema, Store, Table};
+use rdg_db::{Catalog, Console, Credentials, DataSource, DbError, HiddenSchemas, Result, Schema, Store, Table};
 use uuid::Uuid;
 
 use crate::{action::Action, backend::Backend};
@@ -118,7 +118,7 @@ impl Workspace {
     }
 
     /// Adds the source, or replaces the one with the same id.
-    pub fn put(&mut self, source: DataSource, password: Option<String>, cx: &mut Context<Self>) -> Result<()> {
+    pub fn put(&mut self, source: DataSource, passwords: &Credentials, cx: &mut Context<Self>) -> Result<()> {
         let old = self.sources.iter_mut().find(|s| s.id == source.id);
         let moved = old.as_ref().is_some_and(|old| old.save_password != source.save_password);
         match old {
@@ -130,17 +130,18 @@ impl Workspace {
         }
         cx.notify();
         self.store.save_sources(&self.sources)?;
-        match password {
-            _ if source.engine.is_file() => Ok(()),
-            Some(password) => self.backend.set_password(&source, &password),
-            None if moved => self.backend.move_password(&source),
-            None => Ok(()),
+        if source.engine.is_file() {
+            return Ok(());
         }
+        if moved {
+            self.backend.move_passwords(&source)?;
+        }
+        self.backend.set_passwords(&source, passwords)
     }
 
     pub fn remove(&mut self, id: Uuid, cx: &mut Context<Self>) -> Result<()> {
         let forgotten = match self.source(id).filter(|s| !s.engine.is_file()) {
-            Some(source) => self.backend.forget_password(source),
+            Some(source) => self.backend.forget_passwords(source),
             None => Ok(()),
         };
         let forgotten = self.store.forget_history(id).and(self.store.forget_column_layouts(id)).and(forgotten);
@@ -203,8 +204,8 @@ impl Workspace {
                 }
             }
             Err(error) => {
-                if error.kind == ErrorKind::Auth {
-                    cx.emit(Action::AskPassword(id));
+                if let Some(secret) = error.missing_secret() {
+                    cx.emit(Action::AskPassword(id, secret));
                 }
                 state.error = Some(error.message);
             }

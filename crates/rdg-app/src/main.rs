@@ -1,12 +1,15 @@
 // Without this, Windows opens a console window next to the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::sync::Arc;
+use std::{process::ExitCode, sync::Arc};
 
 use gpui_kit::assets::AllAssets;
 use rdg_db::{KeychainSecrets, Store};
 
-fn main() {
+fn main() -> ExitCode {
+    if let Some(done) = rdg_db::answer_ssh() {
+        return done;
+    }
     let store = Store::default_location().expect("this system has no settings directory");
     gpui_kit::application().with_assets(AllAssets).run(move |cx| {
         rdg_app::init(cx);
@@ -14,4 +17,5 @@ fn main() {
         cx.spawn(async move |_| window.await.expect("a window can be opened")).detach();
         cx.activate(true);
     });
+    ExitCode::SUCCESS
 }

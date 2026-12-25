@@ -97,7 +97,7 @@ impl SourceColor {
 
 /// Where a database is and how to connect to it.
 ///
-/// The password is deliberately not a field. It lives in a [`crate::SecretStore`],
+/// The passwords are deliberately not fields. They live in a [`crate::SecretStore`],
 /// so that saving or logging a data source can never leak it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DataSource {

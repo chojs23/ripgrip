@@ -19,7 +19,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px,
 };
-use rdg_db::{DataSource, Engine, Result, SourceColor, Ssh, TlsMode};
+use rdg_db::{Credentials, DataSource, Engine, Result, Secret, SourceColor, Ssh, TlsMode};
 
 use crate::{
     backend::Backend,
@@ -28,10 +28,13 @@ use crate::{
     widgets::{choice, dialog_button, dialog_footer, icon_label, plain},
 };
 
-/// The settings the user confirmed. `password` is `None` unless one was typed.
+/// Stands in place of a password that is known.
+const UNCHANGED: &str = "<unchanged>";
+
+/// The settings the user confirmed. Only holds the passwords that were typed.
 pub struct Confirmed {
     pub source: DataSource,
-    pub password: Option<String>,
+    pub passwords: Credentials,
 }
 
 /// Receives the settings. This is not an event, because the dialog is gone before an
@@ -45,8 +48,9 @@ pub struct SourceDialog {
     source: DataSource,
     /// The name follows the other fields until the user types one.
     named: bool,
-    /// An existing password is never shown, so this starts out empty.
+    /// An existing password is never shown, so these start out empty.
     password_typed: bool,
+    ssh_password_typed: bool,
     fields: Fields,
     test: Test,
     _subscriptions: Vec<Subscription>,
@@ -62,6 +66,8 @@ struct Fields {
     database: Entity<InputState>,
     ssh_server: Entity<InputState>,
     ssh_key: Entity<InputState>,
+    /// The password for the server, or the passphrase of the key file.
+    ssh_password: Entity<InputState>,
 }
 
 enum Test {
@@ -138,17 +144,20 @@ impl SourceDialog {
             database: field(&source.database),
             ssh_server: field(&ssh.server),
             ssh_key: field(&ssh.key_file),
+            ssh_password: field(""),
         };
         for (field, hint) in [
             (&fields.ssh_server, "user@host, if the database is behind one"),
-            (&fields.ssh_key, "~/.ssh/…, or empty for the agent and the usual keys"),
+            (&fields.ssh_key, "~/.ssh/…, if it is not one of the usual keys"),
         ] {
             field.update(cx, |field, cx| field.set_placeholder(hint, window, cx));
         }
-        fields.password.update(cx, |field, cx| {
-            field.set_masked(true, window, cx);
-            field.set_placeholder(if is_new { "" } else { "<unchanged>" }, window, cx);
-        });
+        for field in [&fields.password, &fields.ssh_password] {
+            field.update(cx, |field, cx| {
+                field.set_masked(true, window, cx);
+                field.set_placeholder(if is_new { "" } else { UNCHANGED }, window, cx);
+            });
+        }
         let all = [
             &fields.name,
             &fields.host,
@@ -158,12 +167,18 @@ impl SourceDialog {
             &fields.database,
             &fields.ssh_server,
             &fields.ssh_key,
+            &fields.ssh_password,
         ];
         let subscriptions = all.map(|field| {
-            cx.subscribe_in(field, window, |form, field, event: &InputEvent, window, cx| {
+            cx.subscribe_in(field, window, move |form, field, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::Change) {
                     form.named |= *field == form.fields.name;
                     form.password_typed |= *field == form.fields.password;
+                    form.ssh_password_typed |= *field == form.fields.ssh_password;
+                    if !is_new && *field == form.fields.ssh_key {
+                        let hint = if form.has_new_ssh_password(cx) { "" } else { UNCHANGED };
+                        form.fields.ssh_password.update(cx, |field, cx| field.set_placeholder(hint, window, cx));
+                    }
                     form.changed(window, cx);
                 }
             })
@@ -174,6 +189,7 @@ impl SourceDialog {
             source,
             named,
             password_typed: false,
+            ssh_password_typed: false,
             fields,
             test: Test::None,
             _subscriptions: subscriptions.into(),
@@ -202,8 +218,23 @@ impl SourceDialog {
         source
     }
 
-    fn password(&self, cx: &App) -> Option<String> {
-        self.password_typed.then(|| self.fields.password.read(cx).value().to_string())
+    fn passwords(&self, cx: &App) -> Credentials {
+        let text = |field: &Entity<InputState>| field.read(cx).value().to_string();
+        Credentials {
+            password: self.password_typed.then(|| text(&self.fields.password)),
+            ssh: self.has_new_ssh_password(cx).then(|| text(&self.fields.ssh_password)),
+        }
+    }
+
+    /// Also if the old one was for something else. The server must not get the passphrase of
+    /// a key file.
+    fn has_new_ssh_password(&self, cx: &App) -> bool {
+        let has_key = self.has_ssh_key(cx);
+        self.ssh_password_typed || self.source.ssh.as_ref().is_some_and(|old| old.key_file.is_empty() == has_key)
+    }
+
+    fn has_ssh_key(&self, cx: &App) -> bool {
+        !self.fields.ssh_key.read(cx).value().trim().is_empty()
     }
 
     fn is_complete(&self, cx: &App) -> bool {
@@ -246,7 +277,7 @@ impl SourceDialog {
     }
 
     fn run_test(&mut self, cx: &mut Context<Self>) {
-        let job = self.backend.test(&self.settings(cx), self.password(cx));
+        let job = self.backend.test(&self.settings(cx), self.passwords(cx));
         self.test = Test::Running(cx.spawn(async move |form, cx| {
             if let Ok(result) = job.await {
                 let _ = form.update(cx, |form, cx| {
@@ -264,7 +295,7 @@ impl SourceDialog {
         let complete = this.is_complete(cx);
         if complete {
             let (confirmed, on_confirm) =
-                (Confirmed { source: this.settings(cx), password: this.password(cx) }, this.on_confirm.clone());
+                (Confirmed { source: this.settings(cx), passwords: this.passwords(cx) }, this.on_confirm.clone());
             on_confirm(&confirmed, window, cx);
         }
         complete
@@ -314,7 +345,8 @@ impl SourceDialog {
                 .child(row("TLS", tls))
                 .child(input("SSH server", &fields.ssh_server))
                 .when(!fields.ssh_server.read(cx).value().trim().is_empty(), |rows| {
-                    rows.child(input("SSH key", &fields.ssh_key))
+                    let password = if self.has_ssh_key(cx) { "Passphrase" } else { "SSH password" };
+                    rows.child(input("SSH key", &fields.ssh_key)).child(input(password, &fields.ssh_password))
                 })
         };
         let read_only = Checkbox::new("read-only").label("Read-only").checked(self.source.read_only).on_change(
@@ -398,23 +430,34 @@ fn row(label: &'static str, field: impl IntoElement) -> Div {
 }
 
 fn keychain_checkbox(checked: bool) -> Checkbox {
-    Checkbox::new("save-password").label("Save the password in the system keychain").checked(checked)
+    Checkbox::new("save-password").label("Save passwords in the system keychain").checked(checked)
 }
 
 /// Asks for a password that is missing or was refused.
 pub struct PasswordPrompt {
     source: DataSource,
+    secret: Secret,
     password: Entity<InputState>,
     on_confirm: OnConfirm,
 }
 
 impl PasswordPrompt {
-    pub fn open(source: DataSource, on_confirm: OnConfirm, window: &mut Window, cx: &mut App) -> WeakEntity<Self> {
-        let title = SharedString::from(format!("Password for {}", source.name));
+    pub fn open(
+        source: DataSource,
+        secret: Secret,
+        on_confirm: OnConfirm,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> WeakEntity<Self> {
+        let title = match secret {
+            Secret::Password => format!("Password for {}", source.name),
+            Secret::Ssh => format!("SSH Password for {}", source.name),
+        };
+        let title = SharedString::from(title);
         let password = cx.new(|cx| InputState::new(window, cx).masked(true));
         let focus = password.focus_handle(cx);
         window.defer(cx, move |window, cx| focus.focus(window, cx));
-        let prompt = cx.new(|_| Self { source, password, on_confirm });
+        let prompt = cx.new(|_| Self { source, secret, password, on_confirm });
         let opened = prompt.downgrade();
         window.open_dialog(cx, move |dialog, _, cx| {
             let (enter, click) = (prompt.clone(), prompt.clone());
@@ -436,17 +479,22 @@ impl PasswordPrompt {
 
     fn confirm(prompt: &Entity<Self>, window: &mut Window, cx: &mut App) {
         let this = prompt.read(cx);
-        let password = Some(this.password.read(cx).value().to_string());
-        let (confirmed, on_confirm) = (Confirmed { source: this.source.clone(), password }, this.on_confirm.clone());
+        let mut passwords = Credentials::default();
+        passwords.set(this.secret, Some(this.password.read(cx).value().to_string()));
+        let (confirmed, on_confirm) = (Confirmed { source: this.source.clone(), passwords }, this.on_confirm.clone());
         on_confirm(&confirmed, window, cx);
     }
 }
 
 impl Render for PasswordPrompt {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let DataSource { user, host, port, save_password, .. } = &self.source;
-        let server = format!("{host}:{port}");
-        let place = if user.is_empty() { server } else { format!("{user} on {server}") };
+        let DataSource { user, host, port, save_password, ssh, .. } = &self.source;
+        let place = match (self.secret, ssh) {
+            (Secret::Ssh, Some(ssh)) if ssh.key_file.is_empty() => ssh.server.clone(),
+            (Secret::Ssh, Some(ssh)) => format!("Passphrase of the key {}", ssh.key_file),
+            _ if user.is_empty() => format!("{host}:{port}"),
+            _ => format!("{user} on {host}:{port}"),
+        };
         let place = div().text_color(palette(cx).text_muted).child(place);
         let save = cx.listener(|prompt, save: &bool, _, cx| {
             prompt.source.save_password = *save;

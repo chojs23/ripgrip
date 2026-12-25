@@ -21,7 +21,7 @@ use gpui_kit::{
     px, uniform_list,
 };
 use rdg_db::{
-    DataSource, ErrorKind,
+    DataSource,
     compare::{Change, Comparison, Difference},
 };
 use uuid::Uuid;
@@ -150,8 +150,8 @@ impl CompareTab {
                     Ok(structure) => structures.push(structure),
                     Err(error) => {
                         let _ = tab.update_in(cx, |tab, window, cx| {
-                            if error.kind == ErrorKind::Auth {
-                                cx.emit(Action::AskPassword(source.id));
+                            if let Some(secret) = error.missing_secret() {
+                                cx.emit(Action::AskPassword(source.id, secret));
                             }
                             tab.error = Some(format!("{}: {}", source.title(), error.message));
                             tab.loading = None;

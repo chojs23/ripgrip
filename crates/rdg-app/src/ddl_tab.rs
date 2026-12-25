@@ -7,7 +7,7 @@ use gpui_kit::{
     div,
     prelude::{FluentBuilder as _, *},
 };
-use rdg_db::{DataSource, DbObject, ErrorKind, Result};
+use rdg_db::{DataSource, DbObject, Result};
 
 use crate::{
     action::Action,
@@ -89,8 +89,8 @@ impl DdlTab {
                 self.has_text = true;
             }
             Err(error) => {
-                if error.kind == ErrorKind::Auth {
-                    cx.emit(Action::AskPassword(self.source.id));
+                if let Some(secret) = error.missing_secret() {
+                    cx.emit(Action::AskPassword(self.source.id, secret));
                 }
                 self.error = Some(error.message);
             }

@@ -33,8 +33,8 @@ services:
       test: ["CMD", "mariadb-admin", "ping", "-h", "127.0.0.1", "-uroot", "-prdg"]
       interval: 1s
       retries: 60
-  # Lets anyone in without a password or key, but only from this computer, and only to
-  # open tunnels to the servers above.
+  # Lets `tunnel` in without a password or key and `visitor` with one, but only from this
+  # computer, and only to open tunnels to the servers above.
   ssh:
     image: alpine:3.22
     command:
@@ -43,7 +43,8 @@ services:
       - |
         apk add --no-cache openssh-server && ssh-keygen -A
         adduser -D -s /sbin/nologin tunnel && passwd -d tunnel
-        exec /usr/sbin/sshd -D -e -o PermitEmptyPasswords=yes -o AllowTcpForwarding=local
+        adduser -D -s /sbin/nologin visitor && echo visitor:rdg-ssh | chpasswd
+        exec /usr/sbin/sshd -D -e -o PermitEmptyPasswords=yes -o AllowTcpForwarding=local -o PerSourcePenalties=no
     ports: ["127.0.0.1:52222:22"]
     healthcheck:
       test: ["CMD", "nc", "-z", "127.0.0.1", "22"]

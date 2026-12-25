@@ -6,8 +6,8 @@
 use std::time::{Duration, Instant};
 
 use rdg_db::{
-    Catalog, ColumnInfo, DataSource, DbObject, Engine, ErrorKind, Finish, ForeignKey, Index, ObjectKind, Outcome,
-    RoutineKind, Session, Ssh, TableKind, Tunnels, Value, ValueKind, Window,
+    Catalog, ColumnInfo, Credentials, DataSource, DbObject, Engine, ErrorKind, Finish, ForeignKey, Index, ObjectKind,
+    Outcome, RoutineKind, Session, Ssh, TableKind, Tunnels, Value, ValueKind, Window,
     change::{self, Item, PartKind},
     compare::{Change, Comparison},
     compare_rows::{RowChanges, RowComparison, RowDifference, RowDifferences, compare_rows},
@@ -117,8 +117,12 @@ impl Fixture {
     }
 }
 
+fn credentials() -> Credentials {
+    Credentials { password: Some("rdg".into()), ..Credentials::default() }
+}
+
 async fn connect(source: &DataSource) -> Session {
-    Session::connect(source, Some("rdg"), &Tunnels::default()).await.unwrap()
+    Session::connect(source, &credentials(), &Tunnels::default()).await.unwrap()
 }
 
 async fn run(session: &mut Session, sql: &str) -> Finish {
@@ -830,7 +834,7 @@ async fn connects_through_an_ssh_server() {
         // These host names only exist in the network of the containers.
         let ssh = Some(Ssh { server: "bastion".into(), ..Ssh::default() });
         let source = DataSource { host: host.into(), user: user.into(), ssh, ..DataSource::new(engine) };
-        let mut session = Session::connect(&source, Some("rdg"), &tunnels).await.unwrap();
+        let mut session = Session::connect(&source, &credentials(), &tunnels).await.unwrap();
         assert_eq!(rows(&mut session, "SELECT 1").await, [[Some("1".to_owned())]]);
     }
 }
