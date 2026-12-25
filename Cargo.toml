@@ -39,6 +39,7 @@ tokio-postgres = "0.7"
 unicode-width = "0.2"
 uuid = { version = "1", features = ["v4", "v5", "serde"] }
 win32job = "2"
+winresource = "0.1"
 
 # The grid and the SQL lexer are too slow to judge in a plain debug build.
 [profile.dev.package."*"]

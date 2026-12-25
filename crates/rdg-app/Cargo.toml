@@ -23,6 +23,9 @@ tokio.workspace = true
 unicode-width.workspace = true
 uuid.workspace = true
 
+[build-dependencies]
+winresource.workspace = true
+
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
 rusqlite.workspace = true
