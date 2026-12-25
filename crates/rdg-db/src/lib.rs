@@ -29,6 +29,7 @@ pub mod find;
 pub mod guess;
 mod history;
 pub mod import;
+pub mod key_commands;
 pub mod key_edit;
 pub mod keys;
 mod layout;

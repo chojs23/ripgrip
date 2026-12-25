@@ -27,13 +27,34 @@ impl Connection {
         let commands = edit.commands().map_err(DbError::query)?;
         self.reader = None;
         self.call(&[b"WATCH", edit.key.as_slice()]).await?;
-        let mut packet = match self.check_changes(edit, commands).await {
-            Ok(commands) => commands,
+        match self.check_changes(edit, commands).await {
+            Ok(commands) => self.transact(commands).await.map(|_| ()),
             Err(error) => {
                 let _ = self.call(&["UNWATCH"]).await;
-                return Err(error);
+                Err(error)
             }
-        };
+        }
+    }
+
+    /// Runs commands that make a key, unless there is one of this name.
+    pub async fn make(&mut self, name: &[u8], commands: &[String]) -> Result<()> {
+        let mut packet = Vec::with_capacity(commands.len());
+        for command in commands {
+            packet.push(self.read(command).await?);
+        }
+        self.reader = None;
+        self.call(&[b"WATCH", name]).await?;
+        if self.call(&[b"EXISTS", name]).await?.into_text() != "0" {
+            self.call(&["UNWATCH"]).await?;
+            return Err(not_saved(&format!("{} exists already", String::from_utf8_lossy(name))));
+        }
+        // Each of these says how much it has done. A copy of a key that is gone is nothing.
+        let is_nothing = |reply: &Reply| *reply == Reply::Number("0".into());
+        if self.transact(packet).await?.iter().any(is_nothing) { Err(gone()) } else { Ok(()) }
+    }
+
+    /// Runs commands as one, if no key has changed since `WATCH`. Returns their replies.
+    async fn transact(&mut self, mut packet: Vec<Arguments>) -> Result<Vec<Reply>> {
         packet.insert(0, vec![b"MULTI".to_vec()]);
         packet.push(vec![b"EXEC".to_vec()]);
         let mut replies = self.send(&packet).await?;
@@ -45,10 +66,9 @@ impl Connection {
         if results == Reply::Nil {
             return Err(not_saved("the key has changed in this moment. Try it again"));
         }
-        for result in results.accepted()?.into_list() {
-            result.accepted().map_err(|error| DbError::query(format!("Only a part was saved: {}", error.message)))?;
-        }
-        Ok(())
+        let results = results.accepted()?.into_list().into_iter().map(Reply::accepted);
+        let failed = |error: DbError| DbError::query(format!("Not everything was saved: {}", error.message));
+        results.collect::<Result<_>>().map_err(failed)
     }
 
     /// Compares the key with what was loaded. Returns the commands to run.

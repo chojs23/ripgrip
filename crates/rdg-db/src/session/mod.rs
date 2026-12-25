@@ -257,6 +257,14 @@ impl Session {
         }
     }
 
+    /// Runs commands of Redis that make this key. If it exists already, nothing changes.
+    pub async fn make_key(&mut self, name: &[u8], commands: &[String]) -> Result<()> {
+        match &mut self.driver {
+            Driver::Redis(c) => c.make(name, commands).await,
+            _ => Err(DbError::query(format!("{} has no keys to make", self.engine.label()))),
+        }
+    }
+
     /// Submits grid edits: either all of them, or none.
     ///
     /// They become part of an open transaction, and commit by themselves if there is

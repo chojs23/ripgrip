@@ -70,7 +70,7 @@ services:
         (until redis-cli ping | grep -q NOAUTH; do sleep 0.1; done
         for name in ca.pem client.pem client.key; do redis-cli -a rdg -x set /certs/$$name < $$name; done
         redis-cli -a rdg set ready 1) &
-        exec docker-entrypoint.sh redis-server --requirepass rdg --save "" --tls-port 6380 --tls-ca-cert-file ca.pem \
+        exec docker-entrypoint.sh redis-server --requirepass rdg --databases 32 --save "" --tls-port 6380 --tls-ca-cert-file ca.pem \
           --tls-cert-file server.pem --tls-key-file server.key
     ports: ["127.0.0.1:56379:6379", "127.0.0.1:56380:6380"]
     healthcheck:

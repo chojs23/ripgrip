@@ -226,6 +226,12 @@ pub enum Command {
     Apply(Vec<String>),
     /// Submits the edits of a value of Redis. This also ends with [`Event::Applied`].
     ChangeKey(KeyEdit),
+    /// Runs commands that make this key of Redis, if there is none of this name. This also ends with
+    /// [`Event::Applied`].
+    MakeKey {
+        name: String,
+        commands: Vec<String>,
+    },
     /// Changes the structure. This also ends with [`Event::Applied`].
     Execute(Vec<String>),
     Count(String),
@@ -378,6 +384,13 @@ impl Actor {
                 Command::ChangeKey(edit) => {
                     let result = match self.session().await {
                         Ok(session) => session.change_key(&edit).await,
+                        Err(error) => Err(error),
+                    };
+                    self.applied(result);
+                }
+                Command::MakeKey { name, commands } => {
+                    let result = match self.session().await {
+                        Ok(session) => session.make_key(name.as_bytes(), &commands).await,
                         Err(error) => Err(error),
                     };
                     self.applied(result);

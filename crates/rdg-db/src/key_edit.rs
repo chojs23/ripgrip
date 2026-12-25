@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use rdg_sql::redis_quote;
 
-use crate::{Value, keys::KeyKind};
+use crate::{Value, document::json_problem, keys::KeyKind};
 
 /// Takes the place of deleted parts of a list, until all of them go at once. Redis can only
 /// delete by value, and deleting one by one would move those that follow.
@@ -72,6 +72,7 @@ impl KeyEdit {
             let old = change.old.as_deref().map(|row| row.iter().map(bytes).collect::<Vec<_>>());
             let index = || old.as_ref().map(|old| old[0].as_slice());
             commands.extend(match (self.kind, new.as_deref()) {
+                (KeyKind::String, Some([value])) if old.is_none() => Some(command("SET", &[value])),
                 (KeyKind::String, Some([value])) => Some(command("SET", &[value, b"KEEPTTL"])),
                 (KeyKind::Json, Some([value])) => Some(command("JSON.SET", &[b"$", value])),
                 (KeyKind::Hash, Some([field, value])) => Some(command("HSET", &[field, value])),
@@ -85,6 +86,12 @@ impl KeyEdit {
                     has_deleted = true;
                     command("LSET", &[index, DELETED.as_bytes()])
                 }),
+                (KeyKind::Stream, Some([_, fields])) => {
+                    let fields = fields_of(fields)?;
+                    let mut entry = vec![b"*".as_slice()];
+                    entry.extend(fields.iter().flat_map(|(name, value)| [name.as_bytes(), value.as_bytes()]));
+                    Some(command("XADD", &entry))
+                }
                 _ => None,
             });
         }
@@ -108,16 +115,42 @@ impl KeyEdit {
             KeyKind::Hash => &["field", "value"],
             KeyKind::SortedSet => &["member", "score"],
             KeyKind::Set => &["member"],
-            // Redis numbers the parts of a list by itself.
+            // Redis numbers these by itself.
             KeyKind::List => &["", "value"],
-            KeyKind::String | KeyKind::Json | KeyKind::Stream => &["value"],
+            KeyKind::Stream => &["", "fields"],
+            KeyKind::String | KeyKind::Json => &["value"],
         };
         let missing = names.iter().zip(row).find(|(name, value)| !name.is_empty() && **value == Value::Null);
-        match missing {
-            Some((name, _)) => Err(format!("A row has no {name} yet")),
-            None => Ok(row.iter().map(bytes).collect()),
+        if let Some((name, _)) = missing {
+            return Err(format!("A row has no {name} yet"));
+        }
+        let cells: Vec<Vec<u8>> = row.iter().map(bytes).collect();
+        // A transaction of Redis goes on after a command that fails, so nothing wrong may get there.
+        let last = String::from_utf8_lossy(cells.last().map_or(&[], Vec::as_slice));
+        match self.kind {
+            KeyKind::SortedSet if last.parse::<f64>().map_or(true, f64::is_nan) => {
+                Err(format!("The score has to be a number, and not: {last}"))
+            }
+            KeyKind::Json => match json_problem(&last) {
+                Some(problem) => Err(format!("The value is no valid JSON: {problem}")),
+                None => Ok(cells),
+            },
+            _ => Ok(cells),
         }
     }
+}
+
+/// The fields of an entry of a stream, from the JSON that stands for them.
+fn fields_of(json: &[u8]) -> Result<Vec<(String, String)>, String> {
+    let fields = serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(json);
+    let fields = fields.ok().filter(|fields| !fields.is_empty());
+    let fields = fields.ok_or(r#"The fields have to look like {"name": "Ada", "city": "Seoul"}"#)?;
+    let text = |value| match value {
+        serde_json::Value::String(text) => text,
+        serde_json::Value::Null => String::new(),
+        other => other.to_string(),
+    };
+    Ok(fields.into_iter().map(|(name, value)| (name, text(value))).collect())
 }
 
 /// As Redis stores it.

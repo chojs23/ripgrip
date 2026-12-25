@@ -1399,6 +1399,57 @@ fn keys_of_redis_can_expire_and_be_deleted() {
 
 #[test]
 #[ignore = "needs docker compose up"]
+fn keys_of_redis_can_be_made_renamed_and_copied() {
+    let mut app = Driver::open_redis(15, &["SET taken 1"]);
+    app.open_tree_item("db15");
+    app.until_label("1-1 of 1");
+
+    app.click("New Key");
+    app.until_label("New Key in cache / db15");
+    app.type_text("user:1");
+    app.click("Type of the key");
+    app.click_role(Role::MenuItem, "Hash");
+    app.click_field("Field");
+    app.type_text("name");
+    app.click_role(Role::MultilineTextInput, "Value");
+    app.type_text("Ada");
+    app.click_field("Expires in");
+    app.type_text("1h");
+    app.screenshot("redis new key");
+    app.click("Create");
+    app.until_label("user:1 created");
+    // The new key is open, so that more fields can follow.
+    app.until_role(Role::ColumnHeader, "field");
+    assert_eq!(app.copy_cell("value", 0), "Ada");
+    app.until_label("1-2 of 2");
+    assert_eq!(redis(15, "HGETALL user:1"), ["name", "Ada"]);
+
+    app.click_role(Role::ColumnHeader, "key");
+    app.until_cell("key", 1, "user:1");
+    app.choose_in_cell("key", 1, "Duplicate Key…");
+    app.until_label("Duplicate Key in cache / db15");
+    app.type_text("user:2");
+    app.click("Duplicate");
+    app.until_label("user:1 copied to user:2");
+    app.until_cell("key", 2, "user:2");
+    app.choose_in_cell("key", 2, "Rename Key…");
+    app.until_label("Rename Key in cache / db15");
+    app.type_text("taken");
+    app.click("Rename");
+    app.until_label("Nothing was saved: taken exists already");
+    app.screenshot("redis name taken");
+    app.click_field("New name");
+    app.key("secondary-a");
+    app.type_text("visitor:2");
+    app.click("Rename");
+    app.until_label("user:2 renamed to visitor:2");
+    app.until_cell("key", 2, "visitor:2");
+    app.screenshot("redis renamed");
+    assert_eq!(redis(15, "EXISTS user:1 user:2 visitor:2 taken"), [":3"]);
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
 fn the_keys_of_redis_lead_to_their_values() {
     let commands = [
         "SET greeting hello",

@@ -144,7 +144,13 @@ impl Connection {
             packet.push(self.read(command).await?);
         }
         for reply in self.send(&packet).await? {
-            reply.accepted()?;
+            reply.accepted().map_err(|error| match commands.len() {
+                1 => error,
+                _ => {
+                    let note = "Redis undoes nothing, so the other commands may have taken effect.";
+                    DbError { message: format!("{}\n{note}", error.message), ..error }
+                }
+            })?;
         }
         Ok(())
     }

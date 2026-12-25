@@ -9,8 +9,9 @@ use rdg_db::{
     Credentials, DataSource, Engine, ErrorKind, Finish, ResultSet, Session, TlsFiles, TlsMode, Tunnels, Value, Window,
     complete::complete,
     export::{FileExporter, FileFormat, Format},
+    key_commands::{self, NewKey},
     key_edit::{KeyChange, KeyEdit},
-    keys::{self, Browse, KeyKind},
+    keys::{Browse, KeyKind},
 };
 
 /// Tests run at the same time, so each has a database of its own.
@@ -214,13 +215,46 @@ async fn deletes_keys_and_changes_when_they_expire() {
     let commands = ["SET a 1", "RPUSH \"two words\" x", "SET \"\\xff\\x00\" 1", "SET b 1 EX 50", "SET c 1", "SET d 1"];
     let mut session = with_keys(13, &commands).await;
     let name = |key: &[u8]| key.to_vec();
-    session.execute(&keys::delete(&[name(b"a"), name(b"two words"), name(b"\xff\0")])).await.unwrap();
-    session.execute(&keys::expire(&[name(b"b")], None)).await.unwrap();
-    session.execute(&keys::expire(&[name(b"c"), name(b"d")], keys::parse_span("2h"))).await.unwrap();
+    session.execute(&key_commands::delete(&[name(b"a"), name(b"two words"), name(b"\xff\0")])).await.unwrap();
+    session.execute(&key_commands::expire(&[name(b"b")], None)).await.unwrap();
+    session.execute(&key_commands::expire(&[name(b"c"), name(b"d")], key_commands::parse_span("2h"))).await.unwrap();
 
     let left = text(&session.browse(&browse_keys("*", None), Window::ALL).await.unwrap());
     let left: BTreeSet<&str> = left[1..].iter().map(String::as_str).collect();
     assert_eq!(left, BTreeSet::from(["b | string | (nil)", "c | string | 7200", "d | string | 7200"]));
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn makes_renames_and_copies_keys() {
+    let mut session = with_keys(16, &[]).await;
+    let number = |text: &str| Value::Number(text.into());
+    let word = |text: &str| Value::Text(text.into());
+    for (kind, row, expected) in [
+        (KeyKind::String, vec![word("two\nlines")], "two\nlines"),
+        (KeyKind::Hash, vec![word("name"), word("Ada")], "name | Ada"),
+        (KeyKind::List, vec![Value::Null, word("first")], "0 | first"),
+        (KeyKind::Set, vec![word("x")], "x"),
+        (KeyKind::SortedSet, vec![word("low"), number("1.5")], "low | 1.5"),
+        (KeyKind::Json, vec![word("{\"a\": 1}")], "{\"a\":1}"),
+        (KeyKind::Stream, vec![Value::Null, word("{\"b\": \"2\", \"a\": 1}")], "{\"b\":\"2\",\"a\":\"1\"}"),
+    ] {
+        let name = format!("new {}", kind.label());
+        let new = NewKey { name: name.clone(), kind, row, expiry: key_commands::parse_span("1h") };
+        session.make_key(name.as_bytes(), &new.commands().unwrap()).await.unwrap();
+        let shown = session.browse(&Browse::Value { key: name.into(), kind }, Window::ALL).await.unwrap();
+        assert!(text(&shown)[1].ends_with(expected), "{kind:?}: {:?}", text(&shown));
+    }
+
+    let rename = key_commands::rename(b"new Set", "tags");
+    session.make_key(b"tags", &[rename]).await.unwrap();
+    session.make_key(b"copy", &[key_commands::copy(b"tags", "copy")]).await.unwrap();
+    // A name that is taken stays as it is.
+    let error = session.make_key(b"copy", &[key_commands::rename(b"new Hash", "copy")]).await.unwrap_err();
+    assert_eq!(error.message, "Nothing was saved: copy exists already");
+    let found = text(&session.browse(&browse_keys("", Some(KeyKind::Set)), Window::ALL).await.unwrap());
+    let found: BTreeSet<&str> = found[1..].iter().map(String::as_str).collect();
+    assert_eq!(found, BTreeSet::from(["copy | set | 3600", "tags | set | 3600"]));
 }
 
 #[tokio::test]

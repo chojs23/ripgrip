@@ -30,6 +30,11 @@ pub trait ChangeForm: Render {
     /// The SQL for what the form says now, or what is still missing.
     fn statements(&self, cx: &App) -> Result<Vec<String>, SharedString>;
 
+    /// What runs them.
+    fn command(&self, statements: Vec<String>, _: &App) -> Command {
+        Command::Execute(statements)
+    }
+
     /// Where typing starts. Without it the focus is on Cancel, so that Enter alone
     /// changes nothing.
     fn first_field(&self, _: &App) -> Option<FocusHandle> {
@@ -163,7 +168,7 @@ impl<F: ChangeForm> ChangeDialog<F> {
     fn run(&mut self, cx: &mut Context<Self>) {
         if !self.running && !self.statements.is_empty() {
             (self.running, self.error) = (true, None);
-            self.session.send(Command::Execute(self.statements.clone()));
+            self.session.send(self.form.read(cx).command(self.statements.clone(), cx));
             cx.notify();
         }
     }
@@ -182,10 +187,6 @@ impl<F: ChangeForm> ChangeDialog<F> {
                 self.error = Some(format!("{}\n{note}", error.message).into());
                 let id = self.source.id;
                 self.workspace.update(cx, |workspace, cx| workspace.refresh(id, cx));
-            }
-            Err(error) if self.source.engine == Engine::Redis && self.statements.len() > 1 => {
-                let note = "Redis undoes nothing, so the other commands may have taken effect.";
-                self.error = Some(format!("{}\n{note}", error.message).into());
             }
             Err(error) => self.error = Some(error.message.into()),
         }

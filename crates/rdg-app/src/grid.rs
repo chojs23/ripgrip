@@ -99,8 +99,11 @@ pub trait GridModel: 'static {
 /// What can be done with whole keys of Redis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyAction {
-    Delete,
+    New,
+    Rename,
+    Duplicate,
     ChangeExpiry,
+    Delete,
 }
 
 /// What the user wants to change. The grid only knows how to show a model, so its
@@ -120,7 +123,7 @@ pub enum GridEvent {
     CloneRow,
     DeleteRows,
     RevertRows,
-    /// Only if [`GridModel::has_keys`]. This is about the selected rows.
+    /// Only if [`GridModel::has_keys`].
     Keys(KeyAction),
     /// Go to what this one of [`GridModel::links`] names.
     Follow(usize),
@@ -737,7 +740,10 @@ impl<M: GridModel> Render for Grid<M> {
             .on_action(cx.listener(|grid, _: &SelectAll, _, cx| grid.select_all(cx)))
             .on_action(cx.listener(|grid, _: &SetNull, _, cx| grid.emit_if_editable(GridEvent::SetNull, cx)))
             .on_action(cx.listener(|grid, _: &SetDefault, _, cx| grid.emit_if_editable(GridEvent::SetDefault, cx)))
-            .on_action(cx.listener(|grid, _: &CloneRow, _, cx| grid.emit_if_editable(GridEvent::CloneRow, cx)))
+            .on_action(cx.listener(|grid, _: &CloneRow, _, cx| match grid.model(cx).has_keys() {
+                true => cx.emit(GridEvent::Keys(KeyAction::Duplicate)),
+                false => grid.emit_if_editable(GridEvent::CloneRow, cx),
+            }))
             .on_action(cx.listener(|_, _: &FollowLink, _, cx| cx.emit(GridEvent::Follow(0))))
             .on_action(cx.listener(|grid, _: &DeleteRows, _, cx| match grid.model(cx).has_keys() {
                 true => cx.emit(GridEvent::Keys(KeyAction::Delete)),
@@ -1152,8 +1158,15 @@ impl<M: GridModel> TableDelegate for Cells<M> {
                 let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::Follow(index)));
             }))
         };
+        let is_one = self.selected_rows().is_some_and(|rows| rows.start() == rows.end());
         let keys = |menu: PopupMenu| {
             menu.separator()
+                .item(item("New Key…", |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::New))))
+                .when(is_one, |menu| {
+                    menu.item(item("Rename Key…", |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Rename))))
+                        .item(item("Duplicate Key…", |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Duplicate))))
+                })
+                .separator()
                 .item(item("Change Expiry…", |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::ChangeExpiry))))
                 .item(item("Delete Keys…", |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Delete))))
         };
