@@ -21,6 +21,7 @@ use rdg_db::{
     dump::Dump,
     edit::{self, EditTarget, NewValue, RowChange, RowKey},
     export::{self, Exporter, Format},
+    guess::guess,
     import::Import,
     navigate,
     script::Script,
@@ -370,6 +371,7 @@ async fn imports_a_file(server: Server) {
         format: preview.format,
         schema: fixture.schema.clone(),
         table: "customers".into(),
+        create: Vec::new(),
         columns: table.columns.iter().map(|column| (column.clone(), field(&column.name))).collect(),
         empty_is_null: true,
     };
@@ -384,6 +386,45 @@ async fn imports_a_file(server: Server) {
         ("1399@example.com", Some("'1399'")),
     ];
     assert_eq!(found, expected.map(|(email, notes)| [Some(email.to_owned()), notes.map(str::to_owned)]));
+}
+
+/// The types come from the values in the file, so the database has to take all of them.
+async fn imports_a_file_into_a_new_table(server: Server) {
+    let fixture = Fixture::new(server).await;
+    let engine = fixture.source.engine;
+    let mut session = fixture.session().await;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("visits.csv");
+    let text = "id,zip,price,ratio,day,at,seen,zoned,open,token,note\n\
+                1,01234,1.50,1e-3,2024-02-29,08:30,2024-02-29T08:30,2024-01-01T10:00:00Z,true,\
+                6f1f2c1e-0d0a-4b0a-9a51-0d6b6c1f9f10,x\n\
+                3000000000,99999,-20,2,1999-12-31,23:59:59.5,2024-02-29,2024-01-01 10:00:00+09:00,FALSE,\
+                6f1f2c1e-0d0a-4b0a-9a51-0d6b6c1f9f11,\n";
+    std::fs::write(&path, text).unwrap();
+
+    let preview = Preview::read(&path, None).unwrap();
+    let guesses = guess(&path, preview.format, || true).unwrap();
+    let column = |(name, guess): (&String, &rdg_db::guess::FieldGuess)| {
+        let is_key = name == "id";
+        let type_name = guess.type_name(engine, true, is_key);
+        ColumnInfo { name: name.clone(), type_name, primary_key: is_key, not_null: is_key, ..ColumnInfo::default() }
+    };
+    let columns: Vec<ColumnInfo> = preview.fields.iter().zip(&guesses).map(column).collect();
+    let designed = columns.iter().map(|info| DesignedColumn { origin: None, info: info.clone() }).collect();
+    let design =
+        Design { schema: fixture.schema.clone(), name: "visits".into(), columns: designed, ..Design::default() };
+    let import = Import {
+        path,
+        format: preview.format,
+        schema: fixture.schema.clone(),
+        table: "visits".into(),
+        create: design.create(engine).unwrap(),
+        columns: columns.into_iter().enumerate().map(|(field, column)| (column, field)).collect(),
+        empty_is_null: true,
+    };
+    assert_eq!(session.import(&import, |_| true).await.unwrap(), Outcome { count: 2, warning: None });
+    let found = rows(&mut session, "SELECT id, zip FROM visits WHERE price < 1.6 AND day > '2000-01-01'").await;
+    assert_eq!(found, [[Some("1".to_owned()), Some("01234".to_owned())]]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -408,6 +449,7 @@ async fn new_rows_are_numbered_after_the_imported_ones() {
         path,
         schema: fixture.schema.clone(),
         table: "numbers".into(),
+        create: Vec::new(),
         columns: table.columns.iter().cloned().enumerate().map(|(field, column)| (column, field)).collect(),
         empty_is_null: true,
     };
@@ -805,6 +847,7 @@ for_each_engine!(
     rolls_back_a_manual_transaction,
     finds_the_table_behind_a_query,
     imports_a_file,
+    imports_a_file_into_a_new_table,
     finds_the_rows_that_belong_to_a_row,
     renames_and_drops_what_is_in_a_database,
     creates_and_changes_a_table,

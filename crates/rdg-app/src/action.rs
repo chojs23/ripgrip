@@ -105,6 +105,11 @@ pub enum Action {
         source: Uuid,
         table: DbObject,
     },
+    /// Asks for a file, and makes a table of its records.
+    ImportNew {
+        source: Uuid,
+        schema: String,
+    },
     /// Asks which schemas of a database the explorer shows.
     ChooseSchemas(Uuid),
     HideSchema {

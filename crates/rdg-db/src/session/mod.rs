@@ -174,7 +174,7 @@ impl Session {
     }
 
     /// In manual mode the first statement opens the transaction.
-    async fn begin_if_manual(&mut self) -> Result<()> {
+    pub(crate) async fn begin_if_manual(&mut self) -> Result<()> {
         if self.manual && !self.in_transaction {
             // Without autocommit, MySQL does this by itself.
             if self.engine != Engine::Mysql {
@@ -246,24 +246,14 @@ impl Session {
     /// `progress` gets the number of rows so far. It can stop the import by returning
     /// `false`.
     pub async fn import(&mut self, import: &Import, mut progress: impl FnMut(usize) -> bool) -> Result<Outcome> {
-        self.begin_if_manual().await?;
-        let [begin, accept, undo] = self.step();
-        self.exec(begin).await?;
-        let result = match self.import_all(import, &mut progress).await {
-            Ok(count) => {
-                let columns: Vec<&str> = import.columns.iter().map(|(column, _)| column.name.as_str()).collect();
-                let warning = self.pass_numbers(&import.table_name(self.engine), &columns).await;
-                warning.map(|warning| Outcome { count, warning })
-            }
-            Err(error) => Err(error),
+        let table = import.table_name(self.engine);
+        let fill = async |session: &mut Session| {
+            let count = session.import_all(import, &mut progress).await?;
+            let columns: Vec<&str> = import.columns.iter().map(|(column, _)| column.name.as_str()).collect();
+            let warning = session.pass_numbers(&table, &columns).await?;
+            Ok(Outcome { count, warning })
         };
-        match result {
-            Ok(imported) => self.exec(accept).await.map(|()| imported),
-            Err(error) => {
-                let _ = self.exec(undo).await;
-                Err(error)
-            }
-        }
+        self.make_and_fill(&import.create, &table, fill).await
     }
 
     async fn import_all(&mut self, import: &Import, progress: &mut impl FnMut(usize) -> bool) -> Result<usize> {

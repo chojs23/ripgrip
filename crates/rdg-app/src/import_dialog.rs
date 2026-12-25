@@ -129,6 +129,7 @@ impl ImportForm {
             format: preview.format,
             schema: self.schema.clone(),
             table: self.table.clone(),
+            create: Vec::new(),
             columns: columns.collect(),
             empty_is_null: self.empty_is_null,
         })
@@ -137,55 +138,13 @@ impl ImportForm {
 
     fn options(&self, format: CsvFormat, cx: &Context<Self>) -> Div {
         let form = cx.entity();
-        let reread = move |change: fn(&mut CsvFormat, CsvFormat)| {
-            let form = form.clone();
-            move |wanted: CsvFormat, _: &mut Window, cx: &mut App| {
-                form.update(cx, |form, cx| {
-                    let Some(preview) = &form.preview else { return };
-                    let mut format = preview.format;
-                    change(&mut format, wanted);
-                    form.read(Some(format), cx);
-                });
-            }
-        };
-        let delimiters = DELIMITERS.map(|delimiter| CsvFormat { delimiter, ..format });
-        let delimiter = choice(
-            "Delimiter",
-            delimiters,
-            format,
-            |format| match format.delimiter {
-                b',' => "Comma".into(),
-                b';' => "Semicolon".into(),
-                b'\t' => "Tab".into(),
-                _ => "Pipe".into(),
-            },
-            reread(|format, wanted| format.delimiter = wanted.delimiter),
-        );
-        let encodings = ENCODINGS.map(|encoding| CsvFormat { encoding, ..format });
-        let encoding = choice(
-            "Encoding",
-            encodings,
-            format,
-            |format| match format.encoding.name() {
-                "EUC-KR" => "Korean (EUC-KR, CP949)".into(),
-                "Shift_JIS" => "Japanese (Shift JIS)".into(),
-                "windows-1252" => "Western (Windows-1252)".into(),
-                name => name.into(),
-            },
-            reread(|format, wanted| format.encoding = wanted.encoding),
-        );
-        let header = reread(|format, wanted| format.has_header = wanted.has_header);
-        let header = Checkbox::new("header")
-            .label("First row has the names")
-            .checked(format.has_header)
-            .on_change(move |on, window, cx| header(CsvFormat { has_header: *on, ..format }, window, cx));
-        let nulls = Checkbox::new("nulls").label("Empty is NULL").checked(self.empty_is_null).on_change(cx.listener(
-            |form, on, _, cx| {
-                form.empty_is_null = *on;
-                cx.notify();
-            },
-        ));
-        h_flex().flex_wrap().gap(px(12.)).child(delimiter).child(encoding).child(header).child(nulls)
+        let on_format =
+            move |format, _: &mut Window, cx: &mut App| form.update(cx, |form, cx| form.read(Some(format), cx));
+        let on_nulls = cx.listener(|form, on: &bool, _, cx| {
+            form.empty_is_null = *on;
+            cx.notify();
+        });
+        format_options(format, self.empty_is_null, on_format, on_nulls)
     }
 
     /// A table column, the field that goes into it, and the first values.
@@ -206,14 +165,7 @@ impl ImportForm {
                     cx.notify();
                 });
             });
-        let values = field.map(|field| {
-            let shown = |text: &Option<String>| match text {
-                Some(text) if text.is_empty() => "\"\"".to_owned(),
-                Some(text) => text.replace('\n', " "),
-                None => "—".to_owned(),
-            };
-            preview.records.iter().map(|record| shown(&record[field])).collect::<Vec<_>>().join(" · ")
-        });
+        let values = field.map(|field| first_values(preview, field, cx));
         h_flex()
             .gap(px(12.))
             .child(
@@ -227,15 +179,7 @@ impl ImportForm {
                     .child(div().text_color(colors.text_faint).child(column.type_name.clone())),
             )
             .child(div().w(px(190.)).flex_none().child(field_choice))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .font_family(CODE_FONT)
-                    .text_color(colors.text_muted)
-                    .children(values),
-            )
+            .children(values)
     }
 }
 
@@ -256,4 +200,60 @@ impl Render for ImportForm {
         });
         v_flex().gap(px(12.)).children(content).children(error)
     }
+}
+
+/// How to read the file. Also for a table that does not exist yet.
+pub fn format_options(
+    format: CsvFormat,
+    empty_is_null: bool,
+    on_format: impl Fn(CsvFormat, &mut Window, &mut App) + Clone + 'static,
+    on_nulls: impl Fn(&bool, &mut Window, &mut App) + 'static,
+) -> Div {
+    let delimiter = choice(
+        "Delimiter",
+        DELIMITERS.map(|delimiter| CsvFormat { delimiter, ..format }),
+        format,
+        |format| match format.delimiter {
+            b',' => "Comma".into(),
+            b';' => "Semicolon".into(),
+            b'\t' => "Tab".into(),
+            _ => "Pipe".into(),
+        },
+        on_format.clone(),
+    );
+    let encoding = choice(
+        "Encoding",
+        ENCODINGS.map(|encoding| CsvFormat { encoding, ..format }),
+        format,
+        |format| match format.encoding.name() {
+            "EUC-KR" => "Korean (EUC-KR, CP949)".into(),
+            "Shift_JIS" => "Japanese (Shift JIS)".into(),
+            "windows-1252" => "Western (Windows-1252)".into(),
+            name => name.into(),
+        },
+        on_format.clone(),
+    );
+    let header = Checkbox::new("header")
+        .label("First row has the names")
+        .checked(format.has_header)
+        .on_change(move |on, window, cx| on_format(CsvFormat { has_header: *on, ..format }, window, cx));
+    let nulls = Checkbox::new("nulls").label("Empty is NULL").checked(empty_is_null).on_change(on_nulls);
+    h_flex().flex_wrap().gap(px(12.)).child(delimiter).child(encoding).child(header).child(nulls)
+}
+
+/// Shows what the first records have in a field.
+pub fn first_values(preview: &Preview, field: usize, cx: &App) -> Div {
+    let shown = |text: &Option<String>| match text {
+        Some(text) if text.is_empty() => "\"\"".to_owned(),
+        Some(text) => text.replace('\n', " "),
+        None => "—".to_owned(),
+    };
+    let values: Vec<String> = preview.records.iter().map(|record| shown(&record[field])).collect();
+    div()
+        .flex_1()
+        .min_w_0()
+        .truncate()
+        .font_family(CODE_FONT)
+        .text_color(palette(cx).text_muted)
+        .child(values.join(" · "))
 }

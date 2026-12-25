@@ -42,6 +42,7 @@ use crate::{
     go_to::GoTo,
     grid,
     import_dialog::ImportForm,
+    import_new_dialog::ImportNewForm,
     keys::{self, Area, Command, bind},
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
     schema_dialog::SchemaDialog,
@@ -219,6 +220,8 @@ pub struct MainWindow {
     status: Status,
     /// Clears the status later. Dropping it cancels that.
     status_timer: Option<Task<()>>,
+    /// Opens as soon as the structure of its data source has it.
+    new_table: Option<(Uuid, DbObject)>,
     /// Has the focus while there is no tab, so that shortcuts still work.
     focus: FocusHandle,
     password_prompt: WeakEntity<PasswordPrompt>,
@@ -322,7 +325,10 @@ impl MainWindow {
                     app.activate(app.active, window, cx);
                 }
             }),
-            cx.observe(&workspace, |_, _, cx| cx.notify()),
+            cx.observe_in(&workspace, window, |app, _, window, cx| {
+                app.open_new_table(window, cx);
+                cx.notify();
+            }),
             cx.subscribe_in(&workspace, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)),
             cx.subscribe_in(&explorer, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)),
             cx.observe_window_activation(window, |app, window, cx| {
@@ -367,6 +373,7 @@ impl MainWindow {
             active: 0,
             status,
             status_timer: None,
+            new_table: None,
             focus,
             password_prompt: WeakEntity::new_invalid(),
             quit_question: None,
@@ -588,6 +595,14 @@ impl MainWindow {
                     });
                 }
             }
+            Action::ImportNew { source, schema } => {
+                let (source, schema) = (*source, schema.clone());
+                if self.writable(source, cx).is_some() {
+                    choose_file(window, cx, move |app, path, window, cx| {
+                        app.import_new(path, source, schema, window, cx);
+                    });
+                }
+            }
             Action::Dump { source, schema, table } => {
                 let (source, schema, table) = (*source, schema.clone(), table.clone());
                 let name = format!("{}.sql", table.as_ref().unwrap_or(&schema));
@@ -752,6 +767,23 @@ impl MainWindow {
         ImportForm::open(path, to, source, &workspace, on_done, window, cx);
     }
 
+    /// Makes a table of the records of a file, and shows it.
+    pub fn import_new(&mut self, path: PathBuf, id: Uuid, schema: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(source) = self.writable(id, cx) else { return };
+        let app = cx.weak_entity();
+        let on_done = move |Done { source, work, outcome }: Done, window: &mut Window, cx: &mut App| {
+            let Work::Import(import) = &*work else { return };
+            let (schema, name) = (import.schema.clone(), import.table.clone());
+            let _ = app.update(cx, |app, cx| {
+                app.say_outcome(format!("{} imported into {name}", counted(outcome.count, "row")), outcome, cx);
+                let table = DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) };
+                app.structure_changed(source.id, Some(&table), window, cx);
+                app.new_table = Some((source.id, table));
+            });
+        };
+        ImportNewForm::open(path, schema, source, &self.workspace, on_done, window, cx);
+    }
+
     /// Writes a schema, or only one of its tables.
     pub fn dump(
         &mut self,
@@ -829,6 +861,13 @@ impl MainWindow {
             });
         };
         CopyForm::open(source, object, table, &workspace, on_done, window, cx);
+    }
+
+    fn open_new_table(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let is_loading = |id| self.workspace.read(cx).state(id).is_some_and(|state| state.is_loading());
+        if let Some((source, table)) = self.new_table.take_if(|(source, _)| !is_loading(*source)) {
+            self.handle(&explorer::open_object(source, &table), window, cx);
+        }
     }
 
     fn say_outcome(&mut self, mut text: String, outcome: Outcome, cx: &mut Context<Self>) {

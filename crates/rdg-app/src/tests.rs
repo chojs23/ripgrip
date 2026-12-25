@@ -997,6 +997,30 @@ fn a_file_is_imported_into_a_table() {
 }
 
 #[test]
+fn a_file_becomes_a_new_table() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "customers");
+    let path = app.folder.path().join("price list.csv");
+    std::fs::write(&path, "id,Code,Price,Since\n1,007,2.50,2024-02-29\n2,012,,2024-03-01\n").unwrap();
+    let source = Store::new(app.folder.path()).load_sources().unwrap()[0].id;
+    let main = app.main.clone();
+    app.act(|window, cx| main.update(cx, |main, cx| main.import_new(path, source, "main".into(), window, cx)));
+    app.until_label("Type of Since");
+    app.click_field("Name for Code");
+    app.key("secondary-a");
+    app.type_text("article");
+    app.screenshot("import new");
+    app.click("Import");
+    // It is shown at once, and has a key, so its rows can be edited.
+    app.until_role(Role::ColumnHeader, "article");
+    assert_eq!(app.copy_cell("article", 0), "007");
+    app.screenshot("imported");
+    let columns = "SELECT group_concat(name || ' ' || type || ' ' || pk, ', ') FROM pragma_table_info('price_list')";
+    assert_eq!(app.scalar(columns), "id INTEGER 1, article TEXT 0, Price DECIMAL 0, Since DATE 0");
+}
+
+#[test]
 fn a_running_import_is_stopped() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

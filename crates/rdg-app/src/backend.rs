@@ -24,6 +24,7 @@ use rdg_db::{
     csv::{CsvFormat, Preview},
     dump::Dump,
     export::{Exporter, Format},
+    guess::{self, FieldGuess},
     import::Import,
     script::Script,
     structure::Structure,
@@ -111,6 +112,16 @@ impl Backend {
     pub fn preview(&self, path: PathBuf, format: Option<CsvFormat>) -> Job<Result<Preview>> {
         let (sender, receiver) = oneshot::channel();
         self.runtime.spawn_blocking(move || sender.send(Preview::read(&path, format)));
+        receiver
+    }
+
+    /// Reads all of such a file. This stops when nobody waits for it any more.
+    pub fn guess(&self, path: PathBuf, format: CsvFormat) -> Job<Result<Vec<FieldGuess>>> {
+        let (sender, receiver) = oneshot::channel();
+        self.runtime.spawn_blocking(move || {
+            let guesses = guess::guess(&path, format, || !sender.is_closed());
+            sender.send(guesses)
+        });
         receiver
     }
 

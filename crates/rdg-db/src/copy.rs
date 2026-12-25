@@ -130,38 +130,56 @@ impl Session {
         reader: Option<Session>,
         mut progress: impl FnMut(usize) -> bool,
     ) -> Result<Outcome> {
-        let is_mysql = self.engine() == Engine::Mysql;
         self.keep_zeros().await?;
-        if is_mysql {
-            // Creating a table ends a transaction there, so it has to come first.
-            self.execute(&copy.create).await?;
+        let fill = async |session: &mut Session| session.copy_rows(copy, reader, &mut progress).await;
+        self.make_and_fill(&copy.create, &copy.target(), fill).await
+    }
+
+    /// Runs `create` if there is a table to make, and then `fill`: either both, or nothing.
+    pub(crate) async fn make_and_fill(
+        &mut self,
+        create: &[String],
+        table: &str,
+        fill: impl AsyncFnOnce(&mut Session) -> Result<Outcome>,
+    ) -> Result<Outcome> {
+        // Creating a table ends a transaction in MySQL, so it has to come first.
+        let comes_first = self.engine() == Engine::Mysql && !create.is_empty();
+        if comes_first {
+            self.execute(create).await?;
         }
+        self.begin_if_manual().await?;
         let [begin, accept, undo] = self.step();
         self.exec(begin).await?;
-        let copied = self.copy_all(copy, reader, &mut progress, !is_mysql).await;
-        let result = match copied {
+        let mut created = Ok(());
+        for sql in create.iter().filter(|_| !comes_first) {
+            created = self.exec(sql).await;
+            if created.is_err() {
+                break;
+            }
+        }
+        let filled = match created {
+            Ok(()) => fill(self).await,
+            Err(error) => Err(error),
+        };
+        let result = match filled {
             Ok(outcome) => self.exec(accept).await.map(|()| outcome),
             Err(error) => {
                 let _ = self.exec(undo).await;
                 Err(error)
             }
         };
-        if result.is_err() && is_mysql && !copy.create.is_empty() {
-            let _ = self.exec(&format!("DROP TABLE {}", copy.target())).await;
+        if result.is_err() && comes_first {
+            let _ = self.exec(&format!("DROP TABLE {table}")).await;
         }
         result
     }
 
-    async fn copy_all(
+    async fn copy_rows(
         &mut self,
         copy: &TableCopy,
         reader: Option<Session>,
         progress: &mut impl FnMut(usize) -> bool,
-        create: bool,
     ) -> Result<Outcome> {
-        for sql in copy.create.iter().filter(|_| create) {
-            self.exec(sql).await?;
-        }
         if !copy.with_rows {
             return Ok(Outcome::default());
         }
@@ -452,7 +470,7 @@ impl Family {
     }
 
     /// `is_indexed` says that the column is in a key or an index.
-    fn name(&self, engine: Engine, is_indexed: bool) -> String {
+    pub fn name(&self, engine: Engine, is_indexed: bool) -> String {
         let with = |name: &str, arguments: &Option<String>| match arguments {
             Some(arguments) => format!("{name}({arguments})"),
             None => name.to_owned(),

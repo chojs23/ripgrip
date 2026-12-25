@@ -20,6 +20,8 @@ pub struct Import {
     pub format: CsvFormat,
     pub schema: String,
     pub table: String,
+    /// Makes the table. Empty if it is there.
+    pub create: Vec<String>,
     /// The columns to fill, each with the position of its field in the file.
     pub columns: Vec<(ColumnInfo, usize)>,
     /// Empty fields become NULL. Otherwise they are an empty text, as if in quotes.

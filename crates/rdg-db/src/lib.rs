@@ -4,7 +4,7 @@
 //! - [`Session`]: one open connection that runs statements
 //! - [`Catalog`]: the introspected schemas, tables and columns
 //! - [`structure`]: a whole schema as SQL
-//! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`copy`], [`compare`], [`compare_rows`],
+//! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`guess`], [`copy`], [`compare`], [`compare_rows`],
 //!   [`diagram`], [`complete`], [`find`] and [`navigate`]: features built on top of those
 
 mod askpass;
@@ -23,6 +23,7 @@ pub mod edit;
 mod error;
 pub mod export;
 pub mod find;
+pub mod guess;
 mod history;
 pub mod import;
 mod layout;

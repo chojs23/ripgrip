@@ -841,6 +841,7 @@ fn change_menu(
     }
     if let Target::Schema(schema) | Target::Tables(schema) = &node.target {
         entries.push(("New Table…", Action::EditTable { source, schema: schema.clone(), table: None }));
+        entries.push(("Import CSV as New Table…", Action::ImportNew { source, schema: schema.clone() }));
     }
     if let Target::Schema(schema) = &node.target {
         entries.push(("New View in Console", Action::NewQuery { source, sql: template::view(engine, schema) }));
