@@ -213,11 +213,13 @@ impl Session {
         ];
         facts.extend(share(wanted.saturating_sub(reads), reads).map(|hits| fact("Buffer Pool Hits", hits)));
 
+        // When its table is full, the server counts all further statements in one row without text.
         let statements = format!(
             "SELECT COUNT_STAR AS calls, ROUND(AVG_TIMER_WAIT / 1e9, 2) AS `mean ms`,
                     ROUND(SUM_TIMER_WAIT / 1e9) AS `total ms`, DIGEST_TEXT AS query,
                     SUM_ROWS_EXAMINED AS `rows read`, SUM_ROWS_SENT AS `rows sent`, SCHEMA_NAME AS `database`
              FROM performance_schema.events_statements_summary_by_digest
+             WHERE DIGEST_TEXT IS NOT NULL
              ORDER BY SUM_TIMER_WAIT DESC LIMIT {MAX_STATEMENTS}"
         );
         let rows = match settings.number(4) {
