@@ -70,26 +70,40 @@ pub fn commands() -> Vec<Command> {
     ]
 }
 
-/// Only macOS shows these menus, so they may hold its own items.
-pub fn menus() -> [Menu; 7] {
-    [
-        Menu::new(NAME).items([
+/// Whether the menus are in the window. On macOS they are at the top of the screen, where tests
+/// cannot reach them. So tests have them in the window on every system.
+pub const MENUS_IN_WINDOW: bool = cfg!(any(test, not(target_os = "macos")));
+
+pub fn menus() -> Vec<Menu> {
+    let mut file = vec![
+        MenuItem::action("New Query Console", NewConsole),
+        MenuItem::action("Open SQL File…", OpenFile),
+        MenuItem::separator(),
+        MenuItem::action("Save", Save),
+        MenuItem::action("Save As…", SaveAs),
+        MenuItem::separator(),
+        MenuItem::action("Close Tab", CloseTab),
+    ];
+    let mut menus = Vec::new();
+    if MENUS_IN_WINDOW {
+        file.extend([
+            MenuItem::separator(),
+            MenuItem::action("Settings…", OpenSettings),
+            MenuItem::separator(),
+            MenuItem::action("Exit", Quit),
+        ]);
+    } else {
+        menus.push(Menu::new(NAME).items([
             MenuItem::action("Settings…", OpenSettings),
             MenuItem::separator(),
             MenuItem::action("Hide ripgrip", Hide),
             MenuItem::action("Hide Others", HideOthers),
             MenuItem::separator(),
             MenuItem::action("Quit ripgrip", Quit),
-        ]),
-        Menu::new("File").items([
-            MenuItem::action("New Query Console", NewConsole),
-            MenuItem::action("Open SQL File…", OpenFile),
-            MenuItem::separator(),
-            MenuItem::action("Save", Save),
-            MenuItem::action("Save As…", SaveAs),
-            MenuItem::separator(),
-            MenuItem::action("Close Tab", CloseTab),
-        ]),
+        ]));
+    }
+    menus.extend([
+        Menu::new("File").items(file),
         Menu::new("Edit").items([
             MenuItem::os_action("Undo", Undo, OsAction::Undo),
             MenuItem::os_action("Redo", Redo, OsAction::Redo),
@@ -136,5 +150,6 @@ pub fn menus() -> [Menu; 7] {
             MenuItem::action("Close Other Tabs", CloseOtherTabs),
             MenuItem::action("Close All Tabs", CloseAllTabs),
         ]),
-    ]
+    ]);
+    menus
 }

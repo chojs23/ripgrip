@@ -618,7 +618,7 @@ impl MainWindow {
         let dragged = DraggedTab { id: view.id(), title: title.clone() };
         let drop_edge = colors.accent;
         let element = widgets::tab(("tab", index).into(), view.icon(cx), view.tint(colors, cx), shown, selected, cx)
-            .when(tab.preview, |tab| tab.italic())
+            .when(tab.preview, |tab| tab.border_dashed().border_color(colors.tab_edge))
             .on_click(cx.listener(move |app, event: &ClickEvent, window, cx| {
                 app.tabs.list[index].preview &= event.click_count() < 2;
                 app.activate(index, window, cx);

@@ -8,14 +8,16 @@ mod waiting;
 use std::{collections::BTreeSet, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, App, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, Pixels,
-    QuitMode, Subscription, Task, TitlebarOptions, WeakEntity, Window, WindowBounds, WindowDecorations, WindowOptions,
+    AnyElement, AnyWindowHandle, App, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, Menu,
+    Pixels, QuitMode, Subscription, Task, TitlebarOptions, WeakEntity, Window, WindowBounds, WindowDecorations,
+    WindowOptions,
     assets::IconName,
     component::{
-        ActiveTheme as _, ThemeMode, TitleBar, WindowExt as _,
+        ActiveTheme as _, GlobalState, ThemeMode, TitleBar, WindowExt as _,
         button::Button,
         dialog::DialogId,
         h_flex,
+        menu::AppMenuBar,
         resizable::{h_resizable, resizable_panel, v_resizable},
         v_flex,
     },
@@ -35,9 +37,9 @@ use crate::{
     action::{Action, Status, counted},
     app::{
         commands::{
-            CloseAllTabs, CloseOtherTabs, CloseTab, Explain, GoToName, Hide, HideOthers, Minimize, NextTab, OpenFile,
-            OpenSettings, OpenTemplates, PinTab, PreviousTab, Quit, Reload, ReopenTab, Run, Save, SaveAs, ShowHistory,
-            ToggleExplorer, commands, menus,
+            CloseAllTabs, CloseOtherTabs, CloseTab, Explain, GoToName, Hide, HideOthers, MENUS_IN_WINDOW, Minimize,
+            NextTab, OpenFile, OpenSettings, OpenTemplates, PinTab, PreviousTab, Quit, Reload, ReopenTab, Run, Save,
+            SaveAs, ShowHistory, ToggleExplorer, commands, menus,
         },
         tab::Tab,
         tabs::{Tabs, Which},
@@ -98,6 +100,9 @@ pub fn init(cx: &mut App) {
     keys::install(commands.into_iter().flatten().collect(), cx);
     // The menus show the shortcuts, as they are at that time.
     settings::on_change(cx, |cx| cx.set_menus(menus()));
+    if MENUS_IN_WINDOW {
+        GlobalState::global_mut(cx).set_app_menus(menus().into_iter().map(Menu::owned).collect());
+    }
     settings::apply(Settings::default(), cx);
 }
 
@@ -139,6 +144,7 @@ pub fn open_window(store: Store, secrets: Arc<dyn SecretStore>, cx: &mut App) ->
 pub struct MainWindow {
     workspace: Entity<Workspace>,
     explorer: Entity<Explorer>,
+    menu_bar: Option<Entity<AppMenuBar>>,
     explorer_visible: bool,
     tabs: Tabs,
     status: Status,
@@ -225,6 +231,7 @@ impl MainWindow {
         let mut app = Self {
             workspace,
             explorer,
+            menu_bar: MENUS_IN_WINDOW.then(|| AppMenuBar::new(cx)),
             explorer_visible: true,
             tabs: Tabs::default(),
             status,
@@ -1014,7 +1021,9 @@ impl MainWindow {
         let settings = icon_button(IconName::Settings, "Settings", true, cx)
             .on_click(cx.listener(|app, _, window, cx| app.on_settings(&OpenSettings, window, cx)));
         let buttons = h_flex().mr(px(8.)).gap(px(4.)).occlude().child(theme).child(settings);
-        TitleBar::new().h(TITLE_BAR_HEIGHT).on_close_window(close).child(name).child(buttons)
+        let menu_bar = self.menu_bar.clone().map(|bar| h_flex().h_full().flex_none().occlude().child(bar));
+        let start = h_flex().h_full().gap(px(12.)).children(menu_bar).child(name);
+        TitleBar::new().h(TITLE_BAR_HEIGHT).on_close_window(close).child(start).child(buttons)
     }
 
     fn stripe(&self, cx: &mut Context<Self>) -> Div {

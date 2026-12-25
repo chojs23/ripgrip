@@ -233,11 +233,12 @@ impl Driver {
     }
 
     /// Some buttons are off until the structure of a database is read, and a click would do
-    /// nothing before that.
+    /// nothing before that. Of several, this takes the last one, as a dialog is drawn after what
+    /// is behind it.
     #[track_caller]
     fn click(&mut self, label: &str) {
         let is_ready = |e: &ElementSnapshot| e.visible() && e.disabled() != Some(true);
-        let element = self.until(label, |window| window.find_all_by_label(label).into_iter().find(is_ready));
+        let element = self.until(label, |window| window.find_all_by_label(label).into_iter().rfind(is_ready));
         self.click_element(&element, 1);
     }
 
@@ -840,6 +841,22 @@ fn tabs_can_be_reached_and_moved() {
     app.act(|window, cx| window.drag(from, to, cx));
     assert_eq!(app.tabs(), ["orders", "open_orders", "customers"]);
     app.until_role(Role::ColumnHeader, "vip");
+}
+
+#[test]
+fn the_menus_do_what_the_shortcuts_do() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    app.click("File");
+    app.screenshot("menus");
+    app.click_role(Role::MenuItem, "New Query Console");
+    app.until_label("SQL");
+    app.type_text("select 1");
+    app.click("Code");
+    app.click_role(Role::MenuItem, "Format SQL");
+    app.screenshot("menus after");
+    assert_eq!(app.copy_all().trim_end(), "SELECT 1");
 }
 
 #[test]
