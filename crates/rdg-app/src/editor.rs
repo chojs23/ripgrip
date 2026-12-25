@@ -221,7 +221,7 @@ impl SqlEditor {
 
     fn on_toggle_comment(&mut self, _: &ToggleComment, window: &mut Window, cx: &mut Context<Self>) {
         let (text, selection) = (self.text(cx), self.state.read(cx).selected_range());
-        let edit = toggle_comment(&text, selection.clone());
+        let edit = toggle_comment(&text, selection.clone(), self.dialect());
         let start = edit.range.start;
         let changed = start..start + edit.text.len();
         // Without a selection the caret goes to the next line, ready for the next press.

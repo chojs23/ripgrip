@@ -1,23 +1,27 @@
-//! Finds SQL that a database accepts, but that is rarely what somebody wants.
+//! Finds statements that a database accepts, but that is rarely what somebody wants.
 
 use std::ops::Range;
 
 use crate::{
     Dialect, Token, TokenKind,
     context::{relation, significant},
-    split,
+    redis, split,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Warning {
     pub range: Range<usize>,
     pub message: String,
-    /// Running the statement can lose data, so it is worth a question first.
+    /// Running the statement can lose data or stop others from working, so it is worth a
+    /// question first.
     pub is_risky: bool,
 }
 
 /// Checks every statement of a script. The warnings are in the order of the text.
 pub fn inspect(text: &str, dialect: Dialect) -> Vec<Warning> {
+    if dialect == Dialect::Redis {
+        return redis::inspect(text);
+    }
     let mut warnings = Vec::new();
     for statement in split(text, dialect) {
         let sql = &text[statement.range.clone()];

@@ -29,8 +29,11 @@ pub enum Meaning {
 }
 
 /// The name at a place in the text, and what it stands for. `None` if it only stands
-/// for itself, as where `WITH` defines it.
+/// for itself, as where `WITH` defines it, or as every key of Redis.
 pub fn meaning_at(text: &str, offset: usize, dialect: Dialect) -> Option<(Range<usize>, Meaning)> {
+    if dialect == Dialect::Redis {
+        return None;
+    }
     let statement = statement_at(text, offset, dialect)?.range;
     let sql = &text[statement.clone()];
     let offset = offset.checked_sub(statement.start)?;

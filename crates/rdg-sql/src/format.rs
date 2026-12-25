@@ -13,8 +13,11 @@ const WIDTH: usize = 100;
 const INDENT: usize = 4;
 
 /// Formats the statements that `selection` touches, or all of them if it is empty.
-/// Blank lines and comments between statements stay.
+/// Blank lines and comments between statements stay. The commands of Redis have no layout.
 pub fn format(text: &str, selection: Range<usize>, dialect: Dialect) -> Option<Edit> {
+    if dialect == Dialect::Redis {
+        return None;
+    }
     let touched =
         |range: &Range<usize>| selection.is_empty() || (range.start < selection.end && selection.start < range.end);
     let ranges: Vec<_> = split(text, dialect).into_iter().map(|s| s.range).filter(touched).collect();

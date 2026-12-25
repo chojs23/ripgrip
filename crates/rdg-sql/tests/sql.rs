@@ -1,6 +1,6 @@
 use rdg_sql::{
     Bound, Dialect, Expected, Meaning, Splitter, TokenKind, completion_context, format, inspect, meaning_at,
-    parameters, single_table, split, statement_at, toggle_comment, tokenize,
+    parameters, redis_arguments, single_table, split, statement_at, toggle_comment, tokenize,
 };
 
 fn statements(text: &str, dialect: Dialect) -> Vec<&str> {
@@ -190,9 +190,9 @@ WHERE x = 1";
 fn comments_lines_out_and_in_again() {
     let text = "select a,\n  b\n\nfrom t";
     let all = 0..text.len();
-    let commented = toggle_comment(text, all.clone()).text;
+    let commented = toggle_comment(text, all.clone(), Dialect::Postgres).text;
     assert_eq!(commented, "-- select a,\n--   b\n\n-- from t");
-    assert_eq!(toggle_comment(&commented, 0..commented.len()).text, text);
+    assert_eq!(toggle_comment(&commented, 0..commented.len(), Dialect::Postgres).text, text);
 }
 
 #[test]
@@ -243,4 +243,35 @@ fn tells_what_a_name_stands_for() {
     assert_eq!(meaning("WITH big AS (SELECT 1) SELECT * FROM b|ig"), "big: defined in 'WITH big'");
     assert_eq!(meaning("INSERT INTO orders (no|te) VALUES (1)"), "note: column note of orders");
     assert_eq!(meaning("SELECT refresh_|totals(1)"), "refresh_totals: routine refresh_totals");
+}
+
+#[test]
+fn redis_commands_are_known_by_their_sorted_names() {
+    assert!(rdg_sql::REDIS_COMMANDS.is_sorted_by_key(|command| command.name));
+}
+
+#[test]
+fn a_line_is_a_redis_command() {
+    let script = "# a note\nGET user:1#x\n\nEVAL \"return 1\n  + 1\" 0\n  config get maxmemory  ";
+    let expected = ["GET user:1#x", "EVAL \"return 1\n  + 1\" 0", "config get maxmemory"];
+    assert_eq!(statements(script, Dialect::Redis), expected);
+
+    let keywords = tokenize(script, Dialect::Redis).into_iter().filter(|token| token.kind == TokenKind::Keyword);
+    assert_eq!(keywords.map(|token| &script[token.range()]).collect::<Vec<_>>(), ["GET", "EVAL", "config", "get"]);
+    assert_eq!(toggle_comment("GET a", 0..0, Dialect::Redis).text, "# GET a");
+}
+
+#[test]
+fn takes_a_redis_command_apart_like_redis_cli() {
+    let arguments = redis_arguments(r#"SET "a \"b\"\x00\xff\n" 'it\'s \n' 열 "" c"d e""#).unwrap();
+    let expected: [&[u8]; 6] = [b"SET", b"a \"b\"\0\xff\n", b"it's \\n", "열".as_bytes(), b"", b"cd e"];
+    assert_eq!(arguments, expected);
+    assert_eq!(redis_arguments("GET \"a").unwrap_err().offset, 4);
+}
+
+#[test]
+fn warns_about_redis_commands_that_hurt_everybody() {
+    let warnings = inspect("GET a\nkeys *\nFLUSHDB", Dialect::Redis);
+    assert_eq!(warnings.iter().map(|warning| warning.range.clone()).collect::<Vec<_>>(), [6..10, 13..20]);
+    assert!(warnings.iter().all(|warning| warning.is_risky));
 }

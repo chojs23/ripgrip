@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{Dialect, words};
+use crate::{Dialect, redis, words};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenKind {
@@ -40,6 +40,9 @@ impl Token {
 /// Unterminated strings and comments run to the end of the text. That is what
 /// the user sees while typing, and it keeps the tokens gap-free for highlighting.
 pub fn tokenize(text: &str, dialect: Dialect) -> Vec<Token> {
+    if dialect == Dialect::Redis {
+        return redis::tokenize(text);
+    }
     let mut lexer = Lexer { text, bytes: text.as_bytes(), dialect };
     let mut tokens = Vec::new();
     let mut pos = 0;

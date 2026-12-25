@@ -3,6 +3,8 @@
 //! Everything here works on tokens, not on a parse tree. A console almost always
 //! holds SQL that is half typed, so the analysis has to give a useful answer for
 //! text a strict parser would reject.
+//!
+//! The console of Redis asks the same questions about its commands, so they are here too.
 
 mod comment;
 mod context;
@@ -11,6 +13,8 @@ mod inspect;
 mod lexer;
 mod meaning;
 mod parameters;
+mod redis;
+mod redis_commands;
 mod split;
 mod words;
 
@@ -21,15 +25,19 @@ pub use inspect::{Warning, inspect};
 pub use lexer::{Token, TokenKind, tokenize};
 pub use meaning::{Meaning, meaning_at};
 pub use parameters::{Bound, Parameter, parameters};
+pub use redis::{BadArgument, Effect, RedisCommand, redis_arguments, redis_command};
+pub use redis_commands::COMMANDS as REDIS_COMMANDS;
 pub use split::{Splitter, Statement, split, statement_at};
 pub use words::{FUNCTIONS, KEYWORDS, TYPES, is_keyword};
 
-/// The SQL dialects that differ in quoting, comments and compound statements.
+/// The languages that differ in quoting, comments and compound statements.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Dialect {
     Postgres,
     Mysql,
     Sqlite,
+    /// One command per line, and no SQL.
+    Redis,
 }
 
 /// A change to a text: what `range` holds becomes `text`.
@@ -51,6 +59,13 @@ pub enum StatementKind {
 }
 
 pub fn statement_kind(sql: &str, dialect: Dialect) -> StatementKind {
+    if dialect == Dialect::Redis {
+        return match redis_command(sql.split_ascii_whitespace()).map(|command| command.effect) {
+            Some(Effect::Reads) => StatementKind::Query,
+            Some(Effect::Writes) => StatementKind::Write,
+            Some(Effect::Connection) | None => StatementKind::Other,
+        };
+    }
     let mut words = tokenize(sql, dialect)
         .into_iter()
         .filter(|t| t.kind == TokenKind::Keyword)
