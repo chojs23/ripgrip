@@ -41,11 +41,13 @@ pub enum Page {
     Tabs,
     Editor,
     Data,
+    Notifications,
     Shortcuts,
 }
 
 impl Page {
-    const ALL: [Page; 6] = [Page::Appearance, Page::Colors, Page::Tabs, Page::Editor, Page::Data, Page::Shortcuts];
+    const ALL: [Page; 7] =
+        [Page::Appearance, Page::Colors, Page::Tabs, Page::Editor, Page::Data, Page::Notifications, Page::Shortcuts];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -54,6 +56,7 @@ impl Page {
             Page::Tabs => tr!("Tabs"),
             Page::Editor => tr!("SQL Editor"),
             Page::Data => tr!("Data"),
+            Page::Notifications => tr!("Notifications"),
             Page::Shortcuts => tr!("Shortcuts"),
         }
     }
@@ -176,6 +179,10 @@ impl SettingsDialog {
         if self.page == Page::Data {
             let what =
                 tr!("Numbers and dates only look different. Editing and copying use what the database has sent.");
+            lines.push(note(what, cx));
+        }
+        if self.page == Page::Notifications {
+            let what = tr!("The system shows these while you are in another app. It may ask you first if it should.");
             lines.push(note(what, cx));
         }
         if self.page == Page::Shortcuts {

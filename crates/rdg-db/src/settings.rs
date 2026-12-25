@@ -40,6 +40,9 @@ pub struct Settings {
     /// makes room, unless it is pinned or has something to lose.
     pub tab_limit: Option<usize>,
     pub after_closing: AfterClosing,
+    /// The system tells about the end of work that took this many seconds, while the user is in
+    /// another app. `None` for never.
+    pub tell_after: Option<u32>,
     /// Whether the folders of the keys are shown next to them, for Redis.
     pub key_folders: bool,
     pub keymap: Keymap,
@@ -174,6 +177,7 @@ impl Default for Settings {
             after_closing: AfterClosing::default(),
             format: Format::default(),
             templates: Vec::new(),
+            tell_after: Some(10),
             key_folders: false,
             keymap: Keymap::default(),
             shortcuts: BTreeMap::new(),

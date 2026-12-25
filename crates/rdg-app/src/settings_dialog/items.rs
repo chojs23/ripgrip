@@ -70,7 +70,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(colors).collect()
 });
 
-const OTHERS: [Item; 18] = [
+const OTHERS: [Item; 19] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -271,6 +271,21 @@ const OTHERS: [Item; 18] = [
             };
             let options = [Keymap::Usual, Keymap::DataGrip, Keymap::VsCode];
             pick(label, options, settings(cx).keymap, name, |settings, keymap| settings.keymap = keymap, cx)
+        },
+    },
+    Item {
+        id: "tell-after",
+        page: Page::Notifications,
+        label: "Tell me about the end of work that took",
+        words: "system notification background task long query finished",
+        control: |_, label, cx| {
+            let limits = [None, Some(5), Some(10), Some(30), Some(60), Some(300)];
+            let name = |limit: Option<u32>| match limit {
+                None => tr!("Never").into(),
+                Some(seconds @ 0..60) => tr!("{seconds} s or longer", seconds).into(),
+                Some(seconds) => tr!("{minutes} min or longer", minutes = seconds / 60).into(),
+            };
+            pick(label, limits, settings(cx).tell_after, name, |settings, limit| settings.tell_after = limit, cx)
         },
     },
 ];

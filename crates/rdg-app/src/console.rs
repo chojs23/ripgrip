@@ -36,6 +36,7 @@ use crate::{
     results::{ResultRequest, ResultView, exported},
     settings::settings,
     table_tab::read_only_mark,
+    tasks::{LongTask, Origin},
     theme::palette,
     widgets::{
         Question, ask, icon_button, long_menu, opens_menu, small_text, spinner, tinted_icon_button, toolbar,
@@ -84,6 +85,9 @@ pub struct ConsoleTab {
 struct Run {
     started: Instant,
     kind: RunKind,
+    task: Entity<LongTask>,
+    /// The last error, if there was one.
+    error: Option<String>,
     /// Redraws the running time.
     _ticker: Task<()>,
 }
@@ -182,10 +186,7 @@ impl ConsoleTab {
 
     /// Why closing this tab would lose something.
     pub fn unsaved(&self, cx: &App) -> Option<String> {
-        let name = match &self.document {
-            Document::Console(console) => console.name.clone(),
-            Document::File(file) => file.name(),
-        };
+        let name = self.name();
         if self.in_transaction {
             return Some(tr!("{name} has an open transaction. Closing it rolls the transaction back.", name));
         }
@@ -505,6 +506,13 @@ impl ConsoleTab {
         }
     }
 
+    fn name(&self) -> String {
+        match &self.document {
+            Document::Console(console) => console.name.clone(),
+            Document::File(file) => file.name(),
+        }
+    }
+
     fn start(&mut self, kind: RunKind, command: Command, cx: &mut Context<Self>) {
         let ticker = cx.spawn(async move |tab, cx| {
             loop {
@@ -514,15 +522,29 @@ impl ConsoleTab {
                 }
             }
         });
-        self.run = Some(Run { started: Instant::now(), kind, _ticker: ticker });
+        let tab = cx.weak_entity();
+        let stop = move |cx: &mut App| {
+            let _ = tab.update(cx, |tab, _| tab.session.cancel());
+        };
+        let title = format!("{} [{}]", self.name(), self.source.title());
+        let task = LongTask::start(title, Origin::Tab(cx.entity_id()), stop, cx);
+        // One run can follow another at once, such as a reload after a submit.
+        self.end_run(cx);
+        self.run = Some(Run { started: Instant::now(), kind, task, error: None, _ticker: ticker });
         self.session.send(command);
         self.busy_changed(cx);
     }
 
     fn stop(&mut self, window: &Window, cx: &mut Context<Self>) {
-        self.run = None;
+        self.end_run(cx);
         self.use_next_source(window, cx);
         self.busy_changed(cx);
+    }
+
+    fn end_run(&mut self, cx: &mut Context<Self>) {
+        if let Some(run) = self.run.take() {
+            LongTask::end(&run.task, run.error.as_deref(), cx);
+        }
     }
 
     fn busy_changed(&mut self, cx: &mut Context<Self>) {
@@ -681,6 +703,9 @@ impl ConsoleTab {
             cx.emit(Action::AskPassword(self.source.id, secret));
         }
         self.log(LogKind::Error, &error.message, cx);
+        if let Some(run) = &mut self.run {
+            run.error = Some(error.message.clone());
+        }
         self.output.update(cx, |output, cx| output.show_log(cx));
     }
 

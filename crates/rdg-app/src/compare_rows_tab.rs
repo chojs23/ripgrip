@@ -38,6 +38,7 @@ use crate::{
     place::{Place, place_picker},
     table_data::{TableData, next_sort},
     table_tab::read_only_mark,
+    tasks::{LongTask, Origin},
     theme::{TEXT, code_font, dp, palette},
     widgets::{choice, error_bar, icon_button, long_menu, opens_menu, small_text, spinner, toolbar, toolbar_separator},
     workspace::Workspace,
@@ -101,6 +102,7 @@ pub struct CompareRowsTab {
     session: Option<SessionHandle>,
     /// With the number of rows so far.
     running: Option<(Running, usize)>,
+    task: Option<Entity<LongTask>>,
     stop: Arc<AtomicBool>,
     error: Option<String>,
     _subscriptions: [Subscription; 4],
@@ -163,6 +165,7 @@ impl CompareRowsTab {
             data,
             session: None,
             running: None,
+            task: None,
             stop: Arc::default(),
             error: None,
             _subscriptions: subscriptions,
@@ -261,6 +264,12 @@ impl CompareRowsTab {
         let backend = self.workspace.read(cx).backend.clone();
         self.session = Some(backend.session(&self.source, window, cx, Self::on_event));
         (self.running, self.error, self.stop) = (Some((running, 0)), None, Arc::default());
+        let tab = cx.weak_entity();
+        let stop = move |cx: &mut App| {
+            let _ = tab.update(cx, |tab, cx| tab.stop(cx));
+        };
+        let title = format!("{} [{}]", self.title(), self.source.title());
+        self.task = Some(LongTask::start(title, Origin::Tab(cx.entity_id()), stop, cx));
         self.stop.clone()
     }
 
@@ -287,9 +296,12 @@ impl CompareRowsTab {
                 if let Some((_, so_far)) = &mut self.running {
                     *so_far = count;
                 }
+                if let Some(task) = &self.task {
+                    LongTask::set_progress(task, counted(count, "row"), cx);
+                }
             }
             Event::Compared(result) => {
-                self.running = None;
+                self.end(result.as_ref().as_ref().err().map(|(_, error)| error), cx);
                 match *result {
                     Ok(found) => {
                         self.show(Some(found), cx);
@@ -300,7 +312,7 @@ impl CompareRowsTab {
                 }
             }
             Event::WorkDone(result) => {
-                self.running = None;
+                self.end(result.as_ref().err(), cx);
                 match result {
                     Ok(outcome) => self.submitted(outcome, window, cx),
                     Err(error) => self.failed(self.source.id, &error, tr!("Nothing was changed."), cx),
@@ -309,6 +321,13 @@ impl CompareRowsTab {
             _ => {}
         }
         cx.notify();
+    }
+
+    fn end(&mut self, error: Option<&DbError>, cx: &mut Context<Self>) {
+        self.running = None;
+        if let Some(task) = self.task.take() {
+            LongTask::end(&task, error.map(|error| error.message.as_str()), cx);
+        }
     }
 
     fn failed(&mut self, source: Uuid, error: &DbError, result: &str, cx: &mut Context<Self>) {

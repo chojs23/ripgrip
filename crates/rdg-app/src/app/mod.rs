@@ -17,8 +17,8 @@ use std::{collections::BTreeSet, mem, path::PathBuf, rc::Rc, sync::Arc, time::Du
 
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, Axis, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, Menu,
-    MouseButton, NavigationDirection, Pixels, QuitMode, Rems, Subscription, Task, TitlebarOptions, WeakEntity, Window,
-    WindowBounds, WindowDecorations, WindowOptions,
+    MouseButton, NavigationDirection, Pixels, QuitMode, Rems, Subscription, SystemNotificationResponse, Task,
+    TitlebarOptions, WeakEntity, Window, WindowBounds, WindowDecorations, WindowOptions,
     assets::IconName,
     component::{
         ActiveTheme as _, GlobalState, TitleBar, WindowExt as _, button::Button, dialog::DialogId, h_flex,
@@ -75,6 +75,7 @@ use crate::{
     settings_dialog::SettingsDialog,
     source_dialog::{Confirmed, OnConfirm, PasswordPrompt, SourceDialog},
     table_dialog::TableForm,
+    tasks::Tasks,
     templates_dialog::TemplatesDialog,
     theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, dp, palette},
     widgets::{Question, ask, icon_button, opens_menu, tell, text_button},
@@ -114,9 +115,18 @@ pub fn init(cx: &mut App) {
     }
     let commands = [commands(), explorer::commands(), editor::commands(), grid::commands()];
     keys::install(commands.into_iter().flatten().collect(), cx);
+    cx.on_system_notification_response(|response, cx| answer(&response, cx));
     // The menus show the shortcuts and the language, as they are at that time.
     settings::on_change(cx, renew_menus);
     settings::apply(Settings::default(), cx);
+}
+
+/// The user has clicked a notification of the system.
+pub fn answer(response: &SystemNotificationResponse, cx: &mut App) {
+    if let Some(origin) = Tasks::told(response, cx) {
+        cx.activate(true);
+        MainWindow::go_to_origin(origin, cx);
+    }
 }
 
 fn renew_menus(cx: &mut App) {
@@ -288,6 +298,7 @@ impl MainWindow {
             cx.observe_window_bounds(window, |app, window, cx| {
                 app.save_bounds(window.window_bounds().get_bounds(), cx);
             }),
+            cx.observe_global::<Tasks>(|_, cx| cx.notify()),
             cx.on_app_quit(|app, cx| {
                 let _ = app.save_consoles(cx);
                 app.save_tabs(cx);

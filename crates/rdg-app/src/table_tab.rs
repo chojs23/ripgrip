@@ -28,6 +28,7 @@ use crate::{
     results::{Target, copy_as, export_menus, exported, page_label, pager},
     settings::settings,
     table_data::{Destination, TableData, next_sort},
+    tasks::{LongTask, Origin},
     theme::{SMALL_TEXT, TEXT, code_font, dp, palette},
     widgets::{error_bar, icon_button, spinner, text_button, tinted_icon_button, toolbar, toolbar_separator},
     workspace::Workspace,
@@ -52,7 +53,8 @@ pub struct TableTab {
     /// Set by clicking a header. Typing an ORDER BY by hand clears it.
     sort: Option<(String, bool)>,
     total: Option<String>,
-    busy: bool,
+    /// What the session works on.
+    task: Option<Entity<LongTask>>,
     error: Option<String>,
     _subscriptions: [Subscription; 5],
 }
@@ -105,7 +107,7 @@ impl TableTab {
         let subscriptions = [
             cx.subscribe_in(&data, window, |tab, _, event: &DataEvent, window, cx| match event {
                 DataEvent::Sort { column } => tab.sort_by(*column, window, cx),
-                DataEvent::Submit(_) if tab.busy => {}
+                DataEvent::Submit(_) if tab.is_busy() => {}
                 DataEvent::Submit(statements) => tab.send(Command::Apply(statements.clone()), cx),
                 DataEvent::Refused(problem) => {
                     tab.error = Some(problem.clone());
@@ -151,7 +153,7 @@ impl TableTab {
             shown: None,
             sort: None,
             total: None,
-            busy: false,
+            task: None,
             error: None,
             _subscriptions: subscriptions,
         };
@@ -225,7 +227,7 @@ impl TableTab {
     }
 
     fn use_next_source(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if self.busy {
+        if self.is_busy() {
             return;
         }
         if let Some(source) = self.next_source.take() {
@@ -259,7 +261,7 @@ impl TableTab {
     }
 
     fn load(&mut self, page: Page, cx: &mut Context<Self>) {
-        if self.busy {
+        if self.is_busy() {
             return;
         }
         if self.requested.filter != page.filter {
@@ -272,17 +274,32 @@ impl TableTab {
     }
 
     fn send(&mut self, command: Command, cx: &mut Context<Self>) {
-        self.busy = true;
+        let tab = cx.weak_entity();
+        let stop = move |cx: &mut App| {
+            let _ = tab.update(cx, |tab, _| tab.session.cancel());
+        };
+        let title = format!("{} [{}]", self.table, self.source.title());
+        self.task = Some(LongTask::start(title, Origin::Tab(cx.entity_id()), stop, cx));
         self.error = None;
         self.session.send(command);
         cx.notify();
     }
 
+    fn is_busy(&self) -> bool {
+        self.task.is_some()
+    }
+
+    fn end_task(&mut self, error: Option<String>, cx: &mut Context<Self>) {
+        if let Some(task) = self.task.take() {
+            LongTask::end(&task, error.as_deref(), cx);
+        }
+    }
+
     fn done(&mut self, error: Option<String>, window: &Window, cx: &mut Context<Self>) {
-        self.busy = false;
         if error.is_some() {
             self.error = error;
         }
+        self.end_task(self.error.clone(), cx);
         self.use_next_source(window, cx);
         cx.notify();
     }
@@ -360,7 +377,7 @@ impl TableTab {
                 cx.emit(Action::info(tr!("Changes to {name} submitted", name = self.table)));
                 self.total = None;
                 self.data.update(cx, |view, cx| view.change(cx, TableData::accept));
-                self.busy = false;
+                self.end_task(None, cx);
                 // Only the database knows defaults and what triggers have changed.
                 self.load(self.page(self.offset(cx), cx), cx);
             }
@@ -413,7 +430,7 @@ impl TableTab {
 
     fn count(&mut self, cx: &mut Context<Self>) {
         // DynamoDB would have to read the whole table for that, which can cost a lot.
-        if !self.busy && self.engine().is_relational() {
+        if !self.is_busy() && self.engine().is_relational() {
             let sql = edit::count_query(self.engine(), &self.schema, &self.table, &self.requested.filter);
             self.send(Command::Count(sql), cx);
         }
@@ -443,7 +460,7 @@ impl TableTab {
 
     fn controls(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
-        let (data, idle) = (self.data(cx), !self.busy);
+        let (data, idle) = (self.data(cx), !self.is_busy());
         let label = text_button("count", page_label(&data.result, self.total.as_deref()), colors.text)
             .text_size(SMALL_TEXT)
             .whitespace_nowrap()
@@ -475,7 +492,7 @@ impl TableTab {
             .child(toolbar_separator(cx))
             .children(edits)
             .child(exports)
-            .when(self.busy, |bar| {
+            .when(self.is_busy(), |bar| {
                 bar.child(spinner(cx)).child(cancel.on_click(cx.listener(|tab, _, _, _| tab.session.cancel())))
             })
             .child(totals(&self.data, cx))

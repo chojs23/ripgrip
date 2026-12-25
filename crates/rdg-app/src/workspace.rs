@@ -5,11 +5,16 @@ use std::{
     sync::Arc,
 };
 
-use gpui_kit::{Context, EventEmitter, Task};
+use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use rdg_db::{Catalog, Console, Credentials, DataSource, DbError, HiddenSchemas, Result, Schema, Store, Table};
 use uuid::Uuid;
 
-use crate::{action::Action, backend::Backend};
+use crate::{
+    action::Action,
+    backend::Backend,
+    language::tr,
+    tasks::{LongTask, Origin},
+};
 
 /// Panels observe this. It notifies them when a source, its structure or its list
 /// of consoles changes.
@@ -30,7 +35,7 @@ pub struct SourceState {
     /// The other databases on the server.
     pub databases: Vec<DataSource>,
     /// Dropping this stops waiting, so a newer refresh replaces an older one.
-    loading: Option<Task<()>>,
+    loading: Option<(Task<()>, Entity<LongTask>)>,
 }
 
 impl SourceState {
@@ -161,14 +166,28 @@ impl Workspace {
     pub fn refresh(&mut self, id: Uuid, cx: &mut Context<Self>) {
         let Some(source) = self.source(id) else { return };
         let job = self.backend.introspect(source);
+        let workspace = cx.weak_entity();
+        let stop = move |cx: &mut App| {
+            let _ = workspace.update(cx, |workspace, cx| workspace.stop_loading(id, cx));
+        };
+        let title = tr!("Loading the structure of {name}", name = source.title());
+        let task = LongTask::start(title, Origin::App, stop, cx);
         let state = self.states.entry(id).or_default();
         state.error = None;
-        state.loading = Some(cx.spawn(async move |workspace, cx| {
+        let loading = cx.spawn(async move |workspace, cx| {
             if let Ok(result) = job.await {
                 let _ = workspace.update(cx, |workspace, cx| workspace.loaded(id, result, cx));
             }
-        }));
+        });
+        state.loading = Some((loading, task));
         cx.notify();
+    }
+
+    fn stop_loading(&mut self, id: Uuid, cx: &mut Context<Self>) {
+        if let Some((_, task)) = self.states.get_mut(&id).and_then(|state| state.loading.take()) {
+            LongTask::end(&task, None, cx);
+            cx.notify();
+        }
     }
 
     /// Also refreshes the other databases on the server, if they are in use.
@@ -192,7 +211,9 @@ impl Workspace {
 
     fn loaded(&mut self, id: Uuid, result: Result<Catalog>, cx: &mut Context<Self>) {
         let Some(state) = self.states.get_mut(&id) else { return };
-        state.loading = None;
+        if let Some((_, task)) = state.loading.take() {
+            LongTask::end(&task, result.as_ref().err().map(|error| error.message.as_str()), cx);
+        }
         match result {
             Ok(catalog) => {
                 if let Some(source) = self.sources.iter().find(|s| s.id == id) {

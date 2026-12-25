@@ -13,6 +13,7 @@ use crate::{
     app::{MainWindow, Shared, groups::OpenTab, tab::Tab, window_options},
     explorer::Spot,
     language::{self, tr},
+    tasks::{LongTask, Origin, Tasks},
     widgets::Question,
 };
 
@@ -246,6 +247,10 @@ impl MainWindow {
     /// Saves the consoles of all windows that close with this one, and says what would be lost.
     pub(super) fn save_before_closing(&mut self, cx: &mut Context<Self>) -> Vec<String> {
         let mut lost = self.save_own_tabs(cx);
+        let others = Windows::others(self.handle, cx).into_iter().filter(|_| self.is_main);
+        let windows = others.map(|(handle, _)| handle).chain([self.handle]);
+        let tasks: Vec<_> = windows.flat_map(|window| Tasks::of_window(window, cx)).collect();
+        lost.extend(tasks.iter().map(|task| tr!("{name} is still running.", name = task.read(cx).title)));
         for (_, app) in Windows::others(self.handle, cx).into_iter().filter(|_| self.is_main) {
             lost.extend(app.update(cx, |app, cx| app.save_own_tabs(cx)).unwrap_or_default());
         }
@@ -275,6 +280,9 @@ impl MainWindow {
             return;
         }
         let handle = self.handle;
+        for task in Tasks::of_window(handle, cx) {
+            LongTask::stop(&task, cx);
+        }
         cx.default_global::<Windows>().list.retain(|window| window.handle != handle);
         let closed: Vec<SavedTab> = self.tabs.list_mut().filter_map(|tab: &mut OpenTab| tab.saved(cx)).collect();
         let Some(main) = Windows::main(cx) else { return };
@@ -283,6 +291,28 @@ impl MainWindow {
                 app.tabs.remember(&closed);
                 app.save_layout(cx);
             });
+        });
+    }
+
+    /// Goes to where the user has started something.
+    pub(super) fn go_to_origin(origin: Origin, cx: &mut App) {
+        let windows = cx.try_global::<Windows>().into_iter().flat_map(|windows| &windows.list);
+        let windows: Vec<Other> = windows.map(|window| (window.handle, window.app.clone())).collect();
+        cx.defer(move |cx| {
+            for other in windows {
+                update(&other, cx, |app, window, cx| {
+                    let tab = match origin {
+                        Origin::Tab(tab) => app.tabs.iter().any(|open| open.id() == tab).then_some(tab),
+                        Origin::Dialog(_) | Origin::App => None,
+                    };
+                    if let Some(tab) = tab {
+                        app.activate(tab, window, cx);
+                    }
+                    if tab.is_some() || origin == Origin::Dialog(app.handle) || (origin == Origin::App && app.is_main) {
+                        window.activate_window();
+                    }
+                });
+            }
         });
     }
 

@@ -2,10 +2,16 @@
 //! where the caret is.
 
 use gpui_kit::{
-    App, Context, Div, Focusable as _, Role, SharedString,
+    Anchor, App, Context, Div, Entity, Focusable as _, Role, SharedString,
     assets::IconName,
     base::TestSupportExt as _,
-    component::{Icon, h_flex},
+    component::{
+        Icon, Sizable as _,
+        button::{Button, ButtonVariants as _},
+        h_flex,
+        popover::Popover,
+        v_flex,
+    },
     div,
     prelude::*,
 };
@@ -14,16 +20,19 @@ use rdg_db::{Engine, Panel, SavedTab, TabContent, diagram::Scope};
 use crate::{
     app::{MainWindow, STATUS_BAR_HEIGHT},
     explorer::Spot,
+    language::{counted, tr},
     line_dialog::GoToLine,
-    theme::{SMALL_TEXT, dp, palette},
-    widgets::{small_text, text_button},
+    tasks::{LongTask, Tasks, duration},
+    theme::{SMALL_TEXT, TEXT, dp, palette},
+    widgets::{icon_button, small_text, spinner, text_button},
 };
 
 impl MainWindow {
     pub(super) fn status_bar(&self, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
         let color = if self.status.is_error { colors.danger } else { colors.text_muted };
-        let text = small_text(self.status.text.clone(), color)
+        // Some errors have several lines.
+        let text = small_text(self.status.text.replace('\n', " "), color)
             .flex_1()
             .min_w_0()
             .truncate()
@@ -46,6 +55,7 @@ impl MainWindow {
             .gap(dp(16.))
             .children(self.path(cx))
             .child(text)
+            .children(tasks(cx))
             .children(self.caret_place(cx))
             .children(connection)
     }
@@ -100,6 +110,53 @@ impl MainWindow {
             window.dispatch_action(Box::new(GoToLine), cx);
         }))
     }
+}
+
+/// What runs for a while already. A click lists it, with a way to stop each.
+fn tasks(cx: &mut Context<MainWindow>) -> Option<Popover> {
+    let running = Tasks::shown(cx);
+    let text = match running.as_slice() {
+        [] => return None,
+        [task] => match task.read(cx) {
+            LongTask { title, progress: Some(progress), .. } => format!("{title}: {progress}"),
+            LongTask { title, .. } => title.to_string(),
+        },
+        several => tr!("{tasks} running", tasks = counted(several.len(), "task")),
+    };
+    let text = SharedString::from(text);
+    let label = div().max_w(dp(300.)).truncate().text_size(SMALL_TEXT).child(text.clone());
+    let button = Button::new("tasks").ghost().xsmall().accessibility_label(text);
+    let button = button.child(h_flex().gap(dp(6.)).child(spinner(cx)).child(label));
+    Some(Popover::new("running").anchor(Anchor::BottomRight).trigger(button).content(|_, _, cx| {
+        v_flex().w(dp(380.)).gap(dp(6.)).text_size(TEXT).children(
+            Tasks::shown(cx).into_iter().enumerate().map(|(index, task)| task_row(index, task, cx)).collect::<Vec<_>>(),
+        )
+    }))
+}
+
+fn task_row(index: usize, task: Entity<LongTask>, cx: &App) -> Div {
+    let LongTask { title, progress, started, is_stopping, origin, .. } = task.read(cx);
+    let (origin, colors) = (*origin, palette(cx));
+    let time = duration(started.elapsed());
+    let details = match progress {
+        _ if *is_stopping => tr!("Stopping…").to_owned(),
+        Some(progress) => format!("{progress} · {time}"),
+        None => time,
+    };
+    let name = div()
+        .id(("task", index))
+        .role(Role::Link)
+        .aria_label(title.clone())
+        .test_support()
+        .truncate()
+        .hover(|style| style.text_color(colors.accent))
+        .on_click(move |_, _, cx| MainWindow::go_to_origin(origin, cx))
+        .child(title.clone());
+    let stop = icon_button(IconName::CircleStop, tr!("Stop"), !is_stopping, cx)
+        .on_click(move |_, _, cx| LongTask::stop(&task, cx));
+    let texts = v_flex().flex_1().min_w_0().child(name).child(small_text(details, colors.text_muted));
+    // Each row has the same button.
+    h_flex().gap(dp(8.)).child(texts).child(div().id(("stop", index)).child(stop))
 }
 
 fn schema_of(tab: &SavedTab) -> Option<String> {

@@ -1,4 +1,5 @@
-//! Dialogs that start long work: a form, then a number that counts up, and a way to stop.
+//! Dialogs that start long work: a form, then a number that counts up, and a way to stop. The
+//! work can also go on without its dialog. The status bar then shows it.
 
 use std::{
     rc::Rc,
@@ -21,8 +22,10 @@ use gpui_kit::{
 use rdg_db::{DataSource, ErrorKind, Outcome};
 
 use crate::{
+    action::Action,
     backend::{Backend, Command, Event, SessionHandle, Work},
     language::{self, counted, tr},
+    tasks::{LongTask, Origin, Tasks},
     theme::{TEXT, dp, palette},
     widgets::{dialog_button, icon_label, plain, small_text, spinner},
     workspace::Workspace,
@@ -61,14 +64,21 @@ pub struct WorkDialog<F: WorkForm> {
     backend: Backend,
     session: Option<SessionHandle>,
     started: Option<(DataSource, Arc<Work>)>,
-    /// The number so far.
-    running: Option<usize>,
+    running: Option<Running>,
     /// Tells the work that runs now to stop. Each time, it is a new one.
     stop: Arc<AtomicBool>,
+    /// The dialog is closed, and the work goes on.
+    in_background: bool,
     error: Option<SharedString>,
     on_done: OnDone,
     cancel: FocusHandle,
     _form_changed: Subscription,
+}
+
+struct Running {
+    /// The number so far.
+    count: usize,
+    task: Entity<LongTask>,
 }
 
 impl<F: WorkForm> WorkDialog<F> {
@@ -91,6 +101,7 @@ impl<F: WorkForm> WorkDialog<F> {
             started: None,
             running: None,
             stop: Arc::default(),
+            in_background: false,
             error: None,
             on_done: Rc::new(on_done),
             cancel: cx.focus_handle(),
@@ -122,12 +133,20 @@ impl<F: WorkForm> WorkDialog<F> {
                     window.close_dialog(cx);
                 }
             });
-        let enabled = this.running.is_none() && this.form.read(cx).work(cx).is_some();
-        let ok = Button::new("ok").label(this.words.button).primary().disabled(!enabled);
-        let ok = dialog_button(ok, move |window, cx| run.update(cx, |dialog, cx| dialog.run(window, cx)));
-        let progress = this.running.map(|count| {
+        let ok = match this.running {
+            Some(_) => {
+                let button = Button::new("background").label(tr!("Run in Background"));
+                dialog_button(button, move |window, cx| run.update(cx, |dialog, cx| dialog.leave(window, cx)))
+            }
+            None => {
+                let is_ready = this.form.read(cx).work(cx).is_some();
+                let button = Button::new("ok").label(this.words.button).primary().disabled(!is_ready);
+                dialog_button(button, move |window, cx| run.update(cx, |dialog, cx| dialog.run(window, cx)))
+            }
+        };
+        let progress = this.running.as_ref().map(|running| {
             let stopping = this.stop.load(Ordering::Relaxed);
-            let text = if stopping { tr!("Stopping…").into() } else { counted(count, this.words.noun) };
+            let text = if stopping { tr!("Stopping…").into() } else { counted(running.count, this.words.noun) };
             h_flex().gap(dp(8.)).child(spinner(cx)).child(small_text(text, palette(cx).text_muted))
         });
         h_flex().justify_end().gap(dp(8.)).children(progress).child(cancel).child(ok)
@@ -135,16 +154,29 @@ impl<F: WorkForm> WorkDialog<F> {
 
     /// Cancel first stops the work. The dialog then says what is left of it.
     fn may_close(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.running.is_some() {
-            // Only once, as a second cancel could hit the rollback.
-            if !self.stop.swap(true, Ordering::Relaxed)
-                && let Some(session) = &self.session
-            {
-                session.cancel();
-            }
-            cx.notify();
+        if let Some(Running { task, .. }) = &self.running {
+            let task = task.clone();
+            // It calls this dialog.
+            cx.defer(move |cx| LongTask::stop(&task, cx));
         }
         self.running.is_none()
+    }
+
+    fn stop(&mut self, cx: &mut Context<Self>) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(session) = &self.session {
+            session.cancel();
+        }
+        cx.notify();
+    }
+
+    /// Closes the dialog without stopping the work.
+    fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.running.is_some() && !self.in_background {
+            self.in_background = true;
+            Tasks::keep(cx.entity().into_any(), cx);
+            window.close_dialog(cx);
+        }
     }
 
     fn run(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -152,7 +184,13 @@ impl<F: WorkForm> WorkDialog<F> {
             return;
         }
         let Some((source, work)) = self.form.read(cx).work(cx) else { return };
-        (self.running, self.error) = (Some(0), None);
+        let dialog = cx.weak_entity();
+        let stop = move |cx: &mut App| {
+            let _ = dialog.update(cx, |dialog, cx| dialog.stop(cx));
+        };
+        let origin = Origin::Dialog(window.window_handle());
+        let task = LongTask::start(self.words.title.clone(), origin, stop, cx);
+        (self.running, self.error) = (Some(Running { count: 0, task }), None);
         self.stop = Arc::default();
         let session = self.backend.session(&source, window, cx, Self::on_event);
         let work = Arc::new(work);
@@ -164,24 +202,39 @@ impl<F: WorkForm> WorkDialog<F> {
 
     fn on_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
         match event {
-            Event::Progress(count) => self.running = Some(count),
+            Event::Progress(count) => {
+                if let Some(running) = &mut self.running {
+                    running.count = count;
+                    LongTask::set_progress(&running.task, counted(count, self.words.noun), cx);
+                }
+            }
             Event::WorkDone(result) => {
-                self.running = None;
+                if let Some(Running { task, .. }) = self.running.take() {
+                    LongTask::end(&task, result.as_ref().err().map(|error| error.message.as_str()), cx);
+                }
                 let undone = self.words.undone;
                 match result {
                     Ok(outcome) => {
-                        window.close_dialog(cx);
+                        if !self.in_background {
+                            window.close_dialog(cx);
+                        }
                         if let Some((source, work)) = self.started.take() {
                             let on_done = self.on_done.clone();
                             window.defer(cx, move |window, cx| on_done(Done { source, work, outcome }, window, cx));
                         }
                     }
                     Err(error) => {
-                        self.error = Some(match error.kind {
-                            _ if undone.is_empty() => error.message.into(),
-                            ErrorKind::Cancelled => tr!("Stopped. {result}", result = undone).into(),
-                            _ => format!("{undone} {}", language::message(&error.message)).into(),
-                        });
+                        let text = match error.kind {
+                            _ if undone.is_empty() => language::message(&error.message).into_owned(),
+                            ErrorKind::Cancelled => tr!("Stopped. {result}", result = undone),
+                            _ => format!("{undone} {}", language::message(&error.message)),
+                        };
+                        if self.in_background {
+                            let text = format!("{}: {text}", self.words.title);
+                            self.workspace.update(cx, |_, cx| cx.emit(Action::error(text)));
+                        } else {
+                            self.error = Some(text.into());
+                        }
                         if let Some((source, work)) = self.started.take()
                             && work.leaves_parts()
                         {
@@ -189,6 +242,7 @@ impl<F: WorkForm> WorkDialog<F> {
                         }
                     }
                 }
+                Tasks::release(cx.entity_id(), cx);
             }
             _ => {}
         }

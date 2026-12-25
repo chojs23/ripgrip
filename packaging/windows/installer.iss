@@ -50,8 +50,10 @@ Source: "..\licenses.html"; DestDir: "{app}\licenses"
 Source: "..\..\crates\rdg-app\assets\fonts\*-LICENSE.txt"; DestDir: "{app}\licenses"
 
 [Icons]
-Name: "{autoprograms}\{#App}"; Filename: "{app}\ripgrip.exe"
-Name: "{autodesktop}\{#App}"; Filename: "{app}\ripgrip.exe"; Tasks: desktopicon
+; The program gives itself the same ID. Without it, a pinned icon and the window would be two
+; buttons on the taskbar.
+Name: "{autoprograms}\{#App}"; Filename: "{app}\ripgrip.exe"; AppUserModelID: "io.github.chojs23.ripgrip"
+Name: "{autodesktop}\{#App}"; Filename: "{app}\ripgrip.exe"; AppUserModelID: "io.github.chojs23.ripgrip"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\ripgrip.exe"; Description: "{cm:LaunchProgram,{#App}}"; Flags: nowait postinstall skipifsilent

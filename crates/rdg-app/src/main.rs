@@ -12,6 +12,8 @@ fn main() -> ExitCode {
     }
     let store = Store::default_location().expect("this system has no settings directory");
     gpui_kit::application().with_assets(AllAssets).run(move |cx| {
+        // Windows shows notifications only for an app that it can name.
+        cx.set_app_identity("io.github.chojs23.ripgrip", "ripgrip");
         rdg_app::init(cx);
         let window = rdg_app::open_window(store, Arc::new(KeychainSecrets), cx).expect("threads can be started");
         cx.spawn(async move |_| window.await.expect("a window can be opened")).detach();

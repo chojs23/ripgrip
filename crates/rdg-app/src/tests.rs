@@ -8,6 +8,7 @@ mod language;
 mod navigation;
 mod panels;
 mod splits;
+mod tasks;
 mod windows;
 
 use std::{
@@ -151,6 +152,14 @@ impl Driver {
     }
 
     fn start_with(folder: tempfile::TempDir, secrets: impl SecretStore + 'static) -> Self {
+        let mut app = Self::start_behind(folder, secrets);
+        // Carets and selections are only drawn in the active window.
+        app.act(|window, _| window.activate_window());
+        app
+    }
+
+    /// Starts the app while the user is in another one.
+    fn start_behind(folder: tempfile::TempDir, secrets: impl SecretStore + 'static) -> Self {
         let store = Store::new(folder.path());
         let renderer = gpui_kit::platform::current_headless_renderer;
         let mut cx = HeadlessAppContext::with_platform(text_system(), Arc::new(AllAssets), renderer);
@@ -163,8 +172,6 @@ impl Driver {
                 let backend = Backend::new(Arc::new(secrets)).unwrap();
                 let view = cx.new(|cx| MainWindow::new(store, backend, window, cx));
                 main = Some(view.clone());
-                // Carets and selections are only drawn in the active window.
-                window.activate_window();
                 cx.new(|cx| Root::new(view, window, cx))
             })
             .unwrap();
