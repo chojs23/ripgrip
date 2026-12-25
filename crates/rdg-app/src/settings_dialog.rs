@@ -7,6 +7,7 @@ use gpui_kit::{
     component::{
         WindowExt as _,
         button::{Button, ButtonVariants as _},
+        checkbox::Checkbox,
         h_flex, v_flex,
     },
     div,
@@ -132,7 +133,7 @@ fn heading(text: &'static str) -> Div {
 impl Render for SettingsDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
-        let Settings { code_size, page_size, shortcuts, .. } = settings(cx).clone();
+        let Settings { code_size, page_size, column_names, shortcuts, .. } = settings(cx).clone();
         let (form, other) = (cx.entity(), cx.entity());
         let code_size = choice(
             "Font Size",
@@ -148,6 +149,14 @@ impl Render for SettingsDialog {
             other.update(cx, |form, cx| form.change(|settings| settings.page_size = size, cx));
         });
 
+        let column_names = Checkbox::new("column-names")
+            .accessibility_label("Column names in front of inserted values")
+            .checked(column_names)
+            .on_change(cx.listener(|form, on: &bool, _, cx| {
+                let on = *on;
+                form.change(|settings| settings.column_names = on, cx);
+            }));
+
         let mut lines = Vec::new();
         for area in Area::ALL {
             lines.push(heading(area.title()).into_any_element());
@@ -161,6 +170,7 @@ impl Render for SettingsDialog {
             .text_size(TEXT)
             .child(row("Font size of SQL and data").child(code_size))
             .child(row("Rows per page").child(page_size))
+            .child(row("Column names in front of inserted values").child(column_names))
             .child(div().pt(px(8.)).text_size(SMALL_TEXT).text_color(colors.text_muted).child(hint))
             .child(list)
             .children(error)

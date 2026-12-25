@@ -2,7 +2,7 @@
 
 use rdg_db::{
     Catalog, ColumnInfo, Engine, ForeignKey, Schema, Table, TableKind,
-    code::{changes, check, extend, merge, usages},
+    code::{changes, check, describe, extend, hints, merge, usages},
     complete::complete,
 };
 
@@ -350,4 +350,42 @@ fn offers_the_next_words_and_whole_statements() {
     assert_eq!(offered("INSERT INTO customers |")[0], "(name, city) VALUES (name, city)");
     assert!(offered("selw|").contains(&"select * from  where ".to_owned()));
     assert_eq!(offered("orders.fr|")[0], "select * from orders");
+}
+
+#[test]
+fn describes_names() {
+    let about = |text: &str| {
+        let (text, offset) = at_caret(text);
+        let (place, about) = describe(Some(&shop()), Engine::Postgres, &text, offset).expect("a name");
+        (text[place].to_owned(), about.replace("\n\n", "\n").replace("```", ""))
+    };
+    let orders = "id           integer, primary key, numbered\ncustomer_id  integer → customers.id\n\
+                  placed       date\ntotal        numeric, generated";
+    let table = format!("Table **orders** in public\ntext\n{orders}\n");
+    assert_eq!(about("SELECT * FROM ord|ers"), ("orders".into(), table.clone()));
+    assert_eq!(about("SELECT o|.id FROM orders o"), ("o".into(), table));
+    let column = "Column **name** of customers\ntext\ntext, not null\n".to_owned();
+    assert_eq!(about("SELECT c.na|me FROM customers c"), ("name".into(), column));
+    let query = "Columns of **s**\ntext\nid  integer\nn\n".to_owned();
+    assert_eq!(about("SELECT s|.n FROM (SELECT id, count(*) AS n FROM orders GROUP BY id) s"), ("s".into(), query));
+    assert_eq!(about("SELECT rou|nd(1.5)"), ("round".into(), "text\nround(number [, digits])\n".into()));
+}
+
+#[test]
+fn names_the_column_of_every_value() {
+    let shown = |text: &str| {
+        let mut shown = text.to_owned();
+        for hint in hints(Some(&shop()), Engine::Postgres, text).into_iter().rev() {
+            shown.insert_str(hint.offset, &hint.text);
+        }
+        shown
+    };
+    assert_eq!(
+        shown("INSERT INTO customers (name, city) VALUES ('Ada', 'Oslo'), (upper('b'), NULL)"),
+        "INSERT INTO customers (name, city) VALUES (name:'Ada', city:'Oslo'), (name:upper('b'), city:NULL)"
+    );
+    assert_eq!(
+        shown("INSERT INTO customers SELECT 7, c.name, 'Oslo' FROM customers c"),
+        "INSERT INTO customers SELECT id:7, c.name, city:'Oslo' FROM customers c"
+    );
 }

@@ -6,6 +6,8 @@
 pub(crate) mod about;
 pub(crate) mod changes;
 mod checks;
+mod describe;
+mod hints;
 pub(crate) mod joins;
 pub(crate) mod names;
 mod selection;
@@ -13,6 +15,8 @@ mod usages;
 
 pub use changes::{changes, merge};
 pub use checks::{Change, Problem, check};
+pub use describe::{describe, describe_call};
+pub use hints::{Hint, hints};
 pub(crate) use names::{Names, Thing};
 pub use selection::{extend, neighbour};
 pub use usages::{Usages, usages};

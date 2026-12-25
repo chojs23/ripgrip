@@ -1,17 +1,25 @@
 //! Colours for SQL.
 
-use std::{cell::Cell, ops::Range, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    ops::Range,
+    rc::Rc,
+};
 
 use gpui_kit::{
     Context, HighlightStyle, SharedString, Window,
     component::input::{EditorState, FoldRange, HighlightStyleResolver, InputEdit, InputHighlighter, Rope},
 };
 use rdg_db::Engine;
-use rdg_sql::{TokenKind, tokenize};
+use rdg_sql::{TokenKind, folds, tokenize};
 
-pub fn highlight(state: &mut EditorState, engine: &Rc<Cell<Engine>>, cx: &mut Context<EditorState>) {
-    let engine = engine.clone();
-    state.set_highlighter_factory(Rc::new(move |_| Some(Box::new(SqlHighlighter::new(engine.clone())))), cx);
+/// The parts of the text that can be folded away.
+pub type Folds = Rc<RefCell<Vec<FoldRange>>>;
+
+pub fn highlight(state: &mut EditorState, engine: &Rc<Cell<Engine>>, folds: &Folds, cx: &mut Context<EditorState>) {
+    let (engine, folds) = (engine.clone(), folds.clone());
+    let highlighter = move || SqlHighlighter { engine: engine.clone(), runs: Vec::new(), folds: folds.clone() };
+    state.set_highlighter_factory(Rc::new(move |_| Some(Box::new(highlighter()))), cx);
 }
 
 /// Colours SQL with our own lexer. It knows the dialects, and it stays exact while a
@@ -20,12 +28,7 @@ pub struct SqlHighlighter {
     engine: Rc<Cell<Engine>>,
     /// Neighbouring ranges that cover the whole text, with their style names.
     runs: Vec<(Range<usize>, Option<&'static str>)>,
-}
-
-impl SqlHighlighter {
-    pub fn new(engine: Rc<Cell<Engine>>) -> Self {
-        Self { engine, runs: Vec::new() }
-    }
+    folds: Folds,
 }
 
 impl InputHighlighter for SqlHighlighter {
@@ -51,7 +54,9 @@ impl InputHighlighter for SqlHighlighter {
             after_dot = &text[token.range()] == ".";
             (token.range(), name)
         };
-        self.runs = tokenize(&text, self.engine.get().dialect()).into_iter().map(style).collect();
+        let dialect = self.engine.get().dialect();
+        self.runs = tokenize(&text, dialect).into_iter().map(style).collect();
+        self.folds.replace(folds(&text, dialect).iter().map(|fold| FoldRange::new(fold.start, fold.end)).collect());
     }
 
     fn styles(&self, range: &Range<usize>, theme: &dyn HighlightStyleResolver) -> Vec<(Range<usize>, HighlightStyle)> {
@@ -72,6 +77,6 @@ impl InputHighlighter for SqlHighlighter {
     }
 
     fn fold_ranges(&self, _: &Rope) -> Vec<FoldRange> {
-        Vec::new()
+        self.folds.borrow().clone()
     }
 }

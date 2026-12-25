@@ -8,22 +8,22 @@ use std::{
 };
 
 use gpui_kit::{
-    App, Entity, Result, Task, Window,
-    component::input::{CompletionProvider, DefinitionProvider, Rope, RopeExt as _},
+    App, AppContext as _, Entity, Result, Task, Window,
+    component::input::{CompletionProvider, DefinitionProvider, HoverProvider, InlayHintProvider, Rope, RopeExt as _},
 };
 use lsp_types::{
     CompletionContext, CompletionItem, CompletionResponse, CompletionTextEdit, CompletionTriggerKind, Documentation,
-    LocationLink, MarkupContent, MarkupKind,
+    Hover, HoverContents, InlayHint, InlayHintKind, InlayHintLabel, LocationLink, MarkupContent, MarkupKind,
 };
 use rdg_db::{
     Engine,
-    code::Change,
+    code::{Change, describe, describe_call, hints},
     complete::{Candidate, CandidateKind, complete},
     navigate::{Declaration, declaration},
 };
 use uuid::Uuid;
 
-use crate::workspace::Workspace;
+use crate::{settings::settings, workspace::Workspace};
 
 /// Where a declaration is, for the editor. It can only go to places in its own text.
 const IN_TEXT: &str = "sql:text";
@@ -39,6 +39,8 @@ pub struct SqlLanguage {
     pub popup_open: Rc<Cell<bool>>,
     /// More than one, so that typing goes to several places.
     pub has_carets: Rc<Cell<bool>>,
+    /// The next description may be that of the function around the place.
+    pub around: Rc<Cell<bool>>,
     /// The candidates in the open popup that have places to fill in.
     pub templates: Rc<RefCell<Offered>>,
     /// The changes in the open menu, and the text that they belong to.
@@ -138,6 +140,49 @@ impl CompletionProvider for SqlLanguage {
         !self.has_carets.get()
             && (self.popup_open.get()
                 || typed.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '"' | '`' | ' ')))
+    }
+}
+
+impl HoverProvider for SqlLanguage {
+    fn hover(&self, text: &Rope, offset: usize, _: &mut Window, cx: &mut App) -> Task<Result<Option<Hover>>> {
+        let (catalog, engine) = (self.workspace.read(cx).catalog(self.source.get()), self.engine.get());
+        let sql = text.to_string();
+        let around = || self.around.get().then(|| describe_call(catalog, engine, &sql, offset)).flatten();
+        let found = describe(catalog, engine, &sql, offset).or_else(around);
+        let hover = found.map(|(place, value)| Hover {
+            contents: HoverContents::Markup(MarkupContent { kind: MarkupKind::Markdown, value }),
+            range: Some(lsp_types::Range {
+                start: text.offset_to_position(place.start),
+                end: text.offset_to_position(place.end),
+            }),
+        });
+        Task::ready(Ok(hover))
+    }
+}
+
+/// Hints are worked out after every change, and in a text longer than this it would take a while.
+const LONGEST: usize = 500_000;
+
+impl InlayHintProvider for SqlLanguage {
+    fn inlay_hints(&self, text: &Rope, _: Range<usize>, _: &mut Window, cx: &mut App) -> Task<Result<Vec<InlayHint>>> {
+        if !settings(cx).column_names || text.len() > LONGEST {
+            return Task::ready(Ok(Vec::new()));
+        }
+        let (catalog, engine) = (self.workspace.read(cx).shared_catalog(self.source.get()), self.engine.get());
+        let text = text.clone();
+        cx.background_spawn(async move {
+            let hint = |hint: rdg_db::code::Hint| InlayHint {
+                position: text.offset_to_position(hint.offset),
+                label: InlayHintLabel::String(hint.text),
+                kind: Some(InlayHintKind::PARAMETER),
+                text_edits: None,
+                tooltip: None,
+                padding_left: None,
+                padding_right: Some(true),
+                data: None,
+            };
+            Ok(hints(catalog.as_deref(), engine, &text.to_string()).into_iter().map(hint).collect())
+        })
     }
 }
 

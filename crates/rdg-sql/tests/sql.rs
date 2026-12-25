@@ -1,5 +1,5 @@
 use rdg_sql::{
-    Bound, Dialect, Expected, Meaning, Splitter, TokenKind, completion_context, format, inspect, meaning_at,
+    Bound, Dialect, Expected, Meaning, Splitter, TokenKind, completion_context, folds, format, inspect, meaning_at,
     parameters, partiql, redis_arguments, single_table, split, statement_at, toggle_comment, tokenize,
 };
 
@@ -287,4 +287,19 @@ fn reads_statements_of_dynamodb() {
 
     let sent = partiql::without_comments("SELECT * FROM t /* all */ WHERE a = '--b'; -- end");
     assert_eq!(sent, "SELECT * FROM t   WHERE a = '--b'");
+}
+
+#[test]
+fn finds_what_can_be_folded() {
+    let hidden = |text: &str| -> Vec<(usize, usize)> {
+        folds(text, Dialect::Mysql).into_iter().map(|fold| (fold.start, fold.end)).collect()
+    };
+    let query = "SELECT 1;\nSELECT a\nFROM (\n    SELECT 1 AS a\n    LIMIT 1\n) b;\nSELECT 2;";
+    assert_eq!(hidden(query), [(1, 6), (2, 5)]);
+    let notes =
+        "-- one\n-- two\nSELECT 1; -- three\n/*\n four\n*/\n-- region totals\nSELECT 2;\n\nSELECT 3;\n-- endregion";
+    assert_eq!(hidden(notes), [(0, 2), (3, 5), (6, 11)]);
+    let routine =
+        "CREATE PROCEDURE p()\nBEGIN\n  IF a THEN\n    SELECT CASE\n      WHEN b THEN 1\n    END;\n  END IF;\nEND";
+    assert_eq!(hidden(routine), [(0, 8), (1, 7), (3, 5)]);
 }

@@ -95,3 +95,15 @@ fn a_join_and_a_new_row_are_written_with_their_columns() {
                VALUES (7, lower('NEW'), 5.5, note, created_at)";
     assert_eq!(app.copy_all(), row);
 }
+
+#[test]
+fn a_part_of_a_statement_is_folded_away() {
+    let mut app = Driver::open_editor("SELECT id\nFROM orders\nWHERE id IN (\n  SELECT 1\n  UNION\n  SELECT |2\n);");
+    app.key("secondary--");
+    app.screenshot("folded");
+    // Now the statement around it. The caret goes to the line that is left of it.
+    app.key("secondary--");
+    app.type_text(", total");
+    let text = "SELECT id, total\nFROM orders\nWHERE id IN (\n  SELECT 1\n  UNION\n  SELECT 2\n);";
+    assert_eq!(app.copy_all(), text);
+}

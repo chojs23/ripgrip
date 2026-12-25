@@ -1,6 +1,7 @@
 //! The SQL editor: what the user can do with the text, and what is marked in it.
 
 mod changes;
+mod folds;
 mod highlight;
 mod language;
 mod problems;
@@ -9,7 +10,7 @@ mod stops;
 use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc};
 
 use gpui_kit::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Window, actions,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Window, actions,
     component::input::{
         Editor, EditorState, Enter, GoToDefinition, InputEvent, RangeDecoration, RangeDecorationCollection,
         RangeDecorationStyle, RopeExt as _, ShowCompletions, default_context_menu, highlight_characters,
@@ -27,7 +28,7 @@ use rdg_sql::{Dialect, Edit, Token, format, same_place, split, statement_at, tog
 use uuid::Uuid;
 
 use self::{
-    highlight::highlight,
+    highlight::{Folds, highlight},
     language::{IN_DATABASE, SqlLanguage},
     problems::Problems,
     stops::Stops,
@@ -35,6 +36,7 @@ use self::{
 use crate::{
     action::Action,
     keys::{Area, Command, bind},
+    settings,
     theme::{CODE_FONT, code_text, palette},
     workspace::Workspace,
 };
@@ -44,6 +46,7 @@ actions!(
     [
         AcceptCompletion,
         ShowChanges,
+        ShowDescription,
         ToggleComment,
         Format,
         OpenData,
@@ -53,7 +56,11 @@ actions!(
         ExtendSelection,
         ShrinkSelection,
         NextStatement,
-        PreviousStatement
+        PreviousStatement,
+        Fold,
+        Unfold,
+        FoldAll,
+        UnfoldAll
     ]
 );
 
@@ -66,6 +73,7 @@ pub fn commands() -> Vec<Command> {
     vec![
         Command::new(area, "editor.complete", "Show Completions", "ctrl-space", ShowCompletions),
         Command::new(area, "editor.changes", "Show Quick Changes", "alt-enter", ShowChanges),
+        Command::new(area, "editor.describe", "Show Description", "f1", ShowDescription),
         Command::new(area, "editor.comment", "Comment with Line Comment", "secondary-/", ToggleComment),
         Command::new(area, "editor.format", "Format SQL", "secondary-alt-l", Format),
         Command::new(area, "editor.definition", "Go to Definition", "secondary-b", GoToDefinition),
@@ -77,6 +85,10 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "editor.shrink", "Shrink Selection", "alt-down", ShrinkSelection),
         Command::new(area, "editor.next-statement", "Next Statement", "alt-pagedown", NextStatement),
         Command::new(area, "editor.previous-statement", "Previous Statement", "alt-pageup", PreviousStatement),
+        Command::new(area, "editor.fold", "Fold", "secondary--", Fold),
+        Command::new(area, "editor.unfold", "Unfold", "secondary-=", Unfold),
+        Command::new(area, "editor.fold-all", "Fold All", "secondary-alt--", FoldAll),
+        Command::new(area, "editor.unfold-all", "Unfold All", "secondary-alt-=", UnfoldAll),
     ]
 }
 
@@ -95,11 +107,12 @@ pub struct SqlEditor {
     /// The selections that Extend Selection started from, and the one it made last.
     extended: (Vec<Range<usize>>, Range<usize>),
     problems: Problems,
+    folds: Folds,
     stops: Stops,
     /// Fills the places that Tab goes to later.
     later: RangeDecorationCollection,
     read_only: bool,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 /// The text was changed by the user.
@@ -129,14 +142,16 @@ impl SqlEditor {
             engine: Rc::new(Cell::new(engine)),
             popup_open: Rc::new(Cell::new(false)),
             has_carets: Rc::new(Cell::new(false)),
+            around: Rc::default(),
             templates: Rc::default(),
             offered: Rc::default(),
         };
-        let this = cx.weak_entity();
+        let (this, folds) = (cx.weak_entity(), Folds::default());
         let state = cx.new(|cx| {
             let end = text.len();
-            let mut state = EditorState::new(window, cx).language("sql").folding(false).soft_wrap(false);
-            highlight(&mut state, &language.engine, cx);
+            let mut state = EditorState::new(window, cx).language("sql").soft_wrap(false);
+            highlight(&mut state, &language.engine, &folds, cx);
+            state.set_fold_placeholder_renderer(Some(Rc::new(|_| placeholder())), cx);
             let lsp = state.lsp_mut();
             lsp.completion_provider = Some(Rc::new(language.clone()));
             lsp.completion_menu.max_width = px(540.);
@@ -145,7 +160,8 @@ impl SqlEditor {
             lsp.set_completion_highlighter(Rc::new(move |_, item| {
                 highlight_characters(templates.borrow().typed(), item)
             }));
-
+            lsp.hover_provider = Some(Rc::new(language.clone()));
+            lsp.inlay_hint_provider = Some(Rc::new(language.clone()));
             lsp.definition_provider = Some(Rc::new(language.clone()));
             lsp.code_action_providers.push(Rc::new(language.clone()));
             lsp.show_document = Some(Rc::new(move |document, window, cx| {
@@ -168,6 +184,9 @@ impl SqlEditor {
         let changed = cx.subscribe(&state, |editor, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 editor.version += 1;
+                // The library only looks at the lines that were edited.
+                let folds = editor.folds.borrow().clone();
+                editor.state.update(cx, |state, cx| state.apply_highlighter_fold_candidates(folds, cx));
                 editor.follow_stops(cx);
                 editor.follow_caret(cx);
                 editor.check_new_text(cx);
@@ -185,8 +204,10 @@ impl SqlEditor {
             if !is_same {
                 editor.marked = None;
                 editor.find_problems(cx);
+                editor.state.update(cx, |state, cx| state.refresh(cx));
             }
         });
+        let set = settings::observe(cx, |editor, cx| editor.state.update(cx, |state, cx| state.refresh(cx)));
         let mut editor = Self {
             state,
             language,
@@ -197,10 +218,11 @@ impl SqlEditor {
             marked: None,
             extended: (Vec::new(), 0..0),
             problems: Problems::default(),
+            folds,
             stops: Stops::default(),
             later,
             read_only: false,
-            _subscriptions: [changed, moved, loaded],
+            _subscriptions: [changed, moved, loaded, set],
         };
         editor.find_problems(cx);
         editor
@@ -217,9 +239,12 @@ impl SqlEditor {
         Self { read_only: true, ..Self::new(String::new(), source, engine, workspace, window, cx) }
     }
 
-    /// Folds long lines, for places where nobody wants to scroll sideways.
+    /// Breaks long lines, for small places where nobody wants to scroll sideways.
     pub fn wrap_lines(self, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        self.state.update(cx, |state, cx| state.set_soft_wrap(true, window, cx));
+        self.state.update(cx, |state, cx| {
+            state.set_soft_wrap(true, window, cx);
+            state.set_folding(false, window, cx);
+        });
         self
     }
 
@@ -236,7 +261,7 @@ impl SqlEditor {
     pub fn set_source(&mut self, source: &DataSource, cx: &mut Context<Self>) {
         self.language.source.set(source.id);
         self.language.engine.set(source.engine);
-        self.state.update(cx, |state, cx| highlight(state, &self.language.engine, cx));
+        self.state.update(cx, |state, cx| highlight(state, &self.language.engine, &self.folds, cx));
         self.check_new_text(cx);
     }
 
@@ -278,7 +303,8 @@ impl SqlEditor {
         // The names of the table itself come before the list of its columns.
         let columns = tokens.iter().skip_while(|token| &text[token.range()] != "(");
         if let Some(token) = columns.into_iter().find(named).or_else(|| tokens.iter().find(named)) {
-            self.state.update(cx, |state, cx| state.set_selected_range(token.range(), cx));
+            let range = token.range();
+            self.go_to(range, cx);
         }
     }
 
@@ -364,6 +390,13 @@ impl SqlEditor {
         }
     }
 
+    /// Describes the name at the caret, or the function whose arguments are being written.
+    fn show_description(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.language.around.set(true);
+        self.state.update(cx, |state, cx| state.show_hover(window, cx));
+        self.language.around.set(false);
+    }
+
     fn catalog<'a>(&self, cx: &'a App) -> Option<&'a Catalog> {
         self.language.workspace.read(cx).catalog(self.language.source.get())
     }
@@ -386,7 +419,10 @@ impl SqlEditor {
         // The first one gets the caret.
         places.swap(0, current);
         let selections = places.into_iter().map(|place| (place, false)).collect();
-        self.state.update(cx, |state, cx| state.set_selections(selections, cx));
+        self.state.update(cx, |state, cx| {
+            state.unfold_all(cx);
+            state.set_selections(selections, cx);
+        });
         if !is_local {
             cx.emit(Action::info(format!("Typing changes {name} in this text only, not in the database")));
         }
@@ -398,7 +434,7 @@ impl SqlEditor {
         let Some(current) = places.iter().position(|place| place.start <= caret && caret <= place.end) else { return };
         let next = (current + if forward { 1 } else { places.len() - 1 }) % places.len();
         let start = places[next].start;
-        self.state.update(cx, |state, cx| state.set_selected_range(start..start, cx));
+        self.go_to(start..start, cx);
         cx.emit(Action::info(format!("Usage {} of {}", next + 1, places.len())));
     }
 
@@ -430,7 +466,7 @@ impl SqlEditor {
     fn go_to_statement(&mut self, forward: bool, cx: &mut Context<Self>) {
         let (text, caret) = (self.text(cx), self.state.read(cx).cursor());
         if let Some(start) = neighbour(self.language.engine.get(), &text, caret, forward) {
-            self.state.update(cx, |state, cx| state.set_selected_range(start..start, cx));
+            self.go_to(start..start, cx);
         }
     }
 
@@ -480,6 +516,11 @@ impl SqlEditor {
     }
 }
 
+/// Stands behind the first line of what is folded.
+fn placeholder() -> AnyElement {
+    div().ml(px(6.)).px(px(4.)).rounded(px(3.)).opacity(0.6).child("…").into_any_element()
+}
+
 /// Changes the text in a way that one Undo takes back.
 fn replace(
     state: &mut EditorState,
@@ -517,6 +558,7 @@ impl Render for SqlEditor {
             .on_action(cx.listener(|editor, _: &Format, window, cx| editor.format(window, cx)))
             .on_action(cx.listener(|editor, _: &OpenData, _, cx| editor.open_data(cx)))
             .on_action(cx.listener(|editor, _: &ShowChanges, _, cx| editor.show_changes(cx)))
+            .on_action(cx.listener(|editor, _: &ShowDescription, window, cx| editor.show_description(window, cx)))
             .on_action(cx.listener(|editor, _: &Rename, _, cx| editor.rename(cx)))
             .on_action(cx.listener(|editor, _: &NextUsage, _, cx| editor.go_to_usage(true, cx)))
             .on_action(cx.listener(|editor, _: &PreviousUsage, _, cx| editor.go_to_usage(false, cx)))
@@ -524,6 +566,14 @@ impl Render for SqlEditor {
             .on_action(cx.listener(|editor, _: &ShrinkSelection, _, cx| editor.shrink_selection(cx)))
             .on_action(cx.listener(|editor, _: &NextStatement, _, cx| editor.go_to_statement(true, cx)))
             .on_action(cx.listener(|editor, _: &PreviousStatement, _, cx| editor.go_to_statement(false, cx)))
+            .on_action(cx.listener(|editor, _: &Fold, _, cx| editor.fold(cx)))
+            .on_action(cx.listener(|editor, _: &Unfold, _, cx| editor.unfold(cx)))
+            .on_action(
+                cx.listener(|editor, _: &FoldAll, _, cx| editor.state.update(cx, |state, cx| state.fold_all(cx))),
+            )
+            .on_action(
+                cx.listener(|editor, _: &UnfoldAll, _, cx| editor.state.update(cx, |state, cx| state.unfold_all(cx))),
+            )
             .child(editor.h(relative(1.)).aria_label("SQL").appearance(false).text_size(code_text(cx)))
     }
 }

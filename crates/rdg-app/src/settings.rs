@@ -1,6 +1,6 @@
 //! Puts what the user has set into effect.
 
-use gpui_kit::{App, Entity, Global, px};
+use gpui_kit::{App, Context, Entity, Global, Subscription, px};
 use rdg_db::{Result, Settings};
 
 use crate::{keys, theme, workspace::Workspace};
@@ -37,4 +37,9 @@ pub fn shortcut(id: &str, cx: &App) -> Option<String> {
 /// Runs `then` after every change.
 pub fn on_change(cx: &mut App, then: impl Fn(&mut App) + 'static) {
     cx.observe_global::<Current>(then).detach();
+}
+
+/// Runs `then` after every change, for as long as the subscription is kept.
+pub fn observe<T: 'static>(cx: &mut Context<T>, then: impl Fn(&mut T, &mut Context<T>) + 'static) -> Subscription {
+    cx.observe_global::<Current>(then)
 }

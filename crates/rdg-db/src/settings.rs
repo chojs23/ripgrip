@@ -16,6 +16,8 @@ pub struct Settings {
     pub code_size: u32,
     /// How many rows a query or a table loads at once.
     pub page_size: usize,
+    /// Whether the editor shows the name of the column in front of each inserted value.
+    pub column_names: bool,
     /// Whether the folders of the keys are shown next to them, for Redis.
     pub key_folders: bool,
     /// The keys of the commands that the user has changed, by the id of the command. `None`
@@ -25,7 +27,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { code_size: 13, page_size: 500, key_folders: false, shortcuts: BTreeMap::new() }
+        Self { code_size: 13, page_size: 500, column_names: true, key_folders: false, shortcuts: BTreeMap::new() }
     }
 }
 
