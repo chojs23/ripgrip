@@ -41,6 +41,7 @@ mod secrets;
 mod session;
 mod settings;
 mod source;
+pub mod status;
 mod store;
 pub mod structure;
 pub mod template;

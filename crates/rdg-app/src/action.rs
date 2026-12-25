@@ -1,4 +1,4 @@
-use rdg_db::{Console, DbObject, Engine, Secret, change::Item};
+use rdg_db::{Console, DbObject, Engine, Secret, change::Item, key_commands::span_text};
 use uuid::Uuid;
 
 /// Something a panel asks the app to do.
@@ -32,6 +32,8 @@ pub enum Action {
     },
     /// Shows the keys of this Redis database.
     OpenKeys(Uuid),
+    /// Shows how the server is doing.
+    ShowStatus(Uuid),
     ShowDdl {
         source: Uuid,
         object: DbObject,
@@ -151,4 +153,19 @@ pub fn grouped(count: u64) -> String {
 pub fn counted(count: impl ToString, noun: &str) -> String {
     let count = count.to_string();
     format!("{count} {noun}{}", if count == "1" { "" } else { "s" })
+}
+
+/// "9.7 MB".
+pub fn size_text(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    let power = (bytes.ilog2() / 10).min(4);
+    format!("{:.1} {}", bytes as f64 / 1024_f64.powi(power as i32), UNITS[power as usize - 1])
+}
+
+/// "3d 4h". Nobody needs the seconds of a time in days.
+pub fn time_text(seconds: u64) -> String {
+    span_text(seconds).split(' ').take(2).collect::<Vec<_>>().join(" ")
 }

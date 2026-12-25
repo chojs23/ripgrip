@@ -60,6 +60,7 @@ pub struct ResultView {
     /// The statement only reads, so it may run again to get another page or to
     /// export every row. Running an `INSERT ... RETURNING` again would add rows.
     pub repeatable: bool,
+    has_pages: bool,
     engine: Engine,
     busy: bool,
     error: Option<String>,
@@ -128,7 +129,23 @@ impl ResultView {
                 }
             }),
         ];
-        Self { title, sql, repeatable, engine, busy: false, error: None, data, filter, _subscriptions: subscriptions }
+        Self {
+            title,
+            sql,
+            repeatable,
+            has_pages: true,
+            engine,
+            busy: false,
+            error: None,
+            data,
+            filter,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    /// Shows rows that are complete, and that no statement of the user has read.
+    pub fn of_list(name: &str, engine: Engine, rows: ResultSet, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self { has_pages: false, ..Self::new(name.into(), String::new(), false, engine, rows, window, cx) }
     }
 
     /// Shows another page of the same query.
@@ -221,11 +238,12 @@ impl Render for ResultView {
         let result = self.result(cx);
         let view = cx.weak_entity();
         let label = small_text(page_label(result, None), colors.text);
-        let pager = pager(label, result, self.repeatable && !self.busy, cx, {
-            move |movement, window, cx| {
+        let pager = match self.has_pages {
+            true => pager(label, result, self.repeatable && !self.busy, cx, move |movement, window, cx| {
                 let _ = view.update(cx, |view, cx| view.load(movement, window, cx));
-            }
-        });
+            }),
+            false => div().px(px(4.)).child(label),
+        };
         let view = cx.weak_entity();
         let exports = export_menus(self.engine, cx, move |target, window, cx| {
             let _ = view.update(cx, |view, cx| view.export(target, window, cx));

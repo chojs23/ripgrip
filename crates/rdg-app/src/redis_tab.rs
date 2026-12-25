@@ -17,12 +17,11 @@ use gpui_kit::{
 };
 use rdg_db::{
     DataSource, ResultSet, Value, Window as RowWindow,
-    key_commands::span_text,
     keys::{Browse, KeyFacts, KeyKind, is_pattern},
 };
 
 use crate::{
-    action::{Action, counted},
+    action::{Action, counted, size_text, time_text},
     backend::{Command, Event, Rows, SessionHandle},
     data_view::{DataEvent, DataView, edit_buttons, panel_toggles, totals},
     files::choose_new_file,
@@ -778,17 +777,6 @@ fn facts_text(kind: KeyKind, facts: &KeyFacts) -> impl Iterator<Item = String> +
         KeyKind::Stream => format!("{length} entries"),
     });
     let memory = facts.memory.map(|bytes| format!("{} in memory", size_text(bytes)));
-    // Nobody needs the seconds of a time in days.
-    let rough = |rest| span_text(rest).split(' ').take(2).collect::<Vec<_>>().join(" ");
-    let expiry = facts.expiry.map_or("never expires".into(), |rest| format!("expires in {}", rough(rest)));
+    let expiry = facts.expiry.map_or("never expires".into(), |rest| format!("expires in {}", time_text(rest)));
     [length, memory, Some(expiry)].into_iter().flatten()
-}
-
-fn size_text(bytes: u64) -> String {
-    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
-    if bytes < 1024 {
-        return format!("{bytes} B");
-    }
-    let power = (bytes.ilog2() / 10).min(4);
-    format!("{:.1} {}", bytes as f64 / 1024_f64.powi(power as i32), UNITS[power as usize - 1])
 }

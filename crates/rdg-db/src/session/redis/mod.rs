@@ -2,6 +2,7 @@ mod browse;
 mod changes;
 mod protocol;
 mod rows;
+mod status;
 
 use std::{collections::BTreeMap, net::Ipv4Addr, sync::Arc, time::Duration};
 

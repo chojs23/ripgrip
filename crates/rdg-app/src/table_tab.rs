@@ -362,7 +362,8 @@ impl TableTab {
             | Event::Transaction { .. }
             | Event::Browsed { .. }
             | Event::KeyDescribed { .. }
-            | Event::Folders(_) => {}
+            | Event::Folders(_)
+            | Event::Status(_) => {}
         }
     }
 

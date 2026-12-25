@@ -51,6 +51,7 @@ use crate::{
     search_list, settings,
     settings_dialog::SettingsDialog,
     source_dialog::{Confirmed, OnConfirm, PasswordPrompt, SourceDialog},
+    status_tab::StatusTab,
     table_dialog::TableForm,
     table_tab::TableTab,
     theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, palette},
@@ -245,6 +246,7 @@ enum Tab {
     CompareRows(Entity<CompareRowsTab>),
     Diagram(Entity<DiagramTab>),
     Redis(Entity<RedisTab>),
+    Status(Entity<StatusTab>),
 }
 
 impl Tab {
@@ -257,6 +259,7 @@ impl Tab {
             Tab::CompareRows(tab) => &tab.read(cx).source,
             Tab::Diagram(tab) => &tab.read(cx).source,
             Tab::Redis(tab) => &tab.read(cx).source,
+            Tab::Status(tab) => &tab.read(cx).source,
         }
     }
 
@@ -269,6 +272,7 @@ impl Tab {
             Tab::CompareRows(tab) => tab.read(cx).title(),
             Tab::Diagram(tab) => tab.read(cx).title(),
             Tab::Redis(tab) => format!("db{}", tab.read(cx).source.database_number()),
+            Tab::Status(tab) => tab.read(cx).title(),
         }
     }
 
@@ -281,6 +285,7 @@ impl Tab {
             Tab::Compare(_) | Tab::CompareRows(_) => IconName::GitCompare,
             Tab::Diagram(_) => IconName::Workflow,
             Tab::Redis(_) => IconName::KeyRound,
+            Tab::Status(_) => IconName::Activity,
         }
     }
 
@@ -290,7 +295,7 @@ impl Tab {
             Tab::Table(tab) => tab.read(cx).unsaved(cx),
             Tab::Redis(tab) => tab.read(cx).unsaved(cx),
             // The differences can be found again at any time.
-            Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) => None,
+            Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) | Tab::Status(_) => None,
         }
     }
 
@@ -303,6 +308,7 @@ impl Tab {
             Tab::CompareRows(tab) => tab.focus_handle(cx),
             Tab::Diagram(tab) => tab.focus_handle(cx),
             Tab::Redis(tab) => tab.focus_handle(cx),
+            Tab::Status(tab) => tab.focus_handle(cx),
         };
         handle.focus(window, cx);
     }
@@ -508,6 +514,7 @@ impl MainWindow {
                 self.open_table(*source, schema, table, filter.clone(), window, cx);
             }
             Action::OpenKeys(source) => self.open_keys(*source, window, cx),
+            Action::ShowStatus(source) => self.show_status(*source, window, cx),
             Action::ShowDdl { source, object, column } => {
                 self.show_ddl(*source, object, column.clone(), window, cx);
             }
@@ -716,7 +723,12 @@ impl MainWindow {
                         (tab.object.schema, tab.object.name) = moved;
                     }
                 }),
-                Tab::Console(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) | Tab::Redis(_) => {}
+                Tab::Console(_)
+                | Tab::Compare(_)
+                | Tab::CompareRows(_)
+                | Tab::Diagram(_)
+                | Tab::Redis(_)
+                | Tab::Status(_) => {}
             }
         }
         let text = if item.name() == name { format!("{name} changed") } else { format!("Renamed to {name}") };
@@ -745,7 +757,12 @@ impl MainWindow {
                     let object = &tab.read(cx).object;
                     is_gone(&object.schema, &object.name, &object.kind)
                 }
-                Tab::Console(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) | Tab::Redis(_) => false,
+                Tab::Console(_)
+                | Tab::Compare(_)
+                | Tab::CompareRows(_)
+                | Tab::Diagram(_)
+                | Tab::Redis(_)
+                | Tab::Status(_) => false,
             };
             gone && tab.source(cx).id == source
         });
@@ -1063,6 +1080,18 @@ impl MainWindow {
         self.add_tab(Tab::Redis(tab), window, cx);
     }
 
+    fn show_status(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
+        let is_open = |tab: &Tab| matches!(tab, Tab::Status(tab) if tab.read(cx).source.id == id);
+        if let Some(index) = self.tabs.iter().position(is_open) {
+            return self.activate(index, window, cx);
+        }
+        let Some(source) = self.workspace.read(cx).source(id).cloned() else { return };
+        let workspace = self.workspace.clone();
+        let tab = cx.new(|cx| StatusTab::new(&workspace, source, window, cx));
+        cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)).detach();
+        self.add_tab(Tab::Status(tab), window, cx);
+    }
+
     fn show_ddl(
         &mut self,
         source: Uuid,
@@ -1145,6 +1174,7 @@ impl MainWindow {
                 (Tab::CompareRows(a), Tab::CompareRows(b)) => a == b,
                 (Tab::Diagram(a), Tab::Diagram(b)) => a == b,
                 (Tab::Redis(a), Tab::Redis(b)) => a == b,
+                (Tab::Status(a), Tab::Status(b)) => a == b,
                 _ => false,
             };
             if let Some(index) = app.tabs.iter().position(same) {
@@ -1291,7 +1321,7 @@ impl MainWindow {
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
-            Some(Tab::Ddl(_) | Tab::Compare(_) | Tab::Diagram(_)) | None => {}
+            Some(Tab::Ddl(_) | Tab::Compare(_) | Tab::Diagram(_) | Tab::Status(_)) | None => {}
         }
     }
 
@@ -1315,6 +1345,7 @@ impl MainWindow {
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.compare(window, cx)),
             Some(Tab::Diagram(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
             Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
+            Some(Tab::Status(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
             Some(Tab::Console(_)) | None => {}
         }
     }
@@ -1413,6 +1444,7 @@ impl MainWindow {
             Tab::CompareRows(tab) => (tab.clone().into_any_element(), None),
             Tab::Diagram(tab) => (tab.clone().into_any_element(), None),
             Tab::Redis(tab) => (tab.clone().into_any_element(), None),
+            Tab::Status(tab) => (tab.clone().into_any_element(), None),
         };
         let content = v_flex().size_full().child(self.tab_bar(cx)).child(div().flex_1().min_h_0().child(content));
         let Some(output) = output else {

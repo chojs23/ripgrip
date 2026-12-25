@@ -25,6 +25,7 @@ use rdg_db::{
     import::Import,
     navigate,
     script::Script,
+    status::Measure,
     template,
 };
 use uuid::Uuid;
@@ -855,6 +856,30 @@ async fn dumps_a_schema_and_restores_it(server: Server) {
     assert_eq!(rows(&mut restored, logs).await, rows(&mut session, logs).await);
 }
 
+async fn tells_how_it_is_doing(server: Server) {
+    let fixture = Fixture::new(server).await;
+    let mut other = fixture.shop().await;
+    if server == Server::Postgres {
+        // Another test can make it at the same time.
+        let _ = other.query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements SCHEMA public", Window::ALL).await;
+    }
+    run(&mut other, "SELECT count(*) AS visits FROM customers").await;
+
+    let status = fixture.session().await.status().await.unwrap();
+    let fact = |name: &str| status.facts.iter().find(|fact| fact.name == name).map(|fact| fact.measure.clone());
+    if server == Server::Sqlite {
+        assert_eq!(fact("Tables"), Some(Measure::Count(2)));
+        return;
+    }
+    let Some(Measure::CountOf(connections, most)) = fact("Connections") else { panic!("{:?}", status.facts) };
+    assert!((2..=most).contains(&connections));
+    let [sessions, statements] = &status.lists[..] else { panic!("{:?}", status.lists) };
+    assert!(!sessions.rows.as_ref().unwrap().rows.is_empty());
+    let statements = statements.rows.as_ref().unwrap();
+    let query = statements.columns.iter().position(|column| column.name == "query").unwrap();
+    assert!(statements.rows.iter().any(|row| row[query].display().unwrap().contains("visits")));
+}
+
 macro_rules! for_each_engine {
     ($($test:ident),* $(,)?) => {
         mod sqlite {
@@ -896,6 +921,7 @@ for_each_engine!(
     cancels_a_running_statement,
     exports_every_row,
     exports_to_excel,
+    tells_how_it_is_doing,
 );
 
 /// Copies the certificates of a server into files. `read` is the SQL for the content of `?`.

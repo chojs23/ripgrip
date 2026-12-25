@@ -3,6 +3,7 @@ mod mysql;
 mod postgres;
 mod redis;
 mod sqlite;
+mod status;
 
 use std::sync::Arc;
 

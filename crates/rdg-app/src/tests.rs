@@ -1480,6 +1480,28 @@ fn folders_lead_to_the_keys_of_redis() {
 
 #[test]
 #[ignore = "needs docker compose up"]
+fn the_status_of_a_server_is_shown() {
+    let mut app = Driver::open_redis(23, &["SET visits 1"]);
+    app.until_role(Role::TreeItem, "db23");
+    app.choose_in_menu(Role::TreeItem, "cache", "Show Status");
+    app.until_label("Role: Primary");
+    app.until_role(Role::ColumnHeader, "last command");
+    app.screenshot("status redis");
+
+    // The number of commands in a second takes a second look, which comes by itself.
+    app.until_label("Commands per Second: …");
+    app.cx.advance_clock(Duration::from_secs(1));
+    app.until("the rate", |window| {
+        let facts = window.find_all_by_label("Commands per Second: …");
+        facts.is_empty().then_some(())
+    });
+    app.click_role(Role::Tab, "Slow Commands");
+    app.until_role(Role::ColumnHeader, "seconds ago");
+    app.screenshot("status redis slow");
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
 fn entries_of_a_stream_can_be_added_and_deleted() {
     let commands = ["XADD events 1-1 kind login", "XADD events 2-1 kind logout", "EXPIRE events 7200"];
     let mut app = Driver::open_redis(19, &commands);

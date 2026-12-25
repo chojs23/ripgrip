@@ -24,7 +24,8 @@ services:
         done
         chown postgres *.key && chmod 600 *.key
         exec docker-entrypoint.sh postgres -c ssl=on -c ssl_ca_file=/certs/ca.pem \
-          -c ssl_cert_file=/certs/server.pem -c ssl_key_file=/certs/server.key
+          -c ssl_cert_file=/certs/server.pem -c ssl_key_file=/certs/server.key \
+          -c shared_preload_libraries=pg_stat_statements
     ports: ["127.0.0.1:55432:5432"]
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
@@ -44,6 +45,8 @@ services:
       retries: 60
   mariadb:
     image: mariadb:11.8
+    # MySQL counts its statements without being asked to.
+    command: ["--performance-schema=ON"]
     environment:
       MARIADB_ROOT_PASSWORD: rdg
     ports: ["127.0.0.1:53307:3306"]

@@ -756,6 +756,7 @@ fn context_menu(
             .item(item("New Query Console", Action::NewConsole(source)))
             .item(item("Refresh", Action::Refresh(source)))
             .when(has_schemas, |menu| menu.item(item("Choose Schemas…", Action::ChooseSchemas(source))))
+            .when(engine.has_status(), |menu| menu.item(item("Show Status", Action::ShowStatus(source))))
             .separator()
             .item(item("Properties…", Action::EditSource(source)))
             .item(item("Duplicate", Action::DuplicateSource(source)))
@@ -764,6 +765,7 @@ fn context_menu(
             .item(item("New Query Console", Action::NewConsole(source)))
             .item(item("Refresh", Action::Refresh(source)))
             .when(has_schemas, |menu| menu.item(item("Choose Schemas…", Action::ChooseSchemas(source))))
+            .when(engine.has_status(), |menu| menu.item(item("Show Status", Action::ShowStatus(source))))
             .separator()
             .item(item("Copy Name", Action::Copy(node.label.to_string()))),
         Target::Keys => menu

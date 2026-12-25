@@ -12,6 +12,7 @@ use rdg_db::{
     key_commands::{self, NewKey},
     key_edit::{KeyChange, KeyEdit},
     keys::{Browse, KeyKind},
+    status::Measure,
 };
 
 /// Tests run at the same time, so each has a database of its own.
@@ -272,6 +273,22 @@ async fn finds_the_folders_of_keys() {
     }
     assert_eq!(all.folders.keys().collect::<Vec<_>>(), ["user"]);
     assert_eq!(all.folders["user"].folders.len(), 120_000);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn tells_how_it_is_doing() {
+    // The first one is slow enough for the list of slow commands.
+    let slow = "EVAL \"for i = 1, 200000 do redis.call('SET', 'slow', i) end\" 0";
+    let status = with_keys(22, &[slow]).await.status().await.unwrap();
+    let fact = |name: &str| status.facts.iter().find(|fact| fact.name == name).map(|fact| fact.measure.clone());
+    assert!(matches!(fact("Keys"), Some(Measure::Count(keys)) if keys > 0), "{:?}", status.facts);
+    assert!(matches!(fact("Clients"), Some(Measure::CountOf(1.., 10000))), "{:?}", status.facts);
+
+    let lists: Vec<_> = status.lists.into_iter().map(|list| text(&list.rows.unwrap())).collect();
+    let [clients, commands] = &lists[..] else { panic!("{lists:?}") };
+    assert!(clients.iter().any(|client| client.contains(" | 22 | ")), "{clients:?}");
+    assert!(commands.iter().any(|command| command.contains("'slow'")), "{commands:?}");
 }
 
 #[tokio::test]
