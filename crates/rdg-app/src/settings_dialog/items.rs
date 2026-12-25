@@ -17,7 +17,7 @@ use gpui_kit::{
     div,
     prelude::{FluentBuilder as _, *},
 };
-use rdg_db::{Dates, Digits, Keywords, Look, Settings};
+use rdg_db::{AfterClosing, Dates, Digits, Keywords, Look, Settings};
 
 use crate::{
     app::ZOOMS,
@@ -63,7 +63,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(colors).collect()
 });
 
-const OTHERS: [Item; 14] = [
+const OTHERS: [Item; 16] = [
     Item {
         id: "theme",
         page: Page::Appearance,
@@ -119,6 +119,33 @@ const OTHERS: [Item; 14] = [
         label: "Show a table with a single click",
         words: "preview explorer",
         control: |_, label, cx| check(label, settings(cx).preview_tabs, |settings, on| settings.preview_tabs = on, cx),
+    },
+    Item {
+        id: "tab-limit",
+        page: Page::Tabs,
+        label: "Most open tabs",
+        words: "limit count maximum",
+        control: |_, label, cx| {
+            let limits = [None, Some(5), Some(10), Some(15), Some(20), Some(30), Some(50)];
+            let name = |limit: Option<usize>| limit.map_or("No limit".into(), number);
+            pick(label, limits, settings(cx).tab_limit, name, |settings, limit| settings.tab_limit = limit, cx)
+        },
+    },
+    Item {
+        id: "after-closing",
+        page: Page::Tabs,
+        label: "After closing a tab, show",
+        words: "activate next left right recent",
+        control: |_, label, cx| {
+            let options = [AfterClosing::Right, AfterClosing::Left, AfterClosing::UsedLast];
+            let name = |next| match next {
+                AfterClosing::Right => "The one to the right".into(),
+                AfterClosing::Left => "The one to the left".into(),
+                AfterClosing::UsedLast => "The one used last".into(),
+            };
+            let now = settings(cx).after_closing;
+            pick(label, options, now, name, |settings, next| settings.after_closing = next, cx)
+        },
     },
     Item {
         id: "column-names",

@@ -1,11 +1,11 @@
 //! Where the open tabs are: in groups that share the window.
 
-use std::mem;
+use std::{mem, time::Instant};
 
 use gpui_kit::{App, Axis, EntityId, ScrollHandle};
-use rdg_db::{SavedGroup, SavedLayout, SavedSplit, SavedTab};
+use rdg_db::{AfterClosing, SavedGroup, SavedLayout, SavedSplit, SavedTab};
 
-use crate::app::tab::Tab;
+use crate::{app::tab::Tab, settings::settings};
 
 /// Which tabs to close, as seen from one of them. Pinned ones are only closed one by one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,11 +39,18 @@ pub struct OpenTab {
     pub pinned: bool,
     /// Only looked at. The next tab of this kind takes its place.
     pub preview: bool,
+    /// When it was in front the last time.
+    pub used: Instant,
 }
 
 impl OpenTab {
     pub fn new(view: Tab) -> Self {
-        Self { view, pinned: false, preview: false }
+        Self { view, pinned: false, preview: false, used: Instant::now() }
+    }
+
+    /// Opens a tab again with what else was saved about it.
+    pub fn again(view: Tab, saved: &SavedTab) -> Self {
+        Self { pinned: saved.pinned, preview: saved.preview, ..Self::new(view) }
     }
 
     pub fn saved(&self, cx: &App) -> Option<SavedTab> {
@@ -92,6 +99,36 @@ impl Group {
             self.active = self.active.saturating_sub(1);
         }
         tab
+    }
+
+    /// The tab to show when the one at this place closes.
+    fn after(&self, index: usize, which: AfterClosing) -> Option<EntityId> {
+        let (left, right) = (index.checked_sub(1), Some(index + 1).filter(|right| *right < self.list.len()));
+        let next = match which {
+            AfterClosing::Right => right.or(left),
+            AfterClosing::Left => left.or(right),
+            AfterClosing::UsedLast => {
+                let others = (0..self.list.len()).filter(|other| *other != index);
+                others.max_by_key(|other| self.list[*other].used)
+            }
+        };
+        next.map(|next| self.list[next].view.id())
+    }
+
+    /// The tabs to close so that at most `limit` are left.
+    pub fn too_many(&self, limit: usize, cx: &App) -> Vec<Tab> {
+        let can_close = |(index, tab): &(usize, &OpenTab)| {
+            let can_reopen = tab.view.saved(cx).is_some();
+            *index != self.active
+                && !tab.pinned
+                && can_reopen
+                && !tab.view.is_busy(cx)
+                && tab.view.unsaved(cx).is_none()
+        };
+        let mut unused: Vec<_> = self.list.iter().enumerate().filter(can_close).map(|(_, tab)| tab).collect();
+        unused.sort_by_key(|tab| tab.used);
+        let count = self.list.len().saturating_sub(limit);
+        unused.into_iter().take(count).map(|tab| tab.view.clone()).collect()
     }
 
     pub fn show(&mut self, tab: EntityId) {
@@ -304,10 +341,15 @@ impl Tabs {
     }
 
     pub fn close(&mut self, tab: EntityId, cx: &App) {
-        let place = self.group_of(tab).and_then(|group| Some((group.id, group.position(tab)?)));
-        let Some((group, index)) = place else { return };
+        let Some(group) = self.group_of(tab) else { return };
+        let Some(index) = group.position(tab) else { return };
+        let next = group.after(index, settings(cx).after_closing).filter(|_| index == group.active);
+        let group = group.id;
         if let Some(saved) = self.take(tab).and_then(|tab| tab.saved(cx)) {
             self.closed.push((group, index, saved));
+        }
+        if let (Some(next), Some(group)) = (next, self.group_mut(group)) {
+            group.show(next);
         }
         self.remember(&[]);
     }
@@ -349,7 +391,7 @@ impl Tabs {
         new
     }
 
-    /// Removes the groups that are empty.
+    /// Removes the groups that are empty, and notes which tabs are in front.
     pub fn settle(&mut self) {
         // Where the user goes if their group is gone.
         let groups = self.groups();
@@ -360,6 +402,10 @@ impl Tabs {
 
         self.layout = mem::take(&mut self.layout).without_empty().unwrap_or_default();
         self.current = next.unwrap_or(self.groups()[0].id);
+        let group = self.current_mut();
+        if let Some(tab) = group.list.get_mut(group.active) {
+            tab.used = Instant::now();
+        }
     }
 
     /// The group after the current one, or before it. After the last one comes the first.
@@ -457,7 +503,7 @@ impl Tabs {
                         if index <= saved.active {
                             group.active = group.list.len();
                         }
-                        group.list.push(OpenTab { view, pinned: tab.pinned, preview: tab.preview });
+                        group.list.push(OpenTab::again(view, tab));
                     }
                 }
                 if saved.focused {

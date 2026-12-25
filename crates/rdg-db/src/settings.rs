@@ -35,6 +35,10 @@ pub struct Settings {
     /// Whether one click on a table in the explorer shows it, in a tab that the next one takes
     /// over. Each click runs a query, so this is off at first.
     pub preview_tabs: bool,
+    /// How many tabs a group has at most. The one that was not used for the longest time then
+    /// makes room, unless it is pinned or has something to lose.
+    pub tab_limit: Option<usize>,
+    pub after_closing: AfterClosing,
     /// Whether the folders of the keys are shown next to them, for Redis.
     pub key_folders: bool,
     /// The keys of the commands that the user has changed, by the id of the command. `None`
@@ -50,6 +54,16 @@ pub enum Look {
     System,
     Light,
     Dark,
+}
+
+/// Which tab to show when the one in front closes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AfterClosing {
+    #[default]
+    Right,
+    Left,
+    UsedLast,
 }
 
 /// The colours that the user has changed, by the id of the colour, such as `"#cf8e6d"`.
@@ -109,6 +123,8 @@ impl Default for Settings {
             display: Display::default(),
             column_names: true,
             preview_tabs: false,
+            tab_limit: None,
+            after_closing: AfterClosing::default(),
             format: Format::default(),
             templates: Vec::new(),
             key_folders: false,
@@ -126,6 +142,7 @@ impl Store {
             zoom: settings.zoom.clamp(50, 300),
             code_size: settings.code_size.clamp(8, 40),
             page_size: settings.page_size.max(1),
+            tab_limit: settings.tab_limit.map(|limit| limit.max(1)),
             ..settings
         })
     }

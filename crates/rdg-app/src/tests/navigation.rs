@@ -146,3 +146,40 @@ fn the_explorer_shows_what_is_open() {
     app.key("alt-f1");
     assert_eq!(app.selected_tree_item(), "open_orders");
 }
+
+#[test]
+fn unused_tabs_make_room_and_the_one_used_last_comes_back() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    app.click("Settings");
+    app.click_role(Role::ListItem, "Tabs");
+    for (setting, value) in [("Most open tabs", "5"), ("After closing a tab, show", "The one used last")] {
+        app.click(setting);
+        app.click_role(Role::MenuItem, value);
+    }
+    app.screenshot("tab settings");
+    app.key("escape");
+
+    for tab in ["customers", "orders", "open_orders"] {
+        app.open_tree_item(tab);
+        app.until_role(Role::Tab, tab);
+    }
+    for _ in 0..2 {
+        app.click("New Query Console");
+    }
+    app.until_role(Role::Tab, "console_1");
+    app.click_role(Role::Tab, "customers");
+    app.click_role(Role::Tab, "console");
+    app.click("New Query Console");
+    let tabs = app.act(|window, _| {
+        let tabs = window.find_all_by_role(Role::Tab).into_iter();
+        tabs.filter_map(|tab| tab.label().map(str::to_owned)).collect::<Vec<_>>()
+    });
+    assert_eq!(tabs, ["customers", "open_orders", "console", "console_2", "console_1"]);
+
+    app.key("secondary-w");
+    assert_eq!(app.tab(), "console");
+    app.key("secondary-w");
+    assert_eq!(app.tab(), "customers");
+}

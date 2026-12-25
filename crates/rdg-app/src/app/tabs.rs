@@ -21,6 +21,7 @@ use crate::{
     diagram_tab::DiagramTab,
     files::SqlFile,
     redis_tab::RedisTab,
+    settings::settings,
     status_tab::StatusTab,
     table_tab::{Page, TableTab},
     widgets::Question,
@@ -75,7 +76,7 @@ impl MainWindow {
         match self.build(&wanted, window, cx) {
             Ok(view) => {
                 let id = view.id();
-                let tab = OpenTab { view, pinned: wanted.pinned, preview: wanted.preview };
+                let tab = OpenTab::again(view, &wanted);
                 let group = self.tabs.current_mut();
                 match group.list.iter().position(|open| open.preview && tab.preview) {
                     Some(index) => group.list[index] = tab,
@@ -238,6 +239,10 @@ impl MainWindow {
     /// Shows what is in front after tabs have come, gone or moved.
     pub(super) fn show_tabs(&mut self, takes_focus: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.tabs.settle();
+        if let Some(limit) = settings(cx).tab_limit {
+            let too_many = self.tabs.current().too_many(limit, cx);
+            self.remove_tabs(&too_many, cx);
+        }
         if !self.is_main {
             match self.tabs.active() {
                 Some(tab) => window.set_window_title(&tab.names(cx)[3]),
@@ -310,6 +315,11 @@ impl MainWindow {
     }
 
     fn close(&mut self, tabs: &[Tab], window: &mut Window, cx: &mut Context<Self>) {
+        self.remove_tabs(tabs, cx);
+        self.show_tabs(true, window, cx);
+    }
+
+    fn remove_tabs(&mut self, tabs: &[Tab], cx: &mut Context<Self>) {
         for tab in tabs {
             if let Tab::Console(tab) = tab
                 && let Err(error) = tab.update(cx, |tab, cx| tab.save_console(cx))
@@ -320,7 +330,6 @@ impl MainWindow {
             }
             self.tabs.close(tab.id(), cx);
         }
-        self.show_tabs(true, window, cx);
     }
 
     /// Opens the tab that was closed last, at its old place.
@@ -333,7 +342,7 @@ impl MainWindow {
             if self.tabs.group(group).is_some() {
                 self.tabs.enter(group);
             }
-            self.tabs.current_mut().insert(index, OpenTab { view, pinned: saved.pinned, preview: false });
+            self.tabs.current_mut().insert(index, OpenTab { preview: false, ..OpenTab::again(view, &saved) });
             return self.activate(id, window, cx);
         }
     }

@@ -195,6 +195,10 @@ impl ConsoleTab {
         self.is_unsaved_file().then(|| format!("{name} has changes that are not saved."))
     }
 
+    pub fn is_running(&self) -> bool {
+        self.run.is_some()
+    }
+
     /// Whether the text of a file is all that closing this tab would lose.
     pub fn loses_only_text(&self, cx: &App) -> bool {
         self.is_unsaved_file() && !self.in_transaction && self.unsaved_edits(cx) == 0
@@ -691,7 +695,7 @@ impl ConsoleTab {
 
     fn controls(&self, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
-        let running = self.run.is_some();
+        let running = self.is_running();
         let pending = self.in_transaction && !running;
         let is_relational = self.source.engine.is_relational();
         let execute = tinted_icon_button(IconName::Play, "Execute", !running, colors.success, cx);

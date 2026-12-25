@@ -96,6 +96,11 @@ impl Tab {
         }
     }
 
+    /// Whether it waits for a query that is not done yet.
+    pub fn is_busy(&self, cx: &App) -> bool {
+        matches!(self, Tab::Console(tab) if tab.read(cx).is_running())
+    }
+
     /// Why taking this tab to another window would lose something. Text goes along.
     pub fn lost_by_moving(&self, cx: &App) -> Option<String> {
         match self {
