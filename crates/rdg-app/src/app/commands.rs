@@ -71,6 +71,8 @@ actions!(
         Forward,
         LastEdit,
         OpenSettings,
+        ShowAbout,
+        ShowShortcuts,
         OpenTemplates,
         Run,
         Explain,
@@ -189,6 +191,8 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "text.reset", "Usual Size of SQL and Data", None, TextSize::Reset),
         Command::new(area, "wrap-lines", "Wrap Long Lines", "alt-z", WrapLines),
         Command::new(area, "show-spaces", "Show Spaces", None, ShowSpaces),
+        Command::new(area, "shortcuts", "Keyboard Shortcuts", None, ShowShortcuts),
+        Command::new(area, "about", "About ripgrip", None, ShowAbout),
         Command::new(area, "settings", "Settings", "secondary-,", OpenSettings),
     ]
 }
@@ -222,6 +226,8 @@ pub fn menus() -> Vec<Menu> {
         ]);
     } else {
         menus.push(Menu::new(NAME).items([
+            MenuItem::action(tr!("About ripgrip"), ShowAbout),
+            MenuItem::separator(),
             MenuItem::action(tr!("Settings…"), OpenSettings),
             MenuItem::separator(),
             MenuItem::action(tr!("Hide ripgrip"), Hide),
@@ -353,5 +359,13 @@ pub fn menus() -> Vec<Menu> {
             MenuItem::action(tr!("Close All Tabs"), CloseAllTabs),
         ]),
     ]);
+    let mut help = vec![
+        MenuItem::action(tr!("Find Command…"), FindCommand),
+        MenuItem::action(tr!("Keyboard Shortcuts"), ShowShortcuts),
+    ];
+    if MENUS_IN_WINDOW {
+        help.extend([MenuItem::separator(), MenuItem::action(tr!("About ripgrip"), ShowAbout)]);
+    }
+    menus.push(Menu::new(tr!("Help")).items(help));
     menus
 }

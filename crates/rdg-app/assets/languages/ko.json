@@ -898,7 +898,20 @@
     "Previous Difference": "이전 차이",
     "Next Difference": "다음 차이",
     "SQL Log": "SQL 로그",
-    "{ms} ms": "{ms} ms"
+    "{ms} ms": "{ms} ms",
+    "Version": "버전",
+    "System": "시스템",
+    "Graphics": "그래픽",
+    "Help": "도움말",
+    "A free tool for databases": "무료 데이터베이스 도구",
+    "ripgrip is open source under the Apache License 2.0. It is made of the work of many others.": "ripgrip은 Apache License 2.0으로 공개된 오픈 소스입니다. 많은 사람이 만든 라이브러리를 사용합니다.",
+    "Settings Folder": "설정 폴더",
+    "Open-Source Licenses": "오픈 소스 라이선스",
+    "Copy and Close": "복사하고 닫기",
+    "About ripgrip": "ripgrip 정보",
+    "Find a command or a key": "명령이나 키 찾기",
+    "Change Shortcuts…": "단축키 바꾸기…",
+    "Keyboard Shortcuts": "단축키 목록"
   },
   "messages": {
     "Schema": "스키마",

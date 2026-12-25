@@ -8,6 +8,9 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 target=${CARGO_TARGET_DIR:-target}
 packages=$target/packages
+# The window about the app shows it.
+RIPGRIP_BUILD=${GITHUB_SHA:-$(git rev-parse HEAD)}
+export RIPGRIP_BUILD
 cargo build --locked --release
 version=$(cargo pkgid -p rdg-app | sed 's/.*[#@]//')
 machine=$(uname -m)

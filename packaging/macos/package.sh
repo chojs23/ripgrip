@@ -8,6 +8,9 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 # The oldest system that Rust supports on Apple processors.
 export MACOSX_DEPLOYMENT_TARGET=11.0
+# The window about the app shows it.
+RIPGRIP_BUILD=${GITHUB_SHA:-$(git rev-parse HEAD)}
+export RIPGRIP_BUILD
 cargo build --locked --release
 version=$(cargo pkgid -p rdg-app | sed 's/.*[#@]//')
 

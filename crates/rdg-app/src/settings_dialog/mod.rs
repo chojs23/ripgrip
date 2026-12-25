@@ -81,7 +81,10 @@ pub struct SettingsDialog {
 }
 
 impl SettingsDialog {
-    /// Starts at the setting with the id `at`, or else on the first page.
+    pub const SHORTCUTS: &'static str = "shortcuts";
+
+    /// Starts at the setting with the id `at`, or with those of `Self::SHORTCUTS`, or else on the
+    /// first page.
     pub fn open(
         workspace: &Entity<Workspace>,
         source: Option<Uuid>,
@@ -98,10 +101,11 @@ impl SettingsDialog {
                 }
             });
             let item = at.and_then(|id| ITEMS.iter().find(|item| item.id == id));
+            let page = if at == Some(Self::SHORTCUTS) { Page::Shortcuts } else { Page::Appearance };
             Self {
                 workspace: workspace.clone(),
                 source,
-                page: item.map_or(Page::Appearance, |item| item.page),
+                page: item.map_or(page, |item| item.page),
                 marked: at,
                 search,
                 waiting: None,

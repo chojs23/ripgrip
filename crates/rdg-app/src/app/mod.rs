@@ -98,7 +98,7 @@ use crate::{
     workspace::Workspace,
 };
 
-const NAME: &str = "ripgrip";
+pub const NAME: &str = "ripgrip";
 const STATUS_TIME: Duration = Duration::from_secs(8);
 const CONTEXT: &str = "MainWindow";
 /// In percent.
@@ -1402,6 +1402,8 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_find_in_files))
             .on_action(cx.listener(Self::on_replace_in_files))
             .on_action(cx.listener(Self::on_sql_log))
+            .on_action(cx.listener(Self::on_about))
+            .on_action(cx.listener(Self::on_shortcuts))
             .on_action(cx.listener(Self::on_compare_clipboard))
             .on_action(cx.listener(Self::on_compare_with))
             .on_action(cx.listener(Self::on_show_versions))

@@ -4,6 +4,7 @@
 //! an entity with its own state. Database work runs in `backend`, and its answers
 //! arrive as events on the UI thread.
 
+mod about;
 mod action;
 mod app;
 mod backend;
@@ -48,6 +49,7 @@ mod schema_dialog;
 mod search_list;
 mod settings;
 mod settings_dialog;
+mod shortcuts_dialog;
 mod source_dialog;
 mod statement_list;
 mod status_tab;

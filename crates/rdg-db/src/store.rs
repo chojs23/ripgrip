@@ -67,6 +67,11 @@ impl Store {
         directories::ProjectDirs::from("", "", "ripgrip").map(|dirs| Self::new(dirs.config_dir()))
     }
 
+    /// The folder with all files of the app.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn load_sources(&self) -> Result<Vec<DataSource>> {
         match read_optional(&self.root.join("data_sources.json"))? {
             Some(text) => Ok(serde_json::from_str(&text)?),
