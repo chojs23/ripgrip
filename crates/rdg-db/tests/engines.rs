@@ -1113,3 +1113,58 @@ fn remembers_data_sources_and_consoles() {
     assert_eq!(second.name, "console_1");
     assert_eq!(store.consoles(source.id).unwrap(), [console, second]);
 }
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn mysql_writes_all_rows_of_a_query_to_a_file() {
+    let fixture = Fixture::new(Server::Mariadb).await;
+    let mut session = fixture.shop().await;
+    let path = format!("/tmp/{}", fixture.schema);
+    let page = Window::first(1);
+    session.query(&format!("SELECT email FROM customers INTO OUTFILE '{path}'"), page).await.unwrap();
+    let written = rows(&mut session, &format!("SELECT CONVERT(LOAD_FILE('{path}') USING utf8mb4)")).await;
+    assert_eq!(written, [[Some("ada@example.com\nbob@example.com\n".into())]]);
+}
+
+/// An address that leads to another server each time, like the one for all readers of a cluster.
+/// Every second connection ends at MariaDB, and the others at MySQL.
+async fn address_of_several_servers() -> u16 {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        for server in [53306, 53307].into_iter().cycle() {
+            let (mut client, _) = listener.accept().await.unwrap();
+            tokio::spawn(async move {
+                let mut server = tokio::net::TcpStream::connect(("127.0.0.1", server)).await.unwrap();
+                let _ = tokio::io::copy_bidirectional(&mut client, &mut server).await;
+            });
+        }
+    });
+    port
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn works_behind_an_address_of_several_servers() {
+    let mysql = Fixture::new(Server::Mysql).await;
+    run(&mut mysql.session().await, "CREATE TABLE numbers (n INT, text CHAR(200))").await;
+    let fill = "INSERT INTO numbers WITH RECURSIVE c AS (SELECT 1 n UNION ALL SELECT n + 1 FROM c WHERE n < 1000)
+                SELECT a.n, REPEAT('x', 200) FROM c a, c b WHERE b.n <= 100";
+    run(&mut mysql.session().await, fill).await;
+
+    let mariadb = DataSource { port: 53307, database: String::new(), ..mysql.source.clone() };
+    run(&mut connect(&mariadb).await, &format!("CREATE DATABASE {}", mysql.schema)).await;
+
+    let port = address_of_several_servers().await;
+    let mut session = connect(&DataSource { port, ..mysql.source.clone() }).await;
+    for sql in ["SELECT * FROM numbers", "SELECT * FROM numbers LIMIT 90000", "SELECT * FROM numbers LIMIT 90000"] {
+        let (results, _) = session.query(sql, Window::first(10)).await.unwrap();
+        assert_eq!((results[0].rows.len(), results[0].has_more), (10, true));
+    }
+
+    let canceller = session.canceller();
+    let running = tokio::spawn(async move { session.query("SELECT SLEEP(60) FROM numbers", Window::ALL).await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    canceller.cancel().await.unwrap();
+    assert_eq!(running.await.unwrap().unwrap_err().kind, ErrorKind::Cancelled);
+}

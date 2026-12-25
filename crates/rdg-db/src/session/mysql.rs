@@ -1,8 +1,18 @@
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+
 use mysql_async::{
     Conn, Opts, OptsBuilder, Row,
     consts::{ColumnFlags, ColumnType},
     prelude::Queryable,
 };
+use rdg_sql::{Dialect, StatementKind, TokenKind, statement_kind, tokenize};
+use tokio::{sync::Notify, time::timeout};
 
 use super::connection_error;
 use crate::{
@@ -15,24 +25,70 @@ const ER_QUERY_INTERRUPTED: u16 = 1317;
 /// The character set number MySQL uses for bytes that are not text.
 const BINARY_CHARSET: u16 = 63;
 
+/// How long to look for the server of a statement, one connection per second. An address of
+/// several servers leads to the same one for a few seconds.
+const SEARCHES: usize = 5;
+
 pub struct Connection {
-    conn: Conn,
-    opts: Opts,
+    /// `None` once it was given up.
+    conn: Option<Conn>,
+    canceller: Canceller,
+    /// The rows that the server returns at most. `None` for all.
+    row_limit: Option<usize>,
 }
 
+/// MySQL has no cancel message. A second connection has to kill the query.
 #[derive(Clone)]
 pub struct Canceller {
     opts: Opts,
-    connection_id: u32,
+    connection_id: u64,
+    server: Server,
+    running: Arc<Running>,
+}
+
+/// What tells servers apart: host name, port and number.
+type Server = (Option<String>, u64, u64);
+
+#[derive(Default)]
+struct Running {
+    /// Changes whenever a statement starts or ends.
+    statement: AtomicU64,
+    given_up: Notify,
 }
 
 impl Canceller {
-    /// MySQL has no cancel message. A second connection has to kill the query.
     pub async fn cancel(&self) -> Result<()> {
-        let mut conn = Conn::new(self.opts.clone()).await.map_err(error)?;
-        conn.query_drop(format!("KILL QUERY {}", self.connection_id)).await.map_err(error)?;
-        conn.disconnect().await.map_err(error)
+        let statement = self.running.statement.load(Ordering::Relaxed);
+        for search in 0..SEARCHES {
+            if search > 0 {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            if self.running.statement.load(Ordering::Relaxed) != statement || self.kill().await.unwrap_or(false) {
+                return Ok(());
+            }
+        }
+        // Without its client, the statement ends as soon as it has a row to send.
+        self.running.given_up.notify_waiters();
+        Ok(())
     }
+
+    /// Returns `false` if the new connection leads to another server, as with the address for all
+    /// readers of a cluster. The same number can belong to a statement of someone else there.
+    async fn kill(&self) -> Result<bool> {
+        let mut conn = Conn::new(self.opts.clone()).await.map_err(error)?;
+        let is_here = identify(&mut conn).await?.1 == self.server;
+        if is_here {
+            conn.query_drop(format!("KILL QUERY {}", self.connection_id)).await.map_err(error)?;
+        }
+        conn.disconnect().await.map_err(error)?;
+        Ok(is_here)
+    }
+}
+
+async fn identify(conn: &mut Conn) -> Result<(u64, Server)> {
+    let row = conn.query_first("SELECT CONNECTION_ID(), @@hostname, @@port, @@server_id").await.map_err(error)?;
+    let (id, host, port, number) = row.ok_or_else(|| connection_error("The server does not say who it is"))?;
+    Ok((id, (host, port, number)))
 }
 
 impl Connection {
@@ -54,9 +110,8 @@ impl Connection {
                 .ssl_opts(with_tls.then(|| tls.clone()))
                 .into()
         };
-        let timeout = std::time::Duration::from_secs(10);
         let connect = async |opts: Opts| {
-            tokio::time::timeout(timeout, Conn::new(opts))
+            timeout(Duration::from_secs(10), Conn::new(opts))
                 .await
                 .map_err(|_| connection_error("Connection timed out after 10 seconds"))?
                 .map_err(error)
@@ -74,16 +129,48 @@ impl Connection {
         if source.read_only {
             conn.query_drop("SET SESSION TRANSACTION READ ONLY").await.map_err(error)?;
         }
-        Ok(Self { conn, opts })
+        let (connection_id, server) = identify(&mut conn).await?;
+        let canceller = Canceller { opts, connection_id, server, running: Arc::default() };
+        Ok(Self { conn: Some(conn), canceller, row_limit: None })
     }
 
     pub fn canceller(&self) -> Canceller {
-        Canceller { opts: self.opts.clone(), connection_id: self.conn.id() }
+        self.canceller.clone()
     }
 
     pub async fn fetch(&mut self, sql: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {
-        let canceller = self.canceller();
-        let mut result = self.conn.query_iter(sql).await.map_err(error)?;
+        let running = self.canceller.running.clone();
+        running.statement.fetch_add(1, Ordering::Relaxed);
+        let result = tokio::select! {
+            result = self.read(sql, window, sink) => result,
+            () = running.given_up.notified() => {
+                if let Some(conn) = self.conn.take() {
+                    // It would first wait for the rest of the result. After the timeout it is
+                    // dropped, which closes it at once.
+                    let _ = timeout(Duration::from_millis(100), conn.disconnect()).await;
+                }
+                Err(connection_error(
+                    "Stopped by closing the connection, as its address leads to several servers and the one that \
+                     runs the statement was not found again",
+                ))
+            }
+        };
+        running.statement.fetch_add(1, Ordering::Relaxed);
+        result
+    }
+
+    async fn read(&mut self, sql: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {
+        let Some(conn) = &mut self.conn else { return Err(connection_error("The connection was closed")) };
+        // Lets the server stop after the page. This only counts for the outermost `SELECT`, so
+        // `INSERT … SELECT` still writes all rows. A `SELECT … INTO OUTFILE` would not.
+        let row_limit =
+            window.limit.filter(|_| !selects_into(sql)).map(|limit| window.offset.saturating_add(limit) + 1);
+        if self.row_limit != row_limit {
+            let limit = row_limit.map_or("DEFAULT".into(), |limit| limit.to_string());
+            conn.query_drop(format!("SET sql_select_limit = {limit}")).await.map_err(error)?;
+            self.row_limit = row_limit;
+        }
+        let mut result = conn.query_iter(sql).await.map_err(error)?;
         let mut finish = None;
         loop {
             let columns: Vec<Column> = result.columns_ref().iter().map(column).collect();
@@ -107,9 +194,12 @@ impl Connection {
                     continue;
                 }
                 if sink.row(values(row, &kinds))? == Flow::Stop {
-                    // Unread rows would still be sent before the next statement can
-                    // run. Killing the query is much faster for a large table.
-                    canceller.cancel().await?;
+                    // A `LIMIT` in the statement counts more than ours, and `SHOW` and `CALL` have
+                    // none. Then there are unread rows, which would still be sent before the next
+                    // statement can run. If the query cannot be killed, they have to be.
+                    if result.next().await.map_err(error)?.is_some() {
+                        let _ = self.canceller.kill().await;
+                    }
                     return match result.drop_result().await {
                         Err(mysql_async::Error::Server(e)) if e.code == ER_QUERY_INTERRUPTED => Ok(Finish::Rows),
                         other => other.map(|()| Finish::Rows).map_err(error),
@@ -122,6 +212,12 @@ impl Connection {
         }
         Ok(finish.unwrap_or(Finish::Done))
     }
+}
+
+fn selects_into(sql: &str) -> bool {
+    let tokens = tokenize(sql, Dialect::Mysql);
+    let mut words = tokens.iter().filter(|t| t.kind == TokenKind::Keyword).map(|t| &sql[t.range()]);
+    statement_kind(sql, Dialect::Mysql) == StatementKind::Query && words.any(|word| word.eq_ignore_ascii_case("INTO"))
 }
 
 fn values(row: Row, kinds: &[ValueKind]) -> Vec<Value> {
