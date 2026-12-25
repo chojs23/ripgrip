@@ -12,13 +12,16 @@ use gpui_kit::{
     component::{
         Sizable as _, Size,
         button::{Button, ButtonVariants as _},
+        input::Rope,
         menu::PopupMenuItem,
         v_flex,
     },
     div,
     prelude::{FluentBuilder as _, *},
 };
-use rdg_db::{Console, DataSource, DbError, DbObject, Engine, Finish, TabContent, Window as RowWindow};
+use rdg_db::{
+    Charset, Console, DataSource, DbError, DbObject, Engine, Finish, TabContent, TextFormat, Window as RowWindow,
+};
 use rdg_sql::{Bound, StatementKind, completion_context, inspect, statement_kind, tokenize};
 use uuid::Uuid;
 
@@ -73,6 +76,8 @@ pub struct ConsoleTab {
     /// New settings that wait until the session has nothing to lose.
     next_source: Option<DataSource>,
     unsaved_text: bool,
+    /// The text of a file as it is on disk.
+    saved: Rope,
     /// The last values of parameters.
     answers: Answers,
     /// The charts of the results before these ones. Running a query again shows them again.
@@ -125,6 +130,7 @@ impl ConsoleTab {
     ) -> Self {
         let backend = workspace.read(cx).backend.clone();
         let editor = cx.new(|cx| SqlEditor::new(text, source.id, source.engine, workspace, window, cx));
+        let saved = editor.read(cx).rope(cx);
         let subscriptions = [
             cx.subscribe(&editor, |tab, _, _: &Changed, cx| tab.text_changed(cx)),
             cx.subscribe(&editor, |_, _, action: &Action, cx| cx.emit(action.clone())),
@@ -149,6 +155,7 @@ impl ConsoleTab {
             schema_changed: false,
             next_source: None,
             unsaved_text: false,
+            saved,
             answers: Answers::new(),
             charts: Vec::new(),
             autosave: Task::ready(()),
@@ -238,7 +245,8 @@ impl ConsoleTab {
 
     /// Saves a console after a pause in typing.
     fn text_changed(&mut self, cx: &mut Context<Self>) {
-        self.unsaved_text = true;
+        // Undo can lead back to what is on disk.
+        self.unsaved_text = self.path().is_none() || self.editor.read(cx).rope(cx) != self.saved;
         cx.emit(Edited);
         if self.path().is_some() {
             return cx.notify();
@@ -293,6 +301,7 @@ impl ConsoleTab {
         cx.emit(match file.write(&text) {
             Ok(()) => {
                 self.unsaved_text = false;
+                self.saved = self.editor.read(cx).rope(cx);
                 Action::info(tr!("{name} saved", name = file.path.display()))
             }
             Err(error) => Action::error(error.message),
@@ -308,6 +317,7 @@ impl ConsoleTab {
     pub fn move_to(&mut self, file: SqlFile, cx: &mut Context<Self>) {
         self.document = Document::File(file);
         self.unsaved_text = false;
+        self.saved = self.editor.read(cx).rope(cx);
         cx.notify();
     }
 
@@ -318,9 +328,45 @@ impl ConsoleTab {
         if self.unsaved_text || !file.changed_on_disk() {
             return;
         }
-        match file.read() {
-            Ok(text) => self.editor.update(cx, |editor, cx| editor.set_text(text, window, cx)),
+        let text = file.read();
+        self.show_text(text, window, cx);
+    }
+
+    fn show_text(&mut self, text: rdg_db::Result<String>, window: &mut Window, cx: &mut Context<Self>) {
+        match text {
+            Ok(text) => {
+                self.editor.update(cx, |editor, cx| editor.set_text(text, window, cx));
+                self.saved = self.editor.read(cx).rope(cx);
+                cx.notify();
+            }
             Err(error) => cx.emit(Action::error(error.message)),
+        }
+    }
+
+    /// How the file of this tab is written.
+    pub fn format(&self) -> Option<TextFormat> {
+        match &self.document {
+            Document::File(file) => Some(file.format),
+            Document::Console(_) => None,
+        }
+    }
+
+    /// Reads the file again with another encoding, because the first guess was wrong.
+    pub fn read_as(&mut self, charset: Charset, window: &mut Window, cx: &mut Context<Self>) {
+        let Document::File(file) = &mut self.document else { return };
+        let text = file.read_as(charset);
+        self.show_text(text, window, cx);
+    }
+
+    /// Writes the file in another way from now on.
+    pub fn save_with(&mut self, format: TextFormat, window: &mut Window, cx: &mut Context<Self>) {
+        // Not every encoding has all letters of the text.
+        if let Err(error) = format.encode(&self.text(cx)) {
+            return cx.emit(Action::error(error.message));
+        }
+        if let Document::File(file) = &mut self.document {
+            file.format = format;
+            self.save(window, cx);
         }
     }
 

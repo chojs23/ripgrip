@@ -9,23 +9,24 @@ use gpui_kit::{
         Icon, Sizable as _,
         button::{Button, ButtonVariants as _},
         h_flex,
+        menu::PopupMenuItem,
         popover::Popover,
         v_flex,
     },
     div,
     prelude::*,
 };
-use rdg_db::{Engine, Panel, SavedTab, TabContent, diagram::Scope};
+use rdg_db::{Charset, Engine, LineBreak, Panel, SavedTab, TabContent, TextFormat, diagram::Scope};
 
 use crate::{
-    app::{MainWindow, STATUS_BAR_HEIGHT},
+    app::{MainWindow, STATUS_BAR_HEIGHT, tab::Tab},
     editor::ToggleColumns,
     explorer::Spot,
     language::{counted, tr},
     line_dialog::GoToLine,
     tasks::{LongTask, Tasks, duration},
     theme::{SMALL_TEXT, TEXT, dp, palette},
-    widgets::{icon_button, small_text, spinner, text_button},
+    widgets::{icon_button, opens_menu, small_text, spinner, text_button},
 };
 
 impl MainWindow {
@@ -59,6 +60,7 @@ impl MainWindow {
             .children(tasks(cx))
             .children(self.column_mode(cx))
             .children(self.caret_place(cx))
+            .children(self.text_format(cx))
             .children(connection)
     }
 
@@ -121,6 +123,48 @@ impl MainWindow {
             editor.focus_handle(cx).focus(window, cx);
             window.dispatch_action(Box::new(GoToLine), cx);
         }))
+    }
+
+    /// The line breaks and the encoding of a file, with other ones to choose from.
+    fn text_format(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let Tab::Console(tab) = self.tabs.active()? else { return None };
+        let format = tab.read(cx).format()?;
+        let is_unsaved = tab.read(cx).is_unsaved_file();
+        let button = |name: &'static str, text: String| {
+            let label = div().text_size(SMALL_TEXT).text_color(palette(cx).text_muted).child(text.clone());
+            Button::new(name).ghost().xsmall().accessibility_label(format!("{name}: {text}")).child(label)
+        };
+        let save = {
+            let tab = tab.downgrade();
+            move |label: String, wanted: TextFormat| {
+                let tab = tab.clone();
+                PopupMenuItem::new(label).checked(wanted == format).on_click(move |_, window, cx| {
+                    let _ = tab.update(cx, |tab, cx| tab.save_with(wanted, window, cx));
+                })
+            }
+        };
+        let save_line_break = save.clone();
+        let line_break =
+            opens_menu(button(tr!("Line Breaks"), format.line_break.label().to_owned()), move |menu, _, _| {
+                LineBreak::ALL.into_iter().fold(menu, |menu, line_break| {
+                    menu.item(save_line_break(line_break.label().to_owned(), TextFormat { line_break, ..format }))
+                })
+            });
+        let tab = tab.downgrade();
+        let charset = opens_menu(button(tr!("Encoding"), format.charset.label()), move |menu, _, _| {
+            // Reading the file again would drop what is not saved.
+            let menu = Charset::ALL.into_iter().fold(menu.label(tr!("Read Again As")), |menu, charset| {
+                let tab = tab.clone();
+                let read = PopupMenuItem::new(charset.label()).disabled(is_unsaved);
+                menu.item(read.on_click(move |_, window, cx| {
+                    let _ = tab.update(cx, |tab, cx| tab.read_as(charset, window, cx));
+                }))
+            });
+            Charset::ALL.into_iter().fold(menu.separator().label(tr!("Convert To")), |menu, charset| {
+                menu.item(save(charset.label(), TextFormat { charset, ..format }))
+            })
+        });
+        Some(h_flex().flex_none().child(line_break).child(charset))
     }
 }
 

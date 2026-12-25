@@ -18,7 +18,7 @@ use gpui_kit::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Task, Window, actions,
     component::input::{
         Copy, Cut, Editor, EditorState, Enter, GoToDefinition, GutterDecorationCollection, InputEvent, RangeDecoration,
-        RangeDecorationCollection, RangeDecorationStyle, RopeExt as _, ShowCompletions, default_context_menu,
+        RangeDecorationCollection, RangeDecorationStyle, Rope, RopeExt as _, ShowCompletions, default_context_menu,
         highlight_characters,
     },
     div,
@@ -357,6 +357,11 @@ impl SqlEditor {
     /// Counts the changes of the text.
     pub fn version(&self) -> usize {
         self.version
+    }
+
+    /// The whole text without copying it.
+    pub fn rope(&self, cx: &App) -> Rope {
+        self.state.read(cx).text().clone()
     }
 
     pub fn text(&self, cx: &App) -> String {

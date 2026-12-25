@@ -829,7 +829,10 @@
     "Note of the Bookmark": "북마크 메모",
     "Note": "메모",
     "Edit Note…": "메모 편집…",
-    "No bookmarks yet. Toggle Bookmark in the Navigate menu adds one.": "아직 북마크가 없습니다. 이동 메뉴의 북마크 켜고 끄기로 추가할 수 있습니다."
+    "No bookmarks yet. Toggle Bookmark in the Navigate menu adds one.": "아직 북마크가 없습니다. 이동 메뉴의 북마크 켜고 끄기로 추가할 수 있습니다.",
+    "Line Breaks": "줄바꿈 방식",
+    "Read Again As": "다른 인코딩으로 다시 읽기",
+    "Convert To": "다른 형식으로 저장"
   },
   "messages": {
     "Schema": "스키마",
@@ -1092,6 +1095,9 @@
     "TLS: the certificate of the server does not belong to the chosen CA certificate.": "TLS: 서버 인증서가 고른 CA 인증서의 것이 아닙니다.",
     "TLS: {file} holds no certificate": "TLS: {file} 파일에 인증서가 없습니다",
     "TLS: {file} holds no private key": "TLS: {file} 파일에 개인 키가 없습니다",
-    "TLS: {file} cannot be read: {error}": "TLS: {file} 파일을 읽을 수 없습니다: {error}"
+    "TLS: {file} cannot be read: {error}": "TLS: {file} 파일을 읽을 수 없습니다: {error}",
+    "The file is not {encoding}": "{encoding} 파일이 아닙니다",
+    "This is not a text file": "텍스트 파일이 아닙니다",
+    "{encoding} has no letter {letter}. Choose another encoding": "{encoding}에는 {letter} 글자가 없습니다. 다른 인코딩을 고르세요"
   }
 }

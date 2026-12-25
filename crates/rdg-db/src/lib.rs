@@ -54,6 +54,7 @@ pub mod structure;
 pub mod svg;
 mod tabs;
 pub mod template;
+mod text_file;
 mod tls;
 pub mod totals;
 mod tunnel;
@@ -78,5 +79,6 @@ pub use settings::{
 pub use source::{DataSource, Engine, SourceColor, TlsFiles, TlsMode};
 pub use store::{Console, HiddenSchemas, Store, WindowState};
 pub use tabs::{SavedGroup, SavedLayout, SavedSplit, SavedTab, SavedTabs, SavedWindow, TabContent};
+pub use text_file::{Charset, LineBreak, TextFormat};
 pub use tunnel::{Ssh, Tunnels};
 pub use value::{Collector, Column, Origin, ResultSet, Value, ValueKind, Window};

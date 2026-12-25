@@ -6,11 +6,13 @@ use std::{
     time::SystemTime,
 };
 
-use crate::language::tr;
 use gpui_kit::{Context, PathPromptOptions, Window};
-use rdg_db::{DbError, ErrorKind, Result};
+use rdg_db::{Charset, DbError, ErrorKind, Result, TextFormat};
 
-use crate::widgets::tell;
+use crate::{
+    language::{self, tr},
+    widgets::tell,
+};
 
 /// Every key press reads the whole text, so a dump of a database does not belong in
 /// the editor.
@@ -19,6 +21,9 @@ const MAX_SIZE: u64 = 10 * 1024 * 1024;
 /// A file that is open in a tab.
 pub struct SqlFile {
     pub path: PathBuf,
+    pub format: TextFormat,
+    /// The user knows better than the bytes.
+    charset: Option<Charset>,
     /// The time of the last change that the app knows about.
     modified: Option<SystemTime>,
 }
@@ -34,25 +39,42 @@ impl SqlFile {
                 ),
             ));
         }
-        let mut file = Self { path, modified: None };
+        let mut file = Self::new(path);
         let text = file.read()?;
         Ok((file, text))
     }
 
+    fn new(path: PathBuf) -> Self {
+        Self { path, format: TextFormat::default(), charset: None, modified: None }
+    }
+
     pub fn read(&mut self) -> Result<String> {
-        self.modified = modified(&self.path);
-        fs::read_to_string(&self.path).map_err(|error| problem(&self.path, error))
+        let modified = modified(&self.path);
+        let bytes = fs::read(&self.path).map_err(|error| problem(&self.path, error))?;
+        let read = TextFormat::decode(&bytes, self.charset);
+        let (text, format) = read.map_err(|error| problem(&self.path, language::message(&error.message)))?;
+        (self.modified, self.format) = (modified, format);
+        Ok(text)
+    }
+
+    /// Reads the same bytes as other letters.
+    pub fn read_as(&mut self, charset: Charset) -> Result<String> {
+        let before = self.charset.replace(charset);
+        self.read().inspect_err(|_| self.charset = before)
     }
 
     pub fn create(path: PathBuf, text: &str) -> Result<Self> {
-        let mut file = Self { path, modified: None };
+        let mut file = Self::new(path);
         file.write(text)?;
         Ok(file)
     }
 
     /// Writes into the file that is there, which keeps its rights and links.
     pub fn write(&mut self, text: &str) -> Result<()> {
-        fs::write(&self.path, text).map_err(|error| problem(&self.path, error))?;
+        let bytes = self.format.encode(text);
+        let bytes = bytes.map_err(|error| problem(&self.path, language::message(&error.message)))?;
+        fs::write(&self.path, bytes).map_err(|error| problem(&self.path, error))?;
+        self.charset = self.charset.map(|_| self.format.charset);
         self.modified = modified(&self.path);
         Ok(())
     }
