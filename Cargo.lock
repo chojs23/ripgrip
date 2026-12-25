@@ -6741,6 +6741,7 @@ dependencies = [
  "aws-credential-types",
  "aws-sdk-dynamodb",
  "aws-smithy-http-client",
+ "base64 0.22.1",
  "calamine",
  "directories",
  "encoding_rs",

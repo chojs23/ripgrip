@@ -26,7 +26,10 @@ use aws_sdk_dynamodb::{
         ScalarAttributeType, TableDescription,
     },
 };
-use aws_smithy_http_client::tls::{Provider, rustls_provider::CryptoMode};
+use aws_smithy_http_client::{
+    Connector,
+    tls::{Provider, rustls_provider::CryptoMode},
+};
 use futures_util::{StreamExt as _, stream};
 use rdg_sql::{Dialect, StatementKind, partiql, statement_kind};
 use serde_json::{Map, json};
@@ -34,7 +37,9 @@ use tokio::sync::Notify;
 
 use self::items::{Cell, Items, cells};
 use super::{Finish, Sink, connection_error};
-use crate::{Catalog, ColumnInfo, DataSource, DbError, ErrorKind, Index, Result, Schema, Table, TableKind, Window};
+use crate::{
+    Catalog, ColumnInfo, DataSource, DbError, ErrorKind, Index, ProxyLogin, Result, Schema, Table, TableKind, Window,
+};
 
 /// How many tables are looked at together.
 const TABLES_AT_ONCE: usize = 8;
@@ -94,9 +99,15 @@ impl Canceller {
 
 impl Connection {
     /// `secret` is the secret access key, if the data source has the id of one.
-    pub async fn open(source: &DataSource, secret: Option<&str>) -> Result<Self> {
-        let http =
-            aws_smithy_http_client::Builder::new().tls_provider(Provider::Rustls(CryptoMode::Ring)).build_https();
+    pub async fn open(source: &DataSource, secret: Option<&str>, proxy: Option<&ProxyLogin>) -> Result<Self> {
+        let proxy = proxy.map(ProxyLogin::for_aws).transpose()?;
+        let http = aws_smithy_http_client::Builder::new().build_with_connector_fn(move |settings, components| {
+            let mut connector = Connector::builder().tls_provider(Provider::Rustls(CryptoMode::Ring));
+            connector.set_connector_settings(settings.cloned());
+            connector.set_sleep_impl(components.and_then(|components| components.sleep_impl()));
+            connector.set_proxy_config(proxy.clone());
+            connector.build()
+        });
         let mut settings = aws_config::defaults(BehaviorVersion::latest()).http_client(http.clone());
         let mut region = Some(source.database.clone()).filter(|name| !name.is_empty()).map(Region::new);
         if !source.host.is_empty() {

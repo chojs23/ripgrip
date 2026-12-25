@@ -3,7 +3,7 @@
 use std::{backtrace::Backtrace, fmt::Write as _, panic};
 
 use gpui_kit::Window;
-use rdg_db::{DataSource, Engine, LogFile, Settings, Store};
+use rdg_db::{DataSource, Engine, LogFile, Proxy, Settings, Store};
 
 use crate::{about, app::NAME};
 
@@ -36,8 +36,9 @@ pub fn report(sources: &[DataSource], settings: &Settings, log: &str, window: &W
         }
     }
     line("\nSettings");
-    // Templates are SQL of the user.
-    let settings = Settings { templates: Vec::new(), ..settings.clone() };
+    // Templates are SQL of the user, and the proxy has a user name.
+    let proxy = settings.proxy.as_ref().map(|proxy| Proxy { kind: proxy.kind, ..Proxy::default() });
+    let settings = Settings { templates: Vec::new(), proxy, ..settings.clone() };
     line(&serde_json::to_string_pretty(&settings).unwrap_or_default());
     line("\nLog");
     let _ = report.write_str(log);

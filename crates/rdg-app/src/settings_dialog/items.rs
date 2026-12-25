@@ -23,7 +23,7 @@ use crate::{
     app::ZOOMS,
     language::{self, tr},
     settings::settings,
-    settings_dialog::{Page, SettingsDialog},
+    settings_dialog::{Page, SettingsDialog, proxy::ProxyDialog},
     templates_dialog::TemplatesDialog,
     theme::{self, PAINTS, Paint, dp},
     widgets::{choice, icon_button},
@@ -70,7 +70,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(colors).collect()
 });
 
-const OTHERS: [Item; 25] = [
+const OTHERS: [Item; 26] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -325,6 +325,18 @@ const OTHERS: [Item; 25] = [
             };
             let options = [Keymap::Usual, Keymap::DataGrip, Keymap::VsCode];
             pick(label, options, settings(cx).keymap, name, |settings, keymap| settings.keymap = keymap, cx)
+        },
+    },
+    Item {
+        id: "proxy",
+        page: Page::Network,
+        label: "Proxy",
+        words: "http socks firewall company connection",
+        control: |_, label, cx| {
+            let now = settings(cx).proxy.as_ref();
+            let now = now.map_or(tr!("None").into(), |proxy| format!("{}:{}", proxy.host, proxy.port));
+            let edit = cx.listener(|_, _, window, cx| ProxyDialog::open(cx.weak_entity(), window, cx));
+            Button::new("proxy").label(now).accessibility_label(label).on_click(edit).into_any_element()
         },
     },
     Item {

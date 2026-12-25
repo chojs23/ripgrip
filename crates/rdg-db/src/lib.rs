@@ -48,6 +48,7 @@ pub mod navigate;
 mod panels;
 mod plan;
 pub mod portable;
+mod proxy;
 pub mod script;
 mod secrets;
 mod session;
@@ -81,6 +82,7 @@ pub use layout::ColumnLayout;
 pub use log_file::LogFile;
 pub use panels::{Panel, PanelLayout, Side};
 pub use plan::{Actual, Plan, Step};
+pub use proxy::{Proxy, ProxyKind, ProxyLogin};
 pub use secrets::{Credentials, KeychainSecrets, MemorySecrets, Secret, SecretStore};
 pub use session::{Canceller, Finish, Flow, Outcome, Session, Sink};
 pub use settings::{

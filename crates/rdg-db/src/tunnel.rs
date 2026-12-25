@@ -22,7 +22,7 @@ use tokio::{
 };
 
 use crate::{
-    DataSource, DbError, ErrorKind, Result,
+    DataSource, DbError, ErrorKind, ProxyLogin, Result,
     askpass::{Answers, Purpose},
     source::expand,
 };
@@ -138,7 +138,7 @@ impl Tunnels {
         let password = password.filter(|password| !password.is_empty());
         let asked = Instant::now();
         let mut last = slot.lock().await;
-        if let Some(tunnel) = last.tunnel.upgrade().filter(|tunnel| !tunnel.reader.is_finished()) {
+        if let Some(tunnel) = last.tunnel.upgrade().filter(|tunnel| !tunnel.worker.is_finished()) {
             return Ok(Some(tunnel));
         }
         // The login failed while this session was waiting for it. Many servers block a computer
@@ -218,9 +218,9 @@ impl Tunnels {
         match tokio::time::timeout(TIMEOUT, output.next_line()).await {
             Ok(Ok(Some(line))) if line.trim() == READY => Ok(Tunnel {
                 port: local,
-                reader,
+                worker: reader,
                 message,
-                _process: process,
+                ssh: Some(process),
                 #[cfg(windows)]
                 _job: job,
             }),
@@ -269,17 +269,36 @@ impl Tunnels {
 /// A port on this computer that leads to the database server.
 pub(crate) struct Tunnel {
     pub port: u16,
-    /// Follows the messages of `ssh` until it ends.
-    reader: JoinHandle<()>,
+    /// Follows the messages of `ssh` until it ends, or passes everything on to a proxy.
+    worker: JoinHandle<()>,
     message: Arc<Mutex<String>>,
-    /// Dropping this ends the tunnel.
-    _process: Child,
+    /// Dropping this ends the tunnel. There is none for a proxy.
+    ssh: Option<Child>,
     #[cfg(windows)]
     _job: Option<win32job::Job>,
 }
 
+impl Drop for Tunnel {
+    fn drop(&mut self) {
+        self.worker.abort();
+    }
+}
+
 impl Tunnel {
-    /// Adds what `ssh` reports to the error of a database driver, which only sees that
+    pub async fn through(proxy: &ProxyLogin, source: &DataSource) -> Result<Self> {
+        let message = Arc::<Mutex<String>>::default();
+        let (port, work) = proxy.clone().listen(source.host.clone(), source.port, message.clone()).await?;
+        Ok(Self {
+            port,
+            worker: tokio::spawn(work),
+            message,
+            ssh: None,
+            #[cfg(windows)]
+            _job: None,
+        })
+    }
+
+    /// Adds what `ssh` or the proxy reports to the error of a database driver, which only sees that
     /// the connection was closed.
     pub async fn explain(&self, mut error: DbError) -> DbError {
         if error.kind == ErrorKind::Connection {
@@ -287,7 +306,10 @@ impl Tunnel {
             tokio::time::sleep(Duration::from_millis(50)).await;
             let message = std::mem::take(&mut *self.message.lock().unwrap());
             if !message.is_empty() {
-                error.message = format!("{} (SSH: {message})", error.message);
+                error.message = match self.ssh {
+                    Some(_) => format!("{} (SSH: {message})", error.message),
+                    None => message,
+                };
             }
         }
         error

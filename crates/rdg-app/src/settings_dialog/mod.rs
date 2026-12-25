@@ -1,6 +1,7 @@
 //! Everything that the user can set, on pages and by name. Every change takes effect at once.
 
 mod items;
+mod proxy;
 mod shortcuts;
 
 use gpui_kit::{
@@ -16,7 +17,7 @@ use gpui_kit::{
     div,
     prelude::{FluentBuilder as _, *},
 };
-use rdg_db::Settings;
+use rdg_db::{Proxy, Settings};
 use uuid::Uuid;
 
 pub use self::items::{ITEMS, Item};
@@ -41,13 +42,22 @@ pub enum Page {
     Tabs,
     Editor,
     Data,
+    Network,
     Notifications,
     Shortcuts,
 }
 
 impl Page {
-    const ALL: [Page; 7] =
-        [Page::Appearance, Page::Colors, Page::Tabs, Page::Editor, Page::Data, Page::Notifications, Page::Shortcuts];
+    const ALL: [Page; 8] = [
+        Page::Appearance,
+        Page::Colors,
+        Page::Tabs,
+        Page::Editor,
+        Page::Data,
+        Page::Network,
+        Page::Notifications,
+        Page::Shortcuts,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -56,6 +66,7 @@ impl Page {
             Page::Tabs => tr!("Tabs"),
             Page::Editor => tr!("SQL Editor"),
             Page::Data => tr!("Data"),
+            Page::Network => tr!("Network"),
             Page::Notifications => tr!("Notifications"),
             Page::Shortcuts => tr!("Shortcuts"),
         }
@@ -137,6 +148,21 @@ impl SettingsDialog {
             .err()
             .map(|error| tr!("The settings could not be saved: {error}", error = language::message(&error.message)));
         cx.notify();
+    }
+
+    /// The password only counts if somebody has typed one.
+    fn set_proxy(&mut self, proxy: Option<Proxy>, password: Option<String>, cx: &mut Context<Self>) {
+        let needs_password = proxy.as_ref().is_some_and(|proxy| !proxy.user.is_empty());
+        self.change(|settings| settings.proxy = proxy, cx);
+        let backend = &self.workspace.read(cx).backend;
+        let kept = match password.filter(|password| !password.is_empty()) {
+            _ if !needs_password => backend.set_proxy_password(None),
+            Some(password) => backend.set_proxy_password(Some(&password)),
+            None => return,
+        };
+        if let Err(error) = kept {
+            self.error = Some(language::message(&error.message).into_owned());
+        }
     }
 
     fn show_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {

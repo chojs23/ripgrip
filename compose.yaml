@@ -105,3 +105,30 @@ services:
       test: ["CMD", "nc", "-z", "127.0.0.1", "22"]
       interval: 1s
       retries: 60
+  # A SOCKS5 proxy and an HTTP proxy. Both want a login. Only they know the servers above by
+  # the names that they have here.
+  proxy:
+    image: alpine:3.22
+    command:
+      - sh
+      - -ec
+      - |
+        apk add --no-cache dante-server tinyproxy
+        adduser -D -s /sbin/nologin ada && echo ada:rdg-proxy | chpasswd
+        cat > /etc/sockd.conf <<END
+        internal: 0.0.0.0 port = 1080
+        external: eth0
+        socksmethod: username
+        user.privileged: root
+        user.unprivileged: nobody
+        client pass { from: 0.0.0.0/0 to: 0.0.0.0/0 }
+        socks pass { from: 0.0.0.0/0 to: 0.0.0.0/0 }
+        END
+        printf 'Port 8888\nListen 0.0.0.0\nTimeout 600\nBasicAuth ada rdg-proxy\n' > /tmp/tinyproxy.conf
+        sockd &
+        exec tinyproxy -d -c /tmp/tinyproxy.conf
+    ports: ["127.0.0.1:51080:1080", "127.0.0.1:58888:8888"]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 1080 && nc -z 127.0.0.1 8888"]
+      interval: 1s
+      retries: 60

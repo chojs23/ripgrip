@@ -240,9 +240,11 @@ impl MainWindow {
         let settings = store.load_settings();
         let panels = store.load_window().panels;
         let bookmarks = Bookmarks::load(&store, cx);
-        let (workspace, error) = Workspace::open(store, backend);
+        let (workspace, error) = Workspace::open(store, backend.clone());
         let error = error.or(settings.as_ref().err().cloned()).or(bookmarks.err());
         settings::apply(settings.unwrap_or_default(), cx);
+        backend.use_proxy(settings::settings(cx).proxy.clone());
+        settings::on_change(cx, move |cx| backend.use_proxy(settings::settings(cx).proxy.clone()));
         let workspace = cx.new(|_| workspace);
         let explorer = cx.new(|cx| Explorer::new(&workspace, window, cx));
         let files = cx.new(|cx| FilesPanel::new(&workspace.read(cx).store.clone(), cx));

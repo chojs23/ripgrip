@@ -20,6 +20,7 @@ use crate::{
     key_folders::Folder,
     keys::{Browse, KeyFacts, KeyKind},
     plan,
+    proxy::ProxyLogin,
     script::Ignore,
     sql_log::{SessionLog, SqlLog},
     tls,
@@ -117,7 +118,22 @@ impl Canceller {
 
 impl Session {
     pub async fn connect(source: &DataSource, credentials: &Credentials, tunnels: &Tunnels) -> Result<Self> {
-        let tunnel = tunnels.open(source, credentials.get(Secret::Ssh)).await?;
+        Self::connect_through(None, source, credentials, tunnels).await
+    }
+
+    /// The proxy only counts if it [`is_for`](crate::Proxy::is_for) the data source.
+    pub async fn connect_through(
+        proxy: Option<&ProxyLogin>,
+        source: &DataSource,
+        credentials: &Credentials,
+        tunnels: &Tunnels,
+    ) -> Result<Self> {
+        let proxy = proxy.filter(|login| login.proxy.is_for(source));
+        let tunnel = match proxy {
+            // AWS has many servers, and its library finds the way to them itself.
+            Some(proxy) if source.engine != Engine::DynamoDb => Some(Arc::new(Tunnel::through(proxy, source).await?)),
+            _ => tunnels.open(source, credentials.get(Secret::Ssh)).await?,
+        };
         let password = credentials.get(Secret::Password);
         let port = tunnel.as_ref().map(|tunnel| tunnel.port);
         let driver = match source.engine {
@@ -125,7 +141,9 @@ impl Session {
             Engine::Mysql => mysql::Connection::open(source, password, port).await.map(Box::new).map(Driver::Mysql),
             Engine::Sqlite => sqlite::Connection::open(source).map(Driver::Sqlite),
             Engine::Redis => redis::Connection::open(source, password, port).await.map(Box::new).map(Driver::Redis),
-            Engine::DynamoDb => dynamodb::Connection::open(source, password).await.map(Box::new).map(Driver::DynamoDb),
+            Engine::DynamoDb => {
+                dynamodb::Connection::open(source, password, proxy).await.map(Box::new).map(Driver::DynamoDb)
+            }
         };
         let driver = match (driver.map_err(|error| tls::explain(error, source)), &tunnel) {
             (Err(error), Some(tunnel)) => return Err(tunnel.explain(error).await),

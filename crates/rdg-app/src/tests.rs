@@ -8,6 +8,7 @@ mod files;
 mod help;
 mod language;
 mod navigation;
+mod network;
 mod panels;
 mod splits;
 mod tasks;

@@ -17,7 +17,7 @@ use std::{
 use gpui_kit::{Context, Task, Window as UiWindow};
 use rdg_db::{
     Canceller, Catalog, Credentials, DataSource, DbError, DbObject, ErrorKind, Finish, LogEntry, MemorySecrets,
-    Outcome, Plan, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Tunnels, Window,
+    Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Tunnels, Window,
     compare_rows::{RowChanges, RowComparison, RowDifferences, compare_rows},
     copy::TableCopy,
     csv::{CsvFormat, Preview},
@@ -74,6 +74,7 @@ struct Access {
     memory: MemorySecrets,
     saved: Arc<dyn SecretStore>,
     tunnels: Tunnels,
+    proxy: Mutex<Option<Proxy>>,
     log: SqlLog,
 }
 
@@ -84,6 +85,7 @@ impl Backend {
             memory: MemorySecrets::default(),
             saved,
             tunnels: Tunnels::default(),
+            proxy: Mutex::default(),
             log: SqlLog::default(),
         });
         Ok(Self { runtime: Arc::new(Threads(Some(runtime))), access })
@@ -125,6 +127,25 @@ impl Backend {
             self.access.saved.remove(source.root(), secret)?;
         }
         Ok(())
+    }
+
+    /// All connections from now on go through it.
+    pub fn use_proxy(&self, proxy: Option<Proxy>) {
+        *self.access.proxy.lock().unwrap() = proxy;
+    }
+
+    pub fn set_proxy_password(&self, password: Option<&str>) -> Result<()> {
+        let (id, secret, access) = (ProxyLogin::ID, Secret::Password, &self.access);
+        match password {
+            Some(password) => {
+                access.memory.set(id, secret, password)?;
+                access.saved.set(id, secret, password)
+            }
+            None => {
+                access.memory.remove(id, secret)?;
+                access.saved.remove(id, secret)
+            }
+        }
     }
 
     pub fn introspect(&self, source: &DataSource) -> Job<Result<Catalog>> {
@@ -223,7 +244,16 @@ async fn connect_with(source: &DataSource, typed: Credentials, access: &Arc<Acce
         }
     }
     let (name, started) = (format!("{} {}", source.engine.label(), source.title()), Instant::now());
-    let session = Session::connect(source, &credentials, &access.tunnels).await;
+    let proxy = access.proxy.lock().unwrap().clone().filter(|proxy| proxy.is_for(source));
+    let proxy = match proxy {
+        Some(proxy) if proxy.user.is_empty() => Some(ProxyLogin { proxy, password: None }),
+        Some(proxy) => {
+            let password = saved_password(ProxyLogin::ID, Secret::Password, access).await?;
+            Some(ProxyLogin { proxy, password })
+        }
+        None => None,
+    };
+    let session = Session::connect_through(proxy.as_ref(), source, &credentials, &access.tunnels).await;
     match &session {
         Ok(_) => log::info!("{name}: connected in {} ms", started.elapsed().as_millis()),
         Err(error) => log::warn!("{name}: not connected: {}", error.message),
@@ -234,9 +264,15 @@ async fn connect_with(source: &DataSource, typed: Credentials, access: &Arc<Acce
 }
 
 async fn known_password(source: &DataSource, secret: Secret, access: &Arc<Access>) -> Result<Option<String>> {
-    let id = source.root();
+    match source.save_password {
+        true => saved_password(source.root(), secret, access).await,
+        false => access.memory.get(source.root(), secret),
+    }
+}
+
+async fn saved_password(id: Uuid, secret: Secret, access: &Arc<Access>) -> Result<Option<String>> {
     let typed = access.memory.get(id, secret)?;
-    if typed.is_some() || !source.save_password {
+    if typed.is_some() {
         return Ok(typed);
     }
     // The keychain can show a prompt and block for as long as the user likes.

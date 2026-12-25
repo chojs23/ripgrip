@@ -6,7 +6,7 @@ use rdg_sql::{Letters, Style};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Display, Result, Store,
+    Display, Proxy, Result, Store,
     complete::Template,
     store::{read_optional, write_atomic},
 };
@@ -46,6 +46,8 @@ pub struct Settings {
     /// makes room, unless it is pinned or has something to lose.
     pub tab_limit: Option<usize>,
     pub after_closing: AfterClosing,
+    /// The way to servers that cannot be reached directly.
+    pub proxy: Option<Proxy>,
     /// The system tells about the end of work that took this many seconds, while the user is in
     /// another app. `None` for never.
     pub tell_after: Option<u32>,
@@ -206,6 +208,7 @@ impl Default for Settings {
             after_closing: AfterClosing::default(),
             format: Format::default(),
             templates: Vec::new(),
+            proxy: None,
             tell_after: Some(10),
             key_folders: false,
             keymap: Keymap::default(),

@@ -12,6 +12,7 @@ aws-config.workspace = true
 aws-credential-types.workspace = true
 aws-sdk-dynamodb.workspace = true
 aws-smithy-http-client.workspace = true
+base64.workspace = true
 directories.workspace = true
 encoding_rs.workspace = true
 encoding_rs_io.workspace = true

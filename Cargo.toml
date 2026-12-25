@@ -16,6 +16,7 @@ aws-config = { version = "1.15", default-features = false, features = ["credenti
 aws-credential-types = "1.2"
 aws-sdk-dynamodb = { version = "1.145", default-features = false, features = ["rt-tokio"] }
 aws-smithy-http-client = { version = "1.6", default-features = false, features = ["rustls-ring"] }
+base64 = "0.22"
 calamine = "0.41"
 rdg-sql = { path = "crates/rdg-sql" }
 rdg-db = { path = "crates/rdg-db" }

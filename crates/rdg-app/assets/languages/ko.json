@@ -934,7 +934,16 @@
     "{count} data source": "데이터 소스 {count}개",
     "{count} console": "콘솔 {count}개",
     "{count} template": "문장 틀 {count}개",
-    "Export": "내보내기"
+    "Export": "내보내기",
+    "Network": "네트워크",
+    "Proxy": "프록시",
+    "http socks firewall company connection": "네트워크 방화벽 회사 연결",
+    "Type of the proxy": "프록시 종류",
+    "If it asks for one": "필요할 때만",
+    "Not for": "제외할 서버",
+    "Open connections stay as they are. This computer itself is always reached directly.": "이미 열린 연결은 그대로입니다. 이 컴퓨터에 있는 서버에는 항상 바로 연결합니다.",
+    "With SSH, the settings of ~/.ssh/config count instead.": "SSH를 쓰는 연결은 ~/.ssh/config의 설정을 따릅니다.",
+    "DynamoDB needs an HTTP proxy.": "DynamoDB는 HTTP 프록시만 쓸 수 있습니다."
   },
   "messages": {
     "Schema": "스키마",
@@ -1202,6 +1211,21 @@
     "This is not a text file": "텍스트 파일이 아닙니다",
     "{encoding} has no letter {letter}. Choose another encoding": "{encoding}에는 {letter} 글자가 없습니다. 다른 인코딩을 고르세요",
     "This is not a file with exported settings": "내보낸 설정이 든 파일이 아닙니다",
-    "A newer version of the app has made this file": "더 새로운 버전의 앱이 만든 파일입니다"
+    "A newer version of the app has made this file": "더 새로운 버전의 앱이 만든 파일입니다",
+    "The proxy cannot be used: {reason}": "프록시를 쓸 수 없습니다: {reason}",
+    "The proxy cannot be used: it does not answer": "프록시를 쓸 수 없습니다: 응답이 없습니다",
+    "The proxy cannot be used: it has closed the connection": "프록시를 쓸 수 없습니다: 프록시가 연결을 끊었습니다",
+    "The proxy cannot be used: it wants a login": "프록시를 쓸 수 없습니다: 사용자와 비밀번호가 필요합니다",
+    "The proxy cannot be used: it refuses the user or the password": "프록시를 쓸 수 없습니다: 사용자나 비밀번호가 맞지 않습니다",
+    "The proxy cannot be used: it does not answer like a SOCKS5 proxy": "프록시를 쓸 수 없습니다: SOCKS5 프록시가 아닙니다",
+    "The proxy cannot be used: it does not answer like an HTTP proxy": "프록시를 쓸 수 없습니다: HTTP 프록시가 아닙니다",
+    "The proxy cannot be used: it answers “{status}”": "프록시를 쓸 수 없습니다: “{status}”라고 답했습니다",
+    "The proxy cannot be used: its rules do not allow this server": "프록시를 쓸 수 없습니다: 이 서버로 가는 연결을 막고 있습니다",
+    "The proxy cannot be used: the network cannot be reached from there": "프록시를 쓸 수 없습니다: 프록시에서 그 네트워크에 닿을 수 없습니다",
+    "The proxy cannot be used: the server cannot be reached from there": "프록시를 쓸 수 없습니다: 프록시에서 서버에 닿을 수 없습니다",
+    "The proxy cannot be used: the server refuses the connection": "프록시를 쓸 수 없습니다: 서버가 연결을 거부했습니다",
+    "The proxy cannot be used: the server does not answer": "프록시를 쓸 수 없습니다: 서버의 응답이 없습니다",
+    "The proxy cannot be used: it cannot connect to the server": "프록시를 쓸 수 없습니다: 프록시가 서버에 연결하지 못했습니다",
+    "The proxy cannot be used: AWS can only be reached through an HTTP proxy, and yours is a SOCKS proxy": "프록시를 쓸 수 없습니다: AWS에는 HTTP 프록시로만 연결할 수 있는데, 지금은 SOCKS 프록시입니다"
   }
 }

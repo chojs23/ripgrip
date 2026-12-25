@@ -501,7 +501,8 @@ impl Render for SourceDialog {
     }
 }
 
-fn row(label: &'static str, field: impl IntoElement) -> Div {
+/// A field with its name in front of it.
+pub fn row(label: &'static str, field: impl IntoElement) -> Div {
     h_flex().gap(dp(12.)).child(div().w(dp(112.)).flex_none().child(label)).child(div().flex_1().min_w_0().child(field))
 }
 
