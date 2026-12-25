@@ -131,6 +131,8 @@ impl MainWindow {
         };
         let changed = Bookmarks::change(cx, |list| list.iter_mut().for_each(|b| change(&mut b.tab.content)));
         self.show(changed, cx);
+        let kept = self.workspace.read(cx).store.move_versions(&moved);
+        self.show(kept, cx);
         Windows::change_recent(cx, |tab| change(&mut tab.content));
         self.in_all_windows(window, cx, move |app, _, cx| {
             for tab in app.tabs.iter() {

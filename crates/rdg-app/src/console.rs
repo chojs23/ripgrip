@@ -20,7 +20,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
 };
 use rdg_db::{
-    Charset, Console, DataSource, DbError, DbObject, Engine, Finish, TabContent, TextFormat, Window as RowWindow,
+    Charset, Console, DataSource, DbError, DbObject, Ended, Engine, Finish, TabContent, TextFormat, Window as RowWindow,
 };
 use rdg_sql::{Bound, StatementKind, completion_context, inspect, statement_kind, tokenize};
 use uuid::Uuid;
@@ -265,11 +265,26 @@ impl ConsoleTab {
         if let Document::Console(console) = &self.document
             && self.unsaved_text
         {
-            let text = self.text(cx);
-            self.workspace.read(cx).store.save_console(console, &text)?;
+            let store = &self.workspace.read(cx).store;
+            let text = self.editor.read(cx).rope(cx);
+            store.save_console(console, &text.to_string())?;
             self.unsaved_text = false;
+            let before = std::mem::replace(&mut self.saved, text);
+            store.keep_before_edit(&store.console_path(console), &before.to_string(), &self.saved.to_string())?;
         }
         Ok(())
+    }
+
+    /// Keeps the text as an earlier version, because something is about to replace much of it.
+    pub fn keep_version(&self, ended: Ended, cx: &mut Context<Self>) {
+        let store = &self.workspace.read(cx).store;
+        let path = match &self.document {
+            Document::Console(console) => store.console_path(console),
+            Document::File(file) => file.path.clone(),
+        };
+        if let Err(error) = store.keep_version(&path, &self.text(cx), ended) {
+            cx.emit(Action::error(error.message));
+        }
     }
 
     pub fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -298,12 +313,13 @@ impl ConsoleTab {
     fn write_file(&mut self, cx: &mut Context<Self>) {
         let text = self.text(cx);
         let Document::File(file) = &mut self.document else { return };
-        cx.emit(match file.write(&text) {
-            Ok(()) => {
-                self.unsaved_text = false;
-                self.saved = self.editor.read(cx).rope(cx);
-                Action::info(tr!("{name} saved", name = file.path.display()))
-            }
+        let written = file.write(&text).and_then(|()| {
+            self.unsaved_text = false;
+            let before = std::mem::replace(&mut self.saved, self.editor.read(cx).rope(cx));
+            self.workspace.read(cx).store.keep_before_edit(&file.path, &before.to_string(), &text)
+        });
+        cx.emit(match written {
+            Ok(()) => Action::info(tr!("{name} saved", name = file.path.display())),
             Err(error) => Action::error(error.message),
         });
         cx.notify();
@@ -337,6 +353,9 @@ impl ConsoleTab {
             return;
         }
         let text = file.read();
+        if text.as_ref().is_ok_and(|text| self.saved != text.as_str()) {
+            self.keep_version(Ended::Outside, cx);
+        }
         self.show_text(text, window, cx);
     }
 

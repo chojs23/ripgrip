@@ -21,6 +21,7 @@ use crate::{DataSource, PanelLayout, Result};
 /// consoles/<data source id>/databases.json
 /// history/<data source id>.jsonl
 /// columns/<data source id>.json
+/// versions.db
 /// ```
 ///
 /// Consoles are plain `.sql` files, so they can be searched, backed up or opened

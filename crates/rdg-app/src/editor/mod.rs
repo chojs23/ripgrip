@@ -35,7 +35,6 @@ use rdg_db::{
 use rdg_sql::{Dialect, Edit, Token, format, same_place, split, statement_at, toggle_comment, tokenize, unquote};
 use uuid::Uuid;
 
-pub use self::problems::Finding;
 use self::{
     columns::{Columns, SelectColumns},
     highlight::{Folds, highlight},
@@ -43,6 +42,7 @@ use self::{
     problems::Problems,
     stops::Stops,
 };
+pub use self::{highlight::runs, problems::Finding};
 use crate::{
     action::Action,
     clips,
@@ -404,18 +404,34 @@ impl SqlEditor {
         cx: &mut Context<Self>,
     ) {
         if let Some((edit, _)) = search.replace(&self.text(cx), with, only) {
-            let end = edit.range.start + edit.text.len();
-            // The caret stays with the text around it.
-            let caret = match self.caret(cx) {
-                caret if caret <= edit.range.start => caret,
-                caret if caret >= edit.range.end => end + caret - edit.range.end,
-                _ => end,
-            };
-            self.apply(edit, caret..caret, window, cx);
+            self.change(edit, window, cx);
         }
     }
 
-    fn dialect(&self) -> Dialect {
+    /// Changes the text somewhere. The caret stays with what is around it.
+    pub fn change(&mut self, edit: Edit, window: &mut Window, cx: &mut Context<Self>) {
+        let end = edit.range.start + edit.text.len();
+        let caret = match self.caret(cx) {
+            caret if caret <= edit.range.start => caret,
+            caret if caret >= edit.range.end => end + caret - edit.range.end,
+            // A place inside of a letter would be none.
+            caret => (edit.range.start..=caret.min(end))
+                .rev()
+                .find(|&at| edit.text.is_char_boundary(at - edit.range.start))
+                .unwrap_or(end),
+        };
+        self.apply(edit, caret..caret, window, cx);
+    }
+
+    pub fn is_read_only(&self) -> bool {
+        self.read_only
+    }
+
+    pub fn selected_range(&self, cx: &App) -> Range<usize> {
+        self.state.read(cx).selected_range()
+    }
+
+    pub fn dialect(&self) -> Dialect {
         self.language.engine.get().dialect()
     }
 

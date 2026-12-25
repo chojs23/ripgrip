@@ -17,6 +17,8 @@ mod copy_dialog;
 mod data_view;
 mod ddl_tab;
 mod diagram_tab;
+mod diff_dialog;
+mod diff_view;
 mod dump_dialog;
 mod editor;
 mod explorer;

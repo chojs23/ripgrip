@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use gpui_kit::{ExternalPaths, FileDropEvent, point};
+use gpui_kit::{ClipboardItem, ExternalPaths, FileDropEvent, point};
 
 use super::*;
 
@@ -113,4 +113,43 @@ fn a_text_is_found_and_replaced_in_all_consoles_and_files() {
     assert_eq!(std::fs::read_to_string(&sales).unwrap(), "SELECT id\r\nFROM orders\r\nWHERE amount > 1");
     app.click_role(Role::Tab, "console");
     assert_eq!(app.copy_all(), "SELECT amount FROM orders;\n-- the amount of all");
+}
+
+#[test]
+fn a_text_takes_over_lines_from_the_clipboard() {
+    let lines: String = (1..=12).map(|id| format!("-- {id}\n")).collect();
+    let mut app = Driver::open_editor(&format!("SELECT id, total\nFROM orders;\n{lines}SELECT 1;|"));
+    let other = format!("SELECT id, amount\nFROM orders;\n{lines}SELECT 1;\nSELECT 2;");
+    app.act(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(other)));
+    app.run_command("Compare with Clipboard");
+    app.until_label("2 differences");
+    app.screenshot("compare");
+    app.click("Take Left Lines");
+    app.until_label("1 difference");
+    app.click("12 equal lines");
+    app.key("escape");
+    assert_eq!(app.copy_all(), format!("SELECT id, total\nFROM orders;\n{lines}SELECT 1;\nSELECT 2;"));
+}
+
+#[test]
+fn an_earlier_version_comes_back() {
+    let mut app = Driver::open_editor("SELECT total FROM orders;|");
+    let path = app.folder.path().join("sales.sql");
+    std::fs::write(&path, "SELECT 1;\nSELECT 2;").unwrap();
+    app.open_path(&path);
+    app.until_role(Role::Tab, "sales.sql");
+    app.key("secondary-a");
+    app.type_text("SELECT 3;");
+    app.key("secondary-s");
+    // Another program writes it too.
+    app.until("the saved file", |_| (std::fs::read_to_string(&path).unwrap() == "SELECT 3;").then_some(()));
+    std::fs::write(&path, "SELECT 4;").unwrap();
+    app.open_path(&path);
+    app.run_command("Earlier Versions");
+    app.until_label("1 difference");
+    app.screenshot("versions");
+    app.key("down");
+    app.until_label("1 difference");
+    app.click("Restore");
+    assert_eq!(app.copy_all(), "SELECT 1;\nSELECT 2;");
 }

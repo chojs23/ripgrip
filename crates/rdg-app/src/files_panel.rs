@@ -22,11 +22,11 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     uniform_list,
 };
-use rdg_db::{Panel, Store};
+use rdg_db::{Ended, Panel, Store};
 
 use crate::{
     action::Action,
-    files::choose_folder,
+    files::{SqlFile, choose_folder},
     keys::bind,
     language::tr,
     line_dialog::ask_for_text,
@@ -48,6 +48,8 @@ enum Key {
     NewFile,
     NewFolder,
     Find,
+    Compare,
+    Versions,
     CopyPath,
     Show,
     Rename,
@@ -260,6 +262,8 @@ impl FilesPanel {
             Key::Open if line.open.is_some() => self.toggle(&path, cx),
             Key::Open => cx.emit(Action::OpenFile(path)),
             Key::Find => cx.emit(Action::FindInFolder(path)),
+            Key::Compare => cx.emit(Action::CompareFile(path)),
+            Key::Versions => cx.emit(Action::ShowVersions(path)),
             Key::CopyPath => cx.emit(Action::Copy(path.display().to_string())),
             Key::Show => cx.reveal_path(&path),
             Key::NewFile => {
@@ -313,6 +317,13 @@ impl FilesPanel {
                 let panel = cx.weak_entity();
                 ask(question, window, cx, move |_, cx| {
                     let _ = panel.update(cx, |panel, cx| {
+                        // A file that is no text has no versions.
+                        if !is_folder
+                            && let Ok((_, text)) = SqlFile::open(path.clone())
+                            && let Err(error) = panel.store.keep_version(&path, &text, Ended::Deleted)
+                        {
+                            cx.emit(Action::error(error.message));
+                        }
                         let deleted = if is_folder { fs::remove_dir(&path) } else { fs::remove_file(&path) };
                         if let Err(error) = deleted {
                             cx.emit(Action::error(describe(&path, &error)));
@@ -424,7 +435,10 @@ impl FilesPanel {
                         .item(item(tr!("New Folder…"), Key::NewFolder))
                         .separator()
                         .item(item(tr!("Find in Folder…"), Key::Find)),
-                    None => menu.item(item(tr!("Open"), Key::Open)),
+                    None => menu
+                        .item(item(tr!("Open"), Key::Open))
+                        .item(item(tr!("Compare With…"), Key::Compare))
+                        .item(item(tr!("Earlier Versions…"), Key::Versions)),
                 };
                 let menu = menu
                     .separator()

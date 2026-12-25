@@ -7,6 +7,7 @@
 //! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`guess`], [`copy`], [`compare`], [`compare_rows`],
 //!   [`chart`], [`diagram`], [`code`], [`complete`], [`find`] and [`navigate`]: features built on top of those
 //! - [`text_search`]: finds and replaces in many files
+//! - [`text_diff`]: compares two texts
 //! - [`svg`]: what the pictures of diagrams and charts share
 //! - [`keys`]: what there is in Redis, which has none of the above
 
@@ -56,6 +57,7 @@ pub mod structure;
 pub mod svg;
 mod tabs;
 pub mod template;
+pub mod text_diff;
 mod text_file;
 pub mod text_search;
 mod tls;
@@ -63,6 +65,7 @@ pub mod totals;
 mod tunnel;
 mod unfinished;
 mod value;
+mod versions;
 
 pub use askpass::answer_ssh;
 pub use bookmarks::{Bookmark, MarkedLine, sort_bookmarks};
@@ -85,3 +88,4 @@ pub use tabs::{SavedGroup, SavedLayout, SavedSplit, SavedTab, SavedTabs, SavedWi
 pub use text_file::{Charset, LineBreak, TextFormat};
 pub use tunnel::{Ssh, Tunnels};
 pub use value::{Collector, Column, Origin, ResultSet, Value, ValueKind, Window};
+pub use versions::{Ended, Version};

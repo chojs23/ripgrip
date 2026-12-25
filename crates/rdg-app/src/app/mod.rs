@@ -2,6 +2,7 @@
 
 mod bookmarks;
 mod commands;
+mod compare_texts;
 mod find_in_files;
 mod groups;
 mod marks;
@@ -35,8 +36,8 @@ use gpui_kit::{
     px, size,
 };
 use rdg_db::{
-    Console, DataSource, DbError, DbObject, Look, ObjectKind, Outcome, Panel, PanelLayout, SavedTab, SecretStore,
-    Settings, Store, TabContent, TableKind, WindowState, change::Item,
+    Console, DataSource, DbError, DbObject, Ended, Look, ObjectKind, Outcome, Panel, PanelLayout, SavedTab,
+    SecretStore, Settings, Store, TabContent, TableKind, WindowState, change::Item,
 };
 use uuid::Uuid;
 
@@ -47,11 +48,11 @@ use crate::{
     app::bookmarks::{BookmarkList, Bookmarks},
     app::{
         commands::{
-            Back, ChangeWindow, CloseAllTabs, CloseOtherTabs, CloseTab, Explain, FindCommand, Forward, GoToName, Hide,
-            HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit, NextSplit, NextTab, OpenFile,
-            OpenSettings, OpenTemplates, PasteEarlier, PinTab, PreviousSplit, PreviousTab, Quit, Reload, ReopenTab,
-            Run, Save, SaveAs, SelectInExplorer, ShowHistory, ShowRecent, SplitDown, SplitRight, SwitchTab, TurnSplit,
-            Unsplit, UnsplitAll, Zoom, commands, menus,
+            Back, ChangeWindow, CloseAllTabs, CloseOtherTabs, CloseTab, CompareWith, Explain, FindCommand, Forward,
+            GoToName, Hide, HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit, NextSplit, NextTab,
+            OpenFile, OpenSettings, OpenTemplates, PasteEarlier, PinTab, PreviousSplit, PreviousTab, Quit, Reload,
+            ReopenTab, Run, Save, SaveAs, SelectInExplorer, ShowHistory, ShowRecent, ShowVersions, SplitDown,
+            SplitRight, SwitchTab, TurnSplit, Unsplit, UnsplitAll, Zoom, commands, menus,
         },
         find_in_files::Within,
         groups::{Tabs, Which},
@@ -67,6 +68,7 @@ use crate::{
     compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
     copy_dialog::CopyForm,
+    diff_dialog,
     dump_dialog::{DumpForm, ScriptForm, file_name},
     editor,
     explorer::{self, Explorer, emit_from, new_source_menu},
@@ -114,6 +116,7 @@ pub fn init(cx: &mut App) {
     explorer::bind_keys(cx);
     key_folders::bind_keys(cx);
     search_list::bind_keys(cx);
+    diff_dialog::bind_keys(cx);
     go_to::bind_keys(cx);
     outline::bind_keys(cx);
     bookmarks::bind_keys(cx);
@@ -504,6 +507,12 @@ impl MainWindow {
             Action::OpenFile(path) => self.open_file(path.clone(), window, cx),
             Action::FindInFolder(folder) => {
                 self.find_in_files(Some(Within::Folder(folder.clone())), false, window, cx);
+            }
+            Action::CompareFile(path) => {
+                self.with_file(path, window, cx, |app, window, cx| app.on_compare_with(&CompareWith, window, cx));
+            }
+            Action::ShowVersions(path) => {
+                self.with_file(path, window, cx, |app, window, cx| app.on_show_versions(&ShowVersions, window, cx));
             }
             Action::FileMoved { from, to } => self.file_moved(from, to, window, cx),
             Action::OpenBookmark(bookmark) => self.go_to_bookmark(bookmark, window, cx),
@@ -957,6 +966,11 @@ impl MainWindow {
     fn delete_console(&mut self, console: &Console, window: &mut Window, cx: &mut Context<Self>) {
         let (source, content) = (console.source, TabContent::Console(console.name.clone()));
         self.drop_bookmarks(|tab| (tab.source, &tab.content) == (source, &content), cx);
+        let store = self.workspace.read(cx).store.clone();
+        let path = store.console_path(console);
+        let text = self.open_texts(cx).remove(&path).map_or_else(|| store.load_console(console), |t| Ok(t.to_string()));
+        let kept = text.and_then(|text| store.keep_version(&path, &text, Ended::Deleted));
+        self.show(kept, cx);
         self.in_all_windows(window, cx, move |app, window, cx| {
             app.drop_tabs(window, cx, |tab, cx| {
                 tab.saved(cx).is_some_and(|tab| (tab.source, &tab.content) == (source, &content))
@@ -1386,6 +1400,9 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_structure))
             .on_action(cx.listener(Self::on_find_in_files))
             .on_action(cx.listener(Self::on_replace_in_files))
+            .on_action(cx.listener(Self::on_compare_clipboard))
+            .on_action(cx.listener(Self::on_compare_with))
+            .on_action(cx.listener(Self::on_show_versions))
             .on_action(cx.listener(Self::on_show_files))
             .on_action(cx.listener(Self::on_attach_folder))
             .on_action(cx.listener(Self::on_copy_path))

@@ -10,7 +10,7 @@ use std::{
 
 use gpui_kit::{App, Context, SharedString, Task, Window, component::input::Rope, prelude::*};
 use rdg_db::{
-    Console, SavedTab,
+    Console, Ended, SavedTab, Store,
     text_search::{FoundLine, TextSearch},
 };
 
@@ -94,10 +94,11 @@ pub(super) struct Replacement {
 
 impl Replacement {
     /// Writes a file that is not open in a tab. Returns what went wrong.
-    fn write(&self, path: &Path) -> Option<String> {
+    fn write(&self, path: &Path, store: &Store) -> Option<String> {
         let only = self.files.get(path)?.as_ref();
         let written = SqlFile::open(path.to_owned()).and_then(|(mut file, mut text)| {
             if let Some((edit, _)) = self.search.replace(&text, &self.with, only) {
+                store.keep_version(path, &text, Ended::Replaced)?;
                 text.replace_range(edit.range, &edit.text);
                 file.write(&text)?;
             }
@@ -109,7 +110,7 @@ impl Replacement {
 
 impl MainWindow {
     /// The texts of the tabs in all windows, with the paths where they belong.
-    pub(super) fn open_texts(&self, cx: &App) -> HashMap<PathBuf, Rope> {
+    pub(in crate::app) fn open_texts(&self, cx: &App) -> HashMap<PathBuf, Rope> {
         let mut texts = self.own_texts(cx);
         for (_, other) in Windows::others(self.handle, cx) {
             if let Some(other) = other.upgrade() {
@@ -180,15 +181,17 @@ impl MainWindow {
                 if let (Tab::Console(view), Some(path)) = (tab, app.path_of(tab, cx))
                     && let Some(only) = in_tabs.files.get(&path)
                 {
+                    view.update(cx, |tab, cx| tab.keep_version(Ended::Replaced, cx));
                     view.read(cx).editor.clone().update(cx, |editor, cx| {
                         editor.replace_found(&in_tabs.search, &in_tabs.with, only.as_ref(), window, cx);
                     });
                 }
             }
         });
+        let store = self.workspace.read(cx).store.clone();
         cx.background_spawn(async move {
             let closed = replacement.files.keys().filter(|path| !open.contains_key(*path));
-            closed.filter_map(|path| replacement.write(path)).collect()
+            closed.filter_map(|path| replacement.write(path, &store)).collect()
         })
     }
 }

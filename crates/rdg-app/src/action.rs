@@ -34,6 +34,9 @@ pub enum Action {
     OpenBookmark(Bookmark),
     OpenFile(PathBuf),
     FindInFolder(PathBuf),
+    CompareFile(PathBuf),
+    /// Shows the earlier versions of a file.
+    ShowVersions(PathBuf),
     /// The user has renamed a file, or a folder with files.
     FileMoved {
         from: PathBuf,
