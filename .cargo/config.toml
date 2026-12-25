@@ -1,0 +1,4 @@
+# Puts the C runtime into the program. It is not a part of Windows, so without this the app
+# only starts on computers where some other program has installed it.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
