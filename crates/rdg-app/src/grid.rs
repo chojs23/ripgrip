@@ -22,12 +22,13 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px,
 };
-use rdg_db::{Column, ColumnLayout, Value, status::Stop};
+use rdg_db::{Column, ColumnLayout, Display, Value, status::Stop};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr as _};
 
 use crate::{
     keys::{Area, Command, bind},
     line_dialog::{GoToLine, ask_for_line},
+    settings::settings,
     theme::{SMALL_TEXT, code_font, code_glyph, code_row_height, code_text, dp, palette, text_font, zoom},
     widgets::{MenuKey, icon_button},
 };
@@ -94,6 +95,10 @@ pub trait GridModel: 'static {
     }
     fn is_key(&self, _column: usize) -> bool {
         false
+    }
+    /// Whether the numbers of a column stand for rows and are no amounts.
+    fn has_names(&self, column: usize) -> bool {
+        self.is_key(column)
     }
     /// Whether each row stands for a key of Redis, and the user may change those.
     fn has_keys(&self) -> bool {
@@ -1000,8 +1005,22 @@ impl<M: GridModel> Cells<M> {
         if self.model.is_default(row, column) {
             return ("<default>".into(), false);
         }
-        describe(self.model.value(row, column))
+        self.describe(self.model.value(row, column), column)
     }
+
+    fn describe(&self, value: &Value, column: usize) -> (SharedString, bool) {
+        match shown(&self.model, value, column, self.scale.display) {
+            Some(text) => (text.into(), true),
+            None => describe(value),
+        }
+    }
+}
+
+/// The text of a value, if the user wants to see it in another way than the database has sent it.
+fn shown(model: &impl GridModel, value: &Value, column: usize, display: Display) -> Option<String> {
+    // Nobody reads the number of a customer as an amount.
+    let is_name = matches!(value, Value::Number(_)) && model.has_names(column);
+    if is_name { None } else { display.text(value, model.columns()[column].kind) }
 }
 
 fn describe(value: &Value) -> (SharedString, bool) {
@@ -1166,8 +1185,12 @@ impl<M: GridModel> TableDelegate for Cells<M> {
         let text = div().truncate().text_color(color).when(right, |text| text.text_right()).child(text);
         let text = match self.model.replaced(row, column) {
             Some(old) => {
-                let old =
-                    div().min_w_0().truncate().line_through().text_color(colors.text_muted).child(describe(old).0);
+                let old = div()
+                    .min_w_0()
+                    .truncate()
+                    .line_through()
+                    .text_color(colors.text_muted)
+                    .child(self.describe(old, column).0);
                 h_flex().w_full().gap(dp(8.)).when(right, |pair| pair.justify_end()).child(old).child(text.flex_none())
             }
             None => text.w_full(),
@@ -1184,7 +1207,7 @@ impl<M: GridModel> TableDelegate for Cells<M> {
                 let column = self.shown[position];
                 let (text, _) = self.cell_text(row, column);
                 match self.model.replaced(row, column) {
-                    Some(old) => format!("{text} instead of {}", describe(old).0).into(),
+                    Some(old) => format!("{text} instead of {}", self.describe(old, column).0).into(),
                     None => text,
                 }
             }
@@ -1265,17 +1288,18 @@ impl<M: GridModel> TableDelegate for Cells<M> {
     }
 }
 
-/// What the widths of the columns depend on.
+/// What the widths of the columns depend on, apart from the values.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Scale {
     /// The width of a letter.
     glyph: Pixels,
     zoom: f32,
+    display: Display,
 }
 
 impl Scale {
     fn now(cx: &App) -> Self {
-        Self { glyph: code_glyph(cx), zoom: zoom(cx) }
+        Self { glyph: code_glyph(cx), zoom: zoom(cx), display: settings(cx).display }
     }
 
     fn pixels(self, length: f32) -> Pixels {
@@ -1287,6 +1311,9 @@ impl Scale {
 fn fit_widths(model: &impl GridModel, scale: Scale) -> Vec<Pixels> {
     let columns = model.columns().iter().enumerate();
     let width = |(index, column): (usize, &Column)| {
+        let text_length = |value: &Value| {
+            shown(model, value, index, scale.display).map_or_else(|| text_length(value), |text| text.width())
+        };
         let length = |row: usize| {
             let replaced = model.replaced(row, index).map_or(0, |old| text_length(old) + 1);
             text_length(model.value(row, index)) + replaced

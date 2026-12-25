@@ -165,6 +165,10 @@ impl SettingsDialog {
             let theme = if cx.theme().is_dark() { "dark" } else { "light" };
             lines.insert(0, note(format!("These are for the {theme} theme. The other one has its own."), cx));
         }
+        if self.page == Page::Data {
+            let what = "Numbers and dates only look different. Editing and copying use what the database has sent.";
+            lines.push(note(what, cx));
+        }
         if self.page == Page::Shortcuts {
             lines.extend(self.shortcuts(&|_, _| true, cx));
         }

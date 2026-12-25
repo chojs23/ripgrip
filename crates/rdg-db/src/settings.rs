@@ -6,7 +6,7 @@ use rdg_sql::{Letters, Style};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Result, Store,
+    Display, Result, Store,
     complete::Template,
     store::{read_optional, write_atomic},
 };
@@ -26,6 +26,7 @@ pub struct Settings {
     pub code_size: u32,
     /// How many rows a query or a table loads at once.
     pub page_size: usize,
+    pub display: Display,
     /// Whether the editor shows the name of the column in front of each inserted value.
     pub column_names: bool,
     pub format: Format,
@@ -105,6 +106,7 @@ impl Default for Settings {
             colors: Colors::default(),
             code_size: 13,
             page_size: 500,
+            display: Display::default(),
             column_names: true,
             preview_tabs: false,
             format: Format::default(),

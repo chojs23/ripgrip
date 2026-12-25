@@ -161,6 +161,9 @@ impl GridModel for TableData {
     fn is_key(&self, column: usize) -> bool {
         self.info[column].as_ref().is_some_and(|info| info.primary_key)
     }
+    fn has_names(&self, column: usize) -> bool {
+        self.is_key(column) || self.links.iter().any(|link| link.uses(column))
+    }
     fn has_keys(&self) -> bool {
         self.has_keys
     }

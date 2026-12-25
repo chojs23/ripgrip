@@ -17,7 +17,7 @@ use gpui_kit::{
     div,
     prelude::{FluentBuilder as _, *},
 };
-use rdg_db::{Keywords, Look, Settings};
+use rdg_db::{Dates, Digits, Keywords, Look, Settings};
 
 use crate::{
     app::ZOOMS,
@@ -63,7 +63,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(colors).collect()
 });
 
-const OTHERS: [Item; 12] = [
+const OTHERS: [Item; 14] = [
     Item {
         id: "theme",
         page: Page::Appearance,
@@ -183,6 +183,28 @@ const OTHERS: [Item; 12] = [
         control: |_, label, cx| {
             let (sizes, size) = ([100, 200, 500, 1_000, 2_000, 5_000, 10_000], settings(cx).page_size);
             pick(label, sizes, size, number, |settings, size| settings.page_size = size, cx)
+        },
+    },
+    Item {
+        id: "digits",
+        page: Page::Data,
+        label: "Numbers",
+        words: "digits group thousands separator decimal format",
+        control: |_, label, cx| {
+            let name = |digits: Digits| digits.group("1234567.5").unwrap_or("1234567.5".into()).into();
+            let now = settings(cx).display.digits;
+            pick(label, Digits::ALL, now, name, |settings, digits| settings.display.digits = digits, cx)
+        },
+    },
+    Item {
+        id: "dates",
+        page: Page::Data,
+        label: "Dates",
+        words: "day month year time format",
+        control: |_, label, cx| {
+            let name = |dates: Dates| dates.arrange("2026-01-31").unwrap_or("2026-01-31".into()).into();
+            let now = settings(cx).display.dates;
+            pick(label, Dates::ALL, now, name, |settings, dates| settings.display.dates = dates, cx)
         },
     },
 ];

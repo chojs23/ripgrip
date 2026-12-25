@@ -965,6 +965,27 @@ fn the_theme_the_zoom_and_the_fonts_stay_after_a_restart() {
 }
 
 #[test]
+fn numbers_and_dates_look_as_the_user_likes() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("orders");
+    app.until_role(Role::ColumnHeader, "total");
+    app.click("Settings");
+    app.click_role(Role::ListItem, "Data");
+    for (setting, value) in [("Numbers", "1.234.567,5"), ("Dates", "31.01.2026")] {
+        app.click(setting);
+        app.click_role(Role::MenuItem, value);
+    }
+    app.screenshot("number setting");
+    app.key("escape");
+    app.until_role(Role::Cell, "2,5");
+    app.until_role(Role::Cell, "01.01.2026 02:00:00");
+    app.screenshot("numbers");
+    // The value itself stays as it is.
+    assert_eq!(app.copy_cell("total", 1), "2.5");
+}
+
+#[test]
 fn a_color_is_changed_for_one_theme() {
     let mut app = Driver::open();
     let keyword = |app: &mut Driver| app.cx.update(|cx| theme::palette(cx).keyword);
