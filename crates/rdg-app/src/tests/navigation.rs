@@ -49,6 +49,22 @@ fn columns_and_commands_are_found_by_name() {
 }
 
 #[test]
+fn a_setting_is_found_by_name() {
+    let select = "SELECT id, name, email FROM customers WHERE city = 'Seoul' AND name = 'Ada Park'";
+    let mut app = Driver::open_editor(&format!("{select}|"));
+    app.key("secondary-p");
+    app.type_text("longest line");
+    app.until_role(Role::ListItem, "Longest line of formatted SQL");
+    app.key("enter");
+    app.screenshot("setting");
+    app.click("Longest line of formatted SQL");
+    app.click_role(Role::MenuItem, "80");
+    app.key("escape");
+    app.key("secondary-alt-l");
+    assert!(app.copy_all().contains('\n'));
+}
+
+#[test]
 fn recent_tabs_are_one_key_away() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

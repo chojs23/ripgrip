@@ -434,6 +434,7 @@ impl MainWindow {
                     window.dispatch_action(command.action().boxed_clone(), cx);
                 }
             }
+            Action::ShowSetting(id) => self.show_settings(Some(id), window, cx),
             Action::Jumped(from) => self.jumped(*from, cx),
             Action::Preview(action) => {
                 if let Some(wanted) = self.wanted(action, cx) {
@@ -1123,8 +1124,12 @@ impl MainWindow {
     }
 
     fn on_settings(&mut self, _: &OpenSettings, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_settings(None, window, cx);
+    }
+
+    fn show_settings(&mut self, at: Option<&'static str>, window: &mut Window, cx: &mut Context<Self>) {
         if !window.has_active_dialog(cx) {
-            SettingsDialog::open(&self.workspace, self.current_source(cx), window, cx);
+            SettingsDialog::open(&self.workspace, self.current_source(cx), at, window, cx);
         }
     }
 

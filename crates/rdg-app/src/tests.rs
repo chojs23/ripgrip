@@ -805,6 +805,7 @@ fn a_single_click_shows_tables_in_one_preview_tab() {
     app.open_tree_item("shop");
     app.until_role(Role::TreeItem, "orders");
     app.click("Settings");
+    app.click_role(Role::ListItem, "Tabs");
     let preview = app.until_role(Role::CheckBox, "Show a table with a single click");
     app.click_element(&preview, 1);
     app.screenshot("preview setting");
@@ -906,10 +907,13 @@ fn settings_work_at_once_and_after_a_restart() {
     let width = app.until_role(Role::ColumnHeader, "id").bounds().size.width;
 
     app.click("Settings");
-    app.click("Font Size");
+    app.click("Font size of SQL and data");
     app.click_role(Role::MenuItem, "20");
-    app.click("Rows per Page");
+    app.click_field("Find Setting");
+    app.type_text("rows page");
+    app.click("Rows per page");
     app.click_role(Role::MenuItem, "100");
+    app.click_role(Role::ListItem, "Shortcuts");
     let shortcut = app.until("the shortcut of Go to", |window| {
         let mut buttons = window.find_all_by_role(Role::Button).into_iter();
         buttons.find(|button| button.label().is_some_and(|label| label.starts_with("Shortcut of Go to:")))

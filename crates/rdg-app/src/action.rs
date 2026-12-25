@@ -31,6 +31,8 @@ pub enum Action {
     OpenAgain(SavedTab),
     /// Does what the command with this id is for.
     Command(&'static str),
+    /// Shows the setting with this id.
+    ShowSetting(&'static str),
     /// The caret has gone far from this place in the text of the tab.
     Jumped(usize),
     DeleteConsole(Console),

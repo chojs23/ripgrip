@@ -1,5 +1,5 @@
-//! Goes to anything that has a name: tables, columns, consoles, files, data sources, commands
-//! and the tabs that were open lately.
+//! Goes to anything that has a name: tables, columns, consoles, files, data sources, commands,
+//! settings and the tabs that were open lately.
 
 use std::{cmp::Reverse, ops::Range, rc::Rc};
 
@@ -27,6 +27,7 @@ use crate::{
     keys::{self, bind},
     search_list::{self, search_row},
     settings,
+    settings_dialog::ITEMS,
     theme::{self, ROW_HEIGHT, SMALL_TEXT, TEXT, palette},
     widgets::{plain, small_text},
     workspace::Workspace,
@@ -42,6 +43,7 @@ pub enum Scope {
     Columns,
     /// Consoles and files.
     Scripts,
+    /// And the settings.
     Commands,
     Recent,
 }
@@ -149,7 +151,7 @@ impl GoTo {
         // The commands are for what has the focus now, so this has to come before the dialog.
         let commands = commands(window, cx);
         let list = cx.new(|cx| {
-            let hint = "Name of a table, column, console, file or command";
+            let hint = "Name of a table, column, console, file, command or setting";
             let search = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
             let subscriptions = [
                 cx.subscribe(&search, |list: &mut Self, _, event, cx| {
@@ -466,7 +468,7 @@ fn is_file(thing: &Thing) -> bool {
     matches!(&thing.open, Action::OpenAgain(tab) if matches!(tab.content, rdg_db::TabContent::File(_)))
 }
 
-/// What the app can do where the focus is, and what it takes to add a data source.
+/// What the app can do where the focus is, what it takes to add a data source, and the settings.
 fn commands(window: &Window, cx: &App) -> Vec<Thing> {
     let colors = palette(cx);
     let thing = |icon, name: String, place: String, open| Thing {
@@ -487,7 +489,11 @@ fn commands(window: &Window, cx: &App) -> Vec<Thing> {
         let name = format!("New {} Data Source", engine.label());
         thing(IconName::Plus, name, String::new(), Action::NewSource(engine))
     });
-    commands.chain(sources).collect()
+    let settings = ITEMS.iter().map(|item| {
+        let place = format!("Settings: {}", item.page.title());
+        thing(IconName::Settings, item.label.to_owned(), place, Action::ShowSetting(item.id))
+    });
+    commands.chain(sources).chain(settings).collect()
 }
 
 impl Render for GoTo {
