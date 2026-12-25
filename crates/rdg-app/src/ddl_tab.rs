@@ -22,8 +22,8 @@ pub struct DdlTab {
     pub object: DbObject,
     workspace: Entity<Workspace>,
     editor: Entity<SqlEditor>,
-    /// To be selected once the definition is there.
-    column: Option<String>,
+    /// The line to select once the text is there.
+    pub column: Option<String>,
     /// The editor shows a definition, though maybe an old one.
     has_text: bool,
     error: Option<String>,
@@ -44,7 +44,6 @@ impl DdlTab {
         workspace: &Entity<Workspace>,
         source: DataSource,
         object: DbObject,
-        column: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -54,7 +53,7 @@ impl DdlTab {
         let workspace = workspace.clone();
         let mut tab =
             Self { source, object, workspace, editor, column: None, has_text: false, error: None, loading: None };
-        tab.load(column, window, cx);
+        tab.load(None, window, cx);
         tab
     }
 

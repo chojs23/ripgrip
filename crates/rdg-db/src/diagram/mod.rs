@@ -8,6 +8,7 @@ mod svg;
 
 use std::collections::{BTreeSet, HashMap};
 
+use serde::{Deserialize, Serialize};
 use unicode_width::UnicodeWidthStr as _;
 
 use crate::{Catalog, ForeignKey, Table};
@@ -30,7 +31,7 @@ const MAX_TYPE: usize = 24;
 const MAX_NAME: usize = 48;
 
 /// Which tables to show.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Scope {
     /// All tables of a schema, and those in other schemas that they refer to.
     Schema(String),

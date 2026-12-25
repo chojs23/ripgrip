@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use serde::{Deserialize, Serialize};
+
 use crate::{DbError, Engine, ErrorKind, Result, Value};
 
 /// The structure of a database, loaded once per connection and on refresh.
@@ -22,7 +24,7 @@ pub struct Schema {
     pub routines: Vec<Routine>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TableKind {
     Table,
     View,
@@ -92,7 +94,7 @@ pub struct Routine {
     pub kind: RoutineKind,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RoutineKind {
     Function,
     Procedure,

@@ -1,5 +1,7 @@
 //! The SQL that would create an object again.
 
+use serde::{Deserialize, Serialize};
+
 use crate::{
     DbError, Engine, Result, RoutineKind, Session, TableKind, Value,
     catalog::{optional, text},
@@ -8,14 +10,14 @@ use crate::{
     session::not_relational,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DbObject {
     pub schema: String,
     pub name: String,
     pub kind: ObjectKind,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ObjectKind {
     Table(TableKind),
     Routine {

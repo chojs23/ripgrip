@@ -101,12 +101,6 @@ impl DiagramTab {
         tab
     }
 
-    pub fn title(&self) -> String {
-        match &self.scope {
-            Scope::Schema(name) | Scope::Table { table: name, .. } => format!("{name} Diagram"),
-        }
-    }
-
     /// Reads the structure again. The diagram follows when it is there.
     pub fn reload(&self, cx: &mut Context<Self>) {
         self.workspace.update(cx, |workspace, cx| workspace.refresh(self.source.id, cx));
@@ -264,7 +258,8 @@ impl DiagramTab {
             .on_click(cx.listener(|tab, _, _, cx| tab.set_keys_only(!tab.keys_only, cx)));
         let export = icon_button(IconName::Download, "Save as SVG", has_tables, cx).on_click(cx.listener(
             |tab, _, window, cx| {
-                let name = format!("{}.svg", tab.title());
+                let (Scope::Schema(name) | Scope::Table { table: name, .. }) = &tab.scope;
+                let name = format!("{name} Diagram.svg");
                 choose_new_file(&name, window, cx, |tab, path, _, cx| tab.export(&path, cx));
             },
         ));

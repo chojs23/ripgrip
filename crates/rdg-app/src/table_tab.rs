@@ -14,7 +14,7 @@ use gpui_kit::{
     px,
 };
 use rdg_db::{
-    DataSource, DbObject, Engine, ObjectKind, Table, TableKind, Window as RowWindow,
+    DataSource, DbObject, Engine, ObjectKind, TabContent, Table, Window as RowWindow,
     edit::{self, EditTarget},
     navigate::links,
 };
@@ -58,10 +58,11 @@ pub struct TableTab {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct Page {
-    offset: usize,
-    filter: String,
-    order: String,
+pub struct Page {
+    pub offset: usize,
+    /// SQL for `WHERE` and `ORDER BY`.
+    pub filter: String,
+    pub order: String,
 }
 
 impl EventEmitter<Action> for TableTab {}
@@ -78,7 +79,7 @@ impl TableTab {
         source: DataSource,
         schema: String,
         info: Table,
-        filter: Option<String>,
+        page: Page,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -86,7 +87,6 @@ impl TableTab {
         let data = cx.new(|cx| DataView::new(TableData::default(), window, cx));
         let layout = workspace.read(cx).store.column_layout(&source, &schema, &info.name);
         data.read(cx).grid.clone().update(cx, |grid, cx| grid.keep_layout(layout, cx));
-        let page = Page { filter: filter.unwrap_or_default(), ..Page::default() };
         // Only an exact key saves DynamoDB from reading the whole table.
         let key = info.columns.iter().find(|column| column.primary_key).filter(|_| !source.engine.is_relational());
         let filter_hint = key.map_or("id > 100 AND status = 'new'".to_owned(), |key| {
@@ -98,7 +98,10 @@ impl TableTab {
             field.default_value(page.filter.clone())
         });
         let order_hint = if source.engine.is_relational() { "created_at DESC" } else { "" };
-        let order = cx.new(|cx| InputState::new(window, cx).placeholder(order_hint));
+        let order = cx.new(|cx| {
+            let field = InputState::new(window, cx).placeholder(order_hint);
+            field.default_value(page.order.clone())
+        });
         let subscriptions = [
             cx.subscribe_in(&data, window, |tab, _, event: &DataEvent, window, cx| match event {
                 DataEvent::Sort { column } => tab.sort_by(*column, window, cx),
@@ -156,6 +159,11 @@ impl TableTab {
         tab
     }
 
+    pub fn content(&self) -> TabContent {
+        let Page { filter, order, .. } = self.requested.clone();
+        TabContent::Table { schema: self.schema.clone(), table: self.table.clone(), filter, order }
+    }
+
     fn data<'a>(&self, cx: &'a App) -> &'a TableData {
         self.data.read(cx).data(cx)
     }
@@ -177,10 +185,6 @@ impl TableTab {
         let can_find = self.engine().is_relational() || has_key();
         let editable = !self.info.kind.is_view() && !self.source.read_only && can_find;
         editable.then(|| EditTarget { engine: self.engine(), schema: self.schema.clone(), table: self.table.clone() })
-    }
-
-    pub fn kind(&self) -> TableKind {
-        self.info.kind
     }
 
     fn engine(&self) -> Engine {

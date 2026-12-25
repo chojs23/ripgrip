@@ -19,7 +19,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px,
 };
-use rdg_db::{Console, DataSource, DbError, Engine, Finish, Window as RowWindow};
+use rdg_db::{Console, DataSource, DbError, Engine, Finish, TabContent, Window as RowWindow};
 use rdg_sql::{Bound, StatementKind, completion_context, inspect, statement_kind, tokenize};
 use uuid::Uuid;
 
@@ -151,16 +151,16 @@ impl ConsoleTab {
         &self.source
     }
 
-    pub fn title(&self) -> String {
+    pub fn content(&self) -> TabContent {
         match &self.document {
-            Document::Console(console) => console.name.clone(),
-            Document::File(file) if self.unsaved_text => format!("{} •", file.name()),
-            Document::File(file) => file.name(),
+            Document::Console(console) => TabContent::Console(console.name.clone()),
+            Document::File(file) => TabContent::File(file.path.clone()),
         }
     }
 
-    pub fn is_console(&self, console: &Console) -> bool {
-        matches!(&self.document, Document::Console(own) if (own.source, &own.name) == (console.source, &console.name))
+    /// Whether a file has changes that are not on the disk. Consoles are saved by themselves.
+    pub fn is_unsaved_file(&self) -> bool {
+        self.path().is_some() && self.unsaved_text
     }
 
     /// The path of the file, unless this is a console.
@@ -180,7 +180,7 @@ impl ConsoleTab {
         if self.in_transaction {
             return Some(format!("{name} has an open transaction. Closing it rolls the transaction back."));
         }
-        if self.path().is_some() && self.unsaved_text {
+        if self.is_unsaved_file() {
             return Some(format!("{name} has changes that are not saved."));
         }
         let count = self.unsaved_edits(cx);

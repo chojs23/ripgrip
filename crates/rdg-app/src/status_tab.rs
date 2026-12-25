@@ -113,10 +113,6 @@ impl StatusTab {
         tab
     }
 
-    pub fn title(&self) -> String {
-        format!("{} Status", self.source.title())
-    }
-
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         if !self.busy {
             (self.busy, self.error, self.pause) = (true, None, None);

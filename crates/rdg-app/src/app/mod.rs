@@ -1,11 +1,15 @@
 //! The main window: title bar, tool window stripe, islands and status bar.
 
+mod tab;
+mod tabs;
+mod waiting;
+
 use std::{collections::BTreeSet, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, App, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, Focusable as _,
-    FontWeight, Menu, MenuItem, OsAction, Pixels, QuitMode, Subscription, Task, TitlebarOptions, WeakEntity, Window,
-    WindowBounds, WindowDecorations, WindowOptions, actions,
+    AnyElement, AnyWindowHandle, App, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, Menu,
+    MenuItem, OsAction, Pixels, QuitMode, Subscription, Task, TitlebarOptions, WeakEntity, Window, WindowBounds,
+    WindowDecorations, WindowOptions, actions,
     assets::IconName,
     component::{
         ActiveTheme as _, ThemeMode, TitleBar, WindowExt as _,
@@ -21,20 +25,18 @@ use gpui_kit::{
     px, size,
 };
 use rdg_db::{
-    Console, DataSource, DbError, DbObject, Engine, ObjectKind, Outcome, SecretStore, Settings, Store, TableKind,
-    WindowState, change::Item, diagram::Scope,
+    Console, DataSource, DbError, DbObject, Engine, ObjectKind, Outcome, SavedTab, SecretStore, Settings, Store,
+    TabContent, TableKind, WindowState, change::Item,
 };
 use uuid::Uuid;
 
 use crate::{
     action::{Action, Status, counted},
+    app::{tab::Tab, tabs::Tabs},
     backend::{Backend, Work},
     compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
-    console::{ConsoleTab, Document},
     copy_dialog::CopyForm,
-    ddl_tab::DdlTab,
-    diagram_tab::DiagramTab,
     dump_dialog::{DumpForm, ScriptForm, file_name},
     editor::{
         self, ExtendSelection, FoldAll, Format, Rename, SaveTemplate, ShowChanges, ShowDescription, ShowStatements,
@@ -49,20 +51,14 @@ use crate::{
     key_folders,
     keys::{self, Area, Command, bind},
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
-    redis_tab::RedisTab,
     schema_dialog::SchemaDialog,
     search_list, settings,
     settings_dialog::SettingsDialog,
     source_dialog::{Confirmed, OnConfirm, PasswordPrompt, SourceDialog},
-    status_tab::StatusTab,
     table_dialog::TableForm,
-    table_tab::TableTab,
     templates_dialog::TemplatesDialog,
     theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, palette},
-    widgets::{
-        Question, ask, closable_tab, icon_button, island, opens_menu, small_text, tab, tell, text_button,
-        toggle_button, toolbar,
-    },
+    widgets::{Question, ask, icon_button, island, opens_menu, small_text, tell, text_button, toggle_button},
     work_dialog::Done,
     workspace::Workspace,
 };
@@ -237,13 +233,10 @@ pub struct MainWindow {
     workspace: Entity<Workspace>,
     explorer: Entity<Explorer>,
     explorer_visible: bool,
-    tabs: Vec<Tab>,
-    active: usize,
+    tabs: Tabs,
     status: Status,
     /// Clears the status later. Dropping it cancels that.
     status_timer: Option<Task<()>>,
-    /// Opens as soon as the structure of its data source has it.
-    new_table: Option<(Uuid, DbObject)>,
     /// Has the focus while there is no tab, so that shortcuts still work.
     focus: FocusHandle,
     password_prompt: WeakEntity<PasswordPrompt>,
@@ -253,83 +246,6 @@ pub struct MainWindow {
     /// The theme the user has chosen. `None` follows the operating system.
     dark: Option<bool>,
     _subscriptions: Vec<Subscription>,
-}
-
-#[derive(Clone)]
-enum Tab {
-    Console(Entity<ConsoleTab>),
-    Table(Entity<TableTab>),
-    Ddl(Entity<DdlTab>),
-    Compare(Entity<CompareTab>),
-    CompareRows(Entity<CompareRowsTab>),
-    Diagram(Entity<DiagramTab>),
-    Redis(Entity<RedisTab>),
-    Status(Entity<StatusTab>),
-}
-
-impl Tab {
-    fn source<'a>(&self, cx: &'a App) -> &'a DataSource {
-        match self {
-            Tab::Console(tab) => tab.read(cx).source(),
-            Tab::Table(tab) => &tab.read(cx).source,
-            Tab::Ddl(tab) => &tab.read(cx).source,
-            Tab::Compare(tab) => &tab.read(cx).source,
-            Tab::CompareRows(tab) => &tab.read(cx).source,
-            Tab::Diagram(tab) => &tab.read(cx).source,
-            Tab::Redis(tab) => &tab.read(cx).source,
-            Tab::Status(tab) => &tab.read(cx).source,
-        }
-    }
-
-    fn title(&self, cx: &App) -> String {
-        match self {
-            Tab::Console(tab) => tab.read(cx).title(),
-            Tab::Table(tab) => tab.read(cx).table.clone(),
-            Tab::Ddl(tab) => format!("{} DDL", tab.read(cx).object.name),
-            Tab::Compare(tab) => tab.read(cx).title(),
-            Tab::CompareRows(tab) => tab.read(cx).title(),
-            Tab::Diagram(tab) => tab.read(cx).title(),
-            Tab::Redis(tab) => format!("db{}", tab.read(cx).source.database_number()),
-            Tab::Status(tab) => tab.read(cx).title(),
-        }
-    }
-
-    fn icon(&self, cx: &App) -> IconName {
-        match self {
-            Tab::Console(tab) if tab.read(cx).path().is_some() => IconName::FileText,
-            Tab::Console(_) => IconName::SquareTerminal,
-            Tab::Table(_) => IconName::Table,
-            Tab::Ddl(_) => IconName::FileCode,
-            Tab::Compare(_) | Tab::CompareRows(_) => IconName::GitCompare,
-            Tab::Diagram(_) => IconName::Workflow,
-            Tab::Redis(_) => IconName::KeyRound,
-            Tab::Status(_) => IconName::Activity,
-        }
-    }
-
-    fn unsaved(&self, cx: &App) -> Option<String> {
-        match self {
-            Tab::Console(tab) => tab.read(cx).unsaved(cx),
-            Tab::Table(tab) => tab.read(cx).unsaved(cx),
-            Tab::Redis(tab) => tab.read(cx).unsaved(cx),
-            // The differences can be found again at any time.
-            Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) | Tab::Status(_) => None,
-        }
-    }
-
-    fn focus(&self, window: &mut Window, cx: &mut App) {
-        let handle = match self {
-            Tab::Console(tab) => tab.focus_handle(cx),
-            Tab::Table(tab) => tab.focus_handle(cx),
-            Tab::Ddl(tab) => tab.focus_handle(cx),
-            Tab::Compare(tab) => tab.focus_handle(cx),
-            Tab::CompareRows(tab) => tab.focus_handle(cx),
-            Tab::Diagram(tab) => tab.focus_handle(cx),
-            Tab::Redis(tab) => tab.focus_handle(cx),
-            Tab::Status(tab) => tab.focus_handle(cx),
-        };
-        handle.focus(window, cx);
-    }
 }
 
 impl MainWindow {
@@ -355,11 +271,11 @@ impl MainWindow {
             // dialog. Shortcuts only work while something in the window has the focus.
             cx.on_focus_lost(window, |app, window, cx| {
                 if !window.has_active_dialog(cx) {
-                    app.activate(app.active, window, cx);
+                    app.focus_tab(window, cx);
                 }
             }),
             cx.observe_in(&workspace, window, |app, _, window, cx| {
-                app.open_new_table(window, cx);
+                app.wake(window, cx);
                 cx.notify();
             }),
             cx.subscribe_in(&workspace, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)),
@@ -376,6 +292,7 @@ impl MainWindow {
             }),
             cx.on_app_quit(|app, cx| {
                 let _ = app.save_consoles(cx);
+                app.save_tabs(cx);
                 async {}
             }),
         ];
@@ -398,28 +315,28 @@ impl MainWindow {
 
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        Self {
+        let mut app = Self {
             workspace,
             explorer,
             explorer_visible: true,
-            tabs: Vec::new(),
-            active: 0,
+            tabs: Tabs::default(),
             status,
             status_timer: None,
-            new_table: None,
             focus,
             password_prompt: WeakEntity::new_invalid(),
             quit_question: None,
             quitting: false,
             dark,
             _subscriptions: subscriptions,
-        }
+        };
+        app.restore_tabs(window, cx);
+        app
     }
 
     /// The table in the active tab.
     #[cfg(test)]
-    pub fn open_table_tab(&self) -> Option<&Entity<TableTab>> {
-        match self.tabs.get(self.active)? {
+    pub fn open_table_tab(&self) -> Option<&Entity<crate::table_tab::TableTab>> {
+        match self.tabs.active()? {
             Tab::Table(tab) => Some(tab),
             _ => None,
         }
@@ -427,7 +344,7 @@ impl MainWindow {
 
     /// The data source of the open tab, or else the one that is selected in the tree.
     fn current_source(&self, cx: &App) -> Option<Uuid> {
-        let open = self.tabs.get(self.active).map(|tab| tab.source(cx).id);
+        let open = self.tabs.active().map(|tab| tab.source(cx).id);
         let selected = || self.explorer.read(cx).current_source();
         open.or_else(selected).or_else(|| self.workspace.read(cx).sources().first().map(|s| s.id))
     }
@@ -502,7 +419,7 @@ impl MainWindow {
             Action::NewConsole(id) => {
                 let Some(source) = source(id) else { return };
                 match self.workspace.update(cx, |workspace, cx| workspace.new_console(&source, cx)) {
-                    Ok(console) => self.open_console(&console, window, cx),
+                    Ok(console) => self.handle(&Action::OpenConsole(console), window, cx),
                     Err(error) => self.show(Err(error), cx),
                 }
             }
@@ -514,11 +431,10 @@ impl MainWindow {
                     Ok(console)
                 });
                 match console {
-                    Ok(console) => self.open_console(&console, window, cx),
+                    Ok(console) => self.handle(&Action::OpenConsole(console), window, cx),
                     Err(error) => self.show(Err(error), cx),
                 }
             }
-            Action::OpenConsole(console) => self.open_console(console, window, cx),
             Action::DeleteConsole(console) => {
                 let question = Question {
                     title: "Delete Console?",
@@ -528,13 +444,25 @@ impl MainWindow {
                 let console = console.clone();
                 self.confirm(question, window, cx, move |app, window, cx| app.delete_console(&console, window, cx));
             }
-            Action::OpenTable { source, schema, table, filter } => {
-                self.open_table(*source, schema, table, filter.clone(), window, cx);
+            Action::OpenConsole(_)
+            | Action::OpenTable { .. }
+            | Action::OpenKeys(_)
+            | Action::ShowStatus(_)
+            | Action::ShowDiagram { .. } => {
+                if let Some(wanted) = self.wanted(action, cx) {
+                    self.open(wanted, window, cx);
+                }
             }
-            Action::OpenKeys(source) => self.open_keys(*source, window, cx),
-            Action::ShowStatus(source) => self.show_status(*source, window, cx),
-            Action::ShowDdl { source, object, column } => {
-                self.show_ddl(*source, object, column.clone(), window, cx);
+            Action::ShowDdl { column, .. } => {
+                let Some(wanted) = self.wanted(action, cx) else { return };
+                let was_open = self.open(wanted, window, cx);
+                if let Some(Tab::Ddl(tab)) = self.tabs.active() {
+                    tab.update(cx, |tab, cx| match was_open {
+                        // The object may have changed since then.
+                        true => tab.load(column.clone(), window, cx),
+                        false => tab.column = column.clone(),
+                    });
+                }
             }
             Action::EditTable { source: id, schema, table } => {
                 let Some(source) = self.writable(*id, cx) else { return };
@@ -570,20 +498,15 @@ impl MainWindow {
                 let Some(source) = source(id) else { return };
                 let (workspace, schema) = (self.workspace.clone(), schema.clone());
                 let tab = cx.new(|cx| CompareTab::new(&workspace, source, schema, window, cx));
-                cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx))
-                    .detach();
-                self.add_tab(Tab::Compare(tab), window, cx);
+                let tab = Tab::Compare(self.follow(tab, window, cx));
+                self.add_tab(tab, window, cx);
             }
             Action::CompareRows { source: id, table } => {
                 let Some(source) = source(id) else { return };
                 let workspace = self.workspace.clone();
                 let tab = cx.new(|cx| CompareRowsTab::new(&workspace, source, table, window, cx));
-                cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx))
-                    .detach();
-                self.add_tab(Tab::CompareRows(tab), window, cx);
-            }
-            Action::ShowDiagram { source, schema, table } => {
-                self.show_diagram(*source, schema.clone(), table.clone(), window, cx);
+                let tab = Tab::CompareRows(self.follow(tab, window, cx));
+                self.add_tab(tab, window, cx);
             }
             Action::RowsChanged { source, table } => self.rows_changed(*source, table, window, cx),
             Action::Migrate { source: id, schema, statements, warning } => {
@@ -709,7 +632,7 @@ impl MainWindow {
     fn migrated(&mut self, source: Uuid, schema: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.say(Status { text: format!("{schema} changed"), is_error: false }, cx);
         self.structure_changed(source, None, window, cx);
-        for tab in &self.tabs {
+        for tab in self.tabs.iter() {
             if let Tab::Compare(tab) = tab
                 && tab.read(cx).is_about(source)
             {
@@ -719,36 +642,7 @@ impl MainWindow {
     }
 
     fn renamed(&mut self, source: Uuid, item: &Item, name: &str, window: &mut Window, cx: &mut Context<Self>) {
-        // Where an object is now, if this has moved it.
-        let moved = |schema: &str, object: &str, is_routine: bool| match item {
-            Item::Schema(old) if old == schema => Some((name.to_owned(), object.to_owned())),
-            Item::Object(old) if (&*old.schema, &*old.name) == (schema, object) => {
-                let same_kind = matches!(old.kind, ObjectKind::Routine { .. }) == is_routine;
-                same_kind.then(|| (schema.to_owned(), name.to_owned()))
-            }
-            _ => None,
-        };
-        for tab in self.tabs_of(source, cx) {
-            match tab {
-                Tab::Table(tab) => tab.update(cx, |tab, cx| {
-                    if let Some((schema, table)) = moved(&tab.schema, &tab.table, false) {
-                        tab.move_to(schema, table, cx);
-                    }
-                }),
-                Tab::Ddl(tab) => tab.update(cx, |tab, _| {
-                    let is_routine = matches!(tab.object.kind, ObjectKind::Routine { .. });
-                    if let Some(moved) = moved(&tab.object.schema, &tab.object.name, is_routine) {
-                        (tab.object.schema, tab.object.name) = moved;
-                    }
-                }),
-                Tab::Console(_)
-                | Tab::Compare(_)
-                | Tab::CompareRows(_)
-                | Tab::Diagram(_)
-                | Tab::Redis(_)
-                | Tab::Status(_) => {}
-            }
-        }
+        self.follow_rename(source, item, name, cx);
         let text = if item.name() == name { format!("{name} changed") } else { format!("Renamed to {name}") };
         self.say(Status { text, is_error: false }, cx);
         let object = match item {
@@ -760,30 +654,7 @@ impl MainWindow {
     }
 
     fn dropped(&mut self, source: Uuid, item: &Item, window: &mut Window, cx: &mut Context<Self>) {
-        let is_gone = |schema: &str, object: &str, kind: &ObjectKind| match item {
-            Item::Schema(name) => name == schema,
-            Item::Object(gone) => (&*gone.schema, &*gone.name, &gone.kind) == (schema, object, kind),
-            Item::Part { .. } => false,
-        };
-        self.close_tabs(window, cx, |tab, cx| {
-            let gone = match tab {
-                Tab::Table(tab) => {
-                    let tab = tab.read(cx);
-                    is_gone(&tab.schema, &tab.table, &ObjectKind::Table(tab.kind()))
-                }
-                Tab::Ddl(tab) => {
-                    let object = &tab.read(cx).object;
-                    is_gone(&object.schema, &object.name, &object.kind)
-                }
-                Tab::Console(_)
-                | Tab::Compare(_)
-                | Tab::CompareRows(_)
-                | Tab::Diagram(_)
-                | Tab::Redis(_)
-                | Tab::Status(_) => false,
-            };
-            gone && tab.source(cx).id == source
-        });
+        self.close_dropped(source, item, window, cx);
         self.say(Status { text: format!("{} dropped", item.name()), is_error: false }, cx);
         let table = if let Item::Part { table, .. } = item { Some(table) } else { None };
         self.structure_changed(source, table, window, cx);
@@ -823,7 +694,8 @@ impl MainWindow {
                 app.say_outcome(format!("{} imported into {name}", counted(outcome.count, "row")), outcome, cx);
                 let table = DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) };
                 app.structure_changed(source.id, Some(&table), window, cx);
-                app.new_table = Some((source.id, table));
+                // It waits for the new structure, which has the table.
+                app.handle(&explorer::open_object(source.id, &table), window, cx);
             });
         };
         ImportNewForm::open(path, schema, source, &self.workspace, on_done, window, cx);
@@ -908,13 +780,6 @@ impl MainWindow {
         CopyForm::open(source, object, table, &workspace, on_done, window, cx);
     }
 
-    fn open_new_table(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let is_loading = |id| self.workspace.read(cx).state(id).is_some_and(|state| state.is_loading());
-        if let Some((source, table)) = self.new_table.take_if(|(source, _)| !is_loading(*source)) {
-            self.handle(&explorer::open_object(source, &table), window, cx);
-        }
-    }
-
     fn say_outcome(&mut self, mut text: String, outcome: Outcome, cx: &mut Context<Self>) {
         let is_error = outcome.warning.is_some();
         if let Some(warning) = outcome.warning {
@@ -987,241 +852,42 @@ impl MainWindow {
         for error in self.save_consoles(cx) {
             self.show(Err(error), cx);
         }
-        self.close_tabs(window, cx, |tab, cx| tab.source(cx).root() == id);
+        self.drop_tabs(window, cx, |tab, cx| tab.source(cx).root() == id);
         let removed = self.workspace.update(cx, |workspace, cx| workspace.remove(id, cx));
         self.show(removed, cx);
     }
 
     fn delete_console(&mut self, console: &Console, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_tabs(window, cx, |tab, cx| matches!(tab, Tab::Console(tab) if tab.read(cx).is_console(console)));
+        let content = TabContent::Console(console.name.clone());
+        self.drop_tabs(window, cx, |tab, cx| {
+            tab.saved(cx).is_some_and(|tab| (tab.source, &tab.content) == (console.source, &content))
+        });
         let deleted = self.workspace.update(cx, |workspace, cx| workspace.delete_console(console, cx));
         self.show(deleted, cx);
     }
 
     // ------------------------------------------------------------------------
-    // Tabs
+    // Files
     // ------------------------------------------------------------------------
 
-    fn open_console(&mut self, console: &Console, window: &mut Window, cx: &mut Context<Self>) {
-        let is_open = |tab: &Tab| matches!(tab, Tab::Console(tab) if tab.read(cx).is_console(console));
-        if let Some(index) = self.tabs.iter().position(is_open) {
-            return self.activate(index, window, cx);
-        }
-        let Some(source) = self.workspace.update(cx, |workspace, _| workspace.console_source(console)) else { return };
-        match self.workspace.read(cx).store.load_console(console) {
-            Ok(text) => self.open_document(source, Document::Console(console.clone()), text, window, cx),
-            Err(error) => self.show(Err(error), cx),
-        }
-    }
-
     pub fn open_file(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let is_open = |tab: &Tab| matches!(tab, Tab::Console(tab) if tab.read(cx).path() == Some(&path));
-        if let Some(index) = self.tabs.iter().position(is_open) {
-            self.follow_files(window, cx);
-            return self.activate(index, window, cx);
-        }
-        let source = self.current_source(cx).and_then(|id| self.workspace.read(cx).source(id)).cloned();
+        let source = self.current_source(cx).and_then(|id| self.workspace.read(cx).source(id));
         let Some(source) = source else {
             return self.show(Err(DbError::query("Add a data source first, so that the file can run on it")), cx);
         };
-        match SqlFile::open(path) {
-            Ok((file, text)) => self.open_document(source, Document::File(file), text, window, cx),
-            Err(error) => self.show(Err(error), cx),
+        let wanted = SavedTab::new(source, TabContent::File(path));
+        if self.open(wanted, window, cx) {
+            self.follow_files(window, cx);
         }
-    }
-
-    fn open_document(
-        &mut self,
-        source: DataSource,
-        document: Document,
-        text: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let (workspace, id) = (self.workspace.clone(), source.id);
-        let tab = cx.new(|cx| ConsoleTab::new(&workspace, source, document, text, window, cx));
-        cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)).detach();
-        // The island for results appears with the first output.
-        cx.observe(&tab, |_, _, cx| cx.notify()).detach();
-        // Completion needs the structure, so load it along with the text.
-        workspace.update(cx, |workspace, cx| workspace.ensure_loaded(id, cx));
-        self.add_tab(Tab::Console(tab), window, cx);
     }
 
     /// Shows what other programs have written to the open files.
     fn follow_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        for tab in &self.tabs {
+        for tab in self.tabs.iter() {
             if let Tab::Console(tab) = tab {
                 tab.update(cx, |tab, cx| tab.follow_file(window, cx));
             }
         }
-    }
-
-    fn open_table(
-        &mut self,
-        source: Uuid,
-        schema: &str,
-        table: &str,
-        filter: Option<String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let is_open = |tab: &Tab| {
-            let Tab::Table(tab) = tab else { return false };
-            let tab = tab.read(cx);
-            (tab.source.id, &*tab.schema, &*tab.table) == (source, schema, table)
-        };
-        if let Some(index) = self.tabs.iter().position(is_open) {
-            if let (Tab::Table(tab), Some(filter)) = (&self.tabs[index], filter) {
-                tab.update(cx, |tab, cx| tab.filter(filter, window, cx));
-            }
-            return self.activate(index, window, cx);
-        }
-        let workspace = self.workspace.read(cx);
-        let Some((source, info)) = workspace.source(source).zip(workspace.table(source, schema, table)) else { return };
-        let (source, info, schema) = (source.clone(), info.clone(), schema.to_owned());
-        let workspace = self.workspace.clone();
-        let tab = cx.new(|cx| TableTab::new(&workspace, source, schema, info, filter, window, cx));
-        cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)).detach();
-        self.add_tab(Tab::Table(tab), window, cx);
-    }
-
-    fn open_keys(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
-        let is_open = |tab: &Tab| matches!(tab, Tab::Redis(tab) if tab.read(cx).source.id == id);
-        if let Some(index) = self.tabs.iter().position(is_open) {
-            return self.activate(index, window, cx);
-        }
-        let Some(source) = self.workspace.read(cx).source(id).cloned() else { return };
-        let workspace = self.workspace.clone();
-        let tab = cx.new(|cx| RedisTab::new(&workspace, source, window, cx));
-        cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)).detach();
-        self.add_tab(Tab::Redis(tab), window, cx);
-    }
-
-    fn show_status(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
-        let is_open = |tab: &Tab| matches!(tab, Tab::Status(tab) if tab.read(cx).source.id == id);
-        if let Some(index) = self.tabs.iter().position(is_open) {
-            return self.activate(index, window, cx);
-        }
-        let Some(source) = self.workspace.read(cx).source(id).cloned() else { return };
-        let workspace = self.workspace.clone();
-        let tab = cx.new(|cx| StatusTab::new(&workspace, source, window, cx));
-        cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)).detach();
-        self.add_tab(Tab::Status(tab), window, cx);
-    }
-
-    fn show_ddl(
-        &mut self,
-        source: Uuid,
-        object: &DbObject,
-        column: Option<String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let open = self.tabs.iter().enumerate().find_map(|(index, tab)| match tab {
-            Tab::Ddl(tab) => {
-                let same = (tab.read(cx).source.id, &tab.read(cx).object) == (source, object);
-                same.then(|| (index, tab.clone()))
-            }
-            _ => None,
-        });
-        if let Some((index, tab)) = open {
-            // The object may have changed since then.
-            tab.update(cx, |tab, cx| tab.load(column, window, cx));
-            return self.activate(index, window, cx);
-        }
-        let Some(source) = self.workspace.read(cx).source(source).cloned() else { return };
-        let (workspace, object) = (self.workspace.clone(), object.clone());
-        let tab = cx.new(|cx| DdlTab::new(&workspace, source, object, column, window, cx));
-        cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)).detach();
-        self.add_tab(Tab::Ddl(tab), window, cx);
-    }
-
-    fn show_diagram(
-        &mut self,
-        source: Uuid,
-        schema: String,
-        table: Option<String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let scope = match table {
-            Some(table) => Scope::Table { schema, table },
-            None => Scope::Schema(schema),
-        };
-        let is_same = |tab: &Tab| match tab {
-            Tab::Diagram(tab) => (tab.read(cx).source.id, &tab.read(cx).scope) == (source, &scope),
-            _ => false,
-        };
-        if let Some(index) = self.tabs.iter().position(is_same) {
-            return self.activate(index, window, cx);
-        }
-        let Some(source) = self.workspace.read(cx).source(source).cloned() else { return };
-        let workspace = self.workspace.clone();
-        let tab = cx.new(|cx| DiagramTab::new(&workspace, source, scope, cx));
-        cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)).detach();
-        self.add_tab(Tab::Diagram(tab), window, cx);
-    }
-
-    /// New tabs open next to the active one, as in IntelliJ.
-    fn add_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
-        let index = (self.active + 1).min(self.tabs.len());
-        self.tabs.insert(index, tab);
-        self.activate(index, window, cx);
-    }
-
-    fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.active = index;
-        match self.tabs.get(index) {
-            Some(tab) => tab.focus(window, cx),
-            None => self.focus.focus(window, cx),
-        }
-        cx.notify();
-    }
-
-    fn request_close(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(tab) = self.tabs.get(index) else { return };
-        let Some(message) = tab.unsaved(cx) else { return self.close(index, window, cx) };
-        let tab = tab.clone();
-        self.confirm(Question { title: "Close Tab?", message, button: "Close" }, window, cx, move |app, window, cx| {
-            let same = |other: &Tab| match (other, &tab) {
-                (Tab::Console(a), Tab::Console(b)) => a == b,
-                (Tab::Table(a), Tab::Table(b)) => a == b,
-                (Tab::Ddl(a), Tab::Ddl(b)) => a == b,
-                (Tab::Compare(a), Tab::Compare(b)) => a == b,
-                (Tab::CompareRows(a), Tab::CompareRows(b)) => a == b,
-                (Tab::Diagram(a), Tab::Diagram(b)) => a == b,
-                (Tab::Redis(a), Tab::Redis(b)) => a == b,
-                (Tab::Status(a), Tab::Status(b)) => a == b,
-                _ => false,
-            };
-            if let Some(index) = app.tabs.iter().position(same) {
-                app.close(index, window, cx);
-            }
-        });
-    }
-
-    fn close(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if let Tab::Console(tab) = &self.tabs[index]
-            && let Err(error) = tab.update(cx, |tab, cx| tab.save_console(cx))
-        {
-            // The text is only in this tab, so a failed save has to keep it open.
-            return self.show(Err(error), cx);
-        }
-        self.tabs.remove(index);
-        if self.active > index || self.active == self.tabs.len() {
-            self.active = self.active.saturating_sub(1);
-        }
-        self.activate(self.active, window, cx);
-    }
-
-    fn tabs_of(&self, source: Uuid, cx: &App) -> Vec<Tab> {
-        self.tabs.iter().filter(|tab| tab.source(cx).id == source).cloned().collect()
-    }
-
-    fn close_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>, which: impl Fn(&Tab, &App) -> bool) {
-        self.tabs.retain(|tab| !which(tab, cx));
-        self.activate(self.active.min(self.tabs.len().saturating_sub(1)), window, cx);
     }
 
     // ------------------------------------------------------------------------
@@ -1242,6 +908,8 @@ impl MainWindow {
         let bounds = [origin.x, origin.y, size.width, size.height].map(f32::from);
         // Losing the window position is not worth a question.
         let _ = self.workspace.read(cx).store.save_window(&WindowState { bounds: Some(bounds), dark: self.dark });
+
+        self.save_tabs(cx);
 
         let failed = self.save_consoles(cx).into_iter().map(|e| format!("A console could not be saved: {}", e.message));
         let reasons: Vec<String> = failed.chain(self.tabs.iter().filter_map(|tab| tab.unsaved(cx))).collect();
@@ -1270,7 +938,7 @@ impl MainWindow {
     }
 
     fn on_close_tab(&mut self, _: &CloseTab, window: &mut Window, cx: &mut Context<Self>) {
-        self.request_close(self.active, window, cx);
+        self.request_close(self.tabs.active_index(), window, cx);
     }
 
     fn on_open_file(&mut self, _: &OpenFile, window: &mut Window, cx: &mut Context<Self>) {
@@ -1278,16 +946,17 @@ impl MainWindow {
     }
 
     fn on_save(&mut self, _: &Save, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Tab::Console(tab)) = self.tabs.get(self.active) {
+        if let Some(Tab::Console(tab)) = self.tabs.active() {
             tab.update(cx, |tab, cx| tab.save(window, cx));
         }
     }
 
     fn on_save_as(&mut self, _: &SaveAs, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Tab::Console(tab)) = self.tabs.get(self.active).cloned() else { return };
+        let Some(active @ Tab::Console(tab)) = self.tabs.active() else { return };
+        let ([name, ..], tab) = (active.names(cx), tab.clone());
         let name = match tab.read(cx).path().and_then(|path| path.file_name()) {
             Some(name) => name.to_string_lossy().into_owned(),
-            None => format!("{}.sql", tab.read(cx).title()),
+            None => format!("{name}.sql"),
         };
         choose_new_file(&name, window, cx, move |app, path, window, cx| {
             match SqlFile::create(path.clone(), &tab.read(cx).text(cx)) {
@@ -1314,7 +983,7 @@ impl MainWindow {
         self.explorer_visible = show;
         // A hidden panel cannot keep the focus.
         if !show {
-            self.activate(self.active, window, cx);
+            self.focus_tab(window, cx);
         }
         cx.notify();
     }
@@ -1340,29 +1009,29 @@ impl MainWindow {
     }
 
     fn on_run(&mut self, _: &Run, window: &mut Window, cx: &mut Context<Self>) {
-        match self.tabs.get(self.active) {
+        match self.tabs.active() {
             Some(Tab::Console(tab)) => tab.update(cx, |tab, cx| tab.execute_or_submit(window, cx)),
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
-            Some(Tab::Ddl(_) | Tab::Compare(_) | Tab::Diagram(_) | Tab::Status(_)) | None => {}
+            Some(Tab::Ddl(_) | Tab::Compare(_) | Tab::Diagram(_) | Tab::Status(_) | Tab::Waiting(_)) | None => {}
         }
     }
 
     fn on_explain(&mut self, _: &Explain, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Tab::Console(tab)) = self.tabs.get(self.active) {
+        if let Some(Tab::Console(tab)) = self.tabs.active() {
             tab.update(cx, |tab, cx| tab.explain(false, window, cx));
         }
     }
 
     fn on_show_history(&mut self, _: &ShowHistory, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Tab::Console(tab)) = self.tabs.get(self.active) {
+        if let Some(Tab::Console(tab)) = self.tabs.active() {
             tab.update(cx, |tab, cx| tab.show_history(window, cx));
         }
     }
 
     fn on_reload(&mut self, _: &Reload, window: &mut Window, cx: &mut Context<Self>) {
-        match self.tabs.get(self.active) {
+        match self.tabs.active() {
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
             Some(Tab::Ddl(tab)) => tab.update(cx, |tab, cx| tab.load(None, window, cx)),
             Some(Tab::Compare(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
@@ -1370,7 +1039,7 @@ impl MainWindow {
             Some(Tab::Diagram(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
             Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
             Some(Tab::Status(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
-            Some(Tab::Console(_)) | None => {}
+            Some(Tab::Console(_) | Tab::Waiting(_)) | None => {}
         }
     }
 
@@ -1422,7 +1091,7 @@ impl MainWindow {
         let colors = palette(cx);
         let color = if self.status.is_error { colors.danger } else { colors.text_muted };
         let text = small_text(self.status.text.clone(), color).flex_1().min_w_0().truncate();
-        let connection = self.tabs.get(self.active).map(|tab| tab.source(cx)).map(|source| {
+        let connection = self.tabs.active().map(|tab| tab.source(cx)).map(|source| {
             let place = match source.engine.is_file() {
                 true => source.database.clone(),
                 false if source.engine == Engine::DynamoDb => source.aws_place(),
@@ -1434,42 +1103,16 @@ impl MainWindow {
         h_flex().h(STATUS_BAR_HEIGHT).flex_none().px(px(14.)).gap(px(16.)).child(text).children(connection)
     }
 
-    fn tab_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let colors = palette(cx);
-        let tabs = self.tabs.iter().enumerate().map(|(index, item)| {
-            let tint = item.source(cx).color.map_or(colors.text_muted, theme::source_color);
-            let (title, selected) = (item.title(cx), index == self.active);
-            let app = cx.weak_entity();
-            let select = cx.listener(move |app, _, window, cx| app.activate(index, window, cx));
-            let tab =
-                tab(("tab", index).into(), item.icon(cx), tint, title.clone().into(), selected, cx).on_click(select);
-            closable_tab(tab, &title, selected, cx, move |window, cx| {
-                let _ = app.update(cx, |app, cx| app.request_close(index, window, cx));
-            })
-        });
-        let tabs = tabs.collect::<Vec<_>>();
-        toolbar(cx).id("tabs").h(TAB_BAR_HEIGHT).overflow_x_scroll().children(tabs)
-    }
-
     fn editor_area(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let Some(tab) = self.tabs.get(self.active) else {
+        let Some(tab) = self.tabs.active() else {
             return div().size_full().child(island(self.welcome(cx), cx)).into_any_element();
         };
         // The result area is an island of its own below the editor.
-        let (content, output) = match tab {
-            Tab::Console(tab) => {
-                let output = tab.read(cx).output.clone();
-                let has_output = !output.read(cx).is_empty();
-                (tab.clone().into_any_element(), has_output.then_some(output))
-            }
-            Tab::Table(tab) => (tab.clone().into_any_element(), None),
-            Tab::Ddl(tab) => (tab.clone().into_any_element(), None),
-            Tab::Compare(tab) => (tab.clone().into_any_element(), None),
-            Tab::CompareRows(tab) => (tab.clone().into_any_element(), None),
-            Tab::Diagram(tab) => (tab.clone().into_any_element(), None),
-            Tab::Redis(tab) => (tab.clone().into_any_element(), None),
-            Tab::Status(tab) => (tab.clone().into_any_element(), None),
+        let output = match tab {
+            Tab::Console(tab) => Some(tab.read(cx).output.clone()).filter(|output| !output.read(cx).is_empty()),
+            _ => None,
         };
+        let content = tab.view();
         let content = v_flex().size_full().child(self.tab_bar(cx)).child(div().flex_1().min_h_0().child(content));
         let Some(output) = output else {
             return div().size_full().child(island(content, cx)).into_any_element();

@@ -226,12 +226,16 @@ impl Workspace {
         Ok(console)
     }
 
-    /// The database that a console runs on. It may not be in the list yet.
-    pub fn console_source(&mut self, console: &Console) -> Option<DataSource> {
-        let source = self.source(console.source)?;
-        let Some(name) = &console.database else { return Some(source.clone()) };
+    pub fn console(&self, source: Uuid, name: &str) -> Option<&Console> {
+        self.states.get(&source)?.consoles.iter().find(|console| console.name == name)
+    }
+
+    /// A data source, or a database on its server. That one may not be in the list yet.
+    pub fn database_source(&mut self, id: Uuid, database: Option<&str>) -> Option<DataSource> {
+        let source = self.source(id)?;
+        let Some(name) = database else { return Some(source.clone()) };
         let database = source.for_database(name);
-        let known = &mut self.states.entry(console.source).or_default().databases;
+        let known = &mut self.states.entry(id).or_default().databases;
         if !known.contains(&database) {
             known.push(database.clone());
         }

@@ -1,0 +1,95 @@
+//! The tabs that are open, so that they are there again after a restart.
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{
+    DataSource, DbObject, Result, Store,
+    diagram::Scope,
+    store::{read_optional, write_atomic},
+};
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedTabs {
+    pub tabs: Vec<SavedTab>,
+    /// The position of the one that was in front.
+    pub active: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedTab {
+    /// The data source that the user has set up.
+    pub source: Uuid,
+    /// The database on its server, unless that is the one of the data source itself.
+    pub database: Option<String>,
+    pub content: TabContent,
+    #[serde(default)]
+    pub pinned: bool,
+    /// Gives way to the next one that is only looked at.
+    #[serde(default)]
+    pub preview: bool,
+}
+
+/// What a tab shows.
+///
+/// Comparisons are not here: they are about two places, and take a choice of the user each time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TabContent {
+    /// The name of a console.
+    Console(String),
+    File(PathBuf),
+    Table {
+        schema: String,
+        table: String,
+        /// SQL for `WHERE` and `ORDER BY`.
+        #[serde(default)]
+        filter: String,
+        #[serde(default)]
+        order: String,
+    },
+    Ddl(DbObject),
+    Diagram(Scope),
+    /// The keys of a Redis database.
+    Keys,
+    Status,
+}
+
+impl SavedTab {
+    pub fn new(source: &DataSource, content: TabContent) -> Self {
+        let database = source.parent.map(|_| source.database.clone());
+        Self { source: source.root(), database, content, pinned: false, preview: false }
+    }
+
+    /// Whether one tab is enough for both. The rows of a table can be filtered in it.
+    pub fn is_same_as(&self, other: &SavedTab) -> bool {
+        let same_content = match (&self.content, &other.content) {
+            (TabContent::Table { schema, table, .. }, TabContent::Table { schema: s, table: t, .. }) => {
+                (schema, table) == (s, t)
+            }
+            // The user can let a file run on another data source, and it is still the same file.
+            (TabContent::File(path), TabContent::File(other)) => return path == other,
+            // A console can move to another database of its server.
+            (TabContent::Console(name), TabContent::Console(other_name)) => {
+                return (self.source, name) == (other.source, other_name);
+            }
+            (one, other) => one == other,
+        };
+        same_content && (self.source, &self.database) == (other.source, &other.database)
+    }
+}
+
+impl Store {
+    /// A file that cannot be read is worth less than a start without errors.
+    pub fn load_tabs(&self) -> SavedTabs {
+        let text = read_optional(&self.root.join("tabs.json")).ok().flatten();
+        text.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+    }
+
+    pub fn save_tabs(&self, tabs: &SavedTabs) -> Result<()> {
+        write_atomic(&self.root.join("tabs.json"), &serde_json::to_string_pretty(tabs)?)
+    }
+}

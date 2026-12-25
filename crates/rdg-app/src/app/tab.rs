@@ -1,0 +1,187 @@
+//! What can be open in a tab of the main window.
+
+use gpui_kit::{
+    AnyElement, App, Entity, EntityId, Focusable as _, Hsla, SharedString, Window, assets::IconName, prelude::*,
+};
+use rdg_db::{DataSource, SavedTab, TabContent, diagram::Scope};
+
+use crate::{
+    app::waiting::WaitingTab,
+    compare_rows_tab::CompareRowsTab,
+    compare_tab::CompareTab,
+    console::ConsoleTab,
+    ddl_tab::DdlTab,
+    diagram_tab::DiagramTab,
+    redis_tab::RedisTab,
+    status_tab::StatusTab,
+    table_tab::TableTab,
+    theme::{self, Palette},
+};
+
+#[derive(Clone)]
+pub enum Tab {
+    Console(Entity<ConsoleTab>),
+    Table(Entity<TableTab>),
+    Ddl(Entity<DdlTab>),
+    Compare(Entity<CompareTab>),
+    CompareRows(Entity<CompareRowsTab>),
+    Diagram(Entity<DiagramTab>),
+    Redis(Entity<RedisTab>),
+    Status(Entity<StatusTab>),
+    /// Becomes one of the others when the user looks at it.
+    Waiting(Entity<WaitingTab>),
+}
+
+/// Does the same with every kind of tab.
+macro_rules! with_view {
+    ($tab:expr, $view:ident => $result:expr) => {
+        match $tab {
+            Tab::Console($view) => $result,
+            Tab::Table($view) => $result,
+            Tab::Ddl($view) => $result,
+            Tab::Compare($view) => $result,
+            Tab::CompareRows($view) => $result,
+            Tab::Diagram($view) => $result,
+            Tab::Redis($view) => $result,
+            Tab::Status($view) => $result,
+            Tab::Waiting($view) => $result,
+        }
+    };
+}
+
+impl Tab {
+    pub fn id(&self) -> EntityId {
+        with_view!(self, view => view.entity_id())
+    }
+
+    pub fn view(&self) -> AnyElement {
+        with_view!(self, view => view.clone().into_any_element())
+    }
+
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        with_view!(self, view => view.focus_handle(cx)).focus(window, cx);
+    }
+
+    pub fn has_focus(&self, window: &Window, cx: &App) -> bool {
+        with_view!(self, view => view.focus_handle(cx)).contains_focused(window, cx)
+    }
+
+    pub fn source<'a>(&self, cx: &'a App) -> &'a DataSource {
+        match self {
+            Tab::Console(tab) => tab.read(cx).source(),
+            Tab::Table(tab) => &tab.read(cx).source,
+            Tab::Ddl(tab) => &tab.read(cx).source,
+            Tab::Compare(tab) => &tab.read(cx).source,
+            Tab::CompareRows(tab) => &tab.read(cx).source,
+            Tab::Diagram(tab) => &tab.read(cx).source,
+            Tab::Redis(tab) => &tab.read(cx).source,
+            Tab::Status(tab) => &tab.read(cx).source,
+            Tab::Waiting(tab) => tab.read(cx).source(),
+        }
+    }
+
+    /// Why closing this tab would lose something.
+    pub fn unsaved(&self, cx: &App) -> Option<String> {
+        match self {
+            Tab::Console(tab) => tab.read(cx).unsaved(cx),
+            Tab::Table(tab) => tab.read(cx).unsaved(cx),
+            Tab::Redis(tab) => tab.read(cx).unsaved(cx),
+            // The differences can be found again at any time.
+            Tab::Ddl(_)
+            | Tab::Compare(_)
+            | Tab::CompareRows(_)
+            | Tab::Diagram(_)
+            | Tab::Status(_)
+            | Tab::Waiting(_) => None,
+        }
+    }
+
+    /// What it takes to open the tab again. `None` for those that start with a choice.
+    pub fn saved(&self, cx: &App) -> Option<SavedTab> {
+        let content = match self {
+            Tab::Console(tab) => tab.read(cx).content(),
+            Tab::Table(tab) => tab.read(cx).content(),
+            Tab::Ddl(tab) => TabContent::Ddl(tab.read(cx).object.clone()),
+            Tab::Diagram(tab) => TabContent::Diagram(tab.read(cx).scope.clone()),
+            Tab::Redis(_) => TabContent::Keys,
+            Tab::Status(_) => TabContent::Status,
+            Tab::Waiting(tab) => return Some(tab.read(cx).saved.clone()),
+            Tab::Compare(_) | Tab::CompareRows(_) => return None,
+        };
+        Some(SavedTab::new(self.source(cx), content))
+    }
+
+    /// The names of the tab, from the shortest to the full one. The bar shows the first that no
+    /// other tab has.
+    pub fn names(&self, cx: &App) -> [String; 4] {
+        let source = self.source(cx);
+        match (self, self.saved(cx)) {
+            (_, Some(saved)) => names(&saved.content, source),
+            (Tab::Compare(tab), None) => with_source(tab.read(cx).title(), source),
+            (Tab::CompareRows(tab), None) => with_source(tab.read(cx).title(), source),
+            (_, None) => with_source(String::new(), source),
+        }
+    }
+
+    pub fn is_unsaved_file(&self, cx: &App) -> bool {
+        matches!(self, Tab::Console(tab) if tab.read(cx).is_unsaved_file())
+    }
+
+    pub fn icon(&self, cx: &App) -> IconName {
+        match self.saved(cx).map(|saved| saved.content) {
+            Some(TabContent::Console(_)) => IconName::SquareTerminal,
+            Some(TabContent::File(_)) => IconName::FileText,
+            Some(TabContent::Table { .. }) => IconName::Table,
+            Some(TabContent::Ddl(_)) => IconName::FileCode,
+            Some(TabContent::Diagram(_)) => IconName::Workflow,
+            Some(TabContent::Keys) => IconName::KeyRound,
+            Some(TabContent::Status) => IconName::Activity,
+            None => IconName::GitCompare,
+        }
+    }
+
+    pub fn tint(&self, colors: &Palette, cx: &App) -> Hsla {
+        self.source(cx).color.map_or(colors.text_muted, theme::source_color)
+    }
+}
+
+fn names(content: &TabContent, source: &DataSource) -> [String; 4] {
+    let in_schema = |schema: &str, name: &str, what: &str| {
+        let (short, long) = (format!("{name}{what}"), format!("{schema}.{name}{what}"));
+        let [short, with_source, ..] = with_source(short, source);
+        let full = format!("{long} [{}]", source.title());
+        [short, long, with_source, full]
+    };
+    match content {
+        TabContent::Console(name) => with_source(name.clone(), source),
+        TabContent::File(path) => {
+            let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
+            let folder = path.parent().and_then(|folder| folder.file_name());
+            let long = folder.map_or(name.clone(), |folder| format!("{}/{name}", folder.to_string_lossy()));
+            let full = path.to_string_lossy().into_owned();
+            [name, long, full.clone(), full]
+        }
+        TabContent::Table { schema, table, .. } => in_schema(schema, table, ""),
+        TabContent::Ddl(object) => in_schema(&object.schema, &object.name, " DDL"),
+        TabContent::Diagram(Scope::Table { schema, table }) => in_schema(schema, table, " Diagram"),
+        TabContent::Diagram(Scope::Schema(schema)) => with_source(format!("{schema} Diagram"), source),
+        TabContent::Keys => with_source(format!("db{}", source.database_number()), source),
+        TabContent::Status => with_source(format!("{} Status", source.title()), source),
+    }
+}
+
+fn with_source(name: String, source: &DataSource) -> [String; 4] {
+    let long = format!("{name} [{}]", source.title());
+    [name, long.clone(), long.clone(), long]
+}
+
+/// The title for each of the tabs: short, but not the same twice.
+pub fn titles(tabs: &[Tab], cx: &App) -> Vec<SharedString> {
+    let names: Vec<[String; 4]> = tabs.iter().map(|tab| tab.names(cx)).collect();
+    let unique = |own: usize, length: usize| {
+        let mut others = names.iter().enumerate().filter(|(index, _)| *index != own);
+        others.all(|(_, other)| other[length] != names[own][length])
+    };
+    let shortest = |own: usize| (0..3).find(|length| unique(own, *length)).unwrap_or(3);
+    (0..names.len()).map(|own| names[own][shortest(own)].clone().into()).collect()
+}

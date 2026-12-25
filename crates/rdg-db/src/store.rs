@@ -16,6 +16,7 @@ use crate::{DataSource, Result};
 /// window.json
 /// settings.json
 /// hidden_schemas.json
+/// tabs.json
 /// consoles/<data source id>/console.sql
 /// consoles/<data source id>/databases.json
 /// history/<data source id>.jsonl
@@ -24,6 +25,7 @@ use crate::{DataSource, Result};
 ///
 /// Consoles are plain `.sql` files, so they can be searched, backed up or opened
 /// in another editor.
+#[derive(Clone)]
 pub struct Store {
     pub(crate) root: PathBuf,
 }

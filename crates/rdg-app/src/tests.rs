@@ -118,19 +118,28 @@ impl Driver {
         Store::new(folder.path()).save_sources(&[source]).unwrap();
         let mut app = Self::start(folder);
         app.open_tree_item("cache");
-        app.until_label("OK");
-        app.type_text("rdg");
-        app.key("enter");
+        app.enter_password();
         app
     }
 
     #[track_caller]
     fn open_server(&mut self) {
         self.open_tree_item("server");
+        self.enter_password();
+        self.until_role(Role::TreeItem, "rdg");
+    }
+
+    #[track_caller]
+    fn enter_password(&mut self) {
         self.until_label("OK");
         self.type_text("rdg");
         self.key("enter");
-        self.until_role(Role::TreeItem, "rdg");
+    }
+
+    /// The titles of the tabs, from left to right.
+    fn tabs(&mut self) -> Vec<String> {
+        let tabs = self.act(|window, _| window.find_all_by_role(Role::Tab));
+        tabs.iter().filter_map(|tab| tab.label().map(str::to_owned)).collect()
     }
 
     fn start(folder: tempfile::TempDir) -> Self {
@@ -549,9 +558,10 @@ fn hidden_schemas_stay_hidden_after_a_restart() {
     app.key("enter");
 
     let mut app = Driver::start(app.folder);
-    app.open_server();
+    app.enter_password();
+    // The console is open again, so the tree already shows both databases. This one is in
+    // the way, and closes.
     app.open_tree_item("rdg");
-    app.open_tree_item("postgres");
     app.until_role(Role::TreeItem, "public");
     app.screenshot("schemas hidden");
     let items = app.act(|window, _| window.find_all_by_role(Role::TreeItem));
@@ -733,6 +743,38 @@ fn columns_are_pinned_hidden_and_moved() {
 }
 
 #[test]
+fn open_tabs_come_back_after_a_restart() {
+    let archive = "CREATE TABLE customers (id INTEGER PRIMARY KEY, left_at TEXT)";
+    let mut app = Driver::open_files(&[("shop", SHOP), ("archive", archive)]);
+    app.open_tree_item("archive");
+    app.open_tree_item("customers");
+    app.until_role(Role::ColumnHeader, "left_at");
+    app.key("secondary-shift-l");
+    app.until_label("SQL");
+    app.type_text("SELECT 42 AS answer");
+    app.open_tree_item("archive");
+    app.open_tree_item("shop");
+    app.choose_in_menu(Role::TreeItem, "orders", "Show DDL");
+    app.open_tree_item("customers");
+    app.click_field("WHERE");
+    app.type_text("city = 'Lyon'");
+    app.key("enter");
+    app.until_label("1-1 of 1");
+    let tabs = ["customers [archive]", "console", "orders DDL", "customers [shop]"];
+    assert_eq!(app.tabs(), tabs);
+    app.key("secondary-q");
+
+    let mut app = Driver::start(app.folder);
+    app.until_label("1-1 of 1");
+    assert_eq!(app.tabs(), tabs);
+    assert_eq!(app.copy_cell("name", 0), "Chloe Roux");
+    app.screenshot("tabs after a restart");
+    app.click_role(Role::Tab, "console");
+    app.until_label("SQL");
+    assert_eq!(app.copy_all(), "SELECT 42 AS answer");
+}
+
+#[test]
 fn the_layout_of_columns_comes_back_after_a_restart() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
@@ -749,8 +791,6 @@ fn the_layout_of_columns_comes_back_after_a_restart() {
     shop.execute_batch("ALTER TABLE customers ADD COLUMN phone TEXT DEFAULT '010'").unwrap();
 
     let mut app = Driver::start(app.folder);
-    app.open_tree_item("shop");
-    app.open_tree_item("customers");
     app.click_cell("city", 0, 1);
     app.screenshot("columns after a restart");
     app.key("shift-end");
@@ -794,7 +834,6 @@ fn settings_work_at_once_and_after_a_restart() {
     app.screenshot("large text");
 
     let mut app = Driver::start(app.folder);
-    app.open_tree_item("many");
     app.until_role(Role::TreeItem, "numbers");
     app.key("secondary-e");
     app.type_text("num");
