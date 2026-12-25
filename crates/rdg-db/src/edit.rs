@@ -2,7 +2,7 @@
 
 use crate::{
     Catalog, Column, ColumnInfo, Engine, Origin, ResultSet, Value, ValueKind,
-    document::Node,
+    document::{Node, is_json_document, json_problem},
     value::{hex, unhex},
 };
 
@@ -175,8 +175,21 @@ pub fn read_cell(text: &str, column: &Column, old: Option<&Value>) -> Value {
     }
 }
 
+/// Many programs keep JSON in a text, and cannot read it with a missing quote. Another kind of text
+/// in its place is no accident.
+fn broken_json(column: &Column, old: Option<&Value>, new: &Value) -> Option<String> {
+    let Value::Text(new) = new else { return None };
+    let was_json = matches!(old, Some(Value::Text(old)) if is_json_document(old));
+    let has_to_be = column.kind == ValueKind::Json && column.type_name == "json";
+    let still_looks_like_it = was_json && new.trim_start().starts_with(['{', '[']);
+    if has_to_be || still_looks_like_it { json_problem(new) } else { None }
+}
+
 /// Why a cell cannot be saved like this.
 pub fn misfit(column: &Column, old: Option<&Value>, new: &Value) -> Option<String> {
+    if let Some(problem) = broken_json(column, old, new) {
+        return Some(format!("{} is no valid JSON any more: {problem}", column.name));
+    }
     let kept = type_to_keep(column, old);
     let fits = match kept {
         "number" | "binary" | "boolean" | "list" | "map" | "set" => Node::from(new).type_name() == kept,

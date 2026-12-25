@@ -18,13 +18,13 @@ use gpui_kit::{
 };
 use rdg_db::{
     Value, ValueKind,
-    document::{Node, Spacing, pretty_json},
+    document::{Node, Spacing, is_json, is_json_document},
     totals::{Numbers, Totals},
 };
 
 use crate::{
     action::counted,
-    grid::{Grid, GridEvent, GridModel as _},
+    grid::{Grid, GridEvent, GridModel as _, RowState},
     record_panel::RecordPanel,
     table_data::{Arrangement, TableData},
     theme::{CODE_FONT, SMALL_TEXT, TEXT, code_text, palette},
@@ -87,7 +87,7 @@ impl DataView {
                 cx.notify();
             }),
             cx.subscribe(&value, |view, _, ValueEdited(text), cx| {
-                if let Some((row, column)) = view.grid.read(cx).current(cx) {
+                if let Some((row, column)) = view.value.read(cx).cell {
                     view.edit(row, column, text, cx);
                 }
             }),
@@ -136,6 +136,12 @@ impl DataView {
                 grid.scroll_to_top(cx);
             });
         });
+    }
+
+    /// Shows nothing but the text of a single value, without a grid.
+    pub fn show_alone(&mut self, is_alone: bool, cx: &mut Context<Self>) {
+        self.value.update(cx, |value, _| value.is_alone = is_alone);
+        cx.notify();
     }
 
     /// Whether there are changes, and whether there are rows to change.
@@ -202,7 +208,7 @@ impl DataView {
     fn on_grid(&mut self, event: &GridEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             GridEvent::Edit { row, column, text } => self.edit(*row, *column, text, cx),
-            GridEvent::SetNull => self.change_cells(cx, |data, row, column| data.set(row, column, Value::Null)),
+            GridEvent::SetNull => self.change_cells(cx, TableData::set_null),
             GridEvent::SetDefault => self.change_cells(cx, TableData::set_default),
             GridEvent::CloneRow => {
                 let Some((row, _)) = self.grid.read(cx).current(cx) else { return };
@@ -267,6 +273,8 @@ impl DataView {
     fn preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.after_edit(window, cx, |view, window, cx| {
             let sql = match view.data(cx).statements() {
+                // Commands of Redis end with the line.
+                Ok(commands) if view.data(cx).key_edit().is_some() => commands.join("\n"),
                 Ok(statements) => statements.join(";\n") + ";",
                 Err(problem) => return cx.emit(DataEvent::Refused(problem)),
             };
@@ -306,9 +314,14 @@ impl DataView {
     // ------------------------------------------------------------------------
 
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.show_value {
+        let is_alone = self.value.read(cx).is_alone;
+        if self.show_value || is_alone {
             let grid = self.grid.clone();
-            self.value.update(cx, |value, cx| value.follow(&grid, window, cx));
+            let cell = match is_alone {
+                true => (self.data(cx).row_count() > 0).then_some((0, 0)),
+                false => grid.read(cx).current(cx),
+            };
+            self.value.update(cx, |value, cx| value.follow(&grid, cell, window, cx));
         }
         if self.show_record {
             self.record.update(cx, RecordPanel::follow);
@@ -335,10 +348,17 @@ pub fn edit_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: &A
     let add = icon_button(IconName::Plus, "Add Row", idle, cx);
     let delete = icon_button(IconName::Minus, "Delete Rows", selected, cx);
     let revert = icon_button(IconName::RotateCcw, "Revert Changes", changed, cx);
+    let has_rows = !view.read(cx).value.read(cx).is_alone;
     h_flex()
         .gap(px(4.))
-        .child(pressing(view, add, window, DataView::add_row))
-        .child(pressing(view, delete, window, |view, _, cx| view.delete_rows(cx)))
+        .when(has_rows, |buttons| {
+            buttons.child(pressing(view, add, window, DataView::add_row)).child(pressing(
+                view,
+                delete,
+                window,
+                |view, _, cx| view.delete_rows(cx),
+            ))
+        })
         .child(pressing(view, revert, window, |view, _, cx| view.revert(cx)))
         .child(submit_buttons(view, changed, window, cx))
 }
@@ -404,6 +424,9 @@ fn describe_selection(grid: &Grid<TableData>, cx: &App) -> Option<SharedString> 
 
 impl Render for DataView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.value.read(cx).is_alone {
+            return div().size_full().child(self.value.clone());
+        }
         let side = match (self.show_record, self.show_value) {
             (true, true) => {
                 let value = resizable_panel().size(px(180.)).size_range(px(80.)..px(900.)).child(self.value.clone());
@@ -434,14 +457,20 @@ impl Render for DataView {
 // The value panel
 // ----------------------------------------------------------------------------
 
-/// Shows the selected cell in full, next to the grid.
+/// Shows a cell in full, next to the grid.
 struct ValuePanel {
     title: Option<SharedString>,
     text: Entity<TextareaState>,
+    /// The cell that the text belongs to.
+    cell: Option<(usize, usize)>,
+    /// How the value is laid out, if it is JSON that has a line for each part in here.
+    spacing: Option<Spacing>,
+    /// There is no grid next to it.
+    is_alone: bool,
     _changed: Subscription,
 }
 
-/// The text in the panel was changed by the user.
+/// The value was changed by the user.
 struct ValueEdited(String);
 
 impl EventEmitter<ValueEdited> for ValuePanel {}
@@ -449,42 +478,61 @@ impl EventEmitter<ValueEdited> for ValuePanel {}
 impl ValuePanel {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let text = cx.new(|cx| TextareaState::new(window, cx));
-        let changed = cx.subscribe(&text, |_, text, event: &InputEvent, cx| {
+        let changed = cx.subscribe(&text, |panel, text, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
-                cx.emit(ValueEdited(text.read(cx).value().to_string()));
+                cx.emit(ValueEdited(panel.value_of(&text.read(cx).value())));
             }
         });
-        Self { title: None, text, _changed: changed }
+        Self { title: None, text, cell: None, spacing: None, is_alone: false, _changed: changed }
     }
 
-    /// Shows the cell that is selected in the grid now.
-    fn follow(&mut self, grid: &Entity<Grid<TableData>>, window: &mut Window, cx: &mut Context<Self>) {
+    /// The value that a text in the panel stands for. Lines are only there for the user, so
+    /// JSON goes back to the layout that it came in.
+    fn value_of(&self, text: &str) -> String {
+        match self.spacing {
+            Some(spacing) if is_json(text) => spacing.apply(text),
+            _ => text.to_owned(),
+        }
+    }
+
+    fn follow(
+        &mut self,
+        grid: &Entity<Grid<TableData>>,
+        cell: Option<(usize, usize)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         cx.notify();
-        let grid = grid.read(cx);
-        let Some((row, column)) = grid.current(cx) else {
+        let was_here = self.cell == cell;
+        self.cell = cell;
+        let Some((row, index)) = cell else {
             self.title = None;
             return;
         };
-        let (data, editable) = (grid.model(cx), grid.can_edit(cx));
-        let (column, value) = (&data.columns()[column], data.value(row, column));
+        let data = grid.read(cx).model(cx);
+        let editable = data.is_editable(index) && data.row_state(row) != RowState::Deleted;
+        let (column, value) = (&data.columns()[index], data.value(row, index));
         self.title = Some(format!("{}  {}", column.name, column.type_name).into());
-        let mut text = value.display().unwrap_or_default();
+        let text = value.display().unwrap_or_default();
         let document = if let Value::Document(text) = value { Node::parse(text) } else { None };
-        if document.is_some() {
-            // The space in it means nothing, so it can also be edited like this.
-            text = Spacing::Lines.apply(&text);
-        } else if !editable && (column.kind == ValueKind::Json || text.starts_with(['{', '['])) {
-            // Redis does not say which of its texts are JSON.
-            text = pretty_json(&text).unwrap_or(text);
-        }
         let hint = if *value == Value::Null { "<null>" } else { "" };
+
+        // The panel also hears about its own edits. Setting the text again would move the caret.
+        let shown = self.text.read(cx).value();
+        let is_same = self.value_of(&shown) == text || document.is_some() && Node::parse(&shown) == document;
+        let new_text = (!was_here || !is_same).then(|| {
+            // Whoever edits a text must get back what was there, apart from the edit.
+            let can_be_json = column.kind == ValueKind::Json || !data.has_types();
+            let spacing = Spacing::of(&text).filter(|_| can_be_json && is_json_document(&text));
+            self.spacing = spacing.filter(|_| editable && document.is_none());
+            // The space in a document of DynamoDB means nothing.
+            let has_lines = document.is_some() || if editable { spacing.is_some() } else { is_json_document(&text) };
+            if has_lines { Spacing::Lines.apply(&text) } else { text }
+        });
         self.text.update(cx, |state, cx| {
             state.set_placeholder(hint, window, cx);
             state.set_readonly(!editable, cx);
-            // The panel also hears about its own edits. Setting the same text again
-            // would move the caret.
-            let is_same = |shown: &str| shown == text || document.is_some() && Node::parse(shown) == document;
-            if !is_same(&state.value()) {
+            if let Some(text) = new_text.filter(|text| state.value() != *text) {
                 state.set_value(text, window, cx);
             }
         });
@@ -494,6 +542,11 @@ impl ValuePanel {
 impl Render for ValuePanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
+        if self.is_alone {
+            let text = Textarea::new(&self.text).aria_label("Value of the key").appearance(false);
+            let text = text.h(relative(1.)).text_size(code_text(cx));
+            return div().size_full().font_family(CODE_FONT).child(text);
+        }
         let panel = v_flex().size_full().p(px(8.)).gap(px(6.)).border_l_1().border_color(colors.border);
         let Some(title) = self.title.clone() else {
             return panel.child(small_text("Select a cell to see its value", colors.text_faint));

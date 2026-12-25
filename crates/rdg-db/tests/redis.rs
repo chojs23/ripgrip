@@ -9,6 +9,7 @@ use rdg_db::{
     Credentials, DataSource, Engine, ErrorKind, Finish, ResultSet, Session, TlsFiles, TlsMode, Tunnels, Value, Window,
     complete::complete,
     export::{FileExporter, FileFormat, Format},
+    key_edit::{KeyChange, KeyEdit},
     keys::{Browse, KeyKind},
 };
 
@@ -124,6 +125,87 @@ async fn shows_what_is_in_a_key() {
     assert_eq!(show("sorted", KeyKind::SortedSet, second).await, ["member | score", "high | 20"]);
     assert_eq!(show("stream", KeyKind::Stream, Window::first(1)).await, ["id | fields", r#"5-1 | {"a":"2","b":"3"}"#]);
     assert_eq!(show("stream", KeyKind::Stream, second).await, ["id | fields", r#"5-0 | {"a":"1"}"#]);
+}
+
+/// A row as it was loaded, and as it is going to be. Its cells are separated by `|`.
+fn change(kind: KeyKind, old: &str, new: &str) -> KeyChange {
+    let row = |text: &str| -> Option<Vec<Value>> {
+        let is_number = |index| matches!((kind, index), (KeyKind::List, 0) | (KeyKind::SortedSet, 1));
+        let cell = |(index, text): (usize, &str)| match text {
+            "" => Value::Null,
+            _ if is_number(index) => Value::Number(text.into()),
+            _ => Value::Text(text.into()),
+        };
+        (!text.is_empty()).then(|| text.split('|').enumerate().map(cell).collect())
+    };
+    KeyChange { old: row(old), new: row(new) }
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn saves_an_edited_value() {
+    let commands = [
+        "SET string old EX 1000",
+        r#"JSON.SET json $ '{"a": 1}'"#,
+        "EXPIRE json 1000",
+        "HSET hash name Ada city Seoul age 36",
+        "HEXPIRE hash 1000 FIELDS 1 name",
+        "RPUSH list a b c b",
+        "SADD set x y",
+        "EXPIRE set 1000",
+        "ZADD sorted 1.5 low 20 high",
+    ];
+    let mut session = with_keys(10, &commands).await;
+    for (key, kind, changes, expected) in [
+        ("string", KeyKind::String, vec![("old", "two\nlines \"열\"")], vec!["two\nlines \"열\""]),
+        ("json", KeyKind::Json, vec![("{\"a\":1}", "{\"a\": [2]}")], vec!["{\"a\":[2]}"]),
+        (
+            "hash",
+            KeyKind::Hash,
+            vec![("name|Ada", "name|Bea"), ("city|Seoul", "town|Seoul"), ("age|36", ""), ("", "new|1")],
+            vec!["name | Bea", "new | 1", "town | Seoul"],
+        ),
+        (
+            "list",
+            KeyKind::List,
+            vec![("1|b", ""), ("2|c", "2|see"), ("", "|last")],
+            vec!["0 | a", "1 | see", "2 | b", "3 | last"],
+        ),
+        // Not even for a moment may the set be empty, as it would lose the time when it expires.
+        ("set", KeyKind::Set, vec![("x", "z"), ("y", "")], vec!["z"]),
+        (
+            "sorted",
+            KeyKind::SortedSet,
+            vec![("low|1.5", "low|30"), ("high|20", "top|20")],
+            vec!["low | 30", "top | 20"],
+        ),
+    ] {
+        let changes = changes.into_iter().map(|(old, new)| change(kind, old, new)).collect();
+        let edit = KeyEdit { key: key.into(), kind, changes };
+        session.change_key(&edit).await.unwrap_or_else(|error| panic!("{key}: {error}"));
+        let saved = session.browse(&Browse::Value { key: key.into(), kind }, Window::ALL).await.unwrap();
+        let mut rows = text(&saved)[1..].to_vec();
+        rows.sort();
+        assert_eq!(rows, expected, "{key}");
+    }
+    for command in ["TTL string", "TTL json", "TTL set", "HTTL hash FIELDS 1 name"] {
+        let rest = run(&mut session, command).await[1].parse::<u32>();
+        assert!(rest.as_ref().is_ok_and(|rest| *rest > 900), "{command}: {rest:?}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn saves_nothing_over_the_changes_of_others() {
+    let mut session = with_keys(11, &["RPUSH queue first second third"]).await;
+    let kind = KeyKind::List;
+    let changes = vec![change(kind, "0|first", "0|FIRST"), change(kind, "2|third", "")];
+    let edit = KeyEdit { key: "queue".into(), kind, changes };
+    run(&mut connect(&source(11)).await, "LPOP queue").await;
+
+    let error = session.change_key(&edit).await.unwrap_err();
+    assert_eq!(error.message, "Nothing was saved: number 0 has changed since it was loaded. Reload to see it");
+    assert_eq!(run(&mut session, "LRANGE queue 0 -1").await, ["value", "second", "third"]);
 }
 
 #[tokio::test]

@@ -27,7 +27,7 @@ use crate::{
     grid::GridModel as _,
     results::{Target, copy_as, export_menus, exported, page_label, pager},
     settings::settings,
-    table_data::{TableData, next_sort},
+    table_data::{Destination, TableData, next_sort},
     theme::{CODE_FONT, SMALL_TEXT, TEXT, palette},
     widgets::{error_bar, icon_button, spinner, text_button, tinted_icon_button, toolbar, toolbar_separator},
     workspace::Workspace,
@@ -213,7 +213,7 @@ impl TableTab {
             self.session = backend.session(&source, window, cx, Self::on_event);
             self.source = source;
             let target = self.target();
-            self.data.update(cx, |view, cx| view.change(cx, |data| data.target = target));
+            self.data.update(cx, |view, cx| view.change(cx, |data| data.target = target.map(Destination::Table)));
             cx.notify();
         }
     }
@@ -278,7 +278,7 @@ impl TableTab {
         self.info.name = table.clone();
         (self.schema, self.table) = (schema, table);
         let target = self.target();
-        self.data.update(cx, |view, cx| view.change(cx, |data| data.target = target));
+        self.data.update(cx, |view, cx| view.change(cx, |data| data.target = target.map(Destination::Table)));
         self.save_layout(cx);
         cx.notify();
     }

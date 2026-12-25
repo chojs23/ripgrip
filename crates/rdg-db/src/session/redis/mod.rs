@@ -1,4 +1,5 @@
 mod browse;
+mod changes;
 mod protocol;
 mod rows;
 

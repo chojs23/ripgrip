@@ -286,8 +286,9 @@ impl Tab {
         match self {
             Tab::Console(tab) => tab.read(cx).unsaved(cx),
             Tab::Table(tab) => tab.read(cx).unsaved(cx),
+            Tab::Redis(tab) => tab.read(cx).unsaved(cx),
             // The differences can be found again at any time.
-            Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) | Tab::Redis(_) => None,
+            Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) => None,
         }
     }
 
@@ -1287,7 +1288,8 @@ impl MainWindow {
             Some(Tab::Console(tab)) => tab.update(cx, |tab, cx| tab.execute_or_submit(window, cx)),
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
-            Some(Tab::Ddl(_) | Tab::Compare(_) | Tab::Diagram(_) | Tab::Redis(_)) | None => {}
+            Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
+            Some(Tab::Ddl(_) | Tab::Compare(_) | Tab::Diagram(_)) | None => {}
         }
     }
 
@@ -1310,7 +1312,7 @@ impl MainWindow {
             Some(Tab::Compare(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.compare(window, cx)),
             Some(Tab::Diagram(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
-            Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
+            Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
             Some(Tab::Console(_)) | None => {}
         }
     }

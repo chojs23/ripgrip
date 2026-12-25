@@ -5,30 +5,30 @@ use gpui_kit::{
     assets::IconName,
     component::{
         Sizable as _, Size, h_flex,
-        input::{Input, InputEvent, InputState, Textarea, TextareaState},
+        input::{Input, InputEvent, InputState},
         resizable::{h_resizable, resizable_panel},
         v_flex,
     },
     div,
     prelude::{FluentBuilder as _, *},
-    px, relative,
+    px,
 };
 use rdg_db::{
     DataSource, ResultSet, Value, Window as RowWindow,
-    document::pretty_json,
     keys::{Browse, KeyKind, is_pattern},
 };
 
 use crate::{
-    action::Action,
+    action::{Action, counted},
     backend::{Command, Event, Rows, SessionHandle},
-    data_view::{DataEvent, DataView, panel_toggles, totals},
+    data_view::{DataEvent, DataView, edit_buttons, panel_toggles, totals},
     files::choose_new_file,
     grid::GridModel as _,
     results::{PageMove, Target, copy_as, export_menus, exported, page_label, pager},
     settings::settings,
     table_data::{Arrangement, TableData, next_sort},
-    theme::{CODE_FONT, code_text, palette},
+    table_tab::read_only_mark,
+    theme::palette,
     widgets::{choice, error_bar, icon_button, small_text, spinner, tinted_icon_button, toolbar, toolbar_separator},
     workspace::Workspace,
 };
@@ -39,7 +39,7 @@ pub struct RedisTab {
     kind: Option<KeyKind>,
     keys: Entity<Pane>,
     value: Entity<Pane>,
-    /// The key in the value pane, with its type.
+    /// The key that was selected last, with its type.
     selected: Option<(Value, Value)>,
     _subscriptions: [Subscription; 5],
 }
@@ -65,7 +65,7 @@ impl RedisTab {
                     tab.find(cx);
                 }
             }),
-            cx.observe(&grid, |tab, _, cx| tab.follow(cx)),
+            cx.observe_in(&grid, window, |tab, _, window, cx| tab.follow(window, cx)),
             cx.subscribe(&keys, |_, _, action: &Action, cx| cx.emit(action.clone())),
             cx.subscribe(&value, |_, _, action: &Action, cx| cx.emit(action.clone())),
             cx.observe_in(workspace, window, |tab, workspace, window, cx| {
@@ -92,7 +92,7 @@ impl RedisTab {
     }
 
     /// Shows what is in the selected key.
-    fn follow(&mut self, cx: &mut Context<Self>) {
+    fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = self.keys.read(cx).data.read(cx);
         let Some((row, _)) = view.grid.read(cx).current(cx) else { return };
         let data = view.data(cx);
@@ -107,20 +107,38 @@ impl RedisTab {
             _ => name.as_bytes().to_vec(),
         };
         self.selected = Some(selected);
-        self.value.update(cx, |pane, cx| match KeyKind::from_type_name(&type_name) {
-            Some(kind) => pane.show(name, Browse::Value { key, kind }, cx),
-            None => {
-                let message = format!("There is no view for the type {type_name}. A console can still read it.");
-                pane.show_message(name, message, cx);
-            }
+        let browse = KeyKind::from_type_name(&type_name).map(|kind| Browse::Value { key, kind });
+        // The way back to a key with edits must not ask whether to throw them away.
+        if browse.is_some() && self.value.read(cx).wanted().map(|page| &page.browse) == browse.as_ref() {
+            return;
+        }
+        self.value.update(cx, |pane, cx| {
+            pane.before_loading(window, cx, move |pane, cx| match &browse {
+                Some(browse) => pane.show(name.clone(), browse.clone(), cx),
+                None => {
+                    let message = format!("There is no view for the type {type_name}. A console can still read it.");
+                    pane.show_message(name.clone(), message, cx);
+                }
+            });
         });
         cx.notify();
     }
 
-    pub fn reload(&mut self, cx: &mut Context<Self>) {
+    pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for pane in [&self.keys, &self.value] {
-            pane.update(cx, Pane::reload);
+            pane.update(cx, |pane, cx| pane.before_loading(window, cx, Pane::reload));
         }
+    }
+
+    pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.value.update(cx, |pane, cx| pane.data.update(cx, |data, cx| data.submit(window, cx)));
+    }
+
+    /// Why closing this tab would lose something.
+    pub fn unsaved(&self, cx: &App) -> Option<String> {
+        let pane = self.value.read(cx);
+        let count = pane.data.read(cx).unsaved(cx);
+        (count > 0).then(|| format!("{}: {} not submitted.", pane.name, counted(count, "change")))
     }
 
     fn filter_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -175,8 +193,6 @@ struct Pane {
     next: Option<Page>,
     busy: bool,
     data: Entity<DataView>,
-    /// In place of the rows, if the value is a single text.
-    text: Entity<TextareaState>,
     error: Option<String>,
     notice: Option<String>,
     _subscriptions: [Subscription; 2],
@@ -192,6 +208,10 @@ impl Page {
     fn is_text(&self) -> bool {
         matches!(&self.browse, Browse::Value { kind, .. } if kind.is_single())
     }
+
+    fn is_value(&self) -> bool {
+        matches!(self.browse, Browse::Value { .. })
+    }
 }
 
 impl EventEmitter<Action> for Pane {}
@@ -201,19 +221,26 @@ impl Pane {
         let backend = workspace.read(cx).backend.clone();
         let data = cx.new(|cx| DataView::new(TableData::default(), window, cx));
         let subscriptions = [
-            cx.subscribe(&data, |pane, _, event: &DataEvent, cx| {
-                // Nothing here can be edited, and leads nowhere else.
-                if let &DataEvent::Sort { column } = event {
+            cx.subscribe(&data, |pane, _, event: &DataEvent, cx| match event {
+                &DataEvent::Sort { column } => {
                     pane.data.update(cx, |data, cx| data.arrange(cx, move |rows| next_sort(rows, column)));
                 }
+                DataEvent::Submit(_) if pane.busy => {}
+                DataEvent::Submit(_) => {
+                    if let Some(edit) = pane.data.read(cx).data(cx).key_edit() {
+                        pane.send(Command::ChangeKey(edit), cx);
+                    }
+                }
+                DataEvent::Refused(problem) => {
+                    pane.error = Some(problem.clone());
+                    cx.notify();
+                }
+                DataEvent::Reverted => pane.error = None,
+                // Rows lead nowhere else, and the next key has other columns.
+                DataEvent::Follow { .. } | DataEvent::Arranged => {}
             }),
             cx.observe(&data, |_, _, cx| cx.notify()),
         ];
-        let text = cx.new(|cx| {
-            let mut text = TextareaState::new(window, cx);
-            text.set_readonly(true, cx);
-            text
-        });
         Self {
             source: source.clone(),
             session: backend.session(source, window, cx, Self::on_event),
@@ -223,14 +250,13 @@ impl Pane {
             next: None,
             busy: false,
             data,
-            text,
             error: None,
             notice: None,
             _subscriptions: subscriptions,
         }
     }
 
-    /// Goes on with changed settings. Nothing can get lost by that.
+    /// Goes on with changed settings.
     fn set_source(
         &mut self,
         source: &DataSource,
@@ -242,7 +268,29 @@ impl Pane {
         self.session = backend.session(source, window, cx, Self::on_event);
         self.source = source.clone();
         self.busy = false;
-        self.reload(cx);
+        if self.data.read(cx).unsaved(cx) == 0 {
+            return self.reload(cx);
+        }
+        // Edits are worth more than a fresh look. They stay, as long as they may be saved.
+        if source.read_only {
+            self.data.update(cx, |view, cx| view.change(cx, |data| data.target = None));
+        }
+        cx.notify();
+    }
+
+    /// Loads something else, after asking if that would throw away edits.
+    fn before_loading(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        load: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+    ) {
+        let pane = cx.weak_entity();
+        self.data.update(cx, |data, cx| {
+            data.before_loading(window, cx, move |_, cx| {
+                let _ = pane.update(cx, |pane, cx| load(pane, cx));
+            });
+        });
     }
 
     /// What the user asked for last.
@@ -292,7 +340,7 @@ impl Pane {
         cx.notify();
     }
 
-    fn on_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_event(&mut self, event: Event, _: &mut Window, cx: &mut Context<Self>) {
         match event {
             Event::Browsed { result, notices } => {
                 self.busy = false;
@@ -301,7 +349,7 @@ impl Pane {
                     return self.load(next, cx);
                 }
                 match result {
-                    Ok(result) if self.page.is_some() => self.loaded(result, notices, window, cx),
+                    Ok(result) if self.page.is_some() => self.loaded(result, notices, cx),
                     Ok(_) => {}
                     Err(error) => {
                         if let Some(secret) = error.missing_secret() {
@@ -318,13 +366,36 @@ impl Pane {
                     self.load(next, cx);
                 }
             }
+            Event::Applied(result) => {
+                self.busy = false;
+                let problem = result.err().map(|error| error.message);
+                if problem.is_none() {
+                    cx.emit(Action::info(format!("Changes to {} submitted", self.saved_name(cx))));
+                    self.data.update(cx, |view, cx| view.change(cx, TableData::accept));
+                }
+                match (self.next.take(), problem) {
+                    (Some(next), problem) => {
+                        // The user is already somewhere else, where the message would make no sense.
+                        problem.into_iter().for_each(|problem| cx.emit(Action::error(problem)));
+                        self.load(next, cx);
+                    }
+                    (None, None) => self.reload(cx),
+                    (None, problem) => self.error = problem,
+                }
+            }
             // This session does nothing else.
             _ => {}
         }
         cx.notify();
     }
 
-    fn loaded(&mut self, result: ResultSet, notices: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+    /// The key whose changes were sent.
+    fn saved_name(&self, cx: &App) -> String {
+        let edit = self.data.read(cx).data(cx).key_edit();
+        edit.map(|edit| String::from_utf8_lossy(&edit.key).into_owned()).unwrap_or_default()
+    }
+
+    fn loaded(&mut self, result: ResultSet, notices: Vec<String>, cx: &mut Context<Self>) {
         self.notice = Some(notices.join(" ")).filter(|text| !text.is_empty());
         if let Some(Page { browse: Browse::Keys { pattern, .. }, .. }) = &self.page
             && result.rows.is_empty()
@@ -332,16 +403,24 @@ impl Pane {
         {
             self.notice = Some("No key has this name. A * stands for any text, as in user:*".into());
         }
-        if self.page.as_ref().is_some_and(Page::is_text) {
-            let cell = result.rows.first().and_then(|row| row.first()).and_then(Value::display).unwrap_or_default();
-            let text = if cell.starts_with(['{', '[']) { pretty_json(&cell).unwrap_or(cell) } else { cell };
-            self.text.update(cx, |state, cx| state.set_value(text, window, cx));
-        }
         let reloaded = self.shown == self.page;
         let same_columns = self.data.read(cx).data(cx).result.columns == result.columns;
         let sort = self.data.read(cx).data(cx).arrangement().sort.filter(|_| same_columns);
-        let data = TableData::of_query(result, Arrangement { sort, ..Arrangement::default() });
-        self.data.update(cx, |view, cx| view.replace(data, reloaded, cx));
+        let arrangement = Arrangement { sort, ..Arrangement::default() };
+        let is_text = self.page.as_ref().is_some_and(Page::is_text);
+        let data = match &self.page {
+            Some(Page { browse: Browse::Value { key, kind }, .. }) => {
+                // To save the start of a text would throw away the rest.
+                let is_whole = !(is_text && result.has_more);
+                let can_edit = !self.source.read_only && kind.is_editable() && is_whole;
+                TableData::of_key(result, arrangement, key, *kind, can_edit)
+            }
+            _ => TableData::of_query(result, arrangement),
+        };
+        self.data.update(cx, |view, cx| {
+            view.show_alone(is_text, cx);
+            view.replace(data, reloaded, cx);
+        });
         self.shown = self.page.clone();
     }
 
@@ -366,21 +445,23 @@ impl Pane {
 
     fn controls(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = palette(cx);
-        let is_value = matches!(self.wanted(), Some(Page { browse: Browse::Value { .. }, .. }));
         let is_text = self.wanted().is_some_and(Page::is_text);
+        let can_edit = self.visible().is_some() && self.data.read(cx).is_editable(cx);
         let result = &self.data.read(cx).data(cx).result;
         let pager = if is_text {
             // It is a single value, so there is nowhere to go.
             let reload = icon_button(IconName::RefreshCw, "Reload", !self.busy, cx);
-            reload.on_click(cx.listener(|pane, _, _, cx| pane.reload(cx))).into_any_element()
+            let on_click = cx.listener(|pane, _, window, cx| pane.before_loading(window, cx, Pane::reload));
+            reload.on_click(on_click).into_any_element()
         } else {
             let label = self.visible().map(|_| page_label(result, None)).unwrap_or_default();
             let pane = cx.weak_entity();
-            let on_move = move |movement: PageMove, _: &mut Window, cx: &mut App| {
+            let on_move = move |movement: PageMove, window: &mut Window, cx: &mut App| {
                 let _ = pane.update(cx, |pane, cx| {
                     let offset = movement.from(&pane.data.read(cx).data(cx).result, cx);
                     if let Some(Page { browse, .. }) = pane.page.clone() {
-                        pane.load(Page { browse, offset }, cx);
+                        let page = Page { browse, offset };
+                        pane.before_loading(window, cx, move |pane, cx| pane.load(page.clone(), cx));
                     }
                 });
             };
@@ -394,21 +475,16 @@ impl Pane {
         toolbar(cx)
             .child(pager)
             .child(toolbar_separator(cx))
+            .when(can_edit, |bar| bar.child(edit_buttons(&self.data, !self.busy, window, cx)))
             .child(exports)
             .when(self.busy, |bar| {
                 bar.child(spinner(cx)).child(cancel.on_click(cx.listener(|pane, _, _, _| pane.session.cancel())))
             })
             .child(totals(&self.data, cx))
-            .when(is_value && !is_text, |bar| bar.child(panel_toggles(&self.data, window, cx)))
     }
 
-    fn content(&self, cx: &App) -> AnyElement {
+    fn content(&self) -> AnyElement {
         match self.visible() {
-            Some(page) if page.is_text() => {
-                let text = Textarea::new(&self.text).aria_label("Value of the key").appearance(false);
-                let text = text.h(relative(1.)).text_size(code_text(cx));
-                div().size_full().font_family(CODE_FONT).child(text).into_any_element()
-            }
             Some(_) => self.data.clone().into_any_element(),
             None => div().into_any_element(),
         }
@@ -423,10 +499,16 @@ impl Render for Pane {
             Some(_) => None,
             None => Some(""),
         };
+        let is_value = self.wanted().is_some_and(Page::is_value);
+        let has_rows = is_value && !self.wanted().is_some_and(Page::is_text);
+        // The buttons below fill the width of the pane, so these have their place next to the name.
         let title = title.map(|kind| {
             toolbar(cx)
                 .child(div().min_w_0().truncate().child(self.name.clone()))
                 .child(small_text(kind, colors.text_muted))
+                .child(div().flex_1())
+                .when(is_value && self.source.read_only, |bar| bar.child(read_only_mark(cx)))
+                .when(has_rows, |bar| bar.child(panel_toggles(&self.data, window, cx)))
         });
         let notice = self
             .notice
@@ -438,6 +520,6 @@ impl Render for Pane {
             .when(self.wanted().is_some(), |pane| pane.child(self.controls(window, cx)))
             .children(self.error.clone().map(|error| error_bar(error, cx)))
             .children(notice)
-            .child(div().flex_1().min_h_0().w_full().child(self.content(cx)))
+            .child(div().flex_1().min_h_0().w_full().child(self.content()))
     }
 }

@@ -1300,6 +1300,67 @@ fn a_dump_is_run_in_another_data_source() {
     assert_eq!(count, 1200);
 }
 
+/// What the Redis server of `compose.yaml` answers, without the lengths.
+fn redis(database: u32, command: &str) -> Vec<String> {
+    let mut server = std::net::TcpStream::connect(("127.0.0.1", 56379)).unwrap();
+    server.write_all(format!("AUTH rdg\nSELECT {database}\n{command}\nQUIT\n").as_bytes()).unwrap();
+    let mut replies = String::new();
+    server.read_to_string(&mut replies).unwrap();
+    replies.lines().filter(|line| !line.starts_with(['+', '$', '*'])).map(str::to_owned).collect()
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
+fn values_of_redis_can_be_changed() {
+    let commands = ["HSET user:1 name Ada city Seoul", r#"SET user:2 '{"name": "Ben", "tags": [1, 2]}'"#];
+    let mut app = Driver::open_redis(12, &commands);
+    app.open_tree_item("db12");
+    app.until_label("1-2 of 2");
+    // The server has its own order.
+    let first = usize::from(app.copy_cell("key", 0) != "user:1");
+    app.click_cell("key", first, 1);
+    app.until_role(Role::ColumnHeader, "field");
+    app.click_cell("value", 0, 2);
+    app.key("secondary-a");
+    app.type_text("Bea");
+    app.key("enter");
+    app.click("Add Row");
+    app.type_text("age");
+    app.key("enter");
+    app.click("Submit");
+    app.until_label("A row has no value yet");
+    app.click_cell("value", 2, 2);
+    app.type_text("36");
+    app.key("enter");
+    app.screenshot("redis edits");
+    app.click("Preview Pending Changes");
+    app.screenshot("redis preview");
+    app.key("escape");
+
+    // Another key would throw the changes away.
+    app.click_cell("key", 1 - first, 1);
+    app.until_label("Discard Changes?");
+    app.screenshot("redis discard");
+    app.click("Cancel");
+    app.click("Submit");
+    app.until_label("Changes to user:1 submitted");
+    assert_eq!(redis(12, "HGETALL user:1"), ["name", "Bea", "city", "Seoul", "age", "36"]);
+
+    app.click_cell("key", first, 1);
+    app.click_cell("key", 1 - first, 1);
+    app.click_role(Role::MultilineTextInput, "Value of the key");
+    assert_eq!(app.copy_all(), "{\n  \"name\": \"Ben\",\n  \"tags\": [\n    1,\n    2\n  ]\n}");
+    app.type_text("{\"name\": \"Cleo\",\n\"tags\": [1.50]");
+    app.key("secondary-enter");
+    app.until_label("value is no valid JSON any more: EOF while parsing an object at line 2 column 14");
+    app.type_text("}");
+    app.screenshot("redis text edit");
+    app.key("secondary-enter");
+    app.until_label("Changes to user:2 submitted");
+    // Only the layout on the screen has lines.
+    assert_eq!(redis(12, "GET user:2"), [r#"{"name": "Cleo", "tags": [1.50]}"#]);
+}
+
 #[test]
 #[ignore = "needs docker compose up"]
 fn the_keys_of_redis_lead_to_their_values() {

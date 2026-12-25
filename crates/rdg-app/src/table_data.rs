@@ -6,6 +6,8 @@ use rdg_db::{
     Column, ColumnInfo, ResultSet, Table, Value,
     compare_rows::{RowDifference, RowDifferences},
     edit::{self, EditTarget, NewValue, RowChange, RowKey},
+    key_edit::{KeyChange, KeyEdit},
+    keys::KeyKind,
     navigate::Link,
 };
 
@@ -34,6 +36,20 @@ enum Edit {
     Value,
     /// Brings a saved row back to the default.
     Default,
+}
+
+/// Where edits go.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Destination {
+    Table(EditTarget),
+    /// A value of Redis.
+    Key(Vec<u8>, KeyKind),
+}
+
+impl Destination {
+    fn has_types(&self) -> bool {
+        matches!(self, Destination::Table(target) if target.engine.is_relational())
+    }
 }
 
 /// Column and direction: `true` is ascending.
@@ -68,7 +84,7 @@ pub struct TableData {
     sorted: Option<Sort>,
     arrangement: Arrangement,
     /// Where edits go. Without it nothing can be changed.
-    pub target: Option<EditTarget>,
+    pub target: Option<Destination>,
     /// Lead from the rows to those of other tables.
     pub links: Vec<Link>,
     /// The rows are what differs from another table, and not the content of one.
@@ -114,6 +130,9 @@ impl GridModel for TableData {
         let loaded = self.row(row).loaded.filter(|_| self.is_comparison && self.is_modified(row, column))?;
         Some(&self.result.rows[loaded][column])
     }
+    fn takes_null(&self) -> bool {
+        !matches!(self.target, Some(Destination::Key(..)))
+    }
     fn has_defaults(&self) -> bool {
         self.has_types()
     }
@@ -145,6 +164,7 @@ impl TableData {
         target: Option<EditTarget>,
         sort: Option<&(String, bool)>,
     ) -> Self {
+        let target = target.map(Destination::Table);
         let info = |column: &Column| {
             // A column added since the last refresh is not in the catalog yet.
             table.columns.iter().find(|c| c.name == column.name).cloned().unwrap_or_else(|| ColumnInfo {
@@ -166,10 +186,26 @@ impl TableData {
         Self { result, info, arrangement, ..Self::default() }.loaded()
     }
 
+    /// What is in a key of Redis.
+    pub fn of_key(result: ResultSet, arrangement: Arrangement, key: &[u8], kind: KeyKind, can_edit: bool) -> Self {
+        let info = |(index, column): (usize, &Column)| ColumnInfo {
+            name: column.name.clone(),
+            type_name: column.type_name.clone(),
+            primary_key: index == 0 && kind.has_names(),
+            // Redis numbers the parts of a list by itself.
+            generated: index == 0 && kind == KeyKind::List,
+            ..ColumnInfo::default()
+        };
+        let info = result.columns.iter().enumerate().map(|column| Some(info(column))).collect();
+        let target = can_edit.then(|| Destination::Key(key.to_vec(), kind));
+        Self { result, info, arrangement, target, ..Self::default() }.loaded()
+    }
+
     /// Shows the differences as edits that make the table like the other one.
     pub fn of_differences(found: &RowDifferences, info: Vec<ColumnInfo>, target: Option<EditTarget>) -> Self {
         let result = ResultSet { columns: found.columns.clone(), ..ResultSet::default() };
         let info = info.into_iter().map(Some).collect();
+        let target = target.map(Destination::Table);
         let mut data = Self { result, info, target, is_comparison: true, ..Self::default() };
         let unchanged = vec![Edit::None; found.columns.len()];
         for difference in &found.rows {
@@ -209,7 +245,7 @@ impl TableData {
     /// Sets where edits go, and the table column behind each result column.
     pub fn set_target(&mut self, target: Option<(EditTarget, Vec<Option<ColumnInfo>>)>) {
         match target {
-            Some((target, info)) => (self.target, self.info) = (Some(target), info),
+            Some((target, info)) => (self.target, self.info) = (Some(Destination::Table(target)), info),
             None => self.target = None,
         }
     }
@@ -257,7 +293,9 @@ impl TableData {
 
     /// The first column worth filling in by hand in a new row.
     pub fn first_value_column(&self) -> usize {
-        let by_hand = |info: &Option<ColumnInfo>| info.as_ref().is_some_and(|info| !info.primary_key);
+        // A database with types often numbers the keys. Elsewhere they come first.
+        let is_open = |info: &ColumnInfo| !info.generated && !(info.primary_key && self.has_types());
+        let by_hand = |info: &Option<ColumnInfo>| info.as_ref().is_some_and(is_open);
         self.info.iter().position(by_hand).unwrap_or(0)
     }
 
@@ -285,9 +323,9 @@ impl TableData {
         self.set(row, column, value);
     }
 
-    /// Whether the server refuses values that do not fit into their column.
-    fn has_types(&self) -> bool {
-        self.target.as_ref().is_none_or(|target| target.engine.is_relational())
+    /// Whether the server refuses values that do not fit into their column, and fills in defaults.
+    pub fn has_types(&self) -> bool {
+        self.target.as_ref().is_none_or(Destination::has_types)
     }
 
     fn loaded_value(&self, row: &EditRow, column: usize) -> Option<&Value> {
@@ -300,6 +338,12 @@ impl TableData {
         let is_old = edited.loaded.is_some_and(|loaded| self.result.rows[loaded][column] == value);
         edited.edits[column] = if is_old { Edit::None } else { Edit::Value };
         edited.values[column] = value;
+    }
+
+    pub fn set_null(&mut self, row: usize, column: usize) {
+        if self.takes_null() {
+            self.set(row, column, Value::Null);
+        }
     }
 
     pub fn set_default(&mut self, row: usize, column: usize) {
@@ -385,13 +429,19 @@ impl TableData {
 
     /// The SQL that writes the edits. Deletes come first and inserts last, so that a
     /// deleted key can be used again. Fails if a value cannot be saved.
+    ///
+    /// For a value of Redis, these are the commands to show. [`Self::key_edit`] is what saves it.
     pub fn statements(&self) -> Result<Vec<String>, String> {
-        let Some(target) = &self.target else { return Ok(Vec::new()) };
         if !self.has_types()
             && let Some(problem) = self.misfit()
         {
             return Err(problem);
         }
+        let target = match &self.target {
+            Some(Destination::Table(target)) => target,
+            Some(Destination::Key(..)) => return self.key_edit().map_or_else(|| Ok(Vec::new()), |edit| edit.to_text()),
+            None => return Ok(Vec::new()),
+        };
         let key = |row: &EditRow| {
             let cells = self.info.iter().zip(&self.result.rows[row.loaded?]);
             Some(RowKey::new(cells.filter_map(|(info, value)| Some((info.as_ref()?, value)))))
@@ -422,6 +472,16 @@ impl TableData {
             }
         }
         Ok(deletes.into_iter().chain(updates).chain(inserts).map(|change| change.to_sql(target)).collect())
+    }
+
+    /// The edits of a value of Redis.
+    pub fn key_edit(&self) -> Option<KeyEdit> {
+        let Some(Destination::Key(key, kind)) = &self.target else { return None };
+        let changes = self.rows.iter().filter(|row| is_changed(row)).map(|row| KeyChange {
+            old: row.loaded.map(|loaded| self.result.rows[loaded].clone()),
+            new: (!row.deleted).then(|| row.values.clone()),
+        });
+        Some(KeyEdit { key: key.clone(), kind: *kind, changes: changes.collect() })
     }
 
     fn misfit(&self) -> Option<String> {

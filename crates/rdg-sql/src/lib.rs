@@ -26,7 +26,7 @@ pub use inspect::{Warning, inspect};
 pub use lexer::{Token, TokenKind, tokenize};
 pub use meaning::{Meaning, meaning_at};
 pub use parameters::{Bound, Parameter, parameters};
-pub use redis::{BadArgument, Effect, RedisCommand, redis_arguments, redis_command};
+pub use redis::{BadArgument, Effect, RedisCommand, redis_arguments, redis_command, redis_quote};
 pub use redis_commands::COMMANDS as REDIS_COMMANDS;
 pub use split::{Splitter, Statement, split, statement_at};
 pub use words::{FUNCTIONS, KEYWORDS, TYPES, is_keyword};

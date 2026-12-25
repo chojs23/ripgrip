@@ -68,6 +68,10 @@ pub trait GridModel: 'static {
     fn replaced(&self, _row: usize, _column: usize) -> Option<&Value> {
         None
     }
+    /// Whether a cell can be without a value.
+    fn takes_null(&self) -> bool {
+        true
+    }
     /// Whether a column can have a default, which the database fills in.
     fn has_defaults(&self) -> bool {
         true
@@ -1114,7 +1118,9 @@ impl<M: GridModel> TableDelegate for Cells<M> {
         };
         let edit = |menu: PopupMenu| {
             menu.item(item("Edit", |grid, window, cx| grid.edit(true, window, cx)))
-                .item(item("Set NULL", |_, _, cx| cx.emit(GridEvent::SetNull)))
+                .when(self.model.takes_null(), |menu| {
+                    menu.item(item("Set NULL", |_, _, cx| cx.emit(GridEvent::SetNull)))
+                })
                 .when(self.model.has_defaults(), |menu| {
                     menu.item(item("Set DEFAULT", |_, _, cx| cx.emit(GridEvent::SetDefault)))
                 })

@@ -32,6 +32,8 @@ pub struct Reader {
     left: VecDeque<Vec<Value>>,
     /// Where the server has to go on. `None` at the end.
     next: Option<Next>,
+    /// There is only the start of a long text.
+    is_cut: bool,
 }
 
 enum Next {
@@ -47,7 +49,7 @@ impl Reader {
         // These can be read from anywhere. Everything else is only found by going through it.
         let is_indexed = matches!(&browse, Browse::Value { kind: KeyKind::List | KeyKind::SortedSet, .. });
         let (position, next) = if is_indexed { (offset, Next::Index(offset)) } else { (0, Next::Start) };
-        Self { browse, position, left: VecDeque::new(), next: Some(next) }
+        Self { browse, position, left: VecDeque::new(), next: Some(next), is_cut: false }
     }
 
     fn is_done(&self) -> bool {
@@ -105,7 +107,7 @@ impl Connection {
             let wanted = window.limit.map_or(STEP, |limit| (limit - count.min(limit) + 1).min(STEP));
             self.step(&mut reader, wanted, window.limit.is_none()).await?;
         }
-        let has_more = !reader.is_done();
+        let has_more = !reader.is_done() || reader.is_cut;
         self.reader = Some(reader);
         Ok(has_more)
     }
@@ -116,7 +118,11 @@ impl Connection {
         let (rows, next) = match &reader.browse {
             Browse::Keys { pattern, kind } => self.keys(pattern, *kind, next).await?,
             Browse::Value { key, kind } => match kind {
-                KeyKind::String => (self.string(key, whole).await?, None),
+                KeyKind::String => {
+                    let (value, is_cut) = self.string(key, whole).await?;
+                    reader.is_cut = is_cut;
+                    (vec![vec![value]], None)
+                }
                 KeyKind::Json => (vec![vec![rows::cell(self.call(&[b"JSON.GET", key.as_slice()]).await?)]], None),
                 KeyKind::Hash => {
                     self.scan(&[b"HSCAN", key], next, &[]).await.map(|(parts, next)| (pairs(parts), next))?
@@ -188,11 +194,12 @@ impl Connection {
         Ok((rows, next))
     }
 
-    async fn string(&mut self, key: &[u8], whole: bool) -> Result<Vec<Vec<Value>>> {
+    /// Also returns whether this is only the start.
+    async fn string(&mut self, key: &[u8], whole: bool) -> Result<(Value, bool)> {
         let length = self.call(&[b"STRLEN", key]).await?.into_text().parse::<usize>().unwrap_or_default();
         if whole || length <= MAX_SHOWN {
             let value = self.call(&[b"GET", key]).await?;
-            return if value == Reply::Nil { Err(gone()) } else { Ok(vec![vec![rows::cell(value)]]) };
+            return if value == Reply::Nil { Err(gone()) } else { Ok((rows::cell(value), false)) };
         }
         let end = (MAX_SHOWN - 1).to_string();
         let mut start = self.call(&[b"GETRANGE", key, b"0", end.as_bytes()]).await?.into_bytes();
@@ -203,7 +210,7 @@ impl Connection {
             start.truncate(error.valid_up_to());
         }
         self.notices.push(format!("This is only the start of the value, which has {length} bytes. An export has all."));
-        Ok(vec![vec![rows::text(start)]])
+        Ok((rows::text(start), true))
     }
 
     async fn range(&mut self, key: &[u8], kind: KeyKind, next: Next, wanted: usize) -> Result<Rows> {
@@ -271,6 +278,6 @@ fn before(id: &str) -> Option<Vec<u8>> {
     Some(format!("{time}-{number}").into_bytes())
 }
 
-fn gone() -> DbError {
+pub fn gone() -> DbError {
     DbError::query("The key does not exist any more")
 }

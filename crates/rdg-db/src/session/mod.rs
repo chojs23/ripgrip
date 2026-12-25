@@ -15,6 +15,7 @@ use crate::{
     csv::Reader,
     edit,
     import::{self, BATCH_BYTES, BATCH_ROWS, Import},
+    key_edit::KeyEdit,
     keys::Browse,
     plan,
     script::Ignore,
@@ -245,6 +246,14 @@ impl Session {
         match &mut self.driver {
             Driver::Redis(c) => c.browse(browse, window, sink).await,
             _ => Err(DbError::query(format!("{} has no keys to look at", self.engine.label()))),
+        }
+    }
+
+    /// Submits edits of a value of Redis: either all of them, or none.
+    pub async fn change_key(&mut self, edit: &KeyEdit) -> Result<()> {
+        match &mut self.driver {
+            Driver::Redis(c) => c.change(edit).await,
+            _ => Err(DbError::query(format!("{} has no keys to change", self.engine.label()))),
         }
     }
 

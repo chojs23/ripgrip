@@ -24,6 +24,7 @@ use rdg_db::{
     export::{FileExporter, FileFormat},
     guess::{self, FieldGuess},
     import::Import,
+    key_edit::KeyEdit,
     keys::Browse,
     script::Script,
     structure::Structure,
@@ -223,6 +224,8 @@ pub enum Command {
     },
     /// Submits grid edits: either all of them, or none.
     Apply(Vec<String>),
+    /// Submits the edits of a value of Redis. This also ends with [`Event::Applied`].
+    ChangeKey(KeyEdit),
     /// Changes the structure. This also ends with [`Event::Applied`].
     Execute(Vec<String>),
     Count(String),
@@ -368,6 +371,13 @@ impl Actor {
                 Command::Apply(statements) => {
                     let result = match self.session().await {
                         Ok(session) => session.apply(&statements).await,
+                        Err(error) => Err(error),
+                    };
+                    self.applied(result);
+                }
+                Command::ChangeKey(edit) => {
+                    let result = match self.session().await {
+                        Ok(session) => session.change_key(&edit).await,
                         Err(error) => Err(error),
                     };
                     self.applied(result);

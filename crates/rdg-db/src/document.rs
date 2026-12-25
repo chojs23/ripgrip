@@ -326,5 +326,16 @@ pub fn pretty_json(text: &str) -> Option<String> {
 }
 
 pub fn is_json(text: &str) -> bool {
-    serde_json::from_str::<serde::de::IgnoredAny>(text).is_ok()
+    json_problem(text).is_none()
+}
+
+/// What is wrong with a text that should be JSON.
+pub fn json_problem(text: &str) -> Option<String> {
+    serde_json::from_str::<serde::de::IgnoredAny>(text).err().map(|error| error.to_string())
+}
+
+/// Whether the text is JSON with parts, and not just a word or a number that happens to be JSON
+/// too.
+pub fn is_json_document(text: &str) -> bool {
+    text.trim_start().starts_with(['{', '[']) && is_json(text)
 }

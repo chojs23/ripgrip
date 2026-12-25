@@ -170,6 +170,30 @@ fn hex(digits: &[u8]) -> Option<u8> {
     u8::try_from(digit(0)? * 16 + digit(1)?).ok()
 }
 
+/// Writes an argument so that [`redis_arguments`] reads the same bytes again.
+pub fn redis_quote(argument: &[u8]) -> String {
+    let is_plain = |byte: &u8| byte.is_ascii_alphanumeric() || b"_-:./$@*+,=<>~%".contains(byte);
+    if !argument.is_empty() && argument.iter().all(is_plain) {
+        return argument.iter().copied().map(char::from).collect();
+    }
+    let mut out = String::from('"');
+    for chunk in argument.utf8_chunks() {
+        for character in chunk.valid().chars() {
+            match character {
+                '"' | '\\' => out.extend(['\\', character]),
+                '\n' => out.push_str("\\n"),
+                '\r' => out.push_str("\\r"),
+                '\t' => out.push_str("\\t"),
+                _ if character.is_ascii_control() => out.push_str(&format!("\\x{:02x}", u32::from(character))),
+                _ => out.push(character),
+            }
+        }
+        chunk.invalid().iter().for_each(|byte| out.push_str(&format!("\\x{byte:02x}")));
+    }
+    out.push('"');
+    out
+}
+
 /// Commands that lose data, or keep everybody else waiting.
 pub(crate) fn inspect(text: &str) -> Vec<Warning> {
     let commands = split(text).into_iter().filter_map(|command| {
