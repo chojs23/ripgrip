@@ -19,8 +19,8 @@ use std::{
 };
 
 use gpui_kit::{
-    AnyWindowHandle, App, Bounds, ElementInputHandler, Entity, Focusable as _, HeadlessAppContext, MouseButton, Pixels,
-    PlatformTextSystem, Role, Window,
+    AnyWindowHandle, App, Bounds, ElementInputHandler, Entity, Focusable as _, HeadlessAppContext, Modifiers,
+    MouseButton, Pixels, PlatformInput, PlatformTextSystem, Role, ScrollDelta, ScrollEvent, Window,
     assets::AllAssets,
     base::Root,
     prelude::*,

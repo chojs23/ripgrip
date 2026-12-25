@@ -22,7 +22,7 @@ use gpui_kit::{
     relative,
 };
 use rdg_db::{
-    Catalog, DataSource, DbObject, Engine, ObjectKind,
+    Catalog, DataSource, DbObject, EditorLook, Engine, ObjectKind,
     code::{Usages, extend, neighbour, usages},
     complete::Template,
     navigate::Declaration,
@@ -148,6 +148,10 @@ pub struct SqlEditor {
     later: RangeDecorationCollection,
     read_only: bool,
     is_template: bool,
+    /// It is too small for scrolling sideways, whatever the user has set.
+    is_small: bool,
+    /// What `state` was told last.
+    look: Option<EditorLook>,
     _subscriptions: [Subscription; 4],
 }
 
@@ -258,6 +262,8 @@ impl SqlEditor {
             later,
             read_only: false,
             is_template: false,
+            is_small: false,
+            look: None,
             _subscriptions: [changed, moved, loaded, set],
         };
         editor.find_problems(cx);
@@ -283,11 +289,20 @@ impl SqlEditor {
 
     /// Breaks long lines, for small places where nobody wants to scroll sideways.
     pub fn wrap_lines(self, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        self.state.update(cx, |state, cx| {
-            state.set_soft_wrap(true, window, cx);
-            state.set_folding(false, window, cx);
-        });
-        self
+        self.state.update(cx, |state, cx| state.set_folding(false, window, cx));
+        Self { is_small: true, ..self }
+    }
+
+    fn follow_look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let look = settings::settings(cx).editor;
+        if self.look.replace(look) != Some(look) {
+            let wraps = look.wrap_lines || self.is_small;
+            self.state.update(cx, |state, cx| {
+                state.set_soft_wrap(wraps, window, cx);
+                state.set_show_whitespaces(look.spaces, window, cx);
+                state.set_indent_guides(look.indent_guides, window, cx);
+            });
+        }
     }
 
     /// Replaces everything, without a way back through Undo.
@@ -671,7 +686,8 @@ fn offset_of(text: &str, line: usize, column: usize) -> usize {
 }
 
 impl Render for SqlEditor {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.follow_look(window, cx);
         let (state, read_only) = (self.state.clone(), self.read_only);
         // The commands of Redis have none.
         let has_no_templates = self.is_template || self.language.engine.get() == Engine::Redis;

@@ -70,7 +70,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(colors).collect()
 });
 
-const OTHERS: [Item; 19] = [
+const OTHERS: [Item; 23] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -176,6 +176,42 @@ const OTHERS: [Item; 19] = [
         label: "Column names in front of inserted values",
         words: "hints inlay insert",
         control: |_, label, cx| check(label, settings(cx).column_names, |settings, on| settings.column_names = on, cx),
+    },
+    Item {
+        id: "wrap-lines",
+        page: Page::Editor,
+        label: "Wrap long lines",
+        words: "soft break width",
+        control: |_, label, cx| {
+            check(label, settings(cx).editor.wrap_lines, |settings, on| settings.editor.wrap_lines = on, cx)
+        },
+    },
+    Item {
+        id: "spaces",
+        page: Page::Editor,
+        label: "Show spaces and tabs",
+        words: "whitespace invisible dots",
+        control: |_, label, cx| {
+            check(label, settings(cx).editor.spaces, |settings, on| settings.editor.spaces = on, cx)
+        },
+    },
+    Item {
+        id: "indent-guides",
+        page: Page::Editor,
+        label: "Lines that show the indentation",
+        words: "guides vertical",
+        control: |_, label, cx| {
+            check(label, settings(cx).editor.indent_guides, |settings, on| settings.editor.indent_guides = on, cx)
+        },
+    },
+    Item {
+        id: "wheel-zoom",
+        page: Page::Editor,
+        label: "Ctrl or Cmd with the wheel changes the font size",
+        words: "mouse zoom scroll",
+        control: |_, label, cx| {
+            check(label, settings(cx).editor.wheel_zoom, |settings, on| settings.editor.wheel_zoom = on, cx)
+        },
     },
     Item {
         id: "templates",

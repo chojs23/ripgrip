@@ -11,6 +11,7 @@ mod status_bar;
 mod tab;
 mod tab_area;
 mod tabs;
+mod text_size;
 mod waiting;
 mod windows;
 
@@ -52,6 +53,7 @@ use crate::{
         outline::Outline,
         places::Places,
         tab::Tab,
+        text_size::Wheel,
         windows::Windows,
     },
     backend::{Backend, Work},
@@ -200,6 +202,7 @@ pub struct MainWindow {
     /// What was open before all panels were hidden at once.
     hidden_panels: Vec<Panel>,
     focused: Option<Focused>,
+    wheel: Wheel,
     tabs: Tabs,
     places: Places,
     status: Status,
@@ -326,6 +329,7 @@ impl MainWindow {
             panels: PanelLayout::default(),
             hidden_panels: Vec::new(),
             focused: None,
+            wheel: Wheel::default(),
             tabs: Tabs::default(),
             places: Places::default(),
             status: Status::default(),
@@ -1348,6 +1352,9 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_forward))
             .on_action(cx.listener(Self::on_last_edit))
             .on_action(cx.listener(Self::on_zoom))
+            .on_action(cx.listener(Self::on_text_size))
+            .on_action(cx.listener(Self::on_wrap_lines))
+            .on_action(cx.listener(Self::on_show_spaces))
             .on_action(cx.listener(Self::on_select_in_explorer))
             // The two extra buttons that many mice have.
             .on_mouse_down(

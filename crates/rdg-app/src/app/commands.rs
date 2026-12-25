@@ -45,6 +45,8 @@ actions!(
         FullScreen,
         FocusMode,
         Present,
+        WrapLines,
+        ShowSpaces,
         SelectInExplorer,
         GoToName,
         FindCommand,
@@ -78,6 +80,15 @@ pub enum Zoom {
     Reset,
 }
 
+/// Makes SQL and data larger or smaller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, gpui_kit::Action)]
+#[action(namespace = app, no_json)]
+pub enum TextSize {
+    Larger,
+    Smaller,
+    Reset,
+}
+
 pub fn commands() -> Vec<Command> {
     let area = Area::Window;
     // Each system has its own habit. Cmd+Shift+] arrives as Cmd+}.
@@ -92,6 +103,8 @@ pub fn commands() -> Vec<Command> {
         true => ("ctrl-alt-=", "ctrl-alt--", "ctrl-alt-0"),
         false => ("alt-shift-=", "alt-shift--", "alt-shift-0"),
     };
+    let (larger_text, smaller_text) =
+        if cfg!(target_os = "macos") { ("ctrl->", "ctrl-<") } else { ("ctrl-shift-.", "ctrl-shift-,") };
     let full_screen = if cfg!(target_os = "macos") { "ctrl-cmd-f" } else { "f11" };
     vec![
         Command::new(area, "console.new", "New Query Console", "secondary-shift-l", NewConsole),
@@ -138,6 +151,11 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "zoom.in", "Zoom In", larger, Zoom::In),
         Command::new(area, "zoom.out", "Zoom Out", smaller, Zoom::Out),
         Command::new(area, "zoom.reset", "Actual Size", reset, Zoom::Reset),
+        Command::new(area, "text.larger", "Larger SQL and Data", larger_text, TextSize::Larger),
+        Command::new(area, "text.smaller", "Smaller SQL and Data", smaller_text, TextSize::Smaller),
+        Command::new(area, "text.reset", "Usual Size of SQL and Data", None, TextSize::Reset),
+        Command::new(area, "wrap-lines", "Wrap Long Lines", "alt-z", WrapLines),
+        Command::new(area, "show-spaces", "Show Spaces", None, ShowSpaces),
         Command::new(area, "settings", "Settings", "secondary-,", OpenSettings),
     ]
 }
@@ -214,6 +232,13 @@ pub fn menus() -> Vec<Menu> {
             MenuItem::action(tr!("Zoom In"), Zoom::In),
             MenuItem::action(tr!("Zoom Out"), Zoom::Out),
             MenuItem::action(tr!("Actual Size"), Zoom::Reset),
+            MenuItem::separator(),
+            MenuItem::action(tr!("Larger SQL and Data"), TextSize::Larger),
+            MenuItem::action(tr!("Smaller SQL and Data"), TextSize::Smaller),
+            MenuItem::action(tr!("Usual Size of SQL and Data"), TextSize::Reset),
+            MenuItem::separator(),
+            MenuItem::action(tr!("Wrap Long Lines"), WrapLines),
+            MenuItem::action(tr!("Show Spaces"), ShowSpaces),
             MenuItem::separator(),
             MenuItem::action(tr!("Full Screen"), FullScreen),
             MenuItem::action(tr!("Focus Mode"), FocusMode),

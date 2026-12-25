@@ -1,6 +1,6 @@
 //! What the user has set for the whole app.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, ops::RangeInclusive};
 
 use rdg_sql::{Letters, Style};
 use serde::{Deserialize, Serialize};
@@ -10,6 +10,9 @@ use crate::{
     complete::Template,
     store::{read_optional, write_atomic},
 };
+
+/// The text sizes of SQL and data, in pixels.
+pub const CODE_SIZES: RangeInclusive<u32> = 8..=40;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -30,6 +33,7 @@ pub struct Settings {
     pub display: Display,
     /// Whether the editor shows the name of the column in front of each inserted value.
     pub column_names: bool,
+    pub editor: EditorLook,
     pub format: Format,
     /// Made by the user. One with the name of a built-in template replaces it.
     pub templates: Vec<Template>,
@@ -123,6 +127,25 @@ pub struct Colors {
     pub dark: BTreeMap<String, String>,
 }
 
+/// What the editor shows next to the text itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EditorLook {
+    /// Lines that are too long go on below, instead of beyond the edge.
+    pub wrap_lines: bool,
+    /// Dots for spaces and arrows for tabs.
+    pub spaces: bool,
+    pub indent_guides: bool,
+    /// Turning the wheel with Ctrl or Cmd changes the text size of SQL and data.
+    pub wheel_zoom: bool,
+}
+
+impl Default for EditorLook {
+    fn default() -> Self {
+        Self { wrap_lines: false, spaces: false, indent_guides: true, wheel_zoom: true }
+    }
+}
+
 /// How the editor formats SQL.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -172,6 +195,7 @@ impl Default for Settings {
             page_size: 500,
             display: Display::default(),
             column_names: true,
+            editor: EditorLook::default(),
             preview_tabs: false,
             tab_limit: None,
             after_closing: AfterClosing::default(),
@@ -192,7 +216,7 @@ impl Store {
         // Someone may have edited the file by hand.
         Ok(Settings {
             zoom: settings.zoom.clamp(50, 300),
-            code_size: settings.code_size.clamp(8, 40),
+            code_size: settings.code_size.clamp(*CODE_SIZES.start(), *CODE_SIZES.end()),
             page_size: settings.page_size.max(1),
             tab_limit: settings.tab_limit.map(|limit| limit.max(1)),
             ..settings

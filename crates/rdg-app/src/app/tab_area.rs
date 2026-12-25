@@ -117,6 +117,7 @@ impl MainWindow {
                 cx.notify();
             }))
             .child(content)
+            .child(self.wheel_zoom(cx))
             .when(cx.has_active_drag(), |area| area.child(self.drop_zones(id, cx)))
             .into_any_element()
     }

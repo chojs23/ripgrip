@@ -788,7 +788,21 @@
     "Focus Mode": "집중 모드",
     "Presentation Mode": "발표 모드",
     "Leave Focus Mode": "집중 모드 끝내기",
-    "Leave Presentation Mode": "발표 모드 끝내기"
+    "Leave Presentation Mode": "발표 모드 끝내기",
+    "Font size {size}": "글자 크기 {size}",
+    "Larger SQL and Data": "SQL과 데이터 크게",
+    "Smaller SQL and Data": "SQL과 데이터 작게",
+    "Usual Size of SQL and Data": "SQL과 데이터 원래 크기로",
+    "Wrap Long Lines": "긴 줄 바꿈",
+    "Show Spaces": "공백 표시",
+    "Wrap long lines": "긴 줄을 화면 너비에서 바꾸기",
+    "soft break width": "줄바꿈 너비 자동",
+    "Show spaces and tabs": "공백과 탭 표시",
+    "whitespace invisible dots": "띄어쓰기 점 보이지 않는 글자",
+    "Lines that show the indentation": "들여쓰기 선 표시",
+    "guides vertical": "세로선 안내선",
+    "mouse zoom scroll": "마우스 확대 축소 스크롤",
+    "Ctrl or Cmd with the wheel changes the font size": "Ctrl이나 Cmd와 휠로 글자 크기 바꾸기"
   },
   "messages": {
     "Schema": "스키마",

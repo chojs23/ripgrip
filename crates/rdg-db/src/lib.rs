@@ -70,7 +70,9 @@ pub use panels::{Panel, PanelLayout, Side};
 pub use plan::{Actual, Plan, Step};
 pub use secrets::{Credentials, KeychainSecrets, MemorySecrets, Secret, SecretStore};
 pub use session::{Canceller, Finish, Flow, Outcome, Session, Sink};
-pub use settings::{AfterClosing, Colors, Format, Keymap, Keys, Keywords, Language, Look, Settings};
+pub use settings::{
+    AfterClosing, CODE_SIZES, Colors, EditorLook, Format, Keymap, Keys, Keywords, Language, Look, Settings,
+};
 pub use source::{DataSource, Engine, SourceColor, TlsFiles, TlsMode};
 pub use store::{Console, HiddenSchemas, Store, WindowState};
 pub use tabs::{SavedGroup, SavedLayout, SavedSplit, SavedTab, SavedTabs, SavedWindow, TabContent};

@@ -152,3 +152,39 @@ fn a_template_is_made_from_a_statement_and_used() {
     app.type_text("9.5");
     assert_eq!(app.copy_all(), "SELECT total FROM orders WHERE total > 9.5");
 }
+
+#[test]
+fn a_long_line_goes_on_below_when_the_user_wants_it() {
+    let mut app = Driver::open_editor(&format!("SELECT {}1|", "1 + ".repeat(100)));
+    let below = app.until_label("SQL").bounds().origin + gpui_kit::point(px(200.), px(50.));
+    let place = |app: &mut Driver| {
+        app.act(|window, cx| press_at(window, MouseButton::Left, below, 1, cx));
+        app.until("the place of the caret", |window| {
+            let places = window.find_all_by_role(Role::Button);
+            places.iter().filter_map(|button| button.label()).find(|label| label.starts_with("1:")).map(String::from)
+        })
+    };
+    // There is only one line, so a click below it goes to its end.
+    assert_eq!(place(&mut app), "1:409");
+    app.key("alt-z");
+    app.run_command("Show Spaces");
+    app.screenshot("wrapped");
+    assert_ne!(place(&mut app), "1:409");
+}
+
+#[test]
+fn the_wheel_changes_the_font_size_together_with_a_key() {
+    let mut app = Driver::open_editor("SELECT 1|");
+    let position = app.until_label("SQL").bounds().center();
+    let turn = |app: &mut Driver, lines| {
+        app.act(|window, cx| {
+            let delta = ScrollDelta::Lines(gpui_kit::point(0., lines));
+            let turn = ScrollEvent { position, delta, modifiers: Modifiers::secondary_key(cx), ..Default::default() };
+            window.dispatch_event(PlatformInput::Scroll(turn), cx);
+        });
+    };
+    turn(&mut app, 3.);
+    app.until_label("Font size 14");
+    turn(&mut app, -3.);
+    app.until_label("Font size 13");
+}
