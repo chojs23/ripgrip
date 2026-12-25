@@ -11,7 +11,7 @@ use std::{
 
 use gpui_kit::{
     App, Hsla, Pixels, SharedString,
-    component::{ActiveTheme as _, Theme, ThemeMode},
+    component::{ActiveTheme as _, Theme, ThemeMode, ThemeRegistry},
     px, transparent_black,
 };
 use rdg_db::SourceColor;
@@ -158,14 +158,33 @@ pub fn source_color(color: SourceColor) -> Hsla {
     })
 }
 
-pub fn install(cx: &mut App) {
+/// Has to come before the component library starts. The library looks for a code font on the
+/// computer, and stops the app on a Linux that has none of the fonts it knows. It does not
+/// look when a theme already names a font.
+pub fn add_fonts(cx: &mut App) {
     let fonts: [&'static [u8]; 3] = [
         include_bytes!("../assets/fonts/Inter-Regular.ttf"),
         include_bytes!("../assets/fonts/Inter-SemiBold.ttf"),
         include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf"),
     ];
     cx.text_system().add_fonts(fonts.map(Cow::Borrowed).into()).expect("the bundled fonts are valid");
+    let mut theme = Theme::default();
+    name_fonts(&mut theme);
+    cx.set_global(theme);
+}
+
+pub fn install(cx: &mut App) {
+    // The library only loads its own colours, which ours build on, when there is no theme yet.
+    let registry = ThemeRegistry::global(cx);
+    let (light, dark) = (registry.default_light_theme().clone(), registry.default_dark_theme().clone());
+    let theme = Theme::global_mut(cx);
+    (theme.light_theme, theme.dark_theme) = (light, dark);
     set_mode(cx.window_appearance().into(), cx);
+}
+
+fn name_fonts(theme: &mut Theme) {
+    theme.font_family = SharedString::new_static("Inter");
+    theme.mono_font_family = SharedString::new_static(CODE_FONT);
 }
 
 /// Switches to the dark or light theme, in all windows.
@@ -177,8 +196,7 @@ pub fn set_mode(mode: ThemeMode, cx: &mut App) {
 
 /// Gives the component library our colours and metrics.
 fn style(theme: &mut Theme, p: &Palette) {
-    theme.font_family = SharedString::new_static("Inter");
-    theme.mono_font_family = SharedString::new_static(CODE_FONT);
+    name_fonts(theme);
     theme.mono_font_size = TEXT;
     // The library sizes its controls in rem and their text at 0.875 rem. With this
     // base, that text is as large as ours.

@@ -85,6 +85,7 @@ actions!(
 
 /// Sets up everything that is shared by all windows. Call this once.
 pub fn init(cx: &mut App) {
+    theme::add_fonts(cx);
     gpui_kit::init(cx);
     theme::install(cx);
     grid::bind_keys(cx);
