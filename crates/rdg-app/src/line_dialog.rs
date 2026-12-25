@@ -10,11 +10,10 @@ use gpui_kit::{
         v_flex,
     },
     prelude::*,
-    px,
 };
 
 use crate::{
-    theme::{TEXT, palette},
+    theme::{TEXT, dp, palette},
     widgets::{dialog_footer, plain, small_text},
 };
 
@@ -56,11 +55,10 @@ pub fn ask_for_line(
         });
         let content = v_flex()
             .text_size(TEXT)
-            .gap(px(8.))
+            .gap(dp(8.))
             .child(Input::new(&field).aria_label("Line"))
             .child(small_text(hint.clone(), palette(cx).text_muted));
-        plain(dialog, cx)
-            .w(px(320.))
+        plain(dialog, dp(320.), cx)
             .title(title)
             .overlay_closable(true)
             .child(content)

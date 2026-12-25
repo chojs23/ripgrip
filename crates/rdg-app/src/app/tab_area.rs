@@ -24,7 +24,7 @@ use crate::{
         groups::{Group, GroupId, Layout, OpenTab, Split, Which},
         tab::{Tab, titles},
     },
-    theme::{ISLAND_GAP, TEXT, palette},
+    theme::{ISLAND_GAP, TEXT, dp, palette, pixels},
     widgets::{self, closable_tab, icon_button, island, opens_menu, pinned_tab, toolbar},
 };
 
@@ -133,7 +133,7 @@ impl MainWindow {
             .flex_1()
             .min_w_0()
             .h_full()
-            .gap(px(4.))
+            .gap(dp(4.))
             .overflow_x_scroll()
             .track_scroll(&group.scroll)
             .on_drop(cx.listener(move |app, dragged: &DraggedTab, window, cx| {
@@ -190,14 +190,14 @@ impl MainWindow {
         };
         let tabs: Vec<_> = group.list.iter().enumerate().map(item).collect();
         let button = icon_button(IconName::ChevronDown, "All Tabs", true, cx);
-        opens_menu(button, move |menu, _, _| {
-            let menu = menu.scrollable(true).max_h(px(480.)).check_side(Side::Right);
+        opens_menu(button, move |menu, _, cx| {
+            let menu = menu.scrollable(true).max_h(pixels(dp(480.), cx)).check_side(Side::Right);
             tabs.iter().fold(menu, |menu, (id, title, icon, is_active)| {
                 let (app, id) = (app.clone(), *id);
                 let go = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
                     let _ = app.update(cx, |app, cx| app.activate(id, window, cx));
                 };
-                let icon = Icon::new(*icon).size(px(15.));
+                let icon = Icon::new(*icon).size(dp(15.));
                 menu.item(PopupMenuItem::new(title.clone()).icon(icon).checked(*is_active).on_click(go))
             })
         })
@@ -254,9 +254,9 @@ impl Render for DraggedTab {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
         div()
-            .px(px(10.))
-            .py(px(4.))
-            .rounded(px(6.))
+            .px(dp(10.))
+            .py(dp(4.))
+            .rounded(dp(6.))
             .bg(colors.tab_selected)
             .border_1()
             .border_color(colors.tab_edge)

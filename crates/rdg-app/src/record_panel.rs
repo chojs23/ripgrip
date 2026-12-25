@@ -9,13 +9,13 @@ use gpui_kit::{
     component::{h_flex, v_flex},
     div,
     prelude::*,
-    px, uniform_list,
+    uniform_list,
 };
 
 use crate::{
     grid::{Grid, GridModel as _},
     table_data::TableData,
-    theme::{CODE_FONT, SMALL_TEXT, TEXT, code_row_height, code_text, palette},
+    theme::{SMALL_TEXT, TEXT, code_font, code_row_height, code_text, dp, palette},
     widgets::small_text,
 };
 
@@ -61,20 +61,20 @@ impl RecordPanel {
             .test_support()
             .w_full()
             .h(code_row_height(cx))
-            .px(px(8.))
-            .gap(px(8.))
+            .px(dp(8.))
+            .gap(dp(8.))
             .map(|field| match is_current {
                 true => field.bg(colors.selected),
                 false if data.is_modified(row, column) => field.bg(colors.modified),
                 false => field.hover(|style| style.bg(colors.hover)),
             })
-            .child(div().w(px(110.)).flex_none().truncate().text_color(colors.text_muted).child(name))
+            .child(div().w(dp(110.)).flex_none().truncate().text_color(colors.text_muted).child(name))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .font_family(CODE_FONT)
+                    .font_family(code_font(cx))
                     .text_size(code_text(cx))
                     .text_color(if is_value { colors.text } else { colors.text_faint })
                     .child(text),
@@ -91,13 +91,13 @@ impl Render for RecordPanel {
         let grid = self.grid.read(cx);
         let panel = v_flex().size_full().border_l_1().border_color(colors.border).text_size(TEXT);
         let Some((row, _)) = grid.current(cx) else {
-            return panel.p(px(8.)).child(small_text("Select a cell to see its row", colors.text_faint));
+            return panel.p(dp(8.)).child(small_text("Select a cell to see its row", colors.text_faint));
         };
         let title = format!("Row {}", grid.model(cx).row_label(row));
         let count = grid.shown_columns(cx).len();
         let fields = uniform_list("record", count, cx.processor(Self::fields)).track_scroll(&self.scroll).size_full();
         panel
-            .child(div().p(px(8.)).text_size(SMALL_TEXT).text_color(colors.text_muted).child(title))
+            .child(div().p(dp(8.)).text_size(SMALL_TEXT).text_color(colors.text_muted).child(title))
             .child(div().flex_1().min_h_0().child(fields))
     }
 }

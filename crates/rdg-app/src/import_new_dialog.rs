@@ -3,7 +3,7 @@
 use std::{collections::HashSet, path::PathBuf};
 
 use gpui_kit::{
-    App, Context, Div, Entity, Focusable as _, SharedString, Subscription, Task, Window,
+    App, Context, Div, Entity, Focusable as _, Rems, SharedString, Subscription, Task, Window,
     assets::IconName,
     component::{
         Disableable as _,
@@ -14,7 +14,6 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 use rdg_db::{
     ColumnInfo, DataSource,
@@ -28,7 +27,7 @@ use crate::{
     backend::Work,
     editor::SqlEditor,
     import_dialog::{first_values, format_options},
-    theme::palette,
+    theme::{dp, palette},
     widgets::{icon_label, small_text},
     work_dialog::{Done, Words, WorkDialog, WorkForm},
     workspace::Workspace,
@@ -129,7 +128,7 @@ impl ImportNewForm {
             form
         });
         let focus = form.read(cx).name.focus_handle(cx);
-        WorkDialog::open(words, px(760.), (form, Some(focus)), workspace, on_done, window, cx);
+        WorkDialog::open(words, dp(760.), (form, Some(focus)), workspace, on_done, window, cx);
     }
 
     /// Shows the SQL again when the text changes.
@@ -301,7 +300,7 @@ impl ImportNewForm {
             check("key", format!("{field} is in the primary key"), column.is_key, |column, on| column.is_key = on);
         let input = |state, label: String| Input::new(state).aria_label(label).disabled(!column.is_used);
         h_flex()
-            .gap(px(10.))
+            .gap(dp(10.))
             .child(div().w(USED).flex_none().child(used))
             .child(div().w(NAME).flex_none().child(input(&column.name, format!("Name for {field}"))))
             .child(div().w(TYPE).flex_none().child(input(&column.type_name, format!("Type of {field}"))))
@@ -312,8 +311,8 @@ impl ImportNewForm {
     fn head(cx: &App) -> Div {
         let title = |text: &'static str| small_text(text, palette(cx).text_muted);
         h_flex()
-            .gap(px(10.))
-            .px(px(3.))
+            .gap(dp(10.))
+            .px(dp(3.))
             .child(div().w(USED).flex_none())
             .child(div().w(NAME).flex_none().child(title("Column")))
             .child(div().w(TYPE).flex_none().child(title("Type")))
@@ -323,10 +322,10 @@ impl ImportNewForm {
 }
 
 // The widths of the parts of a row.
-const USED: gpui_kit::Pixels = px(18.);
-const NAME: gpui_kit::Pixels = px(180.);
-const TYPE: gpui_kit::Pixels = px(210.);
-const KEY: gpui_kit::Pixels = px(26.);
+const USED: Rems = dp(18.);
+const NAME: Rems = dp(180.);
+const TYPE: Rems = dp(210.);
+const KEY: Rems = dp(26.);
 
 impl WorkForm for ImportNewForm {
     fn work(&self, cx: &App) -> Option<(DataSource, Work)> {
@@ -340,20 +339,20 @@ impl Render for ImportNewForm {
         let error = self.error.clone().map(|error| icon_label(IconName::CircleAlert, error, colors.danger));
         let name = Input::new(&self.name).aria_label("Name of the table");
         let name = h_flex()
-            .gap(px(8.))
+            .gap(dp(8.))
             .child(small_text("Table", colors.text_muted))
-            .child(div().w(px(260.)).child(name))
+            .child(div().w(dp(260.)).child(name))
             .child(small_text(format!("in {}", self.schema), colors.text_muted));
         let content = self.preview.as_ref().map(|preview| {
             let rows = (0..self.columns.len()).map(|index| self.row(index, preview, cx));
-            let rows = v_flex().id("fields").max_h(px(260.)).overflow_y_scroll().p(px(3.)).gap(px(6.)).children(rows);
-            let sql = div().h(px(150.)).rounded(px(6.)).overflow_hidden().bg(colors.island).child(self.sql.clone());
+            let rows = v_flex().id("fields").max_h(dp(260.)).overflow_y_scroll().p(dp(3.)).gap(dp(6.)).children(rows);
+            let sql = div().h(dp(150.)).rounded(dp(6.)).overflow_hidden().bg(colors.island).child(self.sql.clone());
             v_flex()
-                .gap(px(12.))
+                .gap(dp(12.))
                 .child(self.options(preview.format, cx))
-                .child(v_flex().gap(px(4.)).child(Self::head(cx)).child(rows))
+                .child(v_flex().gap(dp(4.)).child(Self::head(cx)).child(rows))
                 .child(sql)
         });
-        v_flex().gap(px(12.)).child(name).children(content).children(error)
+        v_flex().gap(dp(12.)).child(name).children(content).children(error)
     }
 }

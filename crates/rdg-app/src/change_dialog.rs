@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    App, Context, Div, Entity, FocusHandle, Pixels, SharedString, Subscription, Window,
+    App, Context, Div, Entity, FocusHandle, Rems, SharedString, Subscription, Window,
     assets::IconName,
     component::{
         Disableable as _, WindowExt as _,
@@ -13,14 +13,13 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 use rdg_db::{DataSource, Engine};
 
 use crate::{
     backend::{Command, Event, SessionHandle},
     editor::SqlEditor,
-    theme::{TEXT, palette},
+    theme::{TEXT, dp, palette},
     widgets::{dialog_button, icon_label, plain, spinner},
     workspace::Workspace,
 };
@@ -47,8 +46,8 @@ pub struct Look {
     pub title: String,
     /// On the button that runs the SQL.
     pub button: &'static str,
-    pub width: Pixels,
-    pub preview_height: Pixels,
+    pub width: Rems,
+    pub preview_height: Rems,
 }
 
 type OnDone = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -56,7 +55,7 @@ type OnDone = Rc<dyn Fn(&mut Window, &mut App)>;
 pub struct ChangeDialog<F: ChangeForm> {
     form: Entity<F>,
     preview: Entity<SqlEditor>,
-    preview_height: Pixels,
+    preview_height: Rems,
     statements: Vec<String>,
     source: DataSource,
     workspace: Entity<Workspace>,
@@ -107,8 +106,7 @@ impl<F: ChangeForm> ChangeDialog<F> {
         window.defer(cx, move |window, cx| focus.focus(window, cx));
         window.open_dialog(cx, move |view, _, cx| {
             let (enter, escape) = (dialog.clone(), dialog.clone());
-            plain(view, cx)
-                .w(width)
+            plain(view, width, cx)
                 .title(title.clone())
                 .child(dialog.clone())
                 .on_ok(move |_, _, cx| {
@@ -135,7 +133,7 @@ impl<F: ChangeForm> ChangeDialog<F> {
             run.update(cx, |dialog, cx| dialog.run(cx));
         });
         let busy = this.running.then(|| spinner(cx));
-        h_flex().justify_end().gap(px(8.)).children(busy).child(cancel).child(ok)
+        h_flex().justify_end().gap(dp(8.)).children(busy).child(cancel).child(ok)
     }
 
     /// Cancel first stops what is running. The dialog then shows what came of it.
@@ -199,11 +197,11 @@ impl<F: ChangeForm> Render for ChangeDialog<F> {
         let colors = palette(cx);
         let preview = div()
             .h(self.preview_height)
-            .rounded(px(6.))
+            .rounded(dp(6.))
             .overflow_hidden()
             .bg(colors.island)
             .child(self.preview.clone());
         let error = self.error.clone().map(|error| icon_label(IconName::CircleAlert, error, colors.danger));
-        v_flex().text_size(TEXT).gap(px(12.)).child(self.form.clone()).child(preview).children(error)
+        v_flex().text_size(TEXT).gap(dp(12.)).child(self.form.clone()).child(preview).children(error)
     }
 }

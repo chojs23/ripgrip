@@ -28,7 +28,7 @@ use crate::{
     grid::{Grid, GridEvent, GridModel as _},
     record_panel::RecordPanel,
     table_data::{Arrangement, TableData},
-    theme::{CODE_FONT, SMALL_TEXT, TEXT, code_text, palette},
+    theme::{SMALL_TEXT, TEXT, code_font, code_text, dp, palette},
     widgets::{
         Question, ask, dialog_footer, icon_button, plain, small_text, tinted_icon_button, toggle_button,
         toolbar_separator,
@@ -304,11 +304,10 @@ impl DataView {
                     }
                 };
                 let (enter, click) = (submit.clone(), submit);
-                let sql = Textarea::new(&text).aria_label("Pending Changes").h(px(320.)).text_size(TEXT);
-                plain(dialog, cx)
-                    .w(px(640.))
+                let sql = Textarea::new(&text).aria_label("Pending Changes").h(dp(320.)).text_size(TEXT);
+                plain(dialog, dp(640.), cx)
                     .title("Preview Pending Changes")
-                    .child(div().font_family(CODE_FONT).child(sql))
+                    .child(div().font_family(code_font(cx)).child(sql))
                     .on_ok(move |_, window, cx| {
                         enter(window, cx);
                         true
@@ -389,7 +388,7 @@ pub fn edit_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: &A
     let revert = icon_button(IconName::RotateCcw, "Revert Changes", changed, cx);
     let has_rows = !view.read(cx).value.read(cx).is_alone;
     h_flex()
-        .gap(px(4.))
+        .gap(dp(4.))
         .when(has_rows, |buttons| {
             buttons.child(pressing(view, add, window, DataView::add_row)).child(pressing(
                 view,
@@ -407,7 +406,7 @@ pub fn review_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: 
     let (changed, selected) = view.read(cx).what_can_change(idle, cx);
     let revert = icon_button(IconName::RotateCcw, "Revert Rows", selected, cx);
     h_flex()
-        .gap(px(4.))
+        .gap(dp(4.))
         .child(pressing(view, revert, window, |view, _, cx| view.revert_rows(cx)))
         .child(submit_buttons(view, changed, window, cx))
 }
@@ -416,7 +415,7 @@ fn submit_buttons(view: &Entity<DataView>, changed: bool, window: &Window, cx: &
     let preview = icon_button(IconName::Code, "Preview Pending Changes", changed, cx);
     let submit = tinted_icon_button(IconName::Upload, "Submit", changed, palette(cx).success, cx);
     h_flex()
-        .gap(px(4.))
+        .gap(dp(4.))
         .child(pressing(view, preview, window, DataView::preview))
         .child(pressing(view, submit, window, DataView::submit))
         .child(toolbar_separator(cx))
@@ -447,7 +446,7 @@ pub fn panel_toggles(view: &Entity<DataView>, window: &Window, cx: &App) -> Div 
     let record = toggle(IconName::TableProperties, "Show Record", state.show_record);
     let value = toggle(IconName::PanelRight, "Show Value Panel", state.show_value);
     h_flex()
-        .gap(px(4.))
+        .gap(dp(4.))
         .child(record.on_click(window.listener_for(view, |view, _, window, cx| view.toggle_record(window, cx))))
         .child(value.on_click(window.listener_for(view, |view, _, window, cx| view.toggle_value(window, cx))))
 }
@@ -455,7 +454,7 @@ pub fn panel_toggles(view: &Entity<DataView>, window: &Window, cx: &App) -> Div 
 /// Fills the free part of a toolbar with the totals of the selected cells.
 pub fn totals(view: &Entity<DataView>, cx: &App) -> Div {
     let text = view.read(cx).totals.clone().map(|text| small_text(text, palette(cx).text_muted).truncate());
-    h_flex().flex_1().min_w_0().px(px(8.)).justify_end().children(text)
+    h_flex().flex_1().min_w_0().px(dp(8.)).justify_end().children(text)
 }
 
 fn describe_selection(grid: &Grid<TableData>, cx: &App) -> Option<SharedString> {
@@ -598,15 +597,15 @@ impl Render for ValuePanel {
         if self.is_alone {
             let text = Textarea::new(&self.text).aria_label("Value of the key").appearance(false);
             let text = text.h(relative(1.)).text_size(code_text(cx));
-            return div().size_full().font_family(CODE_FONT).child(text);
+            return div().size_full().font_family(code_font(cx)).child(text);
         }
-        let panel = v_flex().size_full().p(px(8.)).gap(px(6.)).border_l_1().border_color(colors.border);
+        let panel = v_flex().size_full().p(dp(8.)).gap(dp(6.)).border_l_1().border_color(colors.border);
         let Some(title) = self.title.clone() else {
             return panel.child(small_text("Select a cell to see its value", colors.text_faint));
         };
         let text = Textarea::new(&self.text).aria_label("Value").h(relative(1.)).text_size(code_text(cx));
         panel
             .child(div().text_size(SMALL_TEXT).text_color(colors.text_muted).truncate().child(title))
-            .child(div().flex_1().min_h_0().font_family(CODE_FONT).child(text))
+            .child(div().flex_1().min_h_0().font_family(code_font(cx)).child(text))
     }
 }

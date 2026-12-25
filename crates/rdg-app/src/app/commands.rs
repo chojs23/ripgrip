@@ -60,6 +60,15 @@ actions!(
     ]
 );
 
+/// Makes everything larger or smaller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, gpui_kit::Action)]
+#[action(namespace = app, no_json)]
+pub enum Zoom {
+    In,
+    Out,
+    Reset,
+}
+
 pub fn commands() -> Vec<Command> {
     let area = Area::Window;
     // Each system has its own habit. Cmd+Shift+] arrives as Cmd+}.
@@ -70,6 +79,10 @@ pub fn commands() -> Vec<Command> {
         if cfg!(target_os = "macos") { (Some("alt-tab"), Some("alt-shift-tab")) } else { (None, None) };
     let (back, forward) =
         if cfg!(target_os = "macos") { ("cmd-[", "cmd-]") } else { ("ctrl-alt-left", "ctrl-alt-right") };
+    let (larger, smaller, reset) = match cfg!(target_os = "macos") {
+        true => ("ctrl-alt-=", "ctrl-alt--", "ctrl-alt-0"),
+        false => ("alt-shift-=", "alt-shift--", "alt-shift-0"),
+    };
     vec![
         Command::new(area, "console.new", "New Query Console", "secondary-shift-l", NewConsole),
         Command::new(area, "file.open", "Open SQL File", "secondary-o", OpenFile),
@@ -104,6 +117,9 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "explain", "Explain Plan", "secondary-shift-e", Explain),
         Command::new(area, "history", "Query History", "secondary-alt-e", ShowHistory),
         Command::new(area, "reload", "Reload Page", "secondary-r", Reload),
+        Command::new(area, "zoom.in", "Zoom In", larger, Zoom::In),
+        Command::new(area, "zoom.out", "Zoom Out", smaller, Zoom::Out),
+        Command::new(area, "zoom.reset", "Actual Size", reset, Zoom::Reset),
         Command::new(area, "settings", "Settings", "secondary-,", OpenSettings),
     ]
 }
@@ -168,7 +184,13 @@ pub fn menus() -> Vec<Menu> {
             MenuItem::action("Save as Template…", SaveTemplate),
             MenuItem::action("Statement Templates…", OpenTemplates),
         ]),
-        Menu::new("View").items([MenuItem::action("Database Explorer", ToggleExplorer)]),
+        Menu::new("View").items([
+            MenuItem::action("Database Explorer", ToggleExplorer),
+            MenuItem::separator(),
+            MenuItem::action("Zoom In", Zoom::In),
+            MenuItem::action("Zoom Out", Zoom::Out),
+            MenuItem::action("Actual Size", Zoom::Reset),
+        ]),
         Menu::new("Navigate").items([
             MenuItem::action("Go to…", GoToName),
             MenuItem::action("Find Command…", FindCommand),

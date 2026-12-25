@@ -2,11 +2,11 @@
 
 use std::rc::Rc;
 
-use gpui_kit::{App, Div, Entity, SharedString, Window, component::h_flex, prelude::*, px};
+use gpui_kit::{App, Div, Entity, SharedString, Window, component::h_flex, prelude::*};
 use rdg_db::DataSource;
 use uuid::Uuid;
 
-use crate::{widgets::choice, workspace::Workspace};
+use crate::{theme::dp, widgets::choice, workspace::Workspace};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Place {
@@ -79,5 +79,5 @@ pub fn place_picker(
             on_choose(Place { source: id, schema }, window, cx);
         })
     });
-    h_flex().gap(px(4.)).child(source).children(schema)
+    h_flex().gap(dp(4.)).child(source).children(schema)
 }

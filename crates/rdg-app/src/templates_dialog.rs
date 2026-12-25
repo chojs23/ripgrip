@@ -14,7 +14,7 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px, uniform_list,
+    uniform_list,
 };
 use rdg_db::{Engine, complete::Template};
 use uuid::Uuid;
@@ -23,7 +23,7 @@ use crate::{
     editor::{Changed, SqlEditor},
     search_list::{self, Key, search_row},
     settings::{self, settings},
-    theme::{CODE_FONT, SMALL_TEXT, TEXT, palette},
+    theme::{SMALL_TEXT, TEXT, code_font, dp, palette},
     widgets::{Question, ask, dialog_footer, icon_button, icon_label, plain},
     workspace::Workspace,
 };
@@ -105,8 +105,7 @@ impl TemplatesDialog {
         window.open_dialog(cx, move |window_dialog, _, cx| {
             let (enter, click, escape) = (dialog.clone(), dialog.clone(), dialog.clone());
             let can_save = dialog.read(cx).problem().is_none();
-            plain(window_dialog, cx)
-                .w(px(860.))
+            plain(window_dialog, dp(860.), cx)
                 .title("Statement Templates")
                 .child(dialog.clone())
                 .on_ok(move |_, _, cx| Self::save(&enter, cx))
@@ -215,7 +214,7 @@ impl TemplatesDialog {
         let small = |text: SharedString| div().text_size(SMALL_TEXT).text_color(colors.text_muted).child(text);
         search_row(index, label.clone(), index == self.selected, cx)
             .on_click(cx.listener(move |dialog, _, window, cx| dialog.select(index, window, cx)))
-            .child(div().flex_none().font_family(CODE_FONT).child(label))
+            .child(div().flex_none().font_family(code_font(cx)).child(label))
             .child(small(text).flex_1().min_w_0().truncate())
             .children(origin.map(|origin| small(origin.into()).flex_none()))
             .into_any_element()
@@ -262,23 +261,23 @@ impl Render for TemplatesDialog {
         let editor = div()
             .flex_1()
             .min_h_0()
-            .p(px(6.))
-            .rounded(px(6.))
+            .p(dp(6.))
+            .rounded(dp(6.))
             .overflow_hidden()
             .bg(colors.island)
             .child(self.text.clone());
         let left = v_flex()
-            .w(px(330.))
+            .w(dp(330.))
             .h_full()
             .flex_none()
-            .gap(px(4.))
-            .child(h_flex().gap(px(4.)).child(add).child(remove))
+            .gap(dp(4.))
+            .child(h_flex().gap(dp(4.)).child(add).child(remove))
             .child(list);
         let right = v_flex()
             .flex_1()
             .min_w_0()
             .h_full()
-            .gap(px(8.))
+            .gap(dp(8.))
             .child(name)
             .child(editor)
             .child(div().text_size(SMALL_TEXT).text_color(colors.text_muted).child(HINT));
@@ -288,9 +287,9 @@ impl Render for TemplatesDialog {
         };
         v_flex()
             .text_size(TEXT)
-            .gap(px(8.))
-            .child(h_flex().items_stretch().h(px(HEIGHT)).gap(px(12.)).child(left).child(right))
+            .gap(dp(8.))
+            .child(h_flex().items_stretch().h(dp(HEIGHT)).gap(dp(12.)).child(left).child(right))
             // Always there, so that the dialog does not jump while somebody types.
-            .child(div().h(px(20.)).children(message))
+            .child(div().h(dp(20.)).children(message))
     }
 }

@@ -17,14 +17,14 @@ use gpui_kit::{
     },
     div,
     prelude::{FluentBuilder as _, *},
-    px, uniform_list,
+    uniform_list,
 };
 use rdg_db::{DataSource, HistoryEntry};
 
 use crate::{
     editor::SqlEditor,
     search_list::{self, Key, search_row},
-    theme::{CODE_FONT, SMALL_TEXT, TEXT, palette},
+    theme::{SMALL_TEXT, TEXT, code_font, dp, palette},
     widgets::{dialog_footer, plain},
     workspace::Workspace,
 };
@@ -84,8 +84,7 @@ impl History {
         window.open_dialog(cx, move |dialog, _, cx| {
             let (enter, click) = (history.clone(), history.clone());
             let any = history.read(cx).chosen().is_some();
-            plain(dialog, cx)
-                .w(px(900.))
+            plain(dialog, dp(900.), cx)
                 .title(title.clone())
                 .child(history.clone())
                 .on_ok(move |_, window, cx| Self::choose(&enter, window, cx))
@@ -150,7 +149,7 @@ impl History {
         });
         search_row(index, line.clone(), index == self.selected, cx)
             .on_click(press)
-            .child(div().flex_1().min_w_0().truncate().font_family(CODE_FONT).child(line))
+            .child(div().flex_1().min_w_0().truncate().font_family(code_font(cx)).child(line))
             .child(div().flex_none().text_size(SMALL_TEXT).text_color(colors.text_muted).child(ago(now, entry.at)))
             .into_any_element()
     }
@@ -165,25 +164,25 @@ impl Render for History {
         });
         let list = uniform_list("history", self.found.len(), rows).track_scroll(&self.scroll).size_full();
         let empty = if self.entries.is_empty() { "Nothing was run yet" } else { "Nothing found" };
-        let empty = div().p(px(8.)).text_color(colors.text_muted).child(empty);
+        let empty = div().p(dp(8.)).text_color(colors.text_muted).child(empty);
         let list = div()
-            .w(px(400.))
+            .w(dp(400.))
             .h_full()
             .flex_none()
             .map(|panel| if self.found.is_empty() { panel.child(empty) } else { panel.child(list) })
             .vertical_scrollbar(&self.scroll);
-        let preview = div().flex_1().min_w_0().h_full().rounded(px(6.)).overflow_hidden().bg(colors.island);
+        let preview = div().flex_1().min_w_0().h_full().rounded(dp(6.)).overflow_hidden().bg(colors.island);
         v_flex()
             .key_context(search_list::CONTEXT)
             .on_action(cx.listener(Self::on_key))
             .text_size(TEXT)
-            .gap(px(8.))
+            .gap(dp(8.))
             .child(Input::new(&self.search).aria_label("Search"))
             .child(
                 h_flex()
                     .items_stretch()
-                    .h(px(LIST_HEIGHT))
-                    .gap(px(8.))
+                    .h(dp(LIST_HEIGHT))
+                    .gap(dp(8.))
                     .child(list)
                     .child(preview.child(self.preview.clone())),
             )

@@ -13,14 +13,13 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 use rdg_db::{DataSource, Engine, Value, edit};
 use rdg_sql::{Bound, Parameter, parameters};
 
 use crate::{
     editor::SqlEditor,
-    theme::{CODE_FONT, TEXT, palette},
+    theme::{TEXT, code_font, dp, palette},
     widgets::{dialog_footer, plain},
     workspace::Workspace,
 };
@@ -150,8 +149,7 @@ impl ParameterDialog {
         });
         window.open_dialog(cx, move |view, _, cx| {
             let (enter, click) = (dialog.clone(), dialog.clone());
-            plain(view, cx)
-                .w(px(560.))
+            plain(view, dp(560.), cx)
                 .title("Parameters")
                 .child(dialog.clone())
                 .on_ok(move |_, window, cx| {
@@ -198,13 +196,13 @@ impl Render for ParameterDialog {
                 dialog.show_preview(window, cx);
             });
             h_flex()
-                .gap(px(12.))
-                .child(div().w(px(110.)).flex_none().truncate().font_family(CODE_FONT).child(field.key.clone()))
+                .gap(dp(12.))
+                .child(div().w(dp(110.)).flex_none().truncate().font_family(code_font(cx)).child(field.key.clone()))
                 .child(div().flex_1().min_w_0().child(Input::new(&field.input).aria_label(field.key.clone())))
                 .child(Checkbox::new(("sql", index)).label("SQL").checked(field.is_sql).on_change(toggle))
         });
-        let rows = v_flex().id("parameters").max_h(px(280.)).overflow_y_scroll().p(px(3.)).gap(px(8.)).children(rows);
-        let preview = div().h(px(150.)).rounded(px(6.)).overflow_hidden().bg(colors.island).child(self.preview.clone());
-        v_flex().text_size(TEXT).gap(px(12.)).child(rows).child(preview)
+        let rows = v_flex().id("parameters").max_h(dp(280.)).overflow_y_scroll().p(dp(3.)).gap(dp(8.)).children(rows);
+        let preview = div().h(dp(150.)).rounded(dp(6.)).overflow_hidden().bg(colors.island).child(self.preview.clone());
+        v_flex().text_size(TEXT).gap(dp(12.)).child(rows).child(preview)
     }
 }

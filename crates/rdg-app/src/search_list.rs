@@ -6,12 +6,11 @@ use gpui_kit::{
     base::TestSupportExt as _,
     component::h_flex,
     prelude::{FluentBuilder as _, *},
-    px,
 };
 
 use crate::{
     keys::bind,
-    theme::{ROW_HEIGHT, palette},
+    theme::{ROW_HEIGHT, dp, palette},
     widgets::Control,
 };
 
@@ -51,9 +50,9 @@ pub fn search_row(index: usize, label: SharedString, selected: bool, cx: &App) -
         .test_support()
         .w_full()
         .h(ROW_HEIGHT)
-        .px(px(8.))
-        .gap(px(10.))
-        .rounded(px(5.))
+        .px(dp(8.))
+        .gap(dp(10.))
+        .rounded(dp(5.))
         .map(|row| match selected {
             true => row.bg(colors.selected),
             false => row.hover(|style| style.bg(colors.hover)),

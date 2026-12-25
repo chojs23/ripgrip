@@ -10,7 +10,6 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 use rdg_db::{DataSource, DbObject, Table, copy::TableCopy, edit::EditTarget};
 
@@ -18,7 +17,7 @@ use crate::{
     backend::Work,
     editor::SqlEditor,
     place::{Place, place_picker},
-    theme::palette,
+    theme::{dp, palette},
     widgets::small_text,
     work_dialog::{Done, Words, WorkDialog, WorkForm},
     workspace::Workspace,
@@ -81,7 +80,7 @@ impl CopyForm {
             form
         });
         let focus = form.read(cx).name.focus_handle(cx);
-        WorkDialog::open(words, px(620.), (form, Some(focus)), workspace, on_done, window, cx);
+        WorkDialog::open(words, dp(620.), (form, Some(focus)), workspace, on_done, window, cx);
     }
 
     fn name(&self, cx: &App) -> String {
@@ -153,8 +152,8 @@ impl CopyForm {
     }
 
     fn line(label: &'static str, field: impl IntoElement, cx: &App) -> Div {
-        let label = div().w(px(60.)).flex_none().child(small_text(label, palette(cx).text_muted));
-        h_flex().gap(px(8.)).child(label).child(field)
+        let label = div().w(dp(60.)).flex_none().child(small_text(label, palette(cx).text_muted));
+        h_flex().gap(dp(8.)).child(label).child(field)
     }
 }
 
@@ -184,9 +183,9 @@ impl Render for CopyForm {
         // For a table that is there, the rows are all there is to copy.
         let is_new = self.copy(cx).map_or(true, |(_, copy)| !copy.create.is_empty());
         let preview =
-            div().h(px(240.)).rounded(px(6.)).overflow_hidden().bg(palette(cx).island).child(self.preview.clone());
+            div().h(dp(240.)).rounded(dp(6.)).overflow_hidden().bg(palette(cx).island).child(self.preview.clone());
         v_flex()
-            .gap(px(12.))
+            .gap(dp(12.))
             .child(Self::line("To", place, cx))
             .child(Self::line("Name", name, cx))
             .children(is_new.then_some(rows))

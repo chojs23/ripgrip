@@ -12,13 +12,13 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px, uniform_list,
+    uniform_list,
 };
 
 use crate::{
     plan_view::PlanView,
     results::ResultView,
-    theme::{CODE_FONT, code_text, palette},
+    theme::{code_font, code_text, dp, palette},
     widgets::{tab, toolbar},
 };
 
@@ -117,9 +117,9 @@ impl Output {
         div()
             .flex_1()
             .min_h_0()
-            .px(px(12.))
-            .py(px(6.))
-            .font_family(CODE_FONT)
+            .px(dp(12.))
+            .py(dp(6.))
+            .font_family(code_font(cx))
             .text_size(code_text(cx))
             .child(list)
             .vertical_scrollbar(&self.scroll)
@@ -133,7 +133,7 @@ fn log_line(index: usize, text: SharedString, color: Hsla, cx: &mut Context<Outp
         .id(("log", index))
         .aria_label(text.clone())
         .test_support()
-        .h(px(20.))
+        .h(dp(20.))
         .whitespace_nowrap()
         .text_color(color)
         .child(text.clone())

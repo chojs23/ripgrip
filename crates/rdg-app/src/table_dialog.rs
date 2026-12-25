@@ -1,7 +1,7 @@
 //! Creates a table, or changes one.
 
 use gpui_kit::{
-    App, Context, Div, Entity, FocusHandle, Focusable as _, Pixels, SharedString, Subscription, Window,
+    App, Context, Div, Entity, FocusHandle, Focusable as _, Rems, SharedString, Subscription, Window,
     assets::IconName,
     component::{
         Disableable as _,
@@ -14,7 +14,6 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 use rdg_db::{
     ColumnInfo, DataSource, Engine, ForeignKey, Index, Table,
@@ -24,15 +23,15 @@ use rdg_db::{
 
 use crate::{
     change_dialog::{ChangeDialog, ChangeForm, Look},
-    theme::{CODE_FONT, SMALL_TEXT, palette},
-    widgets::{icon_button, opens_menu, small_text, tab},
+    theme::{SMALL_TEXT, code_font, dp, palette},
+    widgets::{icon_button, long_menu, opens_menu, small_text, tab},
     workspace::Workspace,
 };
 
-const LIST_HEIGHT: Pixels = px(250.);
+const LIST_HEIGHT: Rems = dp(250.);
 
-const CHECK_WIDTH: Pixels = px(52.);
-const REMOVE_WIDTH: Pixels = px(28.);
+const CHECK_WIDTH: Rems = dp(52.);
+const REMOVE_WIDTH: Rems = dp(28.);
 
 /// Menus with more tables than this are slow to open and to read. Typing still works.
 const MAX_CHOICES: usize = 200;
@@ -140,7 +139,7 @@ impl TableForm {
             Some(table) => (format!("Modify Table {}", table.name), "Modify"),
             None => (format!("New Table in {schema}"), "Create"),
         };
-        let look = Look { title, button, width: px(900.), preview_height: px(150.) };
+        let look = Look { title, button, width: dp(900.), preview_height: dp(150.) };
         let form = cx.new(|cx| Self::new(schema, old, source.clone(), workspace, window, cx));
         let weak = form.downgrade();
         let done = move |window: &mut Window, cx: &mut App| {
@@ -332,13 +331,13 @@ impl TableForm {
         };
         let types = free.then(|| choices(("types", id), "Types", common_types(self.engine), &row.type_name.input));
         h_flex()
-            .gap(px(6.))
+            .gap(dp(6.))
             .child(row.name.view(format!("Name {number}"), true))
             .child(
                 h_flex()
                     .flex_1()
                     .min_w_0()
-                    .gap(px(2.))
+                    .gap(dp(2.))
                     .child(row.type_name.view(format!("Type {number}"), free))
                     .children(types),
             )
@@ -353,7 +352,7 @@ impl TableForm {
     fn index(&self, row: &IndexRow, index: usize, cx: &Context<Self>) -> Div {
         let (id, number) = (row.id, index + 1);
         let removable = row.existing.as_ref().is_none_or(|index| !index.constraint || self.engine != Engine::Sqlite);
-        let line = h_flex().gap(px(6.));
+        let line = h_flex().gap(dp(6.));
         let line = match &row.existing {
             Some(index) => {
                 let unique = if index.unique { "unique, " } else { "" };
@@ -376,7 +375,7 @@ impl TableForm {
 
     fn key(&self, row: &KeyRow, index: usize, cx: &Context<Self>) -> Div {
         let (id, number) = (row.id, index + 1);
-        let line = h_flex().gap(px(6.));
+        let line = h_flex().gap(dp(6.));
         let line = match &row.existing {
             Some(key) => {
                 let (from, to) = (key.columns.join(", "), key.target_columns.join(", "));
@@ -387,7 +386,7 @@ impl TableForm {
                 let schema = catalog.and_then(|catalog| catalog.schemas.iter().find(|s| s.name == self.schema));
                 let tables = schema.into_iter().flat_map(|schema| &schema.tables).filter(|t| !t.kind.is_view());
                 let tables: Vec<SharedString> = tables.take(MAX_CHOICES).map(|t| t.name.clone().into()).collect();
-                let target = h_flex().flex_1().min_w_0().gap(px(2.));
+                let target = h_flex().flex_1().min_w_0().gap(dp(2.));
                 line.child(row.columns.view(format!("Key Columns {number}"), true))
                     .child(small_text("refers to", palette(cx).text_muted))
                     .child(target.child(row.target.view(format!("Target Table {number}"), true)).child(choices(
@@ -408,8 +407,8 @@ impl TableForm {
         let narrow = |text: &'static str| div().w(CHECK_WIDTH).flex_none().text_center().child(text);
         let is_sqlite = self.engine == Engine::Sqlite;
         h_flex()
-            .gap(px(6.))
-            .px(px(3.))
+            .gap(dp(6.))
+            .px(dp(3.))
             .text_size(SMALL_TEXT)
             .text_color(palette(cx).text_muted)
             .child(heading("Name"))
@@ -428,9 +427,9 @@ fn existing(name: &str, details: String, cx: &App) -> Div {
     h_flex()
         .flex_1()
         .min_w_0()
-        .h(px(30.))
-        .gap(px(8.))
-        .font_family(CODE_FONT)
+        .h(dp(30.))
+        .gap(dp(8.))
+        .font_family(code_font(cx))
         .child(div().flex_none().child(name.to_owned()))
         .child(div().min_w_0().truncate().text_color(palette(cx).text_muted).child(details))
 }
@@ -460,8 +459,8 @@ fn choices(
 ) -> impl IntoElement {
     let input = input.clone();
     let button = Button::new(id).ghost().accessibility_label(label).icon(IconName::ChevronDown);
-    opens_menu(button, move |menu, _, _| {
-        options.iter().fold(menu.scrollable(options.len() > 12).max_h(px(320.)), |menu, option| {
+    opens_menu(button, move |menu, _, cx| {
+        options.iter().fold(long_menu(menu, options.len(), cx), |menu, option| {
             let (input, text) = (input.clone(), option.clone());
             menu.item(PopupMenuItem::new(option.clone()).on_click(move |_, window, cx| {
                 input.update(cx, |input, cx| input.set_value(text.clone(), window, cx));
@@ -528,7 +527,7 @@ impl Render for TableForm {
         let colors = palette(cx);
         let has_comments = self.engine != Engine::Sqlite;
         let names = h_flex()
-            .gap(px(12.))
+            .gap(dp(12.))
             .child("Name")
             .child(self.name.view("Table Name", true))
             .when(has_comments, |line| line.child("Comment").child(self.comment.view("Table Comment", true)));
@@ -566,21 +565,21 @@ impl Render for TableForm {
             )
         });
 
-        let list = v_flex().id("rows").flex_1().min_h_0().overflow_y_scroll().p(px(3.)).gap(px(6.)).children(rows);
+        let list = v_flex().id("rows").flex_1().min_h_0().overflow_y_scroll().p(dp(3.)).gap(dp(6.)).children(rows);
         v_flex()
-            .gap(px(10.))
+            .gap(dp(10.))
             .child(names)
-            .child(h_flex().gap(px(4.)).children(tabs))
+            .child(h_flex().gap(dp(4.)).children(tabs))
             .child(
                 v_flex()
                     .h(LIST_HEIGHT)
-                    .gap(px(4.))
+                    .gap(dp(4.))
                     .when(self.section == Section::Columns, |list| list.child(self.headings(cx)))
                     .child(list),
             )
             .child(
                 h_flex()
-                    .gap(px(12.))
+                    .gap(dp(12.))
                     .child(add.on_click(cx.listener(|form, _, window, cx| form.add(window, cx))))
                     .children(limits),
             )

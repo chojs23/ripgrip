@@ -14,6 +14,13 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    pub look: Look,
+    /// How large everything is, in percent.
+    pub zoom: u32,
+    /// The font of everything but SQL and data. `None` for the one that comes with the app.
+    pub text_font: Option<String>,
+    /// The font of SQL and data.
+    pub code_font: Option<String>,
     /// The text size of SQL and data, in pixels.
     pub code_size: u32,
     /// How many rows a query or a table loads at once.
@@ -31,6 +38,16 @@ pub struct Settings {
     /// The keys of the commands that the user has changed, by the id of the command. `None`
     /// takes the key away.
     pub shortcuts: BTreeMap<String, Option<String>>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Look {
+    /// As the operating system wants it.
+    #[default]
+    System,
+    Light,
+    Dark,
 }
 
 /// How the editor formats SQL.
@@ -72,6 +89,10 @@ impl Format {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            look: Look::System,
+            zoom: 100,
+            text_font: None,
+            code_font: None,
             code_size: 13,
             page_size: 500,
             column_names: true,
@@ -89,7 +110,12 @@ impl Store {
         let text = read_optional(&self.root.join("settings.json"))?;
         let settings: Settings = text.map(|text| serde_json::from_str(&text)).transpose()?.unwrap_or_default();
         // Someone may have edited the file by hand.
-        Ok(Settings { code_size: settings.code_size.clamp(8, 40), page_size: settings.page_size.max(1), ..settings })
+        Ok(Settings {
+            zoom: settings.zoom.clamp(50, 300),
+            code_size: settings.code_size.clamp(8, 40),
+            page_size: settings.page_size.max(1),
+            ..settings
+        })
     }
 
     pub fn save_settings(&self, settings: &Settings) -> Result<()> {

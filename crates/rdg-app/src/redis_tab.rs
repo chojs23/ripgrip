@@ -32,7 +32,7 @@ use crate::{
     settings::{self, settings},
     table_data::{Arrangement, TableData, next_sort},
     table_tab::read_only_mark,
-    theme::palette,
+    theme::{dp, palette},
     widgets::{
         choice, error_bar, icon_button, small_text, spinner, tinted_icon_button, toggle_button, toolbar,
         toolbar_separator,
@@ -749,7 +749,7 @@ impl Render for Pane {
             toolbar(cx)
                 .child(div().min_w_0().truncate().child(self.name.clone()))
                 .child(small_text(kind, colors.text_muted))
-                .child(h_flex().flex_1().min_w_0().overflow_hidden().gap(px(10.)).children(facts))
+                .child(h_flex().flex_1().min_w_0().overflow_hidden().gap(dp(10.)).children(facts))
                 .when(is_value && self.source.read_only, |bar| bar.child(read_only_mark(cx)))
                 .when(has_rows, |bar| {
                     bar.child(chart_toggle(&self.data, window, cx)).child(panel_toggles(&self.data, window, cx))
@@ -758,7 +758,7 @@ impl Render for Pane {
         let notice = self
             .notice
             .clone()
-            .map(|text| div().px(px(10.)).py(px(6.)).child(small_text(text, colors.text_muted).whitespace_normal()));
+            .map(|text| div().px(dp(10.)).py(dp(6.)).child(small_text(text, colors.text_muted).whitespace_normal()));
         v_flex()
             .size_full()
             .children(title)

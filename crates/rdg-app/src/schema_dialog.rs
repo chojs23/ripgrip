@@ -6,11 +6,10 @@ use gpui_kit::{
     App, Context, SharedString, Window,
     component::{WindowExt as _, button::Button, checkbox::Checkbox, h_flex, v_flex},
     prelude::*,
-    px,
 };
 
 use crate::{
-    theme::TEXT,
+    theme::{TEXT, dp},
     widgets::{dialog_button, dialog_footer, plain},
 };
 
@@ -36,8 +35,7 @@ impl SchemaDialog {
         };
         window.open_dialog(cx, move |view, _, cx| {
             let (enter, click) = (confirm.clone(), confirm.clone());
-            plain(view, cx)
-                .w(px(380.))
+            plain(view, dp(380.), cx)
                 .title(format!("Schemas of {database}"))
                 .child(dialog.clone())
                 .on_ok(move |_, _, cx| {
@@ -73,7 +71,7 @@ impl Render for SchemaDialog {
             })
         };
         let buttons =
-            h_flex().gap(px(8.)).child(every("all", "Show All", true)).child(every("none", "Hide All", false));
+            h_flex().gap(dp(8.)).child(every("all", "Show All", true)).child(every("none", "Hide All", false));
         let rows = self.schemas.iter().enumerate().map(|(index, name)| {
             let toggle = cx.listener(move |dialog, show: &bool, _, cx| {
                 dialog.show(index, *show);
@@ -84,9 +82,9 @@ impl Render for SchemaDialog {
                 .checked(!self.hidden.contains(name.as_ref()))
                 .on_change(toggle)
         });
-        let rows = v_flex().id("schemas").max_h(px(360.)).overflow_y_scroll().p(px(3.)).gap(px(8.)).children(rows);
+        let rows = v_flex().id("schemas").max_h(dp(360.)).overflow_y_scroll().p(dp(3.)).gap(dp(8.)).children(rows);
         // The first control gets the focus. Enter on a checkbox means OK, but on one of
         // the buttons it would undo the choice.
-        v_flex().text_size(TEXT).gap(px(12.)).child(rows).child(buttons)
+        v_flex().text_size(TEXT).gap(dp(12.)).child(rows).child(buttons)
     }
 }

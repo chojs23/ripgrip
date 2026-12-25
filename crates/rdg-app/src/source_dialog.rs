@@ -17,14 +17,13 @@ use gpui_kit::{
     },
     div,
     prelude::{FluentBuilder as _, *},
-    px,
 };
 use rdg_db::{Credentials, DataSource, Engine, Result, Secret, SourceColor, Ssh, TlsFiles};
 
 use crate::{
     backend::Backend,
     files::choose_file,
-    theme::{self, TEXT, palette},
+    theme::{self, TEXT, dp, palette},
     widgets::{choice, dialog_button, dialog_footer, icon_label, plain},
 };
 
@@ -119,8 +118,7 @@ impl SourceDialog {
         let title = if is_new { "New Data Source" } else { "Data Source Properties" };
         window.open_dialog(cx, move |dialog, _, cx| {
             let content = form.clone();
-            plain(dialog, cx)
-                .w(px(500.))
+            plain(dialog, dp(500.), cx)
                 .title(title)
                 .child(form.clone())
                 .on_ok(move |_, window, cx| Self::confirm(&content, window, cx))
@@ -356,7 +354,7 @@ impl SourceDialog {
                 let _ = form.update(cx, |form, cx| form.set_engine(engine, window, cx));
             }
         });
-        let rows = v_flex().gap(px(8.)).child(input("Name", &fields.name)).child(row("Database type", engine));
+        let rows = v_flex().gap(dp(8.)).child(input("Name", &fields.name)).child(row("Database type", engine));
         let form = cx.weak_entity();
         let file = |label: &'static str, state: &Entity<InputState>| {
             let (form, field) = (form.clone(), state.clone());
@@ -364,7 +362,7 @@ impl SourceDialog {
                 let _ = form.update(cx, |_, cx| Self::browse(field.clone(), window, cx));
             });
             let path = Input::new(state).aria_label(label);
-            row(label, h_flex().gap(px(8.)).child(div().flex_1().child(path)).child(browse))
+            row(label, h_flex().gap(dp(8.)).child(div().flex_1().child(path)).child(browse))
         };
         let rows = if self.source.engine.is_file() {
             rows.child(file("File", &fields.database))
@@ -418,14 +416,14 @@ impl SourceDialog {
         );
         let colors = std::iter::once(None).chain(SourceColor::ALL.map(Some));
         let colors = colors.map(|color| self.color_choice(color, cx)).collect::<Vec<_>>();
-        rows.child(row("Color", h_flex().gap(px(4.)).children(colors))).child(row("", read_only))
+        rows.child(row("Color", h_flex().gap(dp(4.)).children(colors))).child(row("", read_only))
     }
 
     fn color_choice(&self, color: Option<SourceColor>, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = palette(cx);
         let label = SharedString::from(color.map_or_else(|| "No color".to_owned(), |color| format!("{color:?}")));
         let chosen = self.source.color == color;
-        let dot = div().size(px(14.)).rounded_full().map(|dot| match color {
+        let dot = div().size(dp(14.)).rounded_full().map(|dot| match color {
             Some(color) => dot.bg(theme::source_color(color)),
             None => dot.border_1().border_color(colors.text_faint),
         });
@@ -439,7 +437,7 @@ impl SourceDialog {
             .flex()
             .items_center()
             .justify_center()
-            .size(px(22.))
+            .size(dp(22.))
             .rounded_full()
             .border_2()
             .border_color(if chosen { colors.accent } else { gpui_kit::transparent_black() })
@@ -479,15 +477,15 @@ impl Render for SourceDialog {
         });
         v_flex()
             .text_size(TEXT)
-            .gap(px(12.))
+            .gap(dp(12.))
             .child(self.rows(cx))
             .children(self.test_result(cx))
-            .child(h_flex().justify_between().pt(px(4.)).child(test).child(buttons))
+            .child(h_flex().justify_between().pt(dp(4.)).child(test).child(buttons))
     }
 }
 
 fn row(label: &'static str, field: impl IntoElement) -> Div {
-    h_flex().gap(px(12.)).child(div().w(px(112.)).flex_none().child(label)).child(div().flex_1().min_w_0().child(field))
+    h_flex().gap(dp(12.)).child(div().w(dp(112.)).flex_none().child(label)).child(div().flex_1().min_w_0().child(field))
 }
 
 fn keychain_checkbox(checked: bool) -> Checkbox {
@@ -538,8 +536,7 @@ impl PasswordPrompt {
         let opened = prompt.downgrade();
         window.open_dialog(cx, move |dialog, _, cx| {
             let (enter, click) = (prompt.clone(), prompt.clone());
-            plain(dialog, cx)
-                .w(px(380.))
+            plain(dialog, dp(380.), cx)
                 .title(title.clone())
                 .child(prompt.clone())
                 .on_ok(move |_, window, cx| {
@@ -580,7 +577,7 @@ impl Render for PasswordPrompt {
         });
         v_flex()
             .text_size(TEXT)
-            .gap(px(10.))
+            .gap(dp(10.))
             .child(place)
             .child(Input::new(&self.password).aria_label("Password"))
             .child(keychain_checkbox(*save_password).on_change(save))

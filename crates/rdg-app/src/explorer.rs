@@ -36,7 +36,7 @@ use crate::{
     app::NewConsole,
     keys::{Area, Command, bind},
     settings::settings,
-    theme::{self, Palette, TEXT, palette},
+    theme::{self, Palette, TEXT, dp, palette},
     widgets::{MenuKey, TreeRow, icon_button, opens_menu, toolbar, tree_row},
     workspace::{FirstLoaded, SourceState, Workspace},
 };
@@ -650,7 +650,7 @@ impl Explorer {
         let add = opens_menu(add, move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
         toolbar(cx)
             .border_b_0()
-            .child(div().flex_1().pl(px(4.)).font_weight(FontWeight::SEMIBOLD).child("Database Explorer"))
+            .child(div().flex_1().pl(dp(4.)).font_weight(FontWeight::SEMIBOLD).child("Database Explorer"))
             .child(add)
             .child(refresh)
             .child(console)
@@ -658,7 +658,7 @@ impl Explorer {
 
     fn rows(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let focused = self.focus.is_focused(window);
-        let row = |index| div().w_full().px(px(6.)).child(self.row(index, focused, cx)).into_any_element();
+        let row = |index| div().w_full().px(dp(6.)).child(self.row(index, focused, cx)).into_any_element();
         range.map(row).collect()
     }
 
@@ -740,13 +740,13 @@ impl Render for Explorer {
             .size_full()
             .text_size(TEXT)
             .child(self.header(cx))
-            .child(div().px(px(10.)).pb(px(8.)).border_b_1().border_color(colors.border).child(field));
+            .child(div().px(dp(10.)).pb(dp(8.)).border_b_1().border_color(colors.border).child(field));
         if self.workspace.read(cx).sources().is_empty() {
             let explorer = cx.weak_entity();
             let add = Button::new("first-source").label("New Data Source");
             let add = opens_menu(add, move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
             let hint = div().text_color(colors.text_faint).child("No data sources yet");
-            return panel.child(v_flex().items_center().pt(px(28.)).gap(px(10.)).child(hint).child(add));
+            return panel.child(v_flex().items_center().pt(dp(28.)).gap(dp(10.)).child(hint).child(add));
         }
         let list =
             uniform_list("tree", self.nodes.len(), cx.processor(Self::rows)).track_scroll(&self.scroll).size_full();
@@ -769,7 +769,7 @@ impl Render for Explorer {
             }))
             .flex_1()
             .min_h_0()
-            .pt(px(4.))
+            .pt(dp(4.))
             .child(list)
             .vertical_scrollbar(&self.scroll);
         panel.child(tree)

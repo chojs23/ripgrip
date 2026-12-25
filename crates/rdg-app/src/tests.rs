@@ -20,7 +20,6 @@ use gpui_kit::{
     PlatformTextSystem, Role, Window,
     assets::AllAssets,
     base::Root,
-    component::ThemeMode,
     prelude::*,
     px, size,
     test::{ElementSnapshot, TestInput, TestQueryExt as _, TestWindowExt as _},
@@ -28,7 +27,7 @@ use gpui_kit::{
 use rdg_db::{DataSource, DbError, DbObject, Engine, MemorySecrets, ObjectKind, Secret, SecretStore, Store, TableKind};
 use uuid::Uuid;
 
-use crate::{MainWindow, backend::Backend, theme};
+use crate::{MainWindow, backend::Backend};
 
 const SHOP: &str = "
     CREATE TABLE customers (
@@ -155,15 +154,12 @@ impl Driver {
         let mut cx = HeadlessAppContext::with_platform(text_system(), Arc::new(AllAssets), renderer);
         // Database work runs on threads that the test clock does not know.
         cx.allow_parking();
-        cx.update(|cx| {
-            crate::init(cx);
-            theme::set_mode(ThemeMode::Dark, cx);
-        });
+        cx.update(crate::init);
         let mut main = None;
         let window = cx
             .open_window(size(px(1280.), px(800.)), |window, cx| {
                 let backend = Backend::new(Arc::new(secrets)).unwrap();
-                let view = cx.new(|cx| MainWindow::new(store, backend, Some(true), window, cx));
+                let view = cx.new(|cx| MainWindow::new(store, backend, window, cx));
                 main = Some(view.clone());
                 // Carets and selections are only drawn in the active window.
                 window.activate_window();
@@ -936,6 +932,39 @@ fn settings_work_at_once_and_after_a_restart() {
 }
 
 #[test]
+fn the_theme_the_zoom_and_the_fonts_stay_after_a_restart() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    let row = app.until_role(Role::TreeItem, "customers").bounds().size.height;
+    let column = app.until_role(Role::ColumnHeader, "email").bounds().size.width;
+    app.click("Settings");
+    for (setting, value) in [("Theme", "Dark"), ("Zoom", "150%")] {
+        app.click(setting);
+        app.click_role(Role::MenuItem, value);
+    }
+    app.click("Font of SQL and data");
+    app.type_text("inter");
+    app.key("enter");
+    app.screenshot("appearance");
+    app.key("escape");
+    app.key("secondary-q");
+
+    let mut app = Driver::start(app.folder);
+    app.until_role(Role::ColumnHeader, "email");
+    app.screenshot("zoomed");
+    app.until_role(Role::Button, "Light Theme");
+    assert_eq!(app.until_role(Role::TreeItem, "customers").bounds().size.height, row * 1.5);
+    let zoomed = app.until_role(Role::ColumnHeader, "email").bounds().size.width;
+    assert_ne!(zoomed, column * 1.5);
+    app.key(if cfg!(target_os = "macos") { "ctrl-alt-0" } else { "alt-shift-0" });
+    app.until("the usual size", |window| {
+        let rows = window.find_all_by_label("customers").into_iter();
+        rows.into_iter().find(|item| item.bounds().size.height == row)
+    });
+}
+
+#[test]
 fn a_table_is_found_by_the_start_of_its_words() {
     let tables = "CREATE TABLE orders (id INTEGER); CREATE TABLE order_items (id INTEGER);";
     let shop = format!("{tables} INSERT INTO order_items VALUES (42)");
@@ -1212,7 +1241,7 @@ fn columns_are_wide_enough_for_korean() {
     let column = app.until_role(Role::ColumnHeader, "text").bounds();
     app.screenshot("korean");
     // Every letter is as wide as the text is high.
-    assert!(column.size.width >= theme::TEXT * 13., "{column:?}");
+    assert!(column.size.width >= px(13. * 13.), "{column:?}");
 }
 
 #[test]

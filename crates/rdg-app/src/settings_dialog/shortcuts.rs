@@ -6,14 +6,13 @@ use gpui_kit::{
     component::button::{Button, ButtonVariants as _},
     div,
     prelude::{FluentBuilder as _, *},
-    px,
 };
 
 use crate::{
     keys::{self, Area, Command},
     settings::settings,
     settings_dialog::{SettingsDialog, heading, row},
-    theme::{SMALL_TEXT, palette},
+    theme::{SMALL_TEXT, dp, palette},
     widgets::{icon_button, small_text},
 };
 
@@ -72,7 +71,7 @@ impl SettingsDialog {
         }
         if !lines.is_empty() {
             let hint = "Click a shortcut and press the new key. Backspace takes it away, and Escape keeps the old one.";
-            let hint = div().px(px(8.)).pt(px(8.)).text_size(SMALL_TEXT).text_color(palette(cx).text_muted).child(hint);
+            let hint = div().px(dp(8.)).pt(dp(8.)).text_size(SMALL_TEXT).text_color(palette(cx).text_muted).child(hint);
             lines.insert(0, hint.into_any_element());
         }
         lines
@@ -92,7 +91,7 @@ impl SettingsDialog {
         let button = Button::new(id)
             .label(text)
             .accessibility_label(name)
-            .min_w(px(110.))
+            .min_w(dp(110.))
             .when(is_waiting, |button| button.primary())
             .on_click(cx.listener(move |form, _, _, cx| form.wait_for_key(id, cx)));
         let rival = keys::rival(command, shortcuts, cx);
@@ -104,7 +103,7 @@ impl SettingsDialog {
         row(command.label)
             .children(rival)
             .child(button)
-            .child(div().id(id).w(px(26.)).flex_none().when(is_changed, |place| place.child(reset)))
+            .child(div().id(id).w(dp(26.)).flex_none().when(is_changed, |place| place.child(reset)))
             .into_any_element()
     }
 }

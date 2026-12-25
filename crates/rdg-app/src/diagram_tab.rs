@@ -29,7 +29,7 @@ use crate::{
     action::{Action, counted},
     explorer::emit_from,
     files::choose_new_file,
-    theme::{CODE_FONT, Palette, palette},
+    theme::{Palette, code_font, palette},
     widgets::{icon_button, small_text, toggle_button, toolbar, toolbar_separator},
     workspace::Workspace,
 };
@@ -335,7 +335,7 @@ impl DiagramTab {
             .border_1()
             .border_color(if is_selected { colors.accent } else { colors.control_edge })
             .bg(colors.island)
-            .font_family(CODE_FONT)
+            .font_family(code_font(cx))
             .text_size(scaled(TEXT_SIZE))
             .line_height(scaled(ROW_HEIGHT))
             .text_color(colors.text)

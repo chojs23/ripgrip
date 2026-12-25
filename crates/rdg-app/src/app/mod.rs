@@ -14,11 +14,11 @@ use std::{collections::BTreeSet, path::PathBuf, rc::Rc, sync::Arc, time::Duratio
 
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, Axis, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, Menu,
-    MouseButton, NavigationDirection, Pixels, QuitMode, Subscription, Task, TitlebarOptions, WeakEntity, Window,
+    MouseButton, NavigationDirection, Pixels, QuitMode, Rems, Subscription, Task, TitlebarOptions, WeakEntity, Window,
     WindowBounds, WindowDecorations, WindowOptions,
     assets::IconName,
     component::{
-        ActiveTheme as _, GlobalState, ThemeMode, TitleBar, WindowExt as _,
+        ActiveTheme as _, GlobalState, TitleBar, WindowExt as _,
         button::Button,
         dialog::DialogId,
         h_flex,
@@ -31,7 +31,7 @@ use gpui_kit::{
     px, size,
 };
 use rdg_db::{
-    Console, DataSource, DbError, DbObject, Engine, ObjectKind, Outcome, SavedTab, SecretStore, Settings, Store,
+    Console, DataSource, DbError, DbObject, Engine, Look, ObjectKind, Outcome, SavedTab, SecretStore, Settings, Store,
     TabContent, TableKind, WindowState, change::Item,
 };
 use uuid::Uuid;
@@ -46,7 +46,7 @@ use crate::{
             HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit, NextSplit, NextTab, OpenFile,
             OpenSettings, OpenTemplates, PinTab, PreviousSplit, PreviousTab, Quit, Reload, ReopenTab, Run, Save,
             SaveAs, SelectInExplorer, ShowHistory, ShowRecent, SplitDown, SplitRight, SwitchTab, ToggleExplorer,
-            TurnSplit, Unsplit, UnsplitAll, commands, menus,
+            TurnSplit, Unsplit, UnsplitAll, Zoom, commands, menus,
         },
         groups::{Tabs, Which},
         places::Places,
@@ -69,12 +69,13 @@ use crate::{
     keys::{self, bind},
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
     schema_dialog::SchemaDialog,
-    search_list, settings,
+    search_list,
+    settings::{self, settings},
     settings_dialog::SettingsDialog,
     source_dialog::{Confirmed, OnConfirm, PasswordPrompt, SourceDialog},
     table_dialog::TableForm,
     templates_dialog::TemplatesDialog,
-    theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, palette},
+    theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, dp, palette, pixels},
     widgets::{Question, ask, icon_button, island, opens_menu, small_text, tell, text_button, toggle_button},
     work_dialog::Done,
     workspace::Workspace,
@@ -83,9 +84,11 @@ use crate::{
 const NAME: &str = "ripgrip";
 const STATUS_TIME: Duration = Duration::from_secs(8);
 const CONTEXT: &str = "MainWindow";
-const STATUS_BAR_HEIGHT: Pixels = px(28.);
-const STRIPE_WIDTH: Pixels = px(40.);
-const TAB_BAR_HEIGHT: Pixels = px(38.);
+/// In percent.
+pub const ZOOMS: [u32; 11] = [70, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300];
+const STATUS_BAR_HEIGHT: Rems = dp(28.);
+const STRIPE_WIDTH: Rems = dp(40.);
+const TAB_BAR_HEIGHT: Rems = dp(38.);
 
 /// Sets up everything that is shared by all windows. Call this once.
 pub fn init(cx: &mut App) {
@@ -123,8 +126,10 @@ pub type Opened = Task<gpui_kit::Result<(AnyWindowHandle, Entity<MainWindow>)>>;
 pub fn open_window(store: Store, secrets: Arc<dyn SecretStore>, cx: &mut App) -> std::io::Result<Opened> {
     let backend = Backend::new(secrets)?;
     let saved = store.load_window();
-    if let Some(dark) = saved.dark {
-        theme::set_mode(if dark { ThemeMode::Dark } else { ThemeMode::Light }, cx);
+    if let (Some(dark), Ok(settings)) = (saved.dark, store.load_settings()) {
+        let look = if dark { Look::Dark } else { Look::Light };
+        // Not worth more than an attempt. The user can choose it again.
+        let _ = store.save_settings(&Settings { look, ..settings });
     }
     let saved_bounds = saved
         .bounds
@@ -134,7 +139,7 @@ pub fn open_window(store: Store, secrets: Arc<dyn SecretStore>, cx: &mut App) ->
     let bounds = visible.unwrap_or_else(|| Bounds::centered(None, size(px(1280.), px(820.)), cx));
     cx.set_quit_mode(QuitMode::LastWindowClosed);
     Ok(gpui_kit::open_window(window_options(bounds), cx, move |window, cx| {
-        cx.new(|cx| MainWindow::new(store, backend, saved.dark, window, cx))
+        cx.new(|cx| MainWindow::new(store, backend, window, cx))
     }))
 }
 
@@ -174,19 +179,11 @@ pub struct MainWindow {
     quit_question: Option<DialogId>,
     /// The user agreed to lose what is not saved.
     quitting: bool,
-    /// The theme the user has chosen. `None` follows the operating system.
-    dark: Option<bool>,
     _subscriptions: Vec<Subscription>,
 }
 
 impl MainWindow {
-    pub fn new(
-        store: Store,
-        backend: Backend,
-        dark: Option<bool>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(store: Store, backend: Backend, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let settings = store.load_settings();
         let (workspace, error) = Workspace::open(store, backend);
         let error = error.or(settings.as_ref().err().cloned());
@@ -199,17 +196,12 @@ impl MainWindow {
         let explorer = cx.new(|cx| Explorer::new(&workspace, window, cx));
         let mut app = Self::with(workspace, explorer, true, window, cx);
         app.status = status;
-        app.dark = dark;
         app.menu_bar = MENUS_IN_WINDOW.then(|| AppMenuBar::new(cx));
         app._subscriptions.extend([
             cx.subscribe_in(&app.explorer, window, |app, _, action: &Action, window, cx| {
                 app.handle(action, window, cx);
             }),
-            cx.observe_window_appearance(window, |app, window, cx| {
-                if app.dark.is_none() {
-                    theme::set_mode(window.appearance().into(), cx);
-                }
-            }),
+            cx.observe_window_appearance(window, |_, _, cx| theme::apply(&settings::settings(cx).clone(), cx)),
         ]);
 
         let (entity, handle) = (cx.weak_entity(), app.handle);
@@ -299,7 +291,6 @@ impl MainWindow {
             password_prompt: WeakEntity::new_invalid(),
             quit_question: None,
             quitting: false,
-            dark: None,
             _subscriptions: subscriptions,
         };
         Windows::add(&app, cx.weak_entity(), window.window_bounds().get_bounds(), cx);
@@ -920,7 +911,7 @@ impl MainWindow {
         if self.is_main {
             let bounds = [bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height].map(f32::from);
             // Losing the window position is not worth a question.
-            let _ = self.workspace.read(cx).store.save_window(&WindowState { bounds: Some(bounds), dark: self.dark });
+            let _ = self.workspace.read(cx).store.save_window(&WindowState { bounds: Some(bounds), dark: None });
         }
         let lost = self.save_before_closing(cx);
         if self.quitting || lost.is_empty() {
@@ -1133,6 +1124,26 @@ impl MainWindow {
         }
     }
 
+    fn on_zoom(&mut self, step: &Zoom, _: &mut Window, cx: &mut Context<Self>) {
+        let zoom = settings(cx).zoom;
+        let zoom = match step {
+            Zoom::In => ZOOMS.into_iter().find(|larger| *larger > zoom),
+            Zoom::Out => ZOOMS.into_iter().rev().find(|smaller| *smaller < zoom),
+            Zoom::Reset => Some(100),
+        };
+        if let Some(zoom) = zoom {
+            self.change_settings(|settings| settings.zoom = zoom, cx);
+            self.say(Status { text: format!("Zoom {zoom}%"), is_error: false }, cx);
+        }
+    }
+
+    fn change_settings(&mut self, change: impl FnOnce(&mut Settings), cx: &mut Context<Self>) {
+        if let Err(error) = settings::change(&self.workspace, cx, change) {
+            let text = format!("The settings could not be saved: {}", error.message);
+            self.say(Status { text, is_error: true }, cx);
+        }
+    }
+
     fn on_templates(&mut self, _: &OpenTemplates, window: &mut Window, cx: &mut Context<Self>) {
         if !window.has_active_dialog(cx) {
             TemplatesDialog::open(&self.workspace, self.current_source(cx), None, window, cx);
@@ -1195,8 +1206,8 @@ impl MainWindow {
         let badge = source.map(|source| {
             h_flex()
                 .justify_center()
-                .size(px(20.))
-                .rounded(px(5.))
+                .size(dp(20.))
+                .rounded(dp(5.))
                 .bg(source.color.map_or(colors.accent, theme::source_color))
                 .text_color(gpui_kit::white())
                 .child(source.name.chars().next().unwrap_or('?').to_uppercase().to_string())
@@ -1205,24 +1216,23 @@ impl MainWindow {
         let dark = cx.theme().is_dark();
         let (icon, label) = if dark { (IconName::Sun, "Light Theme") } else { (IconName::Moon, "Dark Theme") };
         let theme = icon_button(icon, label, true, cx).on_click(cx.listener(move |app, _, _, cx| {
-            app.dark = Some(!dark);
-            theme::set_mode(if dark { ThemeMode::Light } else { ThemeMode::Dark }, cx);
+            app.change_settings(|settings| settings.look = if dark { Look::Light } else { Look::Dark }, cx);
         }));
-        let name = h_flex().gap(px(8.)).font_weight(FontWeight::SEMIBOLD).children(badge).child(title);
+        let name = h_flex().gap(dp(8.)).font_weight(FontWeight::SEMIBOLD).children(badge).child(title);
         // Windows moves the window by itself where the title bar can be dragged, and keeps the
         // end of a click there. So this place must not count as a part of the bar.
         let settings = icon_button(IconName::Settings, "Settings", true, cx)
             .on_click(cx.listener(|app, _, window, cx| app.on_settings(&OpenSettings, window, cx)));
-        let buttons = h_flex().mr(px(8.)).gap(px(4.)).occlude().child(theme).child(settings);
+        let buttons = h_flex().mr(dp(8.)).gap(dp(4.)).occlude().child(theme).child(settings);
         let menu_bar = self.menu_bar.clone().map(|bar| h_flex().h_full().flex_none().occlude().child(bar));
-        let start = h_flex().h_full().gap(px(12.)).children(menu_bar).child(name);
+        let start = h_flex().h_full().gap(dp(12.)).children(menu_bar).child(name);
         bar.child(start).child(buttons)
     }
 
     fn stripe(&self, cx: &mut Context<Self>) -> Div {
         let toggle = toggle_button(IconName::Database, "Database Explorer", self.explorer_visible, cx)
             .on_click(cx.listener(|app, _, window, cx| app.show_explorer(!app.explorer_visible, window, cx)));
-        v_flex().w(STRIPE_WIDTH).flex_none().h_full().items_center().pt(px(4.)).child(toggle)
+        v_flex().w(STRIPE_WIDTH).flex_none().h_full().items_center().pt(dp(4.)).child(toggle)
     }
 
     fn status_bar(&self, cx: &App) -> Div {
@@ -1238,13 +1248,13 @@ impl MainWindow {
             };
             small_text(format!("{}  {place}", source.engine.label()), colors.text_muted)
         });
-        h_flex().h(STATUS_BAR_HEIGHT).flex_none().px(px(14.)).gap(px(16.)).child(text).children(connection)
+        h_flex().h(STATUS_BAR_HEIGHT).flex_none().px(dp(14.)).gap(dp(16.)).child(text).children(connection)
     }
 
     /// What to do next, shown while no tab is open.
     fn welcome(&self, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
-        let lines = v_flex().size_full().items_center().justify_center().gap(px(10.)).text_color(colors.text_muted);
+        let lines = v_flex().size_full().items_center().justify_center().gap(dp(10.)).text_color(colors.text_muted);
         if self.current_source(cx).is_none() {
             let explorer = self.explorer.downgrade();
             let add = Button::new("welcome-source").label("New Data Source");
@@ -1253,7 +1263,7 @@ impl MainWindow {
         }
         let with_key = |link: AnyElement, command| {
             let key = settings::shortcut(command, cx).map(|key| div().text_size(SMALL_TEXT).child(key));
-            h_flex().gap(px(8.)).child(link).children(key)
+            h_flex().gap(dp(8.)).child(link).children(key)
         };
         let console = text_button("welcome-console", "New Query Console", colors.link)
             .on_click(cx.listener(|app, _, window, cx| app.on_new_console(&NewConsole, window, cx)));
@@ -1278,7 +1288,7 @@ impl Render for MainWindow {
                 let explorer = div().size_full().pr(ISLAND_GAP).child(island(self.explorer.clone(), cx));
                 let explorer = resizable_panel()
                     .visible(self.explorer_visible)
-                    .size(px(300.))
+                    .size(pixels(dp(300.), cx))
                     .size_range(px(180.)..px(600.))
                     .fixed()
                     .child(explorer);
@@ -1331,6 +1341,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_back))
             .on_action(cx.listener(Self::on_forward))
             .on_action(cx.listener(Self::on_last_edit))
+            .on_action(cx.listener(Self::on_zoom))
             .on_action(cx.listener(Self::on_select_in_explorer))
             // The two extra buttons that many mice have.
             .on_mouse_down(

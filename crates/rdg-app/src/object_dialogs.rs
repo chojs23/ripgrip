@@ -11,7 +11,6 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 use rdg_db::{
     DataSource, DbObject, Engine,
@@ -21,7 +20,7 @@ use rdg_db::{
 
 use crate::{
     change_dialog::{ChangeDialog, ChangeForm, Look},
-    theme::palette,
+    theme::{dp, palette},
     widgets::icon_label,
     workspace::Workspace,
 };
@@ -52,7 +51,7 @@ impl NameForm {
             Some(item) => (format!("Rename {} {}", item.noun(), item.name()), "Rename"),
             None => (format!("New Schema in {}", source.title()), "Create"),
         };
-        let look = Look { title, button, width: px(480.), preview_height: px(84.) };
+        let look = Look { title, button, width: dp(480.), preview_height: dp(84.) };
         let form = cx.new(|cx| {
             let old = item.as_ref().map_or("", Item::name).to_owned();
             let name = cx.new(|cx| {
@@ -100,7 +99,7 @@ impl ChangeForm for NameForm {
 impl Render for NameForm {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let field = div().flex_1().child(Input::new(&self.name).aria_label("Name"));
-        h_flex().gap(px(12.)).child("Name").child(field)
+        h_flex().gap(dp(12.)).child("Name").child(field)
     }
 }
 
@@ -125,7 +124,7 @@ impl MigrationForm {
         cx: &mut App,
     ) {
         let title = format!("Change {} in {}", self.schema, source.title());
-        let look = Look { title, button: "Apply", width: px(720.), preview_height: px(380.) };
+        let look = Look { title, button: "Apply", width: dp(720.), preview_height: dp(380.) };
         ChangeDialog::open(look, cx.new(|_| self), source, workspace, on_done, window, cx);
     }
 }
@@ -176,7 +175,7 @@ impl RemoveForm {
             Removal::Drop(item) => (format!("Drop {} {}", item.noun(), item.name()), "Drop"),
             Removal::Truncate(table) => (format!("Truncate Table {}", table.name), "Truncate"),
         };
-        let look = Look { title, button, width: px(480.), preview_height: px(84.) };
+        let look = Look { title, button, width: dp(480.), preview_height: dp(84.) };
         let form = cx.new(|_| Self { engine: source.engine, removal, cascade: false });
         ChangeDialog::open(look, form, source, workspace, on_done, window, cx);
     }
@@ -207,6 +206,6 @@ impl Render for RemoveForm {
                 cx.notify();
             }))
         });
-        v_flex().gap(px(10.)).child(what).children(cascade)
+        v_flex().gap(dp(10.)).child(what).children(cascade)
     }
 }

@@ -12,7 +12,7 @@ use gpui_kit::{
     component::{Sizable as _, button::Button, h_flex, scroll::ScrollableElement as _, v_flex},
     div,
     prelude::{FluentBuilder as _, *},
-    px, uniform_list,
+    uniform_list,
 };
 use rdg_db::{
     DataSource,
@@ -23,7 +23,7 @@ use crate::{
     action::{Action, counted, grouped},
     backend::{Backend, Command, Event, SessionHandle},
     keys::bind,
-    theme::palette,
+    theme::{dp, palette},
     widgets::{TreeRow, error_bar, icon_button, small_text, spinner, tinted_icon_button, toolbar, tree_row},
 };
 
@@ -232,7 +232,7 @@ impl KeyFolders {
 
     fn rows(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let focused = self.focus.is_focused(window);
-        let row = |index| div().w_full().px(px(6.)).child(self.row(index, focused, cx)).into_any_element();
+        let row = |index| div().w_full().px(dp(6.)).child(self.row(index, focused, cx)).into_any_element();
         range.map(row).collect()
     }
 
@@ -280,7 +280,7 @@ impl Render for KeyFolders {
         let reload = icon_button(IconName::RefreshCw, "Reload Folders", !busy, cx);
         let cancel = tinted_icon_button(IconName::Square, "Cancel", true, colors.danger, cx);
         let header = toolbar(cx)
-            .child(div().flex_1().pl(px(4.)).font_weight(FontWeight::SEMIBOLD).child("Folders"))
+            .child(div().flex_1().pl(dp(4.)).font_weight(FontWeight::SEMIBOLD).child("Folders"))
             .when(busy, |bar| {
                 bar.child(spinner(cx)).child(cancel.on_click(cx.listener(|folders, _, _, _| folders.session.cancel())))
             })
@@ -290,8 +290,8 @@ impl Render for KeyFolders {
             let button = Button::new("more-keys").label("Read More").small().loading(busy);
             let text = format!("First {}", counted(grouped(self.all.keys), "key"));
             h_flex()
-                .p(px(8.))
-                .gap(px(8.))
+                .p(dp(8.))
+                .gap(dp(8.))
                 .border_t_1()
                 .border_color(colors.border)
                 .child(div().flex_1().min_w_0().overflow_hidden().child(small_text(text, colors.text_muted)))
@@ -312,7 +312,7 @@ impl Render for KeyFolders {
             .on_action(cx.listener(Self::on_key))
             .flex_1()
             .min_h_0()
-            .pt(px(4.))
+            .pt(dp(4.))
             .child(list)
             .vertical_scrollbar(&self.scroll);
         v_flex()

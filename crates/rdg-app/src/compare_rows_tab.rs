@@ -22,7 +22,6 @@ use gpui_kit::{
     },
     div,
     prelude::{FluentBuilder as _, *},
-    px,
 };
 use rdg_db::{
     DataSource, DbError, DbObject, ErrorKind, ObjectKind, Outcome, Table,
@@ -38,8 +37,8 @@ use crate::{
     place::{Place, place_picker},
     table_data::{TableData, next_sort},
     table_tab::read_only_mark,
-    theme::{CODE_FONT, TEXT, palette},
-    widgets::{choice, error_bar, icon_button, opens_menu, small_text, spinner, toolbar, toolbar_separator},
+    theme::{TEXT, code_font, dp, palette},
+    widgets::{choice, error_bar, icon_button, long_menu, opens_menu, small_text, spinner, toolbar, toolbar_separator},
     workspace::Workspace,
 };
 
@@ -378,7 +377,7 @@ impl CompareRowsTab {
                 });
             })
         });
-        h_flex().gap(px(4.)).child(place).children(tables)
+        h_flex().gap(dp(4.)).child(place).children(tables)
     }
 
     /// The columns with a mark, which the user takes away from those that may differ.
@@ -393,8 +392,8 @@ impl CompareRowsTab {
         };
         let button = Button::new("columns").label(label).small().accessibility_label("Columns to compare");
         let this = cx.weak_entity();
-        opens_menu(button.dropdown_caret(true), move |menu, _, _| {
-            let menu = menu.min_w(px(200.)).scrollable(columns.len() > 12).max_h(px(320.));
+        opens_menu(button.dropdown_caret(true), move |menu, _, cx| {
+            let menu = long_menu(menu, columns.len(), cx);
             columns.iter().fold(menu, |menu, (name, is_compared)| {
                 let (this, column) = (this.clone(), name.clone());
                 let item = PopupMenuItem::new(name.clone()).checked(*is_compared).on_click(move |_, _, cx| {
@@ -416,7 +415,7 @@ impl CompareRowsTab {
         let filter = h_flex()
             .flex_1()
             .min_w_0()
-            .font_family(CODE_FONT)
+            .font_family(code_font(cx))
             .text_size(TEXT)
             .child(div().text_color(colors.keyword).child("WHERE"))
             .child(div().flex_1().min_w_0().child(input.text_size(TEXT)));
@@ -426,7 +425,7 @@ impl CompareRowsTab {
                 Running::Comparing => format!("{} read", counted(count, "row")),
                 Running::Submitting => format!("{} changed", counted(count, "row")),
             };
-            h_flex().gap(px(8.)).child(spinner(cx)).child(small_text(text, colors.text_muted))
+            h_flex().gap(dp(8.)).child(spinner(cx)).child(small_text(text, colors.text_muted))
         });
         let run = match self.running {
             Some(_) => Button::new("stop").label("Stop").small().on_click(cx.listener(|tab, _, _, cx| tab.stop(cx))),
@@ -438,7 +437,7 @@ impl CompareRowsTab {
                 .on_click(cx.listener(|tab, _, window, cx| tab.compare(window, cx))),
         };
         let columns = self.comparison.as_ref().ok().cloned().map(|comparison| self.column_menu(&comparison, cx));
-        toolbar(cx).pl(px(12.)).gap(px(8.)).child(filter).children(progress).children(columns).child(run)
+        toolbar(cx).pl(dp(12.)).gap(dp(8.)).child(filter).children(progress).children(columns).child(run)
     }
 
     fn summary(&self, found: &RowDifferences, window: &Window, cx: &App) -> Div {
@@ -456,8 +455,8 @@ impl CompareRowsTab {
             .when(can_submit, |bar| bar.child(review_buttons(&self.data, self.running.is_none(), window, cx)))
             .child(
                 h_flex()
-                    .px(px(4.))
-                    .gap(px(12.))
+                    .px(dp(4.))
+                    .gap(dp(12.))
                     .children(part(found.missing, "new", colors.success))
                     .children(part(found.changed, "changed", colors.link))
                     .children(part(found.extra, "deleted", colors.danger))
@@ -493,7 +492,7 @@ impl Render for CompareRowsTab {
         let left_out = self.comparison.as_ref().ok().filter(|comparison| !comparison.left_out.is_empty());
         let left_out = left_out.map(|comparison| {
             let text = format!("Not compared: {}", comparison.left_out.join(", "));
-            div().px(px(12.)).py(px(6.)).child(small_text(text, warning).truncate())
+            div().px(dp(12.)).py(dp(6.)).child(small_text(text, warning).truncate())
         });
         let content = match &self.shown {
             Some(_) => div().size_full().child(self.data.clone()),

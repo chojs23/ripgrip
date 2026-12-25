@@ -13,14 +13,14 @@ use gpui_kit::{
     },
     div,
     prelude::{FluentBuilder as _, *},
-    px, uniform_list,
+    uniform_list,
 };
 use rdg_sql::split;
 
 use super::{ShowStatements, SqlEditor};
 use crate::{
     search_list::{self, Key, search_row},
-    theme::{CODE_FONT, ROW_HEIGHT, SMALL_TEXT, TEXT, palette},
+    theme::{ROW_HEIGHT, SMALL_TEXT, TEXT, code_font, dp, palette},
     widgets::plain,
 };
 
@@ -77,8 +77,7 @@ impl SqlEditor {
         window.defer(cx, move |window, cx| focus.focus(window, cx));
         window.open_dialog(cx, move |dialog, _, cx| {
             let enter = list.clone();
-            plain(dialog, cx)
-                .w(px(720.))
+            plain(dialog, dp(720.), cx)
                 .title("Go to Statement")
                 .overlay_closable(true)
                 .child(list.clone())
@@ -134,7 +133,7 @@ impl Statements {
         let line = div().text_size(SMALL_TEXT).text_color(palette(cx).text_muted).child(statement.line.to_string());
         search_row(index, statement.title.clone(), index == self.selected, cx)
             .on_click(press)
-            .child(div().flex_1().min_w_0().truncate().font_family(CODE_FONT).child(statement.title.clone()))
+            .child(div().flex_1().min_w_0().truncate().font_family(code_font(cx)).child(statement.title.clone()))
             .child(line)
             .into_any_element()
     }
@@ -145,7 +144,7 @@ impl Render for Statements {
         let rows =
             cx.processor(|list, range: Range<usize>, _, cx| range.map(|index| list.row(index, cx)).collect::<Vec<_>>());
         let list = uniform_list("statements", self.found.len(), rows).track_scroll(&self.scroll).size_full();
-        let empty = div().h(ROW_HEIGHT).px(px(8.)).text_color(palette(cx).text_muted).child("Nothing found");
+        let empty = div().h(ROW_HEIGHT).px(dp(8.)).text_color(palette(cx).text_muted).child("Nothing found");
         let list = div()
             .h(ROW_HEIGHT * ROWS)
             .map(|panel| if self.found.is_empty() { panel.child(empty) } else { panel.child(list) })
@@ -154,7 +153,7 @@ impl Render for Statements {
             .key_context(search_list::CONTEXT)
             .on_action(cx.listener(Self::on_key))
             .text_size(TEXT)
-            .gap(px(8.))
+            .gap(dp(8.))
             .child(Input::new(&self.search).aria_label("Words of the statement"))
             .child(list)
     }

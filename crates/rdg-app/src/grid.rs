@@ -28,7 +28,7 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr as _};
 use crate::{
     keys::{Area, Command, bind},
     line_dialog::{GoToLine, ask_for_line},
-    theme::{CODE_FONT, SMALL_TEXT, TEXT_FONT, code_glyph, code_row_height, code_text, palette},
+    theme::{SMALL_TEXT, code_font, code_glyph, code_row_height, code_text, dp, palette, text_font, zoom},
     widgets::{MenuKey, icon_button},
 };
 
@@ -227,7 +227,7 @@ pub struct Grid<M: GridModel> {
 pub struct Cells<M: GridModel> {
     model: M,
     /// The width of a letter.
-    glyph: Pixels,
+    scale: Scale,
     /// One per column of the model. The gutter is not in here.
     widths: Vec<Pixels>,
     /// The columns of the model that got their width from the user.
@@ -261,8 +261,8 @@ impl<M: GridModel> Grid<M> {
     pub fn new(model: M, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let editor = cx.new(|cx| InputState::new(window, cx));
         let cells = Cells {
-            glyph: code_glyph(cx),
-            widths: fit_widths(&model, code_glyph(cx)),
+            scale: Scale::now(cx),
+            widths: fit_widths(&model, Scale::now(cx)),
             resized: BTreeSet::new(),
             shown: (0..model.columns().len()).collect(),
             pinned: 0,
@@ -297,9 +297,9 @@ impl<M: GridModel> Grid<M> {
             }
         });
         let settings = cx.observe_global::<Theme>(|grid, cx| {
-            let glyph = code_glyph(cx);
-            if grid.cells(cx).glyph != glyph {
-                grid.update_cells(cx, |cells| cells.use_glyph(glyph));
+            let scale = Scale::now(cx);
+            if grid.cells(cx).scale != scale {
+                grid.update_cells(cx, |cells| cells.use_scale(scale));
             }
         });
         Self { table, editor, focus: cx.focus_handle(), _subscriptions: [arranged, left, settings] }
@@ -890,12 +890,13 @@ impl<M: GridModel> Cells<M> {
         }
     }
 
-    /// The text has another size now. Columns that the user has resized stay as they are.
-    fn use_glyph(&mut self, glyph: Pixels) {
-        self.glyph = glyph;
-        let widths = fit_widths(&self.model, glyph).into_iter().enumerate();
-        for (column, width) in widths.filter(|(column, _)| !self.resized.contains(column)) {
-            self.widths[column] = width;
+    /// The text has another size now. Columns that the user has resized only grow with the zoom.
+    fn use_scale(&mut self, scale: Scale) {
+        let zoomed = scale.zoom / self.scale.zoom;
+        self.scale = scale;
+        for (column, width) in fit_widths(&self.model, scale).into_iter().enumerate() {
+            let is_resized = self.resized.contains(&column);
+            self.widths[column] = if is_resized { self.widths[column] * zoomed } else { width };
         }
     }
 
@@ -918,17 +919,21 @@ impl<M: GridModel> Cells<M> {
             pinned: names(pinned),
             order: if others.is_sorted() { Vec::new() } else { names(others) },
             hidden: hidden.map(name).collect(),
-            widths: self.resized.iter().map(|&column| (name(column), self.widths[column].into())).collect(),
+            widths: self
+                .resized
+                .iter()
+                .map(|&column| (name(column), (self.widths[column] / self.scale.zoom).into()))
+                .collect(),
         }
     }
 
     fn use_layout(&mut self, layout: &ColumnLayout) {
         let columns = self.model.columns();
         let find = |name: &String| columns.iter().position(|column| column.name == *name);
-        self.widths = fit_widths(&self.model, self.glyph);
+        self.widths = fit_widths(&self.model, self.scale);
         self.resized.clear();
         for (column, &width) in layout.widths.iter().filter_map(|(name, width)| Some((find(name)?, width))) {
-            self.widths[column] = px(width);
+            self.widths[column] = self.scale.pixels(width);
             self.resized.insert(column);
         }
         self.shown = layout.pinned.iter().filter_map(find).collect();
@@ -947,7 +952,8 @@ impl<M: GridModel> Cells<M> {
 
     fn gutter_width(&self) -> Pixels {
         let digits = self.model.row_count().checked_sub(1).map_or(1, |last| self.model.row_label(last).chars().count());
-        (self.glyph * digits as f32 + px(2. * PADDING + 4.)).max(px(36.))
+        let scale = self.scale;
+        (scale.glyph * digits as f32 + scale.pixels(2. * PADDING + 4.)).max(scale.pixels(36.))
     }
 
     fn gutter_cell(&self, row: usize, cx: &App) -> impl IntoElement + use<M> {
@@ -956,7 +962,7 @@ impl<M: GridModel> Cells<M> {
         h_flex()
             .size_full()
             .justify_end()
-            .px(px(PADDING))
+            .px(dp(PADDING))
             .border_r_1()
             .border_color(colors.border)
             .text_size(SMALL_TEXT)
@@ -1027,7 +1033,9 @@ impl<M: GridModel> TableDelegate for Cells<M> {
         };
         let column = self.shown[position];
         let name = self.model.columns()[column].name.clone();
-        let shown = TableColumn::new(column.to_string(), name).width(self.widths[column]).min_width(px(MIN_WIDTH));
+        let shown = TableColumn::new(column.to_string(), name)
+            .width(self.widths[column])
+            .min_width(self.scale.pixels(MIN_WIDTH));
         if position < self.pinned { shown.p_0().fixed_left() } else { shown.p_0() }
     }
 
@@ -1064,15 +1072,15 @@ impl<M: GridModel> TableDelegate for Cells<M> {
         let menu = self.header_menu(position);
         let arrow = self.model.sorted(column).map(|ascending| {
             let icon = if ascending { IconName::ChevronUp } else { IconName::ChevronDown };
-            Icon::new(icon).size(px(13.)).text_color(colors.link)
+            Icon::new(icon).size(dp(13.)).text_color(colors.link)
         });
         let key =
-            self.model.is_key(column).then(|| Icon::new(IconName::KeyRound).size(px(13.)).text_color(colors.warning));
+            self.model.is_key(column).then(|| Icon::new(IconName::KeyRound).size(dp(13.)).text_color(colors.warning));
         header
             .id(("header", column))
-            .px(px(PADDING))
-            .gap(px(5.))
-            .font_family(TEXT_FONT)
+            .px(dp(PADDING))
+            .gap(dp(5.))
+            .font_family(text_font(cx))
             .map(|header| match selected {
                 true => header.bg(colors.selected_inactive),
                 false => header.hover(|style| style.bg(colors.hover)),
@@ -1093,10 +1101,10 @@ impl<M: GridModel> TableDelegate for Cells<M> {
         &mut self,
         row: usize,
         _: &mut Window,
-        _: &mut Context<TableState<Self>>,
+        cx: &mut Context<TableState<Self>>,
     ) -> gpui_kit::Stateful<gpui_kit::Div> {
         // Set here and not on the grid, as menus would get this font too.
-        div().id(("row", row)).border_b_0().font_family(CODE_FONT)
+        div().id(("row", row)).border_b_0().font_family(code_font(cx))
     }
 
     fn render_td(
@@ -1129,7 +1137,7 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             .id(("cell", row * self.model.columns().len() + column))
             .relative()
             .size_full()
-            .px(px(PADDING))
+            .px(dp(PADDING))
             .border_r_1()
             .border_b_1()
             .border_color(colors.border)
@@ -1160,7 +1168,7 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             Some(old) => {
                 let old =
                     div().min_w_0().truncate().line_through().text_color(colors.text_muted).child(describe(old).0);
-                h_flex().w_full().gap(px(8.)).when(right, |pair| pair.justify_end()).child(old).child(text.flex_none())
+                h_flex().w_full().gap(dp(8.)).when(right, |pair| pair.justify_end()).child(old).child(text.flex_none())
             }
             None => text.w_full(),
         };
@@ -1257,8 +1265,26 @@ impl<M: GridModel> TableDelegate for Cells<M> {
     }
 }
 
+/// What the widths of the columns depend on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Scale {
+    /// The width of a letter.
+    glyph: Pixels,
+    zoom: f32,
+}
+
+impl Scale {
+    fn now(cx: &App) -> Self {
+        Self { glyph: code_glyph(cx), zoom: zoom(cx) }
+    }
+
+    fn pixels(self, length: f32) -> Pixels {
+        px(length * self.zoom)
+    }
+}
+
 /// Picks column widths from the header and the first rows.
-fn fit_widths(model: &impl GridModel, glyph: Pixels) -> Vec<Pixels> {
+fn fit_widths(model: &impl GridModel, scale: Scale) -> Vec<Pixels> {
     let columns = model.columns().iter().enumerate();
     let width = |(index, column): (usize, &Column)| {
         let length = |row: usize| {
@@ -1268,7 +1294,8 @@ fn fit_widths(model: &impl GridModel, glyph: Pixels) -> Vec<Pixels> {
         let cells = (0..model.row_count().min(100)).map(length).max().unwrap_or(0);
         // The header also holds the sort arrow and, for keys, an icon.
         let header = column.name.width() + 4;
-        (glyph * cells.max(header) as f32 + px(2. * PADDING + 2.)).clamp(px(60.), px(MAX_AUTO_WIDTH))
+        let width = scale.glyph * cells.max(header) as f32 + scale.pixels(2. * PADDING + 2.);
+        width.clamp(scale.pixels(60.), scale.pixels(MAX_AUTO_WIDTH))
     };
     columns.map(width).collect()
 }

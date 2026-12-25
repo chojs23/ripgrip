@@ -3,8 +3,8 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui_kit::{
-    App, ClickEvent, Context, Div, ElementId, Hsla, MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, Role,
-    SharedString, Window,
+    App, ClickEvent, Context, Div, ElementId, Hsla, MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, Rems,
+    Role, SharedString, Window,
     assets::IconName,
     base::{TestSupportExt as _, actions::Confirm},
     canvas,
@@ -22,7 +22,7 @@ use gpui_kit::{
     px,
 };
 
-use crate::theme::{ISLAND_RADIUS, ROW_HEIGHT, SMALL_TEXT, TEXT, TOOLBAR_HEIGHT, palette};
+use crate::theme::{ISLAND_RADIUS, ROW_HEIGHT, SMALL_TEXT, TEXT, TOOLBAR_HEIGHT, dp, palette, pixels};
 
 /// What these functions return: an element that its user can still give a size, a
 /// click handler and more content.
@@ -54,8 +54,8 @@ pub fn tinted_icon_button(icon: IconName, label: &'static str, enabled: bool, ti
     let color = if enabled { tint } else { palette(cx).text_faint };
     Button::new(label)
         .ghost()
-        .with_size(Size::Size(px(26.)))
-        .icon(Icon::new(icon).size(px(16.)).text_color(color))
+        .with_size(Size::Size(pixels(dp(26.), cx)))
+        .icon(Icon::new(icon).size(dp(16.)).text_color(color))
         .tooltip(label)
         .accessibility_label(label)
         .disabled(!enabled)
@@ -93,11 +93,11 @@ pub fn tree_row(row: TreeRow, on_toggle: OnClick, cx: &App) -> impl Control + us
     let TreeRow { index, depth, open, icon, tint, label, detail, is_message, selected, focused } = row;
     let arrow = open.map(|open| {
         let icon = if open { IconName::ChevronDown } else { IconName::ChevronRight };
-        Icon::new(icon).size(px(12.)).text_color(colors.text_muted)
+        Icon::new(icon).size(dp(12.)).text_color(colors.text_muted)
     });
     let arrow = h_flex()
         .id("arrow")
-        .size(px(18.))
+        .size(dp(18.))
         .justify_center()
         .flex_none()
         .children(arrow)
@@ -115,11 +115,11 @@ pub fn tree_row(row: TreeRow, on_toggle: OnClick, cx: &App) -> impl Control + us
         .test_support()
         .relative()
         .w_full()
-        .pl(px(6. + depth as f32 * INDENT))
-        .pr(px(6.))
+        .pl(dp(6. + depth as f32 * INDENT))
+        .pr(dp(6.))
         .h(ROW_HEIGHT)
-        .gap(px(4.))
-        .rounded(px(5.))
+        .gap(dp(4.))
+        .rounded(dp(5.))
         .overflow_hidden()
         .whitespace_nowrap()
         .map(|row| match (selected, focused) {
@@ -128,7 +128,7 @@ pub fn tree_row(row: TreeRow, on_toggle: OnClick, cx: &App) -> impl Control + us
             _ => row.hover(|style| style.bg(colors.hover)),
         })
         .child(arrow)
-        .child(Icon::new(icon).size(px(15.)).text_color(tint).mr(px(2.)))
+        .child(Icon::new(icon).size(dp(15.)).text_color(tint).mr(dp(2.)))
         .child(name)
         .child(detail)
 }
@@ -195,9 +195,9 @@ pub fn icon_label(icon: IconName, text: impl Into<SharedString>, color: Hsla) ->
     let text = text.into();
     h_flex()
         .items_start()
-        .gap(px(6.))
+        .gap(dp(6.))
         .text_color(color)
-        .child(Icon::new(icon).size(px(15.)).text_color(color).mt(px(1.)))
+        .child(Icon::new(icon).size(dp(15.)).text_color(color).mt(dp(1.)))
         .child(div().id("message").aria_label(text.clone()).test_support().flex_1().min_w_0().child(text))
 }
 
@@ -205,17 +205,17 @@ pub fn icon_label(icon: IconName, text: impl Into<SharedString>, color: Hsla) ->
 pub fn error_bar(error: impl Into<SharedString>, cx: &App) -> Div {
     let colors = palette(cx);
     let message = icon_label(IconName::CircleAlert, error, colors.danger);
-    message.flex_none().px(px(12.)).py(px(6.)).border_b_1().border_color(colors.border)
+    message.flex_none().px(dp(12.)).py(dp(6.)).border_b_1().border_color(colors.border)
 }
 
 /// A hairline between toolbar groups.
 pub fn toolbar_separator(cx: &App) -> Div {
-    div().w(px(1.)).h(px(18.)).mx(px(2.)).flex_none().bg(palette(cx).control_edge)
+    div().w(dp(1.)).h(dp(18.)).mx(dp(2.)).flex_none().bg(palette(cx).control_edge)
 }
 
 /// Shown while the database works.
 pub fn spinner(cx: &App) -> impl IntoElement + use<> {
-    let spinner = Spinner::new().with_size(Size::Size(px(14.))).color(palette(cx).text_muted);
+    let spinner = Spinner::new().with_size(Size::Size(pixels(dp(14.), cx))).color(palette(cx).text_muted);
     div().id("loading").aria_label("Loading").test_support().child(spinner)
 }
 
@@ -227,10 +227,10 @@ pub fn toolbar(cx: &App) -> Div {
         .min_h(TOOLBAR_HEIGHT)
         .flex_none()
         .flex_wrap()
-        .px(px(8.))
-        .py(px(3.))
-        .gap_x(px(4.))
-        .gap_y(px(2.))
+        .px(dp(8.))
+        .py(dp(3.))
+        .gap_x(dp(4.))
+        .gap_y(dp(2.))
         .border_b_1()
         .border_color(palette(cx).border)
 }
@@ -252,18 +252,18 @@ pub fn tab(
         .aria_selected(selected)
         .test_support()
         .group("tab")
-        .h(px(28.))
+        .h(dp(28.))
         .flex_none()
-        .px(px(9.))
-        .gap(px(6.))
-        .rounded(px(6.))
+        .px(dp(9.))
+        .gap(dp(6.))
+        .rounded(dp(6.))
         .border_1()
         .border_color(gpui_kit::transparent_black())
         .map(|tab| match selected {
             true => tab.bg(colors.tab_selected).border_color(colors.tab_edge).text_color(colors.text),
             false => tab.text_color(colors.text_muted).hover(|style| style.bg(colors.hover)),
         })
-        .child(Icon::new(icon).size(px(15.)).text_color(tint))
+        .child(Icon::new(icon).size(dp(15.)).text_color(tint))
         .child(title)
 }
 
@@ -278,7 +278,7 @@ pub fn closable_tab<T: Control>(
     let (click, middle) = (on_close.clone(), on_close);
     let button = tab_button(IconName::X, format!("Close {title}"), cx, move |_, window, cx| click(window, cx))
         .when(!selected, |button| button.invisible().group_hover("tab", |style| style.visible()));
-    tab.pr(px(6.)).child(button).on_mouse_down(MouseButton::Middle, move |_, window, cx| middle(window, cx))
+    tab.pr(dp(6.)).child(button).on_mouse_down(MouseButton::Middle, move |_, window, cx| middle(window, cx))
 }
 
 /// A tab with a pin in place of the close button. A click takes the pin out.
@@ -288,7 +288,7 @@ pub fn pinned_tab<T: Control>(
     cx: &App,
     on_unpin: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> T {
-    tab.pr(px(6.)).child(tab_button(IconName::Pin, format!("Unpin {title}"), cx, on_unpin))
+    tab.pr(dp(6.)).child(tab_button(IconName::Pin, format!("Unpin {title}"), cx, on_unpin))
 }
 
 fn tab_button<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
@@ -306,10 +306,10 @@ fn tab_button<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
         .flex()
         .items_center()
         .justify_center()
-        .size(px(16.))
-        .rounded(px(4.))
+        .size(dp(16.))
+        .rounded(dp(4.))
         .hover(|style| style.bg(colors.hover))
-        .child(Icon::new(icon).size(px(11.)).text_color(colors.text_muted))
+        .child(Icon::new(icon).size(dp(11.)).text_color(colors.text_muted))
         .on_click(move |event, window, cx| {
             // Otherwise the same click also selects the tab.
             cx.stop_propagation();
@@ -351,8 +351,7 @@ pub fn ask(
             window.close_dialog(cx);
             click(window, cx);
         });
-        plain(dialog, cx)
-            .w(px(400.))
+        plain(dialog, dp(400.), cx)
             .title(title)
             .child(div().text_size(TEXT).child(message.clone()))
             .on_ok(move |_, window, cx| {
@@ -368,8 +367,7 @@ pub fn tell(title: &'static str, message: String, window: &mut Window, cx: &mut 
     window.open_dialog(cx, move |dialog, _, cx| {
         let close = Button::new("ok").label("OK").primary();
         let close = dialog_button(close, |window, cx| window.close_dialog(cx));
-        plain(dialog, cx)
-            .w(px(400.))
+        plain(dialog, dp(400.), cx)
             .title(title)
             .child(div().text_size(TEXT).child(message.clone()))
             .footer(h_flex().justify_end().child(close))
@@ -377,15 +375,15 @@ pub fn tell(title: &'static str, message: String, window: &mut Window, cx: &mut 
 }
 
 /// Dialogs appear at once, and only their buttons and Escape close them.
-pub fn plain(dialog: Dialog, cx: &App) -> Dialog {
-    dialog.entrance(DialogEntrance::None).overlay_closable(false).bg(palette(cx).popup)
+pub fn plain(dialog: Dialog, width: Rems, cx: &App) -> Dialog {
+    dialog.w(pixels(width, cx)).entrance(DialogEntrance::None).overlay_closable(false).bg(palette(cx).popup)
 }
 
 /// Cancel, and the button that does what the dialog is for.
 pub fn dialog_footer(ok: &'static str, enabled: bool, on_ok: impl Fn(&mut Window, &mut App) + 'static) -> Div {
     let cancel = dialog_button(Button::new("cancel").label("Cancel"), |window, cx| window.close_dialog(cx));
     let ok = dialog_button(Button::new("ok").label(ok).primary().disabled(!enabled), on_ok);
-    h_flex().justify_end().gap(px(8.)).child(cancel).child(ok)
+    h_flex().justify_end().gap(dp(8.)).child(cancel).child(ok)
 }
 
 /// A button that Enter presses while it has the focus. A dialog would take Enter as
@@ -393,8 +391,13 @@ pub fn dialog_footer(ok: &'static str, enabled: bool, on_ok: impl Fn(&mut Window
 pub fn dialog_button(button: Button, on_press: impl Fn(&mut Window, &mut App) + 'static) -> Div {
     let click = Rc::new(on_press);
     let enter = click.clone();
-    let button = button.min_w(px(72.)).h(px(28.)).on_click(move |_, window, cx| click(window, cx));
+    let button = button.min_w(dp(72.)).h(dp(28.)).on_click(move |_, window, cx| click(window, cx));
     div().child(button).on_action(move |_: &Confirm, window, cx| enter(window, cx))
+}
+
+/// Gives a menu the size for a list of any length.
+pub fn long_menu(menu: PopupMenu, length: usize, cx: &App) -> PopupMenu {
+    menu.min_w(pixels(dp(200.), cx)).scrollable(length > 12).max_h(pixels(dp(320.), cx))
 }
 
 /// A button that opens a list of options. `name` is what a screen reader says.
@@ -418,8 +421,8 @@ pub fn choice_from<T: Copy + PartialEq + 'static>(
     on_choose: impl Fn(T, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     let (options, on_choose) = (options.into_iter().collect::<Vec<_>>(), Rc::new(on_choose));
-    opens_menu(button.label(label(current)).dropdown_caret(true), move |menu, _, _| {
-        let menu = menu.min_w(px(200.)).scrollable(options.len() > 12).max_h(px(320.));
+    opens_menu(button.label(label(current)).dropdown_caret(true), move |menu, _, cx| {
+        let menu = long_menu(menu, options.len(), cx);
         options.iter().fold(menu, |menu, option| {
             let (on_choose, option) = (on_choose.clone(), *option);
             let item = PopupMenuItem::new(label(option)).checked(option == current);

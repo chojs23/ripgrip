@@ -12,7 +12,6 @@ use gpui_kit::{
     component::{h_flex, v_flex},
     div,
     prelude::{FluentBuilder as _, *},
-    px,
 };
 use rdg_db::{
     DataSource, Outcome, Result,
@@ -26,7 +25,7 @@ use crate::{
     results::ResultView,
     stop_dialog::ask_to_stop,
     table_tab::read_only_mark,
-    theme::palette,
+    theme::{dp, palette},
     widgets::{error_bar, icon_button, small_text, spinner, tab, tinted_icon_button, toggle_button, toolbar},
     workspace::Workspace,
 };
@@ -315,16 +314,16 @@ impl Render for StatusTab {
                 .id(("fact", index))
                 .aria_label(SharedString::from(format!("{}: {text}", fact.name)))
                 .test_support()
-                .min_w(px(130.))
-                .px(px(10.))
-                .py(px(6.))
-                .rounded(px(6.))
+                .min_w(dp(130.))
+                .px(dp(10.))
+                .py(dp(6.))
+                .rounded(dp(6.))
                 .border_1()
                 .border_color(colors.border)
                 .child(small_text(fact.name, colors.text_muted))
                 .child(text)
         });
-        let facts = h_flex().flex_none().flex_wrap().gap(px(8.)).p(px(10.)).children(facts);
+        let facts = h_flex().flex_none().flex_wrap().gap(dp(8.)).p(dp(10.)).children(facts);
 
         let tabs = self.lists.iter().enumerate().map(|(index, list)| {
             let selected = index == self.shown;
@@ -335,7 +334,7 @@ impl Render for StatusTab {
             });
             tab(("list", index).into(), IconName::Table, tint, list.name.into(), selected, cx).on_click(choose)
         });
-        let tabs = h_flex().id("lists").role(Role::TabList).flex_1().gap(px(4.)).children(tabs);
+        let tabs = h_flex().id("lists").role(Role::TabList).flex_1().gap(dp(4.)).children(tabs);
         let stops = self.stops(cx).iter().map(|stop| {
             let (icon, label) = match stop {
                 Stop::Query => (IconName::Ban, "Stop Query"),
@@ -344,12 +343,12 @@ impl Render for StatusTab {
             let button = icon_button(icon, label, !self.chosen(*stop, cx).is_empty(), cx);
             button.on_click(cx.listener(|tab, _, window, cx| tab.ask_to_stop(*stop, window, cx)))
         });
-        let stops = h_flex().gap(px(4.)).children(stops);
+        let stops = h_flex().gap(dp(4.)).children(stops);
         let lock = self.source.read_only.then(|| read_only_mark(cx));
         let tabs = toolbar(cx).border_t_1().child(tabs).child(stops).children(lock);
         let list = self.lists.get(self.shown).map(|list| match &list.problem {
             Some(problem) => {
-                let text = div().max_w(px(460.)).text_center().child(small_text(problem.clone(), colors.text_muted));
+                let text = div().max_w(dp(460.)).text_center().child(small_text(problem.clone(), colors.text_muted));
                 h_flex().size_full().justify_center().child(text).into_any_element()
             }
             None => list.rows.clone().into_any_element(),

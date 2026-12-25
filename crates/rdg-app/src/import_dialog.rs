@@ -8,7 +8,6 @@ use gpui_kit::{
     component::{checkbox::Checkbox, h_flex, v_flex},
     div,
     prelude::*,
-    px,
 };
 use rdg_db::{
     ColumnInfo, DataSource, Table,
@@ -18,7 +17,7 @@ use rdg_db::{
 
 use crate::{
     backend::Work,
-    theme::{CODE_FONT, palette},
+    theme::{code_font, dp, palette},
     widgets::{choice, icon_label},
     work_dialog::{Done, Words, WorkDialog, WorkForm},
     workspace::Workspace,
@@ -73,7 +72,7 @@ impl ImportForm {
             form.read(None, cx);
             form
         });
-        WorkDialog::open(words, px(680.), (form, None), workspace, on_done, window, cx);
+        WorkDialog::open(words, dp(680.), (form, None), workspace, on_done, window, cx);
     }
 
     /// Reads the first records. Without a format, it is guessed.
@@ -167,18 +166,18 @@ impl ImportForm {
             });
         let values = field.map(|field| first_values(preview, field, cx));
         h_flex()
-            .gap(px(12.))
+            .gap(dp(12.))
             .child(
                 h_flex()
-                    .w(px(220.))
+                    .w(dp(220.))
                     .flex_none()
-                    .gap(px(8.))
+                    .gap(dp(8.))
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .child(column.name.clone())
                     .child(div().text_color(colors.text_faint).child(column.type_name.clone())),
             )
-            .child(div().w(px(190.)).flex_none().child(field_choice))
+            .child(div().w(dp(190.)).flex_none().child(field_choice))
             .children(values)
     }
 }
@@ -195,10 +194,10 @@ impl Render for ImportForm {
         let error = self.error.clone().map(|error| icon_label(IconName::CircleAlert, error, colors.danger));
         let content = self.preview.as_ref().map(|preview| {
             let rows = (0..self.columns.len()).map(|index| self.row(index, preview, cx));
-            let rows = v_flex().id("fields").max_h(px(320.)).overflow_y_scroll().p(px(3.)).gap(px(6.)).children(rows);
-            v_flex().gap(px(14.)).child(self.options(preview.format, cx)).child(rows)
+            let rows = v_flex().id("fields").max_h(dp(320.)).overflow_y_scroll().p(dp(3.)).gap(dp(6.)).children(rows);
+            v_flex().gap(dp(14.)).child(self.options(preview.format, cx)).child(rows)
         });
-        v_flex().gap(px(12.)).children(content).children(error)
+        v_flex().gap(dp(12.)).children(content).children(error)
     }
 }
 
@@ -238,7 +237,7 @@ pub fn format_options(
         .checked(format.has_header)
         .on_change(move |on, window, cx| on_format(CsvFormat { has_header: *on, ..format }, window, cx));
     let nulls = Checkbox::new("nulls").label("Empty is NULL").checked(empty_is_null).on_change(on_nulls);
-    h_flex().flex_wrap().gap(px(12.)).child(delimiter).child(encoding).child(header).child(nulls)
+    h_flex().flex_wrap().gap(dp(12.)).child(delimiter).child(encoding).child(header).child(nulls)
 }
 
 /// Shows what the first records have in a field.
@@ -253,7 +252,7 @@ pub fn first_values(preview: &Preview, field: usize, cx: &App) -> Div {
         .flex_1()
         .min_w_0()
         .truncate()
-        .font_family(CODE_FONT)
+        .font_family(code_font(cx))
         .text_color(palette(cx).text_muted)
         .child(values.join(" · "))
 }

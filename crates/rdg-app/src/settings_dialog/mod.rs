@@ -15,18 +15,17 @@ use gpui_kit::{
     },
     div,
     prelude::{FluentBuilder as _, *},
-    px,
 };
 use rdg_db::Settings;
 use uuid::Uuid;
 
 pub use self::items::{ITEMS, Item};
-use self::shortcuts::Waiting;
+use self::{items::FontChoice, shortcuts::Waiting};
 use crate::{
     keys,
     search_list::{self, Key, search_row},
     settings,
-    theme::{TEXT, palette},
+    theme::{TEXT, dp, palette, pixels},
     widgets::{dialog_button, icon_label, plain},
     workspace::Workspace,
 };
@@ -64,6 +63,8 @@ pub struct SettingsDialog {
     search: Entity<InputState>,
     /// The command that the next key press is for.
     waiting: Option<Waiting>,
+    text_font: FontChoice,
+    code_font: FontChoice,
     error: Option<String>,
     _typed: Subscription,
 }
@@ -93,6 +94,8 @@ impl SettingsDialog {
                 marked: at,
                 search,
                 waiting: None,
+                text_font: items::text_font(window, cx),
+                code_font: items::code_font(window, cx),
                 error: None,
                 _typed: typed,
             }
@@ -102,8 +105,7 @@ impl SettingsDialog {
         window.open_dialog(cx, move |dialog, _, cx| {
             let close = Button::new("close").label("Close").primary();
             let close = dialog_button(close, |window, cx| window.close_dialog(cx));
-            plain(dialog, cx)
-                .w(px(860.))
+            plain(dialog, dp(860.), cx)
                 .title("Settings")
                 .child(form.clone())
                 // Enter in the search field is no reason to close.
@@ -140,7 +142,7 @@ impl SettingsDialog {
                 .on_click(cx.listener(move |form, _, window, cx| form.show_page(page, window, cx)))
                 .child(page.title())
         });
-        v_flex().w(px(170.)).flex_none().gap(px(2.)).children(pages)
+        v_flex().w(dp(170.)).flex_none().gap(dp(2.)).children(pages)
     }
 
     fn item(&self, item: &Item, cx: &mut Context<Self>) -> AnyElement {
@@ -186,11 +188,11 @@ impl SettingsDialog {
 /// A line of the form, with the name at the left.
 fn row(name: impl Into<SharedString>) -> Div {
     let name = div().flex_1().min_w_0().truncate().child(name.into());
-    h_flex().min_h(px(32.)).flex_none().px(px(8.)).gap(px(8.)).rounded(px(5.)).child(name)
+    h_flex().min_h(dp(32.)).flex_none().px(dp(8.)).gap(dp(8.)).rounded(dp(5.)).child(name)
 }
 
 fn heading(text: &'static str) -> AnyElement {
-    div().pt(px(8.)).px(px(8.)).font_weight(FontWeight::SEMIBOLD).child(text).into_any_element()
+    div().pt(dp(8.)).px(dp(8.)).font_weight(FontWeight::SEMIBOLD).child(text).into_any_element()
 }
 
 impl Render for SettingsDialog {
@@ -207,24 +209,24 @@ impl Render for SettingsDialog {
             .min_w_0()
             .h_full()
             .overflow_y_scroll()
-            .pr(px(12.))
+            .pr(dp(12.))
             .children(lines)
             .when(is_empty, |list| {
-                list.child(div().px(px(8.)).py(px(6.)).text_color(colors.text_muted).child("Nothing found"))
+                list.child(div().px(dp(8.)).py(dp(6.)).text_color(colors.text_muted).child("Nothing found"))
             });
         // The arrow keys in the field move through the pages.
         let search = div()
             .key_context(search_list::CONTEXT)
             .on_action(cx.listener(Self::on_key))
             .child(Input::new(&self.search).aria_label("Find Setting"));
-        let height = px(440.).min(window.viewport_size().height - px(190.));
+        let height = pixels(dp(440.), cx).min(window.viewport_size().height - pixels(dp(190.), cx));
         let error = self.error.clone().map(|error| icon_label(IconName::CircleAlert, error, colors.danger));
         let pages = self.pages(is_searching, cx);
         v_flex()
             .text_size(TEXT)
-            .gap(px(10.))
+            .gap(dp(10.))
             .child(search)
-            .child(h_flex().items_stretch().h(height).gap(px(14.)).child(pages).child(lines))
+            .child(h_flex().items_stretch().h(height).gap(dp(14.)).child(pages).child(lines))
             .children(error)
     }
 }

@@ -9,7 +9,7 @@ use std::{
 };
 
 use gpui_kit::{
-    App, Context, Div, Entity, FocusHandle, Pixels, SharedString, Subscription, Window,
+    App, Context, Div, Entity, FocusHandle, Rems, SharedString, Subscription, Window,
     assets::IconName,
     component::{
         Disableable as _, WindowExt as _,
@@ -17,14 +17,13 @@ use gpui_kit::{
         h_flex, v_flex,
     },
     prelude::*,
-    px,
 };
 use rdg_db::{DataSource, ErrorKind, Outcome};
 
 use crate::{
     action::counted,
     backend::{Backend, Command, Event, SessionHandle, Work},
-    theme::{TEXT, palette},
+    theme::{TEXT, dp, palette},
     widgets::{dialog_button, icon_label, plain, small_text, spinner},
     workspace::Workspace,
 };
@@ -76,7 +75,7 @@ impl<F: WorkForm> WorkDialog<F> {
     /// `on_done` is called once all of the work is done. `focus` is where typing starts.
     pub fn open(
         words: Words,
-        width: Pixels,
+        width: Rems,
         (form, focus): (Entity<F>, Option<FocusHandle>),
         workspace: &Entity<Workspace>,
         on_done: impl Fn(Done, &mut Window, &mut App) + 'static,
@@ -102,8 +101,7 @@ impl<F: WorkForm> WorkDialog<F> {
         window.defer(cx, move |window, cx| focus.focus(window, cx));
         window.open_dialog(cx, move |view, _, cx| {
             let (enter, escape) = (dialog.clone(), dialog.clone());
-            plain(view, cx)
-                .w(width)
+            plain(view, width, cx)
                 .title(dialog.read(cx).words.title.clone())
                 .child(dialog.clone())
                 .on_ok(move |_, window, cx| {
@@ -130,9 +128,9 @@ impl<F: WorkForm> WorkDialog<F> {
         let progress = this.running.map(|count| {
             let stopping = this.stop.load(Ordering::Relaxed);
             let text = if stopping { "Stopping…".into() } else { counted(count, this.words.noun) };
-            h_flex().gap(px(8.)).child(spinner(cx)).child(small_text(text, palette(cx).text_muted))
+            h_flex().gap(dp(8.)).child(spinner(cx)).child(small_text(text, palette(cx).text_muted))
         });
-        h_flex().justify_end().gap(px(8.)).children(progress).child(cancel).child(ok)
+        h_flex().justify_end().gap(dp(8.)).children(progress).child(cancel).child(ok)
     }
 
     /// Cancel first stops the work. The dialog then says what is left of it.
@@ -202,6 +200,6 @@ impl<F: WorkForm> Render for WorkDialog<F> {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let danger = palette(cx).danger;
         let error = self.error.clone().map(|error| icon_label(IconName::CircleAlert, error, danger));
-        v_flex().text_size(TEXT).gap(px(12.)).child(self.form.clone()).children(error)
+        v_flex().text_size(TEXT).gap(dp(12.)).child(self.form.clone()).children(error)
     }
 }

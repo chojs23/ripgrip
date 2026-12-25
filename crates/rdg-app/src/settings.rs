@@ -1,6 +1,6 @@
 //! Puts what the user has set into effect.
 
-use gpui_kit::{App, Context, Entity, Global, Subscription, px};
+use gpui_kit::{App, Context, Entity, Global, Subscription};
 use rdg_db::{Result, Settings};
 
 use crate::{keys, theme, workspace::Workspace};
@@ -14,7 +14,7 @@ pub fn settings(cx: &App) -> &Settings {
 }
 
 pub fn apply(settings: Settings, cx: &mut App) {
-    theme::set_code_text(px(settings.code_size as f32), cx);
+    theme::apply(&settings, cx);
     keys::apply(&settings.shortcuts, cx);
     cx.set_global(Current(settings));
 }

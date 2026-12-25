@@ -11,7 +11,7 @@ use std::{path::PathBuf, rc::Rc};
 
 use gpui_kit::{
     AnyElement, App, ClipboardItem, Context, Div, Entity, EventEmitter, Font, FontWeight, Hsla, Image, ImageFormat,
-    Pixels, SharedString, TextRun, UniformListScrollHandle, Window,
+    Rems, SharedString, TextRun, UniformListScrollHandle, Window,
     assets::IconName,
     base::TestSupportExt as _,
     component::{Sizable as _, Size, button::Button, h_flex, menu::PopupMenuItem, v_flex},
@@ -30,8 +30,8 @@ use crate::{
     files::choose_new_file,
     grid::{Grid, GridModel as _},
     table_data::TableData,
-    theme::{Palette, SMALL_TEXT, TEXT_FONT, TOOLBAR_HEIGHT, palette},
-    widgets::{choice_from, icon_button, opens_menu, small_text, toggle_button, toolbar_separator},
+    theme::{Palette, SMALL_TEXT, TEXT_FONT, TOOLBAR_HEIGHT, dp, palette},
+    widgets::{choice_from, icon_button, long_menu, opens_menu, small_text, toggle_button, toolbar_separator},
 };
 use frame::Style;
 use picture::Weight;
@@ -39,7 +39,7 @@ use plot::ChartPlot;
 
 /// Longer names of columns do not fit into the buttons.
 const BUTTON_LENGTH: usize = 24;
-const MIN_PLOT_HEIGHT: Pixels = px(100.);
+const MIN_PLOT_HEIGHT: Rems = dp(100.);
 const NOTE_GAP: &str = " · ";
 /// Longer names of files are not possible everywhere.
 const FILE_NAME_LENGTH: usize = 80;
@@ -251,16 +251,16 @@ impl ChartView {
         let can_separate = options.y.len() > 1 && options.split.is_none();
         let separate = toggle_button(IconName::Rows2, "Separate Charts", options.separate, cx)
             .on_click(cx.listener(|view, _, _, cx| view.change(cx, |options| options.separate ^= true)));
-        let label = |text: &'static str| div().flex_none().ml(px(6.)).text_color(colors.text_muted).child(text);
+        let label = |text: &'static str| div().flex_none().ml(dp(6.)).text_color(colors.text_muted).child(text);
 
         h_flex()
             .w_full()
             .min_h(TOOLBAR_HEIGHT)
             .flex_none()
             .flex_wrap()
-            .px(px(8.))
-            .py(px(4.))
-            .gap(px(4.))
+            .px(dp(8.))
+            .py(dp(4.))
+            .gap(dp(4.))
             .border_b_1()
             .border_color(colors.border)
             .text_size(SMALL_TEXT)
@@ -275,7 +275,7 @@ impl ChartView {
             .child(label("Split by"))
             .child(self.split_button(options, cx))
             .when(can_separate, |bar| bar.child(separate))
-            .child(h_flex().flex_1().min_w_0().justify_end().child(small_text(self.note.clone(), colors.text_muted)))
+            .child(small_text(self.note.clone(), colors.text_muted).flex_none().ml_auto())
             .child(self.picture_button(cx))
     }
 
@@ -367,14 +367,14 @@ impl ChartView {
         };
         let view = cx.weak_entity();
         let button = Button::new("Y").accessibility_label("Y").label(label).dropdown_caret(true);
-        opens_menu(button.with_size(Size::Small), move |menu, _, _| {
+        opens_menu(button.with_size(Size::Small), move |menu, _, cx| {
             let item = |label: SharedString, is_chosen: bool, choose: Rc<dyn Fn(&mut Options)>| {
                 let view = view.clone();
                 PopupMenuItem::new(label).checked(is_chosen).on_click(move |_, _, cx| {
                     let _ = view.update(cx, |view, cx| view.change(cx, |options| choose(options)));
                 })
             };
-            let menu = menu.min_w(px(200.)).scrollable(numbers.len() > 12).max_h(px(320.));
+            let menu = long_menu(menu, numbers.len(), cx);
             let rows = item("Number of rows".into(), chosen.is_empty(), Rc::new(|options| options.y.clear()));
             numbers.iter().fold(menu.item(rows).separator(), |menu, (column, name)| {
                 let (column, is_chosen) = (*column, chosen.contains(column));
@@ -423,9 +423,9 @@ impl ChartView {
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .px(px(12.))
-                    .py(px(8.))
-                    .gap(px(8.))
+                    .px(dp(12.))
+                    .py(dp(8.))
+                    .gap(dp(8.))
                     .children(above)
                     .children(plots);
                 plots.id("plots").overflow_y_scroll().into_any_element()
@@ -461,12 +461,12 @@ fn legend(kind: Kind, panel: &Panel, cx: &App) -> Option<Div> {
     let keys = panel.series.iter().map(|series| {
         let key = div().flex_none().bg(color_of(series, palette(cx)));
         let key = match kind {
-            Kind::Bars => key.size(px(9.)).rounded(px(2.)),
-            Kind::Line => key.w(px(14.)).h(px(2.)),
-            Kind::Points => key.size(px(8.)).rounded_full(),
+            Kind::Bars => key.size(dp(9.)).rounded(dp(2.)),
+            Kind::Line => key.w(dp(14.)).h(dp(2.)),
+            Kind::Points => key.size(dp(8.)).rounded_full(),
         };
-        h_flex().gap(px(6.)).child(key).child(small_text(series.name.clone(), palette(cx).text_muted))
+        h_flex().gap(dp(6.)).child(key).child(small_text(series.name.clone(), palette(cx).text_muted))
     });
-    let legend = h_flex().flex_none().flex_wrap().gap_x(px(16.)).gap_y(px(2.)).py(px(2.));
+    let legend = h_flex().flex_none().flex_wrap().gap_x(dp(16.)).gap_y(dp(2.)).py(dp(2.));
     (panel.series.len() > 1).then(|| legend.children(keys))
 }

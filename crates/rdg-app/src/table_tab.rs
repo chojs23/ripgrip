@@ -11,7 +11,6 @@ use gpui_kit::{
     },
     div,
     prelude::{FluentBuilder as _, *},
-    px,
 };
 use rdg_db::{
     DataSource, DbObject, Engine, ObjectKind, TabContent, Table, Window as RowWindow,
@@ -28,7 +27,7 @@ use crate::{
     results::{Target, copy_as, export_menus, exported, page_label, pager},
     settings::settings,
     table_data::{Destination, TableData, next_sort},
-    theme::{CODE_FONT, SMALL_TEXT, TEXT, palette},
+    theme::{SMALL_TEXT, TEXT, code_font, dp, palette},
     widgets::{error_bar, icon_button, spinner, text_button, tinted_icon_button, toolbar, toolbar_separator},
     workspace::Workspace,
 };
@@ -479,8 +478,8 @@ impl TableTab {
                 .child(div().flex_1().min_w_0().child(input))
         };
         toolbar(cx)
-            .h(px(30.))
-            .font_family(CODE_FONT)
+            .h(dp(30.))
+            .font_family(code_font(cx))
             .text_size(TEXT)
             .child(field("WHERE", &self.filter))
             .child(field("ORDER BY", &self.order))
@@ -489,7 +488,7 @@ impl TableTab {
 
 /// A lock, for data sources that must not be changed.
 pub fn read_only_mark(cx: &App) -> impl IntoElement + use<> {
-    let lock = Icon::new(IconName::Lock).size(px(14.)).text_color(palette(cx).warning);
+    let lock = Icon::new(IconName::Lock).size(dp(14.)).text_color(palette(cx).warning);
     div().id("read-only").tooltip(|window, cx| Tooltip::new("Read-only").build(window, cx)).child(lock)
 }
 

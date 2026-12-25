@@ -16,7 +16,7 @@ use gpui_kit::{
     },
     div,
     prelude::{FluentBuilder as _, *},
-    px, uniform_list,
+    uniform_list,
 };
 use rdg_db::{DbObject, Engine, ObjectKind, TableKind, find::Search};
 use uuid::Uuid;
@@ -28,7 +28,7 @@ use crate::{
     search_list::{self, search_row},
     settings,
     settings_dialog::ITEMS,
-    theme::{self, ROW_HEIGHT, SMALL_TEXT, TEXT, palette},
+    theme::{self, ROW_HEIGHT, SMALL_TEXT, TEXT, dp, palette},
     widgets::{plain, small_text},
     workspace::Workspace,
 };
@@ -186,8 +186,7 @@ impl GoTo {
         window.defer(cx, move |window, cx| focus.focus(window, cx));
         window.open_dialog(cx, move |dialog, _, cx| {
             let enter = list.clone();
-            plain(dialog, cx)
-                .w(px(680.))
+            plain(dialog, dp(680.), cx)
                 .title("Go to")
                 .overlay_closable(true)
                 .child(list.clone())
@@ -426,9 +425,9 @@ impl GoTo {
         });
         search_row(index, name.clone(), index == self.selected, cx)
             .on_click(press)
-            .child(Icon::new(icon).size(px(15.)).flex_none().text_color(tint))
+            .child(Icon::new(icon).size(dp(15.)).flex_none().text_color(tint))
             .child(div().flex_1().min_w_0().truncate().child(name))
-            .child(div().max_w(px(320.)).truncate().text_size(SMALL_TEXT).text_color(colors.text_muted).child(place))
+            .child(div().max_w(dp(320.)).truncate().text_size(SMALL_TEXT).text_color(colors.text_muted).child(place))
             .into_any_element()
     }
 
@@ -442,9 +441,9 @@ impl GoTo {
                 .aria_label(scope.label())
                 .aria_selected(is_shown)
                 .test_support()
-                .px(px(9.))
-                .py(px(3.))
-                .rounded(px(5.))
+                .px(dp(9.))
+                .py(dp(3.))
+                .rounded(dp(5.))
                 .map(|tab| match is_shown {
                     true => tab.bg(colors.tab_selected).text_color(colors.text),
                     false => tab.text_color(colors.text_muted).hover(|style| style.bg(colors.hover)),
@@ -452,7 +451,7 @@ impl GoTo {
                 .on_click(cx.listener(move |list, _, _, cx| list.show_scope(scope, cx)))
                 .child(scope.label())
         });
-        h_flex().gap(px(2.)).children(scopes)
+        h_flex().gap(dp(2.)).children(scopes)
     }
 
     /// Tables that are not known yet look as if they did not exist.
@@ -509,7 +508,7 @@ impl Render for GoTo {
         let list = uniform_list("things", self.found.len(), rows).track_scroll(&self.scroll).size_full();
         let needs_word = self.scope == Scope::Columns && self.search.read(cx).value().trim().is_empty();
         let empty = if needs_word { "Type a part of the name" } else { "Nothing found" };
-        let empty = div().h(ROW_HEIGHT).px(px(8.)).text_color(colors.text_muted).child(empty);
+        let empty = div().h(ROW_HEIGHT).px(dp(8.)).text_color(colors.text_muted).child(empty);
         let list = div()
             .h(ROW_HEIGHT * ROWS)
             .map(|panel| if self.found.is_empty() { panel.child(empty) } else { panel.child(list) })
@@ -528,7 +527,7 @@ impl Render for GoTo {
                 }
             }))
             .text_size(TEXT)
-            .gap(px(8.))
+            .gap(dp(8.))
             .child(Input::new(&self.search).aria_label("Name"))
             .child(self.scopes(cx))
             .child(list)

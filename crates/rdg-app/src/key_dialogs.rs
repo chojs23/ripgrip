@@ -1,7 +1,7 @@
 //! Makes, renames, copies and deletes keys of Redis, and changes when they expire.
 
 use gpui_kit::{
-    App, Context, Div, Entity, FocusHandle, Focusable as _, Pixels, SharedString, Subscription, Window,
+    App, Context, Div, Entity, FocusHandle, Focusable as _, Rems, SharedString, Subscription, Window,
     component::{
         checkbox::Checkbox,
         h_flex,
@@ -10,7 +10,6 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 use rdg_db::{
     DataSource, Value,
@@ -22,7 +21,7 @@ use crate::{
     action::counted,
     backend::Command,
     change_dialog::{ChangeDialog, ChangeForm, Look},
-    theme::{CODE_FONT, TEXT},
+    theme::{TEXT, code_font, dp},
     widgets::choice,
     workspace::Workspace,
 };
@@ -35,12 +34,12 @@ fn place(source: &DataSource) -> String {
 const NO_TIME: &str = "Type a time from now, such as 90s, 15m, 2h, 7d or 1d 12h";
 
 fn row(label: &'static str, field: impl IntoElement) -> Div {
-    h_flex().gap(px(12.)).child(div().w(px(72.)).flex_none().child(label)).child(div().flex_1().min_w_0().child(field))
+    h_flex().gap(dp(12.)).child(div().w(dp(72.)).flex_none().child(label)).child(div().flex_1().min_w_0().child(field))
 }
 
 /// The names of the keys are only in the commands, so these need more space if there are many.
-fn preview_height(keys: &[Vec<u8>]) -> Pixels {
-    px(if keys.len() > 3 { 200. } else { 84. })
+fn preview_height(keys: &[Vec<u8>]) -> Rems {
+    dp(if keys.len() > 3 { 200. } else { 84. })
 }
 
 // ----------------------------------------------------------------------------
@@ -69,7 +68,7 @@ impl NewKeyForm {
         cx: &mut App,
     ) {
         let title = format!("New Key in {}", place(&source));
-        let look = Look { title, button: "Create", width: px(560.), preview_height: px(84.) };
+        let look = Look { title, button: "Create", width: dp(560.), preview_height: dp(84.) };
         let form = cx.new(|cx| {
             let mut field =
                 |hint: &'static str, cx: &mut Context<Self>| cx.new(|cx| InputState::new(window, cx).placeholder(hint));
@@ -174,14 +173,14 @@ impl Render for NewKeyForm {
             },
         );
         let input = |label: &'static str, state| row(label, Input::new(state).aria_label(label));
-        let value = Textarea::new(&self.value).aria_label("Value").h(px(96.)).text_size(TEXT);
+        let value = Textarea::new(&self.value).aria_label("Value").h(dp(96.)).text_size(TEXT);
         v_flex()
-            .gap(px(10.))
+            .gap(dp(10.))
             .child(input("Name", &self.name))
             .child(row("Type", h_flex().child(kind)))
             .children(self.part_label().map(|label| input(label, &self.part)))
             .when(self.kind == KeyKind::SortedSet, |form| form.child(input("Score", &self.score)))
-            .when(self.has_value(), |form| form.child(row("Value", div().font_family(CODE_FONT).child(value))))
+            .when(self.has_value(), |form| form.child(row("Value", div().font_family(code_font(cx)).child(value))))
             .child(input("Expires in", &self.expiry))
     }
 }
@@ -211,7 +210,7 @@ impl KeyNameForm {
     ) {
         let (verb, button) = if is_copy { ("Duplicate", "Duplicate") } else { ("Rename", "Rename") };
         let title = format!("{verb} Key in {}", place(&source));
-        let look = Look { title, button, width: px(520.), preview_height: px(84.) };
+        let look = Look { title, button, width: dp(520.), preview_height: dp(84.) };
         let form = cx.new(|cx| {
             // A name that is no text cannot be shown in a field, so typing starts from nothing.
             let old = String::from_utf8(key.clone()).unwrap_or_default();
@@ -281,7 +280,7 @@ impl DeleteForm {
         cx: &mut App,
     ) {
         let title = format!("Delete {} in {}", counted(keys.len(), "Key"), place(&source));
-        let look = Look { title, button: "Delete", width: px(520.), preview_height: preview_height(&keys) };
+        let look = Look { title, button: "Delete", width: dp(520.), preview_height: preview_height(&keys) };
         ChangeDialog::open(look, cx.new(|_| Self { keys }), source, workspace, on_done, window, cx);
     }
 }
@@ -321,7 +320,7 @@ impl ExpiryForm {
         cx: &mut App,
     ) {
         let title = format!("Change Expiry of {} in {}", counted(keys.len(), "Key"), place(&source));
-        let look = Look { title, button: "Change", width: px(520.), preview_height: preview_height(&keys) };
+        let look = Look { title, button: "Change", width: dp(520.), preview_height: preview_height(&keys) };
         let form = cx.new(|cx| {
             let old = seconds.map(key_commands::span_text).unwrap_or_default();
             let time = cx.new(|cx| {
@@ -365,7 +364,7 @@ impl Render for ExpiryForm {
             form.is_never = *on;
             cx.notify();
         }));
-        let time = h_flex().gap(px(12.)).child("Expires in").child(div().flex_1().child(time));
-        v_flex().gap(px(10.)).child(time).child(never)
+        let time = h_flex().gap(dp(12.)).child("Expires in").child(div().flex_1().child(time));
+        v_flex().gap(dp(10.)).child(time).child(never)
     }
 }

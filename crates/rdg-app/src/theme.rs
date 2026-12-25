@@ -10,21 +10,43 @@ use std::{
 };
 
 use gpui_kit::{
-    App, Hsla, Pixels, SharedString,
+    App, Hsla, Pixels, Rems, SharedString,
     component::{ActiveTheme as _, Theme, ThemeMode, ThemeRegistry},
-    px, transparent_black,
+    font, px, rems, transparent_black,
 };
-use rdg_db::SourceColor;
+use rdg_db::{Look, Settings, SourceColor};
 use serde_json::json;
 
-pub const ISLAND_RADIUS: Pixels = px(10.);
-pub const ISLAND_GAP: Pixels = px(6.);
-pub const ROW_HEIGHT: Pixels = px(24.);
-pub const TITLE_BAR_HEIGHT: Pixels = px(40.);
-pub const TOOLBAR_HEIGHT: Pixels = px(36.);
-pub const TEXT: Pixels = px(13.);
-pub const SMALL_TEXT: Pixels = px(12.);
+/// The library sizes its controls in rem and their text at 0.875 rem. With this many pixels in
+/// a rem, that text is as large as ours.
+const REM: f32 = 13. / 0.875;
 
+/// A length that is this many pixels long without a zoom.
+///
+/// Every size of the interface is made with this, so that all of it grows with the zoom.
+pub const fn dp(length: f32) -> Rems {
+    rems(length / REM)
+}
+
+/// How large a length is now, for what is measured or painted by hand.
+pub fn pixels(length: Rems, cx: &App) -> Pixels {
+    length.to_pixels(cx.theme().font_size)
+}
+
+/// How much larger than usual everything is.
+pub fn zoom(cx: &App) -> f32 {
+    cx.theme().font_size / px(REM)
+}
+
+pub const ISLAND_RADIUS: Rems = dp(10.);
+pub const ISLAND_GAP: Rems = dp(6.);
+pub const ROW_HEIGHT: Rems = dp(24.);
+pub const TITLE_BAR_HEIGHT: Rems = dp(40.);
+pub const TOOLBAR_HEIGHT: Rems = dp(36.);
+pub const TEXT: Rems = dp(13.);
+pub const SMALL_TEXT: Rems = dp(12.);
+
+/// The fonts that come with the app.
 pub const TEXT_FONT: &str = "Inter";
 pub const CODE_FONT: &str = "JetBrains Mono";
 
@@ -185,64 +207,82 @@ pub fn add_fonts(cx: &mut App) {
     let fonts = TEXT_FONT_FILES.into_iter().chain([code]).map(Cow::Borrowed).collect();
     cx.text_system().add_fonts(fonts).expect("the bundled fonts are valid");
     let mut theme = Theme::default();
-    name_fonts(&mut theme);
-    theme.mono_font_size = TEXT;
+    theme.font_family = SharedString::new_static(TEXT_FONT);
+    theme.mono_font_family = SharedString::new_static(CODE_FONT);
     cx.set_global(theme);
 }
 
+/// Lets our themes build on those of the library, which it only loads when there is none yet.
 pub fn install(cx: &mut App) {
-    // The library only loads its own colours, which ours build on, when there is no theme yet.
     let registry = ThemeRegistry::global(cx);
     let (light, dark) = (registry.default_light_theme().clone(), registry.default_dark_theme().clone());
     let theme = Theme::global_mut(cx);
     (theme.light_theme, theme.dark_theme) = (light, dark);
-    set_mode(cx.window_appearance().into(), cx);
 }
 
-fn name_fonts(theme: &mut Theme) {
-    theme.font_family = SharedString::new_static(TEXT_FONT);
-    theme.mono_font_family = SharedString::new_static(CODE_FONT);
-}
-
-/// Switches to the dark or light theme, in all windows.
-pub fn set_mode(mode: ThemeMode, cx: &mut App) {
-    // The new theme brings its own size.
-    let code_text = code_text(cx);
+/// Makes all windows look as the user wants.
+pub fn apply(settings: &Settings, cx: &mut App) {
+    let mode = match settings.look {
+        Look::System => cx.window_appearance().into(),
+        Look::Light => ThemeMode::Light,
+        Look::Dark => ThemeMode::Dark,
+    };
+    let text_font = installed(settings.text_font.as_deref(), TEXT_FONT, cx);
+    let code_font = installed(settings.code_font.as_deref(), CODE_FONT, cx);
+    // This loads the colours of the library again, so ours have to come after it.
     Theme::change(mode, None, cx);
     let colors = palette(cx);
     Theme::update(cx, |theme| {
         style(theme, colors);
-        theme.mono_font_size = code_text;
+        let zoom = settings.zoom as f32 / 100.;
+        theme.font_size = px(REM * zoom);
+        theme.mono_font_size = px(settings.code_size as f32 * zoom);
+        theme.radius = px(4. * zoom);
+        theme.radius_lg = pixels_at(ISLAND_RADIUS, zoom);
+        (theme.font_family, theme.mono_font_family) = (text_font, code_font);
     });
 }
 
-/// The size of SQL and data, which the user can choose. All other text has a fixed size.
+fn pixels_at(length: Rems, zoom: f32) -> Pixels {
+    length.to_pixels(px(REM * zoom))
+}
+
+/// The font that the user wants, as long as it is there. Without any font that it knows, the
+/// system could draw no text at all.
+fn installed(wanted: Option<&str>, usual: &'static str, cx: &App) -> SharedString {
+    let is_there = |name: &&str| cx.text_system().all_font_names().iter().any(|installed| installed == name);
+    wanted.filter(is_there).map_or(SharedString::new_static(usual), |name| name.to_owned().into())
+}
+
+/// The font of everything else.
+pub fn text_font(cx: &App) -> SharedString {
+    cx.theme().font_family.clone()
+}
+
+/// The font of SQL and data.
+pub fn code_font(cx: &App) -> SharedString {
+    cx.theme().mono_font_family.clone()
+}
+
+/// The size of SQL and data.
 pub fn code_text(cx: &App) -> Pixels {
     cx.theme().mono_font_size
 }
 
-pub fn set_code_text(size: Pixels, cx: &mut App) {
-    Theme::update(cx, |theme| theme.mono_font_size = size);
-}
-
-/// The width of a letter. In JetBrains Mono they are all 0.6 em wide.
+/// The width of a digit. In a code font, all letters are as wide.
 pub fn code_glyph(cx: &App) -> Pixels {
-    code_text(cx) * 0.6
+    let (text, size) = (cx.text_system(), code_text(cx));
+    let font = text.resolve_font(&font(code_font(cx)));
+    text.ch_advance(font, size).unwrap_or(size * 0.6)
 }
 
 /// The height of a line of data. It is [`ROW_HEIGHT`] for the usual size.
 pub fn code_row_height(cx: &App) -> Pixels {
-    (ROW_HEIGHT + (code_text(cx) - TEXT) * 1.6).round()
+    (pixels(ROW_HEIGHT, cx) + (code_text(cx) - pixels(TEXT, cx)) * 1.6).round()
 }
 
-/// Gives the component library our colours and metrics.
+/// Gives the component library our colours.
 fn style(theme: &mut Theme, p: &Palette) {
-    name_fonts(theme);
-    // The library sizes its controls in rem and their text at 0.875 rem. With this
-    // base, that text is as large as ours.
-    theme.font_size = TEXT / 0.875;
-    theme.radius = px(4.);
-    theme.radius_lg = ISLAND_RADIUS;
     theme.list.active_highlight = false;
 
     let none = transparent_black();

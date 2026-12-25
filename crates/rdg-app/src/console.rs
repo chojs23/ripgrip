@@ -17,7 +17,6 @@ use gpui_kit::{
     },
     div,
     prelude::{FluentBuilder as _, *},
-    px,
 };
 use rdg_db::{Console, DataSource, DbError, DbObject, Engine, Finish, TabContent, Window as RowWindow};
 use rdg_sql::{Bound, StatementKind, completion_context, inspect, statement_kind, tokenize};
@@ -38,7 +37,8 @@ use crate::{
     table_tab::read_only_mark,
     theme::palette,
     widgets::{
-        Question, ask, icon_button, opens_menu, small_text, spinner, tinted_icon_button, toolbar, toolbar_separator,
+        Question, ask, icon_button, long_menu, opens_menu, small_text, spinner, tinted_icon_button, toolbar,
+        toolbar_separator,
     },
     workspace::Workspace,
 };
@@ -744,8 +744,8 @@ impl ConsoleTab {
         }
         let (tab, current) = (cx.weak_entity(), self.source.id);
         let button = Button::new("source").ghost().with_size(Size::Small).label(self.source.title());
-        let menu = opens_menu(button.dropdown_caret(true).tooltip("Data Source"), move |menu, _, _| {
-            sources.iter().fold(menu.scrollable(true).max_h(px(400.)), |menu, (id, name)| {
+        let menu = opens_menu(button.dropdown_caret(true).tooltip("Data Source"), move |menu, _, cx| {
+            sources.iter().fold(long_menu(menu, sources.len(), cx), |menu, (id, name)| {
                 let (tab, id) = (tab.clone(), *id);
                 let item = PopupMenuItem::new(name.clone()).checked(id == current);
                 menu.item(item.on_click(move |_, window, cx| {

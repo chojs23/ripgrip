@@ -19,7 +19,7 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px, relative,
+    relative,
 };
 use rdg_db::{
     Catalog, DataSource, DbObject, Engine, ObjectKind,
@@ -42,7 +42,7 @@ use crate::{
     line_dialog::{GoToLine, ask_for_line},
     settings,
     templates_dialog::TemplatesDialog,
-    theme::{CODE_FONT, code_text, palette},
+    theme::{code_font, code_text, dp, palette, pixels},
     workspace::Workspace,
 };
 
@@ -188,7 +188,7 @@ impl SqlEditor {
             state.set_fold_placeholder_renderer(Some(Rc::new(|_| placeholder())), cx);
             let lsp = state.lsp_mut();
             lsp.completion_provider = Some(Rc::new(language.clone()));
-            lsp.completion_menu.max_width = px(540.);
+            lsp.completion_menu.max_width = pixels(dp(540.), cx);
             let templates = language.templates.clone();
             // The editor would also count what is in front of the word.
             lsp.set_completion_highlighter(Rc::new(move |_, item| {
@@ -617,7 +617,7 @@ impl SqlEditor {
 
 /// Stands behind the first line of what is folded.
 fn placeholder() -> AnyElement {
-    div().ml(px(6.)).px(px(4.)).rounded(px(3.)).opacity(0.6).child("…").into_any_element()
+    div().ml(dp(6.)).px(dp(4.)).rounded(dp(3.)).opacity(0.6).child("…").into_any_element()
 }
 
 /// Changes the text in a way that one Undo takes back.
@@ -662,7 +662,7 @@ impl Render for SqlEditor {
         div()
             .size_full()
             .key_context("SqlEditor")
-            .font_family(CODE_FONT)
+            .font_family(code_font(cx))
             .text_size(code_text(cx))
             .on_action(cx.listener(Self::on_accept))
             .on_action(cx.listener(Self::on_toggle_comment))

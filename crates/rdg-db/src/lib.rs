@@ -66,7 +66,7 @@ pub use layout::ColumnLayout;
 pub use plan::{Actual, Plan, Step};
 pub use secrets::{Credentials, KeychainSecrets, MemorySecrets, Secret, SecretStore};
 pub use session::{Canceller, Finish, Flow, Outcome, Session, Sink};
-pub use settings::{Format, Keywords, Settings};
+pub use settings::{Format, Keywords, Look, Settings};
 pub use source::{DataSource, Engine, SourceColor, TlsFiles, TlsMode};
 pub use store::{Console, HiddenSchemas, Store, WindowState};
 pub use tabs::{SavedGroup, SavedLayout, SavedSplit, SavedTab, SavedTabs, SavedWindow, TabContent};

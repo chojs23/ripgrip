@@ -1,16 +1,25 @@
 //! The settings, each with its name, its page and the control that changes it.
 
 use gpui_kit::{
-    AnyElement, App, Context, SharedString,
-    component::{button::Button, checkbox::Checkbox},
+    AnyElement, App, Context, Entity, SharedString, Subscription, Window,
+    component::{
+        IndexPath,
+        button::Button,
+        checkbox::Checkbox,
+        searchable_list::SearchableVec,
+        select::{Select, SelectEvent, SelectState},
+    },
+    div,
     prelude::*,
 };
-use rdg_db::{Keywords, Settings};
+use rdg_db::{Keywords, Look, Settings};
 
 use crate::{
+    app::ZOOMS,
     settings::settings,
     settings_dialog::{Page, SettingsDialog},
     templates_dialog::TemplatesDialog,
+    theme::{self, dp},
     widgets::choice,
 };
 
@@ -33,6 +42,45 @@ impl Item {
 
 /// Everything but the shortcuts. The search of the whole app finds these too.
 pub const ITEMS: &[Item] = &[
+    Item {
+        id: "theme",
+        page: Page::Appearance,
+        label: "Theme",
+        words: "dark light system mode colours colors",
+        control: |_, label, cx| {
+            let name = |look| match look {
+                Look::System => "Same as the system".into(),
+                Look::Light => "Light".into(),
+                Look::Dark => "Dark".into(),
+            };
+            let options = [Look::System, Look::Light, Look::Dark];
+            pick(label, options, settings(cx).look, name, |settings, look| settings.look = look, cx)
+        },
+    },
+    Item {
+        id: "zoom",
+        page: Page::Appearance,
+        label: "Zoom",
+        words: "scale size larger smaller",
+        control: |_, label, cx| {
+            let name = |zoom| format!("{zoom}%").into();
+            pick(label, ZOOMS, settings(cx).zoom, name, |settings, zoom| settings.zoom = zoom, cx)
+        },
+    },
+    Item {
+        id: "text-font",
+        page: Page::Appearance,
+        label: "Font",
+        words: "typeface family interface",
+        control: |form, label, _| form.text_font.control(label),
+    },
+    Item {
+        id: "code-font",
+        page: Page::Appearance,
+        label: "Font of SQL and data",
+        words: "typeface family editor mono code",
+        control: |form, label, _| form.code_font.control(label),
+    },
     Item {
         id: "code-size",
         page: Page::Appearance,
@@ -116,6 +164,75 @@ pub const ITEMS: &[Item] = &[
         },
     },
 ];
+
+type FontList = SelectState<SearchableVec<SharedString>>;
+
+/// All fonts of the computer to choose from.
+pub(super) struct FontChoice {
+    list: Entity<FontList>,
+    _chosen: Subscription,
+}
+
+impl FontChoice {
+    /// The first font is the usual one, which the settings do not name.
+    pub fn new(
+        usual: &'static str,
+        current: Option<&str>,
+        comes_first: fn(&str) -> bool,
+        set: fn(&mut Settings, Option<String>),
+        window: &mut Window,
+        cx: &mut Context<SettingsDialog>,
+    ) -> Self {
+        let mut fonts = cx.text_system().all_font_names();
+        // Fonts with a dot are for the system itself.
+        fonts.retain(|name| name != usual && !name.starts_with('.'));
+        fonts.sort_by_key(|name| (!comes_first(name), name.to_lowercase()));
+        let fonts: Vec<_> = [usual.to_owned()].into_iter().chain(fonts).map(SharedString::from).collect();
+        let place = fonts.iter().position(|name| Some(name.as_ref()) == current).unwrap_or_default();
+        let list = cx.new(|cx| {
+            SelectState::new(SearchableVec::new(fonts), Some(IndexPath::new(place)), window, cx).searchable(true)
+        });
+        let chosen = cx.subscribe(&list, move |form, _, SelectEvent::Confirm(font): &SelectEvent<_>, cx| {
+            let font = font.as_ref().filter(|font| *font != usual).map(|font: &SharedString| font.to_string());
+            form.change(|settings| set(settings, font), cx);
+        });
+        Self { list, _chosen: chosen }
+    }
+
+    fn control(&self, label: &'static str) -> AnyElement {
+        let list = Select::new(&self.list).accessibility_label(label).search_placeholder("Name of a font");
+        div().w(dp(240.)).child(list).into_any_element()
+    }
+}
+
+pub(super) fn text_font(window: &mut Window, cx: &mut Context<SettingsDialog>) -> FontChoice {
+    let current = settings(cx).text_font.clone();
+    FontChoice::new(
+        theme::TEXT_FONT,
+        current.as_deref(),
+        |_| false,
+        |settings, font| settings.text_font = font,
+        window,
+        cx,
+    )
+}
+
+pub(super) fn code_font(window: &mut Window, cx: &mut Context<SettingsDialog>) -> FontChoice {
+    let current = settings(cx).code_font.clone();
+    // Whether all letters are as wide is only known after loading every font. The names tell enough.
+    let is_for_code = |name: &str| {
+        let words = ["Mono", "Code", "Consol", "Courier", "Menlo", "Monaco", "Terminal", "Typewriter"];
+        words.iter().any(|word| name.contains(word))
+    };
+    FontChoice::new(
+        theme::CODE_FONT,
+        current.as_deref(),
+        is_for_code,
+        |settings, font| settings.code_font = font,
+        window,
+        cx,
+    )
+}
 
 fn number(number: impl ToString) -> SharedString {
     number.to_string().into()

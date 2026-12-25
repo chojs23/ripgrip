@@ -2,18 +2,18 @@
 //! ones marked.
 
 use gpui_kit::{
-    AnyElement, App, ClipboardItem, Context, Div, Hsla, Pixels, SharedString, UniformListScrollHandle, Window,
+    AnyElement, App, ClipboardItem, Context, Div, Hsla, Length, SharedString, UniformListScrollHandle, Window,
     assets::IconName,
     base::TestSupportExt as _,
     component::{h_flex, scroll::ScrollableElement as _, tooltip::Tooltip, v_flex},
     div,
     prelude::{FluentBuilder as _, *},
-    px, relative, uniform_list,
+    relative, uniform_list,
 };
 use rdg_db::{Plan, Step};
 
 use crate::{
-    theme::{CODE_FONT, ROW_HEIGHT, SMALL_TEXT, code_row_height, code_text, palette},
+    theme::{ROW_HEIGHT, SMALL_TEXT, code_font, code_row_height, code_text, dp, palette},
     widgets::{icon_button, small_text, toolbar},
 };
 
@@ -56,7 +56,7 @@ impl PlanView {
 
     fn header(&self, cx: &App) -> Div {
         let colors = palette(cx);
-        row(ROW_HEIGHT, "Operation", self.numbers.iter().map(|(name, _)| (*name).into()))
+        row(ROW_HEIGHT.into(), "Operation", self.numbers.iter().map(|(name, _)| (*name).into()))
             .when(!self.shares.is_empty(), |row| row.child(share_column().child("Share")))
             .border_b_1()
             .border_color(colors.border)
@@ -77,9 +77,9 @@ impl PlanView {
             .size_full()
             .children((0..step.depth).map(|_| indent_guide(colors.border)))
             .child(div().flex_none().child(step.operation.clone()))
-            .child(div().min_w_0().truncate().pl(px(10.)).text_color(colors.text_muted).child(details.clone()));
+            .child(div().min_w_0().truncate().pl(dp(10.)).text_color(colors.text_muted).child(details.clone()));
         let numbers = self.numbers.iter().map(|(_, number)| number(step).map(short).unwrap_or_default().into());
-        row(code_row_height(cx), operation, numbers)
+        row(code_row_height(cx).into(), operation, numbers)
             .children(share)
             .id(("step", index))
             .aria_label(format!("{} {}", step.operation, step.details))
@@ -93,30 +93,30 @@ impl PlanView {
 }
 
 /// One line of the table. The numbers keep their width, the operation gets the rest.
-fn row(height: Pixels, operation: impl IntoElement, numbers: impl Iterator<Item = SharedString>) -> Div {
-    let number = |number| div().w(px(NUMBER_WIDTH)).flex_none().text_right().child(number);
+fn row(height: Length, operation: impl IntoElement, numbers: impl Iterator<Item = SharedString>) -> Div {
+    let number = |number| div().w(dp(NUMBER_WIDTH)).flex_none().text_right().child(number);
     h_flex()
         .w_full()
         .h(height)
         .flex_none()
-        .px(px(12.))
-        .gap(px(12.))
+        .px(dp(12.))
+        .gap(dp(12.))
         .child(div().flex_1().min_w_0().h_full().flex().items_center().overflow_hidden().child(operation))
         .children(numbers.map(number))
 }
 
 /// A thin line for each level, so that the eye finds the parent of a step.
 fn indent_guide(color: Hsla) -> Div {
-    div().w(px(INDENT)).h_full().flex_none().child(div().ml(px(5.)).w(px(1.)).h_full().bg(color))
+    div().w(dp(INDENT)).h_full().flex_none().child(div().ml(dp(5.)).w(dp(1.)).h_full().bg(color))
 }
 
 fn share_column() -> Div {
-    h_flex().w(px(110.)).flex_none().gap(px(8.)).text_size(SMALL_TEXT)
+    h_flex().w(dp(110.)).flex_none().gap(dp(8.)).text_size(SMALL_TEXT)
 }
 
 fn bar(share: f64, color: Hsla, track: Hsla) -> Div {
-    let filled = div().h_full().w(relative(share as f32)).rounded(px(2.)).bg(color);
-    div().w(px(64.)).h(px(6.)).flex_none().rounded(px(2.)).bg(track).child(filled)
+    let filled = div().h_full().w(relative(share as f32)).rounded(dp(2.)).bg(color);
+    div().w(dp(64.)).h(dp(6.)).flex_none().rounded(dp(2.)).bg(track).child(filled)
 }
 
 /// At most two decimals, and none for large numbers.
@@ -136,12 +136,12 @@ impl Render for PlanView {
             cx.write_to_clipboard(ClipboardItem::new_string(view.plan.text.clone()));
         }));
         let bar =
-            toolbar(cx).pl(px(12.)).child(small_text(summary, colors.text_muted)).child(div().flex_1()).child(copy);
+            toolbar(cx).pl(dp(12.)).child(small_text(summary, colors.text_muted)).child(div().flex_1()).child(copy);
         let steps = cx.processor(|view, range: std::ops::Range<usize>, _, cx| {
             range.map(|index| view.step(index, cx)).collect::<Vec<_>>()
         });
         let list = uniform_list("plan", self.plan.steps.len(), steps).track_scroll(&self.scroll).size_full();
-        let list = div().flex_1().min_h_0().font_family(CODE_FONT).text_size(code_text(cx)).child(list);
+        let list = div().flex_1().min_h_0().font_family(code_font(cx)).text_size(code_text(cx)).child(list);
         v_flex().size_full().child(bar).child(self.header(cx)).child(list.vertical_scrollbar(&self.scroll))
     }
 }

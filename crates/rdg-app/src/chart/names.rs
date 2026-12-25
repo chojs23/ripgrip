@@ -3,19 +3,19 @@
 use std::{ops::Range, rc::Rc};
 
 use gpui_kit::{
-    AnyElement, App, Div, Pixels, Role, SharedString, UniformListScrollHandle,
+    AnyElement, App, Div, Rems, Role, SharedString, UniformListScrollHandle,
     base::TestSupportExt as _,
     component::{h_flex, tooltip::Tooltip, v_flex},
     div,
     prelude::*,
-    px, relative, uniform_list,
+    relative, uniform_list,
 };
 use rdg_db::chart::{Chart, Panel, number_label};
 use unicode_width::UnicodeWidthStr as _;
 
 use super::color_of;
 use crate::{
-    theme::{SMALL_TEXT, palette},
+    theme::{SMALL_TEXT, dp, palette},
     widgets::small_text,
 };
 
@@ -23,11 +23,11 @@ pub const BAR_HEIGHT: f32 = 16.;
 pub const BAR_GAP: f32 = 2.;
 const LINE_GAP: f32 = 10.;
 /// The width of an average letter of [`SMALL_TEXT`].
-const LETTER: Pixels = px(7.);
+const LETTER: Rems = dp(7.);
 /// Longer names are cut.
 const MAX_LETTERS: usize = 32;
 /// The place for the value after the longest bar.
-const VALUE_WIDTH: Pixels = px(84.);
+const VALUE_WIDTH: Rems = dp(84.);
 
 /// The height of a name with all of its bars.
 pub fn line_height(chart: &Chart) -> f32 {
@@ -43,9 +43,9 @@ pub fn list(chart: &Rc<Chart>, legend: Option<Div>, scroll: &UniformListScrollHa
         let title = small_text(panel.title.clone(), colors.text);
         div().flex_1().min_w_0().truncate().child(title)
     });
-    let indented = |row: Div| row.flex_none().px(px(12.)).gap(px(12.)).child(div().w(name_width).flex_none());
-    let titles = indented(h_flex()).pt(px(8.)).pb(px(4.)).children(titles);
-    let legend = legend.map(|legend| indented(h_flex()).pb(px(4.)).child(legend.flex_1().min_w_0()));
+    let indented = |row: Div| row.flex_none().px(dp(12.)).gap(dp(12.)).child(div().w(name_width).flex_none());
+    let titles = indented(h_flex()).pt(dp(8.)).pb(dp(4.)).children(titles);
+    let legend = legend.map(|legend| indented(h_flex()).pb(dp(4.)).child(legend.flex_1().min_w_0()));
     let rows = chart.clone();
     let rows = uniform_list("bars", chart.places.len(), move |places: Range<usize>, _, cx| {
         places.map(|place| line(&rows, place, name_width, cx)).collect()
@@ -60,7 +60,7 @@ pub fn list(chart: &Rc<Chart>, legend: Option<Div>, scroll: &UniformListScrollHa
         .child(rows.track_scroll(scroll).flex_1().min_h_0().w_full())
 }
 
-fn line(chart: &Chart, place: usize, name_width: Pixels, cx: &App) -> AnyElement {
+fn line(chart: &Chart, place: usize, name_width: Rems, cx: &App) -> AnyElement {
     let colors = palette(cx);
     let name = SharedString::from(&chart.places[place].label);
     let values = chart.panels.iter().flat_map(|panel| &panel.series).map(|series| series.values[place]);
@@ -76,9 +76,9 @@ fn line(chart: &Chart, place: usize, name_width: Pixels, cx: &App) -> AnyElement
         .aria_label(format!("{name}: {}", values.join(", ")))
         .test_support()
         .w_full()
-        .h(px(line_height(chart)))
-        .px(px(12.))
-        .gap(px(12.))
+        .h(dp(line_height(chart)))
+        .px(dp(12.))
+        .gap(dp(12.))
         .hover(|style| style.bg(colors.hover))
         .child(label.child(name))
         .children(chart.panels.iter().map(|panel| bars(panel, place, cx)))
@@ -95,14 +95,14 @@ fn bars(panel: &Panel, place: usize, cx: &App) -> Div {
     let side = |is_negative: bool| {
         let longest = if is_negative { -low } else { high };
         let bars = panel.series.iter().map(|series| {
-            let bar = h_flex().h(px(BAR_HEIGHT)).gap(px(6.)).when(is_negative, |bar| bar.flex_row_reverse());
+            let bar = h_flex().h(dp(BAR_HEIGHT)).gap(dp(6.)).when(is_negative, |bar| bar.flex_row_reverse());
             let Some(value) = series.values[place].filter(|value| (*value < 0.) == is_negative) else { return bar };
             let length = relative(share(value.abs(), longest));
-            let shape = div().flex_none().h_full().w(length).min_w(px(1.)).bg(color_of(series, colors));
-            let shape = if is_negative { shape.rounded_l(px(4.)) } else { shape.rounded_r(px(4.)) };
+            let shape = div().flex_none().h_full().w(length).min_w(dp(1.)).bg(color_of(series, colors));
+            let shape = if is_negative { shape.rounded_l(dp(4.)) } else { shape.rounded_r(dp(4.)) };
             bar.child(shape).child(div().flex_none().text_color(colors.text).child(number_label(value)))
         });
-        v_flex().h_full().justify_center().gap(px(BAR_GAP)).children(bars)
+        v_flex().h_full().justify_center().gap(dp(BAR_GAP)).children(bars)
     };
     h_flex()
         .flex_1()

@@ -7,14 +7,13 @@ use gpui_kit::{
     component::{checkbox::Checkbox, v_flex},
     div,
     prelude::*,
-    px,
 };
 use rdg_db::{DataSource, Result, dump::Dump, script::Script};
 
 use crate::{
     backend::Work,
     editor::SqlEditor,
-    theme::palette,
+    theme::{dp, palette},
     widgets::small_text,
     work_dialog::{Done, Words, WorkDialog, WorkForm},
     workspace::Workspace,
@@ -43,7 +42,7 @@ impl DumpForm {
         };
         let dump = Dump { schema, table, with_structure: true, with_rows: true, path };
         let form = cx.new(|_| Self { source, dump });
-        WorkDialog::open(words, px(440.), (form, None), workspace, on_done, window, cx);
+        WorkDialog::open(words, dp(440.), (form, None), workspace, on_done, window, cx);
     }
 }
 
@@ -66,7 +65,7 @@ impl Render for DumpForm {
         let structure = check("structure", "Structure", self.dump.with_structure, |dump, on| dump.with_structure = on);
         let rows = check("rows", "Rows", self.dump.with_rows, |dump, on| dump.with_rows = on);
         v_flex()
-            .gap(px(10.))
+            .gap(dp(10.))
             .child(structure)
             .child(rows)
             .child(small_text("The file names no schema, so it can be run in another one.", muted))
@@ -106,7 +105,7 @@ impl ScriptForm {
             preview
         });
         let form = cx.new(|_| Self { source, script, preview });
-        WorkDialog::open(words, px(680.), (form, None), workspace, on_done, window, cx);
+        WorkDialog::open(words, dp(680.), (form, None), workspace, on_done, window, cx);
         Ok(())
     }
 }
@@ -127,8 +126,8 @@ impl Render for ScriptForm {
                 cx.notify();
             }));
         let preview =
-            div().h(px(300.)).rounded(px(6.)).overflow_hidden().bg(palette(cx).island).child(self.preview.clone());
-        v_flex().gap(px(12.)).child(preview).child(keep_going)
+            div().h(dp(300.)).rounded(dp(6.)).overflow_hidden().bg(palette(cx).island).child(self.preview.clone());
+        v_flex().gap(dp(12.)).child(preview).child(keep_going)
     }
 }
 

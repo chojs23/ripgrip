@@ -28,7 +28,7 @@ use crate::{
     files::choose_new_file,
     settings::settings,
     table_data::{Arrangement, TableData, next_sort},
-    theme::palette,
+    theme::{dp, palette},
     widgets::{error_bar, icon_button, opens_menu, small_text, toolbar, toolbar_separator},
 };
 
@@ -258,7 +258,7 @@ impl Render for ResultView {
             true => pager(label, result, self.repeatable && !self.busy, cx, move |movement, window, cx| {
                 let _ = view.update(cx, |view, cx| view.load(movement, window, cx));
             }),
-            false => div().px(px(4.)).child(label),
+            false => div().px(dp(4.)).child(label),
         };
         let view = cx.weak_entity();
         let exports = export_menus(self.engine, cx, move |target, window, cx| {
@@ -266,7 +266,7 @@ impl Render for ResultView {
         });
         let editable = self.data.read(cx).is_editable(cx);
         let edits = editable.then(|| edit_buttons(&self.data, !self.busy, window, cx));
-        let filter = Input::new(&self.filter).aria_label("Filter loaded rows").with_size(Size::Small).w(px(180.));
+        let filter = Input::new(&self.filter).aria_label("Filter loaded rows").with_size(Size::Small).w(dp(180.));
         let bar = toolbar(cx)
             .child(pager)
             .child(toolbar_separator(cx))
@@ -299,7 +299,7 @@ pub fn pager(
     };
     let back = enabled && result.offset > 0;
     h_flex()
-        .gap(px(4.))
+        .gap(dp(4.))
         .child(button(IconName::ChevronFirst, "First Page", back, PageMove::First))
         .child(button(IconName::ChevronLeft, "Previous Page", back, PageMove::Previous))
         .child(label)
@@ -344,7 +344,7 @@ pub fn export_menus(
     };
     let copies = Format::all_for(engine).map(|format| (format.label(), Target::Clipboard(format)));
     let files = FileFormat::all_for(engine).map(|format| (format.label(), Target::File(format)));
-    h_flex().gap(px(4.)).child(menu(IconName::Copy, "Copy Page As", copies.collect())).child(menu(
+    h_flex().gap(dp(4.)).child(menu(IconName::Copy, "Copy Page As", copies.collect())).child(menu(
         IconName::FileDown,
         "Export All Rows",
         files.collect(),

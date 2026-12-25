@@ -30,7 +30,7 @@ use crate::{
     action::{Action, counted},
     editor::SqlEditor,
     place::{Place, place_picker},
-    theme::{Palette, ROW_HEIGHT, palette},
+    theme::{Palette, ROW_HEIGHT, dp, palette},
     widgets::{error_bar, icon_button, small_text, spinner, toolbar, toolbar_separator},
     workspace::Workspace,
 };
@@ -235,7 +235,7 @@ impl CompareTab {
         let model =
             place_picker(["Data source to match", "Schema to match"], &self.model, &self.workspace, fits, on_model, cx);
         h_flex()
-            .gap(px(8.))
+            .gap(dp(8.))
             .child(small_text("Change", colors.text_muted))
             .child(target)
             .child(small_text("to match", colors.text_muted))
@@ -266,8 +266,8 @@ impl CompareTab {
                 .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
         });
         toolbar(cx)
-            .px(px(12.))
-            .gap(px(8.))
+            .px(dp(12.))
+            .gap(dp(8.))
             .when(all > 0, |bar| bar.child(every))
             .child(small_text(text, colors.text_muted))
             .children(left_out)
@@ -276,7 +276,7 @@ impl CompareTab {
     fn line(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let colors = palette(cx);
         let Some(comparison) = &self.comparison else { return div().into_any_element() };
-        let row = h_flex().id(("line", index)).w_full().h(ROW_HEIGHT).px(px(12.)).gap(px(8.)).whitespace_nowrap();
+        let row = h_flex().id(("line", index)).w_full().h(ROW_HEIGHT).px(dp(12.)).gap(dp(8.)).whitespace_nowrap();
         let (text, row) = match self.lines[index] {
             Line::Difference(index) => {
                 let found = &comparison.differences[index];
@@ -288,7 +288,7 @@ impl CompareTab {
                     .on_change(cx.listener(move |tab, on, window, cx| {
                         tab.set_chosen(index..index + 1, *on, window, cx);
                     }));
-                let change = div().w(px(52.)).flex_none().text_color(change_color(found.change, colors));
+                let change = div().w(dp(52.)).flex_none().text_color(change_color(found.change, colors));
                 let loses = found.loses_data().then(|| small_text("deletes data", colors.warning));
                 let row = row
                     .child(check)
@@ -304,15 +304,15 @@ impl CompareTab {
                     Change::Drop => ("−", colors.danger),
                     Change::Alter => ("~", colors.link),
                 };
-                let sign = div().w(px(10.)).flex_none().text_color(color).child(sign);
+                let sign = div().w(dp(10.)).flex_none().text_color(color).child(sign);
                 let text = div().min_w_0().truncate().text_color(colors.text_muted).child(detail.text.clone());
-                (Some(detail.text.clone()), row.pl(px(96.)).child(sign).child(text))
+                (Some(detail.text.clone()), row.pl(dp(96.)).child(sign).child(text))
             }
             Line::Problem(index, problem) => {
                 let text = comparison.differences[index].problems[problem].clone();
-                let icon = Icon::new(IconName::TriangleAlert).size(px(14.)).text_color(colors.warning);
+                let icon = Icon::new(IconName::TriangleAlert).size(dp(14.)).text_color(colors.warning);
                 let shown = div().min_w_0().truncate().text_color(colors.warning).child(text.clone());
-                (Some(text), row.pl(px(92.)).child(icon).child(shown))
+                (Some(text), row.pl(dp(92.)).child(icon).child(shown))
             }
         };
         row.hover(|style| style.bg(colors.hover))
@@ -348,8 +348,8 @@ impl CompareTab {
         let apply = Button::new("apply").label("Apply…").small().primary().disabled(!enabled);
         let apply = apply.on_click(cx.listener(|tab, _, _, cx| tab.apply(cx)));
         let bar = toolbar(cx)
-            .pl(px(12.))
-            .gap(px(8.))
+            .pl(dp(12.))
+            .gap(dp(8.))
             .border_t_1()
             .child(small_text("SQL for what is chosen", colors.text_muted))
             .child(div().flex_1())

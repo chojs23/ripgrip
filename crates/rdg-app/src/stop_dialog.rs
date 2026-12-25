@@ -11,7 +11,6 @@ use gpui_kit::{
     },
     div,
     prelude::*,
-    px,
 };
 use rdg_db::{
     DataSource, Engine,
@@ -20,7 +19,7 @@ use rdg_db::{
 
 use crate::{
     editor::SqlEditor,
-    theme::{CODE_FONT, SMALL_TEXT, TEXT, palette},
+    theme::{SMALL_TEXT, TEXT, code_font, dp, palette},
     widgets::{dialog_button, plain, small_text},
     workspace::Workspace,
 };
@@ -55,7 +54,7 @@ pub fn ask_to_stop(
     };
     let end = if source.engine == Engine::Redis { "" } else { ";" };
     let commands: Vec<_> = sessions.iter().map(|session| format!("{}{end}", session.command(stop))).collect();
-    let height = px(20. * commands.len().clamp(1, 6) as f32 + 24.);
+    let height = dp(20. * commands.len().clamp(1, 6) as f32 + 24.);
     let preview = cx.new(|cx| {
         let mut preview = SqlEditor::viewer(source.id, source.engine, workspace, window, cx);
         preview.set_text(commands.join("\n"), window, cx);
@@ -76,26 +75,25 @@ pub fn ask_to_stop(
             // A statement can be very long, and its start tells enough.
             let query = session.query.as_ref().map(|query| {
                 let line: String = query.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(200).collect();
-                div().font_family(CODE_FONT).text_size(SMALL_TEXT).line_clamp(2).child(line)
+                div().font_family(code_font(cx)).text_size(SMALL_TEXT).line_clamp(2).child(line)
             });
             v_flex().w_full().child(who).children(query)
         };
         let hidden = sessions.len().saturating_sub(MAX_SHOWN);
         let body = v_flex()
             .text_size(TEXT)
-            .gap(px(12.))
+            .gap(dp(12.))
             .children(sessions.iter().take(MAX_SHOWN).map(session))
             .when(hidden > 0, |body| body.child(small_text(format!("and {hidden} more"), colors.text_muted)))
             .child(small_text(effect, colors.text_muted))
-            .child(div().h(height).rounded(px(6.)).overflow_hidden().bg(colors.island).child(preview.clone()));
+            .child(div().h(height).rounded(dp(6.)).overflow_hidden().bg(colors.island).child(preview.clone()));
         let (enter, click) = (on_yes.clone(), on_yes.clone());
         let cancel = Button::new("cancel").label("Cancel").track_focus(&focus);
         let ok = dialog_button(Button::new("ok").label(button).primary(), move |window, cx| {
             window.close_dialog(cx);
             click(window, cx);
         });
-        plain(view, cx)
-            .w(px(520.))
+        plain(view, dp(520.), cx)
             .title(title.clone())
             .child(body)
             .on_ok(move |_, window, cx| {
@@ -105,7 +103,7 @@ pub fn ask_to_stop(
             .footer(
                 h_flex()
                     .justify_end()
-                    .gap(px(8.))
+                    .gap(dp(8.))
                     .child(dialog_button(cancel, |window, cx| window.close_dialog(cx)))
                     .child(ok),
             )
