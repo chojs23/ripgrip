@@ -49,6 +49,8 @@ pub struct SqlLanguage {
     pub templates: Rc<RefCell<Offered>>,
     /// The changes in the open menu, and the text that they belong to.
     pub offered: Rc<RefCell<(String, Vec<Change>)>>,
+    /// The places to fill in of the change that was picked last.
+    pub stops: Rc<RefCell<Vec<Range<usize>>>>,
 }
 
 /// What was typed for the popup, and its candidates with places to fill in.

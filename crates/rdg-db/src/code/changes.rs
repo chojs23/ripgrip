@@ -36,7 +36,7 @@ pub fn changes(catalog: Option<&Catalog>, engine: Engine, text: &str, selection:
         }
         let start = statement.start;
         found.extend(affected_rows(engine, &outline).map(|sql| Change {
-            caret: Some(start),
+            stops: std::iter::once(start..start).collect(),
             ..Change::new("Write a SELECT for its rows", vec![Edit { range: start..start, text: format!("{sql};\n") }])
         }));
     }

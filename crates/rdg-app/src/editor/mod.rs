@@ -55,6 +55,10 @@ actions!(
         ShowChanges,
         ShowDescription,
         ToggleComment,
+        ToggleBlockComment,
+        SurroundWith,
+        SortLines,
+        ReverseLines,
         Format,
         OpenData,
         Rename,
@@ -100,6 +104,10 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "editor.changes", "Show Quick Changes", "alt-enter", ShowChanges),
         Command::new(area, "editor.describe", "Show Description", "f1", ShowDescription),
         Command::new(area, "editor.comment", "Comment with Line Comment", "secondary-/", ToggleComment),
+        Command::new(area, "editor.block-comment", "Comment with Block Comment", "secondary-alt-/", ToggleBlockComment),
+        Command::new(area, "editor.surround", "Surround With", "secondary-alt-t", SurroundWith),
+        Command::new(area, "editor.sort-lines", "Sort Lines", None, SortLines),
+        Command::new(area, "editor.reverse-lines", "Reverse Lines", None, ReverseLines),
         Command::new(area, "editor.format", "Format SQL", "secondary-alt-l", Format),
         Command::new(area, "editor.definition", "Go to Definition", "secondary-b", GoToDefinition),
         Command::new(area, "editor.data", "Open Data", "f4", OpenData),
@@ -185,6 +193,7 @@ impl SqlEditor {
             around: Rc::default(),
             templates: Rc::default(),
             offered: Rc::default(),
+            stops: Rc::default(),
         };
         let (this, folds) = (cx.weak_entity(), Folds::default());
         let state = cx.new(|cx| {
@@ -610,9 +619,12 @@ impl SqlEditor {
     fn follow_stops(&mut self, cx: &mut Context<Self>) {
         let (text, caret) = (self.text(cx), self.state.read(cx).cursor());
         self.stops.follow(&text, caret);
-        let places = self.language.templates.borrow().accepted(&text);
-        if let Some(places) = places {
+        let accepted = self.language.templates.borrow().accepted(&text);
+        if accepted.is_some() {
             self.language.templates.take();
+        }
+        let of_change = Some(self.language.stops.take()).filter(|places| !places.is_empty());
+        if let Some(places) = accepted.or(of_change) {
             let first = self.stops.enter(text, places);
             self.go_to_stop(first, cx);
         }
@@ -695,6 +707,7 @@ impl Render for SqlEditor {
             let menu = menu
                 .menu_with_disabled(tr!("Rename"), read_only, Box::new(Rename))
                 .menu(tr!("Next Usage"), Box::new(NextUsage))
+                .menu_with_disabled(tr!("Surround With…"), read_only, Box::new(SurroundWith))
                 .separator()
                 .menu(tr!("Open Data"), Box::new(OpenData))
                 .menu_with_disabled(tr!("Format SQL"), read_only, Box::new(Format))
@@ -727,6 +740,10 @@ impl Render for SqlEditor {
             .on_action(cx.listener(Self::move_line_down))
             .on_action(cx.listener(Self::join_lines))
             .on_action(cx.listener(Self::toggle_case))
+            .on_action(cx.listener(Self::toggle_block_comment))
+            .on_action(cx.listener(Self::sort_lines))
+            .on_action(cx.listener(Self::reverse_lines))
+            .on_action(cx.listener(Self::surround))
             .on_action(cx.listener(Self::select_next_occurrence))
             .on_action(cx.listener(|editor, _: &SaveTemplate, window, cx| editor.save_template(window, cx)))
             .on_action(cx.listener(|editor, _: &Fold, _, cx| editor.fold(cx)))

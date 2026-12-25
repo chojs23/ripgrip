@@ -34,13 +34,14 @@ pub struct Change {
     pub title: String,
     /// They do not overlap.
     pub edits: Vec<Edit>,
-    /// Where the caret goes in the new text, if it does not stay at its word.
-    pub caret: Option<usize>,
+    /// The places in the new text that the user fills in, one after the other. Without any, the
+    /// caret stays at its word.
+    pub stops: Vec<Range<usize>>,
 }
 
 impl Change {
     pub(crate) fn new(title: impl Into<String>, edits: Vec<Edit>) -> Self {
-        Self { title: title.into(), edits, caret: None }
+        Self { title: title.into(), edits, stops: Vec::new() }
     }
 }
 

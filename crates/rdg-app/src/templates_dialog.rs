@@ -277,7 +277,8 @@ impl Render for TemplatesDialog {
         let right = v_flex().flex_1().min_w_0().h_full().gap(dp(8.)).child(name).child(editor).child(
             div().text_size(SMALL_TEXT).text_color(colors.text_muted).child(tr!(
                 "Tab goes through the places written as ${}. A place can start with a text, as in ${orders}, and \
-                    those with the same text are filled in together."
+                    those with the same text are filled in together. Surround With puts the selected SQL into \
+                    ${selected}."
             )),
         );
         let message = match (&self.error, self.problem()) {

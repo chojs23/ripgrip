@@ -172,14 +172,14 @@ const STATEMENTS: &[&str] = &[
 
 /// Whether keywords are written in capitals.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Case {
+pub(crate) enum Case {
     Upper,
     Lower,
 }
 
 impl Case {
     /// The one of the typed letters, or else of the first keyword in the statement.
-    fn of(text: &str, prefix: &Range<usize>, engine: Engine) -> Self {
+    pub(crate) fn of(text: &str, prefix: &Range<usize>, engine: Engine) -> Self {
         let is_upper = |text: &str| text.starts_with(char::is_uppercase);
         let typed = &text[prefix.clone()];
         if is_upper(typed) {
@@ -193,6 +193,20 @@ impl Case {
             Some(&statement[keyword.range()])
         });
         if first.is_some_and(|first| is_upper(first) && first.len() > typed.len()) { Case::Upper } else { Case::Lower }
+    }
+
+    /// Writes the shape of a statement like this, but not the places in it.
+    pub(crate) fn around(self, shape: &str) -> String {
+        if self == Case::Upper {
+            return shape.to_owned();
+        }
+        let (mut written, mut at) = (String::new(), 0);
+        for place in Template::places(shape) {
+            written.push_str(&shape[at..place.start].to_lowercase());
+            written.push_str(&shape[place.clone()]);
+            at = place.end;
+        }
+        written + &shape[at..].to_lowercase()
     }
 
     fn write(self, word: &str) -> String {

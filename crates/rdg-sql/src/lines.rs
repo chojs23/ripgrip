@@ -124,3 +124,28 @@ pub fn toggle_case(text: &str, selection: Range<usize>) -> Change {
     };
     (Edit { range, text: changed }, selected)
 }
+
+/// Puts the selected lines in the order of the alphabet, or that of the last line first. `None` if
+/// there is only one.
+pub fn sort_lines(text: &str, selection: Range<usize>) -> Option<Change> {
+    reorder(text, selection, |lines| lines.sort_by_cached_key(|line| (line.trim().to_lowercase(), line.to_string())))
+}
+
+pub fn reverse_lines(text: &str, selection: Range<usize>) -> Option<Change> {
+    reorder(text, selection, |lines| lines.reverse())
+}
+
+fn reorder(text: &str, selection: Range<usize>, order: impl FnOnce(&mut Vec<&str>)) -> Option<Change> {
+    let range = touched_lines(text, selection);
+    let mut lines: Vec<&str> = text[range.clone()].split('\n').collect();
+    let last = lines.len().checked_sub(1).filter(|last| *last > 0)?;
+    // The commas of a list stay between its lines, whichever line comes last.
+    let is_list = lines[..last].iter().all(|line| line.ends_with(',')) && !lines[last].ends_with(',');
+    if is_list {
+        lines.iter_mut().for_each(|line| *line = line.trim_end_matches(','));
+    }
+    order(&mut lines);
+    let sorted = lines.join(if is_list { ",\n" } else { "\n" });
+    let selected = range.start..range.start + sorted.len();
+    Some((Edit { range, text: sorted }, selected))
+}

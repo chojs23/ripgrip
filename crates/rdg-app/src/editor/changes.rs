@@ -8,18 +8,22 @@ use gpui_kit::{
     component::input::{CodeActionItem, CodeActionProvider, EditorState},
 };
 use lsp_types::CodeAction;
-use rdg_db::code::{Change, changes, merge};
+use rdg_db::code::{Change, changes, merge, surround};
 
-use super::{SqlEditor, language::SqlLanguage, replace};
-use crate::action::Action;
+use super::{SqlEditor, SurroundWith, language::SqlLanguage, replace};
+use crate::{action::Action, settings::settings};
 
 const PROVIDER: &str = "sql";
 /// A longer title would not fit in the menu.
 const TITLE: usize = 41;
 
 impl SqlLanguage {
-    fn offer(&self, text: &str, selection: Range<usize>, cx: &App) -> Vec<CodeAction> {
-        let found = changes(self.workspace.read(cx).catalog(self.source.get()), self.engine.get(), text, selection);
+    fn changes(&self, text: &str, selection: Range<usize>, cx: &App) -> Vec<Change> {
+        changes(self.workspace.read(cx).catalog(self.source.get()), self.engine.get(), text, selection)
+    }
+
+    /// Remembers the changes until the user has picked one of them.
+    fn offer(&self, text: &str, found: Vec<Change>) -> Vec<CodeAction> {
         let length = |change: &Change| language::message(&change.title).chars().count();
         let longest = found.iter().map(length).max().unwrap_or(0).min(TITLE);
         let action = |(position, change): (usize, &Change)| {
@@ -52,7 +56,8 @@ impl CodeActionProvider for SqlLanguage {
         _: &mut Window,
         cx: &mut App,
     ) -> Task<Result<Vec<CodeAction>>> {
-        Task::ready(Ok(self.offer(&state.read(cx).text().to_string(), range, cx)))
+        let text = state.read(cx).text().to_string();
+        Task::ready(Ok(self.offer(&text, self.changes(&text, range, cx))))
     }
 
     fn perform_code_action(
@@ -64,6 +69,7 @@ impl CodeActionProvider for SqlLanguage {
         cx: &mut App,
     ) -> Task<Result<()>> {
         let (text, found) = self.offered.take();
+        let next_stops = self.stops.clone();
         let position = action.data.and_then(|data| data.as_u64()).and_then(|position| usize::try_from(position).ok());
         let change = position.and_then(|position| found.into_iter().nth(position));
         // The editor is in use by the caller.
@@ -71,9 +77,9 @@ impl CodeActionProvider for SqlLanguage {
             state.update(cx, |state, cx| {
                 // The places belong to the text that the menu was opened for.
                 let change = change.filter(|_| *state.text() == text);
-                let Some(Change { edits, caret, .. }) = change else { return };
-                if let Some((edit, moved)) = merge(&text, edits, state.cursor()) {
-                    let caret = caret.unwrap_or(moved);
+                let Some(Change { edits, stops, .. }) = change else { return };
+                if let Some((edit, caret)) = merge(&text, edits, state.cursor()) {
+                    next_stops.replace(stops);
                     replace(state, edit, caret..caret, window, cx);
                 }
             });
@@ -84,11 +90,20 @@ impl CodeActionProvider for SqlLanguage {
 
 impl SqlEditor {
     pub(super) fn show_changes(&mut self, cx: &mut Context<Self>) {
+        let (text, selection) = (self.text(cx), self.state.read(cx).selected_range());
+        self.present(&text, self.language.changes(&text, selection, cx), cx);
+    }
+
+    pub(super) fn surround(&mut self, _: &SurroundWith, _: &mut Window, cx: &mut Context<Self>) {
+        let (text, selection) = (self.text(cx), self.state.read(cx).selected_range());
+        self.present(&text, surround(self.language.engine.get(), &text, selection, &settings(cx).templates), cx);
+    }
+
+    fn present(&mut self, text: &str, found: Vec<Change>, cx: &mut Context<Self>) {
         if self.read_only {
             return;
         }
-        let selection = self.state.read(cx).selected_range();
-        let actions = self.language.offer(&self.text(cx), selection, cx);
+        let actions = self.language.offer(text, found);
         if actions.is_empty() {
             return cx.emit(Action::info(tr!("There is nothing to change at the caret")));
         }

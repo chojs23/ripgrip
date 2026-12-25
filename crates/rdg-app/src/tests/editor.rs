@@ -188,3 +188,15 @@ fn the_wheel_changes_the_font_size_together_with_a_key() {
     turn(&mut app, -3.);
     app.until_label("Font size 13");
 }
+
+#[test]
+fn a_part_of_a_statement_is_put_into_a_function() {
+    let mut app = Driver::open_editor("SELECT note| FROM orders");
+    app.key("secondary-alt-t");
+    app.screenshot("surround");
+    app.key("down");
+    app.key("down");
+    app.key("enter");
+    app.type_text("'none'");
+    assert_eq!(app.copy_all(), "SELECT coalesce(note, 'none') FROM orders");
+}

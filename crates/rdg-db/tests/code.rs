@@ -2,7 +2,7 @@
 
 use rdg_db::{
     Catalog, ColumnInfo, Engine, ForeignKey, Schema, Table, TableKind,
-    code::{changes, check, describe, extend, hints, merge, usages},
+    code::{changes, check, describe, extend, hints, merge, surround, usages},
     complete::{Template, complete},
 };
 
@@ -206,6 +206,35 @@ fn checks_a_statement_while_it_is_written() {
             }
         }
     }
+}
+
+/// The text with something around what is between `[` and `]`, and `|` where the user goes on.
+fn surrounded(text: &str, title: &str, own: &[Template]) -> String {
+    let range = text.find('[').expect("a start")..text.find(']').expect("an end") - 1;
+    let text = text.replace(['[', ']'], "");
+    let found = surround(Engine::Postgres, &text, range, own);
+    let titles: Vec<String> = found.iter().map(|change| change.title.clone()).collect();
+    let change = found.into_iter().find(|change| change.title == title);
+    let change = change.unwrap_or_else(|| panic!("{title} is not one of {titles:?}"));
+    let edit = &change.edits[0];
+    let mut text = format!("{}{}{}", &text[..edit.range.start], edit.text, &text[edit.range.end..]);
+    text.insert(change.stops[0].start, '|');
+    text
+}
+
+#[test]
+fn surrounds_a_part_of_a_statement() {
+    let own = [Template { name: "json".into(), text: "to_jsonb(${selected})->${key}".into() }];
+    assert_eq!(surrounded("SELECT a[] + 1", "(…)", &own), "SELECT (a)| + 1");
+    assert_eq!(surrounded("select [a + 1 ]from t", "coalesce(…, 0)", &own), "select coalesce(a + 1, |0) from t");
+    assert_eq!(surrounded("SELECT [it's]", "'…'", &own), "SELECT 'it''s'|");
+    assert_eq!(surrounded("SELECT [a]", "json", &own), "SELECT to_jsonb(a)->|key");
+    let transaction = "BEGIN; …; COMMIT;";
+    assert_eq!(
+        surrounded("[DELETE FROM a;\nDELETE FROM b;]\n", transaction, &own),
+        "BEGIN;\nDELETE FROM a;\nDELETE FROM b;\nCOMMIT;|\n"
+    );
+    assert_eq!(surrounded("[SELECT 1];", "CREATE VIEW name AS …", &own), "CREATE VIEW |name AS\nSELECT 1;");
 }
 
 /// The text after the change with this title at the caret.

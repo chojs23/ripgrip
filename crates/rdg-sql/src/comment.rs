@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{Dialect, Edit, lines::touched_lines};
+use crate::{Dialect, Edit, TokenKind, lines::Change, lines::touched_lines, tokenize};
 
 /// Puts a comment sign before the lines that the selection touches, or takes it away again when
 /// all of them have it. Blank lines stay as they are.
@@ -24,4 +24,32 @@ pub fn toggle_comment(text: &str, selection: Range<usize>, dialect: Dialect) -> 
         }
     };
     Edit { range: start..end, text: lines.iter().map(change).collect::<Vec<_>>().join("\n") }
+}
+
+/// Puts the selection between `/*` and `*/`, or takes these signs away from a comment that has
+/// them. `None` where that is not possible.
+pub fn toggle_block_comment(text: &str, selection: Range<usize>, dialect: Dialect) -> Option<Change> {
+    if dialect == Dialect::Redis {
+        return None;
+    }
+    let is_around = |comment: &Range<usize>| comment.start <= selection.start && selection.end <= comment.end;
+    let mut comments = tokenize(text, dialect).into_iter().filter(|token| token.kind == TokenKind::Comment);
+    let comment = comments.find(|token| is_around(&token.range()) && text[token.range()].starts_with("/*"));
+    if let Some(range) = comment.map(|token| token.range()) {
+        let inside = text[range.clone()].strip_prefix("/*")?.strip_suffix("*/")?;
+        let left = inside.strip_prefix(' ').unwrap_or(inside);
+        let removed = inside.len() - left.len() + 2;
+        let left = left.strip_suffix(' ').unwrap_or(left);
+        let place = |offset: usize| range.start + (offset - range.start).saturating_sub(removed).min(left.len());
+        let selected = place(selection.start)..place(selection.end);
+        return Some((Edit { range, text: left.to_owned() }, selected));
+    }
+    let inside = &text[selection.clone()];
+    // Only PostgreSQL knows a comment inside of another one.
+    if inside.contains("*/") && dialect != Dialect::Postgres {
+        return None;
+    }
+    let commented = format!("/* {inside} */");
+    let selected = selection.start + 3..selection.start + 3 + inside.len();
+    Some((Edit { range: selection, text: commented }, selected))
 }

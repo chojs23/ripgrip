@@ -3,9 +3,16 @@
 use std::ops::Range;
 
 use gpui_kit::{Context, Window, component::input::RopeExt as _};
-use rdg_sql::{LineChange, delete_lines, duplicate, join_lines, move_lines, toggle_case};
+use rdg_sql::{
+    LineChange, delete_lines, duplicate, join_lines, move_lines, reverse_lines, sort_lines, toggle_block_comment,
+    toggle_case,
+};
 
-use super::{DeleteLine, Duplicate, JoinLines, MoveLineDown, MoveLineUp, SelectNextOccurrence, SqlEditor, ToggleCase};
+use super::{
+    DeleteLine, Duplicate, JoinLines, MoveLineDown, MoveLineUp, ReverseLines, SelectNextOccurrence, SortLines,
+    SqlEditor, ToggleBlockComment, ToggleCase,
+};
+use crate::{action::Action, language::tr};
 
 impl SqlEditor {
     pub(super) fn duplicate(&mut self, _: &Duplicate, window: &mut Window, cx: &mut Context<Self>) {
@@ -31,6 +38,31 @@ impl SqlEditor {
 
     pub(super) fn toggle_case(&mut self, _: &ToggleCase, window: &mut Window, cx: &mut Context<Self>) {
         self.change_lines(|text, selection| Some(toggle_case(text, selection)), window, cx);
+    }
+
+    pub(super) fn sort_lines(&mut self, _: &SortLines, window: &mut Window, cx: &mut Context<Self>) {
+        self.reorder_lines(sort_lines, window, cx);
+    }
+
+    pub(super) fn reverse_lines(&mut self, _: &ReverseLines, window: &mut Window, cx: &mut Context<Self>) {
+        self.reorder_lines(reverse_lines, window, cx);
+    }
+
+    fn reorder_lines(
+        &mut self,
+        order: fn(&str, Range<usize>) -> Option<LineChange>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if order(&self.text(cx), self.state.read(cx).selected_range()).is_none() {
+            return cx.emit(Action::info(tr!("Select the lines first")));
+        }
+        self.change_lines(order, window, cx);
+    }
+
+    pub(super) fn toggle_block_comment(&mut self, _: &ToggleBlockComment, window: &mut Window, cx: &mut Context<Self>) {
+        let dialect = self.dialect();
+        self.change_lines(|text, selection| toggle_block_comment(text, selection, dialect), window, cx);
     }
 
     fn change_lines(

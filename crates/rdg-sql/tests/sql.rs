@@ -1,7 +1,8 @@
 use rdg_sql::{
     Bound, Dialect, Expected, Letters, LineChange, Meaning, Splitter, Style, TokenKind, completion_context,
     delete_lines, duplicate, folds, format, inspect, join_lines, meaning_at, move_lines, parameters, partiql,
-    redis_arguments, single_table, split, statement_at, toggle_case, toggle_comment, tokenize,
+    redis_arguments, reverse_lines, single_table, sort_lines, split, statement_at, toggle_block_comment, toggle_case,
+    toggle_comment, tokenize,
 };
 
 fn statements(text: &str, dialect: Dialect) -> Vec<&str> {
@@ -349,4 +350,13 @@ fn edits_lines() {
     assert_eq!(joined("[f(\n  a,\n  b -- why\n)]"), "f(a,[] b -- why\n)");
     let cased = |text: &str| changed(text, |text, selection| Some(toggle_case(text, selection)));
     assert_eq!((cased("a fr[]om b"), cased("a [FROM B]")), ("a FR[]OM b".into(), "a [from b]".into()));
+    assert_eq!(changed("SELECT\n  [b,\n  C,\n  a]\nFROM t", sort_lines), "SELECT\n[  a,\n  b,\n  C]\nFROM t");
+    assert_eq!(changed("[1;\n2;\n3;]", reverse_lines), "[3;\n2;\n1;]");
+}
+
+#[test]
+fn comments_a_part_out_and_in_again() {
+    let toggled = |text: &str| changed(text, |text, selection| toggle_block_comment(text, selection, Dialect::Sqlite));
+    assert_eq!(toggled("SELECT a[, b\n, c] FROM t"), "SELECT a/* [, b\n, c] */ FROM t");
+    assert_eq!(toggled("SELECT a/* , [b]\n, c */ FROM t"), "SELECT a, [b]\n, c FROM t");
 }
