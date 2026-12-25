@@ -21,7 +21,7 @@ pub struct DdlTab {
     pub source: DataSource,
     pub object: DbObject,
     workspace: Entity<Workspace>,
-    editor: Entity<SqlEditor>,
+    pub editor: Entity<SqlEditor>,
     /// The line to select once the text is there.
     pub column: Option<String>,
     /// The editor shows a definition, though maybe an old one.

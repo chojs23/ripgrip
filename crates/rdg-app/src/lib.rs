@@ -28,6 +28,7 @@ mod import_new_dialog;
 mod key_dialogs;
 mod key_folders;
 mod keys;
+mod line_dialog;
 mod object_dialogs;
 mod output;
 mod parameters;

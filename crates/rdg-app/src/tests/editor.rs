@@ -112,8 +112,9 @@ fn a_part_of_a_statement_is_folded_away() {
 fn equal_words_are_selected_one_by_one() {
     let mut app = Driver::open_editor("SELECT a, b| FROM t;\nSELECT b, bb");
     app.key("secondary-d");
-    app.key("ctrl-g");
-    app.key("ctrl-g");
+    let next_occurrence = if cfg!(target_os = "macos") { "ctrl-g" } else { "alt-j" };
+    app.key(next_occurrence);
+    app.key(next_occurrence);
     app.type_text("x");
     assert_eq!(app.copy_all(), "SELECT a, b FROM t;\nSELECT a, x FROM t;\nSELECT x, bb");
 }

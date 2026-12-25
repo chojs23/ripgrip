@@ -81,6 +81,10 @@ impl Command {
     ) -> Self {
         Self { id, label, area, default: default.into(), action: Box::new(action) }
     }
+
+    pub fn action(&self) -> &dyn Action {
+        &*self.action
+    }
 }
 
 pub type Shortcuts = BTreeMap<String, Option<String>>;

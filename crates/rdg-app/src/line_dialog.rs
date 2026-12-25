@@ -1,0 +1,84 @@
+//! Asks for the number of a line or of a row.
+
+use std::rc::Rc;
+
+use gpui_kit::{
+    App, Focusable as _, Window, actions,
+    component::{
+        WindowExt as _,
+        input::{Input, InputState},
+        v_flex,
+    },
+    prelude::*,
+    px,
+};
+
+use crate::{
+    theme::{TEXT, palette},
+    widgets::{dialog_footer, plain, small_text},
+};
+
+actions!(line, [GoToLine]);
+
+/// The line to go to, and the place in it if the user has given one. Both start with 1.
+pub type LineAndColumn = (usize, Option<usize>);
+
+/// `now` is where the user is, such as `12:5`. `on_ok` says whether there is such a line, and
+/// the dialog stays open if not.
+pub fn ask_for_line(
+    title: &'static str,
+    now: String,
+    hint: String,
+    window: &mut Window,
+    cx: &mut App,
+    on_ok: impl Fn(LineAndColumn, &mut Window, &mut App) -> bool + 'static,
+) {
+    let field = cx.new(|cx| {
+        let end = now.len();
+        let mut field = InputState::new(window, cx).default_value(now);
+        // Typing replaces what is there.
+        field.set_selected_range(0..end, cx);
+        field
+    });
+    let focus = field.focus_handle(cx);
+    window.defer(cx, move |window, cx| focus.focus(window, cx));
+    let on_ok = Rc::new(on_ok);
+    window.open_dialog(cx, move |dialog, _, cx| {
+        let (typed, on_ok) = (field.clone(), on_ok.clone());
+        let go = Rc::new(move |window: &mut Window, cx: &mut App| {
+            parse(&typed.read(cx).value()).is_some_and(|line| on_ok(line, window, cx))
+        });
+        let enter = go.clone();
+        let footer = dialog_footer("Go", true, move |window, cx| {
+            if go(window, cx) {
+                window.close_dialog(cx);
+            }
+        });
+        let content = v_flex()
+            .text_size(TEXT)
+            .gap(px(8.))
+            .child(Input::new(&field).aria_label("Line"))
+            .child(small_text(hint.clone(), palette(cx).text_muted));
+        plain(dialog, cx)
+            .w(px(320.))
+            .title(title)
+            .overlay_closable(true)
+            .child(content)
+            .on_ok(move |_, window, cx| enter(window, cx))
+            .footer(footer)
+    });
+}
+
+/// `12`, `12:5` or `:5` for a place in the first line.
+fn parse(text: &str) -> Option<LineAndColumn> {
+    let (line, column) = match text.trim().split_once([':', ',']) {
+        Some((line, column)) => (line.trim(), Some(column.trim())),
+        None => (text.trim(), None),
+    };
+    let number = |text: &str| text.parse::<usize>().ok().filter(|number| *number > 0);
+    let line = if line.is_empty() && column.is_some() { 1 } else { number(line)? };
+    match column {
+        None | Some("") => Some((line, None)),
+        Some(column) => Some((line, Some(number(column)?))),
+    }
+}

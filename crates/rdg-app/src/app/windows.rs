@@ -8,11 +8,11 @@ use gpui_kit::{
     AnyWindowHandle, App, Bounds, Context, Entity, EntityId, Global, Pixels, WeakEntity, Window, point, prelude::*, px,
     size,
 };
-use rdg_db::{SavedGroup, SavedLayout, SavedTab, SavedTabs, SavedWindow, Store};
+use rdg_db::{DataSource, SavedGroup, SavedLayout, SavedTab, SavedTabs, SavedWindow, Store, TabContent};
 
 use crate::{
     app::{MainWindow, groups::OpenTab, tab::Tab, window_options},
-    explorer::Explorer,
+    explorer::{Explorer, Spot},
     widgets::Question,
     workspace::Workspace,
 };
@@ -24,9 +24,13 @@ pub struct Windows {
     list: Vec<OpenWindow>,
     /// The app ends, and closes its windows one by one. The file about them stays as it is.
     ending: bool,
+    /// What the user has opened lately in any window, the last one first.
+    recent: Vec<SavedTab>,
     /// What the file says.
     saved: SavedTabs,
 }
+
+const MAX_RECENT: usize = 50;
 
 impl Global for Windows {}
 
@@ -70,9 +74,32 @@ impl Windows {
         Some((window.handle, window.app.clone()))
     }
 
+    pub fn recent(cx: &App) -> &[SavedTab] {
+        cx.try_global::<Self>().map(|windows| &*windows.recent).unwrap_or_default()
+    }
+
+    /// Takes over the list of the last run.
+    pub fn remember(recent: Vec<SavedTab>, cx: &mut App) {
+        cx.default_global::<Self>().recent = recent;
+    }
+
+    /// The user has gone to this tab.
+    pub fn visited(tab: &SavedTab, cx: &mut App) {
+        let mut tab = SavedTab { pinned: false, preview: false, ..tab.clone() };
+        // Who comes back to a table later does not expect to miss rows.
+        if let TabContent::Table { filter, order, .. } = &mut tab.content {
+            filter.clear();
+            order.clear();
+        }
+        let recent = &mut cx.default_global::<Self>().recent;
+        recent.retain(|other| !other.is_same_as(&tab));
+        recent.insert(0, tab);
+        recent.truncate(MAX_RECENT);
+    }
+
     fn save(store: &Store, cx: &mut App) {
         let windows = cx.default_global::<Self>();
-        let mut saved = SavedTabs::default();
+        let mut saved = SavedTabs { recent: windows.recent.clone(), ..SavedTabs::default() };
         for window in &windows.list {
             match window.is_main {
                 true => saved.layout = window.saved.layout.clone(),
@@ -264,14 +291,19 @@ impl MainWindow {
         });
     }
 
-    /// Shows the explorer, which is in the main window.
-    pub(super) fn go_to_explorer(&self, cx: &mut Context<Self>) {
+    /// Goes to the explorer, which is in the main window, and to a place in it.
+    pub(super) fn go_to_explorer(&self, spot: Option<(DataSource, Spot)>, cx: &mut Context<Self>) {
         let Some(main) = Windows::main(cx) else { return };
         cx.defer(move |cx| {
             update(&main, cx, |app, window, cx| {
                 window.activate_window();
                 app.show_explorer(true, window, cx);
-                app.explorer.update(cx, |explorer, cx| explorer.focus(window, cx));
+                app.explorer.update(cx, |explorer, cx| {
+                    if let Some((source, spot)) = &spot {
+                        explorer.reveal(source, spot, window, cx);
+                    }
+                    explorer.focus(window, cx);
+                });
             });
         });
     }

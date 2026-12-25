@@ -17,6 +17,8 @@ pub struct SavedTabs {
     /// Those of the main window.
     pub layout: SavedLayout,
     pub others: Vec<SavedWindow>,
+    /// What the user has opened lately, the last one first. Some of it is closed.
+    pub recent: Vec<SavedTab>,
 }
 
 /// A window next to the main one.

@@ -95,7 +95,7 @@ impl Statements {
         let (start, editor) = (this.all[index].start, this.editor.clone());
         // The dialog gives the focus back when it closes, so that has to come first.
         window.defer(cx, move |_, cx| {
-            let _ = editor.update(cx, |editor, cx| editor.go_to(start..start, cx));
+            let _ = editor.update(cx, |editor, cx| editor.jump(start, cx));
         });
         true
     }

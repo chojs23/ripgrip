@@ -25,7 +25,7 @@ use gpui_kit::{
     px, uniform_list,
 };
 use rdg_db::{
-    Console, DataSource, DbObject, Engine, ObjectKind, Schema, Table, TableKind,
+    Console, DataSource, DbObject, Engine, ObjectKind, Routine, Schema, Table, TableKind,
     change::{self, Item, PartKind},
     template,
 };
@@ -171,6 +171,15 @@ impl Target {
             _ => None,
         }
     }
+}
+
+/// Something that the explorer can go to.
+#[derive(Clone)]
+pub enum Spot {
+    Source,
+    Console(String),
+    Schema(String),
+    Object(DbObject),
 }
 
 /// Collects the visible nodes from top to bottom.
@@ -458,6 +467,60 @@ impl Explorer {
     pub fn select_source(&mut self, source: Uuid, cx: &mut Context<Self>) {
         self.selected = Some(NodeId::source(source));
         self.expanded.insert(NodeId::source(source));
+        cx.notify();
+    }
+
+    /// Opens the tree down to something, and selects it. If it is not there, such as a table of
+    /// a hidden schema, this selects the closest thing above it.
+    pub fn reveal(&mut self, source: &DataSource, spot: &Spot, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.filter.read(cx).value().is_empty() {
+            self.filter.update(cx, |filter, cx| filter.set_value("", window, cx));
+        }
+        self.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(source.id, cx));
+        let root = NodeId::source(source.root());
+        // The database of the data source itself has another place than others on the server.
+        let database = if source.parent.is_some() { NodeId::source(source.id) } else { NodeId::database(source.id) };
+        let schema = |name: &str| NodeId::schema(source.id, name);
+        let catalog = self.workspace.read(cx).catalog(source.id);
+        let path = match spot {
+            Spot::Source => vec![root],
+            Spot::Console(name) => {
+                let folder = root.with("consoles");
+                vec![root, folder, folder.with(name)]
+            }
+            Spot::Schema(name) => vec![root, database, schema(name)],
+            Spot::Object(DbObject { schema: name, name: object, kind }) => {
+                let schema = schema(name);
+                let (folder, node) = match kind {
+                    ObjectKind::Table(kind) => {
+                        let folder = schema.with(if kind.is_view() { "views" } else { "tables" });
+                        (folder, folder.with(object))
+                    }
+                    ObjectKind::Routine { arguments, .. } => {
+                        let schemas = catalog.map(|catalog| &*catalog.schemas).unwrap_or_default();
+                        let routines = schemas.iter().filter(|schema| schema.name == *name).flat_map(|s| &s.routines);
+                        let same = |routine: &Routine| (&routine.name, &routine.arguments) == (object, arguments);
+                        let index = routines.into_iter().position(same).unwrap_or_default();
+                        let folder = schema.with("routines");
+                        (folder, folder.with((object, index)))
+                    }
+                };
+                vec![root, database, schema, folder, node]
+            }
+        };
+        let is_known = catalog.is_some();
+        let (target, above) = path.split_last().expect("starts with the data source");
+        self.expanded.extend(above);
+        self.selected = Some(*target);
+        self.rebuild(cx);
+        let mut visible = path.iter().rev().filter_map(|id| self.nodes.iter().position(|node| node.id == *id));
+        if let Some(index) = visible.next() {
+            // Without its structure, the rest can still come.
+            if is_known {
+                self.selected = Some(self.nodes[index].id);
+            }
+            self.scroll.scroll_to_item(index, ScrollStrategy::Center);
+        }
         cx.notify();
     }
 

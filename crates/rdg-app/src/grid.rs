@@ -27,6 +27,7 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr as _};
 
 use crate::{
     keys::{Area, Command, bind},
+    line_dialog::{GoToLine, ask_for_line},
     theme::{CODE_FONT, SMALL_TEXT, TEXT_FONT, code_glyph, code_row_height, code_text, palette},
     widgets::{MenuKey, icon_button},
 };
@@ -200,12 +201,14 @@ pub fn bind_keys(cx: &mut App) {
 
 pub fn commands() -> Vec<Command> {
     let area = Area::Grid;
+    let go_to_row = if cfg!(target_os = "macos") { "cmd-l" } else { "ctrl-g" };
     vec![
         Command::new(area, "data.null", "Set NULL", "secondary-alt-n", SetNull),
         Command::new(area, "data.default", "Set DEFAULT", "secondary-alt-d", SetDefault),
         Command::new(area, "data.clone", "Clone Row", "secondary-d", CloneRow),
         Command::new(area, "data.delete", "Delete Rows", "secondary-backspace", DeleteRows),
         Command::new(area, "data.follow", "Go to Referenced Row", "f4", FollowLink),
+        Command::new(area, "data.row", "Go to Row", go_to_row, GoToLine),
     ]
 }
 
@@ -470,6 +473,35 @@ impl<M: GridModel> Grid<M> {
             self.reveal(cell, cx);
             self.update_cells(cx, |cells| cells.menu_key.press());
         }
+    }
+
+    /// The numbers are those in front of the rows, so on a later page they do not start with 1.
+    fn on_go_to_row(&mut self, _: &GoToLine, window: &mut Window, cx: &mut Context<Self>) {
+        let cells = self.cells(cx);
+        let label = |row| cells.model.row_label(row);
+        let Some(last) = cells.model.row_count().checked_sub(1) else { return };
+        let now = cells.selection.map(|(_, (row, column))| format!("{}:{}", label(row), column + 1));
+        let hint = format!("Row or row:column. Rows {}–{} are here", label(0), label(last));
+        let grid = cx.weak_entity();
+        // The dialog gives the focus back to this grid, which it cannot do in the middle of this.
+        window.defer(cx, move |window, cx| {
+            ask_for_line("Go to Row", now.unwrap_or_default(), hint, window, cx, move |(row, column), window, cx| {
+                let found = grid.update(cx, |grid, cx| {
+                    let cells = grid.cells(cx);
+                    let wanted = row.to_string();
+                    let row = (0..cells.model.row_count()).find(|row| cells.model.row_label(*row) == wanted)?;
+                    let current = cells.selection.map_or(0, |(_, (_, column))| column);
+                    let column = column.map_or(current, |column| column - 1).min(cells.shown.len().saturating_sub(1));
+                    let grid = cx.entity();
+                    // The dialog has the focus until it is closed.
+                    window.defer(cx, move |window, cx| {
+                        grid.update(cx, |grid, cx| grid.move_to((row, column), false, window, cx));
+                    });
+                    Some(())
+                });
+                matches!(found, Ok(Some(())))
+            });
+        });
     }
 
     fn on_move(&mut self, action: &Move, window: &mut Window, cx: &mut Context<Self>) {
@@ -766,6 +798,7 @@ impl<M: GridModel> Render for Grid<M> {
             .size_full()
             .text_size(code_text(cx))
             .on_action(cx.listener(Self::on_move))
+            .on_action(cx.listener(Self::on_go_to_row))
             .on_action(cx.listener(Self::on_edit))
             .on_action(cx.listener(Self::on_edit_next))
             .on_action(cx.listener(Self::on_cancel_edit))

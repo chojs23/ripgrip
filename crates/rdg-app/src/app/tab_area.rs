@@ -112,6 +112,7 @@ impl MainWindow {
             // Commands are for the group that the user has touched last.
             .capture_any_mouse_down(cx.listener(move |app, _, _, cx| {
                 app.tabs.enter(id);
+                app.visit(cx);
                 cx.notify();
             }))
             .child(content)
@@ -304,4 +305,10 @@ fn tab_menu(menu: PopupMenu, tab: EntityId, app: &WeakEntity<MainWindow>, cx: &A
             app.move_to_next_group(tab, window, cx);
         }))
         .item(item(change_window, can_be_opened_again, |app, tab, _, window, cx| app.change_window(tab, window, cx)))
+        .separator()
+        .item(item("Select in Explorer", true, |app, tab, _, _, cx| {
+            if let Some(tab) = app.tabs.iter().find(|open| open.id() == tab) {
+                app.select_in_explorer(tab, false, cx);
+            }
+        }))
 }

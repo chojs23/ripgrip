@@ -19,7 +19,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px,
 };
-use rdg_db::{Console, DataSource, DbError, Engine, Finish, TabContent, Window as RowWindow};
+use rdg_db::{Console, DataSource, DbError, DbObject, Engine, Finish, TabContent, Window as RowWindow};
 use rdg_sql::{Bound, StatementKind, completion_context, inspect, statement_kind, tokenize};
 use uuid::Uuid;
 
@@ -61,7 +61,7 @@ pub struct ConsoleTab {
     pub output: Entity<Output>,
     workspace: Entity<Workspace>,
     source: DataSource,
-    editor: Entity<SqlEditor>,
+    pub editor: Entity<SqlEditor>,
     session: SessionHandle,
     run: Option<Run>,
     manual: bool,
@@ -97,7 +97,11 @@ enum RunKind {
     Export,
 }
 
+/// The text has changed.
+pub struct Edited;
+
 impl EventEmitter<Action> for ConsoleTab {}
+impl EventEmitter<Edited> for ConsoleTab {}
 
 impl Focusable for ConsoleTab {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
@@ -149,6 +153,10 @@ impl ConsoleTab {
 
     pub fn source(&self) -> &DataSource {
         &self.source
+    }
+
+    pub fn object_at_caret(&self, cx: &App) -> Option<DbObject> {
+        self.editor.read(cx).object_at_caret(cx)
     }
 
     pub fn content(&self) -> TabContent {
@@ -221,6 +229,7 @@ impl ConsoleTab {
     /// Saves a console after a pause in typing.
     fn text_changed(&mut self, cx: &mut Context<Self>) {
         self.unsaved_text = true;
+        cx.emit(Edited);
         if self.path().is_some() {
             return cx.notify();
         }

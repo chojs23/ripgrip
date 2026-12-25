@@ -136,16 +136,25 @@ impl Tab {
     }
 
     pub fn icon(&self, cx: &App) -> IconName {
-        match self.saved(cx).map(|saved| saved.content) {
-            Some(TabContent::Console(_)) => IconName::SquareTerminal,
-            Some(TabContent::File(_)) => IconName::FileText,
-            Some(TabContent::Table { .. }) => IconName::Table,
-            Some(TabContent::Ddl(_)) => IconName::FileCode,
-            Some(TabContent::Diagram(_)) => IconName::Workflow,
-            Some(TabContent::Keys) => IconName::KeyRound,
-            Some(TabContent::Status) => IconName::Activity,
-            None => IconName::GitCompare,
+        self.saved(cx).map_or(IconName::GitCompare, |saved| icon(&saved.content))
+    }
+
+    /// Where the caret is, if the tab has a text.
+    pub fn caret(&self, cx: &App) -> Option<usize> {
+        match self {
+            Tab::Console(tab) => Some(tab.read(cx).editor.read(cx).caret(cx)),
+            Tab::Ddl(tab) => Some(tab.read(cx).editor.read(cx).caret(cx)),
+            _ => None,
         }
+    }
+
+    pub fn set_caret(&self, caret: usize, cx: &mut App) {
+        let editor = match self {
+            Tab::Console(tab) => &tab.read(cx).editor,
+            Tab::Ddl(tab) => &tab.read(cx).editor,
+            _ => return,
+        };
+        editor.clone().update(cx, |editor, cx| editor.set_caret(caret, cx));
     }
 
     pub fn tint(&self, colors: &Palette, cx: &App) -> Hsla {
@@ -153,7 +162,19 @@ impl Tab {
     }
 }
 
-fn names(content: &TabContent, source: &DataSource) -> [String; 4] {
+pub fn icon(content: &TabContent) -> IconName {
+    match content {
+        TabContent::Console(_) => IconName::SquareTerminal,
+        TabContent::File(_) => IconName::FileText,
+        TabContent::Table { .. } => IconName::Table,
+        TabContent::Ddl(_) => IconName::FileCode,
+        TabContent::Diagram(_) => IconName::Workflow,
+        TabContent::Keys => IconName::KeyRound,
+        TabContent::Status => IconName::Activity,
+    }
+}
+
+pub fn names(content: &TabContent, source: &DataSource) -> [String; 4] {
     let in_schema = |schema: &str, name: &str, what: &str| {
         let (short, long) = (format!("{name}{what}"), format!("{schema}.{name}{what}"));
         let [short, with_source, ..] = with_source(short, source);

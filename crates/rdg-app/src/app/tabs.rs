@@ -14,9 +14,9 @@ use crate::{
         groups::{GroupId, OpenTab, Tabs, Which},
         tab::Tab,
         waiting::{TryAgain, WaitingTab},
-        windows,
+        windows::{self, Windows},
     },
-    console::{ConsoleTab, Document},
+    console::{ConsoleTab, Document, Edited},
     ddl_tab::DdlTab,
     diagram_tab::DiagramTab,
     files::SqlFile,
@@ -88,7 +88,7 @@ impl MainWindow {
         false
     }
 
-    fn find_open(&self, wanted: &SavedTab, cx: &App) -> Option<Tab> {
+    pub(super) fn find_open(&self, wanted: &SavedTab, cx: &App) -> Option<Tab> {
         self.tabs.iter().find(|tab| tab.saved(cx).is_some_and(|open| open.is_same_as(wanted))).cloned()
     }
 
@@ -192,6 +192,7 @@ impl MainWindow {
         let tab = cx.new(|cx| ConsoleTab::new(&workspace, source, document, text, window, cx));
         // The island for results appears with the first output.
         cx.observe(&tab, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&tab, |app, tab, _: &Edited, cx| app.edited(tab.entity_id(), cx)).detach();
         // Completion needs the structure, so load it along with the text.
         workspace.update(cx, |workspace, cx| workspace.ensure_loaded(id, cx));
         Tab::Console(self.follow(tab, window, cx))
@@ -506,7 +507,8 @@ impl MainWindow {
 
     /// Brings back the tabs and the other windows of the last run.
     pub(super) fn restore_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let SavedTabs { layout, others } = self.workspace.read(cx).store.load_tabs();
+        let SavedTabs { layout, others, recent } = self.workspace.read(cx).store.load_tabs();
+        Windows::remember(recent, cx);
         self.restore_layout(layout, window, cx);
         for saved in others {
             windows::open_beside(saved, None, &self.workspace, &self.explorer, cx);
@@ -543,6 +545,7 @@ impl MainWindow {
         for tab in self.tabs.list_mut().filter(|tab| tab.preview) {
             tab.preview = tab.view.unsaved(cx).is_none();
         }
+        self.visit(cx);
         self.save_layout(cx);
     }
 }

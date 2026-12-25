@@ -2,6 +2,8 @@
 
 mod commands;
 mod groups;
+mod navigate;
+mod places;
 mod tab;
 mod tab_area;
 mod tabs;
@@ -12,8 +14,8 @@ use std::{collections::BTreeSet, path::PathBuf, rc::Rc, sync::Arc, time::Duratio
 
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, Axis, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, Menu,
-    Pixels, QuitMode, Subscription, Task, TitlebarOptions, WeakEntity, Window, WindowBounds, WindowDecorations,
-    WindowOptions,
+    MouseButton, NavigationDirection, Pixels, QuitMode, Subscription, Task, TitlebarOptions, WeakEntity, Window,
+    WindowBounds, WindowDecorations, WindowOptions,
     assets::IconName,
     component::{
         ActiveTheme as _, GlobalState, ThemeMode, TitleBar, WindowExt as _,
@@ -40,12 +42,14 @@ use crate::{
     action::{Action, Status, counted},
     app::{
         commands::{
-            ChangeWindow, CloseAllTabs, CloseOtherTabs, CloseTab, Explain, GoToName, Hide, HideOthers, MENUS_IN_WINDOW,
-            Minimize, MoveToNextSplit, NextSplit, NextTab, OpenFile, OpenSettings, OpenTemplates, PinTab,
-            PreviousSplit, PreviousTab, Quit, Reload, ReopenTab, Run, Save, SaveAs, ShowHistory, SplitDown, SplitRight,
-            ToggleExplorer, TurnSplit, Unsplit, UnsplitAll, commands, menus,
+            Back, ChangeWindow, CloseAllTabs, CloseOtherTabs, CloseTab, Explain, FindCommand, Forward, GoToName, Hide,
+            HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit, NextSplit, NextTab, OpenFile,
+            OpenSettings, OpenTemplates, PinTab, PreviousSplit, PreviousTab, Quit, Reload, ReopenTab, Run, Save,
+            SaveAs, SelectInExplorer, ShowHistory, ShowRecent, SplitDown, SplitRight, SwitchTab, ToggleExplorer,
+            TurnSplit, Unsplit, UnsplitAll, commands, menus,
         },
         groups::{Tabs, Which},
+        places::Places,
         tab::Tab,
         windows::Windows,
     },
@@ -57,7 +61,7 @@ use crate::{
     editor,
     explorer::{self, Explorer, emit_from, new_source_menu},
     files::{SqlFile, choose_file, choose_new_file},
-    go_to::GoTo,
+    go_to::{self, Scope},
     grid,
     import_dialog::ImportForm,
     import_new_dialog::ImportNewForm,
@@ -93,6 +97,7 @@ pub fn init(cx: &mut App) {
     explorer::bind_keys(cx);
     key_folders::bind_keys(cx);
     search_list::bind_keys(cx);
+    go_to::bind_keys(cx);
     bind("secondary-q", Quit, None, cx);
     if cfg!(target_os = "macos") {
         bind("cmd-h", Hide, None, cx);
@@ -159,6 +164,7 @@ pub struct MainWindow {
     menu_bar: Option<Entity<AppMenuBar>>,
     explorer_visible: bool,
     tabs: Tabs,
+    places: Places,
     status: Status,
     /// Clears the status later. Dropping it cancels that.
     status_timer: Option<Task<()>>,
@@ -257,6 +263,9 @@ impl MainWindow {
             }),
             cx.observe_window_activation(window, |app, window, cx| {
                 if window.is_window_active() {
+                    if let Some(tab) = app.tabs.active().and_then(|tab| tab.saved(cx)) {
+                        Windows::visited(&tab, cx);
+                    }
                     app.follow_files(window, cx);
                 }
             }),
@@ -283,6 +292,7 @@ impl MainWindow {
             menu_bar: None,
             explorer_visible: is_main,
             tabs: Tabs::default(),
+            places: Places::default(),
             status: Status::default(),
             status_timer: None,
             focus,
@@ -416,6 +426,15 @@ impl MainWindow {
                     self.open(wanted, window, cx);
                 }
             }
+            Action::OpenAgain(saved) => {
+                self.open(saved.clone(), window, cx);
+            }
+            Action::Command(id) => {
+                if let Some(command) = keys::commands(cx).iter().find(|command| command.id == *id) {
+                    window.dispatch_action(command.action().boxed_clone(), cx);
+                }
+            }
+            Action::Jumped(from) => self.jumped(*from, cx),
             Action::Preview(action) => {
                 if let Some(wanted) = self.wanted(action, cx) {
                     self.open(SavedTab { preview: true, ..wanted }, window, cx);
@@ -1049,7 +1068,7 @@ impl MainWindow {
     /// Goes to the explorer, or hides it if the user is already there.
     fn on_toggle_explorer(&mut self, _: &ToggleExplorer, window: &mut Window, cx: &mut Context<Self>) {
         if !self.is_main {
-            return self.go_to_explorer(cx);
+            return self.go_to_explorer(None, cx);
         }
         // Without a data source there is no tree to go to.
         let is_empty = self.workspace.read(cx).sources().is_empty();
@@ -1070,11 +1089,37 @@ impl MainWindow {
     }
 
     fn on_go_to_name(&mut self, _: &GoToName, window: &mut Window, cx: &mut Context<Self>) {
-        if window.has_active_dialog(cx) {
-            return;
+        self.go_to(Scope::All, false, window, cx);
+    }
+
+    fn on_find_command(&mut self, _: &FindCommand, window: &mut Window, cx: &mut Context<Self>) {
+        self.go_to(Scope::Commands, false, window, cx);
+    }
+
+    fn on_show_recent(&mut self, _: &ShowRecent, window: &mut Window, cx: &mut Context<Self>) {
+        self.go_to(Scope::Recent, false, window, cx);
+    }
+
+    fn on_switch_tab(&mut self, _: &SwitchTab, window: &mut Window, cx: &mut Context<Self>) {
+        self.go_to(Scope::Recent, true, window, cx);
+    }
+
+    fn on_back(&mut self, _: &Back, window: &mut Window, cx: &mut Context<Self>) {
+        self.step_place(true, window, cx);
+    }
+
+    fn on_forward(&mut self, _: &Forward, window: &mut Window, cx: &mut Context<Self>) {
+        self.step_place(false, window, cx);
+    }
+
+    fn on_last_edit(&mut self, _: &LastEdit, window: &mut Window, cx: &mut Context<Self>) {
+        self.go_to_last_edit(window, cx);
+    }
+
+    fn on_select_in_explorer(&mut self, _: &SelectInExplorer, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.tabs.active() {
+            self.select_in_explorer(tab, true, cx);
         }
-        let on_choose = Rc::new(cx.listener(|app, action: &Action, window, cx| app.handle(action, window, cx)));
-        GoTo::open(&self.workspace.clone(), self.current_source(cx), on_choose, window, cx);
     }
 
     fn on_settings(&mut self, _: &OpenSettings, window: &mut Window, cx: &mut Context<Self>) {
@@ -1275,6 +1320,22 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_save_as))
             .on_action(cx.listener(Self::on_toggle_explorer))
             .on_action(cx.listener(Self::on_go_to_name))
+            .on_action(cx.listener(Self::on_find_command))
+            .on_action(cx.listener(Self::on_show_recent))
+            .on_action(cx.listener(Self::on_switch_tab))
+            .on_action(cx.listener(Self::on_back))
+            .on_action(cx.listener(Self::on_forward))
+            .on_action(cx.listener(Self::on_last_edit))
+            .on_action(cx.listener(Self::on_select_in_explorer))
+            // The two extra buttons that many mice have.
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Back),
+                cx.listener(|app, _, window, cx| app.step_place(true, window, cx)),
+            )
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Forward),
+                cx.listener(|app, _, window, cx| app.step_place(false, window, cx)),
+            )
             .on_action(cx.listener(Self::on_settings))
             .on_action(cx.listener(Self::on_templates))
             .on_action(cx.listener(Self::on_run))

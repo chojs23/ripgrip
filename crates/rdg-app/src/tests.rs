@@ -4,6 +4,7 @@
 
 mod chart;
 mod editor;
+mod navigation;
 mod splits;
 mod windows;
 
@@ -914,7 +915,7 @@ fn settings_work_at_once_and_after_a_restart() {
         buttons.find(|button| button.label().is_some_and(|label| label.starts_with("Shortcut of Go to:")))
     });
     app.click_element(&shortcut, 1);
-    app.key("secondary-e");
+    app.key("secondary-shift-y");
     app.screenshot("settings");
     app.key("escape");
     app.key("secondary-r");
@@ -923,7 +924,7 @@ fn settings_work_at_once_and_after_a_restart() {
 
     let mut app = Driver::start(app.folder);
     app.until_role(Role::TreeItem, "numbers");
-    app.key("secondary-e");
+    app.key("secondary-shift-y");
     app.type_text("num");
     app.key("enter");
     app.until_label("1-100 of 100+");

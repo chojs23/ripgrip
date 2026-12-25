@@ -2,7 +2,7 @@
 
 use gpui_kit::{
     Menu, MenuItem, OsAction, actions,
-    component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo},
+    component::input::{Copy, Cut, GoToDefinition, Paste, Redo, SelectAll, Undo},
 };
 
 use crate::{
@@ -12,6 +12,7 @@ use crate::{
         ShrinkSelection, ToggleComment, UnfoldAll,
     },
     keys::{Area, Command},
+    line_dialog::GoToLine,
 };
 
 actions!(
@@ -35,7 +36,14 @@ actions!(
         UnsplitAll,
         ChangeWindow,
         ToggleExplorer,
+        SelectInExplorer,
         GoToName,
+        FindCommand,
+        ShowRecent,
+        SwitchTab,
+        Back,
+        Forward,
+        LastEdit,
         OpenSettings,
         OpenTemplates,
         Run,
@@ -60,6 +68,8 @@ pub fn commands() -> Vec<Command> {
     // Elsewhere, Alt+Tab goes to another window.
     let (next_split, previous_split) =
         if cfg!(target_os = "macos") { (Some("alt-tab"), Some("alt-shift-tab")) } else { (None, None) };
+    let (back, forward) =
+        if cfg!(target_os = "macos") { ("cmd-[", "cmd-]") } else { ("ctrl-alt-left", "ctrl-alt-right") };
     vec![
         Command::new(area, "console.new", "New Query Console", "secondary-shift-l", NewConsole),
         Command::new(area, "file.open", "Open SQL File", "secondary-o", OpenFile),
@@ -82,7 +92,14 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "split.join-all", "Unsplit All", None, UnsplitAll),
         Command::new(area, "tab.window", "Open Tab in New Window", "shift-f4", ChangeWindow),
         Command::new(area, "go-to", "Go to", "secondary-p", GoToName),
+        Command::new(area, "commands", "Find Command", "secondary-shift-a", FindCommand),
+        Command::new(area, "recent", "Recent Tabs and Files", "secondary-e", ShowRecent),
+        Command::new(area, "switcher", "Switch Tab", "ctrl-tab", SwitchTab),
+        Command::new(area, "back", "Back", back, Back),
+        Command::new(area, "forward", "Forward", forward, Forward),
+        Command::new(area, "last-edit", "Last Edit Location", "secondary-shift-backspace", LastEdit),
         Command::new(area, "explorer", "Database Explorer", "secondary-1", ToggleExplorer),
+        Command::new(area, "explorer.select", "Select in Explorer", "alt-f1", SelectInExplorer),
         Command::new(area, "run", "Execute or Submit", "secondary-enter", Run),
         Command::new(area, "explain", "Explain Plan", "secondary-shift-e", Explain),
         Command::new(area, "history", "Query History", "secondary-alt-e", ShowHistory),
@@ -99,6 +116,7 @@ pub fn menus() -> Vec<Menu> {
     let mut file = vec![
         MenuItem::action("New Query Console", NewConsole),
         MenuItem::action("Open SQL File…", OpenFile),
+        MenuItem::action("Recent Tabs and Files…", ShowRecent),
         MenuItem::separator(),
         MenuItem::action("Save", Save),
         MenuItem::action("Save As…", SaveAs),
@@ -144,15 +162,27 @@ pub fn menus() -> Vec<Menu> {
             MenuItem::action("Extend Selection", ExtendSelection),
             MenuItem::action("Shrink Selection", ShrinkSelection),
             MenuItem::separator(),
-            MenuItem::action("Go to Statement", ShowStatements),
             MenuItem::action("Fold All", FoldAll),
             MenuItem::action("Unfold All", UnfoldAll),
             MenuItem::separator(),
             MenuItem::action("Save as Template…", SaveTemplate),
             MenuItem::action("Statement Templates…", OpenTemplates),
         ]),
-        Menu::new("View")
-            .items([MenuItem::action("Go to…", GoToName), MenuItem::action("Database Explorer", ToggleExplorer)]),
+        Menu::new("View").items([MenuItem::action("Database Explorer", ToggleExplorer)]),
+        Menu::new("Navigate").items([
+            MenuItem::action("Go to…", GoToName),
+            MenuItem::action("Find Command…", FindCommand),
+            MenuItem::action("Switch Tab…", SwitchTab),
+            MenuItem::separator(),
+            MenuItem::action("Back", Back),
+            MenuItem::action("Forward", Forward),
+            MenuItem::action("Last Edit Location", LastEdit),
+            MenuItem::separator(),
+            MenuItem::action("Go to Line…", GoToLine),
+            MenuItem::action("Go to Statement…", ShowStatements),
+            MenuItem::action("Go to Definition", GoToDefinition),
+            MenuItem::action("Select in Explorer", SelectInExplorer),
+        ]),
         Menu::new("Run").items([
             MenuItem::action("Execute or Submit", Run),
             MenuItem::action("Explain Plan", Explain),

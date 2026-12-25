@@ -12,6 +12,10 @@ use super::{
     highlight::{SMALL, fold_ranges},
     problems::PAUSE,
 };
+use crate::action::Action;
+
+/// Going over fewer lines than this needs no way back.
+const NEAR: usize = 5;
 
 impl SqlEditor {
     /// Finds out what can be folded in a new or changed text.
@@ -59,6 +63,16 @@ impl SqlEditor {
             let line = state.text().offset_to_point(state.cursor()).row;
             state.set_folded(line, false, cx);
         });
+    }
+
+    /// Goes to another place for the user, who can go back from there.
+    pub(super) fn jump(&mut self, offset: usize, cx: &mut Context<Self>) {
+        let text = self.state.read(cx).text();
+        let (from, line) = (self.caret(cx), |offset| text.offset_to_point(offset).row);
+        if line(from).abs_diff(line(offset)) > NEAR {
+            cx.emit(Action::Jumped(from));
+        }
+        self.go_to(offset..offset, cx);
     }
 
     /// Selects a part of the text, which can be folded away.

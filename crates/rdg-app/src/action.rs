@@ -1,4 +1,4 @@
-use rdg_db::{Console, DbObject, Engine, Secret, change::Item, key_commands::span_text};
+use rdg_db::{Console, DbObject, Engine, SavedTab, Secret, change::Item, key_commands::span_text};
 use uuid::Uuid;
 
 /// Something a panel asks the app to do.
@@ -27,6 +27,12 @@ pub enum Action {
     Preview(Box<Action>),
     /// Opens what another action asks for in the split on the right.
     OpenBeside(Box<Action>),
+    /// Opens a tab that was open before.
+    OpenAgain(SavedTab),
+    /// Does what the command with this id is for.
+    Command(&'static str),
+    /// The caret has gone far from this place in the text of the tab.
+    Jumped(usize),
     DeleteConsole(Console),
     OpenTable {
         source: Uuid,

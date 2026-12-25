@@ -22,7 +22,7 @@ use gpui_kit::{
     px, relative,
 };
 use rdg_db::{
-    Catalog, DataSource, Engine, ObjectKind,
+    Catalog, DataSource, DbObject, Engine, ObjectKind,
     code::{Usages, extend, neighbour, usages},
     complete::Template,
     navigate::Declaration,
@@ -39,6 +39,7 @@ use self::{
 use crate::{
     action::Action,
     keys::{Area, Command, bind},
+    line_dialog::{GoToLine, ask_for_line},
     settings,
     templates_dialog::TemplatesDialog,
     theme::{CODE_FONT, code_text, palette},
@@ -89,6 +90,9 @@ pub fn commands() -> Vec<Command> {
     } else {
         ("shift-alt-up", "shift-alt-down")
     };
+    // Ctrl+G is one of these on macOS, and the other one elsewhere.
+    let (next_occurrence, go_to_line) =
+        if cfg!(target_os = "macos") { ("ctrl-g", "cmd-l") } else { ("alt-j", "ctrl-g") };
     vec![
         Command::new(area, "editor.complete", "Show Completions", "ctrl-space", ShowCompletions),
         Command::new(area, "editor.changes", "Show Quick Changes", "alt-enter", ShowChanges),
@@ -115,7 +119,8 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "editor.move-line-down", "Move Line Down", line_down, MoveLineDown),
         Command::new(area, "editor.join-lines", "Join Lines", "secondary-shift-j", JoinLines),
         Command::new(area, "editor.case", "Toggle Case", "secondary-shift-u", ToggleCase),
-        Command::new(area, "editor.next-occurrence", "Select Next Occurrence", "ctrl-g", SelectNextOccurrence),
+        Command::new(area, "editor.next-occurrence", "Select Next Occurrence", next_occurrence, SelectNextOccurrence),
+        Command::new(area, "editor.line", "Go to Line", go_to_line, GoToLine),
     ]
 }
 
@@ -318,16 +323,34 @@ impl SqlEditor {
         }
     }
 
-    /// Opens the rows of the table at the caret.
-    fn open_data(&mut self, cx: &mut Context<Self>) {
+    pub fn caret(&self, cx: &App) -> usize {
+        self.state.read(cx).cursor()
+    }
+
+    /// Puts the caret where it was before. The text can be a shorter one by now.
+    pub fn set_caret(&mut self, caret: usize, cx: &mut Context<Self>) {
+        let caret = self.text(cx).floor_char_boundary(caret);
+        self.go_to(caret..caret, cx);
+    }
+
+    /// What the name at the caret stands for in the database.
+    pub fn object_at_caret(&self, cx: &App) -> Option<DbObject> {
         let text = self.text(cx);
         let declaration = |offset| self.language.declaration(&text, offset, cx).map(|(_, declaration)| declaration);
-        let found = match declaration(self.state.read(cx).cursor()) {
+        let found = match declaration(self.caret(cx)) {
             // An alias stands for a table, which is named where the alias is defined.
             Some(Declaration::Here(place)) => declaration(place.start),
             found => found,
         };
-        if let Some(Declaration::Object { object, .. }) = found
+        match found? {
+            Declaration::Object { object, .. } => Some(object),
+            Declaration::Here(_) => None,
+        }
+    }
+
+    /// Opens the rows of the table at the caret.
+    fn open_data(&mut self, cx: &mut Context<Self>) {
+        if let Some(object) = self.object_at_caret(cx)
             && let ObjectKind::Table(_) = object.kind
         {
             let source = self.language.source.get();
@@ -474,8 +497,7 @@ impl SqlEditor {
         let places = self.usages(&text, caret, true, cx).map(|usages| usages.places).unwrap_or_default();
         let Some(current) = places.iter().position(|place| place.start <= caret && caret <= place.end) else { return };
         let next = (current + if forward { 1 } else { places.len() - 1 }) % places.len();
-        let start = places[next].start;
-        self.go_to(start..start, cx);
+        self.jump(places[next].start, cx);
         cx.emit(Action::info(format!("Usage {} of {}", next + 1, places.len())));
     }
 
@@ -507,8 +529,26 @@ impl SqlEditor {
     fn go_to_statement(&mut self, forward: bool, cx: &mut Context<Self>) {
         let (text, caret) = (self.text(cx), self.state.read(cx).cursor());
         if let Some(start) = neighbour(self.language.engine.get(), &text, caret, forward) {
-            self.go_to(start..start, cx);
+            self.jump(start, cx);
         }
+    }
+
+    fn on_go_to_line(&mut self, _: &GoToLine, window: &mut Window, cx: &mut Context<Self>) {
+        let state = self.state.read(cx);
+        let (caret, last) = (state.cursor_position(), state.text().lines_len());
+        let now = format!("{}:{}", caret.line + 1, caret.character + 1);
+        let editor = cx.weak_entity();
+        // The dialog gives the focus back to this editor, which it cannot do in the middle of this.
+        window.defer(cx, move |window, cx| {
+            let hint = format!("Line or line:column. The last line is {last}");
+            ask_for_line("Go to Line", now, hint, window, cx, move |(line, column), _, cx| {
+                let _ = editor.update(cx, |editor, cx| {
+                    let offset = offset_of(&editor.text(cx), line, column.unwrap_or(1));
+                    editor.jump(offset, cx);
+                });
+                true
+            });
+        });
     }
 
     /// Makes a template of the selected SQL, or of the statement at the caret.
@@ -595,6 +635,15 @@ fn replace(
     state.set_selected_range(selected, cx);
 }
 
+/// Where a line and a column are in the text, which both start with 1. What comes after the end
+/// stands for the end.
+fn offset_of(text: &str, line: usize, column: usize) -> usize {
+    let line = text.split_inclusive('\n').take(line).last().unwrap_or_default();
+    let start = line.as_ptr().addr() - text.as_ptr().addr();
+    let line = line.trim_end_matches(['\r', '\n']);
+    start + line.char_indices().nth(column - 1).map_or(line.len(), |(index, _)| index)
+}
+
 impl Render for SqlEditor {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (state, read_only) = (self.state.clone(), self.read_only);
@@ -629,6 +678,7 @@ impl Render for SqlEditor {
             .on_action(cx.listener(|editor, _: &NextStatement, _, cx| editor.go_to_statement(true, cx)))
             .on_action(cx.listener(|editor, _: &PreviousStatement, _, cx| editor.go_to_statement(false, cx)))
             .on_action(cx.listener(Self::show_statements))
+            .on_action(cx.listener(Self::on_go_to_line))
             .on_action(cx.listener(Self::duplicate))
             .on_action(cx.listener(Self::delete_line))
             .on_action(cx.listener(Self::move_line_up))
