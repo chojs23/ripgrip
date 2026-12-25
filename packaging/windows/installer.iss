@@ -14,6 +14,7 @@
 AppId={{80CAEB25-719F-4CA0-90EC-1AE67496696A}
 AppName={#App}
 AppVersion={#Version}
+AppPublisher=chojs23
 VersionInfoVersion={#FullVersion}
 ; Installs for one user, which needs no administrator. Start it with /ALLUSERS to install it
 ; for everyone.
