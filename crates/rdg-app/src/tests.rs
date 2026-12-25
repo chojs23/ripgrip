@@ -2,6 +2,8 @@
 //!
 //! Set `RDG_SCREENSHOTS` to a folder to get a picture of each step.
 
+mod editor;
+
 use std::{
     io::{Read as _, Write as _},
     path::PathBuf,

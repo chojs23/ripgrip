@@ -1,0 +1,768 @@
+//! The parts of a statement: its queries with their clauses, columns and tables.
+//!
+//! This is no parser. It only follows parentheses and the words that start a part, so it also
+//! has an answer for a statement that is half typed. What it does not know, it leaves out.
+
+use std::ops::Range;
+
+use crate::{Dialect, Token, TokenKind, context::is_name, context::significant, unquote};
+
+/// Positions in [`Outline::tokens`].
+pub type Span = Range<usize>;
+
+#[derive(Debug, Clone)]
+pub struct Outline<'a> {
+    pub text: &'a str,
+    /// Without blanks and comments. Their places are those in `text`.
+    pub tokens: Vec<Token>,
+    pub queries: Vec<Query>,
+    pub ctes: Vec<Cte>,
+    roles: Vec<Role>,
+}
+
+/// One `SELECT`, or a statement that writes. The two sides of a `UNION` are two of them.
+#[derive(Debug, Clone, Default)]
+pub struct Query {
+    /// The query that this one is written in.
+    pub parent: Option<usize>,
+    pub span: Span,
+    pub clauses: Vec<Clause>,
+    /// The columns after `SELECT` or `RETURNING`.
+    pub items: Vec<Item>,
+    pub sources: Vec<Source>,
+    /// Position in `sources` of the table that is written to.
+    pub target: Option<usize>,
+    /// The columns of an `INSERT`, one after the other.
+    pub columns: Vec<Span>,
+    /// The values of each row of `VALUES`.
+    pub rows: Vec<Vec<Span>>,
+    /// It is a side of a `UNION` or the like.
+    pub in_set: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClauseKind {
+    Select,
+    From,
+    Where,
+    Group,
+    Having,
+    Window,
+    Order,
+    Limit,
+    /// The table that is written to.
+    Target,
+    Set,
+    Values,
+    /// What an `INSERT` does with a row that is already there.
+    Conflict,
+    Returning,
+    Other,
+}
+
+#[derive(Debug, Clone)]
+pub struct Clause {
+    pub kind: ClauseKind,
+    /// The words that start it, such as `ORDER BY`.
+    pub head: Span,
+    pub body: Span,
+}
+
+/// A column of a result.
+#[derive(Debug, Clone)]
+pub struct Item {
+    /// Without the alias.
+    pub value: Span,
+    pub alias: Option<usize>,
+    pub is_star: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Origin {
+    /// The names from the schema to the table.
+    Table(Vec<usize>),
+    /// Position in [`Outline::queries`]. There is none if nothing is in the parentheses yet.
+    Query(Option<usize>),
+    Function,
+}
+
+/// A table, or what stands in the place of one.
+#[derive(Debug, Clone)]
+pub struct Source {
+    /// Without the alias.
+    pub span: Span,
+    pub origin: Origin,
+    pub alias: Option<usize>,
+    /// Other names for its columns, as in `AS t (a, b)`.
+    pub columns: Vec<usize>,
+    pub join: Option<Join>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Join {
+    /// From the first word to `JOIN`.
+    pub head: Span,
+    pub is_natural: bool,
+    /// The condition, without `ON`.
+    pub on: Option<Span>,
+    /// The columns of `USING`.
+    pub using: Option<Vec<usize>>,
+}
+
+/// A query with a name, from `WITH`.
+#[derive(Debug, Clone)]
+pub struct Cte {
+    pub name: usize,
+    pub columns: Vec<usize>,
+    /// From the name to the closing parenthesis.
+    pub span: Span,
+    pub query: Option<usize>,
+    /// Where the name can be used.
+    pub scope: Span,
+}
+
+/// What a name is written for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Role {
+    /// It is used in an expression, or it is no name.
+    #[default]
+    Used,
+    /// The query and the source that it names.
+    Table(usize, usize),
+    /// A schema or database in front of a table.
+    Schema,
+    SourceAlias(usize, usize),
+    /// Another name for a column of a source or of a CTE.
+    ColumnAlias,
+    Cte(usize),
+    ItemAlias(usize, usize),
+    /// A column of the table that the query writes to.
+    TargetColumn(usize),
+    /// A column in `USING`, with the query and the source that is joined.
+    Using(usize, usize),
+}
+
+impl<'a> Outline<'a> {
+    /// `None` if the statement has no query. The body of a routine is not looked at.
+    pub fn new(text: &'a str, statement: Range<usize>, dialect: Dialect) -> Option<Self> {
+        if matches!(dialect, Dialect::Redis | Dialect::PartiQl) {
+            return None;
+        }
+        let mut tokens = significant(&text[statement.clone()], dialect);
+        for token in &mut tokens {
+            token.start += statement.start;
+            token.end += statement.start;
+        }
+        let roles = vec![Role::Used; tokens.len()];
+        let mut outline = Self { text, tokens, queries: Vec::new(), ctes: Vec::new(), roles };
+        let start = outline.start()?;
+        outline.read_query(start..outline.tokens.len(), None);
+        (!outline.queries.is_empty()).then_some(outline)
+    }
+
+    /// Where the query starts, which can be after `EXPLAIN` or `CREATE VIEW … AS`.
+    fn start(&self) -> Option<usize> {
+        if self.starts_query(0) {
+            return Some(0);
+        }
+        let is_view =
+            self.is(0, "CREATE") && (1..self.tokens.len().min(8)).any(|i| self.is(i, "VIEW") || self.is(i, "TABLE"));
+        if !is_view && !self.is(0, "EXPLAIN") && !self.is(0, "DESCRIBE") {
+            return None;
+        }
+        let mut index = 1;
+        while index < self.tokens.len() {
+            let is_start = self.is(0, "EXPLAIN") || self.is(0, "DESCRIBE") || self.is(index - 1, "AS");
+            if is_start && self.starts_query(index) {
+                return Some(index);
+            }
+            index = if self.is(index, "(") { self.close(index) + 1 } else { index + 1 };
+        }
+        None
+    }
+
+    // ------------------------------------------------------------------------
+    // Looking at tokens
+    // ------------------------------------------------------------------------
+
+    pub fn str(&self, index: usize) -> &'a str {
+        self.tokens.get(index).map_or("", |token| &self.text[token.range()])
+    }
+
+    /// Compares without looking at the case.
+    pub fn is(&self, index: usize, word: &str) -> bool {
+        self.str(index).eq_ignore_ascii_case(word)
+    }
+
+    pub fn is_any(&self, index: usize, words: &[&str]) -> bool {
+        words.iter().any(|word| self.is(index, word))
+    }
+
+    pub fn is_name(&self, index: usize) -> bool {
+        self.tokens.get(index).is_some_and(is_name)
+    }
+
+    /// A name without its quotes.
+    pub fn name(&self, index: usize) -> String {
+        unquote(self.str(index))
+    }
+
+    pub fn role(&self, index: usize) -> Role {
+        self.roles.get(index).copied().unwrap_or_default()
+    }
+
+    /// The place of these tokens in the text.
+    pub fn range(&self, span: &Span) -> Range<usize> {
+        if span.is_empty() {
+            let at = self.tokens.get(span.start).or(self.tokens.last()).map_or(0, |token| token.start);
+            return at..at;
+        }
+        self.tokens[span.start].start..self.tokens[span.end - 1].end
+    }
+
+    pub fn slice(&self, span: &Span) -> &'a str {
+        &self.text[self.range(span)]
+    }
+
+    /// The token at a place in the text. Between two of them it is the one that is a name.
+    pub fn token_at(&self, offset: usize) -> Option<usize> {
+        let touches = |token: &Token| token.start <= offset && offset <= token.end;
+        let first = self.tokens.iter().position(touches)?;
+        let next = self.tokens.get(first + 1).is_some_and(touches);
+        Some(if next && !self.is_name(first) { first + 1 } else { first })
+    }
+
+    /// The parenthesis that belongs to the one at `open`, or the end if it is missing.
+    pub fn close(&self, open: usize) -> usize {
+        let mut depth = 0_usize;
+        for index in open..self.tokens.len() {
+            match self.str(index) {
+                "(" => depth += 1,
+                ")" => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        return index;
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.tokens.len()
+    }
+
+    /// The tokens of a part that are not in parentheses.
+    pub fn top_level(&self, span: Span) -> impl Iterator<Item = usize> + '_ {
+        let mut index = span.start;
+        std::iter::from_fn(move || {
+            let current = (index < span.end).then_some(index)?;
+            index = if self.is(current, "(") { self.close(current) + 1 } else { current + 1 };
+            Some(current)
+        })
+    }
+
+    /// Takes a part apart at its commas.
+    pub fn list(&self, span: Span) -> Vec<Span> {
+        let mut parts = Vec::new();
+        let mut start = span.start;
+        for index in self.top_level(span.clone()) {
+            if self.is(index, ",") {
+                parts.push(start..index);
+                start = index + 1;
+            }
+        }
+        parts.push(start..span.end);
+        parts.retain(|part| !part.is_empty());
+        parts
+    }
+
+    /// The innermost query around a token.
+    pub fn query_at(&self, index: usize) -> Option<usize> {
+        let around = |query: &&usize| self.queries[**query].span.contains(&index);
+        let all: Vec<usize> = (0..self.queries.len()).collect();
+        all.iter().filter(around).min_by_key(|query| self.queries[**query].span.len()).copied()
+    }
+
+    pub fn clause_at(&self, query: usize, index: usize) -> Option<&Clause> {
+        self.queries[query].clauses.iter().find(|clause| clause.head.start <= index && index < clause.body.end)
+    }
+
+    /// The CTE that this name stands for at a token.
+    pub fn cte(&self, name: &str, index: usize) -> Option<usize> {
+        let fits = |cte: &usize| {
+            let cte = &self.ctes[*cte];
+            cte.scope.contains(&index) && self.name(cte.name).eq_ignore_ascii_case(name)
+        };
+        (0..self.ctes.len()).filter(fits).min_by_key(|cte| self.ctes[*cte].scope.len())
+    }
+
+    /// The name that others use for a source. A subquery can be without one.
+    pub fn label(&self, source: &Source) -> Option<String> {
+        let table = match &source.origin {
+            Origin::Table(names) => names.last().copied(),
+            Origin::Query(_) => None,
+            // The name of the function, as in `FROM generate_series(1, 3)`.
+            Origin::Function => self.top_level(source.span.clone()).take_while(|i| !self.is(*i, "(")).last(),
+        };
+        source.alias.or(table).map(|index| self.name(index))
+    }
+
+    /// The name of a column in the result. `None` if the server makes one up.
+    pub fn item_name(&self, item: &Item) -> Option<usize> {
+        item.alias.or_else(|| {
+            let is_chain = item.value.clone().enumerate().all(|(position, index)| match position % 2 {
+                0 => self.is_name(index),
+                _ => self.is(index, "."),
+            });
+            (is_chain && item.value.len() % 2 == 1).then(|| item.value.end - 1)
+        })
+    }
+
+    // ------------------------------------------------------------------------
+    // Reading
+    // ------------------------------------------------------------------------
+
+    fn starts_query(&self, index: usize) -> bool {
+        let first = (index..self.tokens.len()).find(|index| !self.is(*index, "(")).unwrap_or(index);
+        let is_word = self.tokens.get(first).is_some_and(|token| token.kind == TokenKind::Keyword);
+        // `REPLACE(` is a function.
+        is_word
+            && (self.is_any(first, &["SELECT", "WITH", "INSERT", "UPDATE", "DELETE"])
+                || self.is(first, "REPLACE") && self.is(first + 1, "INTO")
+                || self.is(first, "VALUES") && self.is(first + 1, "("))
+    }
+
+    /// Reads a query with its `WITH` and all sides of a `UNION`. Returns the first side.
+    fn read_query(&mut self, span: Span, parent: Option<usize>) -> Option<usize> {
+        let mut start = span.start;
+        if self.is(start, "WITH") {
+            start = self.read_ctes(span.clone(), parent);
+        }
+        if self.is_any(start, &["INSERT", "REPLACE", "UPDATE", "DELETE"]) {
+            return Some(self.read_side(start..span.end, parent, false));
+        }
+        let mut sides = Vec::new();
+        for index in self.top_level(start..span.end).collect::<Vec<_>>() {
+            if self.is_any(index, &["UNION", "INTERSECT", "EXCEPT"]) {
+                sides.push(start..index);
+                start = index + 1 + usize::from(self.is_any(index + 1, &["ALL", "DISTINCT"]));
+            }
+        }
+        sides.push(start..span.end);
+        let in_set = sides.len() > 1;
+        let mut first = None;
+        for side in sides {
+            let is_inner = self.is(side.start, "(") && self.close(side.start) + 1 >= side.end;
+            let read = if is_inner && self.starts_query(side.start) {
+                let inner = side.start + 1..self.close(side.start).min(side.end);
+                self.read_query(inner, parent).inspect(|query| self.queries[*query].in_set |= in_set)
+            } else {
+                Some(self.read_side(side, parent, in_set))
+            };
+            first = first.or(read);
+        }
+        first
+    }
+
+    /// Reads `WITH a AS (…), b AS (…)`, and returns where the query itself starts.
+    fn read_ctes(&mut self, span: Span, parent: Option<usize>) -> usize {
+        let is_recursive = self.is(span.start + 1, "RECURSIVE");
+        let mut index = span.start + 1 + usize::from(is_recursive);
+        while index < span.end && self.is_name(index) {
+            let name = index;
+            let mut columns = Vec::new();
+            index += 1;
+            if self.is(index, "(") {
+                let close = self.close(index);
+                columns = (index + 1..close).filter(|i| self.is_name(*i)).collect();
+                columns.iter().for_each(|column| self.roles[*column] = Role::ColumnAlias);
+                index = close + 1;
+            }
+            while self.is_any(index, &["AS", "NOT", "MATERIALIZED"]) {
+                index += 1;
+            }
+            if !self.is(index, "(") {
+                break;
+            }
+            let close = self.close(index).min(span.end);
+            self.roles[name] = Role::Cte(self.ctes.len());
+            // The own query comes later, but it needs to know the name if it is recursive.
+            let scope = if is_recursive { name } else { close }..span.end;
+            let cte = self.ctes.len();
+            self.ctes.push(Cte { name, columns, span: name..(close + 1).min(span.end), query: None, scope });
+            if self.starts_query(index + 1) {
+                self.ctes[cte].query = self.read_query(index + 1..close, parent);
+            }
+            index = close + 1;
+            if !self.is(index, ",") {
+                break;
+            }
+            index += 1;
+        }
+        index.min(span.end)
+    }
+
+    /// Reads one query without `WITH`.
+    fn read_side(&mut self, span: Span, parent: Option<usize>, in_set: bool) -> usize {
+        let query = self.queries.len();
+        self.queries.push(Query { parent, span: span.clone(), in_set, ..Query::default() });
+        let writes = self.is_any(span.start, &["INSERT", "REPLACE", "UPDATE", "DELETE"]);
+
+        let mut index = span.start;
+        let mut clauses: Vec<Clause> = Vec::new();
+        let mut open: Option<(ClauseKind, Span)> = None;
+        // Where the query of an `INSERT … SELECT` is.
+        let mut inner = None;
+        while index < span.end {
+            let current = open.as_ref().map(|(kind, _)| *kind);
+            if let Some((kind, length)) = self.clause(index, span.start, current) {
+                if let Some((kind, head)) = open.take() {
+                    clauses.push(Clause { kind, body: head.end..index, head });
+                }
+                let head = index..(index + length).min(span.end);
+                index = head.end;
+                open = Some((kind, head));
+                continue;
+            }
+            if writes
+                && self.starts_query(index)
+                && matches!(current, Some(ClauseKind::Target))
+                && !self.is(index, "VALUES")
+            {
+                let is_end = |i: &usize| *i > index && (self.is(*i, "RETURNING") || self.is_conflict(*i));
+                let end = self.top_level(index..span.end).find(is_end).unwrap_or(span.end);
+                if let Some((kind, head)) = open.take() {
+                    clauses.push(Clause { kind, body: head.end..index, head });
+                }
+                inner = Some(index..end);
+                index = end;
+                continue;
+            }
+            index = if self.is(index, "(") { self.close(index) + 1 } else { index + 1 };
+        }
+        if let Some((kind, head)) = open {
+            clauses.push(Clause { kind, body: head.end..span.end, head });
+        }
+
+        for Clause { kind, body, .. } in clauses.clone() {
+            match kind {
+                ClauseKind::Select | ClauseKind::Returning => self.read_items(body, query),
+                ClauseKind::From => self.read_sources(body, query),
+                ClauseKind::Target => self.read_target(body, query),
+                ClauseKind::Set => self.read_assignments(body, query),
+                ClauseKind::Values => {
+                    let rows: Vec<Span> = self
+                        .top_level(body.clone())
+                        .filter(|index| self.is(*index, "("))
+                        .collect::<Vec<_>>()
+                        .into_iter()
+                        .map(|open| open + 1..self.close(open))
+                        .collect();
+                    self.queries[query].rows = rows.into_iter().map(|row| self.list(row)).collect();
+                    self.read_groups(body, query);
+                }
+                ClauseKind::Conflict => {
+                    let set = self
+                        .top_level(body.clone())
+                        .find(|index| self.is_any(*index, &["SET", "UPDATE"]) && !self.is(index + 1, "SET"));
+                    let first = self.top_level(body.clone()).next();
+                    if let Some(open) = first.filter(|index| self.is(*index, "(")) {
+                        for index in open + 1..self.close(open) {
+                            if self.is_name(index) {
+                                self.roles[index] = Role::TargetColumn(query);
+                            }
+                        }
+                    }
+                    if let Some(set) = set {
+                        let end =
+                            self.top_level(set..body.end).find(|index| self.is(*index, "WHERE")).unwrap_or(body.end);
+                        self.read_assignments(set + 1..end, query);
+                    }
+                }
+                _ => self.read_groups(body, query),
+            }
+        }
+        self.queries[query].clauses = clauses;
+        if let Some(inner) = inner {
+            self.read_query(inner, Some(query));
+        }
+        query
+    }
+
+    fn is_conflict(&self, index: usize) -> bool {
+        self.is(index, "ON") && self.is_any(index + 1, &["CONFLICT", "DUPLICATE"])
+    }
+
+    /// The clause that starts at a token, and how many words that takes.
+    fn clause(&self, index: usize, start: usize, current: Option<ClauseKind>) -> Option<(ClauseKind, usize)> {
+        use ClauseKind::*;
+        if self.tokens[index].kind != TokenKind::Keyword {
+            return None;
+        }
+        let is = |word: &str| self.is(index, word);
+        // Its `SET` and `UPDATE` belong to it.
+        if current == Some(Conflict) && !is("RETURNING") {
+            return None;
+        }
+        let first = |word: &str| index == start && is(word);
+        if first("SELECT") {
+            let mut length = 1;
+            while self.is_any(index + length, &["ALL", "DISTINCT", "SQL_CALC_FOUND_ROWS", "STRAIGHT_JOIN"]) {
+                length += 1;
+            }
+            // `DISTINCT ON (a, b)` in PostgreSQL
+            if self.is(index + length, "ON") && self.is(index + length + 1, "(") {
+                length = self.close(index + length + 1) + 1 - index;
+            }
+            return Some((Select, length));
+        }
+        if first("INSERT") || first("REPLACE") {
+            let into = (index..self.tokens.len().min(index + 6)).find(|i| self.is(*i, "INTO"))?;
+            return Some((Target, into + 1 - index));
+        }
+        if first("UPDATE") {
+            let mut length = 1;
+            while self.is_any(index + length, &["ONLY", "LOW_PRIORITY", "IGNORE"]) {
+                length += 1;
+            }
+            // `UPDATE OR IGNORE` in SQLite
+            return Some((Target, if self.is(index + 1, "OR") { 3 } else { length }));
+        }
+        if first("DELETE") {
+            let is_only = self.is(index + 2, "ONLY");
+            return Some(if self.is(index + 1, "FROM") { (Target, 2 + usize::from(is_only)) } else { (Other, 1) });
+        }
+        match () {
+            // `IS DISTINCT FROM` is a comparison.
+            () if is("FROM")
+                && !(self.is(index - 1, "DISTINCT") && self.is_any(index.saturating_sub(2), &["IS", "NOT"])) =>
+            {
+                Some((From, 1))
+            }
+            () if is("USING") && self.is(start, "DELETE") && current == Some(Target) => Some((From, 1)),
+            () if is("WHERE") => Some((Where, 1)),
+            () if is("GROUP") => Some((Group, 1 + usize::from(self.is(index + 1, "BY")))),
+            () if is("HAVING") => Some((Having, 1)),
+            () if is("WINDOW") => Some((Window, 1)),
+            () if is("ORDER") => Some((Order, 1 + usize::from(self.is(index + 1, "BY")))),
+            () if is("LIMIT") || is("FETCH") || is("OFFSET") => Some((Limit, 1)),
+            () if is("RETURNING") => Some((Returning, 1)),
+            () if is("SET") && current == Some(Target) => Some((Set, 1)),
+            () if is("VALUES") && (index == start || current == Some(Target)) => Some((Values, 1)),
+            () if self.is_conflict(index) => Some((Conflict, if self.is(index + 1, "CONFLICT") { 2 } else { 3 })),
+            () if is("FOR") && current != Some(Select) || is("INTO") => Some((Other, 1)),
+            () => None,
+        }
+    }
+
+    /// Looks for queries in the parentheses of an expression.
+    fn read_groups(&mut self, span: Span, query: usize) {
+        let mut index = span.start;
+        while index < span.end {
+            if self.is(index, "(") && self.starts_query(index + 1) && !self.is(index + 1, "VALUES") {
+                let close = self.close(index);
+                self.read_query(index + 1..close, Some(query));
+                index = close;
+            }
+            index += 1;
+        }
+    }
+
+    fn read_items(&mut self, span: Span, query: usize) {
+        for part in self.list(span) {
+            let last = part.end - 1;
+            let alias = (part.len() > 1 && self.is_item_alias(&part)).then_some(last);
+            let has_as = alias.is_some() && self.is(last - 1, "AS");
+            let value = part.start..if alias.is_some() { last - usize::from(has_as) } else { part.end };
+            let is_star = self.is(last, "*") && (part.len() == 1 || self.is(last - 1, "."));
+            if let Some(alias) = alias {
+                self.roles[alias] = Role::ItemAlias(query, self.queries[query].items.len());
+            }
+            self.queries[query].items.push(Item { value, alias, is_star });
+            self.read_groups(part, query);
+        }
+    }
+
+    /// Whether the last word of a column is its name. `AS` can be missing.
+    fn is_item_alias(&self, part: &Span) -> bool {
+        let last = part.end - 1;
+        let before = last - 1;
+        if self.is(before, "AS") {
+            return self.is_name(last) || self.tokens[last].kind == TokenKind::String;
+        }
+        let ends_value = match self.tokens[before].kind {
+            TokenKind::Ident | TokenKind::QuotedIdent | TokenKind::String | TokenKind::Number | TokenKind::Param => {
+                true
+            }
+            TokenKind::Keyword => self.is_any(before, &["END", "NULL", "TRUE", "FALSE"]),
+            _ => self.is(before, ")"),
+        };
+        // Types of two words, and `INTERVAL 1 day`.
+        let belongs_to_value = self.is_any(last, &["PRECISION", "VARYING", "ZONE"])
+            || last >= part.start + 2 && self.is(last - 2, "INTERVAL");
+        self.is_name(last) && ends_value && !belongs_to_value
+    }
+
+    fn read_target(&mut self, span: Span, query: usize) {
+        self.read_sources(span.clone(), query);
+        let Some(source) = self.queries[query].sources.first().cloned() else { return };
+        self.queries[query].target = Some(0);
+        // The columns of an `INSERT` look like those of an alias.
+        let open = source.alias.map_or(source.span.end, |alias| alias + 1);
+        if self.is_any(self.queries[query].span.start, &["INSERT", "REPLACE"]) && self.is(open, "(") {
+            let columns = self.list(open + 1..self.close(open).min(span.end));
+            for index in columns.iter().flat_map(|column| column.clone()) {
+                if self.is_name(index) {
+                    self.roles[index] = Role::TargetColumn(query);
+                }
+            }
+            self.queries[query].sources[0].columns.clear();
+            self.queries[query].columns = columns;
+        }
+    }
+
+    fn read_assignments(&mut self, span: Span, query: usize) {
+        for part in self.list(span) {
+            let equals = self.top_level(part.clone()).find(|index| self.is(*index, "="));
+            let names = part.start..equals.unwrap_or(part.end);
+            let is_several = self.is(part.start, "(");
+            for index in names {
+                // `t.a = 1` in MySQL
+                if self.is_name(index) && (is_several || !self.is(index + 1, ".")) {
+                    self.roles[index] = Role::TargetColumn(query);
+                }
+            }
+            self.read_groups(equals.unwrap_or(part.end)..part.end, query);
+        }
+    }
+
+    /// The words from `LEFT` or the like to `JOIN`.
+    fn join_head(&self, index: usize) -> Option<Span> {
+        if self.is(index, "STRAIGHT_JOIN") {
+            return Some(index..index + 1);
+        }
+        let is_word = |i: &usize| self.is_any(*i, &["NATURAL", "LEFT", "RIGHT", "FULL", "INNER", "CROSS", "OUTER"]);
+        let join = (index..).find(|i| !is_word(i))?;
+        self.is(join, "JOIN").then_some(index..join + 1)
+    }
+
+    /// Reads the tables of `FROM` with their joins.
+    fn read_sources(&mut self, span: Span, query: usize) {
+        let mut index = span.start;
+        while index < span.end {
+            let mut join = None;
+            if let Some(head) = self.join_head(index) {
+                index = head.end;
+                join = Some(Join { is_natural: self.is(head.start, "NATURAL"), head, ..Join::default() });
+            } else if self.is(index, ",") {
+                index += 1;
+                continue;
+            }
+            while self.is_any(index, &["LATERAL", "ONLY"]) {
+                index += 1;
+            }
+            if index >= span.end {
+                break;
+            }
+            let start = index;
+            let number = self.queries[query].sources.len();
+            let origin = if self.is(index, "(") {
+                let close = self.close(index).min(span.end);
+                index = close + 1;
+                if !self.starts_query(start + 1) && close > start + 1 {
+                    // Joins in parentheses. What belongs to them comes next.
+                    self.read_sources(start + 1..close, query);
+                    index = self.read_condition(index, span.end, None, query);
+                    continue;
+                }
+                let inner = if close > start + 1 { self.read_query(start + 1..close, Some(query)) } else { None };
+                Origin::Query(inner)
+            } else if self.is_name(index) {
+                let mut names = vec![index];
+                index += 1;
+                while self.is(index, ".") && self.is_name(index + 1) {
+                    names.push(index + 1);
+                    index += 2;
+                }
+                let is_write = self.is_any(self.queries[query].span.start, &["INSERT", "REPLACE"]) && number == 0;
+                if self.is(index, "(") && !is_write {
+                    let close = self.close(index).min(span.end);
+                    self.read_groups(index..close, query);
+                    index = close + 1;
+                    Origin::Function
+                } else {
+                    let (last, schemas) = names.split_last().expect("at least one");
+                    self.roles[*last] = Role::Table(query, number);
+                    schemas.iter().for_each(|schema| self.roles[*schema] = Role::Schema);
+                    Origin::Table(names)
+                }
+            } else {
+                index += 1;
+                continue;
+            };
+            let mut source =
+                Source { span: start..index.min(span.end), origin, alias: None, columns: Vec::new(), join };
+            index = self.read_alias(index, span.end, &mut source, query);
+            self.queries[query].sources.push(source);
+            index = self.read_condition(index, span.end, Some(number), query);
+        }
+    }
+
+    fn read_alias(&mut self, mut index: usize, end: usize, source: &mut Source, query: usize) -> usize {
+        if self.is(index, "WITH") && self.is(index + 1, "ORDINALITY") {
+            index += 2;
+        }
+        let at = index + usize::from(self.is(index, "AS"));
+        // These come after a table, and are no names for it.
+        let is_hint = self.is_any(at, &["FORCE", "IGNORE"]) && self.is_any(at + 1, &["INDEX", "KEY"])
+            || self.is_any(at, &["TABLESAMPLE", "STRAIGHT_JOIN", "INDEXED"]);
+        if at < end && self.is_name(at) && !is_hint {
+            source.alias = Some(at);
+            self.roles[at] = Role::SourceAlias(query, self.queries[query].sources.len());
+            index = at + 1;
+            if self.is(index, "(") {
+                let close = self.close(index);
+                // With types it is `AS t (a integer, b text)`.
+                source.columns = self
+                    .list(index + 1..close)
+                    .into_iter()
+                    .map(|part| part.start)
+                    .filter(|i| self.is_name(*i))
+                    .collect();
+                source.columns.iter().for_each(|column| self.roles[*column] = Role::ColumnAlias);
+                index = close + 1;
+            }
+        }
+        index
+    }
+
+    /// Reads up to the next table: hints, and the condition of a join.
+    fn read_condition(&mut self, mut index: usize, end: usize, source: Option<usize>, query: usize) -> usize {
+        while index < end && !self.is(index, ",") && self.join_head(index).is_none() {
+            if self.is(index, "ON") {
+                let is_next =
+                    |i: &usize| *i > index && (self.is(*i, ",") || self.is(*i, "ON") || self.join_head(*i).is_some());
+                let stop = self.top_level(index..end).find(is_next).unwrap_or(end);
+                self.read_groups(index + 1..stop, query);
+                self.set_join(query, source, |join| join.on = Some(index + 1..stop));
+                index = stop;
+            } else if self.is(index, "USING") && self.is(index + 1, "(") {
+                let close = self.close(index + 1).min(end);
+                let columns: Vec<usize> = (index + 2..close).filter(|i| self.is_name(*i)).collect();
+                if let Some(source) = source {
+                    columns.iter().for_each(|column| self.roles[*column] = Role::Using(query, source));
+                }
+                self.set_join(query, source, |join| join.using = Some(columns));
+                index = close + 1;
+            } else {
+                index = if self.is(index, "(") { self.close(index) + 1 } else { index + 1 };
+            }
+        }
+        index
+    }
+
+    fn set_join(&mut self, query: usize, source: Option<usize>, change: impl FnOnce(&mut Join)) {
+        if let Some(join) = source.and_then(|source| self.queries[query].sources[source].join.as_mut()) {
+            change(join);
+        }
+    }
+}

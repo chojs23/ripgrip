@@ -12,6 +12,7 @@ mod format;
 mod inspect;
 mod lexer;
 mod meaning;
+pub mod outline;
 mod parameters;
 pub mod partiql;
 mod redis;

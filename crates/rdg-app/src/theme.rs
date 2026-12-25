@@ -61,6 +61,8 @@ pub struct Palette {
     pub line_number: Hsla,
     pub line_number_current: Hsla,
     pub code_selection: Hsla,
+    /// Behind every usage of the name at the caret.
+    pub usage: Hsla,
 
     pub modified: Hsla,
     pub inserted: Hsla,
@@ -101,6 +103,7 @@ static DARK: LazyLock<Palette> = LazyLock::new(|| Palette {
     line_number: rgb(0x4b5059),
     line_number_current: rgb(0xa1a3ab),
     code_selection: rgb(0x214283),
+    usage: rgb(0x373b45),
     modified: rgb(0x385570),
     inserted: rgb(0x294436),
     deleted: rgb(0x484a4a),
@@ -136,6 +139,7 @@ static LIGHT: LazyLock<Palette> = LazyLock::new(|| Palette {
     line_number: rgb(0xaeb3c2),
     line_number_current: rgb(0x767a8a),
     code_selection: rgb(0xa6d2ff),
+    usage: rgb(0xe2e6f0),
     modified: rgb(0xc2d8f2),
     inserted: rgb(0xbee6be),
     deleted: rgb(0xd6d6d6),

@@ -3,9 +3,14 @@
 
 use std::ops::Range;
 
-use rdg_sql::{Meaning, meaning_at};
+use rdg_sql::{Meaning, meaning_at, outline::Outline, statement_at};
 
-use crate::{Catalog, DbObject, Engine, ObjectKind, ResultSet, Table, Value, complete::identifier, edit::literal};
+use crate::{
+    Catalog, DbObject, Engine, ObjectKind, ResultSet, Table, Value,
+    code::{Names, Thing},
+    complete::identifier,
+    edit::literal,
+};
 
 /// Leads from the rows of a result to the rows of another table that belong to them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,7 +113,6 @@ pub fn declaration(
     text: &str,
     offset: usize,
 ) -> Option<(Range<usize>, Declaration)> {
-    let (place, meaning) = meaning_at(text, offset, engine.dialect())?;
     let table = |schema: Option<&str>, name: &str, column: Option<&str>| {
         let (schema, table) = catalog?.table(schema, name)?;
         let column = match column {
@@ -119,6 +123,31 @@ pub fn declaration(
         let object = DbObject { schema: schema.name.clone(), name: table.name.clone(), kind };
         Some(Declaration::Object { object, column })
     };
+    if let Some(outline) = Outline::new(text, statement_at(text, offset, engine.dialect())?.range, engine.dialect())
+        && let Some(index) = outline.token_at(offset)
+        && let Some(thing) = Names::new(&outline, engine, catalog).thing(index)
+    {
+        let here = |token: usize| (token != index).then(|| Declaration::Here(outline.tokens[token].range()));
+        let declaration = match thing {
+            Thing::Cte(cte) => here(outline.ctes[cte].name),
+            // The alias itself leads to the table.
+            Thing::Alias(query, source) => match &outline.queries[query].sources[source] {
+                source if source.alias == Some(index) => match Names::new(&outline, engine, catalog).table(source) {
+                    Some((schema, found)) => table(Some(&schema.name), &found.name, None),
+                    None => None,
+                },
+                source => here(source.alias?),
+            },
+            Thing::Named(token) => here(token),
+            Thing::Table { schema, name } => table(schema.as_deref(), &name, None),
+            Thing::Column { schema, table: owner, name } => table(schema.as_deref(), &owner, Some(&name)),
+        };
+        if let Some(declaration) = declaration {
+            return Some((outline.tokens[index].range(), declaration));
+        }
+    }
+    // Statements without a query, and names of routines.
+    let (place, meaning) = meaning_at(text, offset, engine.dialect())?;
     let declaration = match meaning {
         Meaning::Local(range) => Some(Declaration::Here(range)),
         Meaning::Relation { schema, name } => {

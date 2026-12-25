@@ -36,7 +36,7 @@ use crate::{
     ddl_tab::DdlTab,
     diagram_tab::DiagramTab,
     dump_dialog::{DumpForm, ScriptForm, file_name},
-    editor::{self, Format, ToggleComment},
+    editor::{self, ExtendSelection, Format, Rename, ShrinkSelection, ToggleComment},
     explorer::{self, Explorer, emit_from, new_source_menu},
     files::{SqlFile, choose_file, choose_new_file},
     go_to::GoTo,
@@ -167,6 +167,10 @@ fn menus() -> [Menu; 7] {
         Menu::new("Code").items([
             MenuItem::action("Comment with Line Comment", ToggleComment),
             MenuItem::action("Format SQL", Format),
+            MenuItem::separator(),
+            MenuItem::action("Rename", Rename),
+            MenuItem::action("Extend Selection", ExtendSelection),
+            MenuItem::action("Shrink Selection", ShrinkSelection),
         ]),
         Menu::new("View")
             .items([MenuItem::action("Go to…", GoToName), MenuItem::action("Database Explorer", ToggleExplorer)]),

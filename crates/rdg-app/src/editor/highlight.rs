@@ -1,0 +1,77 @@
+//! Colours for SQL.
+
+use std::{cell::Cell, ops::Range, rc::Rc};
+
+use gpui_kit::{
+    Context, HighlightStyle, SharedString, Window,
+    component::input::{EditorState, FoldRange, HighlightStyleResolver, InputEdit, InputHighlighter, Rope},
+};
+use rdg_db::Engine;
+use rdg_sql::{TokenKind, tokenize};
+
+pub fn highlight(state: &mut EditorState, engine: &Rc<Cell<Engine>>, cx: &mut Context<EditorState>) {
+    let engine = engine.clone();
+    state.set_highlighter_factory(Rc::new(move |_| Some(Box::new(SqlHighlighter::new(engine.clone())))), cx);
+}
+
+/// Colours SQL with our own lexer. It knows the dialects, and it stays exact while a
+/// statement is half typed.
+pub struct SqlHighlighter {
+    engine: Rc<Cell<Engine>>,
+    /// Neighbouring ranges that cover the whole text, with their style names.
+    runs: Vec<(Range<usize>, Option<&'static str>)>,
+}
+
+impl SqlHighlighter {
+    pub fn new(engine: Rc<Cell<Engine>>) -> Self {
+        Self { engine, runs: Vec::new() }
+    }
+}
+
+impl InputHighlighter for SqlHighlighter {
+    fn language(&self) -> SharedString {
+        "sql".into()
+    }
+
+    fn update(&mut self, _: Option<InputEdit>, text: &Rope, _: bool, _: &mut Window, _: &mut Context<EditorState>) {
+        let text = text.to_string();
+        let mut after_dot = false;
+        let style = |token: rdg_sql::Token| {
+            let called = text[token.end..].starts_with('(');
+            let name = match token.kind {
+                TokenKind::Keyword => Some("keyword"),
+                TokenKind::String => Some("string"),
+                TokenKind::Number => Some("number"),
+                TokenKind::Comment => Some("comment"),
+                TokenKind::Param => Some("property"),
+                TokenKind::Ident if called => Some("function"),
+                TokenKind::Ident | TokenKind::QuotedIdent if after_dot => Some("property"),
+                _ => None,
+            };
+            after_dot = &text[token.range()] == ".";
+            (token.range(), name)
+        };
+        self.runs = tokenize(&text, self.engine.get().dialect()).into_iter().map(style).collect();
+    }
+
+    fn styles(&self, range: &Range<usize>, theme: &dyn HighlightStyleResolver) -> Vec<(Range<usize>, HighlightStyle)> {
+        let first = self.runs.partition_point(|(run, _)| run.end <= range.start);
+        let visible = self.runs[first..].iter().take_while(|(run, _)| run.start < range.end);
+        let mut styles: Vec<_> = visible
+            .map(|(run, name)| {
+                let style = name.and_then(|name| theme.style(name)).unwrap_or_default();
+                (run.start.max(range.start)..run.end.min(range.end), style)
+            })
+            .collect();
+        // The result has to cover the range, also when the text is newer than the runs.
+        let end = styles.last().map_or(range.start, |(run, _)| run.end);
+        if end < range.end {
+            styles.push((end..range.end, HighlightStyle::default()));
+        }
+        styles
+    }
+
+    fn fold_ranges(&self, _: &Rope) -> Vec<FoldRange> {
+        Vec::new()
+    }
+}

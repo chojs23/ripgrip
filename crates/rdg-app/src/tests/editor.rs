@@ -1,0 +1,63 @@
+//! What the editor offers while SQL is written.
+
+use super::*;
+
+impl Driver {
+    /// A console of the shop with this text, and the caret where `|` is.
+    #[track_caller]
+    fn open_editor(text: &str) -> Self {
+        let mut app = Self::open();
+        app.open_tree_item("shop");
+        app.until_role(Role::TreeItem, "orders");
+        app.key("secondary-shift-l");
+        app.until_label("SQL");
+        let (before, after) = text.split_once('|').expect("caret marker");
+        // The caret stays behind what is pasted last.
+        app.paste(after);
+        app.key(if cfg!(target_os = "macos") { "cmd-up" } else { "ctrl-home" });
+        app.paste(before);
+        app
+    }
+
+    fn paste(&mut self, text: &str) {
+        self.cx.update(|cx| cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text.to_owned())));
+        self.key("secondary-v");
+    }
+
+    /// What is selected in the editor.
+    #[track_caller]
+    fn copy_selection(&mut self) -> String {
+        self.key("secondary-c");
+        self.clipboard()
+    }
+}
+
+#[test]
+fn a_name_is_changed_everywhere_at_once() {
+    let mut app =
+        Driver::open_editor("SELECT c.name, c.city FROM customers c| WHERE c.id < 4;\nSELECT c.id FROM orders c");
+    app.screenshot("usages");
+    app.key("alt-f7");
+    app.until_label("Usage 4 of 4");
+    app.key("shift-f6");
+    app.type_text("buyer");
+    app.screenshot("renamed");
+    assert_eq!(
+        app.copy_all(),
+        "SELECT buyer.name, buyer.city FROM customers buyer WHERE buyer.id < 4;\nSELECT c.id FROM orders c"
+    );
+}
+
+#[test]
+fn the_selection_grows_and_shrinks_by_the_parts_of_a_statement() {
+    let mut app = Driver::open_editor("SELECT 1;\nSELECT id FROM orders WHERE lower(sta|tus) = 'new'");
+    app.key("alt-up");
+    app.key("alt-up");
+    app.key("alt-up");
+    assert_eq!(app.copy_selection(), "lower(status) = 'new'");
+    app.key("alt-down");
+    assert_eq!(app.copy_selection(), "lower(status)");
+    app.key("alt-pageup");
+    app.key("alt-up");
+    assert_eq!(app.copy_selection(), "SELECT");
+}

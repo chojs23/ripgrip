@@ -1,36 +1,37 @@
-//! The SQL editor: highlighting, the current statement and completion.
+//! The SQL editor: what the user can do with the text, and what is marked in it.
+
+mod highlight;
+mod language;
 
 use std::{cell::Cell, ops::Range, rc::Rc};
 
 use gpui_kit::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle, Result, SharedString, Subscription,
-    Task, Window, actions,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Window, actions,
     component::{
         highlighter::{Diagnostic, DiagnosticSeverity},
         input::{
-            CompletionProvider, DefinitionProvider, Editor, EditorState, Enter, FoldRange, GoToDefinition,
-            HighlightStyleResolver, InputEdit, InputEvent, InputHighlighter, RangeDecoration,
-            RangeDecorationCollection, Rope, RopeExt as _, ShowCompletions,
+            Editor, EditorState, Enter, GoToDefinition, InputEvent, RangeDecoration, RangeDecorationCollection,
+            RangeDecorationStyle, RopeExt as _, ShowCompletions, default_context_menu,
         },
     },
     div,
     prelude::*,
     px, relative,
 };
-use lsp_types::{
-    CompletionContext, CompletionItem, CompletionResponse, CompletionTextEdit, CompletionTriggerKind, LocationLink,
-};
 use rdg_db::{
-    DataSource, Engine, ObjectKind,
-    complete::{Candidate, CandidateKind, complete},
-    navigate::{Declaration, declaration},
+    Catalog, DataSource, Engine, ObjectKind,
+    code::{Usages, extend, neighbour, usages},
+    navigate::Declaration,
 };
 use rdg_sql::{
-    Dialect, Edit, Token, TokenKind, format, inspect, same_place, split, statement_at, toggle_comment, tokenize,
-    unquote,
+    Dialect, Edit, Token, format, inspect, same_place, split, statement_at, toggle_comment, tokenize, unquote,
 };
 use uuid::Uuid;
 
+use self::{
+    highlight::highlight,
+    language::{IN_DATABASE, SqlLanguage},
+};
 use crate::{
     action::Action,
     keys::{Area, Command, bind},
@@ -38,11 +39,22 @@ use crate::{
     workspace::Workspace,
 };
 
-actions!(sql_editor, [AcceptCompletion, ToggleComment, Format, OpenData]);
-
-/// Where a declaration is, for the editor. It can only go to places in its own text.
-const IN_TEXT: &str = "sql:text";
-const IN_DATABASE: &str = "sql:database";
+actions!(
+    sql_editor,
+    [
+        AcceptCompletion,
+        ToggleComment,
+        Format,
+        OpenData,
+        Rename,
+        NextUsage,
+        PreviousUsage,
+        ExtendSelection,
+        ShrinkSelection,
+        NextStatement,
+        PreviousStatement
+    ]
+);
 
 pub fn bind_keys(cx: &mut App) {
     bind("tab", AcceptCompletion, Some("SqlEditor > Input"), cx);
@@ -56,6 +68,13 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "editor.format", "Format SQL", "secondary-alt-l", Format),
         Command::new(area, "editor.definition", "Go to Definition", "secondary-b", GoToDefinition),
         Command::new(area, "editor.data", "Open Data", "f4", OpenData),
+        Command::new(area, "editor.rename", "Rename", "shift-f6", Rename),
+        Command::new(area, "editor.next-usage", "Next Usage of the Name", "alt-f7", NextUsage),
+        Command::new(area, "editor.previous-usage", "Previous Usage of the Name", "shift-alt-f7", PreviousUsage),
+        Command::new(area, "editor.extend", "Extend Selection", "alt-up", ExtendSelection),
+        Command::new(area, "editor.shrink", "Shrink Selection", "alt-down", ShrinkSelection),
+        Command::new(area, "editor.next-statement", "Next Statement", "alt-pagedown", NextStatement),
+        Command::new(area, "editor.previous-statement", "Previous Statement", "alt-pageup", PreviousStatement),
     ]
 }
 
@@ -65,6 +84,14 @@ pub struct SqlEditor {
     /// A thin frame around the statement that Execute would run.
     frame: RangeDecorationCollection,
     framed: Option<Range<usize>>,
+    /// Fills the places where the name at the caret is used.
+    usages: RangeDecorationCollection,
+    /// Counts the changes of the text.
+    version: usize,
+    /// The version and the selection that the marks belong to.
+    marked: Option<(usize, Range<usize>)>,
+    /// The selections that Extend Selection started from, and the one it made last.
+    extended: (Vec<Range<usize>>, Range<usize>),
     read_only: bool,
     _subscriptions: [Subscription; 2],
 }
@@ -95,6 +122,7 @@ impl SqlEditor {
             source: Rc::new(Cell::new(source)),
             engine: Rc::new(Cell::new(engine)),
             popup_open: Rc::new(Cell::new(false)),
+            has_carets: Rc::new(Cell::new(false)),
         };
         let this = cx.weak_entity();
         let state = cx.new(|cx| {
@@ -120,15 +148,30 @@ impl SqlEditor {
             mark_problems(&mut state, engine, None, cx);
             state
         });
-        let frame = state.update(cx, |state, cx| state.create_range_decorations_collection(Vec::new(), cx));
+        let mut decorations =
+            || state.update(cx, |state, cx| state.create_range_decorations_collection(Vec::new(), cx));
+        let (usages, frame) = (decorations(), decorations());
         let changed = cx.subscribe(&state, |editor, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
+                editor.version += 1;
+                editor.follow_caret(cx);
                 editor.mark_problems(None, cx);
                 cx.emit(Changed);
             }
         });
         let moved = cx.observe(&state, |editor, _, cx| editor.follow_caret(cx));
-        Self { state, language, frame, framed: None, read_only: false, _subscriptions: [changed, moved] }
+        Self {
+            state,
+            language,
+            frame,
+            framed: None,
+            usages,
+            version: 0,
+            marked: None,
+            extended: (Vec::new(), 0..0),
+            read_only: false,
+            _subscriptions: [changed, moved],
+        }
     }
 
     /// Shows SQL that can be selected and copied, but not changed.
@@ -288,18 +331,100 @@ impl SqlEditor {
     /// Runs whenever the caret, the text or the popup changes.
     fn follow_caret(&mut self, cx: &mut Context<Self>) {
         let state = self.state.read(cx);
+        let selection = state.selected_range();
         self.language.popup_open.set(state.completion_menu_state().open);
-        let statement = match state.selected_range().is_empty() && !self.read_only {
-            true => statement_at(&state.text().to_string(), state.cursor(), self.dialect()),
-            false => None,
-        };
-        let range = statement.map(|s| s.range);
-        // Setting the frame notifies this observer again, so stop when it is right.
+        self.language.has_carets.set(state.selections().len() > 1);
+        // It also runs when the caret blinks, and because of the marks made here.
+        let now = Some((self.version, selection.clone()));
+        if self.read_only || self.marked == now {
+            return;
+        }
+        self.marked = now;
+        let text = state.text().to_string();
+        let caret = state.cursor();
+        let statement = if selection.is_empty() { statement_at(&text, caret, self.dialect()) } else { None };
+        let range = statement.map(|statement| statement.range);
+        let usages = range.as_ref().and_then(|_| self.usages(&text, caret, false, cx)).map(|usages| usages.places);
+        let color = palette(cx).usage;
+        let fill = |place: Range<usize>| RangeDecoration::new(place).with_style(RangeDecorationStyle::Fill);
+        // A name that is used only once needs no attention.
+        let usages = usages.filter(|places| places.len() > 1).unwrap_or_default();
+        self.usages.set(usages.into_iter().map(|place| fill(place).with_color(color)).collect(), cx);
         if self.framed != range {
             let color = palette(cx).control_edge;
             let frame = range.iter().map(|range| RangeDecoration::new(range.clone()).with_color(color)).collect();
             self.frame.set(frame, cx);
             self.framed = range;
+        }
+    }
+
+    fn catalog<'a>(&self, cx: &'a App) -> Option<&'a Catalog> {
+        self.language.workspace.read(cx).catalog(self.language.source.get())
+    }
+
+    fn usages(&self, text: &str, offset: usize, script: bool, cx: &App) -> Option<Usages> {
+        usages(self.catalog(cx), self.language.engine.get(), text, offset, script)
+    }
+
+    /// Selects every place with the name at the caret, so that typing changes all of them.
+    fn rename(&mut self, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
+        let (text, caret) = (self.text(cx), self.state.read(cx).cursor());
+        let Some(Usages { mut places, is_local }) = self.usages(&text, caret, true, cx) else {
+            return cx.emit(Action::info("There is no name at the caret that could be changed"));
+        };
+        let current = places.iter().position(|place| place.start <= caret && caret <= place.end).unwrap_or(0);
+        let name = text[places[current].clone()].to_owned();
+        // The first one gets the caret.
+        places.swap(0, current);
+        let selections = places.into_iter().map(|place| (place, false)).collect();
+        self.state.update(cx, |state, cx| state.set_selections(selections, cx));
+        if !is_local {
+            cx.emit(Action::info(format!("Typing changes {name} in this text only, not in the database")));
+        }
+    }
+
+    fn go_to_usage(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let (text, caret) = (self.text(cx), self.state.read(cx).cursor());
+        let places = self.usages(&text, caret, true, cx).map(|usages| usages.places).unwrap_or_default();
+        let Some(current) = places.iter().position(|place| place.start <= caret && caret <= place.end) else { return };
+        let next = (current + if forward { 1 } else { places.len() - 1 }) % places.len();
+        let start = places[next].start;
+        self.state.update(cx, |state, cx| state.set_selected_range(start..start, cx));
+        cx.emit(Action::info(format!("Usage {} of {}", next + 1, places.len())));
+    }
+
+    fn extend_selection(&mut self, cx: &mut Context<Self>) {
+        let selection = self.state.read(cx).selected_range();
+        let (steps, last) = &mut self.extended;
+        if *last != selection {
+            steps.clear();
+        }
+        let larger = extend(self.language.engine.get(), &self.state.read(cx).text().to_string(), selection.clone());
+        if larger != selection {
+            steps.push(selection);
+            *last = larger.clone();
+            self.state.update(cx, |state, cx| state.set_selected_range(larger, cx));
+        }
+    }
+
+    /// Goes back to what was selected before.
+    fn shrink_selection(&mut self, cx: &mut Context<Self>) {
+        let (steps, last) = &mut self.extended;
+        if *last == self.state.read(cx).selected_range()
+            && let Some(before) = steps.pop()
+        {
+            *last = before.clone();
+            self.state.update(cx, |state, cx| state.set_selected_range(before, cx));
+        }
+    }
+
+    fn go_to_statement(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let (text, caret) = (self.text(cx), self.state.read(cx).cursor());
+        if let Some(start) = neighbour(self.language.engine.get(), &text, caret, forward) {
+            self.state.update(cx, |state, cx| state.set_selected_range(start..start, cx));
         }
     }
 
@@ -316,7 +441,16 @@ impl SqlEditor {
 
 impl Render for SqlEditor {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let editor = Editor::new(&self.state).readonly(self.read_only);
+        let (state, read_only) = (self.state.clone(), self.read_only);
+        let editor = Editor::new(&self.state).readonly(read_only).context_menu(move |menu, _, cx| {
+            let menu = menu
+                .menu_with_disabled("Rename", read_only, Box::new(Rename))
+                .menu("Next Usage", Box::new(NextUsage))
+                .separator()
+                .menu("Open Data", Box::new(OpenData))
+                .menu_with_disabled("Format SQL", read_only, Box::new(Format));
+            default_context_menu(menu, state.read(cx).context_menu_capabilities())
+        });
         div()
             .size_full()
             .key_context("SqlEditor")
@@ -326,6 +460,13 @@ impl Render for SqlEditor {
             .on_action(cx.listener(Self::on_toggle_comment))
             .on_action(cx.listener(|editor, _: &Format, window, cx| editor.format(window, cx)))
             .on_action(cx.listener(|editor, _: &OpenData, _, cx| editor.open_data(cx)))
+            .on_action(cx.listener(|editor, _: &Rename, _, cx| editor.rename(cx)))
+            .on_action(cx.listener(|editor, _: &NextUsage, _, cx| editor.go_to_usage(true, cx)))
+            .on_action(cx.listener(|editor, _: &PreviousUsage, _, cx| editor.go_to_usage(false, cx)))
+            .on_action(cx.listener(|editor, _: &ExtendSelection, _, cx| editor.extend_selection(cx)))
+            .on_action(cx.listener(|editor, _: &ShrinkSelection, _, cx| editor.shrink_selection(cx)))
+            .on_action(cx.listener(|editor, _: &NextStatement, _, cx| editor.go_to_statement(true, cx)))
+            .on_action(cx.listener(|editor, _: &PreviousStatement, _, cx| editor.go_to_statement(false, cx)))
             .child(editor.h(relative(1.)).aria_label("SQL").appearance(false).text_size(code_text(cx)))
     }
 }
@@ -350,169 +491,4 @@ fn mark_problems(
         Diagnostic::new(range, message).with_severity(severity)
     }));
     cx.notify();
-}
-
-// ----------------------------------------------------------------------------
-// Highlighting
-// ----------------------------------------------------------------------------
-
-fn highlight(state: &mut EditorState, engine: &Rc<Cell<Engine>>, cx: &mut Context<EditorState>) {
-    let engine = engine.clone();
-    state.set_highlighter_factory(Rc::new(move |_| Some(Box::new(SqlHighlighter::new(engine.clone())))), cx);
-}
-
-/// Colours SQL with our own lexer. It knows the dialects, and it stays exact while a
-/// statement is half typed.
-pub struct SqlHighlighter {
-    engine: Rc<Cell<Engine>>,
-    /// Neighbouring ranges that cover the whole text, with their style names.
-    runs: Vec<(Range<usize>, Option<&'static str>)>,
-}
-
-impl SqlHighlighter {
-    pub fn new(engine: Rc<Cell<Engine>>) -> Self {
-        Self { engine, runs: Vec::new() }
-    }
-}
-
-impl InputHighlighter for SqlHighlighter {
-    fn language(&self) -> SharedString {
-        "sql".into()
-    }
-
-    fn update(&mut self, _: Option<InputEdit>, text: &Rope, _: bool, _: &mut Window, _: &mut Context<EditorState>) {
-        let text = text.to_string();
-        let mut after_dot = false;
-        let style = |token: rdg_sql::Token| {
-            let called = text[token.end..].starts_with('(');
-            let name = match token.kind {
-                TokenKind::Keyword => Some("keyword"),
-                TokenKind::String => Some("string"),
-                TokenKind::Number => Some("number"),
-                TokenKind::Comment => Some("comment"),
-                TokenKind::Param => Some("property"),
-                TokenKind::Ident if called => Some("function"),
-                TokenKind::Ident | TokenKind::QuotedIdent if after_dot => Some("property"),
-                _ => None,
-            };
-            after_dot = &text[token.range()] == ".";
-            (token.range(), name)
-        };
-        self.runs = tokenize(&text, self.engine.get().dialect()).into_iter().map(style).collect();
-    }
-
-    fn styles(&self, range: &Range<usize>, theme: &dyn HighlightStyleResolver) -> Vec<(Range<usize>, HighlightStyle)> {
-        let first = self.runs.partition_point(|(run, _)| run.end <= range.start);
-        let visible = self.runs[first..].iter().take_while(|(run, _)| run.start < range.end);
-        let mut styles: Vec<_> = visible
-            .map(|(run, name)| {
-                let style = name.and_then(|name| theme.style(name)).unwrap_or_default();
-                (run.start.max(range.start)..run.end.min(range.end), style)
-            })
-            .collect();
-        // The result has to cover the range, also when the text is newer than the runs.
-        let end = styles.last().map_or(range.start, |(run, _)| run.end);
-        if end < range.end {
-            styles.push((end..range.end, HighlightStyle::default()));
-        }
-        styles
-    }
-
-    fn fold_ranges(&self, _: &Rope) -> Vec<FoldRange> {
-        Vec::new()
-    }
-}
-
-// ----------------------------------------------------------------------------
-// Completion and declarations
-// ----------------------------------------------------------------------------
-
-/// Answers what the editor wants to know about its text. This is shared with the editor,
-/// which must not be read while it asks.
-#[derive(Clone)]
-struct SqlLanguage {
-    workspace: Entity<Workspace>,
-    source: Rc<Cell<Uuid>>,
-    engine: Rc<Cell<Engine>>,
-    popup_open: Rc<Cell<bool>>,
-}
-
-impl SqlLanguage {
-    fn declaration(&self, text: &str, offset: usize, cx: &App) -> Option<(Range<usize>, Declaration)> {
-        declaration(self.workspace.read(cx).catalog(self.source.get()), self.engine.get(), text, offset)
-    }
-}
-
-impl DefinitionProvider for SqlLanguage {
-    fn definitions(&self, text: &Rope, offset: usize, _: &mut Window, cx: &mut App) -> Task<Result<Vec<LocationLink>>> {
-        let range = |range: Range<usize>| lsp_types::Range {
-            start: text.offset_to_position(range.start),
-            end: text.offset_to_position(range.end),
-        };
-        let found = self.declaration(&text.to_string(), offset, cx).map(|(name, declaration)| {
-            let (uri, target) = match declaration {
-                Declaration::Here(place) => (IN_TEXT, place),
-                // The answer to this can hold no object, only the question again.
-                Declaration::Object { .. } => (IN_DATABASE, name.clone()),
-            };
-            LocationLink {
-                origin_selection_range: Some(range(name)),
-                target_uri: uri.parse().expect("a constant"),
-                target_range: range(target.clone()),
-                target_selection_range: range(target),
-            }
-        });
-        Task::ready(Ok(found.into_iter().collect()))
-    }
-}
-
-impl CompletionProvider for SqlLanguage {
-    fn completions(
-        &self,
-        text: &Rope,
-        offset: usize,
-        trigger: CompletionContext,
-        _: &mut Window,
-        cx: &mut App,
-    ) -> Task<Result<CompletionResponse>> {
-        let sql = text.to_string();
-        let completion = complete(self.workspace.read(cx).catalog(self.source.get()), self.engine.get(), &sql, offset);
-        let typed = &sql[completion.replace.clone()];
-        // Nothing left to complete once the only match is already typed out.
-        let done = completion.candidates.first().is_none_or(|c| c.insert.eq_ignore_ascii_case(typed));
-        let explicit = trigger.trigger_kind == CompletionTriggerKind::INVOKED;
-        let wanted = explicit || !typed.is_empty() || sql[..offset].ends_with('.');
-        let mut items = Vec::new();
-        if wanted && !done {
-            let replace = lsp_types::Range {
-                start: text.offset_to_position(completion.replace.start),
-                end: text.offset_to_position(completion.replace.end),
-            };
-            items.extend(completion.candidates.into_iter().map(|candidate| item(candidate, replace)));
-        }
-        Task::ready(Ok(CompletionResponse::Array(items)))
-    }
-
-    /// The popup opens while a name is typed. Once open, every change updates it.
-    fn is_completion_trigger(&self, _: usize, typed: &str, _: &mut App) -> bool {
-        self.popup_open.get() || typed.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '"' | '`'))
-    }
-}
-
-fn item(candidate: Candidate, replace: lsp_types::Range) -> CompletionItem {
-    let kind = match candidate.kind {
-        CandidateKind::Column => "column",
-        CandidateKind::Table => "table",
-        CandidateKind::View => "view",
-        CandidateKind::Schema => "schema",
-        CandidateKind::Function => "function",
-        CandidateKind::Keyword => "",
-    };
-    let detail = if candidate.detail.is_empty() { kind.to_owned() } else { candidate.detail };
-    CompletionItem {
-        label: candidate.label,
-        detail: Some(detail),
-        text_edit: Some(CompletionTextEdit::Edit(lsp_types::TextEdit { range: replace, new_text: candidate.insert })),
-        ..Default::default()
-    }
 }
