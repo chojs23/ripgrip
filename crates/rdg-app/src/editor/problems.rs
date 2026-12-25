@@ -27,7 +27,7 @@ pub const PAUSE: Duration = Duration::from_millis(400);
 pub struct Finding {
     pub start: usize,
     /// The line and the column, both from 1.
-    pub at: (usize, usize),
+    pub at: (u32, u32),
     pub message: String,
     /// `None` for an error of the last run.
     pub is_hint: Option<bool>,
@@ -93,9 +93,9 @@ impl SqlEditor {
         let Problems { found, error, .. } = &self.problems;
         let text = self.state.read(cx).text();
         let finding = |start: usize, message: &str, is_hint| {
-            let point = text.offset_to_point(start);
+            let place = text.offset_to_position(start);
             let message = language::message(message).into_owned();
-            Finding { start, at: (point.row + 1, point.column + 1), message, is_hint }
+            Finding { start, at: (place.line + 1, place.character + 1), message, is_hint }
         };
         let errors = error.iter().map(|(range, message)| finding(range.start, message, None));
         let warnings =

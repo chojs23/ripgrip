@@ -93,3 +93,26 @@ fn problems_are_listed_and_lead_to_their_place() {
     });
     assert_eq!(app.copy_all(), "SELECT id FROM orders;\nSELECT name FROM customers;");
 }
+
+#[test]
+fn the_status_bar_tells_where_the_user_is() {
+    let mut app = Driver::open_editor("SELECT id\nFROM ord|ers");
+    app.until_role(Role::Button, "2:9");
+    app.key("alt-up");
+    app.until_role(Role::Button, "2:12 (6 characters)");
+    app.screenshot("status bar of a console");
+    app.click_role(Role::Button, "2:12 (6 characters)");
+    app.until_label("Go to Line");
+    app.type_text("1:3");
+    app.key("enter");
+    app.until_role(Role::Button, "1:3");
+
+    app.open_tree_item("orders");
+    app.until_role(Role::ColumnHeader, "total");
+    app.screenshot("status bar of a table");
+    app.click_role(Role::Link, "main");
+    app.until("the schema in the explorer", |window| {
+        let nodes = window.find_all_by_role(Role::TreeItem);
+        nodes.iter().any(|node| node.label() == Some("main") && node.selected() == Some(true)).then_some(())
+    });
+}

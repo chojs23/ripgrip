@@ -765,7 +765,9 @@
     "No messages yet": "아직 메시지가 없습니다",
     "Problems": "문제",
     "No problems found": "문제가 없습니다",
-    "Nothing to show for this tab": "이 탭에는 표시할 것이 없습니다"
+    "Nothing to show for this tab": "이 탭에는 표시할 것이 없습니다",
+    "{count} caret": "커서 {count}개",
+    "{count} character": "{count}자"
   },
   "messages": {
     "Schema": "스키마",

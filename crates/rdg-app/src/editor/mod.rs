@@ -40,7 +40,7 @@ use self::{
 use crate::{
     action::Action,
     keys::{Area, Command, bind},
-    language::tr,
+    language::{counted, tr},
     line_dialog::{GoToLine, ask_for_line},
     settings,
     templates_dialog::TemplatesDialog,
@@ -333,6 +333,18 @@ impl SqlEditor {
 
     pub fn caret(&self, cx: &App) -> usize {
         self.state.read(cx).cursor()
+    }
+
+    /// Where the caret is, such as `12:5`, and how much is selected.
+    pub fn place(&self, cx: &App) -> String {
+        let state = self.state.read(cx);
+        let (caret, selections) = (state.cursor_position(), state.selections());
+        let text = format!("{}:{}", caret.line + 1, caret.character + 1);
+        if selections.len() > 1 {
+            return format!("{text} ({})", counted(selections.len(), "caret"));
+        }
+        let selected = state.text().slice(state.selected_range()).chars().count();
+        if selected == 0 { text } else { format!("{text} ({})", counted(selected, "character")) }
     }
 
     /// Puts the caret where it was before. The text can be a shorter one by now.

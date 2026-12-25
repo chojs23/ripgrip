@@ -6,6 +6,7 @@ mod navigate;
 mod outline;
 mod panels;
 mod places;
+mod status_bar;
 mod tab;
 mod tab_area;
 mod tabs;
@@ -28,8 +29,8 @@ use gpui_kit::{
     px, size,
 };
 use rdg_db::{
-    Console, DataSource, DbError, DbObject, Engine, Look, ObjectKind, Outcome, Panel, PanelLayout, SavedTab,
-    SecretStore, Settings, Store, TabContent, TableKind, WindowState, change::Item,
+    Console, DataSource, DbError, DbObject, Look, ObjectKind, Outcome, Panel, PanelLayout, SavedTab, SecretStore,
+    Settings, Store, TabContent, TableKind, WindowState, change::Item,
 };
 use uuid::Uuid;
 
@@ -76,7 +77,7 @@ use crate::{
     table_dialog::TableForm,
     templates_dialog::TemplatesDialog,
     theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, dp, palette},
-    widgets::{Question, ask, icon_button, opens_menu, small_text, tell, text_button},
+    widgets::{Question, ask, icon_button, opens_menu, tell, text_button},
     work_dialog::Done,
     workspace::Workspace,
 };
@@ -1250,27 +1251,6 @@ impl MainWindow {
         let menu_bar = self.menu_bar.clone().map(|bar| h_flex().h_full().flex_none().occlude().child(bar));
         let start = h_flex().h_full().gap(dp(12.)).children(menu_bar).child(name);
         bar.child(start).child(buttons)
-    }
-
-    fn status_bar(&self, cx: &mut Context<Self>) -> Div {
-        let colors = palette(cx);
-        let color = if self.status.is_error { colors.danger } else { colors.text_muted };
-        let text = small_text(self.status.text.clone(), color)
-            .flex_1()
-            .min_w_0()
-            .truncate()
-            // The rest of a long message is there, and so are the older ones.
-            .on_click(cx.listener(|app, _, _, cx| app.go_to_panel(Panel::Notifications, None, cx)));
-        let connection = self.tabs.active().map(|tab| tab.source(cx)).map(|source| {
-            let place = match source.engine.is_file() {
-                true => source.database.clone(),
-                false if source.engine == Engine::DynamoDb => source.aws_place(),
-                false if source.user.is_empty() => format!("{}:{}", source.host, source.port),
-                false => format!("{}@{}:{}", source.user, source.host, source.port),
-            };
-            small_text(format!("{}  {place}", source.engine.label()), colors.text_muted)
-        });
-        h_flex().h(STATUS_BAR_HEIGHT).flex_none().px(dp(14.)).gap(dp(16.)).child(text).children(connection)
     }
 
     /// What to do next, shown while no tab is open.
