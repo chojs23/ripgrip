@@ -94,7 +94,7 @@ use crate::{
     tasks::Tasks,
     templates_dialog::TemplatesDialog,
     theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, dp, palette},
-    widgets::{Question, ask, icon_button, opens_menu, tell, text_button},
+    widgets::{Question, ask, icon_button, opens_menu, spoken, tell, text_button},
     work_dialog::Done,
     workspace::Workspace,
 };
@@ -1350,7 +1350,7 @@ impl MainWindow {
             let explorer = self.explorer.downgrade();
             let add = Button::new("welcome-source").label(tr!("New Data Source"));
             let add = opens_menu(add, move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
-            return lines.child(tr!("Add a data source to start")).child(add);
+            return lines.child(spoken(tr!("Add a data source to start"))).child(add);
         }
         let with_key = |link: AnyElement, command| {
             let key = settings::shortcut(command, cx).map(|key| div().text_size(SMALL_TEXT).child(key));
@@ -1366,7 +1366,7 @@ impl MainWindow {
             .child(with_key(console.into_any_element(), "console.new"))
             .child(with_key(go_to.into_any_element(), "go-to"))
             .child(with_key(open.into_any_element(), "file.open"))
-            .child(tr!("Double-click a table to see its data"))
+            .child(spoken(tr!("Double-click a table to see its data")))
     }
 }
 

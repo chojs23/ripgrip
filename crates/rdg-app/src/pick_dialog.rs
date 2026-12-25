@@ -20,7 +20,7 @@ use crate::{
     language::tr,
     search_list::{self, Key, search_row},
     theme::{ROW_HEIGHT, SMALL_TEXT, TEXT, code_font, dp, palette},
-    widgets::plain,
+    widgets::{plain, spoken},
 };
 
 const ROWS: f32 = 14.;
@@ -147,7 +147,7 @@ impl Render for PickList {
         let rows =
             cx.processor(|list, range: Range<usize>, _, cx| range.map(|index| list.row(index, cx)).collect::<Vec<_>>());
         let list = uniform_list("rows", self.found.len(), rows).track_scroll(&self.scroll).size_full();
-        let empty = div().h(ROW_HEIGHT).px(dp(8.)).text_color(palette(cx).text_muted).child(tr!("Nothing found"));
+        let empty = spoken(tr!("Nothing found")).h(ROW_HEIGHT).px(dp(8.)).text_color(palette(cx).text_muted);
         let list = div()
             .h(ROW_HEIGHT * ROWS)
             .map(|panel| if self.found.is_empty() { panel.child(empty) } else { panel.child(list) })

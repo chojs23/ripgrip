@@ -40,7 +40,9 @@ use crate::{
     table_tab::read_only_mark,
     tasks::{LongTask, Origin},
     theme::{TEXT, code_font, dp, palette},
-    widgets::{choice, error_bar, icon_button, long_menu, opens_menu, small_text, spinner, toolbar, toolbar_separator},
+    widgets::{
+        choice, error_bar, icon_button, long_menu, opens_menu, small_text, spinner, spoken, toolbar, toolbar_separator,
+    },
     workspace::Workspace,
 };
 
@@ -530,7 +532,7 @@ impl Render for CompareRowsTab {
                     (Err(missing), true) => missing.clone(),
                     _ => "".into(),
                 };
-                h_flex().size_full().justify_center().text_color(muted).child(hint).child(
+                h_flex().size_full().justify_center().text_color(muted).child(spoken(hint)).child(
                     // Takes the focus, so that the shortcuts of the tab work.
                     div().track_focus(&self.data.focus_handle(cx)),
                 )

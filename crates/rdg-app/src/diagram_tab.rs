@@ -31,7 +31,7 @@ use crate::{
     files::choose_new_file,
     language::{counted, tr},
     theme::{Palette, code_font, palette},
-    widgets::{icon_button, small_text, toggle_button, toolbar, toolbar_separator},
+    widgets::{icon_button, small_text, spoken, toggle_button, toolbar, toolbar_separator},
     workspace::Workspace,
 };
 
@@ -462,7 +462,7 @@ fn paint_lines(
 }
 
 fn hint(text: &'static str, colors: &Palette) -> Div {
-    h_flex().size_full().justify_center().text_color(colors.text_muted).child(text)
+    h_flex().size_full().justify_center().text_color(colors.text_muted).child(spoken(text))
 }
 
 impl Render for DiagramTab {

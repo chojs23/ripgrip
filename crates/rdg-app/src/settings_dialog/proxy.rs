@@ -18,7 +18,7 @@ use crate::{
     settings_dialog::SettingsDialog,
     source_dialog::row,
     theme::{SMALL_TEXT, TEXT, dp, palette},
-    widgets::{choice, dialog_footer, plain},
+    widgets::{choice, dialog_footer, plain, spoken},
 };
 
 pub struct ProxyDialog {
@@ -131,7 +131,8 @@ impl Render for ProxyDialog {
             tr!("With SSH, the settings of ~/.ssh/config count instead."),
             tr!("DynamoDB needs an HTTP proxy."),
         ];
-        let notes = v_flex().gap(dp(4.)).text_size(SMALL_TEXT).text_color(palette(cx).text_muted).children(notes);
+        let notes =
+            v_flex().gap(dp(4.)).text_size(SMALL_TEXT).text_color(palette(cx).text_muted).children(notes.map(spoken));
         v_flex()
             .text_size(TEXT)
             .gap(dp(8.))

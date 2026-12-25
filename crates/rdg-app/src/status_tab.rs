@@ -6,7 +6,7 @@ use std::{
 };
 
 use gpui_kit::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, SharedString, Subscription, Task, Window,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, Subscription, Task, Window,
     assets::IconName,
     base::TestSupportExt as _,
     component::{h_flex, v_flex},
@@ -26,8 +26,8 @@ use crate::{
     results::ResultView,
     stop_dialog::ask_to_stop,
     table_tab::read_only_mark,
-    theme::{dp, palette},
-    widgets::{error_bar, icon_button, small_text, spinner, tab, tinted_icon_button, toggle_button, toolbar},
+    theme::{SMALL_TEXT, dp, palette},
+    widgets::{error_bar, icon_button, small_text, speaks, spinner, tab, tinted_icon_button, toggle_button, toolbar},
     workspace::Workspace,
 };
 
@@ -315,9 +315,8 @@ impl Render for StatusTab {
 
         let facts = self.facts.iter().enumerate().map(|(index, fact)| {
             let text = self.text(fact);
-            v_flex()
-                .id(("fact", index))
-                .aria_label(SharedString::from(format!("{}: {text}", language::message(fact.name))))
+            let name = language::message(fact.name).into_owned();
+            speaks(v_flex().id(("fact", index)), format!("{name}: {text}"))
                 .test_support()
                 .min_w(dp(130.))
                 .px(dp(10.))
@@ -325,7 +324,7 @@ impl Render for StatusTab {
                 .rounded(dp(6.))
                 .border_1()
                 .border_color(colors.border)
-                .child(small_text(language::message(fact.name).into_owned(), colors.text_muted))
+                .child(div().text_size(SMALL_TEXT).text_color(colors.text_muted).child(name))
                 .child(text)
         });
         let facts = h_flex().flex_none().flex_wrap().gap(dp(8.)).p(dp(10.)).children(facts);

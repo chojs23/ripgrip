@@ -32,7 +32,7 @@ use crate::{
     language::{self, counted, tr},
     place::{Place, place_picker},
     theme::{Palette, ROW_HEIGHT, dp, palette},
-    widgets::{error_bar, icon_button, small_text, spinner, toolbar, toolbar_separator},
+    widgets::{error_bar, icon_button, small_text, spinner, spoken, toolbar, toolbar_separator},
     workspace::Workspace,
 };
 
@@ -335,7 +335,7 @@ impl CompareTab {
                 _ => "",
             };
             let colors = palette(cx);
-            return h_flex().size_full().justify_center().text_color(colors.text_muted).child(hint);
+            return h_flex().size_full().justify_center().text_color(colors.text_muted).child(spoken(hint));
         };
         let lines =
             cx.processor(|tab, range: Range<usize>, _, cx| range.map(|index| tab.line(index, cx)).collect::<Vec<_>>());

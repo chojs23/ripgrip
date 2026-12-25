@@ -191,6 +191,22 @@ pub fn text_button(id: &'static str, text: impl Into<SharedString>, color: Hsla)
         .child(text)
 }
 
+/// Lets a screen reader say what an element shows. By themselves, texts are only drawn.
+pub fn speaks<E: StatefulInteractiveElement>(element: E, text: impl Into<SharedString>) -> E {
+    let text = text.into();
+    if text.is_empty() {
+        return element;
+    }
+    // Systems take a text from its value, and the tests from its label.
+    element.role(Role::Label).aria_label(text.clone()).aria_value(text)
+}
+
+/// A text for everybody.
+pub fn spoken(text: impl Into<SharedString>) -> impl Control {
+    let text = text.into();
+    speaks(div().id(text.clone()), text.clone()).test_support().child(text)
+}
+
 /// An icon and a message next to it.
 pub fn icon_label(icon: IconName, text: impl Into<SharedString>, color: Hsla) -> Div {
     let text = language::message(&text.into()).into_owned();
@@ -199,7 +215,7 @@ pub fn icon_label(icon: IconName, text: impl Into<SharedString>, color: Hsla) ->
         .gap(dp(6.))
         .text_color(color)
         .child(Icon::new(icon).size(dp(15.)).text_color(color).mt(dp(1.)))
-        .child(div().id("message").aria_label(text.clone()).test_support().flex_1().min_w_0().child(text))
+        .child(speaks(div().id("message"), text.clone()).test_support().flex_1().min_w_0().child(text))
 }
 
 /// Says above the content what went wrong.
@@ -217,7 +233,7 @@ pub fn toolbar_separator(cx: &App) -> Div {
 /// Shown while the database works.
 pub fn spinner(cx: &App) -> impl IntoElement + use<> {
     let spinner = Spinner::new().with_size(Size::Size(pixels(dp(14.), cx))).color(palette(cx).text_muted);
-    div().id("loading").aria_label(tr!("Loading")).test_support().child(spinner)
+    div().id("loading").role(Role::ProgressIndicator).aria_label(tr!("Loading")).test_support().child(spinner)
 }
 
 /// A row with its content centred vertically, and a line below it. What does not fit into a
@@ -320,15 +336,7 @@ fn tab_button<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
 
 /// Text in the size that status lines and hints use.
 pub fn small_text(text: impl Into<SharedString>, color: Hsla) -> impl Control {
-    let text = text.into();
-    div()
-        .id(text.clone())
-        .aria_label(text.clone())
-        .test_support()
-        .text_size(SMALL_TEXT)
-        .text_color(color)
-        .whitespace_nowrap()
-        .child(text)
+    spoken(text).text_size(SMALL_TEXT).text_color(color).whitespace_nowrap()
 }
 
 /// A question to answer before something is lost.
@@ -354,7 +362,7 @@ pub fn ask(
         });
         plain(dialog, dp(400.), cx)
             .title(title)
-            .child(div().text_size(TEXT).child(message.clone()))
+            .child(spoken(message.clone()).text_size(TEXT))
             .on_ok(move |_, window, cx| {
                 enter(window, cx);
                 true
@@ -370,7 +378,7 @@ pub fn tell(title: &'static str, message: String, window: &mut Window, cx: &mut 
         let close = dialog_button(close, |window, cx| window.close_dialog(cx));
         plain(dialog, dp(400.), cx)
             .title(title)
-            .child(div().text_size(TEXT).child(message.clone()))
+            .child(spoken(message.clone()).text_size(TEXT))
             .footer(h_flex().justify_end().child(close))
     });
 }

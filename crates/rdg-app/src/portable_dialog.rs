@@ -5,7 +5,6 @@ use std::{collections::BTreeSet, rc::Rc};
 use gpui_kit::{
     App, Context, SharedString, Window,
     component::{WindowExt as _, checkbox::Checkbox, v_flex},
-    div,
     prelude::*,
 };
 use rdg_db::portable::{Part, Portable};
@@ -13,7 +12,7 @@ use rdg_db::portable::{Part, Portable};
 use crate::{
     language::tr,
     theme::{SMALL_TEXT, dp, palette},
-    widgets::{dialog_footer, plain},
+    widgets::{dialog_footer, plain, spoken},
 };
 
 pub struct PortableDialog {
@@ -72,7 +71,7 @@ impl Render for PortableDialog {
                 cx.notify();
             }))
         });
-        let note = div().text_size(SMALL_TEXT).text_color(palette(cx).text_muted).child(self.note);
+        let note = spoken(self.note).text_size(SMALL_TEXT).text_color(palette(cx).text_muted);
         v_flex().gap(dp(10.)).children(checks).child(note)
     }
 }

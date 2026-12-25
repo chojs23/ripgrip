@@ -2,7 +2,7 @@
 //! ones marked.
 
 use gpui_kit::{
-    AnyElement, App, Context, Div, Hsla, Length, SharedString, UniformListScrollHandle, Window,
+    AnyElement, App, Context, Div, Hsla, Length, Role, SharedString, UniformListScrollHandle, Window,
     assets::IconName,
     base::TestSupportExt as _,
     component::{h_flex, scroll::ScrollableElement as _, tooltip::Tooltip, v_flex},
@@ -86,6 +86,7 @@ impl PlanView {
         row(code_row_height(cx).into(), operation, numbers)
             .children(share)
             .id(("step", index))
+            .role(Role::ListItem)
             .aria_label(format!("{} {}", step.operation, step.details))
             .test_support()
             .hover(|style| style.bg(colors.hover))

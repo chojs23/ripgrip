@@ -18,7 +18,7 @@ use crate::{
     panel::panel_bar,
     statement_list::ago,
     theme::{SMALL_TEXT, TEXT, dp, palette},
-    widgets::icon_button,
+    widgets::{icon_button, spoken},
 };
 
 const MAX_NOTICES: usize = 200;
@@ -121,7 +121,7 @@ impl Render for Notifications {
             },
         ));
         let rows: Vec<_> = (0..self.list.len()).map(|index| self.notice(index, cx)).collect();
-        let empty = div().p(dp(12.)).text_color(colors.text_faint).child(tr!("No messages yet"));
+        let empty = spoken(tr!("No messages yet")).p(dp(12.)).text_color(colors.text_faint);
         v_flex()
             .id("notifications")
             .role(Role::List)

@@ -21,7 +21,7 @@ use crate::{
     clips,
     language::tr,
     theme::{SMALL_TEXT, TEXT, dp, palette},
-    widgets::{dialog_button, plain, small_text},
+    widgets::{dialog_button, plain, small_text, spoken},
 };
 
 const ICON: &[u8] = include_bytes!("../../../packaging/icon.svg");
@@ -110,11 +110,15 @@ pub fn open(settings: &Path, window: &mut Window, cx: &mut App) {
             .min_w_0()
             .gap(dp(6.))
             .child(title)
-            .child(div().text_size(TEXT).child(tr!("A free tool for databases")))
+            .child(spoken(tr!("A free tool for databases")).text_size(TEXT))
             .child(v_flex().py(dp(6.)).gap(dp(4.)).children(lines))
-            .child(div().text_size(SMALL_TEXT).text_color(colors.text_muted).child(tr!(
-                "ripgrip is open source under the Apache License 2.0. It is made of the work of many others."
-            )));
+            .child(
+                spoken(tr!(
+                    "ripgrip is open source under the Apache License 2.0. It is made of the work of many others."
+                ))
+                .text_size(SMALL_TEXT)
+                .text_color(colors.text_muted),
+            );
         let folder = settings.clone();
         let folder = dialog_button(Button::new("folder").label(tr!("Settings Folder")), move |_, cx| {
             cx.reveal_path(&folder);

@@ -22,7 +22,7 @@ use crate::{
     change_dialog::{ChangeDialog, ChangeForm, Look},
     language::{self, tr},
     theme::{dp, palette},
-    widgets::icon_label,
+    widgets::{icon_label, spoken},
     workspace::Workspace,
 };
 
@@ -144,7 +144,7 @@ impl Render for MigrationForm {
         let color = palette(cx).warning;
         match &self.warning {
             Some(warning) => icon_label(IconName::TriangleAlert, warning.clone(), color),
-            None => div().child(tr!("These statements are run in this order.")),
+            None => div().child(spoken(tr!("These statements are run in this order."))),
         }
     }
 }
@@ -215,6 +215,6 @@ impl Render for RemoveForm {
                 cx.notify();
             }))
         });
-        v_flex().gap(dp(10.)).child(what).children(cascade)
+        v_flex().gap(dp(10.)).child(spoken(what)).children(cascade)
     }
 }

@@ -31,7 +31,7 @@ use crate::{
     search_list::{self, Key, search_row},
     settings,
     theme::{SMALL_TEXT, TEXT, dp, palette, pixels},
-    widgets::{dialog_button, icon_label, plain},
+    widgets::{dialog_button, icon_label, plain, spoken},
     workspace::Workspace,
 };
 
@@ -257,12 +257,12 @@ fn row(name: impl Into<SharedString>) -> Div {
 }
 
 fn note(text: impl Into<SharedString>, cx: &App) -> AnyElement {
-    let note = div().px(dp(8.)).py(dp(6.)).text_size(SMALL_TEXT).text_color(palette(cx).text_muted);
-    note.child(text.into()).into_any_element()
+    let note = spoken(text).px(dp(8.)).py(dp(6.)).text_size(SMALL_TEXT).text_color(palette(cx).text_muted);
+    note.into_any_element()
 }
 
 fn heading(text: &'static str) -> AnyElement {
-    div().pt(dp(8.)).px(dp(8.)).font_weight(FontWeight::SEMIBOLD).child(text).into_any_element()
+    spoken(text).pt(dp(8.)).px(dp(8.)).font_weight(FontWeight::SEMIBOLD).into_any_element()
 }
 
 impl Render for SettingsDialog {
@@ -282,9 +282,7 @@ impl Render for SettingsDialog {
             .overflow_y_scroll()
             .pr(dp(12.))
             .children(lines)
-            .when(is_empty, |list| {
-                list.child(div().px(dp(8.)).py(dp(6.)).text_color(colors.text_muted).child(tr!("Nothing found")))
-            });
+            .when(is_empty, |list| list.child(note(tr!("Nothing found"), cx)));
         // The arrow keys in the field move through the pages.
         let search = h_flex()
             .gap(dp(8.))

@@ -20,7 +20,7 @@ use crate::{
     plan_view::PlanView,
     results::ResultView,
     theme::{code_font, code_text, dp, palette},
-    widgets::{tab, toolbar},
+    widgets::{speaks, tab, toolbar},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,9 +134,7 @@ impl Output {
 
 fn log_line(index: usize, text: SharedString, color: Hsla, cx: &mut Context<Output>) -> impl IntoElement + use<> {
     let output = cx.weak_entity();
-    div()
-        .id(("log", index))
-        .aria_label(text.clone())
+    speaks(div().id(("log", index)), text.clone())
         .test_support()
         .h(dp(20.))
         .whitespace_nowrap()

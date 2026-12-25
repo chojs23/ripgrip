@@ -22,7 +22,7 @@ use crate::{
     change_dialog::{ChangeDialog, ChangeForm, Look},
     language::{self, counted, tr},
     theme::{TEXT, code_font, dp},
-    widgets::choice,
+    widgets::{choice, spoken},
     workspace::Workspace,
 };
 
@@ -299,7 +299,7 @@ impl ChangeForm for DeleteForm {
 
 impl Render for DeleteForm {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().child(tr!("The keys and everything in them are lost. This cannot be undone."))
+        spoken(tr!("The keys and everything in them are lost. This cannot be undone."))
     }
 }
 

@@ -41,7 +41,7 @@ use crate::{
     panel::panel_bar,
     settings::{self, settings},
     theme::{self, Palette, TEXT, dp, palette},
-    widgets::{MenuKey, TreeRow, icon_button, opens_menu, tree_row},
+    widgets::{MenuKey, TreeRow, icon_button, opens_menu, spoken, tree_row},
     workspace::{FirstLoaded, SourceState, Workspace},
 };
 
@@ -761,7 +761,7 @@ impl Render for Explorer {
             let explorer = cx.weak_entity();
             let add = Button::new("first-source").label(tr!("New Data Source"));
             let add = opens_menu(add, move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
-            let hint = div().text_color(colors.text_faint).child(tr!("No data sources yet"));
+            let hint = spoken(tr!("No data sources yet")).text_color(colors.text_faint);
             return panel.child(v_flex().items_center().pt(dp(28.)).gap(dp(10.)).child(hint).child(add));
         }
         let list =

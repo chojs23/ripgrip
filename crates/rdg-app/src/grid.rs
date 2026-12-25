@@ -1183,7 +1183,9 @@ impl<M: GridModel> TableDelegate for Cells<M> {
         if self.editing == Some(cell) {
             // The same padding as the text, so that it does not jump.
             let height = code_row_height(cx) - px(2.);
-            let input = Input::new(&self.editor).appearance(false).px_0().h(height).text_size(code_text(cx));
+            let name = self.model.columns()[column].name.clone();
+            let input =
+                Input::new(&self.editor).aria_label(name).appearance(false).px_0().h(height).text_size(code_text(cx));
             return element.bg(colors.island).child(frame).child(input).into_any_element();
         }
         let (text, is_value) = self.cell_text(row, column);

@@ -3,9 +3,7 @@
 use gpui_kit::{
     App, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render, Subscription, Window,
     assets::IconName,
-    base::TestSupportExt as _,
     component::{Icon, button::Button, h_flex, v_flex},
-    div,
     prelude::*,
 };
 use rdg_db::{DataSource, SavedTab};
@@ -13,7 +11,7 @@ use rdg_db::{DataSource, SavedTab};
 use crate::{
     language::tr,
     theme::{dp, palette},
-    widgets::{small_text, spinner},
+    widgets::{small_text, spinner, spoken},
     workspace::Workspace,
 };
 
@@ -64,7 +62,7 @@ impl Render for WaitingTab {
             return content.child(h_flex().gap(dp(8.)).child(spinner(cx)).child(small_text(text, colors.text_muted)));
         };
         let icon = Icon::new(IconName::CircleAlert).size(dp(15.)).flex_none().text_color(colors.danger);
-        let text = div().id("error").aria_label(error.clone()).test_support().child(error.clone());
+        let text = spoken(error.clone());
         let message = h_flex().max_w(dp(560.)).gap(dp(8.)).child(icon).child(text);
         let retry =
             Button::new("try-again").label(tr!("Try Again")).on_click(cx.listener(|_, _, _, cx| cx.emit(TryAgain)));

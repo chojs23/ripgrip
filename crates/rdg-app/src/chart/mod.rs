@@ -416,7 +416,14 @@ impl ChartView {
                     let title = SharedString::from(&chart.panels[panel].title);
                     let plot = ChartPlot::new(chart.clone(), panel, style, cx);
                     let name = tr!("Chart: {title}", title);
-                    let plot = div().id(("plot", panel)).aria_label(name).test_support().flex_1().min_h_0().child(plot);
+                    let plot = div()
+                        .id(("plot", panel))
+                        .role(gpui_kit::Role::Image)
+                        .aria_label(name)
+                        .test_support()
+                        .flex_1()
+                        .min_h_0()
+                        .child(plot);
                     let title = small_text(title, colors.text).flex_none().truncate();
                     v_flex()
                         .flex_1()

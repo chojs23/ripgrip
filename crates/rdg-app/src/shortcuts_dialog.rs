@@ -20,7 +20,7 @@ use crate::{
     language::tr,
     settings::settings,
     theme::{TEXT, dp, palette},
-    widgets::{dialog_button, plain},
+    widgets::{dialog_button, plain, spoken},
 };
 
 pub struct ShortcutsDialog {
@@ -92,7 +92,7 @@ impl Render for ShortcutsDialog {
                 areas.push(h_flex().flex_wrap().justify_between().children(lines).into_any_element());
             }
         }
-        let nothing = areas.is_empty().then(|| div().text_color(colors.text_muted).child(tr!("Nothing found")));
+        let nothing = areas.is_empty().then(|| spoken(tr!("Nothing found")).text_color(colors.text_muted));
         v_flex().text_size(TEXT).gap(dp(8.)).child(Input::new(&self.search).aria_label(tr!("Search"))).child(
             v_flex().id("shortcuts").h(dp(440.)).pr(dp(12.)).overflow_y_scrollbar().children(areas).children(nothing),
         )

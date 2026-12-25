@@ -25,7 +25,7 @@ use crate::{
     files::choose_file,
     language::{self, tr},
     theme::{self, TEXT, dp, palette},
-    widgets::{choice, dialog_button, dialog_footer, icon_label, plain},
+    widgets::{choice, dialog_button, dialog_footer, icon_label, plain, spoken},
 };
 
 /// The settings the user confirmed. Only holds the passwords that were typed.
@@ -588,7 +588,7 @@ impl Render for PasswordPrompt {
             _ if user.is_empty() => format!("{host}:{port}"),
             _ => tr!("{user} on {address}", user, address = format!("{host}:{port}")),
         };
-        let place = div().text_color(palette(cx).text_muted).child(place);
+        let place = spoken(place).text_color(palette(cx).text_muted);
         let save = cx.listener(|prompt, save: &bool, _, cx| {
             prompt.source.save_password = *save;
             cx.notify();
