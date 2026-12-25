@@ -1,6 +1,7 @@
 //! The SQL editor: what the user can do with the text, and what is marked in it.
 
 mod changes;
+mod columns;
 mod folds;
 mod highlight;
 mod language;
@@ -32,6 +33,7 @@ use uuid::Uuid;
 
 pub use self::problems::Finding;
 use self::{
+    columns::{Columns, SelectColumns},
     highlight::{Folds, highlight},
     language::{IN_DATABASE, SqlLanguage},
     problems::Problems,
@@ -80,12 +82,18 @@ actions!(
         JoinLines,
         ToggleCase,
         SelectNextOccurrence,
+        ToggleColumns,
         SaveTemplate
     ]
 );
 
 pub fn bind_keys(cx: &mut App) {
     bind("tab", AcceptCompletion, Some("SqlEditor > Input"), cx);
+    let in_columns = Some("SqlColumns > Input");
+    bind("shift-up", SelectColumns::Up, in_columns, cx);
+    bind("shift-down", SelectColumns::Down, in_columns, cx);
+    bind("shift-left", SelectColumns::Left, in_columns, cx);
+    bind("shift-right", SelectColumns::Right, in_columns, cx);
 }
 
 pub fn commands() -> Vec<Command> {
@@ -99,6 +107,8 @@ pub fn commands() -> Vec<Command> {
     // Ctrl+G is one of these on macOS, and the other one elsewhere.
     let (next_occurrence, go_to_line) =
         if cfg!(target_os = "macos") { ("ctrl-g", "cmd-l") } else { ("alt-j", "ctrl-g") };
+    // On macOS, Shift and 8 arrive as the sign that they type.
+    let columns = if cfg!(target_os = "macos") { "cmd-*" } else { "shift-alt-insert" };
     vec![
         Command::new(area, "editor.complete", "Show Completions", "ctrl-space", ShowCompletions),
         Command::new(area, "editor.changes", "Show Quick Changes", "alt-enter", ShowChanges),
@@ -130,6 +140,7 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "editor.join-lines", "Join Lines", "secondary-shift-j", JoinLines),
         Command::new(area, "editor.case", "Toggle Case", "secondary-shift-u", ToggleCase),
         Command::new(area, "editor.next-occurrence", "Select Next Occurrence", next_occurrence, SelectNextOccurrence),
+        Command::new(area, "editor.columns", "Column Selection Mode", columns, ToggleColumns),
         Command::new(area, "editor.line", "Go to Line", go_to_line, GoToLine),
     ]
 }
@@ -152,6 +163,7 @@ pub struct SqlEditor {
     folds: Folds,
     folding: Option<Task<()>>,
     stops: Stops,
+    columns: Columns,
     /// Fills the places that Tab goes to later.
     later: RangeDecorationCollection,
     read_only: bool,
@@ -268,6 +280,7 @@ impl SqlEditor {
             folds,
             folding: None,
             stops: Stops::default(),
+            columns: Columns::default(),
             later,
             read_only: false,
             is_template: false,
@@ -716,7 +729,7 @@ impl Render for SqlEditor {
         });
         div()
             .size_full()
-            .key_context("SqlEditor")
+            .key_context(if self.columns.are_on { "SqlEditor SqlColumns" } else { "SqlEditor" })
             .font_family(code_font(cx))
             .text_size(code_text(cx))
             .on_action(cx.listener(Self::on_accept))
@@ -745,6 +758,8 @@ impl Render for SqlEditor {
             .on_action(cx.listener(Self::reverse_lines))
             .on_action(cx.listener(Self::surround))
             .on_action(cx.listener(Self::select_next_occurrence))
+            .on_action(cx.listener(Self::toggle_columns))
+            .on_action(cx.listener(Self::select_columns))
             .on_action(cx.listener(|editor, _: &SaveTemplate, window, cx| editor.save_template(window, cx)))
             .on_action(cx.listener(|editor, _: &Fold, _, cx| editor.fold(cx)))
             .on_action(cx.listener(|editor, _: &Unfold, _, cx| editor.unfold(cx)))
@@ -755,5 +770,6 @@ impl Render for SqlEditor {
                 cx.listener(|editor, _: &UnfoldAll, _, cx| editor.state.update(cx, |state, cx| state.unfold_all(cx))),
             )
             .child(editor.h(relative(1.)).aria_label("SQL").appearance(false).text_size(code_text(cx)))
+            .when(self.columns.are_on, |area| area.relative().child(self.column_drag()))
     }
 }

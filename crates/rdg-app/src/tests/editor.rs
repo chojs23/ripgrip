@@ -1,5 +1,7 @@
 //! What the editor offers while SQL is written.
 
+use gpui_kit::{InputEvent as _, MouseDownEvent, MouseMoveEvent, MouseUpEvent};
+
 use super::*;
 
 impl Driver {
@@ -199,4 +201,30 @@ fn a_part_of_a_statement_is_put_into_a_function() {
     app.key("enter");
     app.type_text("'none'");
     assert_eq!(app.copy_all(), "SELECT coalesce(note, 'none') FROM orders");
+}
+
+#[test]
+fn a_block_is_selected_and_typed_over() {
+    let mut app = Driver::open_editor("SELECT a.one,\n\n       a.two,\n       a|.three");
+    app.run_command("Column Selection Mode");
+    app.until_role(Role::Button, "Column Selection");
+    // The empty line does not reach the block.
+    ["shift-up", "shift-up", "shift-up", "shift-left"].into_iter().for_each(|key| app.key(key));
+    app.screenshot("columns");
+    app.type_text("t");
+    assert_eq!(app.copy_all(), "SELECT t.one,\n\n       t.two,\n       t.three");
+
+    // The other way round with the mouse, over two lines.
+    let area = app.until_label("SQL").bounds();
+    let at = |x: f32, line: f32| area.origin + gpui_kit::point(px(x), px(20. * line + 10.));
+    let (from, to) = (at(500., 3.), at(400., 2.));
+    let button = MouseButton::Left;
+    let press = MouseDownEvent { button, position: from, click_count: 1, ..Default::default() };
+    let drag = MouseMoveEvent { position: to, pressed_button: Some(button), ..Default::default() };
+    let release = MouseUpEvent { button, position: to, click_count: 1, ..Default::default() };
+    for event in [press.to_platform_input(), drag.to_platform_input(), release.to_platform_input()] {
+        app.act(|window, cx| window.dispatch_event(event, cx));
+    }
+    app.type_text(" -- x");
+    assert_eq!(app.copy_all(), "SELECT t.one,\n\n       t.two, -- x\n       t.three -- x");
 }

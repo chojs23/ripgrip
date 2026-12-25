@@ -19,6 +19,7 @@ use rdg_db::{Engine, Panel, SavedTab, TabContent, diagram::Scope};
 
 use crate::{
     app::{MainWindow, STATUS_BAR_HEIGHT},
+    editor::ToggleColumns,
     explorer::Spot,
     language::{counted, tr},
     line_dialog::GoToLine,
@@ -56,6 +57,7 @@ impl MainWindow {
             .children(self.path(cx))
             .child(text)
             .children(tasks(cx))
+            .children(self.column_mode(cx))
             .children(self.caret_place(cx))
             .children(connection)
     }
@@ -99,6 +101,16 @@ impl MainWindow {
         });
         let parts: Vec<_> = parts.collect();
         Some(h_flex().gap(dp(2.)).flex_none().text_size(SMALL_TEXT).text_color(colors.text_muted).children(parts))
+    }
+
+    /// Tells why the arrows select a block, and leads out of that.
+    fn column_mode(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let editor = self.tabs.active()?.editor(cx).filter(|editor| editor.read(cx).selects_columns())?;
+        let label = text_button("columns", tr!("Column Selection"), palette(cx).text_muted);
+        Some(label.text_size(SMALL_TEXT).flex_none().on_click(move |_, window, cx: &mut App| {
+            editor.focus_handle(cx).focus(window, cx);
+            window.dispatch_action(Box::new(ToggleColumns), cx);
+        }))
     }
 
     /// The line and the column of the caret, and how much is selected.

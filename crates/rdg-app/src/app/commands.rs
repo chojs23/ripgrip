@@ -9,7 +9,8 @@ use crate::{
     app::NAME,
     editor::{
         ExtendSelection, FoldAll, Format, Rename, ReverseLines, SaveTemplate, ShowChanges, ShowDescription,
-        ShowStatements, ShrinkSelection, SortLines, SurroundWith, ToggleBlockComment, ToggleComment, UnfoldAll,
+        ShowStatements, ShrinkSelection, SortLines, SurroundWith, ToggleBlockComment, ToggleColumns, ToggleComment,
+        UnfoldAll,
     },
     keys::{Area, Command},
     language::tr,
@@ -203,6 +204,7 @@ pub fn menus() -> Vec<Menu> {
             MenuItem::os_action(tr!("Copy"), Copy, OsAction::Copy),
             MenuItem::os_action(tr!("Paste"), Paste, OsAction::Paste),
             MenuItem::os_action(tr!("Select All"), SelectAll, OsAction::SelectAll),
+            MenuItem::action(tr!("Column Selection Mode"), ToggleColumns),
         ]),
         Menu::new(tr!("Code")).items([
             MenuItem::action(tr!("Comment with Line Comment"), ToggleComment),

@@ -808,7 +808,9 @@
     "Surround With…": "감싸기…",
     "Sort Lines": "줄 정렬",
     "Reverse Lines": "줄 순서 뒤집기",
-    "Select the lines first": "먼저 줄을 선택하세요"
+    "Select the lines first": "먼저 줄을 선택하세요",
+    "Column Selection Mode": "세로 선택 모드",
+    "Column Selection": "세로 선택"
   },
   "messages": {
     "Schema": "스키마",
