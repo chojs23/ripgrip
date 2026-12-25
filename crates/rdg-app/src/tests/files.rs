@@ -29,7 +29,7 @@ fn a_file_keeps_its_encoding_until_the_user_changes_it() {
     app.open_path(&path);
     app.until_role(Role::Button, "Encoding: EUC-KR");
     assert_eq!(app.copy_all(), "SELECT 1;\nSELECT '서울';");
-    app.key("secondary-down");
+    app.key("right");
     app.type_text(" -- 서");
     app.key("secondary-s");
     app.until_role(Role::Tab, "seoul.sql");
