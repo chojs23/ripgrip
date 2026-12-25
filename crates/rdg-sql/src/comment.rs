@@ -1,16 +1,12 @@
 use std::ops::Range;
 
-use crate::{Dialect, Edit};
+use crate::{Dialect, Edit, lines::touched_lines};
 
 /// Puts a comment sign before the lines that the selection touches, or takes it away again when
 /// all of them have it. Blank lines stay as they are.
 pub fn toggle_comment(text: &str, selection: Range<usize>, dialect: Dialect) -> Edit {
     let sign = if dialect == Dialect::Redis { "#" } else { "--" };
-    let start = text[..selection.start].rfind('\n').map_or(0, |n| n + 1);
-    // A selection that ends at the start of a line does not include this line.
-    let whole_lines = !selection.is_empty() && text[..selection.end].ends_with('\n');
-    let last = if whole_lines { selection.end - 1 } else { selection.end };
-    let end = text[last..].find('\n').map_or(text.len(), |n| last + n);
+    let Range { start, end } = touched_lines(text, selection);
     let lines: Vec<&str> = text[start..end].split('\n').collect();
 
     let used = || lines.iter().filter(|line| !line.trim().is_empty());

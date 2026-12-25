@@ -4,7 +4,9 @@ mod changes;
 mod folds;
 mod highlight;
 mod language;
+mod lines;
 mod problems;
+mod statements;
 mod stops;
 
 use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc};
@@ -60,7 +62,15 @@ actions!(
         Fold,
         Unfold,
         FoldAll,
-        UnfoldAll
+        UnfoldAll,
+        ShowStatements,
+        Duplicate,
+        DeleteLine,
+        MoveLineUp,
+        MoveLineDown,
+        JoinLines,
+        ToggleCase,
+        SelectNextOccurrence
     ]
 );
 
@@ -89,6 +99,14 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "editor.unfold", "Unfold", "secondary-=", Unfold),
         Command::new(area, "editor.fold-all", "Fold All", "secondary-alt--", FoldAll),
         Command::new(area, "editor.unfold-all", "Unfold All", "secondary-alt-=", UnfoldAll),
+        Command::new(area, "editor.statements", "Go to Statement", "secondary-f12", ShowStatements),
+        Command::new(area, "editor.duplicate", "Duplicate Line or Selection", "secondary-d", Duplicate),
+        Command::new(area, "editor.delete-line", "Delete Line", "secondary-shift-k", DeleteLine),
+        Command::new(area, "editor.move-line-up", "Move Line Up", "shift-alt-up", MoveLineUp),
+        Command::new(area, "editor.move-line-down", "Move Line Down", "shift-alt-down", MoveLineDown),
+        Command::new(area, "editor.join-lines", "Join Lines", "secondary-shift-j", JoinLines),
+        Command::new(area, "editor.case", "Toggle Case", "secondary-shift-u", ToggleCase),
+        Command::new(area, "editor.next-occurrence", "Select Next Occurrence", "ctrl-g", SelectNextOccurrence),
     ]
 }
 
@@ -333,7 +351,8 @@ impl SqlEditor {
     /// Formats the selected statements, or all of them.
     pub fn format(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (text, selection) = (self.text(cx), self.state.read(cx).selected_range());
-        let Some(edit) = format(&text, selection.clone(), self.dialect()) else { return };
+        let style = settings::settings(cx).format.style();
+        let Some(edit) = format(&text, selection.clone(), self.dialect(), style) else { return };
         let Range { start, end } = edit.range;
         let selected = if !selection.is_empty() {
             start..start + edit.text.len()
@@ -566,6 +585,14 @@ impl Render for SqlEditor {
             .on_action(cx.listener(|editor, _: &ShrinkSelection, _, cx| editor.shrink_selection(cx)))
             .on_action(cx.listener(|editor, _: &NextStatement, _, cx| editor.go_to_statement(true, cx)))
             .on_action(cx.listener(|editor, _: &PreviousStatement, _, cx| editor.go_to_statement(false, cx)))
+            .on_action(cx.listener(Self::show_statements))
+            .on_action(cx.listener(Self::duplicate))
+            .on_action(cx.listener(Self::delete_line))
+            .on_action(cx.listener(Self::move_line_up))
+            .on_action(cx.listener(Self::move_line_down))
+            .on_action(cx.listener(Self::join_lines))
+            .on_action(cx.listener(Self::toggle_case))
+            .on_action(cx.listener(Self::select_next_occurrence))
             .on_action(cx.listener(|editor, _: &Fold, _, cx| editor.fold(cx)))
             .on_action(cx.listener(|editor, _: &Unfold, _, cx| editor.unfold(cx)))
             .on_action(

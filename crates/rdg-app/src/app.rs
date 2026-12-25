@@ -36,7 +36,10 @@ use crate::{
     ddl_tab::DdlTab,
     diagram_tab::DiagramTab,
     dump_dialog::{DumpForm, ScriptForm, file_name},
-    editor::{self, ExtendSelection, Format, Rename, ShowChanges, ShowDescription, ShrinkSelection, ToggleComment},
+    editor::{
+        self, ExtendSelection, FoldAll, Format, Rename, ShowChanges, ShowDescription, ShowStatements, ShrinkSelection,
+        ToggleComment, UnfoldAll,
+    },
     explorer::{self, Explorer, emit_from, new_source_menu},
     files::{SqlFile, choose_file, choose_new_file},
     go_to::GoTo,
@@ -173,6 +176,10 @@ fn menus() -> [Menu; 7] {
             MenuItem::action("Rename", Rename),
             MenuItem::action("Extend Selection", ExtendSelection),
             MenuItem::action("Shrink Selection", ShrinkSelection),
+            MenuItem::separator(),
+            MenuItem::action("Go to Statement", ShowStatements),
+            MenuItem::action("Fold All", FoldAll),
+            MenuItem::action("Unfold All", UnfoldAll),
         ]),
         Menu::new("View")
             .items([MenuItem::action("Go to…", GoToName), MenuItem::action("Database Explorer", ToggleExplorer)]),

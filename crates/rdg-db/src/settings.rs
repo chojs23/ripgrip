@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use rdg_sql::{Letters, Style};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -18,6 +19,7 @@ pub struct Settings {
     pub page_size: usize,
     /// Whether the editor shows the name of the column in front of each inserted value.
     pub column_names: bool,
+    pub format: Format,
     /// Whether the folders of the keys are shown next to them, for Redis.
     pub key_folders: bool,
     /// The keys of the commands that the user has changed, by the id of the command. `None`
@@ -25,9 +27,52 @@ pub struct Settings {
     pub shortcuts: BTreeMap<String, Option<String>>,
 }
 
+/// How the editor formats SQL.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Format {
+    pub keywords: Keywords,
+    pub indent: usize,
+    /// Lines break when they would get longer.
+    pub width: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Keywords {
+    Upper,
+    Lower,
+    AsWritten,
+}
+
+impl Default for Format {
+    fn default() -> Self {
+        Self { keywords: Keywords::Upper, indent: 4, width: 100 }
+    }
+}
+
+impl Format {
+    pub fn style(&self) -> Style {
+        let keywords = match self.keywords {
+            Keywords::Upper => Letters::Upper,
+            Keywords::Lower => Letters::Lower,
+            Keywords::AsWritten => Letters::AsWritten,
+        };
+        // Someone may have edited the file by hand.
+        Style { keywords, indent: self.indent.min(16), width: self.width.max(20) }
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
-        Self { code_size: 13, page_size: 500, column_names: true, key_folders: false, shortcuts: BTreeMap::new() }
+        Self {
+            code_size: 13,
+            page_size: 500,
+            column_names: true,
+            format: Format::default(),
+            key_folders: false,
+            shortcuts: BTreeMap::new(),
+        }
     }
 }
 

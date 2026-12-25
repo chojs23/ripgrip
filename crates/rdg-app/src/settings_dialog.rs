@@ -14,7 +14,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px,
 };
-use rdg_db::Settings;
+use rdg_db::{Keywords, Settings};
 
 use crate::{
     keys::{self, Area, Command, Shortcuts},
@@ -25,6 +25,8 @@ use crate::{
 };
 
 const CODE_SIZES: [u32; 11] = [10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24];
+const INDENTS: [usize; 4] = [2, 3, 4, 8];
+const WIDTHS: [usize; 6] = [80, 100, 120, 140, 160, 200];
 const PAGE_SIZES: [usize; 7] = [100, 200, 500, 1_000, 2_000, 5_000, 10_000];
 
 pub struct SettingsDialog {
@@ -133,7 +135,7 @@ fn heading(text: &'static str) -> Div {
 impl Render for SettingsDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
-        let Settings { code_size, page_size, column_names, shortcuts, .. } = settings(cx).clone();
+        let Settings { code_size, page_size, column_names, format, shortcuts, .. } = settings(cx).clone();
         let (form, other) = (cx.entity(), cx.entity());
         let code_size = choice(
             "Font Size",
@@ -157,6 +159,29 @@ impl Render for SettingsDialog {
                 form.change(|settings| settings.column_names = on, cx);
             }));
 
+        let form = cx.entity();
+        let keywords = choice(
+            "Keywords",
+            [Keywords::Upper, Keywords::Lower, Keywords::AsWritten],
+            format.keywords,
+            |keywords| match keywords {
+                Keywords::Upper => "SELECT".into(),
+                Keywords::Lower => "select".into(),
+                Keywords::AsWritten => "As written".into(),
+            },
+            move |keywords, _, cx| {
+                form.update(cx, |form, cx| form.change(|settings| settings.format.keywords = keywords, cx));
+            },
+        );
+        let form = cx.entity();
+        let indent = choice("Indentation", INDENTS, format.indent, rows, move |indent, _, cx| {
+            form.update(cx, |form, cx| form.change(|settings| settings.format.indent = indent, cx));
+        });
+        let form = cx.entity();
+        let width = choice("Longest Line", WIDTHS, format.width, rows, move |width, _, cx| {
+            form.update(cx, |form, cx| form.change(|settings| settings.format.width = width, cx));
+        });
+
         let mut lines = Vec::new();
         for area in Area::ALL {
             lines.push(heading(area.title()).into_any_element());
@@ -164,13 +189,22 @@ impl Render for SettingsDialog {
             lines.extend(commands.map(|command| self.shortcut(command, &shortcuts, cx)));
         }
         let hint = "Click a shortcut and press the new key. Backspace takes it away, and Escape keeps the old one.";
-        let list = v_flex().id("shortcuts").max_h(px(360.)).overflow_y_scroll().pr(px(12.)).children(lines);
+        let list = v_flex().id("shortcuts").max_h(px(320.)).overflow_y_scroll().pr(px(12.)).children(lines);
         let error = self.error.clone().map(|error| icon_label(IconName::CircleAlert, error, colors.danger));
         v_flex()
             .text_size(TEXT)
             .child(row("Font size of SQL and data").child(code_size))
             .child(row("Rows per page").child(page_size))
             .child(row("Column names in front of inserted values").child(column_names))
+            .child(
+                row("Formatted SQL")
+                    .child(small_text("Keywords", colors.text_muted))
+                    .child(keywords)
+                    .child(small_text("Indentation", colors.text_muted))
+                    .child(indent)
+                    .child(small_text("Longest line", colors.text_muted))
+                    .child(width),
+            )
             .child(div().pt(px(8.)).text_size(SMALL_TEXT).text_color(colors.text_muted).child(hint))
             .child(list)
             .children(error)

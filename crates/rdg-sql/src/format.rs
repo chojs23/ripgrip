@@ -8,13 +8,32 @@ use std::ops::Range;
 
 use crate::{Dialect, Edit, TokenKind, split, tokenize};
 
-/// Lines break when they would get longer.
-const WIDTH: usize = 100;
-const INDENT: usize = 4;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Letters {
+    #[default]
+    Upper,
+    Lower,
+    AsWritten,
+}
+
+/// What people like differently.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Style {
+    pub keywords: Letters,
+    pub indent: usize,
+    /// Lines break when they would get longer.
+    pub width: usize,
+}
+
+impl Default for Style {
+    fn default() -> Self {
+        Self { keywords: Letters::Upper, indent: 4, width: 100 }
+    }
+}
 
 /// Formats the statements that `selection` touches, or all of them if it is empty.
 /// Blank lines and comments between statements stay. The commands of Redis have no layout.
-pub fn format(text: &str, selection: Range<usize>, dialect: Dialect) -> Option<Edit> {
+pub fn format(text: &str, selection: Range<usize>, dialect: Dialect, style: Style) -> Option<Edit> {
     if dialect == Dialect::Redis {
         return None;
     }
@@ -26,14 +45,14 @@ pub fn format(text: &str, selection: Range<usize>, dialect: Dialect) -> Option<E
     let mut done = range.start;
     for statement in ranges {
         formatted.push_str(&text[done..statement.start]);
-        formatted.push_str(&format_statement(&text[statement.clone()], dialect));
+        formatted.push_str(&format_statement(&text[statement.clone()], dialect, style));
         done = statement.end;
     }
     Some(Edit { range, text: formatted })
 }
 
-fn format_statement(sql: &str, dialect: Dialect) -> String {
-    let pieces = pieces(sql, dialect);
+fn format_statement(sql: &str, dialect: Dialect, style: Style) -> String {
+    let pieces = pieces(sql, dialect, style.keywords);
     // PostgreSQL joins two strings only if there is a line break between them.
     if pieces.windows(2).any(|pair| pair.iter().all(|p| p.kind == TokenKind::String) && pair[1].starts_line) {
         return sql.to_owned();
@@ -44,7 +63,7 @@ fn format_statement(sql: &str, dialect: Dialect) -> String {
             Opening::CreateTable => true,
         };
         let nodes = tree(pieces.clone())?;
-        let mut writer = Writer::default();
+        let mut writer = Writer { style, ..Writer::default() };
         match nodes.iter().position(|node| matches!(node, Node::Group { .. })) {
             Some(columns) if table && clauses(&nodes[..columns]).len() == 1 => writer.create_table(&nodes, columns),
             _ => writer.query(&nodes, 0),
@@ -97,7 +116,7 @@ impl Piece {
 
 /// The tokens without blank space. The lexer has an operator token per character, which
 /// are joined here: `<` and `=` become `<=`.
-fn pieces(sql: &str, dialect: Dialect) -> Vec<Piece> {
+fn pieces(sql: &str, dialect: Dialect, keywords: Letters) -> Vec<Piece> {
     let tokens = tokenize(sql, dialect);
     let mut pieces: Vec<Piece> = Vec::new();
     for (index, token) in tokens.iter().enumerate() {
@@ -127,13 +146,18 @@ fn pieces(sql: &str, dialect: Dialect) -> Vec<Piece> {
             }),
         }
     }
-    set_keyword_case(&mut pieces);
+    set_keyword_case(&mut pieces, keywords);
     pieces
 }
 
-/// Upper case, except where a keyword could be the name of something. On some servers
-/// the case of a table name matters.
-fn set_keyword_case(pieces: &mut [Piece]) {
+/// Leaves a keyword alone where it could be the name of something. On some servers the case
+/// of a table name matters.
+fn set_keyword_case(pieces: &mut [Piece], keywords: Letters) {
+    let write = |piece: &mut Piece| match keywords {
+        Letters::Upper => piece.text.make_ascii_uppercase(),
+        Letters::Lower => piece.text.make_ascii_lowercase(),
+        Letters::AsWritten => {}
+    };
     for index in 0..pieces.len() {
         let (before, rest) = pieces.split_at_mut(index);
         let (piece, after) = rest.split_first_mut().expect("index is in range");
@@ -154,11 +178,11 @@ fn set_keyword_case(pieces: &mut [Piece]) {
             _ => false,
         };
         if completes_keyword {
-            piece.text.make_ascii_uppercase();
+            write(piece);
         } else if piece.kind == TokenKind::Keyword {
             match is_name {
                 true => piece.kind = TokenKind::Ident,
-                false => piece.text.make_ascii_uppercase(),
+                false => write(piece),
             }
         }
     }
@@ -228,7 +252,7 @@ fn tree(pieces: Vec<Piece>) -> Option<Vec<Node>> {
     let mut open: Vec<(Piece, Vec<Node>)> = Vec::new();
     let mut nodes = Vec::new();
     for piece in pieces {
-        let opens = |piece: &Piece| match piece.text.as_str() {
+        let opens = |piece: &Piece| match piece.text.to_ascii_uppercase().as_str() {
             "(" => Some(")"),
             "[" => Some("]"),
             "CASE" if piece.kind == TokenKind::Keyword => Some("END"),
@@ -320,7 +344,7 @@ fn clause_head(nodes: &[Node], index: usize) -> Option<(ClauseKind, usize)> {
     let Node::Leaf(Piece { kind: TokenKind::Keyword, text, .. }) = &nodes[index] else { return None };
     let plain = |length| Some((ClauseKind::Plain, length));
     let list = |length| Some((ClauseKind::List, length));
-    match text.as_str() {
+    match text.to_ascii_uppercase().as_str() {
         "SELECT" if is(1, &["DISTINCT", "ALL"]) && !is(2, &["ON"]) => list(2),
         "SELECT" | "WINDOW" | "RETURNING" => list(1),
         // In MySQL it is also a function: `a = VALUES(a)`.
@@ -409,6 +433,7 @@ fn ends_line(node: &Node) -> bool {
 
 #[derive(Default)]
 struct Writer {
+    style: Style,
     out: String,
     line_start: usize,
     last: Option<Piece>,
@@ -535,15 +560,15 @@ impl Writer {
 
     /// Whether the nodes fit in the rest of the line.
     fn fits(&self, nodes: &[Node]) -> bool {
-        let mut line = Writer { last: self.last.clone(), sign: self.sign, ..Writer::default() };
+        let mut line = Writer { style: self.style, last: self.last.clone(), sign: self.sign, ..Writer::default() };
         line.inline(nodes);
         // Each line break comes from a comment or from a string with several lines.
-        !line.out.contains('\n') && !line.must_break && self.column() + 1 + line.column() <= WIDTH
+        !line.out.contains('\n') && !line.must_break && self.column() + 1 + line.column() <= self.style.width
     }
 
     fn query(&mut self, nodes: &[Node], indent: usize) {
         for (index, clause) in clauses(nodes).iter().enumerate() {
-            let at = if clause.kind == ClauseKind::Join { indent + INDENT } else { indent };
+            let at = if clause.kind == ClauseKind::Join { indent + self.style.indent } else { indent };
             if index > 0 {
                 self.newline(at);
             }
@@ -581,7 +606,7 @@ impl Writer {
                 }
             },
             ClauseKind::Condition => self.lines(&split_conditions(body), at + 2),
-            ClauseKind::Join => self.lines(&split_conditions(body), at + INDENT),
+            ClauseKind::Join => self.lines(&split_conditions(body), at + self.style.indent),
             ClauseKind::SetOperator if !body.is_empty() => {
                 self.newline(at);
                 self.expression(body);
@@ -627,8 +652,8 @@ impl Writer {
     fn broken_query(&mut self, open: &Piece, inner: &[Node], close: &Piece) {
         let indent = self.indent;
         self.piece(open);
-        self.newline(indent + INDENT);
-        self.query(inner, indent + INDENT);
+        self.newline(indent + self.style.indent);
+        self.query(inner, indent + self.style.indent);
         self.newline(indent);
         self.indent = indent;
         self.piece(close);
@@ -643,9 +668,9 @@ impl Writer {
             let length = rest[1..].iter().position(branches).map_or(rest.len(), |n| n + 1);
             let (branch, after) = rest.split_at(length);
             if branches(&branch[0]) {
-                self.newline(indent + INDENT);
+                self.newline(indent + self.style.indent);
             }
-            self.indent = indent + INDENT;
+            self.indent = indent + self.style.indent;
             self.expression(branch);
             rest = after;
         }
@@ -675,9 +700,9 @@ impl Writer {
         self.inline(&nodes[..columns]);
         if let Node::Group { open, inner, close } = &nodes[columns] {
             self.piece(&Piece { glued: false, ..open.clone() });
-            self.indent = INDENT;
-            self.newline(INDENT);
-            self.lines(&split_commas(inner), INDENT);
+            self.indent = self.style.indent;
+            self.newline(self.style.indent);
+            self.lines(&split_commas(inner), self.style.indent);
             self.newline(0);
             self.indent = 0;
             self.piece(close);

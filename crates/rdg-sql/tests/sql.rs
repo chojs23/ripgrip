@@ -1,6 +1,7 @@
 use rdg_sql::{
-    Bound, Dialect, Expected, Meaning, Splitter, TokenKind, completion_context, folds, format, inspect, meaning_at,
-    parameters, partiql, redis_arguments, single_table, split, statement_at, toggle_comment, tokenize,
+    Bound, Dialect, Expected, Letters, LineChange, Meaning, Splitter, Style, TokenKind, completion_context,
+    delete_lines, duplicate, folds, format, inspect, join_lines, meaning_at, move_lines, parameters, partiql,
+    redis_arguments, single_table, split, statement_at, toggle_case, toggle_comment, tokenize,
 };
 
 fn statements(text: &str, dialect: Dialect) -> Vec<&str> {
@@ -133,7 +134,7 @@ fn puts_values_in_the_place_of_parameters() {
 }
 
 fn formatted(sql: &str, dialect: Dialect) -> String {
-    format(sql, 0..0, dialect).unwrap().text
+    format(sql, 0..0, dialect, Style::default()).unwrap().text
 }
 
 #[test]
@@ -302,4 +303,50 @@ fn finds_what_can_be_folded() {
     let routine =
         "CREATE PROCEDURE p()\nBEGIN\n  IF a THEN\n    SELECT CASE\n      WHEN b THEN 1\n    END;\n  END IF;\nEND";
     assert_eq!(hidden(routine), [(0, 8), (1, 7), (3, 5)]);
+}
+
+#[test]
+fn formats_in_the_style_of_the_user() {
+    let sql = "select a, b from t where x in (select y from u) and z = 1";
+    let formatted = |style: Style| format(sql, 0..0, Dialect::Postgres, style).unwrap().text;
+    assert_eq!(
+        formatted(Style { keywords: Letters::Lower, indent: 2, width: 24 }),
+        "select a, b\nfrom t\nwhere x in (\n  select y\n  from u\n)\n  and z = 1"
+    );
+    assert_eq!(
+        formatted(Style { width: 200, ..Style::default() }),
+        "SELECT a, b\nFROM t\nWHERE x IN (SELECT y FROM u) AND z = 1"
+    );
+}
+
+/// The text after a change, with `[` and `]` around what is selected.
+#[track_caller]
+fn changed(marked: &str, change: impl Fn(&str, std::ops::Range<usize>) -> Option<LineChange>) -> String {
+    let start = marked.find('[').expect("start of the selection");
+    let end = marked.find(']').expect("end of the selection") - 1;
+    let text = marked.replace(['[', ']'], "");
+    let (edit, selected) = change(&text, start..end).expect("a change");
+    let mut text = format!("{}{}{}", &text[..edit.range.start], edit.text, &text[edit.range.end..]);
+    text.insert(selected.end, ']');
+    text.insert(selected.start, '[');
+    text
+}
+
+#[test]
+fn edits_lines() {
+    let copied = |text: &str| changed(text, |text, selection| Some(duplicate(text, selection)));
+    assert_eq!(copied("a\nb[]c\nd"), "a\nbc\nb[]c\nd");
+    assert_eq!(copied("a [b ]c"), "a b [b ]c");
+    let deleted = |text: &str| changed(text, |text, selection| Some(delete_lines(text, selection)));
+    assert_eq!(deleted("abc\nde[]f\nghi"), "abc\ngh[]i");
+    assert_eq!(deleted("abc\n가나[]다"), "ab[]c");
+    assert_eq!(deleted("a[bc\nd]ef"), "[]");
+    let moved = |text: &str, down| changed(text, move |text, selection| move_lines(text, selection, down));
+    assert_eq!(moved("a\n[b\nc]\nd", true), "a\nd\n[b\nc]");
+    assert_eq!(moved("a\nb\n[]c", false), "a\n[]c\nb");
+    let joined = |text: &str| changed(text, |text, selection| join_lines(text, selection, Dialect::Postgres));
+    assert_eq!(joined("SELECT a[]\n    FROM t\nWHERE x"), "SELECT a[] FROM t\nWHERE x");
+    assert_eq!(joined("[f(\n  a,\n  b -- why\n)]"), "f(a,[] b -- why\n)");
+    let cased = |text: &str| changed(text, |text, selection| Some(toggle_case(text, selection)));
+    assert_eq!((cased("a fr[]om b"), cased("a [FROM B]")), ("a FR[]OM b".into(), "a [from b]".into()));
 }

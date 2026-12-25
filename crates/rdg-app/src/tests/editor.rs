@@ -107,3 +107,28 @@ fn a_part_of_a_statement_is_folded_away() {
     let text = "SELECT id, total\nFROM orders\nWHERE id IN (\n  SELECT 1\n  UNION\n  SELECT 2\n);";
     assert_eq!(app.copy_all(), text);
 }
+
+#[test]
+fn equal_words_are_selected_one_by_one() {
+    let mut app = Driver::open_editor("SELECT a, b| FROM t;\nSELECT b, bb");
+    app.key("secondary-d");
+    app.key("ctrl-g");
+    app.key("ctrl-g");
+    app.type_text("x");
+    assert_eq!(app.copy_all(), "SELECT a, b FROM t;\nSELECT a, x FROM t;\nSELECT x, bb");
+}
+
+#[test]
+fn a_statement_is_found_in_a_list() {
+    let mut app = Driver::open_editor("SELECT 1;\n\nUPDATE orders\nSET total = 2;\nSELECT * FROM orders;|");
+    app.key("secondary-f12");
+    app.until_role(Role::ListItem, "SELECT * FROM orders");
+    app.screenshot("statements");
+    app.type_text("orders set");
+    app.key("enter");
+    app.type_text("/* here */ ");
+    let text = "SELECT 1;\n\n/* here */ UPDATE orders\nSET total = 2;\nSELECT * FROM orders;";
+    assert_eq!(app.copy_all(), text);
+    app.click("Settings");
+    app.screenshot("settings");
+}
