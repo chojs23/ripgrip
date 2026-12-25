@@ -42,6 +42,9 @@ actions!(
         ShowNotifications,
         HidePanel,
         HideAllPanels,
+        FullScreen,
+        FocusMode,
+        Present,
         SelectInExplorer,
         GoToName,
         FindCommand,
@@ -89,6 +92,7 @@ pub fn commands() -> Vec<Command> {
         true => ("ctrl-alt-=", "ctrl-alt--", "ctrl-alt-0"),
         false => ("alt-shift-=", "alt-shift--", "alt-shift-0"),
     };
+    let full_screen = if cfg!(target_os = "macos") { "ctrl-cmd-f" } else { "f11" };
     vec![
         Command::new(area, "console.new", "New Query Console", "secondary-shift-l", NewConsole),
         Command::new(area, "file.open", "Open SQL File", "secondary-o", OpenFile),
@@ -123,6 +127,9 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "notifications", "Notifications", None, ShowNotifications),
         Command::new(area, "panel.hide", "Hide Panel", "shift-escape", HidePanel),
         Command::new(area, "panels.hide", "Hide All Panels", "secondary-shift-f12", HideAllPanels),
+        Command::new(area, "full-screen", "Full Screen", full_screen, FullScreen),
+        Command::new(area, "focus-mode", "Focus Mode", None, FocusMode),
+        Command::new(area, "present", "Presentation Mode", None, Present),
         Command::new(area, "explorer.select", "Select in Explorer", "alt-f1", SelectInExplorer),
         Command::new(area, "run", "Execute or Submit", "secondary-enter", Run),
         Command::new(area, "explain", "Explain Plan", "secondary-shift-e", Explain),
@@ -207,6 +214,10 @@ pub fn menus() -> Vec<Menu> {
             MenuItem::action(tr!("Zoom In"), Zoom::In),
             MenuItem::action(tr!("Zoom Out"), Zoom::Out),
             MenuItem::action(tr!("Actual Size"), Zoom::Reset),
+            MenuItem::separator(),
+            MenuItem::action(tr!("Full Screen"), FullScreen),
+            MenuItem::action(tr!("Focus Mode"), FocusMode),
+            MenuItem::action(tr!("Presentation Mode"), Present),
         ]),
         Menu::new(tr!("Navigate")).items([
             MenuItem::action(tr!("Go to…"), GoToName),

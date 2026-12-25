@@ -19,6 +19,8 @@ use gpui_kit::{
 use rdg_db::{Look, Settings, SourceColor};
 use serde_json::json;
 
+use crate::settings::settings;
+
 /// The library sizes its controls in rem and their text at 0.875 rem. With this many pixels in
 /// a rem, that text is as large as ours.
 const REM: f32 = 13. / 0.875;
@@ -265,6 +267,19 @@ pub fn install(cx: &mut App) {
     (theme.light_theme, theme.dark_theme) = (light, dark);
 }
 
+/// Everything is this much larger while the user shows it to others.
+const PRESENTED: f32 = 1.5;
+
+#[derive(Default)]
+struct Presented(bool);
+
+impl Global for Presented {}
+
+pub fn present(on: bool, cx: &mut App) {
+    cx.set_global(Presented(on));
+    apply(&settings(cx).clone(), cx);
+}
+
 /// Makes all windows look as the user wants.
 pub fn apply(settings: &Settings, cx: &mut App) {
     let mode = match settings.look {
@@ -285,11 +300,12 @@ pub fn apply(settings: &Settings, cx: &mut App) {
     cx.set_global(Current(colors.clone()));
     let text_font = installed(settings.text_font.as_deref(), TEXT_FONT, cx);
     let code_font = installed(settings.code_font.as_deref(), CODE_FONT, cx);
+    let is_presented = cx.try_global::<Presented>().is_some_and(|presented| presented.0);
     // This loads the colours of the library again, so ours have to come after it.
     Theme::change(mode, None, cx);
     Theme::update(cx, |theme| {
         style(theme, &colors);
-        let zoom = settings.zoom as f32 / 100.;
+        let zoom = settings.zoom as f32 / 100. * if is_presented { PRESENTED } else { 1. };
         theme.font_size = px(REM * zoom);
         theme.mono_font_size = px(settings.code_size as f32 * zoom);
         theme.radius = px(4. * zoom);

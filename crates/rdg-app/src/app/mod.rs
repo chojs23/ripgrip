@@ -2,6 +2,7 @@
 
 mod commands;
 mod groups;
+mod modes;
 mod navigate;
 mod outline;
 mod panels;
@@ -47,6 +48,7 @@ use crate::{
             UnsplitAll, Zoom, commands, menus,
         },
         groups::{Tabs, Which},
+        modes::Focused,
         outline::Outline,
         places::Places,
         tab::Tab,
@@ -197,6 +199,7 @@ pub struct MainWindow {
     panels: PanelLayout,
     /// What was open before all panels were hidden at once.
     hidden_panels: Vec<Panel>,
+    focused: Option<Focused>,
     tabs: Tabs,
     places: Places,
     status: Status,
@@ -322,6 +325,7 @@ impl MainWindow {
             menu_bar: None,
             panels: PanelLayout::default(),
             hidden_panels: Vec::new(),
+            focused: None,
             tabs: Tabs::default(),
             places: Places::default(),
             status: Status::default(),
@@ -966,7 +970,7 @@ impl MainWindow {
         if self.is_main {
             let bounds = [bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height].map(f32::from);
             // Losing the window position is not worth a question.
-            let state = WindowState { bounds: Some(bounds), panels: self.panels.clone(), dark: None };
+            let state = WindowState { bounds: Some(bounds), panels: self.panels_to_save(), dark: None };
             let _ = self.workspace.read(cx).store.save_window(&state);
         }
         let lost = self.save_before_closing(cx);
@@ -1234,7 +1238,8 @@ impl MainWindow {
         let bar = TitleBar::new().h(TITLE_BAR_HEIGHT).on_close_window(close);
         if !self.is_main {
             let title = self.tabs.active().map(|tab| tab.names(cx)[3].clone());
-            return bar.child(div().font_weight(FontWeight::SEMIBOLD).children(title));
+            let leave = self.leave_button(cx).map(|button| h_flex().mr(dp(8.)).occlude().child(button));
+            return bar.child(div().font_weight(FontWeight::SEMIBOLD).children(title)).children(leave);
         }
         let source = self.current_source(cx).and_then(|id| self.workspace.read(cx).source(id));
         let badge = source.map(|source| {
@@ -1258,7 +1263,8 @@ impl MainWindow {
         // end of a click there. So this place must not count as a part of the bar.
         let settings = icon_button(IconName::Settings, tr!("Settings"), true, cx)
             .on_click(cx.listener(|app, _, window, cx| app.on_settings(&OpenSettings, window, cx)));
-        let buttons = h_flex().mr(dp(8.)).gap(dp(4.)).occlude().child(theme).child(settings);
+        let buttons = h_flex().mr(dp(8.)).gap(dp(4.)).occlude();
+        let buttons = buttons.children(self.leave_button(cx)).child(theme).child(settings);
         let menu_bar = self.menu_bar.clone().map(|bar| h_flex().h_full().flex_none().occlude().child(bar));
         let start = h_flex().h_full().gap(dp(12.)).children(menu_bar).child(name);
         bar.child(start).child(buttons)
@@ -1331,6 +1337,9 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_notifications))
             .on_action(cx.listener(Self::on_hide_panel))
             .on_action(cx.listener(Self::on_hide_all_panels))
+            .on_action(cx.listener(Self::on_full_screen))
+            .on_action(cx.listener(Self::on_focus_mode))
+            .on_action(cx.listener(Self::on_present))
             .on_action(cx.listener(Self::on_go_to_name))
             .on_action(cx.listener(Self::on_find_command))
             .on_action(cx.listener(Self::on_show_recent))
@@ -1361,6 +1370,10 @@ impl Render for MainWindow {
             .text_size(TEXT)
             .child(self.title_bar(cx))
             .child(div().flex_1().min_h_0().child(center))
-            .child(self.status_bar(cx))
+            .map(|window| match &self.focused {
+                // An error must not get lost.
+                Some(_) if !self.status.is_error => window.pb(ISLAND_GAP),
+                _ => window.child(self.status_bar(cx)),
+            })
     }
 }

@@ -783,7 +783,12 @@
     "Never": "알리지 않음",
     "{seconds} s or longer": "{seconds}초 이상",
     "{minutes} min or longer": "{minutes}분 이상",
-    "The system shows these while you are in another app. It may ask you first if it should.": "다른 앱을 쓰는 동안 시스템 알림으로 보여 줍니다. 처음에는 시스템이 허용할지 물어볼 수 있습니다."
+    "The system shows these while you are in another app. It may ask you first if it should.": "다른 앱을 쓰는 동안 시스템 알림으로 보여 줍니다. 처음에는 시스템이 허용할지 물어볼 수 있습니다.",
+    "Full Screen": "전체 화면",
+    "Focus Mode": "집중 모드",
+    "Presentation Mode": "발표 모드",
+    "Leave Focus Mode": "집중 모드 끝내기",
+    "Leave Presentation Mode": "발표 모드 끝내기"
   },
   "messages": {
     "Schema": "스키마",

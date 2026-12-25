@@ -141,6 +141,13 @@ impl Driver {
         self.key("enter");
     }
 
+    #[track_caller]
+    fn run_command(&mut self, name: &str) {
+        self.key("secondary-shift-a");
+        self.type_text(name);
+        self.key("enter");
+    }
+
     /// The titles of the tabs, from left to right.
     fn tabs(&mut self) -> Vec<String> {
         let tabs = self.act(|window, _| window.find_all_by_role(Role::Tab));

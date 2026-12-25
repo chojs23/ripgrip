@@ -116,3 +116,25 @@ fn the_status_bar_tells_where_the_user_is() {
         nodes.iter().any(|node| node.label() == Some("main") && node.selected() == Some(true)).then_some(())
     });
 }
+
+#[test]
+fn the_tabs_can_have_all_the_room() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("orders");
+    let usual = app.until_role(Role::ColumnHeader, "total").bounds().size.height;
+    app.run_command("Focus Mode");
+    app.until("no panel", |window| window.find_all_by_role(Role::TreeItem).is_empty().then_some(()));
+    app.screenshot("focus mode");
+    app.click("Leave Focus Mode");
+    app.until_role(Role::TreeItem, "orders");
+
+    app.run_command("Presentation Mode");
+    let larger = app.until_role(Role::ColumnHeader, "total").bounds().size.height;
+    assert!(larger > usual * 1.4);
+    app.screenshot("presentation mode");
+    assert!(app.act(|window, _| window.is_fullscreen()));
+    app.click("Leave Presentation Mode");
+    app.until_role(Role::TreeItem, "orders");
+    assert!(!app.act(|window, _| window.is_fullscreen()));
+}

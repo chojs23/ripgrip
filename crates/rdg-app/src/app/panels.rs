@@ -57,7 +57,7 @@ impl MainWindow {
     }
 
     /// A panel that is gone cannot keep the focus.
-    fn after_panels(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn after_panels(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let is_gone = |panel: &Panel| !self.panels.is_open(*panel) && self.is_in_panel(*panel, window, cx);
         if Panel::ALL.iter().any(is_gone) {
             self.focus_tab(window, cx);
@@ -167,6 +167,9 @@ impl MainWindow {
             .children(self.panel_at(Side::Left, cx))
             .child(middle)
             .children(self.panel_at(Side::Right, cx));
+        if self.focused.is_some() {
+            return div().flex().size_full().px(ISLAND_GAP).child(area);
+        }
         let left = v_flex()
             .justify_between()
             .child(self.stripe(Side::Left, cx))
