@@ -54,11 +54,8 @@ impl SettingsDialog {
     }
 
     fn change(&mut self, change: impl FnOnce(&mut Settings), cx: &mut Context<Self>) {
-        let mut changed = settings(cx).clone();
-        change(&mut changed);
-        let saved = self.workspace.read(cx).store.save_settings(&changed);
+        let saved = settings::change(&self.workspace, cx, change);
         self.error = saved.err().map(|error| format!("The settings could not be saved: {}", error.message));
-        settings::apply(changed, cx);
         cx.notify();
     }
 
@@ -135,7 +132,7 @@ fn heading(text: &'static str) -> Div {
 impl Render for SettingsDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
-        let Settings { code_size, page_size, shortcuts } = settings(cx).clone();
+        let Settings { code_size, page_size, shortcuts, .. } = settings(cx).clone();
         let (form, other) = (cx.entity(), cx.entity());
         let code_size = choice(
             "Font Size",

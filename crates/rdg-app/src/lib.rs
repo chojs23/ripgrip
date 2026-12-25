@@ -25,6 +25,7 @@ mod history;
 mod import_dialog;
 mod import_new_dialog;
 mod key_dialogs;
+mod key_folders;
 mod keys;
 mod object_dialogs;
 mod output;

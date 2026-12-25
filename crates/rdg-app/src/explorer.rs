@@ -11,11 +11,9 @@ use gpui_kit::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, FontWeight, Hsla, MouseButton, Role, ScrollStrategy,
     SharedString, Subscription, UniformListScrollHandle, Window,
     assets::IconName,
-    base::TestSupportExt as _,
     component::{
-        Icon, Sizable as _, Size,
+        Sizable as _, Size,
         button::Button,
-        h_flex,
         input::{Input, InputEvent, InputState},
         menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem, ShowContextMenu},
         scroll::ScrollableElement as _,
@@ -37,12 +35,11 @@ use crate::{
     action::{Action, counted, grouped},
     app::NewConsole,
     keys::{Area, Command, bind},
-    theme::{self, Palette, ROW_HEIGHT, SMALL_TEXT, TEXT, palette},
-    widgets::{MenuKey, icon_button, opens_menu, toolbar},
+    theme::{self, Palette, TEXT, palette},
+    widgets::{MenuKey, TreeRow, icon_button, opens_menu, toolbar, tree_row},
     workspace::{FirstLoaded, SourceState, Workspace},
 };
 
-const INDENT: f32 = 16.;
 const CONTEXT: &str = "Explorer";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, gpui_kit::Action)]
@@ -597,17 +594,9 @@ impl Explorer {
     }
 
     fn row(&self, index: usize, focused: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let colors = palette(cx);
         let node = &self.nodes[index];
         let selected = self.selected == Some(node.id);
         let is_message = node.target == Target::Message;
-        let on_node = |run: fn(&mut Self, &Node, &mut Context<Self>)| {
-            let nodes = self.nodes.clone();
-            cx.listener(move |explorer, _: &gpui_kit::ClickEvent, _, cx| {
-                cx.stop_propagation();
-                run(explorer, &nodes[index], cx);
-            })
-        };
         let press = cx.listener(move |explorer, _: &gpui_kit::MouseDownEvent, window, cx| {
             window.prevent_default();
             explorer.focus.focus(window, cx);
@@ -617,28 +606,6 @@ impl Explorer {
             explorer.focus.focus(window, cx);
             explorer.select(index, cx);
         });
-        let arrow = node.open.map(|open| {
-            let icon = if open { IconName::ChevronDown } else { IconName::ChevronRight };
-            Icon::new(icon).size(px(12.)).text_color(colors.text_muted)
-        });
-        let arrow = h_flex()
-            .id("arrow")
-            .size(px(18.))
-            .justify_center()
-            .flex_none()
-            .children(arrow)
-            .when(node.open.is_some(), |arrow| arrow.on_click(on_node(Self::toggle)));
-        let label = div()
-            .when(!is_message, |label| label.flex_none())
-            .when(is_message, |label| label.min_w_0().truncate().text_color(colors.danger))
-            .child(node.label.clone());
-        let detail = div()
-            .min_w_0()
-            .truncate()
-            .text_size(SMALL_TEXT)
-            .text_color(colors.text_faint)
-            .child(SharedString::from(node.detail.clone()));
-
         let (explorer, menu_node) = (cx.weak_entity(), node.clone());
         // With several databases, the schemas are under one of them.
         let has_schemas = self.workspace.read(cx).catalog(node.source).is_some_and(|catalog| {
@@ -650,26 +617,26 @@ impl Explorer {
         let changeable = source.cloned();
         let nodes = self.nodes.clone();
         let full_text = node.label.clone();
-        h_flex()
-            .id(("node", index))
-            .role(Role::TreeItem)
-            .aria_label(node.label.clone())
-            .aria_selected(selected)
-            .test_support()
-            .relative()
-            .w_full()
-            .pl(px(6. + node.depth as f32 * INDENT))
-            .pr(px(6.))
-            .h(ROW_HEIGHT)
-            .gap(px(4.))
-            .rounded(px(5.))
-            .overflow_hidden()
-            .whitespace_nowrap()
-            .map(|row| match (selected, focused) {
-                (true, true) => row.bg(colors.selected),
-                (true, false) => row.bg(colors.selected_inactive),
-                _ => row.hover(|style| style.bg(colors.hover)),
+        let row = TreeRow {
+            index,
+            depth: node.depth,
+            open: node.open,
+            icon: node.icon,
+            tint: node.tint,
+            label: node.label.clone(),
+            detail: node.detail.clone().into(),
+            is_message,
+            selected,
+            focused,
+        };
+        let toggle = {
+            let nodes = nodes.clone();
+            cx.listener(move |explorer, _: &gpui_kit::ClickEvent, _, cx| {
+                cx.stop_propagation();
+                explorer.toggle(&nodes[index], cx);
             })
+        };
+        tree_row(row, Box::new(toggle), cx)
             .on_mouse_down(MouseButton::Left, press)
             .on_mouse_down(MouseButton::Right, right_press)
             .on_click(cx.listener(move |explorer, event: &gpui_kit::ClickEvent, _, cx| {
@@ -678,10 +645,6 @@ impl Explorer {
                 }
             }))
             .when(is_message, |row| row.tooltip(move |window, cx| Tooltip::new(full_text.clone()).build(window, cx)))
-            .child(arrow)
-            .child(Icon::new(node.icon).size(px(15.)).text_color(node.tint).mr(px(2.)))
-            .child(label)
-            .child(detail)
             .when(selected, |row| row.child(self.menu_key.target()))
             .context_menu(move |menu, _, _| {
                 let emit = emit_from(explorer.clone());

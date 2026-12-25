@@ -28,12 +28,16 @@ use crate::{
     files::choose_new_file,
     grid::{GridEvent, GridModel as _, KeyAction},
     key_dialogs::{DeleteForm, ExpiryForm, KeyNameForm, NewKeyForm},
+    key_folders::{FolderChosen, KeyFolders},
     results::{PageMove, Target, copy_as, export_menus, exported, page_label, pager},
-    settings::settings,
+    settings::{self, settings},
     table_data::{Arrangement, TableData, next_sort},
     table_tab::read_only_mark,
     theme::palette,
-    widgets::{choice, error_bar, icon_button, small_text, spinner, tinted_icon_button, toolbar, toolbar_separator},
+    widgets::{
+        choice, error_bar, icon_button, small_text, spinner, tinted_icon_button, toggle_button, toolbar,
+        toolbar_separator,
+    },
     workspace::Workspace,
 };
 
@@ -44,9 +48,10 @@ pub struct RedisTab {
     kind: Option<KeyKind>,
     keys: Entity<Pane>,
     value: Entity<Pane>,
+    folders: Entity<KeyFolders>,
     /// The key that was selected last, with its type.
     selected: Option<(Value, Value)>,
-    _subscriptions: [Subscription; 6],
+    _subscriptions: [Subscription; 9],
 }
 
 impl EventEmitter<Action> for RedisTab {}
@@ -63,8 +68,16 @@ impl RedisTab {
         // Each has a connection of its own. So a look at a value does not lose the place among
         // the keys, which the server only finds again by going through all of them.
         let [keys, value] = [(); 2].map(|()| cx.new(|cx| Pane::new(workspace, &source, window, cx)));
+        let backend = workspace.read(cx).backend.clone();
+        let folders = cx.new(|cx| KeyFolders::new(&backend, &source, window, cx));
         let grid = keys.read(cx).data.read(cx).grid.clone();
         let subscriptions = [
+            cx.observe(&keys, |tab, _, cx| tab.read_folders(cx)),
+            cx.subscribe(&folders, |_, _, action: &Action, cx| cx.emit(action.clone())),
+            cx.subscribe_in(&folders, window, |tab, _, FolderChosen(pattern), window, cx| {
+                tab.pattern.update(cx, |field, cx| field.set_value(pattern.clone(), window, cx));
+                tab.find(cx);
+            }),
             cx.subscribe(&pattern, |tab, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::PressEnter { .. }) {
                     tab.find(cx);
@@ -83,6 +96,8 @@ impl RedisTab {
                     for pane in [&tab.keys, &tab.value] {
                         pane.update(cx, |pane, cx| pane.set_source(&source, &workspace, window, cx));
                     }
+                    let backend = workspace.read(cx).backend.clone();
+                    tab.folders.update(cx, |folders, cx| folders.set_source(&backend, &source, window, cx));
                     tab.source = source;
                     cx.notify();
                 }
@@ -95,6 +110,7 @@ impl RedisTab {
             kind: None,
             keys,
             value,
+            folders,
             selected: None,
             _subscriptions: subscriptions,
         };
@@ -105,9 +121,27 @@ impl RedisTab {
     /// Shows the keys that match.
     fn find(&mut self, cx: &mut Context<Self>) {
         let pattern = self.pattern.read(cx).value().trim().to_owned();
+        self.folders.update(cx, |folders, cx| folders.show(&pattern, cx));
         let browse = Browse::Keys { pattern, kind: self.kind };
         let name = format!("db{}", self.source.database_number());
         self.keys.update(cx, |pane, cx| pane.show(name.into(), browse, cx));
+    }
+
+    /// Fills the folders once they are visible. The list comes first, also because it asks for a
+    /// missing password.
+    fn read_folders(&mut self, cx: &mut Context<Self>) {
+        if settings(cx).key_folders && self.keys.read(cx).shown.is_some() {
+            self.folders.update(cx, KeyFolders::start);
+        }
+    }
+
+    fn toggle_folders(&mut self, cx: &mut Context<Self>) {
+        let saved = settings::change(&self.workspace, cx, |settings| settings.key_folders = !settings.key_folders);
+        if let Err(error) = saved {
+            cx.emit(Action::error(format!("The settings could not be saved: {}", error.message)));
+        }
+        self.read_folders(cx);
+        cx.notify();
     }
 
     /// Shows what is in the selected key.
@@ -155,7 +189,7 @@ impl RedisTab {
                 let tab = tab.clone();
                 let on_done = move |name: String, kind, _: &mut Window, cx: &mut App| {
                     let message = format!("{name} created");
-                    let _ = tab.update(cx, |tab, cx| tab.made(name, Some(kind), message, cx));
+                    let _ = tab.update(cx, |tab, cx| tab.made(name, Some(kind), None, message, cx));
                 };
                 NewKeyForm::open(source.clone(), &workspace, on_done, window, cx);
             }),
@@ -167,9 +201,10 @@ impl RedisTab {
                 let is_copy = action == KeyAction::Duplicate;
                 self.before_leaving(window, cx, move |window, cx| {
                     let (tab, old) = (tab.clone(), old.clone());
+                    let gone = (!is_copy).then(|| key.clone());
                     let on_done = move |name: String, _: &mut Window, cx: &mut App| {
                         let message = format!("{old} {} {name}", if is_copy { "copied to" } else { "renamed to" });
-                        let _ = tab.update(cx, |tab, cx| tab.made(name, kind, message, cx));
+                        let _ = tab.update(cx, |tab, cx| tab.made(name, kind, gone.clone(), message, cx));
                     };
                     KeyNameForm::open(key.clone(), is_copy, source.clone(), &workspace, on_done, window, cx);
                 });
@@ -218,9 +253,18 @@ impl RedisTab {
         });
     }
 
-    /// Shows a key that was just made, or has a new name.
-    fn made(&mut self, name: String, kind: Option<KeyKind>, message: String, cx: &mut Context<Self>) {
+    /// Shows a key that was just made. If it is one with a new name, `gone` is the old one.
+    fn made(
+        &mut self,
+        name: String,
+        kind: Option<KeyKind>,
+        gone: Option<Vec<u8>>,
+        message: String,
+        cx: &mut Context<Self>,
+    ) {
         cx.emit(Action::info(message));
+        let gone = gone.as_slice();
+        self.folders.update(cx, |folders, cx| folders.changed(gone, Some(name.as_bytes()), cx));
         match kind {
             Some(kind) => {
                 // As the grid will have it, so that a click there does not load it again.
@@ -239,6 +283,7 @@ impl RedisTab {
     /// Makes the tab forget keys that are gone.
     fn deleted(&mut self, keys: &[Vec<u8>], cx: &mut Context<Self>) {
         cx.emit(Action::info(format!("{} deleted", counted(keys.len(), "key"))));
+        self.folders.update(cx, |folders, cx| folders.changed(keys, None, cx));
         // The pane can still show another key than the selected one, if that has edits.
         let shown = match self.value.read(cx).wanted().map(|page| &page.browse) {
             Some(Browse::Value { key, .. }) => Some(key.clone()),
@@ -267,6 +312,9 @@ impl RedisTab {
         for pane in [&self.keys, &self.value] {
             pane.update(cx, |pane, cx| pane.before_loading(window, cx, Pane::reload));
         }
+        if settings(cx).key_folders {
+            self.folders.update(cx, KeyFolders::reload);
+        }
     }
 
     pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -291,7 +339,11 @@ impl RedisTab {
             });
         });
         let pattern = Input::new(&self.pattern).aria_label("Find keys").with_size(Size::Small);
-        toolbar(cx).child(div().flex_1().min_w_0().child(pattern)).child(kind)
+        let folders = toggle_button(IconName::FolderTree, "Folders", settings(cx).key_folders, cx);
+        toolbar(cx)
+            .child(folders.on_click(cx.listener(|tab, _, _, cx| tab.toggle_folders(cx))))
+            .child(div().flex_1().min_w_0().child(pattern))
+            .child(kind)
     }
 }
 
@@ -316,7 +368,13 @@ impl Render for RedisTab {
         let keys =
             v_flex().size_full().child(self.filter_bar(cx)).child(div().flex_1().min_h_0().child(self.keys.clone()));
         let value = div().size_full().border_l_1().border_color(colors.border).child(value);
-        h_resizable("redis-split")
+        // Each of them remembers the sizes of its panels.
+        let has_folders = settings(cx).key_folders;
+        h_resizable(if has_folders { "redis-split-folders" } else { "redis-split" })
+            .when(has_folders, |split| {
+                let folders = div().size_full().border_r_1().border_color(colors.border).child(self.folders.clone());
+                split.child(resizable_panel().size(px(200.)).size_range(px(140.)..px(1000.)).child(folders))
+            })
             .child(resizable_panel().size(px(460.)).size_range(px(300.)..px(2000.)).child(keys))
             .child(resizable_panel().size_range(px(260.)..px(4000.)).child(value))
     }

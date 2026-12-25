@@ -12,6 +12,7 @@ use super::{
 };
 use crate::{
     Column, DbError, Result, Sink, Value, ValueKind, Window,
+    key_folders::Folder,
     keys::{Browse, KeyFacts, KeyKind, is_pattern},
 };
 
@@ -20,6 +21,8 @@ const STEP: usize = 1000;
 /// A page ends after this time, also if it is not full. In a large database, a pattern can
 /// match next to nothing.
 const PAGE_TIME: Duration = Duration::from_secs(5);
+/// As many are quick to read. The user can go on from there.
+const MAX_GROUPED: u64 = 100_000;
 /// More of a single value would only slow down the app.
 const MAX_SHOWN: usize = 1024 * 1024;
 
@@ -192,6 +195,25 @@ impl Connection {
             rows.push(vec![rows::text(key), Value::Text(name), seconds]);
         }
         Ok((rows, next))
+    }
+
+    /// Groups keys by their names, from where the last call has ended. Returns where to go on, if
+    /// there are more. That the server can name a key twice does not matter here.
+    pub async fn folders(&mut self, from: Option<Vec<u8>>) -> Result<(Folder, Option<Vec<u8>>)> {
+        let started = Instant::now();
+        let mut found = Folder::default();
+        let mut next = from.map_or(Next::Start, Next::Cursor);
+        loop {
+            let (keys, rest) = self.scan(&[b"SCAN"], next, &[]).await?;
+            keys.into_iter().for_each(|key| found.add(&key.into_bytes()));
+            next = match rest {
+                Some(Next::Cursor(cursor)) if found.keys >= MAX_GROUPED || started.elapsed() > PAGE_TIME => {
+                    return Ok((found, Some(cursor)));
+                }
+                Some(next) => next,
+                None => return Ok((found, None)),
+            };
+        }
     }
 
     pub async fn facts(&mut self, key: &[u8], kind: KeyKind) -> Result<KeyFacts> {

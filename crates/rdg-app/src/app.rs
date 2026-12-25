@@ -43,6 +43,7 @@ use crate::{
     grid,
     import_dialog::ImportForm,
     import_new_dialog::ImportNewForm,
+    key_folders,
     keys::{self, Area, Command, bind},
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
     redis_tab::RedisTab,
@@ -98,6 +99,7 @@ pub fn init(cx: &mut App) {
     grid::bind_keys(cx);
     editor::bind_keys(cx);
     explorer::bind_keys(cx);
+    key_folders::bind_keys(cx);
     search_list::bind_keys(cx);
     bind("secondary-q", Quit, None, cx);
     if cfg!(target_os = "macos") {

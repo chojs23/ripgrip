@@ -259,6 +259,23 @@ async fn makes_renames_and_copies_keys() {
 
 #[tokio::test]
 #[ignore = "needs docker compose up"]
+async fn finds_the_folders_of_keys() {
+    let fill = "EVAL \"for i = 1, 120000 do redis.call('SET', 'user:' .. i .. ':name', i) end\" 0";
+    let mut session = with_keys(20, &[fill, "SET queue 1"]).await;
+    let (mut all, mut next) = session.key_folders(None).await.unwrap();
+    // These are too many for one step.
+    assert!(next.is_some());
+    while next.is_some() {
+        let (found, rest) = session.key_folders(next).await.unwrap();
+        all.merge(found);
+        next = rest;
+    }
+    assert_eq!(all.folders.keys().collect::<Vec<_>>(), ["user"]);
+    assert_eq!(all.folders["user"].folders.len(), 120_000);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
 async fn tells_about_a_key() {
     let mut session = with_keys(17, &["HSET user name Ada city Seoul", "SET text hello EX 90"]).await;
     let user = session.key_facts(b"user", KeyKind::Hash).await.unwrap();

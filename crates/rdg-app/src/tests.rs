@@ -1450,6 +1450,36 @@ fn keys_of_redis_can_be_made_renamed_and_copied() {
 
 #[test]
 #[ignore = "needs docker compose up"]
+fn folders_lead_to_the_keys_of_redis() {
+    let commands =
+        ["SET user:1:name Ada", "SET user:1:city Seoul", "SET user:2:name Ben", "SET job:1 a", "SET ready 1"];
+    let mut app = Driver::open_redis(21, &commands);
+    app.open_tree_item("db21");
+    app.until_label("1-5 of 5");
+    app.click("Folders");
+    app.click_role(Role::TreeItem, "user");
+    app.until_label("1-3 of 3");
+    app.key("right");
+    app.key("down");
+    app.until_label("1-2 of 2");
+    app.screenshot("redis folders");
+
+    app.click_cell("key", 0, 1);
+    app.key("shift-down");
+    app.key("secondary-backspace");
+    app.click("Delete");
+    app.until_label("2 keys deleted");
+    app.until("the folder to go", |window| {
+        let mut items = window.find_all_by_role(Role::TreeItem).into_iter();
+        items.all(|item| item.label() != Some("1")).then_some(())
+    });
+    app.click_role(Role::TreeItem, "All Keys");
+    app.until_label("1-3 of 3");
+    app.screenshot("redis folders after");
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
 fn entries_of_a_stream_can_be_added_and_deleted() {
     let commands = ["XADD events 1-1 kind login", "XADD events 2-1 kind logout", "EXPIRE events 7200"];
     let mut app = Driver::open_redis(19, &commands);

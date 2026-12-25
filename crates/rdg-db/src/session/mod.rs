@@ -16,6 +16,7 @@ use crate::{
     edit,
     import::{self, BATCH_BYTES, BATCH_ROWS, Import},
     key_edit::KeyEdit,
+    key_folders::Folder,
     keys::{Browse, KeyFacts, KeyKind},
     plan,
     script::Ignore,
@@ -254,6 +255,15 @@ impl Session {
         match &mut self.driver {
             Driver::Redis(c) => c.change(edit).await,
             _ => Err(DbError::query(format!("{} has no keys to change", self.engine.label()))),
+        }
+    }
+
+    /// Groups the keys of Redis by their names. It can take several calls, each from where the last
+    /// one has ended.
+    pub async fn key_folders(&mut self, from: Option<Vec<u8>>) -> Result<(Folder, Option<Vec<u8>>)> {
+        match &mut self.driver {
+            Driver::Redis(c) => c.folders(from).await,
+            _ => Err(DbError::query(format!("{} has no keys to group", self.engine.label()))),
         }
     }
 

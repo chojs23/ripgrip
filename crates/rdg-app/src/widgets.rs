@@ -3,8 +3,8 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui_kit::{
-    App, Context, Div, ElementId, Hsla, MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, Role, SharedString,
-    Window,
+    App, ClickEvent, Context, Div, ElementId, Hsla, MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, Role,
+    SharedString, Window,
     assets::IconName,
     base::{TestSupportExt as _, actions::Confirm},
     canvas,
@@ -22,7 +22,7 @@ use gpui_kit::{
     px,
 };
 
-use crate::theme::{ISLAND_RADIUS, SMALL_TEXT, TEXT, TOOLBAR_HEIGHT, palette};
+use crate::theme::{ISLAND_RADIUS, ROW_HEIGHT, SMALL_TEXT, TEXT, TOOLBAR_HEIGHT, palette};
 
 /// What these functions return: an element that its user can still give a size, a
 /// click handler and more content.
@@ -63,6 +63,74 @@ pub fn tinted_icon_button(icon: IconName, label: &'static str, enabled: bool, ti
 
 pub fn toggle_button(icon: IconName, label: &'static str, on: bool, cx: &App) -> Button {
     icon_button(icon, label, true, cx).selected(on)
+}
+
+/// One line of a tree.
+pub struct TreeRow {
+    /// Its place among the visible lines.
+    pub index: usize,
+    pub depth: usize,
+    /// `None` for a leaf.
+    pub open: Option<bool>,
+    pub icon: IconName,
+    pub tint: Hsla,
+    pub label: SharedString,
+    pub detail: SharedString,
+    /// Takes the place of a node, such as an error.
+    pub is_message: bool,
+    pub selected: bool,
+    /// Whether the tree has the focus.
+    pub focused: bool,
+}
+
+type OnClick = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+const INDENT: f32 = 16.;
+
+/// Draws it. The tree adds what a click does.
+pub fn tree_row(row: TreeRow, on_toggle: OnClick, cx: &App) -> impl Control + use<> {
+    let colors = palette(cx);
+    let TreeRow { index, depth, open, icon, tint, label, detail, is_message, selected, focused } = row;
+    let arrow = open.map(|open| {
+        let icon = if open { IconName::ChevronDown } else { IconName::ChevronRight };
+        Icon::new(icon).size(px(12.)).text_color(colors.text_muted)
+    });
+    let arrow = h_flex()
+        .id("arrow")
+        .size(px(18.))
+        .justify_center()
+        .flex_none()
+        .children(arrow)
+        .when(open.is_some(), |arrow| arrow.on_click(on_toggle));
+    let name = div()
+        .when(!is_message, |name| name.flex_none())
+        .when(is_message, |name| name.min_w_0().truncate().text_color(colors.danger))
+        .child(label.clone());
+    let detail = div().min_w_0().truncate().text_size(SMALL_TEXT).text_color(colors.text_faint).child(detail);
+    h_flex()
+        .id(("node", index))
+        .role(Role::TreeItem)
+        .aria_label(label)
+        .aria_selected(selected)
+        .test_support()
+        .relative()
+        .w_full()
+        .pl(px(6. + depth as f32 * INDENT))
+        .pr(px(6.))
+        .h(ROW_HEIGHT)
+        .gap(px(4.))
+        .rounded(px(5.))
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .map(|row| match (selected, focused) {
+            (true, true) => row.bg(colors.selected),
+            (true, false) => row.bg(colors.selected_inactive),
+            _ => row.hover(|style| style.bg(colors.hover)),
+        })
+        .child(arrow)
+        .child(Icon::new(icon).size(px(15.)).text_color(tint).mr(px(2.)))
+        .child(name)
+        .child(detail)
 }
 
 /// Makes a button open a menu.

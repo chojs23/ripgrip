@@ -1,9 +1,9 @@
 //! Puts what the user has set into effect.
 
-use gpui_kit::{App, Global, px};
-use rdg_db::Settings;
+use gpui_kit::{App, Entity, Global, px};
+use rdg_db::{Result, Settings};
 
-use crate::{keys, theme};
+use crate::{keys, theme, workspace::Workspace};
 
 struct Current(Settings);
 
@@ -17,6 +17,15 @@ pub fn apply(settings: Settings, cx: &mut App) {
     theme::set_code_text(px(settings.code_size as f32), cx);
     keys::apply(&settings.shortcuts, cx);
     cx.set_global(Current(settings));
+}
+
+/// Changes a setting and saves it. It is in effect even if it cannot be saved.
+pub fn change(workspace: &Entity<Workspace>, cx: &mut App, change: impl FnOnce(&mut Settings)) -> Result<()> {
+    let mut changed = settings(cx).clone();
+    change(&mut changed);
+    let saved = workspace.read(cx).store.save_settings(&changed);
+    apply(changed, cx);
+    saved
 }
 
 /// The key of a command, as a person reads it.

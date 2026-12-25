@@ -25,6 +25,7 @@ use rdg_db::{
     guess::{self, FieldGuess},
     import::Import,
     key_edit::KeyEdit,
+    key_folders::Folder,
     keys::{Browse, KeyFacts, KeyKind},
     script::Script,
     structure::Structure,
@@ -226,6 +227,8 @@ pub enum Command {
     Apply(Vec<String>),
     /// Submits the edits of a value of Redis. This also ends with [`Event::Applied`].
     ChangeKey(KeyEdit),
+    /// Groups the keys of Redis by their names, from where the last call has ended.
+    ReadFolders(Option<Vec<u8>>),
     /// Asks about a key of Redis. Without an answer, there is no event.
     DescribeKey {
         key: Vec<u8>,
@@ -312,6 +315,8 @@ pub enum Event {
         result: Result<ResultSet>,
         notices: Vec<String>,
     },
+    /// With where to go on, if there are more keys.
+    Folders(Result<(Folder, Option<Vec<u8>>)>),
     KeyDescribed {
         key: Vec<u8>,
         facts: KeyFacts,
@@ -396,6 +401,14 @@ impl Actor {
                         Err(error) => Err(error),
                     };
                     self.applied(result);
+                }
+                Command::ReadFolders(from) => {
+                    let result = match self.session().await {
+                        Ok(session) => session.key_folders(from).await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::Folders(result));
                 }
                 Command::DescribeKey { key, kind } => {
                     let result = match self.session().await {
