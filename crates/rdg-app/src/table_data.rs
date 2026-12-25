@@ -286,6 +286,11 @@ impl TableData {
         links
     }
 
+    /// The values of the rows in the grid, with the changes of the user.
+    pub fn shown_rows(&self) -> impl Iterator<Item = &[Value]> {
+        (0..self.visible.len()).map(|row| self.row(row).values.as_slice())
+    }
+
     fn row(&self, row: usize) -> &EditRow {
         &self.rows[self.visible[row]]
     }

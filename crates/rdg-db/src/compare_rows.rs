@@ -12,6 +12,7 @@ use std::{
 
 use crate::{
     Column, ColumnInfo, DbError, Engine, ErrorKind, Outcome, Result, Session, Table, Value,
+    calendar::{date, days},
     copy::{Family, Fit, PATIENCE, Reader, TableCopy},
     edit::{EditTarget, push_clauses, qualified, quote},
 };
@@ -542,28 +543,17 @@ fn seconds(offset: &str) -> Option<i64> {
 /// Moves a date and time by some seconds. `None` for what is not written as usual, such as
 /// a year before Christ.
 fn shift(text: &str, seconds: i64) -> Option<String> {
-    let (date, clock) = text.split_once(' ')?;
+    let (day, clock) = text.split_once(' ')?;
     let numbers = |text: &str, separator| -> Option<[i64; 3]> {
         let numbers = text.split(separator).map(|part| part.parse().ok()).collect::<Option<Vec<_>>>()?;
         numbers.try_into().ok()
     };
-    let ([year, month, day], [hour, minute, second]) = (numbers(date, '-')?, numbers(clock, ':')?);
+    let ([year, month, day], [hour, minute, second]) = (numbers(day, '-')?, numbers(clock, ':')?);
     let all = days(year, month, day) * 86400 + hour * 3600 + minute * 60 + second + seconds;
     let (day, clock) = (all.div_euclid(86400), all.rem_euclid(86400));
-    // An offset is less than a day, so the year is this one or one next to it.
-    let year = (year - 1..=year + 1).rev().find(|year| days(*year, 1, 1) <= day)?;
-    let month = (1..=12).rev().find(|month| days(year, *month, 1) <= day)?;
-    let day = day - days(year, month, 1) + 1;
+    let (year, month, day) = date(day);
     let (hour, minute, second) = (clock / 3600, clock / 60 % 60, clock % 60);
     Some(format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}"))
-}
-
-/// Days since the start of the calendar. Years begin in March here, so that the day that
-/// comes and goes is the last one.
-fn days(year: i64, month: i64, day: i64) -> i64 {
-    let (year, month) = if month > 2 { (year, month - 3) } else { (year - 1, month + 9) };
-    let leaps = year.div_euclid(4) - year.div_euclid(100) + year.div_euclid(400);
-    year * 365 + leaps + (month * 153 + 2) / 5 + day
 }
 
 /// Without the spaces between the parts.

@@ -8,6 +8,7 @@ mod action;
 mod app;
 mod backend;
 mod change_dialog;
+mod chart;
 mod compare_rows_tab;
 mod compare_tab;
 mod console;

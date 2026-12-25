@@ -5,7 +5,7 @@ use gpui_kit::{
     App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Pixels, SharedString, Subscription, Window,
     assets::IconName,
     component::{
-        WindowExt as _,
+        Selectable as _, WindowExt as _,
         button::Button,
         h_flex,
         input::{InputEvent, Textarea, TextareaState},
@@ -24,6 +24,7 @@ use rdg_db::{
 
 use crate::{
     action::counted,
+    chart::{ChartView, ShownChart},
     grid::{Grid, GridEvent, GridModel as _},
     record_panel::RecordPanel,
     table_data::{Arrangement, TableData},
@@ -38,6 +39,9 @@ pub struct DataView {
     pub grid: Entity<Grid<TableData>>,
     value: Entity<ValuePanel>,
     record: Entity<RecordPanel>,
+    chart: Entity<ChartView>,
+    /// The chart takes the place of the grid and its panels.
+    show_chart: bool,
     show_value: bool,
     show_record: bool,
     side_width: Pixels,
@@ -93,10 +97,13 @@ impl DataView {
             }),
         ];
         let record = cx.new(|_| RecordPanel::new(grid.clone()));
+        let chart = cx.new(|_| ChartView::new(grid.clone()));
         Self {
             grid,
             value,
             record,
+            chart,
+            show_chart: false,
             show_value: false,
             show_record: false,
             side_width: px(300.),
@@ -148,7 +155,7 @@ impl DataView {
     fn what_can_change(&self, idle: bool, cx: &App) -> (bool, bool) {
         let grid = self.grid.read(cx);
         let changed = self.data(cx).has_changes() || grid.has_uncommitted_text(cx);
-        (idle && changed, idle && grid.current(cx).is_some())
+        (idle && changed, idle && !self.show_chart && grid.current(cx).is_some())
     }
 
     pub fn is_editable(&self, cx: &App) -> bool {
@@ -328,6 +335,33 @@ impl DataView {
         if self.show_record {
             self.record.update(cx, RecordPanel::follow);
         }
+        if self.show_chart {
+            self.chart.update(cx, ChartView::follow);
+        }
+    }
+
+    fn toggle_chart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_chart = !self.show_chart;
+        // The text in a cell belongs to the grid, which is about to go away.
+        self.grid.update(cx, |grid, cx| grid.commit(cx));
+        self.follow(window, cx);
+        cx.notify();
+    }
+
+    /// The chart that the user is looking at.
+    pub fn shown_chart(&self, cx: &App) -> Option<ShownChart> {
+        self.chart.read(cx).shown().filter(|_| self.show_chart).cloned()
+    }
+
+    /// Goes on with the chart of other rows, if these ones have the same columns.
+    pub fn go_on_with(&mut self, chart: &ShownChart, cx: &mut Context<Self>) {
+        if self.chart.read(cx).fits(chart, cx) {
+            self.show_chart = true;
+            self.chart.update(cx, |view, cx| {
+                view.show(chart.clone());
+                view.follow(cx);
+            });
+        }
     }
 
     fn toggle_record(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -347,7 +381,7 @@ impl DataView {
 /// submit, and its answer may replace the rows.
 pub fn edit_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: &App) -> Div {
     let (changed, selected) = view.read(cx).what_can_change(idle, cx);
-    let add = icon_button(IconName::Plus, "Add Row", idle, cx);
+    let add = icon_button(IconName::Plus, "Add Row", idle && !view.read(cx).show_chart, cx);
     let delete = icon_button(IconName::Minus, "Delete Rows", selected, cx);
     let revert = icon_button(IconName::RotateCcw, "Revert Changes", changed, cx);
     let has_rows = !view.read(cx).value.read(cx).is_alone;
@@ -394,11 +428,21 @@ fn pressing(
     button.on_click(window.listener_for(view, move |view, _, window, cx| press(view, window, cx)))
 }
 
+/// The button that shows the rows as a chart.
+pub fn chart_toggle(view: &Entity<DataView>, window: &Window, cx: &App) -> Button {
+    let button = toggle_button(IconName::ChartColumn, "Show Chart", view.read(cx).show_chart, cx);
+    pressing(view, button, window, DataView::toggle_chart)
+}
+
 /// The buttons that open the panels next to the grid.
 pub fn panel_toggles(view: &Entity<DataView>, window: &Window, cx: &App) -> Div {
     let state = view.read(cx);
-    let record = toggle_button(IconName::TableProperties, "Show Record", state.show_record, cx);
-    let value = toggle_button(IconName::PanelRight, "Show Value Panel", state.show_value, cx);
+    let toggle = |icon, label, is_open| {
+        let has_grid = !state.show_chart;
+        icon_button(icon, label, has_grid, cx).selected(has_grid && is_open)
+    };
+    let record = toggle(IconName::TableProperties, "Show Record", state.show_record);
+    let value = toggle(IconName::PanelRight, "Show Value Panel", state.show_value);
     h_flex()
         .gap(px(4.))
         .child(record.on_click(window.listener_for(view, |view, _, window, cx| view.toggle_record(window, cx))))
@@ -428,6 +472,10 @@ impl Render for DataView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.value.read(cx).is_alone {
             return div().size_full().child(self.value.clone());
+        }
+        if self.show_chart {
+            // Without the focus of the grid, the shortcuts of the tab would not work.
+            return div().size_full().track_focus(&self.grid.focus_handle(cx)).child(self.chart.clone());
         }
         let side = match (self.show_record, self.show_value) {
             (true, true) => {

@@ -5,12 +5,14 @@
 //! - [`Catalog`]: the introspected schemas, tables and columns
 //! - [`structure`]: a whole schema as SQL
 //! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`guess`], [`copy`], [`compare`], [`compare_rows`],
-//!   [`diagram`], [`code`], [`complete`], [`find`] and [`navigate`]: features built on top of those
+//!   [`chart`], [`diagram`], [`code`], [`complete`], [`find`] and [`navigate`]: features built on top of those
 //! - [`keys`]: what there is in Redis, which has none of the above
 
 mod askpass;
+mod calendar;
 mod catalog;
 pub mod change;
+pub mod chart;
 pub mod code;
 pub mod compare;
 pub mod compare_rows;

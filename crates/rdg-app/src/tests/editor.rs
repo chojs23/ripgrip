@@ -5,7 +5,7 @@ use super::*;
 impl Driver {
     /// A console of the shop with this text, and the caret where `|` is.
     #[track_caller]
-    fn open_editor(text: &str) -> Self {
+    pub fn open_editor(text: &str) -> Self {
         let mut app = Self::open();
         app.open_tree_item("shop");
         app.until_role(Role::TreeItem, "orders");

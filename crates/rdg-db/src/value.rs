@@ -5,7 +5,7 @@ use crate::{Flow, Result, Sink};
 /// Servers send values as text, and they stay text here. Turning them into native
 /// types would lose detail (numeric scale, time zones, types we do not know) that
 /// the user expects to see, and to write back, unchanged.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Value {
     Null,
     Number(String),

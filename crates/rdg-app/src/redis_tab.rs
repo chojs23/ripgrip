@@ -23,7 +23,7 @@ use rdg_db::{
 use crate::{
     action::{Action, counted, size_text, time_text},
     backend::{Command, Event, Rows, SessionHandle},
-    data_view::{DataEvent, DataView, edit_buttons, panel_toggles, totals},
+    data_view::{DataEvent, DataView, chart_toggle, edit_buttons, panel_toggles, totals},
     files::choose_new_file,
     grid::{GridEvent, GridModel as _, KeyAction},
     key_dialogs::{DeleteForm, ExpiryForm, KeyNameForm, NewKeyForm},
@@ -750,7 +750,9 @@ impl Render for Pane {
                 .child(small_text(kind, colors.text_muted))
                 .child(h_flex().flex_1().min_w_0().overflow_hidden().gap(px(10.)).children(facts))
                 .when(is_value && self.source.read_only, |bar| bar.child(read_only_mark(cx)))
-                .when(has_rows, |bar| bar.child(panel_toggles(&self.data, window, cx)))
+                .when(has_rows, |bar| {
+                    bar.child(chart_toggle(&self.data, window, cx)).child(panel_toggles(&self.data, window, cx))
+                })
         });
         let notice = self
             .notice

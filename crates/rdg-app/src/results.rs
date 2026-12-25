@@ -24,7 +24,7 @@ use rdg_db::{
 
 use crate::{
     action::{Action, counted},
-    data_view::{DataEvent, DataView, edit_buttons, panel_toggles, totals},
+    data_view::{DataEvent, DataView, chart_toggle, edit_buttons, panel_toggles, totals},
     files::choose_new_file,
     settings::settings,
     table_data::{Arrangement, TableData, next_sort},
@@ -273,6 +273,7 @@ impl Render for ResultView {
             .child(exports)
             .child(totals(&self.data, cx))
             .child(filter)
+            .child(chart_toggle(&self.data, window, cx))
             .child(panel_toggles(&self.data, window, cx));
         let error = self.error.clone().map(|error| error_bar(error, cx));
         v_flex()

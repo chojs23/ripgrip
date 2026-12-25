@@ -1,0 +1,371 @@
+//! Shows the rows of a grid as a chart.
+//!
+//! There is no pie chart. Bars that start at the same line are easier to compare.
+
+mod names;
+mod plot;
+
+use std::rc::Rc;
+
+use gpui_kit::{
+    AnyElement, App, Context, Div, Entity, Hsla, Pixels, SharedString, UniformListScrollHandle, Window,
+    assets::IconName,
+    base::TestSupportExt as _,
+    component::{Sizable as _, Size, button::Button, h_flex, menu::PopupMenuItem, v_flex},
+    div,
+    prelude::*,
+    px,
+};
+use rdg_db::{
+    Value, ValueKind,
+    chart::{Chart, Colors, Combine, Group, Kind, MAX_SERIES, Options, Panel, Role, Series, Sheet},
+};
+
+use crate::{
+    action::counted,
+    grid::{Grid, GridModel as _},
+    table_data::TableData,
+    theme::{SMALL_TEXT, TOOLBAR_HEIGHT, palette},
+    widgets::{choice_from, opens_menu, small_text, toggle_button, toolbar_separator},
+};
+use plot::ChartPlot;
+
+/// Longer names of columns do not fit into the buttons.
+const BUTTON_LENGTH: usize = 24;
+const MIN_PLOT_HEIGHT: Pixels = px(100.);
+
+pub struct ChartView {
+    grid: Entity<Grid<TableData>>,
+    shown: Option<ShownChart>,
+    /// What the values of each column are good for.
+    roles: Vec<Role>,
+    colors: Colors,
+    chart: Result<Rc<Chart>, SharedString>,
+    /// What the chart leaves out.
+    note: SharedString,
+    scroll: UniformListScrollHandle,
+}
+
+/// What the user has chosen, and the columns that this is about.
+#[derive(Clone)]
+pub struct ShownChart {
+    columns: Vec<(String, ValueKind)>,
+    options: Options,
+    /// What the columns were good for when the app made a guess. Other rows can need another
+    /// guess, until the user has chosen something.
+    guess: Option<Vec<Role>>,
+}
+
+impl ChartView {
+    pub fn new(grid: Entity<Grid<TableData>>) -> Self {
+        Self {
+            grid,
+            shown: None,
+            roles: Vec::new(),
+            colors: Colors::default(),
+            chart: Err(SharedString::default()),
+            note: SharedString::default(),
+            scroll: UniformListScrollHandle::new(),
+        }
+    }
+
+    pub fn shown(&self) -> Option<&ShownChart> {
+        self.shown.as_ref()
+    }
+
+    /// Whether the chart is about the same columns.
+    pub fn fits(&self, chart: &ShownChart, cx: &App) -> bool {
+        chart.columns == columns_of(self.grid.read(cx).model(cx))
+    }
+
+    pub fn show(&mut self, chart: ShownChart) {
+        self.shown = Some(chart);
+    }
+
+    /// Draws the rows that the grid has now. Another query gets another chart.
+    pub fn follow(&mut self, cx: &mut Context<Self>) {
+        let data = self.grid.read(cx).model(cx);
+        let rows: Vec<&[Value]> = data.shown_rows().collect();
+        let count = rows.len();
+        let sheet = Sheet::new(data.columns(), rows);
+        let columns = columns_of(data);
+        let is_outdated = |shown: &ShownChart| {
+            shown.columns != columns || shown.guess.as_ref().is_some_and(|roles| *roles != sheet.roles)
+        };
+        if self.shown.as_ref().is_none_or(is_outdated) {
+            // Without rows, there is nothing to base a guess on. The next rows get another one.
+            let roles = if count > 0 { sheet.roles.clone() } else { Vec::new() };
+            self.shown = Some(ShownChart { columns, options: sheet.guess(), guess: Some(roles) });
+            self.colors = Colors::default();
+        }
+        let Some(ShownChart { options, .. }) = &self.shown else { return };
+        let chart = sheet.draw(options, &mut self.colors).map(Rc::new);
+
+        let mut notes = Vec::new();
+        if let Some(left_out) = chart.as_ref().ok().map(|chart| chart.left_out).filter(|count| *count > 0) {
+            notes.push(format!("{} without X", counted(left_out, "row")));
+        }
+        if data.result.offset > 0 || data.result.has_more {
+            notes.push(format!("Only the {} of this page", counted(count, "row")));
+        }
+        self.note = notes.join("   ").into();
+        self.roles = sheet.roles;
+        self.chart = chart.map_err(SharedString::from);
+        cx.notify();
+    }
+
+    fn change(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Options)) {
+        let Some(shown) = &mut self.shown else { return };
+        let split = shown.options.split;
+        change(&mut shown.options);
+        shown.guess = None;
+        // Points have fewer colours than lines, and other groups have nothing to keep.
+        if shown.options.split != split || shown.options.kind == Kind::Points {
+            self.colors = Colors::default();
+        }
+        self.follow(cx);
+    }
+
+    // ------------------------------------------------------------------------
+    // What to draw
+    // ------------------------------------------------------------------------
+
+    fn controls(&self, options: &Options, cx: &mut Context<Self>) -> Div {
+        let colors = palette(cx);
+        let role = options.x.map_or(Role::Number, |column| self.roles[column]);
+        let kinds = [
+            (Kind::Bars, IconName::ChartColumn, "Bars"),
+            (Kind::Line, IconName::ChartLine, "Line"),
+            (Kind::Points, IconName::ChartScatter, "Points"),
+        ];
+        let kinds = kinds.map(|(kind, icon, label)| {
+            let button = toggle_button(icon, label, options.kind == kind, cx);
+            button.on_click(cx.listener(move |view, _, _, cx| view.change(cx, |options| options.kind = kind)))
+        });
+        let is_points = options.kind == Kind::Points;
+        let has_groups = !is_points && Group::all_for(role).len() > 1;
+        let has_values = !is_points && !options.y.is_empty();
+        let can_separate = options.y.len() > 1 && options.split.is_none();
+        let separate = toggle_button(IconName::Rows2, "Separate Charts", options.separate, cx)
+            .on_click(cx.listener(|view, _, _, cx| view.change(cx, |options| options.separate ^= true)));
+        let label = |text: &'static str| div().flex_none().ml(px(6.)).text_color(colors.text_muted).child(text);
+
+        h_flex()
+            .w_full()
+            .min_h(TOOLBAR_HEIGHT)
+            .flex_none()
+            .flex_wrap()
+            .px(px(8.))
+            .py(px(4.))
+            .gap(px(4.))
+            .border_b_1()
+            .border_color(colors.border)
+            .text_size(SMALL_TEXT)
+            .children(kinds)
+            .child(toolbar_separator(cx))
+            .child(label("X"))
+            .child(self.x_button(options, cx))
+            .when(has_groups, |bar| bar.child(self.group_button(role, options, cx)))
+            .child(label("Y"))
+            .child(self.y_button(options, cx))
+            .when(has_values, |bar| bar.child(self.combine_button(options, cx)))
+            .child(label("Split by"))
+            .child(self.split_button(options, cx))
+            .when(can_separate, |bar| bar.child(separate))
+            .child(h_flex().flex_1().min_w_0().justify_end().child(small_text(self.note.clone(), colors.text_muted)))
+    }
+
+    /// The columns to choose from.
+    fn names(&self) -> Vec<SharedString> {
+        let columns = self.shown.iter().flat_map(|shown| &shown.columns);
+        columns.map(|(name, _)| shorten(name)).collect()
+    }
+
+    fn x_button(&self, options: &Options, cx: &Context<Self>) -> AnyElement {
+        let names = self.names();
+        let label = move |column: Option<usize>| column.map_or("Row number".into(), |column| names[column].clone());
+        let all = (0..self.roles.len()).map(Some).chain([None]);
+        self.choice("X", all, options.x, label, cx, |options, x| {
+            options.x = x;
+            if options.split == x {
+                options.split = None;
+            }
+            // The ranges of numbers say nothing about times.
+            options.group = Group::Exact;
+        })
+    }
+
+    fn group_button(&self, role: Role, options: &Options, cx: &Context<Self>) -> AnyElement {
+        let label = |group| match group {
+            Group::Exact => "Each value",
+            Group::Ranges => "Ranges (histogram)",
+            Group::Hour => "By hour",
+            Group::Day => "By day",
+            Group::Week => "By week",
+            Group::Month => "By month",
+            Group::Year => "By year",
+        };
+        let all = Group::all_for(role).iter().copied();
+        self.choice(
+            "Group X",
+            all,
+            options.group,
+            move |group| label(group).into(),
+            cx,
+            |options, group| {
+                options.group = group;
+            },
+        )
+    }
+
+    fn combine_button(&self, options: &Options, cx: &Context<Self>) -> AnyElement {
+        let label = |combine: Combine| combine.label().into();
+        self.choice("Combine Y", Combine::ALL, options.combine, label, cx, |options, combine| {
+            options.combine = combine;
+        })
+    }
+
+    fn split_button(&self, options: &Options, cx: &Context<Self>) -> AnyElement {
+        let names = self.names();
+        let label = move |column: Option<usize>| column.map_or("Nothing".into(), |column| names[column].clone());
+        let others = (0..self.roles.len()).map(Some).filter(|column| *column != options.x);
+        let all = [None].into_iter().chain(others);
+        self.choice("Split by", all, options.split, label, cx, |options, split| options.split = split)
+    }
+
+    fn choice<T: Copy + PartialEq + 'static>(
+        &self,
+        name: &'static str,
+        all: impl IntoIterator<Item = T>,
+        current: T,
+        label: impl Fn(T) -> SharedString + 'static,
+        cx: &Context<Self>,
+        choose: impl Fn(&mut Options, T) + 'static,
+    ) -> AnyElement {
+        let view = cx.weak_entity();
+        let button = Button::new(name).accessibility_label(name).with_size(Size::Small);
+        choice_from(button, all, current, label, move |chosen, _, cx| {
+            let _ = view.update(cx, |view, cx| view.change(cx, |options| choose(options, chosen)));
+        })
+        .into_any_element()
+    }
+
+    /// Several columns can give values.
+    fn y_button(&self, options: &Options, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let names = self.names();
+        let numbers: Vec<(usize, SharedString)> =
+            names.iter().cloned().enumerate().filter(|(column, _)| self.roles[*column] == Role::Number).collect();
+        let chosen = options.y.clone();
+        let label = match chosen[..] {
+            [] => "Number of rows".into(),
+            [column] => names[column].clone(),
+            _ => counted(chosen.len(), "column").into(),
+        };
+        let view = cx.weak_entity();
+        let button = Button::new("Y").accessibility_label("Y").label(label).dropdown_caret(true);
+        opens_menu(button.with_size(Size::Small), move |menu, _, _| {
+            let item = |label: SharedString, is_chosen: bool, choose: Rc<dyn Fn(&mut Options)>| {
+                let view = view.clone();
+                PopupMenuItem::new(label).checked(is_chosen).on_click(move |_, _, cx| {
+                    let _ = view.update(cx, |view, cx| view.change(cx, |options| choose(options)));
+                })
+            };
+            let menu = menu.min_w(px(200.)).scrollable(numbers.len() > 12).max_h(px(320.));
+            let rows = item("Number of rows".into(), chosen.is_empty(), Rc::new(|options| options.y.clear()));
+            numbers.iter().fold(menu.item(rows).separator(), |menu, (column, name)| {
+                let (column, is_chosen) = (*column, chosen.contains(column));
+                let toggle = Rc::new(move |options: &mut Options| match is_chosen {
+                    true => options.y.retain(|other| *other != column),
+                    false => options.y.push(column),
+                });
+                menu.item(item(name.clone(), is_chosen, toggle).disabled(!is_chosen && chosen.len() >= MAX_SERIES))
+            })
+        })
+    }
+
+    // ------------------------------------------------------------------------
+    // Drawing
+    // ------------------------------------------------------------------------
+
+    fn content(&self, options: &Options, cx: &mut Context<Self>) -> AnyElement {
+        let colors = palette(cx);
+        let chart = match &self.chart {
+            Ok(chart) => chart,
+            Err(reason) => {
+                let reason = small_text(reason.clone(), colors.text_muted);
+                return h_flex().flex_1().w_full().justify_center().child(reason).into_any_element();
+            }
+        };
+        let legend = legend(options.kind, &chart.panels[0], cx);
+        match (options.kind, chart.role) {
+            // The names of bars can be long, and there can be many. A list has room for both.
+            (Kind::Bars, Role::Name) => names::list(chart, legend, &self.scroll, cx).into_any_element(),
+            _ => {
+                // Several charts share the legend.
+                let (above, mut inside) = if chart.panels.len() > 1 { (legend, None) } else { (None, legend) };
+                let is_histogram = options.group == Group::Ranges;
+                let plots = (0..chart.panels.len()).map(|panel| {
+                    let title = SharedString::from(&chart.panels[panel].title);
+                    let plot = ChartPlot::new(chart.clone(), panel, options.kind, is_histogram, cx);
+                    let name = format!("Chart: {title}");
+                    let plot = div().id(("plot", panel)).aria_label(name).test_support().flex_1().min_h_0().child(plot);
+                    let title = small_text(title, colors.text).flex_none().truncate();
+                    v_flex()
+                        .flex_1()
+                        .min_h(MIN_PLOT_HEIGHT)
+                        .child(title)
+                        .when(panel == 0, |pane| pane.children(inside.take()))
+                        .child(plot)
+                });
+                let plots = v_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .px(px(12.))
+                    .py(px(8.))
+                    .gap(px(8.))
+                    .children(above)
+                    .children(plots);
+                plots.id("plots").overflow_y_scroll().into_any_element()
+            }
+        }
+    }
+}
+
+impl Render for ChartView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(options) = self.shown.as_ref().map(|shown| shown.options.clone()) else { return div() };
+        v_flex().size_full().child(self.controls(&options, cx)).child(self.content(&options, cx))
+    }
+}
+
+fn columns_of(data: &TableData) -> Vec<(String, ValueKind)> {
+    data.columns().iter().map(|column| (column.name.clone(), column.kind)).collect()
+}
+
+fn shorten(name: &str) -> SharedString {
+    match name.char_indices().nth(BUTTON_LENGTH) {
+        Some((end, _)) => format!("{}…", &name[..end]).into(),
+        None => name.to_owned().into(),
+    }
+}
+
+fn color_of(series: &Series, cx: &App) -> Hsla {
+    let colors = palette(cx);
+    series.color.map_or(colors.text_faint, |color| colors.series[color % colors.series.len()])
+}
+
+/// Tells which colour belongs to which series. A single one is named by the title.
+fn legend(kind: Kind, panel: &Panel, cx: &App) -> Option<Div> {
+    let keys = panel.series.iter().map(|series| {
+        let key = div().flex_none().bg(color_of(series, cx));
+        let key = match kind {
+            Kind::Bars => key.size(px(9.)).rounded(px(2.)),
+            Kind::Line => key.w(px(14.)).h(px(2.)),
+            Kind::Points => key.size(px(8.)).rounded_full(),
+        };
+        h_flex().gap(px(6.)).child(key).child(small_text(series.name.clone(), palette(cx).text_muted))
+    });
+    let legend = h_flex().flex_none().flex_wrap().gap_x(px(16.)).gap_y(px(2.)).py(px(2.));
+    (panel.series.len() > 1).then(|| legend.children(keys))
+}

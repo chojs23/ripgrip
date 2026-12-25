@@ -376,9 +376,20 @@ pub fn choice<T: Copy + PartialEq + 'static>(
     label: impl Fn(T) -> SharedString + 'static,
     on_choose: impl Fn(T, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    let (name, options, on_choose) = (name.into(), options.into_iter().collect::<Vec<_>>(), Rc::new(on_choose));
-    let button = Button::new(name.clone()).label(label(current)).accessibility_label(name).dropdown_caret(true);
-    opens_menu(button, move |menu, _, _| {
+    let name = name.into();
+    choice_from(Button::new(name.clone()).accessibility_label(name), options, current, label, on_choose)
+}
+
+/// Makes a button open such a list, and show the current option.
+pub fn choice_from<T: Copy + PartialEq + 'static>(
+    button: Button,
+    options: impl IntoIterator<Item = T>,
+    current: T,
+    label: impl Fn(T) -> SharedString + 'static,
+    on_choose: impl Fn(T, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let (options, on_choose) = (options.into_iter().collect::<Vec<_>>(), Rc::new(on_choose));
+    opens_menu(button.label(label(current)).dropdown_caret(true), move |menu, _, _| {
         let menu = menu.min_w(px(200.)).scrollable(options.len() > 12).max_h(px(320.));
         options.iter().fold(menu, |menu, option| {
             let (on_choose, option) = (on_choose.clone(), *option);
