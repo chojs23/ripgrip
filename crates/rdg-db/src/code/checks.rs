@@ -34,11 +34,13 @@ pub struct Change {
     pub title: String,
     /// They do not overlap.
     pub edits: Vec<Edit>,
+    /// Where the caret goes in the new text, if it does not stay at its word.
+    pub caret: Option<usize>,
 }
 
 impl Change {
     pub(crate) fn new(title: impl Into<String>, edits: Vec<Edit>) -> Self {
-        Self { title: title.into(), edits }
+        Self { title: title.into(), edits, caret: None }
     }
 }
 
@@ -72,6 +74,26 @@ fn warnings(engine: Engine, text: &str) -> Vec<Problem> {
         Problem { range: warning.range, message: warning.message, is_hint: false, fixes: fixes.into_iter().collect() }
     };
     inspect(text, engine.dialect()).into_iter().map(problem).collect()
+}
+
+/// The problems of one statement.
+pub(crate) fn check_statement(
+    catalog: Option<&Catalog>,
+    engine: Engine,
+    text: &str,
+    statement: Range<usize>,
+    changed: &HashSet<String>,
+) -> Vec<Problem> {
+    let start = statement.start;
+    let mut problems = warnings(engine, &text[statement.clone()]);
+    for problem in &mut problems {
+        let edits = problem.fixes.iter_mut().flat_map(|fix| &mut fix.edits).map(|edit| &mut edit.range);
+        for range in edits.chain([&mut problem.range]) {
+            *range = range.start + start..range.end + start;
+        }
+    }
+    problems.extend(check_names(catalog, engine, text, statement, changed));
+    problems
 }
 
 fn check_names(

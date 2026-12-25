@@ -2,7 +2,7 @@
 
 use rdg_db::{
     Catalog, ColumnInfo, Engine, ForeignKey, Schema, Table, TableKind,
-    code::{check, extend, usages},
+    code::{changes, check, extend, merge, usages},
 };
 
 fn column(name: &str, type_name: &str) -> ColumnInfo {
@@ -205,4 +205,113 @@ fn checks_a_statement_while_it_is_written() {
             }
         }
     }
+}
+
+/// The text after the change with this title at the caret.
+fn changed(engine: Engine, text: &str, title: &str) -> String {
+    let (text, offset) = at_caret(text);
+    let found = changes(Some(&shop()), engine, &text, offset..offset);
+    let titles: Vec<String> = found.iter().map(|change| change.title.clone()).collect();
+    let change = found.into_iter().find(|change| change.title == title);
+    let edits = change.unwrap_or_else(|| panic!("{title} is not one of {titles:?}")).edits;
+    let (edit, _) = merge(&text, edits, offset).expect("a change");
+    format!("{}{}{}", &text[..edit.range.start], edit.text, &text[edit.range.end..])
+}
+
+fn rewritten(text: &str, title: &str) -> String {
+    changed(Engine::Postgres, text, title)
+}
+
+#[test]
+fn writes_names_in_another_way() {
+    assert_eq!(
+        rewritten("select *| from customers", "Replace * with all columns"),
+        "select id, name, city from customers"
+    );
+    assert_eq!(
+        rewritten("select o.*| from customers c join orders o on true", "Replace * with all columns"),
+        "select o.id, o.customer_id, o.placed, o.total from customers c join orders o on true"
+    );
+    assert_eq!(
+        rewritten("select customers.name from custom|ers where customers.id = 1", "Add the alias c"),
+        "select c.name from customers c where c.id = 1"
+    );
+    assert_eq!(
+        rewritten("select c|.name from customers as c where c.id = 1", "Replace the alias c with customers"),
+        "select customers.name from customers where customers.id = 1"
+    );
+    assert_eq!(
+        rewritten(
+            "select na|me, placed from customers join orders o on customer_id = customers.id",
+            "Name the table of every column"
+        ),
+        "select customers.name, o.placed from customers join orders o on o.customer_id = customers.id"
+    );
+}
+
+#[test]
+fn moves_queries_in_and_out_of_with() {
+    let inline = "SELECT s.n FROM (SELECT count(*) AS n FROM orders) AS s WHERE s.n > 1";
+    let with = "WITH s AS (SELECT count(*) AS n FROM orders)\nSELECT s.n FROM s WHERE s.n > 1";
+    assert_eq!(rewritten(&inline.replace("orders)", "ord|ers)"), "Move the subquery to WITH s"), with);
+    assert_eq!(rewritten(&with.replace("WITH s", "WITH s|"), "Put s where it is used"), inline);
+    assert_eq!(
+        rewritten("|select id from orders", "Wrap it in SELECT * FROM (…)"),
+        "select * from (select id from orders) as t"
+    );
+}
+
+#[test]
+fn writes_conditions_in_another_way() {
+    let list = "select 1 from customers c where id > 3 and c.city IN ('a', 'b')";
+    let either = "select 1 from customers c where id > 3 and (c.city = 'a' or c.city = 'b')";
+    assert_eq!(rewritten(&list.replace("IN", "IN|"), "Replace IN with OR"), either);
+    assert_eq!(rewritten(&either.replace("'b'", "'b|'"), "Replace OR with IN"), list.replace("IN", "in"));
+
+    let between = "select 1 from orders where total between 1 and 5 or id = 2";
+    let two = "select 1 from orders where total >= 1 and total <= 5 or id = 2";
+    assert_eq!(rewritten(&between.replace("total", "total|"), "Replace BETWEEN with two comparisons"), two);
+    assert_eq!(rewritten(&two.replace("1 and", "1| and"), "Replace the two comparisons with BETWEEN"), between);
+
+    assert_eq!(
+        rewritten("select 1 from orders where total |<= abs(5) and id = 1", "Change to abs(5) >= total"),
+        "select 1 from orders where abs(5) >= total and id = 1"
+    );
+    let on = "select c.id from customers c join orders o on c.id = o.id where o.total > 1";
+    let using = "select c.id from customers c join orders o using (id) where o.total > 1";
+    assert_eq!(rewritten(&on.replace(" on", " on|"), "Replace ON with USING"), using);
+    assert_eq!(rewritten(&using.replace("using", "using|"), "Replace USING with ON"), on);
+    assert_eq!(
+        rewritten(
+            "select case| when city is null then '-' else city end from customers",
+            "Change to coalesce(city, '-')"
+        ),
+        "select coalesce(city, '-') from customers"
+    );
+}
+
+#[test]
+fn writes_results_and_rows_in_another_way() {
+    let distinct = "select distinct city, name from customers where id > 1 order by city";
+    let grouped = "select city, name from customers where id > 1 group by city, name order by city";
+    assert_eq!(rewritten(&distinct.replace("distinct", "distinct|"), "Replace DISTINCT with GROUP BY"), grouped);
+    assert_eq!(rewritten(&grouped.replace("group", "group|"), "Replace GROUP BY with DISTINCT"), distinct);
+    assert_eq!(
+        rewritten("select id, city as town from customers order by town| desc", "Replace town with 2"),
+        "select id, city as town from customers order by 2 desc"
+    );
+    let joined = "insert into customers (name, city) values ('a', 'b'),\n('c', 'd')";
+    let apart =
+        "insert into customers (name, city) values ('a', 'b');\ninsert into customers (name, city) values ('c', 'd')";
+    assert_eq!(rewritten(&joined.replace("into", "into|"), "Split into 2 INSERTs"), apart);
+    assert_eq!(rewritten(&apart.replacen("into", "into|", 1), "Join with the next INSERT"), joined);
+    assert_eq!(
+        rewritten(&joined.replace("name,", "name|,"), "Remove name and its values"),
+        "insert into customers (city) values ('b'),\n('d')"
+    );
+    let update = "update orders o set placed = null from customers c where c.id = o.customer_id";
+    assert_eq!(
+        rewritten(&update.replace("set", "set|"), "Write a SELECT for its rows"),
+        format!("SELECT o.* FROM orders o, customers c where c.id = o.customer_id;\n{update}")
+    );
 }

@@ -1,7 +1,11 @@
 //! Answers the questions of the editor library about SQL: what can be typed, and where a name
 //! is declared.
 
-use std::{cell::Cell, ops::Range, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    ops::Range,
+    rc::Rc,
+};
 
 use gpui_kit::{
     App, Entity, Result, Task, Window,
@@ -12,6 +16,7 @@ use lsp_types::{
 };
 use rdg_db::{
     Engine,
+    code::Change,
     complete::{Candidate, CandidateKind, complete},
     navigate::{Declaration, declaration},
 };
@@ -33,6 +38,8 @@ pub struct SqlLanguage {
     pub popup_open: Rc<Cell<bool>>,
     /// More than one, so that typing goes to several places.
     pub has_carets: Rc<Cell<bool>>,
+    /// The changes in the open menu, and the text that they belong to.
+    pub offered: Rc<RefCell<(String, Vec<Change>)>>,
 }
 
 impl SqlLanguage {

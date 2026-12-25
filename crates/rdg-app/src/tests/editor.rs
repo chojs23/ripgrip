@@ -61,3 +61,12 @@ fn the_selection_grows_and_shrinks_by_the_parts_of_a_statement() {
     app.key("alt-up");
     assert_eq!(app.copy_selection(), "SELECT");
 }
+
+#[test]
+fn the_menu_fixes_a_mistake() {
+    let mut app = Driver::open_editor("SELECT * FROM customers c WHERE c.nmae| = 'Ada' AND vip");
+    app.key("alt-enter");
+    app.screenshot("fixes");
+    app.key("enter");
+    assert_eq!(app.copy_all(), "SELECT * FROM customers c WHERE c.name = 'Ada' AND vip");
+}

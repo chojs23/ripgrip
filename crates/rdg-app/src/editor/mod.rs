@@ -1,5 +1,6 @@
 //! The SQL editor: what the user can do with the text, and what is marked in it.
 
+mod changes;
 mod highlight;
 mod language;
 mod problems;
@@ -40,6 +41,7 @@ actions!(
     sql_editor,
     [
         AcceptCompletion,
+        ShowChanges,
         ToggleComment,
         Format,
         OpenData,
@@ -61,6 +63,7 @@ pub fn commands() -> Vec<Command> {
     let area = Area::Editor;
     vec![
         Command::new(area, "editor.complete", "Show Completions", "ctrl-space", ShowCompletions),
+        Command::new(area, "editor.changes", "Show Quick Changes", "alt-enter", ShowChanges),
         Command::new(area, "editor.comment", "Comment with Line Comment", "secondary-/", ToggleComment),
         Command::new(area, "editor.format", "Format SQL", "secondary-alt-l", Format),
         Command::new(area, "editor.definition", "Go to Definition", "secondary-b", GoToDefinition),
@@ -121,6 +124,7 @@ impl SqlEditor {
             engine: Rc::new(Cell::new(engine)),
             popup_open: Rc::new(Cell::new(false)),
             has_carets: Rc::new(Cell::new(false)),
+            offered: Rc::default(),
         };
         let this = cx.weak_entity();
         let state = cx.new(|cx| {
@@ -131,6 +135,7 @@ impl SqlEditor {
             lsp.completion_provider = Some(Rc::new(language.clone()));
             lsp.completion_menu.max_width = px(420.);
             lsp.definition_provider = Some(Rc::new(language.clone()));
+            lsp.code_action_providers.push(Rc::new(language.clone()));
             lsp.show_document = Some(Rc::new(move |document, window, cx| {
                 let place = document.selection.filter(|_| document.uri.as_str() == IN_DATABASE);
                 let Some(place) = place else { return false };
@@ -307,18 +312,11 @@ impl SqlEditor {
         self.state.update(cx, |state, cx| state.replace(text.to_owned(), window, cx));
     }
 
-    /// Changes the text in a way that one Undo takes back.
     fn apply(&mut self, edit: Edit, selected: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
         if self.read_only {
             return;
         }
-        self.state.update(cx, |state, cx| {
-            if state.text().slice(edit.range.clone()) != edit.text.as_str() {
-                state.set_selected_range(edit.range, cx);
-                state.replace(edit.text, window, cx);
-            }
-            state.set_selected_range(selected, cx);
-        });
+        self.state.update(cx, |state, cx| replace(state, edit, selected, window, cx));
     }
 
     /// Runs whenever the caret, the text or the popup changes.
@@ -432,6 +430,21 @@ impl SqlEditor {
     }
 }
 
+/// Changes the text in a way that one Undo takes back.
+fn replace(
+    state: &mut EditorState,
+    edit: Edit,
+    selected: Range<usize>,
+    window: &mut Window,
+    cx: &mut Context<EditorState>,
+) {
+    if state.text().slice(edit.range.clone()) != edit.text.as_str() {
+        state.set_selected_range(edit.range, cx);
+        state.replace(edit.text, window, cx);
+    }
+    state.set_selected_range(selected, cx);
+}
+
 impl Render for SqlEditor {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (state, read_only) = (self.state.clone(), self.read_only);
@@ -453,6 +466,7 @@ impl Render for SqlEditor {
             .on_action(cx.listener(Self::on_toggle_comment))
             .on_action(cx.listener(|editor, _: &Format, window, cx| editor.format(window, cx)))
             .on_action(cx.listener(|editor, _: &OpenData, _, cx| editor.open_data(cx)))
+            .on_action(cx.listener(|editor, _: &ShowChanges, _, cx| editor.show_changes(cx)))
             .on_action(cx.listener(|editor, _: &Rename, _, cx| editor.rename(cx)))
             .on_action(cx.listener(|editor, _: &NextUsage, _, cx| editor.go_to_usage(true, cx)))
             .on_action(cx.listener(|editor, _: &PreviousUsage, _, cx| editor.go_to_usage(false, cx)))

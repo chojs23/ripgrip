@@ -138,6 +138,21 @@ impl<'a> Names<'a> {
         if is_small { word.to_lowercase() } else { word.to_owned() }
     }
 
+    /// The source of a column that is named without one.
+    pub fn owner(&self, index: usize) -> Option<(usize, usize)> {
+        let name = self.outline.name(index);
+        let mut next = self.outline.query_at(index);
+        while let Some(query) = next {
+            let own = &self.outline.queries[query];
+            let has = |source: &usize| matches!(self.in_source(query, *source, &name), Found::Field(_));
+            if let Some(source) = (0..own.sources.len()).find(has) {
+                return Some((query, source));
+            }
+            next = own.parent;
+        }
+        None
+    }
+
     /// The column that gets a new value.
     pub fn target_column(&self, query: usize, index: usize) -> Found<'a> {
         let own = &self.outline.queries[query];
