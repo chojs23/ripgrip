@@ -321,10 +321,10 @@ impl Tree<'_> {
             for (index, routine) in routines.into_iter().enumerate() {
                 // Routines can share a name and differ only in their arguments.
                 let id = folder.with((&routine.name, index));
-                let icon = IconName::SquareFunction;
                 let kind = ObjectKind::Routine { kind: routine.kind, arguments: routine.arguments.clone() };
+                let (icon, tint) = object_icon(&kind, self.colors);
                 let object = DbObject { schema: schema.name.clone(), name: routine.name.clone(), kind };
-                let node = self.push(id, depth + 2, icon, self.colors.danger, &routine.name, Target::Object(object));
+                let node = self.push(id, depth + 2, icon, tint, &routine.name, Target::Object(object));
                 node.detail = format!("({})", routine.arguments);
             }
         }
@@ -334,12 +334,8 @@ impl Tree<'_> {
         let colors = self.colors;
         let id = folder.with(&table.name);
         let open = self.expanded.contains(&id);
-        let (icon, tint) = match table.kind {
-            TableKind::Table => (IconName::Table, colors.link),
-            TableKind::ForeignTable => (IconName::Link, colors.link),
-            TableKind::View | TableKind::MaterializedView => (IconName::Eye, colors.property),
-        };
         let kind = ObjectKind::Table(table.kind);
+        let (icon, tint) = object_icon(&kind, colors);
         let object = DbObject { schema: schema.name.clone(), name: table.name.clone(), kind };
         let part = |name: &str, kind| Target::Part(Item::Part { table: object.clone(), name: name.to_owned(), kind });
         let node = self.push(id, depth, icon, tint, &table.name, Target::Object(object.clone()));
@@ -717,8 +713,17 @@ impl Render for Explorer {
     }
 }
 
+pub fn object_icon(kind: &ObjectKind, colors: &Palette) -> (IconName, Hsla) {
+    match kind {
+        ObjectKind::Table(TableKind::Table) => (IconName::Table, colors.link),
+        ObjectKind::Table(TableKind::ForeignTable) => (IconName::Link, colors.link),
+        ObjectKind::Table(TableKind::View | TableKind::MaterializedView) => (IconName::Eye, colors.property),
+        ObjectKind::Routine { .. } => (IconName::SquareFunction, colors.danger),
+    }
+}
+
 /// A table opens with its rows, and a routine with its code.
-fn open_object(source: Uuid, object: &DbObject) -> Action {
+pub fn open_object(source: Uuid, object: &DbObject) -> Action {
     match object.kind {
         ObjectKind::Table(_) => {
             let (schema, table) = (object.schema.clone(), object.name.clone());

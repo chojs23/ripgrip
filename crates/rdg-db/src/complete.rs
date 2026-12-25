@@ -2,7 +2,7 @@
 
 use rdg_sql::{CompletionContext, Expected, FUNCTIONS, KEYWORDS, completion_context, is_keyword, unquote};
 
-use crate::{Catalog, Engine, Schema, Table, edit::quote};
+use crate::{Catalog, Engine, Schema, Table, edit::quote, find::rank};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CandidateKind {
@@ -60,26 +60,11 @@ pub fn complete(catalog: Option<&Catalog>, engine: Engine, text: &str, offset: u
 
     // A stable sort keeps the order above within a rank: columns of the statement
     // come before functions, and those before keywords.
-    let mut ranked: Vec<(u8, Candidate)> =
-        found.into_iter().filter_map(|c| rank(&c.label.to_lowercase(), &prefix).map(|r| (r, c))).collect();
+    let mut ranked: Vec<(usize, Candidate)> =
+        found.into_iter().filter_map(|c| rank(&c.label, &prefix).map(|r| (r, c))).collect();
     ranked.sort_by_key(|(rank, _)| *rank);
     ranked.truncate(LIMIT);
     Completion { replace: context.prefix, candidates: ranked.into_iter().map(|(_, c)| c).collect() }
-}
-
-/// Lower is better. `uid` finds `user_id` through the first letters of its words.
-fn rank(label: &str, prefix: &str) -> Option<u8> {
-    if label.starts_with(prefix) {
-        Some(0)
-    } else if label.split('_').filter_map(|word| word.chars().next()).collect::<String>().starts_with(prefix)
-        || label.split('_').any(|word| word.starts_with(prefix))
-    {
-        Some(1)
-    } else if prefix.len() > 1 && label.contains(prefix) {
-        Some(2)
-    } else {
-        None
-    }
 }
 
 fn from_catalog(found: &mut Vec<Candidate>, catalog: &Catalog, engine: Engine, context: &CompletionContext) {

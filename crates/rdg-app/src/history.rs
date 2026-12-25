@@ -7,9 +7,8 @@ use std::{
 };
 
 use gpui_kit::{
-    AnyElement, App, Context, Entity, Focusable as _, Role, ScrollStrategy, SharedString, Subscription,
+    AnyElement, App, Context, Entity, Focusable as _, ScrollStrategy, SharedString, Subscription,
     UniformListScrollHandle, Window,
-    base::TestSupportExt as _,
     component::{
         WindowExt as _, h_flex,
         input::{Input, InputEvent, InputState},
@@ -24,27 +23,13 @@ use rdg_db::{DataSource, HistoryEntry};
 
 use crate::{
     editor::SqlEditor,
-    keys::bind,
-    theme::{CODE_FONT, ROW_HEIGHT, SMALL_TEXT, TEXT, palette},
+    search_list::{self, Key, search_row},
+    theme::{CODE_FONT, SMALL_TEXT, TEXT, palette},
     widgets::{dialog_footer, plain},
     workspace::Workspace,
 };
 
-const CONTEXT: &str = "History";
 const LIST_HEIGHT: f32 = 400.;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, gpui_kit::Action)]
-#[action(namespace = history, no_json)]
-enum Key {
-    Previous,
-    Next,
-}
-
-pub fn bind_keys(cx: &mut App) {
-    // The search field keeps the focus, so these have to come before its own keys.
-    bind("up", Key::Previous, Some("History > Input"), cx);
-    bind("down", Key::Next, Some("History > Input"), cx);
-}
 
 /// Receives the chosen statement.
 pub type OnChoose = Rc<dyn Fn(&str, &mut Window, &mut App)>;
@@ -145,11 +130,7 @@ impl History {
     }
 
     fn on_key(&mut self, key: &Key, window: &mut Window, cx: &mut Context<Self>) {
-        let index = match key {
-            Key::Previous => self.selected.saturating_sub(1),
-            Key::Next => (self.selected + 1).min(self.found.len().saturating_sub(1)),
-        };
-        self.select(index, window, cx);
+        self.select(key.step(self.selected, self.found.len()), window, cx);
     }
 
     fn row(&self, index: usize, now: u64, cx: &mut Context<Self>) -> AnyElement {
@@ -167,22 +148,7 @@ impl History {
                 });
             }
         });
-        let selected = index == self.selected;
-        h_flex()
-            .id(("entry", index))
-            .role(Role::ListItem)
-            .aria_label(line.clone())
-            .aria_selected(selected)
-            .test_support()
-            .w_full()
-            .h(ROW_HEIGHT)
-            .px(px(8.))
-            .gap(px(10.))
-            .rounded(px(5.))
-            .map(|row| match selected {
-                true => row.bg(colors.selected),
-                false => row.hover(|style| style.bg(colors.hover)),
-            })
+        search_row(index, line.clone(), index == self.selected, cx)
             .on_click(press)
             .child(div().flex_1().min_w_0().truncate().font_family(CODE_FONT).child(line))
             .child(div().flex_none().text_size(SMALL_TEXT).text_color(colors.text_muted).child(ago(now, entry.at)))
@@ -208,7 +174,7 @@ impl Render for History {
             .vertical_scrollbar(&self.scroll);
         let preview = div().flex_1().min_w_0().h_full().rounded(px(6.)).overflow_hidden().bg(colors.island);
         v_flex()
-            .key_context(CONTEXT)
+            .key_context(search_list::CONTEXT)
             .on_action(cx.listener(Self::on_key))
             .text_size(TEXT)
             .gap(px(8.))

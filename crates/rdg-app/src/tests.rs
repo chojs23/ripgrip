@@ -728,6 +728,26 @@ fn the_layout_of_columns_comes_back_after_a_restart() {
 }
 
 #[test]
+fn a_table_is_found_by_the_start_of_its_words() {
+    let tables = "CREATE TABLE orders (id INTEGER); CREATE TABLE order_items (id INTEGER);";
+    let shop = format!("{tables} INSERT INTO order_items VALUES (42)");
+    let mut app = Driver::open_files(&[("archive", tables), ("shop", &shop)]);
+    app.open_tree_item("shop");
+    app.open_tree_item("archive");
+    app.until("tables of both", |window| (window.find_all_by_label("order_items").len() == 2).then_some(()));
+
+    app.key("secondary-p");
+    app.type_text("shop.orit");
+    app.until_role(Role::ListItem, "order_items");
+    app.screenshot("go to");
+    app.key("enter");
+    app.until_role(Role::Tab, "order_items");
+    app.click_cell("id", 0, 1);
+    app.key("secondary-c");
+    assert_eq!(app.clipboard(), "42");
+}
+
+#[test]
 fn an_input_method_can_start_typing_on_a_selected_cell() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

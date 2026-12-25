@@ -39,11 +39,13 @@ use crate::{
     editor::{self, Format, ToggleComment},
     explorer::{self, Explorer, emit_from, new_source_menu},
     files::{SqlFile, choose_file, choose_new_file},
-    grid, history,
+    go_to::GoTo,
+    grid,
     import_dialog::ImportForm,
     keys::bind,
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
     schema_dialog::SchemaDialog,
+    search_list,
     source_dialog::{Confirmed, OnConfirm, PasswordPrompt, SourceDialog},
     table_dialog::TableForm,
     table_tab::TableTab,
@@ -69,6 +71,7 @@ actions!(
         NewConsole,
         CloseTab,
         ToggleExplorer,
+        GoToName,
         Run,
         Explain,
         ShowHistory,
@@ -91,13 +94,14 @@ pub fn init(cx: &mut App) {
     grid::bind_keys(cx);
     editor::bind_keys(cx);
     explorer::bind_keys(cx);
-    history::bind_keys(cx);
+    search_list::bind_keys(cx);
     bind("secondary-shift-l", NewConsole, Some(CONTEXT), cx);
     bind("secondary-w", CloseTab, Some(CONTEXT), cx);
     bind("secondary-o", OpenFile, Some(CONTEXT), cx);
     bind("secondary-s", Save, Some(CONTEXT), cx);
     bind("secondary-shift-s", SaveAs, Some(CONTEXT), cx);
     bind("secondary-1", ToggleExplorer, Some(CONTEXT), cx);
+    bind("secondary-p", GoToName, Some(CONTEXT), cx);
     bind("secondary-r", Reload, Some(CONTEXT), cx);
     bind("secondary-enter", Run, Some(CONTEXT), cx);
     bind("secondary-shift-e", Explain, Some(CONTEXT), cx);
@@ -142,7 +146,8 @@ pub fn init(cx: &mut App) {
             MenuItem::action("Comment with Line Comment", ToggleComment),
             MenuItem::action("Format SQL", Format),
         ]),
-        Menu::new("View").items([MenuItem::action("Database Explorer", ToggleExplorer)]),
+        Menu::new("View")
+            .items([MenuItem::action("Go to…", GoToName), MenuItem::action("Database Explorer", ToggleExplorer)]),
         Menu::new("Run").items([
             MenuItem::action("Execute or Submit", Run),
             MenuItem::action("Explain Plan", Explain),
@@ -424,6 +429,14 @@ impl MainWindow {
                     button: "Remove",
                 };
                 self.confirm(question, window, cx, move |app, window, cx| app.remove_source(id, window, cx));
+            }
+            Action::ShowSource(id) => {
+                self.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(*id, cx));
+                self.show_explorer(true, window, cx);
+                self.explorer.update(cx, |explorer, cx| {
+                    explorer.select_source(*id, cx);
+                    explorer.focus(window, cx);
+                });
             }
             Action::Refresh(id) => self.workspace.update(cx, |workspace, cx| workspace.refresh_all(*id, cx)),
             Action::NewConsole(id) => {
@@ -1176,6 +1189,11 @@ impl MainWindow {
         cx.notify();
     }
 
+    fn on_go_to_name(&mut self, _: &GoToName, window: &mut Window, cx: &mut Context<Self>) {
+        let on_choose = Rc::new(cx.listener(|app, action: &Action, window, cx| app.handle(action, window, cx)));
+        GoTo::open(&self.workspace.clone(), self.current_source(cx), on_choose, window, cx);
+    }
+
     fn on_run(&mut self, _: &Run, window: &mut Window, cx: &mut Context<Self>) {
         match self.tabs.get(self.active) {
             Some(Tab::Console(tab)) => tab.update(cx, |tab, cx| tab.execute_or_submit(window, cx)),
@@ -1364,6 +1382,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_save))
             .on_action(cx.listener(Self::on_save_as))
             .on_action(cx.listener(Self::on_toggle_explorer))
+            .on_action(cx.listener(Self::on_go_to_name))
             .on_action(cx.listener(Self::on_run))
             .on_action(cx.listener(Self::on_explain))
             .on_action(cx.listener(Self::on_show_history))

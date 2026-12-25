@@ -11,6 +11,8 @@ pub enum Action {
     EditSource(Uuid),
     DuplicateSource(Uuid),
     RemoveSource(Uuid),
+    /// Goes to it in the explorer, and loads its structure if that is not there yet.
+    ShowSource(Uuid),
     /// Connects and loads the structure again.
     Refresh(Uuid),
     NewConsole(Uuid),
