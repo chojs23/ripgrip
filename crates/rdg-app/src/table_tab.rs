@@ -84,6 +84,8 @@ impl TableTab {
     ) -> Self {
         let backend = workspace.read(cx).backend.clone();
         let data = cx.new(|cx| DataView::new(TableData::default(), window, cx));
+        let layout = workspace.read(cx).store.column_layout(&source, &schema, &info.name);
+        data.read(cx).grid.clone().update(cx, |grid, cx| grid.keep_layout(layout, cx));
         let page = Page { filter: filter.unwrap_or_default(), ..Page::default() };
         let filter = cx.new(|cx| {
             let field = InputState::new(window, cx).placeholder("id > 100 AND status = 'new'");
@@ -102,6 +104,7 @@ impl TableTab {
                     table: table.clone(),
                     filter: Some(filter.clone()),
                 }),
+                DataEvent::Arranged => tab.save_layout(cx),
             }),
             cx.observe(&data, |_, _, cx| cx.notify()),
             cx.subscribe_in(&filter, window, |tab, _, event: &InputEvent, window, cx| {
@@ -262,7 +265,16 @@ impl TableTab {
         (self.schema, self.table) = (schema, table);
         let target = self.target();
         self.data.update(cx, |view, cx| view.change(cx, |data| data.target = target));
+        self.save_layout(cx);
         cx.notify();
+    }
+
+    fn save_layout(&self, cx: &mut Context<Self>) {
+        let Some(layout) = self.data.read(cx).grid.read(cx).layout(cx) else { return };
+        let saved = self.workspace.read(cx).store.save_column_layout(&self.source, &self.schema, &self.table, layout);
+        if let Err(error) = saved {
+            cx.emit(Action::error(format!("The layout of the columns could not be saved: {}", error.message)));
+        }
     }
 
     /// Finds the rows of other tables that belong to the rows in the grid.

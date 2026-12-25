@@ -1,6 +1,9 @@
 //! The data grid: a table of cells with a movable selection and in-place editing.
 
-use std::ops::{Range, RangeInclusive};
+use std::{
+    collections::BTreeSet,
+    ops::{Range, RangeInclusive},
+};
 
 use gpui_kit::{
     Action, App, Bounds, ClipboardItem, Context, ElementInputHandler, Entity, EntityInputHandler, EventEmitter,
@@ -19,7 +22,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px,
 };
-use rdg_db::{Column, Value};
+use rdg_db::{Column, ColumnLayout, Value};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr as _};
 
 use crate::{
@@ -101,6 +104,9 @@ pub enum GridEvent {
     RevertRows,
     /// Go to what this one of [`GridModel::links`] names.
     Follow(usize),
+    /// The columns look different now. Only a grid that [`Grid::keep_layout`] was called
+    /// for says so.
+    Arranged,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -176,10 +182,15 @@ pub struct Cells<M: GridModel> {
     model: M,
     /// One per column of the model. The gutter is not in here.
     widths: Vec<Pixels>,
+    /// The columns of the model that got their width from the user.
+    resized: BTreeSet<usize>,
     /// The columns of the model in display order, without the hidden ones.
     shown: Vec<usize>,
     /// This many of them stay at the left while the others scroll.
     pinned: usize,
+    /// What the user has made of the columns, for the next time that other ones come. Without
+    /// it, those start in the order of the model.
+    layout: Option<ColumnLayout>,
     /// Where the selection started, and the cell that moves with the arrow keys.
     selection: Option<(Cell, Cell)>,
     editing: Option<Cell>,
@@ -203,8 +214,10 @@ impl<M: GridModel> Grid<M> {
         let editor = cx.new(|cx| InputState::new(window, cx));
         let cells = Cells {
             widths: fit_widths(&model),
+            resized: BTreeSet::new(),
             shown: (0..model.columns().len()).collect(),
             pinned: 0,
+            layout: None,
             model,
             selection: None,
             editing: None,
@@ -221,22 +234,20 @@ impl<M: GridModel> Grid<M> {
             table.sortable = false;
             table
         });
-        let resized = cx.subscribe(&table, |grid, _, event: &TableEvent, cx| {
-            if let TableEvent::ColumnWidthsChanged(widths) = event {
-                grid.table.update(cx, |table, _| {
-                    let cells = table.delegate_mut();
-                    for (&column, &width) in cells.shown.iter().zip(widths.iter().skip(1)) {
-                        cells.widths[column] = width;
-                    }
-                });
+        let arranged = cx.subscribe(&table, |grid, _, event: &TableEvent, cx| match event {
+            TableEvent::ColumnWidthsChanged(widths) => {
+                grid.table.update(cx, |table, _| table.delegate_mut().resize(&widths[1..]));
+                grid.arranged(cx);
             }
+            TableEvent::MoveColumn(..) => grid.arranged(cx),
+            _ => {}
         });
         let left = cx.subscribe(&editor, |grid, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Blur) {
                 grid.commit(cx);
             }
         });
-        Self { table, editor, focus: cx.focus_handle(), _subscriptions: [resized, left] }
+        Self { table, editor, focus: cx.focus_handle(), _subscriptions: [arranged, left] }
     }
 
     fn cells<'a>(&self, cx: &'a App) -> &'a Cells<M> {
@@ -263,8 +274,7 @@ impl<M: GridModel> Grid<M> {
             let same = cells.model.columns() == model.columns();
             cells.model = model;
             if !same {
-                cells.widths = fit_widths(&cells.model);
-                (cells.shown, cells.pinned) = ((0..cells.model.columns().len()).collect(), 0);
+                cells.use_layout(&cells.layout.clone().unwrap_or_default());
             }
             cells.editing = None;
             if !keep_place {
@@ -274,6 +284,30 @@ impl<M: GridModel> Grid<M> {
         });
         if !keep_place {
             self.scroll_to_top(cx);
+        }
+    }
+
+    /// Shows the columns in this layout, and reports what the user changes about it.
+    pub fn keep_layout(&mut self, layout: ColumnLayout, cx: &mut Context<Self>) {
+        self.update_cells(cx, |cells| {
+            cells.use_layout(&layout);
+            cells.layout = Some(layout);
+        });
+    }
+
+    pub fn layout<'a>(&self, cx: &'a App) -> Option<&'a ColumnLayout> {
+        self.cells(cx).layout.as_ref()
+    }
+
+    /// The user has changed something about the columns.
+    fn arranged(&mut self, cx: &mut Context<Self>) {
+        let changed = self.table.update(cx, |table, _| {
+            let cells = table.delegate_mut();
+            let layout = cells.current_layout();
+            cells.layout.as_mut().is_some_and(|old| std::mem::replace(old, layout.clone()) != layout)
+        });
+        if changed {
+            cx.emit(GridEvent::Arranged);
         }
     }
 
@@ -540,6 +574,7 @@ impl<M: GridModel> Grid<M> {
     fn arrange_columns(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Cells<M>)) {
         self.commit(cx);
         self.update_cells(cx, |cells| cells.arrange(change));
+        self.arranged(cx);
     }
 
     fn emit_if_editable(&mut self, event: GridEvent, cx: &mut Context<Self>) {
@@ -730,13 +765,59 @@ impl<M: GridModel> Cells<M> {
         }
     }
 
-    /// Puts every hidden column behind the one that precedes it in the model.
     fn show_all(&mut self) {
+        self.show_missing(|_| true);
+    }
+
+    /// Puts columns that are not shown behind the one that precedes them in the model.
+    fn show_missing(&mut self, which: impl Fn(&Column) -> bool) {
         for column in 0..self.model.columns().len() {
-            if !self.shown.contains(&column) {
-                let before = self.shown.iter().position(|shown| shown + 1 == column);
+            if !self.shown.contains(&column) && which(&self.model.columns()[column]) {
+                let before = (0..column).rev().find_map(|before| self.shown.iter().position(|shown| *shown == before));
                 self.shown.insert(before.map_or(0, |before| before + 1).max(self.pinned), column);
             }
+        }
+    }
+
+    /// Takes over the widths of the shown columns.
+    fn resize(&mut self, widths: &[Pixels]) {
+        for (&column, &width) in self.shown.iter().zip(widths) {
+            if self.widths[column] != width {
+                self.widths[column] = width;
+                self.resized.insert(column);
+            }
+        }
+    }
+
+    fn current_layout(&self) -> ColumnLayout {
+        let name = |column: usize| self.model.columns()[column].name.clone();
+        let names = |columns: &[usize]| columns.iter().map(|&column| name(column)).collect();
+        let (pinned, others) = self.shown.split_at(self.pinned);
+        let hidden = (0..self.model.columns().len()).filter(|column| !self.shown.contains(column));
+        ColumnLayout {
+            pinned: names(pinned),
+            order: if others.is_sorted() { Vec::new() } else { names(others) },
+            hidden: hidden.map(name).collect(),
+            widths: self.resized.iter().map(|&column| (name(column), self.widths[column].into())).collect(),
+        }
+    }
+
+    fn use_layout(&mut self, layout: &ColumnLayout) {
+        let columns = self.model.columns();
+        let find = |name: &String| columns.iter().position(|column| column.name == *name);
+        self.widths = fit_widths(&self.model);
+        self.resized.clear();
+        for (column, &width) in layout.widths.iter().filter_map(|(name, width)| Some((find(name)?, width))) {
+            self.widths[column] = px(width);
+            self.resized.insert(column);
+        }
+        self.shown = layout.pinned.iter().filter_map(find).collect();
+        self.pinned = self.shown.len();
+        self.shown.extend(layout.order.iter().filter_map(find));
+        self.show_missing(|column| !layout.hidden.contains(&column.name));
+        // The other columns may be gone by now.
+        if self.shown.is_empty() {
+            self.show_all();
         }
     }
 
@@ -770,6 +851,7 @@ impl<M: GridModel> Cells<M> {
     ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
         let (grid, pinned) = (self.grid.clone(), position < self.pinned);
         let (can_hide, has_hidden) = (self.shown.len() > 1, self.hidden() > 0);
+        let is_arranged = self.current_layout() != ColumnLayout::default();
         move |menu, _, _| {
             let item = |label: &'static str, change: fn(&mut Self, usize)| {
                 let grid = grid.clone();
@@ -780,6 +862,10 @@ impl<M: GridModel> Cells<M> {
             menu.item(item(if pinned { "Unpin Column" } else { "Pin Column" }, Self::toggle_pin))
                 .item(item("Hide Column", Self::hide).disabled(!can_hide))
                 .when(has_hidden, |menu| menu.item(item("Show All Columns", |cells, _| cells.show_all())))
+                .separator()
+                .item(
+                    item("Reset Columns", |cells, _| cells.use_layout(&ColumnLayout::default())).disabled(!is_arranged),
+                )
         }
     }
 

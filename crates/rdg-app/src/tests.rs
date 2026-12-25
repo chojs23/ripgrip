@@ -695,6 +695,39 @@ fn columns_are_pinned_hidden_and_moved() {
 }
 
 #[test]
+fn the_layout_of_columns_comes_back_after_a_restart() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.choose_in_header("city", "Pin Column");
+    app.choose_in_header("email", "Hide Column");
+    app.drag_header("vip", "id");
+    let before = app.until_role(Role::ColumnHeader, "name").bounds();
+    let edge = before.top_right() + gpui_kit::point(px(-2.), px(10.));
+    app.act(|window, cx| window.drag(edge, edge + gpui_kit::point(px(70.), px(0.)), cx));
+    let width = app.until_role(Role::ColumnHeader, "name").bounds().size.width;
+    assert!(width > before.size.width);
+    let shop = rusqlite::Connection::open(app.folder.path().join("shop.db")).unwrap();
+    shop.execute_batch("ALTER TABLE customers ADD COLUMN phone TEXT DEFAULT '010'").unwrap();
+
+    let mut app = Driver::start(app.folder);
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.click_cell("city", 0, 1);
+    app.screenshot("columns after a restart");
+    app.key("shift-end");
+    app.key("secondary-c");
+    assert_eq!(app.clipboard(), "Seoul\t1\t010\t1\tAda Park");
+    assert_eq!(app.until_role(Role::ColumnHeader, "name").bounds().size.width, width);
+
+    app.choose_in_header("city", "Reset Columns");
+    app.click_cell("id", 0, 1);
+    app.key("shift-end");
+    app.key("secondary-c");
+    assert_eq!(app.clipboard(), "1\tAda Park\tada@example.com\tSeoul\t1\t010");
+}
+
+#[test]
 fn an_input_method_can_start_typing_on_a_selected_cell() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

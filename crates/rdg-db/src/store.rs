@@ -18,6 +18,7 @@ use crate::{DataSource, Result};
 /// consoles/<data source id>/console.sql
 /// consoles/<data source id>/databases.json
 /// history/<data source id>.jsonl
+/// columns/<data source id>.json
 /// ```
 ///
 /// Consoles are plain `.sql` files, so they can be searched, backed up or opened

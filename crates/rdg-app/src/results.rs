@@ -108,6 +108,8 @@ impl ResultView {
                     let (schema, table, filter) = (schema.clone(), table.clone(), filter.clone());
                     cx.emit(ResultRequest::Follow { schema, table, filter });
                 }
+                // Another query can have other columns with the same names.
+                DataEvent::Arranged => {}
             }),
             cx.observe(&data, |_, _, cx| cx.notify()),
             cx.subscribe(&filter, |view, filter, event: &InputEvent, cx| {

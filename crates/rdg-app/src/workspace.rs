@@ -143,7 +143,7 @@ impl Workspace {
             Some(source) => self.backend.forget_password(source),
             None => Ok(()),
         };
-        let forgotten = self.store.forget_history(id).and(forgotten);
+        let forgotten = self.store.forget_history(id).and(self.store.forget_column_layouts(id)).and(forgotten);
         self.sources.retain(|s| s.id != id);
         for database in self.states.remove(&id).into_iter().flat_map(|state| state.databases) {
             self.states.remove(&database.id);

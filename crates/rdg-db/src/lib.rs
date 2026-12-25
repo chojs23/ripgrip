@@ -23,6 +23,7 @@ mod error;
 pub mod export;
 mod history;
 pub mod import;
+mod layout;
 pub mod navigate;
 mod plan;
 pub mod script;
@@ -40,6 +41,7 @@ pub use catalog::{Catalog, ColumnInfo, ForeignKey, Index, Routine, RoutineKind, 
 pub use ddl::{DbObject, ObjectKind};
 pub use error::{DbError, ErrorKind, Result};
 pub use history::HistoryEntry;
+pub use layout::ColumnLayout;
 pub use plan::{Actual, Plan, Step};
 pub use secrets::{KeychainSecrets, MemorySecrets, SecretStore};
 pub use session::{Canceller, Finish, Flow, Outcome, Session, Sink};

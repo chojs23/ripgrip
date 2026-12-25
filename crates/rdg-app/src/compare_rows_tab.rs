@@ -137,7 +137,7 @@ impl CompareRowsTab {
                     tab.data.update(cx, |data, cx| data.arrange(cx, move |rows| next_sort(rows, column)));
                 }
                 DataEvent::Submit(statements) => tab.apply(statements.clone(), window, cx),
-                DataEvent::Reverted | DataEvent::Follow { .. } => {}
+                DataEvent::Reverted | DataEvent::Follow { .. } | DataEvent::Arranged => {}
             }),
             cx.observe(&data, |_, _, cx| cx.notify()),
             cx.subscribe_in(&filter, window, |tab, _, event: &InputEvent, window, cx| {

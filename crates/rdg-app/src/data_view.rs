@@ -60,6 +60,8 @@ pub enum DataEvent {
         table: String,
         filter: String,
     },
+    /// Remember the new layout of the columns.
+    Arranged,
 }
 
 impl EventEmitter<DataEvent> for DataView {}
@@ -215,6 +217,7 @@ impl DataView {
                 }
             }
             GridEvent::Sort { column } => cx.emit(DataEvent::Sort { column: *column }),
+            GridEvent::Arranged => cx.emit(DataEvent::Arranged),
         }
     }
 
