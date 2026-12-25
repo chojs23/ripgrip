@@ -2,7 +2,8 @@
 
 use gpui_kit::{App, Axis, Context, Entity, EntityId, EventEmitter, Window, prelude::*};
 use rdg_db::{
-    Console, DataSource, DbError, DbObject, ObjectKind, Result, SavedTab, TabContent, change::Item, diagram::Scope,
+    Console, DataSource, DbError, DbObject, ObjectKind, Result, SavedLayout, SavedTab, SavedTabs, TabContent,
+    change::Item, diagram::Scope,
 };
 use uuid::Uuid;
 
@@ -13,6 +14,7 @@ use crate::{
         groups::{GroupId, OpenTab, Tabs, Which},
         tab::Tab,
         waiting::{TryAgain, WaitingTab},
+        windows,
     },
     console::{ConsoleTab, Document},
     ddl_tab::DdlTab,
@@ -65,6 +67,9 @@ impl MainWindow {
                 tab.preview &= wanted.preview;
             }
             self.show_tab(open.id(), !wanted.preview, window, cx);
+            return true;
+        }
+        if self.open_elsewhere(&wanted, cx) {
             return true;
         }
         match self.build(&wanted, window, cx) {
@@ -230,8 +235,19 @@ impl MainWindow {
     }
 
     /// Shows what is in front after tabs have come, gone or moved.
-    fn show_tabs(&mut self, takes_focus: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_tabs(&mut self, takes_focus: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.tabs.settle();
+        if !self.is_main {
+            match self.tabs.active() {
+                Some(tab) => window.set_window_title(&tab.names(cx)[3]),
+                // Only the main window has something to show without tabs.
+                None => {
+                    self.about_to_close(cx);
+                    window.remove_window();
+                    return;
+                }
+            }
+        }
         self.wake(window, cx);
         if takes_focus {
             self.focus_tab(window, cx);
@@ -488,14 +504,22 @@ impl MainWindow {
     // After a restart
     // ------------------------------------------------------------------------
 
-    /// Brings back the tabs of the last run. Only those in front connect to their databases.
-    /// The others do so when the user goes to them.
+    /// Brings back the tabs and the other windows of the last run.
     pub(super) fn restore_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let saved = self.workspace.read(cx).store.load_tabs();
+        let SavedTabs { layout, others } = self.workspace.read(cx).store.load_tabs();
+        self.restore_layout(layout, window, cx);
+        for saved in others {
+            windows::open_beside(saved, None, &self.workspace, &self.explorer, cx);
+        }
+    }
+
+    /// Only the tabs in front connect to their databases. The others do so when the user goes to
+    /// them.
+    pub(super) fn restore_layout(&mut self, saved: SavedLayout, window: &mut Window, cx: &mut Context<Self>) {
         let mut tabs = Tabs::default();
-        tabs.restore(saved.layout, &mut |tab| self.place_for(tab, window, cx));
+        tabs.restore(saved, &mut |tab| self.place_for(tab, window, cx));
         self.tabs = tabs;
-        if self.tabs.active().is_some() {
+        if self.tabs.active().is_some() || !self.is_main {
             self.show_tabs(true, window, cx);
         }
     }
@@ -514,16 +538,11 @@ impl MainWindow {
     }
 
     /// Tabs are saved with every change, as an app can also end without a word.
-    pub(super) fn save_tabs(&mut self, cx: &App) {
+    pub(super) fn save_tabs(&mut self, cx: &mut App) {
         // Who changes something in a tab wants to keep it.
         for tab in self.tabs.list_mut().filter(|tab| tab.preview) {
             tab.preview = tab.view.unsaved(cx).is_none();
         }
-        let tabs = self.tabs.to_save(cx);
-        if tabs != self.tabs.saved {
-            // Losing the tabs is not worth a message.
-            let _ = self.workspace.read(cx).store.save_tabs(&tabs);
-            self.tabs.saved = tabs;
-        }
+        self.save_layout(cx);
     }
 }

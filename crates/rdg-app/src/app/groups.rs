@@ -3,7 +3,7 @@
 use std::mem;
 
 use gpui_kit::{App, Axis, EntityId, ScrollHandle};
-use rdg_db::{SavedGroup, SavedLayout, SavedSplit, SavedTab, SavedTabs};
+use rdg_db::{SavedGroup, SavedLayout, SavedSplit, SavedTab};
 
 use crate::app::tab::Tab;
 
@@ -238,8 +238,6 @@ pub struct Tabs {
     last_id: usize,
     /// The closed ones with the places they had. The last one opens again first.
     closed: Vec<(GroupId, usize, SavedTab)>,
-    /// What the file about them says.
-    pub saved: SavedTabs,
 }
 
 impl Tabs {
@@ -311,6 +309,13 @@ impl Tabs {
         if let Some(saved) = self.take(tab).and_then(|tab| tab.saved(cx)) {
             self.closed.push((group, index, saved));
         }
+        self.remember(&[]);
+    }
+
+    /// These were closed in another window, and can be opened again in this one.
+    pub fn remember(&mut self, closed: &[SavedTab]) {
+        let place = self.current().id;
+        self.closed.extend(closed.iter().map(|saved| (place, usize::MAX, saved.clone())));
         let too_many = self.closed.len().saturating_sub(MAX_CLOSED);
         self.closed.drain(..too_many);
     }
@@ -432,8 +437,8 @@ impl Tabs {
     // The file about the tabs
     // ------------------------------------------------------------------------
 
-    pub fn to_save(&self, cx: &App) -> SavedTabs {
-        SavedTabs { layout: self.layout.to_save(self.current().id, cx).unwrap_or_default() }
+    pub fn to_save(&self, cx: &App) -> SavedLayout {
+        self.layout.to_save(self.current().id, cx).unwrap_or_default()
     }
 
     /// Makes the groups that are in the file. `open` makes the tabs in them, if they still can

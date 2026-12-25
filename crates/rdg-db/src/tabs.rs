@@ -14,6 +14,16 @@ use crate::{
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SavedTabs {
+    /// Those of the main window.
+    pub layout: SavedLayout,
+    pub others: Vec<SavedWindow>,
+}
+
+/// A window next to the main one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedWindow {
+    /// Left, top, width and height.
+    pub bounds: [f32; 4],
     pub layout: SavedLayout,
 }
 
@@ -28,6 +38,15 @@ pub enum SavedLayout {
 impl Default for SavedLayout {
     fn default() -> Self {
         SavedLayout::Group(SavedGroup::default())
+    }
+}
+
+impl SavedLayout {
+    pub fn tabs(&self) -> Vec<&SavedTab> {
+        match self {
+            SavedLayout::Group(group) => group.tabs.iter().collect(),
+            SavedLayout::Split(split) => split.parts.iter().flat_map(SavedLayout::tabs).collect(),
+        }
     }
 }
 

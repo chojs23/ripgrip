@@ -96,6 +96,14 @@ impl Tab {
         }
     }
 
+    /// Why taking this tab to another window would lose something. Text goes along.
+    pub fn lost_by_moving(&self, cx: &App) -> Option<String> {
+        match self {
+            Tab::Console(tab) if tab.read(cx).loses_only_text(cx) => None,
+            _ => self.unsaved(cx),
+        }
+    }
+
     /// What it takes to open the tab again. `None` for those that start with a choice.
     pub fn saved(&self, cx: &App) -> Option<SavedTab> {
         let content = match self {

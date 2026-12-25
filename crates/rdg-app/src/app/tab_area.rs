@@ -286,6 +286,9 @@ fn tab_menu(menu: PopupMenu, tab: EntityId, app: &WeakEntity<MainWindow>, cx: &A
         }))
     });
     let pin = if is_pinned { "Unpin Tab" } else { "Pin Tab" };
+    let is_main = entity.read(cx).is_main;
+    let change_window = if is_main { "Open in New Window" } else { "Move to Main Window" };
+    let can_be_opened_again = tabs.iter().any(|open| open.id() == tab && open.saved(cx).is_some());
     let (has_others, is_split) = (group.list.len() > 1, tabs.is_split());
     menu.item(item("Reopen Closed Tab", tabs.has_closed(), |app, _, _, window, cx| app.reopen_tab(window, cx)))
         .separator()
@@ -300,4 +303,5 @@ fn tab_menu(menu: PopupMenu, tab: EntityId, app: &WeakEntity<MainWindow>, cx: &A
         .item(item("Move to Opposite Group", is_split, |app, tab, _, window, cx| {
             app.move_to_next_group(tab, window, cx);
         }))
+        .item(item(change_window, can_be_opened_again, |app, tab, _, window, cx| app.change_window(tab, window, cx)))
 }

@@ -180,11 +180,23 @@ impl ConsoleTab {
         if self.in_transaction {
             return Some(format!("{name} has an open transaction. Closing it rolls the transaction back."));
         }
-        if self.is_unsaved_file() {
-            return Some(format!("{name} has changes that are not saved."));
-        }
         let count = self.unsaved_edits(cx);
-        (count > 0).then(|| format!("{name}: {} to its results not submitted.", counted(count, "change")))
+        if count > 0 {
+            return Some(format!("{name}: {} to its results not submitted.", counted(count, "change")));
+        }
+        self.is_unsaved_file().then(|| format!("{name} has changes that are not saved."))
+    }
+
+    /// Whether the text of a file is all that closing this tab would lose.
+    pub fn loses_only_text(&self, cx: &App) -> bool {
+        self.is_unsaved_file() && !self.in_transaction && self.unsaved_edits(cx) == 0
+    }
+
+    /// Goes on with text that is not in the file yet.
+    pub fn put_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.editor.update(cx, |editor, cx| editor.set_text(text, window, cx));
+        self.unsaved_text = true;
+        cx.notify();
     }
 
     fn unsaved_edits(&self, cx: &App) -> usize {

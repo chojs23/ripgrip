@@ -6,6 +6,7 @@ mod tab;
 mod tab_area;
 mod tabs;
 mod waiting;
+mod windows;
 
 use std::{collections::BTreeSet, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
@@ -39,13 +40,14 @@ use crate::{
     action::{Action, Status, counted},
     app::{
         commands::{
-            CloseAllTabs, CloseOtherTabs, CloseTab, Explain, GoToName, Hide, HideOthers, MENUS_IN_WINDOW, Minimize,
-            MoveToNextSplit, NextSplit, NextTab, OpenFile, OpenSettings, OpenTemplates, PinTab, PreviousSplit,
-            PreviousTab, Quit, Reload, ReopenTab, Run, Save, SaveAs, ShowHistory, SplitDown, SplitRight,
+            ChangeWindow, CloseAllTabs, CloseOtherTabs, CloseTab, Explain, GoToName, Hide, HideOthers, MENUS_IN_WINDOW,
+            Minimize, MoveToNextSplit, NextSplit, NextTab, OpenFile, OpenSettings, OpenTemplates, PinTab,
+            PreviousSplit, PreviousTab, Quit, Reload, ReopenTab, Run, Save, SaveAs, ShowHistory, SplitDown, SplitRight,
             ToggleExplorer, TurnSplit, Unsplit, UnsplitAll, commands, menus,
         },
         groups::{Tabs, Which},
         tab::Tab,
+        windows::Windows,
     },
     backend::{Backend, Work},
     compare_rows_tab::CompareRowsTab,
@@ -125,9 +127,16 @@ pub fn open_window(store: Store, secrets: Arc<dyn SecretStore>, cx: &mut App) ->
     // The display it was on may be gone.
     let visible = saved_bounds.filter(|bounds| cx.displays().iter().any(|d| d.bounds().intersects(bounds)));
     let bounds = visible.unwrap_or_else(|| Bounds::centered(None, size(px(1280.), px(820.)), cx));
-    let options = WindowOptions {
+    cx.set_quit_mode(QuitMode::LastWindowClosed);
+    Ok(gpui_kit::open_window(window_options(bounds), cx, move |window, cx| {
+        cx.new(|cx| MainWindow::new(store, backend, saved.dark, window, cx))
+    }))
+}
+
+fn window_options(bounds: Bounds<Pixels>) -> WindowOptions {
+    WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        window_min_size: Some(size(px(800.), px(500.))),
+        window_min_size: Some(size(px(600.), px(400.))),
         app_id: Some(NAME.into()),
         // On Linux the window manager would draw a second title bar above ours.
         window_decorations: Some(WindowDecorations::Client),
@@ -137,15 +146,15 @@ pub fn open_window(store: Store, secrets: Arc<dyn SecretStore>, cx: &mut App) ->
             ..TitleBar::title_bar_options()
         }),
         ..TitleBar::window_options()
-    };
-    cx.set_quit_mode(QuitMode::LastWindowClosed);
-    Ok(gpui_kit::open_window(options, cx, move |window, cx| {
-        cx.new(|cx| MainWindow::new(store, backend, saved.dark, window, cx))
-    }))
+    }
 }
 
+/// The window with the explorer, or one next to it that has only tabs.
 pub struct MainWindow {
+    handle: AnyWindowHandle,
+    is_main: bool,
     workspace: Entity<Workspace>,
+    /// All windows know the one that is in the main window.
     explorer: Entity<Explorer>,
     menu_bar: Option<Entity<AppMenuBar>>,
     explorer_visible: bool,
@@ -182,6 +191,53 @@ impl MainWindow {
         });
         let workspace = cx.new(|_| workspace);
         let explorer = cx.new(|cx| Explorer::new(&workspace, window, cx));
+        let mut app = Self::with(workspace, explorer, true, window, cx);
+        app.status = status;
+        app.dark = dark;
+        app.menu_bar = MENUS_IN_WINDOW.then(|| AppMenuBar::new(cx));
+        app._subscriptions.extend([
+            cx.subscribe_in(&app.explorer, window, |app, _, action: &Action, window, cx| {
+                app.handle(action, window, cx);
+            }),
+            cx.observe_window_appearance(window, |app, window, cx| {
+                if app.dark.is_none() {
+                    theme::set_mode(window.appearance().into(), cx);
+                }
+            }),
+        ]);
+
+        let (entity, handle) = (cx.weak_entity(), app.handle);
+        App::on_action(cx, move |_: &Quit, cx| {
+            let app = entity.clone();
+            // While an action is handled, its window cannot be updated.
+            cx.defer(move |cx| {
+                let quit = handle.update(cx, |_, window, cx| app.update(cx, |app, cx| app.may_close(window, cx)));
+                if let Ok(Ok(true)) = quit {
+                    cx.quit();
+                }
+            });
+        });
+        app.restore_tabs(window, cx);
+        app
+    }
+
+    /// A window next to the main one.
+    fn beside(
+        workspace: Entity<Workspace>,
+        explorer: Entity<Explorer>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::with(workspace, explorer, false, window, cx)
+    }
+
+    fn with(
+        workspace: Entity<Workspace>,
+        explorer: Entity<Explorer>,
+        is_main: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let subscriptions = vec![
             // The control that had the focus may go away, such as a menu that opened a
             // dialog. Shortcuts only work while something in the window has the focus.
@@ -194,17 +250,18 @@ impl MainWindow {
                 app.wake(window, cx);
                 cx.notify();
             }),
-            cx.subscribe_in(&workspace, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)),
-            cx.subscribe_in(&explorer, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)),
+            cx.subscribe_in(&workspace, window, |app, _, action: &Action, window, cx| {
+                if app.is_in_front(cx) {
+                    app.handle(action, window, cx);
+                }
+            }),
             cx.observe_window_activation(window, |app, window, cx| {
                 if window.is_window_active() {
                     app.follow_files(window, cx);
                 }
             }),
-            cx.observe_window_appearance(window, |app, window, cx| {
-                if app.dark.is_none() {
-                    theme::set_mode(window.appearance().into(), cx);
-                }
+            cx.observe_window_bounds(window, |app, window, cx| {
+                app.save_bounds(window.window_bounds().get_bounds(), cx);
             }),
             cx.on_app_quit(|app, cx| {
                 let _ = app.save_consoles(cx);
@@ -212,41 +269,30 @@ impl MainWindow {
                 async {}
             }),
         ];
-
-        let (app, handle) = (cx.weak_entity(), window.window_handle());
-        App::on_action(cx, move |_: &Quit, cx| {
-            let app = app.clone();
-            // While an action is handled, its window cannot be updated.
-            cx.defer(move |cx| {
-                let quit = handle.update(cx, |_, window, cx| app.update(cx, |app, cx| app.may_close(window, cx)));
-                if let Ok(Ok(true)) = quit {
-                    cx.quit();
-                }
-            });
-        });
         let app = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
             app.update(cx, |app, cx| app.may_close(window, cx)).unwrap_or(true)
         });
-
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        let mut app = Self {
+        let app = Self {
+            handle: window.window_handle(),
+            is_main,
             workspace,
             explorer,
-            menu_bar: MENUS_IN_WINDOW.then(|| AppMenuBar::new(cx)),
-            explorer_visible: true,
+            menu_bar: None,
+            explorer_visible: is_main,
             tabs: Tabs::default(),
-            status,
+            status: Status::default(),
             status_timer: None,
             focus,
             password_prompt: WeakEntity::new_invalid(),
             quit_question: None,
             quitting: false,
-            dark,
+            dark: None,
             _subscriptions: subscriptions,
         };
-        app.restore_tabs(window, cx);
+        Windows::add(&app, cx.weak_entity(), window.window_bounds().get_bounds(), cx);
         app
     }
 
@@ -380,10 +426,12 @@ impl MainWindow {
                     self.open_beside(wanted, window, cx);
                 }
             }
-            Action::ShowDdl { column, .. } => {
+            Action::ShowDdl { object, column, .. } => {
                 let Some(wanted) = self.wanted(action, cx) else { return };
                 let was_open = self.open(wanted, window, cx);
-                if let Some(Tab::Ddl(tab)) = self.tabs.active() {
+                if let Some(Tab::Ddl(tab)) = self.tabs.active()
+                    && tab.read(cx).object == *object
+                {
                     tab.update(cx, |tab, cx| match was_open {
                         // The object may have changed since then.
                         true => tab.load(column.clone(), window, cx),
@@ -559,17 +607,20 @@ impl MainWindow {
     fn migrated(&mut self, source: Uuid, schema: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.say(Status { text: format!("{schema} changed"), is_error: false }, cx);
         self.structure_changed(source, None, window, cx);
-        for tab in self.tabs.iter() {
-            if let Tab::Compare(tab) = tab
-                && tab.read(cx).is_about(source)
-            {
-                tab.update(cx, |tab, cx| tab.load(window, cx));
+        self.in_all_windows(window, cx, move |app, window, cx| {
+            for tab in app.tabs.iter() {
+                if let Tab::Compare(tab) = tab
+                    && tab.read(cx).is_about(source)
+                {
+                    tab.update(cx, |tab, cx| tab.load(window, cx));
+                }
             }
-        }
+        });
     }
 
     fn renamed(&mut self, source: Uuid, item: &Item, name: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.follow_rename(source, item, name, cx);
+        let (renamed, new_name) = (item.clone(), name.to_owned());
+        self.in_all_windows(window, cx, move |app, _, cx| app.follow_rename(source, &renamed, &new_name, cx));
         let text = if item.name() == name { format!("{name} changed") } else { format!("Renamed to {name}") };
         self.say(Status { text, is_error: false }, cx);
         let object = match item {
@@ -581,7 +632,8 @@ impl MainWindow {
     }
 
     fn dropped(&mut self, source: Uuid, item: &Item, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_dropped(source, item, window, cx);
+        let gone = item.clone();
+        self.in_all_windows(window, cx, move |app, window, cx| app.close_dropped(source, &gone, window, cx));
         self.say(Status { text: format!("{} dropped", item.name()), is_error: false }, cx);
         let table = if let Item::Part { table, .. } = item { Some(table) } else { None };
         self.structure_changed(source, table, window, cx);
@@ -666,11 +718,13 @@ impl MainWindow {
             let _ = app.update(cx, |app, cx| {
                 app.say(Status { text, is_error: false }, cx);
                 app.structure_changed(id, None, window, cx);
-                for tab in app.tabs_of(id, cx) {
-                    if let Tab::Table(tab) = tab {
-                        tab.update(cx, |tab, cx| tab.rows_changed(window, cx));
+                app.in_all_windows(window, cx, move |app, window, cx| {
+                    for tab in app.tabs_of(id, cx) {
+                        if let Tab::Table(tab) = tab {
+                            tab.update(cx, |tab, cx| tab.rows_changed(window, cx));
+                        }
                     }
-                }
+                });
             });
             if let Some(warning) = outcome.warning {
                 tell("Not Everything Has Worked", warning, window, cx);
@@ -716,14 +770,17 @@ impl MainWindow {
     }
 
     fn rows_changed(&mut self, source: Uuid, table: &DbObject, window: &mut Window, cx: &mut Context<Self>) {
-        for tab in self.tabs_of(source, cx) {
-            if let Tab::Table(tab) = tab
-                && (&tab.read(cx).schema, &tab.read(cx).table) == (&table.schema, &table.name)
-            {
-                tab.update(cx, |tab, cx| tab.rows_changed(window, cx));
+        let table = table.clone();
+        self.in_all_windows(window, cx, move |app, window, cx| {
+            for tab in app.tabs_of(source, cx) {
+                if let Tab::Table(tab) = tab
+                    && (&tab.read(cx).schema, &tab.read(cx).table) == (&table.schema, &table.name)
+                {
+                    tab.update(cx, |tab, cx| tab.rows_changed(window, cx));
+                }
             }
-        }
-        cx.notify();
+            cx.notify();
+        });
     }
 
     /// Loads the structure again, which table tabs follow, and the SQL of the object.
@@ -735,14 +792,17 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) {
         self.workspace.update(cx, |workspace, cx| workspace.refresh(source, cx));
-        for tab in self.tabs_of(source, cx) {
-            if let Tab::Ddl(tab) = tab
-                && Some(&tab.read(cx).object) == object
-            {
-                tab.update(cx, |tab, cx| tab.load(None, window, cx));
+        let object = object.cloned();
+        self.in_all_windows(window, cx, move |app, window, cx| {
+            for tab in app.tabs_of(source, cx) {
+                if let Tab::Ddl(tab) = tab
+                    && Some(&tab.read(cx).object) == object.as_ref()
+                {
+                    tab.update(cx, |tab, cx| tab.load(None, window, cx));
+                }
             }
-        }
-        cx.notify();
+            cx.notify();
+        });
     }
 
     fn hide_schemas(&mut self, source: Uuid, hidden: BTreeSet<String>, cx: &mut Context<Self>) {
@@ -776,18 +836,22 @@ impl MainWindow {
     }
 
     fn remove_source(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
-        for error in self.save_consoles(cx) {
-            self.show(Err(error), cx);
-        }
-        self.drop_tabs(window, cx, |tab, cx| tab.source(cx).root() == id);
+        self.in_all_windows(window, cx, move |app, window, cx| {
+            for error in app.save_consoles(cx) {
+                app.show(Err(error), cx);
+            }
+            app.drop_tabs(window, cx, |tab, cx| tab.source(cx).root() == id);
+        });
         let removed = self.workspace.update(cx, |workspace, cx| workspace.remove(id, cx));
         self.show(removed, cx);
     }
 
     fn delete_console(&mut self, console: &Console, window: &mut Window, cx: &mut Context<Self>) {
-        let content = TabContent::Console(console.name.clone());
-        self.drop_tabs(window, cx, |tab, cx| {
-            tab.saved(cx).is_some_and(|tab| (tab.source, &tab.content) == (console.source, &content))
+        let (source, content) = (console.source, TabContent::Console(console.name.clone()));
+        self.in_all_windows(window, cx, move |app, window, cx| {
+            app.drop_tabs(window, cx, |tab, cx| {
+                tab.saved(cx).is_some_and(|tab| (tab.source, &tab.content) == (source, &content))
+            });
         });
         let deleted = self.workspace.update(cx, |workspace, cx| workspace.delete_console(console, cx));
         self.show(deleted, cx);
@@ -831,25 +895,32 @@ impl MainWindow {
 
     /// Saves what can be saved, and asks about the rest.
     fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Bounds { origin, size } = window.window_bounds().get_bounds();
-        let bounds = [origin.x, origin.y, size.width, size.height].map(f32::from);
-        // Losing the window position is not worth a question.
-        let _ = self.workspace.read(cx).store.save_window(&WindowState { bounds: Some(bounds), dark: self.dark });
-
-        self.save_tabs(cx);
-
-        let failed = self.save_consoles(cx).into_iter().map(|e| format!("A console could not be saved: {}", e.message));
-        let reasons: Vec<String> = failed.chain(self.tabs.iter().filter_map(|tab| tab.unsaved(cx))).collect();
-        if self.quitting || reasons.is_empty() {
+        let bounds = window.window_bounds().get_bounds();
+        self.save_bounds(bounds, cx);
+        if self.is_main {
+            let bounds = [bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height].map(f32::from);
+            // Losing the window position is not worth a question.
+            let _ = self.workspace.read(cx).store.save_window(&WindowState { bounds: Some(bounds), dark: self.dark });
+        }
+        let lost = self.save_before_closing(cx);
+        if self.quitting || lost.is_empty() {
+            self.about_to_close(cx);
             return true;
         }
         if let Some(open) = self.quit_question.take() {
             window.close_dialog_by_id(open, cx);
         }
-        let question = Question { title: "Quit?", message: reasons.join("\n"), button: "Quit" };
-        self.quit_question = Some(self.confirm(question, window, cx, |app, _, cx| {
+        // The question may be about something in another window.
+        window.activate_window();
+        let (title, button) = if self.is_main { ("Quit?", "Quit") } else { ("Close Window?", "Close") };
+        let question = Question { title, message: lost.join("\n"), button };
+        self.quit_question = Some(self.confirm(question, window, cx, |app, window, cx| {
             app.quitting = true;
-            cx.quit();
+            if app.is_main {
+                cx.quit();
+            } else if app.may_close(window, cx) {
+                window.remove_window();
+            }
         }));
         false
     }
@@ -942,6 +1013,12 @@ impl MainWindow {
         self.join_groups(true, window, cx);
     }
 
+    fn on_change_window(&mut self, _: &ChangeWindow, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.tabs.active_id() {
+            self.change_window(tab, window, cx);
+        }
+    }
+
     fn on_open_file(&mut self, _: &OpenFile, window: &mut Window, cx: &mut Context<Self>) {
         choose_file(window, cx, Self::open_file);
     }
@@ -971,6 +1048,9 @@ impl MainWindow {
 
     /// Goes to the explorer, or hides it if the user is already there.
     fn on_toggle_explorer(&mut self, _: &ToggleExplorer, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.is_main {
+            return self.go_to_explorer(cx);
+        }
         // Without a data source there is no tree to go to.
         let is_empty = self.workspace.read(cx).sources().is_empty();
         let show = !self.explorer_visible || !(is_empty || self.explorer.read(cx).has_focus(window));
@@ -1050,6 +1130,17 @@ impl MainWindow {
 
     fn title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = palette(cx);
+        // On Linux the button of the title bar closes the window without asking.
+        let close = cx.listener(|app, _, window, cx| {
+            if app.may_close(window, cx) {
+                window.remove_window();
+            }
+        });
+        let bar = TitleBar::new().h(TITLE_BAR_HEIGHT).on_close_window(close);
+        if !self.is_main {
+            let title = self.tabs.active().map(|tab| tab.names(cx)[3].clone());
+            return bar.child(div().font_weight(FontWeight::SEMIBOLD).children(title));
+        }
         let source = self.current_source(cx).and_then(|id| self.workspace.read(cx).source(id));
         let badge = source.map(|source| {
             h_flex()
@@ -1068,12 +1159,6 @@ impl MainWindow {
             theme::set_mode(if dark { ThemeMode::Light } else { ThemeMode::Dark }, cx);
         }));
         let name = h_flex().gap(px(8.)).font_weight(FontWeight::SEMIBOLD).children(badge).child(title);
-        // On Linux the button of the title bar closes the window without asking.
-        let close = cx.listener(|app, _, window, cx| {
-            if app.may_close(window, cx) {
-                window.remove_window();
-            }
-        });
         // Windows moves the window by itself where the title bar can be dragged, and keeps the
         // end of a click there. So this place must not count as a part of the bar.
         let settings = icon_button(IconName::Settings, "Settings", true, cx)
@@ -1081,7 +1166,7 @@ impl MainWindow {
         let buttons = h_flex().mr(px(8.)).gap(px(4.)).occlude().child(theme).child(settings);
         let menu_bar = self.menu_bar.clone().map(|bar| h_flex().h_full().flex_none().occlude().child(bar));
         let start = h_flex().h_full().gap(px(12.)).children(menu_bar).child(name);
-        TitleBar::new().h(TITLE_BAR_HEIGHT).on_close_window(close).child(start).child(buttons)
+        bar.child(start).child(buttons)
     }
 
     fn stripe(&self, cx: &mut Context<Self>) -> Div {
@@ -1137,23 +1222,31 @@ impl MainWindow {
 impl Render for MainWindow {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
-        let explorer = div().size_full().pr(ISLAND_GAP).child(island(self.explorer.clone(), cx));
-        let panels = h_resizable("window-split")
-            .child(
-                resizable_panel()
+        let panels = match self.is_main {
+            false => self.tab_area(cx),
+            true => {
+                let explorer = div().size_full().pr(ISLAND_GAP).child(island(self.explorer.clone(), cx));
+                let explorer = resizable_panel()
                     .visible(self.explorer_visible)
                     .size(px(300.))
                     .size_range(px(180.)..px(600.))
                     .fixed()
-                    .child(explorer),
-            )
-            .child(resizable_panel().child(self.tab_area(cx)));
+                    .child(explorer);
+                h_resizable("window-split")
+                    .child(explorer)
+                    .child(resizable_panel().child(self.tab_area(cx)))
+                    .into_any_element()
+            }
+        };
         let center = h_flex()
             .items_stretch()
             .flex_1()
             .min_h_0()
             .pr(ISLAND_GAP)
-            .child(self.stripe(cx))
+            .map(|center| match self.is_main {
+                true => center.child(self.stripe(cx)),
+                false => center.pl(ISLAND_GAP),
+            })
             .child(div().flex_1().min_w_0().h_full().child(panels));
         v_flex()
             .id("main-window")
@@ -1176,6 +1269,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_turn_split))
             .on_action(cx.listener(Self::on_unsplit))
             .on_action(cx.listener(Self::on_unsplit_all))
+            .on_action(cx.listener(Self::on_change_window))
             .on_action(cx.listener(Self::on_open_file))
             .on_action(cx.listener(Self::on_save))
             .on_action(cx.listener(Self::on_save_as))

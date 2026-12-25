@@ -1,0 +1,52 @@
+//! Tabs in windows of their own.
+
+use super::*;
+
+impl Driver {
+    /// Goes on in the window that is next to the main one.
+    #[track_caller]
+    fn enter_other_window(&mut self) -> AnyWindowHandle {
+        let main = self.window;
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.window == main {
+            assert!(Instant::now() < deadline, "no other window has opened");
+            self.cx.run_until_parked();
+            let windows = self.cx.update(|cx| cx.windows());
+            self.window = windows.into_iter().find(|window| *window != main).unwrap_or(main);
+        }
+        main
+    }
+}
+
+#[test]
+fn a_tab_gets_its_own_window_and_comes_back() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    for name in ["customers", "orders"] {
+        app.open_tree_item(name);
+        app.until_role(Role::Tab, name);
+    }
+    app.choose_in_menu(Role::Tab, "orders", "Open in New Window");
+    app.until_role(Role::ColumnHeader, "vip");
+    assert_eq!(app.tabs(), ["customers"]);
+    let main = app.enter_other_window();
+    app.until_role(Role::ColumnHeader, "total");
+    app.screenshot("own window");
+    assert_eq!(app.tabs(), ["orders"]);
+    app.window = main;
+    app.key("secondary-q");
+
+    let mut app = Driver::start(app.folder);
+    app.until_role(Role::ColumnHeader, "vip");
+    // A table that is open somewhere does not open twice.
+    app.open_tree_item("orders");
+    assert_eq!(app.tabs(), ["customers"]);
+    let main = app.enter_other_window();
+    app.until_role(Role::ColumnHeader, "total");
+
+    app.choose_in_menu(Role::Tab, "orders", "Move to Main Window");
+    app.window = main;
+    app.until_role(Role::ColumnHeader, "total");
+    assert_eq!(app.tabs(), ["customers", "orders"]);
+    assert_eq!(app.cx.update(|cx| cx.windows()), [main]);
+}

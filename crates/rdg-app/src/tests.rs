@@ -5,6 +5,7 @@
 mod chart;
 mod editor;
 mod splits;
+mod windows;
 
 use std::{
     io::{Read as _, Write as _},
@@ -199,7 +200,8 @@ impl Driver {
     fn act<R>(&mut self, act: impl FnOnce(&mut Window, &mut App) -> R) -> R {
         let result = self.cx.update_window(self.window, |_, window, cx| act(window, cx)).unwrap();
         self.cx.run_until_parked();
-        self.cx.update_window(self.window, |_, window, cx| window.render_frame(cx)).unwrap();
+        // What was done can have closed the window.
+        let _ = self.cx.update_window(self.window, |_, window, cx| window.render_frame(cx));
         self.cx.run_until_parked();
         result
     }
