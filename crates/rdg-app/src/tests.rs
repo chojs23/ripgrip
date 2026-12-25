@@ -775,6 +775,74 @@ fn open_tabs_come_back_after_a_restart() {
 }
 
 #[test]
+fn closed_tabs_open_again_and_pinned_ones_stay() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    for name in ["customers", "orders", "open_orders"] {
+        app.open_tree_item(name);
+        app.until_role(Role::Tab, name);
+    }
+    app.key("secondary-shift-l");
+    app.until_role(Role::Tab, "console");
+    app.choose_in_menu(Role::Tab, "orders", "Pin Tab");
+    assert_eq!(app.tabs(), ["orders", "customers", "open_orders", "console"]);
+    app.screenshot("pinned tab");
+    app.choose_in_menu(Role::Tab, "open_orders", "Close Others");
+    assert_eq!(app.tabs(), ["orders", "open_orders"]);
+    app.key("secondary-shift-t");
+    app.key("secondary-shift-t");
+    assert_eq!(app.tabs(), ["orders", "customers", "open_orders", "console"]);
+}
+
+#[test]
+fn a_single_click_shows_tables_in_one_preview_tab() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    app.click("Settings");
+    let preview = app.until_role(Role::CheckBox, "Show a table with a single click");
+    app.click_element(&preview, 1);
+    app.screenshot("preview setting");
+    app.key("escape");
+    app.click_role(Role::TreeItem, "customers");
+    app.until_role(Role::ColumnHeader, "vip");
+    app.click_role(Role::TreeItem, "orders");
+    app.until_role(Role::ColumnHeader, "total");
+    app.screenshot("preview tab");
+    assert_eq!(app.tabs(), ["orders"]);
+    app.open_tree_item("orders");
+    app.click_role(Role::TreeItem, "customers");
+    assert_eq!(app.tabs(), ["orders", "customers"]);
+}
+
+#[test]
+fn tabs_can_be_reached_and_moved() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    for name in ["customers", "orders", "open_orders"] {
+        app.open_tree_item(name);
+        app.until_role(Role::Tab, name);
+    }
+    let (next, previous) =
+        if cfg!(target_os = "macos") { ("cmd-}", "cmd-{") } else { ("ctrl-pagedown", "ctrl-pageup") };
+    app.key(next);
+    app.until_role(Role::ColumnHeader, "vip");
+    app.key(previous);
+    app.key(previous);
+    app.until_role(Role::ColumnHeader, "total");
+    app.click("All Tabs");
+    app.screenshot("all tabs");
+    app.click_role(Role::MenuItem, "customers");
+    app.until_role(Role::ColumnHeader, "vip");
+
+    let from = app.until_role(Role::Tab, "customers").bounds().center();
+    let to = app.until_role(Role::Tab, "open_orders").bounds().center();
+    app.act(|window, cx| window.drag(from, to, cx));
+    assert_eq!(app.tabs(), ["orders", "open_orders", "customers"]);
+    app.until_role(Role::ColumnHeader, "vip");
+}
+
+#[test]
 fn the_layout_of_columns_comes_back_after_a_restart() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

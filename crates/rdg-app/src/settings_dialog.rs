@@ -139,7 +139,7 @@ fn heading(text: &'static str) -> Div {
 impl Render for SettingsDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
-        let Settings { code_size, page_size, column_names, format, shortcuts, .. } = settings(cx).clone();
+        let Settings { code_size, page_size, column_names, preview_tabs, format, shortcuts, .. } = settings(cx).clone();
         let (form, other) = (cx.entity(), cx.entity());
         let code_size = choice(
             "Font Size",
@@ -161,6 +161,13 @@ impl Render for SettingsDialog {
             .on_change(cx.listener(|form, on: &bool, _, cx| {
                 let on = *on;
                 form.change(|settings| settings.column_names = on, cx);
+            }));
+        let preview_tabs = Checkbox::new("preview-tabs")
+            .accessibility_label("Show a table with a single click")
+            .checked(preview_tabs)
+            .on_change(cx.listener(|form, on: &bool, _, cx| {
+                let on = *on;
+                form.change(|settings| settings.preview_tabs = on, cx);
             }));
 
         let form = cx.entity();
@@ -207,6 +214,7 @@ impl Render for SettingsDialog {
             .child(row("Font size of SQL and data").child(code_size))
             .child(row("Rows per page").child(page_size))
             .child(row("Column names in front of inserted values").child(column_names))
+            .child(row("Show a table with a single click").child(preview_tabs))
             .child(
                 row("Formatted SQL")
                     .child(small_text("Keywords", colors.text_muted))

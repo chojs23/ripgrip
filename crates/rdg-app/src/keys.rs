@@ -66,13 +66,20 @@ pub struct Command {
     pub id: &'static str,
     pub label: &'static str,
     pub area: Area,
-    default: &'static str,
+    default: Option<&'static str>,
     action: Box<dyn Action>,
 }
 
 impl Command {
-    pub fn new(area: Area, id: &'static str, label: &'static str, default: &'static str, action: impl Action) -> Self {
-        Self { id, label, area, default, action: Box::new(action) }
+    /// Without a default key, it is up to the user to give it one.
+    pub fn new(
+        area: Area,
+        id: &'static str,
+        label: &'static str,
+        default: impl Into<Option<&'static str>>,
+        action: impl Action,
+    ) -> Self {
+        Self { id, label, area, default: default.into(), action: Box::new(action) }
     }
 }
 
@@ -118,7 +125,7 @@ fn key_of(command: &Command, shortcuts: &Shortcuts, cx: &App) -> Option<String> 
         Some(Some(key)) => parse(key, cx).map(|_| key.clone()),
         None => None,
     };
-    Some(chosen.unwrap_or_else(|| command.default.to_owned()))
+    chosen.or_else(|| command.default.map(str::to_owned))
 }
 
 fn parse(key: &str, cx: &App) -> Option<Keystroke> {

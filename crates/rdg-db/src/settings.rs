@@ -23,6 +23,9 @@ pub struct Settings {
     pub format: Format,
     /// Made by the user. One with the name of a built-in template replaces it.
     pub templates: Vec<Template>,
+    /// Whether one click on a table in the explorer shows it, in a tab that the next one takes
+    /// over. Each click runs a query, so this is off at first.
+    pub preview_tabs: bool,
     /// Whether the folders of the keys are shown next to them, for Redis.
     pub key_folders: bool,
     /// The keys of the commands that the user has changed, by the id of the command. `None`
@@ -72,6 +75,7 @@ impl Default for Settings {
             code_size: 13,
             page_size: 500,
             column_names: true,
+            preview_tabs: false,
             format: Format::default(),
             templates: Vec::new(),
             key_folders: false,

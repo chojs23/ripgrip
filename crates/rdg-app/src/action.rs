@@ -22,6 +22,9 @@ pub enum Action {
         sql: String,
     },
     OpenConsole(Console),
+    /// Opens what another action asks for, in a tab that the next one of these takes over. The
+    /// focus stays where it is.
+    Preview(Box<Action>),
     DeleteConsole(Console),
     OpenTable {
         source: Uuid,

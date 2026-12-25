@@ -35,6 +35,7 @@ use crate::{
     action::{Action, counted, grouped},
     app::NewConsole,
     keys::{Area, Command, bind},
+    settings::settings,
     theme::{self, Palette, TEXT, palette},
     widgets::{MenuKey, TreeRow, icon_button, opens_menu, toolbar, tree_row},
     workspace::{FirstLoaded, SourceState, Workspace},
@@ -505,10 +506,9 @@ impl Explorer {
 
     /// Double click or Enter: opens what can be opened, and unfolds the rest.
     fn activate(&mut self, node: &Node, cx: &mut Context<Self>) {
-        match &node.target {
-            Target::Object(object) => cx.emit(open_object(node.source, object)),
-            Target::Console(console) => cx.emit(Action::OpenConsole(console.clone())),
-            Target::Keys => cx.emit(Action::OpenKeys(node.source)),
+        match (&node.target, opening(node)) {
+            (Target::Console(console), _) => cx.emit(Action::OpenConsole(console.clone())),
+            (_, Some(action)) => cx.emit(action),
             _ if node.open.is_some() => self.toggle(node, cx),
             _ => {}
         }
@@ -642,6 +642,10 @@ impl Explorer {
             .on_click(cx.listener(move |explorer, event: &gpui_kit::ClickEvent, _, cx| {
                 if event.click_count() == 2 {
                     explorer.activate(&nodes[index], cx);
+                } else if settings(cx).preview_tabs
+                    && let Some(action) = opening(&nodes[index])
+                {
+                    cx.emit(Action::Preview(Box::new(action)));
                 }
             }))
             .when(is_message, |row| row.tooltip(move |window, cx| Tooltip::new(full_text.clone()).build(window, cx)))
@@ -712,6 +716,15 @@ pub fn object_icon(kind: &ObjectKind, colors: &Palette) -> (IconName, Hsla) {
 }
 
 /// A table opens with its rows, and a routine with its code.
+/// Shows the data or the SQL of what the node stands for.
+fn opening(node: &Node) -> Option<Action> {
+    match &node.target {
+        Target::Object(object) => Some(open_object(node.source, object)),
+        Target::Keys => Some(Action::OpenKeys(node.source)),
+        _ => None,
+    }
+}
+
 pub fn open_object(source: Uuid, object: &DbObject) -> Action {
     match object.kind {
         ObjectKind::Table(_) => {

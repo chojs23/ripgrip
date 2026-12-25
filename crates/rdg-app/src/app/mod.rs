@@ -1,5 +1,6 @@
 //! The main window: title bar, tool window stripe, islands and status bar.
 
+mod commands;
 mod tab;
 mod tabs;
 mod waiting;
@@ -7,16 +8,14 @@ mod waiting;
 use std::{collections::BTreeSet, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, App, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, Menu,
-    MenuItem, OsAction, Pixels, QuitMode, Subscription, Task, TitlebarOptions, WeakEntity, Window, WindowBounds,
-    WindowDecorations, WindowOptions, actions,
+    AnyElement, AnyWindowHandle, App, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, FontWeight, Pixels,
+    QuitMode, Subscription, Task, TitlebarOptions, WeakEntity, Window, WindowBounds, WindowDecorations, WindowOptions,
     assets::IconName,
     component::{
         ActiveTheme as _, ThemeMode, TitleBar, WindowExt as _,
         button::Button,
         dialog::DialogId,
         h_flex,
-        input::{Copy, Cut, Paste, Redo, SelectAll, Undo},
         resizable::{h_resizable, resizable_panel, v_resizable},
         v_flex,
     },
@@ -30,18 +29,25 @@ use rdg_db::{
 };
 use uuid::Uuid;
 
+pub use commands::NewConsole;
+
 use crate::{
     action::{Action, Status, counted},
-    app::{tab::Tab, tabs::Tabs},
+    app::{
+        commands::{
+            CloseAllTabs, CloseOtherTabs, CloseTab, Explain, GoToName, Hide, HideOthers, Minimize, NextTab, OpenFile,
+            OpenSettings, OpenTemplates, PinTab, PreviousTab, Quit, Reload, ReopenTab, Run, Save, SaveAs, ShowHistory,
+            ToggleExplorer, commands, menus,
+        },
+        tab::Tab,
+        tabs::{Tabs, Which},
+    },
     backend::{Backend, Work},
     compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
     copy_dialog::CopyForm,
     dump_dialog::{DumpForm, ScriptForm, file_name},
-    editor::{
-        self, ExtendSelection, FoldAll, Format, Rename, SaveTemplate, ShowChanges, ShowDescription, ShowStatements,
-        ShrinkSelection, ToggleComment, UnfoldAll,
-    },
+    editor,
     explorer::{self, Explorer, emit_from, new_source_menu},
     files::{SqlFile, choose_file, choose_new_file},
     go_to::GoTo,
@@ -49,7 +55,7 @@ use crate::{
     import_dialog::ImportForm,
     import_new_dialog::ImportNewForm,
     key_folders,
-    keys::{self, Area, Command, bind},
+    keys::{self, bind},
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
     schema_dialog::SchemaDialog,
     search_list, settings,
@@ -69,29 +75,6 @@ const CONTEXT: &str = "MainWindow";
 const STATUS_BAR_HEIGHT: Pixels = px(28.);
 const STRIPE_WIDTH: Pixels = px(40.);
 const TAB_BAR_HEIGHT: Pixels = px(38.);
-
-actions!(
-    app,
-    [
-        NewConsole,
-        CloseTab,
-        ToggleExplorer,
-        GoToName,
-        OpenSettings,
-        OpenTemplates,
-        Run,
-        Explain,
-        ShowHistory,
-        Reload,
-        OpenFile,
-        Save,
-        SaveAs,
-        Quit,
-        Hide,
-        HideOthers,
-        Minimize
-    ]
-);
 
 /// Sets up everything that is shared by all windows. Call this once.
 pub fn init(cx: &mut App) {
@@ -116,82 +99,6 @@ pub fn init(cx: &mut App) {
     // The menus show the shortcuts, as they are at that time.
     settings::on_change(cx, |cx| cx.set_menus(menus()));
     settings::apply(Settings::default(), cx);
-}
-
-fn commands() -> Vec<Command> {
-    let area = Area::Window;
-    vec![
-        Command::new(area, "console.new", "New Query Console", "secondary-shift-l", NewConsole),
-        Command::new(area, "file.open", "Open SQL File", "secondary-o", OpenFile),
-        Command::new(area, "file.save", "Save", "secondary-s", Save),
-        Command::new(area, "file.save-as", "Save As", "secondary-shift-s", SaveAs),
-        Command::new(area, "tab.close", "Close Tab", "secondary-w", CloseTab),
-        Command::new(area, "go-to", "Go to", "secondary-p", GoToName),
-        Command::new(area, "explorer", "Database Explorer", "secondary-1", ToggleExplorer),
-        Command::new(area, "run", "Execute or Submit", "secondary-enter", Run),
-        Command::new(area, "explain", "Explain Plan", "secondary-shift-e", Explain),
-        Command::new(area, "history", "Query History", "secondary-alt-e", ShowHistory),
-        Command::new(area, "reload", "Reload Page", "secondary-r", Reload),
-        Command::new(area, "settings", "Settings", "secondary-,", OpenSettings),
-    ]
-}
-
-/// Only macOS shows these menus, so they may hold its own items.
-fn menus() -> [Menu; 7] {
-    [
-        Menu::new(NAME).items([
-            MenuItem::action("Settings…", OpenSettings),
-            MenuItem::separator(),
-            MenuItem::action("Hide ripgrip", Hide),
-            MenuItem::action("Hide Others", HideOthers),
-            MenuItem::separator(),
-            MenuItem::action("Quit ripgrip", Quit),
-        ]),
-        Menu::new("File").items([
-            MenuItem::action("New Query Console", NewConsole),
-            MenuItem::action("Open SQL File…", OpenFile),
-            MenuItem::separator(),
-            MenuItem::action("Save", Save),
-            MenuItem::action("Save As…", SaveAs),
-            MenuItem::separator(),
-            MenuItem::action("Close Tab", CloseTab),
-        ]),
-        Menu::new("Edit").items([
-            MenuItem::os_action("Undo", Undo, OsAction::Undo),
-            MenuItem::os_action("Redo", Redo, OsAction::Redo),
-            MenuItem::separator(),
-            MenuItem::os_action("Cut", Cut, OsAction::Cut),
-            MenuItem::os_action("Copy", Copy, OsAction::Copy),
-            MenuItem::os_action("Paste", Paste, OsAction::Paste),
-            MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
-        ]),
-        Menu::new("Code").items([
-            MenuItem::action("Comment with Line Comment", ToggleComment),
-            MenuItem::action("Format SQL", Format),
-            MenuItem::separator(),
-            MenuItem::action("Show Quick Changes", ShowChanges),
-            MenuItem::action("Show Description", ShowDescription),
-            MenuItem::action("Rename", Rename),
-            MenuItem::action("Extend Selection", ExtendSelection),
-            MenuItem::action("Shrink Selection", ShrinkSelection),
-            MenuItem::separator(),
-            MenuItem::action("Go to Statement", ShowStatements),
-            MenuItem::action("Fold All", FoldAll),
-            MenuItem::action("Unfold All", UnfoldAll),
-            MenuItem::separator(),
-            MenuItem::action("Save as Template…", SaveTemplate),
-            MenuItem::action("Statement Templates…", OpenTemplates),
-        ]),
-        Menu::new("View")
-            .items([MenuItem::action("Go to…", GoToName), MenuItem::action("Database Explorer", ToggleExplorer)]),
-        Menu::new("Run").items([
-            MenuItem::action("Execute or Submit", Run),
-            MenuItem::action("Explain Plan", Explain),
-            MenuItem::action("Query History", ShowHistory),
-            MenuItem::action("Reload Page", Reload),
-        ]),
-        Menu::new("Window").items([MenuItem::action("Minimize", Minimize)]),
-    ]
 }
 
 /// The window, once the system has made it.
@@ -451,6 +358,11 @@ impl MainWindow {
             | Action::ShowDiagram { .. } => {
                 if let Some(wanted) = self.wanted(action, cx) {
                     self.open(wanted, window, cx);
+                }
+            }
+            Action::Preview(action) => {
+                if let Some(wanted) = self.wanted(action, cx) {
+                    self.open(SavedTab { preview: true, ..wanted }, window, cx);
                 }
             }
             Action::ShowDdl { column, .. } => {
@@ -938,7 +850,31 @@ impl MainWindow {
     }
 
     fn on_close_tab(&mut self, _: &CloseTab, window: &mut Window, cx: &mut Context<Self>) {
-        self.request_close(self.tabs.active_index(), window, cx);
+        self.request_close(Which::This, self.tabs.active_index(), window, cx);
+    }
+
+    fn on_close_other_tabs(&mut self, _: &CloseOtherTabs, window: &mut Window, cx: &mut Context<Self>) {
+        self.request_close(Which::Others, self.tabs.active_index(), window, cx);
+    }
+
+    fn on_close_all_tabs(&mut self, _: &CloseAllTabs, window: &mut Window, cx: &mut Context<Self>) {
+        self.request_close(Which::All, self.tabs.active_index(), window, cx);
+    }
+
+    fn on_reopen_tab(&mut self, _: &ReopenTab, window: &mut Window, cx: &mut Context<Self>) {
+        self.reopen_tab(window, cx);
+    }
+
+    fn on_pin_tab(&mut self, _: &PinTab, _: &mut Window, cx: &mut Context<Self>) {
+        self.toggle_pin(self.tabs.active_index(), cx);
+    }
+
+    fn on_next_tab(&mut self, _: &NextTab, window: &mut Window, cx: &mut Context<Self>) {
+        self.step_tab(true, window, cx);
+    }
+
+    fn on_previous_tab(&mut self, _: &PreviousTab, window: &mut Window, cx: &mut Context<Self>) {
+        self.step_tab(false, window, cx);
     }
 
     fn on_open_file(&mut self, _: &OpenFile, window: &mut Window, cx: &mut Context<Self>) {
@@ -1180,6 +1116,12 @@ impl Render for MainWindow {
             .on_action(|_: &Minimize, window, _| window.minimize_window())
             .on_action(cx.listener(Self::on_new_console))
             .on_action(cx.listener(Self::on_close_tab))
+            .on_action(cx.listener(Self::on_close_other_tabs))
+            .on_action(cx.listener(Self::on_close_all_tabs))
+            .on_action(cx.listener(Self::on_reopen_tab))
+            .on_action(cx.listener(Self::on_pin_tab))
+            .on_action(cx.listener(Self::on_next_tab))
+            .on_action(cx.listener(Self::on_previous_tab))
             .on_action(cx.listener(Self::on_open_file))
             .on_action(cx.listener(Self::on_save))
             .on_action(cx.listener(Self::on_save_as))

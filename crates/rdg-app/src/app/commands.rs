@@ -1,0 +1,140 @@
+//! What the keys and the menus of the main window can do.
+
+use gpui_kit::{
+    Menu, MenuItem, OsAction, actions,
+    component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo},
+};
+
+use crate::{
+    app::NAME,
+    editor::{
+        ExtendSelection, FoldAll, Format, Rename, SaveTemplate, ShowChanges, ShowDescription, ShowStatements,
+        ShrinkSelection, ToggleComment, UnfoldAll,
+    },
+    keys::{Area, Command},
+};
+
+actions!(
+    app,
+    [
+        NewConsole,
+        CloseTab,
+        CloseOtherTabs,
+        CloseAllTabs,
+        ReopenTab,
+        PinTab,
+        NextTab,
+        PreviousTab,
+        ToggleExplorer,
+        GoToName,
+        OpenSettings,
+        OpenTemplates,
+        Run,
+        Explain,
+        ShowHistory,
+        Reload,
+        OpenFile,
+        Save,
+        SaveAs,
+        Quit,
+        Hide,
+        HideOthers,
+        Minimize
+    ]
+);
+
+pub fn commands() -> Vec<Command> {
+    let area = Area::Window;
+    // Each system has its own habit. Cmd+Shift+] arrives as Cmd+}.
+    let (next_tab, previous_tab) =
+        if cfg!(target_os = "macos") { ("cmd-}", "cmd-{") } else { ("ctrl-pagedown", "ctrl-pageup") };
+    vec![
+        Command::new(area, "console.new", "New Query Console", "secondary-shift-l", NewConsole),
+        Command::new(area, "file.open", "Open SQL File", "secondary-o", OpenFile),
+        Command::new(area, "file.save", "Save", "secondary-s", Save),
+        Command::new(area, "file.save-as", "Save As", "secondary-shift-s", SaveAs),
+        Command::new(area, "tab.close", "Close Tab", "secondary-w", CloseTab),
+        Command::new(area, "tab.close-others", "Close Other Tabs", None, CloseOtherTabs),
+        Command::new(area, "tab.close-all", "Close All Tabs", None, CloseAllTabs),
+        Command::new(area, "tab.reopen", "Reopen Closed Tab", "secondary-shift-t", ReopenTab),
+        Command::new(area, "tab.pin", "Pin Tab", None, PinTab),
+        Command::new(area, "tab.next", "Next Tab", next_tab, NextTab),
+        Command::new(area, "tab.previous", "Previous Tab", previous_tab, PreviousTab),
+        Command::new(area, "go-to", "Go to", "secondary-p", GoToName),
+        Command::new(area, "explorer", "Database Explorer", "secondary-1", ToggleExplorer),
+        Command::new(area, "run", "Execute or Submit", "secondary-enter", Run),
+        Command::new(area, "explain", "Explain Plan", "secondary-shift-e", Explain),
+        Command::new(area, "history", "Query History", "secondary-alt-e", ShowHistory),
+        Command::new(area, "reload", "Reload Page", "secondary-r", Reload),
+        Command::new(area, "settings", "Settings", "secondary-,", OpenSettings),
+    ]
+}
+
+/// Only macOS shows these menus, so they may hold its own items.
+pub fn menus() -> [Menu; 7] {
+    [
+        Menu::new(NAME).items([
+            MenuItem::action("Settings…", OpenSettings),
+            MenuItem::separator(),
+            MenuItem::action("Hide ripgrip", Hide),
+            MenuItem::action("Hide Others", HideOthers),
+            MenuItem::separator(),
+            MenuItem::action("Quit ripgrip", Quit),
+        ]),
+        Menu::new("File").items([
+            MenuItem::action("New Query Console", NewConsole),
+            MenuItem::action("Open SQL File…", OpenFile),
+            MenuItem::separator(),
+            MenuItem::action("Save", Save),
+            MenuItem::action("Save As…", SaveAs),
+            MenuItem::separator(),
+            MenuItem::action("Close Tab", CloseTab),
+        ]),
+        Menu::new("Edit").items([
+            MenuItem::os_action("Undo", Undo, OsAction::Undo),
+            MenuItem::os_action("Redo", Redo, OsAction::Redo),
+            MenuItem::separator(),
+            MenuItem::os_action("Cut", Cut, OsAction::Cut),
+            MenuItem::os_action("Copy", Copy, OsAction::Copy),
+            MenuItem::os_action("Paste", Paste, OsAction::Paste),
+            MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
+        ]),
+        Menu::new("Code").items([
+            MenuItem::action("Comment with Line Comment", ToggleComment),
+            MenuItem::action("Format SQL", Format),
+            MenuItem::separator(),
+            MenuItem::action("Show Quick Changes", ShowChanges),
+            MenuItem::action("Show Description", ShowDescription),
+            MenuItem::action("Rename", Rename),
+            MenuItem::action("Extend Selection", ExtendSelection),
+            MenuItem::action("Shrink Selection", ShrinkSelection),
+            MenuItem::separator(),
+            MenuItem::action("Go to Statement", ShowStatements),
+            MenuItem::action("Fold All", FoldAll),
+            MenuItem::action("Unfold All", UnfoldAll),
+            MenuItem::separator(),
+            MenuItem::action("Save as Template…", SaveTemplate),
+            MenuItem::action("Statement Templates…", OpenTemplates),
+        ]),
+        Menu::new("View")
+            .items([MenuItem::action("Go to…", GoToName), MenuItem::action("Database Explorer", ToggleExplorer)]),
+        Menu::new("Run").items([
+            MenuItem::action("Execute or Submit", Run),
+            MenuItem::action("Explain Plan", Explain),
+            MenuItem::action("Query History", ShowHistory),
+            MenuItem::action("Reload Page", Reload),
+        ]),
+        Menu::new("Window").items([
+            MenuItem::action("Minimize", Minimize),
+            MenuItem::separator(),
+            MenuItem::action("Next Tab", NextTab),
+            MenuItem::action("Previous Tab", PreviousTab),
+            MenuItem::separator(),
+            MenuItem::action("Pin Tab", PinTab),
+            MenuItem::action("Reopen Closed Tab", ReopenTab),
+            MenuItem::separator(),
+            MenuItem::action("Close Other Tabs", CloseOtherTabs),
+            MenuItem::action("Close All Tabs", CloseAllTabs),
+        ]),
+    ]
+}

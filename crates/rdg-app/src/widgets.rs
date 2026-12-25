@@ -264,10 +264,30 @@ pub fn closable_tab<T: Control>(
     cx: &App,
     on_close: impl Fn(&mut Window, &mut App) + Clone + 'static,
 ) -> T {
-    let label = SharedString::from(format!("Close {title}"));
-    let colors = palette(cx);
     let (click, middle) = (on_close.clone(), on_close);
-    let button = div()
+    let button = tab_button(IconName::X, format!("Close {title}"), cx, move |_, window, cx| click(window, cx))
+        .when(!selected, |button| button.invisible().group_hover("tab", |style| style.visible()));
+    tab.pr(px(6.)).child(button).on_mouse_down(MouseButton::Middle, move |_, window, cx| middle(window, cx))
+}
+
+/// A tab with a pin in place of the close button. A click takes the pin out.
+pub fn pinned_tab<T: Control>(
+    tab: T,
+    title: &str,
+    cx: &App,
+    on_unpin: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> T {
+    tab.pr(px(6.)).child(tab_button(IconName::Pin, format!("Unpin {title}"), cx, on_unpin))
+}
+
+fn tab_button<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
+    icon: IconName,
+    label: String,
+    cx: &App,
+    on_click: F,
+) -> impl Control + use<F> {
+    let colors = palette(cx);
+    div()
         .id("close")
         .role(Role::Button)
         .aria_label(label)
@@ -278,14 +298,12 @@ pub fn closable_tab<T: Control>(
         .size(px(16.))
         .rounded(px(4.))
         .hover(|style| style.bg(colors.hover))
-        .when(!selected, |button| button.invisible().group_hover("tab", |style| style.visible()))
-        .child(Icon::new(IconName::X).size(px(11.)).text_color(colors.text_muted))
-        .on_click(move |_, window, cx| {
+        .child(Icon::new(icon).size(px(11.)).text_color(colors.text_muted))
+        .on_click(move |event, window, cx| {
             // Otherwise the same click also selects the tab.
             cx.stop_propagation();
-            click(window, cx);
-        });
-    tab.pr(px(6.)).child(button).on_mouse_down(MouseButton::Middle, move |_, window, cx| middle(window, cx))
+            on_click(event, window, cx);
+        })
 }
 
 /// Text in the size that status lines and hints use.

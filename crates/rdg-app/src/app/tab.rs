@@ -176,7 +176,7 @@ fn with_source(name: String, source: &DataSource) -> [String; 4] {
 }
 
 /// The title for each of the tabs: short, but not the same twice.
-pub fn titles(tabs: &[Tab], cx: &App) -> Vec<SharedString> {
+pub fn titles(tabs: &[&Tab], cx: &App) -> Vec<SharedString> {
     let names: Vec<[String; 4]> = tabs.iter().map(|tab| tab.names(cx)).collect();
     let unique = |own: usize, length: usize| {
         let mut others = names.iter().enumerate().filter(|(index, _)| *index != own);

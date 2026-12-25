@@ -1,9 +1,18 @@
 //! The open tabs: how they open, close, and come back after a restart.
 
 use gpui_kit::{
-    AnyElement, App, Context, Entity, EventEmitter, ScrollHandle, Window,
-    component::{h_flex, tooltip::Tooltip},
+    AnyElement, App, ClickEvent, Context, Entity, EntityId, EventEmitter, ScrollHandle, SharedString, WeakEntity,
+    Window,
+    assets::IconName,
+    base::Side,
+    component::{
+        Icon, h_flex,
+        menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem},
+        tooltip::Tooltip,
+    },
+    div,
     prelude::*,
+    px,
 };
 use rdg_db::{
     Console, DataSource, DbError, DbObject, ObjectKind, Result, SavedTab, SavedTabs, TabContent, change::Item,
@@ -25,35 +34,93 @@ use crate::{
     redis_tab::RedisTab,
     status_tab::StatusTab,
     table_tab::{Page, TableTab},
-    theme::palette,
-    widgets::{Question, closable_tab, tab, toolbar},
+    theme::{TEXT, palette},
+    widgets::{self, Question, closable_tab, icon_button, opens_menu, pinned_tab, toolbar},
 };
+
+/// Which tabs to close, as seen from one of them. Pinned ones are only closed one by one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Which {
+    This,
+    Others,
+    Left,
+    Right,
+    /// Those that have nothing to lose.
+    Unmodified,
+    All,
+}
+
+impl Which {
+    const ALL: [Which; 6] = [Which::This, Which::Others, Which::Left, Which::Right, Which::Unmodified, Which::All];
+
+    fn label(self) -> &'static str {
+        match self {
+            Which::This => "Close",
+            Which::Others => "Close Others",
+            Which::Left => "Close Tabs to the Left",
+            Which::Right => "Close Tabs to the Right",
+            Which::Unmodified => "Close Unmodified",
+            Which::All => "Close All",
+        }
+    }
+}
+
+/// How many closed tabs can be opened again.
+const MAX_CLOSED: usize = 30;
+
+pub struct OpenTab {
+    view: Tab,
+    pinned: bool,
+    /// Only looked at. The next tab of this kind takes its place.
+    preview: bool,
+}
+
+impl OpenTab {
+    fn saved(&self, cx: &App) -> Option<SavedTab> {
+        self.view.saved(cx).map(|saved| SavedTab { pinned: self.pinned, preview: self.preview, ..saved })
+    }
+}
 
 /// The tabs in their order. One of them is in front, unless there is none.
 #[derive(Default)]
 pub struct Tabs {
-    list: Vec<Tab>,
+    /// The pinned ones come first.
+    list: Vec<OpenTab>,
     active: usize,
     scroll: ScrollHandle,
+    /// The closed ones with the places they had. The last one opens again first.
+    closed: Vec<(usize, SavedTab)>,
     /// What the file about them says.
     saved: SavedTabs,
 }
 
 impl Tabs {
-    pub fn iter(&self) -> std::slice::Iter<'_, Tab> {
-        self.list.iter()
+    pub fn iter(&self) -> impl Iterator<Item = &Tab> {
+        self.list.iter().map(|tab| &tab.view)
     }
 
     pub fn active(&self) -> Option<&Tab> {
-        self.list.get(self.active)
+        self.list.get(self.active).map(|tab| &tab.view)
     }
 
     pub fn active_index(&self) -> usize {
         self.active
     }
 
-    fn position(&self, tab: &Tab) -> Option<usize> {
-        self.list.iter().position(|other| other.id() == tab.id())
+    fn find(&self, which: impl Fn(&Tab) -> bool) -> Option<usize> {
+        self.iter().position(which)
+    }
+
+    fn position(&self, tab: EntityId) -> Option<usize> {
+        self.find(|other| other.id() == tab)
+    }
+
+    /// Puts a tab at this place, or as close to it as the pinned ones let it.
+    fn insert(&mut self, index: usize, tab: OpenTab) -> usize {
+        let pinned = self.list.iter().filter(|tab| tab.pinned).count();
+        let index = if tab.pinned { index.min(pinned) } else { index.clamp(pinned, self.list.len()) };
+        self.list.insert(index, tab);
+        index
     }
 
     fn remove(&mut self, index: usize) {
@@ -61,6 +128,28 @@ impl Tabs {
         if self.active > index || self.active == self.list.len() {
             self.active = self.active.saturating_sub(1);
         }
+    }
+
+    /// Takes a tab to another place. The active one stays active.
+    fn rearrange(&mut self, from: usize, to: usize, change: impl FnOnce(&mut OpenTab)) {
+        let Some(active) = self.active().map(Tab::id) else { return };
+        let mut tab = self.list.remove(from);
+        change(&mut tab);
+        self.insert(to, tab);
+        self.active = self.position(active).unwrap_or_default();
+    }
+
+    fn to_close(&self, which: Which, index: usize, cx: &App) -> Vec<Tab> {
+        let closes = |(other, tab): &(usize, &OpenTab)| match which {
+            Which::This => *other == index,
+            _ if tab.pinned => false,
+            Which::Others => *other != index,
+            Which::Left => *other < index,
+            Which::Right => *other > index,
+            Which::Unmodified => tab.view.unsaved(cx).is_none(),
+            Which::All => true,
+        };
+        self.list.iter().enumerate().filter(closes).map(|(_, tab)| tab.view.clone()).collect()
     }
 
     fn to_save(&self, cx: &App) -> SavedTabs {
@@ -105,21 +194,32 @@ impl MainWindow {
     /// Goes to the tab that shows this, or opens one. Returns whether there was one.
     pub(super) fn open(&mut self, wanted: SavedTab, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let is_wanted = |tab: &Tab| tab.saved(cx).is_some_and(|open| open.is_same_as(&wanted));
-        if let Some(index) = self.tabs.iter().position(is_wanted) {
+        if let Some(index) = self.tabs.find(is_wanted) {
             if let TabContent::Table { filter, .. } = &wanted.content
                 && !filter.is_empty()
             {
-                match &self.tabs.list[index] {
+                match &self.tabs.list[index].view {
                     Tab::Table(tab) => tab.update(cx, |tab, cx| tab.filter(filter.clone(), window, cx)),
-                    Tab::Waiting(tab) => tab.update(cx, |tab, _| tab.saved = wanted),
+                    Tab::Waiting(tab) => tab.update(cx, |tab, _| tab.saved.content = wanted.content),
                     _ => {}
                 }
             }
-            self.activate(index, window, cx);
+            self.tabs.list[index].preview &= wanted.preview;
+            self.show_tab(index, !wanted.preview, window, cx);
             return true;
         }
         match self.build(&wanted, window, cx) {
-            Ok(tab) => self.add_tab(tab, window, cx),
+            Ok(view) => {
+                let tab = OpenTab { view, pinned: wanted.pinned, preview: wanted.preview };
+                let index = match self.tabs.list.iter().position(|tab| tab.preview).filter(|_| tab.preview) {
+                    Some(index) => {
+                        self.tabs.list[index] = tab;
+                        index
+                    }
+                    None => self.tabs.insert(self.tabs.active + 1, tab),
+                };
+                self.show_tab(index, !wanted.preview, window, cx);
+            }
             Err(error) => self.show(Err(error), cx),
         }
         false
@@ -233,16 +333,21 @@ impl MainWindow {
     }
 
     /// New tabs open next to the active one, as in IntelliJ.
-    pub(super) fn add_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
-        let index = (self.tabs.active + 1).min(self.tabs.list.len());
-        self.tabs.list.insert(index, tab);
+    pub(super) fn add_tab(&mut self, view: Tab, window: &mut Window, cx: &mut Context<Self>) {
+        let index = self.tabs.insert(self.tabs.active + 1, OpenTab { view, pinned: false, preview: false });
         self.activate(index, window, cx);
     }
 
     pub(super) fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_tab(index, true, window, cx);
+    }
+
+    fn show_tab(&mut self, index: usize, takes_focus: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.tabs.active = index;
         self.wake(window, cx);
-        self.focus_tab(window, cx);
+        if takes_focus {
+            self.focus_tab(window, cx);
+        }
         self.tabs.scroll.scroll_to_item(index);
         self.save_tabs(cx);
         cx.notify();
@@ -263,7 +368,7 @@ impl MainWindow {
             Ok(Tab::Waiting(_)) => waiting.update(cx, |tab, _| tab.error = None),
             Ok(tab) => {
                 let has_focus = Tab::Waiting(waiting).has_focus(window, cx);
-                self.tabs.list[self.tabs.active] = tab;
+                self.tabs.list[self.tabs.active].view = tab;
                 if has_focus {
                     self.focus_tab(window, cx);
                 }
@@ -283,24 +388,77 @@ impl MainWindow {
     // Closing
     // ------------------------------------------------------------------------
 
-    pub(super) fn request_close(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(tab) = self.tabs.list.get(index).cloned() else { return };
-        let Some(message) = tab.unsaved(cx) else { return self.close(&tab, window, cx) };
-        self.confirm(Question { title: "Close Tab?", message, button: "Close" }, window, cx, move |app, window, cx| {
-            app.close(&tab, window, cx);
-        });
+    /// Closes tabs, after a question if that would lose something.
+    pub(super) fn request_close(&mut self, which: Which, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let tabs = self.tabs.to_close(which, index, cx);
+        let unsaved: Vec<String> = tabs.iter().filter_map(|tab| tab.unsaved(cx)).collect();
+        if unsaved.is_empty() {
+            return self.close(&tabs, window, cx);
+        }
+        let title = if tabs.len() == 1 { "Close Tab?" } else { "Close Tabs?" };
+        let question = Question { title, message: unsaved.join("\n"), button: "Close" };
+        self.confirm(question, window, cx, move |app, window, cx| app.close(&tabs, window, cx));
     }
 
-    fn close(&mut self, tab: &Tab, window: &mut Window, cx: &mut Context<Self>) {
-        if let Tab::Console(tab) = tab
-            && let Err(error) = tab.update(cx, |tab, cx| tab.save_console(cx))
-        {
-            // The text is only in this tab, so a failed save has to keep it open.
-            return self.show(Err(error), cx);
-        }
-        if let Some(index) = self.tabs.position(tab) {
+    fn close(&mut self, tabs: &[Tab], window: &mut Window, cx: &mut Context<Self>) {
+        for tab in tabs {
+            if let Tab::Console(tab) = tab
+                && let Err(error) = tab.update(cx, |tab, cx| tab.save_console(cx))
+            {
+                // The text is only in this tab, so a failed save has to keep it open.
+                self.show(Err(error), cx);
+                continue;
+            }
+            let Some(index) = self.tabs.position(tab.id()) else { continue };
+            let saved = self.tabs.list[index].saved(cx);
+            self.tabs.closed.extend(saved.map(|saved| (index, saved)));
             self.tabs.remove(index);
-            self.activate(self.tabs.active, window, cx);
+        }
+        let too_many = self.tabs.closed.len().saturating_sub(MAX_CLOSED);
+        self.tabs.closed.drain(..too_many);
+        self.activate(self.tabs.active, window, cx);
+    }
+
+    /// Opens the tab that was closed last, at its old place.
+    pub(super) fn reopen_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        while let Some((index, saved)) = self.tabs.closed.pop() {
+            let is_open = self.tabs.iter().any(|tab| tab.saved(cx).is_some_and(|open| open.is_same_as(&saved)));
+            // What it has shown can be gone by now.
+            if let Some(view) = self.place_for(&saved, window, cx).filter(|_| !is_open) {
+                let index = self.tabs.insert(index, OpenTab { view, pinned: saved.pinned, preview: false });
+                return self.activate(index, window, cx);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // Order
+    // ------------------------------------------------------------------------
+
+    /// Goes to the tab next to this one. After the last one comes the first.
+    pub(super) fn step_tab(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let count = self.tabs.list.len();
+        if count > 0 {
+            let step = if forward { 1 } else { count - 1 };
+            self.activate((self.tabs.active + step) % count, window, cx);
+        }
+    }
+
+    /// Pinned tabs are on the left, and stay when others are closed.
+    pub(super) fn toggle_pin(&mut self, index: usize, cx: &mut Context<Self>) {
+        let pinned = self.tabs.list.iter().enumerate().filter(|(other, tab)| tab.pinned && *other != index).count();
+        if index < self.tabs.list.len() {
+            self.tabs.rearrange(index, pinned, |tab| (tab.pinned, tab.preview) = (!tab.pinned, false));
+            self.save_tabs(cx);
+            cx.notify();
+        }
+    }
+
+    fn move_tab(&mut self, tab: EntityId, to: usize, cx: &mut Context<Self>) {
+        if let Some(from) = self.tabs.position(tab) {
+            self.tabs.rearrange(from, to, |tab| tab.preview = false);
+            self.save_tabs(cx);
+            cx.notify();
         }
     }
 
@@ -315,7 +473,7 @@ impl MainWindow {
         cx: &mut Context<Self>,
         which: impl Fn(&Tab, &App) -> bool,
     ) {
-        while let Some(index) = self.tabs.iter().position(|tab| which(tab, cx)) {
+        while let Some(index) = self.tabs.find(|tab| which(tab, cx)) {
             self.tabs.remove(index);
         }
         self.activate(self.tabs.active, window, cx);
@@ -389,29 +547,38 @@ impl MainWindow {
     pub(super) fn restore_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let SavedTabs { tabs, active } = self.workspace.read(cx).store.load_tabs();
         for (index, saved) in tabs.into_iter().enumerate() {
-            let source = self
-                .workspace
-                .update(cx, |workspace, _| workspace.database_source(saved.source, saved.database.as_deref()));
-            // A data source or a console can be gone, if its file was changed by hand.
-            let is_gone = match &saved.content {
-                TabContent::Console(name) => self.workspace.read(cx).console(saved.source, name).is_none(),
-                _ => false,
-            };
-            let Some(source) = source.filter(|_| !is_gone) else { continue };
-            if index <= active {
-                self.tabs.active = self.tabs.list.len();
+            let (pinned, preview) = (saved.pinned, saved.preview);
+            if let Some(view) = self.place_for(&saved, window, cx) {
+                if index <= active {
+                    self.tabs.active = self.tabs.list.len();
+                }
+                self.tabs.list.push(OpenTab { view, pinned, preview });
             }
-            let waiting = cx.new(|cx| WaitingTab::new(source, saved, &self.workspace, cx));
-            cx.subscribe_in(&waiting, window, Self::try_again).detach();
-            self.tabs.list.push(Tab::Waiting(waiting));
         }
         if !self.tabs.list.is_empty() {
             self.activate(self.tabs.active, window, cx);
         }
     }
 
+    /// A tab that opens when the user looks at it. `None` if its data source or console is gone.
+    fn place_for(&mut self, saved: &SavedTab, window: &mut Window, cx: &mut Context<Self>) -> Option<Tab> {
+        if let TabContent::Console(name) = &saved.content {
+            self.workspace.read(cx).console(saved.source, name)?;
+        }
+        let source = self
+            .workspace
+            .update(cx, |workspace, _| workspace.database_source(saved.source, saved.database.as_deref()))?;
+        let waiting = cx.new(|cx| WaitingTab::new(source, saved.clone(), &self.workspace, cx));
+        cx.subscribe_in(&waiting, window, Self::try_again).detach();
+        Some(Tab::Waiting(waiting))
+    }
+
     /// Tabs are saved with every change, as an app can also end without a word.
     pub(super) fn save_tabs(&mut self, cx: &App) {
+        // Who changes something in a tab wants to keep it.
+        for tab in self.tabs.list.iter_mut().filter(|tab| tab.preview) {
+            tab.preview = tab.view.unsaved(cx).is_none();
+        }
         let tabs = self.tabs.to_save(cx);
         if tabs != self.tabs.saved {
             // Losing the tabs is not worth a message.
@@ -425,23 +592,116 @@ impl MainWindow {
     // ------------------------------------------------------------------------
 
     pub(super) fn tab_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let titles = titles(&self.tabs.list, cx);
-        let tabs = self.tabs.iter().zip(titles).enumerate().map(|(index, (item, title))| {
-            let selected = index == self.tabs.active;
-            let shown = if item.is_unsaved_file(cx) { format!("{title} •").into() } else { title.clone() };
-            let app = cx.weak_entity();
-            let select = cx.listener(move |app, _, window, cx| app.activate(index, window, cx));
-            let [.., full_name] = item.names(cx);
-            let tab = tab(("tab", index).into(), item.icon(cx), item.tint(palette(cx), cx), shown, selected, cx)
-                .on_click(select)
-                .tooltip(move |window, cx| Tooltip::new(full_name.clone()).build(window, cx));
-            let close = move |window: &mut Window, cx: &mut App| {
-                let _ = app.update(cx, |app, cx| app.request_close(index, window, cx));
-            };
-            closable_tab(tab, &title, selected, cx, close).into_any_element()
-        });
-        let tabs: Vec<AnyElement> = tabs.collect();
-        let list = h_flex().id("tabs").flex_1().min_w_0().gap_1().overflow_x_scroll().track_scroll(&self.tabs.scroll);
-        toolbar(cx).h(TAB_BAR_HEIGHT).child(list.children(tabs))
+        let views: Vec<&Tab> = self.tabs.iter().collect();
+        let titles = titles(&views, cx);
+        let tabs = self.tabs.list.iter().zip(&titles).enumerate();
+        let tabs: Vec<AnyElement> = tabs.map(|(index, (tab, title))| self.tab(index, tab, title, cx)).collect();
+        let count = tabs.len();
+        let list = h_flex()
+            .id("tabs")
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .gap(px(4.))
+            .overflow_x_scroll()
+            .track_scroll(&self.tabs.scroll)
+            .on_drop(cx.listener(move |app, dragged: &DraggedTab, _, cx| app.move_tab(dragged.id, count, cx)))
+            .children(tabs);
+        toolbar(cx).h(TAB_BAR_HEIGHT).child(list).child(self.all_tabs(titles, cx))
     }
+
+    fn tab(&self, index: usize, tab: &OpenTab, title: &SharedString, cx: &mut Context<Self>) -> AnyElement {
+        let (view, colors) = (&tab.view, palette(cx));
+        let selected = index == self.tabs.active;
+        let shown = if view.is_unsaved_file(cx) { format!("{title} •").into() } else { title.clone() };
+        let [.., full_name] = view.names(cx);
+        let dragged = DraggedTab { id: view.id(), title: title.clone() };
+        let drop_edge = colors.accent;
+        let element = widgets::tab(("tab", index).into(), view.icon(cx), view.tint(colors, cx), shown, selected, cx)
+            .when(tab.preview, |tab| tab.italic())
+            .on_click(cx.listener(move |app, event: &ClickEvent, window, cx| {
+                app.tabs.list[index].preview &= event.click_count() < 2;
+                app.activate(index, window, cx);
+            }))
+            .tooltip(move |window, cx| Tooltip::new(full_name.clone()).build(window, cx))
+            .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+            .drag_over::<DraggedTab>(move |style, _, _, _| style.border_color(drop_edge))
+            .on_drop(cx.listener(move |app, dragged: &DraggedTab, _, cx| app.move_tab(dragged.id, index, cx)));
+        let app = cx.weak_entity();
+        let element = match tab.pinned {
+            true => pinned_tab(element, title, cx, cx.listener(move |app, _, _, cx| app.toggle_pin(index, cx))),
+            false => closable_tab(element, title, selected, cx, move |window, cx| {
+                let _ = app.update(cx, |app, cx| app.request_close(Which::This, index, window, cx));
+            }),
+        };
+        let app = cx.weak_entity();
+        element.context_menu(move |menu, _, cx| tab_menu(menu, index, &app, cx)).into_any_element()
+    }
+
+    /// A list of the tabs, for when they do not fit into the bar.
+    fn all_tabs(&self, titles: Vec<SharedString>, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let app = cx.weak_entity();
+        let (active, icons) = (self.tabs.active, self.tabs.iter().map(|tab| tab.icon(cx)).collect::<Vec<_>>());
+        let button = icon_button(IconName::ChevronDown, "All Tabs", true, cx);
+        opens_menu(button, move |menu, _, _| {
+            let menu = menu.scrollable(true).max_h(px(480.)).check_side(Side::Right);
+            titles.iter().zip(&icons).enumerate().fold(menu, |menu, (index, (title, icon))| {
+                let app = app.clone();
+                let go = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                    let _ = app.update(cx, |app, cx| app.activate(index, window, cx));
+                };
+                let icon = Icon::new(*icon).size(px(15.));
+                menu.item(PopupMenuItem::new(title.clone()).icon(icon).checked(index == active).on_click(go))
+            })
+        })
+    }
+}
+
+/// A tab on its way to another place, which follows the pointer.
+#[derive(Clone)]
+struct DraggedTab {
+    id: EntityId,
+    title: SharedString,
+}
+
+impl Render for DraggedTab {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = palette(cx);
+        div()
+            .px(px(10.))
+            .py(px(4.))
+            .rounded(px(6.))
+            .bg(colors.tab_selected)
+            .border_1()
+            .border_color(colors.tab_edge)
+            .text_size(TEXT)
+            .text_color(colors.text)
+            .child(self.title.clone())
+    }
+}
+
+fn tab_menu(menu: PopupMenu, index: usize, app: &WeakEntity<MainWindow>, cx: &App) -> PopupMenu {
+    let Some(entity) = app.upgrade() else { return menu };
+    let tabs = &entity.read(cx).tabs;
+    let Some(tab) = tabs.list.get(index) else { return menu };
+    let item =
+        |label: &'static str, enabled: bool, run: fn(&mut MainWindow, usize, &mut Window, &mut Context<MainWindow>)| {
+            let app = app.clone();
+            PopupMenuItem::new(label).disabled(!enabled).on_click(move |_, window, cx| {
+                let _ = app.update(cx, |app, cx| run(app, index, window, cx));
+            })
+        };
+    let menu = Which::ALL.into_iter().fold(menu, |menu, which| {
+        let app = app.clone();
+        let close = PopupMenuItem::new(which.label()).disabled(tabs.to_close(which, index, cx).is_empty());
+        menu.item(close.on_click(move |_, window, cx| {
+            let _ = app.update(cx, |app, cx| app.request_close(which, index, window, cx));
+        }))
+    });
+    let pin = if tab.pinned { "Unpin Tab" } else { "Pin Tab" };
+    menu.separator().item(item(pin, true, |app, index, _, cx| app.toggle_pin(index, cx))).separator().item(item(
+        "Reopen Closed Tab",
+        !tabs.closed.is_empty(),
+        |app, _, window, cx| app.reopen_tab(window, cx),
+    ))
 }
