@@ -750,7 +750,7 @@ fn settings_work_at_once_and_after_a_restart() {
     app.click_element(&shortcut, 1);
     app.key("secondary-e");
     app.screenshot("settings");
-    app.click("Close");
+    app.key("escape");
     app.key("secondary-r");
     app.until_label("1-100 of 100+");
     app.screenshot("large text");
