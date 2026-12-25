@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use rdg_sql::Dialect;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -58,25 +60,50 @@ pub enum TlsMode {
     Prefer,
     /// Always encrypt, without checking the certificate.
     Require,
+    /// Always encrypt, and check the certificate. Databases in a cloud and MySQL itself often
+    /// have one without the name of the host.
+    VerifyCa,
     /// Always encrypt, and check the certificate and host name.
     VerifyFull,
 }
 
 impl TlsMode {
-    pub const ALL: [TlsMode; 4] = [TlsMode::Disable, TlsMode::Prefer, TlsMode::Require, TlsMode::VerifyFull];
+    pub const ALL: [TlsMode; 5] =
+        [TlsMode::Disable, TlsMode::Prefer, TlsMode::Require, TlsMode::VerifyCa, TlsMode::VerifyFull];
 
     pub fn label(self) -> &'static str {
         match self {
             TlsMode::Disable => "Disable",
             TlsMode::Prefer => "Prefer",
             TlsMode::Require => "Require",
+            TlsMode::VerifyCa => "Verify certificate",
             TlsMode::VerifyFull => "Verify certificate and host",
         }
     }
 
-    pub(crate) fn verifies(self) -> bool {
-        self == TlsMode::VerifyFull
+    /// Whether there is no connection without encryption.
+    pub fn insists(self) -> bool {
+        self == TlsMode::Require || self.verifies()
     }
+
+    /// Whether the server has to show a certificate that is trusted.
+    pub fn verifies(self) -> bool {
+        matches!(self, TlsMode::VerifyCa | TlsMode::VerifyFull)
+    }
+}
+
+/// Certificates of the user, as paths of PEM files. An empty path stands for none. They only
+/// matter if the mode [insists](TlsMode::insists) on encryption.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TlsFiles {
+    /// Who the server's certificate has to come from, instead of those that the system
+    /// trusts. Only matters if the mode [verifies](TlsMode::verifies) that.
+    pub ca: String,
+    /// Shows the server who the user is.
+    pub certificate: String,
+    /// The private key of `certificate`.
+    pub key: String,
 }
 
 /// Marks a data source in the tree and tabs, so production stands out.
@@ -117,6 +144,8 @@ pub struct DataSource {
     #[serde(default)]
     pub database: String,
     pub tls: TlsMode,
+    #[serde(default)]
+    pub tls_files: TlsFiles,
     /// The way to a server that cannot be reached from here.
     #[serde(default)]
     pub ssh: Option<Ssh>,
@@ -141,6 +170,7 @@ impl DataSource {
             user: String::new(),
             database: String::new(),
             tls: TlsMode::Prefer,
+            tls_files: TlsFiles::default(),
             ssh: None,
             read_only: false,
             color: None,
@@ -188,5 +218,14 @@ impl DataSource {
                 .map_or_else(|| "SQLite".into(), |name| name.to_string_lossy().into_owned());
         }
         if self.database.is_empty() { self.host.clone() } else { format!("{}@{}", self.database, self.host) }
+    }
+}
+
+/// The file that the user means. Like a shell, this knows `~` as the home folder.
+pub(crate) fn expand(path: &str) -> PathBuf {
+    let home = || Some(directories::UserDirs::new()?.home_dir().to_owned());
+    match path.strip_prefix("~/").and_then(|rest| Some(home()?.join(rest))) {
+        Some(path) => path,
+        None => path.into(),
     }
 }

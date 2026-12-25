@@ -1,5 +1,5 @@
 use mysql_async::{
-    Conn, Opts, OptsBuilder, Row, SslOpts,
+    Conn, Opts, OptsBuilder, Row,
     consts::{ColumnFlags, ColumnType},
     prelude::Queryable,
 };
@@ -7,6 +7,7 @@ use mysql_async::{
 use super::connection_error;
 use crate::{
     Column, DataSource, DbError, ErrorKind, Finish, Flow, Origin, Result, Sink, TlsMode, Value, ValueKind, Window,
+    tls::Tls,
 };
 
 const ER_ACCESS_DENIED: u16 = 1045;
@@ -38,11 +39,8 @@ impl Connection {
     /// `tunnel` is the local port that leads to the server, if there is one.
     pub async fn open(source: &DataSource, password: Option<&str>, tunnel: Option<u16>) -> Result<Self> {
         let (host, port) = tunnel.map_or((source.host.as_str(), source.port), |port| ("127.0.0.1", port));
-        let opts = |tls: bool| -> Opts {
-            let ssl = SslOpts::default()
-                .with_danger_tls_hostname_override(tunnel.map(|_| source.host.clone()))
-                .with_danger_accept_invalid_certs(!source.tls.verifies())
-                .with_danger_skip_domain_validation(!source.tls.verifies());
+        let tls = Tls::load(source).await?.for_mysql(&source.host);
+        let opts = |with_tls: bool| -> Opts {
             OptsBuilder::default()
                 .ip_or_hostname(host)
                 .tcp_port(port)
@@ -53,7 +51,7 @@ impl Connection {
                 // Report rows that an UPDATE matched, not only those whose values
                 // differ. Otherwise saving an unchanged value looks like a lost row.
                 .client_found_rows(true)
-                .ssl_opts(tls.then_some(ssl))
+                .ssl_opts(with_tls.then(|| tls.clone()))
                 .into()
         };
         let timeout = std::time::Duration::from_secs(10);
@@ -200,6 +198,7 @@ fn error(error: mysql_async::Error) -> DbError {
             };
             DbError::new(kind, format!("[{}][{}] {}", e.state, e.code, e.message))
         }
-        other => connection_error(other),
+        // The driver puts this in front of the actual message, sometimes twice.
+        other => connection_error(other.to_string().replace("Input/output error: ", "")),
     }
 }

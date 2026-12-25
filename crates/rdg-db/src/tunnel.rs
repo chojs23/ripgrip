@@ -24,6 +24,7 @@ use tokio::{
 use crate::{
     DataSource, DbError, ErrorKind, Result,
     askpass::{Answers, Purpose},
+    source::expand,
 };
 
 /// Includes the time for a touch on a security key.
@@ -83,12 +84,7 @@ impl Ssh {
         // The start of a key without one, in the format that `ssh-keygen` writes: its name,
         // and `none` as the cipher.
         const OPEN: &str = "b3BlbnNzaC1rZXktdjEAAAAABG5vbmU";
-        let home = directories::UserDirs::new().map(|dirs| dirs.home_dir().to_owned());
-        let path = match (self.key_file.strip_prefix("~/"), home) {
-            (Some(rest), Some(home)) => home.join(rest),
-            _ => PathBuf::from(&self.key_file),
-        };
-        let text = std::fs::read_to_string(path).unwrap_or_default();
+        let text = std::fs::read_to_string(expand(&self.key_file)).unwrap_or_default();
         text.contains("ENCRYPTED") || text.contains("BEGIN OPENSSH PRIVATE KEY") && !text.contains(OPEN)
     }
 }

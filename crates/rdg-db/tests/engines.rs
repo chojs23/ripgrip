@@ -3,11 +3,14 @@
 //! The server tests need `docker compose up -d --wait` and run with
 //! `cargo test -p rdg-db -- --include-ignored`.
 
-use std::time::{Duration, Instant};
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use rdg_db::{
     Catalog, ColumnInfo, Credentials, DataSource, DbObject, Engine, ErrorKind, Finish, ForeignKey, Index, ObjectKind,
-    Outcome, RoutineKind, Session, Ssh, TableKind, Tunnels, Value, ValueKind, Window,
+    Outcome, RoutineKind, Session, Ssh, TableKind, TlsFiles, TlsMode, Tunnels, Value, ValueKind, Window,
     change::{self, Item, PartKind},
     compare::{Change, Comparison},
     compare_rows::{RowChanges, RowComparison, RowDifference, RowDifferences, compare_rows},
@@ -815,6 +818,47 @@ for_each_engine!(
     cancels_a_running_statement,
     exports_every_row,
 );
+
+/// Copies the certificates of a server into files. `read` is the SQL for the content of `?`.
+async fn certificates(folder: &Path, read: &str, names: [&str; 3], session: &mut Session) -> TlsFiles {
+    let mut paths = Vec::new();
+    for name in names {
+        let text = rows(session, &format!("SELECT {}", read.replace('?', name))).await[0][0].clone().unwrap();
+        let path = folder.join(Path::new(name).file_name().unwrap());
+        std::fs::write(&path, text).unwrap();
+        paths.push(path.display().to_string());
+    }
+    let [ca, certificate, key] = paths.try_into().unwrap();
+    TlsFiles { ca, certificate, key }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn postgres_checks_certificates_of_the_user() {
+    let folder = tempfile::tempdir().unwrap();
+    let fixture = Fixture::new(Server::Postgres).await;
+    let names = ["/certs/ca.pem", "/certs/client.pem", "/certs/client.key"];
+    let tls_files = certificates(folder.path(), "pg_read_file('?')", names, &mut fixture.session().await).await;
+    let source = DataSource { host: "127.0.0.1".into(), tls: TlsMode::VerifyFull, tls_files, ..fixture.source.clone() };
+    let user = "SELECT client_dn FROM pg_stat_ssl WHERE pid = pg_backend_pid()";
+    assert_eq!(rows(&mut connect(&source).await, user).await, [[Some("/CN=client".to_owned())]]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn mysql_checks_certificates_of_the_user() {
+    let folder = tempfile::tempdir().unwrap();
+    let fixture = Fixture::new(Server::Mysql).await;
+    let mut session = fixture.session().await;
+    let names = ["ca.pem", "client-cert.pem", "client-key.pem"].map(|name| format!("/var/lib/mysql/{name}"));
+    let names = names.each_ref().map(String::as_str);
+    let tls_files = certificates(folder.path(), "CONVERT(LOAD_FILE('?') USING utf8mb4)", names, &mut session).await;
+    run(&mut session, "CREATE USER IF NOT EXISTS certified IDENTIFIED BY 'rdg' REQUIRE X509").await;
+    let user = "certified".into();
+    let source =
+        DataSource { user, database: String::new(), tls: TlsMode::VerifyCa, tls_files, ..fixture.source.clone() };
+    assert_eq!(rows(&mut connect(&source).await, "SELECT 1").await, [[Some("1".to_owned())]]);
+}
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]

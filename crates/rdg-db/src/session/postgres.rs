@@ -8,16 +8,17 @@ use std::{
 };
 
 use futures_util::{SinkExt, StreamExt, future::poll_fn};
-use postgres_native_tls::MakeTlsConnector;
 use tokio_postgres::{
     AsyncMessage, CancelToken, Client, Config, SimpleQueryMessage, SimpleQueryRow,
     config::SslMode,
     error::{ErrorPosition, SqlState},
 };
+use tokio_postgres_rustls::MakeRustlsConnect;
 
 use super::connection_error;
 use crate::{
     Column, DataSource, DbError, ErrorKind, Finish, Flow, Origin, Result, Sink, TlsMode, Value, ValueKind, Window,
+    tls::Tls,
 };
 
 /// Rows per round trip when there is no limit.
@@ -25,14 +26,14 @@ const BATCH: usize = 2000;
 
 pub struct Connection {
     client: Client,
-    tls: MakeTlsConnector,
+    tls: MakeRustlsConnect,
     notices: Arc<Mutex<Vec<String>>>,
 }
 
 #[derive(Clone)]
 pub struct Canceller {
     token: CancelToken,
-    tls: MakeTlsConnector,
+    tls: MakeRustlsConnect,
 }
 
 impl Canceller {
@@ -53,7 +54,7 @@ impl Connection {
             .ssl_mode(match source.tls {
                 TlsMode::Disable => SslMode::Disable,
                 TlsMode::Prefer => SslMode::Prefer,
-                TlsMode::Require | TlsMode::VerifyFull => SslMode::Require,
+                TlsMode::Require | TlsMode::VerifyCa | TlsMode::VerifyFull => SslMode::Require,
             });
         if tunnel.is_some() {
             // The certificate is still checked against `host`.
@@ -69,12 +70,7 @@ impl Connection {
         // one makes the server answer with a login error, so the app can ask for it.
         config.password(password.unwrap_or_default());
 
-        let tls = native_tls::TlsConnector::builder()
-            .danger_accept_invalid_certs(!source.tls.verifies())
-            .danger_accept_invalid_hostnames(!source.tls.verifies())
-            .build()
-            .map_err(connection_error)?;
-        let tls = MakeTlsConnector::new(tls);
+        let tls = MakeRustlsConnect::new(Tls::load(source).await?.for_postgres()?);
         let (client, mut connection) = config.connect(tls.clone()).await.map_err(error)?;
 
         // The connection future does the socket work and ends when `client` is

@@ -15,6 +15,7 @@ use crate::{
     import::{self, BATCH_BYTES, BATCH_ROWS, Import},
     plan,
     script::Ignore,
+    tls,
     tunnel::{Tunnel, Tunnels},
 };
 
@@ -103,7 +104,7 @@ impl Session {
             Engine::Mysql => mysql::Connection::open(source, password, port).await.map(Box::new).map(Driver::Mysql),
             Engine::Sqlite => sqlite::Connection::open(source).map(Driver::Sqlite),
         };
-        let driver = match (driver, &tunnel) {
+        let driver = match (driver.map_err(|error| tls::explain(error, source)), &tunnel) {
             (Err(error), Some(tunnel)) => return Err(tunnel.explain(error).await),
             (driver, _) => driver?,
         };

@@ -27,16 +27,19 @@ gpui_renderer_wgpu = "=0.3.0"
 keyring = "4"
 # Types in the editor's completion interface. Has to match gpui-kit.
 lsp-types = "0.97"
-mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust", "native-tls-tls"] }
-native-tls = "0.2"
-postgres-native-tls = "0.5"
+mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust", "rustls-tls", "tls12", "ring"] }
 rusqlite = { version = "0.44", features = ["bundled", "column_decltype", "column_metadata"] }
+# Not the TLS of the system: that of macOS refuses the certificates that MySQL and some
+# clouds make, and each system reads other kinds of keys.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "macros", "time", "process", "net", "io-util"] }
 tokio-postgres = "0.7"
+tokio-postgres-rustls = { version = "0.14", default-features = false, features = ["ring"] }
 unicode-width = "0.2"
 uuid = { version = "1", features = ["v4", "v5", "serde"] }
 win32job = "2"

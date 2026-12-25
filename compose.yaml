@@ -9,6 +9,22 @@ services:
     environment:
       POSTGRES_PASSWORD: rdg
       POSTGRES_DB: rdg
+    # With certificates that the tests read through SQL.
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        apk add --no-cache openssl
+        mkdir -p /certs && cd /certs
+        openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=authority -keyout ca.key -out ca.pem
+        for name in server client; do
+          openssl ecparam -genkey -name prime256v1 -noout -out $$name.key
+          openssl req -new -key $$name.key -subj /CN=$$name -addext subjectAltName=IP:127.0.0.1 -out $$name.csr
+          openssl x509 -req -in $$name.csr -CA ca.pem -CAkey ca.key -days 3650 -copy_extensions copy -out $$name.pem
+        done
+        chown postgres *.key && chmod 600 *.key
+        exec docker-entrypoint.sh postgres -c ssl=on -c ssl_ca_file=/certs/ca.pem \
+          -c ssl_cert_file=/certs/server.pem -c ssl_key_file=/certs/server.key
     ports: ["127.0.0.1:55432:5432"]
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
@@ -16,6 +32,8 @@ services:
       retries: 60
   mysql:
     image: mysql:8.4
+    # Lets the tests read the certificates that it makes for itself.
+    command: ["--secure-file-priv=/var/lib/mysql"]
     environment:
       MYSQL_ROOT_PASSWORD: rdg
       MYSQL_DATABASE: rdg

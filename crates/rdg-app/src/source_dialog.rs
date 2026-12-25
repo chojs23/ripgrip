@@ -19,7 +19,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px,
 };
-use rdg_db::{Credentials, DataSource, Engine, Result, Secret, SourceColor, Ssh, TlsMode};
+use rdg_db::{Credentials, DataSource, Engine, Result, Secret, SourceColor, Ssh, TlsFiles, TlsMode};
 
 use crate::{
     backend::Backend,
@@ -64,6 +64,9 @@ struct Fields {
     password: Entity<InputState>,
     /// The name of the database, or its file.
     database: Entity<InputState>,
+    tls_ca: Entity<InputState>,
+    tls_certificate: Entity<InputState>,
+    tls_key: Entity<InputState>,
     ssh_server: Entity<InputState>,
     ssh_key: Entity<InputState>,
     /// The password for the server, or the passphrase of the key file.
@@ -142,13 +145,18 @@ impl SourceDialog {
             user: field(&source.user),
             password: field(""),
             database: field(&source.database),
+            tls_ca: field(&source.tls_files.ca),
+            tls_certificate: field(&source.tls_files.certificate),
+            tls_key: field(&source.tls_files.key),
             ssh_server: field(&ssh.server),
             ssh_key: field(&ssh.key_file),
             ssh_password: field(""),
         };
         for (field, hint) in [
+            (&fields.tls_ca, "Empty for those of the system"),
+            (&fields.tls_certificate, "If the server asks for one"),
             (&fields.ssh_server, "user@host, if the database is behind one"),
-            (&fields.ssh_key, "~/.ssh/…, if it is not one of the usual keys"),
+            (&fields.ssh_key, "If it is not one of the usual keys"),
         ] {
             field.update(cx, |field, cx| field.set_placeholder(hint, window, cx));
         }
@@ -165,6 +173,9 @@ impl SourceDialog {
             &fields.user,
             &fields.password,
             &fields.database,
+            &fields.tls_ca,
+            &fields.tls_certificate,
+            &fields.tls_key,
             &fields.ssh_server,
             &fields.ssh_key,
             &fields.ssh_password,
@@ -208,6 +219,11 @@ impl SourceDialog {
             source.host = text(&self.fields.host);
             source.port = text(&self.fields.port).trim().parse().unwrap_or(source.engine.default_port());
             source.user = text(&self.fields.user);
+            source.tls_files = TlsFiles {
+                ca: text(&self.fields.tls_ca).trim().to_owned(),
+                certificate: text(&self.fields.tls_certificate).trim().to_owned(),
+                key: text(&self.fields.tls_key).trim().to_owned(),
+            };
             let server = text(&self.fields.ssh_server).trim().to_owned();
             let key_file = text(&self.fields.ssh_key).trim().to_owned();
             source.ssh = (!server.is_empty()).then_some(Ssh { server, key_file });
@@ -268,10 +284,11 @@ impl SourceDialog {
         self.changed(window, cx);
     }
 
-    fn browse(&mut self, window: &Window, cx: &mut Context<Self>) {
-        choose_file(window, cx, |form, path, window, cx| {
+    /// Lets the user choose a file for one of the fields.
+    fn browse(field: Entity<InputState>, window: &Window, cx: &mut Context<Self>) {
+        choose_file(window, cx, move |form, path, window, cx| {
             let path = path.to_string_lossy().into_owned();
-            form.fields.database.update(cx, |field, cx| field.set_value(path, window, cx));
+            field.update(cx, |field, cx| field.set_value(path, window, cx));
             form.changed(window, cx);
         });
     }
@@ -315,13 +332,17 @@ impl SourceDialog {
             }
         });
         let rows = v_flex().gap(px(8.)).child(input("Name", &fields.name)).child(row("Database type", engine));
-        let rows = if self.source.engine.is_file() {
-            let form = cx.weak_entity();
-            let browse = dialog_button(Button::new("browse").label("Browse…"), move |window, cx| {
-                let _ = form.update(cx, |form, cx| form.browse(window, cx));
+        let form = cx.weak_entity();
+        let file = |label: &'static str, state: &Entity<InputState>| {
+            let (form, field) = (form.clone(), state.clone());
+            let browse = dialog_button(Button::new(label).label("Browse…"), move |window, cx| {
+                let _ = form.update(cx, |_, cx| Self::browse(field.clone(), window, cx));
             });
-            let path = Input::new(&fields.database).aria_label("File");
-            rows.child(row("File", h_flex().gap(px(8.)).child(div().flex_1().child(path)).child(browse)))
+            let path = Input::new(state).aria_label(label);
+            row(label, h_flex().gap(px(8.)).child(div().flex_1().child(path)).child(browse))
+        };
+        let rows = if self.source.engine.is_file() {
+            rows.child(file("File", &fields.database))
         } else {
             let tls = choice("TLS", TlsMode::ALL, self.source.tls, |mode| mode.label().into(), {
                 let form = cx.weak_entity();
@@ -343,10 +364,15 @@ impl SourceDialog {
                 .child(row("", keychain_checkbox(self.source.save_password).on_change(save)))
                 .child(input("Database", &fields.database))
                 .child(row("TLS", tls))
+                .when(self.source.tls.verifies(), |rows| rows.child(file("CA certificate", &fields.tls_ca)))
+                .when(self.source.tls.insists(), |rows| {
+                    let certificate = file("Client certificate", &fields.tls_certificate);
+                    rows.child(certificate).child(file("Client key", &fields.tls_key))
+                })
                 .child(input("SSH server", &fields.ssh_server))
                 .when(!fields.ssh_server.read(cx).value().trim().is_empty(), |rows| {
                     let password = if self.has_ssh_key(cx) { "Passphrase" } else { "SSH password" };
-                    rows.child(input("SSH key", &fields.ssh_key)).child(input(password, &fields.ssh_password))
+                    rows.child(file("SSH key", &fields.ssh_key)).child(input(password, &fields.ssh_password))
                 })
         };
         let read_only = Checkbox::new("read-only").label("Read-only").checked(self.source.read_only).on_change(
@@ -426,7 +452,7 @@ impl Render for SourceDialog {
 }
 
 fn row(label: &'static str, field: impl IntoElement) -> Div {
-    h_flex().gap(px(12.)).child(div().w(px(100.)).flex_none().child(label)).child(div().flex_1().min_w_0().child(field))
+    h_flex().gap(px(12.)).child(div().w(px(112.)).flex_none().child(label)).child(div().flex_1().min_w_0().child(field))
 }
 
 fn keychain_checkbox(checked: bool) -> Checkbox {
