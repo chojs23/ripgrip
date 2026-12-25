@@ -1237,7 +1237,10 @@ impl MainWindow {
                 window.remove_window();
             }
         });
-        TitleBar::new().h(TITLE_BAR_HEIGHT).on_close_window(close).child(name).child(div().pr(px(8.)).child(theme))
+        // Windows moves the window by itself where the title bar can be dragged, and keeps the
+        // end of a click there. So this place must not count as a part of the bar.
+        let theme = div().mr(px(8.)).occlude().child(theme);
+        TitleBar::new().h(TITLE_BAR_HEIGHT).on_close_window(close).child(name).child(theme)
     }
 
     fn stripe(&self, cx: &mut Context<Self>) -> Div {
