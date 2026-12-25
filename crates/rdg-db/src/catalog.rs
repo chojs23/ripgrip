@@ -151,7 +151,7 @@ impl CatalogQueries {
             Engine::Postgres => postgres(),
             Engine::Mysql => mysql(database),
             Engine::Sqlite => sqlite(schemas),
-            Engine::Redis => unreachable!("the driver of Redis reads its own catalog"),
+            Engine::Redis | Engine::DynamoDb => unreachable!("their drivers read the catalog"),
         }
     }
 }

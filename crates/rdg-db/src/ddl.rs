@@ -5,7 +5,7 @@ use crate::{
     catalog::{optional, text},
     complete::identifier,
     edit::{literal, qualified},
-    session::no_tables,
+    session::not_relational,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +31,9 @@ impl Session {
     /// Owners, rights and storage settings are left out: they belong to one server, and
     /// would be in the way on another.
     pub async fn ddl(&mut self, object: &DbObject) -> Result<String> {
+        if self.engine() == Engine::DynamoDb {
+            return self.dynamodb_table(&object.name).await;
+        }
         let statements = match (self.engine(), &object.kind) {
             (Engine::Postgres, ObjectKind::Table(kind)) => self.postgres_table(object, *kind).await?,
             (Engine::Postgres, ObjectKind::Routine { arguments, .. }) => {
@@ -38,7 +41,7 @@ impl Session {
             }
             (Engine::Mysql, kind) => self.mysql_object(object, kind).await?,
             (Engine::Sqlite, _) => self.sqlite_table(object).await?,
-            (Engine::Redis, _) => return Err(no_tables()),
+            (Engine::Redis | Engine::DynamoDb, _) => return Err(not_relational(self.engine())),
         };
         if statements.is_empty() {
             return Err(DbError::query(format!("{} does not exist any more", object.name)));

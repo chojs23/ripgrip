@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 use rdg_sql::{Dialect, Token, TokenKind, tokenize, unquote};
 
-use crate::{DbError, Engine, Result, Schema, Session, complete::identifier, session::no_tables};
+use crate::{DbError, Engine, Result, Schema, Session, complete::identifier, session::not_relational};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Structure {
@@ -153,7 +153,7 @@ pub fn enter(engine: Engine, schema: &str) -> Option<String> {
     match engine {
         Engine::Postgres => Some(format!("SET search_path = {name}")),
         Engine::Mysql => Some(format!("USE {name}")),
-        Engine::Sqlite | Engine::Redis => None,
+        Engine::Sqlite | Engine::Redis | Engine::DynamoDb => None,
     }
 }
 
@@ -170,7 +170,7 @@ impl Session {
             Engine::Postgres => self.postgres_structure(&mut structure).await?,
             Engine::Mysql => self.mysql_structure(&mut structure).await?,
             Engine::Sqlite => self.sqlite_structure(&mut structure).await?,
-            Engine::Redis => return Err(no_tables()),
+            engine @ (Engine::Redis | Engine::DynamoDb) => return Err(not_relational(engine)),
         }
         structure.objects = in_order(structure.objects, self.engine().dialect());
         Ok(structure)

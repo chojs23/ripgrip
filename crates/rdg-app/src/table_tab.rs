@@ -27,7 +27,7 @@ use crate::{
     grid::GridModel as _,
     results::{Target, copy_as, export_menus, exported, page_label, pager},
     settings::settings,
-    table_data::TableData,
+    table_data::{TableData, next_sort},
     theme::{CODE_FONT, SMALL_TEXT, TEXT, palette},
     widgets::{error_bar, icon_button, spinner, text_button, tinted_icon_button, toolbar, toolbar_separator},
     workspace::Workspace,
@@ -87,11 +87,18 @@ impl TableTab {
         let layout = workspace.read(cx).store.column_layout(&source, &schema, &info.name);
         data.read(cx).grid.clone().update(cx, |grid, cx| grid.keep_layout(layout, cx));
         let page = Page { filter: filter.unwrap_or_default(), ..Page::default() };
+        // Only an exact key saves DynamoDB from reading the whole table.
+        let key = info.columns.iter().find(|column| column.primary_key).filter(|_| !source.engine.is_relational());
+        let filter_hint = key.map_or("id > 100 AND status = 'new'".to_owned(), |key| {
+            let example = if key.type_name == "number" { "1" } else { "'…'" };
+            format!("{} = {example}", edit::quote(source.engine, &key.name))
+        });
         let filter = cx.new(|cx| {
-            let field = InputState::new(window, cx).placeholder("id > 100 AND status = 'new'");
+            let field = InputState::new(window, cx).placeholder(filter_hint);
             field.default_value(page.filter.clone())
         });
-        let order = cx.new(|cx| InputState::new(window, cx).placeholder("created_at DESC"));
+        let order_hint = if source.engine.is_relational() { "created_at DESC" } else { "" };
+        let order = cx.new(|cx| InputState::new(window, cx).placeholder(order_hint));
         let subscriptions = [
             cx.subscribe_in(&data, window, |tab, _, event: &DataEvent, window, cx| match event {
                 DataEvent::Sort { column } => tab.sort_by(*column, window, cx),
@@ -160,7 +167,8 @@ impl TableTab {
 
     /// Where edits go, if the rows can be edited.
     fn target(&self) -> Option<EditTarget> {
-        let editable = !self.info.kind.is_view() && !self.source.read_only;
+        // Items of DynamoDB have attributes and types of their own, which a grid cannot write.
+        let editable = !self.info.kind.is_view() && !self.source.read_only && self.engine().is_relational();
         editable.then(|| EditTarget { engine: self.engine(), schema: self.schema.clone(), table: self.table.clone() })
     }
 
@@ -350,6 +358,10 @@ impl TableTab {
 
     /// Sorts in the database, as the loaded page is only a part of the table.
     fn sort_by(&mut self, column: usize, window: &mut Window, cx: &mut Context<Self>) {
+        // DynamoDB only sorts by the key, and only within one partition.
+        if !self.engine().is_relational() {
+            return self.data.update(cx, |data, cx| data.arrange(cx, move |rows| next_sort(rows, column)));
+        }
         let data = self.data(cx);
         let name = data.result.columns[column].name.clone();
         self.sort = match data.sorted(column) {
@@ -365,7 +377,8 @@ impl TableTab {
     }
 
     fn count(&mut self, cx: &mut Context<Self>) {
-        if !self.busy {
+        // DynamoDB would have to read the whole table for that, which can cost a lot.
+        if !self.busy && self.engine().is_relational() {
             let sql = edit::count_query(self.engine(), &self.schema, &self.table, &self.requested.filter);
             self.send(Command::Count(sql), cx);
         }
@@ -399,7 +412,9 @@ impl TableTab {
         let label = text_button("count", page_label(&data.result, self.total.as_deref()), colors.text)
             .text_size(SMALL_TEXT)
             .whitespace_nowrap()
-            .tooltip(|window, cx| Tooltip::new("Count all rows").build(window, cx))
+            .when(self.engine().is_relational(), |label| {
+                label.tooltip(|window, cx| Tooltip::new("Count all rows").build(window, cx))
+            })
             .on_click(cx.listener(|tab, _, _, cx| tab.count(cx)));
         let tab = cx.weak_entity();
         let pager = pager(label, &data.result, idle, cx, move |movement, window, cx| {

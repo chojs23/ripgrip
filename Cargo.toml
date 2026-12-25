@@ -11,6 +11,11 @@ license = "Apache-2.0"
 publish = false
 
 [workspace.dependencies]
+# Finds the credentials wherever the tools of AWS keep them, and renews those of SSO.
+aws-config = { version = "1.15", default-features = false, features = ["credentials-process", "rt-tokio", "sso"] }
+aws-credential-types = "1.2"
+aws-sdk-dynamodb = { version = "1.145", default-features = false, features = ["rt-tokio"] }
+aws-smithy-http-client = { version = "1.6", default-features = false, features = ["rustls-ring"] }
 calamine = "0.41"
 rdg-sql = { path = "crates/rdg-sql" }
 rdg-db = { path = "crates/rdg-db" }

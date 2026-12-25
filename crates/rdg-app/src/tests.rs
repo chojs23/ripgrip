@@ -1350,3 +1350,66 @@ fn a_console_runs_commands_of_redis() {
     app.screenshot("redis console");
     assert_eq!(app.copy_cell("value", 1), "Seoul");
 }
+
+/// Sends a request to the DynamoDB of `compose.yaml`.
+fn dynamodb(operation: &str, body: &str) -> String {
+    let mut server = std::net::TcpStream::connect(("127.0.0.1", 58000)).unwrap();
+    let key =
+        "AWS4-HMAC-SHA256 Credential=local/20260101/eu-west-1/dynamodb/aws4_request, SignedHeaders=host, Signature=0";
+    let request = format!(
+        "POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nX-Amz-Target: DynamoDB_20120810.{operation}\r\n\
+         Content-Type: application/x-amz-json-1.0\r\nAuthorization: {key}\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    server.write_all(request.as_bytes()).unwrap();
+    let mut reply = String::new();
+    server.read_to_string(&mut reply).unwrap();
+    reply
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
+fn tables_of_dynamodb_show_their_items() {
+    dynamodb("DeleteTable", r#"{"TableName":"music-shop"}"#);
+    let table = r#"{"TableName":"music-shop","BillingMode":"PAY_PER_REQUEST",
+        "AttributeDefinitions":[{"AttributeName":"Artist","AttributeType":"S"},{"AttributeName":"Year","AttributeType":"N"}],
+        "KeySchema":[{"AttributeName":"Artist","KeyType":"HASH"},{"AttributeName":"Year","KeyType":"RANGE"}]}"#;
+    assert!(dynamodb("CreateTable", table).contains("200 OK"));
+    for (artist, year, more) in [
+        ("Ada", 1999, r#","genre":{"S":"jazz"}"#),
+        ("Ada", 2001, r#","info":{"M":{"tags":{"L":[{"S":"new"}]}}}"#),
+        ("Ben", 2010, r#","sold":{"N":"1200"}"#),
+    ] {
+        let item = format!(r#"{{"Artist":{{"S":"{artist}"}},"Year":{{"N":"{year}"}}{more}}}"#);
+        let reply = dynamodb("PutItem", &format!(r#"{{"TableName":"music-shop","Item":{item}}}"#));
+        assert!(reply.contains("200 OK"), "{reply}");
+    }
+
+    let mut app = Driver::start(tempfile::tempdir().unwrap());
+    app.click("New Data Source");
+    app.click("DynamoDB");
+    app.click_field("Region");
+    app.type_text("eu-west-1");
+    app.click_field("Endpoint");
+    app.type_text("http://127.0.0.1:58000");
+    app.click("Test Connection");
+    app.until_label("Connection works");
+    app.screenshot("dynamodb dialog");
+    app.click("OK");
+    app.open_tree_item("music-shop");
+    app.until_label("1-3 of 3");
+    app.screenshot("dynamodb table");
+    app.click_field("WHERE");
+    app.type_text("Artist = 'Ada'");
+    app.key("enter");
+    app.until_label("1-2 of 2");
+    assert_eq!(app.copy_cell("Year", 1), "2001");
+
+    app.key("secondary-shift-l");
+    app.until_label("SQL");
+    app.type_text("SELECT sold FROM \"music-shop\" WHERE Artist = 'Ben'");
+    app.key("secondary-enter");
+    app.until_role(Role::ColumnHeader, "sold");
+    app.screenshot("dynamodb console");
+    assert_eq!(app.copy_cell("sold", 0), "1200");
+}

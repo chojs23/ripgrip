@@ -62,7 +62,8 @@ struct Fields {
     port: Entity<InputState>,
     user: Entity<InputState>,
     password: Entity<InputState>,
-    /// The name of the database, or its file.
+    aws_profile: Entity<InputState>,
+    /// The name of the database, or its file, number or region.
     database: Entity<InputState>,
     tls_ca: Entity<InputState>,
     tls_certificate: Entity<InputState>,
@@ -109,7 +110,9 @@ impl SourceDialog {
         let form = cx.new(|cx| Self::new(source, is_new, named, backend, on_confirm, window, cx));
         // The dialog takes the focus when it is first drawn, so this has to wait.
         let fields = &form.read(cx).fields;
-        let first = if form.read(cx).source.engine.is_file() { &fields.database } else { &fields.host };
+        let engine = form.read(cx).source.engine;
+        let has_host_first = !engine.is_file() && engine != Engine::DynamoDb;
+        let first = if has_host_first { &fields.host } else { &fields.database };
         let first = first.focus_handle(cx);
         window.defer(cx, move |window, cx| first.focus(window, cx));
 
@@ -144,6 +147,7 @@ impl SourceDialog {
             port: field(&source.port.to_string()),
             user: field(&source.user),
             password: field(""),
+            aws_profile: field(&source.aws_profile),
             database: field(&source.database),
             tls_ca: field(&source.tls_files.ca),
             tls_certificate: field(&source.tls_files.certificate),
@@ -153,6 +157,9 @@ impl SourceDialog {
             ssh_password: field(""),
         };
         for (field, hint) in [
+            (&fields.host, host_hint(source.engine)),
+            (&fields.user, user_hint(source.engine)),
+            (&fields.aws_profile, "One of ~/.aws/config, or the default if empty"),
             (&fields.database, database_hint(source.engine)),
             (&fields.tls_ca, "Empty for those of the system"),
             (&fields.tls_certificate, "If the server asks for one"),
@@ -173,6 +180,7 @@ impl SourceDialog {
             &fields.port,
             &fields.user,
             &fields.password,
+            &fields.aws_profile,
             &fields.database,
             &fields.tls_ca,
             &fields.tls_certificate,
@@ -220,6 +228,7 @@ impl SourceDialog {
             source.host = text(&self.fields.host);
             source.port = text(&self.fields.port).trim().parse().unwrap_or(source.engine.default_port());
             source.user = text(&self.fields.user);
+            source.aws_profile = text(&self.fields.aws_profile).trim().to_owned();
             source.tls_files = TlsFiles {
                 ca: text(&self.fields.tls_ca).trim().to_owned(),
                 certificate: text(&self.fields.tls_certificate).trim().to_owned(),
@@ -227,7 +236,9 @@ impl SourceDialog {
             };
             let server = text(&self.fields.ssh_server).trim().to_owned();
             let key_file = text(&self.fields.ssh_key).trim().to_owned();
-            source.ssh = (!server.is_empty()).then_some(Ssh { server, key_file });
+            // The dialog of DynamoDB does not show what was typed there for another engine.
+            let has_ssh = !server.is_empty() && source.engine != Engine::DynamoDb;
+            source.ssh = has_ssh.then_some(Ssh { server, key_file });
         }
         if source.name.trim().is_empty() || !self.named {
             source.name = source.suggested_name();
@@ -256,7 +267,12 @@ impl SourceDialog {
 
     fn is_complete(&self, cx: &App) -> bool {
         let source = self.settings(cx);
-        let place = if source.engine.is_file() { source.database } else { source.host };
+        let place = match source.engine {
+            // AWS has one for everybody, and the profile can know the region.
+            Engine::DynamoDb => return true,
+            engine if engine.is_file() => source.database,
+            _ => source.host,
+        };
         !place.trim().is_empty()
     }
 
@@ -283,7 +299,13 @@ impl SourceDialog {
         {
             field.update(cx, |field, cx| field.set_value(text, window, cx));
         }
-        fields.database.update(cx, |field, cx| field.set_placeholder(database_hint(engine), window, cx));
+        for (field, hint) in [
+            (&fields.host, host_hint(engine)),
+            (&fields.user, user_hint(engine)),
+            (&fields.database, database_hint(engine)),
+        ] {
+            field.update(cx, |field, cx| field.set_placeholder(hint, window, cx));
+        }
         self.changed(window, cx);
     }
 
@@ -360,23 +382,33 @@ impl SourceDialog {
                 form.source.save_password = *save;
                 cx.notify();
             });
-            rows.child(input("Host", &fields.host))
-                .child(input("Port", &fields.port))
-                .child(input("User", &fields.user))
-                .child(input("Password", &fields.password))
-                .child(row("", keychain_checkbox(self.source.save_password).on_change(save)))
-                .child(input("Database", &fields.database))
-                .child(row("TLS", tls))
-                .when(self.source.tls.verifies(), |rows| rows.child(file("CA certificate", &fields.tls_ca)))
-                .when(self.source.tls.insists(), |rows| {
-                    let certificate = file("Client certificate", &fields.tls_certificate);
-                    rows.child(certificate).child(file("Client key", &fields.tls_key))
-                })
-                .child(input("SSH server", &fields.ssh_server))
-                .when(!fields.ssh_server.read(cx).value().trim().is_empty(), |rows| {
-                    let password = if self.has_ssh_key(cx) { "Passphrase" } else { "SSH password" };
-                    rows.child(file("SSH key", &fields.ssh_key)).child(input(password, &fields.ssh_password))
-                })
+            let save = row("", keychain_checkbox(self.source.save_password).on_change(save));
+            if self.source.engine == Engine::DynamoDb {
+                let has_key = !fields.user.read(cx).value().is_empty();
+                rows.child(input("Region", &fields.database))
+                    .when(!has_key, |rows| rows.child(input("AWS profile", &fields.aws_profile)))
+                    .child(input("Access key ID", &fields.user))
+                    .when(has_key, |rows| rows.child(input("Secret key", &fields.password)).child(save))
+                    .child(input("Endpoint", &fields.host))
+            } else {
+                rows.child(input("Host", &fields.host))
+                    .child(input("Port", &fields.port))
+                    .child(input("User", &fields.user))
+                    .child(input("Password", &fields.password))
+                    .child(save)
+                    .child(input("Database", &fields.database))
+                    .child(row("TLS", tls))
+                    .when(self.source.tls.verifies(), |rows| rows.child(file("CA certificate", &fields.tls_ca)))
+                    .when(self.source.tls.insists(), |rows| {
+                        let certificate = file("Client certificate", &fields.tls_certificate);
+                        rows.child(certificate).child(file("Client key", &fields.tls_key))
+                    })
+                    .child(input("SSH server", &fields.ssh_server))
+                    .when(!fields.ssh_server.read(cx).value().trim().is_empty(), |rows| {
+                        let password = if self.has_ssh_key(cx) { "Passphrase" } else { "SSH password" };
+                        rows.child(file("SSH key", &fields.ssh_key)).child(input(password, &fields.ssh_password))
+                    })
+            }
         };
         let read_only = Checkbox::new("read-only").label("Read-only").checked(self.source.read_only).on_change(
             cx.listener(|form, read_only: &bool, _, cx| {
@@ -462,8 +494,20 @@ fn keychain_checkbox(checked: bool) -> Checkbox {
     Checkbox::new("save-password").label("Save passwords in the system keychain").checked(checked)
 }
 
+fn host_hint(engine: Engine) -> &'static str {
+    if engine == Engine::DynamoDb { "http://localhost:8000, or AWS if empty" } else { "" }
+}
+
+fn user_hint(engine: Engine) -> &'static str {
+    if engine == Engine::DynamoDb { "In place of a profile" } else { "" }
+}
+
 fn database_hint(engine: Engine) -> &'static str {
-    if engine == Engine::Redis { "A number, 0 if empty" } else { "" }
+    match engine {
+        Engine::Redis => "A number, 0 if empty",
+        Engine::DynamoDb => "eu-west-1, or that of the profile if empty",
+        _ => "",
+    }
 }
 
 /// Asks for a password that is missing or was refused.
@@ -521,10 +565,11 @@ impl PasswordPrompt {
 
 impl Render for PasswordPrompt {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let DataSource { user, host, port, save_password, ssh, .. } = &self.source;
+        let DataSource { engine, user, host, port, save_password, ssh, .. } = &self.source;
         let place = match (self.secret, ssh) {
             (Secret::Ssh, Some(ssh)) if ssh.key_file.is_empty() => ssh.server.clone(),
             (Secret::Ssh, Some(ssh)) => format!("Passphrase of the key {}", ssh.key_file),
+            _ if *engine == Engine::DynamoDb => format!("The secret of the access key {user}"),
             _ if user.is_empty() => format!("{host}:{port}"),
             _ => format!("{user} on {host}:{port}"),
         };

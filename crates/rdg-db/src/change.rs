@@ -78,7 +78,7 @@ fn signature(engine: Engine, object: &DbObject) -> String {
 pub fn rename(engine: Engine, item: &Item, name: &str) -> Option<String> {
     let to = identifier(engine, name);
     Some(match (engine, item) {
-        (Engine::Redis, _) => return None,
+        (Engine::Redis | Engine::DynamoDb, _) => return None,
         (Engine::Postgres, Item::Schema(old)) => format!("ALTER SCHEMA {} RENAME TO {to}", identifier(engine, old)),
         (_, Item::Schema(_)) => return None,
 
@@ -128,7 +128,7 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
             let alter = format!("ALTER TABLE {} DROP", signature(engine, table));
             let quoted = identifier(engine, name);
             match (engine, kind) {
-                (Engine::Redis, _) => return None,
+                (Engine::Redis | Engine::DynamoDb, _) => return None,
                 (_, PartKind::Column) => format!("{alter} COLUMN {quoted}"),
                 (Engine::Sqlite, PartKind::Constraint | PartKind::ForeignKey) => return None,
                 (Engine::Mysql, PartKind::Index) => format!("{alter} INDEX {quoted}"),

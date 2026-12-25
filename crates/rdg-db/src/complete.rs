@@ -1,8 +1,8 @@
 //! Code completion: matches what the caret expects against the catalog.
 
 use rdg_sql::{
-    CompletionContext, Expected, FUNCTIONS, KEYWORDS, REDIS_COMMANDS, completion_context, is_keyword, statement_at,
-    unquote,
+    CompletionContext, Expected, FUNCTIONS, KEYWORDS, REDIS_COMMANDS, completion_context, is_keyword, partiql,
+    statement_at, unquote,
 };
 
 use crate::{Catalog, Engine, Schema, Table, edit::quote, find::rank};
@@ -47,20 +47,24 @@ pub fn complete(catalog: Option<&Catalog>, engine: Engine, text: &str, offset: u
     if let Some(catalog) = catalog {
         from_catalog(&mut found, catalog, engine, &context);
     }
+    let (functions, keywords) = match engine {
+        Engine::DynamoDb => (partiql::FUNCTIONS, partiql::KEYWORDS),
+        _ => (FUNCTIONS, KEYWORDS),
+    };
     match context.expected {
         Expected::Relation => {
             found.extend(context.ctes.iter().map(|name| named(engine, name, CandidateKind::View, "CTE")));
         }
         Expected::Expression => {
-            found.extend(FUNCTIONS.iter().map(|name| Candidate {
+            found.extend(functions.iter().map(|name| Candidate {
                 label: (*name).into(),
                 insert: format!("{name}("),
                 kind: CandidateKind::Function,
                 detail: String::new(),
             }));
-            found.extend(keywords());
+            found.extend(words(keywords));
         }
-        Expected::Statement => found.extend(keywords()),
+        Expected::Statement => found.extend(words(keywords)),
         Expected::Member(_) | Expected::Nothing => {}
     }
 
@@ -101,7 +105,10 @@ fn from_catalog(found: &mut Vec<Candidate>, catalog: &Catalog, engine: Engine, c
             if let Some(schema) = default {
                 found.extend(schema.tables.iter().map(|t| table(engine, schema, t)));
             }
-            found.extend(catalog.schemas.iter().map(|s| named(engine, &s.name, CandidateKind::Schema, "")));
+            // A statement of DynamoDB cannot name its only schema, which is the region.
+            if engine != Engine::DynamoDb {
+                found.extend(catalog.schemas.iter().map(|s| named(engine, &s.name, CandidateKind::Schema, "")));
+            }
             // Tables elsewhere only work with their schema in front.
             for schema in catalog.schemas.iter().filter(|s| default.is_none_or(|d| d.name != s.name)) {
                 found.extend(schema.tables.iter().map(|t| {
@@ -147,8 +154,8 @@ fn named(engine: Engine, name: &str, kind: CandidateKind, detail: &str) -> Candi
     Candidate { label: name.to_owned(), insert: identifier(engine, name), kind, detail: detail.to_owned() }
 }
 
-fn keywords() -> impl Iterator<Item = Candidate> {
-    KEYWORDS.iter().map(|word| Candidate {
+fn words(keywords: &[&str]) -> impl Iterator<Item = Candidate> {
+    keywords.iter().map(|word| Candidate {
         label: word.to_lowercase(),
         insert: word.to_lowercase(),
         kind: CandidateKind::Keyword,
@@ -161,6 +168,8 @@ pub fn identifier(engine: Engine, name: &str) -> String {
     let plain = name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
         && !name.starts_with(|c: char| c.is_ascii_digit())
         && !name.is_empty()
+        // It has hundreds of reserved words, such as `name` and `status`.
+        && engine != Engine::DynamoDb
         // Postgres folds unquoted names to lower case.
         && (engine != Engine::Postgres || !name.bytes().any(|b| b.is_ascii_uppercase()))
         && !is_keyword(name);

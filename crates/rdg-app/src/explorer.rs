@@ -810,9 +810,12 @@ fn context_menu(
         Target::Schema(name) => menu
             .item(item("New Query Console", Action::NewConsole(source)))
             .item(item("Refresh", Action::Refresh(source)))
-            .item(item("Show Diagram", Action::ShowDiagram { source, schema: name.clone(), table: None }))
-            .item(item("Compare Structure…", Action::CompareStructure { source, schema: name.clone() }))
-            .item(item("Dump to SQL File…", Action::Dump { source, schema: name.clone(), table: None }))
+            .when(engine.is_relational(), |menu| {
+                let schema = name.clone();
+                menu.item(item("Show Diagram", Action::ShowDiagram { source, schema: schema.clone(), table: None }))
+                    .item(item("Compare Structure…", Action::CompareStructure { source, schema: schema.clone() }))
+                    .item(item("Dump to SQL File…", Action::Dump { source, schema, table: None }))
+            })
             .item(item("Hide Schema", Action::HideSchema { source, schema: name.clone() }))
             .separator()
             .item(item("Copy Name", Action::Copy(name.clone()))),
@@ -827,10 +830,10 @@ fn context_menu(
                 })
                 .item(item("Show DDL", Action::ShowDdl { source, object: object.clone(), column: None }))
                 .item(item("New Query Console", Action::NewConsole(source)))
-                .when(is_table, |menu| {
+                .when(is_table && engine.is_relational(), |menu| {
                     menu.item(item("Copy Table to…", Action::CopyTable { source, table: object.clone() }))
                 })
-                .when(object.kind == ObjectKind::Table(TableKind::Table), |menu| {
+                .when(object.kind == ObjectKind::Table(TableKind::Table) && engine.is_relational(), |menu| {
                     let (schema, table) = (object.schema.clone(), Some(object.name.clone()));
                     let diagram = Action::ShowDiagram { source, schema: schema.clone(), table: table.clone() };
                     menu.item(item("Show Diagram", diagram))
@@ -853,7 +856,7 @@ fn change_menu(
     emit: impl Fn(Action, &mut App) + Clone + 'static,
 ) -> PopupMenu {
     let (source, engine) = (node.source, *engine);
-    if !engine.has_tables() {
+    if !engine.is_relational() {
         return menu;
     }
     let mut entries = Vec::new();

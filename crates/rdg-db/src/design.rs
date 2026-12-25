@@ -31,7 +31,7 @@ pub fn key_type(engine: Engine) -> &'static str {
     match engine {
         Engine::Postgres => "integer",
         Engine::Mysql => "int",
-        Engine::Sqlite | Engine::Redis => "INTEGER",
+        Engine::Sqlite | Engine::Redis | Engine::DynamoDb => "INTEGER",
     }
 }
 
@@ -175,7 +175,7 @@ impl Design {
             statements.extend(match engine {
                 Engine::Postgres => Some(comment_on_table(&table, &self.comment)),
                 Engine::Mysql => Some(format!("ALTER TABLE {table} COMMENT = {}", text(engine, &self.comment))),
-                Engine::Sqlite | Engine::Redis => None,
+                Engine::Sqlite | Engine::Redis | Engine::DynamoDb => None,
             });
         }
         // The last one, so that the others can use the old name.

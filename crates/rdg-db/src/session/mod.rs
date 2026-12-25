@@ -1,3 +1,4 @@
+mod dynamodb;
 mod mysql;
 mod postgres;
 mod redis;
@@ -74,6 +75,7 @@ enum Driver {
     Mysql(Box<mysql::Connection>),
     Sqlite(sqlite::Connection),
     Redis(Box<redis::Connection>),
+    DynamoDb(Box<dynamodb::Connection>),
 }
 
 /// Stops the running statement of one session.
@@ -83,6 +85,7 @@ pub enum Canceller {
     Mysql(Box<mysql::Canceller>),
     Sqlite(sqlite::Canceller),
     Redis(redis::Canceller),
+    DynamoDb(dynamodb::Canceller),
 }
 
 impl Canceller {
@@ -95,6 +98,10 @@ impl Canceller {
                 Ok(())
             }
             Canceller::Redis(canceller) => {
+                canceller.cancel();
+                Ok(())
+            }
+            Canceller::DynamoDb(canceller) => {
                 canceller.cancel();
                 Ok(())
             }
@@ -112,6 +119,7 @@ impl Session {
             Engine::Mysql => mysql::Connection::open(source, password, port).await.map(Box::new).map(Driver::Mysql),
             Engine::Sqlite => sqlite::Connection::open(source).map(Driver::Sqlite),
             Engine::Redis => redis::Connection::open(source, password, port).await.map(Box::new).map(Driver::Redis),
+            Engine::DynamoDb => dynamodb::Connection::open(source, password).await.map(Box::new).map(Driver::DynamoDb),
         };
         let driver = match (driver.map_err(|error| tls::explain(error, source)), &tunnel) {
             (Err(error), Some(tunnel)) => return Err(tunnel.explain(error).await),
@@ -133,6 +141,7 @@ impl Session {
             Driver::Mysql(c) => Canceller::Mysql(Box::new(c.canceller())),
             Driver::Sqlite(c) => Canceller::Sqlite(c.canceller()),
             Driver::Redis(c) => Canceller::Redis(c.canceller()),
+            Driver::DynamoDb(c) => Canceller::DynamoDb(c.canceller()),
         }
     }
 
@@ -149,6 +158,7 @@ impl Session {
         match &mut self.driver {
             Driver::Postgres(c) => c.take_notices(),
             Driver::Redis(c) => c.take_notices(),
+            Driver::DynamoDb(c) => c.take_notices(),
             Driver::Mysql(_) | Driver::Sqlite(_) => Vec::new(),
         }
     }
@@ -198,7 +208,7 @@ impl Session {
 
     /// Runs one statement and passes the rows of `window` to the sink.
     pub async fn run(&mut self, sql: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {
-        if !self.engine.has_tables() {
+        if !self.engine.is_relational() {
             return self.fetch(sql, window, sink, true).await;
         }
         let control = transaction_control(sql, self.engine);
@@ -406,7 +416,7 @@ impl Session {
             (Engine::Mysql, false) => "EXPLAIN FORMAT=TREE ",
             (Engine::Mysql, true) => "EXPLAIN ANALYZE ",
             (Engine::Sqlite, _) => "EXPLAIN QUERY PLAN ",
-            (Engine::Redis, _) => return Err(no_tables()),
+            (Engine::Redis | Engine::DynamoDb, _) => return Err(not_relational(self.engine)),
         };
         let rows = self.rows(&format!("{command}{sql}")).await;
         // Older servers have no trees.
@@ -422,7 +432,7 @@ impl Session {
         match self.engine {
             Engine::Postgres => plan::postgres(cell),
             Engine::Sqlite => Ok(plan::sqlite(&rows)),
-            Engine::Redis => Err(no_tables()),
+            Engine::Redis | Engine::DynamoDb => Err(not_relational(self.engine)),
             Engine::Mysql => match plan::mysql_tree(cell) {
                 Some(plan) => Ok(plan),
                 None if analyze => {
@@ -456,8 +466,10 @@ impl Session {
     }
 
     pub async fn introspect(&mut self) -> Result<Catalog> {
-        if let Driver::Redis(c) = &mut self.driver {
-            return c.introspect().await;
+        match &mut self.driver {
+            Driver::Redis(c) => return c.introspect().await,
+            Driver::DynamoDb(c) => return c.introspect().await,
+            _ => {}
         }
         let queries = CatalogQueries::new(self.engine, &[], &self.database);
         let schemas = self.rows(&queries.schemas).await?;
@@ -508,7 +520,7 @@ impl Session {
     ) -> Result<()> {
         match &mut self.driver {
             Driver::Postgres(c) => c.copy_in(sql, next).await,
-            Driver::Mysql(_) | Driver::Sqlite(_) | Driver::Redis(_) => {
+            Driver::Mysql(_) | Driver::Sqlite(_) | Driver::Redis(_) | Driver::DynamoDb(_) => {
                 Err(DbError::query("Only PostgreSQL reads data this way"))
             }
         }
@@ -530,6 +542,7 @@ impl Session {
             Driver::Mysql(c) => c.fetch(sql, window, sink).await,
             Driver::Sqlite(c) => c.fetch(sql, window, sink),
             Driver::Redis(c) => c.fetch(sql, window, sink).await,
+            Driver::DynamoDb(c) => c.fetch(sql, window, sink).await,
         }
     }
 }
@@ -554,8 +567,18 @@ fn transaction_control(sql: &str, engine: Engine) -> Option<bool> {
 }
 
 /// For what the app does not offer on Redis.
-pub(crate) fn no_tables() -> DbError {
-    DbError::query("Redis has no tables")
+impl Session {
+    /// How to make a table of DynamoDB again, as JSON for the tools of AWS.
+    pub(crate) async fn dynamodb_table(&mut self, table: &str) -> Result<String> {
+        match &mut self.driver {
+            Driver::DynamoDb(c) => c.definition(table).await,
+            _ => Err(DbError::query(format!("{} describes its tables in SQL", self.engine.label()))),
+        }
+    }
+}
+
+pub(crate) fn not_relational(engine: Engine) -> DbError {
+    DbError::query(format!("{} has nothing like that", engine.label()))
 }
 
 fn connection_error(error: impl std::fmt::Display) -> DbError {

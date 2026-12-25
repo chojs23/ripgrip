@@ -24,7 +24,7 @@ impl Format {
     const ALL: [Format; 5] = [Format::Csv, Format::Tsv, Format::Json, Format::SqlInserts, Format::Markdown];
 
     pub fn all_for(engine: Engine) -> impl Iterator<Item = Format> {
-        Format::ALL.into_iter().filter(move |format| engine.has_tables() || *format != Format::SqlInserts)
+        Format::ALL.into_iter().filter(move |format| engine.is_relational() || *format != Format::SqlInserts)
     }
 
     pub fn label(self) -> &'static str {
@@ -67,7 +67,7 @@ impl FileFormat {
 
     pub fn all_for(engine: Engine) -> impl Iterator<Item = FileFormat> {
         let sql = FileFormat::Text(Format::SqlInserts);
-        FileFormat::ALL.into_iter().filter(move |format| engine.has_tables() || *format != sql)
+        FileFormat::ALL.into_iter().filter(move |format| engine.is_relational() || *format != sql)
     }
 
     pub fn label(self) -> &'static str {

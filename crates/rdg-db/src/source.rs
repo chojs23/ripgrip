@@ -14,10 +14,12 @@ pub enum Engine {
     Sqlite,
     /// Has keys in place of tables, and no SQL.
     Redis,
+    /// Has tables, but only their keys have fixed columns. It knows a small part of SQL.
+    DynamoDb,
 }
 
 impl Engine {
-    pub const ALL: [Engine; 4] = [Engine::Postgres, Engine::Mysql, Engine::Sqlite, Engine::Redis];
+    pub const ALL: [Engine; 5] = [Engine::Postgres, Engine::Mysql, Engine::Sqlite, Engine::Redis, Engine::DynamoDb];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -25,6 +27,7 @@ impl Engine {
             Engine::Mysql => "MySQL / MariaDB",
             Engine::Sqlite => "SQLite",
             Engine::Redis => "Redis",
+            Engine::DynamoDb => "DynamoDB",
         }
     }
 
@@ -32,7 +35,7 @@ impl Engine {
         match self {
             Engine::Postgres => 5432,
             Engine::Mysql => 3306,
-            Engine::Sqlite => 0,
+            Engine::Sqlite | Engine::DynamoDb => 0,
             Engine::Redis => 6379,
         }
     }
@@ -43,13 +46,18 @@ impl Engine {
             Engine::Mysql => Dialect::Mysql,
             Engine::Sqlite => Dialect::Sqlite,
             Engine::Redis => Dialect::Redis,
+            Engine::DynamoDb => Dialect::PartiQl,
         }
     }
 
-    /// Whether it has tables and speaks SQL. Everything that is built on these is only for
-    /// such engines.
     pub fn has_tables(self) -> bool {
         self != Engine::Redis
+    }
+
+    /// Whether its tables have fixed columns, and all of SQL works with them. Transactions,
+    /// plans, edits and changes of the structure are only for such engines.
+    pub fn is_relational(self) -> bool {
+        !matches!(self, Engine::Redis | Engine::DynamoDb)
     }
 
     /// Whether a plan can hold measured times.
@@ -155,13 +163,20 @@ pub struct DataSource {
     pub parent: Option<Uuid>,
     pub name: String,
     pub engine: Engine,
+    /// For DynamoDB the URL, or nothing for that of AWS.
     #[serde(default)]
     pub host: String,
     #[serde(default)]
     pub port: u16,
+    /// For DynamoDB the id of an access key, whose secret is the password.
     #[serde(default)]
     pub user: String,
-    /// Database name, the file path for SQLite, or the number of a Redis database.
+    /// Where the credentials for DynamoDB are, if there is no access key: one of the profiles
+    /// that the tools of AWS know.
+    #[serde(default)]
+    pub aws_profile: String,
+    /// Database name, the file path for SQLite, the number of a Redis database, or the region of
+    /// DynamoDB.
     #[serde(default)]
     pub database: String,
     pub tls: TlsMode,
@@ -186,9 +201,10 @@ impl DataSource {
             parent: None,
             name: String::new(),
             engine,
-            host: if engine.is_file() { String::new() } else { "localhost".into() },
+            host: if engine.is_file() || engine == Engine::DynamoDb { String::new() } else { "localhost".into() },
             port: engine.default_port(),
             user: String::new(),
+            aws_profile: String::new(),
             database: String::new(),
             tls: engine.default_tls(),
             tls_files: TlsFiles::default(),
@@ -236,12 +252,24 @@ impl DataSource {
         if self.database.is_empty() { "0" } else { &self.database }
     }
 
+    /// Who asks which DynamoDB: `my-profile@eu-west-1`.
+    pub fn aws_place(&self) -> String {
+        let who = if self.user.is_empty() { &self.aws_profile } else { &self.user };
+        let place = if self.host.is_empty() { &self.database } else { &self.host };
+        let parts = [who, place].into_iter().filter(|part| !part.is_empty()).map(String::as_str);
+        let place = parts.collect::<Vec<_>>().join("@");
+        if place.is_empty() { "DynamoDB".into() } else { place }
+    }
+
     /// The name DataGrip would suggest: `shop@localhost`, or the file name.
     pub fn suggested_name(&self) -> String {
         if self.engine.is_file() {
             return std::path::Path::new(&self.database)
                 .file_name()
                 .map_or_else(|| "SQLite".into(), |name| name.to_string_lossy().into_owned());
+        }
+        if self.engine == Engine::DynamoDb {
+            return self.aws_place();
         }
         if self.database.is_empty() { self.host.clone() } else { format!("{}@{}", self.database, self.host) }
     }

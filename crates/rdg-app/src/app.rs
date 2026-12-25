@@ -21,8 +21,8 @@ use gpui_kit::{
     px, size,
 };
 use rdg_db::{
-    Console, DataSource, DbError, DbObject, ObjectKind, Outcome, SecretStore, Settings, Store, TableKind, WindowState,
-    change::Item, diagram::Scope,
+    Console, DataSource, DbError, DbObject, Engine, ObjectKind, Outcome, SecretStore, Settings, Store, TableKind,
+    WindowState, change::Item, diagram::Scope,
 };
 use uuid::Uuid;
 
@@ -1366,6 +1366,7 @@ impl MainWindow {
         let connection = self.tabs.get(self.active).map(|tab| tab.source(cx)).map(|source| {
             let place = match source.engine.is_file() {
                 true => source.database.clone(),
+                false if source.engine == Engine::DynamoDb => source.aws_place(),
                 false if source.user.is_empty() => format!("{}:{}", source.host, source.port),
                 false => format!("{}@{}:{}", source.user, source.host, source.port),
             };

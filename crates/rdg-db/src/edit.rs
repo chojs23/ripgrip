@@ -129,11 +129,17 @@ pub(crate) fn insert<'a>(
 pub fn quote(engine: Engine, name: &str) -> String {
     match engine {
         Engine::Mysql => format!("`{}`", name.replace('`', "``")),
-        Engine::Postgres | Engine::Sqlite | Engine::Redis => format!("\"{}\"", name.replace('"', "\"\"")),
+        Engine::Postgres | Engine::Sqlite | Engine::Redis | Engine::DynamoDb => {
+            format!("\"{}\"", name.replace('"', "\"\""))
+        }
     }
 }
 
 pub fn qualified(engine: Engine, schema: &str, table: &str) -> String {
+    // Its schema is only the region. What stands there in a statement is a table and its index.
+    if engine == Engine::DynamoDb {
+        return quote(engine, table);
+    }
     format!("{}.{}", quote(engine, schema), quote(engine, table))
 }
 

@@ -406,7 +406,7 @@ impl ConsoleTab {
 
     /// Shows how the database runs the statements, instead of their rows.
     pub fn explain(&mut self, analyze: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.source.engine.has_tables() {
+        if !self.source.engine.is_relational() {
             return;
         }
         self.with_statements(window, cx, move |tab, script, cx| {
@@ -656,7 +656,7 @@ impl ConsoleTab {
         let colors = palette(cx);
         let running = self.run.is_some();
         let pending = self.in_transaction && !running;
-        let has_tables = self.source.engine.has_tables();
+        let is_relational = self.source.engine.is_relational();
         let execute = tinted_icon_button(IconName::Play, "Execute", !running, colors.success, cx);
         let cancel = tinted_icon_button(IconName::Square, "Cancel Running Statement", running, colors.danger, cx);
         let format = icon_button(IconName::WandSparkles, "Format SQL", true, cx);
@@ -667,7 +667,7 @@ impl ConsoleTab {
         toolbar(cx)
             .child(execute.on_click(cx.listener(|tab, _, window, cx| tab.execute(window, cx))))
             .child(cancel.on_click(cx.listener(|tab, _, _, _| tab.session.cancel())))
-            .when(has_tables, |bar| {
+            .when(is_relational, |bar| {
                 bar.child(self.explain_button(!running, cx)).child(format.on_click(cx.listener(
                     |tab, _, window, cx| {
                         tab.editor.update(cx, |editor, cx| editor.format(window, cx));
@@ -675,9 +675,9 @@ impl ConsoleTab {
                 )))
             })
             .child(history.on_click(cx.listener(|tab, _, window, cx| tab.show_history(window, cx))))
-            // Redis collects the commands of a transaction and runs them at its end, so there is
-            // nothing to look at and take back.
-            .when(has_tables, |bar| {
+            // Redis and DynamoDB take the parts of a transaction together, so there is nothing to
+            // look at and take back.
+            .when(is_relational, |bar| {
                 bar.child(toolbar_separator(cx))
                     .child(self.transaction_menu(cx))
                     .child(commit.on_click(cx.listener(|tab, _, _, _| tab.session.send(Command::Commit))))
@@ -776,7 +776,7 @@ impl Render for ConsoleTab {
 }
 
 fn changes_schema(sql: &str, engine: Engine) -> bool {
-    if !engine.has_tables() {
+    if !engine.is_relational() {
         return false;
     }
     let first = tokenize(sql, engine.dialect()).into_iter().find(|t| !t.is_trivia());
