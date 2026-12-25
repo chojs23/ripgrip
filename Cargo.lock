@@ -6267,6 +6267,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "unicode-width",
  "uuid",
 ]
 
@@ -6290,6 +6291,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tokio-postgres",
+ "unicode-width",
  "uuid",
 ]
 

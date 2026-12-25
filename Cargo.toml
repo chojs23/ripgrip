@@ -36,6 +36,7 @@ tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "macros", "time", "process", "io-util"] }
 tokio-postgres = "0.7"
+unicode-width = "0.2"
 uuid = { version = "1", features = ["v4", "v5", "serde"] }
 
 # The grid and the SQL lexer are too slow to judge in a plain debug build.

@@ -916,6 +916,18 @@ fn a_running_import_is_stopped() {
 }
 
 #[test]
+fn columns_are_wide_enough_for_korean() {
+    let sql = "CREATE TABLE notes (text TEXT); INSERT INTO notes VALUES ('안녕하세요여러분반갑습니다');";
+    let mut app = Driver::open_files(&[("shop", sql)]);
+    app.open_tree_item("shop");
+    app.open_tree_item("notes");
+    let column = app.until_role(Role::ColumnHeader, "text").bounds();
+    app.screenshot("korean");
+    // Every letter is as wide as the text is high.
+    assert!(column.size.width >= theme::TEXT * 13., "{column:?}");
+}
+
+#[test]
 fn selected_cells_show_their_totals() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

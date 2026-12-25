@@ -20,6 +20,7 @@ use gpui_kit::{
     px,
 };
 use rdg_db::{Column, Value};
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr as _};
 
 use crate::{
     keys::bind,
@@ -1035,16 +1036,19 @@ fn fit_widths(model: &impl GridModel) -> Vec<Pixels> {
         };
         let cells = (0..model.row_count().min(100)).map(length).max().unwrap_or(0);
         // The header also holds the sort arrow and, for keys, an icon.
-        let header = column.name.chars().count() + 4;
+        let header = column.name.width() + 4;
         px((cells.max(header) as f32 * CODE_GLYPH + 2. * PADDING + 2.).clamp(60., MAX_AUTO_WIDTH))
     };
     columns.map(width).collect()
 }
 
+/// In columns of the code font. A letter of Korean, Chinese or Japanese takes two.
 fn text_length(value: &Value) -> usize {
     match value {
         Value::Null => 6,
-        Value::Number(text) | Value::Text(text) => text.lines().next().unwrap_or("").chars().take(60).count(),
+        Value::Number(text) | Value::Text(text) => {
+            text.lines().next().unwrap_or("").chars().take(60).filter_map(UnicodeWidthChar::width).sum()
+        }
         Value::Bytes(bytes) => (bytes.len() * 2 + 2).min(40),
     }
 }

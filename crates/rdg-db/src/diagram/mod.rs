@@ -8,6 +8,8 @@ mod svg;
 
 use std::collections::{BTreeSet, HashMap};
 
+use unicode_width::UnicodeWidthStr as _;
+
 use crate::{Catalog, ForeignKey, Table};
 
 use layout::{Edge, arrange};
@@ -105,9 +107,10 @@ impl Line {
 
 impl TableBox {
     fn new(schema: &str, table: &Table, title: String, rows: Vec<Row>) -> Self {
-        let row = |row: &Row| row.name.chars().count() + row.type_name.chars().count() + 2;
+        // A letter of Korean, Chinese or Japanese is about as wide as two others.
+        let row = |row: &Row| row.name.width() + row.type_name.width() + 2;
         let widest = rows.iter().map(row).max().unwrap_or(0) as f32 * GLYPH_WIDTH + MARK_WIDTH;
-        let title_width = title.chars().count() as f32 * GLYPH_WIDTH;
+        let title_width = title.width() as f32 * GLYPH_WIDTH;
         Self {
             schema: schema.to_owned(),
             table: table.name.clone(),

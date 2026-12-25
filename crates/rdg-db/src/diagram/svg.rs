@@ -3,7 +3,7 @@
 
 use std::fmt::Write;
 
-use super::{ARROW, Diagram, GLYPH_WIDTH, MARK_WIDTH, PADDING, Point, ROW_HEIGHT, TEXT_SIZE, TITLE_HEIGHT};
+use super::{ARROW, Diagram, MARK_WIDTH, PADDING, Point, ROW_HEIGHT, TEXT_SIZE, TITLE_HEIGHT};
 
 const MARGIN: f32 = 24.;
 const TEXT: &str = "#1e1f22";
@@ -90,11 +90,11 @@ fn write_box(out: &mut String, table: &super::TableBox) -> std::fmt::Result {
             )?;
         }
         let name_x = x + PADDING + MARK_WIDTH;
-        let type_x = x + width - PADDING - row.type_name.chars().count() as f32 * GLYPH_WIDTH;
+        let type_x = x + width - PADDING;
         writeln!(
             out,
             "<text x=\"{name_x:.1}\" y=\"{y:.1}\" fill=\"{TEXT}\">{}</text>\
-             <text x=\"{type_x:.1}\" y=\"{y:.1}\" fill=\"{FAINT}\">{}</text>",
+             <text x=\"{type_x:.1}\" y=\"{y:.1}\" fill=\"{FAINT}\" text-anchor=\"end\">{}</text>",
             escape(&row.name),
             escape(&row.type_name)
         )?;
