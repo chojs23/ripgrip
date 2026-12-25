@@ -207,7 +207,7 @@ pub(crate) fn inspect(text: &str) -> Vec<Warning> {
             _ => return None,
         };
         let range = command.range.start..command.range.start + name.len();
-        Some(Warning { range, message: message.to_owned(), is_risky: true })
+        Some(Warning { range, message: message.to_owned(), is_risky: true, fix: None })
     });
     commands.collect()
 }

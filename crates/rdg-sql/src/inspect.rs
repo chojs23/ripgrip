@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use crate::{
-    Dialect, Token, TokenKind,
+    Dialect, Edit, Token, TokenKind,
     context::{relation, significant},
     redis, split,
 };
@@ -15,6 +15,8 @@ pub struct Warning {
     /// Running the statement can lose data or stop others from working, so it is worth a
     /// question first.
     pub is_risky: bool,
+    /// How to say what was probably meant.
+    pub fix: Option<Edit>,
 }
 
 /// Checks every statement of a script. The warnings are in the order of the text.
@@ -32,8 +34,9 @@ pub fn inspect(text: &str, dialect: Dialect) -> Vec<Warning> {
         let tokens = significant(sql, dialect);
         let found = writes_to_every_row(sql, &tokens).into_iter().chain(comparisons_with_null(sql, &tokens));
         warnings.extend(found.map(|warning| {
-            let Range { start, end } = warning.range;
-            Warning { range: start + statement.range.start..end + statement.range.start, ..warning }
+            let moved = |range: Range<usize>| range.start + statement.range.start..range.end + statement.range.start;
+            let fix = warning.fix.map(|fix| Edit { range: moved(fix.range), ..fix });
+            Warning { range: moved(warning.range), fix, ..warning }
         }));
     }
     warnings.sort_by_key(|warning| warning.range.start);
@@ -87,6 +90,7 @@ fn writes_to_every_row(sql: &str, tokens: &[Token]) -> Vec<Warning> {
                 range: token.start..tokens[next - 1].end,
                 message: format!("{verb} every row of {}, as there is no WHERE.", table.name),
                 is_risky: true,
+                fix: None,
             });
         }
     }
@@ -112,10 +116,13 @@ fn comparisons_with_null(sql: &str, tokens: &[Token]) -> Vec<Warning> {
                     "<>" | "!=" => "IS NOT NULL",
                     _ => continue,
                 };
+                let range = operator.start..token.end;
+                let space = if sql[..range.start].ends_with(char::is_whitespace) { "" } else { " " };
                 warnings.push(Warning {
-                    range: operator.start..token.end,
+                    range: range.clone(),
                     message: format!("This is never true, as nothing compares with NULL. Use {instead}."),
                     is_risky: false,
+                    fix: Some(Edit { range, text: format!("{space}{instead}") }),
                 });
             }
             _ => {}

@@ -36,8 +36,10 @@ pub struct Query {
     pub columns: Vec<Span>,
     /// The values of each row of `VALUES`.
     pub rows: Vec<Vec<Span>>,
-    /// It is a side of a `UNION` or the like.
-    pub in_set: bool,
+    /// The query that an `INSERT` takes its rows from.
+    pub select: Option<usize>,
+    /// The first side of the `UNION` or the like that this is a side of.
+    pub set: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -211,13 +213,13 @@ impl<'a> Outline<'a> {
         self.roles.get(index).copied().unwrap_or_default()
     }
 
-    /// The place of these tokens in the text.
+    /// The place of these tokens in the text. In SQL that is still being written, what belongs
+    /// to a part can end before the part does.
     pub fn range(&self, span: &Span) -> Range<usize> {
-        if span.is_empty() {
-            let at = self.tokens.get(span.start).or(self.tokens.last()).map_or(0, |token| token.start);
-            return at..at;
-        }
-        self.tokens[span.start].start..self.tokens[span.end - 1].end
+        let last = self.tokens.last().map_or(0, |token| token.end);
+        let start = self.tokens.get(span.start).map_or(last, |token| token.start);
+        let end = span.end.min(self.tokens.len());
+        if end <= span.start { start..start } else { start..self.tokens[end - 1].end }
     }
 
     pub fn slice(&self, span: &Span) -> &'a str {
@@ -338,7 +340,7 @@ impl<'a> Outline<'a> {
             start = self.read_ctes(span.clone(), parent);
         }
         if self.is_any(start, &["INSERT", "REPLACE", "UPDATE", "DELETE"]) {
-            return Some(self.read_side(start..span.end, parent, false));
+            return Some(self.read_side(start..span.end, parent));
         }
         let mut sides = Vec::new();
         for index in self.top_level(start..span.end).collect::<Vec<_>>() {
@@ -354,11 +356,14 @@ impl<'a> Outline<'a> {
             let is_inner = self.is(side.start, "(") && self.close(side.start) + 1 >= side.end;
             let read = if is_inner && self.starts_query(side.start) {
                 let inner = side.start + 1..self.close(side.start).min(side.end);
-                self.read_query(inner, parent).inspect(|query| self.queries[*query].in_set |= in_set)
+                self.read_query(inner, parent)
             } else {
-                Some(self.read_side(side, parent, in_set))
+                Some(self.read_side(side, parent))
             };
             first = first.or(read);
+            if in_set && let Some(read) = read {
+                self.queries[read].set = first;
+            }
         }
         first
     }
@@ -402,9 +407,9 @@ impl<'a> Outline<'a> {
     }
 
     /// Reads one query without `WITH`.
-    fn read_side(&mut self, span: Span, parent: Option<usize>, in_set: bool) -> usize {
+    fn read_side(&mut self, span: Span, parent: Option<usize>) -> usize {
         let query = self.queries.len();
-        self.queries.push(Query { parent, span: span.clone(), in_set, ..Query::default() });
+        self.queries.push(Query { parent, span: span.clone(), ..Query::default() });
         let writes = self.is_any(span.start, &["INSERT", "REPLACE", "UPDATE", "DELETE"]);
 
         let mut index = span.start;
@@ -483,7 +488,7 @@ impl<'a> Outline<'a> {
         }
         self.queries[query].clauses = clauses;
         if let Some(inner) = inner {
-            self.read_query(inner, Some(query));
+            self.queries[query].select = self.read_query(inner, Some(query));
         }
         query
     }

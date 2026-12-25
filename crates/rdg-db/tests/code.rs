@@ -2,7 +2,7 @@
 
 use rdg_db::{
     Catalog, ColumnInfo, Engine, ForeignKey, Schema, Table, TableKind,
-    code::{extend, usages},
+    code::{check, extend, usages},
 };
 
 fn column(name: &str, type_name: &str) -> ColumnInfo {
@@ -94,4 +94,115 @@ fn extends_the_selection_step_by_step() {
     let clause = format!("{condition} and id > 3");
     let statement = format!("select name from customers where {clause}");
     assert_eq!(steps, ["lower", "lower('X')", condition, &clause, &format!("where {clause}"), &statement, &text]);
+}
+
+/// The messages of all problems, each after the text that it is about.
+fn problems(engine: Engine, text: &str) -> Vec<String> {
+    let found = check(Some(&shop()), engine, text, false);
+    found.into_iter().map(|problem| format!("{}: {}", &text[problem.range], problem.message)).collect()
+}
+
+/// The text after the first fix of its first problem.
+fn fixed(engine: Engine, text: &str) -> String {
+    let problem = check(Some(&shop()), engine, text, false).into_iter().next().expect("a problem");
+    let mut text = text.to_owned();
+    let mut edits = problem.fixes.into_iter().next().expect("a fix").edits;
+    edits.sort_by_key(|edit| edit.range.start);
+    for edit in edits.into_iter().rev() {
+        text.replace_range(edit.range, &edit.text);
+    }
+    text
+}
+
+#[test]
+fn finds_mistakes_with_names() {
+    let problems = |text| problems(Engine::Postgres, text);
+    assert_eq!(problems("select * from custmers"), ["custmers: There is no table or view custmers."]);
+    assert_eq!(problems("select nme from customers"), ["nme: There is no column nme."]);
+    assert_eq!(problems("select c.nme from customers c"), ["nme: customers has no column nme."]);
+    assert_eq!(problems("select x.name from customers c"), ["x: Nothing in FROM is called x."]);
+    assert_eq!(
+        problems("select id from customers c join orders o on o.customer_id = c.id"),
+        ["id: id could be from c or o."]
+    );
+    assert_eq!(
+        problems("select name as who from customers where who = 'x'"),
+        ["who: who is the name of a result column, which only GROUP BY, HAVING and ORDER BY can use."]
+    );
+    assert_eq!(problems("with a as (select 1) select name from customers"), ["a: Nothing uses a."]);
+    assert_eq!(problems("select s.city from (select name from customers) s"), ["city: s has no column city."]);
+}
+
+#[test]
+fn finds_mistakes_with_rows() {
+    let problems = |text| problems(Engine::Postgres, text);
+    assert_eq!(
+        problems("insert into customers (name, city, name) values ('a', null)"),
+        ["name: name is there twice.", "'a', null: 2 values for 3 columns."]
+    );
+    assert_eq!(
+        problems("insert into orders (customer_id, total) select id, name, city from customers"),
+        ["select: 3 values for 2 columns."]
+    );
+    assert_eq!(problems("update customers set name = null where id = 1"), ["null: name cannot be NULL."]);
+    assert_eq!(problems("update orders set total = 5 where id = 1"), ["5: The database computes total itself."]);
+    assert_eq!(
+        problems("select city, name, count(*) from customers group by city"),
+        ["name: This is neither in GROUP BY nor in a function such as max()."]
+    );
+    assert_eq!(
+        problems("select city from customers where count(*) > 1 group by city"),
+        ["count(*): WHERE picks rows before they are grouped. Put this condition into HAVING."]
+    );
+    assert_eq!(
+        problems("select id from customers union select id, placed from orders"),
+        ["select: This side has 2 columns, and the first one 1."]
+    );
+    assert_eq!(
+        problems("select 1 from orders a join orders b on a.customer_id = a.customer_id"),
+        ["a.customer_id = a.customer_id: This compares a value with itself."]
+    );
+}
+
+#[test]
+fn offers_to_fix_what_it_finds() {
+    let postgres = |text| fixed(Engine::Postgres, text);
+    assert_eq!(postgres("select * from custmoers"), "select * from customers");
+    assert_eq!(
+        postgres("select id from customers c join orders o on o.customer_id = c.id"),
+        "select c.id from customers c join orders o on o.customer_id = c.id"
+    );
+    assert_eq!(
+        postgres("select c.name from customers c join orders o"),
+        "select c.name from customers c join orders o on o.customer_id = c.id"
+    );
+    assert_eq!(
+        postgres("select city, name, count(*) from customers group by city order by 1"),
+        "select city, name, count(*) from customers group by city, name order by 1"
+    );
+    assert_eq!(
+        postgres("with a as (select 1), b as (select 2 x) select x from b"),
+        "with b as (select 2 x) select x from b"
+    );
+    assert_eq!(postgres("select id from customers where city=null"), "select id from customers where city IS NULL");
+    assert_eq!(fixed(Engine::Mysql, "select count (*) from orders"), "select count(*) from orders");
+}
+
+/// The editor asks after every letter, so nothing may depend on a finished statement.
+#[test]
+fn checks_a_statement_while_it_is_written() {
+    let statements = [
+        "WITH big AS (SELECT * FROM orders o WHERE o.total > 10) SELECT c.name, max(b.id) FROM customers c JOIN big b \
+         ON b.customer_id = c.id AND b.placed = NULL WHERE c.city IN ('a', 'b') OR c.id BETWEEN 1 AND 5 GROUP BY 1",
+        "SELECT * FROM customers JOIN orders USING (id) WHERE CASE WHEN city IS NULL THEN 1 ELSE NULL END = 1",
+        "INSERT INTO customers (name, city) VALUES ('a', lower('b')), ('c', NULL) RETURNING id",
+        "UPDATE orders o SET placed = c.name FROM customers c WHERE c.id = o.customer_id",
+    ];
+    for sql in statements {
+        for engine in [Engine::Postgres, Engine::Mysql, Engine::Sqlite] {
+            for end in 0..=sql.len() {
+                check(Some(&shop()), engine, &sql[..end], false);
+            }
+        }
+    }
 }

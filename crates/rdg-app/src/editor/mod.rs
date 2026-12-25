@@ -2,17 +2,15 @@
 
 mod highlight;
 mod language;
+mod problems;
 
-use std::{cell::Cell, ops::Range, rc::Rc};
+use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc};
 
 use gpui_kit::{
     App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Window, actions,
-    component::{
-        highlighter::{Diagnostic, DiagnosticSeverity},
-        input::{
-            Editor, EditorState, Enter, GoToDefinition, InputEvent, RangeDecoration, RangeDecorationCollection,
-            RangeDecorationStyle, RopeExt as _, ShowCompletions, default_context_menu,
-        },
+    component::input::{
+        Editor, EditorState, Enter, GoToDefinition, InputEvent, RangeDecoration, RangeDecorationCollection,
+        RangeDecorationStyle, RopeExt as _, ShowCompletions, default_context_menu,
     },
     div,
     prelude::*,
@@ -23,14 +21,13 @@ use rdg_db::{
     code::{Usages, extend, neighbour, usages},
     navigate::Declaration,
 };
-use rdg_sql::{
-    Dialect, Edit, Token, format, inspect, same_place, split, statement_at, toggle_comment, tokenize, unquote,
-};
+use rdg_sql::{Dialect, Edit, Token, format, same_place, split, statement_at, toggle_comment, tokenize, unquote};
 use uuid::Uuid;
 
 use self::{
     highlight::highlight,
     language::{IN_DATABASE, SqlLanguage},
+    problems::Problems,
 };
 use crate::{
     action::Action,
@@ -92,8 +89,9 @@ pub struct SqlEditor {
     marked: Option<(usize, Range<usize>)>,
     /// The selections that Extend Selection started from, and the one it made last.
     extended: (Vec<Range<usize>>, Range<usize>),
+    problems: Problems,
     read_only: bool,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 /// The text was changed by the user.
@@ -145,7 +143,6 @@ impl SqlEditor {
             }));
             state.set_value(text, window, cx);
             state.set_selected_range(end..end, cx);
-            mark_problems(&mut state, engine, None, cx);
             state
         });
         let mut decorations =
@@ -155,12 +152,24 @@ impl SqlEditor {
             if matches!(event, InputEvent::Change) {
                 editor.version += 1;
                 editor.follow_caret(cx);
-                editor.mark_problems(None, cx);
+                editor.check_new_text(cx);
                 cx.emit(Changed);
             }
         });
         let moved = cx.observe(&state, |editor, _, cx| editor.follow_caret(cx));
-        Self {
+        // The structure can arrive or change after the text.
+        let loaded = cx.observe(workspace, |editor, workspace, cx| {
+            let catalog = workspace.read(cx).shared_catalog(editor.language.source.get());
+            let is_same = match (&catalog, &editor.problems.catalog) {
+                (Some(new), Some(old)) => Arc::ptr_eq(new, old),
+                (new, old) => new.is_none() && old.is_none(),
+            };
+            if !is_same {
+                editor.marked = None;
+                editor.find_problems(cx);
+            }
+        });
+        let mut editor = Self {
             state,
             language,
             frame,
@@ -169,9 +178,12 @@ impl SqlEditor {
             version: 0,
             marked: None,
             extended: (Vec::new(), 0..0),
+            problems: Problems::default(),
             read_only: false,
-            _subscriptions: [changed, moved],
-        }
+            _subscriptions: [changed, moved, loaded],
+        };
+        editor.find_problems(cx);
+        editor
     }
 
     /// Shows SQL that can be selected and copied, but not changed.
@@ -194,7 +206,7 @@ impl SqlEditor {
     /// Replaces everything, without a way back through Undo.
     pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| state.set_value(text, window, cx));
-        self.mark_problems(None, cx);
+        self.check_new_text(cx);
     }
 
     pub fn text(&self, cx: &App) -> String {
@@ -205,7 +217,7 @@ impl SqlEditor {
         self.language.source.set(source.id);
         self.language.engine.set(source.engine);
         self.state.update(cx, |state, cx| highlight(state, &self.language.engine, cx));
-        self.mark_problems(None, cx);
+        self.check_new_text(cx);
     }
 
     fn dialect(&self) -> Dialect {
@@ -307,25 +319,6 @@ impl SqlEditor {
             }
             state.set_selected_range(selected, cx);
         });
-    }
-
-    /// Underlines the word where a statement failed.
-    pub fn show_error(&mut self, offset: usize, message: &str, cx: &mut Context<Self>) {
-        let text = self.text(cx);
-        let Some(rest) = text.get(offset..) else { return };
-        let word = rest.find(|c: char| !c.is_alphanumeric() && c != '_').unwrap_or(rest.len());
-        let length = word.max(rest.chars().next().map_or(0, char::len_utf8));
-        self.mark_problems(Some((offset..offset + length, message.to_owned())), cx);
-    }
-
-    pub fn clear_error(&mut self, cx: &mut Context<Self>) {
-        self.mark_problems(None, cx);
-    }
-
-    fn mark_problems(&mut self, error: Option<(Range<usize>, String)>, cx: &mut Context<Self>) {
-        if !self.read_only {
-            self.state.update(cx, |state, cx| mark_problems(state, self.language.engine.get(), error, cx));
-        }
     }
 
     /// Runs whenever the caret, the text or the popup changes.
@@ -469,26 +462,4 @@ impl Render for SqlEditor {
             .on_action(cx.listener(|editor, _: &PreviousStatement, _, cx| editor.go_to_statement(false, cx)))
             .child(editor.h(relative(1.)).aria_label("SQL").appearance(false).text_size(code_text(cx)))
     }
-}
-
-/// Underlines what a check of the SQL finds, and the error of the last run.
-fn mark_problems(
-    state: &mut EditorState,
-    engine: Engine,
-    error: Option<(Range<usize>, String)>,
-    cx: &mut Context<EditorState>,
-) {
-    let warnings = inspect(&state.text().to_string(), engine.dialect()).into_iter();
-    let mut problems: Vec<_> = warnings.map(|w| (w.range, w.message, DiagnosticSeverity::Warning)).collect();
-    problems.extend(error.map(|(range, message)| (range, message, DiagnosticSeverity::Error)));
-    // The editor looks them up by their place.
-    problems.sort_by_key(|(range, ..)| range.start);
-    let text = state.text().clone();
-    let Some(marks) = state.diagnostics_mut().filter(|marks| !marks.is_empty() || !problems.is_empty()) else { return };
-    marks.reset(&text);
-    marks.extend(problems.into_iter().map(|(range, message, severity)| {
-        let range = text.offset_to_position(range.start)..text.offset_to_position(range.end);
-        Diagnostic::new(range, message).with_severity(severity)
-    }));
-    cx.notify();
 }

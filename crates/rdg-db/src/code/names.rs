@@ -1,8 +1,15 @@
 //! Finds out what the names in a statement stand for.
 
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{
+    cell::RefCell,
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
-use rdg_sql::outline::{ClauseKind, Origin, Outline, Role, Source};
+use rdg_sql::{
+    TokenKind,
+    outline::{ClauseKind, Origin, Outline, Role, Source},
+};
 
 use crate::{Catalog, ColumnInfo, Engine, Schema, Table};
 
@@ -68,13 +75,24 @@ pub(crate) struct Names<'a> {
     pub outline: &'a Outline<'a>,
     pub engine: Engine,
     pub catalog: Option<&'a Catalog>,
+    /// Tables for which the catalog does not count.
+    changed: Option<&'a HashSet<String>>,
     /// Queries in queries ask for the same columns again and again.
     known: RefCell<HashMap<Place, Option<Fields<'a>>>>,
 }
 
 impl<'a> Names<'a> {
     pub fn new(outline: &'a Outline<'a>, engine: Engine, catalog: Option<&'a Catalog>) -> Self {
-        Self { outline, engine, catalog, known: RefCell::default() }
+        Self { outline, engine, catalog, changed: None, known: RefCell::default() }
+    }
+
+    /// Takes these tables, in lower case, for unknown.
+    pub fn without(self, changed: &'a HashSet<String>) -> Self {
+        Self { changed: Some(changed), ..self }
+    }
+
+    pub fn is_changed(&self, table: &str) -> bool {
+        self.changed.is_some_and(|changed| changed.contains(&table.to_lowercase()))
     }
 
     /// What the name at a token stands for.
@@ -89,10 +107,10 @@ impl<'a> Names<'a> {
             Role::Schema => None,
             Role::SourceAlias(query, source) => Some(Thing::Alias(query, source)),
             Role::ColumnAlias | Role::ItemAlias(..) => Some(Thing::Named(index)),
-            Role::TargetColumn(query) => {
-                let target = outline.queries[query].target?;
-                self.column_of(query, target, &outline.name(index))
-            }
+            Role::TargetColumn(query) => match self.target_column(query, index) {
+                Found::Field(field) => field.thing,
+                _ => None,
+            },
             Role::Using(query, source) => self.column_of(query, source, &outline.name(index)),
             Role::Used if outline.is(index + 1, "(") => None,
             Role::Used if outline.is(index + 1, ".") => {
@@ -110,6 +128,52 @@ impl<'a> Names<'a> {
                 _ => None,
             },
         }
+    }
+
+    /// A keyword in the case that the statement uses.
+    pub fn word(&self, word: &str) -> String {
+        let mut keywords = self.outline.tokens.iter().filter(|token| token.kind == TokenKind::Keyword);
+        let is_small =
+            keywords.next().is_some_and(|token| self.outline.text[token.range()].starts_with(char::is_lowercase));
+        if is_small { word.to_lowercase() } else { word.to_owned() }
+    }
+
+    /// The column that gets a new value.
+    pub fn target_column(&self, query: usize, index: usize) -> Found<'a> {
+        let own = &self.outline.queries[query];
+        // `UPDATE a JOIN b` in MySQL can write to both.
+        let is_any = self.engine == Engine::Mysql && own.sources.len() > 1;
+        match own.target {
+            Some(target) if !is_any && !self.is_qualified(index) => {
+                self.in_source(query, target, &self.outline.name(index))
+            }
+            _ => self.column(index),
+        }
+    }
+
+    /// The names of all sources that can be seen from a token.
+    pub fn labels(&self, index: usize) -> Vec<String> {
+        let mut labels = Vec::new();
+        let mut next = self.outline.query_at(index);
+        while let Some(query) = next {
+            let own = &self.outline.queries[query];
+            labels.extend(own.sources.iter().filter_map(|source| self.outline.label(source)));
+            next = own.parent;
+        }
+        labels
+    }
+
+    /// The names of all columns that can be seen from a token.
+    pub fn visible(&self, index: usize) -> Vec<String> {
+        let mut columns = Vec::new();
+        let mut next = self.outline.query_at(index);
+        while let Some(query) = next {
+            let own = &self.outline.queries[query];
+            let fields = (0..own.sources.len()).filter_map(|source| self.fields(query, source));
+            columns.extend(fields.flat_map(|fields| fields.iter().filter_map(|f| f.name.clone()).collect::<Vec<_>>()));
+            next = own.parent;
+        }
+        columns
     }
 
     pub fn is_qualified(&self, index: usize) -> bool {
@@ -178,7 +242,7 @@ impl<'a> Names<'a> {
         Found::Missing
     }
 
-    fn in_source(&self, query: usize, source: usize, name: &str) -> Found<'a> {
+    pub fn in_source(&self, query: usize, source: usize, name: &str) -> Found<'a> {
         match self.fields(query, source) {
             None => match self.column_of(query, source, name) {
                 // Several tables could have it, so it is up to the caller to believe this.
@@ -221,8 +285,11 @@ impl<'a> Names<'a> {
             return None;
         }
         let (name, schema) = (names.last()?, names.iter().rev().nth(1));
-        let schema = schema.map(|schema| self.outline.name(*schema));
-        self.catalog?.table(schema.as_deref(), &self.outline.name(*name))
+        let (name, schema) = (self.outline.name(*name), schema.map(|schema| self.outline.name(*schema)));
+        if self.is_changed(&name) {
+            return None;
+        }
+        self.catalog?.table(schema.as_deref(), &name)
     }
 
     /// The CTE that a source reads from.
@@ -299,7 +366,7 @@ impl<'a> Names<'a> {
             let mut fields = Vec::new();
             for item in &own.items {
                 if item.is_star {
-                    fields.extend(self.star(query, item.value.clone())?);
+                    fields.extend(self.star(query, item.value.clone())?.into_iter().map(|(.., field)| field));
                     continue;
                 }
                 let name = outline.item_name(item);
@@ -321,14 +388,14 @@ impl<'a> Names<'a> {
         })
     }
 
-    /// The columns that `*` or `t.*` stands for.
-    pub fn star(&self, query: usize, value: rdg_sql::outline::Span) -> Option<Vec<Field<'a>>> {
+    /// The columns that `*` or `t.*` stands for, each with its query and source.
+    pub fn star(&self, query: usize, value: rdg_sql::outline::Span) -> Option<Vec<(usize, usize, Field<'a>)>> {
         let outline = self.outline;
         if value.len() > 1 {
             let (query, source) = self.source(&outline.name(value.end - 3), value.start)?;
-            return Some(self.fields(query, source)?.to_vec());
+            return Some(self.fields(query, source)?.iter().map(|field| (query, source, field.clone())).collect());
         }
-        let mut all: Vec<Field<'a>> = Vec::new();
+        let mut all: Vec<(usize, usize, Field<'a>)> = Vec::new();
         for (source, own) in outline.queries[query].sources.iter().enumerate() {
             let join = own.join.as_ref();
             // `USING` leaves only one of the columns.
@@ -337,10 +404,13 @@ impl<'a> Names<'a> {
                 let natural = join.is_some_and(|join| join.is_natural);
                 let has =
                     |name: &String| using.into_iter().flatten().any(|c| outline.name(*c).eq_ignore_ascii_case(name));
-                field.name.as_ref().is_some_and(|name| has(name) || natural && all.iter().any(|other| other.is(name)))
+                field
+                    .name
+                    .as_ref()
+                    .is_some_and(|name| has(name) || natural && all.iter().any(|(.., other)| other.is(name)))
             };
             let fields: Vec<_> = self.fields(query, source)?.iter().filter(|field| !merges(field)).cloned().collect();
-            all.extend(fields);
+            all.extend(fields.into_iter().map(|field| (query, source, field)));
         }
         (!all.is_empty()).then_some(all)
     }
