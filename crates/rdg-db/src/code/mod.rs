@@ -3,10 +3,11 @@
 //! [`names`] finds out what every name stands for, and everything else here is built on it.
 //! All of it also works without a catalog, only with fewer answers.
 
-mod changes;
+pub(crate) mod about;
+pub(crate) mod changes;
 mod checks;
-mod joins;
-mod names;
+pub(crate) mod joins;
+pub(crate) mod names;
 mod selection;
 mod usages;
 

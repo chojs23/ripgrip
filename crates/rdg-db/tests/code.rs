@@ -3,6 +3,7 @@
 use rdg_db::{
     Catalog, ColumnInfo, Engine, ForeignKey, Schema, Table, TableKind,
     code::{changes, check, extend, merge, usages},
+    complete::complete,
 };
 
 fn column(name: &str, type_name: &str) -> ColumnInfo {
@@ -314,4 +315,39 @@ fn writes_results_and_rows_in_another_way() {
         rewritten(&update.replace("set", "set|"), "Write a SELECT for its rows"),
         format!("SELECT o.* FROM orders o, customers c where c.id = o.customer_id;\n{update}")
     );
+}
+
+/// The first candidates at the caret.
+fn offered(text: &str) -> Vec<String> {
+    let (text, offset) = at_caret(text);
+    let found = complete(Some(&shop()), Engine::Postgres, &text, offset).candidates;
+    found.into_iter().map(|candidate| candidate.insert).collect()
+}
+
+#[test]
+fn offers_joins_with_their_conditions() {
+    assert_eq!(offered("SELECT * FROM customers c JOIN |")[0], "orders o ON o.customer_id = c.id");
+    assert_eq!(offered("select * from orders join |")[0], "customers on customers.id = orders.customer_id");
+    assert_eq!(offered("SELECT * FROM customers c JOIN orders o |")[0], "ON o.customer_id = c.id");
+    assert_eq!(offered("SELECT * FROM customers c JOIN orders o ON | WHERE c.id = 1")[0], "o.customer_id = c.id");
+}
+
+#[test]
+fn offers_the_columns_of_every_source() {
+    assert_eq!(offered("SELECT s.| FROM (SELECT id, count(*) AS n FROM orders GROUP BY id) s"), ["id", "n"]);
+    assert_eq!(offered("WITH big AS (SELECT total AS much FROM orders) SELECT | FROM big")[0], "much");
+    // Only one that is in both tables needs the name of its table.
+    let both = offered("SELECT | FROM customers c JOIN orders o ON true");
+    assert_eq!(both[..5], ["c.id", "name", "city", "o.id", "customer_id"]);
+    assert_eq!(offered("INSERT INTO customers (name, |) VALUES ('Ada')"), ["id", "city"]);
+}
+
+#[test]
+fn offers_the_next_words_and_whole_statements() {
+    assert_eq!(offered("SELECT * |")[0], "FROM");
+    assert_eq!(offered("select * from orders wh|")[0], "where");
+    assert_eq!(offered("UPDATE orders |")[0], "SET");
+    assert_eq!(offered("INSERT INTO customers |")[0], "(name, city) VALUES (name, city)");
+    assert!(offered("selw|").contains(&"select * from  where ".to_owned()));
+    assert_eq!(offered("orders.fr|")[0], "select * from orders");
 }

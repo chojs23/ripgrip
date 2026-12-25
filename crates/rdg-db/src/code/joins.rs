@@ -1,7 +1,7 @@
 //! Finds the conditions that rows of two tables belong together under.
 
 use super::Names;
-use crate::{Engine, Schema, Table, complete::identifier};
+use crate::{Catalog, ColumnInfo, Engine, ForeignKey, Schema, Table, complete::identifier};
 
 /// A table in a statement, with the name that is used for it there.
 pub(crate) struct Side<'a> {
@@ -18,7 +18,8 @@ impl<'a> Side<'a> {
     }
 }
 
-/// One condition for each foreign key between them. The columns of `joined` come first.
+/// One condition for each foreign key between them, or for columns that are named like the
+/// other table if there is no key. The columns of `joined` come first.
 pub(crate) fn conditions(engine: Engine, joined: &Side, other: &Side) -> Vec<String> {
     let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
     let mut found = Vec::new();
@@ -47,5 +48,71 @@ pub(crate) fn conditions(engine: Engine, joined: &Side, other: &Side) -> Vec<Str
     };
     add(joined, other, false);
     add(other, joined, true);
+    if found.is_empty() {
+        let name =
+            |side: &Side, column: &str| format!("{}.{}", identifier(engine, &side.label), identifier(engine, column));
+        let forward = by_name(joined.table, other.table);
+        found.extend(forward.map(|(from, to)| format!("{} = {}", name(joined, from), name(other, to))));
+        let back = by_name(other.table, joined.table);
+        found.extend(back.map(|(from, to)| format!("{} = {}", name(joined, to), name(other, from))));
+    }
     found
+}
+
+/// The tables that belong together with this one: first those with a foreign key.
+pub(crate) fn related<'a>(catalog: &'a Catalog, other: &Side) -> Vec<(&'a Schema, &'a Table)> {
+    let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
+    let has_key = |from: (&Schema, &Table), to: (&Schema, &Table)| {
+        let fits = |key: &ForeignKey| same(&key.target_schema, &to.0.name) && same(&key.target_table, &to.1.name);
+        from.1.foreign_keys.iter().any(fits)
+    };
+    let own = (other.schema, other.table);
+    let all = catalog.schemas.iter().flat_map(|schema| schema.tables.iter().map(move |table| (schema, table)));
+    let mut found: Vec<_> = all
+        .filter_map(|table| {
+            let is_named = || {
+                let is_near = same(&table.0.name, &own.0.name);
+                is_near && (by_name(table.1, own.1).next().is_some() || by_name(own.1, table.1).next().is_some())
+            };
+            let rank = if has_key(table, own) || has_key(own, table) {
+                0
+            } else if is_named() {
+                1 + usize::from(table.1.kind.is_view())
+            } else {
+                return None;
+            };
+            Some((rank, table))
+        })
+        .collect();
+    found.sort_by_key(|(rank, _)| *rank);
+    found.into_iter().map(|(_, table)| table).collect()
+}
+
+/// Many databases have no foreign keys, but still columns such as `customer_id`. These are such
+/// columns, each with the key of the table that it is named after.
+fn by_name<'a>(from: &'a Table, to: &'a Table) -> impl Iterator<Item = (&'a str, &'a str)> {
+    let mut keys = to.columns.iter().filter(|column| column.primary_key);
+    let key = keys.next().filter(|_| keys.next().is_none());
+    let fits = |column: &'a ColumnInfo| {
+        let name = column.name.as_str();
+        let stem = ["_id", "_ID", "Id", "ID"].iter().find_map(|end| name.strip_suffix(end))?;
+        is_called_after(&to.name, stem).then_some(name)
+    };
+    let columns = key
+        .into_iter()
+        .flat_map(move |key| from.columns.iter().filter_map(fits).map(move |column| (column, key.name.as_str())));
+    // In a table of its own the column is the key itself.
+    columns.filter(move |_| !std::ptr::eq(from, to))
+}
+
+/// Whether a table is called `thing` or `things`.
+fn is_called_after(table: &str, thing: &str) -> bool {
+    let Some((start, end)) = table.split_at_checked(thing.len()) else { return false };
+    let is_many = |end: &str| ["", "s", "es"].iter().any(|many| end.eq_ignore_ascii_case(many));
+    !thing.is_empty() && start.eq_ignore_ascii_case(thing) && is_many(end)
+        || thing.len() > 1
+            && thing.ends_with(['y', 'Y'])
+            && table.len() == thing.len() + 2
+            && table.get(..thing.len() - 1).is_some_and(|t| t.eq_ignore_ascii_case(&thing[..thing.len() - 1]))
+            && table.get(thing.len() - 1..).is_some_and(|end| end.eq_ignore_ascii_case("ies"))
 }

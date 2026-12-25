@@ -4,6 +4,7 @@ mod changes;
 mod highlight;
 mod language;
 mod problems;
+mod stops;
 
 use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc};
 
@@ -11,7 +12,7 @@ use gpui_kit::{
     App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Window, actions,
     component::input::{
         Editor, EditorState, Enter, GoToDefinition, InputEvent, RangeDecoration, RangeDecorationCollection,
-        RangeDecorationStyle, RopeExt as _, ShowCompletions, default_context_menu,
+        RangeDecorationStyle, RopeExt as _, ShowCompletions, default_context_menu, highlight_characters,
     },
     div,
     prelude::*,
@@ -29,6 +30,7 @@ use self::{
     highlight::highlight,
     language::{IN_DATABASE, SqlLanguage},
     problems::Problems,
+    stops::Stops,
 };
 use crate::{
     action::Action,
@@ -93,6 +95,9 @@ pub struct SqlEditor {
     /// The selections that Extend Selection started from, and the one it made last.
     extended: (Vec<Range<usize>>, Range<usize>),
     problems: Problems,
+    stops: Stops,
+    /// Fills the places that Tab goes to later.
+    later: RangeDecorationCollection,
     read_only: bool,
     _subscriptions: [Subscription; 3],
 }
@@ -124,6 +129,7 @@ impl SqlEditor {
             engine: Rc::new(Cell::new(engine)),
             popup_open: Rc::new(Cell::new(false)),
             has_carets: Rc::new(Cell::new(false)),
+            templates: Rc::default(),
             offered: Rc::default(),
         };
         let this = cx.weak_entity();
@@ -133,7 +139,13 @@ impl SqlEditor {
             highlight(&mut state, &language.engine, cx);
             let lsp = state.lsp_mut();
             lsp.completion_provider = Some(Rc::new(language.clone()));
-            lsp.completion_menu.max_width = px(420.);
+            lsp.completion_menu.max_width = px(540.);
+            let templates = language.templates.clone();
+            // The editor would also count what is in front of the word.
+            lsp.set_completion_highlighter(Rc::new(move |_, item| {
+                highlight_characters(templates.borrow().typed(), item)
+            }));
+
             lsp.definition_provider = Some(Rc::new(language.clone()));
             lsp.code_action_providers.push(Rc::new(language.clone()));
             lsp.show_document = Some(Rc::new(move |document, window, cx| {
@@ -152,10 +164,11 @@ impl SqlEditor {
         });
         let mut decorations =
             || state.update(cx, |state, cx| state.create_range_decorations_collection(Vec::new(), cx));
-        let (usages, frame) = (decorations(), decorations());
+        let (usages, frame, later) = (decorations(), decorations(), decorations());
         let changed = cx.subscribe(&state, |editor, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 editor.version += 1;
+                editor.follow_stops(cx);
                 editor.follow_caret(cx);
                 editor.check_new_text(cx);
                 cx.emit(Changed);
@@ -184,6 +197,8 @@ impl SqlEditor {
             marked: None,
             extended: (Vec::new(), 0..0),
             problems: Problems::default(),
+            stops: Stops::default(),
+            later,
             read_only: false,
             _subscriptions: [changed, moved, loaded],
         };
@@ -419,13 +434,48 @@ impl SqlEditor {
         }
     }
 
-    /// Tab takes the selected candidate, and indents when there is none.
+    /// Keeps the places to fill in up to date, and goes to the first one of a new text.
+    fn follow_stops(&mut self, cx: &mut Context<Self>) {
+        let (text, caret) = (self.text(cx), self.state.read(cx).cursor());
+        self.stops.follow(&text, caret);
+        let places = self.language.templates.borrow().accepted(&text);
+        if let Some(places) = places {
+            self.language.templates.take();
+            let first = self.stops.enter(text, places);
+            self.go_to_stop(first, cx);
+        }
+        self.mark_stops(cx);
+    }
+
+    fn go_to_stop(&mut self, place: Option<Range<usize>>, cx: &mut Context<Self>) {
+        if let Some(place) = place {
+            self.state.update(cx, |state, cx| state.set_selected_range(place, cx));
+        }
+        self.mark_stops(cx);
+    }
+
+    fn mark_stops(&mut self, cx: &mut Context<Self>) {
+        let color = palette(cx).usage;
+        let fill = |place: &Range<usize>| {
+            RangeDecoration::new(place.clone()).with_style(RangeDecorationStyle::Fill).with_color(color)
+        };
+        let marks: Vec<_> = self.stops.later().map(fill).collect();
+        self.later.set(marks, cx);
+    }
+
+    /// Tab takes the selected candidate, or goes to the next place to fill in. It indents when
+    /// there is neither.
     fn on_accept(&mut self, _: &AcceptCompletion, window: &mut Window, cx: &mut Context<Self>) {
         let accept = Enter { secondary: false, shift: false };
         let accepted = self.language.popup_open.get()
             && self.state.update(cx, |state, cx| state.route_overlay_action(Box::new(accept), window, cx));
-        if !accepted {
-            cx.propagate();
+        if accepted {
+            return;
+        }
+        let caret = self.state.read(cx).cursor();
+        match self.stops.next(caret) {
+            Some(place) => self.go_to_stop(Some(place), cx),
+            None => cx.propagate(),
         }
     }
 }

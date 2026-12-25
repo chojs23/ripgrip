@@ -1,0 +1,333 @@
+//! Code completion: what can be written at the caret.
+//!
+//! In a query, [`query`] knows what every place is for. Everything else, such as `DROP TABLE`
+//! and the SQL of DynamoDB, only needs the word in front of the caret.
+
+mod query;
+mod templates;
+
+use std::{collections::HashSet, ops::Range};
+
+use rdg_sql::{
+    CompletionContext, Expected, Function, KEYWORDS, REDIS_COMMANDS, TokenKind, completion_context, functions,
+    is_keyword, partiql, statement_at, tokenize, unquote,
+};
+
+use crate::{Catalog, Engine, RoutineKind, Schema, Table, code::about, edit::quote, find::rank};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CandidateKind {
+    Column,
+    Table,
+    View,
+    Schema,
+    Function,
+    Keyword,
+    /// The condition of a join.
+    Condition,
+    /// A short word for a longer text.
+    Template,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Candidate {
+    pub label: String,
+    /// The text to insert: the label, quoted when the engine needs it.
+    pub insert: String,
+    pub kind: CandidateKind,
+    /// Shown dimmed at the right, such as the column type.
+    pub detail: String,
+    /// Places in `insert` that are filled in one after the other.
+    pub stops: Vec<Range<usize>>,
+    /// More about it, in Markdown.
+    pub about: Option<String>,
+    /// Where the replaced text starts, if that is before the word at the caret.
+    pub start: Option<usize>,
+}
+
+impl Candidate {
+    fn new(label: impl Into<String>, insert: impl Into<String>, kind: CandidateKind) -> Self {
+        Self {
+            label: label.into(),
+            insert: insert.into(),
+            kind,
+            detail: String::new(),
+            stops: Vec::new(),
+            about: None,
+            start: None,
+        }
+    }
+
+    fn detail(self, detail: impl Into<String>) -> Self {
+        Self { detail: detail.into(), ..self }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Completion {
+    /// Accepting a candidate replaces this byte range.
+    pub replace: Range<usize>,
+    pub candidates: Vec<Candidate>,
+    /// How many letters have to be typed before the candidates help without being asked for.
+    /// None of them where one of the candidates has to come.
+    pub letters: usize,
+}
+
+const LIMIT: usize = 50;
+
+pub fn complete(catalog: Option<&Catalog>, engine: Engine, text: &str, offset: usize) -> Completion {
+    if engine == Engine::Redis {
+        return redis_commands(text, offset);
+    }
+    let context = completion_context(text, offset, engine.dialect());
+    let typed = &text[context.prefix.clone()];
+    let prefix = unquote(typed).trim_start_matches(['"', '`', '[']).to_lowercase();
+    let case = Case::of(text, &context.prefix, engine);
+
+    let in_query = (engine != Engine::DynamoDb && !matches!(context.expected, Expected::Nothing | Expected::Statement))
+        .then(|| query::candidates(catalog, engine, text, &context, case))
+        .flatten();
+    let (found, letters) = in_query.unwrap_or_else(|| (by_context(catalog, engine, text, &context, case), 1));
+    // Columns of the statement come before functions, and those before keywords.
+    let mut candidates = best(found, &prefix);
+    // Only now, as there can be thousands of tables.
+    for candidate in &mut candidates {
+        let is_table = matches!(candidate.kind, CandidateKind::Table | CandidateKind::View);
+        if let Some(catalog) = catalog.filter(|_| is_table && engine != Engine::DynamoDb) {
+            let found = catalog.table(Some(&candidate.detail), &candidate.label);
+            candidate.about = found.map(|(_, table)| about::table_in_short(table));
+        }
+    }
+    Completion { replace: context.prefix, candidates, letters }
+}
+
+fn by_context(
+    catalog: Option<&Catalog>,
+    engine: Engine,
+    text: &str,
+    context: &CompletionContext,
+    case: Case,
+) -> Vec<Candidate> {
+    let mut found = Vec::new();
+    if let Some(catalog) = catalog {
+        from_catalog(&mut found, catalog, engine, context);
+        found.extend(templates::for_table(catalog, engine, text, context, case));
+    }
+    match context.expected {
+        Expected::Relation => {
+            found.extend(context.ctes.iter().map(|name| named(engine, name, CandidateKind::View, "CTE")));
+        }
+        Expected::Expression if engine == Engine::DynamoDb => {
+            let function = |name: &&str| Candidate::new(*name, format!("{name}("), CandidateKind::Function);
+            found.extend(partiql::FUNCTIONS.iter().map(function));
+            found.extend(words(partiql::KEYWORDS, case));
+        }
+        Expected::Statement if engine == Engine::DynamoDb => found.extend(words(partiql::KEYWORDS, case)),
+        Expected::Expression => {
+            found.extend(called(catalog, engine, text, context.prefix.end, case));
+            found.extend(words(KEYWORDS, case));
+        }
+        Expected::Statement => {
+            found.extend(words(STATEMENTS, case));
+            found.extend(words(KEYWORDS, case));
+            found.extend(templates::for_statement(case));
+        }
+        Expected::Member(_) | Expected::Nothing => {}
+    }
+    found
+}
+
+/// How most statements start.
+const STATEMENTS: &[&str] = &[
+    "SELECT",
+    "INSERT INTO",
+    "UPDATE",
+    "DELETE FROM",
+    "WITH",
+    "CREATE TABLE",
+    "CREATE INDEX",
+    "CREATE VIEW",
+    "ALTER TABLE",
+    "DROP TABLE",
+    "EXPLAIN",
+    "BEGIN",
+    "COMMIT",
+    "ROLLBACK",
+    "TRUNCATE",
+];
+
+/// Whether keywords are written in capitals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Case {
+    Upper,
+    Lower,
+}
+
+impl Case {
+    /// The one of the typed letters, or else of the first keyword in the statement.
+    fn of(text: &str, prefix: &Range<usize>, engine: Engine) -> Self {
+        let is_upper = |text: &str| text.starts_with(char::is_uppercase);
+        let typed = &text[prefix.clone()];
+        if is_upper(typed) {
+            return Case::Upper;
+        }
+        let dialect = engine.dialect();
+        let statement = statement_at(text, prefix.start, dialect).map(|statement| &text[statement.range]);
+        let first = statement.and_then(|statement| {
+            let mut tokens = tokenize(statement, dialect).into_iter();
+            let keyword = tokens.find(|token| token.kind == TokenKind::Keyword)?;
+            Some(&statement[keyword.range()])
+        });
+        if first.is_some_and(|first| is_upper(first) && first.len() > typed.len()) { Case::Upper } else { Case::Lower }
+    }
+
+    fn write(self, word: &str) -> String {
+        match self {
+            Case::Upper => word.to_uppercase(),
+            Case::Lower => word.to_lowercase(),
+        }
+    }
+}
+
+/// The candidates that fit. Within a rank they keep their order.
+fn best(found: Vec<Candidate>, prefix: &str) -> Vec<Candidate> {
+    // A template is only shorter than a keyword, not more likely.
+    let own = |c: &Candidate, rank: usize| if c.kind == CandidateKind::Template { rank.max(1) } else { rank };
+    let mut ranked: Vec<(usize, Candidate)> =
+        found.into_iter().filter_map(|c| rank(&c.label, prefix).map(|r| (own(&c, r), c))).collect();
+    ranked.sort_by_key(|(rank, _)| *rank);
+    let mut seen = HashSet::new();
+    ranked.retain(|(_, c)| seen.insert((c.insert.to_lowercase(), c.start)));
+    ranked.truncate(LIMIT);
+    ranked.into_iter().map(|(_, candidate)| candidate).collect()
+}
+
+/// The commands that start like the line. Some have two words, as `CONFIG GET`. What follows
+/// is up to the user: finding keys takes too long for a popup.
+fn redis_commands(text: &str, offset: usize) -> Completion {
+    let start = statement_at(text, offset, Engine::Redis.dialect()).map(|command| command.range.start);
+    let start = start.filter(|&start| start <= offset && !text[start..offset].contains('\n')).unwrap_or(offset);
+    let typed = &text[start..offset];
+    let candidates = REDIS_COMMANDS
+        .iter()
+        .map(|command| Candidate::new(command.name, command.name, CandidateKind::Keyword).detail(command.arguments));
+    let is_name = !typed.starts_with('#') && typed.split_ascii_whitespace().count() <= 2;
+    let candidates = if is_name { best(candidates.collect(), &typed.to_lowercase()) } else { Vec::new() };
+    Completion { replace: start..offset, candidates, letters: 1 }
+}
+
+fn from_catalog(found: &mut Vec<Candidate>, catalog: &Catalog, engine: Engine, context: &CompletionContext) {
+    match &context.expected {
+        Expected::Relation => relations(found, catalog, engine),
+        Expected::Member(qualifier) => {
+            let relation = context.relations.iter().find(|r| r.label().eq_ignore_ascii_case(qualifier));
+            if let Some(relation) = relation
+                && let Some((_, table)) = catalog.table(relation.schema.as_deref(), &relation.name)
+            {
+                found.extend(columns(engine, table));
+            } else if let Some(schema) = catalog.schema(qualifier) {
+                found.extend(schema.tables.iter().map(|t| table(engine, schema, t)));
+            }
+        }
+        Expected::Expression => {
+            for relation in &context.relations {
+                if let Some((_, table)) = catalog.table(relation.schema.as_deref(), &relation.name) {
+                    found.extend(columns(engine, table));
+                    let detail = relation.alias.as_ref().map_or("", |_| relation.name.as_str());
+                    found.push(named(engine, relation.label(), CandidateKind::Table, detail));
+                }
+            }
+        }
+        Expected::Statement | Expected::Nothing => {}
+    }
+}
+
+/// What can be read from: the tables of the default schema, all schemas, and other tables.
+fn relations(found: &mut Vec<Candidate>, catalog: &Catalog, engine: Engine) {
+    let default = catalog.default_schema.as_deref().and_then(|name| catalog.schema(name));
+    if let Some(schema) = default {
+        found.extend(schema.tables.iter().map(|t| table(engine, schema, t)));
+    }
+    // A statement of DynamoDB cannot name its only schema, which is the region.
+    if engine != Engine::DynamoDb {
+        found.extend(catalog.schemas.iter().map(|s| named(engine, &s.name, CandidateKind::Schema, "")));
+    }
+    for schema in catalog.schemas.iter().filter(|s| default.is_none_or(|d| d.name != s.name)) {
+        let insert = |t: &Table| relation_name(catalog, engine, schema, t);
+        found.extend(schema.tables.iter().map(|t| Candidate { insert: insert(t), ..table(engine, schema, t) }));
+    }
+}
+
+/// The name of a table for a statement. Tables outside of the default schema only work with
+/// their schema in front.
+fn relation_name(catalog: &Catalog, engine: Engine, schema: &Schema, table: &Table) -> String {
+    let name = identifier(engine, &table.name);
+    let is_default = catalog.default_schema.as_ref().is_some_and(|default| *default == schema.name);
+    if is_default { name } else { format!("{}.{name}", identifier(engine, &schema.name)) }
+}
+
+fn columns(engine: Engine, table: &Table) -> impl Iterator<Item = Candidate> {
+    table.columns.iter().map(move |c| Candidate {
+        about: c.comment.as_deref().map(about::comment),
+        ..named(engine, &c.name, CandidateKind::Column, &c.type_name)
+    })
+}
+
+fn table(engine: Engine, schema: &Schema, table: &Table) -> Candidate {
+    let kind = if table.kind.is_view() { CandidateKind::View } else { CandidateKind::Table };
+    named(engine, &table.name, kind, &schema.name)
+}
+
+fn named(engine: Engine, name: &str, kind: CandidateKind, detail: &str) -> Candidate {
+    Candidate::new(name, identifier(engine, name), kind).detail(detail)
+}
+
+/// The functions of the catalog and those of the database itself.
+fn called(catalog: Option<&Catalog>, engine: Engine, text: &str, end: usize, case: Case) -> Vec<Candidate> {
+    // The parentheses can already be there.
+    let is_open = text[end..].starts_with('(');
+    let candidate = |label: &str, insert: String, arguments: &str| {
+        let candidate = Candidate::new(label, insert, CandidateKind::Function).detail(format!("({arguments})"));
+        if is_open {
+            return candidate;
+        }
+        let insert = format!("{}()", candidate.insert);
+        let stops = match arguments.is_empty() {
+            true => Vec::new(),
+            false => vec![insert.len() - 1..insert.len() - 1, insert.len()..insert.len()],
+        };
+        Candidate { insert, stops, ..candidate }
+    };
+    let mut found = Vec::new();
+    for schema in catalog.into_iter().flat_map(|catalog| &catalog.schemas) {
+        let is_default = catalog.is_some_and(|catalog| catalog.default_schema.as_ref() == Some(&schema.name));
+        for routine in schema.routines.iter().filter(|routine| routine.kind == RoutineKind::Function) {
+            let name = identifier(engine, &routine.name);
+            let insert = if is_default { name } else { format!("{}.{name}", identifier(engine, &schema.name)) };
+            found.push(candidate(&routine.name, insert, &routine.arguments));
+        }
+    }
+    let own = |function: &Function| candidate(function.name, case.write(function.name), function.arguments);
+    // Functions are mostly written small, also between keywords in capitals.
+    let own_small = |function: &Function| candidate(function.name, function.name.to_owned(), function.arguments);
+    let is_typed_large = case == Case::Upper && text[..end].ends_with(char::is_uppercase);
+    found.extend(functions(engine.dialect()).map(|f| if is_typed_large { own(f) } else { own_small(f) }));
+    found
+}
+
+fn words(keywords: &[&str], case: Case) -> impl Iterator<Item = Candidate> {
+    keywords.iter().map(move |word| Candidate::new(word.to_lowercase(), case.write(word), CandidateKind::Keyword))
+}
+
+/// Quotes a name only if it would not survive unquoted.
+pub fn identifier(engine: Engine, name: &str) -> String {
+    let plain = name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        && !name.starts_with(|c: char| c.is_ascii_digit())
+        && !name.is_empty()
+        // It has hundreds of reserved words, such as `name` and `status`.
+        && engine != Engine::DynamoDb
+        // Postgres folds unquoted names to lower case.
+        && (engine != Engine::Postgres || !name.bytes().any(|b| b.is_ascii_uppercase()))
+        && !is_keyword(name);
+    if plain { name.to_owned() } else { quote(engine, name) }
+}

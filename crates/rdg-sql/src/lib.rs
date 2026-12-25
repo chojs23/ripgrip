@@ -9,6 +9,7 @@
 mod comment;
 mod context;
 mod format;
+mod functions;
 mod inspect;
 mod lexer;
 mod meaning;
@@ -23,6 +24,7 @@ mod words;
 pub use comment::toggle_comment;
 pub use context::{CompletionContext, Expected, Relation, completion_context, single_table};
 pub use format::{format, same_place};
+pub use functions::{Function, functions};
 pub use inspect::{Warning, inspect};
 pub use lexer::{Token, TokenKind, tokenize};
 pub use meaning::{Meaning, meaning_at};
@@ -30,7 +32,7 @@ pub use parameters::{Bound, Parameter, parameters};
 pub use redis::{BadArgument, Effect, RedisCommand, redis_arguments, redis_command, redis_quote};
 pub use redis_commands::COMMANDS as REDIS_COMMANDS;
 pub use split::{Splitter, Statement, split, statement_at};
-pub use words::{FUNCTIONS, KEYWORDS, TYPES, is_keyword};
+pub use words::{KEYWORDS, TYPES, is_keyword};
 
 /// The languages that differ in quoting, comments and compound statements.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

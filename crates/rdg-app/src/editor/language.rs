@@ -12,7 +12,8 @@ use gpui_kit::{
     component::input::{CompletionProvider, DefinitionProvider, Rope, RopeExt as _},
 };
 use lsp_types::{
-    CompletionContext, CompletionItem, CompletionResponse, CompletionTextEdit, CompletionTriggerKind, LocationLink,
+    CompletionContext, CompletionItem, CompletionResponse, CompletionTextEdit, CompletionTriggerKind, Documentation,
+    LocationLink, MarkupContent, MarkupKind,
 };
 use rdg_db::{
     Engine,
@@ -38,8 +39,38 @@ pub struct SqlLanguage {
     pub popup_open: Rc<Cell<bool>>,
     /// More than one, so that typing goes to several places.
     pub has_carets: Rc<Cell<bool>>,
+    /// The candidates in the open popup that have places to fill in.
+    pub templates: Rc<RefCell<Offered>>,
     /// The changes in the open menu, and the text that they belong to.
     pub offered: Rc<RefCell<(String, Vec<Change>)>>,
+}
+
+/// What was typed for the popup, and its candidates with places to fill in.
+#[derive(Default)]
+pub struct Offered {
+    text: String,
+    replace: Range<usize>,
+    candidates: Vec<Candidate>,
+}
+
+impl Offered {
+    pub fn typed(&self) -> &str {
+        &self.text[self.replace.clone()]
+    }
+
+    /// The places to fill in, if one of the candidates has turned the old text into this one.
+    pub fn accepted(&self, text: &str) -> Option<Vec<Range<usize>>> {
+        let after = &self.text[self.replace.end..];
+        let mut places = self.candidates.iter().map(|candidate| {
+            let start = candidate.start.unwrap_or(self.replace.start);
+            let is_it = text.len() == start + candidate.insert.len() + after.len()
+                && text.starts_with(&self.text[..start])
+                && text[start..].starts_with(&candidate.insert)
+                && text.ends_with(after);
+            is_it.then(|| candidate.stops.iter().map(|stop| start + stop.start..start + stop.end).collect())
+        });
+        places.find_map(|places| places)
+    }
 }
 
 impl SqlLanguage {
@@ -86,15 +117,18 @@ impl CompletionProvider for SqlLanguage {
         // Nothing left to complete once the only match is already typed out.
         let done = completion.candidates.first().is_none_or(|c| c.insert.eq_ignore_ascii_case(typed));
         let explicit = trigger.trigger_kind == CompletionTriggerKind::INVOKED;
-        let wanted = explicit || !typed.is_empty() || sql[..offset].ends_with('.');
-        let mut items = Vec::new();
-        if wanted && !done {
-            let replace = lsp_types::Range {
-                start: text.offset_to_position(completion.replace.start),
-                end: text.offset_to_position(completion.replace.end),
-            };
-            items.extend(completion.candidates.into_iter().map(|candidate| item(candidate, replace)));
-        }
+        let is_after_word = sql[..offset].ends_with([' ', '.']) || !typed.is_empty();
+        let wanted =
+            explicit || sql[..offset].ends_with('.') || is_after_word && typed.chars().count() >= completion.letters;
+        let candidates = if wanted && !done { completion.candidates } else { Vec::new() };
+        let item = |candidate: &Candidate| {
+            let start = candidate.start.unwrap_or(completion.replace.start);
+            let end = text.offset_to_position(completion.replace.end);
+            item(candidate, lsp_types::Range { start: text.offset_to_position(start), end })
+        };
+        let items = candidates.iter().map(item).collect();
+        let candidates = candidates.into_iter().filter(|candidate| !candidate.stops.is_empty()).collect();
+        self.templates.replace(Offered { text: sql, replace: completion.replace, candidates });
         Task::ready(Ok(CompletionResponse::Array(items)))
     }
 
@@ -103,24 +137,35 @@ impl CompletionProvider for SqlLanguage {
         // A new name for several places is up to the user.
         !self.has_carets.get()
             && (self.popup_open.get()
-                || typed.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '"' | '`')))
+                || typed.ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '"' | '`' | ' ')))
     }
 }
 
-fn item(candidate: Candidate, replace: lsp_types::Range) -> CompletionItem {
+/// More would push the name out of the popup.
+const DETAIL: usize = 34;
+
+fn item(candidate: &Candidate, replace: lsp_types::Range) -> CompletionItem {
     let kind = match candidate.kind {
         CandidateKind::Column => "column",
         CandidateKind::Table => "table",
         CandidateKind::View => "view",
         CandidateKind::Schema => "schema",
         CandidateKind::Function => "function",
-        CandidateKind::Keyword => "",
+        CandidateKind::Keyword | CandidateKind::Condition | CandidateKind::Template => "",
     };
-    let detail = if candidate.detail.is_empty() { kind.to_owned() } else { candidate.detail };
+    let mut detail = if candidate.detail.is_empty() { kind.to_owned() } else { candidate.detail.clone() };
+    if detail.chars().count() > DETAIL {
+        detail = detail.chars().take(DETAIL - 1).chain(['…']).collect();
+    }
+    let about = candidate.about.clone().map(|value| MarkupContent { kind: MarkupKind::Markdown, value });
     CompletionItem {
-        label: candidate.label,
+        label: candidate.label.clone(),
         detail: Some(detail),
-        text_edit: Some(CompletionTextEdit::Edit(lsp_types::TextEdit { range: replace, new_text: candidate.insert })),
+        documentation: about.map(Documentation::MarkupContent),
+        text_edit: Some(CompletionTextEdit::Edit(lsp_types::TextEdit {
+            range: replace,
+            new_text: candidate.insert.clone(),
+        })),
         ..Default::default()
     }
 }

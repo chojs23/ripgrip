@@ -70,3 +70,28 @@ fn the_menu_fixes_a_mistake() {
     app.key("enter");
     assert_eq!(app.copy_all(), "SELECT * FROM customers c WHERE c.name = 'Ada' AND vip");
 }
+
+#[test]
+fn a_join_and_a_new_row_are_written_with_their_columns() {
+    let mut app = Driver::open_editor("SELECT * FROM customers c |");
+    app.type_text("JOIN ");
+    app.screenshot("join");
+    app.key("enter");
+    assert_eq!(app.copy_all(), "SELECT * FROM customers c JOIN orders o ON o.customer_id = c.id");
+
+    app.type_text("INSERT INTO orders ");
+    app.screenshot("row");
+    app.key("enter");
+    app.screenshot("stops");
+    app.type_text("7");
+    app.key("tab");
+    app.type_text("low");
+    app.key("enter");
+    app.type_text("'NEW'");
+    app.key("tab");
+    app.type_text("5.5");
+    app.screenshot("stop-2");
+    let row = "INSERT INTO orders (customer_id, status, total, note, created_at) \
+               VALUES (7, lower('NEW'), 5.5, note, created_at)";
+    assert_eq!(app.copy_all(), row);
+}

@@ -1,0 +1,464 @@
+//! What can be written at a place in a query.
+
+use std::{collections::HashMap, ops::Range};
+
+use rdg_sql::{
+    CompletionContext, KEYWORDS, TokenKind,
+    outline::{ClauseKind, Outline, Role},
+    statement_at,
+};
+
+use super::{Candidate, CandidateKind, Case, called, identifier, named, relation_name, relations, table, words};
+use crate::{
+    Catalog, ColumnInfo, Engine,
+    code::{
+        Names, about,
+        changes::alias,
+        joins::{Side, conditions, related},
+        names::Field,
+    },
+};
+
+/// Stands for the word at the caret, so that a statement keeps its shape while it is written.
+const WORD: &str = "caret_";
+
+/// The candidates in their order, and for how many letters they help. `None` if the caret is
+/// not in a query.
+pub(super) fn candidates(
+    catalog: Option<&Catalog>,
+    engine: Engine,
+    text: &str,
+    context: &CompletionContext,
+    case: Case,
+) -> Option<(Vec<Candidate>, usize)> {
+    let prefix = &context.prefix;
+    let whole = format!("{}{WORD}{}", &text[..prefix.start], &text[prefix.end..]);
+    let statement = statement_at(&whole, prefix.start, engine.dialect())?.range;
+    let outline = Outline::new(&whole, statement, engine.dialect())?;
+    let index = outline.tokens.iter().position(|token| token.start == prefix.start)?;
+    let query = outline.query_at(index)?;
+    let names = Names::new(&outline, engine, catalog);
+    let caret = Caret { names: &names, outline: &outline, engine, catalog, index, query, case };
+    let mut found = Vec::new();
+    let is_certain = match outline.role(index) {
+        Role::Schema => {
+            let schemas = catalog.into_iter().flat_map(|catalog| &catalog.schemas);
+            found.extend(schemas.map(|schema| named(engine, &schema.name, CandidateKind::Schema, "")));
+            true
+        }
+        Role::Table(query, source) => {
+            caret.tables(&mut found, query, source, context);
+            true
+        }
+        Role::TargetColumn(query) => {
+            found.extend(caret.target_columns(query));
+            false
+        }
+        Role::Using(query, source) => {
+            found.extend(caret.common_columns(query, source));
+            false
+        }
+        Role::Cte(_) | Role::ColumnAlias => false,
+        _ if names.is_qualified(index) => {
+            caret.members(&mut found, prefix);
+            false
+        }
+        Role::SourceAlias(..) | Role::ItemAlias(..) if !caret.next_words(&mut found) => {
+            // Mostly this is a new short name, and Enter behind it should start a new line.
+            let typed = text[prefix.clone()].to_lowercase();
+            found.retain(|candidate| candidate.label.to_lowercase().starts_with(&typed));
+            return Some((found, 2));
+        }
+        Role::SourceAlias(..) | Role::ItemAlias(..) => true,
+        Role::Used if caret.follows_value() => {
+            let is_certain = caret.next_words(&mut found);
+            // The word in front can be one that is not known here.
+            caret.expressions(&mut found, text, prefix);
+            is_certain
+        }
+        Role::Used => {
+            let is_certain = caret.conditions(&mut found);
+            caret.expressions(&mut found, text, prefix);
+            is_certain
+        }
+    };
+    Some((found, usize::from(!is_certain)))
+}
+
+struct Caret<'a, 'b> {
+    names: &'b Names<'a>,
+    outline: &'b Outline<'a>,
+    engine: Engine,
+    catalog: Option<&'a Catalog>,
+    index: usize,
+    query: usize,
+    case: Case,
+}
+
+impl<'a> Caret<'a, '_> {
+    // ------------------------------------------------------------------------
+    // Tables
+    // ------------------------------------------------------------------------
+
+    fn tables(&self, found: &mut Vec<Candidate>, query: usize, source: usize, context: &CompletionContext) {
+        let Some(catalog) = self.catalog else { return };
+        if self.names.is_qualified(self.index) {
+            if let Some(schema) = catalog.schema(&self.outline.name(self.index - 2)) {
+                found.extend(schema.tables.iter().map(|own| table(self.engine, schema, own)));
+            }
+            return;
+        }
+        self.joins(found, catalog, query, source);
+        let ctes = context.ctes.iter().filter(|name| self.outline.cte(name, self.index).is_some());
+        found.extend(ctes.map(|name| named(self.engine, name, CandidateKind::View, "CTE")));
+        relations(found, catalog, self.engine);
+    }
+
+    /// Tables that belong together with one that is already there, with the condition.
+    fn joins(&self, found: &mut Vec<Candidate>, catalog: &'a Catalog, query: usize, source: usize) {
+        let sources = &self.outline.queries[query].sources;
+        let join = sources[source].join.as_ref();
+        let is_open = join.is_some_and(|join| {
+            let is_cross = self.outline.is_any(join.head.start, &["CROSS", "NATURAL"]);
+            !is_cross && join.on.is_none() && join.using.is_none()
+        });
+        // What follows can be meant for this table already, such as its alias.
+        if !is_open || sources[source].alias.is_some() {
+            return;
+        }
+        let taken: Vec<String> = (0..sources.len())
+            .filter(|own| *own != source)
+            .filter_map(|own| self.outline.label(&sources[own]))
+            .collect();
+        let has_aliases = sources.iter().any(|own| own.alias.is_some());
+        for other in (0..source).filter_map(|other| Side::new(self.names, query, other)) {
+            for (schema, joined) in related(catalog, &other) {
+                let is_taken = taken.iter().any(|name| name.eq_ignore_ascii_case(&joined.name));
+                let relation = relation_name(catalog, self.engine, schema, joined);
+                let short = (has_aliases || is_taken).then(|| alias(self.engine, &joined.name, &taken));
+                let label = short.clone().unwrap_or_else(|| joined.name.clone());
+                let short = short.map(|short| format!(" {short}")).unwrap_or_default();
+                let side = Side { schema, table: joined, label };
+                for condition in conditions(self.engine, &side, &other) {
+                    let insert = format!("{relation}{short} {} {condition}", self.case.write("ON"));
+                    let label = format!("{}{short} {} {condition}", joined.name, self.case.write("ON"));
+                    found.push(Candidate {
+                        about: Some(about::table_in_short(joined)),
+                        ..Candidate::new(label, insert, CandidateKind::Condition)
+                    });
+                }
+            }
+        }
+    }
+
+    /// At the start of a condition of a join: what its table has in common with the others.
+    /// Returns whether nothing else is there yet.
+    fn conditions(&self, found: &mut Vec<Candidate>) -> bool {
+        let outline = self.outline;
+        let sources = &outline.queries[self.query].sources;
+        let contains = |source: &usize| {
+            let on = sources[*source].join.as_ref().and_then(|join| join.on.as_ref());
+            on.is_some_and(|on| on.contains(&self.index))
+        };
+        let Some(joined) = (0..sources.len()).find(contains) else { return false };
+        if !outline.is_any(self.index - 1, &["ON", "AND"]) {
+            return false;
+        }
+        let on = sources[joined].join.as_ref().and_then(|join| join.on.clone()).expect("it contains the caret");
+        let written = outline.slice(&on).to_lowercase();
+        let all =
+            self.conditions_of(joined).into_iter().filter(|condition| !written.contains(&condition.to_lowercase()));
+        let start = found.len();
+        found.extend(all.map(|condition| Candidate::new(&condition, &condition, CandidateKind::Condition)));
+        outline.is(self.index - 1, "ON") && found.len() > start
+    }
+
+    fn conditions_of(&self, joined: usize) -> Vec<String> {
+        let Some(side) = Side::new(self.names, self.query, joined) else { return Vec::new() };
+        let others = (0..joined).filter_map(|other| Side::new(self.names, self.query, other));
+        others.flat_map(|other| conditions(self.engine, &side, &other)).collect()
+    }
+
+    // ------------------------------------------------------------------------
+    // Columns
+    // ------------------------------------------------------------------------
+
+    fn column(&self, field: &Field, label: Option<&str>, detail: Option<&str>) -> Option<Candidate> {
+        let name = field.name.as_ref()?;
+        let insert = identifier(self.engine, name);
+        let insert = match label {
+            Some(label) => format!("{}.{insert}", identifier(self.engine, label)),
+            None => insert,
+        };
+        let type_name = field.info.map_or("", |info| info.type_name.as_str());
+        let detail = [Some(type_name), detail].into_iter().flatten().filter(|part| !part.is_empty());
+        let detail = detail.collect::<Vec<_>>().join(" · ");
+        let comment = field.info.and_then(|info| info.comment.clone()).filter(|comment| !comment.is_empty());
+        Some(Candidate {
+            about: comment.as_deref().map(about::comment),
+            ..Candidate::new(name, insert, CandidateKind::Column).detail(detail)
+        })
+    }
+
+    /// The columns of everything that can be read here. One that is in several tables gets the
+    /// name of its table in front.
+    fn columns(&self, found: &mut Vec<Candidate>) {
+        let mut next = Some(self.query);
+        let mut inner: HashMap<String, usize> = HashMap::new();
+        while let Some(query) = next {
+            let own = &self.outline.queries[query];
+            let sources = 0..own.sources.len();
+            let all: Vec<_> = sources.filter_map(|source| Some((source, self.names.fields(query, source)?))).collect();
+            let mut count = inner.clone();
+            for name in all.iter().flat_map(|(_, fields)| fields.iter()).filter_map(|field| field.name.as_ref()) {
+                *count.entry(name.to_lowercase()).or_default() += 1;
+            }
+            let is_long = all.len() > 1 || query != self.query;
+            for (source, fields) in &all {
+                let label = self.outline.label(&own.sources[*source]);
+                for field in fields.iter() {
+                    let is_several = field.name.as_ref().is_some_and(|name| count[&name.to_lowercase()] > 1);
+                    let front = label.as_deref().filter(|_| is_several);
+                    found.extend(self.column(field, front, label.as_deref().filter(|_| is_long)));
+                }
+            }
+            for (source, _) in &all {
+                let own = &own.sources[*source];
+                let Some(label) = self.outline.label(own) else { continue };
+                let detail = if own.alias.is_some() { self.outline.slice(&own.span) } else { "" };
+                let detail = if detail.starts_with('(') { "" } else { detail };
+                found.push(named(self.engine, &label, CandidateKind::Table, detail));
+            }
+            inner = count;
+            next = own.parent;
+        }
+    }
+
+    /// The columns of the table that is written to, without those that are already there.
+    fn target_columns(&self, query: usize) -> Vec<Candidate> {
+        let own = &self.outline.queries[query];
+        let fields = own.target.and_then(|target| self.names.fields(query, target));
+        let written = |field: &&Field| {
+            let mut columns = own.columns.iter().filter(|column| !column.contains(&self.index));
+            columns.any(|column| field.is(&self.outline.name(column.start)))
+        };
+        let fields = fields.iter().flat_map(|fields| fields.iter()).filter(|field| !written(field));
+        // The server fills in the others.
+        let fields = fields.filter(|field| field.info.is_none_or(|info| !info.generated));
+        fields.filter_map(|field| self.column(field, None, None)).collect()
+    }
+
+    /// The columns that a joined table shares with the tables before it.
+    fn common_columns(&self, query: usize, source: usize) -> Vec<Candidate> {
+        let before: Vec<_> = (0..source).filter_map(|other| self.names.fields(query, other)).collect();
+        let is_shared = |field: &&Field| {
+            let name = field.name.as_ref();
+            name.is_some_and(|name| before.iter().any(|fields| fields.iter().any(|other| other.is(name))))
+        };
+        let fields = self.names.fields(query, source);
+        let fields = fields.iter().flat_map(|fields| fields.iter()).filter(is_shared);
+        fields.filter_map(|field| self.column(field, None, None)).collect()
+    }
+
+    /// What comes after `name.`
+    fn members(&self, found: &mut Vec<Candidate>, prefix: &Range<usize>) {
+        let outline = self.outline;
+        let label = outline.name(self.index - 2);
+        if let Some((query, source)) = self.names.source(&label, self.index) {
+            let fields = self.names.fields(query, source);
+            let fields = fields.iter().flat_map(|fields| fields.iter());
+            found.extend(fields.filter_map(|field| self.column(field, None, None)));
+            return;
+        }
+        if let Some((catalog, schema)) = self.catalog.and_then(|catalog| Some((catalog, catalog.schema(&label)?))) {
+            found.extend(schema.tables.iter().map(|own| table(self.engine, schema, own)));
+            let functions = called(Some(catalog), self.engine, "", 0, self.case);
+            let own = format!("{}.", identifier(self.engine, &schema.name));
+            found.extend(functions.into_iter().filter_map(|function| {
+                let insert = function.insert.strip_prefix(&own)?.to_owned();
+                let shift = |stop: Range<usize>| stop.start - own.len()..stop.end - own.len();
+                Some(Candidate { insert, stops: function.stops.into_iter().map(shift).collect(), ..function })
+            }));
+            return;
+        }
+        // `total.cast` becomes `CAST(total AS …)`.
+        let start = outline.range(&(self.index - 2..self.index - 1)).start;
+        let head = format!("{}({} {} ", self.case.write("CAST"), outline.str(self.index - 2), self.case.write("AS"));
+        let insert = format!("{head})");
+        found.push(Candidate {
+            start: Some(start),
+            stops: vec![head.len()..head.len(), insert.len()..insert.len()],
+            ..Candidate::new("cast", &insert, CandidateKind::Template).detail(insert)
+        });
+        debug_assert!(start < prefix.start);
+    }
+
+    fn expressions(&self, found: &mut Vec<Candidate>, text: &str, prefix: &Range<usize>) {
+        let own = &self.outline.queries[self.query];
+        let clause = self.outline.clause_at(self.query, self.index).map(|clause| clause.kind);
+        if matches!(clause, Some(ClauseKind::Order | ClauseKind::Group | ClauseKind::Having)) {
+            let aliases = own.items.iter().filter_map(|item| item.alias);
+            found
+                .extend(aliases.map(|alias| {
+                    named(self.engine, &self.outline.name(alias), CandidateKind::Column, "of the result")
+                }));
+        }
+        // The values of a new row cannot look at the table.
+        if !matches!(clause, Some(ClauseKind::Values | ClauseKind::Limit)) {
+            self.columns(found);
+        }
+        if self.outline.is(self.index.wrapping_sub(1), "(") {
+            found.extend(words(&["SELECT"], self.case));
+        }
+        found.extend(called(self.catalog, self.engine, text, prefix.end, self.case));
+        found.extend(words(KEYWORDS, self.case));
+    }
+
+    // ------------------------------------------------------------------------
+    // Words
+    // ------------------------------------------------------------------------
+
+    /// Whether the token before the caret ends a value, so that an operator or the next part of
+    /// the statement comes here.
+    fn follows_value(&self) -> bool {
+        let Some(before) = self.index.checked_sub(1) else { return false };
+        let outline = self.outline;
+        match outline.tokens[before].kind {
+            TokenKind::Ident | TokenKind::QuotedIdent | TokenKind::Number | TokenKind::String => true,
+            TokenKind::Keyword => outline.is_any(before, &["NULL", "TRUE", "FALSE", "END"]),
+            _ if outline.is(before, "*") => {
+                before == 0 || outline.is_any(before - 1, &["SELECT", ".", ",", "DISTINCT", "ALL"])
+            }
+            _ => outline.is(before, ")"),
+        }
+    }
+
+    /// The words that can follow here come first, then all others. Returns whether an `INSERT`
+    /// needs its columns.
+    fn next_words(&self, found: &mut Vec<Candidate>) -> bool {
+        let outline = self.outline;
+        let own = &outline.queries[self.query];
+        let clause = outline.clause_at(self.query, self.index).map(|clause| clause.kind);
+        let is_mysql = self.engine == Engine::Mysql;
+        let start = own.span.start;
+        let is_insert = outline.is_any(start, &["INSERT", "REPLACE"]);
+        let mut is_certain = false;
+        let next: &[&str] = match clause {
+            _ if is_insert && matches!(clause, Some(ClauseKind::Target | ClauseKind::Other) | None) => {
+                is_certain = self.row(found);
+                &["VALUES", "SELECT", "DEFAULT VALUES"]
+            }
+            _ if is_insert && is_mysql => &["ON DUPLICATE KEY UPDATE"],
+            _ if is_insert => &["ON CONFLICT", "RETURNING"],
+            Some(ClauseKind::Target) if outline.is(start, "UPDATE") => &["SET"],
+            Some(ClauseKind::Target) => &["WHERE", "USING", "RETURNING"],
+            Some(ClauseKind::Set) if is_mysql => &["WHERE", "ORDER BY", "LIMIT"],
+            Some(ClauseKind::Set) => &["WHERE", "FROM", "RETURNING"],
+            Some(ClauseKind::Select) => &["FROM", "AS", "OVER"],
+            Some(ClauseKind::From) => {
+                self.join_condition(found);
+                AFTER_TABLE
+            }
+            Some(ClauseKind::Where | ClauseKind::Having) => AFTER_CONDITION,
+            Some(ClauseKind::Group) => &["HAVING", "ORDER BY", "LIMIT"],
+            Some(ClauseKind::Order) => &["ASC", "DESC", "NULLS FIRST", "NULLS LAST", "LIMIT", "OFFSET"],
+            Some(ClauseKind::Limit) => &["OFFSET"],
+            _ => &[],
+        };
+        found.extend(words(next, self.case));
+        if clause != Some(ClauseKind::Where) {
+            found.extend(words(OPERATORS, self.case));
+        }
+        found.extend(words(KEYWORDS, self.case));
+        is_certain
+    }
+
+    /// `ON …` behind a joined table that has no condition yet.
+    fn join_condition(&self, found: &mut Vec<Candidate>) {
+        let sources = &self.outline.queries[self.query].sources;
+        let is_before = |source: &usize| sources[*source].span.end <= self.index;
+        let Some(joined) = (0..sources.len()).rfind(is_before) else { return };
+        let is_open = sources[joined].join.as_ref().is_some_and(|join| join.on.is_none() && join.using.is_none());
+        if !is_open {
+            return;
+        }
+        if let Some(mut side) = Side::new(self.names, self.query, joined) {
+            // The word at the caret is no alias yet.
+            if sources[joined].alias == Some(self.index) {
+                side.label = side.table.name.clone();
+            }
+            for other in (0..joined).filter_map(|other| Side::new(self.names, self.query, other)) {
+                for condition in conditions(self.engine, &side, &other) {
+                    let text = format!("{} {condition}", self.case.write("ON"));
+                    found.push(Candidate::new(&text, &text, CandidateKind::Condition));
+                }
+            }
+        }
+        found.extend(words(&["ON", "USING"], self.case));
+    }
+
+    /// The columns and the values of a new row.
+    fn row(&self, found: &mut Vec<Candidate>) -> bool {
+        let own = &self.outline.queries[self.query];
+        let is_new = own.columns.is_empty() && own.rows.is_empty() && own.select.is_none();
+        let target = own.target.filter(|target| is_new && own.sources[*target].span.end == self.index);
+        let Some(fields) = target.and_then(|target| self.names.fields(self.query, target)) else { return false };
+        // SQLite also numbers the rows with such a column.
+        let is_row_id = |info: &ColumnInfo| {
+            self.engine == Engine::Sqlite && info.primary_key && info.type_name.eq_ignore_ascii_case("integer")
+        };
+        let is_given =
+            |field: &&Field| field.info.is_some_and(|info| !info.generated && !info.identity && !is_row_id(info));
+        let names = fields.iter().filter(is_given).filter_map(|field| field.name.as_ref());
+        let names: Vec<String> = names.map(|name| identifier(self.engine, name)).collect();
+        if names.is_empty() {
+            return false;
+        }
+        let mut insert = format!("({}) {} (", names.join(", "), self.case.write("VALUES"));
+        let mut stops = Vec::new();
+        for (position, name) in names.iter().enumerate() {
+            if position > 0 {
+                insert.push_str(", ");
+            }
+            stops.push(insert.len()..insert.len() + name.len());
+            insert.push_str(name);
+        }
+        insert.push(')');
+        stops.push(insert.len()..insert.len());
+        let label = format!("({}) {} (…)", names.join(", "), self.case.write("VALUES"));
+        found.push(Candidate { stops, ..Candidate::new(label, insert, CandidateKind::Template) });
+        true
+    }
+}
+
+const AFTER_TABLE: &[&str] = &[
+    "JOIN",
+    "LEFT JOIN",
+    "WHERE",
+    "GROUP BY",
+    "ORDER BY",
+    "LIMIT",
+    "INNER JOIN",
+    "RIGHT JOIN",
+    "CROSS JOIN",
+    "UNION",
+    "UNION ALL",
+];
+
+const AFTER_CONDITION: &[&str] = &[
+    "AND",
+    "OR",
+    "IS NULL",
+    "IS NOT NULL",
+    "IN",
+    "NOT IN",
+    "LIKE",
+    "NOT LIKE",
+    "BETWEEN",
+    "GROUP BY",
+    "ORDER BY",
+    "LIMIT",
+];
+
+const OPERATORS: &[&str] =
+    &["AND", "OR", "IS NULL", "IS NOT NULL", "IN", "NOT IN", "LIKE", "NOT LIKE", "BETWEEN", "ORDER BY", "GROUP BY"];

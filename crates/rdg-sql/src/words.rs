@@ -186,34 +186,6 @@ pub const TYPES: &[&str] = &[
     "varchar",
 ];
 
-pub const FUNCTIONS: &[&str] = &[
-    "abs",
-    "avg",
-    "ceil",
-    "coalesce",
-    "concat",
-    "count",
-    "dense_rank",
-    "floor",
-    "greatest",
-    "lag",
-    "lead",
-    "least",
-    "length",
-    "lower",
-    "max",
-    "min",
-    "now",
-    "nullif",
-    "rank",
-    "round",
-    "row_number",
-    "substring",
-    "sum",
-    "trim",
-    "upper",
-];
-
 pub fn is_keyword(word: &str) -> bool {
     KEYWORDS.binary_search_by(|k| k.bytes().cmp(word.bytes().map(|b| b.to_ascii_uppercase()))).is_ok()
 }
