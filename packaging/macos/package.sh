@@ -17,7 +17,8 @@ contents=$work/ripgrip.app/Contents
 mkdir -p "$contents/MacOS" "$contents/Resources/licenses" target/packages
 cp target/release/ripgrip "$contents/MacOS/"
 cp packaging/macos/icon.icns "$contents/Resources/"
-cp THIRD_PARTY.md crates/rdg-app/assets/fonts/*-LICENSE.txt "$contents/Resources/licenses/"
+cp LICENSE THIRD_PARTY.md packaging/licenses.html crates/rdg-app/assets/fonts/*-LICENSE.txt \
+  "$contents/Resources/licenses/"
 sed -e "s/@VERSION@/$version/" -e "s/@MINIMUM@/$MACOSX_DEPLOYMENT_TARGET/" packaging/macos/Info.plist >"$contents/Info.plist"
 codesign --force --options runtime --sign "${SIGN_IDENTITY:--}" "$work/ripgrip.app"
 

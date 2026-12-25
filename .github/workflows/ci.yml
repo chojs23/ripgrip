@@ -54,6 +54,12 @@ jobs:
         run: cargo fmt --all --check
       - if: matrix.part == 'lint'
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # The packages contain this page, so it has to fit the libraries in Cargo.lock.
+      - name: Check the licences of the libraries
+        if: matrix.part == 'lint'
+        run: |
+          packaging/licenses.sh
+          git diff --exit-code --stat packaging/licenses.html
       - name: Start the test servers
         if: matrix.part == 'test'
         run: docker compose up --detach --wait

@@ -22,7 +22,8 @@ install -D -m 755 "$target/release/ripgrip" "$app/usr/bin/ripgrip"
 install -D -m 644 packaging/linux/ripgrip.desktop -t "$app/usr/share/applications"
 install -D -m 644 packaging/linux/ripgrip.svg -t "$app/usr/share/icons/hicolor/scalable/apps"
 install -D -m 644 packaging/linux/ripgrip.png -t "$app/usr/share/icons/hicolor/256x256/apps"
-install -D -m 644 THIRD_PARTY.md crates/rdg-app/assets/fonts/*-LICENSE.txt -t "$app/usr/share/doc/ripgrip"
+install -D -m 644 LICENSE THIRD_PARTY.md packaging/licenses.html crates/rdg-app/assets/fonts/*-LICENSE.txt \
+  -t "$app/usr/share/doc/ripgrip"
 
 # ------------------------------------------------------------------------------
 # .deb

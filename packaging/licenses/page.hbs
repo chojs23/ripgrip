@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Licences of the libraries in ripgrip</title>
+<style>
+:root { color-scheme: light dark; }
+body { font: 15px/1.5 system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem; }
+pre { white-space: pre-wrap; font-size: 13px; }
+section { border-top: 1px solid #8886; margin-top: 2rem; }
+</style>
+</head>
+<body>
+<h1>Licences of the libraries in ripgrip</h1>
+<p>ripgrip contains the open source libraries below, on one or more of the systems it runs on.
+Thank you to everyone who made them.</p>
+<ul>
+{{#each overview}}
+<li><a href="#{{id}}">{{name}}</a> ({{count}})</li>
+{{/each}}
+</ul>
+{{#each licenses}}
+<section{{#if first_of_kind}} id="{{id}}"{{/if}}>
+<h2>{{name}}</h2>
+{{#unless source_path}}
+<p>These libraries come without a text of their own, so this is the standard text. The
+copyright belongs to their authors.</p>
+{{/unless}}
+<ul>
+{{#each used_by}}
+<li><a href="{{#if crate.repository}}{{crate.repository}}{{else}}https://crates.io/crates/{{crate.name}}{{/if}}">{{crate.name}}</a> {{crate.version}}{{#unless ../source_path}}{{#if crate.authors}}, by {{#each crate.authors}}{{#unless @first}}, {{/unless}}{{this}}{{/each}}{{/if}}{{/unless}}</li>
+{{/each}}
+</ul>
+<pre>{{text}}</pre>
+</section>
+{{/each}}
+</body>
+</html>

@@ -44,7 +44,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
 Source: "{#Program}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\LICENSE"; DestDir: "{app}\licenses"
 Source: "..\..\THIRD_PARTY.md"; DestDir: "{app}\licenses"
+Source: "..\licenses.html"; DestDir: "{app}\licenses"
 Source: "..\..\crates\rdg-app\assets\fonts\*-LICENSE.txt"; DestDir: "{app}\licenses"
 
 [Icons]
