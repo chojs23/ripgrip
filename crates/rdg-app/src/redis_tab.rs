@@ -23,7 +23,8 @@ use crate::{
     backend::{Command, Event, Rows, SessionHandle},
     data_view::{DataEvent, DataView, edit_buttons, panel_toggles, totals},
     files::choose_new_file,
-    grid::GridModel as _,
+    grid::{GridEvent, GridModel as _, KeyAction},
+    key_dialogs::{DeleteForm, ExpiryForm},
     results::{PageMove, Target, copy_as, export_menus, exported, page_label, pager},
     settings::settings,
     table_data::{Arrangement, TableData, next_sort},
@@ -35,13 +36,14 @@ use crate::{
 
 pub struct RedisTab {
     pub source: DataSource,
+    workspace: Entity<Workspace>,
     pattern: Entity<InputState>,
     kind: Option<KeyKind>,
     keys: Entity<Pane>,
     value: Entity<Pane>,
     /// The key that was selected last, with its type.
     selected: Option<(Value, Value)>,
-    _subscriptions: [Subscription; 5],
+    _subscriptions: [Subscription; 6],
 }
 
 impl EventEmitter<Action> for RedisTab {}
@@ -66,6 +68,11 @@ impl RedisTab {
                 }
             }),
             cx.observe_in(&grid, window, |tab, _, window, cx| tab.follow(window, cx)),
+            cx.subscribe_in(&grid, window, |tab, _, event: &GridEvent, window, cx| {
+                if let GridEvent::Keys(action) = event {
+                    tab.change_keys(*action, window, cx);
+                }
+            }),
             cx.subscribe(&keys, |_, _, action: &Action, cx| cx.emit(action.clone())),
             cx.subscribe(&value, |_, _, action: &Action, cx| cx.emit(action.clone())),
             cx.observe_in(workspace, window, |tab, workspace, window, cx| {
@@ -78,7 +85,16 @@ impl RedisTab {
                 }
             }),
         ];
-        let mut tab = Self { source, pattern, kind: None, keys, value, selected: None, _subscriptions: subscriptions };
+        let mut tab = Self {
+            source,
+            workspace: workspace.clone(),
+            pattern,
+            kind: None,
+            keys,
+            value,
+            selected: None,
+            _subscriptions: subscriptions,
+        };
         tab.find(cx);
         tab
     }
@@ -102,10 +118,7 @@ impl RedisTab {
         }
         let name = SharedString::from(selected.0.display().unwrap_or_default());
         let type_name = selected.1.display().unwrap_or_default();
-        let key = match &selected.0 {
-            Value::Bytes(bytes) => bytes.clone(),
-            _ => name.as_bytes().to_vec(),
-        };
+        let key = key_name(&selected.0);
         self.selected = Some(selected);
         let browse = KeyKind::from_type_name(&type_name).map(|kind| Browse::Value { key, kind });
         // The way back to a key with edits must not ask whether to throw them away.
@@ -121,6 +134,60 @@ impl RedisTab {
                 }
             });
         });
+        cx.notify();
+    }
+
+    /// Opens the dialog that does this with the selected keys.
+    fn change_keys(&mut self, action: KeyAction, window: &mut Window, cx: &mut Context<Self>) {
+        let view = self.keys.read(cx).data.read(cx);
+        let Some(rows) = view.grid.read(cx).selected_rows(cx).filter(|_| !self.source.read_only) else { return };
+        let data = view.data(cx);
+        let keys: Vec<_> = rows.clone().map(|row| key_name(data.value(row, 0))).collect();
+        let (source, workspace, tab) = (self.source.clone(), self.workspace.clone(), cx.weak_entity());
+        match action {
+            KeyAction::Delete => {
+                let deleted = keys.clone();
+                let on_done = move |_: &mut Window, cx: &mut App| {
+                    let _ = tab.update(cx, |tab, cx| tab.deleted(&deleted, cx));
+                };
+                DeleteForm::open(keys, source, &workspace, on_done, window, cx);
+            }
+            KeyAction::ChangeExpiry => {
+                let first = data.value(*rows.start(), 2);
+                let is_same = rows.clone().all(|row| data.value(row, 2) == first);
+                let seconds = first.display().filter(|_| is_same).and_then(|seconds| seconds.parse().ok());
+                let message = format!("Expiry of {} changed", counted(keys.len(), "key"));
+                let on_done = move |_: &mut Window, cx: &mut App| {
+                    let _ = tab.update(cx, |tab, cx| {
+                        cx.emit(Action::info(message.clone()));
+                        tab.keys.update(cx, Pane::reload);
+                    });
+                };
+                ExpiryForm::open(keys, seconds, source, &workspace, on_done, window, cx);
+            }
+        }
+    }
+
+    /// Makes the tab forget keys that are gone.
+    fn deleted(&mut self, keys: &[Vec<u8>], cx: &mut Context<Self>) {
+        cx.emit(Action::info(format!("{} deleted", counted(keys.len(), "key"))));
+        // The pane can still show another key than the selected one, if that has edits.
+        let shown = match self.value.read(cx).wanted().map(|page| &page.browse) {
+            Some(Browse::Value { key, .. }) => Some(key.clone()),
+            _ => self.selected.as_ref().map(|(key, _)| key_name(key)),
+        };
+        if shown.is_some_and(|key| keys.contains(&key)) {
+            self.selected = None;
+            self.value.update(cx, Pane::clear);
+        }
+        self.keys.update(cx, |pane, cx| {
+            // Otherwise the next key moves into the selection, and the next press would delete it.
+            pane.data.read(cx).grid.clone().update(cx, |grid, cx| grid.clear_selection(cx));
+            pane.reload(cx);
+        });
+        // The explorer shows how many keys there are.
+        let root = self.source.root();
+        self.workspace.update(cx, |workspace, cx| workspace.refresh(root, cx));
         cx.notify();
     }
 
@@ -153,6 +220,14 @@ impl RedisTab {
         });
         let pattern = Input::new(&self.pattern).aria_label("Find keys").with_size(Size::Small);
         toolbar(cx).child(div().flex_1().min_w_0().child(pattern)).child(kind)
+    }
+}
+
+/// As Redis has it. Only names that are no text are shown as bytes.
+fn key_name(cell: &Value) -> Vec<u8> {
+    match cell {
+        Value::Bytes(bytes) => bytes.clone(),
+        _ => cell.display().unwrap_or_default().into_bytes(),
     }
 }
 
@@ -316,6 +391,14 @@ impl Pane {
         cx.notify();
     }
 
+    /// Forgets the key, and also what was changed in it.
+    fn clear(&mut self, cx: &mut Context<Self>) {
+        (self.name, self.page, self.shown, self.next) = (SharedString::default(), None, None, None);
+        (self.notice, self.error) = (None, None);
+        self.data.update(cx, |data, cx| data.replace(TableData::default(), false, cx));
+        cx.notify();
+    }
+
     fn reload(&mut self, cx: &mut Context<Self>) {
         if let Some(page) = self.next.take().or_else(|| self.page.clone()) {
             self.load(page, cx);
@@ -415,7 +498,7 @@ impl Pane {
                 let can_edit = !self.source.read_only && kind.is_editable() && is_whole;
                 TableData::of_key(result, arrangement, key, *kind, can_edit)
             }
-            _ => TableData::of_query(result, arrangement),
+            _ => TableData::of_keys(result, arrangement, !self.source.read_only),
         };
         self.data.update(cx, |view, cx| {
             view.show_alone(is_text, cx);
@@ -476,11 +559,24 @@ impl Pane {
             .child(pager)
             .child(toolbar_separator(cx))
             .when(can_edit, |bar| bar.child(edit_buttons(&self.data, !self.busy, window, cx)))
+            .when(self.data.read(cx).data(cx).has_keys(), |bar| bar.children(self.key_buttons(cx)))
             .child(exports)
             .when(self.busy, |bar| {
                 bar.child(spinner(cx)).child(cancel.on_click(cx.listener(|pane, _, _, _| pane.session.cancel())))
             })
             .child(totals(&self.data, cx))
+    }
+
+    fn key_buttons(&self, cx: &App) -> [impl IntoElement + use<>; 2] {
+        let grid = &self.data.read(cx).grid;
+        let enabled = grid.read(cx).current(cx).is_some();
+        let expiry = (IconName::Timer, "Change Expiry", KeyAction::ChangeExpiry);
+        let delete = (IconName::Trash, "Delete Keys", KeyAction::Delete);
+        [expiry, delete].map(|(icon, label, action)| {
+            let grid = grid.clone();
+            icon_button(icon, label, enabled, cx)
+                .on_click(move |_, _, cx| grid.update(cx, |_, cx| cx.emit(GridEvent::Keys(action))))
+        })
     }
 
     fn content(&self) -> AnyElement {

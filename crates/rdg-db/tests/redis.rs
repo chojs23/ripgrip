@@ -10,7 +10,7 @@ use rdg_db::{
     complete::complete,
     export::{FileExporter, FileFormat, Format},
     key_edit::{KeyChange, KeyEdit},
-    keys::{Browse, KeyKind},
+    keys::{self, Browse, KeyKind},
 };
 
 /// Tests run at the same time, so each has a database of its own.
@@ -47,7 +47,7 @@ async fn run(session: &mut Session, command: &str) -> Vec<String> {
     text(&results[0])
 }
 
-fn keys(pattern: &str, kind: Option<KeyKind>) -> Browse {
+fn browse_keys(pattern: &str, kind: Option<KeyKind>) -> Browse {
     Browse::Keys { pattern: pattern.into(), kind }
 }
 
@@ -58,7 +58,7 @@ async fn finds_keys_by_pattern_and_type() {
         ["SET user:1 a", "SET user:2 b EX 100", "HSET user:3 name Ada", "SADD tags x", r#"SET "\xac\xed" binary"#];
     let mut session = with_keys(1, &commands).await;
     let mut find = async |pattern: &str, kind| {
-        let mut found = text(&session.browse(&keys(pattern, kind), Window::ALL).await.unwrap());
+        let mut found = text(&session.browse(&browse_keys(pattern, kind), Window::ALL).await.unwrap());
         found[1..].sort();
         found
     };
@@ -82,7 +82,7 @@ async fn goes_through_many_keys_page_by_page() {
     let (mut found, mut offset) = (BTreeSet::new(), 0);
     loop {
         let window = Window { offset, limit: Some(700) };
-        let page = session.browse(&keys("key:*", None), window).await.unwrap();
+        let page = session.browse(&browse_keys("key:*", None), window).await.unwrap();
         found.extend(page.rows.iter().map(|row| row[0].display()));
         offset += page.rows.len();
         if !page.has_more {
@@ -93,8 +93,8 @@ async fn goes_through_many_keys_page_by_page() {
     assert_eq!((found.len(), offset), (5000, 5000));
 
     // Going back has to start over, and finds the same.
-    let first = session.browse(&keys("key:*", None), Window::first(3)).await.unwrap();
-    let second = session.browse(&keys("key:*", None), Window { offset: 1, limit: Some(2) }).await.unwrap();
+    let first = session.browse(&browse_keys("key:*", None), Window::first(3)).await.unwrap();
+    let second = session.browse(&browse_keys("key:*", None), Window { offset: 1, limit: Some(2) }).await.unwrap();
     assert_eq!(first.rows[1..], second.rows);
 }
 
@@ -206,6 +206,21 @@ async fn saves_nothing_over_the_changes_of_others() {
     let error = session.change_key(&edit).await.unwrap_err();
     assert_eq!(error.message, "Nothing was saved: number 0 has changed since it was loaded. Reload to see it");
     assert_eq!(run(&mut session, "LRANGE queue 0 -1").await, ["value", "second", "third"]);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn deletes_keys_and_changes_when_they_expire() {
+    let commands = ["SET a 1", "RPUSH \"two words\" x", "SET \"\\xff\\x00\" 1", "SET b 1 EX 50", "SET c 1", "SET d 1"];
+    let mut session = with_keys(13, &commands).await;
+    let name = |key: &[u8]| key.to_vec();
+    session.execute(&keys::delete(&[name(b"a"), name(b"two words"), name(b"\xff\0")])).await.unwrap();
+    session.execute(&keys::expire(&[name(b"b")], None)).await.unwrap();
+    session.execute(&keys::expire(&[name(b"c"), name(b"d")], keys::parse_span("2h"))).await.unwrap();
+
+    let left = text(&session.browse(&browse_keys("*", None), Window::ALL).await.unwrap());
+    let left: BTreeSet<&str> = left[1..].iter().map(String::as_str).collect();
+    assert_eq!(left, BTreeSet::from(["b | string | (nil)", "c | string | 7200", "d | string | 7200"]));
 }
 
 #[tokio::test]

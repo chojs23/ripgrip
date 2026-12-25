@@ -86,10 +86,21 @@ pub trait GridModel: 'static {
     fn is_key(&self, _column: usize) -> bool {
         false
     }
+    /// Whether each row stands for a key of Redis, and the user may change those.
+    fn has_keys(&self) -> bool {
+        false
+    }
     /// Names the rows elsewhere that belong to this cell and its row.
     fn links(&self, _row: usize, _column: usize) -> Vec<String> {
         Vec::new()
     }
+}
+
+/// What can be done with whole keys of Redis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyAction {
+    Delete,
+    ChangeExpiry,
 }
 
 /// What the user wants to change. The grid only knows how to show a model, so its
@@ -109,6 +120,8 @@ pub enum GridEvent {
     CloneRow,
     DeleteRows,
     RevertRows,
+    /// Only if [`GridModel::has_keys`]. This is about the selected rows.
+    Keys(KeyAction),
     /// Go to what this one of [`GridModel::links`] names.
     Follow(usize),
     /// The columns look different now. Only a grid that [`Grid::keep_layout`] was called
@@ -726,7 +739,10 @@ impl<M: GridModel> Render for Grid<M> {
             .on_action(cx.listener(|grid, _: &SetDefault, _, cx| grid.emit_if_editable(GridEvent::SetDefault, cx)))
             .on_action(cx.listener(|grid, _: &CloneRow, _, cx| grid.emit_if_editable(GridEvent::CloneRow, cx)))
             .on_action(cx.listener(|_, _: &FollowLink, _, cx| cx.emit(GridEvent::Follow(0))))
-            .on_action(cx.listener(|grid, _: &DeleteRows, _, cx| grid.emit_if_editable(GridEvent::DeleteRows, cx)))
+            .on_action(cx.listener(|grid, _: &DeleteRows, _, cx| match grid.model(cx).has_keys() {
+                true => cx.emit(GridEvent::Keys(KeyAction::Delete)),
+                false => grid.emit_if_editable(GridEvent::DeleteRows, cx),
+            }))
             .child(table)
             .children(input)
     }
@@ -1136,7 +1152,13 @@ impl<M: GridModel> TableDelegate for Cells<M> {
                 let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::Follow(index)));
             }))
         };
+        let keys = |menu: PopupMenu| {
+            menu.separator()
+                .item(item("Change Expiry…", |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::ChangeExpiry))))
+                .item(item("Delete Keys…", |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Delete))))
+        };
         menu.when(self.model.is_editable(column), edit)
+            .when(self.model.has_keys(), keys)
             // Dozens of tables can refer to a central one.
             .scrollable(links.len() > MAX_LINKS)
             .when(!links.is_empty(), |menu| links.into_iter().enumerate().fold(menu.separator(), follow))

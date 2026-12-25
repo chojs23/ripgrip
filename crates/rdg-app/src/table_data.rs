@@ -89,6 +89,8 @@ pub struct TableData {
     pub links: Vec<Link>,
     /// The rows are what differs from another table, and not the content of one.
     is_comparison: bool,
+    /// The rows are keys of Redis, which the user may delete.
+    has_keys: bool,
 }
 
 impl GridModel for TableData {
@@ -150,6 +152,9 @@ impl GridModel for TableData {
     fn is_key(&self, column: usize) -> bool {
         self.info[column].as_ref().is_some_and(|info| info.primary_key)
     }
+    fn has_keys(&self) -> bool {
+        self.has_keys
+    }
     fn links(&self, row: usize, column: usize) -> Vec<String> {
         let label = |(link, filter): (&Link, String)| format!("{} where {filter}", link.table);
         self.followed(row, column).into_iter().map(label).collect()
@@ -184,6 +189,11 @@ impl TableData {
     pub fn of_query(result: ResultSet, arrangement: Arrangement) -> Self {
         let info = vec![None; result.columns.len()];
         Self { result, info, arrangement, ..Self::default() }.loaded()
+    }
+
+    /// The keys of a Redis database.
+    pub fn of_keys(result: ResultSet, arrangement: Arrangement, can_change: bool) -> Self {
+        Self { has_keys: can_change, ..Self::of_query(result, arrangement) }
     }
 
     /// What is in a key of Redis.

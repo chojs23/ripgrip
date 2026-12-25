@@ -121,9 +121,7 @@ impl Connection {
 
     /// Runs a command that somebody has typed.
     pub async fn fetch(&mut self, command: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {
-        let arguments = redis_arguments(command)
-            .map_err(|bad| DbError { position: Some(bad.offset), ..DbError::query(bad.message) })?;
-        self.check(&arguments).await?;
+        let arguments = self.read(command).await?;
         let reply = self.call(&arguments).await?;
         if reply == Reply::Status("OK".into()) {
             return Ok(Finish::Done);
@@ -136,6 +134,27 @@ impl Connection {
             }
         }
         Ok(Finish::Rows)
+    }
+
+    /// Runs all of these commands, and does not wait for one before it sends the next. After an
+    /// error, the others still count.
+    pub async fn execute(&mut self, commands: &[String]) -> Result<()> {
+        let mut packet = Vec::with_capacity(commands.len());
+        for command in commands {
+            packet.push(self.read(command).await?);
+        }
+        for reply in self.send(&packet).await? {
+            reply.accepted()?;
+        }
+        Ok(())
+    }
+
+    /// Takes a command apart, if it may run here.
+    async fn read(&mut self, command: &str) -> Result<Vec<Vec<u8>>> {
+        let arguments = redis_arguments(command)
+            .map_err(|bad| DbError { position: Some(bad.offset), ..DbError::query(bad.message) })?;
+        self.check(&arguments).await?;
+        Ok(arguments)
     }
 
     /// Refuses what a console cannot show, and what must not run on a server that is only

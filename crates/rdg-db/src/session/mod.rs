@@ -273,7 +273,11 @@ impl Session {
     /// Runs statements that change the structure: either all of them, or none.
     ///
     /// MySQL commits each of these by itself, so there the ones before an error stay.
+    /// Neither does Redis undo anything.
     pub async fn execute(&mut self, statements: &[String]) -> Result<()> {
+        if let Driver::Redis(connection) = &mut self.driver {
+            return connection.execute(statements).await;
+        }
         self.run_together(statements, false).await
     }
 

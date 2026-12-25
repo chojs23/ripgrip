@@ -1363,6 +1363,42 @@ fn values_of_redis_can_be_changed() {
 
 #[test]
 #[ignore = "needs docker compose up"]
+fn keys_of_redis_can_expire_and_be_deleted() {
+    let commands = ["SET job:1 a", "SET job:2 b EX 5400", "SET job:3 c"];
+    let mut app = Driver::open_redis(14, &commands);
+    app.open_tree_item("db14");
+    app.until_label("1-3 of 3");
+    app.click_role(Role::ColumnHeader, "key");
+    app.until_cell("key", 0, "job:1");
+
+    app.choose_in_cell("key", 1, "Change Expiry…");
+    app.until_label("Change Expiry of 1 Key in cache / db14");
+    app.screenshot("redis expiry");
+    app.click("Never expires");
+    app.click("Change");
+    app.until_label("Expiry of 1 key changed");
+    assert_eq!(redis(14, "TTL job:2"), [":-1"]);
+    app.click("Change Expiry");
+    app.until_label("Change Expiry of 1 Key in cache / db14");
+    app.type_text("7d");
+    app.click("Change");
+    app.until_cell("ttl", 1, "604800");
+
+    app.click_cell("key", 0, 1);
+    app.key("shift-down");
+    app.key("secondary-backspace");
+    app.until_label("Delete 2 Keys in cache / db14");
+    app.screenshot("redis delete");
+    app.click("Delete");
+    app.until_label("2 keys deleted");
+    app.until_label("1-1 of 1");
+    app.until_label("Select a key to see its value");
+    app.screenshot("redis deleted");
+    assert_eq!(redis(14, "KEYS *"), ["job:3"]);
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
 fn the_keys_of_redis_lead_to_their_values() {
     let commands = [
         "SET greeting hello",

@@ -24,6 +24,7 @@ mod grid;
 mod history;
 mod import_dialog;
 mod import_new_dialog;
+mod key_dialogs;
 mod keys;
 mod object_dialogs;
 mod output;

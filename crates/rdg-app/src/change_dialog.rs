@@ -1,5 +1,5 @@
-//! Dialogs that change the structure of a database: a form, and below it the SQL that
-//! the form stands for. Nothing else is ever run.
+//! Dialogs that change the structure of a database, or the keys of Redis: a form, and below it
+//! the statements that the form stands for. Nothing else is ever run.
 
 use std::rc::Rc;
 
@@ -142,12 +142,14 @@ impl<F: ChangeForm> ChangeDialog<F> {
     }
 
     fn show_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let is_redis = self.source.engine == Engine::Redis;
         let (statements, text) = match self.form.read(cx).statements(cx) {
+            Ok(commands) if is_redis => (commands.clone(), commands.join("\n")),
             Ok(statements) => {
                 let text = statements.iter().map(|sql| format!("{sql};")).collect::<Vec<_>>().join("\n\n");
                 (statements, text)
             }
-            Err(missing) => (Vec::new(), format!("-- {missing}")),
+            Err(missing) => (Vec::new(), format!("{} {missing}", if is_redis { "#" } else { "--" })),
         };
         // Drawing the form also lands here, and setting the same text would scroll it back.
         if self.statements != statements || self.preview.read(cx).text(cx) != text {
@@ -180,6 +182,10 @@ impl<F: ChangeForm> ChangeDialog<F> {
                 self.error = Some(format!("{}\n{note}", error.message).into());
                 let id = self.source.id;
                 self.workspace.update(cx, |workspace, cx| workspace.refresh(id, cx));
+            }
+            Err(error) if self.source.engine == Engine::Redis && self.statements.len() > 1 => {
+                let note = "Redis undoes nothing, so the other commands may have taken effect.";
+                self.error = Some(format!("{}\n{note}", error.message).into());
             }
             Err(error) => self.error = Some(error.message.into()),
         }
