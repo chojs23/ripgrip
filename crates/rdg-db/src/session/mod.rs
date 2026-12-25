@@ -12,7 +12,7 @@ use rdg_sql::{StatementKind, TokenKind, statement_kind, tokenize};
 use crate::{
     Catalog, Collector, Column, Credentials, DataSource, DbError, Engine, ErrorKind, Plan, Result, ResultSet, Secret,
     Value, Window,
-    catalog::{Assembler, CatalogQueries, text},
+    catalog::{self, Assembler, CatalogQueries, text},
     csv::Reader,
     edit,
     import::{self, BATCH_BYTES, BATCH_ROWS, Import},
@@ -523,8 +523,21 @@ impl Session {
 
         let mut assembler = Assembler::default();
         assembler.schemas(&schemas);
-        assembler.tables(&self.rows(&queries.tables).await?);
-        assembler.columns(&self.rows(&queries.columns).await?);
+        let tables = self.rows(&queries.tables).await?;
+        assembler.tables(&tables);
+        let columns = match self.rows(&queries.columns).await {
+            // One view of a table that is gone is enough for this. The others are still fine.
+            Err(_) if self.engine == Engine::Sqlite => {
+                let mut columns = Vec::new();
+                for table in &tables {
+                    let query = catalog::sqlite_columns(&text(table, 0), &text(table, 1));
+                    columns.extend(self.rows(&query).await.unwrap_or_default());
+                }
+                columns
+            }
+            columns => columns?,
+        };
+        assembler.columns(&columns);
         assembler.indexes(&self.rows(&queries.indexes).await?);
         assembler.foreign_keys(&self.rows(&queries.foreign_keys).await?);
         if let Some(routines) = &queries.routines {

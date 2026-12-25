@@ -1146,6 +1146,29 @@ COMMENT ON COLUMN SCHEMA.parts.price IS 'without "tax"';
     assert!(function.contains("SELECT n / 2"), "{function}");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn sqlite_shows_what_is_left_beside_a_broken_view() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut source = DataSource::new(Engine::Sqlite);
+    source.database = folder.path().join("shop.db").to_string_lossy().into_owned();
+    let mut session = connect(&source).await;
+    for sql in [
+        "CREATE TABLE old (id INTEGER)",
+        "CREATE VIEW a_view AS SELECT * FROM old",
+        "CREATE TABLE orders (id INTEGER, total REAL)",
+        "DROP TABLE old",
+    ] {
+        run(&mut session, sql).await;
+    }
+    let catalog = session.introspect().await.unwrap();
+    let columns = |name| -> Vec<String> {
+        let (_, table) = catalog.table(Some("main"), name).unwrap();
+        table.columns.iter().map(|column| column.name.clone()).collect()
+    };
+    assert_eq!(columns("orders"), ["id", "total"]);
+    assert!(columns("a_view").is_empty());
+}
+
 #[test]
 fn guesses_the_format_of_a_file() {
     let directory = tempfile::tempdir().unwrap();

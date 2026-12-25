@@ -434,6 +434,15 @@ fn mysql(database: &str) -> CatalogQueries {
     }
 }
 
+/// The columns of one table or view, like [`CatalogQueries::columns`].
+pub(crate) fn sqlite_columns(schema: &str, table: &str) -> String {
+    let [schema, table] = [schema, table].map(|name| crate::edit::literal(Engine::Sqlite, &Value::Text(name.into())));
+    format!(
+        "SELECT {schema}, {table}, name, type, \"notnull\", pk > 0, hidden > 1, dflt_value, NULL, 0, NULL, cid
+         FROM pragma_table_xinfo({table}, {schema}) WHERE hidden <> 1 ORDER BY cid"
+    )
+}
+
 fn sqlite(schemas: &[String]) -> CatalogQueries {
     // Each attached database has its own sqlite_master, so one query per schema
     // is glued together.
