@@ -79,6 +79,7 @@ pub mod sheet;
 pub mod shell;
 mod source;
 pub mod source_folders;
+mod source_url;
 mod sql_log;
 pub mod status;
 mod store;
@@ -117,6 +118,7 @@ pub use settings::{
     Settings,
 };
 pub use source::{DataSource, Engine, SourceColor, TlsFiles, TlsMode};
+pub use source_url::UrlExtras;
 pub use sql_log::{Answer, LogEntry, LogStep, OnStep, SqlLog, exact_time, local_time, loggable};
 pub use store::{Console, HiddenSchemas, Store, WindowState};
 pub use tabs::{SavedGroup, SavedLayout, SavedSplit, SavedTab, SavedTabs, SavedWindow, TabContent};

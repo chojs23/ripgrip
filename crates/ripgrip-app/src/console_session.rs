@@ -86,13 +86,24 @@ impl ConsoleSession {
 
     /// Connects again with other settings. The first of its users that notices the change does this
     /// for all of them.
+    ///
+    /// Another name or colour does not end the session, as its temporary tables would be gone.
     pub fn follow(&mut self, source: &DataSource, cx: &mut Context<Self>) {
-        if self.source != *source {
+        let old = std::mem::replace(&mut self.source, source.clone());
+        let connects_anew = !old.connects_like(source);
+        // Going back to automatic commits would commit what is open, and nobody has asked for that.
+        let has_other_mode = old.manual_commit != source.manual_commit && (connects_anew || !self.in_transaction);
+        if has_other_mode {
+            self.manual = source.manual_commit;
+        }
+        if connects_anew {
             let backend = self.workspace.read(cx).backend.clone();
-            self.source = source.clone();
             self.handle = backend.session_of(self.journal(), source, cx, Self::on_event);
+        }
+        if has_other_mode || connects_anew {
             self.handle.send(Command::SetManual(self.manual));
         }
+        cx.notify();
     }
 
     /// Starts something that ends with an event. It has to be over before the next one.

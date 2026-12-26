@@ -9,7 +9,7 @@ fn a_console_joins_the_tables_of_two_data_sources() {
     let mut app = Driver::open_files(&[("crm", levels), ("shop", SHOP)]);
     app.click("New Data Source");
     app.click_role(Role::MenuItem, "Several Data Sources");
-    app.until_label("New Data Source");
+    app.until_label("Data Sources");
     app.screenshot("joined dialog");
     app.click_role(Role::Button, "OK");
     app.choose_in_menu(Role::TreeItem, "all", "New Query Console");

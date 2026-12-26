@@ -1,6 +1,6 @@
 //! What the user does with the data sources in the explorer, besides their properties.
 
-use gpui_kit::{Context, Window};
+use gpui_kit::{Context, Window, component::WindowExt as _};
 use ripgrip_db::{
     DataSource, DbError, Result,
     portable::Portable,
@@ -9,14 +9,39 @@ use ripgrip_db::{
 use uuid::Uuid;
 
 use crate::{
-    action::Status,
-    app::MainWindow,
+    action::{Action, Status},
+    app::{MainWindow, commands::ShowSources},
     clips,
     language::{counted, tr},
     line_dialog::ask_for_text,
+    source_dialog::SourcesDialog,
 };
 
 impl MainWindow {
+    /// Shows the settings of all data sources, and starts with the new ones or the selected one. If
+    /// they are open already, the new ones are added there.
+    pub(super) fn show_sources(
+        &mut self,
+        new: Vec<DataSource>,
+        selected: Option<Uuid>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(dialog) = self.sources_dialog.upgrade() {
+            return dialog.update(cx, |dialog, cx| dialog.add(new, window, cx));
+        }
+        let selected = selected.and_then(|id| Some(self.workspace.read(cx).source(id)?.root()));
+        let dialog = SourcesDialog::open(new, selected, &self.workspace, self.on_confirm(cx), window, cx);
+        cx.subscribe_in(&dialog, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)).detach();
+        self.sources_dialog = dialog.downgrade();
+    }
+
+    pub(super) fn on_show_sources(&mut self, _: &ShowSources, window: &mut Window, cx: &mut Context<Self>) {
+        if !window.has_active_dialog(cx) {
+            self.show_sources(Vec::new(), self.current_source(cx), window, cx);
+        }
+    }
+
     pub(super) fn copy_sources(&mut self, ids: &[Uuid], cx: &mut Context<Self>) {
         let sources = self.workspace.read(cx).sources().iter().filter(|source| ids.contains(&source.id));
         match Portable::of_sources(sources.cloned().collect()).to_text() {

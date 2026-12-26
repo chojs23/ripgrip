@@ -21,6 +21,7 @@ mod navigation;
 mod network;
 mod panels;
 mod rights;
+mod sources;
 mod splits;
 mod tasks;
 mod windows;
@@ -1172,10 +1173,15 @@ fn a_data_source_is_added_in_the_dialog() {
     app.click("SQLite");
     app.click_field("File");
     app.type_text(&database.to_string_lossy());
+    app.click_role(Role::Tab, "Options");
     app.click_field("Startup SQL");
     app.type_text("PRAGMA foreign_keys = ON");
     app.click("Test Connection");
     app.until_label("Connection works");
+    app.until("the version", |window| {
+        let labels = window.find_all_by_role(Role::Label);
+        labels.into_iter().find(|e| e.label().is_some_and(|label| label.starts_with("SQLite 3.")))
+    });
     app.screenshot("dialog");
     app.click("OK");
     app.until_role(Role::TreeItem, "orders");

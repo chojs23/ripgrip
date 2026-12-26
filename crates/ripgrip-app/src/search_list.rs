@@ -15,6 +15,8 @@ use crate::{
 };
 
 pub const CONTEXT: &str = "SearchList";
+/// The list of data sources, which has no field.
+pub const SOURCES_CONTEXT: &str = "SourceList";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, gpui_kit::Action)]
 #[action(namespace = search_list, no_json)]
@@ -37,6 +39,8 @@ pub fn bind_keys(cx: &mut App) {
     // These have to come before the keys of the field.
     bind("up", Key::Previous, Some("SearchList > Input"), cx);
     bind("down", Key::Next, Some("SearchList > Input"), cx);
+    bind("up", Key::Previous, Some(SOURCES_CONTEXT), cx);
+    bind("down", Key::Next, Some(SOURCES_CONTEXT), cx);
 }
 
 /// One line of the list. The caller adds what is in it, and what a click does.

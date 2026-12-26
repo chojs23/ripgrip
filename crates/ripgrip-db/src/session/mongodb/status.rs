@@ -32,6 +32,12 @@ fn count(document: &Document, path: &str) -> Value {
 }
 
 impl Connection {
+    /// Everybody may ask this, unlike for the status.
+    pub async fn version(&mut self) -> Result<String> {
+        let found = self.command("admin", doc! { "buildInfo": 1 }).await?;
+        Ok(found.get_str("version").unwrap_or_default().to_owned())
+    }
+
     pub async fn status(&mut self) -> Result<ServerStatus> {
         let found = self.command("admin", doc! { "serverStatus": 1 }).await?;
         let shown = |path: &str| text(&found, path).display().unwrap_or_default();

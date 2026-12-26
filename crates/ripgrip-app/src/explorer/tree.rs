@@ -89,6 +89,8 @@ pub(super) struct Node {
     pub(super) mark: Option<Hsla>,
     /// What a logo stands for, for those who do not know it or cannot see it.
     pub(super) kind: Option<&'static str>,
+    /// What the user has written down about a data source.
+    pub(super) comment: String,
     pub(super) label: SharedString,
     pub(super) detail: String,
     /// `None` for a leaf.
@@ -171,6 +173,7 @@ impl Tree<'_> {
             tint,
             mark: None,
             kind: None,
+            comment: String::new(),
             label: label.to_owned().into(),
             detail: String::new(),
             open: None,
@@ -249,10 +252,15 @@ impl Tree<'_> {
             false => logo(source.engine, workspace.is_mariadb(source.id), self.is_dark),
         };
         let has_databases = workspace.catalog(source.id).is_some_and(|catalog| !catalog.databases.is_empty());
+        let comments = self.look.comments;
         let node = self.push(id, 0, icon, tint, &source.name, Target::Source);
         node.open = Some(open);
         node.mark = source.color.map(theme::source_color);
         node.kind = Some(kind_name(source));
+        node.comment.clone_from(&source.comment);
+        if comments {
+            node.detail = source.comment.lines().next().unwrap_or_default().to_owned();
+        }
         if state.is_some_and(SourceState::is_loading) {
             node.detail = tr!("loading…").into();
         }

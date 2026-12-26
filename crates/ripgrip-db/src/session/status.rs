@@ -88,6 +88,29 @@ SELECT sqlite_version(), page_count * page_size, freelist_count * page_size, jou
 FROM pragma_page_count, pragma_page_size, pragma_freelist_count, pragma_journal_mode, pragma_encoding";
 
 impl Session {
+    /// The name and the version of the server, such as `MariaDB 11.4.2`. For DynamoDB, the region.
+    pub async fn server(&mut self) -> Result<String> {
+        let version = match &mut self.driver {
+            Driver::Redis(connection) => connection.version().await?,
+            Driver::MongoDb(connection) => connection.version().await?,
+            Driver::DynamoDb(connection) => return Ok(format!("DynamoDB {}", connection.place().await)),
+            Driver::Postgres(_) => self.first_row("SHOW server_version").await?.text(0),
+            Driver::Mysql(_) => self.first_row("SELECT version()").await?.text(0),
+            Driver::Sqlite(_) | Driver::Joined(_) => self.first_row("SELECT sqlite_version()").await?.text(0),
+            Driver::SqlServer(_) => {
+                self.first_row("SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(100))").await?.text(0)
+            }
+        };
+        let name = match self.engine {
+            Engine::Mysql if version.contains("MariaDB") => "MariaDB",
+            Engine::Mysql => "MySQL",
+            engine => engine.label(),
+        };
+        // What follows is how it was built, such as `16.4 (Debian 16.4-1.pgdg120+1)`.
+        let version = version.split([' ', '-']).next().unwrap_or_default();
+        Ok(format!("{name} {version}").trim_end().to_owned())
+    }
+
     pub async fn status(&mut self) -> Result<ServerStatus> {
         match &mut self.driver {
             Driver::Redis(connection) => return connection.status().await,

@@ -15,7 +15,6 @@ use crate::{
     },
     clips,
     files::choose_folder,
-    source_dialog::SourceDialog,
     theme::palette,
 };
 
@@ -54,8 +53,7 @@ impl MainWindow {
             } else if extension.is_some_and(|extension| DATABASES.contains(&&*extension)) {
                 let mut source = DataSource::new(Engine::Sqlite);
                 source.database = path.display().to_string();
-                let backend = self.workspace.read(cx).backend.clone();
-                SourceDialog::create(source, backend, self.on_confirm(cx), window, cx);
+                self.show_sources(vec![source], None, window, cx);
             } else {
                 self.open_file(path.clone(), window, cx);
             }

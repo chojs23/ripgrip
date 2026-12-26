@@ -530,7 +530,12 @@ impl Explorer {
         let (explorer, workspace, menu_node) = (cx.weak_entity(), self.workspace.clone(), node.clone());
         let focus = self.focus.clone();
         let (nodes, all) = (self.nodes.clone(), self.nodes.clone());
-        let hint = if is_message { Some(node.label.clone()) } else { node.kind.map(SharedString::from) };
+        let hint = match (node.kind, &*node.comment) {
+            _ if is_message => Some(node.label.clone()),
+            (Some(kind), "") => Some(kind.into()),
+            (Some(kind), comment) => Some(format!("{kind}\n{comment}").into()),
+            (None, _) => None,
+        };
         let kind = node.kind;
         let row = TreeRow {
             index,

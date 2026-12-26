@@ -74,6 +74,7 @@ actions!(
         Forward,
         LastEdit,
         OpenSettings,
+        ShowSources,
         ExportSettings,
         ImportSettings,
         ShowAbout,
@@ -219,6 +220,7 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "log", "Show Log File", None, ShowLog),
         Command::new(area, "report", "Save Diagnostic Report", None, SaveReport),
         Command::new(area, "about", "About ripgrip", None, ShowAbout),
+        Command::new(area, "sources", "Data Sources", "secondary-;", ShowSources),
         Command::new(area, "settings", "Settings", "secondary-,", OpenSettings),
     ]
 }
@@ -240,6 +242,7 @@ pub fn menus() -> Vec<Menu> {
         MenuItem::action(tr!("Copy Path"), CopyPath),
         MenuItem::action(tr!("Show in File Manager"), ShowInFileManager),
         MenuItem::separator(),
+        MenuItem::action(tr!("Data Sources…"), ShowSources),
         MenuItem::action(tr!("CSV Formats…"), OpenCsvFormats),
         MenuItem::separator(),
         MenuItem::action(tr!("Export Settings…"), ExportSettings),

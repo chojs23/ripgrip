@@ -12,6 +12,14 @@ use crate::{
 };
 
 impl Connection {
+    /// The region, which is what there is instead of a version. This asks AWS a small question, so
+    /// that the time it takes means something.
+    pub async fn place(&self) -> &str {
+        // Without the right to list tables there is an answer as well.
+        let _ = self.client.list_tables().limit(1).send().await;
+        &self.region
+    }
+
     pub async fn status(&self) -> Result<ServerStatus> {
         let tables = self.descriptions().await?;
         let (mut facts, mut problem) = (vec![fact("Region", Measure::Text(self.region.clone()))], None);

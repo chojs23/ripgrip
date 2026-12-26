@@ -16,6 +16,12 @@ use crate::{
 const MAX_COMMANDS: &str = "128";
 
 impl Connection {
+    pub async fn version(&mut self) -> Result<String> {
+        let report = self.call(&["INFO", "server"]).await?.into_text();
+        let version = report.lines().find_map(|line| line.strip_prefix("redis_version:"));
+        Ok(version.unwrap_or_default().trim_end().to_owned())
+    }
+
     pub async fn status(&mut self) -> Result<ServerStatus> {
         let report = self.call(&["INFO"]).await?.into_text();
         let info: HashMap<&str, &str> = report.lines().filter_map(|line| line.trim_end().split_once(':')).collect();

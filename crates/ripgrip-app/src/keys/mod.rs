@@ -24,7 +24,8 @@ pub fn bind(key: &str, action: impl Action, context: Option<&str>, cx: &mut App)
 }
 
 /// In these, one thing is chosen from a list: those that drop down, menus, and those below a field.
-const LISTS: [&str; 5] = ["List", "PopupMenu", "SearchList > Input", "ExplorerFind > Input", "SqlEditor > Input"];
+const LISTS: [&str; 6] =
+    ["List", "PopupMenu", "SourceList", "SearchList > Input", "ExplorerFind > Input", "SqlEditor > Input"];
 
 /// Ctrl+P and Ctrl+N do in every list what the arrow keys do. That keeps the hands on the letters.
 fn list_keys(bound: &[KeyBinding], cx: &App) -> Vec<KeyBinding> {

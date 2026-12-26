@@ -96,6 +96,16 @@ struct Access {
     debuggers: watch::Sender<bool>,
 }
 
+/// What a test of a connection has found.
+pub struct Tested {
+    /// Its name and version.
+    pub server: String,
+    /// With the tunnel, the encryption and the login.
+    pub connected: Duration,
+    /// How long one small question takes.
+    pub answered: Duration,
+}
+
 impl Backend {
     pub fn new(saved: Arc<dyn SecretStore>) -> std::io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build()?;
@@ -256,9 +266,17 @@ impl Backend {
     }
 
     /// Tries a data source that is still being edited, so the typed passwords are not saved.
-    pub fn test(&self, source: &DataSource, typed: Credentials) -> Job<Result<()>> {
+    pub fn test(&self, source: &DataSource, typed: Credentials) -> Job<Result<Tested>> {
         let (source, access) = (source.clone(), self.access.clone());
-        self.spawn(async move { connect_with(&source, typed, &access).await.map(|_| ()) })
+        self.spawn(async move {
+            let started = Instant::now();
+            let mut session = connect_with(&source, typed, &access).await?;
+            let connected = started.elapsed();
+            let started = Instant::now();
+            // Some do not tell, but the connection works all the same.
+            let server = session.server().await.unwrap_or_else(|_| source.engine.label().to_owned());
+            Ok(Tested { server, connected, answered: started.elapsed() })
+        })
     }
 
     fn spawn<T: Send + 'static>(&self, task: impl Future<Output = T> + Send + 'static) -> Job<T> {

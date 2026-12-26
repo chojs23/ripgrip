@@ -1,0 +1,95 @@
+//! Asks for a password that is missing or wrong.
+
+use gpui_kit::{
+    App, Context, Entity, Focusable as _, SharedString, WeakEntity, Window,
+    component::{
+        WindowExt as _,
+        input::{Input, InputState},
+        v_flex,
+    },
+    prelude::*,
+};
+use ripgrip_db::{Credentials, DataSource, Engine, Secret};
+
+use super::{Confirmed, OnConfirm, form::keychain_checkbox};
+use crate::{
+    language::tr,
+    theme::{TEXT, dp, palette},
+    widgets::{dialog_footer, plain, spoken},
+};
+
+/// Asks for a password that is missing or was refused.
+pub struct PasswordPrompt {
+    source: DataSource,
+    secret: Secret,
+    password: Entity<InputState>,
+    on_confirm: OnConfirm,
+}
+
+impl PasswordPrompt {
+    pub fn open(
+        source: DataSource,
+        secret: Secret,
+        on_confirm: OnConfirm,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> WeakEntity<Self> {
+        let title = match secret {
+            Secret::Password => tr!("Password for {source}", source = source.name),
+            Secret::Ssh => tr!("SSH Password for {source}", source = source.name),
+        };
+        let title = SharedString::from(title);
+        let password = cx.new(|cx| InputState::new(window, cx).masked(true));
+        let focus = password.focus_handle(cx);
+        window.defer(cx, move |window, cx| focus.focus(window, cx));
+        let prompt = cx.new(|_| Self { source, secret, password, on_confirm });
+        let opened = prompt.downgrade();
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let (enter, click) = (prompt.clone(), prompt.clone());
+            plain(dialog, dp(380.), cx)
+                .title(title.clone())
+                .child(prompt.clone())
+                .on_ok(move |_, window, cx| {
+                    Self::confirm(&enter, window, cx);
+                    true
+                })
+                .footer(dialog_footer(tr!("OK"), true, move |window, cx| {
+                    Self::confirm(&click, window, cx);
+                    window.close_dialog(cx);
+                }))
+        });
+        opened
+    }
+
+    fn confirm(prompt: &Entity<Self>, window: &mut Window, cx: &mut App) {
+        let this = prompt.read(cx);
+        let mut passwords = Credentials::default();
+        passwords.set(this.secret, Some(this.password.read(cx).value().to_string()));
+        let (confirmed, on_confirm) = (Confirmed { source: this.source.clone(), passwords }, this.on_confirm.clone());
+        on_confirm(&confirmed, window, cx);
+    }
+}
+
+impl Render for PasswordPrompt {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let DataSource { engine, user, host, port, save_password, ssh, .. } = &self.source;
+        let place = match (self.secret, ssh) {
+            (Secret::Ssh, Some(ssh)) if ssh.key_file.is_empty() => ssh.server.clone(),
+            (Secret::Ssh, Some(ssh)) => tr!("Passphrase of the key {file}", file = ssh.key_file),
+            _ if *engine == Engine::DynamoDb => tr!("The secret of the access key {key}", key = user),
+            _ if user.is_empty() => format!("{host}:{port}"),
+            _ => tr!("{user} on {address}", user, address = format!("{host}:{port}")),
+        };
+        let place = spoken(place).text_color(palette(cx).text_muted);
+        let save = cx.listener(|prompt, save: &bool, _, cx| {
+            prompt.source.save_password = *save;
+            cx.notify();
+        });
+        v_flex()
+            .text_size(TEXT)
+            .gap(dp(10.))
+            .child(place)
+            .child(Input::new(&self.password).aria_label(tr!("Password")))
+            .child(keychain_checkbox(*save_password).on_change(save))
+    }
+}

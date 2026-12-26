@@ -257,8 +257,15 @@ pub struct DataSource {
     /// SQL that each new session runs first, such as `SET ROLE reader`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub startup: String,
+    /// Whether the consoles start with transactions that the user ends, instead of keeping each
+    /// change at once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub manual_commit: bool,
     #[serde(default)]
     pub color: Option<SourceColor>,
+    /// What the user wants to remember about it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub comment: String,
     /// Keep the password in the system keychain instead of only in memory.
     #[serde(default)]
     pub save_password: bool,
@@ -284,7 +291,9 @@ impl DataSource {
             joins: false,
             time_zone: String::new(),
             startup: String::new(),
+            manual_commit: false,
             color: None,
+            comment: String::new(),
             save_password: true,
         }
     }
@@ -317,6 +326,20 @@ impl DataSource {
     pub fn is_same_database(&self, other: &DataSource) -> bool {
         let file = |source: &DataSource| std::fs::canonicalize(&source.database).ok();
         self.id == other.id || self.engine.is_file() && other.engine.is_file() && file(self) == file(other)
+    }
+
+    /// Whether a session of one does for the other, as they only differ in how they are shown.
+    pub fn connects_like(&self, other: &DataSource) -> bool {
+        let settings = |source: &DataSource| DataSource {
+            name: String::new(),
+            folder: String::new(),
+            comment: String::new(),
+            color: None,
+            manual_commit: false,
+            save_password: false,
+            ..source.clone()
+        };
+        settings(self) == settings(other)
     }
 
     pub fn title(&self) -> String {

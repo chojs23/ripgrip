@@ -169,7 +169,7 @@ impl ConsoleTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let session = ConsoleSession::open(&source, false, workspace, cx);
+        let session = ConsoleSession::open(&source, source.manual_commit, workspace, cx);
         let editor = cx.new(|cx| SqlEditor::new(text, source.id, source.engine, workspace, window, cx));
         let saved = editor.read(cx).rope(cx);
         let subscriptions = [
@@ -503,7 +503,9 @@ impl ConsoleTab {
             if source.id == self.source.id {
                 self.session.update(cx, |session, cx| session.follow(&source, cx));
             } else {
-                let session = ConsoleSession::open(&source, self.session.read(cx).manual, &self.workspace, cx);
+                // What the user has chosen here goes along, but not what the old data source asks for.
+                let is_chosen = self.session.read(cx).manual && !self.source.manual_commit;
+                let session = ConsoleSession::open(&source, source.manual_commit || is_chosen, &self.workspace, cx);
                 self.use_session(session, window, cx);
             }
             self.editor.update(cx, |editor, cx| editor.set_source(&source, cx));
@@ -1265,7 +1267,8 @@ impl ConsoleTab {
         if old.in_transaction && old.users().len() == 1 {
             return cx.emit(Action::error(tr!("Commit or roll back the open transaction first")));
         }
-        let session = session.unwrap_or_else(|| ConsoleSession::open(&self.source, false, &self.workspace, cx));
+        let session = session
+            .unwrap_or_else(|| ConsoleSession::open(&self.source, self.source.manual_commit, &self.workspace, cx));
         self.use_session(session, window, cx);
     }
 }

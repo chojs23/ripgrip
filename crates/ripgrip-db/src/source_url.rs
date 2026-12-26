@@ -1,0 +1,309 @@
+//! A data source as one line, such as `mysql://user@host:3306/shop`.
+//!
+//! These lines come from the page of a hosting company, from the settings of a program or from
+//! another database tool. Each of them has its own habits, so reading one is lenient. The form of
+//! JDBC is known too, as DataGrip and many servers written in Java use it.
+
+use crate::{DataSource, DbError, Engine, Result, TlsMode};
+
+/// What a URL says that is not part of a data source.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct UrlExtras {
+    pub password: Option<String>,
+    /// The names of the options that this app does not know, and further hosts.
+    pub unused: Vec<String>,
+}
+
+impl DataSource {
+    /// Has no password, and says nothing about the tunnel and the encryption. Empty for DynamoDB,
+    /// which has no such address.
+    pub fn url(&self) -> String {
+        let user = encode(&self.user, "");
+        let host = if self.host.contains(':') { format!("[{}]", self.host) } else { self.host.clone() };
+        let place = |scheme: &str| {
+            let user = if user.is_empty() { String::new() } else { format!("{user}@") };
+            let database = if self.database.is_empty() { String::new() } else { "/".to_owned() + &self.database };
+            format!("{scheme}://{user}{host}:{}{}", self.port, encode(&database, "/"))
+        };
+        match self.engine {
+            Engine::Postgres => place("postgresql"),
+            Engine::Mysql => place("mysql"),
+            Engine::Redis => place(if self.tls.insists() { "rediss" } else { "redis" }),
+            Engine::MongoDb => place("mongodb"),
+            Engine::SqlServer => {
+                let option = |name: &str, value: &str| match value {
+                    "" => String::new(),
+                    value => format!(";{name}={value}"),
+                };
+                let (database, user) = (option("databaseName", &self.database), option("user", &self.user));
+                format!("sqlserver://{host}:{}{database}{user}", self.port)
+            }
+            Engine::Sqlite if self.database.is_empty() => String::new(),
+            Engine::Sqlite => {
+                let path = encode(&self.database.replace('\\', "/"), "/:");
+                let root = if path.starts_with('/') { "//" } else { "" };
+                format!("sqlite:{root}{path}")
+            }
+            Engine::DynamoDb => String::new(),
+        }
+    }
+
+    /// Takes over the place, the user and the encryption. The rest stays as it is.
+    pub fn read_url(&mut self, url: &str) -> Result<UrlExtras> {
+        let url = url.trim().trim_matches(['"', '\'']);
+        let url = strip_start(url, "jdbc:");
+        // The driver of Amazon puts itself in front of the real one.
+        let url = strip_start(url, "aws-wrapper:");
+        let no_url = || DbError::query("Not an address like mysql://user@host:3306/shop");
+        let (scheme, rest) = url.split_once(':').ok_or_else(no_url)?;
+        let scheme = scheme.to_ascii_lowercase();
+        if scheme == "mongodb+srv" {
+            // Such a name leads to a list of servers, which this app cannot look up.
+            return Err(DbError::query("mongodb+srv does not work here. Use the address of one of the servers"));
+        }
+        // SQLAlchemy names the driver as well, as in `postgresql+psycopg2`.
+        let engine = match scheme.split('+').next().unwrap_or_default() {
+            "postgres" | "postgresql" => Engine::Postgres,
+            "mysql" | "mariadb" => Engine::Mysql,
+            "sqlite" | "sqlite3" => Engine::Sqlite,
+            "redis" | "rediss" => Engine::Redis,
+            "sqlserver" | "mssql" => Engine::SqlServer,
+            "mongodb" => Engine::MongoDb,
+            _ => return Err(no_url()),
+        };
+        let mut read = Self { engine, ..self.clone() };
+        if engine != self.engine {
+            read.tls = engine.default_tls();
+        }
+        let extras = match engine {
+            Engine::Sqlite => {
+                read.database = file(rest);
+                (read.host, read.user, read.port) = (String::new(), String::new(), engine.default_port());
+                UrlExtras::default()
+            }
+            _ => read.read_place(rest.strip_prefix("//").ok_or_else(no_url)?)?,
+        };
+        match scheme.as_str() {
+            "rediss" if !read.tls.insists() => read.tls = TlsMode::VerifyFull,
+            "redis" if read.tls.insists() => read.tls = TlsMode::Disable,
+            _ => {}
+        }
+        *self = read;
+        Ok(extras)
+    }
+
+    /// Reads `user:password@host:port/database?option=value`, or the options of SQL Server, which
+    /// come after a `;`.
+    fn read_place(&mut self, place: &str) -> Result<UrlExtras> {
+        let mut extras = UrlExtras::default();
+        let has_end = |c: char| c == '?' || c == ';' && self.engine == Engine::SqlServer;
+        let (place, options) = match place.find(has_end) {
+            Some(end) => (&place[..end], &place[end + 1..]),
+            None => (place, ""),
+        };
+        let (server, database) = place.split_once('/').unwrap_or((place, ""));
+        // A password should not have an `@` in here, but many do.
+        let (login, hosts) = server.rsplit_once('@').unwrap_or(("", server));
+        let (user, password) = login.split_once(':').map_or((login, None), |(user, password)| (user, Some(password)));
+        extras.password = password.map(decode);
+        let mut hosts = hosts.split(',');
+        let (host, port) = host_and_port(hosts.next().unwrap_or_default());
+        extras.unused.extend(hosts.map(str::to_owned));
+        self.port = match port {
+            Some(port) => port.parse().map_err(|_| DbError::query(format!("{port} is not a port")))?,
+            None => self.engine.default_port(),
+        };
+        (self.host, self.user, self.database) = (decode(host), decode(user), decode(database));
+
+        let options = options.split(['&', ';']).filter(|option| !option.is_empty());
+        let options: Vec<(&str, String)> = options
+            .map(|option| option.split_once('=').unwrap_or((option, "")))
+            .map(|(name, value)| (name, decode(value)))
+            .collect();
+        for (name, value) in &options {
+            match name.to_ascii_lowercase().as_str() {
+                "user" | "username" => self.user.clone_from(value),
+                "password" => extras.password = Some(value.clone()),
+                "database" | "databasename" | "dbname" => self.database.clone_from(value),
+                "sslrootcert" | "ssl-ca" | "tlscafile" => self.tls_files.ca.clone_from(value),
+                "sslcert" | "ssl-cert" => self.tls_files.certificate.clone_from(value),
+                "sslkey" | "ssl-key" => self.tls_files.key.clone_from(value),
+                // Those who log in are looked for there anyway.
+                "authsource" if *value == "admin" || *value == self.database => {}
+                option if says_tls(self.engine, option) => {}
+                _ => extras.unused.push((*name).to_owned()),
+            }
+        }
+        self.tls = tls_mode(self.engine, &options).unwrap_or(self.tls);
+        Ok(extras)
+    }
+}
+
+/// Whether [`tls_mode`] reads this option. The name is in lower case.
+fn says_tls(engine: Engine, option: &str) -> bool {
+    match engine {
+        Engine::Postgres => matches!(option, "sslmode" | "ssl"),
+        Engine::Mysql => matches!(option, "ssl-mode" | "sslmode" | "usessl" | "requiressl" | "verifyservercertificate"),
+        Engine::SqlServer => matches!(option, "encrypt" | "trustservercertificate"),
+        Engine::MongoDb => {
+            matches!(option, "tls" | "ssl" | "tlsinsecure" | "tlsallowinvalidcertificates" | "tlsallowinvalidhostnames")
+        }
+        _ => false,
+    }
+}
+
+/// `None` if the options say nothing about it.
+fn tls_mode(engine: Engine, options: &[(&str, String)]) -> Option<TlsMode> {
+    let option = |wanted: &str| {
+        let found = options.iter().find(|(name, _)| name.eq_ignore_ascii_case(wanted));
+        found.map(|(_, value)| value.to_ascii_lowercase())
+    };
+    let is_on = |name: &str| option(name).map(|value| matches!(value.as_str(), "" | "true" | "yes" | "1"));
+    if matches!(engine, Engine::Postgres | Engine::Mysql)
+        && let Some(mode) = option("sslmode").or_else(|| option("ssl-mode"))
+    {
+        return match mode.replace('_', "-").as_str() {
+            "disable" | "disabled" => Some(TlsMode::Disable),
+            "allow" | "prefer" | "preferred" => Some(TlsMode::Prefer),
+            "require" | "required" => Some(TlsMode::Require),
+            "verify-ca" => Some(TlsMode::VerifyCa),
+            "verify-full" | "verify-identity" => Some(TlsMode::VerifyFull),
+            _ => None,
+        };
+    }
+    let encrypts = |is_on: bool, checks: TlsMode| if is_on { checks } else { TlsMode::Disable };
+    match engine {
+        Engine::Postgres => Some(encrypts(is_on("ssl")?, TlsMode::VerifyFull)),
+        Engine::Mysql => match (is_on("useSSL"), is_on("requireSSL"), is_on("verifyServerCertificate")) {
+            (Some(false), ..) => Some(TlsMode::Disable),
+            (_, _, Some(true)) => Some(TlsMode::VerifyCa),
+            (_, Some(true), _) => Some(TlsMode::Require),
+            _ => None,
+        },
+        Engine::SqlServer => {
+            let is_trusted = is_on("trustServerCertificate") == Some(true);
+            let is_strict = option("encrypt").is_some_and(|value| value == "strict");
+            let encrypt = is_on("encrypt").map(|is_on| is_on || is_strict)?;
+            Some(encrypts(encrypt, if is_trusted { TlsMode::Require } else { TlsMode::VerifyFull }))
+        }
+        Engine::MongoDb => {
+            let is_lax = |name: &str| is_on(name) == Some(true);
+            let checks = match is_lax("tlsInsecure") || is_lax("tlsAllowInvalidCertificates") {
+                true => TlsMode::Require,
+                false if is_lax("tlsAllowInvalidHostnames") => TlsMode::VerifyCa,
+                false => TlsMode::VerifyFull,
+            };
+            Some(encrypts(is_on("tls").or_else(|| is_on("ssl"))?, checks))
+        }
+        _ => None,
+    }
+}
+
+/// An address of the sixth version of IP is in brackets, as it has colons of its own.
+fn host_and_port(text: &str) -> (&str, Option<&str>) {
+    let (host, rest) = match text.strip_prefix('[').and_then(|text| text.split_once(']')) {
+        Some(parts) => parts,
+        None => text.split_at(text.find(':').unwrap_or(text.len())),
+    };
+    (host, rest.strip_prefix(':').filter(|port| !port.is_empty()))
+}
+
+/// The path in `sqlite:///folder/shop.db`, `sqlite:/folder/shop.db` or `sqlite:C:/shop.db`.
+fn file(text: &str) -> String {
+    let path = decode(text.split('?').next().unwrap_or_default().strip_prefix("//").unwrap_or(text));
+    let has_drive = path.as_bytes().get(2) == Some(&b':') && path.starts_with('/');
+    if has_drive { path[1..].to_owned() } else { path }
+}
+
+fn strip_start<'a>(text: &'a str, start: &str) -> &'a str {
+    match text.get(..start.len()) {
+        Some(found) if found.eq_ignore_ascii_case(start) => &text[start.len()..],
+        _ => text,
+    }
+}
+
+/// Other letters than those of ASCII stay readable. Reading them again works either way.
+fn encode(text: &str, allowed: &str) -> String {
+    text.chars()
+        .map(|c| match c.is_ascii_alphanumeric() || !c.is_ascii() || "-._~".contains(c) || allowed.contains(c) {
+            true => c.to_string(),
+            false => format!("%{:02X}", u32::from(c)),
+        })
+        .collect()
+}
+
+/// A `%` that stands for nothing is one that somebody forgot to write as `%25`.
+fn decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let digits = bytes.get(at + 1..at + 3).filter(|digits| bytes[at] == b'%' && digits.is_ascii());
+        let code = digits.and_then(|digits| u8::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok());
+        decoded.push(code.unwrap_or(bytes[at]));
+        at += if code.is_some() { 3 } else { 1 };
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_url_fills_a_data_source() {
+        let read = |url: &str| {
+            let mut source = DataSource::new(Engine::Sqlite);
+            let extras = source.read_url(url).unwrap();
+            let password = extras.password.unwrap_or_default();
+            let place = format!("{:?} {} {password} {}:{} {}", source.engine, source.user, source.host, source.port, {
+                &source.database
+            });
+            (place, source.tls, extras.unused.join(" "))
+        };
+        let same = |url: &str, place: &str, tls: TlsMode, unused: &str| {
+            assert_eq!(read(url), (place.to_owned(), tls, unused.to_owned()), "{url}");
+        };
+        same(
+            "postgres://neo:p%40ss@db.example.com/shop?sslmode=verify-full&application_name=web",
+            "Postgres neo p@ss db.example.com:5432 shop",
+            TlsMode::VerifyFull,
+            "application_name",
+        );
+        same("postgresql+psycopg2://[::1]:5433/shop", "Postgres   ::1:5433 shop", TlsMode::Prefer, "");
+        same("jdbc:mysql://db:3307/shop?user=neo&password=a%26b", "Mysql neo a&b db:3307 shop", TlsMode::Prefer, "");
+        same("jdbc:aws-wrapper:mysql://db/shop?useSSL=false", "Mysql   db:3306 shop", TlsMode::Disable, "");
+        same("mariadb://neo:a@b@db", "Mysql neo a@b db:3306 ", TlsMode::Prefer, "");
+        same("rediss://:secret@cache:6380/2", "Redis  secret cache:6380 2", TlsMode::VerifyFull, "");
+        same(
+            "jdbc:sqlserver://db:1444;databaseName=shop;user=sa;password=x;encrypt=true;trustServerCertificate=true",
+            "SqlServer sa x db:1444 shop",
+            TlsMode::Require,
+            "",
+        );
+        same(
+            "mongodb://neo:x@one:27018,two:27018/shop?authSource=admin&replicaSet=rs&tls=true",
+            "MongoDb neo x one:27018 shop",
+            TlsMode::VerifyFull,
+            "two:27018 replicaSet",
+        );
+        same("jdbc:sqlite:/data/my%20shop.db", "Sqlite   :0 /data/my shop.db", TlsMode::Prefer, "");
+        same("sqlite:///C:/data/shop.db", "Sqlite   :0 C:/data/shop.db", TlsMode::Prefer, "");
+    }
+
+    #[test]
+    fn the_url_of_a_data_source_leads_back_to_it() {
+        for url in [
+            "postgresql://neo%40work@db.example.com:5432/my%20shop",
+            "mysql://[::1]:3307",
+            "redis://cache:6379/2",
+            "mongodb://db:27017/가게",
+            "sqlserver://db:1433;databaseName=shop;user=sa",
+            "sqlite:///data/shop.db",
+        ] {
+            let mut source = DataSource::new(Engine::Postgres);
+            source.read_url(url).unwrap();
+            assert_eq!(source.url(), url);
+        }
+    }
+}

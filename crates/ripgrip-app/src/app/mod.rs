@@ -98,7 +98,7 @@ use crate::{
     search_list,
     settings::{self, settings},
     settings_dialog::SettingsDialog,
-    source_dialog::{Confirmed, OnConfirm, PasswordPrompt, SourceDialog},
+    source_dialog::{self, Confirmed, OnConfirm, PasswordPrompt, SourcesDialog},
     table_dialog::TableForm,
     tasks::Tasks,
     templates_dialog::TemplatesDialog,
@@ -242,6 +242,7 @@ pub struct MainWindow {
     /// What had the focus before the dialogs that are open.
     last_focus: Option<WeakFocusHandle>,
     password_prompt: WeakEntity<PasswordPrompt>,
+    sources_dialog: WeakEntity<SourcesDialog>,
     quit_question: Option<DialogId>,
     /// The user agreed to lose what is not saved.
     quitting: bool,
@@ -393,6 +394,7 @@ impl MainWindow {
             focus,
             last_focus: None,
             password_prompt: WeakEntity::new_invalid(),
+            sources_dialog: WeakEntity::new_invalid(),
             quit_question: None,
             quitting: false,
             _subscriptions: subscriptions,
@@ -460,18 +462,17 @@ impl MainWindow {
         if let Some(action) = self.workspace.read(cx).at_origin(action) {
             return self.handle(&action, window, cx);
         }
-        let backend = self.workspace.read(cx).backend.clone();
         let source = |id: &Uuid| self.workspace.read(cx).source(*id).cloned();
         match action {
             Action::NewSource(engine) => {
                 let folder = self.explorer.read(cx).current_folder(cx);
                 let source = DataSource { folder, ..DataSource::new(*engine) };
-                SourceDialog::create(source, backend, self.on_confirm(cx), window, cx);
+                self.show_sources(vec![source], None, window, cx);
             }
             Action::NewJoiningSource => {
                 let folder = self.explorer.read(cx).current_folder(cx);
                 let source = DataSource { folder, ..DataSource::joining("") };
-                SourceDialog::create(source, backend, self.on_confirm(cx), window, cx);
+                self.show_sources(vec![source], None, window, cx);
             }
             Action::FindInCloud(id) => {
                 let account = id.as_ref().and_then(source).unwrap_or_else(|| DataSource::new(Engine::DynamoDb));
@@ -499,14 +500,10 @@ impl MainWindow {
                 let to = source_folders::parent(folder);
                 self.arrange_sources(|sources| source_folders::rename_folder(sources, folder, to), cx);
             }
-            Action::EditSource(id) => {
-                if let Some(source) = source(id) {
-                    SourceDialog::edit(source, backend, self.on_confirm(cx), window, cx);
-                }
-            }
+            Action::EditSource(id) => self.show_sources(Vec::new(), Some(*id), window, cx),
             Action::DuplicateSource(id) => {
                 if let Some(source) = source(id) {
-                    SourceDialog::duplicate(&source, backend, self.on_confirm(cx), window, cx);
+                    self.show_sources(vec![source_dialog::copy_of(&source)], None, window, cx);
                 }
             }
             Action::RemoveSources(ids) => {
@@ -1181,11 +1178,19 @@ impl MainWindow {
     /// What the dialogs do with their settings.
     fn on_confirm(&self, cx: &mut Context<Self>) -> OnConfirm {
         Rc::new(cx.listener(|app, Confirmed { source, passwords }: &Confirmed, _, cx| {
-            let id = source.id;
+            let (id, workspace) = (source.id, app.workspace.read(cx));
+            let has_password = passwords.password.is_some() || passwords.ssh.is_some();
+            let is_new = workspace.source(id).is_none();
+            // Many can be changed at once. So only those that are in use connect again, and not
+            // because of another name or colour.
+            let is_used = workspace.state(id).is_some_and(|state| state.catalog.is_some() || state.error.is_some());
+            let connects_anew = workspace.source(id).is_some_and(|old| is_used && !old.connects_like(source));
             let saved = app.workspace.update(cx, |workspace, cx| workspace.put(source.clone(), passwords, cx));
             app.show(saved, cx);
-            app.explorer.update(cx, |explorer, cx| explorer.select_source(id, cx));
-            app.workspace.update(cx, |workspace, cx| workspace.refresh_all(id, cx));
+            if is_new || has_password || connects_anew {
+                app.explorer.update(cx, |explorer, cx| explorer.select_source(id, cx));
+                app.workspace.update(cx, |workspace, cx| workspace.refresh_all(id, cx));
+            }
         }))
     }
 
@@ -1737,6 +1742,7 @@ impl Render for MainWindow {
                 cx.listener(|app, _, window, cx| app.step_place(false, window, cx)),
             )
             .on_action(cx.listener(Self::on_settings))
+            .on_action(cx.listener(Self::on_show_sources))
             .on_action(cx.listener(Self::on_templates))
             .on_action(cx.listener(Self::on_csv_formats))
             .on_action(cx.listener(Self::on_run))
