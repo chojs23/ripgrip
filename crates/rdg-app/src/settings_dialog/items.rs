@@ -17,7 +17,7 @@ use gpui_kit::{
     div,
     prelude::{FluentBuilder as _, *},
 };
-use rdg_db::{AfterClosing, Dates, Digits, Keymap, Keywords, Language, Look, Settings};
+use rdg_db::{AfterClosing, Dates, Digits, Keymap, Keywords, Language, Look, Nulls, Settings};
 
 use crate::{
     app::ZOOMS,
@@ -70,7 +70,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(colors).collect()
 });
 
-const OTHERS: [Item; 26] = [
+const OTHERS: [Item; 28] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -310,6 +310,25 @@ const OTHERS: [Item; 26] = [
             let name = |dates: Dates| dates.arrange("2026-01-31").unwrap_or("2026-01-31".into()).into();
             let now = settings(cx).display.dates;
             pick(label, Dates::ALL, now, name, |settings, dates| settings.display.dates = dates, cx)
+        },
+    },
+    Item {
+        id: "nulls",
+        page: Page::Data,
+        label: "NULL values",
+        words: "empty missing text",
+        control: |_, label, cx| {
+            let (now, name) = (settings(cx).display.nulls, |nulls: Nulls| nulls.text().into());
+            pick(label, Nulls::ALL, now, name, |settings, nulls| settings.display.nulls = nulls, cx)
+        },
+    },
+    Item {
+        id: "stripes",
+        page: Page::Data,
+        label: "Every other row darker",
+        words: "stripes zebra background color",
+        control: |_, label, cx| {
+            check(label, settings(cx).display.stripes, |settings, on| settings.display.stripes = on, cx)
         },
     },
     Item {

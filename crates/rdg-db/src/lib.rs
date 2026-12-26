@@ -78,7 +78,7 @@ pub use askpass::answer_ssh;
 pub use bookmarks::{Bookmark, MarkedLine, sort_bookmarks};
 pub use catalog::{Catalog, ColumnInfo, ForeignKey, Index, Routine, RoutineKind, Schema, Table, TableKind};
 pub use ddl::{DbObject, ObjectKind};
-pub use display::{Dates, Digits, Display};
+pub use display::{Dates, Digits, Display, Nulls};
 pub use error::{DbError, ErrorKind, Result};
 pub use history::HistoryEntry;
 pub use layout::ColumnLayout;

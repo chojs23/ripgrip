@@ -1,4 +1,4 @@
-//! How numbers and dates look in tables.
+//! How the rows of tables look.
 //!
 //! Only what the user sees changes. Editing, copying and exporting use the value as the database
 //! has sent it, as a changed one could mean something else there.
@@ -12,6 +12,20 @@ use crate::{Value, ValueKind, value::is_plain_number};
 pub struct Display {
     pub digits: Digits,
     pub dates: Dates,
+    pub nulls: Nulls,
+    /// Whether every other row has a darker background.
+    pub stripes: bool,
+}
+
+/// What stands in a cell without a value.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Nulls {
+    #[default]
+    Brackets,
+    Uppercase,
+    Lowercase,
+    Sign,
 }
 
 /// How the digits of large numbers are grouped.
@@ -43,6 +57,19 @@ pub enum Dates {
     MonthFirst,
     /// `Jan 31, 2026`
     MonthName,
+}
+
+impl Nulls {
+    pub const ALL: [Self; 4] = [Self::Brackets, Self::Uppercase, Self::Lowercase, Self::Sign];
+
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Brackets => "<null>",
+            Self::Uppercase => "NULL",
+            Self::Lowercase => "null",
+            Self::Sign => "∅",
+        }
+    }
 }
 
 impl Digits {

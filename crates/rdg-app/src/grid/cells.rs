@@ -23,6 +23,7 @@ use rdg_db::{Column, ColumnLayout, Display, Value};
 
 use super::{
     Grid, GridEvent, GridModel, PADDING, RowState,
+    heat::Heats,
     widths::{Scale, fit_names, fit_rows, fit_widths},
 };
 use crate::{
@@ -57,6 +58,7 @@ pub struct Cells<M: GridModel> {
     pub(super) layout: Option<ColumnLayout>,
     /// The rows stand next to each other, and each column is a line.
     pub(super) turned: Option<Turned>,
+    pub(super) heats: Heats,
     /// Where the selection started, and the cell that moves with the arrow keys.
     pub(super) selection: Option<(Cell, Cell)>,
     pub(super) editing: Option<Cell>,
@@ -327,7 +329,8 @@ impl<M: GridModel> Cells<M> {
     pub(super) fn describe(&self, value: &Value, column: usize) -> (SharedString, bool) {
         match shown(&self.model, value, column, self.scale.display) {
             Some(text) => (text.into(), true),
-            None => describe(value),
+            None if *value == Value::Null => (self.scale.display.nulls.text().into(), false),
+            None => (describe(value), true),
         }
     }
 }
@@ -339,14 +342,14 @@ pub(super) fn shown(model: &impl GridModel, value: &Value, column: usize, displa
     if is_name { None } else { display.text(value, model.columns()[column].kind) }
 }
 
-fn describe(value: &Value) -> (SharedString, bool) {
+fn describe(value: &Value) -> SharedString {
     match value {
-        Value::Null => ("<null>".into(), false),
-        Value::Number(text) | Value::Text(text) | Value::Document(text) => (one_line(text).into(), true),
+        Value::Null => "".into(),
+        Value::Number(text) | Value::Text(text) | Value::Document(text) => one_line(text).into(),
         Value::Bytes(bytes) => {
             let shown = Value::Bytes(bytes[..bytes.len().min(32)].to_vec()).display().unwrap_or_default();
             let size = if bytes.len() > 32 { format!("{shown}… ({})", counted(bytes.len(), "byte")) } else { shown };
-            (size.into(), true)
+            size.into()
         }
     }
 }
@@ -439,7 +442,11 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             _ if self.contains(cell) => Some(colors.selected),
             RowState::Inserted => Some(colors.inserted),
             RowState::Deleted => Some(colors.deleted),
-            RowState::Unchanged => self.model.is_modified(row, column).then_some(colors.modified),
+            RowState::Unchanged if self.model.is_modified(row, column) => Some(colors.modified),
+            RowState::Unchanged => {
+                let stripe = (self.scale.display.stripes && line % 2 == 1).then_some(colors.stripe);
+                self.heats.color(&self.model, row, column, &colors).or(stripe)
+            }
         };
         let current = self.selection.is_some_and(|(_, lead)| lead == cell);
         let press = |button| {

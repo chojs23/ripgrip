@@ -2,6 +2,7 @@
 
 mod cells;
 mod editing;
+mod heat;
 mod menu;
 mod model;
 mod widths;
@@ -24,6 +25,7 @@ use gpui_kit::{
 use rdg_db::{ColumnLayout, Value, status::Stop};
 
 use cells::{Cell, Cells};
+use heat::Heats;
 use widths::{Scale, fit_widths};
 
 use crate::{
@@ -35,6 +37,7 @@ use crate::{
     widgets::MenuKey,
 };
 
+pub use heat::Heat;
 pub use model::{GridModel, RowState};
 
 const PADDING: f32 = 8.;
@@ -207,6 +210,7 @@ impl<M: GridModel> Grid<M> {
             pinned: 0,
             layout: None,
             turned: None,
+            heats: Heats::default(),
             model,
             selection: None,
             editing: None,
@@ -257,6 +261,7 @@ impl<M: GridModel> Grid<M> {
     pub fn change<R>(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut M) -> R) -> R {
         self.update_cells(cx, |cells| {
             let result = change(&mut cells.model);
+            cells.heats.forget();
             cells.clamp_selection();
             result
         })
@@ -268,6 +273,7 @@ impl<M: GridModel> Grid<M> {
         self.update_cells(cx, |cells| {
             let same = cells.model.columns() == model.columns();
             cells.model = model;
+            cells.heats.forget();
             if !same {
                 cells.use_layout(&cells.layout.clone().unwrap_or_default());
             }
@@ -337,6 +343,14 @@ impl<M: GridModel> Grid<M> {
             true => table.scroll_to_col(0, cx),
             false => table.scroll_to_row(0, cx),
         });
+    }
+
+    pub fn heat(&self, cx: &App) -> Option<Heat> {
+        self.cells(cx).heats.compared
+    }
+
+    pub fn set_heat(&mut self, heat: Option<Heat>, cx: &mut Context<Self>) {
+        self.update_cells(cx, |cells| cells.heats = Heats::new(heat));
     }
 
     /// Whether the rows stand next to each other, with a line for each column.

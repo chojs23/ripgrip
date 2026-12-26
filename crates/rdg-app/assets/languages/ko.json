@@ -998,7 +998,14 @@
     "Load from File…": "파일에서 불러오기…",
     "row {number}": "{number}행",
     "It is larger than {size}": "{size}보다 큽니다",
-    "The row is no longer here": "행이 더 이상 없습니다"
+    "The row is no longer here": "행이 더 이상 없습니다",
+    "Color Numbers by Size": "숫자를 크기에 따라 색칠하기",
+    "In Each Column": "컬럼마다",
+    "In the Whole Table": "테이블 전체에서",
+    "NULL values": "NULL 값",
+    "Every other row darker": "한 줄씩 번갈아 어둡게",
+    "empty missing text": "빈 값 없음 글자 널",
+    "stripes zebra background color": "줄무늬 배경 색"
   },
   "messages": {
     "Schema": "스키마",

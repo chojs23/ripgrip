@@ -36,9 +36,10 @@ use crate::{
     diff_dialog::compare_two,
     files::{choose_file, choose_new_file, file_name},
     filter_dialog::{Choice, FilterDialog},
-    grid::{Grid, GridEvent, GridModel as _},
+    grid::{Grid, GridEvent, GridModel as _, Heat},
     language::{self, counted, tr},
     record_panel::RecordPanel,
+    settings::settings,
     table_data::{Arrangement, Condition, TableData},
     theme::{SMALL_TEXT, TEXT, code_font, code_text, dp, palette},
     widgets::{
@@ -77,6 +78,7 @@ pub struct DataView {
 pub struct Look {
     columns: Vec<Column>,
     is_turned: bool,
+    heat: Option<Heat>,
     chart: Option<ShownChart>,
     refresh: Option<Duration>,
 }
@@ -404,7 +406,8 @@ impl DataView {
             if is_json { Spacing::Lines.apply(&text) } else { text }
         });
         let names = ends.map(|(row, column)| {
-            let null = if *data.value(row, column) == Value::Null { " <null>" } else { "" };
+            let null = data.value(row, column) == &Value::Null;
+            let null = if null { format!(" {}", settings(cx).display.nulls.text()) } else { String::new() };
             let row = tr!("row {number}", number = data.row_label(row));
             format!("{}, {row}{null}", data.columns()[column].name).into()
         });
@@ -523,6 +526,7 @@ impl DataView {
         Look {
             columns: self.data(cx).columns().to_vec(),
             is_turned: self.grid.read(cx).is_turned(cx),
+            heat: self.grid.read(cx).heat(cx),
             refresh: self.refresh,
             chart: self.chart.read(cx).shown().filter(|_| self.show_chart).cloned(),
         }
@@ -532,7 +536,10 @@ impl DataView {
     pub fn go_on_with(&mut self, look: &Look, cx: &mut Context<Self>) {
         if look.columns == self.data(cx).columns() {
             self.refresh = look.refresh.filter(|_| self.can_refresh);
-            self.grid.update(cx, |grid, cx| grid.set_turned(look.is_turned, cx));
+            self.grid.update(cx, |grid, cx| {
+                grid.set_turned(look.is_turned, cx);
+                grid.set_heat(look.heat, cx);
+            });
         }
         if let Some(chart) = look.chart.as_ref().filter(|chart| self.chart.read(cx).fits(chart, cx)) {
             self.show_chart = true;
@@ -636,10 +643,24 @@ pub fn view_options(view: &Entity<DataView>, cx: &App) -> impl IntoElement + use
     let view = view.clone();
     opens_menu(button, move |menu, window, cx| {
         let is_turned = grid.read(cx).is_turned(cx);
-        let (grid, now, view) = (grid.clone(), view.read(cx).refresh, view.clone());
-        let menu = menu.item(PopupMenuItem::new(tr!("Transpose")).checked(is_turned).on_click(move |_, _, cx| {
-            grid.update(cx, |grid, cx| grid.set_turned(!is_turned, cx));
-        }));
+        let (now, heat, view) = (view.read(cx).refresh, grid.read(cx).heat(cx), view.clone());
+        let (turned, heated) = (grid.clone(), grid.clone());
+        let transpose = PopupMenuItem::new(tr!("Transpose")).checked(is_turned).on_click(move |_, _, cx| {
+            turned.update(cx, |grid, cx| grid.set_turned(!is_turned, cx));
+        });
+        let menu = menu.item(transpose).submenu(tr!("Color Numbers by Size"), window, cx, move |menu, _, _| {
+            let options = [
+                (None, tr!("Off")),
+                (Some(Heat::OfColumn), tr!("In Each Column")),
+                (Some(Heat::OfTable), tr!("In the Whole Table")),
+            ];
+            options.into_iter().fold(menu, |menu, (option, label)| {
+                let grid = heated.clone();
+                menu.item(PopupMenuItem::new(label).checked(option == heat).on_click(move |_, _, cx| {
+                    grid.update(cx, |grid, cx| grid.set_heat(option, cx));
+                }))
+            })
+        });
         if !view.read(cx).can_refresh {
             return menu;
         }
@@ -827,7 +848,7 @@ impl ValuePanel {
         self.title = Some(format!("{}  {}", column.name, column.type_name).into());
         let text = value.display().unwrap_or_default();
         let document = if let Value::Document(text) = value { Node::parse(text) } else { None };
-        let hint = if *value == Value::Null { "<null>" } else { "" };
+        let hint = if *value == Value::Null { settings(cx).display.nulls.text() } else { "" };
 
         // The panel also hears about its own edits. Setting the text again would move the caret.
         let shown = self.text.read(cx).value();

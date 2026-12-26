@@ -139,3 +139,20 @@ fn two_cells_are_compared() {
     app.key("secondary-c");
     assert_eq!(app.clipboard(), r#"{"city": "Seoul", "vip": true}"#);
 }
+
+#[test]
+fn cells_look_as_the_user_has_set_them() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_label("1-6 of 6");
+    app.until_role(Role::Cell, "<null>");
+    app.click("Settings");
+    app.click_role(Role::ListItem, "Data");
+    app.click("NULL values");
+    app.click_role(Role::MenuItem, "∅");
+    app.click("Every other row darker");
+    app.key("escape");
+    app.until_role(Role::Cell, "∅");
+    app.screenshot("another null");
+}
