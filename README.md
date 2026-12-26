@@ -1,14 +1,24 @@
 # ripgrip
 
 A fast, native database tool in the style of DataGrip, written in Rust with
-[GPUI](https://gpui-kit.com), the interface library of the Zed editor. It works with
-PostgreSQL, MySQL/MariaDB and SQLite, also through an SSH tunnel.
+[GPUI](https://gpui-kit.com), the interface library of the Zed editor. It runs on
+macOS, Windows and Linux, and works with PostgreSQL, MySQL/MariaDB, SQLite, Redis
+and DynamoDB. Servers can be reached through an SSH tunnel, except DynamoDB.
 
-![A query console with its result](docs/images/console.png)
+![A query console with its result](.github/images/console.png)
 
-![Table data with changes that are not submitted yet](docs/images/edits.png)
+- **Write SQL** with completion, checks, quick fixes, formatting and query plans.
+- **Change data** in a grid, and submit all changes together after a look at the SQL.
+- **Change tables** in a dialog that shows the SQL first.
+- **See results** as a grid, a chart or a map.
+- **Move data**: import CSV and Excel files, export as CSV, Excel, JSON, SQL and more,
+  or copy a table straight into another database.
+- **Browse Redis** keys and **DynamoDB** items, and change them.
 
-![A new column, with the SQL that adds it](docs/images/modify-table.png)
+| | |
+| --- | --- |
+| ![Rows that are changed, deleted and added, but not submitted yet](.github/images/edits.png)<br>Changes wait until you submit them | ![A new column, with the SQL that adds it](.github/images/modify-table.png)<br>A new column, with its SQL |
+| ![Sales by week as a line for each status](.github/images/chart.png)<br>A table as a chart | ![The keys of a Redis database, and the fields of one](.github/images/redis.png)<br>Keys and values of Redis |
 
 ## Performance
 
@@ -109,12 +119,10 @@ see what they see:
 RDG_SCREENSHOTS=/tmp/shots cargo test -p rdg-app
 ```
 
-## Documentation
+## License
 
-- [Features](docs/features.md): what DataGrip does, and what this app has so far
-- [Architecture](docs/architecture.md): how the code is organised, and why
-- [Roadmap](docs/roadmap.md): what comes next, and the known limits
-- [Third-party material](THIRD_PARTY.md)
+[Apache-2.0](LICENSE). Fonts, icons and libraries of others have their own, see
+[third-party material](THIRD_PARTY.md).
 
 This project is not connected to JetBrains. DataGrip and IntelliJ are
 trademarks of JetBrains s.r.o.
