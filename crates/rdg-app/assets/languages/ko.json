@@ -967,7 +967,14 @@
     "Top Level": "맨 위 단계",
     "Dissolve Folder": "폴더 풀기",
     "Move Up": "위로 옮기기",
-    "Move Down": "아래로 옮기기"
+    "Move Down": "아래로 옮기기",
+    "View Options": "표시 옵션",
+    "Folders for Tables, Views and Routines": "테이블, 뷰, 루틴을 폴더로 묶기",
+    "Folders for Columns, Keys and Indexes": "컬럼, 키, 인덱스를 폴더로 묶기",
+    "Empty Folders": "빈 폴더도 표시",
+    "Sort Columns by Name": "컬럼을 이름순으로",
+    "Types and Other Details": "타입 등 자세한 정보",
+    "Comments of Tables and Columns": "테이블과 컬럼의 설명"
   },
   "messages": {
     "Schema": "스키마",

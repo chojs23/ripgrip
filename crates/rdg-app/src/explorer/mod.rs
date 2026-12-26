@@ -44,7 +44,7 @@ use crate::{
 };
 
 use find::Find;
-use menu::context_menu;
+use menu::{context_menu, look_menu};
 use selection::Selection;
 use tree::{Folder, Node, NodeId, Target, Tree, ddl_of, names, opening, removal};
 
@@ -123,7 +123,7 @@ pub struct Explorer {
     focus: FocusHandle,
     scroll: UniformListScrollHandle,
     menu_key: MenuKey,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 /// Something that the explorer can go to.
@@ -143,6 +143,7 @@ impl Explorer {
         settings::hint(&filter, || tr!("Filter tables"), window, cx);
         let subscriptions = [
             cx.observe(workspace, |_, _, cx| cx.notify()),
+            settings::observe(cx, |_, cx| cx.notify()),
             cx.subscribe(workspace, |explorer, workspace, FirstLoaded(source), cx| {
                 explorer.reveal_tables(*source, workspace.read(cx));
                 cx.notify();
@@ -304,6 +305,7 @@ impl Explorer {
             nodes: Vec::new(),
             expanded: &self.expanded,
             filter: self.filter.read(cx).value().trim().to_lowercase(),
+            look: settings(cx).explorer,
             colors: palette(cx),
             source: Uuid::nil(),
             base: 0,
@@ -481,7 +483,13 @@ impl Explorer {
         let explorer = cx.weak_entity();
         let add = icon_button(IconName::Plus, tr!("New Data Source"), true, cx);
         let add = opens_menu(add, move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
-        let buttons = [add.into_any_element(), refresh.into_any_element(), console.into_any_element()];
+        let (explorer, workspace) = (cx.weak_entity(), self.workspace.clone());
+        let look = icon_button(IconName::Eye, tr!("View Options"), true, cx);
+        let look = opens_menu(look, move |menu, _, cx| {
+            look_menu(menu, workspace.clone(), emit_from(explorer.clone()), settings(cx))
+        });
+        let buttons =
+            [add.into_any_element(), refresh.into_any_element(), console.into_any_element(), look.into_any_element()];
         panel_bar(Panel::Explorer, buttons, cx).border_b_0()
     }
 

@@ -145,3 +145,31 @@ fn data_sources_are_copied_and_pasted() {
     app.open_tree_item("shop [2]");
     app.until_role(Role::TreeItem, "orders");
 }
+
+#[test]
+fn the_view_options_change_what_the_tree_shows() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    let choose = |app: &mut Driver, option: &str| {
+        app.click_role(Role::Button, "View Options");
+        app.until_role(Role::MenuItem, option);
+        app.click_role(Role::MenuItem, option);
+    };
+    choose(&mut app, "Folders for Tables, Views and Routines");
+    choose(&mut app, "Folders for Columns, Keys and Indexes");
+    choose(&mut app, "Sort Columns by Name");
+    app.until("the tables without a folder", |window| {
+        let lines = window.find_all_by_role(Role::TreeItem);
+        lines.iter().all(|line| line.label() != Some("tables")).then_some(())
+    });
+    app.click_role(Role::TreeItem, "customers");
+    app.key("right");
+    app.until_role(Role::TreeItem, "vip");
+    app.click_role(Role::Button, "View Options");
+    app.screenshot("view options");
+    app.key("escape");
+    let lines = app.lines();
+    let table = lines.iter().position(|line| line == "customers").unwrap();
+    assert_eq!(lines[table + 1..][..5], ["city", "email", "id", "name", "vip"]);
+}

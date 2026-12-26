@@ -11,7 +11,7 @@ use gpui_kit::{
     px,
 };
 use rdg_db::{
-    DataSource, Engine, ObjectKind, SourceColor, TableKind,
+    DataSource, Engine, ObjectKind, Settings, SourceColor, TableKind,
     change::{self, Item},
     source_folders::{self, Moved, parent},
     template,
@@ -22,6 +22,7 @@ use super::tree::{Node, Target, ddl_of, names, open_object, opening, removal};
 use crate::{
     action::{Action, DdlPlace},
     language::tr,
+    settings,
     source_dialog::color_name,
     theme::{self, dp},
     workspace::Workspace,
@@ -36,6 +37,38 @@ pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone 
         })
         .separator()
         .item(PopupMenuItem::new(tr!("Paste Data Source")).on_click(move |_, _, cx| emit(Action::PasteSources, cx)))
+}
+
+/// What the explorer shows.
+pub(super) fn look_menu(
+    menu: PopupMenu,
+    workspace: Entity<Workspace>,
+    emit: impl Fn(Action, &mut App) + Clone + 'static,
+    now: &Settings,
+) -> PopupMenu {
+    type Change = fn(&mut Settings);
+    let item = |label: &'static str, is_on: bool, change: Change| {
+        let (workspace, emit) = (workspace.clone(), emit.clone());
+        PopupMenuItem::new(label).checked(is_on).on_click(move |_, _, cx| {
+            if let Err(error) = settings::change(&workspace, cx, change) {
+                emit(Action::error(error.message), cx);
+            }
+        })
+    };
+    let look = &now.explorer;
+    menu.item(item(tr!("Folders for Tables, Views and Routines"), look.object_folders, |settings| {
+        settings.explorer.object_folders ^= true;
+    }))
+    .item(item(tr!("Folders for Columns, Keys and Indexes"), look.part_folders, |settings| {
+        settings.explorer.part_folders ^= true;
+    }))
+    .item(item(tr!("Empty Folders"), look.empty_folders, |settings| settings.explorer.empty_folders ^= true))
+    .item(item(tr!("Sort Columns by Name"), look.sort_columns, |settings| settings.explorer.sort_columns ^= true))
+    .separator()
+    .item(item(tr!("Types and Other Details"), look.details, |settings| settings.explorer.details ^= true))
+    .item(item(tr!("Comments of Tables and Columns"), look.comments, |settings| settings.explorer.comments ^= true))
+    .separator()
+    .item(item(tr!("Show a table with a single click"), now.preview_tabs, |settings| settings.preview_tabs ^= true))
 }
 
 /// Where data sources are now, and how they look. Its menus change that.

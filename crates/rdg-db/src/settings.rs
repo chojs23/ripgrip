@@ -51,6 +51,7 @@ pub struct Settings {
     /// The system tells about the end of work that took this many seconds, while the user is in
     /// another app. `None` for never.
     pub tell_after: Option<u32>,
+    pub explorer: ExplorerLook,
     /// Whether the folders of the keys are shown next to them, for Redis.
     pub key_folders: bool,
     pub keymap: Keymap,
@@ -129,6 +130,36 @@ impl From<SavedKeys> for Keys {
 pub struct Colors {
     pub light: BTreeMap<String, String>,
     pub dark: BTreeMap<String, String>,
+}
+
+/// What the explorer shows of a database.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ExplorerLook {
+    /// Tables, views and routines have a folder each.
+    pub object_folders: bool,
+    /// So have the columns, keys and indexes of a table.
+    pub part_folders: bool,
+    /// Also folders with nothing in them.
+    pub empty_folders: bool,
+    /// Columns are sorted by name, not as the table has them.
+    pub sort_columns: bool,
+    /// Types, arguments and the columns of keys stand next to the names.
+    pub details: bool,
+    pub comments: bool,
+}
+
+impl Default for ExplorerLook {
+    fn default() -> Self {
+        Self {
+            object_folders: true,
+            part_folders: true,
+            empty_folders: false,
+            sort_columns: false,
+            details: true,
+            comments: true,
+        }
+    }
 }
 
 /// What the editor shows next to the text itself.
@@ -210,6 +241,7 @@ impl Default for Settings {
             templates: Vec::new(),
             proxy: None,
             tell_after: Some(10),
+            explorer: ExplorerLook::default(),
             key_folders: false,
             keymap: Keymap::default(),
             shortcuts: BTreeMap::new(),

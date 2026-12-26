@@ -8,7 +8,7 @@ use std::{
 
 use gpui_kit::{Hsla, SharedString, assets::IconName};
 use rdg_db::{
-    ColumnInfo, Console, DataSource, DbObject, ForeignKey, Index, ObjectKind, Schema, Table, TableKind,
+    ColumnInfo, Console, DataSource, DbObject, ExplorerLook, ForeignKey, Index, ObjectKind, Schema, Table, TableKind,
     change::{Item, PartKind},
     source_folders::{self, Entry, folder_name},
 };
@@ -140,6 +140,7 @@ pub(super) struct Tree<'a> {
     pub(super) nodes: Vec<Node>,
     pub(super) expanded: &'a HashSet<NodeId>,
     pub(super) filter: String,
+    pub(super) look: ExplorerLook,
     pub(super) colors: Rc<Palette>,
     pub(super) source: Uuid,
     /// How deep the data source is in folders.
@@ -162,19 +163,35 @@ impl Tree<'_> {
         self.nodes.last_mut().expect("just added")
     }
 
-    /// A folder with the number of its children. Returns its id if it is open.
-    fn folder(&mut self, parent: NodeId, depth: usize, folder: Folder, count: usize) -> Option<NodeId> {
-        if count == 0 {
+    /// A folder with the number of its children. If it is open, this returns its id and how deep
+    /// they are. Without the folder, they take its place.
+    fn folder(
+        &mut self,
+        parent: NodeId,
+        depth: usize,
+        folder: Folder,
+        count: usize,
+        target: Target,
+    ) -> Option<(NodeId, usize)> {
+        let id = parent.with(folder);
+        let is_there = match folder {
+            Folder::Consoles => true,
+            Folder::Tables | Folder::Views | Folder::Routines => self.look.object_folders,
+            Folder::Columns | Folder::ForeignKeys | Folder::Indexes => self.look.part_folders,
+        };
+        if !is_there {
+            return Some((id, depth));
+        }
+        if count == 0 && !(self.look.empty_folders && self.filter.is_empty() && folder != Folder::Consoles) {
             return None;
         }
-        let id = parent.with(folder);
         // While filtering, folders open by themselves to show what matches.
         let open = !self.filter.is_empty() || self.expanded.contains(&id);
         let tint = self.colors.text_muted;
-        let node = self.push(id, depth, IconName::Folder, tint, folder.name(), Target::Folder);
+        let node = self.push(id, depth, IconName::Folder, tint, folder.name(), target);
         node.detail = count.to_string();
         node.open = Some(open);
-        open.then_some(id)
+        open.then_some((id, depth + 1))
     }
 
     fn matches(&self, name: &str) -> bool {
@@ -225,12 +242,13 @@ impl Tree<'_> {
 
         self.error(id, 1, state);
         if self.filter.is_empty()
-            && let Some(folder) = self.folder(id, 1, Folder::Consoles, state.consoles.len())
+            && let Some((folder, depth)) = self.folder(id, 1, Folder::Consoles, state.consoles.len(), Target::Folder)
         {
             for console in &state.consoles {
                 let target = Target::Console(console.clone());
                 let tint = self.colors.text_muted;
-                let node = self.push(folder.with(&console.name), 2, IconName::FileCode, tint, &console.name, target);
+                let node =
+                    self.push(folder.with(&console.name), depth, IconName::FileCode, tint, &console.name, target);
                 node.detail = console.database.clone().unwrap_or_default();
             }
         }
@@ -320,32 +338,32 @@ impl Tree<'_> {
             return;
         }
         let (views, tables): (Vec<&Table>, Vec<&Table>) = tables.into_iter().partition(|t| t.kind.is_view());
-        for (kind, group) in [(Folder::Tables, tables), (Folder::Views, views)] {
-            let folder = self.folder(id, depth + 1, kind, group.len());
-            if let Some(node) = self.nodes.last_mut().filter(|_| kind == Folder::Tables && !group.is_empty()) {
-                node.target = Target::Tables(schema.name.clone());
-            }
-            if let Some(folder) = folder {
+        let for_tables = Target::Tables(schema.name.clone());
+        for (kind, group, target) in [(Folder::Tables, tables, for_tables), (Folder::Views, views, Target::Folder)] {
+            if let Some((folder, depth)) = self.folder(id, depth + 1, kind, group.len(), target) {
                 for table in group {
-                    self.table(folder, depth + 2, schema, table);
+                    self.table(folder, depth, schema, table);
                 }
             }
         }
-        if let Some(folder) = self.folder(id, depth + 1, Folder::Routines, routines.len()) {
+        if let Some((folder, depth)) = self.folder(id, depth + 1, Folder::Routines, routines.len(), Target::Folder) {
+            let has_details = self.look.details;
             for (index, routine) in routines.into_iter().enumerate() {
                 // Routines can share a name and differ only in their arguments.
                 let id = folder.with((&routine.name, index));
                 let kind = ObjectKind::Routine { kind: routine.kind, arguments: routine.arguments.clone() };
                 let (icon, tint) = object_icon(&kind, &self.colors);
                 let object = DbObject { schema: schema.name.clone(), name: routine.name.clone(), kind };
-                let node = self.push(id, depth + 2, icon, tint, &routine.name, Target::Object(object));
-                node.detail = format!("({})", routine.arguments);
+                let node = self.push(id, depth, icon, tint, &routine.name, Target::Object(object));
+                if has_details {
+                    node.detail = format!("({})", routine.arguments);
+                }
             }
         }
     }
 
     fn table(&mut self, folder: NodeId, depth: usize, schema: &Schema, table: &Table) {
-        let colors = self.colors.clone();
+        let (colors, look) = (self.colors.clone(), self.look);
         let id = folder.with(&table.name);
         let open = self.expanded.contains(&id);
         let kind = ObjectKind::Table(table.kind);
@@ -354,33 +372,44 @@ impl Tree<'_> {
         let part = |name: &str, kind| Target::Part(Item::Part { table: object.clone(), name: name.to_owned(), kind });
         let node = self.push(id, depth, icon, tint, &table.name, Target::Object(object.clone()));
         node.open = Some(open);
-        node.detail = table.comment.clone().unwrap_or_default();
+        node.detail = table.comment.clone().filter(|_| look.comments).unwrap_or_default();
         if !open {
             return;
         }
         // The filter is for table names. Inside a table everything stays visible,
         // and its folders open and close as usual.
         let filter = std::mem::take(&mut self.filter);
-        if let Some(folder) = self.folder(id, depth + 1, Folder::Columns, table.columns.len()) {
-            for column in &table.columns {
+        let folder_for = |tree: &mut Self, folder, count| tree.folder(id, depth + 1, folder, count, Target::Folder);
+        if let Some((folder, depth)) = folder_for(self, Folder::Columns, table.columns.len()) {
+            let mut columns: Vec<&ColumnInfo> = table.columns.iter().collect();
+            if look.sort_columns {
+                columns.sort_by_key(|column| column.name.to_lowercase());
+            }
+            for column in columns {
                 let (icon, tint, detail) = column_look(column, &colors);
+                let details = [look.details.then_some(detail), column.comment.clone().filter(|_| look.comments)];
                 let target = part(&column.name, PartKind::Column);
-                self.push(folder.with(&column.name), depth + 2, icon, tint, &column.name, target).detail = detail;
+                self.push(folder.with(&column.name), depth, icon, tint, &column.name, target).detail =
+                    details.into_iter().flatten().collect::<Vec<_>>().join("  ");
             }
         }
-        if let Some(folder) = self.folder(id, depth + 1, Folder::ForeignKeys, table.foreign_keys.len()) {
+        if let Some((folder, depth)) = folder_for(self, Folder::ForeignKeys, table.foreign_keys.len()) {
             for key in &table.foreign_keys {
                 let target = part(&key.name, PartKind::ForeignKey);
-                let node = self.push(folder.with(&key.name), depth + 2, IconName::Link, colors.link, &key.name, target);
-                node.detail = foreign_key_detail(key);
+                let node = self.push(folder.with(&key.name), depth, IconName::Link, colors.link, &key.name, target);
+                if look.details {
+                    node.detail = foreign_key_detail(key);
+                }
             }
         }
-        if let Some(folder) = self.folder(id, depth + 1, Folder::Indexes, table.indexes.len()) {
+        if let Some((folder, depth)) = folder_for(self, Folder::Indexes, table.indexes.len()) {
             for index in &table.indexes {
                 let tint = colors.text_muted;
                 let target = part(&index.name, if index.constraint { PartKind::Constraint } else { PartKind::Index });
-                let node = self.push(folder.with(&index.name), depth + 2, IconName::List, tint, &index.name, target);
-                node.detail = index_detail(index);
+                let node = self.push(folder.with(&index.name), depth, IconName::List, tint, &index.name, target);
+                if look.details {
+                    node.detail = index_detail(index);
+                }
             }
         }
         self.filter = filter;
