@@ -910,8 +910,15 @@ impl Session {
             Some(databases) => self.rows(databases).await?.iter().map(|row| text(row, 0)).collect(),
             None => Vec::new(),
         };
+        let is_mariadb = self.engine == Engine::Mysql && self.is_mariadb().await?;
         let default = self.rows(&queries.default_schema).await?;
-        assembler.finish(default.first().map(|row| text(row, 0)).filter(|name| !name.is_empty()), databases)
+        let default = default.first().map(|row| text(row, 0)).filter(|name| !name.is_empty());
+        Ok(Catalog { is_mariadb, ..assembler.finish(default, databases)? })
+    }
+
+    pub(crate) async fn is_mariadb(&mut self) -> Result<bool> {
+        let rows = self.rows("SELECT VERSION() LIKE '%MariaDB%'").await?;
+        Ok(rows.first().is_some_and(|row| text(row, 0) == "1"))
     }
 
     pub(crate) async fn rows(&mut self, sql: &str) -> Result<Vec<Vec<Value>>> {

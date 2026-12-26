@@ -29,6 +29,8 @@ pub struct Workspace {
     sources: Vec<DataSource>,
     states: HashMap<Uuid, SourceState>,
     hidden_schemas: HiddenSchemas,
+    /// The data sources with a server that is MariaDB, not MySQL.
+    mariadb: BTreeSet<Uuid>,
 }
 
 /// What is known about a data source besides its settings.
@@ -68,7 +70,9 @@ impl Workspace {
             errors.push(error);
             HiddenSchemas::new()
         });
-        let mut workspace = Self { store, backend, sources, states: HashMap::new(), hidden_schemas };
+        // It only decides about a logo, and comes back with the next connection.
+        let mariadb = store.load_mariadb().unwrap_or_default();
+        let mut workspace = Self { store, backend, sources, states: HashMap::new(), hidden_schemas, mariadb };
         for id in workspace.sources.iter().map(|s| s.id).collect::<Vec<_>>() {
             errors.extend(workspace.load_consoles(id).err());
         }
@@ -154,6 +158,10 @@ impl Workspace {
 
     pub fn state(&self, id: Uuid) -> Option<&SourceState> {
         self.states.get(&id)
+    }
+
+    pub fn is_mariadb(&self, source: Uuid) -> bool {
+        self.mariadb.contains(&source)
     }
 
     pub fn catalog(&self, source: Uuid) -> Option<&Catalog> {
@@ -276,6 +284,10 @@ impl Workspace {
         }
         self.sources_changed();
         cx.notify();
+        let forgotten = match self.mariadb.remove(&id) {
+            true => self.store.save_mariadb(&self.mariadb).and(forgotten),
+            false => forgotten,
+        };
         let forgotten = match self.hidden_schemas.remove(&id) {
             Some(_) => self.store.save_hidden_schemas(&self.hidden_schemas).and(forgotten),
             None => forgotten,
@@ -345,8 +357,13 @@ impl Workspace {
                     let others = catalog.databases.iter().skip(1);
                     state.databases = others.map(|name| source.for_database(name)).collect();
                 }
+                let is_mariadb = catalog.is_mariadb;
                 if state.catalog.replace(Arc::new(catalog)).is_none() {
                     cx.emit(FirstLoaded(id));
+                }
+                let is_news = if is_mariadb { self.mariadb.insert(id) } else { self.mariadb.remove(&id) };
+                if is_news && let Err(error) = self.store.save_mariadb(&self.mariadb) {
+                    log::warn!("mariadb.json: {}", error.message);
                 }
                 self.sources_changed();
             }

@@ -47,6 +47,7 @@ mod keys;
 mod language;
 mod line_dialog;
 mod log_lines;
+mod logos;
 mod map;
 mod notifications;
 mod object_dialogs;

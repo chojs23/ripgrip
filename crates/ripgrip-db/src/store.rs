@@ -17,6 +17,7 @@ use crate::{DataSource, DbError, ErrorKind, PanelLayout, Result};
 /// window.json
 /// settings.json
 /// hidden_schemas.json
+/// mariadb.json
 /// tabs.json
 /// consoles/<data source id>/console.sql
 /// consoles/<data source id>/databases.json
@@ -109,6 +110,19 @@ impl Store {
 
     pub fn save_hidden_schemas(&self, hidden: &HiddenSchemas) -> Result<()> {
         write_atomic(&self.root.join("hidden_schemas.json"), &serde_json::to_string_pretty(hidden)?)
+    }
+
+    /// The data sources whose server has said that it is MariaDB, so that they look like that
+    /// before they are connected again. This is not a part of a data source, as nobody sets it.
+    pub fn load_mariadb(&self) -> Result<BTreeSet<Uuid>> {
+        match read_optional(&self.root.join("mariadb.json"))? {
+            Some(text) => Ok(serde_json::from_str(&text)?),
+            None => Ok(BTreeSet::new()),
+        }
+    }
+
+    pub fn save_mariadb(&self, sources: &BTreeSet<Uuid>) -> Result<()> {
+        write_atomic(&self.root.join("mariadb.json"), &serde_json::to_string_pretty(sources)?)
     }
 
     pub fn consoles(&self, source: Uuid) -> Result<Vec<Console>> {

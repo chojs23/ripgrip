@@ -1622,7 +1622,7 @@ impl MainWindow {
         if self.current_source(cx).is_none() {
             let explorer = self.explorer.downgrade();
             let add = Button::new("welcome-source").label(tr!("New Data Source"));
-            let add = opens_menu(add, move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
+            let add = opens_menu(add, move |menu, _, cx| new_source_menu(menu, emit_from(explorer.clone()), cx));
             return lines.child(spoken(tr!("Add a data source to start"))).child(add);
         }
         let with_key = |link: AnyElement, command| {

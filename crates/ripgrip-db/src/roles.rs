@@ -305,8 +305,7 @@ impl Session {
     }
 
     async fn mysql_roles(&mut self) -> Result<Roles> {
-        let is_mariadb =
-            self.rows("SELECT VERSION() LIKE '%MariaDB%'").await?.first().is_some_and(|r| text(r, 0) == "1");
+        let is_mariadb = self.is_mariadb().await?;
         // MariaDB shows neither in `mysql.user`, but keeps them as JSON since version 10.4.
         let users = match is_mariadb {
             true => {

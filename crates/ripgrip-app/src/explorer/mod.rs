@@ -13,7 +13,7 @@ use gpui_kit::{
     assets::IconName,
     base::TestSupportExt as _,
     component::{
-        Sizable as _, Size,
+        ActiveTheme as _, Sizable as _, Size,
         button::Button,
         input::{Copy, Input, InputEvent, InputState, Paste, SelectAll},
         menu::{ContextMenuExt as _, ShowContextMenu},
@@ -321,6 +321,7 @@ impl Explorer {
             filter: self.filter.read(cx).value().trim().to_lowercase(),
             look: settings(cx).explorer,
             colors: palette(cx),
+            is_dark: cx.theme().is_dark(),
             source: Uuid::nil(),
             base: 0,
         };
@@ -497,7 +498,7 @@ impl Explorer {
         let console = with_source(IconName::SquareTerminal, tr!("New Query Console"), Action::NewConsole);
         let explorer = cx.weak_entity();
         let add = icon_button(IconName::Plus, tr!("New Data Source"), true, cx);
-        let add = opens_menu(add, move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
+        let add = opens_menu(add, move |menu, _, cx| new_source_menu(menu, emit_from(explorer.clone()), cx));
         let (explorer, workspace) = (cx.weak_entity(), self.workspace.clone());
         let look = icon_button(IconName::Eye, tr!("View Options"), true, cx);
         let look = opens_menu(look, move |menu, _, cx| {
@@ -529,13 +530,15 @@ impl Explorer {
         let (explorer, workspace, menu_node) = (cx.weak_entity(), self.workspace.clone(), node.clone());
         let focus = self.focus.clone();
         let (nodes, all) = (self.nodes.clone(), self.nodes.clone());
-        let full_text = node.label.clone();
+        let hint = if is_message { Some(node.label.clone()) } else { node.kind.map(SharedString::from) };
+        let kind = node.kind;
         let row = TreeRow {
             index,
             depth: node.depth,
             open: node.open,
-            icon: node.icon,
+            icon: node.icon.clone(),
             tint: node.tint,
+            mark: node.mark,
             label: node.label.clone(),
             detail: node.detail.clone().into(),
             is_message,
@@ -580,7 +583,8 @@ impl Explorer {
             .on_drop(cx.listener(move |explorer, dragged: &DraggedLine, _, cx| {
                 explorer.drop_on(dragged, Some(&all[index]), cx);
             }))
-            .when(is_message, |row| row.tooltip(move |window, cx| Tooltip::new(full_text.clone()).build(window, cx)))
+            .when_some(kind, |row, kind| row.aria_description(kind))
+            .when_some(hint, |row, hint| row.tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx)))
             .when(is_last, |row| row.child(self.menu_key.target()))
             // The keys in the menu are those of the tree, wherever the focus was before.
             .context_menu(move |menu, window, cx| {
@@ -612,7 +616,7 @@ impl Render for Explorer {
         if self.workspace.read(cx).sources().is_empty() {
             let explorer = cx.weak_entity();
             let add = Button::new("first-source").label(tr!("New Data Source"));
-            let add = opens_menu(add, move |menu, _, _| new_source_menu(menu, emit_from(explorer.clone())));
+            let add = opens_menu(add, move |menu, _, cx| new_source_menu(menu, emit_from(explorer.clone()), cx));
             let hint = spoken(tr!("No data sources yet")).text_color(colors.text_faint);
             return panel.child(v_flex().items_center().pt(dp(28.)).gap(dp(10.)).child(hint).child(add));
         }

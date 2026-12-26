@@ -4,7 +4,7 @@ use gpui_kit::{
     App, ClickEvent, Context, Entity, SharedString, Window,
     assets::IconName,
     component::{
-        Icon,
+        ActiveTheme as _, Icon,
         input::Copy,
         menu::{PopupMenu, PopupMenuItem},
     },
@@ -29,6 +29,7 @@ use crate::{
     action::{Action, DdlPlace},
     app::{FindInData, NewConsole, Reload},
     language::tr,
+    logos::logo,
     settings,
     source_dialog::color_name,
     theme::{self, dp},
@@ -65,16 +66,20 @@ fn entry_without_key(
     PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
 }
 
-pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone + 'static) -> PopupMenu {
+pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone + 'static, cx: &App) -> PopupMenu {
+    let is_dark = cx.theme().is_dark();
     let (join, find) = (emit.clone(), emit.clone());
     Engine::ALL
         .into_iter()
         .fold(menu.min_w(px(160.)), |menu, engine| {
             let emit = emit.clone();
-            menu.item(PopupMenuItem::new(engine.label()).on_click(move |_, _, cx| emit(Action::NewSource(engine), cx)))
+            let (logo, color) = logo(engine, false, is_dark);
+            let item = PopupMenuItem::new(engine.label()).icon(logo.size(dp(14.)).text_color(color));
+            menu.item(item.on_click(move |_, _, cx| emit(Action::NewSource(engine), cx)))
         })
         .item(
             PopupMenuItem::new(tr!("Several Data Sources"))
+                .icon(Icon::new(IconName::Combine).size(dp(14.)))
                 .on_click(move |_, _, cx| join(Action::NewJoiningSource, cx)),
         )
         .separator()
@@ -298,7 +303,7 @@ fn open_menu(
         Target::SourceFolder(path) => {
             let new = emit.clone();
             let menu = menu
-                .submenu(tr!("New Data Source"), window, cx, move |menu, _, _| new_source_menu(menu, new.clone()))
+                .submenu(tr!("New Data Source"), window, cx, move |menu, _, cx| new_source_menu(menu, new.clone(), cx))
                 .separator();
             arrange(menu, window, cx)
                 .item(item(tr!("Rename…"), Action::RenameSourceFolder(path.clone())))

@@ -204,6 +204,7 @@ async fn introspects_the_structure(server: Server) {
     let fixture = Fixture::new(server).await;
     let mut session = fixture.shop().await;
     let catalog = session.introspect().await.unwrap();
+    assert_eq!(catalog.is_mariadb, server == Server::Mariadb);
 
     let (schema, customers) = catalog.table(None, "customers").unwrap();
     assert_eq!(schema.name, fixture.schema);

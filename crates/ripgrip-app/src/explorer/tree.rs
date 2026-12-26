@@ -6,7 +6,7 @@ use std::{
     rc::Rc,
 };
 
-use gpui_kit::{Hsla, SharedString, assets::IconName};
+use gpui_kit::{Hsla, SharedString, assets::IconName, component::Icon};
 use ripgrip_db::{
     ColumnInfo, Console, DataSource, DbObject, ExplorerLook, ForeignKey, Index, ObjectKind, Schema, Table, TableKind,
     change::{Item, PartKind},
@@ -18,6 +18,7 @@ use crate::{
     action::{Action, DdlPlace, grouped},
     data_search_tab::SearchScope,
     language::{counted, tr},
+    logos::logo,
     source_dialog::kind_name,
     theme::{self, Palette},
     workspace::{SourceState, Workspace},
@@ -83,8 +84,11 @@ impl NodeId {
 pub(super) struct Node {
     pub(super) id: NodeId,
     pub(super) depth: usize,
-    pub(super) icon: IconName,
+    pub(super) icon: Icon,
     pub(super) tint: Hsla,
+    pub(super) mark: Option<Hsla>,
+    /// What a logo stands for, for those who do not know it or cannot see it.
+    pub(super) kind: Option<&'static str>,
     pub(super) label: SharedString,
     pub(super) detail: String,
     /// `None` for a leaf.
@@ -144,18 +148,29 @@ pub(super) struct Tree<'a> {
     pub(super) filter: String,
     pub(super) look: ExplorerLook,
     pub(super) colors: Rc<Palette>,
+    pub(super) is_dark: bool,
     pub(super) source: Uuid,
     /// How deep the data source is in folders.
     pub(super) base: usize,
 }
 
 impl Tree<'_> {
-    fn push(&mut self, id: NodeId, depth: usize, icon: IconName, tint: Hsla, label: &str, target: Target) -> &mut Node {
+    fn push(
+        &mut self,
+        id: NodeId,
+        depth: usize,
+        icon: impl Into<Icon>,
+        tint: Hsla,
+        label: &str,
+        target: Target,
+    ) -> &mut Node {
         self.nodes.push(Node {
             id,
             depth: self.base + depth,
-            icon,
+            icon: icon.into(),
             tint,
+            mark: None,
+            kind: None,
             label: label.to_owned().into(),
             detail: String::new(),
             open: None,
@@ -228,16 +243,19 @@ impl Tree<'_> {
         self.source = source.id;
         let id = NodeId::source(source.id);
         let open = self.expanded.contains(&id);
-        let tint = source.color.map_or(self.colors.link, theme::source_color);
         let state = workspace.state(source.id);
-        let icon = if source.joins { IconName::Combine } else { IconName::Database };
+        let (icon, tint) = match source.joins {
+            true => (IconName::Combine.into(), self.colors.link),
+            false => logo(source.engine, workspace.is_mariadb(source.id), self.is_dark),
+        };
         let has_databases = workspace.catalog(source.id).is_some_and(|catalog| !catalog.databases.is_empty());
         let node = self.push(id, 0, icon, tint, &source.name, Target::Source);
         node.open = Some(open);
-        node.detail = match state {
-            Some(state) if state.is_loading() => tr!("loading…").into(),
-            _ => kind_name(source).into(),
-        };
+        node.mark = source.color.map(theme::source_color);
+        node.kind = Some(kind_name(source));
+        if state.is_some_and(SourceState::is_loading) {
+            node.detail = tr!("loading…").into();
+        }
         if !has_databases && !source.joins {
             self.count_schemas(workspace);
         }

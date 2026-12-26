@@ -75,8 +75,10 @@ pub struct TreeRow {
     pub depth: usize,
     /// `None` for a leaf.
     pub open: Option<bool>,
-    pub icon: IconName,
+    pub icon: Icon,
     pub tint: Hsla,
+    /// The colour that the user has given it.
+    pub mark: Option<Hsla>,
     pub label: SharedString,
     pub detail: SharedString,
     /// Takes the place of a node, such as an error.
@@ -93,7 +95,7 @@ const INDENT: f32 = 16.;
 /// Draws it. The tree adds what a click does.
 pub fn tree_row(row: TreeRow, on_toggle: OnClick, cx: &App) -> impl Control + use<> {
     let colors = palette(cx);
-    let TreeRow { index, depth, open, icon, tint, label, detail, is_message, selected, focused } = row;
+    let TreeRow { index, depth, open, icon, tint, mark, label, detail, is_message, selected, focused } = row;
     let arrow = open.map(|open| {
         let icon = if open { IconName::ChevronDown } else { IconName::ChevronRight };
         Icon::new(icon).size(dp(12.)).text_color(colors.text_muted)
@@ -128,10 +130,12 @@ pub fn tree_row(row: TreeRow, on_toggle: OnClick, cx: &App) -> impl Control + us
         .map(|row| match (selected, focused) {
             (true, true) => row.bg(colors.selected),
             (true, false) => row.bg(colors.selected_inactive),
-            _ => row.hover(|style| style.bg(colors.hover)),
+            _ => row.when_some(mark, |row, mark| row.bg(mark.opacity(0.14))).hover(|style| style.bg(colors.hover)),
         })
+        // The stripe also shows while the line is selected.
+        .children(mark.map(|mark| div().absolute().left_0().top_0().h_full().w(dp(3.)).bg(mark)))
         .child(arrow)
-        .child(Icon::new(icon).size(dp(15.)).text_color(tint).mr(dp(2.)))
+        .child(icon.size(dp(15.)).text_color(tint).mr(dp(2.)))
         .child(name)
         .child(detail)
 }

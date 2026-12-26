@@ -15,6 +15,8 @@ pub struct Catalog {
     pub databases: Vec<String>,
     /// How many keys the databases of a Redis server hold. It has nothing else in here.
     pub key_counts: BTreeMap<String, u64>,
+    /// MariaDB says that it is MySQL until one asks for its version.
+    pub is_mariadb: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
