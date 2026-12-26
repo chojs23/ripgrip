@@ -51,6 +51,25 @@ pub(super) fn fit_widths(model: &impl GridModel, scale: Scale) -> Vec<Pixels> {
     columns.map(width).collect()
 }
 
+/// Picks one width for all rows, when these stand next to each other.
+pub(super) fn fit_rows(model: &impl GridModel, columns: &[usize], scale: Scale) -> Pixels {
+    let length = |(row, column): (usize, usize)| {
+        let value = model.value(row, column);
+        shown(model, value, column, scale.display).map_or_else(|| text_length(value), |text| text.width())
+    };
+    let cells = (0..model.row_count().min(100)).flat_map(|row| columns.iter().map(move |column| (row, *column)));
+    let width = scale.glyph * cells.map(length).max().unwrap_or(0) as f32 + scale.pixels(2. * PADDING + 2.);
+    width.clamp(scale.pixels(60.), scale.pixels(MAX_AUTO_WIDTH))
+}
+
+/// Fits the names of the columns, when these stand in front of the lines.
+pub(super) fn fit_names(model: &impl GridModel, columns: &[usize], scale: Scale) -> Pixels {
+    // As in a header, with room for the sort arrow and an icon.
+    let length = columns.iter().map(|column| model.columns()[*column].name.width() + 4).max().unwrap_or(0);
+    let width = scale.glyph * length as f32 + scale.pixels(2. * PADDING + 2.);
+    width.clamp(scale.pixels(60.), scale.pixels(MAX_AUTO_WIDTH))
+}
+
 /// In columns of the code font. A letter of Korean, Chinese or Japanese takes two.
 fn text_length(value: &Value) -> usize {
     match value {

@@ -977,13 +977,14 @@
     "Comments of Tables and Columns": "테이블과 컬럼의 설명",
     "Filter {column}": "{column} 거르기",
     "Filter…": "거르기…",
-    "Filter": "거르기",
     "Clear Filter": "거르기 해제",
     "Clear Filters": "거르기 모두 해제",
     "Select Column": "컬럼 선택",
     "Hide Other Columns": "다른 컬럼 숨기기",
     "Filter by": "이 값으로 거르기",
-    "{shown} of {all} rows shown": "{all}행 중 {shown}행 표시"
+    "{shown} of {all} rows shown": "{all}행 중 {shown}행 표시",
+    "Transpose": "행과 열 바꾸기",
+    "Data Options": "데이터 표시 옵션"
   },
   "messages": {
     "Schema": "스키마",

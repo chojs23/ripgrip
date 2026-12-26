@@ -44,3 +44,28 @@ fn a_column_shows_only_the_values_that_the_user_has_chosen() {
     app.choose_below_cell("status", 0, "Filter by", "status ≠ done");
     app.until_label("2 of 3 rows shown");
 }
+
+#[test]
+fn rows_and_columns_change_places() {
+    let mut app = Driver::open_editor("SELECT * FROM customers WHERE id < 4|");
+    app.key("secondary-enter");
+    app.until_label("1-3 of 3");
+    app.click("Data Options");
+    app.click_role(Role::MenuItem, "Transpose");
+    app.click_role(Role::Cell, "Ada Park");
+    app.key("down");
+    app.key("shift-right");
+    app.screenshot("transposed");
+    app.key("secondary-c");
+    assert_eq!(app.clipboard(), "ada@example.com\tben@example.com");
+    app.key("secondary-a");
+    app.key("secondary-c");
+    assert_eq!(app.clipboard().lines().next(), Some("1\t2\t3"));
+
+    app.run_command("Execute");
+    app.until_label("1-3 of 3");
+    app.click_role(Role::Cell, "Ada Park");
+    app.key("up");
+    app.key("secondary-c");
+    assert_eq!(app.clipboard(), "1");
+}

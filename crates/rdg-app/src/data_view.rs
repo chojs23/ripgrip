@@ -11,6 +11,7 @@ use gpui_kit::{
         button::Button,
         h_flex,
         input::{InputEvent, Textarea, TextareaState},
+        menu::PopupMenuItem,
         resizable::{h_resizable, resizable_panel, v_resizable},
         tooltip::Tooltip,
         v_flex,
@@ -20,7 +21,7 @@ use gpui_kit::{
     px, relative,
 };
 use rdg_db::{
-    Value, ValueKind,
+    Column, Value, ValueKind,
     document::{Node, Spacing, is_json, is_json_document},
     totals::{Numbers, Totals},
 };
@@ -35,8 +36,8 @@ use crate::{
     table_data::{Arrangement, Condition, TableData},
     theme::{SMALL_TEXT, TEXT, code_font, code_text, dp, palette},
     widgets::{
-        Question, ask, dialog_footer, icon_button, plain, small_text, text_button, tinted_icon_button, toggle_button,
-        toolbar_separator,
+        Question, ask, dialog_footer, icon_button, opens_menu, plain, small_text, text_button, tinted_icon_button,
+        toggle_button, toolbar_separator,
     },
 };
 
@@ -53,6 +54,13 @@ pub struct DataView {
     /// About the selected cells, if there are several.
     totals: Option<SharedString>,
     _subscriptions: [Subscription; 4],
+}
+
+/// How the user looks at some rows.
+pub struct Look {
+    columns: Vec<Column>,
+    is_turned: bool,
+    chart: Option<ShownChart>,
 }
 
 /// What the owner of the view has to do.
@@ -403,14 +411,20 @@ impl DataView {
         cx.notify();
     }
 
-    /// The chart that the user is looking at.
-    pub fn shown_chart(&self, cx: &App) -> Option<ShownChart> {
-        self.chart.read(cx).shown().filter(|_| self.show_chart).cloned()
+    pub fn look(&self, cx: &App) -> Look {
+        Look {
+            columns: self.data(cx).columns().to_vec(),
+            is_turned: self.grid.read(cx).is_turned(cx),
+            chart: self.chart.read(cx).shown().filter(|_| self.show_chart).cloned(),
+        }
     }
 
-    /// Goes on with the chart of other rows, if these ones have the same columns.
-    pub fn go_on_with(&mut self, chart: &ShownChart, cx: &mut Context<Self>) {
-        if self.chart.read(cx).fits(chart, cx) {
+    /// Goes on with the look of other rows, if these ones have the same columns.
+    pub fn go_on_with(&mut self, look: &Look, cx: &mut Context<Self>) {
+        if look.is_turned && look.columns == self.data(cx).columns() {
+            self.grid.update(cx, |grid, cx| grid.set_turned(true, cx));
+        }
+        if let Some(chart) = look.chart.as_ref().filter(|chart| self.chart.read(cx).fits(chart, cx)) {
             self.show_chart = true;
             self.chart.update(cx, |view, cx| {
                 view.show(chart.clone());
@@ -481,6 +495,19 @@ fn pressing(
     press: fn(&mut DataView, &mut Window, &mut Context<DataView>),
 ) -> Button {
     button.on_click(window.listener_for(view, move |view, _, window, cx| press(view, window, cx)))
+}
+
+/// The button for how the rows are shown.
+pub fn view_options(view: &Entity<DataView>, cx: &App) -> impl IntoElement + use<> {
+    let grid = view.read(cx).grid.clone();
+    let button = icon_button(IconName::Eye, tr!("Data Options"), !view.read(cx).show_chart, cx);
+    opens_menu(button, move |menu, _, cx| {
+        let is_turned = grid.read(cx).is_turned(cx);
+        let grid = grid.clone();
+        menu.item(PopupMenuItem::new(tr!("Transpose")).checked(is_turned).on_click(move |_, _, cx| {
+            grid.update(cx, |grid, cx| grid.set_turned(!is_turned, cx));
+        }))
+    })
 }
 
 /// The button that shows the rows as a chart.

@@ -110,7 +110,7 @@ struct Move {
     extend: bool,
 }
 
-actions!(grid, [Edit, EditNext, CancelEdit, SetNull, SetDefault, CloneRow, DeleteRows, FollowLink]);
+actions!(grid, [Edit, EditNext, CancelEdit, SetNull, SetDefault, CloneRow, DeleteRows, FollowLink, Transpose]);
 
 pub fn bind_keys(cx: &mut App) {
     let moves = [
@@ -149,6 +149,7 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "data.clone", "Clone Row", "secondary-d", CloneRow),
         Command::new(area, "data.delete", "Delete Rows", "secondary-backspace", DeleteRows),
         Command::new(area, "data.follow", "Go to Referenced Row", "f4", FollowLink),
+        Command::new(area, "data.transpose", "Transpose", None, Transpose),
         Command::new(area, "data.row", "Go to Row", go_to_row, GoToLine),
     ]
 }
@@ -178,6 +179,7 @@ impl<M: GridModel> Grid<M> {
             shown: (0..model.columns().len()).collect(),
             pinned: 0,
             layout: None,
+            turned: None,
             model,
             selection: None,
             editing: None,
@@ -242,6 +244,9 @@ impl<M: GridModel> Grid<M> {
             if !same {
                 cells.use_layout(&cells.layout.clone().unwrap_or_default());
             }
+            if !same || !keep_place {
+                cells.set_turned(cells.turned.is_some());
+            }
             cells.editing = None;
             if !keep_place {
                 cells.selection = None;
@@ -300,7 +305,24 @@ impl<M: GridModel> Grid<M> {
     }
 
     pub fn scroll_to_top(&mut self, cx: &mut Context<Self>) {
-        self.table.update(cx, |table, cx| table.scroll_to_row(0, cx));
+        let is_turned = self.is_turned(cx);
+        self.table.update(cx, |table, cx| match is_turned {
+            true => table.scroll_to_col(0, cx),
+            false => table.scroll_to_row(0, cx),
+        });
+    }
+
+    /// Whether the rows stand next to each other, with a line for each column.
+    pub fn is_turned(&self, cx: &App) -> bool {
+        self.cells(cx).turned.is_some()
+    }
+
+    pub fn set_turned(&mut self, turned: bool, cx: &mut Context<Self>) {
+        self.commit(cx);
+        self.update_cells(cx, |cells| cells.set_turned(turned));
+        if let Some((_, lead)) = self.cells(cx).selection {
+            self.reveal(lead, cx);
+        }
     }
 
     fn update_cells<R>(&mut self, cx: &mut Context<Self>, update: impl FnOnce(&mut Cells<M>) -> R) -> R {
@@ -374,10 +396,11 @@ impl<M: GridModel> Grid<M> {
         self.focus.focus(window, cx);
     }
 
-    fn reveal(&mut self, (row, column): Cell, cx: &mut Context<Self>) {
+    fn reveal(&mut self, cell: Cell, cx: &mut Context<Self>) {
+        let (line, place) = self.cells(cx).turn(cell);
         self.table.update(cx, |table, cx| {
-            table.scroll_to_row(row, cx);
-            table.scroll_to_col(column + 1, cx);
+            table.scroll_to_row(line, cx);
+            table.scroll_to_col(place + 1, cx);
         });
     }
 
@@ -432,7 +455,8 @@ impl<M: GridModel> Grid<M> {
         let cells = self.cells(cx);
         let last = (cells.model.row_count().checked_sub(1), cells.shown.len().checked_sub(1));
         let ((Some(last_row), Some(last_column)), None) = (last, cells.editing) else { return };
-        let Some((_, (row, column))) = cells.selection else {
+        let (last_row, last_column) = cells.turn((last_row, last_column));
+        let Some((row, column)) = cells.selection.map(|(_, lead)| cells.turn(lead)) else {
             // The first key only shows where the arrow keys start from.
             return self.move_to((0, 0), false, window, cx);
         };
@@ -448,7 +472,7 @@ impl<M: GridModel> Grid<M> {
             Direction::FirstColumn => (row, 0),
             Direction::LastColumn => (row, last_column),
         };
-        self.move_to(cell, action.extend, window, cx);
+        self.move_to(cells.turn(cell), action.extend, window, cx);
     }
 
     fn select_column(&mut self, position: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -510,12 +534,13 @@ impl<M: GridModel> Grid<M> {
     fn copy(&mut self, cx: &mut Context<Self>) {
         let cells = self.cells(cx);
         let (Some(rows), Some(columns)) = (cells.selected_rows(), cells.selected_columns()) else { return };
-        let line = |row| {
-            let text = |column: &usize| cells.model.value(row, *column).display().unwrap_or_default();
-            cells.shown[columns.clone()].iter().map(text).collect::<Vec<_>>().join("\t")
+        let text = |line, place| {
+            let (row, position) = cells.turn((line, place));
+            cells.model.value(row, cells.shown[position]).display().unwrap_or_default()
         };
-        let text = rows.map(line).collect::<Vec<_>>().join("\n");
-        clips::copy(text, cx);
+        let (lines, places) = if cells.turned.is_some() { (columns, rows) } else { (rows, columns) };
+        let line = |line| places.clone().map(|place| text(line, place)).collect::<Vec<_>>().join("\t");
+        clips::copy(lines.map(line).collect::<Vec<_>>().join("\n"), cx);
     }
 
     /// Changes which columns are shown, and where.
@@ -570,6 +595,7 @@ impl<M: GridModel> Render for Grid<M> {
                 true => cx.emit(GridEvent::Keys(KeyAction::Duplicate)),
                 false => grid.emit_if_editable(GridEvent::CloneRow, cx),
             }))
+            .on_action(cx.listener(|grid, _: &Transpose, _, cx| grid.set_turned(!grid.is_turned(cx), cx)))
             .on_action(cx.listener(|_, _: &FollowLink, _, cx| cx.emit(GridEvent::Follow(0))))
             .on_action(cx.listener(|grid, _: &DeleteRows, _, cx| match grid.model(cx).has_keys() {
                 true => cx.emit(GridEvent::Keys(KeyAction::Delete)),

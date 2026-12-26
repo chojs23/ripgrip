@@ -1,6 +1,9 @@
 //! The cells of a grid: which are shown and selected, and what they look like.
 
-use std::{collections::BTreeSet, ops::RangeInclusive};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ops::RangeInclusive,
+};
 
 use gpui_kit::{
     App, Context, Entity, MouseButton, Pixels, SharedString, WeakEntity, Window,
@@ -20,7 +23,7 @@ use rdg_db::{Column, ColumnLayout, Display, Value};
 
 use super::{
     Grid, GridEvent, GridModel, PADDING, RowState,
-    widths::{Scale, fit_widths},
+    widths::{Scale, fit_names, fit_rows, fit_widths},
 };
 use crate::{
     language::{counted, tr},
@@ -52,6 +55,8 @@ pub struct Cells<M: GridModel> {
     /// What the user has made of the columns, for the next time that other ones come. Without
     /// it, those start in the order of the model.
     pub(super) layout: Option<ColumnLayout>,
+    /// The rows stand next to each other, and each column is a line.
+    pub(super) turned: Option<Turned>,
     /// Where the selection started, and the cell that moves with the arrow keys.
     pub(super) selection: Option<(Cell, Cell)>,
     pub(super) editing: Option<Cell>,
@@ -62,7 +67,25 @@ pub struct Cells<M: GridModel> {
     pub(super) grid: WeakEntity<Grid<M>>,
 }
 
+/// How wide the rows are when they stand next to each other.
+pub(super) struct Turned {
+    width: Pixels,
+    /// Those that got another one from the user.
+    resized: BTreeMap<usize, Pixels>,
+}
+
 impl<M: GridModel> Cells<M> {
+    /// Where a cell is in the table, or the cell that is in this place: a line, and a place in it
+    /// without the gutter.
+    pub(super) fn turn(&self, (row, column): Cell) -> Cell {
+        if self.turned.is_some() { (column, row) } else { (row, column) }
+    }
+
+    pub(super) fn set_turned(&mut self, turned: bool) {
+        let width = || fit_rows(&self.model, &self.shown, self.scale);
+        self.turned = turned.then(|| Turned { width: width(), resized: BTreeMap::new() });
+    }
+
     pub(super) fn selected_rows(&self) -> Option<RangeInclusive<usize>> {
         self.selection.map(|(a, b)| a.0.min(b.0)..=a.0.max(b.0))
     }
@@ -140,14 +163,20 @@ impl<M: GridModel> Cells<M> {
     pub(super) fn use_scale(&mut self, scale: Scale) {
         let zoomed = scale.zoom / self.scale.zoom;
         self.scale = scale;
+        self.set_turned(self.turned.is_some());
         for (column, width) in fit_widths(&self.model, scale).into_iter().enumerate() {
             let is_resized = self.resized.contains(&column);
             self.widths[column] = if is_resized { self.widths[column] * zoomed } else { width };
         }
     }
 
-    /// Takes over the widths of the shown columns.
+    /// Takes over the widths that the user has made.
     pub(super) fn resize(&mut self, widths: &[Pixels]) {
+        if let Some(Turned { width: all, resized }) = &mut self.turned {
+            let changed = widths.iter().enumerate().filter(|(row, width)| resized.get(row).unwrap_or(all) != *width);
+            let changed: Vec<_> = changed.map(|(row, width)| (row, *width)).collect();
+            return resized.extend(changed);
+        }
         for (&column, &width) in self.shown.iter().zip(widths) {
             if self.widths[column] != width {
                 self.widths[column] = width;
@@ -197,6 +226,9 @@ impl<M: GridModel> Cells<M> {
     }
 
     pub(super) fn gutter_width(&self) -> Pixels {
+        if self.turned.is_some() {
+            return fit_names(&self.model, &self.shown, self.scale);
+        }
         let digits = self.model.row_count().checked_sub(1).map_or(1, |last| self.model.row_label(last).chars().count());
         let scale = self.scale;
         (scale.glyph * digits as f32 + scale.pixels(2. * PADDING + 4.)).max(scale.pixels(36.))
@@ -210,6 +242,73 @@ impl<M: GridModel> Cells<M> {
             .justify_end()
             .px(dp(PADDING))
             .border_r_1()
+            .border_color(colors.border)
+            .text_size(SMALL_TEXT)
+            .text_color(colors.text_faint)
+            .when(selected, |cell| cell.bg(colors.selected_inactive))
+            .child(self.model.row_label(row))
+    }
+
+    /// The name of a column, which can do more than show it.
+    fn name_cell(&self, position: usize, cx: &App) -> impl IntoElement + use<M> {
+        let colors = palette(cx);
+        let column = self.shown[position];
+        let info = &self.model.columns()[column];
+        let tooltip = match &*info.type_name {
+            "" => info.name.clone(),
+            type_name => format!("{}: {type_name}", info.name),
+        };
+        let selected = self.selected_columns().is_some_and(|columns| columns.contains(&position));
+        let arrow = self.model.sorted(column).map(|ascending| {
+            // When the rows stand next to each other, they are sorted from left to right.
+            let icon = match (ascending, self.turned.is_some()) {
+                (true, false) => IconName::ChevronUp,
+                (false, false) => IconName::ChevronDown,
+                (true, true) => IconName::ChevronLeft,
+                (false, true) => IconName::ChevronRight,
+            };
+            Icon::new(icon).size(dp(13.)).text_color(colors.link)
+        });
+        let filter = self
+            .model
+            .is_filtered(column)
+            .then(|| Icon::new(IconName::Funnel).size(dp(13.)).flex_none().text_color(colors.link));
+        let key =
+            self.model.is_key(column).then(|| Icon::new(IconName::KeyRound).size(dp(13.)).text_color(colors.warning));
+        let grid = self.grid.clone();
+        h_flex()
+            .id(("header", column))
+            .size_full()
+            .border_r_1()
+            .border_b_1()
+            .border_color(colors.border)
+            .px(dp(PADDING))
+            .gap(dp(5.))
+            .font_family(text_font(cx))
+            .map(|header| match selected {
+                true => header.bg(colors.selected_inactive),
+                false => header.hover(|style| style.bg(colors.hover)),
+            })
+            .children(key)
+            .child(div().flex_1().min_w_0().truncate().child(info.name.clone()))
+            .children(filter)
+            .children(arrow)
+            .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+            .on_click(move |_, _, cx| {
+                let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::Sort { column }));
+            })
+            .context_menu(self.header_menu(position))
+    }
+
+    /// The number of a row, above it.
+    fn row_header(&self, row: usize, cx: &App) -> impl IntoElement + use<M> {
+        let colors = palette(cx);
+        let selected = self.selected_rows().is_some_and(|rows| rows.contains(&row));
+        h_flex()
+            .size_full()
+            .px(dp(PADDING))
+            .border_r_1()
+            .border_b_1()
             .border_color(colors.border)
             .text_size(SMALL_TEXT)
             .text_color(colors.text_faint)
@@ -254,19 +353,24 @@ fn describe(value: &Value) -> (SharedString, bool) {
 
 impl<M: GridModel> TableDelegate for Cells<M> {
     fn columns_count(&self, _: &App) -> usize {
-        self.shown.len() + 1
+        1 + if self.turned.is_some() { self.model.row_count() } else { self.shown.len() }
     }
 
     fn rows_count(&self, _: &App) -> usize {
-        self.model.row_count()
+        if self.turned.is_some() { self.shown.len() } else { self.model.row_count() }
     }
 
-    /// Column 0 is the gutter with the row numbers.
+    /// Column 0 is the gutter with the row numbers, or with the names of the columns.
     fn column(&self, index: usize, _: &App) -> TableColumn {
         let Some(position) = index.checked_sub(1) else {
             let gutter = TableColumn::new("gutter", "").width(self.gutter_width()).p_0();
             return gutter.fixed_left().resizable(false).movable(false);
         };
+        if let Some(Turned { width, resized }) = &self.turned {
+            let row = TableColumn::new(position.to_string(), self.model.row_label(position));
+            let width = resized.get(&position).copied().unwrap_or(*width);
+            return row.width(width).min_width(self.scale.pixels(MIN_WIDTH)).movable(false).p_0();
+        }
         let column = self.shown[position];
         let name = self.model.columns()[column].name.clone();
         let shown = TableColumn::new(column.to_string(), name)
@@ -283,62 +387,25 @@ impl<M: GridModel> TableDelegate for Cells<M> {
     }
 
     fn render_th(&mut self, index: usize, _: &mut Window, cx: &mut Context<TableState<Self>>) -> impl IntoElement {
-        let colors = palette(cx);
         // The table keeps room for its own sort arrow at the right. The header has
         // one already, so it covers that too.
-        let header = h_flex().absolute().inset_0().border_r_1().border_b_1().border_color(colors.border);
+        let header = div().absolute().inset_0();
         let Some(position) = index.checked_sub(1) else {
+            let corner = header.border_r_1().border_b_1().border_color(palette(cx).border);
             if self.hidden() == 0 {
-                return header.into_any_element();
+                return corner;
             }
             let grid = self.grid.clone();
             let button =
                 icon_button(IconName::EyeOff, tr!("Show Hidden Columns"), true, cx).on_click(move |_, _, cx| {
                     let _ = grid.update(cx, |grid, cx| grid.arrange_columns(cx, Cells::show_all));
                 });
-            return header.justify_center().child(button).into_any_element();
+            return corner.flex().items_center().justify_center().child(button);
         };
-        let column = self.shown[position];
-        let info = &self.model.columns()[column];
-        let tooltip = match &*info.type_name {
-            "" => info.name.clone(),
-            type_name => format!("{}: {type_name}", info.name),
-        };
-        let selected = self.selected_columns().is_some_and(|columns| columns.contains(&position));
-        let grid = self.grid.clone();
-        let menu = self.header_menu(position);
-        let arrow = self.model.sorted(column).map(|ascending| {
-            let icon = if ascending { IconName::ChevronUp } else { IconName::ChevronDown };
-            Icon::new(icon).size(dp(13.)).text_color(colors.link)
-        });
-        let filter = self.model.is_filtered(column).then(|| {
-            let grid = self.grid.clone();
-            icon_button(IconName::Funnel, tr!("Filter"), true, cx).on_click(move |_, _, cx| {
-                cx.stop_propagation();
-                let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::Filter { column }));
-            })
-        });
-        let key =
-            self.model.is_key(column).then(|| Icon::new(IconName::KeyRound).size(dp(13.)).text_color(colors.warning));
-        header
-            .id(("header", column))
-            .px(dp(PADDING))
-            .gap(dp(5.))
-            .font_family(text_font(cx))
-            .map(|header| match selected {
-                true => header.bg(colors.selected_inactive),
-                false => header.hover(|style| style.bg(colors.hover)),
-            })
-            .children(key)
-            .child(div().flex_1().min_w_0().truncate().child(info.name.clone()))
-            .children(filter)
-            .children(arrow)
-            .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
-            .on_click(move |_, _, cx| {
-                let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::Sort { column }));
-            })
-            .context_menu(menu)
-            .into_any_element()
+        match self.turned {
+            Some(_) => header.child(self.row_header(position, cx)),
+            None => header.child(self.name_cell(position, cx)),
+        }
     }
 
     /// The cells draw the lines, so that these end with the last column.
@@ -354,12 +421,18 @@ impl<M: GridModel> TableDelegate for Cells<M> {
 
     fn render_td(
         &mut self,
-        row: usize,
+        line: usize,
         index: usize,
         _: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        let Some(position) = index.checked_sub(1) else { return self.gutter_cell(row, cx).into_any_element() };
+        let Some(place) = index.checked_sub(1) else {
+            return match self.turned {
+                Some(_) => self.name_cell(line, cx).into_any_element(),
+                None => self.gutter_cell(line, cx).into_any_element(),
+            };
+        };
+        let (row, position) = self.turn((line, place));
         let colors = palette(cx);
         let (cell, column) = ((row, position), self.shown[position]);
         let background = match self.model.row_state(row) {
@@ -429,19 +502,19 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             .into_any_element()
     }
 
-    fn cell_label(&self, row: usize, index: usize, _: &App) -> Option<SharedString> {
-        Some(match index.checked_sub(1) {
-            Some(position) => {
-                let column = self.shown[position];
-                let (text, _) = self.cell_text(row, column);
-                match self.model.replaced(row, column) {
-                    Some(old) => {
-                        tr!("{value} instead of {old}", value = text, old = self.describe(old, column).0).into()
-                    }
-                    None => text,
-                }
-            }
-            None => self.model.row_label(row).into(),
+    fn cell_label(&self, line: usize, index: usize, _: &App) -> Option<SharedString> {
+        let Some(place) = index.checked_sub(1) else {
+            return Some(match self.turned {
+                Some(_) => self.model.columns()[self.shown[line]].name.clone().into(),
+                None => self.model.row_label(line).into(),
+            });
+        };
+        let (row, position) = self.turn((line, place));
+        let column = self.shown[position];
+        let (text, _) = self.cell_text(row, column);
+        Some(match self.model.replaced(row, column) {
+            Some(old) => tr!("{value} instead of {old}", value = text, old = self.describe(old, column).0).into(),
+            None => text,
         })
     }
 

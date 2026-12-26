@@ -28,7 +28,7 @@ use uuid::Uuid;
 use crate::{
     action::Action,
     backend::{Command, Event, Execution, Rows, SessionHandle},
-    chart::ShownChart,
+    data_view::Look,
     editor::{Changed, SqlEditor},
     files::SqlFile,
     language::{self, counted, tr},
@@ -80,8 +80,8 @@ pub struct ConsoleTab {
     saved: Rope,
     /// The last values of parameters.
     answers: Answers,
-    /// The charts of the results before these ones. Running a query again shows them again.
-    charts: Vec<ShownChart>,
+    /// How the user has looked at the results before these ones. Running a query again keeps that.
+    looks: Vec<Look>,
     autosave: Task<()>,
     _subscriptions: [Subscription; 3],
 }
@@ -157,7 +157,7 @@ impl ConsoleTab {
             unsaved_text: false,
             saved,
             answers: Answers::new(),
-            charts: Vec::new(),
+            looks: Vec::new(),
             autosave: Task::ready(()),
             _subscriptions: subscriptions,
         }
@@ -507,10 +507,9 @@ impl ConsoleTab {
         self.with_statements(window, cx, |tab, script, cx| {
             let statements = script.iter().map(|(_, bound)| bound.sql.clone()).collect();
             let output = tab.output.read(cx);
-            // A mistake in the SQL leaves no results. The charts wait until it is corrected.
+            // A mistake in the SQL leaves no results. The looks wait until it is corrected.
             if output.results().next().is_some() {
-                let charts = output.results().filter_map(|result| result.read(cx).data.read(cx).shown_chart(cx));
-                tab.charts = charts.collect();
+                tab.looks = output.results().map(|result| result.read(cx).data.read(cx).look(cx)).collect();
             }
             tab.output.update(cx, |output, cx| output.clear(cx));
             let command = Command::Run { statements, window: RowWindow::first(settings(cx).page_size) };
@@ -795,7 +794,7 @@ impl ConsoleTab {
         cx.subscribe(&view, |_, _, action: &Action, cx| cx.emit(action.clone())).detach();
         self.find_target(&view, cx);
         let data = view.read(cx).data.clone();
-        data.update(cx, |data, cx| self.charts.iter().for_each(|chart| data.go_on_with(chart, cx)));
+        data.update(cx, |data, cx| self.looks.iter().for_each(|look| data.go_on_with(look, cx)));
         self.output.update(cx, |output, cx| output.add(Pane::Result(view), cx));
     }
 
