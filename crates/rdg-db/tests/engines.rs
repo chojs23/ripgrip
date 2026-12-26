@@ -1094,6 +1094,22 @@ async fn stops_queries_and_sessions(server: Server) {
 /// A moment of winter and one of summer, when the clocks of Berlin are an hour ahead.
 const MOMENTS: [&str; 2] = ["2026-01-15 12:00:00", "2026-07-15 12:00:00"];
 
+async fn sessions_start_with_the_sql_of_their_data_source(server: Server) {
+    let mut fixture = Fixture::new(server).await;
+    let (startup, query) = match fixture.source.engine {
+        Engine::Postgres => ("SET search_path TO main; SET statement_timeout = '7s';", "SHOW statement_timeout"),
+        Engine::Mysql => ("SELECT 1; SET @a = '7s'", "SELECT @a"),
+        _ => ("PRAGMA busy_timeout = 7", "SELECT timeout || 's' FROM pragma_busy_timeout"),
+    };
+    fixture.source.startup = startup.into();
+    let mut session = connect(&fixture.source).await;
+    assert_eq!(rows(&mut session, query).await, [[Some("7s".to_owned())]]);
+
+    fixture.source.startup = "SELECT nothing".into();
+    let error = Session::connect(&fixture.source, &credentials(), &Tunnels::default()).await.err().unwrap();
+    assert!(error.message.starts_with("The startup SQL has failed: "), "{error:?}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]
 async fn sessions_are_in_the_time_zone_of_their_data_source() {
@@ -1162,6 +1178,7 @@ for_each_engine!(
     imports_a_file,
     imports_a_file_into_a_new_table,
     imports_a_sheet_of_excel,
+    sessions_start_with_the_sql_of_their_data_source,
     finds_the_rows_that_belong_to_a_row,
     renames_and_drops_what_is_in_a_database,
     creates_and_changes_a_table,

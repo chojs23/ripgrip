@@ -61,6 +61,7 @@ struct Fields {
     password: Entity<InputState>,
     aws_profile: Entity<InputState>,
     time_zone: Entity<InputState>,
+    startup: Entity<InputState>,
     /// The name of the database, or its file, number or region.
     database: Entity<InputState>,
     tls_ca: Entity<InputState>,
@@ -147,6 +148,7 @@ impl SourceDialog {
             password: field(""),
             aws_profile: field(&source.aws_profile),
             time_zone: field(&source.time_zone),
+            startup: field(&source.startup),
             database: field(&source.database),
             tls_ca: field(&source.tls_files.ca),
             tls_certificate: field(&source.tls_files.certificate),
@@ -161,6 +163,7 @@ impl SourceDialog {
             (&fields.aws_profile, tr!("One of ~/.aws/config, or the default if empty")),
             (&fields.database, database_hint(source.engine)),
             (&fields.time_zone, tr!("Empty for that of the server, or Asia/Seoul, +09:00")),
+            (&fields.startup, startup_hint(source.engine)),
             (&fields.tls_ca, tr!("Empty for those of the system")),
             (&fields.tls_certificate, tr!("If the server asks for one")),
             (&fields.ssh_server, tr!("user@host, if the database is behind one")),
@@ -182,6 +185,7 @@ impl SourceDialog {
             &fields.password,
             &fields.aws_profile,
             &fields.time_zone,
+            &fields.startup,
             &fields.database,
             &fields.tls_ca,
             &fields.tls_certificate,
@@ -225,6 +229,9 @@ impl SourceDialog {
         let mut source = self.source.clone();
         source.name = text(&self.fields.name);
         source.database = text(&self.fields.database);
+        if source.engine.is_relational() {
+            source.startup = text(&self.fields.startup).trim().to_owned();
+        }
         if !source.engine.is_file() {
             source.host = text(&self.fields.host);
             source.port = text(&self.fields.port).trim().parse().unwrap_or(source.engine.default_port());
@@ -305,6 +312,7 @@ impl SourceDialog {
             (&fields.host, host_hint(engine)),
             (&fields.user, user_hint(engine)),
             (&fields.database, database_hint(engine)),
+            (&fields.startup, startup_hint(engine)),
         ] {
             field.update(cx, |field, cx| field.set_placeholder(hint, window, cx));
         }
@@ -422,6 +430,8 @@ impl SourceDialog {
                     })
             }
         };
+        let rows = rows
+            .when(self.source.engine.is_relational(), |rows| rows.child(input(tr!("Startup SQL"), &fields.startup)));
         let read_only = Checkbox::new("read-only").label(tr!("Read-only")).checked(self.source.read_only).on_change(
             cx.listener(|form, read_only: &bool, _, cx| {
                 form.source.read_only = *read_only;
@@ -520,6 +530,14 @@ fn keychain_checkbox(checked: bool) -> Checkbox {
 
 fn host_hint(engine: Engine) -> &'static str {
     if engine == Engine::DynamoDb { tr!("http://localhost:8000, or AWS if empty") } else { "" }
+}
+
+fn startup_hint(engine: Engine) -> &'static str {
+    match engine {
+        Engine::Postgres => tr!("Runs in every new session, such as SET ROLE reader"),
+        Engine::Mysql => tr!("Runs in every new session, such as SET ROLE ALL"),
+        _ => tr!("Runs in every new session, such as PRAGMA foreign_keys = ON"),
+    }
 }
 
 fn user_hint(engine: Engine) -> &'static str {

@@ -203,6 +203,9 @@ pub struct DataSource {
     /// Of its sessions, such as `Asia/Seoul` or `+09:00`. Empty for that of the server.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub time_zone: String,
+    /// SQL that each new session runs first, such as `SET ROLE reader`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub startup: String,
     #[serde(default)]
     pub color: Option<SourceColor>,
     /// Keep the password in the system keychain instead of only in memory.
@@ -228,6 +231,7 @@ impl DataSource {
             ssh: None,
             read_only: false,
             time_zone: String::new(),
+            startup: String::new(),
             color: None,
             save_password: true,
         }

@@ -1169,7 +1169,11 @@
     "\\t is a tab, and \\x1f a character by its number": "\\t는 탭, \\x1f는 번호로 적은 글자",
     "Can be empty. MySQL has \\N": "비워 둘 수 있습니다. MySQL은 \\N",
     "Your own formats appear next to CSV and TSV when you export or copy rows, and among the delimiters when you import a file. Add one with +.": "직접 만든 형식은 행을 내보내거나 복사할 때 CSV, TSV 옆에 나오고, 파일을 가져올 때는 구분 문자 목록에 나옵니다. +로 추가하세요.",
-    "export import delimiter separator quotes encoding tsv": "내보내기 가져오기 구분 문자 따옴표 인코딩 export import csv tsv"
+    "export import delimiter separator quotes encoding tsv": "내보내기 가져오기 구분 문자 따옴표 인코딩 export import csv tsv",
+    "Startup SQL": "시작 SQL",
+    "Runs in every new session, such as SET ROLE reader": "새 세션마다 실행. 예: SET ROLE reader",
+    "Runs in every new session, such as SET ROLE ALL": "새 세션마다 실행. 예: SET ROLE ALL",
+    "Runs in every new session, such as PRAGMA foreign_keys = ON": "새 세션마다 실행. 예: PRAGMA foreign_keys = ON"
   },
   "messages": {
     "Schema": "스키마",
@@ -1496,6 +1500,7 @@
     "Replace NATURAL with USING": "NATURAL 대신 USING 쓰기",
     "Not done after {seconds} s": "{seconds}초 안에 끝나지 않았습니다",
     "Row {row}: {problem}": "{row}행: {problem}",
-    "Not a file of Excel: {problem}": "Excel 파일이 아닙니다: {problem}"
+    "Not a file of Excel: {problem}": "Excel 파일이 아닙니다: {problem}",
+    "The startup SQL has failed: {problem}": "시작 SQL이 실패했습니다: {problem}"
   }
 }
