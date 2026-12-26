@@ -40,8 +40,8 @@ use gpui_kit::{
     px, size,
 };
 use rdg_db::{
-    Console, DataSource, DbError, DbObject, Ended, ErrorKind, Look, ObjectKind, Outcome, Panel, PanelLayout, RunScope,
-    SavedTab, SecretStore, Settings, Store, TabContent, TableKind, WindowState, change::Item, source_folders,
+    Console, DataSource, DbError, DbObject, Ended, Engine, ErrorKind, Look, ObjectKind, Outcome, Panel, PanelLayout,
+    RunScope, SavedTab, SecretStore, Settings, Store, TabContent, TableKind, WindowState, change::Item, source_folders,
 };
 use uuid::Uuid;
 
@@ -70,6 +70,7 @@ use crate::{
     },
     backend::{Backend, Work},
     clips,
+    cloud_dialog::CloudDialog,
     compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
     copy_dialog::CopyForm,
@@ -466,6 +467,14 @@ impl MainWindow {
                 let folder = self.explorer.read(cx).current_folder(cx);
                 let source = DataSource { folder, ..DataSource::joining("") };
                 SourceDialog::create(source, backend, self.on_confirm(cx), window, cx);
+            }
+            Action::FindInCloud(id) => {
+                let account = id.as_ref().and_then(source).unwrap_or_else(|| DataSource::new(Engine::DynamoDb));
+                let app = cx.weak_entity();
+                let add = move |sources, cx: &mut App| {
+                    let _ = app.update(cx, |app, cx| app.add_sources(sources, cx));
+                };
+                CloudDialog::open(account, &self.workspace, add, window, cx);
             }
             Action::CopySources(ids) => self.copy_sources(ids, cx),
             Action::PasteSources => self.paste_sources(cx),

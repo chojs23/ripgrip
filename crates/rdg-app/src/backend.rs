@@ -23,6 +23,7 @@ use rdg_db::{
     Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Tunnels, Window,
     channels::Heard,
     client_tools::{self, Installed, Tool, ToolRun},
+    cloud::{self, Found},
     compare_rows::{RowChanges, RowComparison, RowDifferences, compare_rows},
     copy::TableCopy,
     copy_result::ResultCopy,
@@ -196,6 +197,19 @@ impl Backend {
     pub fn structure(&self, source: &DataSource, schema: &str) -> Job<Result<Structure>> {
         let (source, schema, access) = (source.clone(), schema.to_owned(), self.access.clone());
         self.spawn(async move { connect(&source, &access).await?.structure(&schema).await })
+    }
+
+    /// Looks in the AWS account that this data source for DynamoDB belongs to.
+    pub fn find_in_cloud(&self, account: &DataSource, regions: Vec<String>) -> Job<Result<Found>> {
+        let (account, access) = (account.clone(), self.access.clone());
+        self.spawn(async move {
+            let (credentials, proxy) = way_in(&account, Credentials::default(), &access).await?;
+            cloud::find(&account, &regions, credentials.password.as_deref(), proxy.as_ref()).await
+        })
+    }
+
+    pub fn aws_profiles(&self) -> Job<Vec<String>> {
+        self.spawn(cloud::profiles())
     }
 
     /// Looks for the programs that can do this.

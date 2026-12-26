@@ -31,7 +31,7 @@ use crate::{
 };
 
 pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone + 'static) -> PopupMenu {
-    let join = emit.clone();
+    let (join, find) = (emit.clone(), emit.clone());
     Engine::ALL
         .into_iter()
         .fold(menu.min_w(px(160.)), |menu, engine| {
@@ -43,6 +43,10 @@ pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone 
                 .on_click(move |_, _, cx| join(Action::NewJoiningSource, cx)),
         )
         .separator()
+        .item(
+            PopupMenuItem::new(tr!("Find in AWS Account…"))
+                .on_click(move |_, _, cx| find(Action::FindInCloud(None), cx)),
+        )
         .item(PopupMenuItem::new(tr!("Paste Data Source")).on_click(move |_, _, cx| emit(Action::PasteSources, cx)))
 }
 
@@ -282,6 +286,9 @@ fn open_menu(
             .when(has_schemas, |menu| menu.item(item(tr!("Choose Schemas…"), Action::ChooseSchemas(source))))
             .when(!joins, |menu| menu.item(item(tr!("Show Status"), Action::ShowStatus(source))))
             .when(engine == Engine::Redis, |menu| menu.item(item(tr!("Show Channels"), Action::ShowChannels(source))))
+            .when(engine == Engine::DynamoDb, |menu| {
+                menu.item(item(tr!("Find More in This Account…"), Action::FindInCloud(Some(source))))
+            })
             .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
             .separator()
             .item(item(tr!("Properties…"), Action::EditSource(source)))

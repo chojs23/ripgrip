@@ -10,16 +10,8 @@ use std::{
     sync::Arc,
 };
 
-use aws_config::{
-    BehaviorVersion, Region,
-    meta::region::ProvideRegion as _,
-    profile::{ProfileFileCredentialsProvider, ProfileFileRegionProvider},
-    provider_config::ProviderConfig,
-};
-use aws_credential_types::provider::{ProvideCredentials as _, error::CredentialsError};
 use aws_sdk_dynamodb::{
     Client,
-    config::Credentials,
     error::{ProvideErrorMetadata, SdkError},
     operation::execute_statement::{ExecuteStatementOutput, builders::ExecuteStatementFluentBuilder},
     types::{
@@ -27,20 +19,24 @@ use aws_sdk_dynamodb::{
         ScalarAttributeType, TableDescription,
     },
 };
-use aws_smithy_http_client::{
-    Connector,
-    tls::{Provider, rustls_provider::CryptoMode},
-};
 use futures_util::{StreamExt as _, stream};
 use rdg_sql::{Dialect, StatementKind, partiql, statement_kind};
 use serde_json::{Map, json};
 use tokio::sync::Notify;
 
 use self::items::{Cell, Items, cells};
-use super::{Finish, Sink, connection_error};
+use super::{Finish, Sink};
 use crate::{
     Catalog, ColumnInfo, DataSource, DbError, ErrorKind, Index, ProxyLogin, Result, Schema, Table, TableKind, Window,
+    aws::{self, failed},
 };
+
+const SERVICE: &str = "DynamoDB";
+
+/// Why DynamoDB did not do it.
+fn refused<E: ProvideErrorMetadata + Error + 'static, R: std::fmt::Debug + 'static>(error: SdkError<E, R>) -> DbError {
+    aws::refused(SERVICE, &error)
+}
 
 /// How many tables are looked at together.
 const TABLES_AT_ONCE: usize = 8;
@@ -101,52 +97,12 @@ impl Canceller {
 impl Connection {
     /// `secret` is the secret access key, if the data source has the id of one.
     pub async fn open(source: &DataSource, secret: Option<&str>, proxy: Option<&ProxyLogin>) -> Result<Self> {
-        let proxy = proxy.map(ProxyLogin::for_aws).transpose()?;
-        let http = aws_smithy_http_client::Builder::new().build_with_connector_fn(move |settings, components| {
-            let mut connector = Connector::builder().tls_provider(Provider::Rustls(CryptoMode::Ring));
-            connector.set_connector_settings(settings.cloned());
-            connector.set_sleep_impl(components.and_then(|components| components.sleep_impl()));
-            connector.set_proxy_config(proxy.clone());
-            connector.build()
-        });
-        let mut settings = aws_config::defaults(BehaviorVersion::latest()).http_client(http.clone());
-        let mut region = Some(source.database.clone()).filter(|name| !name.is_empty()).map(Region::new);
-        if !source.host.is_empty() {
-            settings = settings.endpoint_url(&source.host);
-        }
-        if !source.user.is_empty() {
-            let Some(secret) = secret.filter(|secret| !secret.is_empty()) else {
-                return Err(DbError::new(ErrorKind::Auth, "The access key needs its secret"));
-            };
-            settings = settings.credentials_provider(Credentials::new(&source.user, secret, None, None, "ripgrip"));
-        } else if !source.aws_profile.is_empty() {
-            // The library prefers the keys and the region in the environment to those of a
-            // profile, which could open another account than the one that was chosen.
-            let profile = &source.aws_profile;
-            if region.is_none() {
-                region = ProfileFileRegionProvider::builder().profile_name(profile).build().region().await;
-            }
-            let config = ProviderConfig::without_region().with_http_client(http).with_region(region.clone());
-            let provider = ProfileFileCredentialsProvider::builder().profile_name(profile).configure(&config).build();
-            settings = settings.profile_name(profile).credentials_provider(provider);
-        } else if !source.host.is_empty() {
-            // DynamoDB on this computer takes any key, but it has to have one.
-            settings = settings.credentials_provider(Credentials::new("local", "local", None, None, "ripgrip"));
-        }
-        if let Some(region) = region {
-            settings = settings.region(region);
-        }
-        let settings = settings.load().await;
-        if let Some(provider) = settings.credentials_provider() {
-            provider.provide_credentials().await.map_err(|error| no_credentials(&error, source))?;
-        }
-        let Some(region) = settings.region().map(ToString::to_string) else {
-            return Err(connection_error("There is no region, neither here nor in the AWS profile"));
-        };
+        let settings = aws::log_in(source, secret, proxy).await?;
+        let region = settings.region().map(ToString::to_string).unwrap_or_default();
         let client = Client::new(&settings);
         // This is the first time that DynamoDB sees the key.
         if let Err(error) = client.list_tables().limit(1).send().await {
-            let error = failed(error, source);
+            let error = failed(SERVICE, &error, source);
             // To read a table, nobody has to know what else there is.
             if !error.message.starts_with("AccessDenied") {
                 return Err(error);
@@ -422,57 +378,4 @@ fn table(name: &str, found: &TableDescription) -> Table {
             .collect(),
         foreign_keys: Vec::new(),
     }
-}
-
-/// Why DynamoDB did not do it.
-fn refused<E: ProvideErrorMetadata + Error + 'static, R: std::fmt::Debug + 'static>(error: SdkError<E, R>) -> DbError {
-    let Some(service) = error.as_service_error() else {
-        return connection_error(format!("Cannot reach DynamoDB: {}", reason(&error)));
-    };
-    let message = service.message().unwrap_or_default();
-    match service.code() {
-        // The others say what the message says too.
-        Some("ValidationException") | None if !message.is_empty() => DbError::query(message),
-        Some(code) => DbError::query(format!("{}: {message}", code.trim_end_matches("Exception"))),
-        None => DbError::query(reason(&error)),
-    }
-}
-
-/// The same while logging in, where the key can be the problem.
-fn failed<E: ProvideErrorMetadata + Error + 'static, R: std::fmt::Debug + 'static>(
-    error: SdkError<E, R>,
-    source: &DataSource,
-) -> DbError {
-    let code = error.as_service_error().and_then(|error| error.code()).unwrap_or_default().to_owned();
-    let is_key = ["UnrecognizedClient", "InvalidSignature", "IncompleteSignature", "ExpiredToken"];
-    let error = refused(error);
-    if !is_key.iter().any(|start| code.starts_with(start)) {
-        return error;
-    }
-    // A new secret only helps if it is one of ours.
-    let kind = if source.user.is_empty() { ErrorKind::Connection } else { ErrorKind::Auth };
-    DbError { kind, ..error }
-}
-
-/// Why there are no credentials to log in with.
-fn no_credentials(error: &CredentialsError, source: &DataSource) -> DbError {
-    let profile = Some(source.aws_profile.as_str()).filter(|name| !name.is_empty());
-    if profile.is_none() && matches!(error, CredentialsError::CredentialsNotLoaded(_)) {
-        return connection_error("This computer has no AWS credentials. Choose a profile, or give an access key");
-    }
-    let reason = reason(error);
-    let hint = if reason.to_ascii_lowercase().contains("sso") {
-        format!("\nLog in with: aws sso login --profile {}", profile.unwrap_or("default"))
-    } else {
-        String::new()
-    };
-    connection_error(format!("The AWS profile gives no credentials: {reason}{hint}"))
-}
-
-/// What everything else follows from. The outer errors only say that something failed.
-fn reason(mut error: &dyn Error) -> String {
-    while let Some(source) = error.source() {
-        error = source;
-    }
-    error.to_string()
 }

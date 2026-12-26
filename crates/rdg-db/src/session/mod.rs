@@ -879,6 +879,6 @@ pub(crate) fn not_relational(engine: Engine) -> DbError {
     DbError::query(format!("{} has nothing like that", engine.label()))
 }
 
-fn connection_error(error: impl std::fmt::Display) -> DbError {
+pub(crate) fn connection_error(error: impl std::fmt::Display) -> DbError {
     DbError::new(ErrorKind::Connection, error.to_string())
 }

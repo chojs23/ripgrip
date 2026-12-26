@@ -35,6 +35,11 @@ impl MainWindow {
         if sources.is_empty() {
             return self.show(Err(DbError::query(tr!("There is no data source on the clipboard"))), cx);
         }
+        self.add_sources(sources, cx);
+    }
+
+    /// Puts them into the folder that is selected in the explorer.
+    pub(super) fn add_sources(&mut self, sources: Vec<DataSource>, cx: &mut Context<Self>) {
         let folder = self.explorer.read(cx).current_folder(cx);
         match self.workspace.update(cx, |workspace, cx| workspace.paste(sources, &folder, cx)) {
             Ok(ids) => {

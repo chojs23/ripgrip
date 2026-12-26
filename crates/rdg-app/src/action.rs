@@ -17,6 +17,8 @@ pub enum Action {
     NewSource(Engine),
     /// One that joins the tables of the others.
     NewJoiningSource,
+    /// Looks for more in an AWS account: that of this data source, or one that the user names.
+    FindInCloud(Option<Uuid>),
     EditSource(Uuid),
     DuplicateSource(Uuid),
     RemoveSources(Vec<Uuid>),

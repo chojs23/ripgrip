@@ -13,6 +13,7 @@ mod change_dialog;
 mod channels_tab;
 mod chart;
 mod clips;
+mod cloud_dialog;
 mod compare_rows_tab;
 mod compare_tab;
 mod console;

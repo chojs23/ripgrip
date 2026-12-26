@@ -7,6 +7,7 @@
 //! - [`client_tools`]: runs `pg_dump` and its like
 //! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`guess`], [`copy`], [`copy_result`], [`compare`], [`compare_rows`],
 //!   [`chart`], [`diagram`], [`code`], [`complete`], [`find`] and [`navigate`]: features built on top of those
+//! - [`cloud`]: finds the databases of an AWS account
 //! - [`map`]: rows as points, lines and areas
 //! - [`joined`]: one query over the tables of several data sources
 //! - [`grants`] and [`roles`]: who there is, and who may do what
@@ -16,6 +17,7 @@
 //! - [`keys`]: what there is in Redis, which has none of the above
 
 mod askpass;
+mod aws;
 mod bookmarks;
 mod calendar;
 mod catalog;
@@ -24,6 +26,7 @@ pub mod change;
 pub mod channels;
 pub mod chart;
 pub mod client_tools;
+pub mod cloud;
 pub mod code;
 pub mod compare;
 pub mod compare_rows;
