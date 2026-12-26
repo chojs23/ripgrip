@@ -52,7 +52,7 @@ pub fn place_picker(
     let known = workspace.read(cx);
     let roots = known.sources().iter().flat_map(|source| known.with_databases(source.id));
     let sources: Vec<(Uuid, SharedString)> = roots
-        .filter(|source| source.engine.is_relational() && fits(source))
+        .filter(|source| source.engine.is_relational() && !source.joins && fits(source))
         .map(|source| (source.id, source.title().into()))
         .collect();
     let ids: Vec<Option<Uuid>> = sources.iter().map(|(id, _)| Some(*id)).collect();

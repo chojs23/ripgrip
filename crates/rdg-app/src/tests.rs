@@ -10,6 +10,7 @@ mod editor;
 mod explorer;
 mod files;
 mod help;
+mod joined;
 mod language;
 mod navigation;
 mod network;

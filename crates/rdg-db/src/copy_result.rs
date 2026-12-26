@@ -10,7 +10,7 @@ use crate::{
     import::{BATCH_BYTES, BATCH_ROWS},
 };
 
-/// MySQL has the shortest names: 64 letters. In PostgreSQL there can be 63 bytes.
+/// MySQL has the shortest names: 64 letters. In PostgreSQL there can be 63 bytes. SQLite has no limit.
 const NAME_BYTES: usize = 60;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,7 +41,7 @@ impl ResultCopy {
         rows: CopiedRows,
         to: EditTarget,
     ) -> Result<Self, String> {
-        let names = names(&result.columns);
+        let names = names(&result.columns, to.engine);
         let infos = names.into_iter().enumerate().map(|(index, name)| {
             let type_name = type_name(from, to.engine, result, index, catalog);
             ColumnInfo { name, type_name, ..ColumnInfo::default() }
@@ -97,11 +97,12 @@ impl ResultCopy {
 }
 
 /// Names that are different from each other, and not too long.
-fn names(columns: &[Column]) -> Vec<String> {
+fn names(columns: &[Column], engine: Engine) -> Vec<String> {
+    let longest = if engine == Engine::Sqlite { usize::MAX } else { NAME_BYTES };
     let mut names: Vec<String> = Vec::new();
     for (index, column) in columns.iter().enumerate() {
         let name = column.name.trim();
-        let name = &name[..name.floor_char_boundary(NAME_BYTES)];
+        let name = &name[..name.floor_char_boundary(longest)];
         let name = if name.is_empty() { format!("column{}", index + 1) } else { name.to_owned() };
         let is_taken = |name: &str| names.iter().any(|other| other.eq_ignore_ascii_case(name));
         let mut numbered = (2..).map(|number| format!("{name}_{number}"));

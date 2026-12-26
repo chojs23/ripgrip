@@ -106,7 +106,7 @@ impl Session {
             Driver::Redis(connection) => connection.clients().await?,
             Driver::Postgres(_) => self.table(POSTGRES_SESSIONS).await?,
             Driver::Mysql(_) => self.table(MYSQL_SESSIONS).await?,
-            Driver::Sqlite(_) | Driver::DynamoDb(_) => ResultSet::default(),
+            Driver::Sqlite(_) | Driver::Joined(_) | Driver::DynamoDb(_) => ResultSet::default(),
         };
         let session = |row: &Vec<Value>| ListedSession::read(self.engine, &list.columns, |column| &row[column]);
         Ok(list.rows.iter().filter_map(session).collect())

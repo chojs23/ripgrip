@@ -1337,7 +1337,13 @@
     "Stopped": "중단했습니다",
     "The SQL has not got to the routine": "SQL이 이 루틴을 실행하지 않고 끝났습니다",
     "The routine has ended": "루틴이 끝났습니다",
-    "The routine has ended with {rows}": "루틴이 끝났습니다. 결과: {rows}"
+    "The routine has ended with {rows}": "루틴이 끝났습니다. 결과: {rows}",
+    "Several Data Sources": "여러 데이터 소스",
+    "several data sources": "여러 데이터 소스",
+    "New Data Source That Joins Others": "여러 데이터 소스를 묶는 새 데이터 소스",
+    "Queries here can join the tables of all other data sources. The name of the data source goes in front of the table:": "여기에서는 다른 모든 데이터 소스의 테이블을 한 쿼리에서 JOIN할 수 있습니다. 테이블 앞에 데이터 소스 이름을 씁니다.",
+    "What a query needs is read into a temporary database on this computer.": "쿼리에 필요한 데이터만 이 컴퓨터의 임시 데이터베이스로 읽어 옵니다.",
+    "{table}: {rows}": "{table}: {rows}"
   },
   "messages": {
     "Schema": "스키마",
@@ -1712,6 +1718,17 @@
     "This database needs the extension pldbgapi for this. CREATE EXTENSION pldbgapi adds it.": "이 데이터베이스에 pldbgapi 확장이 필요합니다. CREATE EXTENSION pldbgapi로 추가할 수 있습니다.",
     "{name} cannot have this value": "{name}에 이 값을 넣을 수 없습니다",
     "The server does not end the routine": "서버가 루틴을 끝내지 않습니다",
-    "The server has sent a wrong number": "서버가 잘못된 번호를 보냈습니다"
+    "The server has sent a wrong number": "서버가 잘못된 번호를 보냈습니다",
+    "Over several data sources, only SELECT, WITH and VALUES can run": "여러 데이터 소스에서는 SELECT, WITH, VALUES만 실행할 수 있습니다",
+    "{table} needs the name of its data source in front, such as {example}": "{table}: 앞에 데이터 소스 이름이 필요합니다. 예: {example}",
+    "There is no data source {name}": "{name}: 없는 데이터 소스입니다",
+    "A data source called {name} needs another name for this, as SQLite uses that one itself": "{name}: SQLite가 직접 쓰는 이름이라 데이터 소스 이름을 바꿔야 합니다",
+    "Only {name} is needed, so the query runs there": "{name}만 필요해서 그곳에서 바로 실행합니다",
+    "{name} needs a password. Connect to it in the explorer first.": "{name}: 비밀번호가 필요합니다. 먼저 탐색기에서 연결하세요.",
+    "SQLite joins the tables of at most 10 data sources and schemas": "SQLite는 데이터 소스와 스키마를 합쳐 10개까지만 JOIN할 수 있습니다",
+    "{name}: 1 row read": "{name}: 1개 행 읽음",
+    "{name}: {rows} rows read": "{name}: {rows}개 행 읽음",
+    "{name} has more than {rows} rows for this query. Take fewer of them in a subquery, such as {example}": "{name}: 이 쿼리에 필요한 행이 {rows}개를 넘습니다. 서브쿼리로 줄이세요. 예: {example}",
+    "There are no plans for queries over several data sources": "여러 데이터 소스에 걸친 쿼리에는 실행 계획이 없습니다"
   }
 }

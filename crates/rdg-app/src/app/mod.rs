@@ -451,12 +451,20 @@ impl MainWindow {
     // ------------------------------------------------------------------------
 
     fn handle(&mut self, action: &Action, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(action) = self.workspace.read(cx).at_origin(action) {
+            return self.handle(&action, window, cx);
+        }
         let backend = self.workspace.read(cx).backend.clone();
         let source = |id: &Uuid| self.workspace.read(cx).source(*id).cloned();
         match action {
             Action::NewSource(engine) => {
                 let folder = self.explorer.read(cx).current_folder(cx);
                 let source = DataSource { folder, ..DataSource::new(*engine) };
+                SourceDialog::create(source, backend, self.on_confirm(cx), window, cx);
+            }
+            Action::NewJoiningSource => {
+                let folder = self.explorer.read(cx).current_folder(cx);
+                let source = DataSource { folder, ..DataSource::joining("") };
                 SourceDialog::create(source, backend, self.on_confirm(cx), window, cx);
             }
             Action::CopySources(ids) => self.copy_sources(ids, cx),
@@ -678,7 +686,7 @@ impl MainWindow {
             }
             Action::FindInData { source: id, scope } => {
                 let Some(source) = source(id) else { return };
-                if !source.engine.is_relational() {
+                if !source.engine.is_relational() || source.joins {
                     return self.say(
                         Status { text: tr!("Only tables of an SQL database can be searched").into(), is_error: true },
                         cx,

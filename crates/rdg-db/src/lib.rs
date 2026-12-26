@@ -7,6 +7,7 @@
 //! - [`client_tools`]: runs `pg_dump` and its like
 //! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`guess`], [`copy`], [`copy_result`], [`compare`], [`compare_rows`],
 //!   [`chart`], [`diagram`], [`code`], [`complete`], [`find`] and [`navigate`]: features built on top of those
+//! - [`joined`]: one query over the tables of several data sources
 //! - [`grants`] and [`roles`]: who there is, and who may do what
 //! - [`text_search`]: finds and replaces in many files
 //! - [`text_diff`]: compares two texts
@@ -49,6 +50,7 @@ pub mod grants;
 pub mod guess;
 mod history;
 pub mod import;
+pub mod joined;
 pub mod key_commands;
 pub mod key_edit;
 pub mod key_folders;

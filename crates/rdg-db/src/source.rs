@@ -200,6 +200,10 @@ pub struct DataSource {
     pub ssh: Option<Ssh>,
     #[serde(default)]
     pub read_only: bool,
+    /// This is no database, but queries here can use the tables of all other data sources. See
+    /// [`joined`](crate::joined).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub joins: bool,
     /// Of its sessions, such as `Asia/Seoul` or `+09:00`. Empty for that of the server.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub time_zone: String,
@@ -230,11 +234,17 @@ impl DataSource {
             tls_files: TlsFiles::default(),
             ssh: None,
             read_only: false,
+            joins: false,
             time_zone: String::new(),
             startup: String::new(),
             color: None,
             save_password: true,
         }
+    }
+
+    /// Brings all others together. To the user, it speaks the SQL of SQLite.
+    pub fn joining(name: &str) -> Self {
+        Self { name: name.to_owned(), joins: true, read_only: true, ..Self::new(Engine::Sqlite) }
     }
 
     /// Another database on the same server.
@@ -285,6 +295,9 @@ impl DataSource {
 
     /// The name DataGrip would suggest: `shop@localhost`, or the file name.
     pub fn suggested_name(&self) -> String {
+        if self.joins {
+            return "all".into();
+        }
         if self.engine.is_file() {
             return std::path::Path::new(&self.database)
                 .file_name()

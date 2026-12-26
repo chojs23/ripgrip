@@ -178,9 +178,11 @@ impl ConsoleTab {
                     tab.use_next_source(window, cx);
                 }
                 tab.find_targets(cx);
+                // A server that is known now can have databases that the text names.
+                tab.load_named(cx);
             }),
         ];
-        Self {
+        let tab = Self {
             document,
             output: cx.new(|_| Output::default()),
             _session_changed: Self::enter(&session, window, cx),
@@ -197,7 +199,23 @@ impl ConsoleTab {
             looks: Vec::new(),
             autosave: Task::ready(()),
             _subscriptions: subscriptions,
+        };
+        tab.load_named(cx);
+        tab
+    }
+
+    /// Completion and the checks need the structure of the data sources that a query joins.
+    fn load_named(&self, cx: &mut Context<Self>) {
+        if self.source.joins {
+            let (text, workspace) = (self.text(cx), self.workspace.clone());
+            // The workspace may be the one that calls this.
+            cx.defer(move |cx| workspace.update(cx, |workspace, cx| workspace.ensure_named_loaded(&text, cx)));
         }
+    }
+
+    /// Whether there are transactions and plans.
+    fn has_plans(&self) -> bool {
+        self.source.engine.is_relational() && !self.source.joins
     }
 
     pub fn source(&self) -> &DataSource {
@@ -312,6 +330,7 @@ impl ConsoleTab {
         // Undo can lead back to what is on disk.
         self.unsaved_text = self.path().is_none() || self.editor.read(cx).rope(cx) != self.saved;
         cx.emit(Edited);
+        self.load_named(cx);
         if self.path().is_some() {
             return cx.notify();
         }
@@ -662,7 +681,7 @@ impl ConsoleTab {
                 tab.output.update(cx, |output, cx| output.clear(cx));
                 tab.editor.update(cx, |editor, cx| editor.close_outputs(cx));
             }
-            let command = Command::Run { statements, window: RowWindow::first(settings(cx).page_size) };
+            let command = Command::Run { statements, window: RowWindow::first(settings(cx).page_size), afresh: true };
             tab.start(RunKind::Script(script), command, cx);
             if let Some(run) = tab.run.as_mut().filter(|_| in_editor) {
                 let places = tab.editor.update(cx, |editor, cx| {
@@ -688,7 +707,7 @@ impl ConsoleTab {
 
     /// Shows how the database runs the statements, instead of their rows.
     pub fn explain(&mut self, analyze: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.source.engine.is_relational() {
+        if !self.has_plans() {
             return;
         }
         let scope = match settings(cx).run_scope {
@@ -835,7 +854,8 @@ impl ConsoleTab {
 
     fn load_page(&mut self, kind: RunKind, sql: String, offset: usize, cx: &mut Context<Self>) {
         let window = RowWindow { offset, limit: Some(settings(cx).page_size) };
-        self.start(kind, Command::Run { statements: vec![sql], window }, cx);
+        let afresh = matches!(kind, RunKind::Refresh(_));
+        self.start(kind, Command::Run { statements: vec![sql], window, afresh }, cx);
     }
 
     fn submitted(&mut self, result: rdg_db::Result<()>, window: &mut Window, cx: &mut Context<Self>) {
@@ -884,6 +904,12 @@ impl ConsoleTab {
                 cx.emit(exported(result));
             }
             Event::Applied(result) => self.submitted(result, window, cx),
+            Event::Loading { table, rows } => {
+                if let Some(run) = &self.run {
+                    let progress = tr!("{table}: {rows}", table, rows = counted(rows, "row"));
+                    LongTask::set_progress(&run.task, progress, cx);
+                }
+            }
             // Only table tabs count rows, and only a dialog imports them.
             Event::Counted(_) | Event::Progress(_) | Event::WorkDone(_) | Event::Compared(_) => {}
             Event::Browsed { .. }
@@ -1065,7 +1091,7 @@ impl ConsoleTab {
         let (running, busy) = (self.is_running(), self.session.read(cx).is_busy);
         let session = self.session.read(cx);
         let pending = session.in_transaction && !session.is_busy;
-        let is_relational = self.source.engine.is_relational();
+        let (is_relational, has_plans) = (self.source.engine.is_relational(), self.has_plans());
         let execute = tinted_icon_button(IconName::Play, tr!("Execute"), !busy, colors.success, cx);
         let cancel = tinted_icon_button(IconName::Square, tr!("Cancel Running Statement"), running, colors.danger, cx);
         let format = icon_button(IconName::WandSparkles, tr!("Format SQL"), true, cx);
@@ -1087,15 +1113,17 @@ impl ConsoleTab {
             .child(execute.on_click(cx.listener(|tab, _, window, cx| tab.execute(settings(cx).run_scope, window, cx))))
             .child(cancel.on_click(cx.listener(|tab, _, _, cx| tab.session.read(cx).cancel())))
             .when(is_relational, |bar| {
-                bar.child(self.explain_button(!busy, cx)).child(format.on_click(cx.listener(|tab, _, window, cx| {
-                    tab.editor.update(cx, |editor, cx| editor.format(window, cx));
-                })))
+                bar.when(has_plans, |bar| bar.child(self.explain_button(!busy, cx))).child(format.on_click(
+                    cx.listener(|tab, _, window, cx| {
+                        tab.editor.update(cx, |editor, cx| editor.format(window, cx));
+                    }),
+                ))
             })
             .child(history.on_click(cx.listener(|tab, _, window, cx| tab.show_history(window, cx))))
             .child(in_editor)
             // Redis and DynamoDB take the parts of a transaction together, so there is nothing to
             // look at and take back.
-            .when(is_relational, |bar| {
+            .when(has_plans, |bar| {
                 bar.child(toolbar_separator(cx))
                     .child(self.transaction_menu(cx))
                     .child(commit.on_click(cx.listener(|tab, _, _, cx| tab.tell(Command::Commit, cx))))

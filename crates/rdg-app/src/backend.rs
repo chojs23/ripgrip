@@ -5,6 +5,7 @@
 //! runs while the app is idle.
 
 mod debug;
+mod reach;
 
 use std::{
     ops::Deref,
@@ -85,6 +86,8 @@ struct Access {
     saved: Arc<dyn SecretStore>,
     tunnels: Tunnels,
     proxy: Mutex<Option<Proxy>>,
+    /// All of them, for the queries that join their tables.
+    sources: Mutex<Vec<DataSource>>,
     log: SqlLog,
     /// Becomes true when the app ends. Every run of the debugger has a receiver.
     debuggers: watch::Sender<bool>,
@@ -98,6 +101,7 @@ impl Backend {
             saved,
             tunnels: Tunnels::default(),
             proxy: Mutex::default(),
+            sources: Mutex::default(),
             log: SqlLog::default(),
             debuggers: watch::Sender::default(),
         });
@@ -145,6 +149,11 @@ impl Backend {
     /// All connections from now on go through it.
     pub fn use_proxy(&self, proxy: Option<Proxy>) {
         *self.access.proxy.lock().unwrap() = proxy;
+    }
+
+    /// These are the data sources from now on.
+    pub fn use_sources(&self, sources: &[DataSource]) {
+        *self.access.sources.lock().unwrap() = sources.to_vec();
     }
 
     pub fn set_proxy_password(&self, password: Option<&str>) -> Result<()> {
@@ -337,6 +346,9 @@ async fn way_in(
 }
 
 async fn connect_with(source: &DataSource, typed: Credentials, access: &Arc<Access>) -> Result<Session> {
+    if source.joins {
+        return reach::join(access, None);
+    }
     let (credentials, proxy) = way_in(source, typed, access).await?;
     let (name, started) = (format!("{} {}", source.engine.label(), source.title()), Instant::now());
     let session = Session::connect_through(proxy.as_ref(), source, &credentials, &access.tunnels).await;
@@ -380,6 +392,8 @@ pub enum Command {
     Run {
         statements: Vec<String>,
         window: Window,
+        /// Otherwise, a query over several data sources uses the rows that it has read before.
+        afresh: bool,
     },
     /// Asks for the plans of statements. `analyze` runs them, and undoes their changes.
     Explain {
@@ -539,6 +553,11 @@ pub enum Event {
     Exported(Result<(PathBuf, Outcome)>),
     /// How far [`Command::Work`] or [`Command::CompareRows`] is.
     Progress(usize),
+    /// So many rows of a table are here, for a query over several data sources.
+    Loading {
+        table: String,
+        rows: usize,
+    },
     Compared(Box<Compared>),
     WorkDone(Result<Outcome>),
     Transaction {
@@ -604,7 +623,13 @@ impl Actor {
     async fn run(mut self, mut inbox: mpsc::UnboundedReceiver<Command>) {
         while let Some(command) = inbox.recv().await {
             match command {
-                Command::Run { statements, window } => self.run_all(statements, window).await,
+                Command::Run { statements, window, afresh } => {
+                    // Without a new place for its rows, there is no session either.
+                    if afresh && self.session.as_mut().is_some_and(|session| session.forget_rows().is_err()) {
+                        self.session = None;
+                    }
+                    self.run_all(statements, window).await;
+                }
                 Command::Search { statements, window, time, stop } => {
                     self.search(statements, window, time, &stop).await;
                 }
@@ -951,7 +976,10 @@ impl Actor {
 
     async fn session(&mut self) -> Result<&mut Session> {
         if self.session.is_none() {
-            let mut session = connect(&self.source, &self.access).await?;
+            let mut session = match self.source.joins {
+                true => reach::join(&self.access, Some(self.events.clone()))?,
+                false => connect(&self.source, &self.access).await?,
+            };
             if self.manual {
                 session.set_manual(true).await?;
             }

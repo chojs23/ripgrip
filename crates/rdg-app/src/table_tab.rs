@@ -278,7 +278,7 @@ impl TableTab {
         let sql = edit::table_query(self.engine(), &self.schema, &self.table, &page.filter, &page.order);
         let window = RowWindow { offset: page.offset, limit: Some(settings(cx).page_size) };
         self.requested = page;
-        self.send(Command::Run { statements: vec![sql], window }, cx);
+        self.send(Command::Run { statements: vec![sql], window, afresh: true }, cx);
     }
 
     fn send(&mut self, command: Command, cx: &mut Context<Self>) {
@@ -410,7 +410,11 @@ impl TableTab {
                 cx.emit(exported(result));
             }
             // Only consoles ask for plans, and only a dialog imports rows.
-            Event::Explained { .. } | Event::Progress(_) | Event::WorkDone(_) | Event::Compared(_) => {}
+            Event::Explained { .. }
+            | Event::Progress(_)
+            | Event::Loading { .. }
+            | Event::WorkDone(_)
+            | Event::Compared(_) => {}
             Event::Started { .. }
             | Event::Transaction { .. }
             | Event::Browsed { .. }

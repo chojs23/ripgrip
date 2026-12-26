@@ -7,7 +7,8 @@ use std::{
 
 use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use rdg_db::{
-    Catalog, Console, Credentials, DataSource, DbError, HiddenSchemas, Result, Schema, Settings, Store, Table,
+    Catalog, Console, Credentials, DataSource, DbError, DbObject, HiddenSchemas, Result, Schema, Settings, Store,
+    Table, joined,
     portable::{Imported, Portable},
     source_folders::{self, Moved},
 };
@@ -71,6 +72,7 @@ impl Workspace {
         for id in workspace.sources.iter().map(|s| s.id).collect::<Vec<_>>() {
             errors.extend(workspace.load_consoles(id).err());
         }
+        workspace.sources_changed();
         (workspace, errors.into_iter().next())
     }
 
@@ -90,6 +92,66 @@ impl Workspace {
         self.source(id).into_iter().chain(others)
     }
 
+    /// All data sources, with their databases and what is known of their structure.
+    fn structures(&self) -> impl Iterator<Item = (&DataSource, Option<&Catalog>)> {
+        let all = self.sources.iter().flat_map(|source| self.with_databases(source.id));
+        all.map(|source| (source, self.catalog(source.id)))
+    }
+
+    /// Tells the data sources that join the others what there is now.
+    fn sources_changed(&mut self) {
+        self.backend.use_sources(&self.sources);
+        let joining: Vec<Uuid> = self.sources.iter().filter(|source| source.joins).map(|source| source.id).collect();
+        if !joining.is_empty() {
+            let catalog = Arc::new(joined::catalog(self.structures()));
+            for id in joining {
+                self.states.entry(id).or_default().catalog = Some(catalog.clone());
+            }
+        }
+    }
+
+    /// Loads the structures of the data sources that a query over several of them names.
+    pub fn ensure_named_loaded(&mut self, sql: &str, cx: &mut Context<Self>) {
+        for source in joined::named(&self.sources, sql) {
+            let id = match source.parent {
+                None => source.id,
+                // The name of a table can look like that of a database.
+                Some(server) => {
+                    let has = |catalog: &Catalog| catalog.databases.contains(&source.database);
+                    if !self.catalog(server).is_some_and(has) {
+                        continue;
+                    }
+                    self.database_source(server, Some(&source.database));
+                    source.id
+                }
+            };
+            // Each letter that the user types would try again.
+            if self.state(id).is_none_or(|state| state.error.is_none()) {
+                self.ensure_loaded(id, cx);
+            }
+        }
+    }
+
+    /// The same action for the data source that a table really is in, if this one only joins it.
+    pub fn at_origin(&self, action: &Action) -> Option<Action> {
+        let origin = |source: &Uuid, schema: &str| {
+            self.source(*source).filter(|source| source.joins)?;
+            joined::origin(self.structures(), schema).map(|(source, schema)| (source.id, schema))
+        };
+        match action {
+            Action::OpenTable { source, schema, table, filter } => {
+                let (source, schema) = origin(source, schema)?;
+                Some(Action::OpenTable { source, schema, table: table.clone(), filter: filter.clone() })
+            }
+            Action::ShowDdl { source, object, column } => {
+                let (source, schema) = origin(source, &object.schema)?;
+                let object = DbObject { schema, ..object.clone() };
+                Some(Action::ShowDdl { source, object, column: column.clone() })
+            }
+            _ => None,
+        }
+    }
+
     pub fn state(&self, id: Uuid) -> Option<&SourceState> {
         self.states.get(&id)
     }
@@ -107,7 +169,9 @@ impl Workspace {
     /// between tables still know all of them.
     pub fn shown_schemas(&self, source: Uuid) -> impl Iterator<Item = &Schema> {
         let hidden = self.hidden_schemas(source);
-        let schemas = self.catalog(source).into_iter().flat_map(|catalog| &catalog.schemas);
+        // The tables that are joined are shown where they are.
+        let catalog = self.catalog(source).filter(|_| self.source(source).is_some_and(|source| !source.joins));
+        let schemas = catalog.into_iter().flat_map(|catalog| &catalog.schemas);
         schemas.filter(move |schema| hidden.is_none_or(|hidden| !hidden.contains(&schema.name)))
     }
 
@@ -137,6 +201,7 @@ impl Workspace {
         for database in self.states.entry(source.id).or_default().databases.iter_mut() {
             *database = source.for_database(&database.database);
         }
+        self.sources_changed();
         cx.notify();
         self.store.save_sources(&self.sources)?;
         if source.engine.is_file() {
@@ -155,6 +220,7 @@ impl Workspace {
             let state = self.states.entry(source.id).or_default();
             state.databases.iter_mut().for_each(|database| *database = source.for_database(&database.database));
         }
+        self.sources_changed();
         cx.notify();
         self.store.save_sources(&self.sources)
     }
@@ -187,6 +253,7 @@ impl Workspace {
     /// Adds what has come from another computer. The caller saves the settings.
     pub fn import(&mut self, new: Portable, settings: &mut Settings, cx: &mut Context<Self>) -> Result<Imported> {
         let added = new.add_to(&self.store, settings, &mut self.sources, &mut self.hidden_schemas);
+        self.sources_changed();
         cx.notify();
         // Also after an error, as a part of it may be there.
         self.store.save_sources(&self.sources)?;
@@ -207,6 +274,7 @@ impl Workspace {
         for database in self.states.remove(&id).into_iter().flat_map(|state| state.databases) {
             self.states.remove(&database.id);
         }
+        self.sources_changed();
         cx.notify();
         let forgotten = match self.hidden_schemas.remove(&id) {
             Some(_) => self.store.save_hidden_schemas(&self.hidden_schemas).and(forgotten),
@@ -218,6 +286,10 @@ impl Workspace {
     /// Connects and loads the structure in the background.
     pub fn refresh(&mut self, id: Uuid, cx: &mut Context<Self>) {
         let Some(source) = self.source(id) else { return };
+        if source.joins {
+            self.sources_changed();
+            return cx.notify();
+        }
         let job = self.backend.introspect(source);
         let workspace = cx.weak_entity();
         let stop = move |cx: &mut App| {
@@ -276,6 +348,7 @@ impl Workspace {
                 if state.catalog.replace(Arc::new(catalog)).is_none() {
                     cx.emit(FirstLoaded(id));
                 }
+                self.sources_changed();
             }
             Err(error) => {
                 if let Some(secret) = error.missing_secret() {

@@ -24,6 +24,7 @@ use crate::{
     explorer::Spot,
     language::{counted, tr},
     line_dialog::GoToLine,
+    source_dialog::kind_name,
     tasks::{LongTask, Tasks, duration},
     theme::{SMALL_TEXT, TEXT, dp, palette},
     widgets::{icon_button, opens_menu, small_text, spinner, text_button},
@@ -42,12 +43,13 @@ impl MainWindow {
             .on_click(cx.listener(|app, _, _, cx| app.go_to_panel(Panel::Notifications, None, cx)));
         let connection = self.tabs.active().map(|tab| tab.source(cx)).map(|source| {
             let place = match source.engine.is_file() {
+                _ if source.joins => String::new(),
                 true => source.database.clone(),
                 false if source.engine == Engine::DynamoDb => source.aws_place(),
                 false if source.user.is_empty() => format!("{}:{}", source.host, source.port),
                 false => format!("{}@{}:{}", source.user, source.host, source.port),
             };
-            let text = format!("{}  {place}", source.engine.label());
+            let text = format!("{}  {place}", kind_name(source));
             small_text(text, colors.text_muted).max_w(dp(320.)).min_w_0().truncate()
         });
         h_flex()

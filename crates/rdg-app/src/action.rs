@@ -15,6 +15,8 @@ use crate::data_search_tab::SearchScope;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     NewSource(Engine),
+    /// One that joins the tables of the others.
+    NewJoiningSource,
     EditSource(Uuid),
     DuplicateSource(Uuid),
     RemoveSources(Vec<Uuid>),

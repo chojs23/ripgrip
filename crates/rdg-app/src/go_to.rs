@@ -29,6 +29,7 @@ use crate::{
     search_list::{self, search_row},
     settings,
     settings_dialog::ITEMS,
+    source_dialog::kind_name,
     theme::{self, ROW_HEIGHT, SMALL_TEXT, TEXT, dp, palette},
     widgets::{plain, small_text},
     workspace::Workspace,
@@ -266,7 +267,7 @@ impl GoTo {
                 open,
             };
             let source = thing(IconName::Database, tint, &root.name, Action::ShowSource(root.id));
-            things.push(Thing { place: root.engine.label().into(), ..source });
+            things.push(Thing { place: kind_name(root).into(), ..source });
             let consoles = workspace.state(root.id).map(|state| state.consoles.as_slice()).unwrap_or_default();
             things.extend(consoles.iter().map(|console| {
                 let open = Action::OpenConsole(console.clone());
@@ -467,7 +468,8 @@ impl GoTo {
     /// Tables that are not known yet look as if they did not exist.
     fn unknown(&self, cx: &App) -> Option<SharedString> {
         let workspace = self.workspace.read(cx);
-        let unknown = workspace.sources().iter().filter(|source| workspace.catalog(source.id).is_none());
+        let sources = workspace.sources().iter();
+        let unknown = sources.filter(|source| workspace.catalog(source.id).is_none());
         let names = unknown.map(|source| source.name.as_str()).collect::<Vec<_>>().join(", ");
         (!names.is_empty()).then(|| tr!("Not connected yet, so without tables: {names}", names).into())
     }
@@ -506,11 +508,13 @@ fn commands(window: &Window, cx: &App) -> Vec<Thing> {
         let name = tr!("New {engine} Data Source", engine = engine.label());
         thing(IconName::Plus, name, String::new(), Action::NewSource(engine))
     });
+    let joining = tr!("New Data Source That Joins Others").to_owned();
+    let joining = thing(IconName::Plus, joining, String::new(), Action::NewJoiningSource);
     let settings = ITEMS.iter().map(|item| {
         let place = tr!("Settings: {page}", page = item.page.title());
         thing(IconName::Settings, both_names(item.label), place, Action::ShowSetting(item.id))
     });
-    commands.chain(sources).chain(settings).collect()
+    commands.chain(sources).chain([joining]).chain(settings).collect()
 }
 
 impl Render for GoTo {

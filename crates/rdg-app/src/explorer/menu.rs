@@ -31,12 +31,17 @@ use crate::{
 };
 
 pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone + 'static) -> PopupMenu {
+    let join = emit.clone();
     Engine::ALL
         .into_iter()
         .fold(menu.min_w(px(160.)), |menu, engine| {
             let emit = emit.clone();
             menu.item(PopupMenuItem::new(engine.label()).on_click(move |_, _, cx| emit(Action::NewSource(engine), cx)))
         })
+        .item(
+            PopupMenuItem::new(tr!("Several Data Sources"))
+                .on_click(move |_, _, cx| join(Action::NewJoiningSource, cx)),
+        )
         .separator()
         .item(PopupMenuItem::new(tr!("Paste Data Source")).on_click(move |_, _, cx| emit(Action::PasteSources, cx)))
 }
@@ -241,16 +246,17 @@ fn open_menu(
 ) -> PopupMenu {
     let known = workspace.read(cx);
     let engine = known.source(node.source).map_or(Engine::Sqlite, |source| source.engine);
+    let joins = known.source(node.source).is_some_and(|source| source.joins);
     // With several databases, the schemas are under one of them.
     let has_schemas = known.catalog(node.source).is_some_and(|catalog| {
-        catalog.schemas.len() > 1 && (node.target == Target::Database || catalog.databases.is_empty())
+        !joins && catalog.schemas.len() > 1 && (node.target == Target::Database || catalog.databases.is_empty())
     });
     let arrangement = Arrangement::of(std::slice::from_ref(node), known);
     let item = |label: &'static str, action: Action| {
         let emit = emit.clone();
         PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
     };
-    let search = find_in_data(std::slice::from_ref(node), engine);
+    let search = find_in_data(std::slice::from_ref(node), engine).filter(|_| !joins);
     let beside = opening(node).map(|action| item(tr!("Open in Right Split"), Action::OpenBeside(Box::new(action))));
     let source = node.source;
     let menu = menu.min_w(px(180.));
@@ -272,9 +278,9 @@ fn open_menu(
         }
         Target::Source => menu
             .item(item(tr!("New Query Console"), Action::NewConsole(source)))
-            .item(item(tr!("Refresh"), Action::Refresh(source)))
+            .when(!joins, |menu| menu.item(item(tr!("Refresh"), Action::Refresh(source))))
             .when(has_schemas, |menu| menu.item(item(tr!("Choose Schemas…"), Action::ChooseSchemas(source))))
-            .item(item(tr!("Show Status"), Action::ShowStatus(source)))
+            .when(!joins, |menu| menu.item(item(tr!("Show Status"), Action::ShowStatus(source))))
             .when(engine == Engine::Redis, |menu| menu.item(item(tr!("Show Channels"), Action::ShowChannels(source))))
             .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
             .separator()

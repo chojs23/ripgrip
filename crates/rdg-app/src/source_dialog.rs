@@ -24,7 +24,7 @@ use crate::{
     backend::Backend,
     files::choose_file,
     language::{self, tr},
-    theme::{self, TEXT, dp, palette},
+    theme::{self, TEXT, code_font, dp, palette},
     widgets::{choice, dialog_button, dialog_footer, icon_label, plain, spoken},
 };
 
@@ -107,12 +107,17 @@ impl SourceDialog {
         window: &mut Window,
         cx: &mut App,
     ) {
+        let joins = source.joins;
         let form = cx.new(|cx| Self::new(source, is_new, named, backend, on_confirm, window, cx));
         // The dialog takes the focus when it is first drawn, so this has to wait.
         let fields = &form.read(cx).fields;
         let engine = form.read(cx).source.engine;
         let has_host_first = !engine.is_file() && engine != Engine::DynamoDb;
-        let first = if has_host_first { &fields.host } else { &fields.database };
+        let first = match has_host_first {
+            _ if joins => &fields.name,
+            true => &fields.host,
+            false => &fields.database,
+        };
         let first = first.focus_handle(cx);
         window.defer(cx, move |window, cx| first.focus(window, cx));
 
@@ -279,6 +284,7 @@ impl SourceDialog {
         let place = match source.engine {
             // AWS has one for everybody, and the profile can know the region.
             Engine::DynamoDb => return true,
+            _ if source.joins => return true,
             engine if engine.is_file() => source.database,
             _ => source.host,
         };
@@ -360,6 +366,24 @@ impl SourceDialog {
     fn rows(&self, cx: &mut Context<Self>) -> Div {
         let fields = &self.fields;
         let input = |label: &'static str, state| row(label, Input::new(state).aria_label(label));
+        let colors = std::iter::once(None).chain(SourceColor::ALL.map(Some));
+        let colors = colors.map(|color| self.color_choice(color, cx)).collect::<Vec<_>>();
+        let colors = row(tr!("Color"), h_flex().gap(dp(4.)).children(colors));
+        if self.source.joins {
+            let muted = palette(cx).text_muted;
+            let explained =
+                tr!("Queries here can join the tables of all other data sources. The name of the data source goes in \
+                 front of the table:");
+            let example = "SELECT … FROM shop.orders o\nJOIN crm.customers c ON c.id = o.customer_id";
+            let place = tr!("What a query needs is read into a temporary database on this computer.");
+            let texts = v_flex()
+                .gap(dp(8.))
+                .text_color(muted)
+                .child(spoken(explained))
+                .child(div().font_family(code_font(cx)).child(spoken(example)))
+                .child(spoken(place));
+            return v_flex().gap(dp(8.)).child(input(tr!("Name"), &fields.name)).child(colors).child(texts);
+        }
         let engine = choice(tr!("Database type"), Engine::ALL, self.source.engine, |engine| engine.label().into(), {
             let form = cx.weak_entity();
             move |engine, window, cx| {
@@ -438,9 +462,7 @@ impl SourceDialog {
                 cx.notify();
             }),
         );
-        let colors = std::iter::once(None).chain(SourceColor::ALL.map(Some));
-        let colors = colors.map(|color| self.color_choice(color, cx)).collect::<Vec<_>>();
-        rows.child(row(tr!("Color"), h_flex().gap(dp(4.)).children(colors))).child(row("", read_only))
+        rows.child(colors).child(row("", read_only))
     }
 
     fn color_choice(&self, color: Option<SourceColor>, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -499,13 +521,15 @@ impl Render for SourceDialog {
                 window.close_dialog(cx);
             }
         });
-        v_flex()
-            .text_size(TEXT)
-            .gap(dp(12.))
-            .child(self.rows(cx))
-            .children(self.test_result(cx))
-            .child(h_flex().justify_between().pt(dp(4.)).child(test).child(buttons))
+        v_flex().text_size(TEXT).gap(dp(12.)).child(self.rows(cx)).children(self.test_result(cx)).child(
+            h_flex().pt(dp(4.)).when(!self.source.joins, |row| row.child(test)).child(div().flex_1()).child(buttons),
+        )
     }
+}
+
+/// What kind of database it is.
+pub fn kind_name(source: &DataSource) -> &'static str {
+    if source.joins { tr!("several data sources") } else { source.engine.label() }
 }
 
 pub fn color_name(color: Option<SourceColor>) -> &'static str {

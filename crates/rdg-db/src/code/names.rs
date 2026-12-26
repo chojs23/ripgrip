@@ -140,9 +140,11 @@ impl<'a> Names<'a> {
     pub fn is_missing(&self, source: &Source) -> bool {
         let (Some(catalog), Origin::Table(names)) = (self.catalog, &source.origin) else { return false };
         let Some(name) = names.last().map(|name| self.outline.name(*name).to_ascii_lowercase()) else { return false };
-        // The catalog leaves out the schemas of the server itself.
+        // The catalog leaves out the schemas of the server itself. One without any table can be a data
+        // source that is not loaded yet.
         let schema = names.iter().rev().nth(1).map(|schema| self.outline.name(*schema));
-        let is_known = schema.is_none_or(|schema| catalog.schema(&schema).is_some()) && !catalog.schemas.is_empty();
+        let has_tables = |schema: String| catalog.schema(&schema).is_some_and(|schema| !schema.tables.is_empty());
+        let is_known = schema.is_none_or(has_tables) && !catalog.schemas.is_empty();
         let is_of_server = name.starts_with("pg_") || name.starts_with("sqlite_") || name == "dual";
         is_known
             && !is_of_server

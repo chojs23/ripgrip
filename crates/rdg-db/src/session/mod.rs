@@ -24,6 +24,7 @@ use crate::{
     channels::Heard,
     edit,
     import::{self, BATCH_BYTES, BATCH_ROWS, Import},
+    joined::{self, Reach},
     key_edit::KeyEdit,
     key_folders::Folder,
     keys::{Browse, KeyFacts, KeyKind},
@@ -91,6 +92,7 @@ enum Driver {
     Postgres(postgres::Connection),
     Mysql(Box<mysql::Connection>),
     Sqlite(sqlite::Connection),
+    Joined(Box<joined::Connection>),
     Redis(Box<redis::Connection>),
     DynamoDb(Box<dynamodb::Connection>),
 }
@@ -101,6 +103,7 @@ pub enum Canceller {
     Postgres(Box<postgres::Canceller>),
     Mysql(Box<mysql::Canceller>),
     Sqlite(sqlite::Canceller),
+    Joined(joined::Canceller),
     Redis(redis::Canceller),
     DynamoDb(dynamodb::Canceller),
 }
@@ -110,6 +113,7 @@ impl Canceller {
         match self {
             Canceller::Postgres(canceller) => canceller.cancel().await,
             Canceller::Mysql(canceller) => canceller.cancel().await,
+            Canceller::Joined(canceller) => canceller.cancel().await,
             Canceller::Sqlite(canceller) => {
                 canceller.cancel();
                 Ok(())
@@ -155,16 +159,7 @@ impl Session {
             (Err(error), Some(tunnel)) => return Err(tunnel.explain(error).await),
             (driver, _) => driver?,
         };
-        let mut session = Self {
-            driver,
-            _tunnel: tunnel,
-            engine: source.engine,
-            read_only: source.read_only,
-            database: source.database.clone(),
-            manual: false,
-            in_transaction: false,
-            log: None,
-        };
+        let mut session = Self { _tunnel: tunnel, ..Self::over(driver, source) };
         if source.engine.has_time_zones() && !source.time_zone.is_empty() {
             session.use_time_zone(&source.time_zone).await?;
         }
@@ -172,6 +167,31 @@ impl Session {
             session.start_with(&source.startup).await?;
         }
         Ok(session)
+    }
+
+    /// For queries over the tables of several data sources.
+    pub fn join(reach: Arc<dyn Reach>) -> Result<Self> {
+        Ok(Self::over(Driver::Joined(Box::new(joined::Connection::open(reach)?)), &DataSource::joining("")))
+    }
+
+    /// An empty database of SQLite. It is in memory until it becomes too large, and then in a file
+    /// that SQLite deletes at the end.
+    pub(crate) fn temporary() -> Result<Self> {
+        let nameless = DataSource { database: String::new(), ..DataSource::new(Engine::Sqlite) };
+        Ok(Self::over(Driver::Sqlite(sqlite::Connection::open(&nameless)?), &nameless))
+    }
+
+    fn over(driver: Driver, source: &DataSource) -> Self {
+        Self {
+            driver,
+            _tunnel: None,
+            engine: source.engine,
+            read_only: source.read_only,
+            database: source.database.clone(),
+            manual: false,
+            in_transaction: false,
+            log: None,
+        }
     }
 
     /// Without this SQL a session could see or change something else than the user expects, so
@@ -226,6 +246,7 @@ impl Session {
             Driver::Postgres(c) => Canceller::Postgres(Box::new(c.canceller())),
             Driver::Mysql(c) => Canceller::Mysql(Box::new(c.canceller())),
             Driver::Sqlite(c) => Canceller::Sqlite(c.canceller()),
+            Driver::Joined(c) => Canceller::Joined(c.canceller()),
             Driver::Redis(c) => Canceller::Redis(c.canceller()),
             Driver::DynamoDb(c) => Canceller::DynamoDb(c.canceller()),
         }
@@ -245,6 +266,7 @@ impl Session {
             Driver::Postgres(c) => c.take_notices(),
             Driver::Redis(c) => c.take_notices(),
             Driver::DynamoDb(c) => c.take_notices(),
+            Driver::Joined(c) => c.take_notices(),
             Driver::Mysql(_) | Driver::Sqlite(_) => Vec::new(),
         }
     }
@@ -259,6 +281,10 @@ impl Session {
 
     /// Switches between committing every statement and waiting for [`Self::commit`].
     pub async fn set_manual(&mut self, manual: bool) -> Result<()> {
+        // Nothing can change there.
+        if matches!(self.driver, Driver::Joined(_)) {
+            return Ok(());
+        }
         // MySQL commits by itself around DDL. A `BEGIN` sent earlier would then be
         // gone and later writes would commit at once, so there the server has to
         // keep track of the mode.
@@ -300,9 +326,17 @@ impl Session {
         Ok(())
     }
 
+    /// Lets a query over several data sources read all its rows again.
+    pub fn forget_rows(&mut self) -> Result<()> {
+        match &mut self.driver {
+            Driver::Joined(connection) => connection.forget_rows(),
+            _ => Ok(()),
+        }
+    }
+
     /// Runs one statement and passes the rows of `window` to the sink.
     pub async fn run(&mut self, sql: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {
-        if !self.engine.is_relational() {
+        if !self.engine.is_relational() || matches!(self.driver, Driver::Joined(_)) {
             return self.fetch(sql, window, sink, true).await;
         }
         let control = transaction_control(sql, self.engine);
@@ -601,6 +635,9 @@ impl Session {
     /// With `analyze` it does run, to measure each part. Its changes are undone, but
     /// not what lies outside of transactions, such as the next number of a sequence.
     pub async fn explain(&mut self, sql: &str, analyze: bool) -> Result<Plan> {
+        if matches!(self.driver, Driver::Joined(_)) {
+            return Err(DbError::query("There are no plans for queries over several data sources"));
+        }
         // Also without `analyze`: in Postgres, a mistake in the SQL would otherwise
         // break the open transaction.
         let [begin, _, undo] = self.step();
@@ -676,6 +713,8 @@ impl Session {
 
     pub async fn introspect(&mut self) -> Result<Catalog> {
         match &mut self.driver {
+            // It has no tables of its own. See [`joined::catalog`].
+            Driver::Joined(_) => return Ok(Catalog::default()),
             Driver::Redis(c) => return c.introspect().await,
             Driver::DynamoDb(c) => {
                 let (started, catalog) = (Instant::now(), c.introspect().await);
@@ -749,9 +788,7 @@ impl Session {
         let started = Instant::now();
         let copied = match &mut self.driver {
             Driver::Postgres(c) => c.copy_in(sql, next).await,
-            Driver::Mysql(_) | Driver::Sqlite(_) | Driver::Redis(_) | Driver::DynamoDb(_) => {
-                Err(DbError::query("Only PostgreSQL reads data this way"))
-            }
+            _ => Err(DbError::query("Only PostgreSQL reads data this way")),
         };
         if let Some(log) = &self.log {
             log.add(sql, started, copied.as_ref().map(|()| None));
@@ -775,6 +812,7 @@ impl Session {
             Driver::Postgres(c) => c.fetch(sql, with_cursor, of_user, self.in_transaction, window, sink).await,
             Driver::Mysql(c) => c.fetch(sql, window, sink).await,
             Driver::Sqlite(c) => c.fetch(sql, window, sink),
+            Driver::Joined(c) => c.fetch(sql, window, sink).await,
             Driver::Redis(c) => c.fetch(sql, window, sink).await,
             Driver::DynamoDb(c) => c.fetch(sql, window, sink).await,
         };

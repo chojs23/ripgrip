@@ -276,7 +276,7 @@ impl SqlEditor {
         });
         let moved = cx.observe(&state, |editor, _, cx| editor.follow_caret(cx));
         // The structure can arrive or change after the text.
-        let loaded = cx.observe(workspace, |editor, workspace, cx| {
+        let loaded = cx.observe_in(workspace, window, |editor, workspace, window, cx| {
             let catalog = workspace.read(cx).shared_catalog(editor.language.source.get());
             let is_same = match (&catalog, &editor.problems.catalog) {
                 (Some(new), Some(old)) => Arc::ptr_eq(new, old),
@@ -286,6 +286,12 @@ impl SqlEditor {
                 editor.marked = None;
                 editor.find_problems(cx);
                 editor.state.update(cx, |state, cx| state.refresh(cx));
+                // The user waits for the tables that belong behind this dot.
+                let state = editor.state.read(cx);
+                let is_after_dot = state.cursor().checked_sub(1).is_some_and(|dot| state.text().byte(dot) == b'.');
+                if is_after_dot && state.focus_handle(cx).is_focused(window) {
+                    window.dispatch_action(Box::new(ShowCompletions), cx);
+                }
             }
         });
         let set = settings::observe(cx, |editor, cx| {

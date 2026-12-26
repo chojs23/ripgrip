@@ -18,6 +18,7 @@ use crate::{
     action::{Action, DdlPlace, grouped},
     data_search_tab::SearchScope,
     language::{counted, tr},
+    source_dialog::kind_name,
     theme::{self, Palette},
     workspace::{SourceState, Workspace},
 };
@@ -229,14 +230,15 @@ impl Tree<'_> {
         let open = self.expanded.contains(&id);
         let tint = source.color.map_or(self.colors.link, theme::source_color);
         let state = workspace.state(source.id);
+        let icon = if source.joins { IconName::Combine } else { IconName::Database };
         let has_databases = workspace.catalog(source.id).is_some_and(|catalog| !catalog.databases.is_empty());
-        let node = self.push(id, 0, IconName::Database, tint, &source.name, Target::Source);
+        let node = self.push(id, 0, icon, tint, &source.name, Target::Source);
         node.open = Some(open);
         node.detail = match state {
             Some(state) if state.is_loading() => tr!("loading…").into(),
-            _ => source.engine.label().into(),
+            _ => kind_name(source).into(),
         };
-        if !has_databases {
+        if !has_databases && !source.joins {
             self.count_schemas(workspace);
         }
         let Some(state) = state.filter(|_| open) else { return };
