@@ -8,7 +8,7 @@ use gpui_kit::{
     Subscription, UniformListScrollHandle, Window,
     assets::IconName,
     base::TestSupportExt as _,
-    component::{scroll::ScrollableElement as _, tooltip::Tooltip, v_flex},
+    component::{ActiveTheme as _, scroll::ScrollableElement as _, tooltip::Tooltip, v_flex},
     div,
     prelude::{FluentBuilder as _, *},
     uniform_list,
@@ -62,8 +62,8 @@ pub struct Outline {
     panel: Panel,
     tab: Option<Tab>,
     lines: Vec<Line>,
-    /// The text that the lines are about, and its version.
-    seen: Option<(EntityId, usize)>,
+    /// What the lines were made from: the text with its version, and the theme.
+    seen: Option<(EntityId, usize, bool)>,
     selected: usize,
     focus: FocusHandle,
     scroll: UniformListScrollHandle,
@@ -113,14 +113,15 @@ impl Outline {
         }
         let Some(editor) = tab.editor(cx) else { return self.lines.clear() };
         let (id, editor) = (editor.entity_id(), editor.read(cx));
-        if self.panel == Panel::Problems {
-            self.lines = editor.findings(cx).into_iter().map(|finding| of_finding(finding, &colors)).collect();
-            return;
-        }
         // Reading a long script again takes a while, and most changes only move the caret.
-        let seen = Some((id, editor.version()));
+        let version = if self.panel == Panel::Problems { editor.problems_version() } else { editor.version() };
+        let seen = Some((id, version, cx.theme().is_dark()));
         if self.seen != seen {
             self.seen = seen;
+            if self.panel == Panel::Problems {
+                self.lines = editor.findings(cx).into_iter().map(|finding| of_finding(finding, &colors)).collect();
+                return;
+            }
             let statements = editor.statements(cx).into_iter().map(|statement| Line {
                 icon: IconName::Code,
                 tint: colors.link,

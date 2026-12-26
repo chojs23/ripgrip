@@ -186,6 +186,27 @@ pub const TYPES: &[&str] = &[
     "varchar",
 ];
 
+/// Where the keywords with each first letter start, and where the last ones end. The lexer asks
+/// for every word of a text, and with this only a few keywords are left to compare.
+const STARTS: [usize; 27] = {
+    let mut starts = [0; 27];
+    let mut index = 0;
+    while index < KEYWORDS.len() {
+        starts[(KEYWORDS[index].as_bytes()[0] - b'A') as usize + 1] = index + 1;
+        index += 1;
+    }
+    let mut letter = 1;
+    while letter < starts.len() {
+        if starts[letter] == 0 {
+            starts[letter] = starts[letter - 1];
+        }
+        letter += 1;
+    }
+    starts
+};
+
 pub fn is_keyword(word: &str) -> bool {
-    KEYWORDS.binary_search_by(|k| k.bytes().cmp(word.bytes().map(|b| b.to_ascii_uppercase()))).is_ok()
+    let Some(first) = word.bytes().next().filter(u8::is_ascii_alphabetic) else { return false };
+    let letter = usize::from(first.to_ascii_uppercase() - b'A');
+    KEYWORDS[STARTS[letter]..STARTS[letter + 1]].iter().any(|keyword| keyword.eq_ignore_ascii_case(word))
 }

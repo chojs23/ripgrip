@@ -41,8 +41,14 @@ impl ParameterStyles {
         if self.0.is_empty() || dialect == Dialect::Redis {
             return hidden;
         }
+        let mut starts = [false; 256];
+        for (before, _) in &self.0 {
+            starts[usize::from(before.as_bytes()[0])] = true;
+        }
         let mut position = 0;
-        while let Some(letter) = text[position..].chars().next() {
+        // Most of a long text has none, so this has to be fast.
+        while let Some(next) = text.as_bytes()[position..].iter().position(|byte| starts[usize::from(*byte)]) {
+            position += next;
             match self.read(&text[position..]) {
                 Some((name, length)) => {
                     let range = position..position + length;
@@ -58,7 +64,7 @@ impl ParameterStyles {
                     hidden.places.push(HiddenPlace { name, range, is_name });
                     position += length;
                 }
-                None => position += letter.len_utf8(),
+                None => position = text.ceil_char_boundary(position + 1),
             }
         }
         hidden

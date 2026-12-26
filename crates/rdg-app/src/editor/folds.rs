@@ -25,10 +25,10 @@ impl SqlEditor {
             // The library only looks at the lines that were edited.
             return self.offer_folds(cx);
         }
-        let (text, engine) = (self.text(cx), self.language.engine.get());
+        let (text, engine) = (self.rope(cx), self.language.engine.get());
         self.folding = Some(cx.spawn(async move |editor, cx| {
             cx.background_executor().timer(PAUSE).await;
-            let folds = cx.background_executor().spawn(async move { fold_ranges(&text, engine) }).await;
+            let folds = cx.background_executor().spawn(async move { fold_ranges(&text.to_string(), engine) }).await;
             let _ = editor.update(cx, |editor, cx| {
                 editor.folds.replace(folds);
                 editor.offer_folds(cx);

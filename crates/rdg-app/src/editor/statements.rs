@@ -3,7 +3,6 @@
 use std::ops::Range;
 
 use gpui_kit::{App, Context, SharedString, Window};
-use rdg_sql::split;
 
 use super::{ShowStatements, SqlEditor};
 use crate::{
@@ -21,14 +20,15 @@ pub struct Statement {
 
 impl SqlEditor {
     pub fn statements(&self, cx: &App) -> Vec<Statement> {
-        let text = self.text(cx);
+        let script = self.language.script.follow(self.state.read(cx).text(), self.language.engine.get(), cx);
+        let text = script.source();
         let mut counted = (0, 1);
         let statement = |range: Range<usize>| {
             counted.1 += text[counted.0..range.start].matches('\n').count();
             counted.0 = range.start;
             Statement { title: one_line(&text[range.clone()]), line: counted.1, start: range.start }
         };
-        split(&text, self.dialect()).into_iter().map(|s| s.range).map(statement).collect()
+        script.statements().map(statement).collect()
     }
 
     pub(super) fn show_statements(&mut self, _: &ShowStatements, window: &mut Window, cx: &mut Context<Self>) {

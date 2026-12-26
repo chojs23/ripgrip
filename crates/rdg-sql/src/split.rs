@@ -1,6 +1,6 @@
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 
-use crate::{Dialect, Token, TokenKind, redis, tokenize};
+use crate::{Dialect, Token, TokenKind, lexer, redis, tokenize};
 
 /// One statement in a script, without its delimiter or surrounding blank space.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,79 +22,123 @@ pub fn split(text: &str, dialect: Dialect) -> Vec<Statement> {
 pub struct Splitter {
     dialect: Dialect,
     /// What ends a statement. A script can change it.
-    delimiter: String,
+    pub(crate) delimiter: Arc<str>,
+}
+
+/// A part of a script: a statement, or a line that is only for the client. It starts where the one
+/// before has ended, and what is before that makes no difference to it.
+pub(crate) struct Cut {
+    pub statement: Option<Range<usize>>,
+    /// Behind the delimiter.
+    pub end: usize,
+    /// The text has ended first, so this part goes on if more comes.
+    pub is_open: bool,
 }
 
 impl Splitter {
     pub fn new(dialect: Dialect) -> Self {
-        Self { dialect, delimiter: ";".to_owned() }
+        Self { dialect, delimiter: ";".into() }
     }
 
     /// Returns the statements, and where the rest starts that needs more text. With
     /// `is_end` no more text comes, so there is no rest.
     pub fn split(&mut self, text: &str, is_end: bool) -> (Vec<Statement>, usize) {
-        if self.dialect == Dialect::Redis {
-            let mut commands = redis::split(text);
-            // The last line may go on in the next piece.
-            let rest = if is_end { None } else { commands.pop().map(|command| command.range.start) };
-            return (commands, rest.unwrap_or(text.len()));
+        let (mut statements, mut rest) = (Vec::new(), 0);
+        while rest < text.len() {
+            let cut = self.cut(text, rest);
+            if cut.is_open && !is_end {
+                break;
+            }
+            statements.extend(cut.statement.map(|range| Statement { range }));
+            rest = cut.end;
         }
-        let mut statements = Vec::new();
-        let mut builder = Builder::default();
-        let tokens = tokenize(text, self.dialect);
-        let (mut skip_until, mut rest) = (0, 0);
+        (statements, rest)
+    }
 
-        for (index, token) in tokens.iter().enumerate() {
+    pub(crate) fn cut(&mut self, text: &str, start: usize) -> Cut {
+        if self.dialect == Dialect::Redis {
+            return redis::cut(text, start);
+        }
+        let (mut builder, mut position) = (Builder::default(), start);
+        while position < text.len() {
+            let token = self.token(text, position);
+            position = token.end;
             let word = &text[token.range()];
-            if token.start < skip_until || token.is_trivia() && !self.is_run(word) {
+            if token.is_trivia() && !self.is_run(word) {
                 continue;
             }
 
             // These lines are for the client, the server never sees them.
-            let is_delimiter = self.dialect == Dialect::Mysql && word.eq_ignore_ascii_case("delimiter");
+            let is_delimiter = self.is_delimiter_command(word);
             let is_command = self.dialect == Dialect::Postgres && word == "\\";
-            if builder.is_empty() && (is_delimiter || is_command) {
-                let end = text[token.end..].find('\n').map(|n| token.end + n);
-                if end.is_none() && !is_end {
-                    return (statements, token.start);
-                }
-                let end = end.unwrap_or(text.len());
+            if builder.range.is_none() && (is_delimiter || is_command) {
+                let line_break = text[token.end..].find('\n').map(|n| token.end + n);
+                let end = line_break.unwrap_or(text.len());
                 let line = text[token.end..end].trim();
-                if is_delimiter && !line.is_empty() {
-                    self.delimiter = line.to_owned();
+                if is_delimiter && !line.is_empty() && line_break.is_some() {
+                    self.delimiter = line.into();
                 }
                 // `pg_dump` writes `\restrict` and `\unrestrict` around each file, as a
                 // protection that only matters to `psql`. Others must not be skipped.
-                if is_command && !line.starts_with("restrict") && !line.starts_with("unrestrict") {
-                    statements.push(Statement { range: token.start..token.end + line.len() });
-                }
-                (skip_until, rest) = (end, end);
-                continue;
+                let is_known = is_delimiter || line.starts_with("restrict") || line.starts_with("unrestrict");
+                let statement = (!is_known).then(|| token.start..token.end + line.len());
+                return Cut { statement, end, is_open: line_break.is_none() };
             }
 
-            let at_delimiter = matches!(token.kind, TokenKind::Punct | TokenKind::Operator | TokenKind::Param)
-                && text[token.start..].starts_with(&self.delimiter);
-            if at_delimiter && (self.delimiter != ";" || builder.depth == 0) {
-                builder.finish(&mut statements);
-                skip_until = token.start + self.delimiter.len();
-                rest = skip_until;
-                continue;
+            if self.is_delimiter(text, &token) && (&*self.delimiter != ";" || builder.depth == 0) {
+                return Cut { statement: builder.range, end: token.start + self.delimiter.len(), is_open: false };
             }
+            builder.push(text, &token);
+        }
+        Cut { statement: builder.range, end: text.len(), is_open: true }
+    }
 
-            let next = tokens[index + 1..].iter().find(|t| !t.is_trivia());
-            builder.push(text, token, next);
+    /// All tokens from here on, up to the next change of the delimiter.
+    pub(crate) fn tokens(&self, text: &str, mut start: usize) -> Vec<Token> {
+        if self.dialect == Dialect::Redis {
+            return redis::Tokens::new(text, start).collect();
         }
-        if is_end {
-            builder.finish(&mut statements);
-            rest = text.len();
+        let mut tokens = Vec::new();
+        while start < text.len() {
+            let token = self.token(text, start);
+            start = token.end;
+            tokens.push(token);
         }
-        (statements, rest)
+        tokens
+    }
+
+    /// The token that starts here, but only up to the delimiter: `END$$` is one word without it.
+    pub(crate) fn token(&self, text: &str, start: usize) -> Token {
+        let token = lexer::token(text, start, self.dialect);
+        if &*self.delimiter == ";" || is_literal(&token) || self.delimiter.contains(char::is_alphanumeric) {
+            return token;
+        }
+        match text[token.range()].find(&*self.delimiter) {
+            Some(length) if length > 0 => lexer::token(&text[..start + length], start, self.dialect),
+            _ => token,
+        }
+    }
+
+    fn is_delimiter(&self, text: &str, token: &Token) -> bool {
+        if self.delimiter.contains(char::is_alphanumeric) {
+            return text[token.range()] == *self.delimiter;
+        }
+        !is_literal(token) && text[token.start..].starts_with(&*self.delimiter)
+    }
+
+    pub(crate) fn is_delimiter_command(&self, word: &str) -> bool {
+        self.dialect == Dialect::Mysql && word.eq_ignore_ascii_case("delimiter")
     }
 
     /// MySQL runs what is in `/*!40101 … */`. Its dumps are full of these.
     fn is_run(&self, comment: &str) -> bool {
         self.dialect == Dialect::Mysql && (comment.starts_with("/*!") || comment.starts_with("/*M!"))
     }
+}
+
+/// It can have any signs inside, also the delimiter.
+fn is_literal(token: &Token) -> bool {
+    token.is_trivia() || matches!(token.kind, TokenKind::String | TokenKind::QuotedIdent)
 }
 
 /// The statement to run when the caret is at `offset`.
@@ -146,44 +190,31 @@ struct Builder {
     creates: bool,
     routine: bool,
     depth: usize,
+    /// The last word was an `END` that has closed a block.
     after_end: bool,
 }
 
 impl Builder {
-    fn is_empty(&self) -> bool {
-        self.range.is_none()
-    }
-
-    fn push(&mut self, text: &str, token: &Token, next: Option<&Token>) {
+    fn push(&mut self, text: &str, token: &Token) {
         let first = self.range.is_none();
         self.range.get_or_insert(token.range()).end = token.end;
         let after_end = std::mem::take(&mut self.after_end);
-        if token.kind != TokenKind::Keyword {
+        if token.kind != TokenKind::Keyword || !first && !self.creates {
             return;
         }
         match text[token.range()].to_ascii_uppercase().as_str() {
             "CREATE" if first => self.creates = true,
             "TRIGGER" | "PROCEDURE" | "FUNCTION" | "EVENT" if self.creates => self.routine = true,
             "BEGIN" if self.routine => self.depth += 1,
+            // `END IF`, `END LOOP`... close blocks that were never counted.
+            "IF" | "LOOP" | "WHILE" | "REPEAT" if after_end => self.depth += 1,
             // In `END CASE` the keyword closes the block that `END` already closed.
             "CASE" if self.depth > 0 && !after_end => self.depth += 1,
             "END" if self.depth > 0 => {
-                // `END IF`, `END LOOP`... close blocks that were never counted.
-                let closes_uncounted = next.is_some_and(|t| {
-                    matches!(text[t.range()].to_ascii_uppercase().as_str(), "IF" | "LOOP" | "WHILE" | "REPEAT")
-                });
-                if !closes_uncounted {
-                    self.depth -= 1;
-                }
+                self.depth -= 1;
                 self.after_end = true;
             }
             _ => {}
-        }
-    }
-
-    fn finish(&mut self, statements: &mut Vec<Statement>) {
-        if let Some(range) = std::mem::take(self).range {
-            statements.push(Statement { range });
         }
     }
 }

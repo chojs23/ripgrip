@@ -41,7 +41,7 @@ use uuid::Uuid;
 use self::{
     below::Below,
     columns::{Columns, SelectColumns},
-    highlight::{Folds, highlight},
+    highlight::{Folds, LONG_STATEMENT, Script, highlight},
     language::{IN_DATABASE, SqlLanguage},
     problems::Problems,
     stops::Stops,
@@ -222,12 +222,13 @@ impl SqlEditor {
             templates: Rc::default(),
             offered: Rc::default(),
             stops: Rc::default(),
+            script: Script::default(),
         };
         let (this, folds) = (cx.weak_entity(), Folds::default());
         let state = cx.new(|cx| {
             let end = text.len();
             let mut state = EditorState::new(window, cx).language("sql").soft_wrap(false);
-            highlight(&mut state, &language.engine, &folds, cx);
+            highlight(&mut state, &language.engine, &language.script, &folds, cx);
             state.set_fold_placeholder_renderer(Some(Rc::new(|_| placeholder())), cx);
             let lsp = state.lsp_mut();
             lsp.completion_provider = Some(Rc::new(language.clone()));
@@ -387,7 +388,8 @@ impl SqlEditor {
     pub fn set_language(&mut self, source: Uuid, engine: Engine, cx: &mut Context<Self>) {
         self.language.source.set(source);
         self.language.engine.set(engine);
-        self.state.update(cx, |state, cx| highlight(state, &self.language.engine, &self.folds, cx));
+        let SqlLanguage { engine, script, .. } = &self.language;
+        self.state.update(cx, |state, cx| highlight(state, engine, script, &self.folds, cx));
         self.check_new_text(cx);
         self.find_folds(cx);
     }
@@ -453,7 +455,7 @@ impl SqlEditor {
     /// Opens the SQL that creates what is named at a place in the text.
     fn show_declaration(&mut self, position: lsp_types::Position, cx: &mut Context<Self>) {
         let offset = self.state.read(cx).text().position_to_offset(&position);
-        if let Some((_, Declaration::Object { object, column })) = self.language.declaration(&self.text(cx), offset, cx)
+        if let Some((_, Declaration::Object { object, column })) = self.language.declaration(&self.rope(cx), offset, cx)
         {
             cx.emit(Action::ShowDdl { source: self.language.source.get(), object, column });
         }
@@ -483,7 +485,7 @@ impl SqlEditor {
 
     /// What the name at the caret stands for in the database.
     pub fn object_at_caret(&self, cx: &App) -> Option<DbObject> {
-        let text = self.text(cx);
+        let text = self.rope(cx);
         let declaration = |offset| self.language.declaration(&text, offset, cx).map(|(_, declaration)| declaration);
         let found = match declaration(self.caret(cx)) {
             // An alias stands for a table, which is named where the alias is defined.
@@ -639,18 +641,23 @@ impl SqlEditor {
             return;
         }
         let state = self.state.read(cx);
-        let text = state.text().to_string();
-        let caret = state.cursor();
-        let hidden = settings::settings(cx).parameters.styles().hide(&text, self.dialect());
-        let statement = if selection.is_empty() { statement_at(&hidden.text, caret, self.dialect()) } else { None };
-        let range = statement.map(|statement| statement.range);
+        let script = self.language.script.follow(state.text(), self.language.engine.get(), cx);
+        let around = script.around(state.cursor());
+        let caret = state.cursor() - around.start;
+        let range = if selection.is_empty() { script.statement_at(state.cursor()) } else { None };
         let usages = match selection.is_empty() {
-            true => range.as_ref().and_then(|_| self.usages(&text, caret, false, cx)).map(|usages| usages.places),
-            false => Some(same_as(&text, selection)),
+            true if around.text.len() > LONG_STATEMENT => None,
+            true => range.as_ref().and_then(|_| self.usages(&around.text, caret, false, cx)).map(|usages| {
+                let places = usages.places.into_iter();
+                places.map(|place| around.in_script(place)).collect()
+            }),
+            false => Some(same_as(script.source(), selection)),
         };
         let query = range.as_ref().filter(|_| settings::settings(cx).run_scope == RunScope::Query);
-        let query = query.and_then(|_| queries_at(&hidden.text, caret, self.dialect()).into_iter().next());
-        let range = query.or(range);
+        let query = query.and_then(|_| queries_at(&around.text, caret, self.dialect()).into_iter().next());
+        let range = query.map(|query| around.in_script(query)).or(range);
+        drop(around);
+        drop(script);
         let color = palette(cx).usage;
         let fill = |place: Range<usize>| RangeDecoration::new(place).with_style(RangeDecorationStyle::Fill);
         // A name that is used only once needs no attention.
@@ -777,6 +784,11 @@ impl SqlEditor {
 
     /// Keeps the places to fill in up to date, and goes to the first one of a new text.
     fn follow_stops(&mut self, cx: &mut Context<Self>) {
+        let SqlLanguage { templates, stops, .. } = &self.language;
+        // Mostly there is nothing to fill in, and then nobody needs a copy of the text.
+        if self.stops.is_empty() && stops.borrow().is_empty() && templates.borrow().is_empty() {
+            return self.mark_stops(cx);
+        }
         let (text, caret) = (self.text(cx), self.state.read(cx).cursor());
         self.stops.follow(&text, caret);
         let accepted = self.language.templates.borrow().accepted(&text);

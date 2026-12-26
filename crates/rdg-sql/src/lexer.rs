@@ -43,15 +43,20 @@ pub fn tokenize(text: &str, dialect: Dialect) -> Vec<Token> {
     if dialect == Dialect::Redis {
         return redis::tokenize(text);
     }
-    let mut lexer = Lexer { text, bytes: text.as_bytes(), dialect };
     let mut tokens = Vec::new();
-    let mut pos = 0;
-    while pos < text.len() {
-        let (kind, end) = lexer.next(pos);
-        tokens.push(Token { kind, start: pos, end });
-        pos = end;
+    let mut start = 0;
+    while start < text.len() {
+        let token = token(text, start, dialect);
+        start = token.end;
+        tokens.push(token);
     }
     tokens
+}
+
+/// The token of SQL that starts here. What comes before it makes no difference.
+pub(crate) fn token(text: &str, start: usize, dialect: Dialect) -> Token {
+    let (kind, end) = Lexer { text, bytes: text.as_bytes(), dialect }.next(start);
+    Token { kind, start, end }
 }
 
 struct Lexer<'a> {
@@ -61,7 +66,7 @@ struct Lexer<'a> {
 }
 
 impl Lexer<'_> {
-    fn next(&mut self, pos: usize) -> (TokenKind, usize) {
+    fn next(&self, pos: usize) -> (TokenKind, usize) {
         use TokenKind::*;
         let byte = self.bytes[pos];
         let peek = self.bytes.get(pos + 1).copied().unwrap_or(0);

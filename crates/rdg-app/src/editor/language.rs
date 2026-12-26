@@ -23,7 +23,10 @@ use rdg_db::{
 };
 use uuid::Uuid;
 
-use super::changes::Offer;
+use super::{
+    changes::Offer,
+    highlight::{LONG_STATEMENT, Script},
+};
 use crate::{
     language::{self, tr},
     settings::settings,
@@ -52,6 +55,7 @@ pub struct SqlLanguage {
     pub offered: Rc<RefCell<(String, Vec<Offer>)>>,
     /// The places to fill in of the change that was picked last.
     pub stops: Rc<RefCell<Vec<Range<usize>>>>,
+    pub script: Script,
 }
 
 /// What was typed for the popup, and its candidates with places to fill in.
@@ -63,6 +67,10 @@ pub struct Offered {
 }
 
 impl Offered {
+    pub fn is_empty(&self) -> bool {
+        self.candidates.is_empty()
+    }
+
     pub fn typed(&self) -> &str {
         &self.text[self.replace.clone()]
     }
@@ -83,8 +91,16 @@ impl Offered {
 }
 
 impl SqlLanguage {
-    pub fn declaration(&self, text: &str, offset: usize, cx: &App) -> Option<(Range<usize>, Declaration)> {
-        declaration(self.workspace.read(cx).catalog(self.source.get()), self.engine.get(), text, offset)
+    pub fn declaration(&self, text: &Rope, offset: usize, cx: &App) -> Option<(Range<usize>, Declaration)> {
+        let (catalog, engine) = (self.workspace.read(cx).catalog(self.source.get()), self.engine.get());
+        let script = self.script.follow(text, engine, cx);
+        let around = script.around(offset);
+        let (name, declaration) = declaration(catalog, engine, &around.text, offset - around.start)?;
+        let declaration = match declaration {
+            Declaration::Here(place) => Declaration::Here(around.in_script(place)),
+            object => object,
+        };
+        Some((around.in_script(name), declaration))
     }
 }
 
@@ -94,7 +110,7 @@ impl DefinitionProvider for SqlLanguage {
             start: text.offset_to_position(range.start),
             end: text.offset_to_position(range.end),
         };
-        let found = self.declaration(&text.to_string(), offset, cx).map(|(name, declaration)| {
+        let found = self.declaration(text, offset, cx).map(|(name, declaration)| {
             let (uri, target) = match declaration {
                 Declaration::Here(place) => (IN_TEXT, place),
                 // The answer to this can hold no object, only the question again.
@@ -120,25 +136,39 @@ impl CompletionProvider for SqlLanguage {
         _: &mut Window,
         cx: &mut App,
     ) -> Task<Result<CompletionResponse>> {
-        let sql = text.to_string();
-        let catalog = self.workspace.read(cx).catalog(self.source.get());
-        let completion = complete(catalog, &settings(cx).templates, self.engine.get(), &sql, offset);
+        let (catalog, engine) = (self.workspace.read(cx).catalog(self.source.get()), self.engine.get());
+        let script = self.script.follow(text, engine, cx);
+        let around = script.around(offset);
+        let (sql, caret) = (&*around.text, offset - around.start);
+        let explicit = trigger.trigger_kind == CompletionTriggerKind::INVOKED;
+        if !explicit && sql.len() > LONG_STATEMENT {
+            self.templates.take();
+            return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
+        }
+        let completion = complete(catalog, &settings(cx).templates, engine, sql, caret);
         let typed = &sql[completion.replace.clone()];
         // Nothing left to complete once the only match is already typed out.
         let done = completion.candidates.first().is_none_or(|c| c.insert.eq_ignore_ascii_case(typed));
-        let explicit = trigger.trigger_kind == CompletionTriggerKind::INVOKED;
-        let is_after_word = sql[..offset].ends_with([' ', '.']) || !typed.is_empty();
+        let is_after_word = sql[..caret].ends_with([' ', '.']) || !typed.is_empty();
         let wanted =
-            explicit || sql[..offset].ends_with('.') || is_after_word && typed.chars().count() >= completion.letters;
-        let candidates = if wanted && !done { completion.candidates } else { Vec::new() };
+            explicit || sql[..caret].ends_with('.') || is_after_word && typed.chars().count() >= completion.letters;
+        if done || !wanted {
+            self.templates.take();
+            return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
+        }
+        let replace = around.in_script(completion.replace);
+        let mut candidates = completion.candidates;
+        for start in candidates.iter_mut().filter_map(|candidate| candidate.start.as_mut()) {
+            *start += around.start;
+        }
         let item = |candidate: &Candidate| {
-            let start = candidate.start.unwrap_or(completion.replace.start);
-            let end = text.offset_to_position(completion.replace.end);
+            let start = candidate.start.unwrap_or(replace.start);
+            let end = text.offset_to_position(replace.end);
             item(candidate, lsp_types::Range { start: text.offset_to_position(start), end })
         };
         let items = candidates.iter().map(item).collect();
-        let candidates = candidates.into_iter().filter(|candidate| !candidate.stops.is_empty()).collect();
-        self.templates.replace(Offered { text: sql, replace: completion.replace, candidates });
+        candidates.retain(|candidate| !candidate.stops.is_empty());
+        self.templates.replace(Offered { text: script.source().to_owned(), replace, candidates });
         Task::ready(Ok(CompletionResponse::Array(items)))
     }
 
@@ -154,9 +184,12 @@ impl CompletionProvider for SqlLanguage {
 impl HoverProvider for SqlLanguage {
     fn hover(&self, text: &Rope, offset: usize, _: &mut Window, cx: &mut App) -> Task<Result<Option<Hover>>> {
         let (catalog, engine) = (self.workspace.read(cx).catalog(self.source.get()), self.engine.get());
-        let sql = text.to_string();
-        let around = || self.around.get().then(|| describe_call(catalog, engine, &sql, offset)).flatten();
-        let found = describe(catalog, engine, &sql, offset).or_else(around);
+        let script = self.script.follow(text, engine, cx);
+        let around = script.around(offset);
+        let (sql, offset) = (&*around.text, offset - around.start);
+        let call = || self.around.get().then(|| describe_call(catalog, engine, sql, offset)).flatten();
+        let found = describe(catalog, engine, sql, offset).or_else(call);
+        let found = found.map(|(place, value)| (around.in_script(place), value));
         let hover = found.map(|(place, value)| Hover {
             contents: HoverContents::Markup(MarkupContent {
                 kind: MarkupKind::Markdown,

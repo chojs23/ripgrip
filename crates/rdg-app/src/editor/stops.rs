@@ -20,6 +20,10 @@ struct Place {
 }
 
 impl Stops {
+    pub fn is_empty(&self) -> bool {
+        self.places.is_empty()
+    }
+
     /// Starts with new places. If they are in the current place, the others come after them.
     pub fn enter(&mut self, text: String, places: Vec<Range<usize>>) -> Option<Range<usize>> {
         let place = |range: Range<usize>| Place { name: text[range.clone()].to_owned(), range };

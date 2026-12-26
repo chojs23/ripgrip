@@ -1,6 +1,6 @@
 use rdg_sql::{
-    Bound, Dialect, Expected, Letters, LineChange, Lines, Meaning, ParameterStyles, Place, Splitter, Style, TokenKind,
-    completion_context, delete_lines, duplicate, folds, format, inspect, join_lines, meaning_at, move_lines,
+    Bound, Dialect, Expected, Letters, LineChange, Lines, LiveScript, Meaning, ParameterStyles, Place, Splitter, Style,
+    TokenKind, completion_context, delete_lines, duplicate, folds, format, inspect, join_lines, meaning_at, move_lines,
     parameters, partiql, redis_arguments, reverse_lines, single_table, sort_lines, split, statement_at,
     toggle_block_comment, toggle_case, toggle_comment, tokenize,
 };
@@ -58,6 +58,29 @@ fn keeps_mysql_procedure_bodies_together() {
 fn honours_the_mysql_delimiter_command() {
     let script = "DELIMITER //\ncreate procedure p() begin select 1; end//\nDELIMITER ;\nselect 2;";
     assert_eq!(statements(script, Dialect::Mysql), ["create procedure p() begin select 1; end", "select 2"]);
+}
+
+#[test]
+fn ends_a_statement_at_a_delimiter_next_to_a_word() {
+    let script = "DELIMITER $$\ncreate procedure p() begin select 1; end$$\nselect 2$$";
+    assert_eq!(statements(script, Dialect::Mysql), ["create procedure p() begin select 1; end", "select 2"]);
+}
+
+#[test]
+fn a_script_stays_cut_while_it_changes() {
+    let mut text = "select 1;\nselect 'a', ${id};\nDELIMITER //\nselect 3; select 4//\nselect 5".to_owned();
+    let mut script = LiveScript::new(Dialect::Mysql, ParameterStyles::new("${name}"));
+    script.update(text.clone());
+    // A quote that is not closed yet, two statements in one, another delimiter, and all of it back.
+    let changes = [("'a'", "'a"), ("'a", "'a'"), ("1;", "1"), ("//\nselect 3", ";;\nselect 3"), ("4//", "4;;")];
+    for (old, new) in changes {
+        text = text.replacen(old, new, 1);
+        script.update(text.clone());
+        let found: Vec<_> = script.statements().map(|range| &script.text()[range]).collect();
+        assert_eq!(found, statements(&text.replace("${id}", ":____"), Dialect::Mysql), "after {old} became {new}");
+    }
+    let around = script.around(text.find("4").unwrap());
+    assert_eq!(around.text.trim(), "select 3; select 4;");
 }
 
 #[test]

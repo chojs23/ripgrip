@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 
-use crate::{Statement, Token, TokenKind, Warning, redis_commands::COMMANDS};
+use crate::{Dialect, Token, TokenKind, Warning, redis_commands::COMMANDS, split, split::Cut};
 
 /// What running a command does to the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,30 +42,52 @@ pub fn redis_command<'a>(words: impl IntoIterator<Item = &'a str>) -> Option<&'s
 }
 
 pub(crate) fn tokenize(text: &str) -> Vec<Token> {
-    let mut tokens: Vec<Token> = Vec::new();
-    // Where the first word of this line is, and how many there are so far.
-    let (mut first, mut words) = (0..0, 0);
-    let mut start = 0;
-    while start < text.len() {
+    Tokens::new(text, 0).collect()
+}
+
+/// The tokens from the start of a line on.
+pub(crate) struct Tokens<'a> {
+    text: &'a str,
+    start: usize,
+    /// The first word of this line.
+    first: Range<usize>,
+    /// How many of them the line has so far.
+    words: usize,
+}
+
+impl<'a> Tokens<'a> {
+    pub(crate) fn new(text: &'a str, start: usize) -> Self {
+        Self { text, start, first: start..start, words: 0 }
+    }
+}
+
+impl Iterator for Tokens<'_> {
+    type Item = Token;
+
+    fn next(&mut self) -> Option<Token> {
+        let (text, start) = (self.text, self.start);
         let rest = &text[start..];
-        let (kind, length) = if rest.starts_with(|c: char| c.is_ascii_whitespace()) {
+        let (kind, length) = if rest.is_empty() {
+            return None;
+        } else if rest.starts_with(|c: char| c.is_ascii_whitespace()) {
             let length = rest.find(|c: char| !c.is_ascii_whitespace()).unwrap_or(rest.len());
             if rest[..length].contains('\n') {
-                words = 0;
+                self.words = 0;
             }
             (TokenKind::Whitespace, length)
-        } else if words == 0 && rest.starts_with('#') {
+        } else if self.words == 0 && rest.starts_with('#') {
             (TokenKind::Comment, rest.find('\n').unwrap_or(rest.len()))
         } else {
             let length = word_length(rest);
             let word = &rest[..length];
-            words += 1;
-            if words == 1 {
-                first = start..start + length;
+            self.words += 1;
+            if self.words == 1 {
+                self.first = start..start + length;
             }
-            let has_subcommand = || redis_command([&text[first.clone()], word]).is_some_and(|c| c.name.contains(' '));
+            let has_subcommand =
+                || redis_command([&text[self.first.clone()], word]).is_some_and(|c| c.name.contains(' '));
             let kind = match word {
-                _ if words == 1 || words == 2 && has_subcommand() => TokenKind::Keyword,
+                _ if self.words == 1 || self.words == 2 && has_subcommand() => TokenKind::Keyword,
                 _ if word.contains(['"', '\'']) => TokenKind::String,
                 _ if word.starts_with(|c: char| c.is_ascii_digit() || c == '-') && word.parse::<f64>().is_ok() => {
                     TokenKind::Number
@@ -74,10 +96,9 @@ pub(crate) fn tokenize(text: &str) -> Vec<Token> {
             };
             (kind, length)
         };
-        tokens.push(Token { kind, start, end: start + length });
-        start += length;
+        self.start = start + length;
+        Some(Token { kind, start, end: self.start })
     }
-    tokens
 }
 
 /// Up to the next space that is not in quotes.
@@ -99,21 +120,22 @@ fn word_length(text: &str) -> usize {
     bytes.len()
 }
 
-pub(crate) fn split(text: &str) -> Vec<Statement> {
-    let mut commands: Vec<Statement> = Vec::new();
-    let mut is_new = true;
-    for token in tokenize(text) {
-        match token.kind {
-            TokenKind::Whitespace => is_new |= text[token.range()].contains('\n'),
-            TokenKind::Comment => {}
-            _ if is_new => {
-                commands.push(Statement { range: token.range() });
-                is_new = false;
+/// The next command, from the start of a line on.
+pub(crate) fn cut(text: &str, start: usize) -> Cut {
+    let mut command: Option<Range<usize>> = None;
+    for token in Tokens::new(text, start) {
+        match (token.kind, &mut command) {
+            (TokenKind::Whitespace, Some(_)) => {
+                if let Some(line_break) = text[token.range()].find('\n') {
+                    return Cut { statement: command, end: token.start + line_break + 1, is_open: false };
+                }
             }
-            _ => commands.last_mut().expect("the line has started").range.end = token.end,
+            (TokenKind::Whitespace | TokenKind::Comment, _) => {}
+            (_, Some(command)) => command.end = token.end,
+            (_, None) => command = Some(token.range()),
         }
     }
-    commands
+    Cut { statement: command, end: text.len(), is_open: true }
 }
 
 /// The arguments of one command, its name included. They are bytes, as a key or a value can
@@ -196,7 +218,7 @@ pub fn redis_quote(argument: &[u8]) -> String {
 
 /// Commands that lose data, or keep everybody else waiting.
 pub(crate) fn inspect(text: &str) -> Vec<Warning> {
-    let commands = split(text).into_iter().filter_map(|command| {
+    let commands = split(text, Dialect::Redis).into_iter().filter_map(|command| {
         let sql = &text[command.range.clone()];
         let name = sql.split_ascii_whitespace().next()?.to_ascii_uppercase();
         let message = match name.as_str() {

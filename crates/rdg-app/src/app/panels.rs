@@ -246,8 +246,7 @@ impl MainWindow {
             _ if is_open => None,
             Panel::Explorer | Panel::Files | Panel::Bookmarks | Panel::Structure => None,
             Panel::Problems => self.tabs.active().and_then(|tab| tab.editor(cx)).and_then(|editor| {
-                let worst = editor.read(cx).findings(cx).into_iter().map(|finding| finding.is_hint).min();
-                match worst? {
+                match editor.read(cx).worst_finding()? {
                     None => Some(colors.danger),
                     Some(false) => Some(colors.warning),
                     Some(true) => None,

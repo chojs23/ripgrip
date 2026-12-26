@@ -14,6 +14,7 @@ mod functions;
 mod inspect;
 mod lexer;
 mod lines;
+mod live;
 mod meaning;
 pub mod outline;
 mod parameters;
@@ -33,6 +34,7 @@ pub use lexer::{Token, TokenKind, tokenize};
 pub use lines::{
     Change as LineChange, delete_lines, duplicate, join_lines, move_lines, reverse_lines, sort_lines, toggle_case,
 };
+pub use live::{Around, LiveScript};
 pub use meaning::{Meaning, meaning_at};
 pub use parameters::{Bound, Hidden, Parameter, ParameterStyles, Place, parameters};
 pub use redis::{BadArgument, Effect, RedisCommand, redis_arguments, redis_command, redis_quote};

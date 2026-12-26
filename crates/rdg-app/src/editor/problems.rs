@@ -46,6 +46,8 @@ pub struct Problems {
     /// The structure that the text was checked with.
     pub catalog: Option<Arc<Catalog>>,
     check: Option<Task<()>>,
+    /// Counts the changes of the first two.
+    version: usize,
 }
 
 /// Picked in the menu of a problem.
@@ -89,10 +91,10 @@ impl SqlEditor {
         let workspace = self.language.workspace.read(cx);
         let is_locked = workspace.source(source).is_some_and(|source| source.read_only);
         self.problems.catalog = workspace.shared_catalog(source);
-        let (catalog, text) = (self.problems.catalog.clone(), self.text(cx));
+        let (catalog, text) = (self.problems.catalog.clone(), self.rope(cx));
         let wanted = Wanted::new(settings(cx), is_locked);
         if text.len() <= SMALL {
-            self.problems.found = wanted.check(catalog.as_deref(), engine, &text);
+            self.problems.found = wanted.check(catalog.as_deref(), engine, &text.to_string());
             self.problems.check = None;
             return self.mark_problems(cx);
         }
@@ -100,7 +102,7 @@ impl SqlEditor {
         self.mark_problems(cx);
         self.problems.check = Some(cx.spawn(async move |editor, cx| {
             cx.background_executor().timer(PAUSE).await;
-            let check = async move { wanted.check(catalog.as_deref(), engine, &text) };
+            let check = async move { wanted.check(catalog.as_deref(), engine, &text.to_string()) };
             let found = cx.background_executor().spawn(check).await;
             // A change of the text in the meantime has replaced this task.
             let _ = editor.update(cx, |editor, cx| {
@@ -137,6 +139,17 @@ impl SqlEditor {
         all
     }
 
+    pub fn problems_version(&self) -> usize {
+        self.problems.version
+    }
+
+    /// What [`Finding::is_hint`] is for the worst of them. A long script can have thousands, and
+    /// this is asked for every frame.
+    pub fn worst_finding(&self) -> Option<Option<bool>> {
+        let Problems { found, error, .. } = &self.problems;
+        error.iter().map(|_| None).chain(found.iter().map(|problem| Some(problem.is_hint))).min()
+    }
+
     /// Goes to the next place with a problem, or to the one before, and says what it is.
     pub(super) fn go_to_problem(&mut self, forward: bool, cx: &mut Context<Self>) {
         let (caret, mut all) = (self.caret(cx), self.findings(cx));
@@ -171,6 +184,7 @@ impl SqlEditor {
     }
 
     fn mark_problems(&mut self, cx: &mut Context<Self>) {
+        self.problems.version += 1;
         let Problems { found, error, .. } = &self.problems;
         let severity = |problem: &Problem| match problem.is_hint {
             true => DiagnosticSeverity::Hint,
