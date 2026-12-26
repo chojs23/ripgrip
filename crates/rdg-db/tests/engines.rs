@@ -1037,7 +1037,8 @@ async fn tells_how_it_is_doing(server: Server) {
             // Another test can make it at the same time.
             let _ = other.query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements SCHEMA public", Window::ALL).await;
             run(&mut other, "SELECT public.pg_stat_statements_reset()").await;
-            run(&mut other, "SELECT pg_sleep(0.3) AS visits").await;
+            // The time of a plain SELECT counts for the FETCH that reads its rows.
+            run(&mut other, "CREATE TABLE visits AS SELECT pg_sleep(0.3)::text").await;
         }
         Server::Sqlite => {}
         _ => {
