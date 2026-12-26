@@ -119,3 +119,31 @@ fn parameters_can_have_the_form_that_templates_use() {
     app.click("Run");
     assert_eq!(app.copy_cell("id", 0), "3");
 }
+
+#[test]
+fn results_can_be_shown_below_their_statements() {
+    let sql = "SELECT id, name FROM customers WHERE vip;\n\nUPDATE orders SET note = 'x' WHERE id < 4;\n\n\
+               SELECT missing FROM orders;|";
+    let mut app = Driver::open_editor(sql);
+    app.click("Results Below Their Statements");
+    app.key("secondary-a");
+    app.key("secondary-enter");
+    app.until_label("no such column: missing");
+    app.screenshot("results below");
+    assert_eq!(app.tabs(), ["console"]);
+
+    // They move with their statement, and leave with it.
+    app.key("left");
+    app.type_text("-- first\n\n");
+    app.until("the number of changed rows", |window| {
+        let mut texts = window.find_all_by_role(Role::Label).into_iter();
+        texts.find(|text| text.label().is_some_and(|label| label.starts_with("3 rows affected")))
+    });
+    assert_eq!(app.copy_cell("name", 0), "Ada Park");
+    app.click("Show in the Panel Below");
+    app.until_role(Role::Tab, "customers");
+    app.click_role(Role::MultilineTextInput, "SQL");
+    app.key("secondary-a");
+    app.key("backspace");
+    app.until("the outputs to go", |window| window.find_all_by_label("Close Result").is_empty().then_some(()));
+}

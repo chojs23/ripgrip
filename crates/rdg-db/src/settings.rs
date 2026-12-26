@@ -37,6 +37,8 @@ pub struct Settings {
     pub format_on_save: bool,
     pub editor: EditorLook,
     pub run_scope: RunScope,
+    /// What comes of a statement is shown right below it, instead of in a panel.
+    pub results_in_editor: bool,
     pub parameters: Parameters,
     pub format: Format,
     /// Made by the user. One with the name of a built-in template replaces it.
@@ -275,6 +277,7 @@ impl Default for Settings {
             format_on_save: false,
             editor: EditorLook::default(),
             run_scope: RunScope::default(),
+            results_in_editor: false,
             parameters: Parameters::default(),
             preview_tabs: false,
             tab_limit: None,

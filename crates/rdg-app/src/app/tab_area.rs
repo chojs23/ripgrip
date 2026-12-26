@@ -88,7 +88,7 @@ impl MainWindow {
         let Some(tab) = group.active() else { return div().into_any_element() };
         // The result area is an island of its own below the editor.
         let output = match tab {
-            Tab::Console(tab) => Some(tab.read(cx).output.clone()).filter(|output| !output.read(cx).is_empty()),
+            Tab::Console(tab) => tab.read(cx).panel(cx),
             _ => None,
         };
         let content = v_flex()

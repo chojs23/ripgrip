@@ -103,6 +103,10 @@ impl EventEmitter<ResultRequest> for ResultView {}
 impl EventEmitter<Action> for ResultView {}
 
 impl ResultView {
+    pub fn has_error(&self) -> bool {
+        self.error.is_some()
+    }
+
     pub fn new(
         title: String,
         sql: String,

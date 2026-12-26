@@ -205,6 +205,12 @@ impl DataView {
         (idle && changed, idle && !self.show_chart && grid.current(cx).is_some())
     }
 
+    /// How many rows it takes to show everything. Panels and charts need the room of many.
+    pub fn rows_to_show(&self, cx: &App) -> usize {
+        let is_tall = self.show_chart || self.show_value || self.show_record || self.grid.read(cx).is_turned(cx);
+        if is_tall { usize::MAX } else { self.data(cx).result.rows.len() }
+    }
+
     pub fn is_editable(&self, cx: &App) -> bool {
         self.data(cx).target.is_some()
     }

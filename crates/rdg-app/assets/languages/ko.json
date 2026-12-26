@@ -1039,7 +1039,12 @@
     "variables placeholders pattern template ${name} {{name}} #{name} %(name)s": "변수 매개변수 모양 패턴 템플릿 ${name} {{name}} #{name} %(name)s",
     "Other Forms of Parameters": "다른 모양의 매개변수",
     "Examples with a parameter called name, such as ${name} {{name}} %(name)s": "name이라는 매개변수를 쓰는 예를 띄어쓰기로 나누어 적으세요. 예: ${name} {{name}} %(name)s",
-    "Examples": "예"
+    "Examples": "예",
+    "Show in the Panel Below": "아래 패널에서 보기",
+    "Close Result": "결과 닫기",
+    "Results Below Their Statements": "문장 바로 아래에 결과 보기",
+    "Results below their statements": "문장 바로 아래에 결과 보기",
+    "output inline notebook in the editor": "출력 인라인 노트북 편집기 안에"
   },
   "messages": {
     "Schema": "스키마",

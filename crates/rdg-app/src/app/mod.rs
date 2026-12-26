@@ -55,8 +55,8 @@ use crate::{
             Back, ChangeWindow, ChooseRun, CloseAllTabs, CloseOtherTabs, CloseTab, CompareWith, Explain, FindCommand,
             Forward, GoToName, Hide, HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit, NextSplit,
             NextTab, OpenFile, OpenSettings, OpenTemplates, PasteEarlier, PinTab, PreviousSplit, PreviousTab, Quit,
-            Reload, ReopenTab, Run, Save, SaveAs, SelectInExplorer, ShowHistory, ShowRecent, ShowVersions, SplitDown,
-            SplitRight, SwitchTab, TurnSplit, Unsplit, UnsplitAll, Zoom, commands, menus,
+            Reload, ReopenTab, ResultsInEditor, Run, Save, SaveAs, SelectInExplorer, ShowHistory, ShowRecent,
+            ShowVersions, SplitDown, SplitRight, SwitchTab, TurnSplit, Unsplit, UnsplitAll, Zoom, commands, menus,
         },
         find_in_files::Within,
         groups::{Tabs, Which},
@@ -1348,6 +1348,12 @@ impl MainWindow {
         }
     }
 
+    fn on_results_in_editor(&mut self, _: &ResultsInEditor, _: &mut Window, cx: &mut Context<Self>) {
+        let turn = |settings: &mut Settings| settings.results_in_editor = !settings.results_in_editor;
+        let changed = settings::change(&self.workspace, cx, turn);
+        self.show(changed, cx);
+    }
+
     fn on_explain(&mut self, _: &Explain, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(Tab::Console(tab)) = self.tabs.active() {
             tab.update(cx, |tab, cx| tab.explain(false, window, cx));
@@ -1542,6 +1548,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_templates))
             .on_action(cx.listener(Self::on_run))
             .on_action(cx.listener(Self::on_choose_run))
+            .on_action(cx.listener(Self::on_results_in_editor))
             .on_action(cx.listener(Self::on_explain))
             .on_action(cx.listener(Self::on_show_history))
             .on_action(cx.listener(Self::on_reload))

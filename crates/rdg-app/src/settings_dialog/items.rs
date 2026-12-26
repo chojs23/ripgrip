@@ -71,7 +71,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(colors).collect()
 });
 
-const OTHERS: [Item; 31] = [
+const OTHERS: [Item; 32] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -238,6 +238,15 @@ const OTHERS: [Item; 31] = [
                 RunScope::Ask => tr!("Ask each time").into(),
             };
             pick(label, options, settings(cx).run_scope, name, |settings, scope| settings.run_scope = scope, cx)
+        },
+    },
+    Item {
+        id: "results-in-editor",
+        page: Page::Editor,
+        label: "Results below their statements",
+        words: "output inline notebook in the editor",
+        control: |_, label, cx| {
+            check(label, settings(cx).results_in_editor, |settings, on| settings.results_in_editor = on, cx)
         },
     },
     Item {

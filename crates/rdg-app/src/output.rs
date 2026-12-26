@@ -93,6 +93,11 @@ impl Output {
         self.log.is_empty()
     }
 
+    /// Whether there is more than the log.
+    pub fn has_tabs(&self) -> bool {
+        !self.tabs.is_empty()
+    }
+
     pub fn log(&mut self, kind: LogKind, text: &str, cx: &mut Context<Self>) {
         let text = match kind {
             LogKind::Statement => text.into(),

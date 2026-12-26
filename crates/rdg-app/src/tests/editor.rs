@@ -273,7 +273,8 @@ fn one_key_goes_from_problem_to_problem() {
 fn saving_can_format_the_sql() {
     let mut app = Driver::open_editor("select id from orders where id = 1|");
     app.click("Settings");
-    app.click_role(Role::ListItem, "SQL Editor");
+    app.click_field("Find Setting");
+    app.type_text("format saved");
     app.click("Format SQL when it is saved");
     app.key("escape");
     app.key("secondary-s");

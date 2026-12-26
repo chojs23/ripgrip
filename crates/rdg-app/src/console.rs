@@ -8,8 +8,8 @@ use std::{
 };
 
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Task,
-    Window,
+    AnyElement, AnyWindowHandle, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, SharedString,
+    Subscription, Task, Window,
     assets::IconName,
     component::{
         Sizable as _, Size,
@@ -33,7 +33,7 @@ use crate::{
     backend::{Command, Event, Execution, Rows},
     console_session::{ConsoleSession, User},
     data_view::Look,
-    editor::{Changed, SqlEditor},
+    editor::{Changed, PlaceId, SqlEditor},
     files::SqlFile,
     language::{self, counted, tr},
     output::{LogKind, Output, Pane},
@@ -41,14 +41,15 @@ use crate::{
     pick_dialog::{PickRow, one_line, pick},
     plan_view::PlanView,
     results::{ResultRequest, ResultView, exported},
-    settings::settings,
+    settings::{self, settings},
     statement_list::StatementList,
+    statement_output::{OutputRequest, StatementOutput},
     table_tab::read_only_mark,
     tasks::{LongTask, Origin},
     theme::palette,
     widgets::{
-        Question, ask, icon_button, long_menu, opens_menu, small_text, spinner, tinted_icon_button, toolbar,
-        toolbar_separator,
+        Question, ask, icon_button, long_menu, opens_menu, small_text, spinner, tinted_icon_button, toggle_button,
+        toolbar, toolbar_separator,
     },
     workspace::Workspace,
 };
@@ -96,8 +97,18 @@ struct Run {
     task: Entity<LongTask>,
     /// The last error, if there was one.
     error: Option<String>,
+    /// Where the output goes, if that is below the statements.
+    below: Option<BelowStatements>,
     /// Redraws the running time.
     _ticker: Task<()>,
+}
+
+/// Collects what comes of a statement until it is done.
+struct BelowStatements {
+    /// One for each statement of the run.
+    places: Vec<PlaceId>,
+    notes: Vec<(LogKind, SharedString)>,
+    results: Vec<Entity<ResultView>>,
 }
 
 enum RunKind {
@@ -120,6 +131,12 @@ struct Part {
     sql: String,
     /// From the comment above it.
     title: Option<String>,
+}
+
+impl Part {
+    fn range(&self) -> Range<usize> {
+        self.start..self.start + self.sql.len()
+    }
 }
 
 /// A part with the values of its parameters.
@@ -252,12 +269,32 @@ impl ConsoleTab {
     }
 
     fn unsaved_edits(&self, cx: &App) -> usize {
-        self.output.read(cx).results().map(|result| result.read(cx).data.read(cx).unsaved(cx)).sum()
+        self.results(cx).iter().map(|result| result.read(cx).data.read(cx).unsaved(cx)).sum()
+    }
+
+    /// All results that are open, wherever they are.
+    fn results(&self, cx: &App) -> Vec<Entity<ResultView>> {
+        let mut results: Vec<_> = self.output.read(cx).results().cloned().collect();
+        results.extend(self.results_below(None, cx));
+        results
+    }
+
+    /// The results below all statements in the editor, or below some of them.
+    fn results_below(&self, statements: Option<&[Range<usize>]>, cx: &App) -> Vec<Entity<ResultView>> {
+        let outputs = self.editor.read(cx).outputs(statements, cx);
+        outputs.iter().flat_map(|output| output.read(cx).results().to_vec()).collect()
+    }
+
+    /// The panel below the editor, unless everything in it is in the editor as well.
+    pub fn panel(&self, cx: &App) -> Option<Entity<Output>> {
+        let output = self.output.read(cx);
+        let is_needed = if settings(cx).results_in_editor { output.has_tabs() } else { !output.is_empty() };
+        is_needed.then(|| self.output.clone())
     }
 
     /// Finds out again which results can be edited.
     fn find_targets(&self, cx: &mut Context<Self>) {
-        for result in self.output.read(cx).results().cloned().collect::<Vec<_>>() {
+        for result in self.results(cx) {
             self.find_target(&result, cx);
         }
     }
@@ -458,6 +495,7 @@ impl ConsoleTab {
             // The rows of another database cannot be edited or paged here.
             if source.id != self.source.id {
                 self.output.update(cx, |output, cx| output.leave(&self.source, cx));
+                self.editor.update(cx, |editor, cx| editor.close_outputs(cx));
                 cx.emit(Action::info(tr!("Runs on {source} now", source = source.title())));
                 if let Document::Console(console) = &mut self.document {
                     console.database = source.parent.map(|_| source.database.clone());
@@ -503,8 +541,10 @@ impl ConsoleTab {
     /// Submits the edits of a result while the user works in it, and otherwise runs
     /// the SQL in the editor.
     pub fn execute_or_submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let shown = self.output.read(cx).shown_result().map(|result| result.read(cx).data.clone());
-        match shown.filter(|data| data.read(cx).is_editable(cx) && data.read(cx).contains_focus(window, cx)) {
+        let mut shown = self.results_below(None, cx);
+        shown.extend(self.output.read(cx).shown_result().cloned());
+        let mut shown = shown.into_iter().map(|result| result.read(cx).data.clone());
+        match shown.find(|data| data.read(cx).is_editable(cx) && data.read(cx).contains_focus(window, cx)) {
             Some(data) => data.update(cx, |data, cx| data.submit(window, cx)),
             None => self.execute(settings(cx).run_scope, window, cx),
         }
@@ -512,7 +552,11 @@ impl ConsoleTab {
 
     pub fn execute(&mut self, scope: RunScope, window: &mut Window, cx: &mut Context<Self>) {
         self.choose_parts(scope, window, cx, |tab, parts, window, cx| {
-            let count = tab.output.read(cx).unsaved_to_clear(cx);
+            let in_editor = settings(cx).results_in_editor;
+            let ranges: Vec<_> = parts.iter().map(Part::range).collect();
+            let below = tab.results_below(in_editor.then_some(&*ranges), cx);
+            let below: usize = below.iter().map(|result| result.read(cx).data.read(cx).unsaved(cx)).sum();
+            let count = if in_editor { below } else { below + tab.output.read(cx).unsaved_to_clear(cx) };
             tab.replace_results(count, window, cx, move |tab, window, cx| tab.check_and_run(parts.clone(), window, cx));
         });
     }
@@ -607,14 +651,25 @@ impl ConsoleTab {
     fn run_parts(&mut self, parts: Vec<Part>, window: &mut Window, cx: &mut Context<Self>) {
         self.with_values(parts, window, cx, |tab, script, cx| {
             let statements = script.iter().map(|step| step.bound.sql.clone()).collect();
-            let output = tab.output.read(cx);
+            let ranges: Vec<_> = script.iter().map(|step| step.part.range()).collect();
+            let in_editor = settings(cx).results_in_editor;
+            let old = if in_editor { tab.results_below(Some(&ranges), cx) } else { tab.results(cx) };
             // A mistake in the SQL leaves no results. The looks wait until it is corrected.
-            if output.results().next().is_some() {
-                tab.looks = output.results().map(|result| result.read(cx).data.read(cx).look(cx)).collect();
+            if !old.is_empty() {
+                tab.looks = old.iter().map(|result| result.read(cx).data.read(cx).look(cx)).collect();
             }
-            tab.output.update(cx, |output, cx| output.clear(cx));
+            if !in_editor {
+                tab.output.update(cx, |output, cx| output.clear(cx));
+                tab.editor.update(cx, |editor, cx| editor.close_outputs(cx));
+            }
             let command = Command::Run { statements, window: RowWindow::first(settings(cx).page_size) };
             tab.start(RunKind::Script(script), command, cx);
+            if let Some(run) = tab.run.as_mut().filter(|_| in_editor) {
+                let places = tab.editor.update(cx, |editor, cx| {
+                    ranges.into_iter().map(|statement| editor.await_output(statement, cx)).collect()
+                });
+                run.below = Some(BelowStatements { places, notes: Vec::new(), results: Vec::new() });
+            }
         });
     }
 
@@ -711,7 +766,7 @@ impl ConsoleTab {
         let task = LongTask::start(title, Origin::Tab(cx.entity_id()), stop, cx);
         // One run can follow another at once, such as a reload after a submit.
         self.end_run(cx);
-        self.run = Some(Run { started: Instant::now(), kind, task, error: None, _ticker: ticker });
+        self.run = Some(Run { started: Instant::now(), kind, task, error: None, below: None, _ticker: ticker });
         let user = User { console: cx.weak_entity(), window: self.window };
         self.session.update(cx, |session, cx| session.start(command, user, cx));
         self.busy_changed(cx);
@@ -727,12 +782,13 @@ impl ConsoleTab {
         if let Some(run) = self.run.take() {
             LongTask::end(&run.task, run.error.as_deref(), cx);
             self.session.update(cx, |session, cx| session.finish(cx));
+            self.editor.update(cx, |editor, cx| editor.stop_waiting(cx));
         }
     }
 
     fn busy_changed(&mut self, cx: &mut Context<Self>) {
         let busy = self.run.is_some() || self.session.read(cx).is_busy;
-        for result in self.output.read(cx).results().cloned().collect::<Vec<_>>() {
+        for result in self.results(cx) {
             result.update(cx, |result, cx| result.set_busy(busy, cx));
         }
         cx.notify();
@@ -817,6 +873,10 @@ impl ConsoleTab {
             Event::Transaction { result, .. } => {
                 if let Err(error) = result {
                     self.log(LogKind::Error, &error.message, cx);
+                    // It belongs to no statement, so that the editor has no place for it.
+                    if self.panel(cx).is_none() {
+                        cx.emit(Action::error(error.message));
+                    }
                 }
             }
             Event::Exported(result) => {
@@ -882,6 +942,46 @@ impl ConsoleTab {
             }
             Err(error) => self.failed(index, &error, cx),
         }
+        self.show_below(index, window, cx);
+    }
+
+    /// Puts what has come of a statement below it, if that is where the user wants it.
+    fn show_below(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(below) = self.run.as_mut().and_then(|run| run.below.as_mut()) else { return };
+        let Some(&place) = below.places.get(index) else { return };
+        let (notes, results) = (std::mem::take(&mut below.notes), std::mem::take(&mut below.results));
+        let output = cx.new(|_| StatementOutput::new(notes, results.clone()));
+        cx.subscribe_in(&output, window, Self::on_output_request).detach();
+        if !self.editor.update(cx, |editor, cx| editor.show_below(place, output, cx)) {
+            for result in results {
+                self.output.update(cx, |output, cx| output.add(Pane::Result(result), None, cx));
+            }
+        }
+    }
+
+    fn on_output_request(
+        &mut self,
+        output: &Entity<StatementOutput>,
+        request: &OutputRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match request {
+            OutputRequest::ToPanel(result) => {
+                output.update(cx, |output, cx| output.remove(result, cx));
+                if output.read(cx).results().is_empty() {
+                    self.editor.update(cx, |editor, cx| editor.close_output(output, cx));
+                }
+                self.output.update(cx, |output, cx| output.add(Pane::Result(result.clone()), None, cx));
+                cx.notify();
+            }
+            OutputRequest::Close => {
+                let (count, output) = (output.read(cx).unsaved(cx), output.clone());
+                self.replace_results(count, window, cx, move |tab, _, cx| {
+                    tab.editor.update(cx, |editor, cx| editor.close_output(&output, cx));
+                });
+            }
+        }
     }
 
     /// Reports an error in the log, and marks its place in the text.
@@ -925,6 +1025,9 @@ impl ConsoleTab {
         self.find_target(&view, cx);
         let data = view.read(cx).data.clone();
         data.update(cx, |data, cx| self.looks.iter().for_each(|look| data.go_on_with(look, cx)));
+        if let Some(below) = self.run.as_mut().and_then(|run| run.below.as_mut()) {
+            return below.results.push(view);
+        }
         let name = match self.run.as_ref().map(|run| &run.kind) {
             Some(RunKind::Script(script)) => script.get(index).and_then(|step| step.part.title.clone()),
             _ => None,
@@ -934,6 +1037,12 @@ impl ConsoleTab {
 
     fn log(&mut self, kind: LogKind, text: &str, cx: &mut Context<Self>) {
         self.output.update(cx, |output, cx| output.log(kind, text, cx));
+        if let Some(below) = self.run.as_mut().and_then(|run| run.below.as_mut())
+            && kind != LogKind::Statement
+        {
+            let text = language::message(text);
+            below.notes.extend(text.lines().map(|line| (kind, SharedString::from(line.to_owned()))));
+        }
         cx.notify();
     }
 
@@ -956,6 +1065,16 @@ impl ConsoleTab {
         let cancel = tinted_icon_button(IconName::Square, tr!("Cancel Running Statement"), running, colors.danger, cx);
         let format = icon_button(IconName::WandSparkles, tr!("Format SQL"), true, cx);
         let history = icon_button(IconName::RotateCcwClock, tr!("Query History"), true, cx);
+        let is_on = settings(cx).results_in_editor;
+        let in_editor = toggle_button(IconName::BetweenHorizontalEnd, tr!("Results Below Their Statements"), is_on, cx)
+            .on_click(cx.listener(|tab, _, _, cx| {
+                let changed = settings::change(&tab.workspace, cx, |settings| {
+                    settings.results_in_editor = !settings.results_in_editor;
+                });
+                if let Err(error) = changed {
+                    cx.emit(Action::error(error.message));
+                }
+            }));
         let commit = icon_button(IconName::Check, tr!("Commit"), pending, cx);
         let roll_back = icon_button(IconName::Undo2, tr!("Roll Back"), pending, cx);
         let elapsed = self.run.as_ref().map(|run| format!("{:.1} s", run.started.elapsed().as_secs_f32()));
@@ -968,6 +1087,7 @@ impl ConsoleTab {
                 })))
             })
             .child(history.on_click(cx.listener(|tab, _, window, cx| tab.show_history(window, cx))))
+            .child(in_editor)
             // Redis and DynamoDB take the parts of a transaction together, so there is nothing to
             // look at and take back.
             .when(is_relational, |bar| {

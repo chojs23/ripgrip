@@ -1,5 +1,6 @@
 //! The SQL editor: what the user can do with the text, and what is marked in it.
 
+mod below;
 mod changes;
 mod columns;
 mod folds;
@@ -38,13 +39,14 @@ use rdg_sql::{
 use uuid::Uuid;
 
 use self::{
+    below::Below,
     columns::{Columns, SelectColumns},
     highlight::{Folds, highlight},
     language::{IN_DATABASE, SqlLanguage},
     problems::Problems,
     stops::Stops,
 };
-pub use self::{highlight::runs, problems::Finding};
+pub use self::{below::PlaceId, highlight::runs, problems::Finding};
 use crate::{
     action::Action,
     clips,
@@ -173,6 +175,7 @@ pub struct SqlEditor {
     problems: Problems,
     folds: Folds,
     folding: Option<Task<()>>,
+    below: Below,
     stops: Stops,
     columns: Columns,
     /// Fills the places that Tab goes to later.
@@ -297,6 +300,7 @@ impl SqlEditor {
             problems: Problems::default(),
             folds,
             folding: None,
+            below: Below::default(),
             stops: Stops::default(),
             columns: Columns::default(),
             later,
@@ -880,7 +884,7 @@ impl Render for SqlEditor {
                 .menu_with_disabled(tr!("Save as Template…"), has_no_templates, Box::new(SaveTemplate));
             default_context_menu(menu, state.read(cx).context_menu_capabilities())
         });
-        div()
+        let text = div()
             .relative()
             .size_full()
             .key_context(if self.columns.are_on { "SqlEditor SqlColumns" } else { "SqlEditor" })
@@ -928,7 +932,8 @@ impl Render for SqlEditor {
                 cx.listener(|editor, _: &UnfoldAll, _, cx| editor.state.update(cx, |state, cx| state.unfold_all(cx))),
             )
             .child(editor.h(relative(1.)).aria_label("SQL").appearance(false).text_size(code_text(cx)))
-            .when(self.columns.are_on, |area| area.child(self.column_drag()))
-            .children(self.pinned(cx))
+            .when(self.columns.are_on, |area| area.child(self.column_drag()));
+        // The keys of the editor are not for the results in it.
+        div().relative().size_full().child(text).children(self.below(cx)).children(self.pinned(cx))
     }
 }
