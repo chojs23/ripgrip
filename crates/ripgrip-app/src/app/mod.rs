@@ -86,6 +86,7 @@ use crate::{
     grants_dialog::GrantsForm,
     grid,
     import_dialog::ImportForm,
+    import_documents_dialog::ImportDocumentsForm,
     import_new_dialog::ImportNewForm,
     key_folders,
     keys::{self, bind},
@@ -929,6 +930,10 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) {
         let Some(source) = self.writable(id, cx) else { return };
+        if source.engine == Engine::MongoDb {
+            let place = (object.schema.clone(), Some(object.name.clone()));
+            return self.import_documents(path, source, place, window, cx);
+        }
         let workspace = self.workspace.clone();
         let Some(table) = workspace.read(cx).table(id, &object.schema, &object.name).cloned() else { return };
         let (app, object) = (cx.weak_entity(), object.clone());
@@ -947,6 +952,9 @@ impl MainWindow {
     /// Makes a table of the records of a file, and shows it.
     pub fn import_new(&mut self, path: PathBuf, id: Uuid, schema: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(source) = self.writable(id, cx) else { return };
+        if source.engine == Engine::MongoDb {
+            return self.import_documents(path, source, (schema, None), window, cx);
+        }
         let app = cx.weak_entity();
         let on_done = move |Done { source, work, outcome }: Done, window: &mut Window, cx: &mut App| {
             let Work::Import(import) = &*work else { return };
@@ -964,6 +972,35 @@ impl MainWindow {
             });
         };
         ImportNewForm::open(path, schema, source, &self.workspace, on_done, window, cx);
+    }
+
+    /// Fills a collection of MongoDB, which does not have to be there, and shows a new one.
+    fn import_documents(
+        &mut self,
+        path: PathBuf,
+        source: DataSource,
+        place: (String, Option<String>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let app = cx.weak_entity();
+        let on_done = move |Done { source, work, outcome }: Done, window: &mut Window, cx: &mut App| {
+            let Work::ImportDocuments(import) = &*work else { return };
+            let (schema, name) = (import.database.clone(), import.collection.clone());
+            let _ = app.update(cx, |app, cx| {
+                let count = counted(outcome.count, "document");
+                app.say_outcome(tr!("{rows} imported into {name}", rows = count, name), outcome, cx);
+                let is_new = app.workspace.read(cx).table(source.id, &schema, &name).is_none();
+                let collection = DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) };
+                // Documents can also bring new fields, which the completion wants to know.
+                app.structure_changed(source.id, &[&collection], window, cx);
+                app.rows_changed(source.id, &collection, window, cx);
+                if is_new {
+                    app.handle(&explorer::open_object(source.id, &collection), window, cx);
+                }
+            });
+        };
+        ImportDocumentsForm::open(path, place, source, &self.workspace, on_done, window, cx);
     }
 
     /// Writes a schema, or only one of its tables.

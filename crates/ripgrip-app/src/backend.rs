@@ -27,6 +27,7 @@ use ripgrip_db::{
     compare_rows::{RowChanges, RowComparison, RowDifferences, compare_rows},
     copy::TableCopy,
     copy_result::ResultCopy,
+    documents::{self, DocumentImport},
     dump::Dump,
     export::{FileExporter, FileFormat},
     grants::{Grantee, Grants, Securable},
@@ -252,6 +253,13 @@ impl Backend {
     pub fn preview(&self, path: PathBuf, layout: Option<Layout>) -> Job<Result<Preview>> {
         let (sender, receiver) = oneshot::channel();
         self.runtime.spawn_blocking(move || sender.send(Preview::read(&path, layout)));
+        receiver
+    }
+
+    /// The first documents of a file, if it has JSON.
+    pub fn json_documents(&self, path: PathBuf) -> Job<Result<Option<Vec<String>>>> {
+        let (sender, receiver) = oneshot::channel();
+        self.runtime.spawn_blocking(move || sender.send(documents::json_documents(&path)));
         receiver
     }
 
@@ -540,6 +548,7 @@ pub enum Rows {
 /// Something that can take long, and counts what it has done.
 pub enum Work {
     Import(Import),
+    ImportDocuments(DocumentImport),
     Copy {
         copy: TableCopy,
         /// The data source of the old table, if the session cannot read it.
@@ -560,7 +569,8 @@ impl Work {
     /// Whether some of it stays if it fails.
     pub fn leaves_parts(&self) -> bool {
         match self {
-            Work::Script(_) => true,
+            // What MongoDB did is taken back afterwards, and that can fail.
+            Work::Script(_) | Work::ImportDocuments(_) => true,
             Work::Tool(run) => matches!(run.job, client_tools::Job::Restore { is_together: false, .. }),
             _ => false,
         }
@@ -982,6 +992,7 @@ impl Actor {
     async fn work(&mut self, work: &Work, progress: impl FnMut(usize) -> bool + Send) -> Result<Outcome> {
         match work {
             Work::Import(import) => self.session().await?.import(import, progress).await,
+            Work::ImportDocuments(import) => self.session().await?.import_documents(import, progress).await,
             Work::Copy { copy, from } => {
                 let reader = self.reader(from.as_deref()).await?;
                 self.session().await?.copy_table(copy, reader, progress).await

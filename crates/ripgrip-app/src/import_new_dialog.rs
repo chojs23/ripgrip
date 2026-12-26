@@ -1,6 +1,9 @@
 //! Makes a table for the records of a file.
 
-use std::{collections::HashSet, path::PathBuf};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
 use gpui_kit::{
     App, Context, Div, Entity, Focusable as _, Rems, SharedString, Subscription, Task, Window,
@@ -16,7 +19,7 @@ use gpui_kit::{
     prelude::*,
 };
 use ripgrip_db::{
-    ColumnInfo, DataSource,
+    ColumnInfo, DataSource, DbError,
     design::{Design, DesignedColumn},
     guess::{FieldGuess, is_value},
     import::Import,
@@ -24,7 +27,7 @@ use ripgrip_db::{
 };
 
 use crate::{
-    backend::Work,
+    backend::{Backend, Work},
     editor::SqlEditor,
     import_dialog::{first_values, is_first_look, layout_options},
     language::{self, tr},
@@ -64,14 +67,14 @@ struct NewColumn {
 }
 
 /// `Sales 2024 (final).csv` becomes `Sales_2024_final`.
-fn table_name(path: &std::path::Path) -> String {
+pub fn table_name(path: &Path) -> String {
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
     let words = stem.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
     words.collect::<Vec<_>>().join("_")
 }
 
 /// A table cannot have two columns with the same name.
-fn column_names(fields: &[String]) -> Vec<String> {
+pub fn column_names(fields: &[String]) -> Vec<String> {
     let mut taken = HashSet::new();
     let unique = |field: &String| {
         let name = field.trim();
@@ -79,6 +82,22 @@ fn column_names(fields: &[String]) -> Vec<String> {
         names.find(|name| taken.insert(name.to_lowercase())).expect("the numbers do not end")
     };
     fields.iter().map(unique).collect()
+}
+
+/// Reads the first records. Without a choice of the user, values where the names should be are the first one.
+pub async fn first_records(
+    backend: &Backend,
+    path: &Path,
+    layout: Option<Layout>,
+    is_guess: bool,
+) -> Option<Result<Preview, DbError>> {
+    let preview = backend.preview(path.to_owned(), layout).await.ok()?;
+    match &preview {
+        Ok(Preview { layout, fields, .. }) if is_guess && fields.iter().any(|field| is_value(field)) => {
+            backend.preview(path.to_owned(), Some(layout.clone().with_header(false))).await.ok()
+        }
+        _ => Some(preview),
+    }
 }
 
 impl ImportNewForm {
@@ -148,16 +167,7 @@ impl ImportNewForm {
         let backend = self.workspace.read(cx).backend.clone();
         let path = self.path.clone();
         self._reading = cx.spawn_in(window, async move |form, cx| {
-            let Ok(mut preview) = backend.preview(path.clone(), layout.clone()).await else { return };
-            // Values where the names should be are the first record.
-            if let Ok(Preview { layout: guessed, fields, .. }) = &preview
-                && is_guess
-                && fields.iter().any(|field| is_value(field))
-            {
-                let values = guessed.clone().with_header(false);
-                let Ok(again) = backend.preview(path.clone(), Some(values)).await else { return };
-                preview = again;
-            }
+            let Some(preview) = first_records(&backend, &path, layout.clone(), is_guess).await else { return };
             let preview = match preview {
                 Ok(preview) => preview,
                 Err(error) => {
@@ -282,7 +292,7 @@ impl ImportNewForm {
             form.empty_is_null = *on;
             form.set_types(window, cx);
         });
-        layout_options(preview, self.empty_is_null, on_layout, on_nulls, cx)
+        layout_options(preview, (tr!("Empty is NULL"), self.empty_is_null), on_layout, on_nulls, cx)
     }
 
     /// Whether the field is used, its column, and the first values.

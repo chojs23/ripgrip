@@ -74,17 +74,23 @@ pub struct Reader {
     pub header: Option<Record>,
 }
 
+/// Reads a file as UTF-8.
+///
+/// UTF-8 passes as it is, so that bytes that are not UTF-8 are noticed later and not replaced
+/// without a word.
+pub(crate) fn decoded(path: &Path, encoding: &'static Encoding) -> Result<Box<dyn BufRead + Send>> {
+    let decoder = DecodeReaderBytesBuilder::new()
+        .encoding(Some(encoding))
+        .utf8_passthru(true)
+        .strip_bom(true)
+        .bom_override(true)
+        .build(File::open(path)?);
+    Ok(Box::new(BufReader::with_capacity(64 << 10, decoder)))
+}
+
 impl Reader {
     pub fn open(path: &Path, format: CsvFormat) -> Result<Self> {
-        // UTF-8 passes as it is, so that bytes that are not UTF-8 are noticed below
-        // and not replaced without a word.
-        let decoder = DecodeReaderBytesBuilder::new()
-            .encoding(Some(format.encoding))
-            .utf8_passthru(true)
-            .strip_bom(true)
-            .bom_override(true)
-            .build(File::open(path)?);
-        let input = Box::new(BufReader::with_capacity(64 << 10, decoder));
+        let input = decoded(path, format.encoding)?;
         let mut reader = Self { input, format, line: 1, width: None, header: None };
         if reader.format.has_header {
             reader.header = reader.read()?.map(|(_, record)| record);

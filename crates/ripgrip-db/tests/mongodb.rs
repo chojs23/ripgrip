@@ -10,8 +10,11 @@ use ripgrip_db::{
     Window, change,
     complete::complete,
     condition::{both, conditions},
+    documents::{Content, DocumentImport, Empty, Field, json_documents},
     edit::{EditTarget, NewValue, RowChange, RowKey, count_query, exact, order_by, read_cell, table_query},
     export::{FileExporter, FileFormat, Format},
+    guess,
+    records::Preview,
     status::{ListedSession, Measure, Stop},
 };
 
@@ -208,6 +211,91 @@ async fn goes_through_documents_page_by_page() {
     exporter.finish().unwrap();
     let file = std::fs::read_to_string(path).unwrap();
     assert!(file.starts_with("_id,odd\n0,false\n1,true\n") && file.lines().count() == 2501);
+}
+
+/// Imports a file into `people`, with the names and types that the app finds by itself.
+async fn import(session: &mut Session, database: &str, text: &str) -> Result<usize, String> {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(file.path(), text).unwrap();
+    let content = match json_documents(file.path()).unwrap_or(Some(Vec::new())) {
+        Some(_) => Content::Json,
+        None => {
+            let Preview { layout, fields, .. } = Preview::read(file.path(), None).unwrap();
+            let types = guess::guess(file.path(), &layout, || true).unwrap();
+            let field = |(position, (name, guess)): (usize, (String, &guess::FieldGuess))| Field {
+                name,
+                type_name: guess.field_type().into(),
+                position,
+            };
+            let fields = fields.into_iter().zip(&types).enumerate().map(field).collect();
+            Content::Records { layout, fields, empty: Empty::LeftOut }
+        }
+    };
+    let (path, database, collection) = (file.path().to_owned(), database.into(), "people".into());
+    let import = DocumentImport { path, database, collection, content };
+    session.import_documents(&import, |_| true).await.map(|outcome| outcome.count).map_err(|error| error.message)
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn imports_the_records_of_files_as_documents() {
+    let mut session = with_documents("imported", "").await;
+    let table = "_id,name,address.city,age,since,vip,score\n\
+                 65a1b2c3d4e5f60718293a4b,Ada,Seoul,36,2024-02-29,true,1.5\n\
+                 65a1b2c3d4e5f60718293a4c,하나,,3000000000,2024-03-01T10:00:00Z,false,\n";
+    assert_eq!(import(&mut session, "imported", table).await, Ok(2));
+    let list = r#"[{"_id": 1, "name": "Ben", "age": -7, "big": {"$numberLong": "5"}},
+                   {"_id": {"$oid": "65a1b2c3d4e5f60718293a4d"}, "since": {"$date": "2024-05-06T07:08:09Z"}}]"#;
+    assert_eq!(import(&mut session, "imported", list).await, Ok(2));
+    let lines = "{\"name\": \"Cy\", \"tags\": [\"a\", 2]}\n".repeat(2500);
+    assert_eq!(import(&mut session, "imported", &lines).await, Ok(2500));
+
+    let sql = "db.people.find({name: {$ne: 'Cy'}}).sort({_id: 1})";
+    let found = rows(&mut session, sql, Window::ALL).await;
+    let documents: Vec<String> = found
+        .rows
+        .iter()
+        .map(|row| {
+            let cells = found.columns.iter().zip(row).filter(|(_, value)| **value != Value::Null);
+            cells
+                .map(|(column, value)| format!("{}={}", column.name, value.display().unwrap()))
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect();
+    assert_eq!(
+        documents,
+        [
+            "_id=1 name=Ben age=-7 big=5",
+            "_id=ObjectId(\"65a1b2c3d4e5f60718293a4b\") name=Ada age=36 address={\"city\":\"Seoul\"} since=2024-02-29 \
+             vip=true score=1.5",
+            "_id=ObjectId(\"65a1b2c3d4e5f60718293a4c\") name=하나 age=3000000000 since=2024-03-01T10:00:00Z vip=false",
+            "_id=ObjectId(\"65a1b2c3d4e5f60718293a4d\") since=ISODate(\"2024-05-06T07:08:09Z\")",
+        ]
+    );
+    let types = "db.people.aggregate([{$match: {name: 'Cy'}}, {$group: {_id: {$type: '$_id'}, n: {$sum: 1}}}])";
+    assert_eq!(text(&rows(&mut session, types, Window::ALL).await), ["_id string | n int", "objectId | 2500"]);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_failed_import_leaves_the_collection_as_it_was() {
+    let mut session = with_documents("half", "").await;
+    let many = |last: &str| format!("{}{last}", "{\"name\": \"Cy\"}\n".repeat(1500));
+    let problem = import(&mut session, "half", &many("{\"name\": }")).await.unwrap_err();
+    assert_eq!(problem, "Nothing was imported: Line 1501: expected value");
+    assert!(rows(&mut session, "show collections", Window::ALL).await.rows.is_empty());
+
+    run(&mut session, "db.people.insertMany([{_id: 1, name: 'Ada', code: 1}, {_id: 2, name: 'Ben', code: 2}])").await;
+    let problem = import(&mut session, "half", &many("{\"_id\": 2}")).await.unwrap_err();
+    assert_eq!(problem, "Nothing was imported: Line 1501: There already is a document with the _id 2");
+    run(&mut session, "db.people.createIndex({code: 1}, {unique: true, sparse: true})").await;
+    let problem = import(&mut session, "half", &many("{\"_id\": 3, \"code\": 1}")).await.unwrap_err();
+    assert!(problem.starts_with("Nothing was imported: Line 1501: E11000 duplicate key"), "{problem}");
+    assert_eq!(
+        text(&rows(&mut session, "db.people.find({}, {code: 0})", Window::ALL).await)[1..],
+        ["1 | Ada", "2 | Ben"]
+    );
 }
 
 #[tokio::test]

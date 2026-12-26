@@ -39,6 +39,7 @@ mod grants_dialog;
 mod grid;
 mod groups_view;
 mod import_dialog;
+mod import_documents_dialog;
 mod import_new_dialog;
 mod journal;
 mod key_dialogs;

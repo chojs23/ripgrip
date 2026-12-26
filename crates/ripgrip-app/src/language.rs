@@ -148,6 +148,12 @@ impl Words {
         }
         let found = self.patterns.iter().find_map(|(pattern, translated)| Some((values(pattern, line)?, translated)));
         let Some((values, translated)) = found else { return line.into() };
+        // These are messages as well.
+        let values = values.into_iter().map(|(name, value)| match name {
+            "problem" | "reason" => (name, self.message(value).into_owned()),
+            _ => (name, value.to_string()),
+        });
+        let values: Vec<_> = values.collect();
         let values: Vec<_> = values.iter().map(|(name, value)| (*name, value as &dyn Display)).collect();
         fill(translated, &values).into()
     }

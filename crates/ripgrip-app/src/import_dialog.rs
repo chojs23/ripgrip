@@ -148,7 +148,7 @@ impl ImportForm {
             form.empty_is_null = *on;
             cx.notify();
         });
-        layout_options(preview, self.empty_is_null, on_layout, on_nulls, cx)
+        layout_options(preview, (tr!("Empty is NULL"), self.empty_is_null), on_layout, on_nulls, cx)
     }
 
     /// A table column, the field that goes into it, and the first values.
@@ -219,10 +219,10 @@ pub fn is_first_look(layout: Option<&Layout>, shown: Option<&Preview>) -> bool {
     }
 }
 
-/// How to read the file. Also for a table that does not exist yet.
+/// How to read the file. Also for a table that does not exist yet. `empty` is the choice for fields without a value.
 pub fn layout_options(
     preview: &Preview,
-    empty_is_null: bool,
+    (empty, is_on): (&'static str, bool),
     on_layout: impl Fn(Layout, &mut Window, &mut App) + Clone + 'static,
     on_nulls: impl Fn(&bool, &mut Window, &mut App) + 'static,
     cx: &App,
@@ -250,8 +250,8 @@ pub fn layout_options(
         .checked(layout.has_header())
         .on_change(move |on, window, cx| on_layout(layout.clone().with_header(*on), window, cx));
     // With a text for NULL, an empty field is an empty text.
-    let nulls = (!preview.layout.names_null())
-        .then(|| Checkbox::new("nulls").label(tr!("Empty is NULL")).checked(empty_is_null).on_change(on_nulls));
+    let nulls =
+        (!preview.layout.names_null()).then(|| Checkbox::new("nulls").label(empty).checked(is_on).on_change(on_nulls));
     choices.child(header).children(nulls)
 }
 

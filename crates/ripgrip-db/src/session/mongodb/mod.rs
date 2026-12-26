@@ -3,12 +3,13 @@
 mod changes;
 mod commands;
 mod cursor;
+mod import;
 mod server;
 mod status;
 mod structure;
-mod types;
+pub(crate) mod types;
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use bson::{Document, Uuid, doc};
 use tokio::sync::Notify;
@@ -123,9 +124,15 @@ impl Connection {
         }
     }
 
-    /// Runs one command. This is the only way to the server, so nothing gets around the check for
-    /// read-only data sources.
-    async fn command(&mut self, database: &str, mut command: Document) -> Result<Document> {
+    async fn command(&mut self, database: &str, command: Document) -> Result<Document> {
+        accepted(self.send(database, command, Duration::ZERO).await?)
+    }
+
+    /// Sends one command, and returns what the server says to it. This is the only way to the server, so
+    /// nothing gets around the check for read-only data sources.
+    ///
+    /// `patience` is for how long this still waits for the reply after it was cancelled.
+    async fn send(&mut self, database: &str, mut command: Document, patience: Duration) -> Result<Document> {
         if self.read_only && !only_reads(&command) {
             let name = command.keys().next().cloned().unwrap_or_default();
             return Err(DbError::query(format!("{name} can change data, and this data source is read-only")));
@@ -145,12 +152,16 @@ impl Connection {
         command.extend(self.transaction.clone());
         // Only the first command of a transaction starts it.
         self.transaction.remove("startTransaction");
+        let mut exchange = Box::pin(stream.exchange(&command));
         let reply = tokio::select! {
-            reply = stream.exchange(&command) => reply?,
-            () = self.cancelled.notified() => return Err(DbError::new(ErrorKind::Cancelled, "Cancelled")),
+            reply = &mut exchange => reply?,
+            () = self.cancelled.notified() => tokio::time::timeout(patience, &mut exchange)
+                .await
+                .map_err(|_| DbError::new(ErrorKind::Cancelled, "Cancelled"))??,
         };
+        drop(exchange);
         self.stream = Some(stream);
-        accepted(reply)
+        Ok(reply)
     }
 
     async fn databases(&mut self) -> Result<Vec<String>> {

@@ -507,6 +507,7 @@ fn change_menu(
         match &node.target {
             Target::Schema(schema) | Target::Tables(schema) => {
                 entries.push((tr!("New Collection in Console"), in_console(template::collection(schema))));
+                entries.push((tr!("Import File…"), Action::ImportNew { source, schema: schema.clone() }));
             }
             // A database starts with its first collection.
             Target::Source => {
@@ -547,9 +548,7 @@ fn change_menu(
         if let Item::Object(table) = &item
             && table.kind == ObjectKind::Table(TableKind::Table)
         {
-            if is_relational {
-                entries.push((tr!("Import File…"), Action::Import { source, table: table.clone() }));
-            }
+            entries.push((tr!("Import File…"), Action::Import { source, table: table.clone() }));
             entries.push((tr!("Truncate…"), Action::Truncate { source, table: table.clone() }));
         }
         if change::drop(engine, &item, false).is_some() {

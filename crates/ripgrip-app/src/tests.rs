@@ -1285,6 +1285,11 @@ fn a_table_is_created_and_changed() {
     app.screenshot("modify-table");
     app.key("enter");
     app.until_scalar("SELECT group_concat(name) FROM pragma_table_info('visits')", "id,customer,note");
+    // The dialog starts with what the explorer knows.
+    app.key("right");
+    app.open_tree_item("columns");
+    app.until_role(Role::TreeItem, "note");
+    app.click_role(Role::TreeItem, "visits");
 
     app.key("secondary-f6");
     app.until_label("Modify Table visits");

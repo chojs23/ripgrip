@@ -1,6 +1,6 @@
 mod dynamodb;
 mod items;
-mod mongodb;
+pub(crate) mod mongodb;
 mod mssql;
 mod mysql;
 mod postgres;
@@ -26,7 +26,9 @@ use crate::{
     Secret, Value, Window,
     catalog::{self, Assembler, CatalogQueries, text},
     channels::Heard,
-    cluster, edit,
+    cluster,
+    documents::DocumentImport,
+    edit,
     import::{self, BATCH_BYTES, BATCH_ROWS, Import},
     joined::{self, Reach},
     key_edit::KeyEdit,
@@ -735,6 +737,26 @@ impl Session {
             Ok(Outcome { count, warning })
         };
         self.make_and_fill(&import.create, &table, fill).await
+    }
+
+    /// Puts the documents of a file into a collection of MongoDB, or none of them. `progress` is as above.
+    pub async fn import_documents(
+        &mut self,
+        import: &DocumentImport,
+        mut progress: impl FnMut(usize) -> bool + Send,
+    ) -> Result<Outcome> {
+        let Driver::MongoDb(connection) = &mut self.driver else {
+            return Err(DbError::query("Only MongoDB has documents"));
+        };
+        let (started, statement) = (Instant::now(), import.statement());
+        if let Some(log) = &self.log {
+            log.begin(&statement, started);
+        }
+        let count = connection.import(import, &mut progress).await;
+        if let Some(log) = &self.log {
+            log.add(&statement, started, count.as_ref().map(|count| Answer::Affected(*count as u64)));
+        }
+        Ok(Outcome { count: count?, warning: None })
     }
 
     async fn import_all(&mut self, import: &Import, progress: &mut impl FnMut(usize) -> bool) -> Result<usize> {

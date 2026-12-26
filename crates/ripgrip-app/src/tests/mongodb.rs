@@ -94,3 +94,45 @@ fn documents_of_mongodb_are_read_and_changed() {
     app.click("Drop");
     app.until_label("orders dropped");
 }
+
+#[test]
+#[ignore = "needs the servers of compose.yaml"]
+fn files_become_documents_of_mongodb() {
+    run(&[r#"db.getSiblingDB("app_files").dropDatabase()"#]);
+    let server = DataSource { database: "app_files".into(), ..server() };
+    let id = server.id;
+    let folder = tempfile::tempdir().unwrap();
+    Store::new(folder.path()).save_sources(std::slice::from_ref(&server)).unwrap();
+    let file = |name: &str, text: &str| {
+        let path = folder.path().join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    let table =
+        file("new people.csv", "name,address.city,zip,joined\nAda,Seoul,01234,2024-02-29\n하나,,5,2024-03-01\n");
+    let json = file("more.json", r#"[{"name": "Ben", "joined": {"$date": "2024-05-06T07:08:09Z"}, "tags": ["a", 2]}]"#);
+    let mut app = Driver::start(folder);
+    app.open_tree_item("docs");
+    app.enter_password();
+    let main = app.main.clone();
+    app.act(|window, cx| main.update(cx, |main, cx| main.import_new(table, id, "app_files".into(), window, cx)));
+    app.until_label("Type of joined");
+    app.click_field("Name of the collection");
+    app.key("secondary-a");
+    app.type_text("people");
+    app.click_role(Role::Button, "Type of zip");
+    app.click_role(Role::MenuItem, "string");
+    app.screenshot("mongodb import");
+    app.click("Import");
+    app.until_cell("zip", 0, "01234");
+    app.screenshot("mongodb imported");
+
+    let people =
+        DbObject { schema: "app_files".into(), name: "people".into(), kind: ObjectKind::Table(TableKind::Table) };
+    let main = app.main.clone();
+    app.act(|window, cx| main.update(cx, |main, cx| main.import_file(json, id, &people, window, cx)));
+    app.until_label("The first documents");
+    app.screenshot("mongodb import json");
+    app.click("Import");
+    app.until_cell("name", 2, "Ben");
+}

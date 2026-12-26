@@ -30,6 +30,8 @@ enum Kind {
     /// A time with its zone.
     Moment,
     Uuid,
+    /// What MongoDB finds a document by.
+    ObjectId,
     Text,
 }
 
@@ -40,6 +42,9 @@ impl Kind {
         }
         if text.len() == 36 && Uuid::try_parse(text).is_ok() {
             return Kind::Uuid;
+        }
+        if text.len() == 24 && text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Kind::ObjectId;
         }
         number(text).or_else(|| time(text)).unwrap_or(Kind::Text)
     }
@@ -196,6 +201,22 @@ impl FieldGuess {
         matches!(self.kind, Some(Kind::Integer(_))) && !self.has_empty && !self.is_unsorted
     }
 
+    /// The type of a field in MongoDB that can take all the values.
+    pub fn field_type(&self) -> &'static str {
+        match self.kind.unwrap_or(Kind::Text) {
+            Kind::Bool => "bool",
+            Kind::Integer(8) => "long",
+            Kind::Integer(_) => "int",
+            // `mongoimport` does the same, and few programs expect a decimal. It is only for numbers
+            // that would change.
+            Kind::Decimal if self.digits.0 + self.digits.1 > 15 => "decimal",
+            Kind::Decimal | Kind::Double => "double",
+            Kind::Date | Kind::Timestamp | Kind::Moment => "date",
+            Kind::ObjectId => "objectId",
+            Kind::Time | Kind::Uuid | Kind::Text => "string",
+        }
+    }
+
     /// The type of a column that can take all the values.
     pub fn type_name(&self, engine: Engine, empty_is_null: bool, is_key: bool) -> String {
         // An empty text is no number.
@@ -218,12 +239,12 @@ impl FieldGuess {
             Kind::Moment if engine != Engine::Mysql => Family::Moment,
             Kind::Uuid => Family::Uuid,
             // An index cannot have a long text there.
-            Kind::Decimal | Kind::Moment | Kind::Text
+            Kind::Decimal | Kind::Moment | Kind::ObjectId | Kind::Text
                 if engine == Engine::Mysql && self.length <= 255 && !self.is_one_of_many =>
             {
                 Family::Varchar(255)
             }
-            Kind::Decimal | Kind::Moment | Kind::Text => Family::Text,
+            Kind::Decimal | Kind::Moment | Kind::ObjectId | Kind::Text => Family::Text,
         };
         family.name(engine, is_key)
     }

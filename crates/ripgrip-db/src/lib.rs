@@ -45,6 +45,7 @@ pub mod design;
 pub mod diagram;
 mod display;
 pub mod document;
+pub mod documents;
 pub mod dump;
 pub mod edit;
 mod error;
