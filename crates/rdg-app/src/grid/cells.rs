@@ -1,0 +1,457 @@
+//! The cells of a grid: which are shown and selected, and what they look like.
+
+use std::{collections::BTreeSet, ops::RangeInclusive};
+
+use gpui_kit::{
+    App, Context, Entity, MouseButton, Pixels, SharedString, WeakEntity, Window,
+    assets::IconName,
+    component::{
+        Icon, h_flex,
+        input::{Input, InputState},
+        menu::{ContextMenuExt as _, PopupMenu},
+        table::{Column as TableColumn, TableDelegate, TableState},
+        tooltip::Tooltip,
+    },
+    div,
+    prelude::{FluentBuilder as _, *},
+    px,
+};
+use rdg_db::{Column, ColumnLayout, Display, Value};
+
+use super::{
+    Grid, GridEvent, GridModel, PADDING, RowState,
+    widths::{Scale, fit_widths},
+};
+use crate::{
+    language::{counted, tr},
+    theme::{SMALL_TEXT, code_font, code_row_height, code_text, dp, palette, text_font},
+    widgets::{MenuKey, icon_button},
+};
+
+const MIN_WIDTH: f32 = 40.;
+/// Longer values are cut for display. The value panel shows them in full.
+const MAX_CHARS: usize = 300;
+
+/// Row and column, as they are on the screen. Everyone else counts the columns of the
+/// model, which [`Cells::shown`] translates to.
+pub(super) type Cell = (usize, usize);
+
+/// The state that a cell needs to draw itself. The table owns it.
+pub struct Cells<M: GridModel> {
+    pub(super) model: M,
+    /// The width of a letter.
+    pub(super) scale: Scale,
+    /// One per column of the model. The gutter is not in here.
+    pub(super) widths: Vec<Pixels>,
+    /// The columns of the model that got their width from the user.
+    pub(super) resized: BTreeSet<usize>,
+    /// The columns of the model in display order, without the hidden ones.
+    pub(super) shown: Vec<usize>,
+    /// This many of them stay at the left while the others scroll.
+    pub(super) pinned: usize,
+    /// What the user has made of the columns, for the next time that other ones come. Without
+    /// it, those start in the order of the model.
+    pub(super) layout: Option<ColumnLayout>,
+    /// Where the selection started, and the cell that moves with the arrow keys.
+    pub(super) selection: Option<(Cell, Cell)>,
+    pub(super) editing: Option<Cell>,
+    /// The pointer went down on a cell and is still down.
+    pub(super) dragging: bool,
+    pub(super) menu_key: MenuKey,
+    pub(super) editor: Entity<InputState>,
+    pub(super) grid: WeakEntity<Grid<M>>,
+}
+
+impl<M: GridModel> Cells<M> {
+    pub(super) fn selected_rows(&self) -> Option<RangeInclusive<usize>> {
+        self.selection.map(|(a, b)| a.0.min(b.0)..=a.0.max(b.0))
+    }
+
+    pub(super) fn selected_columns(&self) -> Option<RangeInclusive<usize>> {
+        self.selection.map(|(a, b)| a.1.min(b.1)..=a.1.max(b.1))
+    }
+
+    pub(super) fn contains(&self, (row, column): Cell) -> bool {
+        self.selected_rows().is_some_and(|r| r.contains(&row))
+            && self.selected_columns().is_some_and(|c| c.contains(&column))
+    }
+
+    pub(super) fn clamp_selection(&mut self) {
+        let (rows, columns) = (self.model.row_count(), self.shown.len());
+        if rows == 0 || columns == 0 {
+            self.selection = None;
+        } else if let Some((anchor, lead)) = &mut self.selection {
+            for cell in [anchor, lead] {
+                *cell = (cell.0.min(rows - 1), cell.1.min(columns - 1));
+            }
+        }
+        if self.editing.is_some_and(|(row, column)| row >= rows || column >= columns) {
+            self.editing = None;
+        }
+    }
+
+    /// Changes the layout of the columns. The selected cell stays the same one.
+    pub(super) fn arrange(&mut self, change: impl FnOnce(&mut Self)) {
+        let of_model = |(row, column): Cell| (row, self.shown[column]);
+        let (lead, editing) = (self.selection.map(|(_, lead)| of_model(lead)), self.editing.map(of_model));
+        change(self);
+        let on_screen = |(row, column)| Some((row, self.shown.iter().position(|shown| *shown == column)?));
+        self.selection = lead.and_then(on_screen).map(|cell| (cell, cell));
+        self.editing = editing.and_then(on_screen);
+    }
+
+    pub(super) fn hide(&mut self, position: usize) {
+        self.shown.remove(position);
+        self.pinned -= usize::from(position < self.pinned);
+    }
+
+    /// Pins the column behind the other pinned ones, or puts it back in front of the rest.
+    pub(super) fn toggle_pin(&mut self, position: usize) {
+        let column = self.shown.remove(position);
+        if position < self.pinned {
+            self.pinned -= 1;
+            self.shown.insert(self.pinned, column);
+        } else {
+            self.shown.insert(self.pinned, column);
+            self.pinned += 1;
+        }
+    }
+
+    pub(super) fn show_all(&mut self) {
+        self.show_missing(|_| true);
+    }
+
+    /// Puts columns that are not shown behind the one that precedes them in the model.
+    pub(super) fn show_missing(&mut self, which: impl Fn(&Column) -> bool) {
+        for column in 0..self.model.columns().len() {
+            if !self.shown.contains(&column) && which(&self.model.columns()[column]) {
+                let before = (0..column).rev().find_map(|before| self.shown.iter().position(|shown| *shown == before));
+                self.shown.insert(before.map_or(0, |before| before + 1).max(self.pinned), column);
+            }
+        }
+    }
+
+    /// The text has another size now. Columns that the user has resized only grow with the zoom.
+    pub(super) fn use_scale(&mut self, scale: Scale) {
+        let zoomed = scale.zoom / self.scale.zoom;
+        self.scale = scale;
+        for (column, width) in fit_widths(&self.model, scale).into_iter().enumerate() {
+            let is_resized = self.resized.contains(&column);
+            self.widths[column] = if is_resized { self.widths[column] * zoomed } else { width };
+        }
+    }
+
+    /// Takes over the widths of the shown columns.
+    pub(super) fn resize(&mut self, widths: &[Pixels]) {
+        for (&column, &width) in self.shown.iter().zip(widths) {
+            if self.widths[column] != width {
+                self.widths[column] = width;
+                self.resized.insert(column);
+            }
+        }
+    }
+
+    pub(super) fn current_layout(&self) -> ColumnLayout {
+        let name = |column: usize| self.model.columns()[column].name.clone();
+        let names = |columns: &[usize]| columns.iter().map(|&column| name(column)).collect();
+        let (pinned, others) = self.shown.split_at(self.pinned);
+        let hidden = (0..self.model.columns().len()).filter(|column| !self.shown.contains(column));
+        ColumnLayout {
+            pinned: names(pinned),
+            order: if others.is_sorted() { Vec::new() } else { names(others) },
+            hidden: hidden.map(name).collect(),
+            widths: self
+                .resized
+                .iter()
+                .map(|&column| (name(column), (self.widths[column] / self.scale.zoom).into()))
+                .collect(),
+        }
+    }
+
+    pub(super) fn use_layout(&mut self, layout: &ColumnLayout) {
+        let columns = self.model.columns();
+        let find = |name: &String| columns.iter().position(|column| column.name == *name);
+        self.widths = fit_widths(&self.model, self.scale);
+        self.resized.clear();
+        for (column, &width) in layout.widths.iter().filter_map(|(name, width)| Some((find(name)?, width))) {
+            self.widths[column] = self.scale.pixels(width);
+            self.resized.insert(column);
+        }
+        self.shown = layout.pinned.iter().filter_map(find).collect();
+        self.pinned = self.shown.len();
+        self.shown.extend(layout.order.iter().filter_map(find));
+        self.show_missing(|column| !layout.hidden.contains(&column.name));
+        // The other columns may be gone by now.
+        if self.shown.is_empty() {
+            self.show_all();
+        }
+    }
+
+    pub(super) fn hidden(&self) -> usize {
+        self.model.columns().len() - self.shown.len()
+    }
+
+    pub(super) fn gutter_width(&self) -> Pixels {
+        let digits = self.model.row_count().checked_sub(1).map_or(1, |last| self.model.row_label(last).chars().count());
+        let scale = self.scale;
+        (scale.glyph * digits as f32 + scale.pixels(2. * PADDING + 4.)).max(scale.pixels(36.))
+    }
+
+    pub(super) fn gutter_cell(&self, row: usize, cx: &App) -> impl IntoElement + use<M> {
+        let colors = palette(cx);
+        let selected = self.selected_rows().is_some_and(|rows| rows.contains(&row));
+        h_flex()
+            .size_full()
+            .justify_end()
+            .px(dp(PADDING))
+            .border_r_1()
+            .border_color(colors.border)
+            .text_size(SMALL_TEXT)
+            .text_color(colors.text_faint)
+            .when(selected, |cell| cell.bg(colors.selected_inactive))
+            .child(self.model.row_label(row))
+    }
+
+    /// As in [`Grid::text`].
+    pub(super) fn cell_text(&self, row: usize, column: usize) -> (SharedString, bool) {
+        if self.model.is_default(row, column) {
+            return ("<default>".into(), false);
+        }
+        self.describe(self.model.value(row, column), column)
+    }
+
+    pub(super) fn describe(&self, value: &Value, column: usize) -> (SharedString, bool) {
+        match shown(&self.model, value, column, self.scale.display) {
+            Some(text) => (text.into(), true),
+            None => describe(value),
+        }
+    }
+}
+
+/// The text of a value, if the user wants to see it in another way than the database has sent it.
+pub(super) fn shown(model: &impl GridModel, value: &Value, column: usize, display: Display) -> Option<String> {
+    // Nobody reads the number of a customer as an amount.
+    let is_name = matches!(value, Value::Number(_)) && model.has_names(column);
+    if is_name { None } else { display.text(value, model.columns()[column].kind) }
+}
+
+fn describe(value: &Value) -> (SharedString, bool) {
+    match value {
+        Value::Null => ("<null>".into(), false),
+        Value::Number(text) | Value::Text(text) | Value::Document(text) => (one_line(text).into(), true),
+        Value::Bytes(bytes) => {
+            let shown = Value::Bytes(bytes[..bytes.len().min(32)].to_vec()).display().unwrap_or_default();
+            let size = if bytes.len() > 32 { format!("{shown}… ({})", counted(bytes.len(), "byte")) } else { shown };
+            (size.into(), true)
+        }
+    }
+}
+
+impl<M: GridModel> TableDelegate for Cells<M> {
+    fn columns_count(&self, _: &App) -> usize {
+        self.shown.len() + 1
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        self.model.row_count()
+    }
+
+    /// Column 0 is the gutter with the row numbers.
+    fn column(&self, index: usize, _: &App) -> TableColumn {
+        let Some(position) = index.checked_sub(1) else {
+            let gutter = TableColumn::new("gutter", "").width(self.gutter_width()).p_0();
+            return gutter.fixed_left().resizable(false).movable(false);
+        };
+        let column = self.shown[position];
+        let name = self.model.columns()[column].name.clone();
+        let shown = TableColumn::new(column.to_string(), name)
+            .width(self.widths[column])
+            .min_width(self.scale.pixels(MIN_WIDTH));
+        if position < self.pinned { shown.p_0().fixed_left() } else { shown.p_0() }
+    }
+
+    fn move_column(&mut self, from: usize, to: usize, _: &mut Window, _: &mut Context<TableState<Self>>) {
+        self.arrange(|cells| {
+            let column = cells.shown.remove(from - 1);
+            cells.shown.insert(to - 1, column);
+        });
+    }
+
+    fn render_th(&mut self, index: usize, _: &mut Window, cx: &mut Context<TableState<Self>>) -> impl IntoElement {
+        let colors = palette(cx);
+        // The table keeps room for its own sort arrow at the right. The header has
+        // one already, so it covers that too.
+        let header = h_flex().absolute().inset_0().border_r_1().border_b_1().border_color(colors.border);
+        let Some(position) = index.checked_sub(1) else {
+            if self.hidden() == 0 {
+                return header.into_any_element();
+            }
+            let grid = self.grid.clone();
+            let button =
+                icon_button(IconName::EyeOff, tr!("Show Hidden Columns"), true, cx).on_click(move |_, _, cx| {
+                    let _ = grid.update(cx, |grid, cx| grid.arrange_columns(cx, Cells::show_all));
+                });
+            return header.justify_center().child(button).into_any_element();
+        };
+        let column = self.shown[position];
+        let info = &self.model.columns()[column];
+        let tooltip = match &*info.type_name {
+            "" => info.name.clone(),
+            type_name => format!("{}: {type_name}", info.name),
+        };
+        let selected = self.selected_columns().is_some_and(|columns| columns.contains(&position));
+        let grid = self.grid.clone();
+        let menu = self.header_menu(position);
+        let arrow = self.model.sorted(column).map(|ascending| {
+            let icon = if ascending { IconName::ChevronUp } else { IconName::ChevronDown };
+            Icon::new(icon).size(dp(13.)).text_color(colors.link)
+        });
+        let key =
+            self.model.is_key(column).then(|| Icon::new(IconName::KeyRound).size(dp(13.)).text_color(colors.warning));
+        header
+            .id(("header", column))
+            .px(dp(PADDING))
+            .gap(dp(5.))
+            .font_family(text_font(cx))
+            .map(|header| match selected {
+                true => header.bg(colors.selected_inactive),
+                false => header.hover(|style| style.bg(colors.hover)),
+            })
+            .children(key)
+            .child(div().flex_1().min_w_0().truncate().child(info.name.clone()))
+            .children(arrow)
+            .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+            .on_click(move |_, _, cx| {
+                let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::Sort { column }));
+            })
+            .context_menu(menu)
+            .into_any_element()
+    }
+
+    /// The cells draw the lines, so that these end with the last column.
+    fn render_tr(
+        &mut self,
+        row: usize,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+        // Set here and not on the grid, as menus would get this font too.
+        div().id(("row", row)).border_b_0().font_family(code_font(cx))
+    }
+
+    fn render_td(
+        &mut self,
+        row: usize,
+        index: usize,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        let Some(position) = index.checked_sub(1) else { return self.gutter_cell(row, cx).into_any_element() };
+        let colors = palette(cx);
+        let (cell, column) = ((row, position), self.shown[position]);
+        let background = match self.model.row_state(row) {
+            _ if self.contains(cell) => Some(colors.selected),
+            RowState::Inserted => Some(colors.inserted),
+            RowState::Deleted => Some(colors.deleted),
+            RowState::Unchanged => self.model.is_modified(row, column).then_some(colors.modified),
+        };
+        let current = self.selection.is_some_and(|(_, lead)| lead == cell);
+        let press = |button| {
+            let grid = self.grid.clone();
+            move |element: gpui_kit::Stateful<gpui_kit::Div>| {
+                element.on_mouse_down(button, move |event, window, cx| {
+                    let _ = grid.update(cx, |grid, cx| grid.on_mouse_down(cell, event, window, cx));
+                })
+            }
+        };
+        let grid = self.grid.clone();
+        let element = h_flex()
+            .id(("cell", row * self.model.columns().len() + column))
+            .relative()
+            .size_full()
+            .px(dp(PADDING))
+            .border_r_1()
+            .border_b_1()
+            .border_color(colors.border)
+            .when_some(background, |element, color| element.bg(color))
+            .map(press(MouseButton::Left))
+            .map(press(MouseButton::Right))
+            .on_mouse_move(move |event, _, cx| {
+                let _ = grid.update(cx, |grid, cx| grid.on_mouse_move(cell, event, cx));
+            });
+        let frame = div().absolute().inset_0().border_2().border_color(colors.accent);
+
+        if self.editing == Some(cell) {
+            // The same padding as the text, so that it does not jump.
+            let height = code_row_height(cx) - px(2.);
+            let name = self.model.columns()[column].name.clone();
+            let input =
+                Input::new(&self.editor).aria_label(name).appearance(false).px_0().h(height).text_size(code_text(cx));
+            return element.bg(colors.island).child(frame).child(input).into_any_element();
+        }
+        let (text, is_value) = self.cell_text(row, column);
+        let value = self.model.value(row, column);
+        let color = match value {
+            Value::Bytes(_) => colors.text_muted,
+            _ if is_value => colors.text,
+            _ => colors.text_faint,
+        };
+        let right = matches!(value, Value::Number(_));
+        let text = div().truncate().text_color(color).when(right, |text| text.text_right()).child(text);
+        let text = match self.model.replaced(row, column) {
+            Some(old) => {
+                let old = div()
+                    .min_w_0()
+                    .truncate()
+                    .line_through()
+                    .text_color(colors.text_muted)
+                    .child(self.describe(old, column).0);
+                h_flex().w_full().gap(dp(8.)).when(right, |pair| pair.justify_end()).child(old).child(text.flex_none())
+            }
+            None => text.w_full(),
+        };
+        element
+            .child(text)
+            .when(current, |element| element.child(frame).child(self.menu_key.target()))
+            .into_any_element()
+    }
+
+    fn cell_label(&self, row: usize, index: usize, _: &App) -> Option<SharedString> {
+        Some(match index.checked_sub(1) {
+            Some(position) => {
+                let column = self.shown[position];
+                let (text, _) = self.cell_text(row, column);
+                match self.model.replaced(row, column) {
+                    Some(old) => {
+                        tr!("{value} instead of {old}", value = text, old = self.describe(old, column).0).into()
+                    }
+                    None => text,
+                }
+            }
+            None => self.model.row_label(row).into(),
+        })
+    }
+
+    fn context_menu(
+        &mut self,
+        _: usize,
+        menu: PopupMenu,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> PopupMenu {
+        // The table keeps an outline around the row, also after the menu is closed. The
+        // selection already shows what the menu acts on.
+        let table = cx.entity();
+        cx.defer(move |cx| table.update(cx, |table, cx| table.set_right_clicked_row(None, cx)));
+        self.cell_menu(menu)
+    }
+
+    fn render_empty(&mut self, _: &mut Window, _: &mut Context<TableState<Self>>) -> impl IntoElement {
+        // The pager already says "0 rows".
+        div()
+    }
+}
+
+fn one_line(text: &str) -> String {
+    text.chars().take(MAX_CHARS).map(|c| if c == '\n' { '↵' } else { c }).filter(|c| !c.is_control()).collect()
+}

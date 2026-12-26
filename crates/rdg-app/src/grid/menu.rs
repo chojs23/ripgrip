@@ -1,0 +1,104 @@
+//! The menus of a cell and of a column.
+
+use gpui_kit::{
+    Context, Window,
+    component::menu::{PopupMenu, PopupMenuItem},
+    prelude::FluentBuilder as _,
+};
+use rdg_db::{ColumnLayout, status::Stop};
+
+use super::{Grid, GridEvent, GridModel, KeyAction, cells::Cells};
+use crate::language::tr;
+
+/// With more links than this, the menu scrolls.
+const MAX_LINKS: usize = 5;
+
+impl<M: GridModel> Cells<M> {
+    pub(super) fn header_menu(
+        &self,
+        position: usize,
+    ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
+        let (grid, pinned) = (self.grid.clone(), position < self.pinned);
+        let (can_hide, has_hidden) = (self.shown.len() > 1, self.hidden() > 0);
+        let is_arranged = self.current_layout() != ColumnLayout::default();
+        move |menu, _, _| {
+            let item = |label: &'static str, change: fn(&mut Self, usize)| {
+                let grid = grid.clone();
+                PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                    let _ = grid.update(cx, |grid, cx| grid.arrange_columns(cx, |cells| change(cells, position)));
+                })
+            };
+            menu.item(item(if pinned { tr!("Unpin Column") } else { tr!("Pin Column") }, Self::toggle_pin))
+                .item(item(tr!("Hide Column"), Self::hide).disabled(!can_hide))
+                .when(has_hidden, |menu| menu.item(item(tr!("Show All Columns"), |cells, _| cells.show_all())))
+                .separator()
+                .item(
+                    item(tr!("Reset Columns"), |cells, _| cells.use_layout(&ColumnLayout::default()))
+                        .disabled(!is_arranged),
+                )
+        }
+    }
+
+    pub(super) fn cell_menu(&self, menu: PopupMenu) -> PopupMenu {
+        let item = |label: &'static str, run: fn(&mut Grid<M>, &mut Window, &mut Context<Grid<M>>)| {
+            let grid = self.grid.clone();
+            PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                let _ = grid.update(cx, |grid, cx| run(grid, window, cx));
+            })
+        };
+        let menu = menu.item(item(tr!("Copy"), |grid, _, cx| grid.copy(cx)));
+        let Some((row, column)) = self.selection.map(|(_, (row, column))| (row, self.shown[column])) else {
+            return menu;
+        };
+        let edit = |menu: PopupMenu| {
+            let cell = self.model.can_edit(row, column);
+            menu.when(cell, |menu| menu.item(item(tr!("Edit"), |grid, window, cx| grid.edit(true, window, cx))))
+                .when(cell && self.model.takes_null(), |menu| {
+                    menu.item(item(tr!("Set NULL"), |_, _, cx| cx.emit(GridEvent::SetNull)))
+                })
+                .when(cell && self.model.has_defaults(), |menu| {
+                    menu.item(item(tr!("Set DEFAULT"), |_, _, cx| cx.emit(GridEvent::SetDefault)))
+                })
+                .separator()
+                .item(item(tr!("Clone Row"), |_, _, cx| cx.emit(GridEvent::CloneRow)))
+                .item(item(tr!("Delete Rows"), |_, _, cx| cx.emit(GridEvent::DeleteRows)))
+                .item(item(tr!("Revert Rows"), |_, _, cx| cx.emit(GridEvent::RevertRows)))
+        };
+        let links = self.model.links(row, column);
+        let follow = |menu: PopupMenu, (index, name): (usize, String)| {
+            let grid = self.grid.clone();
+            menu.item(PopupMenuItem::new(tr!("Go to {name}", name = short(&name))).on_click(move |_, _, cx| {
+                let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::Follow(index)));
+            }))
+        };
+        let is_one = self.selected_rows().is_some_and(|rows| rows.start() == rows.end());
+        let keys = |menu: PopupMenu| {
+            menu.separator()
+                .item(item(tr!("New Key…"), |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::New))))
+                .when(is_one, |menu| {
+                    menu.item(item(tr!("Rename Key…"), |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Rename))))
+                        .item(item(tr!("Duplicate Key…"), |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Duplicate))))
+                })
+                .separator()
+                .item(item(tr!("Change Expiry…"), |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::ChangeExpiry))))
+                .item(item(tr!("Delete Keys…"), |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Delete))))
+        };
+        let stops = self.model.stops();
+        let stop = |menu: PopupMenu, stop: &Stop| match stop {
+            Stop::Query => menu.item(item(tr!("Stop Query…"), |_, _, cx| cx.emit(GridEvent::Stop(Stop::Query)))),
+            Stop::Session => menu.item(item(tr!("Disconnect…"), |_, _, cx| cx.emit(GridEvent::Stop(Stop::Session)))),
+        };
+        menu.when(self.model.has_editable_rows(), edit)
+            .when(self.model.has_keys(), keys)
+            .when(!stops.is_empty(), |menu| stops.iter().fold(menu.separator(), stop))
+            // Dozens of tables can refer to a central one.
+            .scrollable(links.len() > MAX_LINKS)
+            .when(!links.is_empty(), |menu| links.into_iter().enumerate().fold(menu.separator(), follow))
+    }
+}
+
+/// Fits into a menu, whatever the key looks like.
+fn short(name: &str) -> String {
+    const MAX: usize = 60;
+    if name.chars().count() <= MAX { name.to_owned() } else { name.chars().take(MAX).chain(['…']).collect() }
+}

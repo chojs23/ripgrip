@@ -1,0 +1,74 @@
+//! What the grid needs to know about its rows.
+
+use rdg_db::{Column, Value, status::Stop};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowState {
+    Unchanged,
+    Inserted,
+    Deleted,
+}
+
+/// What a grid shows. Implemented by query results and by editable table data.
+pub trait GridModel: 'static {
+    fn columns(&self) -> &[Column];
+    fn row_count(&self) -> usize;
+    fn value(&self, row: usize, column: usize) -> &Value;
+    /// The number in front of a row, or a sign for rows that are not saved yet.
+    fn row_label(&self, row: usize) -> String;
+    /// `Some(true)` for ascending, `Some(false)` for descending.
+    fn sorted(&self, column: usize) -> Option<bool>;
+
+    fn row_state(&self, _row: usize) -> RowState {
+        RowState::Unchanged
+    }
+    fn is_modified(&self, _row: usize, _column: usize) -> bool {
+        false
+    }
+    /// The old value of a modified cell, if the grid should show it next to the new one.
+    fn replaced(&self, _row: usize, _column: usize) -> Option<&Value> {
+        None
+    }
+    /// Whether a cell can be without a value.
+    fn takes_null(&self) -> bool {
+        true
+    }
+    /// Whether a column can have a default, which the database fills in.
+    fn has_defaults(&self) -> bool {
+        true
+    }
+    /// An inserted row gets this cell from the database.
+    fn is_default(&self, _row: usize, _column: usize) -> bool {
+        false
+    }
+    fn is_editable(&self, _column: usize) -> bool {
+        false
+    }
+    /// Whether the user can type into this cell, as some rows only come and go as a whole.
+    fn can_edit(&self, row: usize, column: usize) -> bool {
+        self.is_editable(column) && self.row_state(row) != RowState::Deleted
+    }
+    /// Whether rows can be added and deleted.
+    fn has_editable_rows(&self) -> bool {
+        (0..self.columns().len()).any(|column| self.is_editable(column))
+    }
+    fn is_key(&self, _column: usize) -> bool {
+        false
+    }
+    /// Whether the numbers of a column stand for rows and are no amounts.
+    fn has_names(&self, column: usize) -> bool {
+        self.is_key(column)
+    }
+    /// Whether each row stands for a key of Redis, and the user may change those.
+    fn has_keys(&self) -> bool {
+        false
+    }
+    /// What the user may do with each row, if they stand for sessions of a server.
+    fn stops(&self) -> &'static [Stop] {
+        &[]
+    }
+    /// Names the rows elsewhere that belong to this cell and its row.
+    fn links(&self, _row: usize, _column: usize) -> Vec<String> {
+        Vec::new()
+    }
+}
