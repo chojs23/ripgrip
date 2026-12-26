@@ -18,7 +18,7 @@ use gpui_kit::{
 use ripgrip_db::{
     DataSource, Engine,
     grants::Grantee,
-    roles::{Flag, Holding, MAX_HOLDINGS, Passwords, Role, RoleDraft, Roles},
+    roles::{Entrance, Flag, Holding, MAX_HOLDINGS, Passwords, Role, RoleDraft, Roles},
 };
 
 use crate::{
@@ -125,6 +125,11 @@ impl RolesForm {
         self.roles.as_ref().and_then(|roles| roles.as_ref().ok()).map_or(&[], |roles| &roles.list)
     }
 
+    /// Those of SQL Server that have no user in this database.
+    fn logins(&self) -> Option<&[String]> {
+        self.roles.as_ref()?.as_ref().ok().map(|roles| &roles.logins[..])
+    }
+
     fn changes(&self, passwords: Passwords) -> Vec<String> {
         let Some(Ok(roles)) = &self.roles else { return Vec::new() };
         roles.statements(self.source.engine, &self.drafts, passwords)
@@ -221,15 +226,34 @@ impl RolesForm {
             row(label, Input::new(state).aria_label(label).disabled(is_fixed))
         };
         let has_host = matches!(draft.grantee, Grantee::User { .. });
-        // The roles of MariaDB are no users that are locked, but something else.
-        let is_only_role = engine == Engine::Mysql && !has_host;
+        let entrance = self.roles().iter().find(|role| !draft.is_new && role.grantee == draft.grantee);
+        let entrance = entrance.map(|role| &role.entrance);
+        let is_only_role = entrance == Some(&Entrance::Closed);
+        // A database of SQL Server that has the password itself always lets its user in.
+        let is_always_open = engine == Engine::SqlServer && entrance == Some(&Entrance::Itself);
+        let login_hint = match entrance {
+            _ if engine != Engine::SqlServer => None,
+            None => self.logins().filter(|logins| !logins.is_empty()).map(|logins| {
+                tr!(
+                    "Without a password, it uses the login with its name. Free logins: {names}",
+                    names = logins.join(", ")
+                )
+            }),
+            Some(Entrance::Login(login)) if draft.is_dropped => {
+                Some(tr!("The login {name} stays, as other databases may use it", name = login))
+            }
+            Some(Entrance::Login(login)) => {
+                Some(tr!("The password and this belong to the login {name}, in all databases", name = login))
+            }
+            Some(_) => None,
+        };
 
         let flags = Flag::all(engine).iter().enumerate().map(|(index, flag)| {
             let flag = *flag;
             Checkbox::new(("flag", index))
                 .label(flag_label(flag))
                 .checked(draft.flags.contains(&flag))
-                .disabled(is_fixed || is_only_role)
+                .disabled(is_fixed || is_only_role || is_always_open)
                 .on_change(
                     cx.listener(move |form, on: &bool, _, cx| form.toggle(|draft| &mut draft.flags, flag, *on, cx)),
                 )
@@ -277,7 +301,13 @@ impl RolesForm {
             .child(field(&self.name, tr!("Name"), is_fixed || !draft.is_new))
             .when(has_host, |form| form.child(field(&self.host, tr!("Host"), is_fixed || !draft.is_new)))
             .when(!is_only_role, |form| form.child(field(&self.password, tr!("Password"), is_fixed)))
-            .child(row("", flags))
+            .child(row(
+                "",
+                v_flex()
+                    .gap(dp(4.))
+                    .child(flags)
+                    .children(login_hint.map(|hint| small_text(hint, colors.text_muted).whitespace_normal())),
+            ))
             .children(member_of)
             .children(holdings)
             .into_any_element()
@@ -357,6 +387,21 @@ impl ChangeForm for RolesForm {
         if let Some(draft) = self.drafts.iter().find(is_open) {
             let name = draft.grantee.label();
             return Err(tr!("Type a password for {name}. Without one, anybody could log in", name).into());
+        }
+        let has_login = |name: &str| self.logins().is_some_and(|logins| logins.iter().any(|login| login == name));
+        for draft in self.drafts.iter().filter(|draft| engine == Engine::SqlServer && draft.is_new) {
+            let name = draft.grantee.label();
+            match (draft.flags.contains(&Flag::Login), draft.password.is_empty(), has_login(&name)) {
+                (true, true, false) => {
+                    return Err(tr!("Type a password for {name}, or the name of a login that is there", name).into());
+                }
+                (true, false, true) => {
+                    return Err(
+                        tr!("The login {name} is there already. Leave the password empty to use it", name).into()
+                    );
+                }
+                _ => {}
+            }
         }
         let statements = self.changes(Passwords::Hidden);
         if statements.is_empty() { Err(tr!("Nothing has changed yet").into()) } else { Ok(statements) }

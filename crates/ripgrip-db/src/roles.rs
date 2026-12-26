@@ -39,8 +39,8 @@ impl Flag {
         match engine {
             Engine::Postgres => &Self::POSTGRES,
             // The others are rights there.
-            Engine::Mysql => &[Self::Login],
-            Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
+            Engine::Mysql | Engine::SqlServer => &[Self::Login],
+            Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
         }
     }
 
@@ -67,6 +67,19 @@ pub struct Role {
     pub can_have_members: bool,
     /// Comes with the server, and stays as it is.
     pub is_builtin: bool,
+    pub entrance: Entrance,
+}
+
+/// How a role gets into the database.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Entrance {
+    /// By itself, if it may log in at all.
+    #[default]
+    Itself,
+    /// A user of a database of SQL Server belongs to a login of the server, which has the password.
+    Login(String),
+    /// Never. It only has members.
+    Closed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,6 +101,8 @@ pub struct Roles {
     pub list: Vec<Role>,
     /// In MariaDB, a role is something else than a user, and has no host.
     without_host: bool,
+    /// The logins of SQL Server that have no user in this database.
+    pub logins: Vec<String>,
 }
 
 /// How a role should be. It has no `Debug`, as that would show the password.
@@ -155,6 +170,9 @@ impl Passwords {
 impl Roles {
     /// The SQL that makes the roles what the drafts say.
     pub fn statements(&self, engine: Engine, drafts: &[RoleDraft], passwords: Passwords) -> Vec<String> {
+        if engine == Engine::SqlServer {
+            return self.mssql_statements(drafts, passwords);
+        }
         let mut drafts = drafts.to_vec();
         for draft in drafts.iter_mut().filter(|draft| draft.is_new && self.without_host) {
             if let Grantee::User { name, .. } = &draft.grantee
@@ -164,6 +182,60 @@ impl Roles {
             }
         }
         statements(engine, &self.list, &drafts, passwords)
+    }
+
+    fn mssql_statements(&self, drafts: &[RoleDraft], passwords: Passwords) -> Vec<String> {
+        let engine = Engine::SqlServer;
+        let mut statements = Vec::new();
+        let before = |draft: &RoleDraft| self.list.iter().find(|role| !draft.is_new && role.grantee == draft.grantee);
+        let password = |draft: &RoleDraft| {
+            let password = (!draft.password.is_empty()).then(|| passwords.literal(engine, &draft.password));
+            password.map(|password| format!("WITH PASSWORD = {password}"))
+        };
+        for draft in drafts.iter().filter(|draft| !draft.is_dropped) {
+            let name = draft.grantee.sql(engine);
+            let can_login = draft.flags.contains(&Flag::Login);
+            match before(draft) {
+                None if can_login => {
+                    // Without a password, this is the user of a login that is there already.
+                    statements.extend(password(draft).map(|password| format!("CREATE LOGIN {name} {password}")));
+                    statements.push(format!("CREATE USER {name} FOR LOGIN {name}"));
+                }
+                None => statements.push(format!("CREATE ROLE {name}")),
+                Some(role) => {
+                    let (what, login) = match &role.entrance {
+                        Entrance::Login(login) => ("LOGIN", Grantee::Role(login.clone()).sql(engine)),
+                        _ => ("USER", name),
+                    };
+                    statements.extend(password(draft).map(|password| format!("ALTER {what} {login} {password}")));
+                    if role.flags.contains(&Flag::Login) != can_login && what == "LOGIN" {
+                        let change = if can_login { "ENABLE" } else { "DISABLE" };
+                        statements.push(format!("ALTER LOGIN {login} {change}"));
+                    }
+                }
+            }
+        }
+        // A role can only go when it is empty. A user leaves its roles by going.
+        let is_role = |draft: &&RoleDraft| before(draft).is_some_and(|role| role.can_have_members);
+        let gone: BTreeSet<_> = drafts.iter().filter(|draft| draft.is_dropped).map(|draft| &draft.grantee).collect();
+        for draft in drafts.iter().filter(|draft| !draft.is_dropped || is_role(draft)) {
+            let had = before(draft).map(Role::member_of).unwrap_or_default();
+            let stays = |role: &&Grantee| !draft.is_dropped && !gone.contains(role);
+            let wanted: BTreeSet<Grantee> = draft.member_of.iter().filter(stays).cloned().collect();
+            let mut change = |roles: Vec<&Grantee>, what: &str| {
+                let member = draft.grantee.sql(engine);
+                statements
+                    .extend(roles.iter().map(|role| format!("ALTER ROLE {} {what} MEMBER {member}", role.sql(engine))));
+            };
+            change(had.difference(&wanted).collect(), "DROP");
+            change(wanted.difference(&had).collect(), "ADD");
+        }
+        // The login stays, as it can have users in other databases.
+        let (roles, users): (Vec<_>, Vec<_>) = drafts.iter().filter(|draft| draft.is_dropped).partition(is_role);
+        for (what, drafts) in [("USER", users), ("ROLE", roles)] {
+            statements.extend(drafts.iter().map(|draft| format!("DROP {what} {}", draft.grantee.sql(engine))));
+        }
+        statements
     }
 }
 
@@ -251,7 +323,7 @@ fn create(engine: Engine, draft: &RoleDraft, passwords: Passwords) -> String {
 pub enum Holding {
     /// It owns this, and so may do everything with it.
     Owner(String),
-    /// The SQL that gave it a right.
+    /// The SQL that gave it a right, or denied it.
     Grant(String),
 }
 
@@ -268,6 +340,7 @@ impl Session {
         match self.engine() {
             Engine::Postgres => self.postgres_roles().await,
             Engine::Mysql => self.mysql_roles().await,
+            Engine::SqlServer => self.mssql_roles().await,
             engine => Err(DbError::query(format!("{} has no users", engine.label()))),
         }
     }
@@ -286,6 +359,7 @@ impl Session {
                 memberships: Vec::new(),
                 can_have_members: true,
                 is_builtin: text(row, 1) == "1",
+                entrance: Entrance::Itself,
             })
             .collect();
         // Since version 16, several users can give the same membership, and each one has to be
@@ -301,7 +375,57 @@ impl Session {
             (Grantee::Role(text(row, 0)), Membership { role, given_by: optional(row, 2) })
         });
         add_members(&mut roles, members);
-        Ok(Roles { list: roles, without_host: false })
+        Ok(Roles { list: roles, ..Roles::default() })
+    }
+
+    /// The users and roles of the database. Only some users may see the logins, and so whether these are
+    /// open. The others count as open.
+    async fn mssql_roles(&mut self) -> Result<Roles> {
+        let users = "SELECT p.name, p.type,
+                            CASE WHEN p.is_fixed_role = 1
+                                      OR p.name IN ('public', 'dbo', 'guest', 'sys', 'INFORMATION_SCHEMA')
+                                 THEN 1 ELSE 0 END,
+                            p.authentication_type, l.name, l.is_disabled
+                     FROM sys.database_principals p LEFT JOIN sys.server_principals l ON l.sid = p.sid AND p.type <> 'R'
+                     WHERE p.type <> 'A' ORDER BY CASE p.type WHEN 'R' THEN 1 ELSE 0 END, p.is_fixed_role, p.name";
+        let roles = self.rows(users).await?;
+        let mut roles: Vec<Role> = roles
+            .iter()
+            .map(|row| {
+                let (name, is_role) = (text(row, 0), text(row, 1) == "R");
+                let has_password = text(row, 3) == "2";
+                let entrance = match optional(row, 4) {
+                    Some(login) if !is_role => Entrance::Login(login),
+                    _ if has_password => Entrance::Itself,
+                    _ => Entrance::Closed,
+                };
+                let is_open = entrance != Entrance::Closed && text(row, 5) != "true";
+                Role {
+                    is_builtin: text(row, 2) == "1",
+                    // Everybody is in this one, and nobody can leave it.
+                    can_have_members: is_role && name != "public",
+                    grantee: Grantee::Role(name),
+                    flags: is_open.then_some(Flag::Login).into_iter().collect(),
+                    memberships: Vec::new(),
+                    entrance,
+                }
+            })
+            .collect();
+        let members = "SELECT USER_NAME(member_principal_id), USER_NAME(role_principal_id)
+                       FROM sys.database_role_members ORDER BY 1, 2";
+        let members = self.rows(members).await?;
+        let members = members.iter().map(|row| {
+            let role = Grantee::Role(text(row, 1));
+            (Grantee::Role(text(row, 0)), Membership { role, given_by: None })
+        });
+        add_members(&mut roles, members);
+        let logins = "SELECT name FROM sys.server_principals l
+                      WHERE type IN ('S', 'U', 'G', 'E', 'X') AND name NOT LIKE '##%'
+                            AND name NOT LIKE 'NT %\\%' AND name NOT LIKE 'BUILTIN\\%'
+                            AND NOT EXISTS (SELECT 1 FROM sys.database_principals p WHERE p.sid = l.sid)
+                      ORDER BY name";
+        let logins = self.rows(logins).await?.iter().map(|row| text(row, 0)).collect();
+        Ok(Roles { list: roles, logins, ..Roles::default() })
     }
 
     async fn mysql_roles(&mut self) -> Result<Roles> {
@@ -328,6 +452,8 @@ impl Session {
                     flags: (!is_role && text(row, 2) != "1").then_some(Flag::Login).into_iter().collect(),
                     memberships: Vec::new(),
                     can_have_members: is_role || (!is_mariadb && !is_builtin),
+                    // The roles of MariaDB are no users that are locked, but something else.
+                    entrance: if is_role { Entrance::Closed } else { Entrance::Itself },
                 }
             })
             .collect();
@@ -346,7 +472,7 @@ impl Session {
             // Version 5.7 has no roles.
             Err(_) => roles.iter_mut().for_each(|role| role.can_have_members = false),
         }
-        Ok(Roles { list: roles, without_host: is_mariadb })
+        Ok(Roles { list: roles, without_host: is_mariadb, ..Roles::default() })
     }
 
     /// What a role owns and may do, in this database.
@@ -359,6 +485,9 @@ impl Session {
         }
         let Grantee::Role(name) = grantee else { return Ok(Vec::new()) };
         let name = literal(engine, &Value::Text(name.clone()));
+        if engine == Engine::SqlServer {
+            return self.mssql_holdings(&name, &role).await;
+        }
         let sql = format!(
             "WITH me AS (SELECT oid FROM pg_roles WHERE rolname = {name}), things (kind, name, owner, acl) AS (
                  SELECT 1, 'DATABASE ' || quote_ident(datname), datdba, coalesce(datacl, acldefault('d', datdba))
@@ -395,6 +524,49 @@ impl Session {
             }
         };
         Ok(rows.iter().map(holding).collect())
+    }
+}
+
+impl Session {
+    async fn mssql_holdings(&mut self, name: &str, role: &str) -> Result<Vec<Holding>> {
+        let sql = format!(
+            "SELECT TOP {MAX_HOLDINGS} * FROM (
+                 SELECT 0 AS kind, 'SCHEMA ' + QUOTENAME(name) AS place, NULL AS right_name, NULL AS state
+                 FROM sys.schemas WHERE principal_id = USER_ID({name})
+                 UNION ALL
+                 SELECT 0, QUOTENAME(OBJECT_SCHEMA_NAME(object_id)) + '.' + QUOTENAME(name), NULL, NULL
+                 FROM sys.objects WHERE principal_id = USER_ID({name})
+                 UNION ALL
+                 SELECT p.class + 1,
+                        CASE p.class
+                            WHEN 0 THEN 'DATABASE::' + QUOTENAME(DB_NAME())
+                            WHEN 1 THEN 'OBJECT::' + QUOTENAME(OBJECT_SCHEMA_NAME(p.major_id)) + '.'
+                                        + QUOTENAME(OBJECT_NAME(p.major_id))
+                                        + COALESCE(' (' + QUOTENAME(COL_NAME(p.major_id, NULLIF(p.minor_id, 0))) + ')', '')
+                            WHEN 3 THEN 'SCHEMA::' + QUOTENAME(SCHEMA_NAME(p.major_id))
+                            ELSE REPLACE(p.class_desc COLLATE DATABASE_DEFAULT, '_', ' ') + '::' + CAST(p.major_id AS nvarchar(20))
+                        END, p.permission_name COLLATE DATABASE_DEFAULT, p.state COLLATE DATABASE_DEFAULT
+                 FROM sys.database_permissions p WHERE p.grantee_principal_id = USER_ID({name})
+             ) things ORDER BY kind, place, state, right_name"
+        );
+        let mut holdings = Vec::new();
+        let rows = self.rows(&sql).await?;
+        // All rights of one kind on the same thing stand next to each other.
+        for same in rows.chunk_by(|a, b| [1, 3].iter().all(|column| a[*column] == b[*column])) {
+            let place = text(&same[0], 1);
+            let rights: Vec<String> = same.iter().filter_map(|row| optional(row, 2)).collect();
+            let (verb, option) = match text(&same[0], 3).as_str() {
+                "" => {
+                    holdings.push(Holding::Owner(place));
+                    continue;
+                }
+                "D" => ("DENY", ""),
+                "W" => ("GRANT", " WITH GRANT OPTION"),
+                _ => ("GRANT", ""),
+            };
+            holdings.push(Holding::Grant(format!("{verb} {} ON {place} TO {role}{option}", rights.join(", "))));
+        }
+        Ok(holdings)
     }
 }
 

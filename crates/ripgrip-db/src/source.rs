@@ -108,7 +108,7 @@ impl Engine {
 
     /// Whether it has users that get rights with SQL.
     pub fn has_users(self) -> bool {
-        matches!(self, Engine::Postgres | Engine::Mysql)
+        matches!(self, Engine::Postgres | Engine::Mysql | Engine::SqlServer)
     }
 
     /// SQLite is a file: it has no host, user or password.

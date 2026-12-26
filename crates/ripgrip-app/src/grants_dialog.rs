@@ -8,6 +8,7 @@ use gpui_kit::{
         checkbox::Checkbox,
         h_flex,
         input::{Input, InputEvent, InputState},
+        tooltip::Tooltip,
         v_flex,
     },
     div,
@@ -76,7 +77,8 @@ impl GrantsForm {
             Securable::Object(object) => object.name.clone(),
         };
         let title = tr!("Permissions on {name}", name);
-        let look = Look { title, button: tr!("Apply"), width: dp(820.), preview_height: dp(96.) };
+        let width = dp(if Grants::can_deny(source.engine) { 960. } else { 820. });
+        let look = Look { title, button: tr!("Apply"), width, preview_height: dp(96.) };
         let form = cx.new(|cx| Self::new(on, source.clone(), workspace, window, cx));
         ChangeDialog::open(
             look,
@@ -168,7 +170,8 @@ impl GrantsForm {
         let names = grants.privileges.iter().filter(|name| !on || *name != GRANT_OPTION);
         let wanted = names.map(|name| {
             let now = self.places[self.shown].right(grantee, name);
-            (name.clone(), if on { now.max(Right::Yes) } else { Right::No })
+            // Without what is denied, they could do more than before.
+            (name.clone(), if on { now.max(Right::Yes) } else { now.min(Right::No) })
         });
         for (name, right) in wanted.collect::<Vec<_>>() {
             self.wish(&name, right, cx);
@@ -202,7 +205,7 @@ impl GrantsForm {
         let (place, is_fixed) = (&self.places[self.shown], self.source.read_only);
         let rows = grants.privileges.iter().enumerate().map(|(index, name)| {
             let right = place.right(grantee, name);
-            let (give, pass_on) = (name.clone(), name.clone());
+            let (give, pass_on, deny) = (name.clone(), name.clone(), name.clone());
             let held = Checkbox::new(("right", index))
                 .label(name.clone())
                 .checked(right >= Right::Yes)
@@ -219,14 +222,28 @@ impl GrantsForm {
                 .on_change(cx.listener(move |form, on: &bool, _, cx| {
                     form.wish(&pass_on, if *on { Right::WithGrant } else { Right::Yes }, cx);
                 }));
+            let denied = Checkbox::new(("denied", index))
+                .label(tr!("Denied"))
+                .accessibility_label(tr!("Deny {right}", right = name))
+                .checked(right == Right::Denied)
+                .disabled(is_fixed)
+                .on_change(cx.listener(move |form, on: &bool, _, cx| {
+                    form.wish(&deny, if *on { Right::Denied } else { Right::No }, cx);
+                }));
             let reasons = grants.through(grantee, name).filter_map(reason).collect::<Vec<_>>();
-            let reasons = (!reasons.is_empty()).then(|| small_text(reasons.join(", "), colors.text_muted));
+            let reasons = (!reasons.is_empty()).then(|| {
+                let reasons = SharedString::from(reasons.join(", "));
+                let text = small_text(reasons.clone(), colors.text_muted).truncate();
+                let tooltip = move |window: &mut Window, cx: &mut App| Tooltip::new(reasons.clone()).build(window, cx);
+                div().id(("reasons", index)).flex_1().min_w_0().child(text).tooltip(tooltip)
+            });
             h_flex()
                 .h(dp(28.))
                 .flex_none()
                 .gap(dp(12.))
                 .child(div().w(dp(190.)).flex_none().child(held))
                 .when(Grants::can_pass_on(self.source.engine), |row| row.child(option))
+                .when(Grants::can_deny(self.source.engine), |row| row.child(denied))
                 .children(reasons)
         });
         v_flex().id("rights").flex_1().min_h_0().overflow_y_scroll().children(rows.collect::<Vec<_>>())
@@ -241,7 +258,18 @@ fn reason(through: &Through) -> Option<String> {
         Through::Role(role) => tr!("Also through {role}", role),
         Through::GivenBy(role) => tr!("Given by {role}", role),
         Through::Server => tr!("Also on the whole server").into(),
+        Through::Database => tr!("Also on the whole database").into(),
         Through::Schema(schema) => tr!("Also on the schema {schema}", schema),
+        Through::Columns => tr!("Only for some columns").into(),
+        Through::Denied(why) => match &**why {
+            Through::Everyone => tr!("Denied to everyone").into(),
+            Through::Role(role) => tr!("Denied through {role}", role),
+            Through::GivenBy(role) => tr!("Denied by {role}", role),
+            Through::Database => tr!("Denied on the whole database").into(),
+            Through::Schema(schema) => tr!("Denied on the schema {schema}", schema),
+            Through::Columns => tr!("Denied for some columns").into(),
+            Through::Superuser | Through::Server | Through::Denied(_) => tr!("Denied").into(),
+        },
     })
 }
 

@@ -16,7 +16,7 @@ use crate::{
 pub enum Securable {
     /// Everything that a server of MySQL has.
     Server,
-    /// A database of PostgreSQL.
+    /// A database of PostgreSQL or SQL Server.
     Database(String),
     Schema(String),
     /// Every table and view that a schema of PostgreSQL has now. In MySQL, the rights on a
@@ -28,7 +28,7 @@ pub enum Securable {
 /// Who gets rights.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Grantee {
-    /// `PUBLIC` of PostgreSQL.
+    /// `PUBLIC` of PostgreSQL and SQL Server.
     Everyone,
     Role(String),
     /// MySQL tells users with the same name apart by where they come from.
@@ -61,6 +61,8 @@ impl Grantee {
 
     pub(crate) fn sql(&self, engine: Engine) -> String {
         match self {
+            // It is a role like any other there, and a database can care about large letters.
+            Self::Everyone if engine == Engine::SqlServer => "public".into(),
             Self::Everyone => "PUBLIC".into(),
             Self::Role(name) => identifier(engine, name),
             Self::User { name, host } => {
@@ -73,9 +75,11 @@ impl Grantee {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub enum Right {
+    /// Only in SQL Server. It is stronger than any right that they have in another way.
+    Denied,
     #[default]
     No,
-    /// On some of the tables.
+    /// On some of the tables, or some of the columns.
     Partly,
     Yes,
     /// May also give it to others. In MySQL, that is a right of its own.
@@ -102,8 +106,14 @@ pub enum Through {
     GivenBy(String),
     /// A right on the whole server.
     Server,
+    /// A right on the whole database.
+    Database,
     /// A right on the schema, or on all schemas with such a name.
     Schema(String),
+    /// Only for some of its columns.
+    Columns,
+    /// Why they may not do it, whatever else they have.
+    Denied(Box<Through>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -133,7 +143,7 @@ pub type Wishes = BTreeMap<(Grantee, String), Right>;
 const GRANT_OPTION: &str = "GRANT OPTION";
 
 /// These come first in lists, as they are the ones that matter most.
-const FIRST: [&str; 4] = ["SELECT", "INSERT", "UPDATE", "DELETE"];
+const FIRST: [&str; 5] = ["SELECT", "INSERT", "UPDATE", "DELETE", "EXECUTE"];
 
 const MYSQL_SCHEMA: [&str; 19] = [
     "SELECT",
@@ -178,12 +188,18 @@ const MYSQL_ROUTINE: [&str; 3] = ["EXECUTE", "ALTER ROUTINE", GRANT_OPTION];
 impl Grants {
     /// Whether a right can come with that of giving it to others.
     pub fn can_pass_on(engine: Engine) -> bool {
-        engine == Engine::Postgres
+        matches!(engine, Engine::Postgres | Engine::SqlServer)
+    }
+
+    /// Whether a right can be denied, which is more than not to give it.
+    pub fn can_deny(engine: Engine) -> bool {
+        engine == Engine::SqlServer
     }
 
     /// The right that somebody has of their own.
     pub fn right(&self, grantee: &Grantee, privilege: &str) -> Right {
-        self.held_by(grantee, privilege).map(|held| held.right).max().unwrap_or_default()
+        let rights = || self.held_by(grantee, privilege).map(|held| held.right);
+        rights().find(|right| *right == Right::Denied).or_else(|| rights().max()).unwrap_or_default()
     }
 
     fn held_by<'a>(&'a self, grantee: &'a Grantee, privilege: &'a str) -> impl Iterator<Item = &'a Held> {
@@ -209,6 +225,7 @@ impl Grants {
         // has all the rights that go together.
         let mut taken: BTreeMap<(&Grantee, bool, &str), Vec<&str>> = BTreeMap::new();
         let mut given: BTreeMap<(&Grantee, bool, &str), Vec<&str>> = BTreeMap::new();
+        let mut denied: BTreeMap<(&Grantee, &str), Vec<&str>> = BTreeMap::new();
         for ((grantee, privilege), wish) in wishes {
             let now = self.right(grantee, privilege);
             if now == *wish {
@@ -217,6 +234,7 @@ impl Grants {
             let known = self.held.iter().find(|held| held.grantee == *grantee);
             let place = known.map_or(self.place.as_str(), |held| held.place.as_str());
             match wish {
+                Right::Denied => denied.entry((grantee, place)).or_default().push(privilege),
                 Right::No | Right::Partly => {
                     for held in self.held_by(grantee, privilege) {
                         taken.entry((grantee, false, &held.place)).or_default().push(privilege);
@@ -230,19 +248,29 @@ impl Grants {
                 Right::WithGrant => given.entry((grantee, true, place)).or_default().push(privilege),
             }
         }
+        // SQL Server wants to hear that those who got it from them lose it too.
+        let cascade = |grantee: &Grantee, privileges: &[&str]| {
+            let passes_on = privileges.iter().any(|privilege| self.right(grantee, privilege) == Right::WithGrant);
+            if engine == Engine::SqlServer && passes_on { " CASCADE" } else { "" }
+        };
         let list = |mut privileges: Vec<&str>| {
             privileges.sort_by_key(|privilege| self.privileges.iter().position(|known| known == privilege));
             privileges.join(", ")
         };
         let taken = taken.into_iter().map(|((grantee, only_option, place), privileges)| {
             let what = if only_option { "GRANT OPTION FOR " } else { "" };
-            format!("REVOKE {what}{} ON {place} FROM {}", list(privileges), grantee.sql(engine))
+            let cascade = cascade(grantee, &privileges);
+            format!("REVOKE {what}{} ON {place} FROM {}{cascade}", list(privileges), grantee.sql(engine))
+        });
+        let denied = denied.into_iter().map(|((grantee, place), privileges)| {
+            let cascade = cascade(grantee, &privileges);
+            format!("DENY {} ON {place} TO {}{cascade}", list(privileges), grantee.sql(engine))
         });
         let given = given.into_iter().map(|((grantee, with_option, place), privileges)| {
             let option = if with_option { " WITH GRANT OPTION" } else { "" };
             format!("GRANT {} ON {place} TO {}{option}", list(privileges), grantee.sql(engine))
         });
-        taken.chain(given).collect()
+        taken.chain(denied).chain(given).collect()
     }
 
     /// Those that are only known by their rights, such as `pg_monitor`, come last.
@@ -268,6 +296,7 @@ impl Session {
         let mut grants = match self.engine() {
             Engine::Postgres => self.postgres_grants(on).await?,
             Engine::Mysql => self.mysql_grants(on).await?,
+            Engine::SqlServer => self.mssql_grants(on).await?,
             engine => return Err(DbError::query(format!("{} has no users", engine.label()))),
         };
         grants.add_unlisted();
@@ -401,6 +430,142 @@ impl Session {
             let grantee = Grantee::Role(text(&row, 0));
             grants.wider.push(Wider { grantee, privilege: Some(text(&row, 1)), through });
         }
+        Ok(grants)
+    }
+
+    async fn mssql_grants(&mut self, on: &Securable) -> Result<Grants> {
+        let engine = Engine::SqlServer;
+        let text_of = |value: &str| literal(engine, &Value::Text(value.into()));
+        // `class` is what the catalog calls the kind of thing, and `schema` the one that it is in.
+        let (class, id, schema, place) = match on {
+            Securable::Server => return Err(DbError::query("Only rights in a database can be shown")),
+            Securable::Database(name) => (0, "0".into(), "NULL".into(), format!("DATABASE::{}", quote(engine, name))),
+            Securable::Schema(name) | Securable::TablesOf(name) => {
+                (3, format!("SCHEMA_ID({})", text_of(name)), "NULL".into(), format!("SCHEMA::{}", quote(engine, name)))
+            }
+            Securable::Object(object) => {
+                let path = format!("{}.{}", quote(engine, &object.schema), quote(engine, &object.name));
+                let schema = format!("SCHEMA_ID({})", text_of(&object.schema));
+                (1, format!("OBJECT_ID({})", text_of(&path)), schema, format!("OBJECT::{path}"))
+            }
+        };
+        let mut grants = Grants { place, ..Grants::default() };
+
+        let facts = format!(
+            "SELECT RTRIM(o.type), USER_NAME(COALESCE(o.principal_id, s.principal_id, 1)) FROM (SELECT 1) one (n)
+             LEFT JOIN sys.objects o ON {class} = 1 AND o.object_id = {id}
+             LEFT JOIN sys.schemas s ON s.schema_id = CASE WHEN {class} = 3 THEN {id} ELSE {schema} END"
+        );
+        let facts = self.rows(&facts).await?;
+        let kind = facts.first().map(|row| text(row, 0)).unwrap_or_default();
+        grants.owners = facts.iter().map(|row| text(row, 1)).collect();
+        // The server names all that there are for any object, but not which fit to a view, for example.
+        let (scope, unfit) = match (class, kind.as_str()) {
+            (0, _) => ("DATABASE", ""),
+            (3, _) => ("SCHEMA", ""),
+            (_, "U" | "V" | "S") => ("OBJECT", "'EXECUTE', 'RECEIVE'"),
+            (_, "IF" | "TF" | "FT") => ("OBJECT", "'EXECUTE', 'RECEIVE', 'VIEW CHANGE TRACKING'"),
+            _ => ("OBJECT", "'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'RECEIVE', 'UNMASK', 'VIEW CHANGE TRACKING'"),
+        };
+        let unfit = if unfit.is_empty() { "''" } else { unfit };
+        let all = format!(
+            "SELECT permission_name FROM sys.fn_builtin_permissions('{scope}')
+             WHERE permission_name NOT IN ({unfit}) ORDER BY permission_name"
+        );
+        grants.privileges = self.rows(&all).await?.iter().map(|row| text(row, 0)).collect();
+        grants.privileges.sort_by_key(|name| FIRST.iter().position(|first| first == name).unwrap_or(FIRST.len()));
+
+        grants.grantees.push(Grantee::Everyone);
+        let users = "SELECT name FROM sys.database_principals
+                     WHERE is_fixed_role = 0 AND type <> 'A'
+                           AND name NOT IN ('public', 'dbo', 'guest', 'sys', 'INFORMATION_SCHEMA')
+                     ORDER BY CASE type WHEN 'R' THEN 1 ELSE 0 END, name";
+        grants.grantees.extend(self.rows(users).await?.iter().map(|row| Grantee::Role(text(row, 0))));
+
+        let who = |name: String| if name == "public" { Grantee::Everyone } else { Grantee::Role(name) };
+        // What the owner or this user has given can also be taken away again.
+        let rights = format!(
+            "SELECT USER_NAME(p.grantee_principal_id), p.permission_name, p.state, p.minor_id,
+                    CASE WHEN USER_NAME(p.grantor_principal_id) <> {owner}
+                              AND p.grantor_principal_id <> DATABASE_PRINCIPAL_ID()
+                         THEN USER_NAME(p.grantor_principal_id) END
+             FROM sys.database_permissions p WHERE p.class = {class} AND p.major_id = {id} ORDER BY 1, 2",
+            owner = text_of(grants.owners.first().map_or("dbo", String::as_str))
+        );
+        for row in self.rows(&rights).await? {
+            let (grantee, privilege) = (who(text(&row, 0)), text(&row, 1));
+            let right = match (text(&row, 2).as_str(), text(&row, 3).as_str()) {
+                (_, column) if column != "0" => Right::Partly,
+                ("D", _) => Right::Denied,
+                ("W", _) => Right::WithGrant,
+                _ => Right::Yes,
+            };
+            if right == Right::Partly && text(&row, 2) == "D" {
+                let through = Through::Denied(Box::new(Through::Columns));
+                let known = Wider { grantee: grantee.clone(), privilege: Some(privilege.clone()), through };
+                if !grants.wider.contains(&known) {
+                    grants.wider.push(known);
+                }
+            }
+            let giver = text(&row, 4);
+            if !giver.is_empty() {
+                let through = Through::GivenBy(giver);
+                let through = if right == Right::Denied { Through::Denied(Box::new(through)) } else { through };
+                grants.wider.push(Wider { grantee, privilege: Some(privilege), through });
+                continue;
+            }
+            grants.held.push(Held { grantee, privilege, right, place: grants.place.clone() });
+        }
+
+        // What roles have here, and what they or the users themselves have on more than this. Some roles
+        // come with the server, and no list tells what they may do.
+        let wider = format!(
+            "WITH belongs (member, role) AS (
+                 SELECT member_principal_id, role_principal_id FROM sys.database_role_members
+                 UNION ALL
+                 SELECT b.member, m.role_principal_id FROM belongs b
+                 JOIN sys.database_role_members m ON m.member_principal_id = b.role),
+             holders (who, holder) AS (
+                 SELECT principal_id, principal_id FROM sys.database_principals
+                 UNION SELECT member, role FROM belongs
+                 UNION SELECT principal_id, 0 FROM sys.database_principals WHERE principal_id <> 0),
+             rights (who, right_name, state, via, class) AS (
+                 SELECT h.who, p.permission_name, p.state, CASE WHEN h.who <> h.holder THEN h.holder END, p.class
+                 FROM holders h JOIN sys.database_permissions p ON p.grantee_principal_id = h.holder
+                 WHERE p.minor_id = 0
+                       AND (p.class = {class} AND p.major_id = {id} AND h.who <> h.holder
+                            OR {class} = 1 AND p.class = 3 AND p.major_id = {schema}
+                            OR {class} <> 0 AND p.class = 0)
+                 UNION ALL
+                 SELECT b.member, f.right_name, f.state, b.role, 0 FROM belongs b
+                 JOIN (VALUES ('db_owner', 'CONTROL', 'G'), ('db_datareader', 'SELECT', 'G'),
+                              ('db_datawriter', 'INSERT', 'G'), ('db_datawriter', 'UPDATE', 'G'),
+                              ('db_datawriter', 'DELETE', 'G'), ('db_denydatareader', 'SELECT', 'D'),
+                              ('db_denydatawriter', 'INSERT', 'D'), ('db_denydatawriter', 'UPDATE', 'D'),
+                              ('db_denydatawriter', 'DELETE', 'D')) f (role, right_name, state)
+                      ON f.role = USER_NAME(b.role))
+             SELECT DISTINCT u.name, r.right_name, CASE WHEN r.state = 'D' THEN 1 ELSE 0 END, USER_NAME(r.via),
+                    CASE WHEN r.via IS NULL THEN r.class END
+             FROM rights r JOIN sys.database_principals u ON u.principal_id = r.who
+             WHERE u.is_fixed_role = 0 ORDER BY 1, 2, 3 DESC, 4, 5"
+        );
+        for row in self.rows(&wider).await? {
+            let through = match (text(&row, 3), text(&row, 4).as_str()) {
+                (role, _) if role == "public" => Through::Everyone,
+                (role, _) if !role.is_empty() => Through::Role(role),
+                (_, "3") => match on {
+                    Securable::Object(object) => Through::Schema(object.schema.clone()),
+                    _ => continue,
+                },
+                _ => Through::Database,
+            };
+            let through = if text(&row, 2) == "1" { Through::Denied(Box::new(through)) } else { through };
+            // This stands for all others.
+            let privilege = Some(text(&row, 1)).filter(|name| name != "CONTROL");
+            grants.wider.push(Wider { grantee: who(text(&row, 0)), privilege, through });
+        }
+        let known = std::mem::take(&mut grants.wider).into_iter();
+        grants.wider = known.filter(|wider| grants.grantees.contains(&wider.grantee)).collect();
         Ok(grants)
     }
 

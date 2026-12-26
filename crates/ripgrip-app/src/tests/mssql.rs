@@ -108,3 +108,50 @@ fn a_procedure_of_sql_server_gets_another_name() {
     let text = run("app_names", &["SELECT OBJECT_DEFINITION(OBJECT_ID('say_it'))"]);
     assert_eq!(text, ["CREATE PROCEDURE dbo.say_it @name nvarchar(50) AS SELECT @name"]);
 }
+
+/// A login belongs to the whole server, so every run needs its own name.
+#[test]
+#[ignore = "needs the servers of compose.yaml"]
+fn a_user_of_sql_server_is_made_and_denied_a_right() {
+    make_database("app_rights");
+    run("app_rights", &["CREATE TABLE orders (id int PRIMARY KEY, total money)"]);
+    let user = format!("ada_{}", &uuid::Uuid::new_v4().simple().to_string()[..12]);
+    let mut app = open("app_rights");
+    app.until_role(Role::TreeItem, "app_rights");
+    app.choose_in_menu(Role::TreeItem, "app_rights", "Users and Roles…");
+    app.until_label("There are no users yet");
+    app.click("New User or Role");
+    app.type_text(&user);
+    app.click_role(Role::PasswordInput, "Password");
+    app.type_text("Ripgrip-secret-1");
+    app.click_role(Role::CheckBox, "db_datareader");
+    app.screenshot("mssql new user");
+    app.click("Apply");
+    app.until_label("Users and roles changed");
+
+    app.choose_in_menu(Role::TreeItem, "orders", "Permissions…");
+    app.until_role(Role::ListItem, &user);
+    app.type_text(&user);
+    app.click_role(Role::CheckBox, "May give INSERT to others");
+    app.click_role(Role::CheckBox, "Deny SELECT");
+    app.screenshot("mssql permissions");
+    app.click("Apply");
+    app.until_label("Permissions on orders changed");
+    let rights = "SELECT STRING_AGG(state + ' ' + permission_name, ', ') WITHIN GROUP (ORDER BY state)
+                  FROM sys.database_permissions WHERE major_id = OBJECT_ID('orders')";
+    assert_eq!(run("app_rights", &[rights]), ["D SELECT, W INSERT"]);
+
+    app.choose_in_menu(Role::TreeItem, "app_rights", "Users and Roles…");
+    app.click_role(Role::ListItem, &user);
+    app.until_label("Rights");
+    app.screenshot("mssql users");
+    app.click("Drop");
+    app.screenshot("mssql drop user");
+    app.click("Apply");
+    app.until("the user to go", |_| {
+        let users =
+            run("app_rights", &[&format!("SELECT COUNT(*) FROM sys.database_principals WHERE name = '{user}'")]);
+        (users == ["0"]).then_some(())
+    });
+    run("master", &[&format!("DROP LOGIN {user}")]);
+}

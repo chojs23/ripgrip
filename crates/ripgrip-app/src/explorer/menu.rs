@@ -259,7 +259,9 @@ fn rights_menu(
     let on = match &node.target {
         _ if !engine.has_users() => None,
         Target::Source if engine == Engine::Mysql => Some(Securable::Server),
-        Target::Database if engine == Engine::Postgres => Some(Securable::Database(node.label.to_string())),
+        Target::Database if matches!(engine, Engine::Postgres | Engine::SqlServer) => {
+            Some(Securable::Database(node.label.to_string()))
+        }
         Target::Schema(schema) => Some(Securable::Schema(schema.clone())),
         Target::Object(object) => Some(Securable::Object(object.clone())),
         _ => None,
