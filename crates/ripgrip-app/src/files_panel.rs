@@ -15,7 +15,7 @@ use gpui_kit::{
     component::{
         button::Button,
         menu::{ContextMenuExt as _, PopupMenuItem, ShowContextMenu},
-        scroll::ScrollableElement as _,
+        scroll::{ScrollableElement as _, ScrollbarAxis},
         v_flex,
     },
     div,
@@ -32,7 +32,7 @@ use crate::{
     line_dialog::ask_for_text,
     panel::panel_bar,
     theme::{TEXT, dp, palette},
-    widgets::{MenuKey, Question, TreeRow, ask, icon_button, spoken, tree_row},
+    widgets::{MenuKey, Question, TreeRow, ask, icon_button, show_start, spoken, tree_list, tree_row},
 };
 
 const CONTEXT: &str = "Files";
@@ -253,6 +253,9 @@ impl FilesPanel {
             }
             (key, _) => self.act(*key, &line, window, cx),
         }
+        if let Some(index) = self.selected_index() {
+            show_start(&self.scroll, self.lines[index].depth, cx);
+        }
     }
 
     fn act(&mut self, key: Key, line: &Line, window: &mut Window, cx: &mut Context<Self>) {
@@ -382,16 +385,14 @@ impl FilesPanel {
     fn row(&self, index: usize, focused: bool, cx: &mut Context<Self>) -> AnyElement {
         let (line, colors) = (self.lines[index].clone(), palette(cx));
         let is_attached = line.depth == 0;
-        let name = file_name(&line.path);
+        let (label, detail) = texts(&line);
         let icon = match line.open {
             _ if line.problem.is_some() => IconName::CircleX,
             Some(true) => IconName::FolderOpen,
             Some(false) => IconName::Folder,
-            None if name.ends_with(".sql") => IconName::FileCode,
+            None if label.ends_with(".sql") => IconName::FileCode,
             None => IconName::FileText,
         };
-        // Attached folders can have the same name.
-        let parent = line.path.parent().filter(|_| is_attached).map(|parent| parent.display().to_string());
         let selected = line.problem.is_none() && self.selected.as_ref() == Some(&line.path);
         let row = TreeRow {
             index,
@@ -399,8 +400,8 @@ impl FilesPanel {
             open: line.open,
             icon,
             tint: if icon == IconName::FileCode { colors.link } else { colors.text_muted },
-            label: line.problem.clone().unwrap_or(name).into(),
-            detail: parent.unwrap_or_default().into(),
+            label: label.into(),
+            detail: detail.into(),
             is_message: line.problem.is_some(),
             selected,
             focused,
@@ -473,18 +474,26 @@ fn file_name(path: &Path) -> String {
     path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
 }
 
+/// The label and the detail of a line.
+fn texts(line: &Line) -> (String, String) {
+    // Attached folders can have the same name.
+    let parent = line.path.parent().filter(|_| line.depth == 0).map(|parent| parent.display().to_string());
+    (line.problem.clone().unwrap_or_else(|| file_name(&line.path)), parent.unwrap_or_default())
+}
+
 fn describe(path: &Path, error: &std::io::Error) -> String {
     format!("{}: {error}", path.display())
 }
 
 impl Render for FilesPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.rebuild();
         if self.reveals
             && let Some(index) = self.selected_index()
         {
             self.reveals = false;
             self.scroll.scroll_to_item(index, ScrollStrategy::Center);
+            show_start(&self.scroll, self.lines[index].depth, cx);
         }
         let attach = icon_button(IconName::FolderPlus, tr!("Attach Folder"), true, cx)
             .on_click(cx.listener(|panel, _, window, cx| panel.choose_folder(window, cx)));
@@ -503,7 +512,12 @@ impl Render for FilesPanel {
             let focused = panel.focus.is_focused(window);
             range.map(|index| panel.row(index, focused, cx)).collect::<Vec<_>>()
         });
-        let list = uniform_list("lines", self.lines.len(), rows).track_scroll(&self.scroll).size_full();
+        let list = uniform_list("lines", self.lines.len(), rows);
+        let lines = self.lines.iter().map(|line| {
+            let (label, detail) = texts(line);
+            (line.depth, label, detail)
+        });
+        let list = tree_list(list, lines, &self.scroll, window, cx);
         let tree = div()
             .id("files")
             .role(Role::Tree)
@@ -522,7 +536,7 @@ impl Render for FilesPanel {
             .min_h_0()
             .pt(dp(4.))
             .child(list)
-            .vertical_scrollbar(&self.scroll);
+            .scrollbar(&self.scroll, ScrollbarAxis::Both);
         panel.child(tree)
     }
 }

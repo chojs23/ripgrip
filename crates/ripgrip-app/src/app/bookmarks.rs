@@ -8,7 +8,7 @@ use gpui_kit::{
     base::TestSupportExt as _,
     component::{
         menu::{ContextMenuExt as _, PopupMenuItem},
-        scroll::ScrollableElement as _,
+        scroll::{ScrollableElement as _, ScrollbarAxis},
         v_flex,
     },
     div,
@@ -25,7 +25,7 @@ use crate::{
     line_dialog::ask_for_text,
     panel::panel_bar,
     theme::{self, TEXT, dp, palette},
-    widgets::{TreeRow, tree_row},
+    widgets::{TreeRow, tree_list, tree_row},
     workspace::Workspace,
 };
 
@@ -173,9 +173,8 @@ impl BookmarkList {
         }
     }
 
-    fn row(&self, index: usize, focused: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let colors = palette(cx);
-        let Bookmark { tab, line, note } = Bookmarks::all(cx).get(index)?;
+    /// The label and the detail of a line.
+    fn texts(&self, Bookmark { tab, line, note }: &Bookmark, cx: &App) -> Option<(String, String)> {
         // Its data source is always there, as its bookmarks leave together with it.
         let source = self.workspace.read(cx).source(tab.source)?;
         let source = tab.database.as_deref().map_or_else(|| source.clone(), |name| source.for_database(name));
@@ -185,17 +184,24 @@ impl BookmarkList {
             None => with_source.clone(),
         };
         let what = line.as_ref().map(|line| line.text.clone()).filter(|text| !text.is_empty());
-        let (label, detail) = match (note.is_empty(), what) {
+        Some(match (note.is_empty(), what) {
             (true, Some(text)) => (text, place),
             (true, None) => (name, with_source),
             (false, Some(text)) => (note.clone(), format!("{place}  {text}")),
             (false, None) => (note.clone(), place),
-        };
+        })
+    }
+
+    fn row(&self, index: usize, focused: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let colors = palette(cx);
+        let bookmark = Bookmarks::all(cx).get(index)?;
+        let (label, detail) = self.texts(bookmark, cx)?;
+        let source = self.workspace.read(cx).source(bookmark.tab.source)?;
         let row = TreeRow {
             index,
             depth: 0,
             open: None,
-            icon: tab::icon(&tab.content),
+            icon: tab::icon(&bookmark.tab.content),
             tint: source.color.map_or(colors.text_muted, theme::source_color),
             label: label.into(),
             detail: detail.into(),
@@ -226,7 +232,7 @@ impl BookmarkList {
 }
 
 impl Render for BookmarkList {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let count = Bookmarks::all(cx).len();
         self.selected = self.selected.min(count.saturating_sub(1));
         let rows = cx.processor(|list, range: Range<usize>, window, cx| {
@@ -235,7 +241,12 @@ impl Render for BookmarkList {
         });
         let empty = tr!("No bookmarks yet. Toggle Bookmark in the Navigate menu adds one.");
         let empty = div().p(dp(12.)).text_color(palette(cx).text_faint).child(empty);
-        let list = uniform_list("lines", count, rows).track_scroll(&self.scroll).size_full();
+        let list = uniform_list("lines", count, rows);
+        let lines = Bookmarks::all(cx).iter().map(|bookmark| {
+            let (label, detail) = self.texts(bookmark, cx).unwrap_or_default();
+            (0, label, detail)
+        });
+        let list = tree_list(list, lines, &self.scroll, window, cx);
         let list = div()
             .id("bookmarks")
             .role(Role::Tree)
@@ -248,7 +259,7 @@ impl Render for BookmarkList {
             .min_h_0()
             .pt(dp(4.))
             .map(|area| if count == 0 { area.child(empty) } else { area.child(list) })
-            .vertical_scrollbar(&self.scroll);
+            .scrollbar(&self.scroll, ScrollbarAxis::Both);
         v_flex().size_full().text_size(TEXT).child(panel_bar(Panel::Bookmarks, [], cx)).child(list)
     }
 }

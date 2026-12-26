@@ -17,7 +17,7 @@ use gpui_kit::{
         button::Button,
         input::{Copy, Input, InputEvent, InputState, Paste, SelectAll},
         menu::{ContextMenuExt as _, ShowContextMenu},
-        scroll::ScrollableElement as _,
+        scroll::{ScrollableElement as _, ScrollbarAxis},
         tooltip::Tooltip,
         v_flex,
     },
@@ -40,7 +40,7 @@ use crate::{
     panel::panel_bar,
     settings::{self, settings},
     theme::{TEXT, dp, palette},
-    widgets::{MenuKey, TreeRow, dragged_label, icon_button, opens_menu, spoken, tree_row},
+    widgets::{MenuKey, TreeRow, dragged_label, icon_button, opens_menu, show_start, spoken, tree_list, tree_row},
     workspace::{FirstLoaded, Workspace},
 };
 
@@ -196,6 +196,7 @@ impl Explorer {
         if let Some(index) = self.selected_index() {
             self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
         }
+        self.show_start(cx);
         cx.notify();
     }
 
@@ -269,7 +270,15 @@ impl Explorer {
             }
             self.scroll.scroll_to_item(index, ScrollStrategy::Center);
         }
+        self.show_start(cx);
         cx.notify();
+    }
+
+    /// Scrolls sideways to the selected line, if that is necessary.
+    fn show_start(&self, cx: &App) {
+        if let Some(index) = self.selected_index() {
+            show_start(&self.scroll, self.nodes[index].depth, cx);
+        }
     }
 
     /// The data source of the selected node, or else the only one that there is. Toolbar
@@ -422,6 +431,7 @@ impl Explorer {
             }
             (Key::Drop, _) => removal(&self.chosen()).into_iter().for_each(|action| cx.emit(action)),
         }
+        self.show_start(cx);
     }
 
     fn press(&mut self, index: usize, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -585,7 +595,7 @@ impl Explorer {
 }
 
 impl Render for Explorer {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.rebuild(cx);
         let colors = palette(cx);
         let field = match self.find_field(cx) {
@@ -604,8 +614,9 @@ impl Render for Explorer {
             let hint = spoken(tr!("No data sources yet")).text_color(colors.text_faint);
             return panel.child(v_flex().items_center().pt(dp(28.)).gap(dp(10.)).child(hint).child(add));
         }
-        let list =
-            uniform_list("tree", self.nodes.len(), cx.processor(Self::rows)).track_scroll(&self.scroll).size_full();
+        let list = uniform_list("tree", self.nodes.len(), cx.processor(Self::rows));
+        let lines = self.nodes.iter().map(|node| (node.depth, &node.label, &node.detail));
+        let list = tree_list(list, lines, &self.scroll, window, cx);
         let tree = div()
             .id("explorer")
             .role(Role::Tree)
@@ -644,7 +655,7 @@ impl Render for Explorer {
             .min_h_0()
             .pt(dp(4.))
             .child(list)
-            .vertical_scrollbar(&self.scroll);
+            .scrollbar(&self.scroll, ScrollbarAxis::Both);
         panel.child(tree)
     }
 }

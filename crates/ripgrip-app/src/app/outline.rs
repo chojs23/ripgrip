@@ -8,7 +8,12 @@ use gpui_kit::{
     Subscription, UniformListScrollHandle, Window,
     assets::IconName,
     base::TestSupportExt as _,
-    component::{ActiveTheme as _, scroll::ScrollableElement as _, tooltip::Tooltip, v_flex},
+    component::{
+        ActiveTheme as _,
+        scroll::{ScrollableElement as _, ScrollbarAxis},
+        tooltip::Tooltip,
+        v_flex,
+    },
     div,
     prelude::{FluentBuilder as _, *},
     uniform_list,
@@ -24,7 +29,7 @@ use crate::{
     language::tr,
     panel::{panel_bar, title},
     theme::{Palette, TEXT, dp, palette},
-    widgets::{TreeRow, tree_row},
+    widgets::{TreeRow, tree_list, tree_row},
 };
 
 const CONTEXT: &str = "Outline";
@@ -257,7 +262,9 @@ impl Render for Outline {
             _ => tr!("Nothing to show for this tab"),
         };
         let empty = div().p(dp(12.)).text_color(palette(cx).text_faint).child(empty);
-        let list = uniform_list("lines", self.lines.len(), rows).track_scroll(&self.scroll).size_full();
+        let list = uniform_list("lines", self.lines.len(), rows);
+        let lines = self.lines.iter().map(|line| (0, &line.label, &line.detail));
+        let list = tree_list(list, lines, &self.scroll, window, cx);
         let list = div()
             .id("outline")
             .role(Role::Tree)
@@ -270,7 +277,7 @@ impl Render for Outline {
             .min_h_0()
             .pt(dp(4.))
             .map(|area| if self.lines.is_empty() { area.child(empty) } else { area.child(list) })
-            .vertical_scrollbar(&self.scroll);
+            .scrollbar(&self.scroll, ScrollbarAxis::Both);
         v_flex().size_full().text_size(TEXT).child(panel_bar(self.panel, [], cx)).child(list)
     }
 }

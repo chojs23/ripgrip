@@ -121,6 +121,7 @@ impl Explorer {
         };
         if let Some(index) = (0..count).map(place).find(|index| matches(&self.nodes[*index], &text)) {
             self.select(index, cx);
+            self.show_start(cx);
         }
         cx.notify();
     }

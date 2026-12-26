@@ -187,3 +187,28 @@ fn a_list_of_data_sources_that_cannot_be_read_is_kept() {
     let copy = std::fs::read_to_string(app.folder.path().join("data_sources.unreadable.json")).unwrap();
     assert_eq!(copy, newer);
 }
+
+#[test]
+fn long_names_are_read_by_scrolling_sideways() {
+    let name = "customer_subscription_items_with_discounts_of_partners_archive_2026";
+    let mut app = Driver::open_files(&[("shop", &format!("{SHOP}; CREATE TABLE {name} (id INTEGER)"))]);
+    app.open_tree_item("shop");
+    let place = |app: &mut Driver| app.until_role(Role::TreeItem, name).bounds();
+    let before = place(&mut app);
+    app.screenshot("explorer long name");
+    app.act(|window, cx| {
+        let (position, delta) = (before.center(), ScrollDelta::Pixels(gpui_kit::point(px(-2000.), px(0.))));
+        let event = ScrollEvent { position, delta, ..Default::default() };
+        window.dispatch_event(PlatformInput::Scroll(event), cx);
+        window.render_frame(cx);
+    });
+    let after = place(&mut app);
+    app.screenshot("explorer scrolled sideways");
+    assert!(after.left() < before.left() && after.right() == before.right(), "{before:?} {after:?}");
+
+    app.click_role(Role::TreeItem, name);
+    assert_eq!(place(&mut app), after);
+    app.key("up");
+    app.screenshot("explorer back");
+    assert_eq!(place(&mut app), before);
+}

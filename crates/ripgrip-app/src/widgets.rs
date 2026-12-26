@@ -4,13 +4,14 @@ use std::{cell::Cell, rc::Rc};
 
 use crate::language::{self, tr};
 use gpui_kit::{
-    App, ClickEvent, Context, Div, ElementId, Hsla, MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, Rems,
-    Role, SharedString, Window,
+    App, ClickEvent, Context, Div, ElementId, Hsla, ListHorizontalSizingBehavior, MouseButton, MouseDownEvent,
+    MouseUpEvent, Pixels, PlatformInput, Rems, Role, SharedString, TextRun, UniformList, UniformListScrollHandle,
+    Window,
     assets::IconName,
     base::{TestSupportExt as _, actions::Confirm},
     canvas,
     component::{
-        Disableable as _, Icon, Selectable as _, Sizable as _, Size, WindowExt as _,
+        ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, Size, WindowExt as _,
         button::{Button, ButtonVariants as _},
         dialog::{Dialog, DialogEntrance, DialogId},
         h_flex,
@@ -22,6 +23,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px,
 };
+use unicode_width::UnicodeWidthStr as _;
 
 use crate::theme::{ISLAND_RADIUS, ROW_HEIGHT, SMALL_TEXT, TEXT, TOOLBAR_HEIGHT, dp, palette, pixels};
 
@@ -132,6 +134,72 @@ pub fn tree_row(row: TreeRow, on_toggle: OnClick, cx: &App) -> impl Control + us
         .child(Icon::new(icon).size(dp(15.)).text_color(tint).mr(dp(2.)))
         .child(name)
         .child(detail)
+}
+
+/// The list with the lines of a tree. What does not fit into the panel can be read by scrolling
+/// sideways. `lines` has the depth, the label and the detail of each one.
+pub fn tree_list<L: AsRef<str>, D: AsRef<str>>(
+    mut list: UniformList,
+    lines: impl Iterator<Item = (usize, L, D)>,
+    scroll: &UniformListScrollHandle,
+    window: &Window,
+    cx: &App,
+) -> UniformList {
+    // Otherwise a trackpad also moves it a little sideways on the way down.
+    list.style().restrict_scroll_to_axis = Some(true);
+    list.with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+        .with_width_from_item(widest(lines, window, cx))
+        .track_scroll(scroll)
+        .size_full()
+}
+
+/// The line that needs the most room. The list measures only one, and can be scrolled as far as
+/// that one reaches.
+fn widest<L: AsRef<str>, D: AsRef<str>>(
+    lines: impl Iterator<Item = (usize, L, D)>,
+    window: &Window,
+    cx: &App,
+) -> Option<usize> {
+    // There can be thousands of lines, and measuring is slow. So only those are measured that have
+    // the most letters.
+    const MEASURED: usize = 8;
+    let (text, small, indent) = (pixels(TEXT, cx), pixels(SMALL_TEXT, cx), pixels(dp(INDENT), cx));
+    let guess = |(index, (depth, label, detail)): (usize, (usize, L, D))| {
+        let letters = label.as_ref().width() as f32 * text + detail.as_ref().width() as f32 * small;
+        // A letter is about half as wide as it is high.
+        (indent * depth as f32 + letters * 0.5, index, depth, label, detail)
+    };
+    let mut lines: Vec<_> = lines.enumerate().map(guess).collect();
+    if lines.len() > MEASURED {
+        lines.select_nth_unstable_by(MEASURED, |a, b| b.0.cmp(&a.0));
+        lines.truncate(MEASURED);
+    }
+    let font = gpui_kit::font(cx.theme().font_family.clone());
+    let measure = |line: &str, size: Pixels| {
+        let (len, font, color) = (line.len(), font.clone(), gpui_kit::black());
+        let run = TextRun { len, font, color, background_color: None, underline: None, strikethrough: None };
+        window.text_system().layout_line(line, size, &[run], None).width
+    };
+    // The message of a server can have several lines.
+    let width = |all: &str, size: Pixels| all.lines().map(|line| measure(line, size)).fold(px(0.), Pixels::max);
+    let exact = lines.iter().map(|(_, index, depth, label, detail)| {
+        (indent * *depth as f32 + width(label.as_ref(), text) + width(detail.as_ref(), small), *index)
+    });
+    exact.max().map(|(_, index)| index)
+}
+
+/// Scrolls sideways if the start of a line is out of sight. This is for the keyboard: a click must
+/// not move what the user has just scrolled to.
+pub fn show_start(scroll: &UniformListScrollHandle, depth: usize, cx: &App) {
+    let handle = scroll.0.borrow().base_handle.clone();
+    let (offset, width) = (handle.offset(), handle.bounds().size.width);
+    let start = pixels(dp(depth as f32 * INDENT), cx);
+    // The arrow, the icon and the first letters.
+    let end = start + pixels(dp(100.), cx);
+    if width > px(0.) && (start < -offset.x || end > width - offset.x) {
+        let left = if end <= width { px(0.) } else { start };
+        handle.set_offset(point(-left, offset.y));
+    }
 }
 
 /// The name of something that the user drags. It follows the pointer.

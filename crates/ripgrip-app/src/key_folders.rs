@@ -9,7 +9,13 @@ use gpui_kit::{
     AnyElement, App, Context, EventEmitter, FocusHandle, FontWeight, MouseButton, MouseDownEvent, Role, ScrollStrategy,
     SharedString, UniformListScrollHandle, Window,
     assets::IconName,
-    component::{Sizable as _, button::Button, h_flex, scroll::ScrollableElement as _, v_flex},
+    component::{
+        Sizable as _,
+        button::Button,
+        h_flex,
+        scroll::{ScrollableElement as _, ScrollbarAxis},
+        v_flex,
+    },
     div,
     prelude::{FluentBuilder as _, *},
     uniform_list,
@@ -25,7 +31,10 @@ use crate::{
     keys::bind,
     language::{counted, tr},
     theme::{dp, palette},
-    widgets::{TreeRow, error_bar, icon_button, small_text, spinner, tinted_icon_button, toolbar, tree_row},
+    widgets::{
+        TreeRow, error_bar, icon_button, show_start, small_text, spinner, tinted_icon_button, toolbar, tree_list,
+        tree_row,
+    },
 };
 
 const CONTEXT: &str = "KeyFolders";
@@ -230,6 +239,9 @@ impl KeyFolders {
                 }
             }
         }
+        if let Some(node) = nodes.iter().find(|node| node.pattern == self.selected) {
+            show_start(&self.scroll, node.depth, cx);
+        }
     }
 
     fn rows(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -276,7 +288,7 @@ impl KeyFolders {
 }
 
 impl Render for KeyFolders {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
         let busy = !matches!(self.state, State::Idle | State::New);
         let reload = icon_button(IconName::RefreshCw, tr!("Reload Folders"), !busy, cx);
@@ -303,8 +315,9 @@ impl Render for KeyFolders {
                     }
                 })))
         });
-        let list =
-            uniform_list("folders", self.nodes.len(), cx.processor(Self::rows)).track_scroll(&self.scroll).size_full();
+        let list = uniform_list("folders", self.nodes.len(), cx.processor(Self::rows));
+        let lines = self.nodes.iter().map(|node| (node.depth, &node.label, grouped(node.keys)));
+        let list = tree_list(list, lines, &self.scroll, window, cx);
         let tree = div()
             .id("key-folders")
             .role(Role::Tree)
@@ -316,7 +329,7 @@ impl Render for KeyFolders {
             .min_h_0()
             .pt(dp(4.))
             .child(list)
-            .vertical_scrollbar(&self.scroll);
+            .scrollbar(&self.scroll, ScrollbarAxis::Both);
         v_flex()
             .size_full()
             .child(header)
