@@ -14,7 +14,6 @@ use rdg_db::{
     ForeignKey, Index, LineBreak, ObjectKind, Outcome, ResultSet, RoutineKind, Session, Ssh, TableKind, TlsFiles,
     TlsMode, Tunnels, Value, ValueKind, Window,
     change::{self, Item, PartKind},
-    client_tools::{Content, Installed, Job, Tool, ToolRun},
     compare::{Change, Comparison},
     compare_rows::{RowChanges, RowComparison, RowDifference, RowDifferences, compare_rows},
     complete,
@@ -37,6 +36,9 @@ use rdg_db::{
     template,
 };
 use uuid::Uuid;
+
+#[cfg(unix)]
+use rdg_db::client_tools::{Content, Installed, Job, Tool, ToolRun};
 
 /// The databases of `compose.yaml`, and SQLite.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
