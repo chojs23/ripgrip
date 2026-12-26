@@ -88,6 +88,8 @@ pub enum Action {
     OpenKeys(Uuid),
     /// Shows how the server is doing.
     ShowStatus(Uuid),
+    /// Shows the messages that go through channels of Redis.
+    ShowChannels(Uuid),
     ShowDdl {
         source: Uuid,
         object: DbObject,

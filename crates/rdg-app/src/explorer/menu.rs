@@ -275,6 +275,7 @@ fn open_menu(
             .item(item(tr!("Refresh"), Action::Refresh(source)))
             .when(has_schemas, |menu| menu.item(item(tr!("Choose Schemas…"), Action::ChooseSchemas(source))))
             .item(item(tr!("Show Status"), Action::ShowStatus(source)))
+            .when(engine == Engine::Redis, |menu| menu.item(item(tr!("Show Channels"), Action::ShowChannels(source))))
             .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
             .separator()
             .item(item(tr!("Properties…"), Action::EditSource(source)))

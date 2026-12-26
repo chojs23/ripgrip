@@ -7,6 +7,7 @@ use std::{collections::BTreeSet, time::Duration};
 
 use rdg_db::{
     Credentials, DataSource, Engine, ErrorKind, Finish, ResultSet, Session, TlsFiles, TlsMode, Tunnels, Value, Window,
+    channels::{self, Heard},
     complete::complete,
     export::{FileExporter, FileFormat, Format},
     key_commands::{self, NewKey},
@@ -459,4 +460,35 @@ async fn shows_and_changes_the_groups_of_a_stream() {
     assert_eq!(groups, [["late", "3-0"], ["workers", "1-0"]].map(|row| row.map(|cell| Some(cell.to_owned()))));
     assert_eq!(text(&found.consumers)[1..], ["bob smith | 1 | 0"]);
     assert_eq!(text(&found.pending)[1..], [r#"2-0 | bob smith | 0 | 1 | {"task":"print"}"#]);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn listens_to_channels() {
+    let mut listener = connect(&source(27)).await;
+    let (sender, mut heard) = tokio::sync::mpsc::unbounded_channel();
+    let names = channels::read_names(r#""my news" test:orders:*"#).unwrap();
+    let listening = tokio::spawn(async move { listener.listen(&names, |heard| _ = sender.send(heard)).await });
+    for _ in 0..2 {
+        assert_eq!(heard.recv().await, Some(Heard::Subscribed));
+    }
+
+    let mut session = connect(&source(27)).await;
+    assert!(text(&session.channels().await.unwrap()).contains(&"my news | 1".to_owned()));
+    assert_eq!(session.publish(b"my news", "hello").await.unwrap(), 1);
+    assert_eq!(session.publish(b"test:orders:new", "7").await.unwrap(), 1);
+    for (channel, text) in [("my news", "hello"), ("test:orders:new", "7")] {
+        let Some(Heard::Message(message)) = heard.recv().await else { panic!("no message") };
+        assert_eq!([message.channel, message.text], [channel, text].map(|text| Value::Text(text.into())));
+    }
+
+    listening.abort();
+    assert!(listening.await.unwrap_err().is_cancelled());
+    // The server notices the closed connection a moment later.
+    while session.publish(b"my news", "again").await.unwrap() > 0 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let mut session = connect(&DataSource { read_only: true, ..source(27) }).await;
+    let error = session.publish(b"my news", "hello").await.unwrap_err();
+    assert!(error.message.ends_with("this data source is read-only"), "{error}");
 }

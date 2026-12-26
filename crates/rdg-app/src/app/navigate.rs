@@ -177,7 +177,9 @@ impl MainWindow {
             Some(TabContent::Ddl(object)) => Spot::Object(object),
             Some(TabContent::Diagram(DiagramScope::Table { schema, table: name })) => table(&schema, &name),
             Some(TabContent::Diagram(DiagramScope::Schema(schema))) => Spot::Schema(schema),
-            Some(TabContent::File(_) | TabContent::Keys | TabContent::Status) | None => Spot::Source,
+            Some(TabContent::File(_) | TabContent::Keys | TabContent::Channels | TabContent::Status) | None => {
+                Spot::Source
+            }
         });
         self.go_to_panel(Panel::Explorer, Some((source, spot)), cx);
     }

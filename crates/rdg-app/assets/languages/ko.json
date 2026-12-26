@@ -1280,7 +1280,27 @@
     "Consumer": "소비자",
     "Hand Over Entries in {place}": "{place}: 항목 넘기기",
     "Acknowledge Entries in {place}": "{place}: 항목을 처리 완료로 표시",
-    "Delete Consumers in {place}": "{place}: 소비자 삭제"
+    "Delete Consumers in {place}": "{place}: 소비자 삭제",
+    "Channels or patterns, such as news orders:*": "채널이나 패턴 (예: news orders:*)",
+    "Channel": "채널",
+    "Message": "메시지",
+    "{count} listener": "{count}곳",
+    "Sent, but nobody listens to this channel now": "보냈지만 지금 이 채널을 듣는 곳이 없습니다",
+    "Sent to {listeners}": "메시지를 {listeners}에 보냈습니다",
+    "Listening to {channels}": "{channels} 듣는 중",
+    "{count} channel": "채널 {count}개",
+    "Listen": "듣기",
+    "Stop Listening": "듣기 중지",
+    "Channels to listen to": "들을 채널",
+    "Hold New Messages": "새 메시지 표시 멈추기",
+    "Clear Messages": "메시지 지우기",
+    "Reload Channels": "채널 새로 고침",
+    "Listen to Selected Channels": "선택한 채널 듣기",
+    "Active Channels": "지금 쓰이는 채널",
+    "Messages appear here while you listen. Redis does not keep them.": "듣는 동안 온 메시지가 여기에 나옵니다. Redis는 메시지를 보관하지 않습니다.",
+    "Send": "보내기",
+    "{name} Channels": "{name} 채널",
+    "Show Channels": "채널 보기"
   },
   "messages": {
     "Schema": "스키마",
@@ -1620,6 +1640,7 @@
     "Provisioned Read Units": "할당된 읽기 용량",
     "Provisioned Write Units": "할당된 쓰기 용량",
     "Region": "리전",
-    "Indexes": "인덱스"
+    "Indexes": "인덱스",
+    "The server does not answer any more": "서버가 더 이상 응답하지 않습니다"
   }
 }

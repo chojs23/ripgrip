@@ -172,6 +172,17 @@ impl ResultView {
         Self { has_pages: false, ..Self::new(name.into(), String::new(), false, engine, rows, window, cx) }
     }
 
+    /// Shows a newer version of the list. The selection goes along with its rows, which the first
+    /// column tells apart.
+    pub fn follow(&mut self, rows: ResultSet, cx: &mut Context<Self>) {
+        let old = self.data.read(cx).data(cx);
+        let same_columns = old.result.columns == rows.columns;
+        let old = old.arrangement().clone();
+        let data = TableData::of_list(rows, if same_columns { old } else { old.without_columns() }, &[]);
+        let grid = self.data.read(cx).grid.clone();
+        grid.update(cx, |grid, cx| grid.follow(data, 0, cx));
+    }
+
     /// Shows a newer version of the list. Its first column tells the rows apart, if they are sessions.
     pub fn renew(&mut self, rows: ResultSet, stops: &'static [Stop], cx: &mut Context<Self>) {
         let old = self.data.read(cx).data(cx);

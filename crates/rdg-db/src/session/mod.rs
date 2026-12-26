@@ -19,6 +19,7 @@ use crate::{
     Catalog, Collector, Column, Credentials, DataSource, DbError, Engine, ErrorKind, Plan, Result, ResultSet, Secret,
     Value, Window,
     catalog::{self, Assembler, CatalogQueries, text},
+    channels::Heard,
     edit,
     import::{self, BATCH_BYTES, BATCH_ROWS, Import},
     key_edit::KeyEdit,
@@ -362,6 +363,35 @@ impl Session {
             Driver::Redis(c) => c.change(edit).await,
             _ => Err(DbError::query(format!("{} has no keys to change", self.engine.label()))),
         }
+    }
+
+    /// Listens to channels of Redis until the connection ends, and returns the reason. Drop this to
+    /// stop. The session can then go on with something else.
+    pub async fn listen(&mut self, names: &[Vec<u8>], on_heard: impl FnMut(Heard) + Send) -> DbError {
+        match &mut self.driver {
+            Driver::Redis(c) => c.listen(names, on_heard).await,
+            _ => self.no_channels(),
+        }
+    }
+
+    /// The channels of Redis that somebody listens to.
+    pub async fn channels(&mut self) -> Result<ResultSet> {
+        match &mut self.driver {
+            Driver::Redis(c) => c.channels().await,
+            _ => Err(self.no_channels()),
+        }
+    }
+
+    /// Sends a message through a channel of Redis. Returns how many have got it.
+    pub async fn publish(&mut self, channel: &[u8], text: &str) -> Result<u64> {
+        match &mut self.driver {
+            Driver::Redis(c) => c.publish(channel, text).await,
+            _ => Err(self.no_channels()),
+        }
+    }
+
+    fn no_channels(&self) -> DbError {
+        DbError::query(format!("{} has no channels", self.engine.label()))
     }
 
     /// Reads the groups of a stream of Redis, and what is in the one that is `wanted`.

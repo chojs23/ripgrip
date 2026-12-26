@@ -8,6 +8,7 @@ use rdg_db::{DataSource, SavedTab, TabContent, diagram::Scope};
 
 use crate::{
     app::waiting::WaitingTab,
+    channels_tab::ChannelsTab,
     compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
     console::ConsoleTab,
@@ -33,6 +34,7 @@ pub enum Tab {
     Search(Entity<DataSearchTab>),
     Diagram(Entity<DiagramTab>),
     Redis(Entity<RedisTab>),
+    Channels(Entity<ChannelsTab>),
     Status(Entity<StatusTab>),
     /// Becomes one of the others when the user looks at it.
     Waiting(Entity<WaitingTab>),
@@ -50,6 +52,7 @@ macro_rules! with_view {
             Tab::Search($view) => $result,
             Tab::Diagram($view) => $result,
             Tab::Redis($view) => $result,
+            Tab::Channels($view) => $result,
             Tab::Status($view) => $result,
             Tab::Waiting($view) => $result,
         }
@@ -83,6 +86,7 @@ impl Tab {
             Tab::Search(tab) => &tab.read(cx).source,
             Tab::Diagram(tab) => &tab.read(cx).source,
             Tab::Redis(tab) => &tab.read(cx).source,
+            Tab::Channels(tab) => &tab.read(cx).source,
             Tab::Status(tab) => &tab.read(cx).source,
             Tab::Waiting(tab) => tab.read(cx).source(),
         }
@@ -94,12 +98,14 @@ impl Tab {
             Tab::Console(tab) => tab.read(cx).unsaved(cx),
             Tab::Table(tab) => tab.read(cx).unsaved(cx),
             Tab::Redis(tab) => tab.read(cx).unsaved(cx),
-            // Differences and rows can be found again at any time.
+            // Differences and rows can be found again at any time. Messages cannot, but they are not
+            // the work of the user.
             Tab::Ddl(_)
             | Tab::Compare(_)
             | Tab::CompareRows(_)
             | Tab::Search(_)
             | Tab::Diagram(_)
+            | Tab::Channels(_)
             | Tab::Status(_)
             | Tab::Waiting(_) => None,
         }
@@ -126,6 +132,7 @@ impl Tab {
             Tab::Ddl(tab) => TabContent::Ddl(tab.read(cx).object.clone()),
             Tab::Diagram(tab) => TabContent::Diagram(tab.read(cx).scope.clone()),
             Tab::Redis(_) => TabContent::Keys,
+            Tab::Channels(_) => TabContent::Channels,
             Tab::Status(_) => TabContent::Status,
             Tab::Waiting(tab) => return Some(tab.read(cx).saved.clone()),
             Tab::Compare(_) | Tab::CompareRows(_) | Tab::Search(_) => return None,
@@ -198,6 +205,7 @@ pub fn icon(content: &TabContent) -> IconName {
         TabContent::Ddl(_) => IconName::FileCode,
         TabContent::Diagram(_) => IconName::Workflow,
         TabContent::Keys => IconName::KeyRound,
+        TabContent::Channels => IconName::Radio,
         TabContent::Status => IconName::Activity,
     }
 }
@@ -225,6 +233,7 @@ pub fn names(content: &TabContent, source: &DataSource) -> [String; 4] {
         }
         TabContent::Diagram(Scope::Schema(schema)) => with_source(tr!("{name} Diagram", name = schema), source),
         TabContent::Keys => with_source(format!("db{}", source.database_number()), source),
+        TabContent::Channels => with_source(tr!("{name} Channels", name = source.title()), source),
         TabContent::Status => with_source(tr!("{name} Status", name = source.title()), source),
     }
 }

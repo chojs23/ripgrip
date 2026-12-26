@@ -10,6 +10,7 @@ mod app;
 mod attribute_dialog;
 mod backend;
 mod change_dialog;
+mod channels_tab;
 mod chart;
 mod clips;
 mod compare_rows_tab;

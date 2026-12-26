@@ -80,6 +80,17 @@ pub async fn read(stream: &mut (impl AsyncBufRead + Unpin + Send)) -> Result<Rep
     read_nested(stream, 0).await
 }
 
+/// Reads the next thing that the server sends by itself, such as a message of a channel. The old
+/// protocol has plain lists for them.
+pub async fn read_push(stream: &mut (impl AsyncBufRead + Unpin + Send)) -> Result<Reply> {
+    if stream.fill_buf().await.map_err(lost)?.first() != Some(&b'>') {
+        return read(stream).await;
+    }
+    let line = read_line(stream).await?;
+    let count = line[1..].parse().map_err(|_| not_redis())?;
+    read_list(stream, count, 0).await.map(Reply::List)
+}
+
 type Reading<'a> = Pin<Box<dyn Future<Output = Result<Reply>> + Send + 'a>>;
 
 fn read_nested<R: AsyncBufRead + Unpin + Send>(stream: &mut R, depth: usize) -> Reading<'_> {

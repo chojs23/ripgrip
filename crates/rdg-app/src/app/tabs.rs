@@ -16,6 +16,7 @@ use crate::{
         waiting::{TryAgain, WaitingTab},
         windows::{self, Windows},
     },
+    channels_tab::ChannelsTab,
     console::{ConsoleTab, Document, Edited},
     ddl_tab::DdlTab,
     diagram_tab::DiagramTab,
@@ -43,6 +44,7 @@ impl MainWindow {
             }
             Action::OpenKeys(source) => (source, TabContent::Keys),
             Action::ShowStatus(source) => (source, TabContent::Status),
+            Action::ShowChannels(source) => (source, TabContent::Channels),
             Action::ShowDdl { source, object, .. } => (source, TabContent::Ddl(object)),
             Action::ShowDiagram { source, schema, table: Some(table) } => {
                 (source, TabContent::Diagram(Scope::Table { schema, table }))
@@ -161,6 +163,10 @@ impl MainWindow {
             TabContent::Keys => {
                 let tab = cx.new(|cx| RedisTab::new(&workspace, source, window, cx));
                 Tab::Redis(self.follow(tab, window, cx))
+            }
+            TabContent::Channels => {
+                let tab = cx.new(|cx| ChannelsTab::new(&workspace, source, window, cx));
+                Tab::Channels(self.follow(tab, window, cx))
             }
             TabContent::Status => {
                 let tab = cx.new(|cx| StatusTab::new(&workspace, source, window, cx));

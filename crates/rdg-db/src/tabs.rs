@@ -107,6 +107,8 @@ pub enum TabContent {
     Diagram(Scope),
     /// The keys of a Redis database.
     Keys,
+    /// The channels of a Redis server.
+    Channels,
     Status,
 }
 

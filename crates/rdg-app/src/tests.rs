@@ -2103,3 +2103,35 @@ fn a_group_of_a_stream_hands_over_its_entries() {
     app.until_label("Group created");
     app.until_cell("group", 0, "archive");
 }
+
+#[test]
+#[ignore = "needs docker compose up"]
+fn messages_of_channels_are_shown_and_sent() {
+    let mut app = Driver::open_redis(26, &[]);
+    app.until_role(Role::TreeItem, "db26");
+    app.choose_in_menu(Role::TreeItem, "cache", "Show Channels");
+    app.click_field("Channels to listen to");
+    app.type_text("app:news app:orders:*");
+    app.key("enter");
+    app.until_label("Listening to 2 channels");
+    app.click("Reload Channels");
+    app.until_cell("channel", 0, "app:news");
+    app.screenshot("channels empty");
+
+    app.click_field("Channel");
+    app.type_text("app:orders:new");
+    app.click_field("Message");
+    app.type_text(r#"{"id": 7, "total": 9.5}"#);
+    app.key("enter");
+    app.until_label("Sent to 1 listener");
+    app.until_cell("number", 0, "1");
+    redis(26, "PUBLISH app:news hello");
+    app.until_cell("message", 0, "hello");
+    assert_eq!(app.copy_cell("message", 1), r#"{"id": 7, "total": 9.5}"#);
+    app.screenshot("channels");
+
+    app.click("Stop Listening");
+    app.until_label("Listen");
+    app.click("Send");
+    app.until_label("Sent, but nobody listens to this channel now");
+}

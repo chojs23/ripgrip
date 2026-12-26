@@ -18,6 +18,7 @@ use gpui_kit::{Context, Task, Window as UiWindow};
 use rdg_db::{
     Canceller, Catalog, Credentials, DataSource, DbError, DbObject, ErrorKind, Finish, LogEntry, MemorySecrets,
     Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Tunnels, Window,
+    channels::Heard,
     client_tools::{self, Installed, Tool, ToolRun},
     compare_rows::{RowChanges, RowComparison, RowDifferences, compare_rows},
     copy::TableCopy,
@@ -384,6 +385,16 @@ pub enum Command {
     ChangeKey(KeyEdit),
     /// Groups the keys of Redis by their names, from where the last call has ended.
     ReadFolders(Option<Vec<u8>>),
+    /// Listens to channels of Redis. The session does nothing else until its handle is dropped, or
+    /// until [`Event::ListeningEnded`].
+    Listen(Vec<Vec<u8>>),
+    /// Reads which channels of Redis somebody listens to.
+    ReadChannels,
+    /// Sends a message through a channel of Redis.
+    Publish {
+        channel: Vec<u8>,
+        text: String,
+    },
     /// Reads the groups of a stream of Redis, and what is in this one.
     ReadGroups {
         key: Vec<u8>,
@@ -503,6 +514,11 @@ pub enum Event {
     },
     /// With where to go on, if there are more keys.
     Folders(Result<(Folder, Option<Vec<u8>>)>),
+    Heard(Vec<Heard>),
+    ListeningEnded(DbError),
+    Channels(Result<ResultSet>),
+    /// With how many have got the message.
+    Published(Result<u64>),
     Groups(Result<StreamGroups>),
     Status(Result<ServerStatus>),
     Stopped {
@@ -540,6 +556,9 @@ pub struct Execution {
 /// Often enough for a number that counts up. The work can do hundreds of steps a second,
 /// and each event draws the window again.
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
+
+/// How many messages of channels go into one event.
+const MAX_HEARD: usize = 1000;
 
 /// The UI side of a session.
 pub struct SessionHandle {
@@ -604,6 +623,23 @@ impl Actor {
                     };
                     self.drop_broken(&result);
                     self.emit(Event::Folders(result));
+                }
+                Command::Listen(names) => self.listen(&names).await,
+                Command::ReadChannels => {
+                    let result = match self.session().await {
+                        Ok(session) => session.channels().await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::Channels(result));
+                }
+                Command::Publish { channel, text } => {
+                    let result = match self.session().await {
+                        Ok(session) => session.publish(&channel, &text).await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::Published(result));
                 }
                 Command::ReadGroups { key, group } => {
                     let result = match self.session().await {
@@ -707,6 +743,39 @@ impl Actor {
                     self.emit_transaction(result);
                 }
             }
+        }
+    }
+
+    /// Passes on what comes through these channels, until nobody wants to know it any more.
+    async fn listen(&mut self, names: &[Vec<u8>]) {
+        let events = self.events.clone();
+        let (sender, mut heard) = mpsc::unbounded_channel();
+        let listening = async {
+            match self.session().await {
+                Ok(session) => session.listen(names, move |heard| _ = sender.send(heard)).await,
+                Err(error) => error,
+            }
+        };
+        // A channel can carry thousands of messages a second, and each event draws the window again.
+        let passing_on = async {
+            let mut batch = Vec::new();
+            while heard.recv_many(&mut batch, MAX_HEARD).await > 0 {
+                let _ = events.send(Event::Heard(std::mem::take(&mut batch)));
+                tokio::time::sleep(PROGRESS_INTERVAL).await;
+            }
+            std::future::pending::<()>().await;
+        };
+        let error = tokio::select! {
+            error = listening => error,
+            () = passing_on => return,
+            () = events.closed() => return,
+        };
+        let rest: Vec<Heard> = std::iter::from_fn(|| heard.try_recv().ok()).collect();
+        self.emit(Event::Heard(rest));
+        let ended: Result<()> = Err(error);
+        self.drop_broken(&ended);
+        if let Err(error) = ended {
+            self.emit(Event::ListeningEnded(error));
         }
     }
 
