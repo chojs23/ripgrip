@@ -386,6 +386,14 @@ impl<M: GridModel> Grid<M> {
         self.move_to((row, shown.unwrap_or(0)), false, window, cx);
     }
 
+    /// Selects a cell and scrolls to it, while the focus stays where it is.
+    pub fn show(&mut self, row: usize, column: usize, cx: &mut Context<Self>) {
+        let shown = self.cells(cx).shown.iter().position(|shown| *shown == column);
+        let cell = (row, shown.unwrap_or(0));
+        self.update_cells(cx, |cells| cells.selection = Some((cell, cell)));
+        self.reveal(cell, cx);
+    }
+
     /// The row and column of the model that the selected cell shows.
     pub fn current(&self, cx: &App) -> Option<(usize, usize)> {
         let cells = self.cells(cx);

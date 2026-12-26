@@ -6,6 +6,8 @@ use rdg_db::{
 };
 use uuid::Uuid;
 
+use crate::data_search_tab::SearchScope;
+
 /// Something a panel asks the app to do.
 ///
 /// Panels only see their own state. Whatever reaches beyond it goes through one of
@@ -120,6 +122,11 @@ pub enum Action {
     CompareRows {
         source: Uuid,
         table: DbObject,
+    },
+    /// Opens a tab that looks for a text in many tables.
+    FindInData {
+        source: Uuid,
+        scope: SearchScope,
     },
     /// Tabs that show the table have to load it again.
     RowsChanged {

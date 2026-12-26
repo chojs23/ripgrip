@@ -459,6 +459,10 @@ impl Family {
         matches!(self, Family::Integer(_) | Family::Decimal(_) | Family::Float | Family::Double)
     }
 
+    pub fn is_time(&self) -> bool {
+        matches!(self, Family::Date | Family::Time | Family::Timestamp | Family::Moment)
+    }
+
     pub fn of(engine: Engine, type_name: &str) -> Self {
         let name = type_name.to_ascii_lowercase();
         let (base, rest) = name.split_once('(').unwrap_or((&name, ""));

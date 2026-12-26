@@ -443,6 +443,7 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             RowState::Inserted => Some(colors.inserted),
             RowState::Deleted => Some(colors.deleted),
             RowState::Unchanged if self.model.is_modified(row, column) => Some(colors.modified),
+            RowState::Unchanged if self.model.is_found(row, column) => Some(colors.found()),
             RowState::Unchanged => {
                 let stripe = (self.scale.display.stripes && line % 2 == 1).then_some(colors.stripe);
                 self.heats.color(&self.model, row, column, &colors).or(stripe)

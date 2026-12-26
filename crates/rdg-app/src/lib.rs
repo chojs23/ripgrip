@@ -16,6 +16,7 @@ mod compare_tab;
 mod console;
 mod console_session;
 mod copy_dialog;
+mod data_search_tab;
 mod data_view;
 mod ddl_tab;
 mod diagnostics;

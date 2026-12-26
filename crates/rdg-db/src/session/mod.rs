@@ -5,7 +5,13 @@ mod redis;
 mod sqlite;
 mod status;
 
-use std::{sync::Arc, time::Instant};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
 
 use rdg_sql::{StatementKind, TokenKind, statement_kind, tokenize};
 
@@ -290,6 +296,36 @@ impl Session {
         let mut collector = Collector::new(window);
         let finish = self.run(sql, window, &mut collector).await?;
         Ok((collector.results, finish))
+    }
+
+    /// Like [`Self::query`], but stops a statement that takes longer than this.
+    pub async fn query_within(
+        &mut self,
+        time: Duration,
+        sql: &str,
+        window: Window,
+    ) -> Result<(Vec<ResultSet>, Finish)> {
+        // Only the first of both to end says so. A query that is done must not be cancelled: that
+        // could hit the next one.
+        let is_over = Arc::new(AtomicBool::new(false));
+        let (canceller, over) = (self.canceller(), is_over.clone());
+        // SQLite does not return while it works, so this needs a task of its own.
+        let timer = tokio::spawn(async move {
+            tokio::time::sleep(time).await;
+            if !over.swap(true, Ordering::Relaxed) {
+                let _ = canceller.cancel().await;
+            }
+        });
+        let result = self.query(sql, window).await;
+        if !is_over.swap(true, Ordering::Relaxed) {
+            timer.abort();
+            return result;
+        }
+        let _ = timer.await;
+        result.map_err(|error| match error.kind {
+            ErrorKind::Cancelled => DbError::new(ErrorKind::Cancelled, format!("Not done after {} s", time.as_secs())),
+            _ => error,
+        })
     }
 
     /// Reads a page of the keys of Redis, or of a value.

@@ -19,6 +19,7 @@ use rdg_db::{
     copy::TableCopy,
     copy_result::{CopiedRows, ResultCopy},
     csv::{CsvFormat, Preview},
+    data_search::{DataSearch, Match, SearchedColumns},
     design::{Design, DesignedColumn, can_change_columns, key_type},
     dump::Dump,
     edit::{self, EditTarget, NewValue, RowChange, RowKey},
@@ -308,6 +309,16 @@ async fn keeps_edits_in_a_manual_transaction(server: Server) {
     assert_eq!(rows(&mut session, notes).await, [[Some("it's fine".into())]]);
 }
 
+/// Takes far longer than any test.
+fn slow_query(engine: Engine) -> &'static str {
+    match engine {
+        Engine::Postgres => "SELECT pg_sleep(30)",
+        _ => {
+            "WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 900000000) SELECT COUNT(*) FROM n"
+        }
+    }
+}
+
 async fn cancels_a_running_statement(server: Server) {
     let engine = server.engine();
     let fixture = Fixture::new(server).await;
@@ -318,16 +329,61 @@ async fn cancels_a_running_statement(server: Server) {
         tokio::time::sleep(Duration::from_millis(300)).await;
         canceller.cancel().await.unwrap();
     });
-    let slow = match engine {
-        Engine::Postgres => "SELECT pg_sleep(30)",
-        _ => {
-            "WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 900000000) SELECT COUNT(*) FROM n"
-        }
-    };
     let started = Instant::now();
-    let error = session.query(slow, Window::ALL).await.unwrap_err();
+    let error = session.query(slow_query(engine), Window::ALL).await.unwrap_err();
     assert_eq!(error.kind, ErrorKind::Cancelled, "{error}");
     assert!(started.elapsed() < Duration::from_secs(10));
+    assert_eq!(rows(&mut session, "SELECT 1").await, [[Some("1".into())]]);
+}
+
+async fn finds_a_value_in_every_table(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.shop().await;
+    let texts = ["100% Sure", "100 of them", r"a\b", "it''s [here]", "서울 🎉", "Ada"];
+    for (index, text) in texts.iter().enumerate() {
+        let text = if engine == Engine::Mysql { text.replace('\\', r"\\") } else { (*text).to_owned() };
+        run(&mut session, &format!("INSERT INTO customers (email, notes) VALUES ('{index}@x.org', '{text}')")).await;
+    }
+    run(&mut session, "INSERT INTO orders (customer_id, total) VALUES (1, 12.50), (2, 125)").await;
+    let catalog = session.introspect().await.unwrap();
+    let schema = catalog.schemas.iter().find(|schema| schema.name == fixture.schema).unwrap();
+    let mut find = async |how, text: &str, match_case| {
+        let search = DataSearch { text: text.into(), how, match_case, columns: SearchedColumns::All };
+        let mut found = Vec::new();
+        for table in schema.tables.iter().filter(|table| !table.kind.is_view()) {
+            let Some(sql) = search.statement(engine, &fixture.schema, table, 10) else { continue };
+            let result =
+                session.query(&sql, Window::first(10)).await.unwrap_or_else(|e| panic!("{e}\n{sql}")).0.remove(0);
+            for (row, column) in search.found(engine, table, &result) {
+                let (name, value) = (&result.columns[column].name, result.rows[row][column].display().unwrap());
+                found.push(format!("{}.{name} {value}", table.name));
+            }
+        }
+        found
+    };
+    let ada = ["customers.email ada@example.com", "customers.notes Ada"];
+    assert_eq!(find(Match::Contains, "ADA", false).await, ada);
+    assert_eq!(find(Match::Contains, "Ada", true).await, ada[1..]);
+    assert_eq!(find(Match::Contains, "0% s", false).await, ["customers.notes 100% Sure"]);
+    assert_eq!(find(Match::Contains, r"A\B", false).await, [r"customers.notes a\b"]);
+    assert_eq!(find(Match::EndsWith, "'s [here]", true).await, ["customers.notes it's [here]"]);
+    assert_eq!(find(Match::StartsWith, "서울", false).await, ["customers.notes 서울 🎉"]);
+    assert_eq!(find(Match::Contains, "🎉", false).await, ["customers.notes 서울 🎉"]);
+    assert_eq!(find(Match::Pattern, r"100\% %e", false).await, ["customers.notes 100% Sure"]);
+    let total = find(Match::Is, "12.5", false).await;
+    assert!(total == ["orders.total 12.50"] || total == ["orders.total 12.5"], "{total:?}");
+    assert_eq!(
+        find(Match::StartsWith, "125", false).await,
+        ["orders.total 125.00"].map(|total| match engine {
+            Engine::Sqlite => total.trim_end_matches(".00"),
+            _ => total,
+        })
+    );
+
+    allow_deep_recursion(&mut session, server).await;
+    let error = session.query_within(Duration::from_secs(1), slow_query(engine), Window::ALL).await.unwrap_err();
+    assert_eq!((error.kind, error.message.as_str()), (ErrorKind::Cancelled, "Not done after 1 s"));
     assert_eq!(rows(&mut session, "SELECT 1").await, [[Some("1".into())]]);
 }
 
@@ -1057,6 +1113,7 @@ for_each_engine!(
     explains_a_statement,
     keeps_edits_in_a_manual_transaction,
     cancels_a_running_statement,
+    finds_a_value_in_every_table,
     exports_every_row,
     exports_to_excel,
     tells_how_it_is_doing,

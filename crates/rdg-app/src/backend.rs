@@ -385,6 +385,15 @@ pub enum Command {
         model: Box<DataSource>,
         stop: Arc<AtomicBool>,
     },
+    /// Runs these one after the other, and goes on after one that fails. Each has an
+    /// [`Event::Finished`].
+    Search {
+        statements: Vec<String>,
+        window: Window,
+        /// Ends a statement that takes longer.
+        time: Duration,
+        stop: Arc<AtomicBool>,
+    },
     Export {
         rows: Rows,
         table: String,
@@ -471,7 +480,7 @@ pub enum Event {
 pub type Compared = Result<(RowComparison, RowDifferences), (Uuid, DbError)>;
 
 pub struct Execution {
-    /// Position in [`Command::Run`].
+    /// Position in [`Command::Run`] or [`Command::Search`].
     pub index: usize,
     pub sql: String,
     pub window: Window,
@@ -522,6 +531,9 @@ impl Actor {
         while let Some(command) = inbox.recv().await {
             match command {
                 Command::Run { statements, window } => self.run_all(statements, window).await,
+                Command::Search { statements, window, time, stop } => {
+                    self.search(statements, window, time, &stop).await;
+                }
                 Command::Explain { statements, analyze } => self.explain_all(statements, analyze).await,
                 Command::Apply(statements) => {
                     let result = match self.session().await {
@@ -727,6 +739,31 @@ impl Actor {
             self.emit(Event::Finished(Box::new(Execution { index, sql, window, result, notices, elapsed })));
             self.emit_transaction(Ok(()));
             if failed {
+                break;
+            }
+        }
+        self.emit(Event::RunDone);
+    }
+
+    async fn search(&mut self, statements: Vec<String>, window: Window, time: Duration, stop: &AtomicBool) {
+        for (index, sql) in statements.into_iter().enumerate() {
+            // Nobody receives the events if the tab is closed.
+            if stop.load(Ordering::Relaxed) || self.events.is_closed() {
+                break;
+            }
+            let started = Instant::now();
+            let result = match self.session().await {
+                Ok(session) => session.query_within(time, &sql, window).await,
+                Err(error) => Err(error),
+            };
+            let elapsed = started.elapsed();
+            let notices = self.session.as_mut().map(Session::take_notices).unwrap_or_default();
+            self.drop_broken(&result);
+            // Without a server, there is no answer from the next table either.
+            let is_over =
+                result.as_ref().is_err_and(|error| !matches!(error.kind, ErrorKind::Query | ErrorKind::Cancelled));
+            self.emit(Event::Finished(Box::new(Execution { index, sql, window, result, notices, elapsed })));
+            if is_over {
                 break;
             }
         }

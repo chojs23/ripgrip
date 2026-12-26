@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use crate::{
     action::{Action, DdlPlace, grouped},
+    data_search_tab::SearchScope,
     language::{counted, tr},
     theme::{self, Palette},
     workspace::{SourceState, Workspace},
@@ -475,6 +476,25 @@ pub(super) fn ddl_of(nodes: &[Node], to: DdlPlace) -> Option<Action> {
         _ => None,
     });
     Some(Action::TakeDdl { source, objects: objects.collect::<Option<_>>()?, to })
+}
+
+/// Where to look for a text, if all of these are in one database and have tables.
+pub(super) fn search_scope(nodes: &[Node]) -> Option<(Uuid, SearchScope)> {
+    let source = nodes.first()?.source;
+    let mut scope = SearchScope::default();
+    for node in nodes {
+        match &node.target {
+            _ if node.source != source => return None,
+            Target::Schema(name) | Target::Tables(name) => {
+                scope.schemas.insert(name.clone());
+            }
+            Target::Object(object) if matches!(object.kind, ObjectKind::Table(_)) => scope.tables.push(object.clone()),
+            // All of it, so the others do not matter.
+            Target::Source | Target::Database => return Some((source, SearchScope::default())),
+            _ => return None,
+        }
+    }
+    Some((source, scope))
 }
 
 /// Asks to remove all of these, if one question can be about them: they have to be of one kind,

@@ -34,6 +34,7 @@ use uuid::Uuid;
 use crate::{
     action::{Action, DdlPlace},
     app::NewConsole,
+    data_search_tab::SearchScope,
     keys::{Area, Command, bind},
     language::tr,
     panel::panel_bar,
@@ -46,7 +47,7 @@ use crate::{
 use find::Find;
 use menu::{context_menu, look_menu};
 use selection::Selection;
-use tree::{Folder, Node, NodeId, Target, Tree, ddl_of, names, opening, removal};
+use tree::{Folder, Node, NodeId, Target, Tree, ddl_of, names, opening, removal, search_scope};
 
 pub use menu::new_source_menu;
 pub use tree::{column_look, foreign_key_detail, index_detail, object_icon, open_object};
@@ -291,6 +292,10 @@ impl Explorer {
     /// count.
     fn chosen(&self) -> Vec<Node> {
         self.nodes.iter().filter(|node| self.selection.contains(node.id)).cloned().collect()
+    }
+
+    pub fn search_scope(&self) -> Option<(Uuid, SearchScope)> {
+        search_scope(&self.chosen())
     }
 
     fn rebuild(&mut self, cx: &App) {

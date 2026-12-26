@@ -53,10 +53,11 @@ use crate::{
     app::{
         commands::{
             Back, ChangeWindow, ChooseRun, CloseAllTabs, CloseOtherTabs, CloseTab, CompareWith, Explain, FindCommand,
-            Forward, GoToName, Hide, HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit, NextSplit,
-            NextTab, OpenFile, OpenSettings, OpenTemplates, PasteEarlier, PinTab, PreviousSplit, PreviousTab, Quit,
-            Reload, ReopenTab, ResultsInEditor, Run, Save, SaveAs, SelectInExplorer, ShowHistory, ShowRecent,
-            ShowVersions, SplitDown, SplitRight, SwitchTab, TurnSplit, Unsplit, UnsplitAll, Zoom, commands, menus,
+            FindInData, Forward, GoToName, Hide, HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit,
+            NextSplit, NextTab, OpenFile, OpenSettings, OpenTemplates, PasteEarlier, PinTab, PreviousSplit,
+            PreviousTab, Quit, Reload, ReopenTab, ResultsInEditor, Run, Save, SaveAs, SelectInExplorer, ShowHistory,
+            ShowRecent, ShowVersions, SplitDown, SplitRight, SwitchTab, TurnSplit, Unsplit, UnsplitAll, Zoom, commands,
+            menus,
         },
         find_in_files::Within,
         groups::{Tabs, Which},
@@ -72,6 +73,7 @@ use crate::{
     compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
     copy_dialog::CopyForm,
+    data_search_tab::{DataSearchTab, SearchScope},
     diff_dialog,
     dump_dialog::{DumpForm, ScriptForm, file_name},
     editor,
@@ -652,6 +654,19 @@ impl MainWindow {
                 let tab = Tab::CompareRows(self.follow(tab, window, cx));
                 self.add_tab(tab, window, cx);
             }
+            Action::FindInData { source: id, scope } => {
+                let Some(source) = source(id) else { return };
+                if !source.engine.is_relational() {
+                    return self.say(
+                        Status { text: tr!("Only tables of an SQL database can be searched").into(), is_error: true },
+                        cx,
+                    );
+                }
+                let workspace = self.workspace.clone();
+                let tab = cx.new(|cx| DataSearchTab::new(&workspace, source, scope.clone(), window, cx));
+                let tab = Tab::Search(self.follow(tab, window, cx));
+                self.add_tab(tab, window, cx);
+            }
             Action::RowsChanged { source, table } => self.rows_changed(*source, table, window, cx),
             Action::Migrate { source: id, schema, statements, warning } => {
                 let Some(source) = self.writable(*id, cx) else { return };
@@ -1147,6 +1162,19 @@ impl MainWindow {
         }
     }
 
+    /// Looks in what is selected in the explorer, if the user is there.
+    fn on_find_in_data(&mut self, _: &FindInData, window: &mut Window, cx: &mut Context<Self>) {
+        let explorer = self.explorer.read(cx);
+        let everywhere = |source| (source, SearchScope::default());
+        let place = match explorer.contains_focus(window, cx) {
+            true => explorer.search_scope().or_else(|| explorer.current_source().map(everywhere)),
+            false => self.current_source(cx).map(everywhere),
+        };
+        if let Some((source, scope)) = place {
+            self.handle(&Action::FindInData { source, scope }, window, cx);
+        }
+    }
+
     fn on_close_tab(&mut self, _: &CloseTab, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.tabs.active_id() {
             self.request_close(Which::This, tab, window, cx);
@@ -1338,6 +1366,7 @@ impl MainWindow {
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
+            Some(Tab::Search(tab)) => tab.update(cx, |tab, cx| tab.find(window, cx)),
             Some(Tab::Ddl(_) | Tab::Compare(_) | Tab::Diagram(_) | Tab::Status(_) | Tab::Waiting(_)) | None => {}
         }
     }
@@ -1372,6 +1401,7 @@ impl MainWindow {
             Some(Tab::Ddl(tab)) => tab.update(cx, |tab, cx| tab.load(None, window, cx)),
             Some(Tab::Compare(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.compare(window, cx)),
+            Some(Tab::Search(tab)) => tab.update(cx, |tab, cx| tab.find(window, cx)),
             Some(Tab::Diagram(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
             Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
             Some(Tab::Status(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
@@ -1474,6 +1504,7 @@ impl Render for MainWindow {
             .track_focus(&self.focus)
             .on_action(|_: &Minimize, window, _| window.minimize_window())
             .on_action(cx.listener(Self::on_new_console))
+            .on_action(cx.listener(Self::on_find_in_data))
             .on_action(cx.listener(Self::on_close_tab))
             .on_action(cx.listener(Self::on_close_other_tabs))
             .on_action(cx.listener(Self::on_close_all_tabs))

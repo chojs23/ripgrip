@@ -11,6 +11,7 @@ use crate::{
     compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
     console::ConsoleTab,
+    data_search_tab::DataSearchTab,
     ddl_tab::DdlTab,
     diagram_tab::DiagramTab,
     editor::SqlEditor,
@@ -29,6 +30,7 @@ pub enum Tab {
     Ddl(Entity<DdlTab>),
     Compare(Entity<CompareTab>),
     CompareRows(Entity<CompareRowsTab>),
+    Search(Entity<DataSearchTab>),
     Diagram(Entity<DiagramTab>),
     Redis(Entity<RedisTab>),
     Status(Entity<StatusTab>),
@@ -45,6 +47,7 @@ macro_rules! with_view {
             Tab::Ddl($view) => $result,
             Tab::Compare($view) => $result,
             Tab::CompareRows($view) => $result,
+            Tab::Search($view) => $result,
             Tab::Diagram($view) => $result,
             Tab::Redis($view) => $result,
             Tab::Status($view) => $result,
@@ -77,6 +80,7 @@ impl Tab {
             Tab::Ddl(tab) => &tab.read(cx).source,
             Tab::Compare(tab) => &tab.read(cx).source,
             Tab::CompareRows(tab) => &tab.read(cx).source,
+            Tab::Search(tab) => &tab.read(cx).source,
             Tab::Diagram(tab) => &tab.read(cx).source,
             Tab::Redis(tab) => &tab.read(cx).source,
             Tab::Status(tab) => &tab.read(cx).source,
@@ -90,10 +94,11 @@ impl Tab {
             Tab::Console(tab) => tab.read(cx).unsaved(cx),
             Tab::Table(tab) => tab.read(cx).unsaved(cx),
             Tab::Redis(tab) => tab.read(cx).unsaved(cx),
-            // The differences can be found again at any time.
+            // Differences and rows can be found again at any time.
             Tab::Ddl(_)
             | Tab::Compare(_)
             | Tab::CompareRows(_)
+            | Tab::Search(_)
             | Tab::Diagram(_)
             | Tab::Status(_)
             | Tab::Waiting(_) => None,
@@ -123,7 +128,7 @@ impl Tab {
             Tab::Redis(_) => TabContent::Keys,
             Tab::Status(_) => TabContent::Status,
             Tab::Waiting(tab) => return Some(tab.read(cx).saved.clone()),
-            Tab::Compare(_) | Tab::CompareRows(_) => return None,
+            Tab::Compare(_) | Tab::CompareRows(_) | Tab::Search(_) => return None,
         };
         Some(SavedTab::new(self.source(cx), content))
     }
@@ -136,6 +141,7 @@ impl Tab {
             (_, Some(saved)) => names(&saved.content, source),
             (Tab::Compare(tab), None) => with_source(tab.read(cx).title(), source),
             (Tab::CompareRows(tab), None) => with_source(tab.read(cx).title(), source),
+            (Tab::Search(tab), None) => with_source(tab.read(cx).title(), source),
             (_, None) => with_source(String::new(), source),
         }
     }
@@ -145,7 +151,10 @@ impl Tab {
     }
 
     pub fn icon(&self, cx: &App) -> IconName {
-        self.saved(cx).map_or(IconName::GitCompare, |saved| icon(&saved.content))
+        match self {
+            Tab::Search(_) => IconName::DatabaseSearch,
+            _ => self.saved(cx).map_or(IconName::GitCompare, |saved| icon(&saved.content)),
+        }
     }
 
     pub fn editor(&self, cx: &App) -> Option<Entity<SqlEditor>> {

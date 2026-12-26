@@ -37,6 +37,10 @@ pub trait GridModel: 'static {
     fn replaced(&self, _row: usize, _column: usize) -> Option<&Value> {
         None
     }
+    /// Whether the cell has what the user has looked for.
+    fn is_found(&self, _row: usize, _column: usize) -> bool {
+        false
+    }
     /// Whether a cell can be without a value.
     fn takes_null(&self) -> bool {
         true

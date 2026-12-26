@@ -26,6 +26,7 @@ pub mod condition;
 pub mod copy;
 pub mod copy_result;
 pub mod csv;
+pub mod data_search;
 mod ddl;
 pub mod design;
 pub mod diagram;

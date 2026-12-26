@@ -1,0 +1,218 @@
+//! Looks for a value in many tables, when nobody knows the table or the column.
+
+use crate::{ColumnInfo, Engine, ResultSet, Table, Value, copy::Family, edit, value::is_plain_number};
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Match {
+    #[default]
+    Contains,
+    Is,
+    StartsWith,
+    EndsWith,
+    /// `%` stands for any text and `_` for one letter, unless there is a `\` in front.
+    Pattern,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SearchedColumns {
+    /// All but those with bytes.
+    #[default]
+    All,
+    Text,
+    Numbers,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DataSearch {
+    pub text: String,
+    pub how: Match,
+    pub match_case: bool,
+    pub columns: SearchedColumns,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Any,
+    One,
+    Letter(char),
+}
+
+impl DataSearch {
+    /// Finds the rows that have it, as SQL for a `WHERE`. `None` if no column of the table can.
+    pub fn condition(&self, engine: Engine, table: &Table) -> Option<String> {
+        let tests = self.searched(engine, table).map(|(column, family)| self.test(engine, column, &family));
+        let tests: Vec<_> = tests.collect();
+        (!tests.is_empty()).then(|| tests.join(" OR "))
+    }
+
+    /// Returns one row more than the limit, which tells that there are others.
+    pub fn statement(&self, engine: Engine, schema: &str, table: &Table, limit: usize) -> Option<String> {
+        let condition = self.condition(engine, table)?;
+        let rows = edit::table_query(engine, schema, &table.name, &condition, "");
+        Some(format!("{rows}\nLIMIT {}", limit + 1))
+    }
+
+    /// The cells that have it, as row and column. This only is for the eyes: what the database
+    /// takes for the same letter can be more than this knows.
+    pub fn found(&self, engine: Engine, table: &Table, result: &ResultSet) -> Vec<(usize, usize)> {
+        let names: Vec<&str> = self.searched(engine, table).map(|(column, _)| column.name.as_str()).collect();
+        let columns = result.columns.iter().enumerate();
+        let columns: Vec<usize> =
+            columns.filter(|(_, column)| names.contains(&column.name.as_str())).map(|(index, _)| index).collect();
+        let parts = self.parts();
+        let rows = result.rows.iter().enumerate();
+        rows.flat_map(|(row, values)| {
+            let is_found = |column: &&usize| self.is_in(&parts, &values[**column]);
+            columns.iter().filter(is_found).map(move |column| (row, *column)).collect::<Vec<_>>()
+        })
+        .collect()
+    }
+
+    /// A server has to read each column of each row. So this leaves out what cannot have the text.
+    fn searched<'a>(&'a self, engine: Engine, table: &'a Table) -> impl Iterator<Item = (&'a ColumnInfo, Family)> {
+        let only = |more: &str| self.text.chars().all(|letter| letter.is_ascii_digit() || more.contains(letter));
+        // In a pattern, these two are no letters.
+        let (number, time) = match self.how {
+            Match::Pattern => (only("+-.eE%_\\"), only("+-:. %_\\")),
+            _ => (only("+-.eE"), only("+-:. ")),
+        };
+        // SQLite takes a text for a column of numbers.
+        let is_strict = engine != Engine::Sqlite;
+        let families = table.columns.iter().map(move |column| (column, Family::of(engine, &column.type_name)));
+        families.filter(move |(column, family)| {
+            let is_wanted = match self.columns {
+                SearchedColumns::All => true,
+                SearchedColumns::Text => !family.is_number() && !family.is_time() && *family != Family::Bool,
+                SearchedColumns::Numbers => family.is_number(),
+            };
+            let can_have = !is_strict || (number || !family.is_number()) && (time || !family.is_time());
+            !self.text.is_empty() && is_wanted && can_have && has_text(engine, column, family)
+        })
+    }
+
+    fn test(&self, engine: Engine, column: &ColumnInfo, family: &Family) -> String {
+        let name = edit::quote(engine, &column.name);
+        let literal = |text: String| edit::literal(engine, &Value::Text(text));
+        // As a number, 12.5 is also 12.50, and an index can help. The others are not exact.
+        if self.how == Match::Is
+            && matches!(family, Family::Integer(_) | Family::Decimal(_))
+            && is_plain_number(&self.text)
+        {
+            return format!("{name} = {}", self.text);
+        }
+        let parts = self.parts();
+        let like = |operator: &str| format!("{operator} {} ESCAPE '!'", literal(to_like(&parts)));
+        match engine {
+            Engine::Mysql => {
+                // Without its case, MySQL takes every emoji for the same letter.
+                let is_exact = self.match_case || self.text.chars().any(|letter| letter > '\u{ffff}');
+                let collation = if is_exact { "utf8mb4_bin" } else { "utf8mb4_general_ci" };
+                format!("CAST({name} AS CHAR CHARACTER SET utf8mb4) COLLATE {collation} {}", like("LIKE"))
+            }
+            Engine::Sqlite if self.match_case => format!("CAST({name} AS TEXT) GLOB {}", literal(to_glob(&parts))),
+            Engine::Sqlite => format!("CAST({name} AS TEXT) {}", like("LIKE")),
+            _ if self.match_case => format!("CAST({name} AS text) {}", like("LIKE")),
+            _ => format!("CAST({name} AS text) {}", like("ILIKE")),
+        }
+    }
+
+    fn parts(&self) -> Vec<Part> {
+        let letters = || self.text.chars().map(Part::Letter);
+        let any = || std::iter::once(Part::Any);
+        match self.how {
+            Match::Contains => any().chain(letters()).chain(any()).collect(),
+            Match::Is => letters().collect(),
+            Match::StartsWith => letters().chain(any()).collect(),
+            Match::EndsWith => any().chain(letters()).collect(),
+            Match::Pattern => {
+                let (mut parts, mut letters) = (Vec::new(), self.text.chars().peekable());
+                while let Some(letter) = letters.next() {
+                    parts.push(match letter {
+                        '%' => Part::Any,
+                        '_' => Part::One,
+                        '\\' => Part::Letter(letters.next_if(|next| "%_\\".contains(*next)).unwrap_or(letter)),
+                        _ => Part::Letter(letter),
+                    });
+                }
+                parts
+            }
+        }
+    }
+
+    fn is_in(&self, parts: &[Part], value: &Value) -> bool {
+        let (Some(text), false) = (value.display(), matches!(value, Value::Bytes(_))) else { return false };
+        if self.how == Match::Is
+            && let (Value::Number(number), Ok(wanted)) = (value, self.text.parse::<f64>())
+        {
+            return number.parse() == Ok(wanted);
+        }
+        if self.match_case {
+            return fits(parts, &text.chars().collect::<Vec<_>>());
+        }
+        let lower = |part: &Part| match part {
+            Part::Letter(letter) => letter.to_lowercase().map(Part::Letter).collect(),
+            other => vec![*other],
+        };
+        let parts: Vec<Part> = parts.iter().flat_map(lower).collect();
+        fits(&parts, &text.chars().flat_map(char::to_lowercase).collect::<Vec<_>>())
+    }
+}
+
+/// Whether the database can write the values of this column as a text that somebody would look for.
+fn has_text(engine: Engine, column: &ColumnInfo, family: &Family) -> bool {
+    const SHAPES: [&str; 5] = ["geom", "point", "linestring", "polygon", "vector"];
+    let name = column.type_name.to_ascii_lowercase();
+    let is_shape = engine == Engine::Mysql && SHAPES.iter().any(|shape| name.contains(shape));
+    let is_bits = engine == Engine::Mysql && name.starts_with("bit");
+    // An enum of MySQL has its values in the name of the type.
+    *family != Family::Bytes && !is_bits && (!is_shape || name.contains('\''))
+}
+
+fn to_like(parts: &[Part]) -> String {
+    let mut pattern = String::new();
+    for part in parts {
+        match part {
+            Part::Any => pattern.push('%'),
+            Part::One => pattern.push('_'),
+            Part::Letter(letter) => {
+                if "%_!".contains(*letter) {
+                    pattern.push('!');
+                }
+                pattern.push(*letter);
+            }
+        }
+    }
+    pattern
+}
+
+fn to_glob(parts: &[Part]) -> String {
+    let part = |part: &Part| match part {
+        Part::Any => "*".into(),
+        Part::One => "?".into(),
+        Part::Letter(letter) if "*?[".contains(*letter) => format!("[{letter}]"),
+        Part::Letter(letter) => letter.to_string(),
+    };
+    parts.iter().map(part).collect::<String>()
+}
+
+fn fits(parts: &[Part], text: &[char]) -> bool {
+    let (mut part, mut letter) = (0, 0);
+    // The last `Any`, and how many letters it takes so far.
+    let mut any: Option<(usize, usize)> = None;
+    while letter < text.len() {
+        match parts.get(part) {
+            Some(Part::Any) => {
+                any = Some((part, letter));
+                part += 1;
+            }
+            Some(Part::One) => (part, letter) = (part + 1, letter + 1),
+            Some(Part::Letter(wanted)) if *wanted == text[letter] => (part, letter) = (part + 1, letter + 1),
+            _ => {
+                let Some((at, taken)) = any else { return false };
+                any = Some((at, taken + 1));
+                (part, letter) = (at + 1, taken + 1);
+            }
+        }
+    }
+    parts[part..].iter().all(|part| *part == Part::Any)
+}

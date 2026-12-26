@@ -156,3 +156,28 @@ fn cells_look_as_the_user_has_set_them() {
     app.until_role(Role::Cell, "∅");
     app.screenshot("another null");
 }
+
+#[test]
+fn a_text_is_found_in_every_table() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_label("orders");
+    app.choose_in_menu(Role::TreeItem, "shop", "Find in Data…");
+    app.until_label("in");
+    app.type_text("5");
+    app.key("enter");
+    app.until_label("At least 101 rows in 2 of 2 tables");
+    app.click_role(Role::ListItem, "orders, 100+");
+    app.until_label("Only the first 100 rows");
+
+    app.click_role(Role::Button, "How to compare");
+    app.click_role(Role::MenuItem, "Is exactly");
+    app.click_field("Text to find");
+    app.key("secondary-a");
+    app.type_text("1200");
+    app.click("Find");
+    // One has it as its number, and one as its total.
+    app.until_label("2 rows in 1 of 2 tables");
+    app.click("Open Table");
+    app.until_label("1-2 of 2");
+}

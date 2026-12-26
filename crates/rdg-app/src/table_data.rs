@@ -115,6 +115,8 @@ pub struct TableData {
     pub filtered_by: Option<Engine>,
     /// Lead from the rows to those of other tables.
     pub links: Vec<Link>,
+    /// Cells with what the user has looked for, as positions in `result`.
+    pub found: HashSet<(usize, usize)>,
     /// The rows are what differs from another table, and not the content of one.
     is_comparison: bool,
     /// The rows are keys of Redis, which the user may delete.
@@ -174,6 +176,9 @@ impl GridModel for TableData {
     fn replaced(&self, row: usize, column: usize) -> Option<&Value> {
         let loaded = self.row(row).loaded.filter(|_| self.is_comparison && self.is_modified(row, column))?;
         Some(&self.result.rows[loaded][column])
+    }
+    fn is_found(&self, row: usize, column: usize) -> bool {
+        self.row(row).loaded.is_some_and(|loaded| self.found.contains(&(loaded, column)))
     }
     fn takes_null(&self) -> bool {
         !matches!(self.target, Some(Destination::Key(..)))

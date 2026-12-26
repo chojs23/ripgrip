@@ -18,7 +18,7 @@ use rdg_db::{
 };
 use uuid::Uuid;
 
-use super::tree::{Node, Target, ddl_of, names, open_object, opening, removal};
+use super::tree::{Node, Target, ddl_of, names, open_object, opening, removal, search_scope};
 use crate::{
     action::{Action, DdlPlace},
     language::tr,
@@ -188,6 +188,7 @@ fn open_menu(
         let emit = emit.clone();
         PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
     };
+    let search = find_in_data(std::slice::from_ref(node), engine);
     let beside = opening(node).map(|action| item(tr!("Open in Right Split"), Action::OpenBeside(Box::new(action))));
     let source = node.source;
     let menu = menu.min_w(px(180.));
@@ -212,6 +213,7 @@ fn open_menu(
             .item(item(tr!("Refresh"), Action::Refresh(source)))
             .when(has_schemas, |menu| menu.item(item(tr!("Choose Schemas…"), Action::ChooseSchemas(source))))
             .when(engine.has_status(), |menu| menu.item(item(tr!("Show Status"), Action::ShowStatus(source))))
+            .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
             .separator()
             .item(item(tr!("Properties…"), Action::EditSource(source)))
             .item(item(tr!("Copy"), Action::CopySources(vec![source])))
@@ -225,6 +227,7 @@ fn open_menu(
             .item(item(tr!("Refresh"), Action::Refresh(source)))
             .when(has_schemas, |menu| menu.item(item(tr!("Choose Schemas…"), Action::ChooseSchemas(source))))
             .when(engine.has_status(), |menu| menu.item(item(tr!("Show Status"), Action::ShowStatus(source))))
+            .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
             .separator()
             .item(item(tr!("Copy Name"), Action::Copy(node.label.to_string()))),
         Target::Keys => menu
@@ -235,6 +238,7 @@ fn open_menu(
         Target::Schema(name) => menu
             .item(item(tr!("New Query Console"), Action::NewConsole(source)))
             .item(item(tr!("Refresh"), Action::Refresh(source)))
+            .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
             .when(engine.is_relational(), |menu| {
                 let schema = name.clone();
                 menu.item(item(
@@ -261,6 +265,7 @@ fn open_menu(
                 .item(item(tr!("Show DDL"), Action::ShowDdl { source, object: object.clone(), column: None }))
                 .map(|menu| ddl_items(menu, std::slice::from_ref(node), engine, &emit))
                 .item(item(tr!("New Query Console"), Action::NewConsole(source)))
+                .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
                 .when(is_table && engine.is_relational(), |menu| {
                     menu.item(item(tr!("Copy Table to…"), Action::CopyTable { source, table: object.clone() }))
                 })
@@ -309,6 +314,9 @@ fn several_menu(
         .when_some(sources, |menu, copy| menu.item(item(tr!("Copy"), vec![copy])))
         .when_some(names(nodes), |menu, names| menu.item(item(tr!("Copy Names"), vec![Action::Copy(names)])))
         .when_some(engine, |menu, engine| ddl_items(menu, nodes, engine, &emit))
+        .when_some(engine.and_then(|engine| find_in_data(nodes, engine)), |menu, search| {
+            menu.item(item(tr!("Find in Data…"), vec![search]))
+        })
         .when_some(arrangement, |menu, arrangement| arrangement.items(menu.separator(), emit.clone(), window, cx))
         .when_some(removal, |menu, removal| {
             let label = match removal {
@@ -318,6 +326,11 @@ fn several_menu(
             };
             menu.separator().item(item(label, vec![removal]))
         })
+}
+
+fn find_in_data(nodes: &[Node], engine: Engine) -> Option<Action> {
+    let (source, scope) = search_scope(nodes).filter(|_| engine.is_relational())?;
+    Some(Action::FindInData { source, scope })
 }
 
 fn ddl_items(
