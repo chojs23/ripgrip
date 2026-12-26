@@ -34,6 +34,7 @@ use crate::{
     keys::{Browse, KeyFacts, KeyKind},
     plan,
     proxy::ProxyLogin,
+    rebuild,
     records::Records,
     script::Ignore,
     sql_log::{Answer, LogStep, OnStep, SessionLog, SqlLog},
@@ -467,7 +468,10 @@ impl Session {
             return self.fetch(sql, window, sink, true).await;
         }
         let control = transaction_control(sql, self.engine);
-        if control.is_none() && !(self.engine == Engine::SqlServer && controls_transaction(sql)) {
+        if control.is_none()
+            && !is_setting(sql, self.engine)
+            && !(self.engine == Engine::SqlServer && controls_transaction(sql))
+        {
             self.begin_if_manual().await?;
         }
         let finish = self.fetch(sql, window, sink, true).await?;
@@ -627,7 +631,47 @@ impl Session {
             }
             return Ok(());
         }
+        if let Some((first, rest)) = statements.split_first()
+            && first == rebuild::KEYS_OFF
+        {
+            return self.execute_without_keys(rest).await;
+        }
         self.run_together(statements, false).await
+    }
+
+    /// Runs statements of SQLite that put a new table in the place of an old one. Meanwhile it does not
+    /// look after the foreign keys, so this does it at the end.
+    async fn execute_without_keys(&mut self, statements: &[String]) -> Result<()> {
+        self.exec(rebuild::KEYS_OFF).await?;
+        // With them, the old table would take rows of other tables along.
+        if self.number("PRAGMA foreign_keys").await? != "0" {
+            return Err(DbError::query("Commit or roll back the open transaction first"));
+        }
+        // Those that were broken before are not the fault of this change.
+        let broken = "SELECT count(*) FROM pragma_foreign_key_check";
+        let before = self.number(broken).await.ok();
+        self.exec("BEGIN").await?;
+        let result = async {
+            let last = statements.len() - usize::from(statements.last().is_some_and(|sql| sql == rebuild::KEYS_ON));
+            self.run_each(&statements[..last], false).await?;
+            if let Some(before) = before
+                && self.number(broken).await? != before
+            {
+                return Err(DbError::query("Rows would refer to others that do not exist, so nothing was changed"));
+            }
+            self.exec("COMMIT").await
+        };
+        let result = result.await;
+        if result.is_err() {
+            let _ = self.exec("ROLLBACK").await;
+            self.exec(rebuild::LEGACY_OFF).await?;
+        }
+        self.exec(rebuild::KEYS_ON).await?;
+        result
+    }
+
+    async fn number(&mut self, sql: &str) -> Result<String> {
+        Ok(self.rows(sql).await?.first().map(|row| text(row, 0)).unwrap_or_default())
     }
 
     async fn run_together(&mut self, statements: &[String], one_row_each: bool) -> Result<()> {
@@ -1101,6 +1145,12 @@ fn controls_transaction(sql: &str) -> bool {
         "BEGIN" => matches!(next().as_str(), "TRAN" | "TRANSACTION" | "DISTRIBUTED"),
         first => matches!(first, "COMMIT" | "ROLLBACK"),
     }
+}
+
+/// Some settings of SQLite do nothing inside of a transaction, so they do not open one.
+fn is_setting(sql: &str, engine: Engine) -> bool {
+    let first = || tokenize(sql, engine.dialect()).into_iter().find(|token| !token.is_trivia());
+    engine == Engine::Sqlite && first().is_some_and(|token| sql[token.range()].eq_ignore_ascii_case("pragma"))
 }
 
 /// Whether a transaction is open after this statement. `None` if the statement

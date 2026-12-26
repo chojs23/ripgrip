@@ -5,6 +5,7 @@ use crate::{
     change::{self, Item, PartKind, mssql_comment, path},
     complete::identifier,
     edit::literal,
+    rebuild::default_value,
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -33,11 +34,6 @@ pub fn key_type(engine: Engine) -> &'static str {
         Engine::Mysql | Engine::SqlServer => "int",
         Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => "INTEGER",
     }
-}
-
-/// SQLite can only add, rename and drop columns. It has no comments either.
-pub fn can_change_columns(engine: Engine) -> bool {
-    matches!(engine, Engine::Postgres | Engine::Mysql | Engine::SqlServer)
 }
 
 fn primary_key(columns: &[ColumnInfo]) -> Vec<&str> {
@@ -74,7 +70,7 @@ impl Design {
         }
     }
 
-    fn check(&self, engine: Engine) -> Result<(), String> {
+    pub(crate) fn check(&self, engine: Engine) -> Result<(), String> {
         if self.name.is_empty() {
             return Err("Name the table".into());
         }
@@ -143,15 +139,22 @@ impl Design {
         Ok(statements)
     }
 
-    /// The statements that turn `old` into this, or what is in the way.
+    pub(crate) fn object(&self, old: &Table) -> DbObject {
+        DbObject { schema: self.schema.clone(), name: old.name.clone(), kind: ObjectKind::Table(TableKind::Table) }
+    }
+
+    /// The statements that turn `old` into this, or what is in the way. For some changes of SQLite, see
+    /// [`Self::needs_rebuild`].
     pub fn alter(&self, engine: Engine, old: &Table) -> Result<Vec<String>, String> {
         self.check(engine)?;
         let before = Self::of(&self.schema, old);
         if *self == before {
             return Err("Nothing has changed yet".into());
         }
-        let object =
-            DbObject { schema: self.schema.clone(), name: old.name.clone(), kind: ObjectKind::Table(TableKind::Table) };
+        if engine == Engine::Sqlite && self.needs_rebuild(old) {
+            return Err("SQLite needs a new table for this".into());
+        }
+        let object = self.object(old);
         let table = path(engine, &self.schema, &old.name);
         let part = |name: &str, kind| Item::Part { table: object.clone(), name: name.to_owned(), kind };
         let drop = |name: &str, kind| {
@@ -174,9 +177,6 @@ impl Design {
             statements.push(self.create_index(engine, &old.name, index));
         }
         for key in self.foreign_keys.iter().filter(|key| !before.foreign_keys.contains(key)) {
-            if engine == Engine::Sqlite {
-                return Err("SQLite cannot add a foreign key to an existing table".into());
-            }
             statements.push(format!("ALTER TABLE {table} ADD {}", foreign_key(engine, &self.schema, key)));
         }
         if self.comment != before.comment {
@@ -196,7 +196,7 @@ impl Design {
         Ok(statements)
     }
 
-    fn alter_columns(&self, engine: Engine, old: &Table, table: &str) -> Result<Vec<String>, String> {
+    pub(crate) fn alter_columns(&self, engine: Engine, old: &Table, table: &str) -> Result<Vec<String>, String> {
         let find = |origin: &str| old.columns.iter().find(|column| column.name == origin);
         let infos = self.infos();
         let (mut renames, mut clauses, mut comments) = (Vec::new(), Vec::new(), Vec::new());
@@ -204,9 +204,6 @@ impl Design {
         let (old_key, key) = (primary_key(&old.columns), primary_key(&infos));
         let origins = self.columns.iter().filter(|column| column.info.primary_key).map(|c| c.origin.as_deref());
         let key_changed = !origins.eq(old_key.iter().map(|name| Some(*name)));
-        if key_changed && engine == Engine::Sqlite {
-            return Err("SQLite cannot change the primary key of an existing table".into());
-        }
         if key_changed && !old_key.is_empty() {
             clauses.push(match (engine, primary_index(old)) {
                 (Engine::Postgres | Engine::SqlServer, Some(index)) => {
@@ -246,9 +243,6 @@ impl Design {
                 return Err(format!("{} is computed, so only its name can change here", before.name));
             }
             match engine {
-                Engine::Sqlite if changed => {
-                    return Err(format!("SQLite cannot change the type or the rules of {}", before.name));
-                }
                 Engine::Mysql if changed || comment(before) != comment(info) => {
                     let definition = definition(engine, &keep_attributes(before, info));
                     clauses.push(match renamed {
@@ -262,12 +256,8 @@ impl Design {
                 }
                 Engine::SqlServer => {
                     if renamed {
-                        let object = DbObject {
-                            schema: self.schema.clone(),
-                            name: old.name.clone(),
-                            kind: ObjectKind::Table(TableKind::Table),
-                        };
-                        let part = Item::Part { table: object, name: before.name.clone(), kind: PartKind::Column };
+                        let (table, name) = (self.object(old), before.name.clone());
+                        let part = Item::Part { table, name, kind: PartKind::Column };
                         renames.extend(change::rename(engine, &part, &info.name));
                     }
                     clauses.extend(mssql_changes(before, &keep_attributes(before, info)));
@@ -312,7 +302,7 @@ impl Design {
         Ok(statements)
     }
 
-    fn create_index(&self, engine: Engine, table: &str, index: &Index) -> String {
+    pub(crate) fn create_index(&self, engine: Engine, table: &str, index: &Index) -> String {
         let unique = if index.unique { "UNIQUE " } else { "" };
         // A name gets quotes if it needs them. Anything else is SQL, such as `lower(email)`.
         let find = |text: &str| self.columns.iter().find(|column| column.info.name.eq_ignore_ascii_case(text));
@@ -355,7 +345,7 @@ fn comment_text(comment: &str) -> String {
 }
 
 /// A column as in `CREATE TABLE`, without the primary key.
-fn definition(engine: Engine, info: &ColumnInfo) -> String {
+pub(crate) fn definition(engine: Engine, info: &ColumnInfo) -> String {
     let mut sql = identifier(engine, &info.name);
     if !info.type_name.is_empty() {
         sql += &format!(" {}", info.type_name);
@@ -377,6 +367,7 @@ fn definition(engine: Engine, info: &ColumnInfo) -> String {
         sql += " NULL";
     }
     if let Some(default) = &info.default {
+        let default = if engine == Engine::Sqlite { default_value(default) } else { default.clone() };
         sql += &format!(" DEFAULT {default}");
     }
     if engine == Engine::Mysql {
@@ -456,7 +447,7 @@ pub(crate) fn postgres_changes(before: &ColumnInfo, info: &ColumnInfo) -> Vec<St
     clauses
 }
 
-fn foreign_key(engine: Engine, schema: &str, key: &ForeignKey) -> String {
+pub(crate) fn foreign_key(engine: Engine, schema: &str, key: &ForeignKey) -> String {
     let columns: Vec<&str> = key.columns.iter().map(String::as_str).collect();
     let targets: Vec<&str> = key.target_columns.iter().map(String::as_str).collect();
     let name = match key.name.as_str() {

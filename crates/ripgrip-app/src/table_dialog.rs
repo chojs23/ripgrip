@@ -17,7 +17,8 @@ use gpui_kit::{
 };
 use ripgrip_db::{
     ColumnInfo, DataSource, Engine, ForeignKey, Index, Table,
-    design::{Design, DesignedColumn, can_change_columns, key_type},
+    design::{Design, DesignedColumn, key_type},
+    structure::Object,
     template::split_list,
 };
 
@@ -114,6 +115,8 @@ pub struct TableForm {
     engine: Engine,
     schema: String,
     old: Option<Table>,
+    /// What SQLite keeps about the old table, or why it is not known.
+    stored: Result<Object, SharedString>,
     source: DataSource,
     workspace: Entity<Workspace>,
     name: Field,
@@ -174,6 +177,7 @@ impl TableForm {
             engine,
             schema,
             old,
+            stored: Err("".into()),
             source,
             workspace: workspace.clone(),
             name: Field::new(&design.name, "", window, cx),
@@ -194,7 +198,33 @@ impl TableForm {
         for key in design.foreign_keys {
             form.add_key(Some(key), window, cx);
         }
+        if engine == Engine::Sqlite && form.old.is_some() {
+            form.read_stored(cx);
+        }
         form
+    }
+
+    /// Some changes need the whole definition of the table, and the explorer only knows parts of it.
+    fn read_stored(&mut self, cx: &mut Context<Self>) {
+        let job = self.workspace.read(cx).backend.structure(&self.source, &self.schema);
+        let name = self.old.as_ref().map(|table| table.name.clone()).unwrap_or_default();
+        self.stored = Err(tr!("Reading the definition of {name}…", name).into());
+        cx.spawn(async move |form, cx| {
+            let stored = match job.await {
+                Ok(Ok(structure)) => {
+                    let table = structure.objects.into_iter().find(|object| object.name == name);
+                    table.ok_or_else(|| tr!("{name} does not exist any more", name).into())
+                }
+                Ok(Err(error)) => Err(error.message.into()),
+                // The app is about to end.
+                Err(_) => return,
+            };
+            let _ = form.update(cx, |form, cx| {
+                form.stored = stored;
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn new_id(&mut self) -> usize {
@@ -266,6 +296,11 @@ impl TableForm {
         }
     }
 
+    /// Whether SQLite needs a new table for this.
+    fn is_rebuilt(&self, design: &Design) -> bool {
+        self.engine == Engine::Sqlite && self.old.as_ref().is_some_and(|old| design.needs_rebuild(old))
+    }
+
     fn design(&self, cx: &App) -> Design {
         let columns = self.columns.iter().map(|row| DesignedColumn {
             origin: row.origin.clone(),
@@ -328,8 +363,7 @@ impl TableForm {
 
     fn column(&self, row: &ColumnRow, index: usize, cx: &Context<Self>) -> Div {
         let number = index + 1;
-        let is_new = row.origin.is_none();
-        let free = !row.info.generated && (is_new || can_change_columns(self.engine));
+        let free = !row.info.generated;
         let has_comments = self.engine != Engine::Sqlite;
         let id = row.id;
         let check = |name: &'static str, on: bool, set: fn(&mut ColumnInfo, bool)| {
@@ -369,14 +403,11 @@ impl TableForm {
             .when(has_comments, |line| {
                 line.child(row.comment.view(tr!("Comment {number}", number), !row.info.generated))
             })
-            .child(remove_button(id, tr!("Remove Column"), true, cx, |form, id| {
-                form.columns.retain(|row| row.id != id)
-            }))
+            .child(remove_button(id, tr!("Remove Column"), cx, |form, id| form.columns.retain(|row| row.id != id)))
     }
 
     fn index(&self, row: &IndexRow, index: usize, cx: &Context<Self>) -> Div {
         let (id, number) = (row.id, index + 1);
-        let removable = row.existing.as_ref().is_none_or(|index| !index.constraint || self.engine != Engine::Sqlite);
         let line = h_flex().gap(dp(6.));
         let line = match &row.existing {
             Some(index) => {
@@ -395,9 +426,7 @@ impl TableForm {
                     .child(Checkbox::new(("unique", id)).label(tr!("Unique")).checked(row.unique).on_change(toggle))
             }
         };
-        line.child(remove_button(id, tr!("Remove Index"), removable, cx, |form, id| {
-            form.indexes.retain(|r| r.id != id)
-        }))
+        line.child(remove_button(id, tr!("Remove Index"), cx, |form, id| form.indexes.retain(|r| r.id != id)))
     }
 
     fn key(&self, row: &KeyRow, index: usize, cx: &Context<Self>) -> Div {
@@ -425,10 +454,7 @@ impl TableForm {
                     .child(row.target_columns.view(tr!("Target Columns {number}", number), true))
             }
         };
-        let removable = row.existing.is_none() || self.engine != Engine::Sqlite;
-        line.child(remove_button(id, tr!("Remove Foreign Key"), removable, cx, |form, id| {
-            form.keys.retain(|r| r.id != id)
-        }))
+        line.child(remove_button(id, tr!("Remove Foreign Key"), cx, |form, id| form.keys.retain(|r| r.id != id)))
     }
 
     fn headings(&self, cx: &App) -> Div {
@@ -463,18 +489,12 @@ fn existing(name: &str, details: String, cx: &App) -> Div {
         .child(div().min_w_0().truncate().text_color(palette(cx).text_muted).child(details))
 }
 
-fn remove_button(
-    id: usize,
-    label: &'static str,
-    enabled: bool,
-    cx: &Context<TableForm>,
-    remove: fn(&mut TableForm, usize),
-) -> Div {
+fn remove_button(id: usize, label: &'static str, cx: &Context<TableForm>, remove: fn(&mut TableForm, usize)) -> Div {
     let on_click = cx.listener(move |form, _, _, cx| {
         remove(form, id);
         cx.notify();
     });
-    let button = icon_button(IconName::X, label, enabled, cx).on_click(on_click);
+    let button = icon_button(IconName::X, label, true, cx).on_click(on_click);
     // The buttons of all rows have the same id, so the row has to tell them apart.
     div().w(REMOVE_WIDTH).flex_none().child(div().id(("remove", id)).child(button))
 }
@@ -554,6 +574,7 @@ impl ChangeForm for TableForm {
     fn statements(&self, cx: &App) -> Result<Vec<String>, SharedString> {
         let design = self.design(cx);
         let sql = match &self.old {
+            Some(old) if self.is_rebuilt(&design) => design.rebuild(old, self.stored.as_ref().map_err(Clone::clone)?),
             Some(old) => design.alter(self.engine, old),
             None => design.create(self.engine),
         };
@@ -595,18 +616,15 @@ impl Render for TableForm {
             Section::Indexes => self.indexes.iter().enumerate().map(|(i, row)| self.index(row, i, cx)).collect(),
             Section::ForeignKeys => self.keys.iter().enumerate().map(|(i, row)| self.key(row, i, cx)).collect(),
         };
-        let (add, can_add) = match self.section {
-            Section::Columns => (tr!("Add Column"), true),
-            Section::Indexes => (tr!("Add Index"), true),
-            Section::ForeignKeys => (tr!("Add Foreign Key"), self.old.is_none() || can_change_columns(self.engine)),
+        let add = match self.section {
+            Section::Columns => tr!("Add Column"),
+            Section::Indexes => tr!("Add Index"),
+            Section::ForeignKeys => tr!("Add Foreign Key"),
         };
-        let add = Button::new("add").label(add).icon(IconName::Plus).disabled(!can_add);
-        let limits = (self.old.is_some() && !can_change_columns(self.engine)).then(|| {
-            small_text(
-                tr!("SQLite can add, rename and drop columns and indexes, but not change the rest of a table."),
-                colors.text_muted,
-            )
-        });
+        let add = Button::new("add").label(add).icon(IconName::Plus);
+        let note = self
+            .is_rebuilt(&self.design(cx))
+            .then(|| small_text(tr!("SQLite has to copy all rows into a new table for this."), colors.text_muted));
 
         let list = v_flex()
             .id("rows")
@@ -632,7 +650,7 @@ impl Render for TableForm {
                 h_flex()
                     .gap(dp(12.))
                     .child(add.on_click(cx.listener(|form, _, window, cx| form.add(window, cx))))
-                    .children(limits),
+                    .children(note),
             )
     }
 }

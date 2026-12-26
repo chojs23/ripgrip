@@ -5,10 +5,11 @@ use std::collections::HashSet;
 use ripgrip_sql::{Dialect, TokenKind, tokenize};
 
 use crate::{
-    ColumnInfo, Engine, Schema, Value,
+    ColumnInfo, Engine, Schema, Table, Value,
     complete::identifier,
     design::postgres_changes,
     edit::literal,
+    rebuild,
     structure::{Kind, Object, Part, PartKind, Place, Structure, enter, needs, same_sql},
 };
 
@@ -241,6 +242,8 @@ struct Steps {
     /// Tables with a column that gets another type, and views that are made again.
     retyped: HashSet<String>,
     makes_routine: bool,
+    /// By a new one of SQLite, which must not look after foreign keys meanwhile.
+    replaces_table: bool,
     details: Vec<Detail>,
     problems: Vec<String>,
 }
@@ -266,7 +269,8 @@ impl Steps {
     }
 
     fn into_statements(self, engine: Engine, schema: &str) -> Vec<String> {
-        let Steps { unlink, remove, build, clean, link, foreign_keys, finish, makes_routine, .. } = self;
+        let Steps { unlink, remove, build, clean, link, foreign_keys, finish, makes_routine, replaces_table, .. } =
+            self;
         let mut statements: Vec<String> = Vec::new();
         for mut step in [unlink, remove, build, clean, link, foreign_keys, finish] {
             statements.append(&mut step);
@@ -277,7 +281,8 @@ impl Steps {
         // A routine may name a table that comes later.
         let checks =
             (makes_routine && engine == Engine::Postgres).then(|| "SET check_function_bodies = off".to_owned());
-        enter(engine, schema).into_iter().chain(checks).chain(statements).collect()
+        let [off, on] = [rebuild::KEYS_OFF, rebuild::KEYS_ON].map(|sql| replaces_table.then(|| sql.to_owned()));
+        enter(engine, schema).into_iter().chain(checks).chain(off).chain(statements).chain(on).collect()
     }
 }
 
@@ -362,7 +367,7 @@ impl Pair<'_> {
                 }
             }
         }
-        self.compare_parts_apart(steps);
+        self.compare_parts_apart(steps, false);
     }
 
     fn compare_table(&self, steps: &mut Steps) {
@@ -380,6 +385,11 @@ impl Pair<'_> {
             }
         }
         self.compare_options(steps, &mut clauses);
+        let is_replaced = self.engine == Engine::Sqlite && self.needs_new_table();
+        if is_replaced {
+            clauses.clear();
+            self.replace_table(steps);
+        }
         match (self.engine, clauses.as_slice()) {
             (_, []) => {}
             (Engine::Sqlite, clauses) => steps.build.extend(clauses.iter().map(|clause| format!("{table} {clause}"))),
@@ -387,7 +397,47 @@ impl Pair<'_> {
             // All at once, as a numbered column and its key need each other in MySQL.
             (_, clauses) => steps.build.push(format!("{table}\n    {}", clauses.join(",\n    "))),
         }
-        self.compare_parts_apart(steps);
+        self.compare_parts_apart(steps, is_replaced);
+    }
+
+    /// The columns of both versions, if the explorer knows them.
+    fn tables(&self) -> Option<(&Table, &Table)> {
+        let find = |schema: &'_ Schema| schema.tables.iter().position(|table| table.name == self.wanted.name);
+        let (wanted, now) = self.schemas;
+        Some((&wanted.tables[find(wanted)?], &now.tables[find(now)?]))
+    }
+
+    /// Whether SQLite has no statement for a change of the table. A virtual table has to stay as it is.
+    fn needs_new_table(&self) -> bool {
+        let Some((wanted, now)) = self.tables() else { return false };
+        if rebuild::is_virtual(&self.wanted.sql) || rebuild::is_virtual(&self.now.sql) {
+            return false;
+        }
+        let differs = |part: &Part, other: &Object| match self.find(part, other) {
+            Some(other) => !self.same(&part.sql, &other.sql),
+            None => part.kind != PartKind::Column,
+        };
+        let changes = |object: &Object, other: &Object| {
+            object.parts.iter().filter(|part| part.place == Place::Inside).any(|part| differs(part, other))
+        };
+        let has = |table: &Table, name: &str| table.columns.iter().any(|column| column.name == name);
+        let added = wanted.columns.iter().filter(|column| !has(now, &column.name));
+        let keys = now.foreign_keys.iter().map(|key| &key.columns);
+        let keys = keys.chain(now.indexes.iter().filter(|index| index.constraint).map(|index| &index.columns));
+        changes(self.wanted, self.now)
+            || changes(self.now, self.wanted)
+            || added.into_iter().any(|column| !rebuild::can_be_added(column))
+            || keys.flatten().any(|column| !has(wanted, column))
+    }
+
+    fn replace_table(&self, steps: &mut Steps) {
+        let Some((wanted, now)) = self.tables() else { return };
+        let is_computed = |name: &str| wanted.columns.iter().any(|column| column.name == name && column.generated);
+        let is_kept = |name: &&str| wanted.columns.iter().any(|column| column.name == *name) && !is_computed(name);
+        let copied: Vec<&str> = now.columns.iter().map(|column| column.name.as_str()).filter(is_kept).collect();
+        let schema = &self.schemas.1.name;
+        steps.build.extend(rebuild::replace_table(schema, &now.name, &self.wanted.sql, &now.columns, &copied));
+        steps.replaces_table = true;
     }
 
     fn find<'a>(&self, part: &Part, object: &'a Object) -> Option<&'a Part> {
@@ -398,10 +448,9 @@ impl Pair<'_> {
     fn compare_keys(&self, steps: &mut Steps, clauses: &mut Vec<String>) {
         let is_key = |part: &&Part| {
             let kind = matches!(part.kind, PartKind::Key | PartKind::Check | PartKind::Index);
-            // SQLite cannot change a foreign key either.
+            // SQLite has no statement for a foreign key either.
             (kind || part.kind == PartKind::ForeignKey && self.engine == Engine::Sqlite) && part.place != Place::Apart
         };
-        let start = steps.details.len();
         for part in self.now.parts.iter().filter(is_key) {
             let wanted = self.find(part, self.wanted);
             if wanted.is_some_and(|wanted| self.same(&wanted.sql, &part.sql)) {
@@ -423,9 +472,6 @@ impl Pair<'_> {
             if self.find(part, self.now).is_none() {
                 steps.detail(Change::Create, Some(part.kind), describe(part));
             }
-        }
-        if self.engine == Engine::Sqlite && steps.details.len() > start {
-            steps.problems.push("SQLite cannot change the keys and checks of an existing table".into());
         }
     }
 
@@ -458,10 +504,8 @@ impl Pair<'_> {
             steps.detail(Change::Alter, Some(part.kind), describe_change(now, part));
             match engine {
                 // The app does not compare schemas of SQL Server: it gives constraints without a name
-                // another one each time, so two equal tables look different.
-                Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
-                    steps.problems.push(format!("SQLite cannot change the type or the rules of {}", part.name));
-                }
+                // another one each time, so two equal tables look different. And SQLite gets a new table.
+                Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {}
                 Engine::Mysql => clauses.push(format!("MODIFY COLUMN {}", part.sql)),
                 Engine::Postgres => {
                     let info = |schema: &Schema| {
@@ -508,6 +552,9 @@ impl Pair<'_> {
             return;
         }
         steps.detail(Change::Alter, Some(PartKind::Options), format!("options {now} → {wanted}"));
+        if self.engine == Engine::Sqlite && self.needs_new_table() {
+            return;
+        }
         if self.engine != Engine::Mysql {
             steps.problems.push(format!("The options of {} can only be set for a new table", self.wanted.name));
             return;
@@ -522,8 +569,9 @@ impl Pair<'_> {
         clauses.push(clause);
     }
 
-    /// Indexes, triggers, comments and foreign keys, which all have statements of their own.
-    fn compare_parts_apart(&self, steps: &mut Steps) {
+    /// Indexes, triggers, comments and foreign keys, which all have statements of their own. A new object
+    /// needs all of them.
+    fn compare_parts_apart(&self, steps: &mut Steps, is_new: bool) {
         let engine = self.engine;
         let is_apart = |part: &&Part| part.place != Place::Inside && part.kind != PartKind::Counter;
         let is_apart =
@@ -561,7 +609,7 @@ impl Pair<'_> {
             if now.is_none() {
                 steps.detail(Change::Create, Some(part.kind), describe(part));
             }
-            if now.is_none_or(|now| !self.same(&now.sql, &part.sql)) {
+            if is_new || now.is_none_or(|now| !self.same(&now.sql, &part.sql)) {
                 steps.add(engine, self.wanted, part);
             }
         }

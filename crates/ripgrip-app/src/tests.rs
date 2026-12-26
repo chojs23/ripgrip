@@ -1285,6 +1285,21 @@ fn a_table_is_created_and_changed() {
     app.screenshot("modify-table");
     app.key("enter");
     app.until_scalar("SELECT group_concat(name) FROM pragma_table_info('visits')", "id,customer,note");
+
+    app.key("secondary-f6");
+    app.until_label("Modify Table visits");
+    app.click_field("Type 3");
+    app.key("secondary-a");
+    app.type_text("VARCHAR(80)");
+    app.click_role(Role::CheckBox, "Not Null 2");
+    app.until_label("SQLite has to copy all rows into a new table for this.");
+    app.screenshot("modify-table anew");
+    app.key("enter");
+    app.until_scalar(
+        "SELECT sql FROM sqlite_master WHERE name = 'visits'",
+        "CREATE TABLE \"visits\" (\n    id INTEGER PRIMARY KEY,\n    customer INTEGER, note VARCHAR(80),\n    \
+         FOREIGN KEY (customer) REFERENCES customers (id)\n)",
+    );
 }
 
 #[test]
@@ -1302,8 +1317,8 @@ fn a_long_list_of_columns_follows_the_focus() {
     app.screenshot("column in view");
 
     app.click_field("Name 9");
-    // Each of the eight rows before it has three fields and a button.
-    for _ in 0..8 * 4 {
+    // Each of the eight rows before it has three fields, two boxes and two buttons.
+    for _ in 0..8 * 7 {
         app.key("shift-tab");
     }
     app.click_field("Name 1");

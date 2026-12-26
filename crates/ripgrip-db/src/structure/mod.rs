@@ -284,7 +284,7 @@ fn names(sql: &str, dialect: Dialect) -> HashSet<String> {
 // ----------------------------------------------------------------------------
 
 /// The tokens that mean something.
-fn words(sql: &str, dialect: Dialect) -> Vec<Token> {
+pub(crate) fn words(sql: &str, dialect: Dialect) -> Vec<Token> {
     tokenize(sql, dialect).into_iter().filter(|token| !token.is_trivia()).collect()
 }
 

@@ -69,6 +69,7 @@ mod panels;
 mod plan;
 pub mod portable;
 mod proxy;
+mod rebuild;
 pub mod records;
 pub mod roles;
 pub mod script;

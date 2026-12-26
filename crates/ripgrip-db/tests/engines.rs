@@ -20,7 +20,7 @@ use ripgrip_db::{
     copy::TableCopy,
     copy_result::{CopiedRows, ResultCopy},
     data_search::{DataSearch, Match, SearchedColumns},
-    design::{Design, DesignedColumn, can_change_columns, key_type},
+    design::{Design, DesignedColumn, key_type},
     dump::Dump,
     edit::{self, EditTarget, NewValue, RowChange, RowKey},
     export::{self, Exporter, FileExporter, FileFormat, Format},
@@ -763,30 +763,96 @@ async fn creates_and_changes_a_table(server: Server) {
     design.columns[2].info.name = "status".into();
     design.columns.push(column("note", "varchar(50)"));
     design.indexes.clear();
-    if can_change_columns(engine) {
-        let status = &mut design.columns[2].info;
-        (status.type_name, status.not_null, status.comment) =
-            ("varchar(20)".into(), false, Some("how it's going".into()));
-        design.foreign_keys.clear();
+    let status = &mut design.columns[2].info;
+    (status.type_name, status.not_null) = ("varchar(20)".into(), false);
+    design.foreign_keys.clear();
+    let has_comments = engine != Engine::Sqlite;
+    let statements = if has_comments {
+        design.columns[2].info.comment = Some("how it's going".into());
         design.comment = "Who was here".into();
-    }
-    session.execute(&design.alter(engine, &old).unwrap()).await.unwrap();
+        design.alter(engine, &old)
+    } else {
+        let structure = session.structure(&fixture.schema).await.unwrap();
+        design.rebuild(&old, structure.objects.iter().find(|object| object.name == "visits").unwrap())
+    };
+    session.execute(&statements.unwrap()).await.unwrap();
 
     let new = read(&mut session).await;
     let names: Vec<&str> = new.columns.iter().map(|column| column.name.as_str()).collect();
     assert_eq!(names, ["id", "customer_id", "status", "Seen at", "note"]);
-    if can_change_columns(engine) {
-        let status = &new.columns[2];
-        assert!(status.type_name.ends_with("(20)") && !status.not_null, "{status:?}");
+    let status = &new.columns[2];
+    assert!(status.type_name.ends_with("(20)") && !status.not_null, "{status:?}");
+    assert!(new.foreign_keys.is_empty());
+    if has_comments {
         assert_eq!(status.comment.as_deref(), Some("how it's going"));
         assert_eq!(new.comment.as_deref(), Some("Who was here"));
-        assert!(new.foreign_keys.is_empty());
     }
     run(&mut session, "INSERT INTO visits (customer_id) VALUES (2)").await;
     assert_eq!(rows(&mut session, "SELECT status FROM visits WHERE id = 2").await, [[Some("it's new".into())]]);
 
     // Then there is nothing left to do.
     assert!(Design::of(&fixture.schema, &new).alter(engine, &new).is_err());
+}
+
+/// The new table of SQLite is made from the text of the old one, as the catalog does not know all of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn sqlite_changes_columns_and_keeps_the_rest_of_a_table() {
+    let fixture = Fixture::new(Server::Sqlite).await;
+    let mut session = fixture.session().await;
+    for sql in [
+        "CREATE TABLE people (id INTEGER PRIMARY KEY)",
+        "CREATE TABLE stock (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, -- never used twice
+            code TEXT COLLATE NOCASE UNIQUE,
+            amount TEXT DEFAULT '1' CHECK (amount <> ''),
+            seller INTEGER REFERENCES people ON DELETE SET NULL,
+            parent INTEGER, twice INTEGER GENERATED ALWAYS AS (amount * 2),
+            FOREIGN KEY (parent) REFERENCES stock (id) ON DELETE CASCADE
+        ) STRICT",
+        "CREATE TABLE sales (id INTEGER PRIMARY KEY, stock INT REFERENCES stock ON DELETE CASCADE)",
+        "CREATE INDEX stock_amount ON stock (abs(amount)) WHERE amount > 0",
+        "CREATE VIEW codes AS SELECT code, amount FROM stock",
+        "CREATE TRIGGER sold AFTER INSERT ON sales BEGIN UPDATE stock SET amount = amount - 1 WHERE id = new.stock; END",
+        "CREATE TRIGGER named AFTER INSERT ON stock BEGIN UPDATE stock SET code = 'new' WHERE code IS NULL; END",
+        "INSERT INTO people VALUES (1)",
+        "INSERT INTO stock (id, code, amount, seller) VALUES (1, 'a', '5', 1), (2, 'b', '6', NULL), (9, 'c', '7', NULL)",
+        "DELETE FROM stock WHERE id = 9",
+        "INSERT INTO sales VALUES (1, 1), (2, 2)",
+    ] {
+        run(&mut session, sql).await;
+    }
+    let structure = session.structure("main").await.unwrap();
+    let stored = structure.objects.iter().find(|object| object.name == "stock").unwrap();
+    let old = structure.schema.tables.iter().find(|table| table.name == "stock").unwrap();
+    let mut design = Design::of("main", old);
+    let amount = &mut design.columns[2].info;
+    (amount.name, amount.type_name, amount.not_null) = ("pieces".into(), "INTEGER".into(), true);
+    amount.default = Some("1 + 1".into());
+    design.foreign_keys.retain(|key| key.target_table != "people");
+    assert!(design.needs_rebuild(old));
+    session.execute(&design.rebuild(old, stored).unwrap()).await.unwrap();
+
+    let sql = rows(&mut session, "SELECT sql FROM sqlite_master WHERE name = 'stock'").await;
+    let expected = "CREATE TABLE \"stock\" (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, -- never used twice
+            code TEXT COLLATE NOCASE UNIQUE,
+            pieces INTEGER DEFAULT (1 + 1) CHECK (pieces <> '') NOT NULL,
+            seller INTEGER,
+            parent INTEGER, twice INTEGER GENERATED ALWAYS AS (pieces * 2),
+            FOREIGN KEY (parent) REFERENCES stock (id) ON DELETE CASCADE
+        ) STRICT";
+    assert_eq!(sql, [[Some(expected.to_owned())]]);
+    // Everything around the table goes on with it, and the numbers go on where they were.
+    run(&mut session, "INSERT INTO stock (code) VALUES (NULL)").await;
+    run(&mut session, "INSERT INTO sales VALUES (3, 1)").await;
+    let found = rows(&mut session, "SELECT group_concat(id || code || pieces || typeof(pieces)) FROM stock").await;
+    assert_eq!(found, [[Some("1a3integer,2b5integer,10new2integer".to_owned())]]);
+    let found = rows(&mut session, "SELECT count(*) FROM codes JOIN sales ON true WHERE codes.pieces > 0").await;
+    assert_eq!(found, [[Some("9".to_owned())]]);
+    let names =
+        "SELECT group_concat(name) FROM (SELECT name FROM sqlite_master WHERE tbl_name = 'stock' ORDER BY name)";
+    let found = rows(&mut session, names).await;
+    assert_eq!(found, [[Some("named,sqlite_autoindex_stock_1,stock,stock_amount".to_owned())]]);
 }
 
 /// Goes to SQLite and back, so each database is both the old and the new place.
@@ -1011,6 +1077,13 @@ async fn makes_a_schema_like_another(server: Server) {
             _ => "CREATE FUNCTION twice(n INT) RETURNS INT DETERMINISTIC RETURN n * 2",
         };
         run(&mut model, routine).await;
+    } else {
+        // These need a new table.
+        run(&mut model, "CREATE TABLE stock (id INTEGER PRIMARY KEY, code TEXT NOT NULL, CHECK (code <> ''))").await;
+        run(&mut model, "CREATE INDEX stock_code ON stock (code)").await;
+        run(&mut target, "CREATE TABLE stock (id INTEGER PRIMARY KEY, old INT UNIQUE, code INT)").await;
+        run(&mut target, "CREATE INDEX stock_code ON stock (code)").await;
+        run(&mut target, "INSERT INTO stock VALUES (4, 1, 12)").await;
     }
 
     let wanted = model.structure(&newer.schema).await.unwrap();
@@ -1031,6 +1104,10 @@ async fn makes_a_schema_like_another(server: Server) {
     assert_eq!(Comparison::new(wanted, after).differences, []);
     let kept = rows(&mut target, "SELECT email, level FROM customers ORDER BY id LIMIT 1").await;
     assert_eq!(kept, [[Some("ada@example.com".into()), Some("3".into())]]);
+    if engine == Engine::Sqlite {
+        let kept = rows(&mut target, "SELECT id || code || typeof(code) FROM stock").await;
+        assert_eq!(kept, [[Some("412text".into())]]);
+    }
 }
 
 async fn dumps_a_schema_and_restores_it(server: Server) {
