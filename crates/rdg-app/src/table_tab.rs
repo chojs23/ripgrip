@@ -3,17 +3,13 @@
 use gpui_kit::{
     App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Window,
     assets::IconName,
-    component::{
-        Icon, Sizable as _, Size, h_flex,
-        input::{Input, InputEvent, InputState},
-        tooltip::Tooltip,
-        v_flex,
-    },
+    component::{Icon, h_flex, tooltip::Tooltip, v_flex},
     div,
     prelude::{FluentBuilder as _, *},
 };
 use rdg_db::{
     DataSource, DbObject, Engine, ObjectKind, TabContent, Table, Window as RowWindow,
+    complete::Clause,
     condition::both,
     edit::{self, EditTarget},
     navigate::links,
@@ -23,6 +19,7 @@ use crate::{
     action::{Action, CopiedResult},
     backend::{Command, Event, Rows, SessionHandle},
     data_view::{DataEvent, DataView, edit_buttons, notes, panel_toggles, picture_toggles, totals, view_options},
+    editor::{ClauseField, FieldEvent},
     files::choose_new_file,
     grid::GridModel as _,
     language::{self, counted, tr},
@@ -46,8 +43,8 @@ pub struct TableTab {
     /// New settings that wait until the running statement is done.
     next_source: Option<DataSource>,
     pub data: Entity<DataView>,
-    filter: Entity<InputState>,
-    order: Entity<InputState>,
+    filter: Entity<ClauseField>,
+    order: Entity<ClauseField>,
     /// The page that was asked for last, and the one in the grid.
     requested: Page,
     shown: Option<Page>,
@@ -100,18 +97,16 @@ impl TableTab {
             }
             None => "id > 100 AND status = 'new'".to_owned(),
         };
-        let filter = cx.new(|cx| {
-            let field = InputState::new(window, cx).placeholder(filter_hint);
-            field.default_value(page.filter.clone())
-        });
+        let place = (source.id, source.engine, schema.as_str(), info.name.as_str());
+        let filter =
+            cx.new(|cx| ClauseField::new(Clause::Filter, &page.filter, filter_hint, place, workspace, window, cx));
         let order_hint = match source.engine {
             Engine::MongoDb => "{created_at: -1}",
             engine if engine.is_relational() => "created_at DESC",
             _ => "",
         };
         let order = cx.new(|cx| {
-            let field = InputState::new(window, cx).placeholder(order_hint);
-            field.default_value(page.order.clone())
+            ClauseField::new(Clause::Order, &page.order, order_hint.to_owned(), place, workspace, window, cx)
         });
         let subscriptions = [
             cx.subscribe_in(&data, window, |tab, _, event: &DataEvent, window, cx| match event {
@@ -134,21 +129,20 @@ impl TableTab {
                 DataEvent::Refresh if tab.error.is_none() => tab.load(tab.requested.clone(), cx),
                 DataEvent::Refresh => {}
                 DataEvent::Filter(condition) => {
-                    let typed = tab.filter.read(cx).value();
+                    let typed = tab.filter.read(cx).text(cx);
                     tab.filter(both(tab.engine(), &typed, condition), window, cx);
                 }
                 DataEvent::Arranged => tab.save_layout(cx),
             }),
             cx.observe(&data, |_, _, cx| cx.notify()),
-            cx.subscribe_in(&filter, window, |tab, _, event: &InputEvent, window, cx| {
-                if matches!(event, InputEvent::PressEnter { .. }) {
+            cx.subscribe_in(&filter, window, |tab, _, event: &FieldEvent, window, cx| {
+                if *event == FieldEvent::Applied {
                     tab.request(tab.page(0, cx), window, cx);
                 }
             }),
-            cx.subscribe_in(&order, window, |tab, _, event: &InputEvent, window, cx| match event {
-                InputEvent::Change => tab.sort = None,
-                InputEvent::PressEnter { .. } => tab.request(tab.page(0, cx), window, cx),
-                _ => {}
+            cx.subscribe_in(&order, window, |tab, _, event: &FieldEvent, window, cx| match event {
+                FieldEvent::Changed => tab.sort = None,
+                FieldEvent::Applied => tab.request(tab.page(0, cx), window, cx),
             }),
             cx.observe_in(workspace, window, |tab, workspace, window, cx| {
                 tab.workspace_changed(&workspace, window, cx);
@@ -262,8 +256,7 @@ impl TableTab {
 
     /// The page at `offset`, with the filter and order that are in the fields now.
     fn page(&self, offset: usize, cx: &App) -> Page {
-        let text = |field: &Entity<InputState>| field.read(cx).value().to_string();
-        Page { offset, filter: text(&self.filter), order: text(&self.order) }
+        Page { offset, filter: self.filter.read(cx).text(cx), order: self.order.read(cx).text(cx) }
     }
 
     /// Loads a page, after asking if that would throw away edits.
@@ -322,13 +315,16 @@ impl TableTab {
 
     /// Shows only the rows that match, as if the user had typed it.
     pub fn filter(&mut self, filter: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.filter.update(cx, |field, cx| field.set_value(filter, window, cx));
+        self.filter.update(cx, |field, cx| field.set_text(filter, window, cx));
         self.request(self.page(0, cx), window, cx);
     }
 
     /// The table has another name now. Edits stay, and will go to the new one.
     pub fn move_to(&mut self, schema: String, table: String, cx: &mut Context<Self>) {
         self.info.name = table.clone();
+        for field in [&self.filter, &self.order] {
+            field.read(cx).move_to(&schema, &table);
+        }
         (self.schema, self.table) = (schema, table);
         let target = self.target();
         self.data.update(cx, |view, cx| view.change(cx, |data| data.target = target.map(Destination::Table)));
@@ -455,7 +451,7 @@ impl TableTab {
             .sort
             .as_ref()
             .map_or_else(String::new, |(name, ascending)| edit::order_by(self.engine(), name, *ascending));
-        self.order.update(cx, |field, cx| field.set_value(order, window, cx));
+        self.order.update(cx, |field, cx| field.set_text(order, window, cx));
         self.request(self.page(0, cx), window, cx);
     }
 
@@ -543,23 +539,21 @@ impl TableTab {
 
     /// `WHERE` and `ORDER BY`, written as SQL and applied with Enter. MongoDB takes documents.
     fn filter_bar(&self, cx: &App) -> Div {
-        let is_mongo = self.engine() == Engine::MongoDb;
-        let (filter, order) = if is_mongo { ("FIND", "SORT") } else { ("WHERE", "ORDER BY") };
         let colors = palette(cx);
-        let field = |name: &'static str, state| {
-            let input = Input::new(state).aria_label(name).appearance(false).with_size(Size::Small).text_size(TEXT);
+        let field = |field: &Entity<ClauseField>| {
             h_flex()
                 .flex_1()
                 .min_w_0()
-                .child(div().text_color(colors.keyword).child(name))
-                .child(div().flex_1().min_w_0().child(input))
+                .gap(dp(8.))
+                .child(div().text_color(colors.keyword).child(field.read(cx).label()))
+                .child(div().flex_1().min_w_0().child(field.clone()))
         };
         toolbar(cx)
             .h(dp(30.))
             .font_family(code_font(cx))
             .text_size(TEXT)
-            .child(field(filter, &self.filter))
-            .child(field(order, &self.order))
+            .child(field(&self.filter))
+            .child(field(&self.order))
     }
 }
 

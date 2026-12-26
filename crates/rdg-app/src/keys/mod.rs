@@ -23,6 +23,28 @@ pub fn bind(key: &str, action: impl Action, context: Option<&str>, cx: &mut App)
     cx.bind_keys([binding]);
 }
 
+/// In these, one thing is chosen from a list: those that drop down, menus, and those below a field.
+const LISTS: [&str; 5] = ["List", "PopupMenu", "SearchList > Input", "ExplorerFind > Input", "SqlEditor > Input"];
+
+/// Ctrl+P and Ctrl+N do in every list what the arrow keys do. That keeps the hands on the letters.
+fn list_keys(bound: &[KeyBinding], cx: &App) -> Vec<KeyBinding> {
+    let lists = LISTS.map(|list| KeyBindingContextPredicate::parse(list).expect("a valid context"));
+    let find = |arrow: &str, key: &str| -> Vec<KeyBinding> {
+        let arrow = parse(arrow, cx);
+        let is_arrow = |binding: &&KeyBinding| match binding.keystrokes() {
+            [pressed] => Some(pressed.inner()) == arrow.as_ref(),
+            _ => false,
+        };
+        let is_in_list = |binding: &&KeyBinding| binding.predicate().is_some_and(|context| lists.contains(&context));
+        let arrows = bound.iter().filter(is_arrow).filter(is_in_list);
+        let same = |binding: &KeyBinding| {
+            KeyBinding::load(key, binding.action().boxed_clone(), binding.predicate(), false, None, cx).ok()
+        };
+        arrows.filter_map(same).collect()
+    };
+    [find("up", "ctrl-p"), find("down", "ctrl-n")].concat()
+}
+
 /// `None` if there is no such key.
 fn binding(key: &str, action: Box<dyn Action>, context: Option<&str>, cx: &App) -> Option<KeyBinding> {
     let context = context.map(|text| Rc::new(KeyBindingContextPredicate::parse(text).expect("a valid context")));
@@ -103,14 +125,17 @@ struct Keys {
     commands: Vec<Command>,
     /// All that was bound before the commands.
     fixed: Vec<KeyBinding>,
+    /// These come first in a list, even if a command has the same key.
+    in_lists: Vec<KeyBinding>,
 }
 
 impl Global for Keys {}
 
 /// Has to come after every call of [`bind`].
 pub fn install(commands: Vec<Command>, cx: &mut App) {
-    let fixed = cx.key_bindings().borrow().bindings().cloned().collect();
-    cx.set_global(Keys { commands, fixed });
+    let fixed: Vec<KeyBinding> = cx.key_bindings().borrow().bindings().cloned().collect();
+    let in_lists = list_keys(&fixed, cx);
+    cx.set_global(Keys { commands, fixed, in_lists });
 }
 
 pub fn commands(cx: &App) -> &[Command] {
@@ -128,6 +153,7 @@ pub fn apply(settings: &Settings, cx: &mut App) {
                 .extend(contexts.filter_map(|context| binding(&key, command.action.boxed_clone(), Some(context), cx)));
         }
     }
+    bindings.extend(keys.in_lists.iter().cloned());
     cx.clear_key_bindings();
     cx.bind_keys(bindings);
 }

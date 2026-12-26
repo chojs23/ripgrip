@@ -3,6 +3,7 @@
 mod below;
 mod changes;
 mod columns;
+mod field;
 mod folds;
 mod highlight;
 mod language;
@@ -14,14 +15,14 @@ mod problems;
 mod statements;
 mod stops;
 
-use std::{cell::Cell, ops::Range, rc::Rc, sync::Arc};
+use std::{ops::Range, rc::Rc, sync::Arc};
 
 use gpui_kit::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Task, Window, actions,
     component::input::{
-        Copy, Cut, Editor, EditorState, Enter, GoToDefinition, GutterDecorationCollection, InputEvent, RangeDecoration,
-        RangeDecorationCollection, RangeDecorationStyle, Rope, RopeExt as _, ShowCompletions, default_context_menu,
-        highlight_characters,
+        Copy, Cut, Editor, EditorState, Enter, GoToDefinition, GutterDecorationCollection, InputEvent, MoveDown,
+        MoveUp, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle, Rope, RopeExt as _, ShowCompletions,
+        default_context_menu, highlight_characters,
     },
     div,
     prelude::*,
@@ -42,12 +43,18 @@ use uuid::Uuid;
 use self::{
     below::Below,
     columns::{Columns, SelectColumns},
-    highlight::{Folds, LONG_STATEMENT, Script, highlight},
+    highlight::{Folds, LONG_STATEMENT, highlight},
     language::{IN_DATABASE, SqlLanguage},
     problems::Problems,
     stops::Stops,
 };
-pub use self::{below::PlaceId, highlight::runs, places::Places, problems::Finding};
+pub use self::{
+    below::PlaceId,
+    field::{ClauseField, FieldEvent},
+    highlight::runs,
+    places::Places,
+    problems::Finding,
+};
 use crate::{
     action::Action,
     clips,
@@ -99,8 +106,19 @@ actions!(
     ]
 );
 
+/// Moves through the list at the caret. Without one, the arrow keys move the caret.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, gpui_kit::Action)]
+#[action(namespace = sql_editor, no_json)]
+enum Choice {
+    Previous,
+    Next,
+}
+
 pub fn bind_keys(cx: &mut App) {
     bind("tab", AcceptCompletion, Some("SqlEditor > Input"), cx);
+    bind("up", Choice::Previous, Some("SqlEditor > Input"), cx);
+    bind("down", Choice::Next, Some("SqlEditor > Input"), cx);
+    field::bind_keys(cx);
     let in_columns = Some("SqlColumns > Input");
     bind("shift-up", SelectColumns::Up, in_columns, cx);
     bind("shift-down", SelectColumns::Down, in_columns, cx);
@@ -215,32 +233,15 @@ impl SqlEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let language = SqlLanguage {
-            workspace: workspace.clone(),
-            source: Rc::new(Cell::new(source)),
-            engine: Rc::new(Cell::new(engine)),
-            popup_open: Rc::new(Cell::new(false)),
-            has_carets: Rc::new(Cell::new(false)),
-            around: Rc::default(),
-            templates: Rc::default(),
-            offered: Rc::default(),
-            stops: Rc::default(),
-            script: Script::default(),
-        };
+        let language = SqlLanguage::new(workspace, source, engine);
         let (this, folds) = (cx.weak_entity(), Folds::default());
         let state = cx.new(|cx| {
             let end = text.len();
             let mut state = EditorState::new(window, cx).language("sql").soft_wrap(false);
             highlight(&mut state, &language.engine, &language.script, &folds, cx);
             state.set_fold_placeholder_renderer(Some(Rc::new(|_| placeholder())), cx);
+            offer_completions(&mut state, &language, cx);
             let lsp = state.lsp_mut();
-            lsp.completion_provider = Some(Rc::new(language.clone()));
-            lsp.completion_menu.max_width = pixels(dp(540.), cx);
-            let templates = language.templates.clone();
-            // The editor would also count what is in front of the word.
-            lsp.set_completion_highlighter(Rc::new(move |_, item| {
-                highlight_characters(templates.borrow().typed(), item)
-            }));
             lsp.hover_provider = Some(Rc::new(language.clone()));
             lsp.inlay_hint_provider = Some(Rc::new(language.clone()));
             lsp.definition_provider = Some(Rc::new(language.clone()));
@@ -831,10 +832,7 @@ impl SqlEditor {
     /// Tab takes the selected candidate, or goes to the next place to fill in. It indents when
     /// there is neither.
     fn on_accept(&mut self, _: &AcceptCompletion, window: &mut Window, cx: &mut Context<Self>) {
-        let accept = Enter { secondary: false, shift: false };
-        let accepted = self.language.popup_open.get()
-            && self.state.update(cx, |state, cx| state.route_overlay_action(Box::new(accept), window, cx));
-        if accepted {
+        if accept_completion(&self.state, &self.language, window, cx) {
             return;
         }
         let caret = self.state.read(cx).cursor();
@@ -847,6 +845,33 @@ impl SqlEditor {
             }
             None => cx.propagate(),
         }
+    }
+}
+
+/// Shows what can be typed at the caret.
+fn offer_completions(state: &mut EditorState, language: &SqlLanguage, cx: &App) {
+    let lsp = state.lsp_mut();
+    lsp.completion_provider = Some(Rc::new(language.clone()));
+    lsp.completion_menu.max_width = pixels(dp(540.), cx);
+    let templates = language.templates.clone();
+    // The editor would also count what is in front of the word.
+    lsp.set_completion_highlighter(Rc::new(move |_, item| highlight_characters(templates.borrow().typed(), item)));
+}
+
+/// Takes the selected candidate. Returns whether there was one.
+fn accept_completion(state: &Entity<EditorState>, language: &SqlLanguage, window: &mut Window, cx: &mut App) -> bool {
+    let accept = Enter { secondary: false, shift: false };
+    language.popup_open.get() && state.update(cx, |state, cx| state.route_overlay_action(Box::new(accept), window, cx))
+}
+
+/// Without an open list, the key is for something else.
+fn step_through_list(state: &Entity<EditorState>, choice: Choice, window: &mut Window, cx: &mut App) {
+    let step: Box<dyn gpui_kit::Action> = match choice {
+        Choice::Previous => Box::new(MoveUp),
+        Choice::Next => Box::new(MoveDown),
+    };
+    if !state.update(cx, |state, cx| state.route_overlay_action(step, window, cx)) {
+        cx.propagate();
     }
 }
 
@@ -914,6 +939,9 @@ impl Render for SqlEditor {
             .font_family(code_font(cx))
             .text_size(code_text(cx))
             .on_action(cx.listener(Self::on_accept))
+            .on_action(cx.listener(|editor, choice: &Choice, window, cx| {
+                step_through_list(&editor.state, *choice, window, cx);
+            }))
             .capture_action(cx.listener(|editor, _: &Copy, _, cx| editor.remember_copy(cx)))
             .capture_action(cx.listener(|editor, _: &Cut, _, cx| editor.remember_copy(cx)))
             .on_action(cx.listener(Self::on_toggle_comment))

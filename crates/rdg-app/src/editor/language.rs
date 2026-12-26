@@ -18,7 +18,7 @@ use lsp_types::{
 use rdg_db::{
     Engine,
     code::{describe, describe_call, hints},
-    complete::{Candidate, CandidateKind, complete},
+    complete::{Candidate, CandidateKind, Clause, complete, complete_clause},
     navigate::{Declaration, declaration},
 };
 use uuid::Uuid;
@@ -56,6 +56,15 @@ pub struct SqlLanguage {
     /// The places to fill in of the change that was picked last.
     pub stops: Rc<RefCell<Vec<Range<usize>>>>,
     pub script: Script,
+    /// Set if the text is only a part of the query of a table.
+    pub part: Option<Part>,
+}
+
+/// The schema and the name of the table are shared, as it can get another name.
+#[derive(Clone)]
+pub struct Part {
+    pub clause: Clause,
+    pub table: Rc<RefCell<(String, String)>>,
 }
 
 /// What was typed for the popup, and its candidates with places to fill in.
@@ -91,6 +100,22 @@ impl Offered {
 }
 
 impl SqlLanguage {
+    pub fn new(workspace: &Entity<Workspace>, source: Uuid, engine: Engine) -> Self {
+        Self {
+            workspace: workspace.clone(),
+            source: Rc::new(Cell::new(source)),
+            engine: Rc::new(Cell::new(engine)),
+            popup_open: Rc::default(),
+            has_carets: Rc::default(),
+            around: Rc::default(),
+            templates: Rc::default(),
+            offered: Rc::default(),
+            stops: Rc::default(),
+            script: Script::default(),
+            part: None,
+        }
+    }
+
     pub fn declaration(&self, text: &Rope, offset: usize, cx: &App) -> Option<(Range<usize>, Declaration)> {
         let (catalog, engine) = (self.workspace.read(cx).catalog(self.source.get()), self.engine.get());
         let script = self.script.follow(text, engine, cx);
@@ -145,7 +170,14 @@ impl CompletionProvider for SqlLanguage {
             self.templates.take();
             return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
         }
-        let completion = complete(catalog, &settings(cx).templates, engine, sql, caret);
+        let own = &settings(cx).templates;
+        let completion = match &self.part {
+            Some(Part { clause, table }) => {
+                let (schema, table) = &*table.borrow();
+                complete_clause(catalog, own, engine, (schema, table), *clause, sql, caret)
+            }
+            None => complete(catalog, own, engine, sql, caret),
+        };
         let typed = &sql[completion.replace.clone()];
         // Nothing left to complete once the only match is already typed out.
         let done = completion.candidates.first().is_none_or(|c| c.insert.eq_ignore_ascii_case(typed));

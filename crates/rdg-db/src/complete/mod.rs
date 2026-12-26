@@ -17,7 +17,12 @@ use rdg_sql::{
 
 pub use templates::Template;
 
-use crate::{Catalog, Engine, RoutineKind, Schema, Table, code::about, edit::quote, find::rank};
+use crate::{
+    Catalog, Engine, RoutineKind, Schema, Table,
+    code::about,
+    edit::{collection_path, quote, table_query},
+    find::rank,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CandidateKind {
@@ -94,6 +99,108 @@ pub fn complete(catalog: Option<&Catalog>, own: &[Template], engine: Engine, tex
         Some(completion) => completion,
         None => complete_with(catalog, own, engine, text, offset, Vec::new()),
     }
+}
+
+/// A part of the query of a data tab that has a field of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Clause {
+    Filter,
+    Order,
+}
+
+/// The keywords of a condition. `TO` is missing on purpose: next to it, `total` would hardly come up.
+const IN_CONDITIONS: &[&str] = &[
+    "ALL",
+    "AND",
+    "ANY",
+    "AS",
+    "BETWEEN",
+    "CASE",
+    "CAST",
+    "COLLATE",
+    "CURRENT_DATE",
+    "CURRENT_TIME",
+    "CURRENT_TIMESTAMP",
+    "DISTINCT",
+    "ELSE",
+    "END",
+    "ESCAPE",
+    "EXISTS",
+    "FALSE",
+    "FROM",
+    "GLOB",
+    "ILIKE",
+    "IN",
+    "INTERVAL",
+    "IS",
+    "LIKE",
+    "MISSING",
+    "NOT",
+    "NULL",
+    "OR",
+    "REGEXP",
+    "SELECT",
+    "SIMILAR",
+    "THEN",
+    "TRUE",
+    "WHEN",
+    "XOR",
+];
+
+const IN_ORDERS: &[&str] = &["ASC", "DESC", "FIRST", "LAST", "NULLS"];
+
+impl Clause {
+    /// Whether this can be written in the field. In a query inside of it, everything can.
+    fn allows(self, candidate: &Candidate) -> bool {
+        let is_known = |word: &str| {
+            let is_in = |words: &[&str]| words.iter().any(|known| known.eq_ignore_ascii_case(word));
+            is_in(IN_CONDITIONS) || self == Clause::Order && is_in(IN_ORDERS)
+        };
+        candidate.kind != CandidateKind::Keyword || candidate.label.split(' ').all(is_known)
+    }
+}
+
+/// Completes the text of such a field as if the rest of the query stood in front of it.
+pub fn complete_clause(
+    catalog: Option<&Catalog>,
+    own: &[Template],
+    engine: Engine,
+    (schema, table): (&str, &str),
+    clause: Clause,
+    text: &str,
+    offset: usize,
+) -> Completion {
+    let tokens = tokenize(text, engine.dialect());
+    let front = if engine == Engine::MongoDb {
+        let method = if clause == Clause::Filter { "find" } else { "sort" };
+        // The user can leave out the brackets.
+        let bracket = if text.trim_start().starts_with('{') { "" } else { "{" };
+        format!("{}.{method}({bracket}", collection_path(schema, table))
+    } else {
+        let query = table_query(engine, schema, table, "", "");
+        let keyword = if clause == Clause::Filter { "WHERE" } else { "ORDER BY" };
+        // The keywords are offered in the case of the first one in the query. Here that is up to
+        // what the user has typed, and not to the part that nobody sees.
+        let first = tokens.iter().find(|token| token.kind == TokenKind::Keyword);
+        match first.is_some_and(|first| text[first.range()].starts_with(char::is_lowercase)) {
+            true => format!("select{}\n{} ", &query["SELECT".len()..], keyword.to_lowercase()),
+            false => format!("{query}\n{keyword} "),
+        }
+    };
+    let start = front.len();
+    let mut completion = complete(catalog, own, engine, &format!("{front}{text}"), start + offset);
+    let has_query = tokens.iter().any(|token| text[token.range()].eq_ignore_ascii_case("SELECT"));
+    let is_sql = engine != Engine::MongoDb;
+    completion.candidates.retain(|candidate| {
+        candidate.start.is_none_or(|own| own >= start) && (!is_sql || has_query || clause.allows(candidate))
+    });
+    for own in completion.candidates.iter_mut().filter_map(|candidate| candidate.start.as_mut()) {
+        *own -= start;
+    }
+    completion.replace = completion.replace.start - start..completion.replace.end - start;
+    // Enter behind a word applies the field, so nothing may come up there by itself.
+    completion.letters = completion.letters.max(1);
+    completion
 }
 
 /// `variables` are those of the routine that the SQL is a part of.

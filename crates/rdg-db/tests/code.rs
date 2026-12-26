@@ -3,7 +3,7 @@
 use rdg_db::{
     Catalog, ColumnInfo, Engine, ForeignKey, Index, Routine, RoutineKind, Schema, Table, TableKind,
     code::{Check, changes, check, describe, extend, fix_all, hints, merge, surround, usages},
-    complete::{Template, complete},
+    complete::{Clause, Template, complete, complete_clause},
 };
 
 fn column(name: &str, type_name: &str) -> ColumnInfo {
@@ -603,6 +603,32 @@ fn offered(text: &str) -> Vec<String> {
     let own = own.map(|(name, text)| Template { name: name.into(), text: text.into() });
     let found = complete(Some(&shop()), &own, Engine::Postgres, &text, offset).candidates;
     found.into_iter().map(|candidate| candidate.insert).collect()
+}
+
+/// The first candidates in one of the fields above the rows of `orders`.
+fn offered_in_field(engine: Engine, clause: Clause, text: &str) -> Vec<String> {
+    let (text, offset) = at_caret(text);
+    let found = complete_clause(Some(&shop()), &[], engine, ("public", "orders"), clause, &text, offset);
+    assert_eq!(found.replace.end, offset);
+    found.candidates.into_iter().map(|candidate| candidate.insert).collect()
+}
+
+#[test]
+fn completes_the_fields_above_a_table() {
+    let filter = |text: &str| offered_in_field(Engine::Postgres, Clause::Filter, text);
+    assert_eq!(filter("|")[..4], ["id", "customer_id", "placed", "total"]);
+    assert_eq!(filter("id > 1 AND pla|")[0], "placed");
+    assert_eq!(filter("id > 1 an|")[0], "AND");
+    assert_eq!(filter("id > 1 and total > 5 o|")[0], "or");
+    let order = |text: &str| offered_in_field(Engine::Postgres, Clause::Order, text);
+    assert_eq!(order("cust|, id")[0], "customer_id");
+    assert_eq!(order("to|")[0], "total");
+    assert_eq!(order("total de|")[0], "DESC");
+    let mongo = |clause, text: &str| offered_in_field(Engine::MongoDb, clause, text);
+    assert_eq!(mongo(Clause::Filter, "{pla|")[0], "placed");
+    assert_eq!(mongo(Clause::Filter, "total: {$gt|")[..2], ["$gt", "$gte"]);
+    assert_eq!(mongo(Clause::Order, "to|")[0], "total");
+    assert_eq!(offered_in_field(Engine::DynamoDb, Clause::Filter, "cus|")[0], "\"customer_id\"");
 }
 
 #[test]
