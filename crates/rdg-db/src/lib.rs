@@ -7,6 +7,7 @@
 //! - [`client_tools`]: runs `pg_dump` and its like
 //! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`guess`], [`copy`], [`copy_result`], [`compare`], [`compare_rows`],
 //!   [`chart`], [`diagram`], [`code`], [`complete`], [`find`] and [`navigate`]: features built on top of those
+//! - [`map`]: rows as points, lines and areas
 //! - [`joined`]: one query over the tables of several data sources
 //! - [`grants`] and [`roles`]: who there is, and who may do what
 //! - [`text_search`]: finds and replaces in many files
@@ -57,6 +58,7 @@ pub mod key_folders;
 pub mod keys;
 mod layout;
 mod log_file;
+pub mod map;
 mod markup;
 pub mod navigate;
 mod panels;

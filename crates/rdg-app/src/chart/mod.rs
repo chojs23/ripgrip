@@ -35,6 +35,7 @@ use crate::{
     widgets::{choice_from, icon_button, long_menu, opens_menu, small_text, toggle_button, toolbar_separator},
 };
 use frame::Style;
+pub use frame::{DOT, MANY_POINTS, SMALL_DOT, SMALL_DOT_OPACITY};
 use picture::Weight;
 use plot::ChartPlot;
 
@@ -127,10 +128,7 @@ impl ChartView {
         if let Some(left_out) = chart.as_ref().ok().map(|chart| chart.left_out).filter(|count| *count > 0) {
             notes.push(tr!("{name} without X", name = counted(left_out, "row")));
         }
-        if data.result.offset > 0 || data.result.has_more {
-            let (before, count) = (data.result.offset as u64, data.result.rows.len() as u64);
-            notes.push(tr!("Only rows {first}–{last}", first = grouped(before + 1), last = grouped(before + count)));
-        }
+        notes.extend(loaded_rows(data));
         self.note = notes.join(NOTE_GAP).into();
         self.roles = sheet.roles;
         self.chart = chart.map_err(|reason| language::message(&reason).into_owned().into());
@@ -452,6 +450,13 @@ impl Render for ChartView {
         let Some(options) = self.shown.as_ref().map(|shown| shown.options.clone()) else { return div() };
         v_flex().size_full().child(self.controls(&options, cx)).child(self.content(&options, cx))
     }
+}
+
+/// Says which rows are here, if the others are not.
+pub fn loaded_rows(data: &TableData) -> Option<String> {
+    let (before, count) = (data.result.offset as u64, data.result.rows.len() as u64);
+    let (first, last) = (grouped(before + 1), grouped(before + count));
+    (before > 0 || data.result.has_more).then(|| tr!("Only rows {first}–{last}", first, last))
 }
 
 /// Such as "Sum of total by day of created_at and status".

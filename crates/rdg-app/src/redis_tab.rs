@@ -23,7 +23,7 @@ use rdg_db::{
 use crate::{
     action::{Action, CopiedResult, size_text, time_text},
     backend::{Command, Event, Rows, SessionHandle},
-    data_view::{DataEvent, DataView, chart_toggle, edit_buttons, notes, panel_toggles, totals, view_options},
+    data_view::{DataEvent, DataView, edit_buttons, notes, panel_toggles, picture_toggles, totals, view_options},
     files::choose_new_file,
     grid::{GridEvent, GridModel as _, KeyAction},
     groups_view::{GroupsView, entries},
@@ -811,7 +811,7 @@ impl Render for Pane {
                 .children(toggle)
                 .when(has_rows, |bar| {
                     bar.child(view_options(&self.data, cx))
-                        .child(chart_toggle(&self.data, window, cx))
+                        .child(picture_toggles(&self.data, window, cx))
                         .child(panel_toggles(&self.data, window, cx))
                 })
         });

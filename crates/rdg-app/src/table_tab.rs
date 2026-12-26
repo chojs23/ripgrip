@@ -22,7 +22,7 @@ use rdg_db::{
 use crate::{
     action::{Action, CopiedResult},
     backend::{Command, Event, Rows, SessionHandle},
-    data_view::{DataEvent, DataView, chart_toggle, edit_buttons, notes, panel_toggles, totals, view_options},
+    data_view::{DataEvent, DataView, edit_buttons, notes, panel_toggles, picture_toggles, totals, view_options},
     files::choose_new_file,
     grid::GridModel as _,
     language::{self, counted, tr},
@@ -528,7 +528,7 @@ impl TableTab {
             .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
             .child(ddl)
             .child(view_options(&self.data, cx))
-            .child(chart_toggle(&self.data, window, cx))
+            .child(picture_toggles(&self.data, window, cx))
             .child(panel_toggles(&self.data, window, cx))
     }
 

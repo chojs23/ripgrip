@@ -20,7 +20,7 @@ const BAR_CORNER: f32 = 4.;
 pub const DOT: f32 = 8.;
 /// So many points cover each other. Smaller ones that let others shine through show where
 /// most of them are.
-const MANY_POINTS: usize = 500;
+pub const MANY_POINTS: usize = 500;
 pub const SMALL_DOT: f32 = 5.;
 pub const SMALL_DOT_OPACITY: f32 = 0.55;
 /// Names after the ends of so many lines are easy to follow.

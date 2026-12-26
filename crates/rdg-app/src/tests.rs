@@ -12,6 +12,7 @@ mod files;
 mod help;
 mod joined;
 mod language;
+mod map;
 mod navigation;
 mod network;
 mod panels;

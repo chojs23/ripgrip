@@ -1343,7 +1343,15 @@
     "New Data Source That Joins Others": "여러 데이터 소스를 묶는 새 데이터 소스",
     "Queries here can join the tables of all other data sources. The name of the data source goes in front of the table:": "여기에서는 다른 모든 데이터 소스의 테이블을 한 쿼리에서 JOIN할 수 있습니다. 테이블 앞에 데이터 소스 이름을 씁니다.",
     "What a query needs is read into a temporary database on this computer.": "쿼리에 필요한 데이터만 이 컴퓨터의 임시 데이터베이스로 읽어 옵니다.",
-    "{table}: {rows}": "{table}: {rows}"
+    "{table}: {rows}": "{table}: {rows}",
+    "Show Map": "지도 보기",
+    "Map": "지도",
+    "Columns with the place": "위치가 있는 컬럼",
+    "Swap Latitude and Longitude": "위도와 경도 바꾸기",
+    "{rows} on the map": "지도에 {rows}",
+    "{rows} without a place": "위치 없는 {rows}",
+    "No row has a place": "위치가 있는 행이 없습니다",
+    "Where the coordinate system {srid} is in the world is not known here": "좌표계 {srid}의 위치를 몰라서 세계 지도 없이 그렸습니다"
   },
   "messages": {
     "Schema": "스키마",

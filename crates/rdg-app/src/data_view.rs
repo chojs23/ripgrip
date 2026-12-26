@@ -39,6 +39,7 @@ use crate::{
     filter_dialog::{Choice, FilterDialog},
     grid::{Grid, GridEvent, GridModel as _, Heat},
     language::{self, counted, tr},
+    map::{MapView, ShownMap},
     record_panel::RecordPanel,
     settings::settings,
     table_data::{Arrangement, Condition, TableData},
@@ -60,8 +61,11 @@ pub struct DataView {
     value: Entity<ValuePanel>,
     record: Entity<RecordPanel>,
     chart: Entity<ChartView>,
-    /// The chart takes the place of the grid and its panels.
-    show_chart: bool,
+    map: Entity<MapView>,
+    /// Takes the place of the grid and its panels.
+    picture: Option<Picture>,
+    /// Whether the rows are somewhere in the world.
+    has_places: bool,
     show_value: bool,
     show_record: bool,
     side_width: Pixels,
@@ -75,12 +79,20 @@ pub struct DataView {
     _subscriptions: [Subscription; 4],
 }
 
+/// Other ways to show the rows.
+#[derive(Clone, Copy, PartialEq)]
+enum Picture {
+    Chart,
+    Map,
+}
+
 /// How the user looks at some rows.
 pub struct Look {
     columns: Vec<Column>,
     is_turned: bool,
     heat: Option<Heat>,
     chart: Option<ShownChart>,
+    map: Option<ShownMap>,
     refresh: Option<Duration>,
 }
 
@@ -125,6 +137,8 @@ impl DataView {
         let value = cx.new(|cx| ValuePanel::new(window, cx));
         let record = cx.new(|_| RecordPanel::new(grid.clone()));
         let chart = cx.new(|_| ChartView::new(grid.clone()));
+        let map = cx.new(|_| MapView::new(grid.clone()));
+        let has_places = map.update(cx, |map, cx| map.look_for_places(cx));
         let subscriptions = [
             cx.subscribe_in(&grid, window, |view, _, event: &GridEvent, window, cx| view.on_grid(event, window, cx)),
             cx.observe_in(&grid, window, |view, grid, window, cx| {
@@ -144,7 +158,9 @@ impl DataView {
             value,
             record,
             chart,
-            show_chart: false,
+            map,
+            picture: None,
+            has_places,
             show_value: false,
             show_record: false,
             side_width: px(300.),
@@ -203,12 +219,12 @@ impl DataView {
     fn what_can_change(&self, idle: bool, cx: &App) -> (bool, bool) {
         let grid = self.grid.read(cx);
         let changed = self.data(cx).has_changes() || grid.has_uncommitted_text(cx);
-        (idle && changed, idle && !self.show_chart && grid.current(cx).is_some())
+        (idle && changed, idle && self.picture.is_none() && grid.current(cx).is_some())
     }
 
-    /// How many rows it takes to show everything. Panels and charts need the room of many.
+    /// How many rows it takes to show everything. Panels and pictures need the room of many.
     pub fn rows_to_show(&self, cx: &App) -> usize {
-        let is_tall = self.show_chart || self.show_value || self.show_record || self.grid.read(cx).is_turned(cx);
+        let is_tall = self.picture.is_some() || self.show_value || self.show_record || self.grid.read(cx).is_turned(cx);
         if is_tall { usize::MAX } else { self.data(cx).result.rows.len() }
     }
 
@@ -531,13 +547,18 @@ impl DataView {
         if self.show_record {
             self.record.update(cx, RecordPanel::follow);
         }
-        if self.show_chart {
-            self.chart.update(cx, ChartView::follow);
+        self.has_places = self.map.update(cx, |map, cx| map.look_for_places(cx));
+        match self.picture {
+            Some(Picture::Chart) => self.chart.update(cx, ChartView::follow),
+            Some(Picture::Map) if self.has_places => self.map.update(cx, MapView::follow),
+            // There is nothing to see any more.
+            Some(Picture::Map) => self.picture = None,
+            None => {}
         }
     }
 
-    fn toggle_chart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_chart = !self.show_chart;
+    fn toggle(&mut self, picture: Picture, window: &mut Window, cx: &mut Context<Self>) {
+        self.picture = Some(picture).filter(|picture| self.picture != Some(*picture));
         // The text in a cell belongs to the grid, which is about to go away.
         self.grid.update(cx, |grid, cx| grid.commit(cx));
         self.follow(window, cx);
@@ -550,7 +571,8 @@ impl DataView {
             is_turned: self.grid.read(cx).is_turned(cx),
             heat: self.grid.read(cx).heat(cx),
             refresh: self.refresh,
-            chart: self.chart.read(cx).shown().filter(|_| self.show_chart).cloned(),
+            chart: self.chart.read(cx).shown().filter(|_| self.picture == Some(Picture::Chart)).cloned(),
+            map: self.map.read(cx).shown().filter(|_| self.picture == Some(Picture::Map)).cloned(),
         }
     }
 
@@ -564,9 +586,16 @@ impl DataView {
             });
         }
         if let Some(chart) = look.chart.as_ref().filter(|chart| self.chart.read(cx).fits(chart, cx)) {
-            self.show_chart = true;
+            self.picture = Some(Picture::Chart);
             self.chart.update(cx, |view, cx| {
                 view.show(chart.clone());
+                view.follow(cx);
+            });
+        }
+        if let Some(map) = look.map.as_ref().filter(|_| self.has_places) {
+            self.picture = Some(Picture::Map);
+            self.map.update(cx, |view, cx| {
+                view.show(map.clone());
                 view.follow(cx);
             });
         }
@@ -617,12 +646,12 @@ impl DataView {
 /// submit, and its answer may replace the rows.
 pub fn edit_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: &App) -> Div {
     let (changed, selected) = view.read(cx).what_can_change(idle, cx);
-    let add = icon_button(IconName::Plus, tr!("Add Row"), idle && !view.read(cx).show_chart, cx);
+    let add = icon_button(IconName::Plus, tr!("Add Row"), idle && view.read(cx).picture.is_none(), cx);
     let delete = icon_button(IconName::Minus, tr!("Delete Rows"), selected, cx);
     let revert = icon_button(IconName::RotateCcw, tr!("Revert Changes"), changed, cx);
     let has_rows = !view.read(cx).value.read(cx).is_alone;
     let attribute = view.read(cx).data(cx).has_attributes().then(|| {
-        let can_add = idle && !view.read(cx).show_chart;
+        let can_add = idle && view.read(cx).picture.is_none();
         let button = icon_button(IconName::BetweenVerticalStart, tr!("New Attribute…"), can_add, cx);
         pressing(view, button, window, DataView::add_attribute)
     });
@@ -673,7 +702,7 @@ fn pressing(
 /// The button for how the rows are shown.
 pub fn view_options(view: &Entity<DataView>, cx: &App) -> impl IntoElement + use<> {
     let grid = view.read(cx).grid.clone();
-    let button = icon_button(IconName::Eye, tr!("Data Options"), !view.read(cx).show_chart, cx);
+    let button = icon_button(IconName::Eye, tr!("Data Options"), view.read(cx).picture.is_none(), cx);
     let view = view.clone();
     opens_menu(button, move |menu, window, cx| {
         let is_turned = grid.read(cx).is_turned(cx);
@@ -710,17 +739,23 @@ pub fn view_options(view: &Entity<DataView>, cx: &App) -> impl IntoElement + use
     })
 }
 
-/// The button that shows the rows as a chart.
-pub fn chart_toggle(view: &Entity<DataView>, window: &Window, cx: &App) -> Button {
-    let button = toggle_button(IconName::ChartColumn, tr!("Show Chart"), view.read(cx).show_chart, cx);
-    pressing(view, button, window, DataView::toggle_chart)
+/// The buttons that show the rows as a picture. Most rows are nowhere, and need no map.
+pub fn picture_toggles(view: &Entity<DataView>, window: &Window, cx: &App) -> Div {
+    let state = view.read(cx);
+    let toggle = |icon, label, picture| {
+        let button = toggle_button(icon, label, state.picture == Some(picture), cx);
+        button.on_click(window.listener_for(view, move |view, _, window, cx| view.toggle(picture, window, cx)))
+    };
+    let chart = toggle(IconName::ChartColumn, tr!("Show Chart"), Picture::Chart);
+    let map = state.has_places.then(|| toggle(IconName::Map, tr!("Show Map"), Picture::Map));
+    h_flex().gap(dp(4.)).children(map).child(chart)
 }
 
 /// The buttons that open the panels next to the grid.
 pub fn panel_toggles(view: &Entity<DataView>, window: &Window, cx: &App) -> Div {
     let state = view.read(cx);
     let toggle = |icon, label, is_open| {
-        let has_grid = !state.show_chart;
+        let has_grid = state.picture.is_none();
         icon_button(icon, label, has_grid, cx).selected(has_grid && is_open)
     };
     let record = toggle(IconName::TableProperties, tr!("Show Record"), state.show_record);
@@ -790,9 +825,13 @@ impl Render for DataView {
         if self.value.read(cx).is_alone {
             return div().size_full().child(self.value.clone());
         }
-        if self.show_chart {
+        if let Some(picture) = self.picture {
+            let picture = match picture {
+                Picture::Chart => self.chart.clone().into_any_element(),
+                Picture::Map => self.map.clone().into_any_element(),
+            };
             // Without the focus of the grid, the shortcuts of the tab would not work.
-            return div().size_full().track_focus(&self.grid.focus_handle(cx)).child(self.chart.clone());
+            return div().size_full().track_focus(&self.grid.focus_handle(cx)).child(picture);
         }
         let side = match (self.show_record, self.show_value) {
             (true, true) => {

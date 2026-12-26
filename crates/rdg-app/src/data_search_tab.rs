@@ -37,7 +37,7 @@ use rdg_db::{
 use crate::{
     action::Action,
     backend::{Command, Event, Execution, SessionHandle},
-    data_view::{DataEvent, DataView, chart_toggle, notes, panel_toggles, totals, view_options},
+    data_view::{DataEvent, DataView, notes, panel_toggles, picture_toggles, totals, view_options},
     language::{self, counted, tr},
     search_list::{self, Key, search_row},
     settings,
@@ -585,7 +585,7 @@ impl DataSearchTab {
                     .children(limit)
                     .child(totals(&self.data, cx))
                     .child(notes(&self.data, window, cx))
-                    .child(chart_toggle(&self.data, window, cx))
+                    .child(picture_toggles(&self.data, window, cx))
                     .child(view_options(&self.data, cx))
                     .child(panel_toggles(&self.data, window, cx));
                 (bar, div().size_full().child(self.data.clone()))

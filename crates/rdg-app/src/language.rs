@@ -50,6 +50,11 @@ pub fn apply(language: Language) {
     CURRENT.set(is_korean.then(|| &*KOREAN));
 }
 
+/// For the names that are not from this app, such as those of cities.
+pub fn is_korean() -> bool {
+    CURRENT.get().is_some()
+}
+
 fn system_is_korean() -> bool {
     // Tests look for English texts, whatever the language of the computer is.
     !cfg!(test) && sys_locale::get_locale().is_some_and(|locale| locale.starts_with("ko"))
