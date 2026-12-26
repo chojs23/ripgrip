@@ -553,13 +553,18 @@ fn keychain_checkbox(checked: bool) -> Checkbox {
 }
 
 fn host_hint(engine: Engine) -> &'static str {
-    if engine == Engine::DynamoDb { tr!("http://localhost:8000, or AWS if empty") } else { "" }
+    match engine {
+        Engine::DynamoDb => tr!("http://localhost:8000, or AWS if empty"),
+        Engine::SqlServer => tr!("localhost, or localhost\\SQLEXPRESS"),
+        _ => "",
+    }
 }
 
 fn startup_hint(engine: Engine) -> &'static str {
     match engine {
         Engine::Postgres => tr!("Runs in every new session, such as SET ROLE reader"),
         Engine::Mysql => tr!("Runs in every new session, such as SET ROLE ALL"),
+        Engine::SqlServer => tr!("Runs in every new session, such as SET LOCK_TIMEOUT 5000"),
         _ => tr!("Runs in every new session, such as PRAGMA foreign_keys = ON"),
     }
 }
@@ -572,6 +577,7 @@ fn database_hint(engine: Engine) -> &'static str {
     match engine {
         Engine::Redis => tr!("A number, 0 if empty"),
         Engine::DynamoDb => tr!("eu-west-1, or that of the profile if empty"),
+        Engine::SqlServer => tr!("That of the user if empty"),
         _ => "",
     }
 }

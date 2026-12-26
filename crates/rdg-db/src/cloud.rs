@@ -153,6 +153,7 @@ fn engine(name: &str) -> Option<(Engine, &'static str)> {
         "mysql" => (Engine::Mysql, "MySQL"),
         "mariadb" => (Engine::Mysql, "MariaDB"),
         "aurora" | "aurora-mysql" => (Engine::Mysql, "Aurora MySQL"),
+        "sqlserver-ee" | "sqlserver-se" | "sqlserver-ex" | "sqlserver-web" => (Engine::SqlServer, "SQL Server"),
         "redis" => (Engine::Redis, "Redis"),
         "valkey" => (Engine::Redis, "Valkey"),
         _ => return None,

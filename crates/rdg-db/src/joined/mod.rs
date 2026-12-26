@@ -17,7 +17,7 @@ use rdg_sql::{Dialect, TokenKind, tokenize, unquote};
 
 pub(crate) use connection::{Canceller, Connection};
 
-use crate::{Catalog, DataSource, Engine, Result, Schema, Session};
+use crate::{Catalog, DataSource, Result, Schema, Session};
 
 pub type Connecting<'a> = Pin<Box<dyn Future<Output = Result<Session>> + Send + 'a>>;
 
@@ -51,7 +51,7 @@ fn place(sources: &[DataSource], name: &str) -> Option<Place> {
     // `shop.eu` can be a data source next to one that is called `shop`.
     let (source, rest) = named.min_by_key(|(source, _)| Reverse(source.name.len()))?;
     Some(match rest.map(|rest| (rest, rest.split_once('.'))) {
-        Some((_, Some((database, schema)))) if source.engine == Engine::Postgres => {
+        Some((_, Some((database, schema)))) if source.engine.has_databases() => {
             Place { source: source.for_database(database), schema: Some(schema.to_owned()) }
         }
         rest => Place { source: source.clone(), schema: rest.map(|(schema, _)| schema.to_owned()) },

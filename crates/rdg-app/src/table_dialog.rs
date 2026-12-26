@@ -531,6 +531,20 @@ fn common_types(engine: Engine) -> Vec<SharedString> {
             "blob",
         ],
         Engine::Sqlite => &["INTEGER", "TEXT", "REAL", "NUMERIC", "BLOB"],
+        Engine::SqlServer => &[
+            "int",
+            "bigint",
+            "nvarchar(255)",
+            "nvarchar(max)",
+            "bit",
+            "decimal(10,2)",
+            "float",
+            "date",
+            "datetime2",
+            "datetimeoffset",
+            "uniqueidentifier",
+            "varbinary(max)",
+        ],
         Engine::Redis | Engine::DynamoDb => &[],
     };
     types.iter().map(|name| SharedString::from(*name)).collect()

@@ -6809,6 +6809,7 @@ dependencies = [
  "log",
  "mysql_async",
  "postgres-protocol",
+ "quick-xml 0.42.0",
  "rdg-sql",
  "regex",
  "rusqlite",

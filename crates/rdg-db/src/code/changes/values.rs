@@ -92,7 +92,7 @@ impl Writer<'_, '_> {
         }
         let name = match self.engine {
             Engine::Mysql => Some("if"),
-            Engine::Sqlite => Some("iif"),
+            Engine::Sqlite | Engine::SqlServer => Some("iif"),
             _ => None,
         };
         if let (Some(name), [(condition, value)]) = (name, &parts[..]) {
@@ -220,12 +220,18 @@ impl Writer<'_, '_> {
             kind == Some(TokenKind::String) && text.starts_with('\'') && text.ends_with('\'') && text.len() > 1
         };
         let near = [self.index, self.index.wrapping_sub(1), self.index.wrapping_sub(2)];
+        let (sign, joined): (&[&str], _) = match self.engine {
+            Engine::SqlServer => (&["+"], "' + '"),
+            _ => (&["|", "|"], "' || '"),
+        };
+        let second = |first: usize| first + 1 + sign.len();
         let is_pair = |index: &usize| {
-            is_text(*index) && outline.is(index + 1, "|") && outline.is(index + 2, "|") && is_text(index + 3)
+            let has_sign = || sign.iter().enumerate().all(|(place, sign)| outline.is(index + 1 + place, sign));
+            is_text(*index) && has_sign() && is_text(second(*index))
         };
         // Typing goes on at the end of the first one.
         if let Some(first) = near.into_iter().find(is_pair) {
-            let edit = Edit { range: self.end(first) - 1..self.start(first + 3) + 1, text: String::new() };
+            let edit = Edit { range: self.end(first) - 1..self.start(second(first)) + 1, text: String::new() };
             return Some(Change::new("Join the two texts", vec![edit]));
         }
         let (start, end) = (self.start(self.index), self.end(self.index));
@@ -242,7 +248,7 @@ impl Writer<'_, '_> {
         }
         let edits = match self.engine {
             Engine::Mysql => vec![self.insert(start, "concat("), self.insert(caret, "', '"), self.insert(end, ")")],
-            _ => vec![self.insert(caret, "' || '")],
+            _ => vec![self.insert(caret, joined)],
         };
         Some(Change::new("Split the text here", edits))
     }

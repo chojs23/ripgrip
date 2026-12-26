@@ -79,6 +79,8 @@ impl Checker<'_, '_> {
                 }
                 (Check::LongText, format!("{name} holds at most {limit} characters, and this has {length}."))
             }
+            // SQL Server takes an empty text for a zero, and money can have its sign.
+            _ if self.engine == Engine::SqlServer && (text.trim().is_empty() || text.contains('$')) => return,
             family if family.is_number() && is_strict && !is_number(&text) => {
                 (Check::WrongValue, format!("{name} holds numbers, and this is none."))
             }
@@ -93,6 +95,10 @@ impl Checker<'_, '_> {
     /// Only for what is surely wrong. PostgreSQL reads times in many ways, such as `Jan 5 2024`.
     fn is_no_time(&self, text: &str) -> bool {
         let text = text.trim();
+        // There it stands for the first day of 1900.
+        if self.engine == Engine::SqlServer && text.is_empty() {
+            return false;
+        }
         if !text.contains(|c: char| c.is_ascii_digit()) {
             let is_known = TIMES.iter().any(|word| text.eq_ignore_ascii_case(word));
             return self.engine != Engine::Sqlite && !is_known;

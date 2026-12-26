@@ -91,6 +91,9 @@ impl ResultCopy {
         let all: Vec<String> = (1..=self.columns.len()).map(|number| format!("c{number}")).collect();
         let used = all.iter().zip(&self.columns).filter(|(_, info)| info.is_some()).map(|(name, _)| name.as_str());
         let used: Vec<&str> = used.collect();
+        if self.to.engine == Engine::SqlServer {
+            return rdg_sql::tsql::select_from(sql, &all, &used);
+        }
         // The query can end with a comment.
         format!("WITH copied ({}) AS (\n{sql}\n) SELECT {} FROM copied", all.join(", "), used.join(", "))
     }
@@ -176,6 +179,7 @@ impl Session {
         progress: &mut impl FnMut(usize) -> bool,
     ) -> Result<Outcome> {
         let head = insert_into(&copy.to, &copy.filled());
+        self.take_numbers(&target(&copy.to), &copy.filled(), true).await?;
         let fit = |info: &ColumnInfo| Fit::new(copy.from, copy.to.engine, info);
         let fits: Vec<Option<Fit>> = copy.columns.iter().map(|info| info.as_ref().map(fit)).collect();
         let count = match (&copy.rows, reader) {

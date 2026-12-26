@@ -65,9 +65,7 @@ fn columns(names: &Names, index: usize, query: &Query) -> Vec<String> {
         return query.columns.iter().map(|column| outline.name(column.end - 1)).collect();
     }
     let Some(fields) = names.fields(index, target) else { return Vec::new() };
-    // SQLite takes no value for a column that it computes. The others want `DEFAULT` there.
-    let is_left_out = |generated: bool| generated && names.engine == Engine::Sqlite;
-    let given = fields.iter().filter(|field| !is_left_out(field.info.is_some_and(|info| info.generated)));
+    let given = fields.iter().filter(|field| !field.info.is_some_and(|info| names.engine.leaves_out(info)));
     given.filter_map(|field| field.name.clone()).collect()
 }
 

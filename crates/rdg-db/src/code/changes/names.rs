@@ -219,6 +219,7 @@ impl Writer<'_, '_> {
             let type_name = match self.engine {
                 _ if is_number => "integer",
                 Engine::Mysql => "varchar(255)",
+                Engine::SqlServer => "nvarchar(255)",
                 _ => "text",
             };
             stops.push(start + text.len()..start + text.len() + type_name.len());

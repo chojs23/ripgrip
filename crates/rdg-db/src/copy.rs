@@ -137,7 +137,7 @@ impl Session {
         }
         self.begin_if_manual().await?;
         let [begin, accept, undo] = self.step();
-        self.exec(begin).await?;
+        self.exec(&begin).await?;
         let mut created = Ok(());
         for sql in create.iter().filter(|_| !comes_first) {
             created = self.exec(sql).await;
@@ -150,9 +150,13 @@ impl Session {
             Err(error) => Err(error),
         };
         let result = match filled {
-            Ok(outcome) => self.exec(accept).await.map(|()| outcome),
+            Ok(outcome) => self.exec(&accept).await.map(|()| outcome),
             Err(error) => {
-                let _ = self.exec(undo).await;
+                let _ = self.exec(&undo).await;
+                if self.engine() == Engine::SqlServer {
+                    // Undoing does not turn this off again.
+                    let _ = self.exec(&format!("SET IDENTITY_INSERT {table} OFF")).await;
+                }
                 Err(error)
             }
         };
@@ -172,6 +176,7 @@ impl Session {
             return Ok(Outcome::default());
         }
         let head = insert_into(&copy.to, &copy.filled());
+        self.take_numbers(&target(&copy.to), &copy.filled(), true).await?;
         let count = match reader {
             Some(mut reader) => {
                 reader.use_time_zone_of(self).await?;
@@ -186,7 +191,10 @@ impl Session {
 
     /// Lets the database itself write the rows of a query.
     pub(crate) async fn insert_query(&mut self, head: &str, query: &str) -> Result<usize> {
-        let sql = format!("{head} {query}");
+        let sql = match self.engine() {
+            Engine::SqlServer => rdg_sql::tsql::insert_rows_of(head, query),
+            _ => format!("{head} {query}"),
+        };
         match self.fetch(&sql, Window::ALL, &mut Collector::new(Window::ALL), false).await? {
             Finish::Affected(count) => Ok(count as usize),
             Finish::Rows | Finish::Done => Ok(0),
@@ -387,13 +395,14 @@ pub(crate) struct Fit {
     to: Engine,
     family: Family,
     is_flag: bool,
+    is_datetime: bool,
 }
 
 impl Fit {
     pub fn new(from: Engine, to: Engine, column: &ColumnInfo) -> Self {
         let family = Family::of(to, &column.type_name);
         let is_flag = family == Family::Bool || is_flag(to, &column.type_name);
-        Self { from, to, family, is_flag }
+        Self { from, to, family, is_flag, is_datetime: is_datetime(&column.type_name) }
     }
 
     pub fn apply(&self, value: Value) -> Value {
@@ -409,6 +418,11 @@ impl Fit {
             }
             // As MySQL returns `BIT(1)`.
             Value::Bytes(bytes) if self.is_flag => yes_or_no(bytes.iter().any(|byte| *byte != 0)),
+            // It takes all rows of a statement together, and one number in a column of texts would make
+            // it look for numbers in all of them.
+            Value::Number(text) if self.to == Engine::SqlServer && !self.is_flag && !self.family.is_number() => {
+                Value::Text(text)
+            }
             // PostgreSQL takes a text for any type, but not a number for a text or a boolean.
             Value::Number(text) if is_postgres && !self.family.is_number() => Value::Text(text),
             // The others store UTC when they get a time from PostgreSQL, so this is the way back.
@@ -416,14 +430,48 @@ impl Fit {
                 let has_zone = text.split_once(':').is_none_or(|(_, rest)| rest.contains(['+', '-', 'Z']));
                 Value::Text(if has_zone { text } else { text + "+00" })
             }
-            // MySQL has no type for a time with its zone, and may not even read one.
-            Value::Text(text) if self.to == Engine::Mysql && self.family == Family::Timestamp => {
+            // MySQL has no type for a time with its zone, and may not even read one. SQL Server would
+            // only leave the zone out.
+            Value::Text(text)
+                if matches!(self.to, Engine::Mysql | Engine::SqlServer) && self.family == Family::Timestamp =>
+            {
                 let utc = |time: Timestamp| time.to_zoned_datetime(TimeZone::UTC).strftime("%Y-%m-%d %H:%M:%S%.f");
-                Value::Text(text.parse().map_or(text, |time| utc(time).to_string()))
+                let text = text.parse().map_or(text, |time| utc(time).to_string());
+                Value::Text(if self.to == Engine::SqlServer { mssql_time(&text, self.is_datetime) } else { text })
+            }
+            Value::Text(text) if self.to == Engine::SqlServer && self.family.is_time() => {
+                Value::Text(mssql_time(&text, self.is_datetime))
             }
             value => value,
         }
     }
+}
+
+/// The old type of SQL Server for a time, which only has milliseconds.
+pub(crate) fn is_datetime(type_name: &str) -> bool {
+    type_name.eq_ignore_ascii_case("datetime")
+}
+
+/// Writes a time as SQL Server reads it. With a `T`, it wants seconds, and a zone always needs its
+/// minutes. More digits than the old type has are an error.
+pub(crate) fn mssql_time(text: &str, is_datetime: bool) -> String {
+    let bytes = text.as_bytes();
+    let mut time = text.to_owned();
+    if bytes.get(4) == Some(&b'-') && matches!(bytes.get(10), Some(b'T' | b't')) {
+        time.replace_range(10..11, " ");
+    }
+    // Behind the date, only a zone has these signs.
+    let zone = time.char_indices().skip(11).find(|(_, letter)| matches!(letter, '+' | '-')).map(|(place, _)| place);
+    match zone.map(|zone| (zone, time.len() - zone)) {
+        Some((_, 3)) => time.push_str(":00"),
+        Some((zone, 5)) => time.insert(zone + 3, ':'),
+        _ => {}
+    }
+    if is_datetime && let Some(point) = time.find('.') {
+        let end = time[point + 1..].find(|letter: char| !letter.is_ascii_digit()).map_or(time.len(), |n| point + 1 + n);
+        time.replace_range((point + 4).min(end)..end, "");
+    }
+    time
 }
 
 // ----------------------------------------------------------------------------
@@ -474,6 +522,23 @@ impl Family {
         }
         if engine == Engine::Sqlite {
             return Self::of_sqlite(base, digits);
+        }
+        if engine == Engine::SqlServer {
+            match base.trim() {
+                "bit" => return Family::Bool,
+                "money" => return Family::Decimal(Some("19,4".into())),
+                "smallmoney" => return Family::Decimal(Some("10,4".into())),
+                "float" => return Family::Double,
+                "nchar" => return Family::Char(length.unwrap_or(1)),
+                "nvarchar" => return length.map_or(Family::Text, Family::Varchar),
+                "datetime2" | "smalldatetime" => return Family::Timestamp,
+                "datetimeoffset" => return Family::Moment,
+                "uniqueidentifier" => return Family::Uuid,
+                "rowversion" | "timestamp" | "image" | "geography" | "geometry" | "hierarchyid" => {
+                    return Family::Bytes;
+                }
+                _ => {}
+            }
         }
         let is_unsigned = name.contains("unsigned");
         match base.trim().trim_end_matches(" unsigned") {
@@ -578,6 +643,27 @@ impl Family {
                 Family::Timestamp | Family::Moment => "datetime(6)".into(),
                 Family::Json => "json".into(),
             },
+            (Engine::SqlServer, family) => match family {
+                Family::Bool => "bit".into(),
+                Family::Integer(2) => "smallint".into(),
+                Family::Integer(4) => "int".into(),
+                Family::Integer(_) => "bigint".into(),
+                Family::Decimal(digits) => format!("decimal({})", mssql_digits(digits.as_deref())),
+                Family::Float => "real".into(),
+                Family::Double => "float".into(),
+                Family::Char(length) if *length <= 4000 => format!("nchar({length})"),
+                Family::Varchar(length) if *length <= 4000 => format!("nvarchar({length})"),
+                // An index has room for 900 bytes.
+                Family::Char(_) | Family::Varchar(_) | Family::Text if is_indexed => "nvarchar(450)".into(),
+                Family::Char(_) | Family::Varchar(_) | Family::Text | Family::Json => "nvarchar(max)".into(),
+                Family::Bytes if is_indexed => "varbinary(900)".into(),
+                Family::Bytes => "varbinary(max)".into(),
+                Family::Date => "date".into(),
+                Family::Time => "time".into(),
+                Family::Timestamp => "datetime2".into(),
+                Family::Moment => "datetimeoffset".into(),
+                Family::Uuid => "uniqueidentifier".into(),
+            },
             (Engine::Sqlite | Engine::Redis | Engine::DynamoDb, family) => match family {
                 Family::Bool => "BOOLEAN".into(),
                 Family::Integer(_) => "INTEGER".into(),
@@ -595,6 +681,13 @@ impl Family {
     }
 }
 
+/// SQL Server has room for 38 digits, and without an answer it keeps none after the point.
+fn mssql_digits(digits: Option<&str>) -> String {
+    let mut parts = digits.unwrap_or("38,10").split(',').map(|part| part.trim().parse::<u32>().unwrap_or_default());
+    let (all, after) = (parts.next().unwrap_or(38), parts.next().unwrap_or(0));
+    if all <= 38 { format!("{all},{after}") } else { format!("38,{}", after.min(18)) }
+}
+
 /// Types that MySQL cannot put into an index as a whole, and that have no plain default.
 fn is_long(type_name: &str) -> bool {
     let name = type_name.to_ascii_lowercase();
@@ -606,7 +699,11 @@ pub(crate) fn convert(from: Engine, to: Engine, info: &ColumnInfo, is_only_key: 
     // Its expression may read what is not there, so the new column keeps the values.
     if new.generated {
         (new.generated, new.default) = (false, None);
+        if new.type_name == "rowversion" {
+            new.type_name = "binary(8)".into();
+        }
     }
+    new.default_name = None;
     if new.default.as_ref().is_some_and(|sql| sql.starts_with("nextval(")) {
         (new.identity, new.default) = (true, None);
     }
@@ -642,14 +739,20 @@ fn convert_default(from: Engine, to: Engine, sql: &str, family: &Family) -> Opti
         words => ("", words),
     };
     let first = words.first()?.to_ascii_lowercase();
-    if matches!(first.as_str(), "current_timestamp" | "now") {
+    let is_now = match from {
+        Engine::SqlServer => matches!(first.as_str(), "getdate" | "sysdatetime" | "sysdatetimeoffset"),
+        _ => first == "now",
+    };
+    if is_now || first == "current_timestamp" {
         return match (to, family) {
             (Engine::Mysql, Family::Timestamp | Family::Moment) => Some("CURRENT_TIMESTAMP(6)".into()),
+            (Engine::SqlServer, Family::Moment) => Some("SYSDATETIMEOFFSET()".into()),
             (_, Family::Timestamp | Family::Moment) => Some("CURRENT_TIMESTAMP".into()),
             _ => None,
         };
     }
     let &[word] = words else { return None };
+    let word = if from == Engine::SqlServer { word.trim_start_matches(['N', 'n']) } else { word };
     let plain = word.trim_matches('\'');
     if *family == Family::Bool {
         return match (plain.to_ascii_lowercase().as_str(), to) {
@@ -669,6 +772,7 @@ fn convert_default(from: Engine, to: Engine, sql: &str, family: &Family) -> Opti
 
 /// The text behind a literal such as `'it''s'`.
 pub(crate) fn string_value(engine: Engine, sql: &str) -> Option<String> {
+    let sql = if engine == Engine::SqlServer { sql.strip_prefix(['N', 'n']).unwrap_or(sql) } else { sql };
     let mut left = sql.strip_prefix('\'')?.strip_suffix('\'')?.chars();
     let mut text = String::new();
     while let Some(character) = left.next() {

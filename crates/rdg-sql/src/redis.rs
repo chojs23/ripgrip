@@ -127,7 +127,7 @@ pub(crate) fn cut(text: &str, start: usize) -> Cut {
         match (token.kind, &mut command) {
             (TokenKind::Whitespace, Some(_)) => {
                 if let Some(line_break) = text[token.range()].find('\n') {
-                    return Cut { statement: command, end: token.start + line_break + 1, is_open: false };
+                    return Cut::new(command, token.start + line_break + 1, false);
                 }
             }
             (TokenKind::Whitespace | TokenKind::Comment, _) => {}
@@ -135,7 +135,7 @@ pub(crate) fn cut(text: &str, start: usize) -> Cut {
             (_, None) => command = Some(token.range()),
         }
     }
-    Cut { statement: command, end: text.len(), is_open: true }
+    Cut::new(command, text.len(), true)
 }
 
 /// The arguments of one command, its name included. They are bytes, as a key or a value can

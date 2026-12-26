@@ -112,8 +112,18 @@ impl Found<'_> {
     fn new_column(&mut self, action: &Range<usize>, is_new_table: impl Fn() -> bool) {
         let not_columns =
             ["CONSTRAINT", "PRIMARY", "UNIQUE", "FOREIGN", "CHECK", "EXCLUDE", "INDEX", "KEY", "VALUE", "PARTITION"];
-        let makes_values =
-            ["DEFAULT", "GENERATED", "IDENTITY", "AS", "SERIAL", "BIGSERIAL", "SMALLSERIAL", "SERIAL4", "SERIAL8"];
+        let makes_values = [
+            "DEFAULT",
+            "GENERATED",
+            "IDENTITY",
+            "AS",
+            "SERIAL",
+            "BIGSERIAL",
+            "SMALLSERIAL",
+            "SERIAL4",
+            "SERIAL8",
+            "ROWVERSION",
+        ];
         let not = action.clone().find(|index| self.words.is(*index, "NOT") && self.words.is(index + 1, "NULL"));
         let Some(not) = not.filter(|not| not + 2 <= action.end) else { return };
         if self.words.is_any(action.start + 1, &not_columns) || self.has(action, &makes_values) || is_new_table() {
@@ -144,7 +154,9 @@ impl Found<'_> {
             indexes.iter().filter(uses).find(|index| !is_named(before, &index.name) && !is_named(own, &index.name));
         let Some(index) = index else { return };
         let message = match engine {
-            Engine::Sqlite => format!("SQLite cannot drop this column, as the index {} uses it.", index.name),
+            Engine::Sqlite | Engine::SqlServer => {
+                format!("{} cannot drop this column, as the index {} uses it.", engine.label(), index.name)
+            }
             _ => format!("This also changes the index {}.", index.name),
         };
         self.add(Check::IndexedColumn, column..column + 1, message, Vec::new());

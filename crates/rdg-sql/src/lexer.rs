@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{Dialect, partiql, redis, words};
+use crate::{Dialect, partiql, redis, tsql, words};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenKind {
@@ -72,6 +72,7 @@ impl Lexer<'_> {
         let peek = self.bytes.get(pos + 1).copied().unwrap_or(0);
         let mysql = self.dialect == Dialect::Mysql;
         let postgres = self.dialect == Dialect::Postgres;
+        let tsql = self.dialect == Dialect::TSql;
 
         match byte {
             b if b.is_ascii_whitespace() => (Whitespace, self.scan(pos, |c| c.is_ascii_whitespace())),
@@ -85,11 +86,20 @@ impl Lexer<'_> {
             b'\'' => (String, self.quoted(pos, b'\'', mysql)),
             b'"' if mysql => (String, self.quoted(pos, b'"', true)),
             b'"' => (QuotedIdent, self.quoted(pos, b'"', false)),
-            b'`' if !postgres => (QuotedIdent, self.quoted(pos, b'`', false)),
-            b'[' if self.dialect == Dialect::Sqlite => (QuotedIdent, self.quoted(pos, b']', false)),
+            b'`' if !postgres && !tsql => (QuotedIdent, self.quoted(pos, b'`', false)),
+            b'[' if tsql || self.dialect == Dialect::Sqlite => (QuotedIdent, self.quoted(pos, b']', false)),
             // Postgres E'..' strings are the only ones there with backslash escapes.
             b'e' | b'E' if postgres && peek == b'\'' => (String, self.quoted(pos + 1, b'\'', true)),
-            b'x' | b'X' | b'b' | b'B' if peek == b'\'' => (String, self.quoted(pos + 1, b'\'', false)),
+            // Without the N, letters that the code page does not have get lost.
+            b'n' | b'N' if tsql && peek == b'\'' => (String, self.quoted(pos + 1, b'\'', false)),
+            // `#name` is a table for this session, and `##name` one for all.
+            b'#' if tsql => (Ident, self.scan(pos, |b| b == b'#' || is_word_byte(b))),
+            // `@@rowcount` comes from the server.
+            b'@' if tsql => (Param, self.scan(pos, |b| b == b'@' || is_word_byte(b))),
+            // `$action` in a `MERGE`, and `$1.50` as an amount of money.
+            b'$' if tsql && (peek.is_ascii_digit() || peek == b'.') => (Number, self.number(pos + 1)),
+            b'$' if tsql => (Ident, self.scan(pos, is_word_byte)),
+            b'x' | b'X' | b'b' | b'B' if peek == b'\'' && !tsql => (String, self.quoted(pos + 1, b'\'', false)),
             b'$' if postgres => match self.dollar_quoted(pos) {
                 Some(end) => (String, end),
                 None => (Param, self.scan(pos + 1, |c| c.is_ascii_digit())),
@@ -114,6 +124,7 @@ impl Lexer<'_> {
                 let word = &self.text[pos..end];
                 let keyword = match self.dialect {
                     Dialect::PartiQl => partiql::KEYWORDS.iter().any(|keyword| keyword.eq_ignore_ascii_case(word)),
+                    Dialect::TSql => tsql::is_keyword(word),
                     _ => words::is_keyword(word),
                 };
                 (if keyword { Keyword } else { Ident }, end)
@@ -131,12 +142,12 @@ impl Lexer<'_> {
     }
 
     fn block_comment(&self, start: usize) -> usize {
-        // Postgres block comments nest, the others end at the first `*/`.
+        // Block comments nest in Postgres and SQL Server, the others end at the first `*/`.
         let mut depth = 0;
         let mut pos = start;
         while pos < self.bytes.len() {
             match &self.bytes[pos..self.bytes.len().min(pos + 2)] {
-                b"/*" if depth == 0 || self.dialect == Dialect::Postgres => {
+                b"/*" if depth == 0 || matches!(self.dialect, Dialect::Postgres | Dialect::TSql) => {
                     depth += 1;
                     pos += 2;
                 }
@@ -160,7 +171,7 @@ impl Lexer<'_> {
             match self.bytes[pos] {
                 b'\\' if backslash => pos += 2,
                 b if b == close => {
-                    if self.bytes.get(pos + 1) == Some(&close) && close != b']' {
+                    if self.bytes.get(pos + 1) == Some(&close) && (close != b']' || self.dialect == Dialect::TSql) {
                         pos += 2;
                     } else {
                         return pos + 1;

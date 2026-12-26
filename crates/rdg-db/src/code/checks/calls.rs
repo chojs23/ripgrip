@@ -115,8 +115,10 @@ impl Checker<'_, '_> {
                 .find(|function| function.name.eq_ignore_ascii_case(&name))
                 .and_then(|function| function.counts()),
             ref own if own.iter().all(|routine| routine.kind == RoutineKind::Procedure) => {
-                let message = format!("{name} is a procedure, so it needs CALL.");
-                let is_alone = index == 1 && outline.is(0, "SELECT") && close + 1 >= outline.tokens.len();
+                let word = if self.engine == Engine::SqlServer { "EXEC" } else { "CALL" };
+                let message = format!("{name} is a procedure, so it needs {word}.");
+                let is_alone =
+                    word == "CALL" && index == 1 && outline.is(0, "SELECT") && close + 1 >= outline.tokens.len();
                 let fix =
                     is_alone.then(|| Change::new("Change to CALL", self.replace(&(0..1), self.names.word("CALL"))));
                 return self.add(Check::ProcedureCall, &(index..index + 1), message, fix.into_iter().collect());

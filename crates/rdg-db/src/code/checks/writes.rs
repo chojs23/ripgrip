@@ -24,7 +24,7 @@ impl Checker<'_, '_> {
             // How many values a row needs without a list of columns depends on the server.
             let all = fields.map(|fields| fields.iter().map(|field| field.info).collect::<Vec<_>>());
             all.map(|mut all| {
-                all.retain(|info| self.engine != Engine::Sqlite || info.is_none_or(|info| !info.generated));
+                all.retain(|info| info.is_none_or(|info| !self.engine.leaves_out(info)));
                 all
             })
         } else {

@@ -38,7 +38,8 @@ impl Answer {
     /// Numbers and words like `NULL` go into the query as they are, and the rest as text.
     fn to_sql(&self, engine: Engine) -> String {
         let text = self.text.trim();
-        let is_word = ["NULL", "TRUE", "FALSE"].iter().any(|word| word.eq_ignore_ascii_case(text));
+        let words: &[&str] = if engine == Engine::SqlServer { &["NULL"] } else { &["NULL", "TRUE", "FALSE"] };
+        let is_word = words.iter().any(|word| word.eq_ignore_ascii_case(text));
         match self.is_sql || is_word {
             true => text.to_owned(),
             false => edit::literal(engine, &Value::Number(self.text.clone())),

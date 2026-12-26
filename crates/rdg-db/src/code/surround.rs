@@ -18,7 +18,7 @@ const QUERY: &[&str] = &[
     "SELECT * FROM (${selected}) AS ${rows}",
     "WITH ${rows} AS (\n${selected}\n)\nSELECT * FROM ${rows}",
     "CREATE VIEW ${name} AS\n${selected}",
-    "CREATE TABLE ${name} AS\n${selected}",
+    NEW_TABLE,
     "EXISTS (${selected})",
 ];
 
@@ -26,11 +26,13 @@ const QUERY: &[&str] = &[
 const VALUE: &[&str] = &[
     "count(${selected})",
     "coalesce(${selected}, ${0})",
-    "CAST(${selected} AS ${text})",
+    CAST,
     "CASE WHEN ${selected} THEN ${1} ELSE 0 END",
     "NOT (${selected})",
 ];
 
+const NEW_TABLE: &str = "CREATE TABLE ${name} AS\n${selected}";
+const CAST: &str = "CAST(${selected} AS ${text})";
 const TRANSACTION: &str = "BEGIN;\n${selected};\nCOMMIT;";
 const TEXT: &str = "'${selected}'";
 
@@ -62,6 +64,12 @@ pub fn surround(engine: Engine, text: &str, selection: Range<usize>, templates: 
 
     let mut all: Vec<(String, String)> = Vec::new();
     let mut add = |shape: &str| {
+        let shape = match (engine, shape) {
+            (Engine::SqlServer, TRANSACTION) => "BEGIN TRANSACTION;\n${selected};\nCOMMIT;",
+            (Engine::SqlServer, NEW_TABLE) => "SELECT * INTO ${name} FROM (\n${selected}\n) AS ${rows}",
+            (Engine::SqlServer, CAST) => "CAST(${selected} AS ${nvarchar(max)})",
+            _ => shape,
+        };
         let shape = case.around(shape);
         all.push((title(&shape), shape));
     };

@@ -46,6 +46,42 @@ SELECT ID AS id, USER AS `user`, DB AS `database`, COMMAND AS command, TIME AS s
 FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID()
 ORDER BY COMMAND IN ('Sleep', 'Daemon'), TIME DESC";
 
+const MSSQL_FACTS: &str = "\
+SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(100)), CAST(SERVERPROPERTY('Edition') AS nvarchar(200)),
+       (SELECT SUM(CAST(size AS bigint)) * 8192 FROM sys.database_files),
+       (SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE is_user_process = 1), @@MAX_CONNECTIONS";
+
+/// Only for those with the right to see the state of the server.
+const MSSQL_COUNTERS: &str = "\
+SELECT RTRIM(counter_name), cntr_value FROM sys.dm_os_performance_counters
+WHERE counter_name IN ('Batch Requests/sec', 'Total Server Memory (KB)', 'Processes blocked',
+                       'Buffer cache hit ratio', 'Buffer cache hit ratio base')
+   OR counter_name = 'Number of Deadlocks/sec' AND instance_name = '_Total'
+UNION ALL
+SELECT 'uptime', DATEDIFF(second, sqlserver_start_time, SYSDATETIME()) FROM sys.dm_os_sys_info
+UNION ALL
+SELECT 'active', COUNT(*) FROM sys.dm_exec_requests r JOIN sys.dm_exec_sessions s ON s.session_id = r.session_id
+WHERE s.is_user_process = 1 AND r.session_id <> @@SPID";
+
+const MSSQL_SESSIONS: &str = "\
+SELECT s.session_id AS id, s.login_name AS [user], DB_NAME(s.database_id) AS [database],
+       COALESCE(r.status, s.status) AS state,
+       DATEDIFF(second, COALESCE(NULLIF(r.start_time, '19000101'), NULLIF(s.last_request_end_time, '19000101'),
+                                 s.login_time), GETDATE()) AS seconds,
+       COALESCE(SUBSTRING(t.text, r.statement_start_offset / 2 + 1,
+           CASE WHEN r.statement_end_offset = -1 THEN 2147483647
+                ELSE (r.statement_end_offset - r.statement_start_offset) / 2 + 1 END), t.text) AS query,
+       CASE WHEN r.blocking_session_id > 0 THEN 'session ' + CAST(r.blocking_session_id AS varchar(10))
+            ELSE r.wait_type END AS [waiting for],
+       s.open_transaction_count AS transactions, s.program_name AS application,
+       s.host_name + COALESCE(' ' + c.client_net_address + ':' + CAST(c.client_tcp_port AS varchar(10)), '') AS client
+FROM sys.dm_exec_sessions s
+LEFT JOIN sys.dm_exec_requests r ON r.session_id = s.session_id
+LEFT JOIN sys.dm_exec_connections c ON c.session_id = s.session_id AND c.parent_connection_id IS NULL
+OUTER APPLY sys.dm_exec_sql_text(COALESCE(r.sql_handle, c.most_recent_sql_handle)) t
+WHERE s.is_user_process = 1 AND s.session_id <> @@SPID
+ORDER BY CASE WHEN r.session_id IS NULL THEN 1 ELSE 0 END, s.open_transaction_count DESC, seconds DESC";
+
 const SQLITE_FACTS: &str = "\
 SELECT sqlite_version(), page_count * page_size, freelist_count * page_size, journal_mode, encoding,
        (SELECT count(*) FROM sqlite_master WHERE type = 'table')
@@ -62,6 +98,7 @@ impl Session {
             Engine::Postgres => self.postgres_status().await,
             Engine::Mysql => self.mysql_status().await,
             Engine::Sqlite => self.sqlite_status().await,
+            Engine::SqlServer => self.mssql_status().await,
             Engine::Redis | Engine::DynamoDb => {
                 Err(DbError::query(format!("{} does not tell how it is doing", self.engine.label())))
             }
@@ -106,6 +143,7 @@ impl Session {
             Driver::Redis(connection) => connection.clients().await?,
             Driver::Postgres(_) => self.table(POSTGRES_SESSIONS).await?,
             Driver::Mysql(_) => self.table(MYSQL_SESSIONS).await?,
+            Driver::SqlServer(_) => self.table(MSSQL_SESSIONS).await?,
             Driver::Sqlite(_) | Driver::Joined(_) | Driver::DynamoDb(_) => ResultSet::default(),
         };
         let session = |row: &Vec<Value>| ListedSession::read(self.engine, &list.columns, |column| &row[column]);
@@ -118,6 +156,7 @@ impl Session {
         match &mut self.driver {
             Driver::Redis(connection) => connection.kill(&command).await,
             Driver::Mysql(connection) => connection.kill(&command).await,
+            Driver::SqlServer(connection) => connection.kill(&command).await,
             _ => Ok(self.first_row(&command).await?.text(0).starts_with('t')),
         }
     }
@@ -229,6 +268,46 @@ impl Session {
             _ => self.table(&statements).await,
         };
         Ok(ServerStatus { facts, lists: vec![sessions, StatusList { name: "Top Statements", rows, stops: &[] }] })
+    }
+
+    async fn mssql_status(&mut self) -> Result<ServerStatus> {
+        let row = self.first_row(MSSQL_FACTS).await?;
+        let mut facts = vec![
+            fact("Version", Measure::Text(row.text(0))),
+            fact("Edition", Measure::Text(row.text(1))),
+            fact("Database Size", Measure::Bytes(row.number(2))),
+            fact("Connections", Measure::CountOf(row.number(3), row.number(4))),
+        ];
+        if let Ok(counters) = self.rows(MSSQL_COUNTERS).await {
+            let counters: HashMap<String, u64> =
+                counters.into_iter().map(Row).map(|row| (row.text(0), row.number(1))).collect();
+            let count = |name: &str| counters.get(name).copied().unwrap_or_default();
+            facts.insert(2, fact("Running for", Measure::Seconds(count("uptime"))));
+            let (hits, all) = (count("Buffer cache hit ratio"), count("Buffer cache hit ratio base"));
+            facts.extend([
+                fact("Active Sessions", Measure::Count(count("active"))),
+                fact("Waiting for Locks", Measure::Count(count("Processes blocked"))),
+                fact("Queries per Second", Measure::Total(count("Batch Requests/sec"))),
+                fact("Memory", Measure::Bytes(count("Total Server Memory (KB)") * 1024)),
+            ]);
+            facts.extend(share(hits, all.saturating_sub(hits)).map(|hits| fact("Cache Hits", hits)));
+            facts.push(fact("Deadlocks", Measure::Count(count("Number of Deadlocks/sec"))));
+        }
+        let sessions = StatusList { name: "Sessions", rows: self.table(MSSQL_SESSIONS).await, stops: &[Stop::Session] };
+        // The server forgets a statement when it needs the memory of its plan.
+        let statements = format!(
+            "SELECT TOP {MAX_STATEMENTS} s.execution_count AS calls,
+                    CAST(s.total_elapsed_time / 1000. / s.execution_count AS decimal(18, 2)) AS [mean ms],
+                    s.total_elapsed_time / 1000 AS [total ms],
+                    SUBSTRING(t.text, s.statement_start_offset / 2 + 1,
+                        CASE WHEN s.statement_end_offset = -1 THEN 2147483647
+                             ELSE (s.statement_end_offset - s.statement_start_offset) / 2 + 1 END) AS query,
+                    s.total_rows AS rows, s.total_logical_reads AS [pages read], DB_NAME(t.dbid) AS [database]
+             FROM sys.dm_exec_query_stats s CROSS APPLY sys.dm_exec_sql_text(s.sql_handle) t
+             ORDER BY s.total_elapsed_time DESC"
+        );
+        let statements = StatusList { name: "Top Statements", rows: self.table(&statements).await, stops: &[] };
+        Ok(ServerStatus { facts, lists: vec![sessions, statements] })
     }
 
     /// There is no server, so this is about the file.

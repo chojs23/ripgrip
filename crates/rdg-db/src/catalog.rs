@@ -64,6 +64,8 @@ pub struct ColumnInfo {
     /// What a statement that sets the type has to repeat, as SQL: a collation of its
     /// own, and in MySQL also `ON UPDATE`. The column would lose it otherwise.
     pub attributes: Option<String>,
+    /// SQL Server gives each default a name, and only by this name can it go away.
+    pub default_name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -142,7 +144,7 @@ pub(crate) struct CatalogQueries {
     /// `schema, table, kind, comment`
     pub tables: String,
     /// `schema, table, name, type, not_null, primary_key, generated, default, comment,
-    /// identity, attributes`
+    /// identity, attributes, default_name`
     pub columns: String,
     /// `schema, table, index, unique, column, constraint, partial`
     pub indexes: String,
@@ -162,6 +164,7 @@ impl CatalogQueries {
             Engine::Postgres => postgres(),
             Engine::Mysql => mysql(database),
             Engine::Sqlite => sqlite(schemas),
+            Engine::SqlServer => mssql(),
             Engine::Redis | Engine::DynamoDb => unreachable!("their drivers read the catalog"),
         }
     }
@@ -215,6 +218,7 @@ impl Assembler {
                 comment: optional(row, 8),
                 identity: flag(row, 9),
                 attributes: optional(row, 10),
+                default_name: optional(row, 11),
             });
         }
     }
@@ -443,11 +447,120 @@ fn mysql(database: &str) -> CatalogQueries {
     }
 }
 
+/// The name of the type `t` of the column `c`, with its length.
+pub(crate) const MSSQL_TYPE: &str = "CASE
+    WHEN t.is_user_defined = 1 THEN QUOTENAME(SCHEMA_NAME(t.schema_id)) + '.' + QUOTENAME(t.name)
+    WHEN t.name = 'timestamp' THEN 'rowversion'
+    WHEN t.name IN ('varchar', 'char', 'varbinary', 'binary', 'nvarchar', 'nchar') THEN t.name + '('
+        + CASE WHEN c.max_length = -1 THEN 'max'
+               ELSE CAST(c.max_length / CASE WHEN t.name LIKE 'n%' THEN 2 ELSE 1 END AS varchar(5)) END + ')'
+    WHEN t.name IN ('decimal', 'numeric') THEN t.name + '(' + CAST(c.precision AS varchar(5)) + ','
+        + CAST(c.scale AS varchar(5)) + ')'
+    WHEN t.name IN ('datetime2', 'datetimeoffset', 'time') THEN t.name + '(' + CAST(c.scale AS varchar(5)) + ')'
+    ELSE t.name END";
+
+/// SQL Server puts each default into parentheses, and a number into two of them.
+pub(crate) fn mssql_plain(definition: &str) -> String {
+    let inside = |count: usize| format!("SUBSTRING({definition}, {}, LEN({definition}) - {})", count + 1, count * 2);
+    format!(
+        "CASE WHEN {definition} LIKE '((%))' AND {two} NOT LIKE '%[()]%' THEN {two}
+              WHEN {definition} LIKE '(%)' THEN {one} ELSE {definition} END",
+        one = inside(1),
+        two = inside(2)
+    )
+}
+
+fn mssql() -> CatalogQueries {
+    // The fixed roles have schemas too, and nobody uses those.
+    const SCHEMAS: &str = "(s.schema_id = 1 OR s.schema_id BETWEEN 5 AND 16383)";
+    let visible = format!("o.is_ms_shipped = 0 AND {SCHEMAS}");
+    let comment = |minor: &str| {
+        format!(
+            "(SELECT TOP 1 CAST(e.value AS nvarchar(3750)) FROM sys.extended_properties e
+              WHERE e.class = 1 AND e.major_id = o.object_id AND e.minor_id = {minor} AND e.name = 'MS_Description')"
+        )
+    };
+    CatalogQueries {
+        schemas: format!("SELECT s.name FROM sys.schemas s WHERE {SCHEMAS} ORDER BY 1"),
+        default_schema: "SELECT SCHEMA_NAME()".into(),
+        tables: format!(
+            "SELECT s.name, o.name, CASE WHEN o.type = 'V' THEN 'view' ELSE 'table' END, {}
+             FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id
+             WHERE o.type IN ('U', 'V') AND {visible} ORDER BY 1, 2",
+            comment("0")
+        ),
+        columns: format!(
+            "SELECT s.name, o.name, c.name, {MSSQL_TYPE}, CASE WHEN c.is_nullable = 1 THEN 0 ELSE 1 END,
+                    CASE WHEN EXISTS (
+                        SELECT 1 FROM sys.index_columns x JOIN sys.indexes i
+                            ON i.object_id = x.object_id AND i.index_id = x.index_id AND i.is_primary_key = 1
+                        WHERE x.object_id = c.object_id AND x.column_id = c.column_id) THEN 1 ELSE 0 END,
+                    CASE WHEN c.is_computed = 1 OR t.name = 'timestamp'
+                              OR COLUMNPROPERTY(c.object_id, c.name, 'GeneratedAlwaysType') > 0 THEN 1 ELSE 0 END,
+                    CASE WHEN c.is_computed = 1 THEN k.definition ELSE {default} END, {comment},
+                    CASE WHEN c.is_identity = 1 THEN 1 ELSE 0 END,
+                    CASE WHEN c.collation_name <> CAST(DATABASEPROPERTYEX(DB_NAME(), 'Collation') AS sysname)
+                         THEN 'COLLATE ' + c.collation_name END,
+                    d.name
+             FROM sys.columns c
+             JOIN sys.objects o ON o.object_id = c.object_id
+             JOIN sys.schemas s ON s.schema_id = o.schema_id
+             JOIN sys.types t ON t.user_type_id = c.user_type_id
+             LEFT JOIN sys.default_constraints d ON d.object_id = c.default_object_id
+             LEFT JOIN sys.computed_columns k ON k.object_id = c.object_id AND k.column_id = c.column_id
+             WHERE o.type IN ('U', 'V') AND {visible} ORDER BY 1, 2, c.column_id",
+            default = mssql_plain("d.definition"),
+            comment = comment("c.column_id")
+        ),
+        // The columns of a columnstore all count as included.
+        indexes: format!(
+            "SELECT s.name, o.name, i.name, CASE WHEN i.is_unique = 1 THEN 1 ELSE 0 END, c.name,
+                    CASE WHEN i.is_primary_key = 1 OR i.is_unique_constraint = 1 THEN 1 ELSE 0 END,
+                    CASE WHEN i.has_filter = 1 THEN 1 ELSE 0 END
+             FROM sys.indexes i
+             JOIN sys.objects o ON o.object_id = i.object_id
+             JOIN sys.schemas s ON s.schema_id = o.schema_id
+             JOIN sys.index_columns x ON x.object_id = i.object_id AND x.index_id = i.index_id
+                  AND (x.is_included_column = 0 OR i.type IN (5, 6))
+             JOIN sys.columns c ON c.object_id = x.object_id AND c.column_id = x.column_id
+             WHERE i.name IS NOT NULL AND i.is_hypothetical = 0 AND o.type IN ('U', 'V') AND {visible}
+             ORDER BY 1, 2, 3, x.key_ordinal, x.index_column_id"
+        ),
+        foreign_keys: format!(
+            "SELECT s.name, o.name, f.name, c.name, OBJECT_SCHEMA_NAME(f.referenced_object_id),
+                    OBJECT_NAME(f.referenced_object_id), r.name
+             FROM sys.foreign_keys f
+             JOIN sys.objects o ON o.object_id = f.parent_object_id
+             JOIN sys.schemas s ON s.schema_id = o.schema_id
+             JOIN sys.foreign_key_columns x ON x.constraint_object_id = f.object_id
+             JOIN sys.columns c ON c.object_id = x.parent_object_id AND c.column_id = x.parent_column_id
+             JOIN sys.columns r ON r.object_id = x.referenced_object_id AND r.column_id = x.referenced_column_id
+             WHERE {visible} ORDER BY 1, 2, 3, x.constraint_column_id"
+        ),
+        routines: Some(format!(
+            "SELECT s.name, o.name,
+                    STUFF((SELECT ', ' + c.name + ' ' + {MSSQL_TYPE} + CASE WHEN c.is_output = 1 THEN ' OUT' ELSE '' END
+                           FROM sys.parameters c JOIN sys.types t ON t.user_type_id = c.user_type_id
+                           WHERE c.object_id = o.object_id AND c.parameter_id > 0 ORDER BY c.parameter_id
+                           FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 2, ''),
+                    CASE WHEN o.type IN ('P', 'PC') THEN 1 ELSE 0 END
+             FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id
+             WHERE o.type IN ('P', 'PC', 'FN', 'IF', 'TF', 'FS', 'FT') AND {visible} ORDER BY 1, 2"
+        )),
+        databases: Some(
+            "SELECT name FROM sys.databases
+             WHERE database_id = DB_ID() OR database_id > 4 AND state = 0 AND HAS_DBACCESS(name) = 1
+             ORDER BY CASE WHEN database_id = DB_ID() THEN 0 ELSE 1 END, name"
+                .into(),
+        ),
+    }
+}
+
 /// The columns of one table or view, like [`CatalogQueries::columns`].
 pub(crate) fn sqlite_columns(schema: &str, table: &str) -> String {
     let [schema, table] = [schema, table].map(|name| crate::edit::literal(Engine::Sqlite, &Value::Text(name.into())));
     format!(
-        "SELECT {schema}, {table}, name, type, \"notnull\", pk > 0, hidden > 1, dflt_value, NULL, 0, NULL, cid
+        "SELECT {schema}, {table}, name, type, \"notnull\", pk > 0, hidden > 1, dflt_value, NULL, 0, NULL, NULL, cid
          FROM pragma_table_xinfo({table}, {schema}) WHERE hidden <> 1 ORDER BY cid"
     )
 }
@@ -474,10 +587,10 @@ fn sqlite(schemas: &[String]) -> CatalogQueries {
         // `hidden` is 2 or 3 for generated columns and 1 for columns of virtual tables.
         columns: per_schema(
             &format!(
-                "SELECT {{s}}, m.name, c.name, c.type, c.\"notnull\", c.pk > 0, c.hidden > 1, c.dflt_value, NULL, 0, NULL, c.cid
+                "SELECT {{s}}, m.name, c.name, c.type, c.\"notnull\", c.pk > 0, c.hidden > 1, c.dflt_value, NULL, 0, NULL, NULL, c.cid
                  FROM {{master}} m JOIN pragma_table_xinfo(m.name, {{s}}) c WHERE c.hidden <> 1 AND {TABLES}"
             ),
-            "1, 2, 12",
+            "1, 2, 13",
         ),
         indexes: per_schema(
             &format!(

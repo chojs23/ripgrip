@@ -23,6 +23,7 @@ mod redis;
 mod redis_commands;
 pub mod routine;
 mod split;
+pub mod tsql;
 mod words;
 
 pub use comment::{title_before, toggle_block_comment, toggle_comment};
@@ -53,6 +54,8 @@ pub enum Dialect {
     Redis,
     /// The SQL of DynamoDB, see [`partiql`].
     PartiQl,
+    /// The SQL of SQL Server, see [`tsql`].
+    TSql,
 }
 
 /// A change to a text: what `range` holds becomes `text`.
@@ -106,7 +109,8 @@ pub fn unquote(ident: &str) -> String {
     let (first, last) = (chars.next(), chars.next_back());
     match (first, last) {
         (Some(q @ ('"' | '`')), Some(end)) if q == end => chars.as_str().replace(&format!("{q}{q}"), &q.to_string()),
-        (Some('['), Some(']')) => chars.as_str().to_owned(),
+        // Only SQL Server has names with a bracket in them.
+        (Some('['), Some(']')) => chars.as_str().replace("]]", "]"),
         _ => ident.to_owned(),
     }
 }

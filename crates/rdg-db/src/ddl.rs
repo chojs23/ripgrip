@@ -43,10 +43,16 @@ impl Session {
             }
             (Engine::Mysql, kind) => self.mysql_object(object, kind).await?,
             (Engine::Sqlite, _) => self.sqlite_table(object).await?,
+            (Engine::SqlServer, kind) => self.mssql_object(object, kind).await?,
             (Engine::Redis | Engine::DynamoDb, _) => return Err(not_relational(self.engine())),
         };
         if statements.is_empty() {
             return Err(DbError::query(format!("{} does not exist any more", object.name)));
+        }
+        // Each of these has to be alone in its batch.
+        let is_module = |sql: &String| rdg_sql::tsql::is_module(sql);
+        if self.engine() == Engine::SqlServer && statements.len() > 1 && statements.iter().any(is_module) {
+            return Ok(statements.iter().map(|sql| format!("{}\nGO\n", sql.trim())).collect::<Vec<_>>().join("\n"));
         }
         let ended = statements.iter().map(|sql| format!("{};\n", sql.trim().trim_end_matches(';')));
         Ok(ended.collect::<Vec<_>>().join("\n"))
@@ -198,6 +204,24 @@ impl Session {
             }
         }
         Ok(statements)
+    }
+
+    async fn mssql_object(&mut self, object: &DbObject, kind: &ObjectKind) -> Result<Vec<String>> {
+        let DbObject { schema, name, .. } = object;
+        let (sql, parts) = match kind {
+            ObjectKind::Table(kind) if !kind.is_view() => {
+                let Some(table) = self.mssql_tables(schema, Some(name)).await?.pop() else { return Ok(Vec::new()) };
+                (table.sql, table.parts)
+            }
+            kind => {
+                let Some(sql) = self.mssql_module(schema, name).await? else { return Ok(Vec::new()) };
+                let is_view = matches!(kind, ObjectKind::Table(_));
+                (sql, if is_view { self.mssql_parts(schema, name).await? } else { Vec::new() })
+            }
+        };
+        let path = crate::change::path(Engine::SqlServer, schema, name);
+        let parts = parts.iter().filter(|part| part.kind != crate::structure::PartKind::Counter);
+        Ok(std::iter::once(sql).chain(parts.filter_map(|part| part.statement(&path))).collect())
     }
 
     async fn sqlite_table(&mut self, object: &DbObject) -> Result<Vec<String>> {

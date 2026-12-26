@@ -3,16 +3,17 @@
 use std::{collections::HashMap, ops::Range};
 
 use rdg_sql::{
-    CompletionContext, KEYWORDS, TokenKind,
+    CompletionContext, TokenKind,
     outline::{ClauseKind, Outline, Role},
     statement_at,
 };
 
 use super::{
-    Candidate, CandidateKind, Case, called, identifier, named, relation_name, relations, table, templates, words,
+    Candidate, CandidateKind, Case, built_in, called, called_in, identifier, keywords, named, relation_name, relations,
+    table, templates, words,
 };
 use crate::{
-    Catalog, Engine,
+    Catalog, Engine, RoutineKind,
     code::{
         Names, about,
         changes::alias,
@@ -274,13 +275,7 @@ impl<'a> Caret<'a, '_> {
         }
         if let Some((catalog, schema)) = self.catalog.and_then(|catalog| Some((catalog, catalog.schema(&label)?))) {
             found.extend(schema.tables.iter().map(|own| table(self.engine, schema, own)));
-            let functions = called(Some(catalog), self.engine, "", 0, self.case);
-            let own = format!("{}.", identifier(self.engine, &schema.name));
-            found.extend(functions.into_iter().filter_map(|function| {
-                let insert = function.insert.strip_prefix(&own)?.to_owned();
-                let shift = |stop: Range<usize>| stop.start - own.len()..stop.end - own.len();
-                Some(Candidate { insert, stops: function.stops.into_iter().map(shift).collect(), ..function })
-            }));
+            found.extend(called_in(catalog, schema, self.engine, RoutineKind::Function));
             return;
         }
         // `total.cast` becomes `CAST(total AS …)`, and `o.total.cast` too.
@@ -311,8 +306,9 @@ impl<'a> Caret<'a, '_> {
         if self.outline.is(self.index.wrapping_sub(1), "(") {
             found.extend(words(&["SELECT"], self.case));
         }
-        found.extend(called(self.catalog, self.engine, text, prefix.end, self.case));
-        found.extend(words(KEYWORDS, self.case));
+        found.extend(called(self.catalog, self.engine, RoutineKind::Function, text, prefix.end));
+        found.extend(built_in(self.engine, text, prefix.end, self.case));
+        found.extend(keywords(self.engine, self.case));
     }
 
     // ------------------------------------------------------------------------
@@ -366,11 +362,17 @@ impl<'a> Caret<'a, '_> {
             Some(ClauseKind::Limit) => &["OFFSET"],
             _ => &[],
         };
-        found.extend(words(next, self.case));
+        match self.engine {
+            Engine::SqlServer => {
+                found.extend(words(&next.iter().copied().filter(|word| is_tsql(word)).collect::<Vec<_>>(), self.case));
+                found.extend(words(mssql_words(clause), self.case));
+            }
+            _ => found.extend(words(next, self.case)),
+        }
         if clause != Some(ClauseKind::Where) {
             found.extend(words(OPERATORS, self.case));
         }
-        found.extend(words(KEYWORDS, self.case));
+        found.extend(keywords(self.engine, self.case));
         is_certain
     }
 
@@ -395,7 +397,7 @@ impl<'a> Caret<'a, '_> {
                 }
             }
         }
-        found.extend(words(&["ON", "USING"], self.case));
+        found.extend(words(if self.engine == Engine::SqlServer { &["ON"] } else { &["ON", "USING"] }, self.case));
     }
 
     /// The columns and the values of a new row.
@@ -424,6 +426,21 @@ impl<'a> Caret<'a, '_> {
         let label = format!("({}) {} (…)", names.join(", "), self.case.write("VALUES"));
         found.push(Candidate { stops, ..Candidate::new(label, insert, CandidateKind::Template) });
         true
+    }
+}
+
+fn is_tsql(word: &str) -> bool {
+    let others = ["LIMIT", "RETURNING", "ON CONFLICT", "USING", "NULLS FIRST", "NULLS LAST"];
+    !others.contains(&word)
+}
+
+/// What only SQL Server has in these places.
+fn mssql_words(clause: Option<ClauseKind>) -> &'static [&'static str] {
+    match clause {
+        Some(ClauseKind::From) => &["CROSS APPLY", "OUTER APPLY", "WITH (NOLOCK)"],
+        Some(ClauseKind::Target | ClauseKind::Set) => &["OUTPUT"],
+        Some(ClauseKind::Limit) => &["ROWS", "FETCH NEXT"],
+        _ => &[],
     }
 }
 

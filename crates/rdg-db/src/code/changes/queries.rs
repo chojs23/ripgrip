@@ -1,6 +1,9 @@
 //! Queries in queries.
 
-use rdg_sql::{Edit, outline::Origin};
+use rdg_sql::{
+    Edit,
+    outline::{ClauseKind, Origin},
+};
 
 use super::{Change, Writer};
 use crate::{
@@ -101,6 +104,11 @@ impl Writer<'_, '_> {
         let outline = self.outline;
         let root = outline.queries.iter().find(|query| query.parent.is_none())?;
         let is_there = self.index == root.span.start && outline.is(self.index, "SELECT") && root.set.is_none();
+        // SQL Server refuses an order inside, unless something like `TOP` needs it.
+        let has_order = root.clauses.iter().any(|clause| clause.kind == ClauseKind::Order);
+        if self.engine == Engine::SqlServer && has_order {
+            return None;
+        }
         if !is_there || !outline.ctes.is_empty() || outline.is(self.index + 1, "SQL_CALC_FOUND_ROWS") {
             return None;
         }

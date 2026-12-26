@@ -1,6 +1,6 @@
 use std::{ops::Range, sync::Arc};
 
-use crate::{Dialect, Token, TokenKind, lexer, redis, tokenize};
+use crate::{Dialect, Token, TokenKind, lexer, redis, tokenize, tsql};
 
 /// One statement in a script, without its delimiter or surrounding blank space.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,7 +13,8 @@ pub struct Statement {
 /// A semicolon does not always end a statement: routine and trigger bodies hold
 /// statements of their own. Postgres hides those inside dollar quotes, which the
 /// lexer already treats as one string. MySQL and SQLite spell the body out, so
-/// `BEGIN`/`CASE` and `END` are counted there. In Redis a line is a statement.
+/// `BEGIN`/`CASE` and `END` are counted there. In Redis a line is a statement. For SQL Server see
+/// [`tsql`].
 pub fn split(text: &str, dialect: Dialect) -> Vec<Statement> {
     Splitter::new(dialect).split(text, true).0
 }
@@ -33,6 +34,16 @@ pub(crate) struct Cut {
     pub end: usize,
     /// The text has ended first, so this part goes on if more comes.
     pub is_open: bool,
+    /// Variables do not live beyond this. Only SQL Server has it.
+    pub ends_batch: bool,
+    /// It makes variables. Then its end depends on what follows up to the end of the batch.
+    pub declares: bool,
+}
+
+impl Cut {
+    pub(crate) fn new(statement: Option<Range<usize>>, end: usize, is_open: bool) -> Self {
+        Self { statement, end, is_open, ends_batch: false, declares: false }
+    }
 }
 
 impl Splitter {
@@ -56,8 +67,10 @@ impl Splitter {
     }
 
     pub(crate) fn cut(&mut self, text: &str, start: usize) -> Cut {
-        if self.dialect == Dialect::Redis {
-            return redis::cut(text, start);
+        match self.dialect {
+            Dialect::Redis => return redis::cut(text, start),
+            Dialect::TSql => return tsql::cut(text, start),
+            _ => {}
         }
         let (mut builder, mut position) = (Builder::default(), start);
         while position < text.len() {
@@ -82,15 +95,15 @@ impl Splitter {
                 // protection that only matters to `psql`. Others must not be skipped.
                 let is_known = is_delimiter || line.starts_with("restrict") || line.starts_with("unrestrict");
                 let statement = (!is_known).then(|| token.start..token.end + line.len());
-                return Cut { statement, end, is_open: line_break.is_none() };
+                return Cut::new(statement, end, line_break.is_none());
             }
 
             if self.is_delimiter(text, &token) && (&*self.delimiter != ";" || builder.depth == 0) {
-                return Cut { statement: builder.range, end: token.start + self.delimiter.len(), is_open: false };
+                return Cut::new(builder.range, token.start + self.delimiter.len(), false);
             }
             builder.push(text, &token);
         }
-        Cut { statement: builder.range, end: text.len(), is_open: true }
+        Cut::new(builder.range, text.len(), true)
     }
 
     /// All tokens from here on, up to the next change of the delimiter.

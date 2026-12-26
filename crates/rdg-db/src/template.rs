@@ -22,6 +22,21 @@ pub fn call(engine: Engine, object: &DbObject) -> Option<String> {
         let modes = ["IN ", "OUT ", "INOUT ", "VARIADIC "];
         let mode = modes.into_iter().find(|mode| argument.starts_with(mode)).unwrap_or_default();
         let name = parameter_name(&argument[mode.len()..]).unwrap_or_else(|| format!("p{}", index + 1));
+        if engine == Engine::SqlServer {
+            // Such as `@total decimal(10,2) OUT`.
+            let (variable, type_name) = argument.split_once(' ').unwrap_or((argument, ""));
+            let name = variable.trim_start_matches('@');
+            match type_name.strip_suffix(" OUT") {
+                Some(type_name) => {
+                    before += &format!("DECLARE {variable} {type_name};\n");
+                    values.push(format!("{variable} = {variable} OUTPUT"));
+                    after.push(format!("{variable} AS {}", identifier(engine, name)));
+                }
+                None if *kind == RoutineKind::Procedure => values.push(format!("{variable} = :{name}")),
+                None => values.push(format!(":{name}")),
+            }
+            continue;
+        }
         match (engine, mode.trim_end()) {
             // MySQL writes the result into a variable of the session.
             (Engine::Mysql, "OUT" | "INOUT") => {
@@ -40,6 +55,7 @@ pub fn call(engine: Engine, object: &DbObject) -> Option<String> {
     }
     let values = values.join(", ");
     let call = match (kind, engine) {
+        (RoutineKind::Procedure, Engine::SqlServer) => format!("EXEC {routine} {values}").trim_end().to_owned(),
         (RoutineKind::Procedure, _) => format!("CALL {routine}({values})"),
         // This also shows the columns of a function that returns rows.
         (RoutineKind::Function, Engine::Postgres) => format!("SELECT * FROM {routine}({values})"),

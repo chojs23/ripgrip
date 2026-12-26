@@ -50,6 +50,7 @@ impl Checker<'_, '_> {
             let fixes = found.map(change).collect();
             let message = match self.engine {
                 Engine::Postgres => "This join needs a condition: ON or USING.".to_owned(),
+                Engine::SqlServer => "This join needs a condition with ON.".to_owned(),
                 _ => "Without ON, this joins every row with every other one.".to_owned(),
             };
             let head = source.join.as_ref().expect("it is a join").head.clone();

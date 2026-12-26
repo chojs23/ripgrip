@@ -86,6 +86,7 @@ impl ListedSession {
                 }
                 ("id", "last command", false)
             }
+            Engine::SqlServer => ("id", "query", text("state").is_some_and(|state| state != "sleeping")),
             Engine::Sqlite | Engine::DynamoDb => return None,
         };
         let user = text("user");
@@ -102,6 +103,8 @@ impl ListedSession {
             (Engine::Mysql, Stop::Query) => format!("KILL QUERY {id}"),
             (Engine::Mysql, Stop::Session) => format!("KILL CONNECTION {id}"),
             (Engine::Redis, _) => format!("CLIENT KILL ID {id}"),
+            // It cannot stop the query of somebody else without the session.
+            (Engine::SqlServer, _) => format!("KILL {id}"),
             (_, Stop::Query) => format!("SELECT pg_cancel_backend({id})"),
             (_, Stop::Session) => format!("SELECT pg_terminate_backend({id})"),
         }

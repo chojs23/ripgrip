@@ -149,7 +149,8 @@ impl Tunnels {
     /// the key file if there is one.
     async fn open(&self, source: &DataSource, password: Option<&str>) -> Result<Option<Arc<Tunnel>>> {
         let Some(ssh) = &source.ssh else { return Ok(None) };
-        let route = (ssh.clone(), source.host.clone(), source.port);
+        let (host, port) = (source.host_behind_tunnel()?, source.port);
+        let route = (ssh.clone(), host.to_owned(), port);
         let slot = self.slots.lock().unwrap().entry(route).or_default().clone();
         let password = password.filter(|password| !password.is_empty());
         let asked = Instant::now();
@@ -165,7 +166,7 @@ impl Tunnels {
         {
             return Err(failure.error.clone());
         }
-        match self.log_in(ssh, &source.host, source.port, password).await {
+        match self.log_in(ssh, host, port, password).await {
             Ok(tunnel) => {
                 let tunnel = Arc::new(tunnel);
                 *last = Attempt { tunnel: Arc::downgrade(&tunnel), failure: None };
@@ -303,7 +304,8 @@ impl Drop for Tunnel {
 impl Tunnel {
     async fn through(proxy: &ProxyLogin, source: &DataSource) -> Result<Self> {
         let message = Arc::<Mutex<String>>::default();
-        let (port, work) = proxy.clone().listen(source.host.clone(), source.port, message.clone()).await?;
+        let (port, work) =
+            proxy.clone().listen(source.host_behind_tunnel()?.to_owned(), source.port, message.clone()).await?;
         Ok(Self {
             port,
             worker: tokio::spawn(work),

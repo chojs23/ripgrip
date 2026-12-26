@@ -189,7 +189,8 @@ impl Routine {
     /// `None` if the statement creates something else, or if the body is in a language that is
     /// not known here.
     pub fn new(text: &str, statement: Range<usize>, dialect: Dialect) -> Option<Self> {
-        if matches!(dialect, Dialect::Redis | Dialect::PartiQl) {
+        // Those of SQL Server are not taken apart yet.
+        if matches!(dialect, Dialect::Redis | Dialect::PartiQl | Dialect::TSql) {
             return None;
         }
         // Most statements are something else, and one with a lot of data takes long to read.

@@ -64,13 +64,19 @@ const STATEMENTS: &[(&str, &str)] = &[
 ];
 
 /// The templates for the start of a statement, without those that the user has replaced.
-pub(super) fn for_statement(own: &[Template], case: Case) -> impl Iterator<Item = Candidate> {
+pub(super) fn for_statement(own: &[Template], engine: Engine, case: Case) -> impl Iterator<Item = Candidate> {
     let is_replaced = |name: &str| own.iter().any(|own| own.name.eq_ignore_ascii_case(name));
     STATEMENTS.iter().filter(move |(name, _)| !is_replaced(name)).map(move |(name, text)| {
+        let text = match (engine, *name) {
+            // It takes the number of a column for a value that is the same in each row.
+            (Engine::SqlServer, "selg") => "SELECT ${}, count(*) FROM ${} GROUP BY ${} ORDER BY 2 DESC",
+            (Engine::SqlServer, "col") => "ALTER TABLE ${} ADD ${} ${nvarchar(255)}",
+            _ => text,
+        };
         candidate(
             name,
             &match case {
-                Case::Upper => (*text).to_owned(),
+                Case::Upper => text.to_owned(),
                 Case::Lower => text.to_lowercase(),
             },
             CandidateKind::Template,

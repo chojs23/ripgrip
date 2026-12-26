@@ -56,7 +56,7 @@ impl NewValue {
 /// The column values that pick out exactly one row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RowKey {
-    columns: Vec<(String, Value)>,
+    columns: Vec<KeyColumn>,
     /// No primary key: every column is compared, as text.
     ///
     /// This can match duplicate rows. [`crate::Session::apply`] therefore undoes
@@ -64,12 +64,23 @@ pub struct RowKey {
     whole_row: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct KeyColumn {
+    name: String,
+    type_name: String,
+    value: Value,
+}
+
 impl RowKey {
     pub fn new<'a>(row: impl Iterator<Item = (&'a ColumnInfo, &'a Value)> + Clone) -> Self {
-        let pairs = || row.clone().map(|(c, v)| (c, (c.name.clone(), v.clone())));
-        let primary: Vec<_> = pairs().filter(|(c, _)| c.primary_key).map(|(_, pair)| pair).collect();
+        let column = |(info, value): (&ColumnInfo, &Value)| KeyColumn {
+            name: info.name.clone(),
+            type_name: info.type_name.clone(),
+            value: value.clone(),
+        };
+        let primary: Vec<_> = row.clone().filter(|(info, _)| info.primary_key).map(column).collect();
         if primary.is_empty() {
-            Self { columns: pairs().map(|(_, pair)| pair).collect(), whole_row: true }
+            Self { columns: row.map(column).collect(), whole_row: true }
         } else {
             Self { columns: primary, whole_row: false }
         }
@@ -79,7 +90,7 @@ impl RowKey {
         let conditions: Vec<String> = self
             .columns
             .iter()
-            .map(|(name, value)| {
+            .map(|KeyColumn { name, type_name, value }| {
                 let (name, literal) = (quote(engine, name), literal(engine, value));
                 match (value, engine) {
                     (Value::Null, _) => format!("{name} IS NULL"),
@@ -87,6 +98,12 @@ impl RowKey {
                     (_, Engine::Postgres) if self.whole_row => {
                         format!("{name}::text = {literal_text}", literal_text = text_literal(engine, value))
                     }
+                    // These cannot be compared as they are.
+                    (_, Engine::SqlServer) => match type_name.as_str() {
+                        "xml" | "text" | "ntext" => format!("CAST({name} AS nvarchar(max)) = {literal}"),
+                        "image" | "geography" | "geometry" => format!("CAST({name} AS varbinary(max)) = {literal}"),
+                        _ => format!("{name} = {literal}"),
+                    },
                     _ => format!("{name} = {literal}"),
                 }
             })
@@ -218,12 +235,19 @@ pub(crate) fn insert<'a>(
     let (names, values): (Vec<_>, Vec<_>) = values.map(|(name, value)| (quote(engine, name), value)).unzip();
     // Otherwise PostgreSQL refuses numbers for a column that is always numbered by itself.
     let overriding = if sets_identity && engine == Engine::Postgres { " OVERRIDING SYSTEM VALUE" } else { "" };
-    format!("INSERT INTO {table} ({}){overriding} VALUES ({})", names.join(", "), values.join(", "))
+    let insert = format!("INSERT INTO {table} ({}){overriding} VALUES ({})", names.join(", "), values.join(", "));
+    if sets_identity && engine == Engine::SqlServer { with_identity(table, &insert) } else { insert }
+}
+
+/// SQL Server only takes numbers for such a column while this is on, and only for one table at a time.
+pub(crate) fn with_identity(table: &str, insert: &str) -> String {
+    format!("SET IDENTITY_INSERT {table} ON; {insert}; SET IDENTITY_INSERT {table} OFF")
 }
 
 pub fn quote(engine: Engine, name: &str) -> String {
     match engine {
         Engine::Mysql => format!("`{}`", name.replace('`', "``")),
+        Engine::SqlServer => format!("[{}]", name.replace(']', "]]")),
         Engine::Postgres | Engine::Sqlite | Engine::Redis | Engine::DynamoDb => {
             format!("\"{}\"", name.replace('"', "\"\""))
         }
@@ -247,6 +271,7 @@ pub fn literal(engine: Engine, value: &Value) -> String {
         // SQLite has no name for infinity, but reads a number that is too large as one.
         Value::Number(text) if engine == Engine::Sqlite && text == "inf" => "9e999".into(),
         Value::Number(text) if engine == Engine::Sqlite && text == "-inf" => "-9e999".into(),
+        Value::Bytes(bytes) if engine == Engine::SqlServer => format!("0x{}", hex(bytes)),
         Value::Bytes(bytes) if engine != Engine::Postgres => format!("X'{}'", hex(bytes)),
         _ => text_literal(engine, value),
     }
@@ -259,7 +284,12 @@ fn text_literal(engine: Engine, value: &Value) -> String {
         Value::Bytes(bytes) => format!("\\x{}", hex(bytes)),
     };
     // Sessions never turn on NO_BACKSLASH_ESCAPES, so MySQL always reads `\` as an escape.
-    if engine == Engine::Mysql { format!("'{}'", text.replace('\\', "\\\\")) } else { format!("'{text}'") }
+    match engine {
+        Engine::Mysql => format!("'{}'", text.replace('\\', "\\\\")),
+        // Without the N, letters that the code page of the server does not have get lost.
+        Engine::SqlServer => format!("N'{text}'"),
+        _ => format!("'{text}'"),
+    }
 }
 
 /// Finds the table behind the result of a query, if its rows can be edited, and
@@ -306,7 +336,9 @@ pub fn table_query(engine: Engine, schema: &str, table: &str, filter: &str, orde
 }
 
 pub fn count_query(engine: Engine, schema: &str, table: &str, filter: &str) -> String {
-    let mut sql = format!("SELECT COUNT(*) FROM {}", qualified(engine, schema, table));
+    // The other one of SQL Server ends at two billion rows.
+    let count = if engine == Engine::SqlServer { "COUNT_BIG(*)" } else { "COUNT(*)" };
+    let mut sql = format!("SELECT {count} FROM {}", qualified(engine, schema, table));
     push_clauses(&mut sql, filter, "");
     sql
 }

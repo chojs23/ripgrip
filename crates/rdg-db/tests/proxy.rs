@@ -15,7 +15,7 @@ fn source(engine: Engine) -> DataSource {
         Engine::Mysql => ("mysql", "root"),
         Engine::Redis => ("redis", ""),
         Engine::DynamoDb => ("http://dynamodb:8000", "proxytest"),
-        Engine::Sqlite => unreachable!("is a file"),
+        Engine::Sqlite | Engine::SqlServer => unreachable!("is not among them"),
     };
     let database = if engine == Engine::DynamoDb { "eu-west-1" } else { "" };
     let (host, user, database) = (host.into(), user.into(), database.into());

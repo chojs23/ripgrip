@@ -61,6 +61,87 @@ fn honours_the_mysql_delimiter_command() {
 }
 
 #[test]
+fn ends_a_statement_of_sql_server_without_a_semicolon() {
+    let script = "SELECT id, name
+FROM customers
+WHERE id IN (
+    SELECT customer_id FROM orders)
+UNION ALL
+SELECT 1, CASE WHEN 1 = 1 THEN 'x' END
+
+DELETE FROM orders
+WITH recent AS (SELECT 1 AS id)
+INSERT INTO log (id)
+SELECT id FROM recent
+UPDATE orders
+SET total = 0
+ALTER TABLE orders ADD note nvarchar(20)
+DROP TABLE old
+IF EXISTS (SELECT 1)
+    PRINT N'yes';
+ELSE
+    PRINT 'no'
+BEGIN TRANSACTION
+COMMIT";
+    let starts: Vec<String> = statements(script, Dialect::TSql)
+        .into_iter()
+        .map(|statement| statement.split_whitespace().take(2).collect::<Vec<_>>().join(" "))
+        .collect();
+    assert_eq!(
+        starts,
+        [
+            "SELECT id,",
+            "DELETE FROM",
+            "WITH recent",
+            "UPDATE orders",
+            "ALTER TABLE",
+            "DROP TABLE",
+            "IF EXISTS",
+            "BEGIN TRANSACTION",
+            "COMMIT"
+        ]
+    );
+}
+
+#[test]
+fn keeps_a_batch_of_sql_server_together_as_far_as_it_has_to() {
+    let script = "DECLARE @from date = '2026-01-01';
+SELECT @from;
+SELECT @@ROWCOUNT;
+SELECT count(*) FROM [my]]orders;] WHERE placed > @from;
+SELECT 1;
+go
+CREATE OR ALTER PROCEDURE p @id int AS
+SET NOCOUNT ON;
+SELECT @id;
+GO
+CREATE TRIGGER t ON orders AFTER INSERT, UPDATE AS BEGIN SELECT 1; BEGIN TRY SELECT 2 END TRY BEGIN CATCH END CATCH END
+SELECT 3";
+    let found = statements(script, Dialect::TSql);
+    let ends: Vec<&str> = found.iter().map(|statement| statement.lines().last().unwrap()).collect();
+    assert_eq!(found.len(), 5, "{found:#?}");
+    assert_eq!(ends[..3], ["SELECT count(*) FROM [my]]orders;] WHERE placed > @from", "SELECT 1", "SELECT @id;"]);
+    assert_eq!(ends[4], "SELECT 3");
+}
+
+#[test]
+fn finds_what_changes_a_server_that_should_only_be_read() {
+    let change = |sql: &str| rdg_sql::tsql::change(sql).map(|range| sql[range].to_owned());
+    for sql in ["SELECT [delete], 'drop' FROM t -- insert", "EXEC sys.sp_helptext 'v'", "sp_who2", "FETCH c INTO @x"] {
+        assert_eq!(change(sql), None, "{sql}");
+    }
+    for (sql, word) in [
+        ("SELECT * INTO copy FROM t", "INTO"),
+        ("DECLARE @x int = 1; delete t WHERE id = @x", "delete"),
+        ("EXEC clean_up", "EXEC"),
+        ("dbo.clean_up 5", "dbo"),
+        ("WITH a AS (SELECT 1 AS b) UPDATE t SET c = 1", "UPDATE"),
+    ] {
+        assert_eq!(change(sql).as_deref(), Some(word), "{sql}");
+    }
+}
+
+#[test]
 fn ends_a_statement_at_a_delimiter_next_to_a_word() {
     let script = "DELIMITER $$\ncreate procedure p() begin select 1; end$$\nselect 2$$";
     assert_eq!(statements(script, Dialect::Mysql), ["create procedure p() begin select 1; end", "select 2"]);
@@ -81,6 +162,16 @@ fn a_script_stays_cut_while_it_changes() {
     }
     let around = script.around(text.find("4").unwrap());
     assert_eq!(around.text.trim(), "select 3; select 4;");
+
+    let mut text = "select 0\ngo\ndeclare @a int;\nselect 1;\nselect 2;\nselect 3".to_owned();
+    script.read_as(Dialect::TSql, ParameterStyles::default());
+    // The first use of a variable in the last statement, and none again.
+    for (old, new) in [("0", "00"), ("3", "@a"), ("2", "@@spid"), ("@a\0", "5\0")] {
+        text = (text + "\0").replacen(old, new, 1).replace('\0', "");
+        script.update(text.clone());
+        let found: Vec<_> = script.statements().map(|range| &script.text()[range]).collect();
+        assert_eq!(found, statements(&text, Dialect::TSql), "after {old} became {new}");
+    }
 }
 
 #[test]

@@ -119,12 +119,13 @@ impl Checker<'_, '_> {
             let Origin::Table(names) = &source.origin else {
                 if matches!(source.origin, Origin::Query(Some(_)))
                     && source.alias.is_none()
-                    && self.engine == Engine::Mysql
+                    && matches!(self.engine, Engine::Mysql | Engine::SqlServer)
                 {
                     let end = self.outline.range(&source.span).end;
                     let fix = Edit { range: end..end, text: " AS t".into() };
                     let fixes = vec![Change::new("Add AS t", vec![fix])];
-                    self.add(Check::UnnamedSubquery, &source.span, "MySQL needs a name for this subquery.", fixes);
+                    let message = format!("{} needs a name for this subquery.", self.engine.label());
+                    self.add(Check::UnnamedSubquery, &source.span, message, fixes);
                 }
                 continue;
             };

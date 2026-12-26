@@ -17,7 +17,7 @@ use crate::{
     complete::identifier,
     edit::literal,
     import::{BATCH_BYTES, BATCH_ROWS},
-    structure::{Kind, Object, PartKind, Structure, needs},
+    structure::{Kind, Object, PartKind, Structure, name_inside, needs},
     unfinished::Unfinished,
 };
 
@@ -71,7 +71,7 @@ impl Session {
         let objects = chosen(&structure, dump.table.as_deref())?;
         let mode = match engine {
             Engine::Mysql => self.rows("SELECT @@sql_mode").await?.first().map(|row| text(row, 0)).unwrap_or_default(),
-            Engine::Postgres | Engine::Sqlite | Engine::Redis | Engine::DynamoDb => String::new(),
+            _ => String::new(),
         };
         // A connection starts in the mode of its server.
         let out = BufWriter::new(File::create(path)?);
@@ -98,23 +98,33 @@ impl Session {
                 if columns.is_empty() {
                     continue;
                 }
-                let (columns, name) = (columns.join(", "), identifier(engine, &table.name));
+                let (columns, name) = (columns.join(", "), name_inside(engine, &dump.schema, &table.name));
                 // A table has the rows of its partitions and heirs too, and they are dumped
                 // by themselves. Numbers have to be accepted where the server gives them.
                 let (only, overriding) = match engine {
                     Engine::Postgres => ("ONLY ", " OVERRIDING SYSTEM VALUE"),
-                    Engine::Mysql | Engine::Sqlite | Engine::Redis | Engine::DynamoDb => ("", ""),
+                    _ => ("", ""),
                 };
                 rows.head = format!("INSERT INTO {name} ({columns}){overriding} VALUES");
+                let is_numbered = engine == Engine::SqlServer && table.columns.iter().any(|column| column.identity);
+                if is_numbered {
+                    writeln!(rows.out, "SET IDENTITY_INSERT {name} ON\nGO\n")?;
+                }
                 self.fetch(&format!("SELECT {columns} FROM {only}{name}"), Window::ALL, &mut rows, false).await?;
                 rows.end_statement()?;
+                if is_numbered {
+                    writeln!(rows.out, "SET IDENTITY_INSERT {name} OFF\nGO\n")?;
+                }
             }
         }
         let count = rows.count;
 
         let mut parts = |kind: PartKind| -> Result<()> {
             for object in &objects {
-                for sql in object.parts(kind).filter_map(|part| part.statement(engine, &object.name)) {
+                for sql in object
+                    .parts(kind)
+                    .filter_map(|part| part.statement(&name_inside(engine, &dump.schema, &object.name)))
+                {
                     script.statement(&sql, kind == PartKind::Trigger)?;
                 }
             }
@@ -191,6 +201,14 @@ fn settings_to_read(engine: Engine) -> &'static [&'static str] {
             "START TRANSACTION WITH CONSISTENT SNAPSHOT",
         ],
         Engine::Sqlite => &["BEGIN"],
+        Engine::SqlServer => &[
+            // Not every database keeps old versions of its rows. Then others have to wait.
+            "IF (SELECT snapshot_isolation_state FROM sys.databases WHERE database_id = DB_ID()) = 1
+                 SET TRANSACTION ISOLATION LEVEL SNAPSHOT
+             ELSE
+                 SET TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+            "BEGIN TRANSACTION",
+        ],
         Engine::Redis | Engine::DynamoDb => &[],
     }
 }
@@ -209,6 +227,8 @@ fn settings_to_run(engine: Engine) -> &'static [&'static str] {
         Engine::Mysql => &["SET NAMES utf8mb4", "SET time_zone = '+00:00'", "SET foreign_key_checks = 0"],
         // Inside of a transaction, this setting would do nothing.
         Engine::Sqlite => &["PRAGMA foreign_keys = OFF", "BEGIN"],
+        // The language of a login can swap day and month.
+        Engine::SqlServer => &["SET XACT_ABORT ON", "SET DATEFORMAT ymd", "BEGIN TRANSACTION"],
         Engine::Redis | Engine::DynamoDb => &[],
     }
 }
@@ -256,6 +276,9 @@ impl<W: Write> Script<W> {
         let line_break = if last == Some(TokenKind::Comment) { "\n" } else { "" };
         if has_body && self.engine == Engine::Mysql {
             writeln!(self.out, "DELIMITER ;;\n{sql}{line_break};;\nDELIMITER ;\n")?;
+        } else if self.engine == Engine::SqlServer {
+            // A view or a routine has to be alone in its batch.
+            writeln!(self.out, "{sql}\nGO\n")?;
         } else {
             writeln!(self.out, "{sql}{line_break};\n")?;
         }
@@ -332,7 +355,7 @@ struct Rows<W, P> {
 impl<W: Write, P: FnMut(usize) -> bool> Rows<W, P> {
     fn end_statement(&mut self) -> Result<()> {
         if self.batch > 0 {
-            writeln!(self.out, ";\n")?;
+            writeln!(self.out, "{}\n", if self.engine == Engine::SqlServer { "\nGO" } else { ";" })?;
         }
         (self.batch, self.size) = (0, 0);
         match (self.progress)(self.count) {

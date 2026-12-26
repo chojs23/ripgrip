@@ -45,8 +45,8 @@ pub fn toggle_block_comment(text: &str, selection: Range<usize>, dialect: Dialec
         return Some((Edit { range, text: left.to_owned() }, selected));
     }
     let inside = &text[selection.clone()];
-    // Only PostgreSQL knows a comment inside of another one.
-    if inside.contains("*/") && dialect != Dialect::Postgres {
+    // Only these know a comment inside of another one.
+    if inside.contains("*/") && !matches!(dialect, Dialect::Postgres | Dialect::TSql) {
         return None;
     }
     let commented = format!("/* {inside} */");

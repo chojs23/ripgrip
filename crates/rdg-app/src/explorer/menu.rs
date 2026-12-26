@@ -321,7 +321,10 @@ fn open_menu(
                     tr!("Show Diagram"),
                     Action::ShowDiagram { source, schema: schema.clone(), table: None },
                 ))
-                .item(item(tr!("Compare Structure…"), Action::CompareStructure { source, schema: schema.clone() }))
+                .when(engine.can_compare(), |menu| {
+                    let compare = Action::CompareStructure { source, schema: schema.clone() };
+                    menu.item(item(tr!("Compare Structure…"), compare))
+                })
                 .item(item(tr!("Dump to SQL File…"), Action::Dump { source, schema, table: None }))
             })
             .item(item(tr!("Hide Schema"), Action::HideSchema { source, schema: name.clone() }))
@@ -438,7 +441,7 @@ fn change_menu(
     }
     let mut entries = Vec::new();
     let can_have_schemas = match node.target {
-        Target::Database => engine == Engine::Postgres,
+        Target::Database => engine.has_databases(),
         // With a database in its settings, the explorer would not show another one.
         Target::Source => engine == Engine::Mysql && database.is_empty(),
         _ => false,

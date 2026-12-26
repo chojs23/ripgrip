@@ -3,7 +3,9 @@
 use std::path::PathBuf;
 
 use crate::{
-    ColumnInfo, Engine, Value, edit,
+    ColumnInfo, Engine, Value,
+    copy::{Family, is_datetime, mssql_time},
+    edit,
     records::{Layout, Record},
     value::unhex,
 };
@@ -33,6 +35,13 @@ impl Import {
         let table = self.table_name(engine);
         let names: Vec<String> = self.columns.iter().map(|(column, _)| edit::quote(engine, &column.name)).collect();
         format!("INSERT INTO {table} ({}) VALUES ", names.join(", "))
+    }
+
+    /// The start of an `INSERT` into a table that only this statement knows, with the same types.
+    pub(crate) fn head_of_trial(&self) -> String {
+        let columns = self.columns.iter().enumerate();
+        let columns = columns.map(|(index, (column, _))| format!("c{index} {}", column.type_name));
+        format!("DECLARE @trial TABLE ({}); INSERT INTO @trial VALUES ", columns.collect::<Vec<_>>().join(", "))
     }
 
     pub(crate) fn table_name(&self, engine: Engine) -> String {
@@ -85,7 +94,7 @@ pub(crate) fn is_flag(engine: Engine, type_name: &str) -> bool {
 /// write a value in another way.
 fn value(engine: Engine, column: &ColumnInfo, text: &str) -> String {
     let type_name = column.type_name.to_ascii_lowercase();
-    let is_binary = ["blob", "binary", "bytea"].iter().any(|name| type_name.contains(name));
+    let is_binary = ["blob", "binary", "bytea", "image"].iter().any(|name| type_name.contains(name));
     if let Some(bytes) = text.strip_prefix("0x").filter(|_| is_binary).and_then(unhex) {
         return edit::literal(engine, &Value::Bytes(bytes));
     }
@@ -93,6 +102,9 @@ fn value(engine: Engine, column: &ColumnInfo, text: &str) -> String {
     match text.to_ascii_lowercase().as_str() {
         "true" if is_flag => "1".into(),
         "false" if is_flag => "0".into(),
+        _ if engine == Engine::SqlServer && Family::of(engine, &type_name).is_time() => {
+            edit::literal(engine, &Value::Text(mssql_time(text, is_datetime(&type_name))))
+        }
         _ => edit::literal(engine, &Value::Text(text.to_owned())),
     }
 }

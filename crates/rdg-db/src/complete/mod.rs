@@ -11,7 +11,7 @@ use std::{collections::HashSet, ops::Range};
 
 use rdg_sql::{
     CompletionContext, Expected, Function, KEYWORDS, REDIS_COMMANDS, TokenKind, completion_context, functions,
-    is_keyword, partiql, statement_at, tokenize, unquote,
+    is_keyword, partiql, statement_at, tokenize, tsql, unquote,
 };
 
 pub use templates::Template;
@@ -161,16 +161,27 @@ fn by_context(
             found.extend(words(partiql::KEYWORDS, case));
         }
         Expected::Expression => {
-            found.extend(called(catalog, engine, text, context.prefix.end, case));
-            found.extend(words(KEYWORDS, case));
+            if is_call(engine, &text[..context.prefix.start]) {
+                found.extend(called(catalog, engine, RoutineKind::Procedure, text, context.prefix.end));
+            }
+            found.extend(called(catalog, engine, RoutineKind::Function, text, context.prefix.end));
+            found.extend(built_in(engine, text, context.prefix.end, case));
+            found.extend(keywords(engine, case));
         }
         Expected::Statement => {
-            found.extend(words(STATEMENTS, case));
+            found.extend(words(if engine == Engine::SqlServer { MSSQL_STATEMENTS } else { STATEMENTS }, case));
             found.extend(templates::own(own));
-            found.extend(words(KEYWORDS, case));
-            found.extend(templates::for_statement(own, case));
+            found.extend(keywords(engine, case));
+            found.extend(templates::for_statement(own, engine, case));
         }
-        Expected::Member(_) | Expected::Nothing => {}
+        Expected::Member(ref qualifier) => {
+            if let Some((catalog, schema)) = catalog.and_then(|catalog| Some((catalog, catalog.schema(qualifier)?))) {
+                for kind in [RoutineKind::Procedure, RoutineKind::Function] {
+                    found.extend(called_in(catalog, schema, engine, kind));
+                }
+            }
+        }
+        Expected::Nothing => {}
     }
     found
 }
@@ -192,6 +203,29 @@ const STATEMENTS: &[&str] = &[
     "COMMIT",
     "ROLLBACK",
     "TRUNCATE",
+];
+
+const MSSQL_STATEMENTS: &[&str] = &[
+    "SELECT",
+    "SELECT TOP",
+    "INSERT INTO",
+    "UPDATE",
+    "DELETE FROM",
+    "WITH",
+    "MERGE INTO",
+    "EXEC",
+    "DECLARE",
+    "CREATE TABLE",
+    "CREATE INDEX",
+    "CREATE VIEW",
+    "CREATE OR ALTER PROCEDURE",
+    "ALTER TABLE",
+    "DROP TABLE",
+    "BEGIN TRANSACTION",
+    "COMMIT",
+    "ROLLBACK",
+    "TRUNCATE TABLE",
+    "GO",
 ];
 
 /// Whether keywords are written in capitals.
@@ -335,41 +369,78 @@ fn named(engine: Engine, name: &str, kind: CandidateKind, detail: &str) -> Candi
     Candidate::new(name, identifier(engine, name), kind).detail(detail)
 }
 
-/// The functions of the catalog and those of the database itself.
-fn called(catalog: Option<&Catalog>, engine: Engine, text: &str, end: usize, case: Case) -> Vec<Candidate> {
-    // The parentheses can already be there.
-    let is_open = text[end..].starts_with('(');
-    let candidate = |label: &str, insert: String, arguments: &str| {
-        let candidate = Candidate::new(label, insert, CandidateKind::Function).detail(format!("({arguments})"));
-        if is_open {
-            return candidate;
-        }
-        let insert = format!("{}()", candidate.insert);
-        let stops = match arguments.is_empty() {
-            true => Vec::new(),
-            false => vec![insert.len() - 1..insert.len() - 1, insert.len()..insert.len()],
-        };
-        Candidate { insert, stops, ..candidate }
-    };
+/// Whether a procedure comes next.
+fn is_call(engine: Engine, before: &str) -> bool {
+    let last = tokenize(before, engine.dialect()).into_iter().rfind(|token| !token.is_trivia());
+    last.is_some_and(|token| {
+        ["CALL", "EXEC", "EXECUTE"].iter().any(|word| before[token.range()].eq_ignore_ascii_case(word))
+    })
+}
+
+/// The functions or the procedures of the catalog.
+fn called(catalog: Option<&Catalog>, engine: Engine, kind: RoutineKind, text: &str, end: usize) -> Vec<Candidate> {
     let mut found = Vec::new();
     for schema in catalog.into_iter().flat_map(|catalog| &catalog.schemas) {
         let is_default = catalog.is_some_and(|catalog| catalog.default_schema.as_ref() == Some(&schema.name));
-        for routine in schema.routines.iter().filter(|routine| routine.kind == RoutineKind::Function) {
+        for routine in schema.routines.iter().filter(|routine| routine.kind == kind) {
             let name = identifier(engine, &routine.name);
-            let insert = if is_default { name } else { format!("{}.{name}", identifier(engine, &schema.name)) };
-            found.push(candidate(&routine.name, insert, &routine.arguments));
+            // SQL Server only finds its own functions without a schema.
+            let is_short = is_default && engine != Engine::SqlServer;
+            let insert = if is_short { name } else { format!("{}.{name}", identifier(engine, &schema.name)) };
+            // There a procedure gets its values without parentheses.
+            let is_open = engine == Engine::SqlServer && kind == RoutineKind::Procedure;
+            found.push(call(&routine.name, insert, &routine.arguments, is_open || text[end..].starts_with('(')));
         }
     }
-    let own = |function: &Function| candidate(function.name, case.write(function.name), function.arguments);
-    // Functions are mostly written small, also between keywords in capitals.
-    let own_small = |function: &Function| candidate(function.name, function.name.to_owned(), function.arguments);
-    let is_typed_large = case == Case::Upper && text[..end].ends_with(char::is_uppercase);
-    found.extend(functions(engine.dialect()).map(|f| if is_typed_large { own(f) } else { own_small(f) }));
     found
+}
+
+/// The same behind the name of a schema and a dot.
+fn called_in(catalog: &Catalog, schema: &Schema, engine: Engine, kind: RoutineKind) -> Vec<Candidate> {
+    let own = format!("{}.", identifier(engine, &schema.name));
+    let cut = |routine: Candidate| {
+        let insert = routine.insert.strip_prefix(&own)?.to_owned();
+        let shift = |stop: Range<usize>| stop.start - own.len()..stop.end - own.len();
+        Some(Candidate { insert, stops: routine.stops.into_iter().map(shift).collect(), ..routine })
+    };
+    called(Some(catalog), engine, kind, "", 0).into_iter().filter_map(cut).collect()
+}
+
+/// The functions of the database itself.
+fn built_in(engine: Engine, text: &str, end: usize, case: Case) -> impl Iterator<Item = Candidate> {
+    // Functions are mostly written small, also between keywords in capitals.
+    let is_large = case == Case::Upper && text[..end].ends_with(char::is_uppercase);
+    let is_open = text[end..].starts_with('(');
+    functions(engine.dialect()).map(move |function: &Function| {
+        let insert = if is_large { case.write(function.name) } else { function.name.to_owned() };
+        call(function.name, insert, function.arguments, is_open)
+    })
+}
+
+/// A name with parentheses, unless they are there already.
+fn call(label: &str, insert: String, arguments: &str, is_open: bool) -> Candidate {
+    let candidate = Candidate::new(label, insert, CandidateKind::Function).detail(format!("({arguments})"));
+    if is_open {
+        return candidate;
+    }
+    let insert = format!("{}()", candidate.insert);
+    let stops = match arguments.is_empty() {
+        true => Vec::new(),
+        false => vec![insert.len() - 1..insert.len() - 1, insert.len()..insert.len()],
+    };
+    Candidate { insert, stops, ..candidate }
 }
 
 fn words(keywords: &[&str], case: Case) -> impl Iterator<Item = Candidate> {
     keywords.iter().map(move |word| Candidate::new(word.to_lowercase(), case.write(word), CandidateKind::Keyword))
+}
+
+/// All words of the language.
+fn keywords(engine: Engine, case: Case) -> Vec<Candidate> {
+    match engine {
+        Engine::SqlServer => words(&tsql::keywords().collect::<Vec<_>>(), case).collect(),
+        _ => words(KEYWORDS, case).collect(),
+    }
 }
 
 /// Quotes a name only if it would not survive unquoted.
@@ -381,6 +452,9 @@ pub fn identifier(engine: Engine, name: &str) -> String {
         && engine != Engine::DynamoDb
         // Postgres folds unquoted names to lower case.
         && (engine != Engine::Postgres || !name.bytes().any(|b| b.is_ascii_uppercase()))
-        && !is_keyword(name);
+        && match engine {
+            Engine::SqlServer => !tsql::needs_brackets(name),
+            _ => !is_keyword(name),
+        };
     if plain { name.to_owned() } else { quote(engine, name) }
 }

@@ -4,7 +4,7 @@ use rdg_sql::Dialect;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::Ssh;
+use crate::{ColumnInfo, DbError, ErrorKind, Ssh};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -16,10 +16,12 @@ pub enum Engine {
     Redis,
     /// Has tables, but only their keys have fixed columns. It knows a small part of SQL.
     DynamoDb,
+    SqlServer,
 }
 
 impl Engine {
-    pub const ALL: [Engine; 5] = [Engine::Postgres, Engine::Mysql, Engine::Sqlite, Engine::Redis, Engine::DynamoDb];
+    pub const ALL: [Engine; 6] =
+        [Engine::Postgres, Engine::Mysql, Engine::SqlServer, Engine::Sqlite, Engine::Redis, Engine::DynamoDb];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -28,6 +30,7 @@ impl Engine {
             Engine::Sqlite => "SQLite",
             Engine::Redis => "Redis",
             Engine::DynamoDb => "DynamoDB",
+            Engine::SqlServer => "SQL Server",
         }
     }
 
@@ -37,6 +40,7 @@ impl Engine {
             Engine::Mysql => 3306,
             Engine::Sqlite | Engine::DynamoDb => 0,
             Engine::Redis => 6379,
+            Engine::SqlServer => 1433,
         }
     }
 
@@ -47,6 +51,7 @@ impl Engine {
             Engine::Sqlite => Dialect::Sqlite,
             Engine::Redis => Dialect::Redis,
             Engine::DynamoDb => Dialect::PartiQl,
+            Engine::SqlServer => Dialect::TSql,
         }
     }
 
@@ -62,7 +67,31 @@ impl Engine {
 
     /// Whether a plan can hold measured times.
     pub fn can_analyze(self) -> bool {
-        matches!(self, Engine::Postgres | Engine::Mysql)
+        matches!(self, Engine::Postgres | Engine::Mysql | Engine::SqlServer)
+    }
+
+    /// Whether the app can compare two schemas. SQL Server gives a constraint without a name another
+    /// one each time, so equal tables would look different there.
+    pub fn can_compare(self) -> bool {
+        self.is_relational() && self != Engine::SqlServer
+    }
+
+    /// What the server puts into a column of a new row by itself, so that an `INSERT` without a list of
+    /// columns has no value for it.
+    pub(crate) fn leaves_out(self, column: &ColumnInfo) -> bool {
+        match self {
+            Engine::Sqlite => column.generated,
+            // A `rowversion` wants the word `DEFAULT`.
+            Engine::SqlServer => {
+                column.identity || column.generated && !column.type_name.eq_ignore_ascii_case("rowversion")
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether each connection is for one database, and the server has others.
+    pub fn has_databases(self) -> bool {
+        matches!(self, Engine::Postgres | Engine::SqlServer)
     }
 
     /// Whether it has users that get rights with SQL.
@@ -249,8 +278,8 @@ impl DataSource {
 
     /// Another database on the same server.
     ///
-    /// A PostgreSQL connection only sees one database, so each of them works like a data
-    /// source of its own. The id is always the same for the same name.
+    /// A connection to PostgreSQL only sees one database. One to SQL Server sees all, but their
+    /// lists of tables are apart. So each of them works like a data source of its own. The id is always the same for the same name.
     pub fn for_database(&self, name: &str) -> Self {
         Self {
             id: Uuid::new_v5(&self.id, name.as_bytes()),
@@ -276,6 +305,26 @@ impl DataSource {
         match self.parent {
             Some(_) => format!("{} / {}", self.name, self.database),
             None => self.name.clone(),
+        }
+    }
+
+    /// The host, and the name of one of several SQL Servers on it, as in `localhost\SQLEXPRESS`.
+    pub fn server(&self) -> (&str, Option<&str>) {
+        match self.host.split_once('\\') {
+            Some((host, name)) if self.engine == Engine::SqlServer => (host, Some(name.trim())),
+            _ => (&self.host, None),
+        }
+    }
+
+    /// The host for somebody who only gets there through a tunnel, and so cannot ask it for the port
+    /// that belongs to a name.
+    pub(crate) fn host_behind_tunnel(&self) -> crate::Result<&str> {
+        match self.server() {
+            (_, Some(name)) if self.port == self.engine.default_port() => Err(DbError::new(
+                ErrorKind::Connection,
+                format!("The port of {name} is not known on this side of the tunnel. Write it next to the host."),
+            )),
+            (host, _) => Ok(host),
         }
     }
 

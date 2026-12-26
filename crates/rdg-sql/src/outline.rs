@@ -17,6 +17,7 @@ pub struct Outline<'a> {
     pub tokens: Vec<Token>,
     pub queries: Vec<Query>,
     pub ctes: Vec<Cte>,
+    dialect: Dialect,
     roles: Vec<Role>,
     /// The innermost query around each token.
     around: Vec<Option<usize>>,
@@ -169,7 +170,8 @@ impl<'a> Outline<'a> {
             token.end += statement.start;
         }
         let roles = vec![Role::Used; tokens.len()];
-        let mut outline = Self { text, tokens, queries: Vec::new(), ctes: Vec::new(), roles, around: Vec::new() };
+        let mut outline =
+            Self { text, tokens, queries: Vec::new(), ctes: Vec::new(), dialect, roles, around: Vec::new() };
         if is_expression {
             outline.read_side(0..outline.tokens.len(), None, Some(ClauseKind::Select));
         } else {
@@ -478,7 +480,12 @@ impl<'a> Outline<'a> {
             clauses.push(Clause { kind, body: head.end..span.end, head });
         }
 
-        for Clause { kind, body, .. } in clauses.clone() {
+        // The table that an `UPDATE` of SQL Server names can be an alias from its `FROM`.
+        let mut in_order = clauses.clone();
+        if self.dialect == Dialect::TSql {
+            in_order.sort_by_key(|clause| clause.kind == ClauseKind::Target);
+        }
+        for Clause { kind, body, .. } in in_order {
             match kind {
                 ClauseKind::Select | ClauseKind::Returning => self.read_items(body, query),
                 ClauseKind::From => self.read_sources(body, query),
@@ -544,6 +551,9 @@ impl<'a> Outline<'a> {
             while self.is_any(index + length, &["ALL", "DISTINCT", "SQL_CALC_FOUND_ROWS", "STRAIGHT_JOIN"]) {
                 length += 1;
             }
+            if self.dialect == Dialect::TSql && self.is(index + length, "TOP") {
+                length = self.top_end(index + length) - index;
+            }
             // `DISTINCT ON (a, b)` in PostgreSQL
             if self.is(index + length, "ON") && self.is(index + length + 1, "(") {
                 length = self.close(index + length + 1) + 1 - index;
@@ -551,8 +561,10 @@ impl<'a> Outline<'a> {
             return Some((Select, length));
         }
         if first("INSERT") || first("REPLACE") {
-            let into = (index..self.tokens.len().min(index + 6)).find(|i| self.is(*i, "INTO"))?;
-            return Some((Target, into + 1 - index));
+            let into = (index..self.tokens.len().min(index + 6)).find(|i| self.is(*i, "INTO"));
+            // Only SQL Server knows an `INSERT` without it.
+            let length = into.map(|into| into + 1 - index).or((self.dialect == Dialect::TSql).then_some(1))?;
+            return Some((Target, length));
         }
         if first("UPDATE") {
             let mut length = 1;
@@ -587,10 +599,19 @@ impl<'a> Outline<'a> {
             () if is("RETURNING") => Some((Returning, 1)),
             () if is("SET") && current == Some(Target) => Some((Set, 1)),
             () if is("VALUES") && (index == start || current == Some(Target)) => Some((Values, 1)),
+            // What SQL Server returns of the changed rows, and what it is told about the way.
+            () if self.dialect == Dialect::TSql && (is("OUTPUT") || is("OPTION")) => Some((Other, 1)),
             () if self.is_conflict(index) => Some((Conflict, if self.is(index + 1, "CONFLICT") { 2 } else { 3 })),
             () if is("FOR") && current != Some(Select) || is("INTO") => Some((Other, 1)),
             () => None,
         }
+    }
+
+    /// The end of `TOP (10) PERCENT WITH TIES`, which can also be `TOP 10`.
+    fn top_end(&self, top: usize) -> usize {
+        let mut end = if self.is(top + 1, "(") { self.close(top + 1) + 1 } else { top + 2 };
+        end += usize::from(self.is(end, "PERCENT"));
+        if self.is(end, "WITH") && self.is(end + 1, "TIES") { end + 2 } else { end }
     }
 
     /// Looks for queries in the parentheses of an expression.
@@ -609,6 +630,18 @@ impl<'a> Outline<'a> {
     fn read_items(&mut self, span: Span, query: usize) {
         for part in self.list(span) {
             let last = part.end - 1;
+            // `SELECT total = price * count`
+            if self.dialect == Dialect::TSql
+                && part.len() > 2
+                && self.is_name(part.start)
+                && self.is(part.start + 1, "=")
+            {
+                self.roles[part.start] = Role::ItemAlias(query, self.queries[query].items.len());
+                let (value, alias) = (part.start + 2..part.end, Some(part.start));
+                self.queries[query].items.push(Item { value, alias, is_star: false });
+                self.read_groups(part, query);
+                continue;
+            }
             let alias = (part.len() > 1 && self.is_item_alias(&part)).then_some(last);
             let has_as = alias.is_some() && self.is(last - 1, "AS");
             let value = part.start..if alias.is_some() { last - usize::from(has_as) } else { part.end };
@@ -642,9 +675,17 @@ impl<'a> Outline<'a> {
     }
 
     fn read_target(&mut self, span: Span, query: usize) {
+        let place = self.queries[query].sources.len();
+        if span.len() == 1 && self.is_name(span.start) {
+            let is_same = |source: &Source| self.label(source).is_some_and(|label| self.is(span.start, &label));
+            if let Some(source) = self.queries[query].sources.iter().position(is_same) {
+                self.queries[query].target = Some(source);
+                return;
+            }
+        }
         self.read_sources(span.clone(), query);
-        let Some(source) = self.queries[query].sources.first().cloned() else { return };
-        self.queries[query].target = Some(0);
+        let Some(source) = self.queries[query].sources.get(place).cloned() else { return };
+        self.queries[query].target = Some(place);
         // The columns of an `INSERT` look like those of an alias.
         let open = source.alias.map_or(source.span.end, |alias| alias + 1);
         if self.is_any(self.queries[query].span.start, &["INSERT", "REPLACE"]) && self.is(open, "(") {
@@ -654,7 +695,7 @@ impl<'a> Outline<'a> {
                     self.roles[index] = Role::TargetColumn(query);
                 }
             }
-            self.queries[query].sources[0].columns.clear();
+            self.queries[query].sources[place].columns.clear();
             self.queries[query].columns = columns;
         }
     }
@@ -681,7 +722,8 @@ impl<'a> Outline<'a> {
         }
         let is_word = |i: &usize| self.is_any(*i, &["NATURAL", "LEFT", "RIGHT", "FULL", "INNER", "CROSS", "OUTER"]);
         let join = (index..).find(|i| !is_word(i))?;
-        self.is(join, "JOIN").then_some(index..join + 1)
+        let is_join = self.is(join, "JOIN") || self.dialect == Dialect::TSql && self.is(join, "APPLY");
+        is_join.then_some(index..join + 1)
     }
 
     /// Reads the tables of `FROM` with their joins.
@@ -718,12 +760,21 @@ impl<'a> Outline<'a> {
             } else if self.is_name(index) {
                 let mut names = vec![index];
                 index += 1;
-                while self.is(index, ".") && self.is_name(index + 1) {
-                    names.push(index + 1);
-                    index += 2;
+                while self.is(index, ".") {
+                    // `shop..orders` leaves out the schema.
+                    let name = index + 1 + usize::from(self.dialect == Dialect::TSql && self.is(index + 1, "."));
+                    if !self.is_name(name) {
+                        break;
+                    }
+                    names.push(name);
+                    index = name + 1;
                 }
                 let is_write = self.is_any(self.queries[query].span.start, &["INSERT", "REPLACE"]) && number == 0;
-                if self.is(index, "(") && !is_write {
+                if self.dialect == Dialect::TSql && self.is_any(index, &["PIVOT", "UNPIVOT"]) {
+                    // It makes new columns of the values in the table.
+                    index = self.close(index + 1).min(span.end) + 1;
+                    Origin::Function
+                } else if self.is(index, "(") && !is_write {
                     let close = self.close(index).min(span.end);
                     self.read_groups(index..close, query);
                     index = close + 1;
@@ -734,6 +785,10 @@ impl<'a> Outline<'a> {
                     schemas.iter().for_each(|schema| self.roles[*schema] = Role::Schema);
                     Origin::Table(names)
                 }
+            } else if self.dialect == Dialect::TSql && self.tokens[index].kind == TokenKind::Param {
+                // A variable with rows
+                index += 1;
+                Origin::Function
             } else {
                 index += 1;
                 continue;
@@ -749,6 +804,11 @@ impl<'a> Outline<'a> {
     fn read_alias(&mut self, mut index: usize, end: usize, source: &mut Source, query: usize) -> usize {
         if self.is(index, "WITH") && self.is(index + 1, "ORDINALITY") {
             index += 2;
+        }
+        // `OPENJSON(…) WITH (id int) AS t`
+        let has_types = self.dialect == Dialect::TSql && matches!(source.origin, Origin::Function);
+        if has_types && self.is(index, "WITH") && self.is(index + 1, "(") {
+            index = (self.close(index + 1) + 1).min(end);
         }
         let at = index + usize::from(self.is(index, "AS"));
         // These come after a table, and are no names for it.

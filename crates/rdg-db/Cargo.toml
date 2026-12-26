@@ -26,6 +26,7 @@ jiff.workspace = true
 log.workspace = true
 keyring.workspace = true
 mysql_async.workspace = true
+quick-xml.workspace = true
 rdg-sql.workspace = true
 regex.workspace = true
 rusqlite.workspace = true

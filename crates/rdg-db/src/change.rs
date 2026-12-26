@@ -2,7 +2,11 @@
 
 use std::collections::HashSet;
 
-use crate::{Catalog, DbObject, Engine, ObjectKind, RoutineKind, TableKind, complete::identifier};
+use crate::{
+    Catalog, DbObject, Engine, ObjectKind, RoutineKind, TableKind, Value,
+    complete::identifier,
+    edit::{literal, quote},
+};
 
 /// Something in a database that can be changed by itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,6 +87,7 @@ pub fn rename(engine: Engine, item: &Item, name: &str) -> Option<String> {
         (Engine::Redis | Engine::DynamoDb, _) => return None,
         (Engine::Postgres, Item::Schema(old)) => format!("ALTER SCHEMA {} RENAME TO {to}", identifier(engine, old)),
         (_, Item::Schema(_)) => return None,
+        (Engine::SqlServer, item) => return mssql_rename(item, name),
 
         (Engine::Postgres, Item::Object(object)) => {
             format!("ALTER {} {} RENAME TO {to}", keyword(engine, &object.kind), signature(engine, object))
@@ -115,6 +120,58 @@ pub fn rename(engine: Engine, item: &Item, name: &str) -> Option<String> {
     })
 }
 
+/// There is a procedure for this in place of a statement. The text of a view or a routine would keep
+/// the old name, so these have to be made again.
+fn mssql_rename(item: &Item, name: &str) -> Option<String> {
+    let engine = Engine::SqlServer;
+    let of_table = |table: &DbObject, part: &str| {
+        format!("{}.{}.{}", quote(engine, &table.schema), quote(engine, &table.name), quote(engine, part))
+    };
+    let (old, what) = match item {
+        Item::Object(DbObject { schema, name, kind: ObjectKind::Table(kind) }) if !kind.is_view() => {
+            (format!("{}.{}", quote(engine, schema), quote(engine, name)), "OBJECT")
+        }
+        Item::Part { table, name, kind: PartKind::Column } => (of_table(table, name), "COLUMN"),
+        Item::Part { table, name, kind: PartKind::Index } => (of_table(table, name), "INDEX"),
+        Item::Part { table, name, .. } => {
+            (format!("{}.{}", quote(engine, &table.schema), quote(engine, name)), "OBJECT")
+        }
+        _ => return None,
+    };
+    let [old, new, what] = [&old, name, what].map(mssql_text);
+    Some(format!("EXEC sp_rename {old}, {new}, {what}"))
+}
+
+fn mssql_text(text: &str) -> String {
+    literal(Engine::SqlServer, &Value::Text(text.to_owned()))
+}
+
+/// Sets the comment of a table or a view, or of one of its columns. It is a property with a name that
+/// all tools agree on. `None` if there is nothing to change.
+pub(crate) fn mssql_comment(
+    schema: &str,
+    table: &str,
+    column: Option<&str>,
+    before: &str,
+    after: &str,
+    is_view: bool,
+) -> Option<String> {
+    let procedure = match (before.is_empty(), after.is_empty()) {
+        _ if before == after => return None,
+        (true, _) => "sp_addextendedproperty",
+        (_, true) => "sp_dropextendedproperty",
+        _ => "sp_updateextendedproperty",
+    };
+    let value = if after.is_empty() { String::new() } else { format!("{}, ", mssql_text(after)) };
+    let level = if is_view { "VIEW" } else { "TABLE" };
+    let column = column.map(|column| format!(", N'COLUMN', {}", mssql_text(column))).unwrap_or_default();
+    Some(format!(
+        "EXEC sys.{procedure} N'MS_Description', {value}N'SCHEMA', {}, N'{level}', {}{column}",
+        mssql_text(schema),
+        mssql_text(table)
+    ))
+}
+
 /// Only PostgreSQL drops what depends on an object along with it.
 pub fn can_cascade(engine: Engine) -> bool {
     engine == Engine::Postgres
@@ -139,8 +196,11 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
                 (Engine::Postgres | Engine::Sqlite, PartKind::Index) => {
                     format!("DROP INDEX {}", path(engine, &table.schema, name))
                 }
-                (Engine::Postgres, PartKind::Constraint | PartKind::ForeignKey) => {
+                (Engine::Postgres | Engine::SqlServer, PartKind::Constraint | PartKind::ForeignKey) => {
                     format!("{alter} CONSTRAINT {quoted}")
+                }
+                (Engine::SqlServer, PartKind::Index) => {
+                    format!("DROP INDEX {quoted} ON {}", signature(engine, table))
                 }
             }
         }
@@ -175,7 +235,17 @@ pub fn drop_all(engine: Engine, items: &[Item], catalog: Option<&Catalog>, casca
         };
         // Tables can refer to each other in a circle. The server then has the last word.
         let next = left.iter().position(is_free).unwrap_or(0);
-        statements.push(drop(engine, left.remove(next).0, cascade)?);
+        let item = left.remove(next).0;
+        statements.push(drop(engine, item, cascade)?);
+        // The default is an object of its own there, and holds on to the column.
+        if let (Engine::SqlServer, Item::Part { table, name, kind: PartKind::Column }) = (engine, item)
+            && let Some((_, known)) = catalog.and_then(|catalog| catalog.table(Some(&table.schema), &table.name))
+            && let Some(default) = known.columns.iter().find(|c| c.name == *name).and_then(|c| c.default_name.as_ref())
+        {
+            let both = format!("DROP CONSTRAINT {}, COLUMN", identifier(engine, default));
+            let last = statements.last_mut().expect("just pushed");
+            *last = last.replacen("DROP COLUMN", &both, 1);
+        }
     }
     Some(statements)
 }

@@ -2,7 +2,7 @@
 
 use crate::{
     ColumnInfo, DbObject, Engine, ForeignKey, Index, ObjectKind, Table, TableKind, Value,
-    change::{self, Item, PartKind, path},
+    change::{self, Item, PartKind, mssql_comment, path},
     complete::identifier,
     edit::literal,
 };
@@ -30,14 +30,14 @@ pub struct DesignedColumn {
 pub fn key_type(engine: Engine) -> &'static str {
     match engine {
         Engine::Postgres => "integer",
-        Engine::Mysql => "int",
+        Engine::Mysql | Engine::SqlServer => "int",
         Engine::Sqlite | Engine::Redis | Engine::DynamoDb => "INTEGER",
     }
 }
 
 /// SQLite can only add, rename and drop columns. It has no comments either.
 pub fn can_change_columns(engine: Engine) -> bool {
-    matches!(engine, Engine::Postgres | Engine::Mysql)
+    matches!(engine, Engine::Postgres | Engine::Mysql | Engine::SqlServer)
 }
 
 fn primary_key(columns: &[ColumnInfo]) -> Vec<&str> {
@@ -133,6 +133,13 @@ impl Design {
             statements.extend(table_comment.map(|comment| comment_on_table(&table, comment)));
             statements.extend(comments.map(|(info, comment)| comment_on_column(&table, &info.name, comment)));
         }
+        if engine == Engine::SqlServer {
+            let comment = |column, text: &str| mssql_comment(&self.schema, &self.name, column, "", text, false);
+            statements.extend(comment(None, &self.comment));
+            for info in &infos {
+                statements.extend(comment(Some(&info.name), info.comment.as_deref().unwrap_or_default()));
+            }
+        }
         Ok(statements)
     }
 
@@ -176,6 +183,9 @@ impl Design {
             statements.extend(match engine {
                 Engine::Postgres => Some(comment_on_table(&table, &self.comment)),
                 Engine::Mysql => Some(format!("ALTER TABLE {table} COMMENT = {}", text(engine, &self.comment))),
+                Engine::SqlServer => {
+                    mssql_comment(&self.schema, &old.name, None, &before.comment, &self.comment, false)
+                }
                 Engine::Sqlite | Engine::Redis | Engine::DynamoDb => None,
             });
         }
@@ -199,20 +209,29 @@ impl Design {
         }
         if key_changed && !old_key.is_empty() {
             clauses.push(match (engine, primary_index(old)) {
-                (Engine::Postgres, Some(index)) => format!("DROP CONSTRAINT {}", identifier(engine, &index.name)),
+                (Engine::Postgres | Engine::SqlServer, Some(index)) => {
+                    format!("DROP CONSTRAINT {}", identifier(engine, &index.name))
+                }
                 _ => "DROP PRIMARY KEY".into(),
             });
         }
         for column in &old.columns {
             if !self.columns.iter().any(|kept| kept.origin.as_ref() == Some(&column.name)) {
-                clauses.push(format!("DROP COLUMN {}", identifier(engine, &column.name)));
+                let default = column.default_name.as_ref().filter(|_| engine == Engine::SqlServer);
+                let default = default.map(|name| format!("CONSTRAINT {}, ", identifier(engine, name)));
+                let default = default.unwrap_or_default();
+                clauses.push(format!("DROP {default}COLUMN {}", identifier(engine, &column.name)));
             }
         }
         for DesignedColumn { origin, info } in &self.columns {
             let name = identifier(engine, &info.name);
             let Some(before) = origin.as_deref().and_then(find) else {
-                clauses.push(format!("ADD COLUMN {}", definition(engine, info)));
-                comments.extend(info.comment.as_ref().map(|comment| comment_on_column(table, &info.name, comment)));
+                let column = if engine == Engine::SqlServer { "" } else { "COLUMN " };
+                clauses.push(format!("ADD {column}{}", definition(engine, info)));
+                comments.extend(info.comment.as_ref().and_then(|comment| match engine {
+                    Engine::SqlServer => mssql_comment(&self.schema, &old.name, Some(&info.name), "", comment, false),
+                    _ => Some(comment_on_column(table, &info.name, comment)),
+                }));
                 continue;
             };
             let old_name = identifier(engine, &before.name);
@@ -238,6 +257,31 @@ impl Design {
                     });
                 }
                 Engine::Mysql if renamed => clauses.push(format!("RENAME COLUMN {old_name} TO {name}")),
+                Engine::SqlServer if before.identity != info.identity => {
+                    return Err(format!("SQL Server only numbers new columns, so {} stays as it is", before.name));
+                }
+                Engine::SqlServer => {
+                    if renamed {
+                        let object = DbObject {
+                            schema: self.schema.clone(),
+                            name: old.name.clone(),
+                            kind: ObjectKind::Table(TableKind::Table),
+                        };
+                        let part = Item::Part { table: object, name: before.name.clone(), kind: PartKind::Column };
+                        renames.extend(change::rename(engine, &part, &info.name));
+                    }
+                    clauses.extend(mssql_changes(before, &keep_attributes(before, info)));
+                    let texts = [before, info].map(comment);
+                    let [old_text, new_text] = &texts;
+                    comments.extend(mssql_comment(
+                        &self.schema,
+                        &old.name,
+                        Some(&info.name),
+                        old_text,
+                        new_text,
+                        false,
+                    ));
+                }
                 _ if renamed => renames.push(format!("ALTER TABLE {table} RENAME COLUMN {old_name} TO {name}")),
                 _ => {}
             }
@@ -255,14 +299,14 @@ impl Design {
         let mut statements = renames;
         match (engine, clauses.as_slice()) {
             (_, []) => {}
-            // SQLite takes one change per statement.
-            (Engine::Sqlite, clauses) => {
+            // These take one change per statement.
+            (Engine::Sqlite | Engine::SqlServer, clauses) => {
                 statements.extend(clauses.iter().map(|clause| format!("ALTER TABLE {table} {clause}")));
             }
             (_, [clause]) => statements.push(format!("ALTER TABLE {table} {clause}")),
             (_, clauses) => statements.push(format!("ALTER TABLE {table}\n    {}", clauses.join(",\n    "))),
         }
-        if engine == Engine::Postgres {
+        if matches!(engine, Engine::Postgres | Engine::SqlServer) {
             statements.extend(comments);
         }
         Ok(statements)
@@ -319,8 +363,10 @@ fn definition(engine: Engine, info: &ColumnInfo) -> String {
     if let Some(attributes) = &info.attributes {
         sql += &format!(" {attributes}");
     }
-    if info.identity && engine == Engine::Postgres {
-        sql += " GENERATED BY DEFAULT AS IDENTITY";
+    match engine {
+        Engine::Postgres if info.identity => sql += " GENERATED BY DEFAULT AS IDENTITY",
+        Engine::SqlServer if info.identity => sql += " IDENTITY(1,1)",
+        _ => {}
     }
     // In the standard, a primary key says this already.
     let implied = info.primary_key && engine != Engine::Sqlite;
@@ -342,6 +388,30 @@ fn definition(engine: Engine, info: &ColumnInfo) -> String {
         }
     }
     sql
+}
+
+/// What differs, as parts of an `ALTER TABLE`. A default is an object of its own there, and in the way of
+/// a new type.
+fn mssql_changes(before: &ColumnInfo, info: &ColumnInfo) -> Vec<String> {
+    let engine = Engine::SqlServer;
+    let name = identifier(engine, &info.name);
+    let mut clauses = Vec::new();
+    let new_type = before.type_name != info.type_name || before.not_null != info.not_null;
+    let new_default = before.default != info.default || new_type;
+    let default_name = before.default_name.as_ref().map(|name| identifier(engine, name));
+    if let Some(default_name) = default_name.as_ref().filter(|_| new_default) {
+        clauses.push(format!("DROP CONSTRAINT {default_name}"));
+    }
+    if new_type {
+        let collation = info.attributes.as_ref().map(|sql| format!(" {sql}")).unwrap_or_default();
+        let rule = if info.not_null { "NOT NULL" } else { "NULL" };
+        clauses.push(format!("ALTER COLUMN {name} {}{collation} {rule}", info.type_name));
+    }
+    if let Some(default) = info.default.as_ref().filter(|_| new_default) {
+        let constraint = default_name.map(|name| format!("CONSTRAINT {name} ")).unwrap_or_default();
+        clauses.push(format!("ADD {constraint}DEFAULT {default} FOR {name}"));
+    }
+    clauses
 }
 
 /// A collation only fits to text, and `ON UPDATE` only to times. A column that becomes

@@ -3,6 +3,7 @@
 
 use std::{collections::HashMap, fmt};
 
+use quick_xml::{Reader, events::Event};
 use serde::{
     Deserialize, Deserializer,
     de::{MapAccess, SeqAccess, Visitor},
@@ -45,7 +46,8 @@ impl Plan {
     /// The share of the whole work that each step needs by itself, from 0 to 1. It is
     /// based on the measured time or else on the estimated cost.
     pub fn shares(&self) -> Vec<f64> {
-        let measured = self.steps.iter().any(|step| step.actual.is_some());
+        // SQL Server only counts whole milliseconds, and a fast statement needs less.
+        let measured = self.steps.iter().any(|step| step.actual.is_some_and(|actual| actual.milliseconds > 0.));
         let mut total = vec![0.; self.steps.len()];
         let mut own = vec![0.; self.steps.len()];
         // From the last step up, so that the steps below one are always done before it.
@@ -126,6 +128,136 @@ fn postgres_step(node: &Map<String, Json>, depth: usize, steps: &mut Vec<Step>) 
     for child in node.get("Plans").and_then(Json::as_array).into_iter().flatten().filter_map(Json::as_object) {
         postgres_step(child, depth + 1, steps);
     }
+}
+
+// ----------------------------------------------------------------------------
+// SQL Server: XML
+// ----------------------------------------------------------------------------
+
+/// What is known of a step while its element is open.
+#[derive(Default)]
+struct OpenStep {
+    index: usize,
+    /// Added up over all threads, except for the time.
+    rows: f64,
+    runs: f64,
+    milliseconds: f64,
+    was_measured: bool,
+    /// The columns and values that an index is searched for.
+    seek: Vec<String>,
+}
+
+pub(crate) fn mssql(text: String) -> Result<Plan> {
+    let failed = |error: &dyn fmt::Display| DbError::query(format!("Unknown plan format: {error}"));
+    let mut reader = Reader::from_str(&text);
+    let mut steps: Vec<Step> = Vec::new();
+    let mut open: Vec<OpenStep> = Vec::new();
+    // The elements around the current one.
+    let mut path: Vec<String> = Vec::new();
+    loop {
+        let event = reader.read_event().map_err(|error| failed(&error))?;
+        let (element, is_empty) = match &event {
+            Event::Start(element) => (element, false),
+            Event::Empty(element) => (element, true),
+            Event::End(_) => {
+                if path.pop().as_deref() == Some("RelOp") {
+                    close(open.pop().unwrap_or_default(), &mut steps);
+                }
+                continue;
+            }
+            Event::Eof => break,
+            _ => continue,
+        };
+        let name = element.local_name().as_ref().to_owned();
+        let mut attributes = HashMap::new();
+        for attribute in element.attributes().flatten() {
+            let key = attribute.key.local_name().as_ref().to_owned();
+            let value = attribute.value.into_owned();
+            attributes.insert(key, quick_xml::escape::unescape(&value).map(|text| text.into_owned()).unwrap_or(value));
+        }
+        let attribute = |name: &str| attributes.get(name).cloned();
+        let number = |name: &str| attribute(name).and_then(|text| text.parse::<f64>().ok());
+        let parent = path.last().map(String::as_str).unwrap_or_default();
+        let is_inside = |name: &str| {
+            path.iter().rev().take_while(|element| *element != "RelOp").any(|element| element.starts_with(name))
+        };
+        match (name.as_str(), open.last_mut()) {
+            ("RelOp", _) => {
+                let (physical, logical) = (attribute("PhysicalOp"), attribute("LogicalOp"));
+                let physical = physical.unwrap_or_else(|| "?".into());
+                let operation = match logical.filter(|logical| *logical != physical) {
+                    Some(logical) if physical != "Compute Scalar" => format!("{physical} ({logical})"),
+                    _ => physical,
+                };
+                open.push(OpenStep { index: steps.len(), ..OpenStep::default() });
+                steps.push(Step {
+                    depth: open.len() - 1,
+                    operation,
+                    rows: number("EstimateRows"),
+                    cost: number("EstimatedTotalSubtreeCost"),
+                    ..Step::default()
+                });
+            }
+            ("Object", Some(step)) if !is_inside("Predicate") => {
+                let plain = |name: &str| attribute(name).map(|name| name.trim_matches(['[', ']']).to_owned());
+                let details = &mut steps[step.index].details;
+                if let Some(table) = plain("Table").filter(|_| details.is_empty()) {
+                    *details = format!("on {table}");
+                    let alias = plain("Alias").filter(|alias| *alias != table);
+                    details.extend(alias.map(|alias| format!(" {alias}")));
+                    details.extend(plain("Index").map(|index| format!("  using {index}")));
+                }
+            }
+            ("ScalarOperator", Some(step)) if is_inside("SeekPredicate") => {
+                step.seek.extend(attribute("ScalarString").map(|value| short(&value)));
+            }
+            ("ScalarOperator", Some(step)) if matches!(parent, "Predicate" | "ProbeResidual" | "BuildResidual") => {
+                if let Some(condition) = attribute("ScalarString") {
+                    let details = &mut steps[step.index].details;
+                    let space = if details.is_empty() { "" } else { "  " };
+                    details.push_str(&format!("{space}Filter: {}", short(&condition)));
+                }
+            }
+            ("ColumnReference", Some(step)) if is_inside("SeekPredicate") && parent == "RangeColumns" => {
+                step.seek.extend(attribute("Column").map(|column| format!("{column} =")));
+            }
+            ("RunTimeCountersPerThread", Some(step)) => {
+                step.was_measured = true;
+                step.rows += number("ActualRows").unwrap_or_default();
+                step.runs += number("ActualExecutions").unwrap_or_default();
+                step.milliseconds = step.milliseconds.max(number("ActualElapsedms").unwrap_or_default());
+            }
+            _ => {}
+        }
+        if !is_empty {
+            path.push(name);
+        }
+    }
+    Ok(Plan { steps, text })
+}
+
+fn close(open: OpenStep, steps: &mut [Step]) {
+    let Some(step) = steps.get_mut(open.index) else { return };
+    if !open.seek.is_empty() {
+        let space = if step.details.is_empty() { "" } else { "  " };
+        step.details.push_str(&format!("{space}Seek: {}", open.seek.join(" ")));
+    }
+    step.actual = open.was_measured.then(|| Actual {
+        rows: Some(open.rows / open.runs.max(1.)),
+        loops: Some(open.runs),
+        milliseconds: open.milliseconds,
+    });
+}
+
+/// The server writes `[shop].[dbo].[orders].[total] as [o].[total]` for each column.
+fn short(condition: &str) -> String {
+    let mut words = condition.to_owned();
+    while let Some(at) = words.find(" as [") {
+        let start =
+            words[..at].rfind(|letter: char| letter.is_whitespace() || letter == '(').map_or(0, |space| space + 1);
+        words.replace_range(start..at + 4, "");
+    }
+    words.replace(['[', ']'], "")
 }
 
 // ----------------------------------------------------------------------------

@@ -256,7 +256,7 @@ impl Steps {
 
     /// Adds what did not come along with its object.
     fn add(&mut self, engine: Engine, object: &Object, part: &Part) {
-        let Some(sql) = part.statement(engine, &object.name) else { return };
+        let Some(sql) = part.statement(&identifier(engine, &object.name)) else { return };
         match part.kind {
             PartKind::ForeignKey => self.foreign_keys.push(sql),
             PartKind::Trigger | PartKind::Comment => self.finish.push(sql),
@@ -457,7 +457,9 @@ impl Pair<'_> {
             }
             steps.detail(Change::Alter, Some(part.kind), describe_change(now, part));
             match engine {
-                Engine::Sqlite | Engine::Redis | Engine::DynamoDb => {
+                // The app does not compare schemas of SQL Server: it gives constraints without a name
+                // another one each time, so two equal tables look different.
+                Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb => {
                     steps.problems.push(format!("SQLite cannot change the type or the rules of {}", part.name));
                 }
                 Engine::Mysql => clauses.push(format!("MODIFY COLUMN {}", part.sql)),

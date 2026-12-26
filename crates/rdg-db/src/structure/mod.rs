@@ -3,6 +3,7 @@
 //! The SQL is written as from inside the schema, so the same text works in another one.
 //! [`enter`] goes inside. Owners and rights are left out: they belong to one server.
 
+mod mssql;
 mod mysql;
 mod postgres;
 mod sqlite;
@@ -11,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 use rdg_sql::{Dialect, Token, TokenKind, tokenize, unquote};
 
-use crate::{DbError, Engine, Result, Schema, Session, complete::identifier, session::not_relational};
+use crate::{DbError, Engine, Result, Schema, Session, change::path, complete::identifier, session::not_relational};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Structure {
@@ -138,22 +139,30 @@ impl Part {
     }
 
     /// The statement that adds this to an object. `None` if creating the object did it.
-    pub fn statement(&self, engine: Engine, object: &str) -> Option<String> {
+    pub fn statement(&self, table: &str) -> Option<String> {
         match self.place {
             Place::Inside => None,
-            Place::Added => Some(format!("ALTER TABLE {} ADD {}", identifier(engine, object), self.sql)),
+            Place::Added => Some(format!("ALTER TABLE {table} ADD {}", self.sql)),
             Place::Apart => Some(self.sql.clone()),
         }
     }
 }
 
-/// Makes names without a schema mean those in this one. SQLite and Redis have nothing to enter.
+/// The name of an object as its own schema calls it.
+pub(crate) fn name_inside(engine: Engine, schema: &str, name: &str) -> String {
+    match engine {
+        Engine::SqlServer => path(engine, schema, name),
+        _ => identifier(engine, name),
+    }
+}
+
+/// Makes names without a schema mean those in this one. The others have nothing to enter.
 pub fn enter(engine: Engine, schema: &str) -> Option<String> {
     let name = identifier(engine, schema);
     match engine {
         Engine::Postgres => Some(format!("SET search_path = {name}")),
         Engine::Mysql => Some(format!("USE {name}")),
-        Engine::Sqlite | Engine::Redis | Engine::DynamoDb => None,
+        Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb => None,
     }
 }
 
@@ -170,6 +179,7 @@ impl Session {
             Engine::Postgres => self.postgres_structure(&mut structure).await?,
             Engine::Mysql => self.mysql_structure(&mut structure).await?,
             Engine::Sqlite => self.sqlite_structure(&mut structure).await?,
+            Engine::SqlServer => self.mssql_structure(&mut structure).await?,
             engine @ (Engine::Redis | Engine::DynamoDb) => return Err(not_relational(engine)),
         }
         structure.objects = in_order(structure.objects, self.engine().dialect());

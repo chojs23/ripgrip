@@ -145,12 +145,18 @@ impl<'a> Names<'a> {
         let schema = names.iter().rev().nth(1).map(|schema| self.outline.name(*schema));
         let has_tables = |schema: String| catalog.schema(&schema).is_some_and(|schema| !schema.tables.is_empty());
         let is_known = schema.is_none_or(has_tables) && !catalog.schemas.is_empty();
-        let is_of_server = name.starts_with("pg_") || name.starts_with("sqlite_") || name == "dual";
+        let is_of_server = ["pg_", "sqlite_", "#"].iter().any(|start| name.starts_with(start)) || name == "dual";
         is_known
+            && !self.is_elsewhere(source)
             && !is_of_server
             && !self.is_changed(&name)
             && self.cte(source).is_none()
             && self.table(source).is_none()
+    }
+
+    /// Whether it is in another database of SQL Server, as `shop.dbo.orders` can be.
+    fn is_elsewhere(&self, source: &Source) -> bool {
+        self.engine == Engine::SqlServer && matches!(&source.origin, Origin::Table(names) if names.len() > 2)
     }
 
     pub fn is_changed(&self, table: &str) -> bool {
@@ -355,8 +361,11 @@ impl<'a> Names<'a> {
                 _ if is_merged => return Found::Field(found.remove(0).1),
                 _ => return Found::Several(query, found.into_iter().map(|(source, _)| source).collect()),
             }
-            let sees_aliases = self.engine == Engine::Sqlite
-                || matches!(clause, Some(ClauseKind::Group | ClauseKind::Having | ClauseKind::Order));
+            let sees_aliases = match self.engine {
+                Engine::Sqlite => true,
+                Engine::SqlServer => clause == Some(ClauseKind::Order),
+                _ => matches!(clause, Some(ClauseKind::Group | ClauseKind::Having | ClauseKind::Order)),
+            };
             if sees_aliases && let Some(field) = by_alias() {
                 return Found::Field(field);
             }
@@ -416,7 +425,7 @@ impl<'a> Names<'a> {
 
     pub fn table(&self, source: &Source) -> Option<(&'a Schema, &'a Table)> {
         let Origin::Table(names) = &source.origin else { return None };
-        if self.cte(source).is_some() {
+        if self.cte(source).is_some() || self.is_elsewhere(source) {
             return None;
         }
         let (name, schema) = (names.last()?, names.iter().rev().nth(1));

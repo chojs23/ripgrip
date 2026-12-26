@@ -26,6 +26,9 @@ struct Part {
     statement: Option<Range<usize>>,
     /// What ends the statement.
     delimiter: Arc<str>,
+    /// As in [`Cut`](crate::split::Cut).
+    ends_batch: bool,
+    declares: bool,
 }
 
 /// A piece of the script that says as much about a place in it as the whole script does.
@@ -72,7 +75,10 @@ impl LiveScript {
         let (end, old_length) = (new.len() - after, old.len());
 
         // The part that ends where the change starts can go on now.
-        let first = self.parts.partition_point(|part| part.start < same).saturating_sub(1);
+        let mut first = self.parts.partition_point(|part| part.start < same).saturating_sub(1);
+        // A statement that makes a variable goes on up to where that is used.
+        let batch = self.parts[..first].iter().rposition(|part| part.ends_batch).map_or(0, |last| last + 1);
+        first = (batch..first).find(|index| self.parts[*index].declares).unwrap_or(first);
         let mut start = self.parts.get(first).map_or(0, |part| part.start);
         let mut splitter = Splitter::new(self.dialect);
         if let Some(part) = self.parts.get(first) {
@@ -91,7 +97,7 @@ impl LiveScript {
             let delimiter = splitter.delimiter.clone();
             let cut = splitter.cut(new, start);
             let statement = cut.statement.map(|range| range.start - start..range.end - start);
-            parts.push(Part { start, statement, delimiter });
+            parts.push(Part { start, statement, delimiter, ends_batch: cut.ends_batch, declares: cut.declares });
             start = cut.end;
         }
         if start == new.len() {

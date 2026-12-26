@@ -14,6 +14,7 @@ mod help;
 mod joined;
 mod language;
 mod map;
+mod mssql;
 mod navigation;
 mod network;
 mod panels;

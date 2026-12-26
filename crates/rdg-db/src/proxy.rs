@@ -75,7 +75,7 @@ impl Proxy {
                     _ => address,
                 }
             }
-            _ => &source.host,
+            _ => source.server().0,
         };
         // PostgreSQL takes a path for a socket.
         !host.starts_with('/') && !is_this_computer(host) && !self.excepts(host)

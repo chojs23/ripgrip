@@ -49,7 +49,10 @@ impl DataSearch {
     pub fn statement(&self, engine: Engine, schema: &str, table: &Table, limit: usize) -> Option<String> {
         let condition = self.condition(engine, table)?;
         let rows = edit::table_query(engine, schema, &table.name, &condition, "");
-        Some(format!("{rows}\nLIMIT {}", limit + 1))
+        Some(match engine {
+            Engine::SqlServer => rows.replacen("SELECT", &format!("SELECT TOP {}", limit + 1), 1),
+            _ => format!("{rows}\nLIMIT {}", limit + 1),
+        })
     }
 
     /// The cells that have it, as row and column. This only is for the eyes: what the database
@@ -102,6 +105,14 @@ impl DataSearch {
         }
         let parts = self.parts();
         let like = |operator: &str| format!("{operator} {} ESCAPE '!'", literal(to_like(&parts)));
+        if engine == Engine::SqlServer {
+            // There a pattern can also have a choice of letters, as in `[a-f]`.
+            let pattern = literal(to_like(&parts).replace('[', "!["));
+            let case = if self.match_case { "CS" } else { "CI" };
+            return format!(
+                "CAST({name} AS nvarchar(max)) COLLATE Latin1_General_100_{case}_AS_SC LIKE {pattern} ESCAPE '!'"
+            );
+        }
         match engine {
             Engine::Mysql => {
                 // Without its case, MySQL takes every emoji for the same letter.

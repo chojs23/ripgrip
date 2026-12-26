@@ -41,6 +41,11 @@ const AGGREGATES: &[&str] = &[
     "var_pop",
     "var_samp",
     "any_value",
+    "count_big",
+    "stdev",
+    "stdevp",
+    "var",
+    "varp",
 ];
 
 impl Checker<'_, '_> {
@@ -69,7 +74,7 @@ impl Checker<'_, '_> {
                 || outline.ctes.iter().any(|cte| cte.query == Some(query) && cte.columns.is_empty())
         };
         let has_to_differ = match self.engine {
-            Engine::Mysql => is_made || is_read(),
+            Engine::Mysql | Engine::SqlServer => is_made || is_read(),
             Engine::Postgres => is_made,
             _ => false,
         };
@@ -99,7 +104,10 @@ impl Checker<'_, '_> {
                 self.add(Check::SameName, &item.value, message, fix.into_iter().collect());
             }
             if names.is_empty() && !item.is_star && is_made && !item.value.is_empty() {
-                let message = "This column gets a name that the server makes up. Give it one with AS.";
+                let message = match self.engine {
+                    Engine::SqlServer => "SQL Server needs a name for this column. Give it one with AS.",
+                    _ => "This column gets a name that the server makes up. Give it one with AS.",
+                };
                 self.hint(Check::MadeUpName, &item.value, message, Vec::new());
             }
             seen.extend(names);
@@ -146,7 +154,7 @@ impl Checker<'_, '_> {
         let own = &outline.queries[query];
         // SQLite takes any row. MySQL also knows what follows from the conditions of a join.
         let is_strict = match self.engine {
-            Engine::Postgres => true,
+            Engine::Postgres | Engine::SqlServer => true,
             Engine::Mysql => own.sources.len() == 1,
             _ => false,
         };
@@ -174,7 +182,8 @@ impl Checker<'_, '_> {
                 keys.peek().is_some() && keys.all(|key| is_grouped(&key))
             })
         };
-        if (0..own.sources.len()).any(is_key) {
+        // SQL Server does not care that all other columns follow from the key.
+        if self.engine != Engine::SqlServer && (0..own.sources.len()).any(is_key) {
             return;
         }
         for (position, item) in own.items.iter().enumerate() {

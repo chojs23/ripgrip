@@ -40,7 +40,7 @@ impl Flag {
             Engine::Postgres => &Self::POSTGRES,
             // The others are rights there.
             Engine::Mysql => &[Self::Login],
-            Engine::Sqlite | Engine::Redis | Engine::DynamoDb => &[],
+            Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb => &[],
         }
     }
 

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use mysql_async::{ClientIdentity, SslOpts};
 use rustls::{
-    CertificateError, ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme,
+    CertificateError, ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme, SupportedProtocolVersion,
     client::{
         WebPkiServerVerifier,
         danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
@@ -65,11 +65,21 @@ impl Tls {
     }
 
     pub fn config(&self) -> Result<ClientConfig> {
+        self.config_with(rustls::DEFAULT_VERSIONS)
+    }
+
+    /// For SQL Server. Its messages wrap the first ones of TLS, which is only defined up to this
+    /// version.
+    pub fn config_of_1_2(&self) -> Result<ClientConfig> {
+        self.config_with(&[&rustls::version::TLS12])
+    }
+
+    fn config_with(&self, versions: &[&'static SupportedProtocolVersion]) -> Result<ClientConfig> {
         let failed = |error: rustls::Error| DbError::new(ErrorKind::Io, format!("TLS: {error}"));
         #[expect(deprecated, reason = "it only lacks post-quantum algorithms, and the app has no second provider")]
         let provider = Arc::new(ring::default_provider());
         let config = ClientConfig::builder_with_provider(provider.clone())
-            .with_safe_default_protocol_versions()
+            .with_protocol_versions(versions)
             .map_err(failed)?
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(Verifier::new(self, provider)?));

@@ -1,4 +1,5 @@
 mod dynamodb;
+mod mssql;
 mod mysql;
 mod postgres;
 mod redis;
@@ -85,6 +86,9 @@ pub struct Session {
     manual: bool,
     /// A transaction is open, started by us in manual mode or by the user's SQL.
     in_transaction: bool,
+    /// How SQL Server reads dates in this session, if it would swap day and month in those that the app
+    /// writes. That comes from the language of the login.
+    date_format: Option<String>,
     log: Option<SessionLog>,
 }
 
@@ -95,6 +99,7 @@ enum Driver {
     Joined(Box<joined::Connection>),
     Redis(Box<redis::Connection>),
     DynamoDb(Box<dynamodb::Connection>),
+    SqlServer(Box<mssql::Connection>),
 }
 
 /// Stops the running statement of one session.
@@ -106,6 +111,7 @@ pub enum Canceller {
     Joined(joined::Canceller),
     Redis(redis::Canceller),
     DynamoDb(dynamodb::Canceller),
+    SqlServer(mssql::Canceller),
 }
 
 impl Canceller {
@@ -123,6 +129,10 @@ impl Canceller {
                 Ok(())
             }
             Canceller::DynamoDb(canceller) => {
+                canceller.cancel();
+                Ok(())
+            }
+            Canceller::SqlServer(canceller) => {
                 canceller.cancel();
                 Ok(())
             }
@@ -154,6 +164,9 @@ impl Session {
             Engine::DynamoDb => {
                 dynamodb::Connection::open(source, password, proxy).await.map(Box::new).map(Driver::DynamoDb)
             }
+            Engine::SqlServer => {
+                mssql::Connection::open(source, password, port).await.map(Box::new).map(Driver::SqlServer)
+            }
         };
         let driver = match (driver.map_err(|error| tls::explain(error, source)), &tunnel) {
             (Err(error), Some(tunnel)) => return Err(tunnel.explain(error).await),
@@ -162,6 +175,11 @@ impl Session {
         let mut session = Self { _tunnel: tunnel, ..Self::over(driver, source) };
         if source.engine.has_time_zones() && !source.time_zone.is_empty() {
             session.use_time_zone(&source.time_zone).await?;
+        }
+        if source.engine == Engine::SqlServer {
+            let format = "SELECT date_format FROM sys.dm_exec_sessions WHERE session_id = @@SPID";
+            let format = session.rows(format).await.unwrap_or_default().first().map(|row| text(row, 0));
+            session.date_format = format.filter(|format| !matches!(format.as_str(), "ymd" | "mdy" | "myd"));
         }
         if source.engine.is_relational() {
             session.start_with(&source.startup).await?;
@@ -190,6 +208,7 @@ impl Session {
             database: source.database.clone(),
             manual: false,
             in_transaction: false,
+            date_format: None,
             log: None,
         }
     }
@@ -249,6 +268,7 @@ impl Session {
             Driver::Joined(c) => Canceller::Joined(c.canceller()),
             Driver::Redis(c) => Canceller::Redis(c.canceller()),
             Driver::DynamoDb(c) => Canceller::DynamoDb(c.canceller()),
+            Driver::SqlServer(c) => Canceller::SqlServer(c.canceller()),
         }
     }
 
@@ -267,6 +287,7 @@ impl Session {
             Driver::Redis(c) => c.take_notices(),
             Driver::DynamoDb(c) => c.take_notices(),
             Driver::Joined(c) => c.take_notices(),
+            Driver::SqlServer(c) => c.take_notices(),
             Driver::Mysql(_) | Driver::Sqlite(_) => Vec::new(),
         }
     }
@@ -308,7 +329,9 @@ impl Session {
 
     async fn end_transaction(&mut self, command: &str) -> Result<()> {
         if self.in_transaction {
-            self.exec(command).await?;
+            // There a `BEGIN` inside of a transaction only counts one up.
+            let every = if self.engine == Engine::SqlServer { "WHILE @@TRANCOUNT > 0 " } else { "" };
+            self.exec(&format!("{every}{command}")).await?;
             self.in_transaction = false;
         }
         Ok(())
@@ -318,8 +341,10 @@ impl Session {
     pub(crate) async fn begin_if_manual(&mut self) -> Result<()> {
         if self.manual && !self.in_transaction {
             // Without autocommit, MySQL does this by itself.
-            if self.engine != Engine::Mysql {
-                self.exec("BEGIN").await?;
+            match self.engine {
+                Engine::Mysql => {}
+                Engine::SqlServer => self.exec("BEGIN TRANSACTION").await?,
+                _ => self.exec("BEGIN").await?,
             }
             self.in_transaction = true;
         }
@@ -340,7 +365,7 @@ impl Session {
             return self.fetch(sql, window, sink, true).await;
         }
         let control = transaction_control(sql, self.engine);
-        if control.is_none() {
+        if control.is_none() && !(self.engine == Engine::SqlServer && controls_transaction(sql)) {
             self.begin_if_manual().await?;
         }
         let finish = self.fetch(sql, window, sink, true).await?;
@@ -507,14 +532,14 @@ impl Session {
     async fn run_together(&mut self, statements: &[String], one_row_each: bool) -> Result<()> {
         self.begin_if_manual().await?;
         let [begin, accept, undo] = self.step();
-        self.exec(begin).await?;
+        self.exec(&begin).await?;
         let result = self.run_each(statements, one_row_each).await;
         // The first error explains the problem. A failing rollback after it only
         // means that the connection, and with it the transaction, is gone.
         match result {
-            Ok(()) => self.exec(accept).await,
+            Ok(()) => self.exec(&accept).await,
             Err(error) => {
-                let _ = self.exec(undo).await;
+                let _ = self.exec(&undo).await;
                 Err(error)
             }
         }
@@ -527,8 +552,9 @@ impl Session {
     pub async fn import(&mut self, import: &Import, mut progress: impl FnMut(usize) -> bool) -> Result<Outcome> {
         let table = import.table_name(self.engine);
         let fill = async |session: &mut Session| {
-            let count = session.import_all(import, &mut progress).await?;
             let columns: Vec<&str> = import.columns.iter().map(|(column, _)| column.name.as_str()).collect();
+            session.take_numbers(&table, &columns, true).await?;
+            let count = session.import_all(import, &mut progress).await?;
             let warning = session.pass_numbers(&table, &columns).await?;
             Ok(Outcome { count, warning })
         };
@@ -553,7 +579,7 @@ impl Session {
             if rows.is_empty() {
                 return Ok(count);
             }
-            self.import_batch(&head, &rows, |index| import.layout.place(lines[index])).await?;
+            self.import_batch(import, &head, &rows, |index| import.layout.place(lines[index])).await?;
             count += rows.len();
             if !progress(count) {
                 return Err(DbError::new(ErrorKind::Cancelled, "The import was stopped"));
@@ -561,16 +587,26 @@ impl Session {
         }
     }
 
-    async fn import_batch(&mut self, head: &str, rows: &[String], place: impl Fn(usize) -> String) -> Result<()> {
-        self.exec("SAVEPOINT rdg_batch").await?;
+    async fn import_batch(
+        &mut self,
+        import: &Import,
+        head: &str,
+        rows: &[String],
+        place: impl Fn(usize) -> String,
+    ) -> Result<()> {
+        let [begin, accept, undo] = self.savepoint("rdg_batch");
+        self.exec(&begin).await?;
         let Err(error) = self.exec(&format!("{head}{}", rows.join(", "))).await else {
-            return self.exec("RELEASE SAVEPOINT rdg_batch").await;
+            return self.exec(&accept).await;
         };
         if error.kind != ErrorKind::Query {
             return Err(error);
         }
         // The database does not say which row it was. One by one, they tell.
-        self.exec("ROLLBACK TO SAVEPOINT rdg_batch").await?;
+        self.exec(&undo).await?;
+        // A value that does not fit its type makes SQL Server undo everything, maybe also the table.
+        let is_undone = self.engine == Engine::SqlServer && !self.in_transaction;
+        let head = if is_undone { import.head_of_trial() } else { head.to_owned() };
         for (index, row) in rows.iter().enumerate() {
             if let Err(error) = self.exec(&format!("{head}{row}")).await {
                 return Err(DbError {
@@ -589,6 +625,7 @@ impl Session {
     /// The rows are worth keeping if this fails, for example because the user may not
     /// change the sequence. Then it returns the reason.
     pub(crate) async fn pass_numbers(&mut self, table: &str, columns: &[&str]) -> Result<Option<String>> {
+        self.take_numbers(table, columns, false).await?;
         if self.engine != Engine::Postgres {
             return Ok(None);
         }
@@ -601,6 +638,21 @@ impl Session {
             }
             Err(error) => Err(error),
         }
+    }
+
+    /// Lets SQL Server take numbers for a column that it numbers by itself. It only does so for one table
+    /// at a time, and then each new row needs a number.
+    pub(crate) async fn take_numbers(&mut self, table: &str, columns: &[&str], is_on: bool) -> Result<()> {
+        if self.engine != Engine::SqlServer {
+            return Ok(());
+        }
+        let literal = |text: &str| edit::literal(self.engine, &Value::Text(text.to_owned()));
+        let numbered = format!("SELECT name FROM sys.identity_columns WHERE object_id = OBJECT_ID({})", literal(table));
+        let numbered = self.rows(&numbered).await?;
+        if !numbered.iter().any(|row| columns.contains(&text(row, 0).as_str())) {
+            return Ok(());
+        }
+        self.exec(&format!("SET IDENTITY_INSERT {table} {}", if is_on { "ON" } else { "OFF" })).await
     }
 
     async fn move_sequences(&mut self, table: &str, columns: &[&str]) -> Result<()> {
@@ -622,11 +674,30 @@ impl Session {
 
     /// The commands that start, keep and undo a step. In an open transaction the step is
     /// only a part of it.
-    pub(crate) fn step(&self) -> [&'static str; 3] {
-        if self.in_transaction {
-            ["SAVEPOINT rdg_step", "RELEASE SAVEPOINT rdg_step", "ROLLBACK TO SAVEPOINT rdg_step"]
-        } else {
-            ["BEGIN", "COMMIT", "ROLLBACK"]
+    pub(crate) fn step(&self) -> [String; 3] {
+        let mut step = match self.engine {
+            _ if self.in_transaction => self.savepoint("rdg_step"),
+            // Some errors undo the transaction by themselves.
+            Engine::SqlServer => ["BEGIN TRANSACTION", "COMMIT", "IF @@TRANCOUNT > 0 ROLLBACK"].map(str::to_owned),
+            _ => ["BEGIN", "COMMIT", "ROLLBACK"].map(str::to_owned),
+        };
+        if let Some(format) = &self.date_format {
+            let formats = ["ymd", format, format];
+            for (part, format) in step.iter_mut().zip(formats) {
+                *part = format!("SET DATEFORMAT {format}; {part}");
+            }
+        }
+        step
+    }
+
+    fn savepoint(&self, name: &str) -> [String; 3] {
+        match self.engine {
+            // There it stays until the end of the transaction, or until another one takes its name.
+            Engine::SqlServer => {
+                let undo = format!("IF XACT_STATE() = 1 ROLLBACK TRANSACTION {name}");
+                [format!("SAVE TRANSACTION {name}"), String::new(), undo]
+            }
+            _ => ["SAVEPOINT", "RELEASE SAVEPOINT", "ROLLBACK TO SAVEPOINT"].map(|word| format!("{word} {name}")),
         }
     }
 
@@ -641,9 +712,9 @@ impl Session {
         // Also without `analyze`: in Postgres, a mistake in the SQL would otherwise
         // break the open transaction.
         let [begin, _, undo] = self.step();
-        self.exec(begin).await?;
+        self.exec(&begin).await?;
         let plan = self.read_plan(sql, analyze).await;
-        let undone = self.exec(undo).await;
+        let undone = self.exec(&undo).await;
         let plan = plan?;
         undone.map(|()| plan)
     }
@@ -656,13 +727,16 @@ impl Session {
             let rows = self.rows(&format!("{command} {sql}")).await?;
             return plan::mariadb(rows.first().map(|row| text(row, 0)).unwrap_or_default(), analyze);
         }
+        if self.engine == Engine::SqlServer {
+            return self.read_mssql_plan(sql, analyze).await;
+        }
         let command = match (self.engine, analyze) {
             (Engine::Postgres, false) => "EXPLAIN (FORMAT JSON) ",
             (Engine::Postgres, true) => "EXPLAIN (ANALYZE, FORMAT JSON) ",
             (Engine::Mysql, false) => "EXPLAIN FORMAT=TREE ",
             (Engine::Mysql, true) => "EXPLAIN ANALYZE ",
             (Engine::Sqlite, _) => "EXPLAIN QUERY PLAN ",
-            (Engine::Redis | Engine::DynamoDb, _) => return Err(not_relational(self.engine)),
+            (Engine::SqlServer | Engine::Redis | Engine::DynamoDb, _) => return Err(not_relational(self.engine)),
         };
         let rows = self.rows(&format!("{command}{sql}")).await;
         // Older servers have no trees.
@@ -678,7 +752,7 @@ impl Session {
         match self.engine {
             Engine::Postgres => plan::postgres(cell),
             Engine::Sqlite => Ok(plan::sqlite(&rows)),
-            Engine::Redis | Engine::DynamoDb => Err(not_relational(self.engine)),
+            Engine::SqlServer | Engine::Redis | Engine::DynamoDb => Err(not_relational(self.engine)),
             Engine::Mysql => match plan::mysql_tree(cell) {
                 Some(plan) => Ok(plan),
                 None if analyze => {
@@ -687,6 +761,16 @@ impl Session {
                 None => self.read_plan_table(sql).await,
             },
         }
+    }
+
+    /// There it is a setting of the session. The plan then comes in place of the rows, or behind them.
+    async fn read_mssql_plan(&mut self, sql: &str, analyze: bool) -> Result<Plan> {
+        let setting = if analyze { "STATISTICS XML" } else { "SHOWPLAN_XML" };
+        self.exec(&format!("SET {setting} ON")).await?;
+        let mut last = LastRow::default();
+        let run = self.fetch(sql, Window::ALL, &mut last, false).await;
+        let off = self.exec(&format!("SET {setting} OFF")).await;
+        run.and_then(|_| off.and_then(|()| plan::mssql(text(&last.0, 0))))
     }
 
     async fn read_plan_table(&mut self, sql: &str) -> Result<Plan> {
@@ -766,7 +850,11 @@ impl Session {
         Ok(collector.results.pop().map(|r| r.rows).unwrap_or_default())
     }
 
+    /// An empty text stands for nothing to do.
     pub(crate) async fn exec(&mut self, sql: &str) -> Result<()> {
+        if sql.is_empty() {
+            return Ok(());
+        }
         self.fetch(sql, Window::ALL, &mut Collector::new(Window::ALL), false).await.map(|_| ())
     }
 
@@ -815,6 +903,12 @@ impl Session {
             Driver::Joined(c) => c.fetch(sql, window, sink).await,
             Driver::Redis(c) => c.fetch(sql, window, sink).await,
             Driver::DynamoDb(c) => c.fetch(sql, window, sink).await,
+            Driver::SqlServer(c) => {
+                let finish = c.fetch(sql, with_cursor, window, sink).await;
+                // It says so itself. Some errors also end a transaction.
+                self.in_transaction = c.in_transaction();
+                finish
+            }
         };
         if let Some(log) = &self.log {
             let count = |finish: &Finish| match finish {
@@ -825,6 +919,21 @@ impl Session {
             log.add(sql, started, finish.as_ref().map(count));
         }
         finish
+    }
+}
+
+#[derive(Default)]
+struct LastRow(Vec<Value>);
+
+impl Sink for LastRow {
+    fn begin(&mut self, _: Vec<Column>) -> Result<()> {
+        self.0.clear();
+        Ok(())
+    }
+
+    fn row(&mut self, row: Vec<Value>) -> Result<Flow> {
+        self.0 = row;
+        Ok(Flow::Continue)
     }
 }
 
@@ -845,9 +954,24 @@ impl Sink for Counting<'_> {
     }
 }
 
+/// Whether a statement for SQL Server starts or ends a transaction by itself.
+fn controls_transaction(sql: &str) -> bool {
+    let mut words = tokenize(sql, Engine::SqlServer.dialect()).into_iter().filter(|token| !token.is_trivia());
+    let mut next = || words.next().map(|token| sql[token.range()].to_ascii_uppercase()).unwrap_or_default();
+    match next().as_str() {
+        "BEGIN" => matches!(next().as_str(), "TRAN" | "TRANSACTION" | "DISTRIBUTED"),
+        first => matches!(first, "COMMIT" | "ROLLBACK"),
+    }
+}
+
 /// Whether a transaction is open after this statement. `None` if the statement
 /// does not start or end one.
 fn transaction_control(sql: &str, engine: Engine) -> Option<bool> {
+    // There `BEGIN` can also start a block, and one `COMMIT` can be for another inside of it. The
+    // server tells what is open.
+    if engine == Engine::SqlServer {
+        return None;
+    }
     let words: Vec<String> = tokenize(sql, engine.dialect())
         .into_iter()
         .filter(|t| matches!(t.kind, TokenKind::Keyword | TokenKind::Ident))

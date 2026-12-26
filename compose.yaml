@@ -72,6 +72,18 @@ services:
       test: ["CMD", "mariadb-admin", "ping", "-h", "127.0.0.1", "-uroot", "-prdg"]
       interval: 1s
       retries: 60
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    # There is no image for ARM.
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: Rdg-12345
+    ports: ["127.0.0.1:51433:1433"]
+    healthcheck:
+      test: ["CMD", "/opt/mssql-tools18/bin/sqlcmd", "-C", "-U", "sa", "-P", "Rdg-12345", "-Q", "SELECT 1"]
+      interval: 1s
+      retries: 90
   redis:
     image: redis:8-alpine
     # With certificates, which the tests read as keys. The encrypted port asks clients for one.
