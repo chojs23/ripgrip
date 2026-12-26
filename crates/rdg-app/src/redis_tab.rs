@@ -23,7 +23,7 @@ use rdg_db::{
 use crate::{
     action::{Action, size_text, time_text},
     backend::{Command, Event, Rows, SessionHandle},
-    data_view::{DataEvent, DataView, chart_toggle, edit_buttons, filter_note, panel_toggles, totals, view_options},
+    data_view::{DataEvent, DataView, chart_toggle, edit_buttons, notes, panel_toggles, totals, view_options},
     files::choose_new_file,
     grid::{GridEvent, GridModel as _, KeyAction},
     key_dialogs::{DeleteForm, ExpiryForm, KeyNameForm, NewKeyForm},
@@ -437,7 +437,7 @@ impl EventEmitter<Action> for Pane {}
 impl Pane {
     fn new(workspace: &Entity<Workspace>, source: &DataSource, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let backend = workspace.read(cx).backend.clone();
-        let data = cx.new(|cx| DataView::new(TableData::default(), window, cx));
+        let data = cx.new(|cx| DataView::new(TableData::default(), window, cx).refreshable(true));
         let subscriptions = [
             cx.subscribe(&data, |pane, _, event: &DataEvent, cx| match event {
                 &DataEvent::Sort { column } => {
@@ -454,6 +454,8 @@ impl Pane {
                     cx.notify();
                 }
                 DataEvent::Reverted => pane.error = None,
+                DataEvent::Refresh if pane.busy || pane.error.is_some() => {}
+                DataEvent::Refresh => pane.reload(cx),
                 DataEvent::Tell(status) => cx.emit(Action::Status(status.clone())),
                 // Rows lead nowhere else, and the next key has other columns.
                 DataEvent::Follow { .. } | DataEvent::Filter(_) | DataEvent::Arranged => {}
@@ -719,7 +721,7 @@ impl Pane {
                 bar.child(spinner(cx)).child(cancel.on_click(cx.listener(|pane, _, _, _| pane.session.cancel())))
             })
             .child(totals(&self.data, cx))
-            .children(filter_note(&self.data, window, cx))
+            .child(notes(&self.data, window, cx))
     }
 
     fn key_buttons(&self, cx: &App) -> [impl IntoElement + use<>; 3] {

@@ -24,7 +24,7 @@ use rdg_db::{
 
 use crate::{
     action::Action,
-    data_view::{DataEvent, DataView, chart_toggle, edit_buttons, filter_note, panel_toggles, totals, view_options},
+    data_view::{DataEvent, DataView, chart_toggle, edit_buttons, notes, panel_toggles, totals, view_options},
     files::choose_new_file,
     language::{self, counted, tr},
     settings::{self, settings},
@@ -75,6 +75,8 @@ pub struct ResultView {
 #[derive(Clone)]
 pub enum ResultRequest {
     Page(PageMove),
+    /// Loads the same page again, without a word about it.
+    Refresh,
     /// Runs the query again and writes every row to the file.
     ExportAll {
         format: FileFormat,
@@ -104,7 +106,7 @@ impl ResultView {
         cx: &mut Context<Self>,
     ) -> Self {
         let data = TableData::of_query(result, Arrangement::default());
-        let data = cx.new(|cx| DataView::new(data, window, cx));
+        let data = cx.new(|cx| DataView::new(data, window, cx).refreshable(repeatable));
         let filter = cx.new(|cx| InputState::new(window, cx).clean_on_escape());
         settings::hint(&filter, || tr!("Filter loaded rows"), window, cx);
         let subscriptions = [
@@ -122,6 +124,8 @@ impl ResultView {
                     let (schema, table, filter) = (schema.clone(), table.clone(), filter.clone());
                     cx.emit(ResultRequest::Follow { schema, table, filter });
                 }
+                DataEvent::Refresh if view.busy || view.error.is_some() => {}
+                DataEvent::Refresh => cx.emit(ResultRequest::Refresh),
                 // Only rows of a table are looked for again.
                 DataEvent::Filter(_) => {}
                 // Another query can have other columns with the same names.
@@ -277,7 +281,7 @@ impl Render for ResultView {
             .children(edits)
             .child(exports)
             .child(totals(&self.data, cx))
-            .children(filter_note(&self.data, window, cx))
+            .child(notes(&self.data, window, cx))
             .child(filter)
             .child(view_options(&self.data, cx))
             .child(chart_toggle(&self.data, window, cx))

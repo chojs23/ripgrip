@@ -69,3 +69,20 @@ fn rows_and_columns_change_places() {
     app.key("secondary-c");
     assert_eq!(app.clipboard(), "1");
 }
+
+#[test]
+fn rows_are_loaded_again_from_time_to_time() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_label("1-6 of 6");
+    app.click("Data Options");
+    app.click_role(Role::MenuItem, "Refresh Automatically");
+    app.click_role(Role::MenuItem, "Every 5 s");
+    app.until_label("Every 5 s");
+    app.screenshot("refreshing");
+    let database = rusqlite::Connection::open(app.folder.path().join("shop.db")).unwrap();
+    database.execute("DELETE FROM customers WHERE id = 6", ()).unwrap();
+    app.cx.advance_clock(Duration::from_secs(5));
+    app.until_label("1-5 of 5");
+}

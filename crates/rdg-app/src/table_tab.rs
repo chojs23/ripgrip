@@ -22,7 +22,7 @@ use rdg_db::{
 use crate::{
     action::Action,
     backend::{Command, Event, Rows, SessionHandle},
-    data_view::{DataEvent, DataView, chart_toggle, edit_buttons, filter_note, panel_toggles, totals, view_options},
+    data_view::{DataEvent, DataView, chart_toggle, edit_buttons, notes, panel_toggles, totals, view_options},
     files::choose_new_file,
     grid::GridModel as _,
     language::{self, counted, tr},
@@ -87,7 +87,7 @@ impl TableTab {
         cx: &mut Context<Self>,
     ) -> Self {
         let backend = workspace.read(cx).backend.clone();
-        let data = cx.new(|cx| DataView::new(TableData::default(), window, cx));
+        let data = cx.new(|cx| DataView::new(TableData::default(), window, cx).refreshable(true));
         let layout = workspace.read(cx).store.column_layout(&source, &schema, &info.name);
         data.read(cx).grid.clone().update(cx, |grid, cx| grid.keep_layout(layout, cx));
         // Only an exact key saves DynamoDB from reading the whole table.
@@ -122,6 +122,9 @@ impl TableTab {
                     table: table.clone(),
                     filter: Some(filter.clone()),
                 }),
+                // The user may be typing another filter, which has to wait for Enter.
+                DataEvent::Refresh if tab.error.is_none() => tab.load(tab.requested.clone(), cx),
+                DataEvent::Refresh => {}
                 DataEvent::Filter(condition) => {
                     let typed = tab.filter.read(cx).value();
                     tab.filter(both(&typed, condition), window, cx);
@@ -506,7 +509,7 @@ impl TableTab {
                 bar.child(spinner(cx)).child(cancel.on_click(cx.listener(|tab, _, _, _| tab.session.cancel())))
             })
             .child(totals(&self.data, cx))
-            .children(filter_note(&self.data, window, cx))
+            .child(notes(&self.data, window, cx))
             .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
             .child(ddl)
             .child(view_options(&self.data, cx))

@@ -33,7 +33,7 @@ use uuid::Uuid;
 use crate::{
     action::Action,
     backend::{Command, Event, SessionHandle, Work},
-    data_view::{DataEvent, DataView, filter_note, panel_toggles, review_buttons, totals, view_options},
+    data_view::{DataEvent, DataView, notes, panel_toggles, review_buttons, totals, view_options},
     language::{self, counted, tr},
     place::{Place, place_picker},
     table_data::{TableData, next_sort},
@@ -146,6 +146,7 @@ impl CompareRowsTab {
                 | DataEvent::Reverted
                 | DataEvent::Follow { .. }
                 | DataEvent::Filter(_)
+                | DataEvent::Refresh
                 | DataEvent::Arranged => {}
             }),
             cx.observe(&data, |_, _, cx| cx.notify()),
@@ -496,7 +497,7 @@ impl CompareRowsTab {
                     .children(is_cut),
             )
             .child(totals(&self.data, cx))
-            .children(filter_note(&self.data, window, cx))
+            .child(notes(&self.data, window, cx))
             .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
             .child(view_options(&self.data, cx))
             .child(panel_toggles(&self.data, window, cx))

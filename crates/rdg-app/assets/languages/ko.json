@@ -984,7 +984,12 @@
     "Filter by": "이 값으로 거르기",
     "{shown} of {all} rows shown": "{all}행 중 {shown}행 표시",
     "Transpose": "행과 열 바꾸기",
-    "Data Options": "데이터 표시 옵션"
+    "Data Options": "데이터 표시 옵션",
+    "Refresh Automatically": "자동으로 새로고침",
+    "Off": "끄기",
+    "Every {seconds} s": "{seconds}초마다",
+    "Every {minutes} min": "{minutes}분마다",
+    "Stop Refreshing": "자동 새로고침 끄기"
   },
   "messages": {
     "Schema": "스키마",

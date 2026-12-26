@@ -100,8 +100,10 @@ struct Run {
 enum RunKind {
     /// Statements from the editor, with their start in the text for error marks.
     Script(Vec<(usize, Bound)>),
-    /// Another page for a result.
+    /// Another page for a result, or the same one again.
     Page(Entity<ResultView>),
+    /// The same page, only because some time has passed.
+    Refresh(Entity<ResultView>),
     /// Edits in the rows of a result.
     Submit(Entity<ResultView>),
     Export,
@@ -644,7 +646,10 @@ impl ConsoleTab {
             ResultRequest::Follow { .. } => {}
             ResultRequest::Page(movement) => {
                 let offset = movement.from(view.read(cx).result(cx), cx);
-                self.load_page(view, sql, offset, cx);
+                self.load_page(RunKind::Page(view.clone()), sql, offset, cx);
+            }
+            ResultRequest::Refresh => {
+                self.load_page(RunKind::Refresh(view.clone()), sql, view.read(cx).offset(cx), cx);
             }
             ResultRequest::Submit(statements) => {
                 for sql in &statements {
@@ -661,9 +666,9 @@ impl ConsoleTab {
         }
     }
 
-    fn load_page(&mut self, view: &Entity<ResultView>, sql: String, offset: usize, cx: &mut Context<Self>) {
+    fn load_page(&mut self, kind: RunKind, sql: String, offset: usize, cx: &mut Context<Self>) {
         let window = RowWindow { offset, limit: Some(settings(cx).page_size) };
-        self.start(RunKind::Page(view.clone()), Command::Run { statements: vec![sql], window }, cx);
+        self.start(kind, Command::Run { statements: vec![sql], window }, cx);
     }
 
     fn submitted(&mut self, result: rdg_db::Result<()>, window: &Window, cx: &mut Context<Self>) {
@@ -676,7 +681,7 @@ impl ConsoleTab {
                 view.update(cx, |view, cx| view.accept(cx));
                 // Only the database knows defaults and what triggers have changed.
                 let (sql, offset) = (view.read(cx).sql.clone(), view.read(cx).offset(cx));
-                self.load_page(&view, sql, offset, cx);
+                self.load_page(RunKind::Page(view), sql, offset, cx);
             }
             Err(error) => {
                 self.log(LogKind::Error, &error.message, cx);
@@ -728,6 +733,14 @@ impl ConsoleTab {
 
     fn finished(&mut self, execution: Execution, window: &mut Window, cx: &mut Context<Self>) {
         let Execution { index, sql, window: rows, result, notices, elapsed } = execution;
+        if let (Some(RunKind::Refresh(view)), Ok((results, _))) = (self.run.as_ref().map(|run| &run.kind), &result) {
+            let view = view.clone();
+            if let Some(result) = results.first().cloned() {
+                view.update(cx, |view, cx| view.replace(result, cx));
+                self.find_target(&view, cx);
+            }
+            return;
+        }
         for notice in notices {
             self.log(LogKind::Info, &notice, cx);
         }
@@ -778,6 +791,11 @@ impl ConsoleTab {
             cx.emit(Action::AskPassword(self.source.id, secret));
         }
         self.log(LogKind::Error, &error.message, cx);
+        if let Some(Run { kind: RunKind::Refresh(view), .. }) = &self.run {
+            // It would only fail again.
+            let data = view.read(cx).data.clone();
+            data.update(cx, |data, cx| data.set_refresh(None, cx));
+        }
         if let Some(run) = &mut self.run {
             run.error = Some(error.message.clone());
         }

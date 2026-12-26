@@ -7,7 +7,7 @@ use gpui_kit::{App, Bounds, Context, EntityInputHandler, Pixels, Point, UTF16Sel
 use super::{CancelEdit, Edit, EditNext, Grid, GridEvent, GridModel};
 
 impl<M: GridModel> Grid<M> {
-    pub(super) fn is_editing(&self, cx: &App) -> bool {
+    pub fn is_editing(&self, cx: &App) -> bool {
         self.cells(cx).editing.is_some()
     }
 

@@ -1,10 +1,10 @@
 //! Rows in a grid, and edits that are submitted together. Table tabs and query
 //! results both show their rows in one of these.
 
-use std::collections::HashSet;
+use std::{collections::HashSet, time::Duration};
 
 use gpui_kit::{
-    App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Pixels, SharedString, Subscription, Window,
+    App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Pixels, SharedString, Subscription, Task, Window,
     assets::IconName,
     component::{
         Selectable as _, WindowExt as _,
@@ -41,6 +41,9 @@ use crate::{
     },
 };
 
+/// In seconds.
+const REFRESH_TIMES: [u64; 5] = [5, 10, 30, 60, 300];
+
 pub struct DataView {
     pub grid: Entity<Grid<TableData>>,
     value: Entity<ValuePanel>,
@@ -51,6 +54,11 @@ pub struct DataView {
     show_value: bool,
     show_record: bool,
     side_width: Pixels,
+    /// Whether the owner can load the same rows again without asking.
+    can_refresh: bool,
+    /// Load them again and again, with this time in between.
+    refresh: Option<Duration>,
+    next_refresh: Option<Task<()>>,
     /// About the selected cells, if there are several.
     totals: Option<SharedString>,
     _subscriptions: [Subscription; 4],
@@ -61,6 +69,7 @@ pub struct Look {
     columns: Vec<Column>,
     is_turned: bool,
     chart: Option<ShownChart>,
+    refresh: Option<Duration>,
 }
 
 /// What the owner of the view has to do.
@@ -82,6 +91,8 @@ pub enum DataEvent {
     },
     /// Look for the rows that also match this condition.
     Filter(String),
+    /// Load the same rows again, unless something is in the way.
+    Refresh,
     /// Remember the new layout of the columns.
     Arranged,
     /// Show this message.
@@ -125,9 +136,16 @@ impl DataView {
             show_value: false,
             show_record: false,
             side_width: px(300.),
+            can_refresh: false,
+            refresh: None,
+            next_refresh: None,
             totals: None,
             _subscriptions: subscriptions,
         }
+    }
+
+    pub fn refreshable(self, can_refresh: bool) -> Self {
+        Self { can_refresh, ..self }
     }
 
     pub fn data<'a>(&self, cx: &'a App) -> &'a TableData {
@@ -415,14 +433,16 @@ impl DataView {
         Look {
             columns: self.data(cx).columns().to_vec(),
             is_turned: self.grid.read(cx).is_turned(cx),
+            refresh: self.refresh,
             chart: self.chart.read(cx).shown().filter(|_| self.show_chart).cloned(),
         }
     }
 
     /// Goes on with the look of other rows, if these ones have the same columns.
     pub fn go_on_with(&mut self, look: &Look, cx: &mut Context<Self>) {
-        if look.is_turned && look.columns == self.data(cx).columns() {
-            self.grid.update(cx, |grid, cx| grid.set_turned(true, cx));
+        if look.columns == self.data(cx).columns() {
+            self.refresh = look.refresh.filter(|_| self.can_refresh);
+            self.grid.update(cx, |grid, cx| grid.set_turned(look.is_turned, cx));
         }
         if let Some(chart) = look.chart.as_ref().filter(|chart| self.chart.read(cx).fits(chart, cx)) {
             self.show_chart = true;
@@ -431,6 +451,28 @@ impl DataView {
                 view.follow(cx);
             });
         }
+    }
+
+    pub fn set_refresh(&mut self, refresh: Option<Duration>, cx: &mut Context<Self>) {
+        (self.refresh, self.next_refresh) = (refresh, None);
+        cx.notify();
+    }
+
+    /// Only a view that is on the screen gets here, so one behind others leaves the server alone.
+    fn wait_for_refresh(&mut self, cx: &mut Context<Self>) {
+        let Some(pause) = self.refresh.filter(|_| self.next_refresh.is_none()) else { return };
+        let pause = cx.background_executor().timer(pause);
+        self.next_refresh = Some(cx.spawn(async move |view, cx| {
+            pause.await;
+            let _ = view.update(cx, |view, cx| {
+                view.next_refresh = None;
+                // New rows would take the place of what the user is changing.
+                if view.unsaved(cx) == 0 && !view.grid.read(cx).is_editing(cx) {
+                    cx.emit(DataEvent::Refresh);
+                }
+                cx.notify();
+            });
+        }));
     }
 
     fn toggle_record(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -501,12 +543,25 @@ fn pressing(
 pub fn view_options(view: &Entity<DataView>, cx: &App) -> impl IntoElement + use<> {
     let grid = view.read(cx).grid.clone();
     let button = icon_button(IconName::Eye, tr!("Data Options"), !view.read(cx).show_chart, cx);
-    opens_menu(button, move |menu, _, cx| {
+    let view = view.clone();
+    opens_menu(button, move |menu, window, cx| {
         let is_turned = grid.read(cx).is_turned(cx);
-        let grid = grid.clone();
-        menu.item(PopupMenuItem::new(tr!("Transpose")).checked(is_turned).on_click(move |_, _, cx| {
+        let (grid, now, view) = (grid.clone(), view.read(cx).refresh, view.clone());
+        let menu = menu.item(PopupMenuItem::new(tr!("Transpose")).checked(is_turned).on_click(move |_, _, cx| {
             grid.update(cx, |grid, cx| grid.set_turned(!is_turned, cx));
-        }))
+        }));
+        if !view.read(cx).can_refresh {
+            return menu;
+        }
+        menu.submenu(tr!("Refresh Automatically"), window, cx, move |menu, _, _| {
+            let every = REFRESH_TIMES.map(|seconds| Some(Duration::from_secs(seconds)));
+            std::iter::once(None).chain(every).fold(menu, |menu, time| {
+                let (view, label) = (view.clone(), time.map_or_else(|| tr!("Off").into(), every_time));
+                menu.item(PopupMenuItem::new(label).checked(time == now).on_click(move |_, _, cx| {
+                    view.update(cx, |view, cx| view.set_refresh(time, cx));
+                }))
+            })
+        })
     })
 }
 
@@ -531,12 +586,27 @@ pub fn panel_toggles(view: &Entity<DataView>, window: &Window, cx: &App) -> Div 
         .child(value.on_click(window.listener_for(view, |view, _, window, cx| view.toggle_value(window, cx))))
 }
 
-/// Says how many rows the filters of the columns leave, and clears those with a click.
-pub fn filter_note(view: &Entity<DataView>, window: &Window, cx: &App) -> Option<impl IntoElement + use<>> {
+fn every_time(time: Duration) -> String {
+    match time.as_secs() {
+        seconds @ 0..60 => tr!("Every {seconds} s", seconds),
+        seconds => tr!("Every {minutes} min", minutes = seconds / 60),
+    }
+}
+
+/// Says what goes on with the rows, as a click ends it: that some are hidden by the filters of
+/// the columns, and that they are loaded again and again.
+pub fn notes(view: &Entity<DataView>, window: &Window, cx: &App) -> Div {
     let data = view.read(cx).data(cx);
+    let refresh = view.read(cx).refresh.map(|time| {
+        text_button("stop-refreshing", every_time(time), palette(cx).link)
+            .text_size(SMALL_TEXT)
+            .whitespace_nowrap()
+            .tooltip(|window, cx| Tooltip::new(tr!("Stop Refreshing")).build(window, cx))
+            .on_click(window.listener_for(view, |view, _, _, cx| view.set_refresh(None, cx)))
+    });
     let is_filtered = !data.arrangement().columns.is_empty();
     let shown = tr!("{shown} of {all} rows shown", shown = data.row_count(), all = data.row_total());
-    is_filtered.then(|| {
+    let filters = is_filtered.then(|| {
         text_button("clear-filters", shown, palette(cx).link)
             .text_size(SMALL_TEXT)
             .whitespace_nowrap()
@@ -544,7 +614,8 @@ pub fn filter_note(view: &Entity<DataView>, window: &Window, cx: &App) -> Option
             .on_click(window.listener_for(view, |view, _, _, cx| {
                 view.arrange(cx, |arrangement| arrangement.columns.clear());
             }))
-    })
+    });
+    h_flex().gap(dp(8.)).children(refresh).children(filters)
 }
 
 /// Fills the free part of a toolbar with the totals of the selected cells.
@@ -570,6 +641,7 @@ fn describe_selection(grid: &Grid<TableData>, cx: &App) -> Option<SharedString> 
 
 impl Render for DataView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.wait_for_refresh(cx);
         if self.value.read(cx).is_alone {
             return div().size_full().child(self.value.clone());
         }
