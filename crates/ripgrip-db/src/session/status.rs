@@ -66,8 +66,10 @@ WHERE s.is_user_process = 1 AND r.session_id <> @@SPID";
 const MSSQL_SESSIONS: &str = "\
 SELECT s.session_id AS id, s.login_name AS [user], DB_NAME(s.database_id) AS [database],
        COALESCE(r.status, s.status) AS state,
-       DATEDIFF(second, COALESCE(NULLIF(r.start_time, '19000101'), NULLIF(s.last_request_end_time, '19000101'),
-                                 s.login_time), GETDATE()) AS seconds,
+       -- While a session begins, any of these can be in the year 1900, and so many seconds are an error.
+       DATEDIFF(second, COALESCE((SELECT MAX(time) FROM (VALUES (r.start_time), (s.last_request_end_time),
+                                                                (s.login_time)) times (time)
+                                  WHERE time > '20000101'), GETDATE()), GETDATE()) AS seconds,
        COALESCE(SUBSTRING(t.text, r.statement_start_offset / 2 + 1,
            CASE WHEN r.statement_end_offset = -1 THEN 2147483647
                 ELSE (r.statement_end_offset - r.statement_start_offset) / 2 + 1 END), t.text) AS query,
