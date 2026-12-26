@@ -1303,6 +1303,23 @@ fn a_long_list_of_columns_follows_the_focus() {
 }
 
 #[test]
+fn a_sqlite_table_without_types_is_changed() {
+    let mut app = Driver::open_files(&[("shop", "CREATE TABLE visits (a, b)")]);
+    app.open_tree_item("shop");
+    app.click("visits");
+    app.key("secondary-f6");
+    app.until_label("Modify Table visits");
+    app.click_field("Name 1");
+    app.key("secondary-a");
+    app.type_text("guest");
+    app.click("Add Column");
+    app.type_text("note");
+    app.screenshot("without types");
+    app.key("enter");
+    app.until_scalar("SELECT sql FROM sqlite_master WHERE name = 'visits'", "CREATE TABLE visits (guest, b, note)");
+}
+
+#[test]
 #[ignore = "needs docker compose up"]
 fn a_routine_is_called_in_a_new_schema() {
     let mut app = Driver::open_postgres();
@@ -1618,6 +1635,23 @@ fn copies_a_table_to_another_data_source() {
     let archive = rusqlite::Connection::open(app.folder.path().join("archive.db")).unwrap();
     let count = archive.query_row("SELECT count(*) FROM orders", [], |row| row.get::<_, i64>(0)).unwrap();
     assert_eq!(count, 1200);
+}
+
+#[test]
+fn a_sqlite_table_without_types_is_copied() {
+    let visits = "CREATE TABLE visits (a, b); INSERT INTO visits VALUES (1, 'x')";
+    let mut app = Driver::open_files(&[("archive", "CREATE TABLE notes (id INTEGER)"), ("shop", visits)]);
+    app.open_tree_item("shop");
+    app.choose_in_menu(Role::TreeItem, "visits", "Copy Table to…");
+    app.until_label("Copy the rows too");
+    app.click("Target data source");
+    app.click_role(Role::MenuItem, "archive");
+    app.screenshot("copy without types");
+    app.click("Copy");
+    app.until_label("1 row copied into visits");
+    let archive = rusqlite::Connection::open(app.folder.path().join("archive.db")).unwrap();
+    let row = "SELECT typeof(a) || typeof(b) FROM visits";
+    assert_eq!(archive.query_row(row, [], |row| row.get::<_, String>(0)).unwrap(), "integertext");
 }
 
 #[test]

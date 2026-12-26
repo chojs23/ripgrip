@@ -74,7 +74,7 @@ impl Design {
         }
     }
 
-    fn check(&self) -> Result<(), String> {
+    fn check(&self, engine: Engine) -> Result<(), String> {
         if self.name.is_empty() {
             return Err("Name the table".into());
         }
@@ -85,7 +85,8 @@ impl Design {
             if info.name.is_empty() {
                 return Err(format!("Name column {}", index + 1));
             }
-            if info.type_name.is_empty() {
+            // SQLite has columns without a type, which take any value.
+            if info.type_name.is_empty() && engine != Engine::Sqlite {
                 return Err(format!("Choose a type for {}", info.name));
             }
         }
@@ -104,7 +105,7 @@ impl Design {
 
     /// The statements that create the table, or what is still missing.
     pub fn create(&self, engine: Engine) -> Result<Vec<String>, String> {
-        self.check()?;
+        self.check(engine)?;
         let infos = self.infos();
         let key = primary_key(&infos);
         let mut lines: Vec<String> = infos
@@ -137,7 +138,7 @@ impl Design {
 
     /// The statements that turn `old` into this, or what is in the way.
     pub fn alter(&self, engine: Engine, old: &Table) -> Result<Vec<String>, String> {
-        self.check()?;
+        self.check(engine)?;
         let before = Self::of(&self.schema, old);
         if *self == before {
             return Err("Nothing has changed yet".into());
@@ -311,7 +312,10 @@ fn comment_text(comment: &str) -> String {
 
 /// A column as in `CREATE TABLE`, without the primary key.
 fn definition(engine: Engine, info: &ColumnInfo) -> String {
-    let mut sql = format!("{} {}", identifier(engine, &info.name), info.type_name);
+    let mut sql = identifier(engine, &info.name);
+    if !info.type_name.is_empty() {
+        sql += &format!(" {}", info.type_name);
+    }
     if let Some(attributes) = &info.attributes {
         sql += &format!(" {attributes}");
     }
