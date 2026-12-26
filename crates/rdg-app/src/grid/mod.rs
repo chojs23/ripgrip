@@ -267,6 +267,18 @@ impl<M: GridModel> Grid<M> {
         })
     }
 
+    /// The same for a change that adds columns.
+    pub fn change_columns<R>(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut M) -> R) -> R {
+        self.update_cells(cx, |cells| {
+            let layout = cells.current_layout();
+            let result = change(&mut cells.model);
+            cells.heats.forget();
+            cells.use_layout(&layout);
+            cells.clamp_selection();
+            result
+        })
+    }
+
     /// Shows other data. The layout of the columns stays if they are the same.
     /// `keep_place` is for a reload: the selection and the scroll position stay too.
     pub fn replace(&mut self, model: M, keep_place: bool, cx: &mut Context<Self>) {

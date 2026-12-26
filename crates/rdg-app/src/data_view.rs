@@ -32,6 +32,7 @@ use rdg_db::{
 
 use crate::{
     action::{Status, size_text},
+    attribute_dialog::ask_for_attribute,
     chart::{ChartView, ShownChart},
     diff_dialog::compare_two,
     files::{choose_file, choose_new_file, file_name},
@@ -434,6 +435,21 @@ impl DataView {
         self.grid.update(cx, |grid, cx| grid.select(row, column, window, cx));
     }
 
+    fn add_attribute(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // An open editor belongs to a cell, and that has to stay where it is.
+        self.grid.update(cx, |grid, cx| grid.commit(cx));
+        let grid = self.grid.downgrade();
+        ask_for_attribute(window, cx, move |name, type_name, window, cx| {
+            let _ = grid.update(cx, |grid, cx| {
+                let column = grid.change_columns(cx, |data| data.add_attribute(name, type_name));
+                let row = grid.current(cx).map_or(0, |(row, _)| row);
+                if grid.model(cx).row_count() > 0 {
+                    grid.select(row, column, window, cx);
+                }
+            });
+        });
+    }
+
     fn delete_rows(&mut self, cx: &mut Context<Self>) {
         if let Some(rows) = self.grid.read(cx).selected_rows(cx) {
             self.change(cx, |data| data.delete(rows));
@@ -605,8 +621,14 @@ pub fn edit_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: &A
     let delete = icon_button(IconName::Minus, tr!("Delete Rows"), selected, cx);
     let revert = icon_button(IconName::RotateCcw, tr!("Revert Changes"), changed, cx);
     let has_rows = !view.read(cx).value.read(cx).is_alone;
+    let attribute = view.read(cx).data(cx).has_attributes().then(|| {
+        let can_add = idle && !view.read(cx).show_chart;
+        let button = icon_button(IconName::BetweenVerticalStart, tr!("New Attribute…"), can_add, cx);
+        pressing(view, button, window, DataView::add_attribute)
+    });
     h_flex()
         .gap(dp(4.))
+        .children(attribute)
         .when(has_rows, |buttons| {
             buttons.child(pressing(view, add, window, DataView::add_row)).child(pressing(
                 view,

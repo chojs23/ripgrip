@@ -17,6 +17,7 @@ use rdg_db::{
     complete::complete,
     edit::{EditTarget, NewValue, RowChange, RowKey, read_cell, table_query},
     export::{FileExporter, FileFormat, Format},
+    status::Measure,
 };
 
 const URL: &str = "http://127.0.0.1:58000";
@@ -248,6 +249,34 @@ async fn reads_the_keys_and_indexes_of_tables() {
 
     let completion = complete(Some(&catalog), &[], Engine::DynamoDb, "SELECT * FROM mus", 17);
     assert_eq!(completion.candidates[0].insert, "\"music-shop\"");
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn tells_how_its_tables_are_doing() {
+    let mut session = with_table("status").await;
+    run(&mut session, "INSERT INTO \"music-shop\" VALUE {'Artist':'Ada','Year':1,'Genre':'jazz'}").await;
+    let status = session.status().await.unwrap();
+    let fact = |name: &str| status.facts.iter().find(|fact| fact.name == name).map(|fact| fact.measure.clone());
+    assert_eq!(fact("Region"), Some(Measure::Text("eu-west-1".into())));
+    assert_eq!(fact("Items"), Some(Measure::Count(1)));
+
+    let list = |index: usize| {
+        let rows = status.lists[index].rows.as_ref().unwrap();
+        let names: Vec<&str> = rows.columns.iter().map(|column| column.name.as_str()).collect();
+        let cells = rows.rows[0].iter().map(|value| value.display().unwrap_or_default()).collect::<Vec<_>>();
+        (names.join(" | "), cells.join(" | "))
+    };
+    let (names, cells) = list(0);
+    assert_eq!(
+        names,
+        "table | status | key | items | bytes | billing | read units | write units | class | stream | protected"
+    );
+    assert!(cells.starts_with("music-shop | ACTIVE | Artist, Year | 1 | "), "{cells}");
+    assert!(cells.contains(" | on demand |  |  | STANDARD"), "{cells}");
+    let (names, cells) = list(1);
+    assert_eq!(names, "table | index | kind | key | attributes | status | items | bytes | read units | write units");
+    assert!(cells.starts_with("music-shop | by-genre | global | Genre | keys | ACTIVE | 1 | "), "{cells}");
 }
 
 #[tokio::test]

@@ -7,6 +7,7 @@
 mod about;
 mod action;
 mod app;
+mod attribute_dialog;
 mod backend;
 mod change_dialog;
 mod chart;

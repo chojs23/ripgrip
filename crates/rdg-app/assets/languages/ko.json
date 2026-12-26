@@ -1237,7 +1237,11 @@
     "{file} restored": "복원했습니다: {file}",
     "Back Up with {program}…": "{program}(으)로 백업…",
     "Restore a Backup…": "백업 복원…",
-    "Restore Backup": "복원"
+    "Restore Backup": "복원",
+    "New Attribute": "새 속성",
+    "New Attribute…": "새 속성…",
+    "Only items with a value in this column get the attribute.": "이 컬럼에 값을 넣은 항목에만 속성이 생깁니다.",
+    "Add": "추가"
   },
   "messages": {
     "Schema": "스키마",
@@ -1571,6 +1575,12 @@
     "{path} is not such a program": "{path}: 맞는 프로그램이 아닙니다",
     "{path} did not start: {reason}": "{path}: 시작하지 못했습니다: {reason}",
     "The program ended with {status}": "프로그램이 실패했습니다: {status}",
-    "{program} cannot check the host name of the server through a tunnel": "{program}: 터널을 거치면 서버의 호스트 이름을 확인할 수 없습니다"
+    "{program} cannot check the host name of the server through a tunnel": "{program}: 터널을 거치면 서버의 호스트 이름을 확인할 수 없습니다",
+    "Items": "항목",
+    "Size": "크기",
+    "Provisioned Read Units": "할당된 읽기 용량",
+    "Provisioned Write Units": "할당된 쓰기 용량",
+    "Region": "리전",
+    "Indexes": "인덱스"
   }
 }

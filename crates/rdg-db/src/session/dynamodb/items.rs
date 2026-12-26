@@ -10,7 +10,10 @@ use aws_sdk_dynamodb::{primitives::Blob, types::AttributeValue};
 use serde::{Deserialize, Serialize};
 
 use super::super::Sink;
-use crate::{Column, DbError, Flow, Result, Value, ValueKind, document::Node};
+use crate::{
+    DbError, Flow, Result, Value,
+    document::{Node, attribute},
+};
 
 /// An attribute of an item.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,16 +88,6 @@ impl TryFrom<Node> for AttributeValue {
     }
 }
 
-fn value_kind(type_name: &str) -> ValueKind {
-    match type_name {
-        "number" => ValueKind::Number,
-        "boolean" => ValueKind::Bool,
-        "binary" => ValueKind::Binary,
-        "list" | "map" | "set" => ValueKind::Json,
-        _ => ValueKind::Text,
-    }
-}
-
 /// Keeps items until it is clear which columns they need.
 pub struct Items {
     store: Store,
@@ -150,10 +143,7 @@ impl Items {
                 names.push(name);
             }
         }
-        let column = |name: &&String| {
-            let type_name = self.types.get(*name).copied().flatten().unwrap_or_default();
-            Column { name: (*name).clone(), type_name: type_name.to_owned(), kind: value_kind(type_name), origin: None }
-        };
+        let column = |name: &&String| attribute(name, self.types.get(*name).copied().flatten().unwrap_or_default());
         sink.begin(names.iter().map(column).collect())?;
 
         let places: HashMap<&String, usize> = names.iter().enumerate().map(|(place, name)| (*name, place)).collect();

@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Value,
+    Column, Value, ValueKind,
     value::{hex, is_plain_number, unhex},
 };
 
@@ -24,6 +24,21 @@ pub enum Node {
     List(Vec<Node>),
     Map(Vec<(String, Node)>),
     Set(Vec<Node>),
+}
+
+/// The types that an attribute of DynamoDB can have.
+pub const ATTRIBUTE_TYPES: [&str; 7] = ["string", "number", "boolean", "map", "list", "set", "binary"];
+
+/// A column for an attribute. `type_name` is empty if the items differ in it.
+pub fn attribute(name: &str, type_name: &str) -> Column {
+    let kind = match type_name {
+        "number" => ValueKind::Number,
+        "boolean" => ValueKind::Bool,
+        "binary" => ValueKind::Binary,
+        "list" | "map" | "set" => ValueKind::Json,
+        _ => ValueKind::Text,
+    };
+    Column { name: name.to_owned(), type_name: type_name.to_owned(), kind, origin: None }
 }
 
 impl From<Node> for Value {

@@ -274,7 +274,7 @@ fn open_menu(
             .item(item(tr!("New Query Console"), Action::NewConsole(source)))
             .item(item(tr!("Refresh"), Action::Refresh(source)))
             .when(has_schemas, |menu| menu.item(item(tr!("Choose Schemas…"), Action::ChooseSchemas(source))))
-            .when(engine.has_status(), |menu| menu.item(item(tr!("Show Status"), Action::ShowStatus(source))))
+            .item(item(tr!("Show Status"), Action::ShowStatus(source)))
             .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
             .separator()
             .item(item(tr!("Properties…"), Action::EditSource(source)))
@@ -288,7 +288,7 @@ fn open_menu(
             .item(item(tr!("New Query Console"), Action::NewConsole(source)))
             .item(item(tr!("Refresh"), Action::Refresh(source)))
             .when(has_schemas, |menu| menu.item(item(tr!("Choose Schemas…"), Action::ChooseSchemas(source))))
-            .when(engine.has_status(), |menu| menu.item(item(tr!("Show Status"), Action::ShowStatus(source))))
+            .item(item(tr!("Show Status"), Action::ShowStatus(source)))
             .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
             .separator()
             .item(item(tr!("Copy Name"), Action::Copy(node.label.to_string()))),

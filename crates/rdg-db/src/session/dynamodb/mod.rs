@@ -2,6 +2,7 @@
 
 mod changes;
 mod items;
+mod status;
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -286,21 +287,25 @@ impl Connection {
         output.table.ok_or_else(|| DbError::query(format!("{table} does not exist any more")))
     }
 
-    pub async fn introspect(&mut self) -> Result<Catalog> {
+    /// All tables by name, with what DynamoDB says about them.
+    async fn descriptions(&self) -> Result<Vec<(String, Result<TableDescription>)>> {
         let names: Vec<String> =
             self.client.list_tables().into_paginator().items().send().try_collect().await.map_err(refused)?;
-        let this = &*self;
         let tables = stream::iter(names).map(|name| async move {
-            // Rights can be for some of the tables only.
-            this.describe(&name)
-                .await
-                .map_or_else(|_| table(&name, &TableDescription::builder().build()), |found| table(&name, &found))
+            let found = self.describe(&name).await;
+            (name, found)
         });
-        let schema = Schema {
-            name: self.region.clone(),
-            tables: tables.buffered(TABLES_AT_ONCE).collect().await,
-            routines: Vec::new(),
-        };
+        Ok(tables.buffered(TABLES_AT_ONCE).collect().await)
+    }
+
+    pub async fn introspect(&mut self) -> Result<Catalog> {
+        // Rights can be for some of the tables only.
+        let tables = self
+            .descriptions()
+            .await?
+            .into_iter()
+            .map(|(name, found)| table(&name, &found.unwrap_or_else(|_| TableDescription::builder().build())));
+        let schema = Schema { name: self.region.clone(), tables: tables.collect(), routines: Vec::new() };
         Ok(Catalog { default_schema: Some(schema.name.clone()), schemas: vec![schema], ..Catalog::default() })
     }
 

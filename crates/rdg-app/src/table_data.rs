@@ -10,6 +10,7 @@ use rdg_db::{
     Column, ColumnInfo, DbError, Engine, ResultSet, Table, Value, cell_file,
     compare_rows::{RowDifference, RowDifferences},
     condition,
+    document::attribute,
     edit::{self, EditTarget, NewValue, RowChange, RowKey},
     key_edit::{KeyChange, KeyEdit},
     keys::KeyKind,
@@ -478,6 +479,26 @@ impl TableData {
     }
 
     /// Adds an empty row at the end, and returns its place in the grid.
+    /// Whether each row can have attributes that others do not have.
+    pub fn has_attributes(&self) -> bool {
+        matches!(&self.target, Some(Destination::Table(target)) if target.engine == Engine::DynamoDb)
+    }
+
+    /// Makes room for another attribute, and returns its column. There may be one of this name.
+    pub fn add_attribute(&mut self, name: &str, type_name: &str) -> usize {
+        if let Some(known) = self.result.columns.iter().position(|column| column.name == name) {
+            return known;
+        }
+        self.result.columns.push(attribute(name, type_name));
+        self.info.push(Some(ColumnInfo { name: name.into(), type_name: type_name.into(), ..ColumnInfo::default() }));
+        self.result.rows.iter_mut().for_each(|row| row.push(Value::Null));
+        for row in &mut self.rows {
+            row.values.push(Value::Null);
+            row.edits.push(Edit::None);
+        }
+        self.result.columns.len() - 1
+    }
+
     pub fn add_row(&mut self) -> usize {
         let count = self.result.columns.len();
         self.push(vec![Value::Null; count], vec![Edit::None; count])

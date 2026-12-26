@@ -2015,3 +2015,46 @@ fn tables_of_dynamodb_show_and_change_their_items() {
     app.screenshot("dynamodb console");
     assert_eq!(app.copy_cell("sold", 0), "1200");
 }
+
+#[test]
+#[ignore = "needs docker compose up"]
+fn an_item_of_dynamodb_gets_a_new_attribute() {
+    dynamodb("DeleteTable", r#"{"TableName":"book-shop"}"#);
+    let table = r#"{"TableName":"book-shop","BillingMode":"PAY_PER_REQUEST",
+        "AttributeDefinitions":[{"AttributeName":"Title","AttributeType":"S"}],
+        "KeySchema":[{"AttributeName":"Title","KeyType":"HASH"}]}"#;
+    assert!(dynamodb("CreateTable", table).contains("200 OK"));
+    dynamodb("PutItem", r#"{"TableName":"book-shop","Item":{"Title":{"S":"Emma"},"pages":{"N":"474"}}}"#);
+    let folder = tempfile::tempdir().unwrap();
+    let (name, host, database) = ("aws".into(), "http://127.0.0.1:58000".into(), "eu-west-1".into());
+    let source = DataSource { name, host, database, ..DataSource::new(Engine::DynamoDb) };
+    Store::new(folder.path()).save_sources(&[source]).unwrap();
+    let mut app = Driver::start(folder);
+    app.open_tree_item("aws");
+    app.open_tree_item("book-shop");
+    app.until_label("1-1 of 1");
+
+    app.click_cell("pages", 0, 2);
+    app.key("secondary-a");
+    app.type_text("475");
+    app.click("New Attribute…");
+    app.until_label("Only items with a value in this column get the attribute.");
+    app.type_text("rating");
+    app.click_role(Role::Button, "Type");
+    app.click_role(Role::MenuItem, "number");
+    app.screenshot("new attribute");
+    app.click("Add");
+    app.click_cell("rating", 0, 2);
+    app.type_text("4.5");
+    app.key("enter");
+    app.screenshot("with attribute");
+    app.click("Submit");
+    app.until_label("Changes to book-shop submitted");
+    let saved = dynamodb("GetItem", r#"{"TableName":"book-shop","Key":{"Title":{"S":"Emma"}}}"#);
+    assert!(saved.contains(r#""rating":{"N":"4.5"}"#) && saved.contains(r#""pages":{"N":"475"}"#), "{saved}");
+
+    app.choose_in_menu(Role::TreeItem, "aws", "Show Status");
+    app.until_label("Region: eu-west-1");
+    app.until_role(Role::ColumnHeader, "billing");
+    app.screenshot("status dynamodb");
+}

@@ -53,8 +53,10 @@ FROM pragma_page_count, pragma_page_size, pragma_freelist_count, pragma_journal_
 
 impl Session {
     pub async fn status(&mut self) -> Result<ServerStatus> {
-        if let Driver::Redis(connection) = &mut self.driver {
-            return connection.status().await;
+        match &mut self.driver {
+            Driver::Redis(connection) => return connection.status().await,
+            Driver::DynamoDb(connection) => return connection.status().await,
+            _ => {}
         }
         match self.engine {
             Engine::Postgres => self.postgres_status().await,

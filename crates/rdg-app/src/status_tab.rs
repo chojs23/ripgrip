@@ -14,7 +14,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
 };
 use rdg_db::{
-    DataSource, Outcome, Result,
+    DataSource, Engine, Outcome, Result,
     status::{Fact, ListedSession, Measure, ServerStatus, StatusList, Stop},
 };
 
@@ -92,6 +92,7 @@ impl StatusTab {
                 tab.reload(cx);
             }
         });
+        let is_live = source.engine != Engine::DynamoDb;
         let mut tab = Self {
             source,
             workspace: workspace.clone(),
@@ -101,7 +102,8 @@ impl StatusTab {
             rates: HashMap::new(),
             lists: Vec::new(),
             shown: 0,
-            is_live: true,
+            // DynamoDB counts its items every six hours, and each look takes a request for each table.
+            is_live,
             busy: false,
             error: None,
             waits_for_password: false,
