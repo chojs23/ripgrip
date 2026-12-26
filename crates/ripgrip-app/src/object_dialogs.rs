@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use gpui_kit::{
-    App, Context, Entity, FocusHandle, Focusable as _, SharedString, Subscription, Window,
+    App, Context, Entity, FocusHandle, Focusable as _, SharedString, Subscription, Task, WeakEntity, Window,
     assets::IconName,
     component::{
         checkbox::Checkbox,
@@ -16,7 +16,7 @@ use gpui_kit::{
 };
 use ripgrip_db::{
     Catalog, DataSource, DbObject, Engine,
-    change::{self, Item},
+    change::{self, Item, ModuleText},
     template,
 };
 
@@ -37,7 +37,10 @@ pub struct NameForm {
     engine: Engine,
     item: Option<Item>,
     name: Entity<InputState>,
+    /// Only for what keeps its name there too. `None` while it is read.
+    text: Option<Result<ModuleText, SharedString>>,
     _typed: Subscription,
+    _reading: Option<Task<()>>,
 }
 
 impl NameForm {
@@ -56,8 +59,20 @@ impl NameForm {
             }
             None => (tr!("New Schema in {source}", source = source.title()), tr!("Create")),
         };
-        let look = Look { title, button, width: dp(480.), preview_height: dp(84.) };
+        let with_text = item.as_ref().and_then(|item| change::keeps_name_in_text(source.engine, item)).cloned();
+        let preview_height = dp(if with_text.is_some() { 220. } else { 84. });
+        let look = Look { title, button, width: dp(480.), preview_height };
         let form = cx.new(|cx| {
+            let reading = with_text.map(|object| {
+                let job = workspace.read(cx).backend.module_text(&source, &object);
+                cx.spawn(async move |form: WeakEntity<Self>, cx| {
+                    let Ok(result) = job.await else { return };
+                    let _ = form.update(cx, |form, cx| {
+                        form.text = Some(result.map_err(|error| error.message.into()));
+                        cx.notify();
+                    });
+                })
+            });
             let old = item.as_ref().map_or("", Item::name).to_owned();
             let name = cx.new(|cx| {
                 let end = old.len();
@@ -70,7 +85,7 @@ impl NameForm {
                     cx.notify();
                 }
             });
-            Self { engine: source.engine, item, name, _typed: typed }
+            Self { engine: source.engine, item, name, text: None, _typed: typed, _reading: reading }
         });
         let name = form.read(cx).name.clone();
         let done = move |window: &mut Window, cx: &mut App| {
@@ -88,6 +103,13 @@ impl ChangeForm for NameForm {
         if name.is_empty() || self.item.as_ref().is_some_and(|item| item.name() == name) {
             let hint = if self.item.is_some() { tr!("Type a new name") } else { tr!("Type a name") };
             return Err(hint.into());
+        }
+        if let Some(object) = self.item.as_ref().and_then(|item| change::keeps_name_in_text(self.engine, item)) {
+            return match &self.text {
+                Some(Ok(text)) => Ok(change::rename_with_text(object, name, text)),
+                Some(Err(error)) => Err(error.clone()),
+                None => Err(tr!("Reading the definition of {name}…", name = object.name).into()),
+            };
         }
         let sql = match &self.item {
             Some(item) => change::rename(self.engine, item, name),

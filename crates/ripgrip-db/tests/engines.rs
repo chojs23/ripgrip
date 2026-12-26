@@ -1185,6 +1185,37 @@ async fn a_schema_of_sql_server_becomes_like_another() {
     assert_eq!(rows(&mut session, rights).await, [[Some("1".into())]]);
 }
 
+/// The name also stands in the text that the server keeps, and an index of a view would get lost.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn views_and_routines_of_sql_server_get_other_names() {
+    let fixture = Fixture::new(Server::Mssql).await;
+    let mut session = fixture.shop().await;
+    for sql in [
+        "CREATE VIEW dbo.[per customer] WITH SCHEMABINDING AS
+             SELECT customer_id, COUNT_BIG(*) AS orders FROM dbo.orders GROUP BY customer_id",
+        "CREATE UNIQUE CLUSTERED INDEX fast ON dbo.[per customer] (customer_id)",
+        "CREATE OR ALTER PROC count_them AS SELECT COUNT(*) AS n FROM customers",
+        "CREATE USER reader WITHOUT LOGIN; GRANT EXECUTE ON count_them TO reader",
+    ] {
+        run(&mut session, sql).await;
+    }
+    let routine = ObjectKind::Routine { kind: RoutineKind::Procedure, arguments: String::new() };
+    for (old, new, kind) in
+        [("per customer", "totals", ObjectKind::Table(TableKind::View)), ("count_them", "how many", routine)]
+    {
+        let object = DbObject { schema: "dbo".into(), name: old.into(), kind };
+        let text = session.module_text(&object).await.unwrap();
+        session.execute(&change::rename_with_text(&object, new, &text)).await.unwrap();
+        let ddl = session.ddl(&DbObject { name: new.into(), ..object }).await.unwrap();
+        assert!(ddl.contains(new) && !ddl.contains(old), "{ddl}");
+    }
+    assert_eq!(rows(&mut session, "EXECUTE AS USER = 'reader'; EXEC [how many]").await, [[Some("2".into())]]);
+    run(&mut session, "REVERT").await;
+    let index = "SELECT name FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.totals')";
+    assert_eq!(rows(&mut session, index).await, [[Some("fast".into())]]);
+}
+
 async fn dumps_a_schema_and_restores_it(server: Server) {
     let engine = server.engine();
     let (shop, empty) = (Fixture::new(server).await, Fixture::new(server).await);

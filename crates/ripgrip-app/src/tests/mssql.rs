@@ -26,12 +26,29 @@ fn run(database: &str, statements: &[&str]) -> Vec<String> {
     tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(work)
 }
 
+fn make_database(name: &str) {
+    let drop = format!(
+        "IF DB_ID('{name}') IS NOT NULL \
+         BEGIN ALTER DATABASE {name} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE {name} END"
+    );
+    run("master", &[&drop, &format!("CREATE DATABASE {name}")]);
+}
+
+fn open(database: &str) -> Driver {
+    let folder = tempfile::tempdir().unwrap();
+    Store::new(folder.path()).save_sources(&[server(database)]).unwrap();
+    let mut app = Driver::start(folder);
+    app.open_tree_item("server");
+    app.until_label("OK");
+    app.type_text(PASSWORD);
+    app.key("enter");
+    app
+}
+
 #[test]
 #[ignore = "needs the servers of compose.yaml"]
 fn a_database_of_sql_server_is_read_and_changed() {
-    let drop = "IF DB_ID('app_shop') IS NOT NULL \
-                BEGIN ALTER DATABASE app_shop SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE app_shop END";
-    run("master", &[drop, "CREATE DATABASE app_shop"]);
+    make_database("app_shop");
     run(
         "app_shop",
         &[
@@ -40,14 +57,7 @@ fn a_database_of_sql_server_is_read_and_changed() {
             "CREATE PROCEDURE rename_all @name nvarchar(50) AS UPDATE customers SET name = @name",
         ],
     );
-    let folder = tempfile::tempdir().unwrap();
-    Store::new(folder.path()).save_sources(&[server("app_shop")]).unwrap();
-    let mut app = Driver::start(folder);
-    app.open_tree_item("server");
-    app.until_label("OK");
-    app.type_text(PASSWORD);
-    app.key("enter");
-
+    let mut app = open("app_shop");
     app.open_tree_item("customers");
     app.until_cell("name", 1, "하나");
     app.click_cell("name", 1, 2);
@@ -78,4 +88,23 @@ fn a_database_of_sql_server_is_read_and_changed() {
     app.until_label("1-1 of 1");
     app.screenshot("mssql console");
     assert_eq!(app.copy_cell("name", 0), "Ada");
+}
+
+#[test]
+#[ignore = "needs the servers of compose.yaml"]
+fn a_procedure_of_sql_server_gets_another_name() {
+    make_database("app_names");
+    run("app_names", &["CREATE PROCEDURE rename_all @name nvarchar(50) AS SELECT @name"]);
+    let mut app = open("app_names");
+    app.open_tree_item("routines");
+    app.choose_in_menu(Role::TreeItem, "rename_all", "Rename…");
+    app.until_label("Rename Procedure rename_all");
+    app.type_text("say_it");
+    let is_ready = |e: &ElementSnapshot| e.disabled() != Some(true);
+    app.until("the definition", |window| window.find_all_by_label("Rename").into_iter().rfind(is_ready));
+    app.screenshot("mssql rename");
+    app.key("enter");
+    app.until_role(Role::TreeItem, "say_it");
+    let text = run("app_names", &["SELECT OBJECT_DEFINITION(OBJECT_ID('say_it'))"]);
+    assert_eq!(text, ["CREATE PROCEDURE dbo.say_it @name nvarchar(50) AS SELECT @name"]);
 }

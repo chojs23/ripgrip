@@ -14,7 +14,7 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use ripgrip_db::{DataSource, Engine};
+use ripgrip_db::{DataSource, Engine, as_script};
 
 use crate::{
     backend::{Command, Event, SessionHandle},
@@ -150,8 +150,8 @@ impl<F: ChangeForm> ChangeDialog<F> {
         let (statements, text) = match self.form.read(cx).statements(cx) {
             Ok(commands) if is_redis => (commands.clone(), commands.join("\n")),
             Ok(statements) => {
-                let text = statements.iter().map(|sql| format!("{sql};")).collect::<Vec<_>>().join("\n\n");
-                (statements, text)
+                let text = as_script(self.source.engine, &statements);
+                (statements, text.trim_end().to_owned())
             }
             Err(missing) => {
                 let sign = match self.source.engine {

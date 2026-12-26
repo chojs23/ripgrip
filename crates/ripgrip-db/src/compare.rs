@@ -8,7 +8,7 @@ use crate::{
     ColumnInfo, Engine, Schema, Table, Value,
     change::mssql_comment,
     complete::identifier,
-    ddl::script,
+    ddl::as_script,
     design::{mssql_changes, postgres_changes},
     edit::literal,
     rebuild,
@@ -223,7 +223,7 @@ impl Comparison {
             statements.extend(reset);
         }
         if self.model.engine == Engine::SqlServer {
-            return script(self.model.engine, &statements);
+            return as_script(self.model.engine, &statements);
         }
         statements.iter().map(|sql| format!("{sql};")).collect::<Vec<_>>().join("\n\n")
     }

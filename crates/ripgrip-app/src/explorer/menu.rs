@@ -539,7 +539,7 @@ fn change_menu(
         entries.push((tr!("Debug…"), Action::Debug { source, object: object.clone() }));
     }
     if let Some(item) = node.target.item() {
-        if change::rename(engine, &item, "name").is_some() {
+        if change::can_rename(engine, &item) {
             entries.push((tr!("Rename…"), Action::Rename { source, item: item.clone() }));
         }
         if let Item::Object(table) = &item

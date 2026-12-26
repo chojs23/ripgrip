@@ -21,6 +21,7 @@ use gpui_kit::{App, AppContext as _, Context, Entity, Task, Window as UiWindow};
 use ripgrip_db::{
     Canceller, Catalog, Credentials, DataSource, DbError, DbObject, ErrorKind, Finish, LogEntry, MemorySecrets,
     Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Times, Tunnels, Window,
+    change::ModuleText,
     channels::Heard,
     client_tools::{self, Installed, Tool, ToolRun},
     cloud::{self, Found},
@@ -192,6 +193,11 @@ impl Backend {
     pub fn ddl(&self, source: &DataSource, object: &DbObject) -> Job<Result<String>> {
         let (source, object, access) = (source.clone(), object.clone(), self.access.clone());
         self.spawn(async move { connect(&source, &access).await?.ddl(&object).await })
+    }
+
+    pub fn module_text(&self, source: &DataSource, object: &DbObject) -> Job<Result<ModuleText>> {
+        let (source, object, access) = (source.clone(), object.clone(), self.access.clone());
+        self.spawn(async move { connect(&source, &access).await?.module_text(&object).await })
     }
 
     /// The SQL of several objects, one below the other.

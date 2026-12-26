@@ -2,6 +2,8 @@
 
 use std::collections::HashSet;
 
+use ripgrip_sql::tsql;
+
 use crate::{
     Catalog, DbObject, Engine, ObjectKind, RoutineKind, TableKind, Value,
     complete::identifier,
@@ -124,8 +126,48 @@ pub fn rename(engine: Engine, item: &Item, name: &str) -> Option<String> {
     })
 }
 
-/// There is a procedure for this in place of a statement. The text of a view or a routine would keep
-/// the old name, so these have to be made again.
+/// Whether a new name is possible. For some, that takes [`rename_with_text`].
+pub fn can_rename(engine: Engine, item: &Item) -> bool {
+    keeps_name_in_text(engine, item).is_some() || rename(engine, item, "name").is_some()
+}
+
+/// The view or the routine whose text has to change along with its name.
+pub fn keeps_name_in_text(engine: Engine, item: &Item) -> Option<&DbObject> {
+    match item {
+        Item::Object(object) if engine == Engine::SqlServer => match object.kind {
+            ObjectKind::Table(kind) => kind.is_view().then_some(object),
+            ObjectKind::Routine { .. } => Some(object),
+        },
+        _ => None,
+    }
+}
+
+/// What SQL Server keeps about a view or a routine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModuleText {
+    pub(crate) sql: String,
+    /// Those of a view go away when it changes.
+    pub(crate) indexes: Vec<String>,
+}
+
+/// Its rights and triggers stay with it this way, which a new one would not have. What names it in its
+/// own text still has the old name.
+pub fn rename_with_text(object: &DbObject, name: &str, text: &ModuleText) -> Vec<String> {
+    let engine = Engine::SqlServer;
+    let old = format!("{}.{}", quote(engine, &object.schema), quote(engine, &object.name));
+    let [old_path, new_path] = [&object.name, name].map(|name| path(engine, &object.schema, name));
+    let place = |path: &str| format!(" ON {path} ");
+    let indexes = text.indexes.iter().map(|sql| sql.replacen(&place(&old_path), &place(&new_path), 1));
+    let renamed = tsql::with_name(&text.sql, &new_path, None);
+    [sp_rename(&old, name, "OBJECT"), tsql::as_alter(&renamed)].into_iter().chain(indexes).collect()
+}
+
+fn sp_rename(old: &str, new: &str, what: &str) -> String {
+    let [old, new, what] = [old, new, what].map(mssql_text);
+    format!("EXEC sp_rename {old}, {new}, {what}")
+}
+
+/// There is a procedure for this in place of a statement.
 fn mssql_rename(item: &Item, name: &str) -> Option<String> {
     let engine = Engine::SqlServer;
     let of_table = |table: &DbObject, part: &str| {
@@ -142,8 +184,7 @@ fn mssql_rename(item: &Item, name: &str) -> Option<String> {
         }
         _ => return None,
     };
-    let [old, new, what] = [&old, name, what].map(mssql_text);
-    Some(format!("EXEC sp_rename {old}, {new}, {what}"))
+    Some(sp_rename(&old, name, what))
 }
 
 fn mssql_text(text: &str) -> String {

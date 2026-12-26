@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     DbError, Engine, Result, RoutineKind, Session, TableKind, Value,
     catalog::{optional, text},
+    change::ModuleText,
     complete::identifier,
     edit::{literal, qualified},
     session::not_relational,
@@ -49,7 +50,7 @@ impl Session {
         if statements.is_empty() {
             return Err(DbError::query(format!("{} does not exist any more", object.name)));
         }
-        Ok(script(self.engine(), &statements))
+        Ok(as_script(self.engine(), &statements))
     }
 
     // ------------------------------------------------------------------------
@@ -200,6 +201,16 @@ impl Session {
         Ok(statements)
     }
 
+    /// What [`change::rename_with_text`](crate::change::rename_with_text) needs.
+    pub async fn module_text(&mut self, object: &DbObject) -> Result<ModuleText> {
+        let DbObject { schema, name, .. } = object;
+        let sql = self.mssql_module(schema, name).await?;
+        let sql = sql.ok_or_else(|| DbError::query(format!("{name} does not exist any more")))?;
+        let parts = self.mssql_parts(schema, name).await?.into_iter();
+        let indexes = parts.filter(|part| part.kind == crate::structure::PartKind::Index).map(|part| part.sql);
+        Ok(ModuleText { sql, indexes: indexes.collect() })
+    }
+
     async fn mssql_object(&mut self, object: &DbObject, kind: &ObjectKind) -> Result<Vec<String>> {
         let DbObject { schema, name, .. } = object;
         let (sql, parts) = match kind {
@@ -232,7 +243,7 @@ impl Session {
 }
 
 /// The statements as one text.
-pub(crate) fn script(engine: Engine, statements: &[String]) -> String {
+pub fn as_script(engine: Engine, statements: &[String]) -> String {
     // Each of these has to be alone in its batch.
     let is_module = |sql: &String| ripgrip_sql::tsql::is_module(sql);
     if engine == Engine::SqlServer && statements.len() > 1 && statements.iter().any(is_module) {
