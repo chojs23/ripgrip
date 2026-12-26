@@ -68,6 +68,8 @@ pub struct ColumnInfo {
     pub attributes: Option<String>,
     /// SQL Server gives each default a name, and only by this name can it go away.
     pub default_name: Option<String>,
+    /// Somebody chose this name. The server makes up the others, and a new one each time.
+    pub default_is_named: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -146,7 +148,7 @@ pub(crate) struct CatalogQueries {
     /// `schema, table, kind, comment`
     pub tables: String,
     /// `schema, table, name, type, not_null, primary_key, generated, default, comment,
-    /// identity, attributes, default_name`
+    /// identity, attributes, default_name, default_is_named`
     pub columns: String,
     /// `schema, table, index, unique, column, constraint, partial`
     pub indexes: String,
@@ -221,6 +223,7 @@ impl Assembler {
                 identity: flag(row, 9),
                 attributes: optional(row, 10),
                 default_name: optional(row, 11),
+                default_is_named: flag(row, 12),
             });
         }
     }
@@ -503,7 +506,7 @@ fn mssql() -> CatalogQueries {
                     CASE WHEN c.is_identity = 1 THEN 1 ELSE 0 END,
                     CASE WHEN c.collation_name <> CAST(DATABASEPROPERTYEX(DB_NAME(), 'Collation') AS sysname)
                          THEN 'COLLATE ' + c.collation_name END,
-                    d.name
+                    d.name, CASE WHEN d.is_system_named = 0 THEN 1 ELSE 0 END
              FROM sys.columns c
              JOIN sys.objects o ON o.object_id = c.object_id
              JOIN sys.schemas s ON s.schema_id = o.schema_id

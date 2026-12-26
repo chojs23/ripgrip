@@ -49,13 +49,7 @@ impl Session {
         if statements.is_empty() {
             return Err(DbError::query(format!("{} does not exist any more", object.name)));
         }
-        // Each of these has to be alone in its batch.
-        let is_module = |sql: &String| ripgrip_sql::tsql::is_module(sql);
-        if self.engine() == Engine::SqlServer && statements.len() > 1 && statements.iter().any(is_module) {
-            return Ok(statements.iter().map(|sql| format!("{}\nGO\n", sql.trim())).collect::<Vec<_>>().join("\n"));
-        }
-        let ended = statements.iter().map(|sql| format!("{};\n", sql.trim().trim_end_matches(';')));
-        Ok(ended.collect::<Vec<_>>().join("\n"))
+        Ok(script(self.engine(), &statements))
     }
 
     // ------------------------------------------------------------------------
@@ -235,6 +229,17 @@ impl Session {
         );
         Ok(self.rows(&sql).await?.iter().map(|row| text(row, 0)).collect())
     }
+}
+
+/// The statements as one text.
+pub(crate) fn script(engine: Engine, statements: &[String]) -> String {
+    // Each of these has to be alone in its batch.
+    let is_module = |sql: &String| ripgrip_sql::tsql::is_module(sql);
+    if engine == Engine::SqlServer && statements.len() > 1 && statements.iter().any(is_module) {
+        return statements.iter().map(|sql| format!("{}\nGO\n", sql.trim())).collect::<Vec<_>>().join("\n");
+    }
+    let ended = statements.iter().map(|sql| format!("{};\n", sql.trim().trim_end_matches(';')));
+    ended.collect::<Vec<_>>().join("\n")
 }
 
 /// The columns of tables. Names come last once more, those of the table and of the column

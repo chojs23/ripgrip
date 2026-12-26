@@ -32,7 +32,7 @@ use ripgrip_db::{
     roles::{Flag, Holding, Passwords, Role, RoleDraft},
     script::Script,
     sheet::SheetFormat,
-    status::{ListedSession, Measure, Stop},
+    status::{ListedSession, Measure, ServerStatus, Stop},
     template,
 };
 use uuid::Uuid;
@@ -321,7 +321,12 @@ async fn shows_how_to_create_a_table(server: Server) {
         run(&mut session, &ddl[statement.range]).await;
     }
     let after = session.introspect().await.unwrap();
-    let orders = |catalog: &Catalog| catalog.table(None, "orders").map(|(_, table)| table.clone());
+    let orders = |catalog: &Catalog| {
+        let mut table = catalog.table(None, "orders").unwrap().1.clone();
+        // SQL Server makes up a new name for a key without one.
+        table.indexes.iter_mut().filter(|index| index.name.starts_with("PK__")).for_each(|index| index.name.clear());
+        table
+    };
     assert_eq!(orders(&after), orders(&before), "{ddl}");
 }
 
@@ -1054,19 +1059,19 @@ async fn makes_the_rows_of_a_table_like_another(server: Server) {
 /// one has a row that has to stay.
 async fn makes_a_schema_like_another(server: Server) {
     let engine = server.engine();
-    if !engine.can_compare() {
-        return;
-    }
     let (newer, older) = (Fixture::new(server).await, Fixture::new(server).await);
     let (mut model, mut target) = (newer.shop().await, older.shop().await);
     run(&mut target, "ALTER TABLE customers ADD COLUMN old INT").await;
     run(&mut target, "CREATE TABLE gone (id INT PRIMARY KEY)").await;
     run(&mut model, "ALTER TABLE customers ADD COLUMN level INT DEFAULT 3").await;
-    run(&mut model, "CREATE INDEX orders_total ON orders (total)").await;
     run(&mut model, "CREATE VIEW biggest AS SELECT id FROM big_orders WHERE total > 1000").await;
     run(&mut model, "CREATE TABLE tags (name VARCHAR(20) PRIMARY KEY, CONSTRAINT named CHECK (name <> ''))").await;
     if engine != Engine::Sqlite {
-        let change = if engine == Engine::Postgres { "ALTER COLUMN total TYPE" } else { "MODIFY COLUMN total" };
+        let change = match engine {
+            Engine::Postgres => "ALTER COLUMN total TYPE",
+            Engine::SqlServer => "ALTER COLUMN total",
+            _ => "MODIFY COLUMN total",
+        };
         run(&mut model, "DROP VIEW biggest").await;
         run(&mut model, "DROP VIEW big_orders").await;
         run(&mut model, &format!("ALTER TABLE orders {change} DECIMAL(14, 2)")).await;
@@ -1074,6 +1079,7 @@ async fn makes_a_schema_like_another(server: Server) {
         run(&mut model, "CREATE VIEW biggest AS SELECT id FROM big_orders WHERE total > 1000").await;
         let routine = match engine {
             Engine::Postgres => "CREATE FUNCTION twice(n INT) RETURNS INT LANGUAGE sql AS 'SELECT n * 2'",
+            Engine::SqlServer => "CREATE FUNCTION twice(@n INT) RETURNS INT AS BEGIN RETURN @n * 2 END",
             _ => "CREATE FUNCTION twice(n INT) RETURNS INT DETERMINISTIC RETURN n * 2",
         };
         run(&mut model, routine).await;
@@ -1085,6 +1091,8 @@ async fn makes_a_schema_like_another(server: Server) {
         run(&mut target, "CREATE INDEX stock_code ON stock (code)").await;
         run(&mut target, "INSERT INTO stock VALUES (4, 1, 12)").await;
     }
+
+    run(&mut model, "CREATE INDEX orders_total ON orders (total)").await;
 
     let wanted = model.structure(&newer.schema).await.unwrap();
     let comparison = Comparison::new(wanted.clone(), target.structure(&older.schema).await.unwrap());
@@ -1102,12 +1110,79 @@ async fn makes_a_schema_like_another(server: Server) {
     target.execute(&comparison.migration(|_| true)).await.unwrap();
     let after = target.structure(&older.schema).await.unwrap();
     assert_eq!(Comparison::new(wanted, after).differences, []);
-    let kept = rows(&mut target, "SELECT email, level FROM customers ORDER BY id LIMIT 1").await;
-    assert_eq!(kept, [[Some("ada@example.com".into()), Some("3".into())]]);
+    let kept = rows(&mut target, "SELECT email, level FROM customers WHERE id = 1").await;
+    // Only SQL Server leaves the rows that are there without the default.
+    let level = (engine != Engine::SqlServer).then(|| "3".to_owned());
+    assert_eq!(kept, [[Some("ada@example.com".into()), level]]);
     if engine == Engine::Sqlite {
         let kept = rows(&mut target, "SELECT id || code || typeof(code) FROM stock").await;
         assert_eq!(kept, [[Some("412text".into())]]);
     }
+}
+
+/// Everything here has a name with its schema in it, constraints without a name, and columns that keys,
+/// indexes and other tables hold on to.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn a_schema_of_sql_server_becomes_like_another() {
+    let fixture = Fixture::new(Server::Mssql).await;
+    let mut session = fixture.session().await;
+    let old = [
+        "CREATE SCHEMA {s}",
+        "CREATE SEQUENCE {s}.numbers AS int START WITH 5 INCREMENT BY 1 CYCLE",
+        "CREATE TABLE {s}.customers (id INT IDENTITY PRIMARY KEY, code VARCHAR(10) UNIQUE, level INT DEFAULT 1,
+             twice AS (level * 2), CHECK (code <> ''))",
+        "CREATE INDEX by_level ON {s}.customers (level) INCLUDE (code)",
+        "CREATE TABLE {s}.orders (id INT PRIMARY KEY, customer INT NOT NULL REFERENCES {s}.customers,
+             gone INT DEFAULT 3)",
+        "CREATE VIEW {s}.everyone AS SELECT * FROM {s}.customers",
+        "CREATE VIEW {s}.codes AS SELECT code FROM {s}.customers",
+        "CREATE PROCEDURE {s}.count_them AS SELECT COUNT(*) FROM {s}.customers",
+        "CREATE TRIGGER {s}.watch ON {s}.orders AFTER INSERT AS UPDATE {s}.customers SET level = 2",
+        "EXEC sp_addextendedproperty N'MS_Description', N'old', N'SCHEMA', N'{s}', N'TABLE', N'orders'",
+    ];
+    let new = [
+        "ALTER SEQUENCE {s}.numbers INCREMENT BY 10 NO CYCLE",
+        "DROP VIEW {s}.everyone",
+        "DROP TABLE {s}.orders",
+        "DROP TABLE {s}.customers",
+        "CREATE TABLE {s}.customers (id BIGINT IDENTITY PRIMARY KEY, code NVARCHAR(20) NOT NULL UNIQUE,
+             level BIGINT CONSTRAINT normal DEFAULT 2, twice AS (level * 2), CHECK (code <> ''), born DATE)",
+        "CREATE INDEX by_level ON {s}.customers (level) INCLUDE (code)",
+        "CREATE TABLE {s}.orders (id INT PRIMARY KEY, customer BIGINT NOT NULL REFERENCES {s}.customers,
+             number INT DEFAULT NEXT VALUE FOR {s}.numbers)",
+        "CREATE VIEW {s}.everyone AS SELECT * FROM {s}.customers",
+        "ALTER VIEW {s}.codes AS SELECT code, born FROM {s}.customers",
+        "ALTER PROCEDURE {s}.count_them AS SELECT COUNT(*) FROM {s}.orders",
+        "CREATE TRIGGER {s}.watch ON {s}.orders AFTER INSERT AS UPDATE {s}.customers SET level = 3",
+        "EXEC sp_addextendedproperty N'MS_Description', N'new', N'SCHEMA', N'{s}', N'TABLE', N'orders'",
+    ];
+    for (schema, statements) in [("live", &old[..]), ("planned", &old[..]), ("planned", &new[..])] {
+        for sql in statements {
+            run(&mut session, &sql.replace("{s}", schema)).await;
+        }
+        if schema == "planned" && statements.len() == old.len() {
+            let same =
+                Comparison::new(session.structure(schema).await.unwrap(), session.structure("live").await.unwrap());
+            assert_eq!(same.differences, []);
+        }
+    }
+    run(&mut session, "INSERT INTO live.customers (code) VALUES ('ada')").await;
+    run(&mut session, "INSERT INTO live.orders (id, customer) VALUES (1, 1)").await;
+    run(&mut session, "CREATE USER reader WITHOUT LOGIN; GRANT SELECT ON live.codes TO reader").await;
+
+    let wanted = session.structure("planned").await.unwrap();
+    let comparison = Comparison::new(wanted.clone(), session.structure("live").await.unwrap());
+    assert!(comparison.differences.iter().all(|found| found.problems.is_empty()), "{:?}", comparison.differences);
+    let statements = comparison.migration(|_| true);
+    session.execute(&statements).await.unwrap_or_else(|error| panic!("{error}\n{}", statements.join("\n")));
+
+    let after = session.structure("live").await.unwrap();
+    assert_eq!(Comparison::new(wanted, after).differences, []);
+    let found = rows(&mut session, "SELECT code, level, twice, born FROM live.everyone").await;
+    assert_eq!(found, [[Some("ada".into()), Some("2".into()), Some("4".into()), None]]);
+    let rights = "SELECT count(*) FROM sys.database_permissions WHERE major_id = OBJECT_ID('live.codes')";
+    assert_eq!(rows(&mut session, rights).await, [[Some("1".into())]]);
 }
 
 async fn dumps_a_schema_and_restores_it(server: Server) {
@@ -1178,17 +1253,28 @@ async fn tells_how_it_is_doing(server: Server) {
             run(&mut other, "CREATE TABLE visits AS SELECT pg_sleep(0.3)::text").await;
         }
         Server::Sqlite => {}
-        Server::Mssql => {
-            run(&mut other, "DBCC FREEPROCCACHE").await;
-            run(&mut other, "SELECT COUNT_BIG(*) AS visits FROM GENERATE_SERIES(1, 1000000)").await;
-        }
+        Server::Mssql => _ = run(&mut other, "DBCC FREEPROCCACHE").await,
         _ => {
             run(&mut other, "TRUNCATE TABLE performance_schema.events_statements_summary_by_digest").await;
             run(&mut other, "SELECT sleep(0.3) AS visits").await;
         }
     }
 
-    let status = fixture.session().await.status().await.unwrap();
+    let mut session = fixture.session().await;
+    let mut status = session.status().await.unwrap();
+    let knows_visits = |status: &ServerStatus| {
+        let statements = status.lists[1].rows.as_ref().unwrap();
+        let query = statements.columns.iter().position(|column| column.name == "query").unwrap();
+        statements.rows.iter().any(|row| row[query].display().unwrap().contains("visits"))
+    };
+    // This server forgets a statement as soon as it needs the memory for something else.
+    for _ in 0..20 {
+        if server != Server::Mssql || knows_visits(&status) {
+            break;
+        }
+        run(&mut other, "SELECT COUNT_BIG(*) AS visits FROM GENERATE_SERIES(1, 20000000)").await;
+        status = session.status().await.unwrap();
+    }
     let fact = |name: &str| status.facts.iter().find(|fact| fact.name == name).map(|fact| fact.measure.clone());
     if server == Server::Sqlite {
         assert_eq!(fact("Tables"), Some(Measure::Count(2)));
@@ -1196,11 +1282,8 @@ async fn tells_how_it_is_doing(server: Server) {
     }
     let Some(Measure::CountOf(connections, most)) = fact("Connections") else { panic!("{:?}", status.facts) };
     assert!((2..=most).contains(&connections));
-    let [sessions, statements] = &status.lists[..] else { panic!("{:?}", status.lists) };
-    assert!(!sessions.rows.as_ref().unwrap().rows.is_empty());
-    let statements = statements.rows.as_ref().unwrap();
-    let query = statements.columns.iter().position(|column| column.name == "query").unwrap();
-    assert!(statements.rows.iter().any(|row| row[query].display().unwrap().contains("visits")));
+    assert!(!status.lists[0].rows.as_ref().unwrap().rows.is_empty());
+    assert!(knows_visits(&status), "{:?}", status.lists);
 }
 
 async fn stops_queries_and_sessions(server: Server) {

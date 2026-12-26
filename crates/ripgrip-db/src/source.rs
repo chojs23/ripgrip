@@ -88,12 +88,6 @@ impl Engine {
         matches!(self, Engine::Postgres | Engine::Mysql | Engine::SqlServer)
     }
 
-    /// Whether the app can compare two schemas. SQL Server gives a constraint without a name another
-    /// one each time, so equal tables would look different there.
-    pub fn can_compare(self) -> bool {
-        self.is_relational() && self != Engine::SqlServer
-    }
-
     /// What the server puts into a column of a new row by itself, so that an `INSERT` without a list of
     /// columns has no value for it.
     pub(crate) fn leaves_out(self, column: &ColumnInfo) -> bool {

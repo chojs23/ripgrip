@@ -52,6 +52,9 @@ pub struct Object {
 pub struct Part {
     pub kind: PartKind,
     pub name: String,
+    /// What the server calls it, if nobody gave it a name. SQL Server makes one up, and another one for
+    /// the same constraint of the next table, so `name` is the text then.
+    pub made_up_name: Option<String>,
     pub sql: String,
     pub place: Place,
 }
@@ -135,7 +138,12 @@ impl Object {
 
 impl Part {
     fn new(kind: PartKind, name: impl Into<String>, sql: impl Into<String>, place: Place) -> Self {
-        Self { kind, name: name.into(), sql: sql.into(), place }
+        Self { kind, name: name.into(), made_up_name: None, sql: sql.into(), place }
+    }
+
+    /// The name by which it can go away.
+    pub(crate) fn known_as(&self) -> &str {
+        self.made_up_name.as_deref().unwrap_or(&self.name)
     }
 
     /// The statement that adds this to an object. `None` if creating the object did it.
@@ -262,7 +270,7 @@ pub(crate) fn needs(objects: &[Object], dialect: Dialect) -> Vec<Vec<usize>> {
 
 /// Every name in the SQL in small letters. Strings can hold names too, as in
 /// `nextval('orders_id_seq')` and in the body of a routine.
-fn names(sql: &str, dialect: Dialect) -> HashSet<String> {
+pub(crate) fn names(sql: &str, dialect: Dialect) -> HashSet<String> {
     let mut names = HashSet::new();
     for token in tokenize(sql, dialect) {
         let text = &sql[token.range()];

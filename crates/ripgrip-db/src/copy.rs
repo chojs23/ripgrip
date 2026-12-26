@@ -703,7 +703,7 @@ pub(crate) fn convert(from: Engine, to: Engine, info: &ColumnInfo, is_only_key: 
             new.type_name = "binary(8)".into();
         }
     }
-    new.default_name = None;
+    (new.default_name, new.default_is_named) = (None, false);
     if new.default.as_ref().is_some_and(|sql| sql.starts_with("nextval(")) {
         (new.identity, new.default) = (true, None);
     }

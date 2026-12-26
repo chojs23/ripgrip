@@ -2,7 +2,9 @@
 //!
 //! A session has no schema to go into there, so these names are written with it.
 
-use super::{Kind, Object, Part, PartKind, Place, Structure};
+use ripgrip_sql::{Dialect, tsql, unquote};
+
+use super::{Kind, Object, Part, PartKind, Place, Structure, words};
 use crate::{
     DbError, Engine, Result, Session, Value,
     catalog::{MSSQL_TYPE, Row, mssql_plain, optional, text},
@@ -15,6 +17,60 @@ const ENGINE: Engine = Engine::SqlServer;
 
 fn quoted(text: &str) -> String {
     literal(ENGINE, &Value::Text(text.to_owned()))
+}
+
+/// What can have a name of its own, or one that the server made up.
+fn constraint(kind: PartKind, row: &Row, is_made_up: bool, rule: String, place: Place) -> Part {
+    let name = text(row, 0);
+    if is_made_up {
+        return Part { made_up_name: Some(name), ..Part::new(kind, rule.clone(), rule, place) };
+    }
+    let sql = format!("CONSTRAINT {} {rule}", identifier(ENGINE, &name));
+    Part::new(kind, name, sql, place)
+}
+
+impl Structure {
+    /// The same objects in a schema with another name.
+    pub(crate) fn moved_to(mut self, schema: &str) -> Self {
+        let old = std::mem::replace(&mut self.schema.name, schema.to_owned());
+        let in_comment = |schema: &str| format!(", N'SCHEMA', {}, ", quoted(schema));
+        let (old_place, new_place) = (in_comment(&old), in_comment(schema));
+        let moved = |sql: &str| moved(sql, &old, schema);
+        for object in &mut self.objects {
+            object.sql = moved(&object.sql);
+            for part in &mut object.parts {
+                let is_text = part.name == part.sql;
+                part.sql = match part.kind {
+                    PartKind::Comment => part.sql.replacen(&old_place, &new_place, 1),
+                    _ => moved(&part.sql),
+                };
+                if is_text {
+                    part.name.clone_from(&part.sql);
+                }
+            }
+        }
+        for column in self.schema.tables.iter_mut().flat_map(|table| &mut table.columns) {
+            column.default = column.default.as_deref().map(moved);
+        }
+        self
+    }
+}
+
+/// Names the new schema wherever the SQL names the old one, which is in front of a dot. If there is a dot
+/// before it too, it belongs to another database.
+fn moved(sql: &str, old: &str, new: &str) -> String {
+    let tokens = words(sql, Dialect::TSql);
+    let is_dot = |index: Option<usize>| {
+        index.and_then(|index| tokens.get(index)).is_some_and(|token| &sql[token.range()] == ".")
+    };
+    let mut moved = sql.to_owned();
+    for (index, token) in tokens.iter().enumerate().rev() {
+        let names_schema = unquote(&sql[token.range()]).eq_ignore_ascii_case(old);
+        if names_schema && is_dot(Some(index + 1)) && !is_dot(index.checked_sub(1)) {
+            moved.replace_range(token.range(), &identifier(ENGINE, new));
+        }
+    }
+    moved
 }
 
 impl Session {
@@ -88,7 +144,9 @@ impl Session {
                 structure.left_out.push(format!("{what} {name}, as this user may not see it"));
                 continue;
             };
-            let mut object = Object::new(kind, name, sql.trim().to_owned());
+            // A new name does not change the text, and without a schema it would land in that of the user.
+            let sql = tsql::with_name(sql.trim(), &path(ENGINE, &schema, &name), None);
+            let mut object = Object::new(kind, name, sql);
             if kind == Kind::View {
                 object.parts = self.mssql_parts(&schema, &object.name).await?;
             }
@@ -149,8 +207,10 @@ impl Session {
 
         let indexes = format!(
             "SELECT i.name, i.is_primary_key, i.is_unique_constraint, i.is_unique, i.type_desc, i.filter_definition,
-                    {keys}, {included}
-             FROM sys.indexes i WHERE i.object_id = {object} AND i.name IS NOT NULL AND i.is_hypothetical = 0
+                    {keys}, {included}, k.is_system_named
+             FROM sys.indexes i
+             LEFT JOIN sys.key_constraints k ON k.parent_object_id = i.object_id AND k.unique_index_id = i.index_id
+             WHERE i.object_id = {object} AND i.name IS NOT NULL AND i.is_hypothetical = 0
              ORDER BY i.is_primary_key DESC, i.name",
             keys = names_of("x.is_included_column = 0", "x.key_ordinal", true),
             included = names_of("x.is_included_column = 1", "x.index_column_id", false),
@@ -164,8 +224,7 @@ impl Session {
                     true => ("PRIMARY KEY", Place::Inside),
                     false => ("UNIQUE", Place::Added),
                 };
-                let sql = format!("CONSTRAINT {quoted_name} {what} {kind} ({keys})");
-                parts.push(Part::new(PartKind::Key, name, sql, place));
+                parts.push(constraint(PartKind::Key, &row, is(&row, 8), format!("{what} {kind} ({keys})"), place));
                 continue;
             }
             let is_columnstore = kind.contains("COLUMNSTORE");
@@ -201,12 +260,12 @@ impl Session {
         }
 
         let checks = format!(
-            "SELECT name, definition FROM sys.check_constraints WHERE parent_object_id = {object} ORDER BY name"
+            "SELECT name, definition, is_system_named FROM sys.check_constraints
+             WHERE parent_object_id = {object} ORDER BY name"
         );
         for row in self.rows(&checks).await? {
-            let name = text(&row, 0);
-            let sql = format!("CONSTRAINT {} CHECK {}", identifier(ENGINE, &name), text(&row, 1));
-            parts.push(Part::new(PartKind::Check, name, sql, Place::Added));
+            let rule = format!("CHECK {}", text(&row, 1));
+            parts.push(constraint(PartKind::Check, &row, is(&row, 2), rule, Place::Added));
         }
 
         let columns = |id: &str, on: &str| {
@@ -219,27 +278,25 @@ impl Session {
         };
         let keys = format!(
             "SELECT f.name, {}, OBJECT_SCHEMA_NAME(f.referenced_object_id), OBJECT_NAME(f.referenced_object_id), {},
-                    f.delete_referential_action_desc, f.update_referential_action_desc
+                    f.delete_referential_action_desc, f.update_referential_action_desc, f.is_system_named
              FROM sys.foreign_keys f WHERE f.parent_object_id = {object} ORDER BY f.name",
             columns("f.object_id", "parent"),
             columns("f.object_id", "referenced")
         );
         for row in self.rows(&keys).await? {
-            let name = text(&row, 0);
             let action = |index: usize, on: &str| match text(&row, index).as_str() {
                 "NO_ACTION" => String::new(),
                 action => format!(" ON {on} {}", action.replace('_', " ")),
             };
-            let sql = format!(
-                "CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {} ({}){}{}",
-                identifier(ENGINE, &name),
+            let rule = format!(
+                "FOREIGN KEY ({}) REFERENCES {} ({}){}{}",
                 text(&row, 1),
                 crate::change::path(ENGINE, &text(&row, 2), &text(&row, 3)),
                 text(&row, 4),
                 action(5, "DELETE"),
                 action(6, "UPDATE")
             );
-            parts.push(Part::new(PartKind::ForeignKey, name, sql, Place::Added));
+            parts.push(constraint(PartKind::ForeignKey, &row, is(&row, 7), rule, Place::Added));
         }
 
         let triggers = format!(
@@ -247,7 +304,9 @@ impl Session {
              WHERE t.parent_id = {object} AND m.definition IS NOT NULL ORDER BY t.name"
         );
         for row in self.rows(&triggers).await? {
-            parts.push(Part::new(PartKind::Trigger, text(&row, 0), text(&row, 1).trim(), Place::Apart));
+            let name = text(&row, 0);
+            let sql = tsql::with_name(text(&row, 1).trim(), &crate::change::path(ENGINE, schema, &name), Some(&path));
+            parts.push(Part::new(PartKind::Trigger, name, sql, Place::Apart));
         }
 
         let comments = format!(

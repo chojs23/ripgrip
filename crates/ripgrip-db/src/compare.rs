@@ -2,15 +2,17 @@
 
 use std::collections::HashSet;
 
-use ripgrip_sql::{Dialect, TokenKind, tokenize};
+use ripgrip_sql::{Dialect, TokenKind, tokenize, tsql};
 
 use crate::{
     ColumnInfo, Engine, Schema, Table, Value,
+    change::mssql_comment,
     complete::identifier,
-    design::postgres_changes,
+    ddl::script,
+    design::{mssql_changes, postgres_changes},
     edit::literal,
     rebuild,
-    structure::{Kind, Object, Part, PartKind, Place, Structure, enter, needs, same_sql},
+    structure::{Kind, Object, Part, PartKind, Place, Structure, enter, name_inside, names, needs, same_sql, words},
 };
 
 /// Two schemas next to each other.
@@ -59,6 +61,37 @@ impl Difference {
     }
 }
 
+/// The schema that changes.
+#[derive(Clone, Copy)]
+struct Site<'a> {
+    engine: Engine,
+    schema: &'a str,
+}
+
+impl Site<'_> {
+    fn name(&self, name: &str) -> String {
+        name_inside(self.engine, self.schema, name)
+    }
+
+    fn drop(&self, object: &Object) -> String {
+        let name = self.name(&object.name);
+        match object.kind {
+            // PostgreSQL drops a sequence together with the table that owns it.
+            Kind::Sequence => format!("DROP SEQUENCE IF EXISTS {name}"),
+            Kind::Function | Kind::Procedure if self.engine == Engine::Postgres => {
+                format!("DROP {} {name}({})", object.kind.label().to_uppercase(), object.arguments)
+            }
+            Kind::Type if object.sql.starts_with("CREATE DOMAIN") => format!("DROP DOMAIN {name}"),
+            kind => format!("DROP {} {name}", kind.label().to_uppercase()),
+        }
+    }
+
+    fn drop_foreign_key(&self, table: &str, key: &str) -> String {
+        let what = if self.engine == Engine::Mysql { "FOREIGN KEY" } else { "CONSTRAINT" };
+        format!("ALTER TABLE {} DROP {what} {}", self.name(table), identifier(self.engine, key))
+    }
+}
+
 fn same_object(a: &Object, b: &Object) -> bool {
     let is_view = a.kind.is_view() && b.kind.is_view();
     (a.kind == b.kind || is_view) && (&a.name, &a.arguments) == (&b.name, &b.arguments)
@@ -67,6 +100,8 @@ fn same_object(a: &Object, b: &Object) -> bool {
 impl Comparison {
     /// Both have to come from the same kind of database.
     pub fn new(model: Structure, target: Structure) -> Self {
+        let is_named = model.engine == Engine::SqlServer && model.schema.name != target.schema.name;
+        let model = if is_named { model.moved_to(&target.schema.name) } else { model };
         let mut differences = Vec::new();
         let difference = |object: &Object, change| Difference {
             kind: object.kind,
@@ -81,8 +116,8 @@ impl Comparison {
                 None => differences.push(difference(wanted, Change::Create)),
                 Some(now) => {
                     let mut steps = Steps::default();
-                    let pair = Pair { engine: model.engine, wanted, now, schemas: (&model.schema, &target.schema) };
-                    pair.compare(&mut steps);
+                    let site = Site { engine: target.engine, schema: &target.schema.name };
+                    Pair { site, wanted, now, schemas: (&model.schema, &target.schema) }.compare(&mut steps);
                     if !steps.details.is_empty() {
                         let (details, problems) = (steps.details, steps.problems);
                         differences.push(Difference { details, problems, ..difference(wanted, Change::Alter) });
@@ -104,10 +139,14 @@ impl Comparison {
         left_out
     }
 
+    fn site(&self) -> Site<'_> {
+        Site { engine: self.target.engine, schema: &self.target.schema.name }
+    }
+
     /// The statements that make the chosen differences go away. They name the schema only
-    /// once, at the start.
+    /// once, at the start, if there is a way to go into it.
     pub fn migration(&self, is_chosen: impl Fn(usize) -> bool) -> Vec<String> {
-        let engine = self.model.engine;
+        let site = self.site();
         let chosen: Vec<&Difference> = self
             .differences
             .iter()
@@ -126,42 +165,53 @@ impl Comparison {
         let alter = |object: &Object, steps: &mut Steps| {
             if let Some(now) = self.target.objects.iter().find(|now| same_object(now, object)) {
                 let schemas = (&self.model.schema, &self.target.schema);
-                Pair { engine, wanted: object, now, schemas }.compare(steps);
+                Pair { site, wanted: object, now, schemas }.compare(steps);
             }
         };
         let altered = || self.model.objects.iter().filter(|object| change_of(object) == Some(Change::Alter));
         let mut trial = Steps::default();
         altered().for_each(|object| alter(object, &mut trial));
-        let again = self.made_again(&trial.retyped);
+        let readers = self.readers(&trial.retyped);
+        // SQL Server only insists on views that promise to stay as they are. The others remember the
+        // columns that they had, and have to look again.
+        let is_free = |view: &&Object| {
+            site.engine == Engine::SqlServer && !names(&view.sql, Dialect::TSql).contains("schemabinding")
+        };
+        let (stale, again): (Vec<&Object>, Vec<&Object>) = readers.into_iter().partition(is_free);
 
         let mut steps = Steps::default();
         for object in &self.model.objects {
             match change_of(object) {
-                Some(Change::Create) => steps.create(engine, object),
+                Some(Change::Create) => steps.create(site, object),
                 Some(Change::Alter) => alter(object, &mut steps),
                 // As it was, but in the place where the new views can use it.
-                _ => again.iter().filter(|old| same_object(old, object)).for_each(|old| steps.create(engine, old)),
+                _ => again.iter().filter(|old| same_object(old, object)).for_each(|old| steps.create(site, old)),
             }
         }
         let is_known = |object: &&&Object| self.model.objects.iter().any(|wanted| same_object(wanted, object));
         for object in again.iter().filter(|object| !is_known(object) && change_of(object).is_none()) {
-            steps.create(engine, object);
+            steps.create(site, object);
+        }
+        for view in stale.iter().filter(|view| change_of(view).is_none()) {
+            let name = literal(site.engine, &Value::Text(site.name(&view.name)));
+            steps.finish.push(format!("EXEC sys.sp_refreshsqlmodule {name}"));
         }
 
         let gone: Vec<&Object> =
             self.target.objects.iter().filter(|object| change_of(object) == Some(Change::Drop)).collect();
         let is_dropped = |object: &&Object| {
             object.kind.is_view()
-                && (trial.retyped.contains(&object.name) || again.contains(object) || gone.contains(object))
+                && (trial.remade.contains(&object.name) || again.contains(object) || gone.contains(object))
         };
         // A view can only go after those that read it.
-        let views = self.target.objects.iter().rev().filter(is_dropped).map(|object| drop(engine, object));
+        let views = self.target.objects.iter().rev().filter(is_dropped).map(|object| site.drop(object));
         steps.unlink = views.chain(steps.unlink).collect();
         self.drop_tables(&gone, &mut steps);
         for object in gone.iter().rev().filter(|object| object.kind != Kind::Table && !object.kind.is_view()) {
-            steps.clean.push(drop(engine, object));
+            steps.clean.push(site.drop(object));
         }
-        steps.into_statements(engine, &self.target.schema.name)
+        self.free_keys(&gone, &mut steps);
+        steps.into_statements(site)
     }
 
     /// The same as a script. Afterwards, the session looks into the usual schemas again.
@@ -172,17 +222,21 @@ impl Comparison {
             let reset: Vec<String> = statements.iter().filter_map(set).collect();
             statements.extend(reset);
         }
+        if self.model.engine == Engine::SqlServer {
+            return script(self.model.engine, &statements);
+        }
         statements.iter().map(|sql| format!("{sql};")).collect::<Vec<_>>().join("\n\n")
     }
 
-    /// The views that PostgreSQL would not let a change pass: those that read a column
-    /// which gets another type, and those that read a view which is made again.
-    fn made_again(&self, retyped: &HashSet<String>) -> Vec<&Object> {
-        if self.target.engine != Engine::Postgres || retyped.is_empty() {
+    /// The views that look at a table or a view with other columns, or at one of these views. PostgreSQL
+    /// would not let such a change pass.
+    fn readers(&self, retyped: &HashSet<String>) -> Vec<&Object> {
+        let engine = self.target.engine;
+        if !matches!(engine, Engine::Postgres | Engine::SqlServer) || retyped.is_empty() {
             return Vec::new();
         }
         let objects = &self.target.objects;
-        let needs = needs(objects, Dialect::Postgres);
+        let needs = needs(objects, engine.dialect());
         let mut touched: HashSet<usize> =
             (0..objects.len()).filter(|index| retyped.contains(&objects[*index].name)).collect();
         let mut found = Vec::new();
@@ -198,7 +252,7 @@ impl Comparison {
 
     /// A table can only go after those that refer to it.
     fn drop_tables(&self, gone: &[&Object], steps: &mut Steps) {
-        let engine = self.target.engine;
+        let site = self.site();
         let mut left: Vec<&Object> = gone.iter().copied().filter(|object| object.kind == Kind::Table).collect();
         let refers = |from: &Object, to: &Object| {
             let table = self.target.schema.tables.iter().find(|table| table.name == from.name);
@@ -208,17 +262,43 @@ impl Comparison {
         while !left.is_empty() {
             let free = left.iter().position(|table| !left.iter().any(|other| refers(other, table)));
             let table = left.remove(free.unwrap_or(0));
-            if free.is_none() && engine != Engine::Sqlite {
+            if free.is_none() && site.engine != Engine::Sqlite {
                 for other in left.iter().filter(|other| refers(other, table)) {
                     let keys = self.target.schema.tables.iter().filter(|known| known.name == other.name);
                     let keys = keys.flat_map(|known| &known.foreign_keys).filter(|key| key.target_table == table.name);
                     for key in keys {
-                        steps.unlink.push(drop_foreign_key(engine, &other.name, &key.name));
+                        steps.unlink.push(site.drop_foreign_key(&other.name, &key.name));
                     }
                 }
             }
-            steps.remove.push(drop(engine, table));
+            steps.remove.push(site.drop(table));
         }
+    }
+
+    /// SQL Server holds on to a key as long as others refer to it, so those let go of it meanwhile.
+    fn free_keys(&self, gone: &[&Object], steps: &mut Steps) {
+        let site = self.site();
+        for table in self.target.objects.iter().filter(|object| !gone.contains(object)) {
+            let known = self.target.schema.tables.iter().find(|known| known.name == table.name);
+            let refers = |part: &&Part| {
+                let key = known.and_then(|known| known.foreign_keys.iter().find(|key| key.name == part.known_as()));
+                key.is_some_and(|key| key.target_schema == site.schema && steps.unlocked.contains(&key.target_table))
+            };
+            let keys: Vec<&Part> = table.parts(PartKind::ForeignKey).filter(refers).collect();
+            for part in keys {
+                let drop = site.drop_foreign_key(&table.name, part.known_as());
+                // If it is there already, the table itself changes and takes care of it.
+                if !steps.unlink.contains(&drop) {
+                    steps.unlink.push(drop);
+                    steps.foreign_keys.extend(part.statement(&site.name(&table.name)));
+                }
+            }
+        }
+        // A foreign key can also need an index of the other table.
+        let is_key = |sql: &String| site.engine == Engine::SqlServer && sql.starts_with("ALTER TABLE");
+        let (keys, others): (Vec<String>, Vec<String>) =
+            std::mem::take(&mut steps.unlink).into_iter().partition(is_key);
+        steps.unlink = [keys, others].concat();
     }
 }
 
@@ -239,8 +319,12 @@ struct Steps {
     foreign_keys: Vec<String>,
     finish: Vec<String>,
 
-    /// Tables with a column that gets another type, and views that are made again.
+    /// Tables and views with other columns, or other types of them.
     retyped: HashSet<String>,
+    /// Views that go away before the new version comes.
+    remade: HashSet<String>,
+    /// Tables that lose a key for a moment, or for good.
+    unlocked: HashSet<String>,
     makes_routine: bool,
     /// By a new one of SQLite, which must not look after foreign keys meanwhile.
     replaces_table: bool,
@@ -249,17 +333,17 @@ struct Steps {
 }
 
 impl Steps {
-    fn create(&mut self, engine: Engine, object: &Object) {
+    fn create(&mut self, site: Site, object: &Object) {
         self.build.push(object.sql.clone());
         self.makes_routine |= object.kind.is_routine();
         for part in &object.parts {
-            self.add(engine, object, part);
+            self.add(site, object, part);
         }
     }
 
     /// Adds what did not come along with its object.
-    fn add(&mut self, engine: Engine, object: &Object, part: &Part) {
-        let Some(sql) = part.statement(&identifier(engine, &object.name)) else { return };
+    fn add(&mut self, site: Site, object: &Object, part: &Part) {
+        let Some(sql) = part.statement(&site.name(&object.name)) else { return };
         match part.kind {
             PartKind::ForeignKey => self.foreign_keys.push(sql),
             PartKind::Trigger | PartKind::Comment => self.finish.push(sql),
@@ -268,7 +352,7 @@ impl Steps {
         }
     }
 
-    fn into_statements(self, engine: Engine, schema: &str) -> Vec<String> {
+    fn into_statements(self, Site { engine, schema }: Site) -> Vec<String> {
         let Steps { unlink, remove, build, clean, link, foreign_keys, finish, makes_routine, replaces_table, .. } =
             self;
         let mut statements: Vec<String> = Vec::new();
@@ -286,30 +370,12 @@ impl Steps {
     }
 }
 
-fn drop(engine: Engine, object: &Object) -> String {
-    let name = identifier(engine, &object.name);
-    match object.kind {
-        // PostgreSQL drops a sequence together with the table that owns it.
-        Kind::Sequence => format!("DROP SEQUENCE IF EXISTS {name}"),
-        Kind::Function | Kind::Procedure if engine == Engine::Postgres => {
-            format!("DROP {} {name}({})", object.kind.label().to_uppercase(), object.arguments)
-        }
-        Kind::Type if object.sql.starts_with("CREATE DOMAIN") => format!("DROP DOMAIN {name}"),
-        kind => format!("DROP {} {name}", kind.label().to_uppercase()),
-    }
-}
-
-fn drop_foreign_key(engine: Engine, table: &str, key: &str) -> String {
-    let what = if engine == Engine::Mysql { "FOREIGN KEY" } else { "CONSTRAINT" };
-    format!("ALTER TABLE {} DROP {what} {}", identifier(engine, table), identifier(engine, key))
-}
-
 // ----------------------------------------------------------------------------
 // One object in two versions
 // ----------------------------------------------------------------------------
 
 struct Pair<'a> {
-    engine: Engine,
+    site: Site<'a>,
     wanted: &'a Object,
     now: &'a Object,
     /// Of the wanted version, and of the one that is there.
@@ -318,22 +384,40 @@ struct Pair<'a> {
 
 impl Pair<'_> {
     fn same(&self, a: &str, b: &str) -> bool {
-        same_sql(a, b, self.engine.dialect())
+        same_sql(a, b, self.site.engine.dialect())
+    }
+
+    fn same_definition(&self) -> bool {
+        let Pair { wanted, now, .. } = *self;
+        if self.site.engine == Engine::SqlServer && wanted.kind == Kind::Sequence {
+            return sequence(&wanted.sql) == sequence(&now.sql);
+        }
+        self.same(&wanted.sql, &now.sql)
     }
 
     /// Finds what differs, and how to change it.
     fn compare(&self, steps: &mut Steps) {
-        let Pair { engine, wanted, now, .. } = *self;
-        let name = identifier(engine, &wanted.name);
-        let body_changed = !self.same(&wanted.sql, &now.sql);
+        let Pair { site, wanted, now, .. } = *self;
+        let engine = site.engine;
+        let name = site.name(&wanted.name);
+        // Its rights stay then. An index of a view would not.
+        let can_alter = engine == Engine::SqlServer
+            && returns_table(&wanted.sql) == returns_table(&now.sql)
+            && now.parts(PartKind::Index).next().is_none();
         match wanted.kind {
             Kind::Table => return self.compare_table(steps),
-            _ if !body_changed => {}
+            _ if self.same_definition() => {}
+            Kind::View | Kind::Function | Kind::Procedure if can_alter => {
+                steps.detail(Change::Alter, None, "definition");
+                steps.build.push(tsql::as_alter(&wanted.sql));
+                steps.retyped.insert(wanted.name.clone());
+            }
             Kind::View | Kind::MaterializedView => {
                 steps.detail(Change::Alter, None, "definition");
                 // The old one is dropped first, with all that belongs to it.
-                steps.create(engine, wanted);
+                steps.create(site, wanted);
                 steps.retyped.insert(wanted.name.clone());
+                steps.remade.insert(wanted.name.clone());
                 return;
             }
             Kind::Function | Kind::Procedure => {
@@ -342,10 +426,20 @@ impl Pair<'_> {
                 // comes back.
                 let head = |sql: &str| sql.lines().take(2).map(str::to_owned).collect::<Vec<_>>();
                 if engine != Engine::Postgres || head(&wanted.sql) != head(&now.sql) {
-                    steps.build.push(drop(engine, now));
+                    steps.build.push(site.drop(now));
                 }
-                steps.create(engine, wanted);
+                steps.create(site, wanted);
                 return;
+            }
+            Kind::Sequence if engine == Engine::SqlServer => {
+                steps.detail(Change::Alter, None, "options");
+                let [(old_type, _), (new_type, options)] = [now, wanted].map(|object| sequence(&object.sql));
+                if old_type == new_type {
+                    let cycle = if options.ends_with(" CYCLE") { "" } else { " NO CYCLE" };
+                    steps.build.push(format!("ALTER SEQUENCE {name} {options}{cycle}"));
+                } else {
+                    steps.no_statement(engine, &wanted.name);
+                }
             }
             Kind::Sequence => {
                 steps.detail(Change::Alter, None, "options");
@@ -362,42 +456,66 @@ impl Pair<'_> {
                     }
                     None => {
                         steps.detail(Change::Alter, None, "definition");
-                        steps.problems.push(format!("PostgreSQL has no statement that changes {name} like this"));
+                        steps.no_statement(engine, &name);
                     }
                 }
             }
         }
-        self.compare_parts_apart(steps, false);
+        self.compare_parts_apart(steps, false, &HashSet::new());
+    }
+
+    /// The columns that SQL Server only changes while nothing uses them, in small letters.
+    fn moved_columns(&self) -> HashSet<String> {
+        if self.site.engine != Engine::SqlServer {
+            return HashSet::new();
+        }
+        let columns = || self.now.parts(PartKind::Column);
+        let is_kept = |part: &&Part| self.find(part, self.wanted).is_some_and(|new| self.same(&new.sql, &part.sql));
+        let mut moved: HashSet<String> =
+            columns().filter(|part| !is_kept(part)).map(|part| part.name.to_lowercase()).collect();
+        let is_computed = |part: &&Part| self.infos(&part.name).is_some_and(|(_, now)| now.generated);
+        let computed = columns().filter(is_computed).filter(|part| self.uses(part, &moved));
+        let computed: Vec<String> = computed.map(|part| part.name.to_lowercase()).collect();
+        moved.extend(computed);
+        moved
+    }
+
+    /// It rather finds too many: a column can have the name of an index.
+    fn uses(&self, part: &Part, columns: &HashSet<String>) -> bool {
+        !columns.is_empty() && !names(&part.sql, self.site.engine.dialect()).is_disjoint(columns)
     }
 
     fn compare_table(&self, steps: &mut Steps) {
-        let table = format!("ALTER TABLE {}", identifier(self.engine, &self.wanted.name));
+        let engine = self.site.engine;
+        let table = format!("ALTER TABLE {}", self.site.name(&self.wanted.name));
+        let moved = self.moved_columns();
         let mut clauses = Vec::new();
-        self.compare_keys(steps, &mut clauses);
-        self.compare_columns(steps, &mut clauses);
+        self.compare_keys(steps, &mut clauses, &moved);
+        self.compare_columns(steps, &mut clauses, &moved);
         let is_key = |part: &&Part| matches!(part.kind, PartKind::Key | PartKind::Check | PartKind::Index);
         let inside = |part: &&Part| is_key(part) && part.place != Place::Apart;
         for part in self.wanted.parts.iter().filter(inside) {
-            if self.find(part, self.now).is_none_or(|now| !self.same(&part.sql, &now.sql))
-                && self.engine != Engine::Sqlite
-            {
+            let stays = |now: &Part| self.same(&part.sql, &now.sql) && !self.uses(now, &moved);
+            if !self.find(part, self.now).is_some_and(stays) && engine != Engine::Sqlite {
                 clauses.push(format!("ADD {}", part.sql));
             }
         }
         self.compare_options(steps, &mut clauses);
-        let is_replaced = self.engine == Engine::Sqlite && self.needs_new_table();
+        let is_replaced = engine == Engine::Sqlite && self.needs_new_table();
         if is_replaced {
             clauses.clear();
             self.replace_table(steps);
         }
-        match (self.engine, clauses.as_slice()) {
+        match (engine, clauses.as_slice()) {
             (_, []) => {}
-            (Engine::Sqlite, clauses) => steps.build.extend(clauses.iter().map(|clause| format!("{table} {clause}"))),
+            (Engine::Sqlite | Engine::SqlServer, clauses) => {
+                steps.build.extend(clauses.iter().map(|clause| format!("{table} {clause}")))
+            }
             (_, [clause]) => steps.build.push(format!("{table} {clause}")),
             // All at once, as a numbered column and its key need each other in MySQL.
             (_, clauses) => steps.build.push(format!("{table}\n    {}", clauses.join(",\n    "))),
         }
-        self.compare_parts_apart(steps, is_replaced);
+        self.compare_parts_apart(steps, is_replaced, &moved);
     }
 
     /// The columns of both versions, if the explorer knows them.
@@ -405,6 +523,13 @@ impl Pair<'_> {
         let find = |schema: &'_ Schema| schema.tables.iter().position(|table| table.name == self.wanted.name);
         let (wanted, now) = self.schemas;
         Some((&wanted.tables[find(wanted)?], &now.tables[find(now)?]))
+    }
+
+    /// A column as it should be, and as it is.
+    fn infos(&self, column: &str) -> Option<(&ColumnInfo, &ColumnInfo)> {
+        let (wanted, now) = self.tables()?;
+        let find = |table: &'_ Table| table.columns.iter().position(|info| info.name == column);
+        Some((&wanted.columns[find(wanted)?], &now.columns[find(now)?]))
     }
 
     /// Whether SQLite has no statement for a change of the table. A virtual table has to stay as it is.
@@ -445,23 +570,22 @@ impl Pair<'_> {
     }
 
     /// Keys, checks and indexes that are a part of the table. This takes away the old ones.
-    fn compare_keys(&self, steps: &mut Steps, clauses: &mut Vec<String>) {
+    fn compare_keys(&self, steps: &mut Steps, clauses: &mut Vec<String>, moved: &HashSet<String>) {
+        let engine = self.site.engine;
         let is_key = |part: &&Part| {
             let kind = matches!(part.kind, PartKind::Key | PartKind::Check | PartKind::Index);
             // SQLite has no statement for a foreign key either.
-            (kind || part.kind == PartKind::ForeignKey && self.engine == Engine::Sqlite) && part.place != Place::Apart
+            (kind || part.kind == PartKind::ForeignKey && engine == Engine::Sqlite) && part.place != Place::Apart
         };
         for part in self.now.parts.iter().filter(is_key) {
-            let wanted = self.find(part, self.wanted);
-            if wanted.is_some_and(|wanted| self.same(&wanted.sql, &part.sql)) {
+            if self.stays(steps, part, moved) {
                 continue;
             }
-            match wanted {
-                Some(wanted) => steps.detail(Change::Alter, Some(part.kind), describe_change(part, wanted)),
-                None => steps.detail(Change::Drop, Some(part.kind), describe(part)),
+            if engine == Engine::SqlServer && part.kind == PartKind::Key {
+                steps.unlocked.insert(self.now.name.clone());
             }
-            let name = identifier(self.engine, &part.name);
-            clauses.extend(match (self.engine, part.kind) {
+            let name = identifier(engine, part.known_as());
+            clauses.extend(match (engine, part.kind) {
                 (Engine::Sqlite, _) => None,
                 (Engine::Mysql, PartKind::Key) => Some("DROP PRIMARY KEY".into()),
                 (Engine::Mysql, PartKind::Index) => Some(format!("DROP INDEX {name}")),
@@ -475,13 +599,39 @@ impl Pair<'_> {
         }
     }
 
-    fn compare_columns(&self, steps: &mut Steps, clauses: &mut Vec<String>) {
-        let engine = self.engine;
+    /// Tells what differs in a part that is there. Even without a difference, it can be in the way of a
+    /// column and has to be made again.
+    fn stays(&self, steps: &mut Steps, part: &Part, moved: &HashSet<String>) -> bool {
+        match self.find(part, self.wanted) {
+            Some(wanted) if self.same(&wanted.sql, &part.sql) => return !self.uses(part, moved),
+            Some(wanted) => steps.detail(Change::Alter, Some(part.kind), describe_change(part, wanted)),
+            None => steps.detail(Change::Drop, Some(part.kind), describe(part)),
+        }
+        false
+    }
+
+    fn compare_columns(&self, steps: &mut Steps, clauses: &mut Vec<String>, moved: &HashSet<String>) {
+        let engine = self.site.engine;
+        // A default there is an object of its own, and holds on to the column.
+        let drop_column = |name: &str| {
+            let default = self.tables().and_then(|(_, now)| now.columns.iter().find(|info| info.name == name));
+            let default = default.and_then(|info| info.default_name.as_ref()).filter(|_| engine == Engine::SqlServer);
+            let default = default.map(|default| format!("CONSTRAINT {}, ", identifier(engine, default)));
+            format!("DROP {}COLUMN {}", default.unwrap_or_default(), identifier(engine, name))
+        };
+        // SQL Server computes from columns that may not change meanwhile, so these go first and come last.
+        let info = |table: &Table, name: &str| table.columns.iter().find(|info| info.name == name).cloned();
+        let is_computed = |name: &str| {
+            let versions = self.tables().map(|(wanted, now)| [info(wanted, name), info(now, name)]);
+            engine == Engine::SqlServer && versions.into_iter().flatten().flatten().any(|info| info.generated)
+        };
+        let start = clauses.len();
+        let (mut first, mut last) = (Vec::new(), Vec::new());
         for part in self.now.parts(PartKind::Column) {
             if self.find(part, self.wanted).is_none() {
                 steps.detail(Change::Drop, Some(part.kind), describe(part));
                 steps.retyped.insert(self.now.name.clone());
-                clauses.push(format!("DROP COLUMN {}", identifier(engine, &part.name)));
+                if is_computed(&part.name) { &mut first } else { &mut *clauses }.push(drop_column(&part.name));
             }
         }
         let columns: Vec<&Part> = self.wanted.parts(PartKind::Column).collect();
@@ -489,6 +639,12 @@ impl Pair<'_> {
             let name = identifier(engine, &part.name);
             let Some(now) = self.find(part, self.now) else {
                 steps.detail(Change::Create, Some(part.kind), describe(part));
+                if engine == Engine::SqlServer {
+                    // For the views that read all columns.
+                    steps.retyped.insert(self.now.name.clone());
+                    if is_computed(&part.name) { &mut last } else { &mut *clauses }.push(format!("ADD {}", part.sql));
+                    continue;
+                }
                 let place = match (index.checked_sub(1), engine) {
                     (_, Engine::Postgres | Engine::Sqlite) => String::new(),
                     (None, _) => " FIRST".into(),
@@ -498,35 +654,51 @@ impl Pair<'_> {
                 clauses.push(format!("ADD COLUMN {}{place}", part.sql));
                 continue;
             };
-            if self.same(&part.sql, &now.sql) {
+            let is_same = self.same(&part.sql, &now.sql);
+            if is_same && !moved.contains(&part.name.to_lowercase()) {
                 continue;
             }
-            steps.detail(Change::Alter, Some(part.kind), describe_change(now, part));
+            if !is_same {
+                steps.detail(Change::Alter, Some(part.kind), describe_change(now, part));
+            }
             match engine {
-                // The app does not compare schemas of SQL Server: it gives constraints without a name
-                // another one each time, so two equal tables look different. And SQLite gets a new table.
-                Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {}
+                // This gets a new table.
+                Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {}
+                Engine::SqlServer => {
+                    steps.retyped.insert(self.now.name.clone());
+                    if is_computed(&part.name) {
+                        first.push(drop_column(&part.name));
+                        last.push(format!("ADD {}", part.sql));
+                        continue;
+                    }
+                    let Some((wanted, before)) = self.infos(&part.name) else { continue };
+                    let changes = mssql_changes(before, wanted);
+                    // Only a new column can be numbered, for example.
+                    if before.identity != wanted.identity || changes.is_empty() {
+                        steps.no_statement(engine, &part.name);
+                    } else {
+                        clauses.extend(changes);
+                    }
+                }
                 Engine::Mysql => clauses.push(format!("MODIFY COLUMN {}", part.sql)),
                 Engine::Postgres => {
-                    let info = |schema: &Schema| {
-                        let table = schema.tables.iter().find(|table| table.name == self.wanted.name)?;
-                        table.columns.iter().find(|column| column.name == part.name).cloned()
-                    };
-                    if let Some((wanted, before)) = info(self.schemas.0).zip(info(self.schemas.1)) {
+                    if let Some((wanted, before)) = self.infos(&part.name) {
                         if before.type_name != wanted.type_name || before.generated || wanted.generated {
                             steps.retyped.insert(self.now.name.clone());
                         }
-                        self.compare_numbers(steps, &before, &wanted);
-                        clauses.extend(postgres_column_changes(&name, &before, &wanted, part, now));
+                        self.compare_numbers(steps, before, wanted);
+                        clauses.extend(postgres_column_changes(&name, before, wanted, part, now));
                     }
                 }
             }
         }
+        clauses.splice(start..start, first);
+        clauses.append(&mut last);
     }
 
     /// The numbers for new rows can come from the column itself or from a sequence.
     fn compare_numbers(&self, steps: &mut Steps, before: &ColumnInfo, wanted: &ColumnInfo) {
-        let engine = self.engine;
+        let engine = self.site.engine;
         let (table, column) = (identifier(engine, &self.now.name), identifier(engine, &wanted.name));
         let from_sequence = |info: &ColumnInfo| info.default.as_ref().is_some_and(|sql| sql.starts_with("nextval("));
         if before.identity && !wanted.identity {
@@ -552,10 +724,10 @@ impl Pair<'_> {
             return;
         }
         steps.detail(Change::Alter, Some(PartKind::Options), format!("options {now} → {wanted}"));
-        if self.engine == Engine::Sqlite && self.needs_new_table() {
+        if self.site.engine == Engine::Sqlite && self.needs_new_table() {
             return;
         }
-        if self.engine != Engine::Mysql {
+        if self.site.engine != Engine::Mysql {
             steps.problems.push(format!("The options of {} can only be set for a new table", self.wanted.name));
             return;
         }
@@ -571,29 +743,44 @@ impl Pair<'_> {
 
     /// Indexes, triggers, comments and foreign keys, which all have statements of their own. A new object
     /// needs all of them.
-    fn compare_parts_apart(&self, steps: &mut Steps, is_new: bool) {
-        let engine = self.engine;
+    fn compare_parts_apart(&self, steps: &mut Steps, is_new: bool, moved: &HashSet<String>) {
+        let (site, engine) = (self.site, self.site.engine);
         let is_apart = |part: &&Part| part.place != Place::Inside && part.kind != PartKind::Counter;
         let is_apart =
             |part: &&Part| is_apart(part) && (part.place == Place::Apart || part.kind == PartKind::ForeignKey);
-        let object = identifier(engine, &self.now.name);
+        let object = site.name(&self.now.name);
+        let in_the_way =
+            |part: &Part| matches!(part.kind, PartKind::Index | PartKind::ForeignKey) && self.uses(part, moved);
+        let none = HashSet::new();
         for part in self.now.parts.iter().filter(is_apart) {
-            let wanted = self.find(part, self.wanted);
-            if wanted.is_some_and(|wanted| self.same(&wanted.sql, &part.sql)) {
+            if self.stays(steps, part, if in_the_way(part) { moved } else { &none }) {
                 continue;
-            }
-            match wanted {
-                Some(wanted) => steps.detail(Change::Alter, Some(part.kind), describe_change(part, wanted)),
-                None => steps.detail(Change::Drop, Some(part.kind), describe(part)),
             }
             let name = identifier(engine, &part.name);
             let sql = match part.kind {
-                PartKind::ForeignKey => drop_foreign_key(engine, &self.now.name, &part.name),
+                PartKind::ForeignKey => site.drop_foreign_key(&self.now.name, part.known_as()),
+                PartKind::Index if engine == Engine::SqlServer => {
+                    if part.sql.starts_with("CREATE UNIQUE") {
+                        steps.unlocked.insert(self.now.name.clone());
+                    }
+                    format!("DROP INDEX {name} ON {object}")
+                }
                 PartKind::Index => format!("DROP INDEX {name}"),
                 PartKind::Trigger if engine == Engine::Postgres => format!("DROP TRIGGER {name} ON {object}"),
-                PartKind::Trigger => format!("DROP TRIGGER {name}"),
+                PartKind::Trigger => format!("DROP TRIGGER {}", site.name(&part.name)),
+                PartKind::Comment if engine == Engine::SqlServer => {
+                    let column = (!part.name.is_empty()).then_some(part.name.as_str());
+                    if column.is_some_and(|column| !self.has_column(column)) {
+                        continue;
+                    }
+                    let is_view = self.now.kind.is_view();
+                    let Some(sql) = mssql_comment(site.schema, &self.now.name, column, &part.sql, "", is_view) else {
+                        continue;
+                    };
+                    sql
+                }
                 // The new one replaces it.
-                _ if wanted.is_some() => continue,
+                _ if self.find(part, self.wanted).is_some() => continue,
                 PartKind::Owner => format!("ALTER SEQUENCE {object} OWNED BY NONE"),
                 // The column of a comment may be gone, and its comment with it.
                 _ if !part.name.is_empty() && !self.has_column(&part.name) => continue,
@@ -609,18 +796,23 @@ impl Pair<'_> {
             if now.is_none() {
                 steps.detail(Change::Create, Some(part.kind), describe(part));
             }
-            if is_new || now.is_none_or(|now| !self.same(&now.sql, &part.sql)) {
-                steps.add(engine, self.wanted, part);
+            if is_new || now.is_none_or(|now| !self.same(&now.sql, &part.sql) || in_the_way(now)) {
+                steps.add(site, self.wanted, part);
             }
         }
     }
 
     fn has_column(&self, name: &str) -> bool {
-        self.wanted.parts(PartKind::Column).any(|column| column.name == name)
+        // The columns of a view are not among its parts.
+        self.wanted.kind.is_view() || self.wanted.parts(PartKind::Column).any(|column| column.name == name)
     }
 }
 
 impl Steps {
+    fn no_statement(&mut self, engine: Engine, name: &str) {
+        self.problems.push(format!("{} has no statement that changes {name} like this", engine.label()));
+    }
+
     fn detail(&mut self, change: Change, part: Option<PartKind>, text: impl Into<String>) {
         self.details.push(Detail { change, part, text: text.into() });
     }
@@ -649,6 +841,28 @@ fn describe_change(now: &Part, wanted: &Part) -> String {
 
 fn one_line(sql: &str) -> String {
     sql.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+// ----------------------------------------------------------------------------
+// SQL Server
+// ----------------------------------------------------------------------------
+
+/// The name with the type, and the options. The number that a sequence started with changes whenever it
+/// starts again, so it is data and left out here.
+fn sequence(sql: &str) -> (&str, &str) {
+    let (head, rest) = sql.split_once(" START WITH ").unwrap_or((sql, ""));
+    (head, rest.split_once(' ').map_or("", |(_, options)| options))
+}
+
+/// A function cannot change between giving one value and giving rows. There are two ways to give rows, and
+/// between those it cannot change either.
+fn returns_table(sql: &str) -> Option<bool> {
+    let tokens = words(sql, Dialect::TSql);
+    let is =
+        |index: usize, word: &str| tokens.get(index).is_some_and(|token| sql[token.range()].eq_ignore_ascii_case(word));
+    let returns = (0..tokens.len()).find(|index| is(*index, "RETURNS"))?;
+    let has_name = tokens.get(returns + 1).is_some_and(|token| token.kind == TokenKind::Param);
+    is(returns + 1 + usize::from(has_name), "TABLE").then_some(has_name)
 }
 
 // ----------------------------------------------------------------------------

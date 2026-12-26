@@ -184,6 +184,56 @@ pub fn is_module(sql: &str) -> bool {
     matches!(words.next(), Some("VIEW" | "PROC" | "PROCEDURE" | "FUNCTION" | "TRIGGER"))
 }
 
+/// What a view, a routine or a trigger is called in its own text.
+struct Head {
+    /// `CREATE`, `ALTER` or `CREATE OR ALTER`
+    verb: Range<usize>,
+    name: Range<usize>,
+    /// What the trigger is on.
+    table: Option<Range<usize>>,
+}
+
+fn head(sql: &str) -> Option<Head> {
+    let tokens: Vec<Token> = tokenize(sql, Dialect::TSql).into_iter().filter(|token| !token.is_trivia()).collect();
+    let is =
+        |index: usize, word: &str| tokens.get(index).is_some_and(|token| sql[token.range()].eq_ignore_ascii_case(word));
+    // A name can have several parts, and ends where no dot follows.
+    let name = |first: usize| {
+        let mut last = first;
+        while is(last + 1, ".") {
+            last += 2;
+        }
+        Some((tokens.get(first)?.start..tokens.get(last)?.end, last + 1))
+    };
+    let kind = tokens.iter().position(|token| {
+        let word = sql[token.range()].to_ascii_uppercase();
+        matches!(word.as_str(), "VIEW" | "PROC" | "PROCEDURE" | "FUNCTION" | "TRIGGER")
+    })?;
+    let verb = tokens.first()?.start..tokens.get(kind.checked_sub(1)?)?.end;
+    let (called, next) = name(kind + 1)?;
+    let table = if is(kind, "TRIGGER") && is(next, "ON") { Some(name(next + 1)?.0) } else { None };
+    Some(Head { verb, name: called, table })
+}
+
+/// The same view, routine or trigger with another name. `table` is for triggers.
+pub fn with_name(sql: &str, name: &str, table: Option<&str>) -> String {
+    let Some(head) = head(sql) else { return sql.to_owned() };
+    let mut sql = sql.to_owned();
+    if let Some((place, table)) = head.table.zip(table) {
+        sql.replace_range(place, table);
+    }
+    sql.replace_range(head.name, name);
+    sql
+}
+
+/// Changes what is there already, so that its rights stay.
+pub fn as_alter(sql: &str) -> String {
+    let Some(head) = head(sql) else { return sql.to_owned() };
+    let mut sql = sql.to_owned();
+    sql.replace_range(head.verb, "ALTER");
+    sql
+}
+
 /// Where the query itself starts, behind its `WITH`.
 fn main_query(sql: &str) -> usize {
     let mut depth = 0;

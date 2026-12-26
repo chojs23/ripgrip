@@ -352,10 +352,7 @@ fn open_menu(
                     tr!("Show Diagram"),
                     Action::ShowDiagram { source, schema: schema.clone(), table: None },
                 ))
-                .when(engine.can_compare(), |menu| {
-                    let compare = Action::CompareStructure { source, schema: schema.clone() };
-                    menu.item(item(tr!("Compare Structure…"), compare))
-                })
+                .item(item(tr!("Compare Structure…"), Action::CompareStructure { source, schema: schema.clone() }))
                 .item(item(tr!("Dump to SQL File…"), Action::Dump { source, schema, table: None }))
             })
             .item(item(tr!("Hide Schema"), Action::HideSchema { source, schema: name.clone() }))

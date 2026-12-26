@@ -383,15 +383,17 @@ pub(crate) fn definition(engine: Engine, info: &ColumnInfo) -> String {
 
 /// What differs, as parts of an `ALTER TABLE`. A default is an object of its own there, and in the way of
 /// a new type.
-fn mssql_changes(before: &ColumnInfo, info: &ColumnInfo) -> Vec<String> {
+pub(crate) fn mssql_changes(before: &ColumnInfo, info: &ColumnInfo) -> Vec<String> {
     let engine = Engine::SqlServer;
     let name = identifier(engine, &info.name);
     let mut clauses = Vec::new();
-    let new_type = before.type_name != info.type_name || before.not_null != info.not_null;
-    let new_default = before.default != info.default || new_type;
-    let default_name = before.default_name.as_ref().map(|name| identifier(engine, name));
-    if let Some(default_name) = default_name.as_ref().filter(|_| new_default) {
-        clauses.push(format!("DROP CONSTRAINT {default_name}"));
+    let kind = |info: &ColumnInfo| (info.type_name.clone(), info.not_null, info.attributes.clone());
+    let new_type = kind(before) != kind(info);
+    let chosen_name = |info: &ColumnInfo| info.default_name.clone().filter(|_| info.default_is_named);
+    let default = |info: &ColumnInfo| (info.default.clone(), chosen_name(info));
+    let new_default = default(before) != default(info) || new_type;
+    if let Some(old) = before.default_name.as_ref().filter(|_| new_default) {
+        clauses.push(format!("DROP CONSTRAINT {}", identifier(engine, old)));
     }
     if new_type {
         let collation = info.attributes.as_ref().map(|sql| format!(" {sql}")).unwrap_or_default();
@@ -399,7 +401,8 @@ fn mssql_changes(before: &ColumnInfo, info: &ColumnInfo) -> Vec<String> {
         clauses.push(format!("ALTER COLUMN {name} {}{collation} {rule}", info.type_name));
     }
     if let Some(default) = info.default.as_ref().filter(|_| new_default) {
-        let constraint = default_name.map(|name| format!("CONSTRAINT {name} ")).unwrap_or_default();
+        let constraint = chosen_name(info).map(|name| format!("CONSTRAINT {} ", identifier(engine, &name)));
+        let constraint = constraint.unwrap_or_default();
         clauses.push(format!("ADD {constraint}DEFAULT {default} FOR {name}"));
     }
     clauses
