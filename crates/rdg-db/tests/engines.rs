@@ -1031,15 +1031,17 @@ async fn dumps_a_schema_and_restores_it(server: Server) {
 async fn tells_how_it_is_doing(server: Server) {
     let fixture = Fixture::new(server).await;
     let mut other = fixture.shop().await;
-    // Only the slowest statements are listed, also those of earlier tests on the same server.
+    // Only the slowest statements are listed, so those of earlier tests have to go.
     match server {
         Server::Postgres => {
             // Another test can make it at the same time.
             let _ = other.query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements SCHEMA public", Window::ALL).await;
+            run(&mut other, "SELECT public.pg_stat_statements_reset()").await;
             run(&mut other, "SELECT pg_sleep(0.3) AS visits").await;
         }
         Server::Sqlite => {}
         _ => {
+            run(&mut other, "TRUNCATE TABLE performance_schema.events_statements_summary_by_digest").await;
             run(&mut other, "SELECT sleep(0.3) AS visits").await;
         }
     }
