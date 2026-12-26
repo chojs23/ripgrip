@@ -1,19 +1,20 @@
 //! The Database Explorer: data sources and everything inside them, as a tree.
 
 mod menu;
+mod selection;
 mod tree;
 
 use std::{collections::HashSet, ops::Range, rc::Rc};
 
 use gpui_kit::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable as _, MouseButton, Role, ScrollStrategy,
-    Subscription, UniformListScrollHandle, Window,
+    AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable as _, MouseButton,
+    MouseDownEvent, Role, ScrollStrategy, Subscription, UniformListScrollHandle, Window,
     assets::IconName,
     base::TestSupportExt as _,
     component::{
         Sizable as _, Size,
         button::Button,
-        input::{Input, InputEvent, InputState},
+        input::{Copy, Input, InputEvent, InputState, SelectAll},
         menu::{ContextMenuExt as _, ShowContextMenu},
         scroll::ScrollableElement as _,
         tooltip::Tooltip,
@@ -38,8 +39,9 @@ use crate::{
     workspace::{FirstLoaded, Workspace},
 };
 
-use menu::{change_menu, context_menu};
-use tree::{Folder, Node, NodeId, Target, Tree, opening};
+use menu::{change_menu, context_menu, several_menu};
+use selection::Selection;
+use tree::{Folder, Node, NodeId, Target, Tree, names, opening, removal};
 
 pub use menu::new_source_menu;
 pub use tree::{column_look, foreign_key_detail, index_detail, object_icon, open_object};
@@ -51,6 +53,10 @@ const CONTEXT: &str = "Explorer";
 enum Key {
     Previous,
     Next,
+    First,
+    Last,
+    ExtendUp,
+    ExtendDown,
     Unfold,
     Fold,
     Open,
@@ -64,6 +70,12 @@ enum Key {
 pub fn bind_keys(cx: &mut App) {
     bind("up", Key::Previous, Some(CONTEXT), cx);
     bind("down", Key::Next, Some(CONTEXT), cx);
+    bind("home", Key::First, Some(CONTEXT), cx);
+    bind("end", Key::Last, Some(CONTEXT), cx);
+    bind("shift-up", Key::ExtendUp, Some(CONTEXT), cx);
+    bind("shift-down", Key::ExtendDown, Some(CONTEXT), cx);
+    bind("secondary-a", SelectAll, Some(CONTEXT), cx);
+    bind("secondary-c", Copy, Some(CONTEXT), cx);
     bind("right", Key::Unfold, Some(CONTEXT), cx);
     bind("left", Key::Fold, Some(CONTEXT), cx);
     bind("enter", Key::Open, Some(CONTEXT), cx);
@@ -85,7 +97,7 @@ pub fn commands() -> Vec<Command> {
 pub struct Explorer {
     workspace: Entity<Workspace>,
     expanded: HashSet<NodeId>,
-    selected: Option<NodeId>,
+    selection: Selection,
     filter: Entity<InputState>,
     /// The visible lines, as drawn last.
     nodes: Rc<Vec<Node>>,
@@ -125,7 +137,7 @@ impl Explorer {
         Self {
             workspace: workspace.clone(),
             expanded: HashSet::new(),
-            selected: None,
+            selection: Selection::default(),
             filter,
             nodes: Rc::default(),
             focus: cx.focus_handle(),
@@ -148,7 +160,7 @@ impl Explorer {
     }
 
     pub fn select_source(&mut self, source: Uuid, cx: &mut Context<Self>) {
-        self.selected = Some(NodeId::source(source));
+        self.selection.only(NodeId::source(source));
         self.expanded.insert(NodeId::source(source));
         cx.notify();
     }
@@ -194,13 +206,13 @@ impl Explorer {
         let is_known = catalog.is_some();
         let (target, above) = path.split_last().expect("starts with the data source");
         self.expanded.extend(above);
-        self.selected = Some(*target);
+        self.selection.only(*target);
         self.rebuild(cx);
         let mut visible = path.iter().rev().filter_map(|id| self.nodes.iter().position(|node| node.id == *id));
         if let Some(index) = visible.next() {
             // Without its structure, the rest can still come.
             if is_known {
-                self.selected = Some(self.nodes[index].id);
+                self.selection.only(self.nodes[index].id);
             }
             self.scroll.scroll_to_item(index, ScrollStrategy::Center);
         }
@@ -217,8 +229,15 @@ impl Explorer {
         self.nodes.iter().all(|node| node.source == first).then_some(first)
     }
 
+    /// The line that the keys go on from.
     fn selected_index(&self) -> Option<usize> {
-        self.nodes.iter().position(|node| Some(node.id) == self.selected)
+        self.selection.last_index(&self.nodes)
+    }
+
+    /// The selected lines from top to bottom. A closed folder can hide some, which then do not
+    /// count.
+    fn chosen(&self) -> Vec<Node> {
+        self.nodes.iter().filter(|node| self.selection.contains(node.id)).cloned().collect()
     }
 
     fn rebuild(&mut self, cx: &App) {
@@ -237,7 +256,14 @@ impl Explorer {
     }
 
     fn select(&mut self, index: usize, cx: &mut Context<Self>) {
-        self.selected = Some(self.nodes[index].id);
+        self.selection.only(self.nodes[index].id);
+        self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+        cx.notify();
+    }
+
+    /// Selects everything up to this line.
+    fn extend_to(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.selection.extend_to(index, &self.nodes);
         self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
         cx.notify();
     }
@@ -288,6 +314,10 @@ impl Explorer {
         let (node, last) = (&nodes[index], nodes.len() - 1);
         match (key, node.open) {
             (Key::Previous, _) => self.select(index.saturating_sub(1), cx),
+            (Key::First, _) => self.select(0, cx),
+            (Key::Last, _) => self.select(last, cx),
+            (Key::ExtendUp, _) => self.extend_to(index.saturating_sub(1), cx),
+            (Key::ExtendDown, _) => self.extend_to((index + 1).min(last), cx),
             (Key::Next, _) | (Key::Unfold, Some(true)) => self.select((index + 1).min(last), cx),
             (Key::Unfold, Some(false)) | (Key::Fold, Some(true)) => self.toggle(node, cx),
             (Key::Unfold, None) => {}
@@ -296,7 +326,10 @@ impl Explorer {
                     self.select(parent, cx);
                 }
             }
-            (Key::Open, _) => self.activate(node, cx),
+            (Key::Open, _) => match &self.chosen()[..] {
+                [_] => self.activate(node, cx),
+                several => several.iter().filter_map(opening).for_each(|action| cx.emit(action)),
+            },
             (Key::OpenBeside, _) => {
                 if let Some(action) = opening(node) {
                     cx.emit(Action::OpenBeside(Box::new(action)));
@@ -308,12 +341,30 @@ impl Explorer {
                 }
             }
             (Key::Modify, _) => node.target.table_to_edit(node.source).into_iter().for_each(|action| cx.emit(action)),
-            (Key::Rename | Key::Drop, _) => {
-                if let (Some(item), source) = (node.target.item(), node.source) {
-                    let rename = *key == Key::Rename;
-                    cx.emit(if rename { Action::Rename { source, item } } else { Action::Drop { source, item } });
-                }
+            (Key::Rename, _) => match node.target.item() {
+                Some(item) => cx.emit(Action::Rename { source: node.source, item }),
+                None if node.target == Target::Source => cx.emit(Action::EditSource(node.source)),
+                None => {}
+            },
+            (Key::Drop, _) => removal(&self.chosen()).into_iter().for_each(|action| cx.emit(action)),
+        }
+    }
+
+    fn press(&mut self, index: usize, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus.focus(window, cx);
+        let id = self.nodes[index].id;
+        if event.button == MouseButton::Right {
+            // The menu is for everything that is selected.
+            if !self.selection.contains(id) {
+                self.select(index, cx);
             }
+        } else if event.modifiers.shift {
+            self.extend_to(index, cx);
+        } else if event.modifiers.secondary(cx) {
+            self.selection.toggle(id);
+            cx.notify();
+        } else {
+            self.select(index, cx);
         }
     }
 
@@ -347,16 +398,15 @@ impl Explorer {
 
     fn row(&self, index: usize, focused: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let node = &self.nodes[index];
-        let selected = self.selected == Some(node.id);
+        let selected = self.selection.contains(node.id);
+        let is_last = self.selected_index() == Some(index);
         let is_message = node.target == Target::Message;
-        let press = cx.listener(move |explorer, _: &gpui_kit::MouseDownEvent, window, cx| {
+        let press = cx.listener(move |explorer, event: &MouseDownEvent, window, cx| {
             window.prevent_default();
-            explorer.focus.focus(window, cx);
-            explorer.select(index, cx);
+            explorer.press(index, event, window, cx);
         });
-        let right_press = cx.listener(move |explorer, _: &gpui_kit::MouseDownEvent, window, cx| {
-            explorer.focus.focus(window, cx);
-            explorer.select(index, cx);
+        let right_press = cx.listener(move |explorer, event: &MouseDownEvent, window, cx| {
+            explorer.press(index, event, window, cx);
         });
         let (explorer, menu_node) = (cx.weak_entity(), node.clone());
         // With several databases, the schemas are under one of them.
@@ -383,7 +433,7 @@ impl Explorer {
         };
         let toggle = {
             let nodes = nodes.clone();
-            cx.listener(move |explorer, _: &gpui_kit::ClickEvent, _, cx| {
+            cx.listener(move |explorer, _: &ClickEvent, _, cx| {
                 cx.stop_propagation();
                 explorer.toggle(&nodes[index], cx);
             })
@@ -391,8 +441,10 @@ impl Explorer {
         tree_row(row, Box::new(toggle), cx)
             .on_mouse_down(MouseButton::Left, press)
             .on_mouse_down(MouseButton::Right, right_press)
-            .on_click(cx.listener(move |explorer, event: &gpui_kit::ClickEvent, _, cx| {
-                if event.click_count() == 2 {
+            .on_click(cx.listener(move |explorer, event: &ClickEvent, _, cx| {
+                if event.modifiers().modified() {
+                    // This has only changed what is selected.
+                } else if event.click_count() == 2 {
                     explorer.activate(&nodes[index], cx);
                 } else if settings(cx).preview_tabs
                     && !matches!(nodes[index].target, Target::Console(_))
@@ -402,9 +454,16 @@ impl Explorer {
                 }
             }))
             .when(is_message, |row| row.tooltip(move |window, cx| Tooltip::new(full_text.clone()).build(window, cx)))
-            .when(selected, |row| row.child(self.menu_key.target()))
-            .context_menu(move |menu, _, _| {
+            .when(is_last, |row| row.child(self.menu_key.target()))
+            .context_menu(move |menu, _, cx| {
                 let emit = emit_from(explorer.clone());
+                if let Some(explorer) = explorer.upgrade().map(|explorer| explorer.read(cx))
+                    && let chosen = explorer.chosen()
+                    && chosen.len() > 1
+                    && chosen.iter().any(|node| node.id == menu_node.id)
+                {
+                    return several_menu(menu, &chosen, explorer.workspace.read(cx), emit);
+                }
                 let menu = context_menu(menu, &menu_node, engine, has_schemas, emit.clone());
                 match &changeable {
                     Some(source) => change_menu(menu, &menu_node, source, emit),
@@ -443,9 +502,19 @@ impl Render for Explorer {
             .on_action(cx.listener(Self::on_key))
             .on_action(cx.listener(|explorer, _: &ShowContextMenu, _, cx| {
                 if let Some(index) = explorer.selected_index() {
-                    explorer.select(index, cx);
+                    explorer.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
                     explorer.menu_key.press();
+                    cx.notify();
                 }
+            }))
+            .on_action(cx.listener(|explorer, _: &Copy, _, cx| {
+                if let Some(names) = names(&explorer.chosen()) {
+                    cx.emit(Action::Copy(names));
+                }
+            }))
+            .on_action(cx.listener(|explorer, _: &SelectAll, _, cx| {
+                explorer.selection.neighbours(&explorer.nodes);
+                cx.notify();
             }))
             .on_action(cx.listener(|explorer, _: &NewConsole, _, cx| match explorer.current_source() {
                 Some(source) => cx.emit(Action::NewConsole(source)),

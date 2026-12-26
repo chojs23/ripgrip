@@ -12,8 +12,8 @@ use rdg_db::{
     template,
 };
 
-use super::tree::{Node, Target, open_object, opening};
-use crate::{action::Action, language::tr};
+use super::tree::{Node, Target, names, open_object, opening, removal};
+use crate::{action::Action, language::tr, workspace::Workspace};
 
 pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone + 'static) -> PopupMenu {
     Engine::ALL.into_iter().fold(menu.min_w(px(160.)), |menu, engine| {
@@ -45,7 +45,9 @@ pub(super) fn context_menu(
             .separator()
             .item(item(tr!("Properties…"), Action::EditSource(source)))
             .item(item(tr!("Duplicate"), Action::DuplicateSource(source)))
-            .item(item(tr!("Remove…"), Action::RemoveSource(source))),
+            .item(item(tr!("Remove…"), Action::RemoveSources(vec![source])))
+            .separator()
+            .item(item(tr!("Copy Name"), Action::Copy(node.label.to_string()))),
         Target::Database => menu
             .item(item(tr!("New Query Console"), Action::NewConsole(source)))
             .item(item(tr!("Refresh"), Action::Refresh(source)))
@@ -76,7 +78,7 @@ pub(super) fn context_menu(
         Target::Console(console) => menu
             .item(item(tr!("Open"), Action::OpenConsole(console.clone())))
             .when_some(beside, PopupMenu::item)
-            .item(item(tr!("Delete…"), Action::DeleteConsole(console.clone()))),
+            .item(item(tr!("Delete…"), Action::DeleteConsoles(vec![console.clone()]))),
         Target::Object(object) => {
             let is_table = matches!(object.kind, ObjectKind::Table(_));
             menu.when(is_table, |menu| menu.item(item(tr!("Open Data"), open_object(source, object))))
@@ -102,6 +104,39 @@ pub(super) fn context_menu(
         Target::Part(_) | Target::Message => menu.item(item(tr!("Copy"), Action::Copy(node.label.to_string()))),
         Target::Folder | Target::Tables(_) => menu.item(item(tr!("Refresh"), Action::Refresh(source))),
     }
+}
+
+/// For several lines, with what makes sense for all of them.
+pub(super) fn several_menu(
+    menu: PopupMenu,
+    nodes: &[Node],
+    workspace: &Workspace,
+    emit: impl Fn(Action, &mut App) + Clone + 'static,
+) -> PopupMenu {
+    let item = |label: &'static str, actions: Vec<Action>| {
+        let emit = emit.clone();
+        PopupMenuItem::new(label).on_click(move |_, _, cx| actions.iter().for_each(|action| emit(action.clone(), cx)))
+    };
+    let all = |action: fn(&Node) -> Option<Action>| nodes.iter().map(action).collect::<Option<Vec<_>>>();
+    let refresh = all(|node| (node.target == Target::Source).then_some(Action::Refresh(node.source)));
+    let removal = removal(nodes).filter(|action| match action {
+        Action::Drop { source, items } => workspace.source(*source).is_some_and(|source| {
+            !source.read_only && items.iter().all(|item| change::drop(source.engine, item, false).is_some())
+        }),
+        _ => true,
+    });
+    menu.min_w(px(180.))
+        .when_some(all(opening), |menu, open| menu.item(item(tr!("Open"), open)))
+        .when_some(refresh, |menu, refresh| menu.item(item(tr!("Refresh"), refresh)))
+        .when_some(names(nodes), |menu, names| menu.item(item(tr!("Copy Names"), vec![Action::Copy(names)])))
+        .when_some(removal, |menu, removal| {
+            let label = match removal {
+                Action::RemoveSources(_) => tr!("Remove…"),
+                Action::DeleteConsoles(_) => tr!("Delete…"),
+                _ => tr!("Drop…"),
+            };
+            menu.separator().item(item(label, vec![removal]))
+        })
 }
 
 /// Offers the changes that the engine has statements for.
@@ -150,7 +185,7 @@ pub(super) fn change_menu(
             entries.push((tr!("Truncate…"), Action::Truncate { source, table: table.clone() }));
         }
         if change::drop(engine, &item, false).is_some() {
-            entries.push((tr!("Drop…"), Action::Drop { source, item }));
+            entries.push((tr!("Drop…"), Action::Drop { source, items: vec![item] }));
         }
     }
     let menu = menu.when(!entries.is_empty(), PopupMenu::separator);

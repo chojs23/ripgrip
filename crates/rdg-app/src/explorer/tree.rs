@@ -396,6 +396,36 @@ pub(super) fn opening(node: &Node) -> Option<Action> {
     }
 }
 
+/// The names of the lines, one below the other.
+pub(super) fn names(nodes: &[Node]) -> Option<String> {
+    let names = nodes.iter().filter(|node| node.target != Target::Message).map(|node| &*node.label);
+    let names = names.collect::<Vec<_>>().join("\n");
+    (!names.is_empty()).then_some(names)
+}
+
+/// Asks to remove all of these, if one question can be about them: they have to be of one kind,
+/// and in one database.
+pub(super) fn removal(nodes: &[Node]) -> Option<Action> {
+    let first = nodes.first()?;
+    match &first.target {
+        Target::Source => {
+            let sources = nodes.iter().map(|node| (node.target == Target::Source).then_some(node.source));
+            Some(Action::RemoveSources(sources.collect::<Option<_>>()?))
+        }
+        Target::Console(_) => {
+            let consoles = nodes.iter().map(|node| match &node.target {
+                Target::Console(console) => Some(console.clone()),
+                _ => None,
+            });
+            Some(Action::DeleteConsoles(consoles.collect::<Option<_>>()?))
+        }
+        _ => {
+            let items = nodes.iter().map(|node| node.target.item().filter(|_| node.source == first.source));
+            Some(Action::Drop { source: first.source, items: items.collect::<Option<_>>()? })
+        }
+    }
+}
+
 /// A table opens with its rows, and a routine with its code.
 pub fn open_object(source: Uuid, object: &DbObject) -> Action {
     match object.kind {

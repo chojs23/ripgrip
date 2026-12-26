@@ -1,5 +1,7 @@
 //! Names, drops and empties one thing in a database.
 
+use std::sync::Arc;
+
 use gpui_kit::{
     App, Context, Entity, FocusHandle, Focusable as _, SharedString, Subscription, Window,
     assets::IconName,
@@ -13,14 +15,14 @@ use gpui_kit::{
     prelude::*,
 };
 use rdg_db::{
-    DataSource, DbObject, Engine,
+    Catalog, DataSource, DbObject, Engine,
     change::{self, Item},
     template,
 };
 
 use crate::{
     change_dialog::{ChangeDialog, ChangeForm, Look},
-    language::{self, tr},
+    language::{self, counted, tr},
     theme::{dp, palette},
     widgets::{icon_label, spoken},
     workspace::Workspace,
@@ -156,13 +158,14 @@ impl Render for MigrationForm {
 /// Removes something, or only the rows in it.
 pub struct RemoveForm {
     engine: Engine,
+    catalog: Option<Arc<Catalog>>,
     removal: Removal,
     cascade: bool,
 }
 
 #[derive(Clone)]
 pub enum Removal {
-    Drop(Item),
+    Drop(Vec<Item>),
     Truncate(DbObject),
 }
 
@@ -176,13 +179,18 @@ impl RemoveForm {
         cx: &mut App,
     ) {
         let (title, button) = match &removal {
-            Removal::Drop(item) => {
-                (tr!("Drop {kind} {name}", kind = language::message(item.noun()), name = item.name()), tr!("Drop"))
-            }
+            Removal::Drop(items) => match &items[..] {
+                [item] => {
+                    (tr!("Drop {kind} {name}", kind = language::message(item.noun()), name = item.name()), tr!("Drop"))
+                }
+                _ => (tr!("Drop {objects}", objects = counted(items.len(), "object")), tr!("Drop")),
+            },
             Removal::Truncate(table) => (tr!("Truncate Table {name}", name = table.name), tr!("Truncate")),
         };
-        let look = Look { title, button, width: dp(480.), preview_height: dp(84.) };
-        let form = cx.new(|_| Self { engine: source.engine, removal, cascade: false });
+        let is_long = matches!(&removal, Removal::Drop(items) if items.len() > 1);
+        let look = Look { title, button, width: dp(480.), preview_height: dp(if is_long { 200. } else { 84. }) };
+        let catalog = workspace.read(cx).shared_catalog(source.id);
+        let form = cx.new(|_| Self { engine: source.engine, catalog, removal, cascade: false });
         ChangeDialog::open(look, form, source, workspace, on_done, window, cx);
     }
 }
@@ -190,18 +198,17 @@ impl RemoveForm {
 impl ChangeForm for RemoveForm {
     fn statements(&self, _: &App) -> Result<Vec<String>, SharedString> {
         let sql = match &self.removal {
-            Removal::Drop(item) => change::drop(self.engine, item, self.cascade),
-            Removal::Truncate(table) => Some(change::truncate(self.engine, table, self.cascade)),
+            Removal::Drop(items) => change::drop_all(self.engine, items, self.catalog.as_deref(), self.cascade),
+            Removal::Truncate(table) => Some(vec![change::truncate(self.engine, table, self.cascade)]),
         };
-        sql.map(|sql| vec![sql])
-            .ok_or_else(|| tr!("{engine} has no statement for this", engine = self.engine.label()).into())
+        sql.ok_or_else(|| tr!("{engine} has no statement for this", engine = self.engine.label()).into())
     }
 }
 
 impl Render for RemoveForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (what, others) = match &self.removal {
-            Removal::Drop(Item::Schema(_)) => {
+            Removal::Drop(items) if items.iter().any(|item| matches!(item, Item::Schema(_))) => {
                 (tr!("The schema and all tables in it are lost."), tr!("Drop dependent objects too"))
             }
             Removal::Drop(_) => (tr!("This cannot be undone."), tr!("Drop dependent objects too")),

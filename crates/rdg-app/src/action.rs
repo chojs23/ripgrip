@@ -12,7 +12,7 @@ pub enum Action {
     NewSource(Engine),
     EditSource(Uuid),
     DuplicateSource(Uuid),
-    RemoveSource(Uuid),
+    RemoveSources(Vec<Uuid>),
     /// Goes to it in the explorer, and loads its structure if that is not there yet.
     ShowSource(Uuid),
     /// Connects and loads the structure again.
@@ -48,7 +48,7 @@ pub enum Action {
     ShowSetting(&'static str),
     /// The caret has gone far from this place in the text of the tab.
     Jumped(usize),
-    DeleteConsole(Console),
+    DeleteConsoles(Vec<Console>),
     OpenTable {
         source: Uuid,
         schema: String,
@@ -108,7 +108,7 @@ pub enum Action {
     },
     Drop {
         source: Uuid,
-        item: Item,
+        items: Vec<Item>,
     },
     Truncate {
         source: Uuid,

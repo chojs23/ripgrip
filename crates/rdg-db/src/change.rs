@@ -1,6 +1,8 @@
 //! The SQL that renames, drops and empties what is in a database.
 
-use crate::{DbObject, Engine, ObjectKind, RoutineKind, TableKind, complete::identifier};
+use std::collections::HashSet;
+
+use crate::{Catalog, DbObject, Engine, ObjectKind, RoutineKind, TableKind, complete::identifier};
 
 /// Something in a database that can be changed by itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,6 +146,38 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
         }
     };
     Some(if cascade && can_cascade(engine) { sql + " CASCADE" } else { sql })
+}
+
+/// Drops each of them before what it depends on, as far as the structure tells. `None` if the
+/// engine has no statement for one of them.
+pub fn drop_all(engine: Engine, items: &[Item], catalog: Option<&Catalog>, cascade: bool) -> Option<Vec<String>> {
+    let rank = |item: &Item| match item {
+        Item::Part { .. } => 0,
+        Item::Object(DbObject { kind: ObjectKind::Table(kind), .. }) if kind.is_view() => 1,
+        Item::Object(DbObject { kind: ObjectKind::Table(_), .. }) => 2,
+        Item::Object(_) => 3,
+        Item::Schema(_) => 4,
+    };
+    let targets = |item: &Item| -> HashSet<(String, String)> {
+        let Item::Object(DbObject { schema, name, kind: ObjectKind::Table(_) }) = item else { return HashSet::new() };
+        let table = catalog.and_then(|catalog| catalog.table(Some(schema), name));
+        let keys = table.into_iter().flat_map(|(_, table)| &table.foreign_keys);
+        keys.map(|key| (key.target_schema.clone(), key.target_table.clone())).collect()
+    };
+    let mut left: Vec<_> = items.iter().map(|item| (item, targets(item))).collect();
+    left.sort_by_key(|(item, _)| rank(item));
+    let mut statements = Vec::new();
+    while !left.is_empty() {
+        let is_free = |(item, _): &(&Item, _)| {
+            let Item::Object(object) = item else { return true };
+            let place = (object.schema.clone(), object.name.clone());
+            left.iter().all(|(other, targets)| other == item || !targets.contains(&place))
+        };
+        // Tables can refer to each other in a circle. The server then has the last word.
+        let next = left.iter().position(is_free).unwrap_or(0);
+        statements.push(drop(engine, left.remove(next).0, cascade)?);
+    }
+    Some(statements)
 }
 
 /// Deletes every row. `cascade` also empties the tables that refer to this one.

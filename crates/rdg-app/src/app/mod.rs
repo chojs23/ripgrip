@@ -450,21 +450,36 @@ impl MainWindow {
                     SourceDialog::duplicate(&source, backend, self.on_confirm(cx), window, cx);
                 }
             }
-            Action::RemoveSource(id) => {
-                let (Some(source), id) = (source(id), *id) else { return };
-                let tabs = self.tabs.iter().filter(|tab| tab.source(cx).root() == id);
+            Action::RemoveSources(ids) => {
+                let tabs = self.tabs.iter().filter(|tab| ids.contains(&tab.source(cx).root()));
                 let unsaved: String = tabs.filter_map(|tab| tab.unsaved(cx)).map(|text| format!("\n{text}")).collect();
-                let question = Question {
-                    title: tr!("Remove Data Source?"),
-                    message: tr!(
-                        "{name}, its passwords and its query history are removed from this app, and its tabs are closed. \
-                         The database does not change. Its consoles stay on disk.{unsaved}",
-                        name = source.name,
-                        unsaved
+                let names: Vec<String> = ids.iter().filter_map(source).map(|source| source.name).collect();
+                let (title, message) = match &names[..] {
+                    [] => return,
+                    [name] => (
+                        tr!("Remove Data Source?"),
+                        tr!(
+                            "{name}, its passwords and its query history are removed from this app, and its tabs are \
+                             closed. The database does not change. Its consoles stay on disk.{unsaved}",
+                            name,
+                            unsaved
+                        ),
                     ),
-                    button: tr!("Remove"),
+                    names => (
+                        tr!("Remove Data Sources?"),
+                        tr!(
+                            "These data sources, their passwords and their query history are removed from this app, and \
+                             their tabs are closed. The databases do not change. The consoles stay on disk.\n\n\
+                             {names}{unsaved}",
+                            names = names.join("\n"),
+                            unsaved
+                        ),
+                    ),
                 };
-                self.confirm(question, window, cx, move |app, window, cx| app.remove_source(id, window, cx));
+                let (question, ids) = (Question { title, message, button: tr!("Remove") }, ids.clone());
+                self.confirm(question, window, cx, move |app, window, cx| {
+                    ids.iter().for_each(|id| app.remove_source(*id, window, cx));
+                });
             }
             Action::ShowSource(id) => {
                 self.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(*id, cx));
@@ -494,14 +509,20 @@ impl MainWindow {
                     Err(error) => self.show(Err(error), cx),
                 }
             }
-            Action::DeleteConsole(console) => {
-                let question = Question {
-                    title: tr!("Delete Console?"),
-                    message: tr!("The file {name}.sql is deleted for good.", name = console.name),
-                    button: tr!("Delete"),
+            Action::DeleteConsoles(consoles) => {
+                let (title, message) = match &consoles[..] {
+                    [console] => {
+                        (tr!("Delete Console?"), tr!("The file {name}.sql is deleted for good.", name = console.name))
+                    }
+                    all => (
+                        tr!("Delete Consoles?"),
+                        tr!("The files of {consoles} are deleted for good.", consoles = counted(all.len(), "console")),
+                    ),
                 };
-                let console = console.clone();
-                self.confirm(question, window, cx, move |app, window, cx| app.delete_console(&console, window, cx));
+                let (question, consoles) = (Question { title, message, button: tr!("Delete") }, consoles.clone());
+                self.confirm(question, window, cx, move |app, window, cx| {
+                    consoles.iter().for_each(|console| app.delete_console(console, window, cx));
+                });
             }
             Action::OpenConsole(_)
             | Action::OpenTable { .. }
@@ -582,7 +603,7 @@ impl MainWindow {
                 let on_done = move |name: String, window: &mut Window, cx: &mut App| {
                     let _ = app.update(cx, |app, cx| {
                         app.say(Status { text: tr!("{name} created", name), is_error: false }, cx);
-                        app.structure_changed(id, None, window, cx);
+                        app.structure_changed(id, &[], window, cx);
                     });
                 };
                 NameForm::open(None, source, &workspace, on_done, window, cx);
@@ -619,13 +640,13 @@ impl MainWindow {
                 };
                 NameForm::open(Some(item.clone()), source, &workspace, on_done, window, cx);
             }
-            Action::Drop { source: id, item } => {
+            Action::Drop { source: id, items } => {
                 let Some(source) = self.writable(*id, cx) else { return };
-                let (app, old, id, workspace) = (cx.weak_entity(), item.clone(), *id, self.workspace.clone());
+                let (app, old, id, workspace) = (cx.weak_entity(), items.clone(), *id, self.workspace.clone());
                 let on_done = move |window: &mut Window, cx: &mut App| {
                     let _ = app.update(cx, |app, cx| app.dropped(id, &old, window, cx));
                 };
-                RemoveForm::open(Removal::Drop(item.clone()), source, &workspace, on_done, window, cx);
+                RemoveForm::open(Removal::Drop(items.clone()), source, &workspace, on_done, window, cx);
             }
             Action::Truncate { source: id, table } => {
                 let Some(source) = self.writable(*id, cx) else { return };
@@ -720,12 +741,12 @@ impl MainWindow {
     fn created(&mut self, source: Uuid, schema: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
         self.say(Status { text: tr!("{name} created", name), is_error: false }, cx);
         let table = DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) };
-        self.structure_changed(source, Some(&table), window, cx);
+        self.structure_changed(source, &[&table], window, cx);
     }
 
     fn migrated(&mut self, source: Uuid, schema: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.say(Status { text: tr!("{name} changed", name = schema), is_error: false }, cx);
-        self.structure_changed(source, None, window, cx);
+        self.structure_changed(source, &[], window, cx);
         self.in_all_windows(window, cx, move |app, window, cx| {
             for tab in app.tabs.iter() {
                 if let Tab::Compare(tab) = tab
@@ -747,15 +768,28 @@ impl MainWindow {
             Item::Part { table, .. } => Some(table.clone()),
             Item::Schema(_) => None,
         };
-        self.structure_changed(source, object.as_ref(), window, cx);
+        self.structure_changed(source, &object.iter().collect::<Vec<_>>(), window, cx);
     }
 
-    fn dropped(&mut self, source: Uuid, item: &Item, window: &mut Window, cx: &mut Context<Self>) {
-        let gone = item.clone();
-        self.in_all_windows(window, cx, move |app, window, cx| app.close_dropped(source, &gone, window, cx));
-        self.say(Status { text: tr!("{name} dropped", name = item.name()), is_error: false }, cx);
-        let table = if let Item::Part { table, .. } = item { Some(table) } else { None };
-        self.structure_changed(source, table, window, cx);
+    fn dropped(&mut self, source: Uuid, items: &[Item], window: &mut Window, cx: &mut Context<Self>) {
+        let gone = items.to_vec();
+        self.in_all_windows(window, cx, move |app, window, cx| {
+            gone.iter().for_each(|item| app.close_dropped(source, item, window, cx));
+        });
+        let name = match items {
+            [item] => item.name().to_owned(),
+            _ => counted(items.len(), "object"),
+        };
+        self.say(Status { text: tr!("{name} dropped", name), is_error: false }, cx);
+        let mut changed: Vec<&DbObject> = Vec::new();
+        for item in items {
+            if let Item::Part { table, .. } = item
+                && !changed.contains(&table)
+            {
+                changed.push(table);
+            }
+        }
+        self.structure_changed(source, &changed, window, cx);
     }
 
     pub fn import_file(
@@ -796,7 +830,7 @@ impl MainWindow {
                     cx,
                 );
                 let table = DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) };
-                app.structure_changed(source.id, Some(&table), window, cx);
+                app.structure_changed(source.id, &[&table], window, cx);
                 // It waits for the new structure, which has the table.
                 app.handle(&explorer::open_object(source.id, &table), window, cx);
             });
@@ -841,7 +875,7 @@ impl MainWindow {
             let text = tr!("{statements} of {file} run", statements = counted(outcome.count, "statement"), file = name);
             let _ = app.update(cx, |app, cx| {
                 app.say(Status { text, is_error: false }, cx);
-                app.structure_changed(id, None, window, cx);
+                app.structure_changed(id, &[], window, cx);
                 app.in_all_windows(window, cx, move |app, window, cx| {
                     for tab in app.tabs_of(id, cx) {
                         if let Tab::Table(tab) = tab {
@@ -878,7 +912,7 @@ impl MainWindow {
                 let table = DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) };
                 match copy.create.is_empty() {
                     true => app.rows_changed(source.id, &table, window, cx),
-                    false => app.structure_changed(source.id, Some(&table), window, cx),
+                    false => app.structure_changed(source.id, &[&table], window, cx),
                 }
             });
         };
@@ -907,20 +941,14 @@ impl MainWindow {
         });
     }
 
-    /// Loads the structure again, which table tabs follow, and the SQL of the object.
-    fn structure_changed(
-        &mut self,
-        source: Uuid,
-        object: Option<&DbObject>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// Loads the structure again, which table tabs follow, and the SQL of the objects.
+    fn structure_changed(&mut self, source: Uuid, objects: &[&DbObject], window: &mut Window, cx: &mut Context<Self>) {
         self.workspace.update(cx, |workspace, cx| workspace.refresh(source, cx));
-        let object = object.cloned();
+        let objects: Vec<DbObject> = objects.iter().copied().cloned().collect();
         self.in_all_windows(window, cx, move |app, window, cx| {
             for tab in app.tabs_of(source, cx) {
                 if let Tab::Ddl(tab) = tab
-                    && Some(&tab.read(cx).object) == object.as_ref()
+                    && objects.contains(&tab.read(cx).object)
                 {
                     tab.update(cx, |tab, cx| tab.load(None, window, cx));
                 }
