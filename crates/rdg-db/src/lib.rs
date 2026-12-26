@@ -4,6 +4,7 @@
 //! - [`Session`]: one open connection that runs statements
 //! - [`Catalog`]: the introspected schemas, tables and columns
 //! - [`structure`]: a whole schema as SQL
+//! - [`client_tools`]: runs `pg_dump` and its like
 //! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`guess`], [`copy`], [`copy_result`], [`compare`], [`compare_rows`],
 //!   [`chart`], [`diagram`], [`code`], [`complete`], [`find`] and [`navigate`]: features built on top of those
 //! - [`grants`] and [`roles`]: who there is, and who may do what
@@ -19,6 +20,7 @@ mod catalog;
 pub mod cell_file;
 pub mod change;
 pub mod chart;
+pub mod client_tools;
 pub mod code;
 pub mod compare;
 pub mod compare_rows;

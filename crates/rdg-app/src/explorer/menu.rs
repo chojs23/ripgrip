@@ -11,8 +11,9 @@ use gpui_kit::{
     px,
 };
 use rdg_db::{
-    DataSource, Engine, ObjectKind, Settings, SourceColor, TableKind,
+    DataSource, DbObject, Engine, ObjectKind, Settings, SourceColor, TableKind,
     change::{self, Item},
+    client_tools::Tool,
     grants::Securable,
     source_folders::{self, Moved, parent},
     template,
@@ -168,7 +169,39 @@ pub(super) fn context_menu(
     let is_connected = workspace.catalog(node.source).is_some();
     let Some(source) = workspace.source(node.source) else { return menu };
     let menu = if is_connected { rights_menu(menu, node, source.engine, emit.clone()) } else { menu };
+    let menu = tool_menu(menu, node, source, is_connected, emit.clone());
     if source.read_only { menu } else { change_menu(menu, node, source, emit) }
+}
+
+/// Offers what `pg_dump` and its like can do.
+fn tool_menu(
+    menu: PopupMenu,
+    node: &Node,
+    DataSource { engine, read_only, .. }: &DataSource,
+    is_connected: bool,
+    emit: impl Fn(Action, &mut App) + Clone + 'static,
+) -> PopupMenu {
+    let Some(tool) = Tool::dump(*engine).filter(|_| is_connected) else { return menu };
+    let (schema, table) = match &node.target {
+        Target::Database if *engine == Engine::Postgres => (None, None),
+        Target::Schema(schema) => (Some(schema.clone()), None),
+        Target::Object(DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) }) => {
+            (Some(schema.clone()), Some(name.clone()))
+        }
+        _ => return menu,
+    };
+    let source = node.source;
+    // A backup of PostgreSQL knows its schemas itself.
+    let can_restore = !read_only && table.is_none() && (schema.is_none() || *engine == Engine::Mysql);
+    let restore = can_restore.then(|| Action::Restore { source, schema: schema.clone() });
+    let back_up = Action::BackUp { source, schema, table };
+    let item = |label: String, action: Action| {
+        let emit = emit.clone();
+        PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
+    };
+    menu.separator()
+        .item(item(tr!("Back Up with {program}…", program = tool.name()), back_up))
+        .when_some(restore, |menu, restore| menu.item(item(tr!("Restore a Backup…").to_owned(), restore)))
 }
 
 /// Offers to show who may do what. With a read-only data source, that is all there is to it.

@@ -22,7 +22,7 @@ use tokio::{
 };
 
 use crate::{
-    DataSource, DbError, ErrorKind, ProxyLogin, Result,
+    Credentials, DataSource, DbError, Engine, ErrorKind, ProxyLogin, Result, Secret,
     askpass::{Answers, Purpose},
     source::expand,
 };
@@ -32,7 +32,7 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 const READY: &str = "ready";
 /// `CREATE_NO_WINDOW`: an app without a console would open one for `ssh`.
 #[cfg(windows)]
-const NO_WINDOW: u32 = 0x0800_0000;
+pub(crate) const NO_WINDOW: u32 = 0x0800_0000;
 
 /// Ends `ssh` when this app closes the input of the shell. That also happens when the app
 /// crashes, which would otherwise leave the tunnel open for good.
@@ -129,9 +129,25 @@ impl Tunnels {
         Self { askpass: Some(program), ..self }
     }
 
+    /// Opens what it takes to get to the server of a data source. Usually, that is nothing.
+    pub(crate) async fn way_to(
+        &self,
+        source: &DataSource,
+        credentials: &Credentials,
+        proxy: Option<&ProxyLogin>,
+    ) -> Result<Option<Arc<Tunnel>>> {
+        match proxy.filter(|login| login.proxy.is_for(source)) {
+            // AWS has many servers, and its library finds the way to them itself.
+            Some(proxy) if source.engine != Engine::DynamoDb => {
+                Ok(Some(Arc::new(Tunnel::through(proxy, source).await?)))
+            }
+            _ => self.open(source, credentials.get(Secret::Ssh)).await,
+        }
+    }
+
     /// Returns `None` for a data source without SSH. The password is for the server, or for
     /// the key file if there is one.
-    pub(crate) async fn open(&self, source: &DataSource, password: Option<&str>) -> Result<Option<Arc<Tunnel>>> {
+    async fn open(&self, source: &DataSource, password: Option<&str>) -> Result<Option<Arc<Tunnel>>> {
         let Some(ssh) = &source.ssh else { return Ok(None) };
         let route = (ssh.clone(), source.host.clone(), source.port);
         let slot = self.slots.lock().unwrap().entry(route).or_default().clone();
@@ -285,7 +301,7 @@ impl Drop for Tunnel {
 }
 
 impl Tunnel {
-    pub async fn through(proxy: &ProxyLogin, source: &DataSource) -> Result<Self> {
+    async fn through(proxy: &ProxyLogin, source: &DataSource) -> Result<Self> {
         let message = Arc::<Mutex<String>>::default();
         let (port, work) = proxy.clone().listen(source.host.clone(), source.port, message.clone()).await?;
         Ok(Self {

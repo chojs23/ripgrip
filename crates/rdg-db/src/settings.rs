@@ -3,6 +3,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     ops::RangeInclusive,
+    path::PathBuf,
 };
 
 use rdg_sql::{ParameterStyles, Style};
@@ -50,6 +51,8 @@ pub struct Settings {
     /// Made by the user. One with the name of a built-in template replaces it.
     pub templates: Vec<Template>,
     pub csv_styles: Vec<CsvStyle>,
+    /// Where the user has found programs such as `pg_dump`, by their names.
+    pub programs: BTreeMap<String, PathBuf>,
     /// Whether one click on a table in the explorer shows it, in a tab that the next one takes
     /// over. Each click runs a query, so this is off at first.
     pub preview_tabs: bool,
@@ -257,6 +260,7 @@ impl Default for Settings {
             ignored_checks: BTreeSet::new(),
             templates: Vec::new(),
             csv_styles: Vec::new(),
+            programs: BTreeMap::new(),
             proxy: None,
             tell_after: Some(10),
             explorer: ExplorerLook::default(),

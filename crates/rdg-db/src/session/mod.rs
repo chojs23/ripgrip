@@ -135,11 +135,7 @@ impl Session {
         tunnels: &Tunnels,
     ) -> Result<Self> {
         let proxy = proxy.filter(|login| login.proxy.is_for(source));
-        let tunnel = match proxy {
-            // AWS has many servers, and its library finds the way to them itself.
-            Some(proxy) if source.engine != Engine::DynamoDb => Some(Arc::new(Tunnel::through(proxy, source).await?)),
-            _ => tunnels.open(source, credentials.get(Secret::Ssh)).await?,
-        };
+        let tunnel = tunnels.way_to(source, credentials, proxy).await?;
         let password = credentials.get(Secret::Password);
         let port = tunnel.as_ref().map(|tunnel| tunnel.port);
         let driver = match source.engine {

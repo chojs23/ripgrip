@@ -1,6 +1,10 @@
 //! What a user can take along to another computer, in one file. Passwords stay where they are.
 
-use std::{collections::BTreeSet, fs, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -79,7 +83,8 @@ impl Portable {
         }
         Ok(Self {
             ripgrip: FORMAT,
-            settings: Some(Settings { templates: Vec::new(), ..settings.clone() }),
+            // Another computer has its programs in other places.
+            settings: Some(Settings { templates: Vec::new(), programs: BTreeMap::new(), ..settings.clone() }),
             templates: settings.templates.clone(),
             sources: sources.to_vec(),
             hidden_schemas: hidden_schemas.clone(),
@@ -165,6 +170,7 @@ impl Portable {
             let is_new = |style: &CsvStyle| settings.csv_styles.iter().all(|new| new.name != style.name);
             let kept: Vec<CsvStyle> = old.csv_styles.into_iter().filter(is_new).collect();
             settings.csv_styles.extend(kept);
+            settings.programs = old.programs;
         }
         added.templates = self.templates.len();
         for template in self.templates {

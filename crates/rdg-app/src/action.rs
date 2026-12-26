@@ -159,6 +159,18 @@ pub enum Action {
         schema: String,
         table: Option<String>,
     },
+    /// Asks for a new file, and lets `pg_dump` or `mysqldump` fill it. Without a schema, that is a
+    /// whole database of PostgreSQL.
+    BackUp {
+        source: Uuid,
+        schema: Option<String>,
+        table: Option<String>,
+    },
+    /// Asks for a file of these programs, and puts back what is in it.
+    Restore {
+        source: Uuid,
+        schema: Option<String>,
+    },
     /// Asks for an SQL file, and runs it in the schema.
     RunFile {
         source: Uuid,

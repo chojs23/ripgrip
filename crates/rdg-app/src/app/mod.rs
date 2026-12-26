@@ -101,6 +101,7 @@ use crate::{
     tasks::Tasks,
     templates_dialog::TemplatesDialog,
     theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, dp, palette},
+    tool_dialog::ToolForm,
     widgets::{Question, ask, icon_button, opens_menu, spoken, tell, text_button},
     work_dialog::Done,
     workspace::Workspace,
@@ -748,6 +749,25 @@ impl MainWindow {
                     app.dump(path, source, (schema, table), window, cx);
                 });
             }
+            Action::BackUp { source, schema, table } => {
+                let (source, what) = (*source, (schema.clone(), table.clone()));
+                let database = || {
+                    let source = self.workspace.read(cx).source(source)?;
+                    Some(if source.database.is_empty() { source.title() } else { source.database.clone() })
+                };
+                let name = table.clone().or_else(|| schema.clone()).or_else(database).unwrap_or_default();
+                choose_new_file(&format!("{name}.sql"), window, cx, move |app, path, window, cx| {
+                    app.back_up(path, source, what, window, cx);
+                });
+            }
+            Action::Restore { source, schema } => {
+                let (source, schema) = (*source, schema.clone());
+                if self.writable(source, cx).is_some() {
+                    choose_file(window, cx, move |app, path, window, cx| {
+                        app.restore(path, source, schema, window, cx);
+                    });
+                }
+            }
             Action::RunFile { source, schema } => {
                 let (source, schema) = (*source, schema.clone());
                 if self.writable(source, cx).is_some() {
@@ -926,6 +946,71 @@ impl MainWindow {
         DumpForm::open(source, what, path, &workspace, on_done, window, cx);
     }
 
+    /// Lets the program of the server write a file.
+    pub fn back_up(
+        &mut self,
+        path: PathBuf,
+        id: Uuid,
+        what: (Option<String>, Option<String>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let workspace = self.workspace.clone();
+        let Some(source) = workspace.read(cx).source(id).cloned() else { return };
+        let app = cx.weak_entity();
+        let file = file_name(&path);
+        let on_done = move |Done { outcome, .. }: Done, window: &mut Window, cx: &mut App| {
+            let what = counted(outcome.count, "kilobyte");
+            let text = tr!("{what} written to {file}", what, file);
+            let _ = app.update(cx, |app, cx| app.say(Status { text, is_error: false }, cx));
+            if let Some(messages) = outcome.warning {
+                tell(tr!("Messages of the Program"), messages, window, cx);
+            }
+        };
+        ToolForm::back_up(source, what, path, &workspace, on_done, window, cx);
+    }
+
+    /// Lets the program of the server read a file.
+    pub fn restore(
+        &mut self,
+        path: PathBuf,
+        id: Uuid,
+        schema: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(source) = self.writable(id, cx) else { return };
+        let workspace = self.workspace.clone();
+        let app = cx.weak_entity();
+        let file = file_name(&path);
+        let on_done = move |Done { outcome, .. }: Done, window: &mut Window, cx: &mut App| {
+            let text = tr!("{file} restored", file);
+            let _ = app.update(cx, |app, cx| {
+                app.say(Status { text, is_error: false }, cx);
+                app.all_changed(id, window, cx);
+            });
+            if let Some(messages) = outcome.warning {
+                tell(tr!("Messages of the Program"), messages, window, cx);
+            }
+        };
+        let opened = ToolForm::restore(source, schema, path, &workspace, on_done, window, cx);
+        if opened.is_err() {
+            self.show(opened, cx);
+        }
+    }
+
+    /// Nobody knows what a file has done.
+    fn all_changed(&mut self, source: Uuid, window: &mut Window, cx: &mut Context<Self>) {
+        self.structure_changed(source, &[], window, cx);
+        self.in_all_windows(window, cx, move |app, window, cx| {
+            for tab in app.tabs_of(source, cx) {
+                if let Tab::Table(tab) = tab {
+                    tab.update(cx, |tab, cx| tab.rows_changed(window, cx));
+                }
+            }
+        });
+    }
+
     pub fn run_file(
         &mut self,
         path: PathBuf,
@@ -942,14 +1027,7 @@ impl MainWindow {
             let text = tr!("{statements} of {file} run", statements = counted(outcome.count, "statement"), file = name);
             let _ = app.update(cx, |app, cx| {
                 app.say(Status { text, is_error: false }, cx);
-                app.structure_changed(id, &[], window, cx);
-                app.in_all_windows(window, cx, move |app, window, cx| {
-                    for tab in app.tabs_of(id, cx) {
-                        if let Tab::Table(tab) = tab {
-                            tab.update(cx, |tab, cx| tab.rows_changed(window, cx));
-                        }
-                    }
-                });
+                app.all_changed(id, window, cx);
             });
             if let Some(warning) = outcome.warning {
                 tell(tr!("Not Everything Has Worked"), warning, window, cx);

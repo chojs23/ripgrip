@@ -14,6 +14,7 @@ use rdg_db::{
     ForeignKey, Index, LineBreak, ObjectKind, Outcome, ResultSet, RoutineKind, Session, Ssh, TableKind, TlsFiles,
     TlsMode, Tunnels, Value, ValueKind, Window,
     change::{self, Item, PartKind},
+    client_tools::{Content, Installed, Job, Tool, ToolRun},
     compare::{Change, Comparison},
     compare_rows::{RowChanges, RowComparison, RowDifference, RowDifferences, compare_rows},
     complete,
@@ -1252,6 +1253,89 @@ async fn makes_and_changes_users() {
 
         drafts.iter_mut().for_each(|draft| draft.is_dropped = true);
         assert!(change(&mut session, &drafts).await.is_empty());
+    }
+}
+
+/// Runs a program in the container of its server, where it always has the right version. It
+/// reaches the server at another port there, and writes to its output instead of a file.
+#[cfg(unix)]
+fn tool_in_container(folder: &Path, server: Server, name: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (service, port) = match server {
+        Server::Postgres => ("postgres", 5432),
+        Server::Mysql => ("mysql", 3306),
+        _ => ("mariadb", 3306),
+    };
+    let script = format!(
+        r#"#!/bin/sh
+out=/dev/stdout
+for argument; do
+  shift
+  case $argument in
+    --file=-) set -- "$@" "$argument" ;;
+    --file=* | --result-file=*) out=${{argument#*=}} ;;
+    --defaults-file=*) OPTIONS=$(sed 's/^port=.*/port={port}/' "${{argument#*=}}") && export OPTIONS ;;
+    *) set -- "$@" "$argument" ;;
+  esac
+done
+run='exec {name} "$@"'
+[ -z "$OPTIONS" ] || run='exec {name} --defaults-file=<(echo "$OPTIONS") "$@"'
+exec docker exec -i -e OPTIONS -e PGPASSWORD -e PGUSER -e PGDATABASE -e PGHOST=127.0.0.1 -e PGPORT={port} \
+  ripgrip-test-{service}-1 bash -c "$run" {name} "$@" > "$out"
+"#
+    );
+    let path = folder.join(name);
+    std::fs::write(&path, script).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+    path
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn backs_up_and_restores_with_the_programs_of_the_server() {
+    let folder = tempfile::tempdir().unwrap();
+    for (server, is_archive) in
+        [(Server::Postgres, false), (Server::Postgres, true), (Server::Mysql, false), (Server::Mariadb, false)]
+    {
+        let fixture = Fixture::new(server).await;
+        let engine = fixture.source.engine;
+        let mut session = fixture.shop().await;
+        run(&mut session, "INSERT INTO orders (customer_id, total) VALUES (1, 250)").await;
+        let run_tool = async |tool: Tool, job: Job, path: &Path| {
+            let name = match (server, tool) {
+                (Server::Mariadb, Tool::MysqlDump) => "mariadb-dump",
+                (Server::Mariadb, _) => "mariadb",
+                _ => tool.name(),
+            };
+            let program = Installed::ask(&tool_in_container(folder.path(), server, name)).await.unwrap();
+            let (more, path) = (String::new(), path.to_owned());
+            let run = ToolRun { tool, program, job, replaces: true, with_owners: true, more, path };
+            let done = run.run(&fixture.source, &credentials(), None, &Tunnels::default(), |_| true).await;
+            done.unwrap_or_else(|error| panic!("{error} {}", run.text()))
+        };
+
+        let path = folder.path().join("shop.dump");
+        let schema = Some(fixture.schema.clone());
+        let (content, with_routines) = (Content::Everything, true);
+        let backup = Job::Backup {
+            schema: schema.clone(),
+            table: None,
+            content,
+            is_archive,
+            with_inserts: false,
+            with_routines,
+        };
+        let outcome = run_tool(Tool::dump(engine).unwrap(), backup, &path).await;
+        assert!(outcome.count > 0 && outcome.warning.is_none(), "{outcome:?}");
+
+        run(&mut session, "DELETE FROM orders").await;
+        run(&mut session, "DROP VIEW big_orders").await;
+        let tool = Tool::restore(engine, &path).unwrap().unwrap();
+        assert_eq!(tool == Tool::PgRestore, is_archive);
+        run_tool(tool, Job::Restore { schema, is_together: true }, &path).await;
+        let total = rows(&mut session, "SELECT total FROM big_orders").await;
+        assert_eq!(total, [[Some("250.00".to_owned())]]);
     }
 }
 

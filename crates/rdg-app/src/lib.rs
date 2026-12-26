@@ -71,6 +71,7 @@ mod templates_dialog;
 #[cfg(test)]
 mod tests;
 mod theme;
+mod tool_dialog;
 mod widgets;
 mod work_dialog;
 mod workspace;

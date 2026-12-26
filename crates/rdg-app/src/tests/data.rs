@@ -207,3 +207,44 @@ fn a_text_is_found_in_every_table() {
     app.click("Open Table");
     app.until_label("1-2 of 2");
 }
+
+/// Stands in for the real program, and writes down what it was asked for.
+#[cfg(unix)]
+const PROGRAM: &str = r#"#!/bin/sh
+if [ "$1" = --version ]; then echo 'pg_dump (PostgreSQL) 17.2'; exit; fi
+for argument; do case $argument in --file=*) file=${argument#*=} ;; esac; done
+echo "$PGUSER at $PGHOST:$PGPORT, $PGDATABASE:" "$@" > "$file"
+"#;
+
+#[cfg(unix)]
+#[test]
+#[ignore = "needs the servers of compose.yaml"]
+fn a_database_is_backed_up_with_pg_dump() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut app = Driver::open_postgres();
+    let (program, file) = (app.folder.path().join("pg_dump"), app.folder.path().join("rdg.sql"));
+    std::fs::write(&program, PROGRAM).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let settings =
+        rdg_db::Settings { programs: [("pg_dump".to_owned(), program)].into(), ..rdg_db::Settings::default() };
+    let source = Store::new(app.folder.path()).load_sources().unwrap()[0].id;
+    let (main, path) = (app.main.clone(), file.clone());
+    app.act(|window, cx| {
+        crate::settings::apply(settings, cx);
+        main.update(cx, |main, cx| main.back_up(path, source, (Some("Shop".into()), None), window, cx));
+    });
+    app.click_role(Role::Button, "Content");
+    app.click_role(Role::MenuItem, "Only the structure");
+    app.click_role(Role::CheckBox, "Owners and rights");
+    app.click_field("More arguments");
+    app.type_text("--exclude-table='old *'");
+    app.until_label(
+        "pg_dump --schema-only --format=plain '--schema=\"Shop\"' --no-owner --no-privileges '--exclude-table=old *'",
+    );
+    app.screenshot("back up");
+    app.click("Back Up");
+    app.until_label("1 kilobyte written to rdg.sql");
+    let written = std::fs::read_to_string(file).unwrap();
+    assert!(written.starts_with("postgres at 127.0.0.1:55432, rdg: --no-password --file="), "{written}");
+    assert!(written.trim_end().ends_with("--no-privileges --exclude-table=old *"), "{written}");
+}

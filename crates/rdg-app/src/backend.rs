@@ -18,6 +18,7 @@ use gpui_kit::{Context, Task, Window as UiWindow};
 use rdg_db::{
     Canceller, Catalog, Credentials, DataSource, DbError, DbObject, ErrorKind, Finish, LogEntry, MemorySecrets,
     Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Tunnels, Window,
+    client_tools::{self, Installed, Tool, ToolRun},
     compare_rows::{RowChanges, RowComparison, RowDifferences, compare_rows},
     copy::TableCopy,
     copy_result::ResultCopy,
@@ -179,6 +180,15 @@ impl Backend {
         self.spawn(async move { connect(&source, &access).await?.structure(&schema).await })
     }
 
+    /// Looks for the programs that can do this.
+    pub fn installed(&self, tool: Tool, chosen: Option<PathBuf>) -> Job<Vec<Installed>> {
+        self.spawn(client_tools::find(tool, chosen))
+    }
+
+    pub fn ask_program(&self, path: PathBuf) -> Job<Result<Installed>> {
+        self.spawn(async move { Installed::ask(&path).await })
+    }
+
     pub fn grants(&self, source: &DataSource, on: Securable) -> Job<Result<Grants>> {
         let (source, access) = (source.clone(), self.access.clone());
         self.spawn(async move { connect(&source, &access).await?.grants(&on).await })
@@ -289,8 +299,12 @@ async fn connect(source: &DataSource, access: &Arc<Access>) -> Result<Session> {
     connect_with(source, Credentials::default(), access).await
 }
 
-/// Looks up the passwords that are not in `typed`.
-async fn connect_with(source: &DataSource, typed: Credentials, access: &Arc<Access>) -> Result<Session> {
+/// What it takes to connect. Looks up the passwords that are not in `typed`.
+async fn way_in(
+    source: &DataSource,
+    typed: Credentials,
+    access: &Arc<Access>,
+) -> Result<(Credentials, Option<ProxyLogin>)> {
     let mut credentials = typed;
     for secret in Secret::ALL {
         let is_needed = match secret {
@@ -301,7 +315,6 @@ async fn connect_with(source: &DataSource, typed: Credentials, access: &Arc<Acce
             credentials.set(secret, known_password(source, secret, access).await?);
         }
     }
-    let (name, started) = (format!("{} {}", source.engine.label(), source.title()), Instant::now());
     let proxy = access.proxy.lock().unwrap().clone().filter(|proxy| proxy.is_for(source));
     let proxy = match proxy {
         Some(proxy) if proxy.user.is_empty() => Some(ProxyLogin { proxy, password: None }),
@@ -311,6 +324,12 @@ async fn connect_with(source: &DataSource, typed: Credentials, access: &Arc<Acce
         }
         None => None,
     };
+    Ok((credentials, proxy))
+}
+
+async fn connect_with(source: &DataSource, typed: Credentials, access: &Arc<Access>) -> Result<Session> {
+    let (credentials, proxy) = way_in(source, typed, access).await?;
+    let (name, started) = (format!("{} {}", source.engine.label(), source.title()), Instant::now());
     let session = Session::connect_through(proxy.as_ref(), source, &credentials, &access.tunnels).await;
     match &session {
         Ok(_) => log::info!("{name}: connected in {} ms", started.elapsed().as_millis()),
@@ -442,6 +461,7 @@ pub enum Work {
         from: Option<Box<DataSource>>,
     },
     Dump(Dump),
+    Tool(Box<ToolRun>),
     Script(Script),
     ChangeRows(RowChanges),
 }
@@ -449,7 +469,11 @@ pub enum Work {
 impl Work {
     /// Whether some of it stays if it fails.
     pub fn leaves_parts(&self) -> bool {
-        matches!(self, Work::Script(_))
+        match self {
+            Work::Script(_) => true,
+            Work::Tool(run) => matches!(run.job, client_tools::Job::Restore { is_together: false, .. }),
+            _ => false,
+        }
     }
 }
 
@@ -723,6 +747,10 @@ impl Actor {
                 // It has settings now that only fit a dump.
                 self.session = None;
                 dumped
+            }
+            Work::Tool(run) => {
+                let (credentials, proxy) = way_in(&self.source, Credentials::default(), &self.access).await?;
+                run.run(&self.source, &credentials, proxy.as_ref(), &self.access.tunnels, progress).await
             }
             Work::ChangeRows(changes) => self.session().await?.change_rows(changes, progress).await,
             Work::Script(script) => {
