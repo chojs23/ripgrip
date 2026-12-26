@@ -582,7 +582,7 @@ impl SqlEditor {
     /// Without any length, the part stands for the whole text.
     fn format_part(&mut self, part: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.text(cx);
-        let style = settings::settings(cx).format.style();
+        let style = settings::settings(cx).format;
         let styles = settings::settings(cx).parameters.styles();
         let hidden = styles.hide(&text, self.dialect());
         let Some(mut edit) = format(&hidden.text, part.clone(), self.dialect(), style) else { return };

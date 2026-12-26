@@ -6775,6 +6775,9 @@ dependencies = [
 [[package]]
 name = "rdg-sql"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "read-fonts"

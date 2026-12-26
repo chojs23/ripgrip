@@ -1,5 +1,5 @@
 use rdg_sql::{
-    Bound, Dialect, Expected, Letters, LineChange, Meaning, ParameterStyles, Place, Splitter, Style, TokenKind,
+    Bound, Dialect, Expected, Letters, LineChange, Lines, Meaning, ParameterStyles, Place, Splitter, Style, TokenKind,
     completion_context, delete_lines, duplicate, folds, format, inspect, join_lines, meaning_at, move_lines,
     parameters, partiql, redis_arguments, reverse_lines, single_table, sort_lines, split, statement_at,
     toggle_block_comment, toggle_case, toggle_comment, tokenize,
@@ -336,13 +336,50 @@ fn formats_in_the_style_of_the_user() {
     let sql = "select a, b from t where x in (select y from u) and z = 1";
     let formatted = |style: Style| format(sql, 0..0, Dialect::Postgres, style).unwrap().text;
     assert_eq!(
-        formatted(Style { keywords: Letters::Lower, indent: 2, width: 24 }),
+        formatted(Style { keywords: Letters::Lower, indent: 2, width: 24, ..Style::default() }),
         "select a, b\nfrom t\nwhere x in (\n  select y\n  from u\n)\n  and z = 1"
     );
     assert_eq!(
         formatted(Style { width: 200, ..Style::default() }),
         "SELECT a, b\nFROM t\nWHERE x IN (SELECT y FROM u) AND z = 1"
     );
+
+    let sql = "select a.id, count(*) as items, -- how many\ncast(max(a.made) as date) as latest from a join b \
+               on b.id=a.id and b.x=1;\nselect   1; -- @formatter:off\nselect   2;";
+    let formatted = |style: Style| format(sql, 0..0, Dialect::Postgres, style).unwrap().text;
+    let style = Style { lists: Lines::Always, on_below: true, align_aliases: true, ..Style::default() };
+    let below = Style {
+        starts_below: true,
+        indent_joins: false,
+        types: Letters::Upper,
+        functions: Letters::Upper,
+        blank_lines: Some(1),
+        ..style
+    };
+    let expected = "\
+SELECT
+    a.id,
+    COUNT(*)                  AS items, -- how many
+    CAST(MAX(a.made) AS DATE) AS latest
+FROM a
+JOIN b
+    ON b.id = a.id AND b.x = 1;
+
+SELECT 1; -- @formatter:off
+select   2";
+    assert_eq!(formatted(below), expected);
+    let first = Style { commas_first: true, operators_last: true, conditions: Lines::Always, ..style };
+    let expected = "\
+SELECT a.id
+     , count(*)                  AS items -- how many
+     , CAST(max(a.made) AS date) AS latest
+FROM a
+    JOIN b
+        ON b.id = a.id AND
+           b.x = 1;
+SELECT 1; -- @formatter:off
+select   2";
+    assert_eq!(formatted(first), expected);
 }
 
 /// The text after a change, with `[` and `]` around what is selected.

@@ -281,3 +281,16 @@ fn saving_can_format_the_sql() {
     app.until_label("Saved");
     assert_eq!(app.copy_all(), "SELECT id\nFROM orders\nWHERE id = 1");
 }
+
+#[test]
+fn the_format_follows_the_settings() {
+    let mut app = Driver::open_editor("select id, name from customers where id = 1 and city = 'Seoul'|");
+    app.click("Settings");
+    app.click_role(Role::ListItem, "SQL Format");
+    app.click("SELECT, SET, VALUES");
+    app.click_role(Role::MenuItem, "Several lines");
+    app.click("Commas start the line");
+    app.key("escape");
+    app.key("secondary-alt-l");
+    assert_eq!(app.copy_all(), "SELECT id\n     , name\nFROM customers\nWHERE id = 1 AND city = 'Seoul'");
+}

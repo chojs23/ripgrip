@@ -26,7 +26,7 @@ mod words;
 pub use comment::{title_before, toggle_block_comment, toggle_comment};
 pub use context::{CompletionContext, Expected, Relation, completion_context, single_table};
 pub use folds::{Fold, folds};
-pub use format::{Letters, Style, format, same_place};
+pub use format::{Letters, Lines, Style, format, same_place};
 pub use functions::{Function, functions};
 pub use inspect::{Warning, inspect};
 pub use lexer::{Token, TokenKind, tokenize};

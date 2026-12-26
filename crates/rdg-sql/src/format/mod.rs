@@ -1,0 +1,247 @@
+//! Lays out statements anew: a line per clause, and lists broken where they are long.
+//!
+//! The tokens decide the layout, so this also works for SQL that a parser would
+//! reject. Only blank space, the case of some words, and the order of a comma and the comment
+//! next to it change. The result is compared with the input, and a statement that would come
+//! out different stays as it was.
+
+mod clauses;
+mod pieces;
+mod writer;
+
+use std::ops::Range;
+
+use serde::{Deserialize, Serialize};
+
+use self::{
+    clauses::{Node, QUERY_STARTS, clauses, tree},
+    pieces::{Piece, is_movable, pieces},
+    writer::Writer,
+};
+use crate::{Dialect, Edit, TokenKind, split, tokenize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Letters {
+    Upper,
+    Lower,
+    #[default]
+    AsWritten,
+}
+
+/// When the parts of something get a line each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Lines {
+    /// When they do not fit in one.
+    #[default]
+    WhenLong,
+    Always,
+}
+
+/// What people like differently.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Style {
+    pub keywords: Letters,
+    /// Those that come with the database.
+    pub functions: Letters,
+    pub types: Letters,
+    pub indent: usize,
+    /// Lines break when they would get longer.
+    pub width: usize,
+    /// What `SELECT`, `SET`, `VALUES` and `RETURNING` list.
+    pub lists: Lines,
+    /// What stands between `AND` and `OR`.
+    pub conditions: Lines,
+    pub subqueries: Lines,
+    pub cases: Lines,
+    /// A list or condition with several lines starts below its keyword, not next to it.
+    pub starts_below: bool,
+    /// Commas start a line instead of ending one.
+    pub commas_first: bool,
+    /// `AND` and `OR` end a line instead of starting one.
+    pub operators_last: bool,
+    /// Joins stand further to the right than `FROM`.
+    pub indent_joins: bool,
+    /// `ON` and `USING` get a line of their own.
+    pub on_below: bool,
+    /// The names after `AS` stand below each other.
+    pub align_aliases: bool,
+    /// So do the types of the columns of a new table.
+    pub align_types: bool,
+    /// And the values that `SET` assigns.
+    pub align_values: bool,
+    /// How many blank lines are between two statements. `None` keeps them.
+    pub blank_lines: Option<usize>,
+}
+
+impl Default for Style {
+    fn default() -> Self {
+        Self {
+            keywords: Letters::Upper,
+            functions: Letters::AsWritten,
+            types: Letters::AsWritten,
+            indent: 4,
+            width: 100,
+            lists: Lines::WhenLong,
+            conditions: Lines::WhenLong,
+            subqueries: Lines::WhenLong,
+            cases: Lines::WhenLong,
+            starts_below: false,
+            commas_first: false,
+            operators_last: false,
+            indent_joins: true,
+            on_below: false,
+            align_aliases: false,
+            align_types: false,
+            align_values: false,
+            blank_lines: None,
+        }
+    }
+}
+
+impl Style {
+    /// Without numbers that make no sense, as somebody may have written them by hand.
+    pub fn checked(self) -> Self {
+        Self {
+            indent: self.indent.min(16),
+            width: self.width.max(20),
+            blank_lines: self.blank_lines.map(|lines| lines.min(5)),
+            ..self
+        }
+    }
+}
+
+/// Formats the statements that `selection` touches, or all of them if it is empty. Comments
+/// between statements stay, and so do statements between the comments `@formatter:off` and
+/// `@formatter:on`. The commands of Redis have no layout.
+pub fn format(text: &str, selection: Range<usize>, dialect: Dialect, style: Style) -> Option<Edit> {
+    if dialect == Dialect::Redis {
+        return None;
+    }
+    let overlaps = |a: &Range<usize>, b: &Range<usize>| a.start < b.end && b.start < a.end;
+    let ranges: Vec<_> = split(text, dialect).into_iter().map(|statement| statement.range).collect();
+    let mut ranges = ranges.into_iter().filter(|range| selection.is_empty() || overlaps(range, &selection)).peekable();
+    let kept = kept_parts(text, dialect);
+    // The blanks in front of a statement go too, as all its other lines start at the left.
+    let line_start = |at: usize| match text[..at].trim_end_matches([' ', '\t']) {
+        before if before.is_empty() || before.ends_with('\n') => before.len(),
+        _ => at,
+    };
+    let start = line_start(ranges.peek()?.start);
+    let mut formatted = String::new();
+    let mut done = start;
+    for statement in ranges {
+        let is_kept = kept.iter().any(|kept| overlaps(kept, &statement));
+        let gap = &text[done..if is_kept { statement.start } else { line_start(statement.start) }];
+        match style.blank_lines {
+            Some(lines) if !formatted.is_empty() && matches!(gap.trim(), "" | ";") => {
+                formatted.push_str(gap.trim());
+                formatted.push_str(&"\n".repeat(lines + 1));
+            }
+            _ => formatted.push_str(gap),
+        }
+        let sql = &text[statement.clone()];
+        match is_kept {
+            true => formatted.push_str(sql),
+            false => formatted.push_str(&format_statement(sql, dialect, style)),
+        }
+        done = statement.end;
+    }
+    Some(Edit { range: start..done, text: formatted })
+}
+
+/// The parts that the user does not want to have formatted.
+fn kept_parts(text: &str, dialect: Dialect) -> Vec<Range<usize>> {
+    let mut parts: Vec<Range<usize>> = Vec::new();
+    let mut is_off = false;
+    for token in tokenize(text, dialect).iter().filter(|token| token.kind == TokenKind::Comment) {
+        let comment = &text[token.range()];
+        if !is_off && comment.contains("@formatter:off") {
+            parts.push(token.start..text.len());
+            is_off = true;
+        } else if is_off && comment.contains("@formatter:on") {
+            parts.last_mut().expect("a part has started").end = token.end;
+            is_off = false;
+        }
+    }
+    parts
+}
+
+fn format_statement(sql: &str, dialect: Dialect, style: Style) -> String {
+    let pieces = pieces(sql, dialect, &style);
+    // PostgreSQL joins two strings only if there is a line break between them.
+    if pieces.windows(2).any(|pair| pair.iter().all(|p| p.kind == TokenKind::String) && pair[1].starts_line) {
+        return sql.to_owned();
+    }
+    let layout = || {
+        let table = match Opening::of(&pieces)? {
+            Opening::Query => false,
+            Opening::CreateTable => true,
+        };
+        let nodes = tree(pieces.clone())?;
+        let mut writer = Writer::new(style);
+        match nodes.iter().position(|node| matches!(node, Node::Group { .. })) {
+            Some(columns) if table && clauses(&nodes[..columns]).len() == 1 => writer.create_table(&nodes, columns),
+            _ => writer.query(&nodes, 0),
+        }
+        Some(writer.finish())
+    };
+    layout().filter(|formatted| same_tokens(sql, formatted, dialect)).unwrap_or_else(|| sql.to_owned())
+}
+
+fn same_tokens(a: &str, b: &str, dialect: Dialect) -> bool {
+    let texts = |sql: &str| {
+        let mut texts: Vec<String> = Vec::new();
+        // How many comments are at the end, which a comma may stand before or after.
+        let mut comments = 0;
+        for token in tokenize(sql, dialect).into_iter().filter(|token| token.kind != TokenKind::Whitespace) {
+            let text = &sql[token.range()];
+            match token.kind {
+                TokenKind::Keyword | TokenKind::Ident => texts.push(text.to_ascii_uppercase()),
+                _ if text == "," => texts.insert(texts.len() - comments, text.to_owned()),
+                _ => texts.push(text.trim_end().to_owned()),
+            }
+            comments = if token.kind == TokenKind::Comment && is_movable(text) { comments + 1 } else { 0 };
+        }
+        texts
+    };
+    texts(a) == texts(b)
+}
+
+/// The statements with a layout. The rest, such as routines, stays as it is.
+enum Opening {
+    Query,
+    CreateTable,
+}
+
+impl Opening {
+    fn of(pieces: &[Piece]) -> Option<Self> {
+        let mut words = pieces.iter().filter(|p| p.kind != TokenKind::Comment);
+        let first = words.next()?;
+        if first.is("CREATE") {
+            let modifiers = ["OR", "REPLACE", "TEMP", "TEMPORARY", "UNLOGGED", "MATERIALIZED", "RECURSIVE"];
+            let object = words.find(|word| !word.is_any(&modifiers))?;
+            return match () {
+                _ if object.is("TABLE") => Some(Opening::CreateTable),
+                _ if object.is("VIEW") => Some(Opening::Query),
+                _ => None,
+            };
+        }
+        let query = first.is_any(&QUERY_STARTS)
+            || first.is_any(&["(", "INSERT", "UPDATE", "DELETE", "MERGE", "REPLACE", "EXPLAIN"]);
+        query.then_some(Opening::Query)
+    }
+}
+
+/// Finds the place in `new` that has as much text before it as `offset` in `old`, when
+/// they differ only in blank space.
+pub fn same_place(old: &str, offset: usize, new: &str) -> usize {
+    let before = old[..offset].chars().filter(|c| !c.is_whitespace()).count();
+    let mut characters = new.char_indices().filter(|(_, c)| !c.is_whitespace());
+    match before.checked_sub(1) {
+        Some(index) => characters.nth(index).map_or(new.len(), |(at, c)| at + c.len_utf8()),
+        None => 0,
+    }
+}

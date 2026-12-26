@@ -90,8 +90,8 @@ pub use proxy::{Proxy, ProxyKind, ProxyLogin};
 pub use secrets::{Credentials, KeychainSecrets, MemorySecrets, Secret, SecretStore};
 pub use session::{Canceller, Finish, Flow, Outcome, Session, Sink};
 pub use settings::{
-    AfterClosing, CODE_SIZES, Colors, EditorLook, ExplorerLook, Format, Keymap, Keys, Keywords, Language, Look,
-    Parameters, RunScope, Settings,
+    AfterClosing, CODE_SIZES, Colors, EditorLook, ExplorerLook, Keymap, Keys, Language, Look, Parameters, RunScope,
+    Settings,
 };
 pub use source::{DataSource, Engine, SourceColor, TlsFiles, TlsMode};
 pub use sql_log::{LogEntry, SqlLog, local_time};

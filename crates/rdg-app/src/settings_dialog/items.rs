@@ -17,14 +17,14 @@ use gpui_kit::{
     div,
     prelude::{FluentBuilder as _, *},
 };
-use rdg_db::{AfterClosing, Dates, Digits, Keymap, Keywords, Language, Look, Nulls, RunScope, Settings};
+use rdg_db::{AfterClosing, Dates, Digits, Keymap, Language, Look, Nulls, RunScope, Settings};
 
 use crate::{
     app::ZOOMS,
     language::{self, tr},
     line_dialog::ask_with_hint,
     settings::settings,
-    settings_dialog::{Page, SettingsDialog, proxy::ProxyDialog},
+    settings_dialog::{Page, SettingsDialog, format, proxy::ProxyDialog},
     templates_dialog::TemplatesDialog,
     theme::{self, PAINTS, Paint, dp},
     widgets::{choice, icon_button},
@@ -37,11 +37,11 @@ pub struct Item {
     pub label: &'static str,
     /// What else somebody may call it.
     pub words: &'static str,
-    control: Control,
+    pub control: Control,
 }
 
 /// Makes the control that changes the setting. It gets the label too, as a screen reader needs it.
-type Control = fn(&SettingsDialog, &'static str, &mut Context<SettingsDialog>) -> AnyElement;
+pub type Control = fn(&SettingsDialog, &'static str, &mut Context<SettingsDialog>) -> AnyElement;
 
 impl Item {
     pub fn name(&self) -> &'static str {
@@ -54,7 +54,7 @@ impl Item {
         format!("{name} {} {words} {} {}", self.label, self.words, self.page.title())
     }
 
-    pub fn control(&self, form: &SettingsDialog, cx: &mut Context<SettingsDialog>) -> AnyElement {
+    pub fn draw(&self, form: &SettingsDialog, cx: &mut Context<SettingsDialog>) -> AnyElement {
         (self.control)(form, self.name(), cx)
     }
 }
@@ -68,10 +68,10 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
         words: "color colour theme",
         control: |form, label, cx| form.color(label, cx),
     });
-    OTHERS.into_iter().chain(colors).collect()
+    OTHERS.into_iter().chain(format::ITEMS).chain(colors).collect()
 });
 
-const OTHERS: [Item; 32] = [
+const OTHERS: [Item; 28] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -295,50 +295,6 @@ const OTHERS: [Item; 32] = [
         },
     },
     Item {
-        id: "format-keywords",
-        page: Page::Editor,
-        label: "Keywords of formatted SQL",
-        words: "upper lower case capital style",
-        control: |_, label, cx| {
-            let options = [Keywords::Upper, Keywords::Lower, Keywords::AsWritten];
-            let name = |keywords| match keywords {
-                Keywords::Upper => "SELECT".into(),
-                Keywords::Lower => "select".into(),
-                Keywords::AsWritten => tr!("As written").into(),
-            };
-            pick(label, options, settings(cx).format.keywords, name, |settings, on| settings.format.keywords = on, cx)
-        },
-    },
-    Item {
-        id: "format-indent",
-        page: Page::Editor,
-        label: "Indentation of formatted SQL",
-        words: "spaces tab style",
-        control: |_, label, cx| {
-            let indent = settings(cx).format.indent;
-            pick(label, [2, 3, 4, 8], indent, number, |settings, indent| settings.format.indent = indent, cx)
-        },
-    },
-    Item {
-        id: "format-width",
-        page: Page::Editor,
-        label: "Longest line of formatted SQL",
-        words: "wrap margin width style",
-        control: |_, label, cx| {
-            let (widths, width) = ([80, 100, 120, 140, 160, 200], settings(cx).format.width);
-            pick(label, widths, width, number, |settings, width| settings.format.width = width, cx)
-        },
-    },
-    Item {
-        id: "format-on-save",
-        page: Page::Editor,
-        label: "Format SQL when it is saved",
-        words: "automatic reformat",
-        control: |_, label, cx| {
-            check(label, settings(cx).format_on_save, |settings, on| settings.format_on_save = on, cx)
-        },
-    },
-    Item {
         id: "page-size",
         page: Page::Data,
         label: "Rows per page",
@@ -555,12 +511,12 @@ pub(super) fn code_font(window: &mut Window, cx: &mut Context<SettingsDialog>) -
     )
 }
 
-fn number(number: impl ToString) -> SharedString {
+pub fn number(number: impl ToString) -> SharedString {
     number.to_string().into()
 }
 
 /// A list to choose from.
-fn pick<T: Copy + PartialEq + 'static>(
+pub fn pick<T: Copy + PartialEq + 'static>(
     label: &'static str,
     options: impl IntoIterator<Item = T>,
     current: T,
@@ -575,7 +531,12 @@ fn pick<T: Copy + PartialEq + 'static>(
     choice(label, options, current, name, move |value, _, cx| choose(value, cx)).into_any_element()
 }
 
-fn check(label: &'static str, on: bool, set: fn(&mut Settings, bool), cx: &mut Context<SettingsDialog>) -> AnyElement {
+pub fn check(
+    label: &'static str,
+    on: bool,
+    set: fn(&mut Settings, bool),
+    cx: &mut Context<SettingsDialog>,
+) -> AnyElement {
     let change = cx.listener(move |form: &mut SettingsDialog, on: &bool, _, cx| {
         let on = *on;
         form.change(|settings| set(settings, on), cx);

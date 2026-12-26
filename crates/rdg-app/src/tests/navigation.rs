@@ -54,10 +54,10 @@ fn a_setting_is_found_by_name() {
     let mut app = Driver::open_editor(&format!("{select}|"));
     app.key("secondary-p");
     app.type_text("longest line");
-    app.until_role(Role::ListItem, "Longest line of formatted SQL");
+    app.until_role(Role::ListItem, "Longest line");
     app.key("enter");
     app.screenshot("setting");
-    app.click("Longest line of formatted SQL");
+    app.click("Longest line");
     app.click_role(Role::MenuItem, "80");
     app.key("escape");
     app.key("secondary-alt-l");

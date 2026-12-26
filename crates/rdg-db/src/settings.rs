@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, ops::RangeInclusive};
 
-use rdg_sql::{Letters, ParameterStyles, Style};
+use rdg_sql::{ParameterStyles, Style};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -40,7 +40,8 @@ pub struct Settings {
     /// What comes of a statement is shown right below it, instead of in a panel.
     pub results_in_editor: bool,
     pub parameters: Parameters,
-    pub format: Format,
+    /// How the editor formats SQL.
+    pub format: Style,
     /// Made by the user. One with the name of a built-in template replaces it.
     pub templates: Vec<Template>,
     /// Whether one click on a table in the explorer shows it, in a tab that the next one takes
@@ -225,42 +226,6 @@ impl Default for EditorLook {
     }
 }
 
-/// How the editor formats SQL.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Format {
-    pub keywords: Keywords,
-    pub indent: usize,
-    /// Lines break when they would get longer.
-    pub width: usize,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Keywords {
-    Upper,
-    Lower,
-    AsWritten,
-}
-
-impl Default for Format {
-    fn default() -> Self {
-        Self { keywords: Keywords::Upper, indent: 4, width: 100 }
-    }
-}
-
-impl Format {
-    pub fn style(&self) -> Style {
-        let keywords = match self.keywords {
-            Keywords::Upper => Letters::Upper,
-            Keywords::Lower => Letters::Lower,
-            Keywords::AsWritten => Letters::AsWritten,
-        };
-        // Someone may have edited the file by hand.
-        Style { keywords, indent: self.indent.min(16), width: self.width.max(20) }
-    }
-}
-
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -282,7 +247,7 @@ impl Default for Settings {
             preview_tabs: false,
             tab_limit: None,
             after_closing: AfterClosing::default(),
-            format: Format::default(),
+            format: Style::default(),
             templates: Vec::new(),
             proxy: None,
             tell_after: Some(10),
@@ -302,6 +267,7 @@ impl Settings {
             code_size: self.code_size.clamp(*CODE_SIZES.start(), *CODE_SIZES.end()),
             page_size: self.page_size.max(1),
             tab_limit: self.tab_limit.map(|limit| limit.max(1)),
+            format: self.format.checked(),
             ..self
         }
     }
