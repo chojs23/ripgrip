@@ -18,7 +18,6 @@ use rdg_db::{
     complete,
     copy::TableCopy,
     copy_result::{CopiedRows, ResultCopy},
-    csv::{CsvFormat, Preview},
     data_search::{DataSearch, Match, SearchedColumns},
     design::{Design, DesignedColumn, can_change_columns, key_type},
     dump::Dump,
@@ -27,7 +26,9 @@ use rdg_db::{
     guess::guess,
     import::Import,
     navigate,
+    records::{Layout, Preview},
     script::Script,
+    sheet::SheetFormat,
     status::{ListedSession, Measure, Stop},
     template,
 };
@@ -429,7 +430,7 @@ async fn imports_a_file(server: Server) {
     let field = |name: &str| preview.fields.iter().position(|field| field.eq_ignore_ascii_case(name)).unwrap();
     let import = Import {
         path,
-        format: preview.format,
+        layout: preview.layout,
         schema: fixture.schema.clone(),
         table: "customers".into(),
         create: Vec::new(),
@@ -464,7 +465,7 @@ async fn imports_a_file_into_a_new_table(server: Server) {
     std::fs::write(&path, text).unwrap();
 
     let preview = Preview::read(&path, None).unwrap();
-    let guesses = guess(&path, preview.format, || true).unwrap();
+    let guesses = guess(&path, &preview.layout, || true).unwrap();
     let column = |(name, guess): (&String, &rdg_db::guess::FieldGuess)| {
         let is_key = name == "id";
         let type_name = guess.type_name(engine, true, is_key);
@@ -476,7 +477,7 @@ async fn imports_a_file_into_a_new_table(server: Server) {
         Design { schema: fixture.schema.clone(), name: "visits".into(), columns: designed, ..Design::default() };
     let import = Import {
         path,
-        format: preview.format,
+        layout: preview.layout,
         schema: fixture.schema.clone(),
         table: "visits".into(),
         create: design.create(engine).unwrap(),
@@ -486,6 +487,64 @@ async fn imports_a_file_into_a_new_table(server: Server) {
     assert_eq!(session.import(&import, |_| true).await.unwrap(), Outcome { count: 2, warning: None });
     let found = rows(&mut session, "SELECT id, zip FROM visits WHERE price < 1.6 AND day > '2000-01-01'").await;
     assert_eq!(found, [[Some("1".to_owned()), Some("01234".to_owned())]]);
+}
+
+/// A sheet has numbers for days and times, and only the look of a cell tells them apart.
+async fn imports_a_sheet_of_excel(server: Server) {
+    use rust_xlsxwriter::{Format, Workbook};
+
+    let fixture = Fixture::new(server).await;
+    let engine = fixture.source.engine;
+    let mut session = fixture.session().await;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("visits.xlsx");
+    let mut book = Workbook::new();
+    book.add_worksheet().set_name("Notes").unwrap().write(0, 0, "Nothing here").unwrap();
+    let sheet = book.add_worksheet().set_name("Visits").unwrap();
+    // The first row is free, as in many sheets.
+    for (column, name) in ["id", "price", "day", "at", "seen", "note"].into_iter().enumerate() {
+        sheet.write(1, column as u16, name).unwrap();
+    }
+    for (row, (id, day, at, note)) in [(1., 45351., 0.5, "x"), (2., 45352., 0., "")].into_iter().enumerate() {
+        let row = row as u32 + 2;
+        let time = |code: &str| Format::new().set_num_format(code);
+        sheet.write(row, 0, id).unwrap();
+        sheet.write(row, 1, 0.1 + 0.2).unwrap();
+        sheet.write_with_format(row, 2, day, &time("yyyy-mm-dd")).unwrap();
+        sheet.write_with_format(row, 3, at, &time("hh:mm")).unwrap();
+        sheet.write_with_format(row, 4, day + at, &time("yyyy-mm-dd hh:mm")).unwrap();
+        sheet.write(row, 5, note).unwrap();
+    }
+    book.save(&path).unwrap();
+
+    let preview = Preview::read(&path, None).unwrap();
+    assert_eq!(preview.sheets, ["Notes", "Visits"]);
+    let layout = Layout::Sheet(SheetFormat { sheet: 1, has_header: true });
+    let preview = Preview::read(&path, Some(layout.clone())).unwrap();
+    let guesses = guess(&path, &layout, || true).unwrap();
+    let columns = preview.fields.iter().zip(&guesses).map(|(name, guess)| ColumnInfo {
+        name: name.clone(),
+        type_name: guess.type_name(engine, true, false),
+        ..ColumnInfo::default()
+    });
+    let columns: Vec<ColumnInfo> = columns.collect();
+    let designed = columns.iter().map(|info| DesignedColumn { origin: None, info: info.clone() }).collect();
+    let design =
+        Design { schema: fixture.schema.clone(), name: "visits".into(), columns: designed, ..Design::default() };
+    let import = Import {
+        path,
+        layout,
+        schema: fixture.schema.clone(),
+        table: "visits".into(),
+        create: design.create(engine).unwrap(),
+        columns: columns.into_iter().enumerate().map(|(field, column)| (column, field)).collect(),
+        empty_is_null: true,
+    };
+    assert_eq!(session.import(&import, |_| true).await.unwrap(), Outcome { count: 2, warning: None });
+    let sql = "SELECT count(*) FROM visits WHERE price = 0.3 AND (id = 1 AND day = '2024-02-29' AND at = '12:00:00' \
+               AND seen = '2024-02-29 12:00:00' AND note = 'x' OR id = 2 AND seen = '2024-03-01 00:00:00' \
+               AND at = '00:00:00' AND note IS NULL)";
+    assert_eq!(rows(&mut session, sql).await, [[Some("2".to_owned())]]);
 }
 
 async fn exports_to_excel(server: Server) {
@@ -537,7 +596,7 @@ async fn new_rows_are_numbered_after_the_imported_ones() {
     let path = directory.path().join("numbers.csv");
     std::fs::write(&path, "1,7,20,3\n4,6,10,2\n").unwrap();
     let import = Import {
-        format: CsvFormat { has_header: false, ..Preview::read(&path, None).unwrap().format },
+        layout: Layout::guess(&path).unwrap().with_header(false),
         path,
         schema: fixture.schema.clone(),
         table: "numbers".into(),
@@ -1101,6 +1160,7 @@ for_each_engine!(
     finds_the_table_behind_a_query,
     imports_a_file,
     imports_a_file_into_a_new_table,
+    imports_a_sheet_of_excel,
     finds_the_rows_that_belong_to_a_row,
     renames_and_drops_what_is_in_a_database,
     creates_and_changes_a_table,

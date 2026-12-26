@@ -35,6 +35,7 @@ winresource.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }
 proc-macro2.workspace = true
 rusqlite.workspace = true
+rust_xlsxwriter.workspace = true
 syn.workspace = true
 tempfile.workspace = true
 

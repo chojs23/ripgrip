@@ -366,6 +366,11 @@ impl Driver {
     fn import_customers(&mut self, text: &str) {
         let path = self.folder.path().join("people.csv");
         std::fs::write(&path, text).unwrap();
+        self.import_into_customers(path);
+    }
+
+    #[track_caller]
+    fn import_into_customers(&mut self, path: PathBuf) {
         let source = Store::new(self.folder.path()).load_sources().unwrap()[0].id;
         let kind = ObjectKind::Table(TableKind::Table);
         let table = DbObject { schema: "main".into(), name: "customers".into(), kind };
@@ -1303,6 +1308,26 @@ fn a_file_is_imported_into_a_table() {
     app.until_scalar("SELECT group_concat(name, ';') FROM customers WHERE id > 6", "Zoe;Yu, Min");
     assert_eq!(app.scalar("SELECT count(*) FROM customers WHERE id > 6 AND email IS NULL"), "1");
     app.until_label("2 rows imported into customers");
+}
+
+#[test]
+fn a_sheet_of_excel_is_imported_into_a_table() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "customers");
+    let path = app.folder.path().join("people.xlsx");
+    let mut book = rust_xlsxwriter::Workbook::new();
+    book.add_worksheet().set_name("Notes").unwrap().write(0, 0, "From the fair").unwrap();
+    let people = book.add_worksheet().set_name("People").unwrap();
+    people.write_row_matrix(0, 0, [["Name", "E-Mail"], ["Zoe", "zoe@example.com"]]).unwrap();
+    book.save(&path).unwrap();
+    app.import_into_customers(path);
+    app.click_role(Role::Button, "Sheet");
+    app.click_role(Role::MenuItem, "People");
+    app.until_label("zoe@example.com");
+    app.screenshot("import sheet");
+    app.click("Import");
+    app.until_scalar("SELECT name || ' ' || email FROM customers WHERE id > 6", "Zoe zoe@example.com");
 }
 
 #[test]

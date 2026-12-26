@@ -21,7 +21,6 @@ use rdg_db::{
     compare_rows::{RowChanges, RowComparison, RowDifferences, compare_rows},
     copy::TableCopy,
     copy_result::ResultCopy,
-    csv::{CsvFormat, Preview},
     dump::Dump,
     export::{FileExporter, FileFormat},
     guess::{self, FieldGuess},
@@ -29,6 +28,7 @@ use rdg_db::{
     key_edit::KeyEdit,
     key_folders::Folder,
     keys::{Browse, KeyFacts, KeyKind},
+    records::{Layout, Preview},
     script::Script,
     status::{ListedSession, ServerStatus, Stop},
     structure::Structure,
@@ -178,17 +178,17 @@ impl Backend {
     }
 
     /// Reads the start of a file that is going to be imported.
-    pub fn preview(&self, path: PathBuf, format: Option<CsvFormat>) -> Job<Result<Preview>> {
+    pub fn preview(&self, path: PathBuf, layout: Option<Layout>) -> Job<Result<Preview>> {
         let (sender, receiver) = oneshot::channel();
-        self.runtime.spawn_blocking(move || sender.send(Preview::read(&path, format)));
+        self.runtime.spawn_blocking(move || sender.send(Preview::read(&path, layout)));
         receiver
     }
 
     /// Reads all of such a file. This stops when nobody waits for it any more.
-    pub fn guess(&self, path: PathBuf, format: CsvFormat) -> Job<Result<Vec<FieldGuess>>> {
+    pub fn guess(&self, path: PathBuf, layout: Layout) -> Job<Result<Vec<FieldGuess>>> {
         let (sender, receiver) = oneshot::channel();
         self.runtime.spawn_blocking(move || {
-            let guesses = guess::guess(&path, format, || !sender.is_closed());
+            let guesses = guess::guess(&path, &layout, || !sender.is_closed());
             sender.send(guesses)
         });
         receiver

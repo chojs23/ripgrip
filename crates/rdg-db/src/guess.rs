@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::{
     Engine, Result,
     copy::Family,
-    csv::{CsvFormat, Reader},
+    records::{Layout, Records},
 };
 
 /// A row of MySQL has room for 65535 bytes, and a `varchar(255)` can take 1020 of them.
@@ -230,10 +230,10 @@ impl FieldGuess {
 
 /// Reads the file from start to end. `goes_on` is asked from time to time, and stops this by
 /// returning `false`.
-pub fn guess(path: &Path, format: CsvFormat, goes_on: impl Fn() -> bool) -> Result<Vec<FieldGuess>> {
-    let mut reader = Reader::open(path, format)?;
+pub fn guess(path: &Path, layout: &Layout, goes_on: impl Fn() -> bool) -> Result<Vec<FieldGuess>> {
+    let mut reader = Records::open(path, layout)?;
     let mut guesses: Vec<FieldGuess> = Vec::new();
-    if let Some(header) = &reader.header {
+    if let Some(header) = reader.header() {
         guesses.resize_with(header.len(), FieldGuess::default);
     }
     let mut count = 0_usize;
@@ -255,7 +255,6 @@ pub fn guess(path: &Path, format: CsvFormat, goes_on: impl Fn() -> bool) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::csv::CsvFormat;
 
     #[test]
     fn types_fit_all_values_of_a_field() {
@@ -265,8 +264,8 @@ mod tests {
                     2,99999,-1234,2024-02-29 08:30:00.5,2024-02-28,2024-01-01 10:00:00+09,FALSE,2.5,2024-02-30,\n\
                     3000000000,00001,,2024-03-01T00:00,2024-12-31,2024-01-01 10:00:00-0330,false,3,x,\n";
         std::fs::write(file.path(), text).unwrap();
-        let format = CsvFormat::guess(file.path()).unwrap();
-        let guesses = guess(file.path(), format, || true).unwrap();
+        let layout = Layout::guess(file.path()).unwrap();
+        let guesses = guess(file.path(), &layout, || true).unwrap();
         let types = |engine| guesses.iter().map(|guess| guess.type_name(engine, true, false)).collect::<Vec<_>>();
         let (timestamp, moment) = ("timestamp without time zone", "timestamp with time zone");
         assert_eq!(

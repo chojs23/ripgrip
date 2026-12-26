@@ -12,7 +12,7 @@ use std::{
 use encoding_rs::{EUC_KR, Encoding, SHIFT_JIS, UTF_8, WINDOWS_1252};
 use encoding_rs_io::DecodeReaderBytesBuilder;
 
-use crate::{DbError, ErrorKind, Result};
+use crate::{DbError, ErrorKind, Result, records::Record};
 
 pub const DELIMITERS: [u8; 4] = *b",;\t|";
 
@@ -60,16 +60,13 @@ impl CsvFormat {
     }
 }
 
-/// `None` is a field with nothing in it, not even quotes.
-pub type Record = Vec<Option<String>>;
-
 pub struct Reader {
     input: Box<dyn BufRead + Send>,
     format: CsvFormat,
     /// Counts from 1.
     line: usize,
     /// Every record needs as many fields as the first one.
-    width: Option<usize>,
+    pub width: Option<usize>,
     /// The names, if the file has them.
     pub header: Option<Record>,
 }
@@ -181,36 +178,5 @@ impl Reader {
         // The decoder puts this in the place of bytes that it does not know.
         let is_whole = |text: &String| self.format.encoding == UTF_8 || !text.contains(char::REPLACEMENT_CHARACTER);
         text.filter(is_whole).ok_or_else(|| self.error(line, format!("is not {name}. Choose another encoding")))
-    }
-}
-
-/// What a file starts with.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Preview {
-    pub format: CsvFormat,
-    /// Names, or numbers if the file has no names.
-    pub fields: Vec<String>,
-    pub records: Vec<Record>,
-}
-
-impl Preview {
-    /// Guesses the format if there is none yet.
-    pub fn read(path: &Path, format: Option<CsvFormat>) -> Result<Self> {
-        let format = format.map_or_else(|| CsvFormat::guess(path), Ok)?;
-        let mut reader = Reader::open(path, format)?;
-        let mut records = Vec::new();
-        while records.len() < 5
-            && let Some((_, record)) = reader.read()?
-        {
-            records.push(record);
-        }
-        let numbered = |index: usize| format!("Field {}", index + 1);
-        let fields = match &reader.header {
-            Some(names) => {
-                names.iter().enumerate().map(|(i, name)| name.clone().unwrap_or_else(|| numbered(i))).collect()
-            }
-            None => (0..reader.width.unwrap_or(0)).map(numbered).collect(),
-        };
-        Ok(Self { format, fields, records })
     }
 }

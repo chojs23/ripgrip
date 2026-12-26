@@ -356,12 +356,10 @@
     "Compare Data…": "데이터 비교…",
     "New Schema…": "새 스키마…",
     "New Table…": "새 테이블…",
-    "Import CSV as New Table…": "CSV를 새 테이블로 가져오기…",
     "New View in Console": "콘솔에서 새 뷰 만들기",
     "Run SQL File…": "SQL 파일 실행…",
     "Modify Table…": "테이블 수정…",
     "Rename…": "이름 바꾸기…",
-    "Import CSV…": "CSV 가져오기…",
     "Truncate…": "비우기…",
     "Drop…": "삭제…",
     "too large for the editor, which takes up to 10 MB. “Run SQL File…” in the menu of a schema runs it": "편집기에서 열기에는 너무 큽니다 (최대 10 MB). 스키마 메뉴의 “SQL 파일 실행…”으로 실행할 수 있습니다",
@@ -1144,7 +1142,10 @@
     "Ended before {tables}": "{tables}이 남은 채 끝났습니다",
     "Only tables of an SQL database can be searched": "SQL 데이터베이스의 테이블에서만 찾을 수 있습니다",
     "Finds the rows that have a text or a number, whichever table and column they are in. The tables are read one after the other.": "글자나 숫자가 있는 행을 모든 테이블과 컬럼에서 찾습니다. 테이블은 하나씩 차례로 읽습니다.",
-    "{count} schema": "스키마 {count}개"
+    "{count} schema": "스키마 {count}개",
+    "Sheet": "시트",
+    "Import File as New Table…": "파일을 새 테이블로 가져오기…",
+    "Import File…": "파일 가져오기…"
   },
   "messages": {
     "Schema": "스키마",
@@ -1469,6 +1470,8 @@
     "Write CREATE TABLE {name}": "{name}: CREATE TABLE 만들기",
     "Remove the table in front of every column": "모든 컬럼 앞의 테이블 이름 없애기",
     "Replace NATURAL with USING": "NATURAL 대신 USING 쓰기",
-    "Not done after {seconds} s": "{seconds}초 안에 끝나지 않았습니다"
+    "Not done after {seconds} s": "{seconds}초 안에 끝나지 않았습니다",
+    "Row {row}: {problem}": "{row}행: {problem}",
+    "Not a file of Excel: {problem}": "Excel 파일이 아닙니다: {problem}"
   }
 }

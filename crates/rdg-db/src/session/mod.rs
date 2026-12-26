@@ -19,7 +19,6 @@ use crate::{
     Catalog, Collector, Column, Credentials, DataSource, DbError, Engine, ErrorKind, Plan, Result, ResultSet, Secret,
     Value, Window,
     catalog::{self, Assembler, CatalogQueries, text},
-    csv::Reader,
     edit,
     import::{self, BATCH_BYTES, BATCH_ROWS, Import},
     key_edit::KeyEdit,
@@ -27,6 +26,7 @@ use crate::{
     keys::{Browse, KeyFacts, KeyKind},
     plan,
     proxy::ProxyLogin,
+    records::Records,
     script::Ignore,
     sql_log::{SessionLog, SqlLog},
     tls,
@@ -437,7 +437,7 @@ impl Session {
     }
 
     async fn import_all(&mut self, import: &Import, progress: &mut impl FnMut(usize) -> bool) -> Result<usize> {
-        let mut reader = Reader::open(&import.path, import.format)?;
+        let mut reader = Records::open(&import.path, &import.layout)?;
         let head = import.head(self.engine);
         let mut count = 0;
         loop {
@@ -454,7 +454,7 @@ impl Session {
             if rows.is_empty() {
                 return Ok(count);
             }
-            self.import_batch(&head, &rows, &lines).await?;
+            self.import_batch(&head, &rows, |index| import.layout.place(lines[index])).await?;
             count += rows.len();
             if !progress(count) {
                 return Err(DbError::new(ErrorKind::Cancelled, "The import was stopped"));
@@ -462,7 +462,7 @@ impl Session {
         }
     }
 
-    async fn import_batch(&mut self, head: &str, rows: &[String], lines: &[usize]) -> Result<()> {
+    async fn import_batch(&mut self, head: &str, rows: &[String], place: impl Fn(usize) -> String) -> Result<()> {
         self.exec("SAVEPOINT rdg_batch").await?;
         let Err(error) = self.exec(&format!("{head}{}", rows.join(", "))).await else {
             return self.exec("RELEASE SAVEPOINT rdg_batch").await;
@@ -472,9 +472,13 @@ impl Session {
         }
         // The database does not say which row it was. One by one, they tell.
         self.exec("ROLLBACK TO SAVEPOINT rdg_batch").await?;
-        for (row, line) in rows.iter().zip(lines) {
+        for (index, row) in rows.iter().enumerate() {
             if let Err(error) = self.exec(&format!("{head}{row}")).await {
-                return Err(DbError { message: format!("Line {line}: {}", error.message), position: None, ..error });
+                return Err(DbError {
+                    message: format!("{}: {}", place(index), error.message),
+                    position: None,
+                    ..error
+                });
             }
         }
         Err(error)

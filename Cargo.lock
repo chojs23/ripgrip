@@ -6722,6 +6722,7 @@ dependencies = [
  "rdg-sql",
  "resvg",
  "rusqlite",
+ "rust_xlsxwriter",
  "serde",
  "serde_json",
  "syn 2.0.119",

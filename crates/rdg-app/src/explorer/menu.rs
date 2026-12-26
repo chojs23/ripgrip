@@ -372,7 +372,7 @@ fn change_menu(
     }
     if let Target::Schema(schema) | Target::Tables(schema) = &node.target {
         entries.push((tr!("New Table…"), Action::EditTable { source, schema: schema.clone(), table: None }));
-        entries.push((tr!("Import CSV as New Table…"), Action::ImportNew { source, schema: schema.clone() }));
+        entries.push((tr!("Import File as New Table…"), Action::ImportNew { source, schema: schema.clone() }));
     }
     if let Target::Schema(schema) = &node.target {
         entries.push((tr!("New View in Console"), Action::NewQuery { source, sql: template::view(engine, schema) }));
@@ -391,7 +391,7 @@ fn change_menu(
         if let Item::Object(table) = &item
             && table.kind == ObjectKind::Table(TableKind::Table)
         {
-            entries.push((tr!("Import CSV…"), Action::Import { source, table: table.clone() }));
+            entries.push((tr!("Import File…"), Action::Import { source, table: table.clone() }));
             entries.push((tr!("Truncate…"), Action::Truncate { source, table: table.clone() }));
         }
         if change::drop(engine, &item, false).is_some() {

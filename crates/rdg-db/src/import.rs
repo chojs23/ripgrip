@@ -3,9 +3,8 @@
 use std::path::PathBuf;
 
 use crate::{
-    ColumnInfo, Engine, Value,
-    csv::{CsvFormat, Record},
-    edit,
+    ColumnInfo, Engine, Value, edit,
+    records::{Layout, Record},
     value::unhex,
 };
 
@@ -17,7 +16,7 @@ pub(crate) const BATCH_BYTES: usize = 256 << 10;
 #[derive(Debug, Clone)]
 pub struct Import {
     pub path: PathBuf,
-    pub format: CsvFormat,
+    pub layout: Layout,
     pub schema: String,
     pub table: String,
     /// Makes the table. Empty if it is there.

@@ -17,16 +17,16 @@ use gpui_kit::{
 };
 use rdg_db::{
     ColumnInfo, DataSource,
-    csv::{CsvFormat, Preview},
     design::{Design, DesignedColumn},
     guess::{FieldGuess, is_value},
     import::Import,
+    records::{Layout, Preview},
 };
 
 use crate::{
     backend::Work,
     editor::SqlEditor,
-    import_dialog::{first_values, format_options},
+    import_dialog::{first_values, is_first_look, layout_options},
     language::{self, tr},
     theme::{dp, palette},
     widgets::{icon_label, small_text},
@@ -142,44 +142,45 @@ impl ImportNewForm {
     }
 
     /// First shows the first records, and then finds the types in all of them.
-    fn read(&mut self, format: Option<CsvFormat>, window: &Window, cx: &mut Context<Self>) {
+    fn read(&mut self, layout: Option<Layout>, window: &Window, cx: &mut Context<Self>) {
         self.guesses.clear();
+        let is_guess = is_first_look(layout.as_ref(), self.preview.as_ref());
         let backend = self.workspace.read(cx).backend.clone();
         let path = self.path.clone();
         self._reading = cx.spawn_in(window, async move |form, cx| {
-            let Ok(mut preview) = backend.preview(path.clone(), format).await else { return };
+            let Ok(mut preview) = backend.preview(path.clone(), layout.clone()).await else { return };
             // Values where the names should be are the first record.
-            if let Ok(Preview { format: guessed, fields, .. }) = &preview
-                && format.is_none()
+            if let Ok(Preview { layout: guessed, fields, .. }) = &preview
+                && is_guess
                 && fields.iter().any(|field| is_value(field))
             {
-                let format = CsvFormat { has_header: false, ..*guessed };
-                let Ok(again) = backend.preview(path.clone(), Some(format)).await else { return };
+                let values = guessed.clone().with_header(false);
+                let Ok(again) = backend.preview(path.clone(), Some(values)).await else { return };
                 preview = again;
             }
             let preview = match preview {
                 Ok(preview) => preview,
                 Err(error) => {
-                    let _ = form.update(cx, |form, cx| form.fail(error.message, format, cx));
+                    let _ = form.update(cx, |form, cx| form.fail(error.message, layout, cx));
                     return;
                 }
             };
-            let format = preview.format;
+            let layout = preview.layout.clone();
             let _ = form.update_in(cx, |form, window, cx| form.show(preview, window, cx));
-            let Ok(guesses) = backend.guess(path, format).await else { return };
+            let Ok(guesses) = backend.guess(path, layout.clone()).await else { return };
             let _ = form.update_in(cx, |form, window, cx| match guesses {
                 Ok(guesses) => form.show_types(guesses, window, cx),
-                Err(error) => form.fail(error.message, Some(format), cx),
+                Err(error) => form.fail(error.message, Some(layout), cx),
             });
         });
         cx.notify();
     }
 
-    fn fail(&mut self, error: String, format: Option<CsvFormat>, cx: &mut Context<Self>) {
+    fn fail(&mut self, error: String, layout: Option<Layout>, cx: &mut Context<Self>) {
         self.error = Some(error.into());
         // The choices have to stay, as another one can help.
-        if let (Some(preview), Some(format)) = (&mut self.preview, format) {
-            preview.format = format;
+        if let (Some(preview), Some(layout)) = (&mut self.preview, layout) {
+            preview.layout = layout;
         }
         cx.notify();
     }
@@ -251,7 +252,7 @@ impl ImportNewForm {
         };
         Ok(Import {
             path: self.path.clone(),
-            format: preview.format,
+            layout: preview.layout.clone(),
             schema: self.schema.clone(),
             table,
             create: design.create(self.source.engine)?,
@@ -272,16 +273,16 @@ impl ImportNewForm {
         cx.notify();
     }
 
-    fn options(&self, format: CsvFormat, cx: &Context<Self>) -> Div {
+    fn options(&self, preview: &Preview, cx: &Context<Self>) -> Div {
         let form = cx.entity();
-        let on_format = move |format, window: &mut Window, cx: &mut App| {
-            form.update(cx, |form, cx| form.read(Some(format), window, cx));
+        let on_layout = move |layout, window: &mut Window, cx: &mut App| {
+            form.update(cx, |form, cx| form.read(Some(layout), window, cx));
         };
         let on_nulls = cx.listener(|form, on: &bool, window, cx| {
             form.empty_is_null = *on;
             form.set_types(window, cx);
         });
-        format_options(format, self.empty_is_null, on_format, on_nulls)
+        layout_options(preview, self.empty_is_null, on_layout, on_nulls)
     }
 
     /// Whether the field is used, its column, and the first values.
@@ -350,7 +351,7 @@ impl Render for ImportNewForm {
             let sql = div().h(dp(150.)).rounded(dp(6.)).overflow_hidden().bg(colors.island).child(self.sql.clone());
             v_flex()
                 .gap(dp(12.))
-                .child(self.options(preview.format, cx))
+                .child(self.options(preview, cx))
                 .child(v_flex().gap(dp(4.)).child(Self::head(cx)).child(rows))
                 .child(sql)
         });
