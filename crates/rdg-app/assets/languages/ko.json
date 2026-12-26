@@ -1007,7 +1007,9 @@
     "empty missing text": "빈 값 없음 글자 널",
     "stripes zebra background color": "줄무늬 배경 색",
     "Time zone": "시간대",
-    "Empty for that of the server, or Asia/Seoul, +09:00": "비우면 서버의 시간대. 예: Asia/Seoul, +09:00"
+    "Empty for that of the server, or Asia/Seoul, +09:00": "비우면 서버의 시간대. 예: Asia/Seoul, +09:00",
+    "Rename Tab": "탭 이름 바꾸기",
+    "{changes} not submitted. Closing loses them.": "아직 반영하지 않은 내용이 있습니다 ({changes}). 닫으면 사라집니다."
   },
   "messages": {
     "Schema": "스키마",

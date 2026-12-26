@@ -63,6 +63,8 @@ pub struct ResultView {
     /// export every row. Running an `INSERT ... RETURNING` again would add rows.
     pub repeatable: bool,
     has_pages: bool,
+    /// The console is on another data source now, so nothing can be asked for.
+    is_frozen: bool,
     engine: Engine,
     busy: bool,
     error: Option<String>,
@@ -144,6 +146,7 @@ impl ResultView {
             sql,
             repeatable,
             has_pages: true,
+            is_frozen: false,
             engine,
             busy: false,
             error: None,
@@ -186,6 +189,9 @@ impl ResultView {
     /// Finds out if the rows can be edited, and which rows of other tables belong to
     /// them. That changes with the data source and with what is known about its structure.
     pub fn find_target(&mut self, source: &DataSource, catalog: Option<&Catalog>, cx: &mut Context<Self>) {
+        if self.is_frozen {
+            return;
+        }
         let result = &self.data.read(cx).data(cx).result;
         let links = catalog.map(|catalog| navigate::links(result, source.engine, catalog)).unwrap_or_default();
         let catalog = catalog.filter(|_| !source.read_only && self.repeatable);
@@ -195,6 +201,19 @@ impl ResultView {
                 data.set_target(target);
                 data.links = links;
             })
+        });
+    }
+
+    /// Keeps only the rows, without a way back to their database.
+    pub fn freeze(&mut self, cx: &mut Context<Self>) {
+        (self.is_frozen, self.repeatable) = (true, false);
+        self.data.update(cx, |view, cx| {
+            view.stop_refreshing(cx);
+            view.change(cx, |data| {
+                data.revert();
+                data.set_target(None);
+                data.links = Vec::new();
+            });
         });
     }
 

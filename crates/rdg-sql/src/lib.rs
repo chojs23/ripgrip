@@ -23,7 +23,7 @@ mod redis_commands;
 mod split;
 mod words;
 
-pub use comment::{toggle_block_comment, toggle_comment};
+pub use comment::{title_before, toggle_block_comment, toggle_comment};
 pub use context::{CompletionContext, Expected, Relation, completion_context, single_table};
 pub use folds::{Fold, folds};
 pub use format::{Letters, Style, format, same_place};

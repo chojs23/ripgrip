@@ -156,3 +156,27 @@ fn cells_look_as_the_user_has_set_them() {
     app.until_role(Role::Cell, "∅");
     app.screenshot("another null");
 }
+
+#[test]
+fn a_pinned_result_stays_next_to_new_ones() {
+    let mut app = Driver::open_editor("-- Everyone\nSELECT * FROM customers;\n\nSELECT * FROM or|ders");
+    app.key("secondary-a");
+    app.key("secondary-enter");
+    app.until_role(Role::Tab, "orders");
+    app.choose_in_menu(Role::Tab, "Everyone", "Pin Tab");
+    app.choose_in_menu(Role::Tab, "Everyone", "Rename…");
+    app.key("secondary-a");
+    app.type_text("Before");
+    app.key("enter");
+    app.until_role(Role::Tab, "Before");
+
+    app.run_command("Execute");
+    app.until_role(Role::Tab, "Everyone");
+    app.until_role(Role::Tab, "orders");
+    assert_eq!(app.tabs(), ["console", "Output", "Before", "Everyone", "orders"]);
+    app.screenshot("pinned result");
+    app.choose_in_menu(Role::Tab, "Before", "Close Others");
+    app.click_role(Role::Tab, "Before");
+    app.until_label("1-6 of 6");
+    assert_eq!(app.tabs(), ["console", "Output", "Before"]);
+}

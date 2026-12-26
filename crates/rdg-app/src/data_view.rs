@@ -555,6 +555,12 @@ impl DataView {
         cx.notify();
     }
 
+    /// There is nobody to ask for the rows again.
+    pub fn stop_refreshing(&mut self, cx: &mut Context<Self>) {
+        self.can_refresh = false;
+        self.set_refresh(None, cx);
+    }
+
     /// Only a view that is on the screen gets here, so one behind others leaves the server alone.
     fn wait_for_refresh(&mut self, cx: &mut Context<Self>) {
         let Some(pause) = self.refresh.filter(|_| self.next_refresh.is_none()) else { return };

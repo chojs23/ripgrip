@@ -53,3 +53,18 @@ pub fn toggle_block_comment(text: &str, selection: Range<usize>, dialect: Dialec
     let selected = selection.start + 3..selection.start + 3 + inside.len();
     Some((Edit { range: selection, text: commented }, selected))
 }
+
+/// The comment in the line above a statement, or before it in the same line, if it is short enough
+/// to be a title.
+pub fn title_before(text: &str, start: usize) -> Option<&str> {
+    const LONGEST: usize = 60;
+    let before = text[..start].trim_end_matches([' ', '\t']);
+    let before = before.strip_suffix('\n').unwrap_or(before).trim_end();
+    let line = before[before.rfind('\n').map_or(0, |end| end + 1)..].trim_start();
+    let inside = match line.strip_prefix("/*") {
+        Some(rest) => rest.strip_suffix("*/")?,
+        None => line.strip_prefix("--").or_else(|| line.strip_prefix('#'))?,
+    };
+    let title = inside.trim_matches(|letter: char| letter.is_whitespace() || "-=*#+".contains(letter));
+    (!title.is_empty() && title.chars().count() <= LONGEST).then_some(title)
+}

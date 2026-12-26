@@ -1,6 +1,7 @@
 //! A query console: an SQL editor and its session. The results are shown below it.
 
 use std::{
+    ops::Range,
     path::{Path, PathBuf},
     rc::Rc,
     time::{Duration, Instant},
@@ -22,7 +23,7 @@ use gpui_kit::{
 use rdg_db::{
     Charset, Console, DataSource, DbError, DbObject, Ended, Engine, Finish, TabContent, TextFormat, Window as RowWindow,
 };
-use rdg_sql::{Bound, StatementKind, completion_context, inspect, statement_kind, tokenize};
+use rdg_sql::{Bound, StatementKind, completion_context, inspect, statement_kind, title_before, tokenize};
 use uuid::Uuid;
 
 use crate::{
@@ -98,8 +99,8 @@ struct Run {
 }
 
 enum RunKind {
-    /// Statements from the editor, with their start in the text for error marks.
-    Script(Vec<(usize, Bound)>),
+    /// Statements from the editor.
+    Script(Vec<Step>),
     /// Another page for a result, or the same one again.
     Page(Entity<ResultView>),
     /// The same page, only because some time has passed.
@@ -107,6 +108,15 @@ enum RunKind {
     /// Edits in the rows of a result.
     Submit(Entity<ResultView>),
     Export,
+}
+
+/// One statement of a script.
+struct Step {
+    /// Where it starts in the text.
+    start: usize,
+    bound: Bound,
+    /// From the comment above it.
+    title: Option<String>,
 }
 
 /// The text has changed.
@@ -401,7 +411,7 @@ impl ConsoleTab {
 
     /// Runs the SQL on another database from now on.
     fn choose_source(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
-        self.replace_results(window, cx, move |tab, window, cx| {
+        self.replace_results(self.unsaved_edits(cx), window, cx, move |tab, window, cx| {
             tab.next_source = tab.workspace.read(cx).source(id).cloned();
             tab.use_next_source(window, cx);
             if let Some(source) = &tab.next_source {
@@ -429,7 +439,8 @@ impl ConsoleTab {
             self.editor.update(cx, |editor, cx| editor.set_source(&source, cx));
             // The rows of another database cannot be edited or paged here.
             if source.id != self.source.id {
-                self.output.update(cx, |output, cx| output.clear(cx));
+                let title = self.source.title();
+                self.output.update(cx, |output, cx| output.leave(&title, cx));
                 cx.emit(Action::info(tr!("Runs on {source} now", source = source.title())));
                 if let Document::Console(console) = &mut self.document {
                     console.database = source.parent.map(|_| source.database.clone());
@@ -456,18 +467,18 @@ impl ConsoleTab {
     }
 
     fn execute(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.replace_results(window, cx, Self::run_editor);
+        self.replace_results(self.output.read(cx).unsaved_to_clear(cx), window, cx, Self::run_editor);
     }
 
-    /// Does something that ends the current results, after asking if that would throw
-    /// away edits.
+    /// Does something that ends current results, after asking if that would throw away edits.
+    /// `count` says how many.
     fn replace_results(
         &mut self,
+        count: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
         then: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        let count = self.unsaved_edits(cx);
         if count == 0 {
             return then(self, window, cx);
         }
@@ -507,7 +518,7 @@ impl ConsoleTab {
 
     fn run_statements(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.with_statements(window, cx, |tab, script, cx| {
-            let statements = script.iter().map(|(_, bound)| bound.sql.clone()).collect();
+            let statements = script.iter().map(|step| step.bound.sql.clone()).collect();
             let output = tab.output.read(cx);
             // A mistake in the SQL leaves no results. The looks wait until it is corrected.
             if output.results().next().is_some() {
@@ -538,7 +549,7 @@ impl ConsoleTab {
             return;
         }
         self.with_statements(window, cx, move |tab, script, cx| {
-            let statements = script.iter().map(|(_, bound)| bound.sql.clone()).collect();
+            let statements = script.iter().map(|step| step.bound.sql.clone()).collect();
             tab.output.update(cx, |output, cx| output.clear_plans(cx));
             tab.start(RunKind::Script(script), Command::Explain { statements, analyze }, cx);
         });
@@ -550,7 +561,7 @@ impl ConsoleTab {
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
-        then: impl Fn(&mut Self, Vec<(usize, Bound)>, &mut Context<Self>) + Clone + 'static,
+        then: impl Fn(&mut Self, Vec<Step>, &mut Context<Self>) + Clone + 'static,
     ) {
         let text = self.text(cx);
         let ranges = self.editor.read(cx).statements_to_run(&text, cx);
@@ -560,9 +571,12 @@ impl ConsoleTab {
         self.editor.update(cx, |editor, cx| editor.clear_error(cx));
         let statements: Vec<String> = ranges.iter().map(|range| text[range.clone()].to_owned()).collect();
         let original = statements.clone();
+        let title = |range: &Range<usize>| title_before(&text, range.start).map(str::to_owned);
+        let places: Vec<_> = ranges.iter().map(|range| (range.start, title(range))).collect();
         let tab = cx.weak_entity();
         let on_bound = Rc::new(move |bound: Vec<Bound>, answers: Answers, window: &mut Window, cx: &mut App| {
-            let script: Vec<_> = ranges.iter().map(|range| range.start).zip(bound).collect();
+            let steps = places.iter().cloned().zip(bound).map(|((start, title), bound)| Step { start, bound, title });
+            let script: Vec<_> = steps.collect();
             let (tab, then, original) = (tab.clone(), then.clone(), original.clone());
             // Without parameters this is called while the tab is still busy here.
             window.defer(cx, move |_, cx| {
@@ -698,7 +712,7 @@ impl ConsoleTab {
             Event::Explained { index, result } => match result {
                 Ok(plan) => {
                     let view = cx.new(|_| PlanView::new(plan));
-                    self.output.update(cx, |output, cx| output.add(Pane::Plan(view), cx));
+                    self.output.update(cx, |output, cx| output.add(Pane::Plan(view), None, cx));
                 }
                 Err(error) => self.failed(index, &error, cx),
             },
@@ -771,7 +785,7 @@ impl ConsoleTab {
                             view.update(cx, |view, cx| view.replace(result, cx));
                             self.find_target(view, cx);
                         }
-                        None => self.add_result(&sql, result, window, cx),
+                        None => self.add_result(index, &sql, result, window, cx),
                     }
                 }
             }
@@ -782,9 +796,9 @@ impl ConsoleTab {
     /// Reports an error in the log, and marks its place in the text.
     fn failed(&mut self, index: usize, error: &DbError, cx: &mut Context<Self>) {
         if let Some(Run { kind: RunKind::Script(script), .. }) = &self.run
-            && let (Some((start, bound)), Some(position)) = (script.get(index), error.position)
+            && let (Some(step), Some(position)) = (script.get(index), error.position)
         {
-            let offset = start + bound.original_offset(position);
+            let offset = step.start + step.bound.original_offset(position);
             self.editor.update(cx, |editor, cx| editor.show_error(offset, &error.message, cx));
         }
         if let Some(secret) = error.missing_secret() {
@@ -802,7 +816,14 @@ impl ConsoleTab {
         self.output.update(cx, |output, cx| output.show_log(cx));
     }
 
-    fn add_result(&mut self, sql: &str, result: rdg_db::ResultSet, window: &mut Window, cx: &mut Context<Self>) {
+    fn add_result(
+        &mut self,
+        index: usize,
+        sql: &str,
+        result: rdg_db::ResultSet,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let engine = self.source.engine;
         let repeatable = statement_kind(sql, engine.dialect()) == StatementKind::Query;
         let (title, sql) = (self.table_name(sql), sql.to_owned());
@@ -813,7 +834,11 @@ impl ConsoleTab {
         self.find_target(&view, cx);
         let data = view.read(cx).data.clone();
         data.update(cx, |data, cx| self.looks.iter().for_each(|look| data.go_on_with(look, cx)));
-        self.output.update(cx, |output, cx| output.add(Pane::Result(view), cx));
+        let name = match self.run.as_ref().map(|run| &run.kind) {
+            Some(RunKind::Script(script)) => script.get(index).and_then(|step| step.title.clone()),
+            _ => None,
+        };
+        self.output.update(cx, |output, cx| output.add(Pane::Result(view), name, cx));
     }
 
     fn log(&mut self, kind: LogKind, text: &str, cx: &mut Context<Self>) {
