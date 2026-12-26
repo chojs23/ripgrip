@@ -708,6 +708,7 @@
     "refers to": "참조:",
     "Target Table {number}": "대상 테이블 {number}",
     "Target Columns {number}": "대상 컬럼 {number}",
+    "Remove Field": "필드 삭제",
     "Remove Foreign Key": "외래 키 제거",
     "Not null": "필수",
     "Default (SQL)": "기본값(SQL)",

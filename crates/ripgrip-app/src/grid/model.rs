@@ -49,7 +49,11 @@ pub trait GridModel: 'static {
     fn has_defaults(&self) -> bool {
         true
     }
-    /// An inserted row gets this cell from the database.
+    /// Whether a row can be without this column, as each document has fields of its own.
+    fn is_field(&self, _column: usize) -> bool {
+        false
+    }
+    /// An inserted row gets this cell from the database. A field goes away.
     fn is_default(&self, _row: usize, _column: usize) -> bool {
         false
     }

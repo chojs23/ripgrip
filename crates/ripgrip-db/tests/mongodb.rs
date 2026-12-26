@@ -158,6 +158,20 @@ async fn saves_edited_documents_with_their_types() {
         ]
     );
 
+    // Fields go away, which is another thing than a field with nothing in it.
+    let gone = |column: usize| (names[column].to_owned(), NewValue::Default(None));
+    run(&mut session, "db.orders.updateOne({n: NumberLong(2)}, [{$replaceWith: {$setField: {field: 'a.b', input: '$$ROOT', value: 1}}}])").await;
+    let changes = [
+        RowChange::Update { key: key(1), set: vec![value(1, 3, "5"), gone(4), gone(5)] },
+        RowChange::Update { key: key(2), set: vec![gone(1), ("a.b".into(), NewValue::Default(None))] },
+    ];
+    let statements: Vec<String> = changes.iter().map(|change| change.to_sql(&target)).collect();
+    session.apply(&statements).await.unwrap();
+    let left = "db.orders.aggregate([{$sort: {_id: 1}}, {$limit: 2}, {$project: {_id: 0, left: {$reduce: {input: \
+                {$objectToArray: '$$ROOT'}, initialValue: '', in: {$concat: ['$$value', '$$this.k', ' ']}}}}}])";
+    assert_eq!(text(&rows(&mut session, left, Window::ALL).await)[1..], ["_id total at n ", "_id at n info "]);
+    let saved = text(&rows(&mut session, &sql, Window::ALL).await);
+
     // The third document is gone now, so nothing of this may be saved.
     let changes = [1, 3].map(|row| RowChange::Update { key: key(row), set: vec![value(row, 3, "0")] }.to_sql(&target));
     let error = session.apply(&changes).await.unwrap_err();

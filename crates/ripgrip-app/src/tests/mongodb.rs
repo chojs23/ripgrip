@@ -64,12 +64,14 @@ fn documents_of_mongodb_are_read_and_changed() {
     app.click_cell("due", 0, 2);
     app.type_text("2026-02-01");
     app.key("enter");
+    app.choose_in_cell("items", 0, "Remove Field");
     app.screenshot("mongodb edit");
     app.click("Submit");
     app.until_label("Changes to orders submitted");
     let types = r#"db.orders.aggregate([{$match: {customer: "Ada"}},
-        {$project: {_id: 0, total: {$toString: "$total"}, a: {$type: "$total"}, due: {$type: "$due"}}}])"#;
-    assert_eq!(run(&[types]), ["13.75", "decimal", "date"]);
+        {$project: {_id: 0, total: {$toString: "$total"}, a: {$type: "$total"}, due: {$type: "$due"},
+                    items: {$type: "$items"}}}])"#;
+    assert_eq!(run(&[types]), ["13.75", "decimal", "date", "missing"]);
 
     app.choose_in_menu(Role::TreeItem, "app_shop", "New Query Console");
     app.until_label("SQL");

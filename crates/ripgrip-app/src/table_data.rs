@@ -44,7 +44,7 @@ enum Edit {
     /// In a new row, the database fills in the default.
     None,
     Value,
-    /// Brings a saved row back to the default.
+    /// Brings a saved row back to the default, or takes a field away from a document.
     Default,
 }
 
@@ -188,10 +188,12 @@ impl GridModel for TableData {
     fn has_defaults(&self) -> bool {
         self.has_types()
     }
+    fn is_field(&self, column: usize) -> bool {
+        self.has_attributes() == Some(Engine::MongoDb) && !self.is_key(column)
+    }
     fn is_default(&self, row: usize, column: usize) -> bool {
         match self.row(row).edits[column] {
-            _ if !self.has_defaults() => false,
-            Edit::None => self.row(row).loaded.is_none(),
+            Edit::None => self.has_defaults() && self.row(row).loaded.is_none(),
             Edit::Value => false,
             Edit::Default => true,
         }
@@ -472,7 +474,7 @@ impl TableData {
     }
 
     pub fn set_default(&mut self, row: usize, column: usize) {
-        if !self.has_defaults() {
+        if !self.has_defaults() && !self.is_field(column) {
             return;
         }
         let edited = &mut self.rows[self.visible[row]];

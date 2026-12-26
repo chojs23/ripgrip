@@ -39,7 +39,7 @@ pub enum RowChange {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NewValue {
     Value(Value),
-    /// The default of the column, with its SQL if there is any.
+    /// The default of the column, with its SQL if there is any. For MongoDB, no field at all.
     Default(Option<String>),
 }
 
@@ -183,13 +183,18 @@ impl RowChange {
                 format!("{collection}.insertOne({})", Node::Map(fields(values)).to_shell())
             }
             RowChange::Update { key, set } => {
-                let set = fields(set);
+                let is_removed = |(_, new): &&(String, NewValue)| matches!(new, NewValue::Default(_));
+                let removed: Vec<&String> = set.iter().filter(is_removed).map(|(name, _)| name).collect();
                 // For `$set`, a dot leads into another document.
-                let is_plain = |(name, _): &(String, Node)| !name.contains('.') && !name.starts_with('$');
-                let update = if set.iter().all(is_plain) {
-                    Node::Map(vec![("$set".into(), Node::Map(set))])
+                let is_plain = |name: &String| !name.contains('.') && !name.starts_with('$');
+                let update = if set.iter().all(|(name, _)| is_plain(name)) {
+                    let removed = removed.into_iter().map(|name| (name.clone(), Node::String(String::new())));
+                    let parts = [("$set", fields(set)), ("$unset", removed.collect())];
+                    let parts = parts.into_iter().filter(|(_, fields)| !fields.is_empty());
+                    Node::Map(parts.map(|(name, fields)| (name.into(), Node::Map(fields))).collect())
                 } else {
-                    Node::List(set.into_iter().map(set_exactly).collect())
+                    let removed = removed.into_iter().map(|name| unset_exactly(name.clone()));
+                    Node::List(fields(set).into_iter().map(set_exactly).chain(removed).collect())
                 };
                 format!("{collection}.updateOne({}, {})", filter(key), update.to_shell())
             }
@@ -198,13 +203,21 @@ impl RowChange {
     }
 }
 
+fn map<const N: usize>(parts: [(&str, Node); N]) -> Node {
+    Node::Map(parts.map(|(name, node)| (name.into(), node)).into())
+}
+
 /// The stage that writes a field of this very name.
 fn set_exactly((name, value): (String, Node)) -> Node {
-    let map = |parts: Vec<(&str, Node)>| Node::Map(parts.into_iter().map(|(name, node)| (name.into(), node)).collect());
-    let literal = |node| map(vec![("$literal", node)]);
-    let input = Node::String("$$ROOT".into());
-    let field = map(vec![("field", literal(Node::String(name))), ("input", input), ("value", literal(value))]);
-    map(vec![("$replaceWith", map(vec![("$setField", field)]))])
+    let [name, value] = [Node::String(name), value].map(|node| map([("$literal", node)]));
+    let field = map([("field", name), ("input", Node::String("$$ROOT".into())), ("value", value)]);
+    map([("$replaceWith", map([("$setField", field)]))])
+}
+
+fn unset_exactly(name: String) -> Node {
+    let name = map([("$literal", Node::String(name))]);
+    let field = map([("field", name), ("input", Node::String("$$ROOT".into()))]);
+    map([("$replaceWith", map([("$unsetField", field)]))])
 }
 
 // ----------------------------------------------------------------------------

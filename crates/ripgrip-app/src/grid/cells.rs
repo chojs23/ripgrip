@@ -321,7 +321,7 @@ impl<M: GridModel> Cells<M> {
     /// As in [`Grid::text`].
     pub(super) fn cell_text(&self, row: usize, column: usize) -> (SharedString, bool) {
         if self.model.is_default(row, column) {
-            return ("<default>".into(), false);
+            return (if self.model.is_field(column) { "<removed>" } else { "<default>" }.into(), false);
         }
         self.describe(self.model.value(row, column), column)
     }

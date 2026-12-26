@@ -101,8 +101,15 @@ impl<M: GridModel> Cells<M> {
             .when(cell && self.model.takes_null(), |menu| {
                 menu.item(with_key(tr!("Set NULL"), &SetNull, |_, _, cx| cx.emit(GridEvent::SetNull)))
             })
-            .when(cell && self.model.has_defaults(), |menu| {
-                menu.item(with_key(tr!("Set DEFAULT"), &SetDefault, |_, _, cx| cx.emit(GridEvent::SetDefault)))
+            .map(|menu| {
+                let label = match (self.model.has_defaults(), self.model.is_field(column)) {
+                    (true, _) => tr!("Set DEFAULT"),
+                    (_, true) => tr!("Remove Field"),
+                    _ => return menu,
+                };
+                menu.when(cell, |menu| {
+                    menu.item(with_key(label, &SetDefault, |_, _, cx| cx.emit(GridEvent::SetDefault)))
+                })
             })
             .when(cell, |menu| {
                 menu.item(with_key(tr!("Generate UUID"), &GenerateUuid, |_, _, cx| cx.emit(GridEvent::SetUuid)))
