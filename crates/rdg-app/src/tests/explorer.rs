@@ -48,3 +48,38 @@ fn several_lines_are_selected_and_dropped_together() {
     app.until_label("3 objects dropped");
     assert_eq!(app.scalar("SELECT count(*) FROM sqlite_master"), "0");
 }
+
+#[test]
+fn typing_in_the_tree_goes_to_a_line() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.click_role(Role::TreeItem, "shop");
+    app.type_text("orde");
+    assert_eq!(app.selected_lines(), ["orders"]);
+    app.key("down");
+    assert_eq!(app.selected_lines(), ["open_orders"]);
+    app.screenshot("find in explorer");
+    app.key("escape");
+    app.key("up");
+    assert_eq!(app.selected_lines(), ["views"]);
+
+    app.type_text("cust");
+    app.key("enter");
+    app.until_role(Role::Tab, "customers");
+}
+
+#[test]
+fn the_ddl_of_several_tables_goes_to_a_console_or_the_clipboard() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.click_role(Role::TreeItem, "customers");
+    app.key("shift-down");
+    app.choose_in_menu(Role::TreeItem, "orders", "Copy DDL");
+    app.until_label("DDL of 2 objects copied");
+    let ddl = app.clipboard();
+    assert!(ddl.starts_with("CREATE TABLE customers") && ddl.contains("CREATE TABLE orders"), "{ddl}");
+
+    app.choose_in_menu(Role::TreeItem, "orders", "DDL to Console");
+    app.until_role(Role::Tab, "console");
+    assert_eq!(app.copy_all(), ddl);
+}

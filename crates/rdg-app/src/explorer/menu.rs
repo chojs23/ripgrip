@@ -12,8 +12,12 @@ use rdg_db::{
     template,
 };
 
-use super::tree::{Node, Target, names, open_object, opening, removal};
-use crate::{action::Action, language::tr, workspace::Workspace};
+use super::tree::{Node, Target, ddl_of, names, open_object, opening, removal};
+use crate::{
+    action::{Action, DdlPlace},
+    language::tr,
+    workspace::Workspace,
+};
 
 pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone + 'static) -> PopupMenu {
     Engine::ALL.into_iter().fold(menu.min_w(px(160.)), |menu, engine| {
@@ -87,6 +91,7 @@ pub(super) fn context_menu(
                     menu.item(item(tr!("Call in Console"), Action::NewQuery { source, sql }))
                 })
                 .item(item(tr!("Show DDL"), Action::ShowDdl { source, object: object.clone(), column: None }))
+                .map(|menu| ddl_items(menu, std::slice::from_ref(node), engine, &emit))
                 .item(item(tr!("New Query Console"), Action::NewConsole(source)))
                 .when(is_table && engine.is_relational(), |menu| {
                     menu.item(item(tr!("Copy Table to…"), Action::CopyTable { source, table: object.clone() }))
@@ -129,6 +134,7 @@ pub(super) fn several_menu(
         .when_some(all(opening), |menu, open| menu.item(item(tr!("Open"), open)))
         .when_some(refresh, |menu, refresh| menu.item(item(tr!("Refresh"), refresh)))
         .when_some(names(nodes), |menu, names| menu.item(item(tr!("Copy Names"), vec![Action::Copy(names)])))
+        .when_some(workspace.source(nodes[0].source), |menu, source| ddl_items(menu, nodes, source.engine, &emit))
         .when_some(removal, |menu, removal| {
             let label = match removal {
                 Action::RemoveSources(_) => tr!("Remove…"),
@@ -137,6 +143,22 @@ pub(super) fn several_menu(
             };
             menu.separator().item(item(label, vec![removal]))
         })
+}
+
+fn ddl_items(
+    menu: PopupMenu,
+    nodes: &[Node],
+    engine: Engine,
+    emit: &(impl Fn(Action, &mut App) + Clone + 'static),
+) -> PopupMenu {
+    // DynamoDB describes a table with JSON, which no console can run.
+    let to_console = ddl_of(nodes, DdlPlace::Console).filter(|_| engine.is_relational());
+    let copy = ddl_of(nodes, DdlPlace::Clipboard);
+    let items = [(tr!("DDL to Console"), to_console), (tr!("Copy DDL"), copy)];
+    items.into_iter().filter_map(|(label, action)| Some((label, action?))).fold(menu, |menu, (label, action)| {
+        let emit = emit.clone();
+        menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx)))
+    })
 }
 
 /// Offers the changes that the engine has statements for.

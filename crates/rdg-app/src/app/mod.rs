@@ -3,6 +3,7 @@
 mod bookmarks;
 mod commands;
 mod compare_texts;
+mod ddl;
 mod find_in_files;
 mod groups;
 mod help;
@@ -578,6 +579,7 @@ impl MainWindow {
                     });
                 }
             }
+            Action::TakeDdl { source, objects, to } => self.take_ddl(*source, objects.clone(), *to, window, cx),
             Action::EditTable { source: id, schema, table } => {
                 let Some(source) = self.writable(*id, cx) else { return };
                 let (workspace, id) = (self.workspace.clone(), *id);

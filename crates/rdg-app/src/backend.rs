@@ -158,6 +158,19 @@ impl Backend {
         self.spawn(async move { connect(&source, &access).await?.ddl(&object).await })
     }
 
+    /// The SQL of several objects, one below the other.
+    pub fn ddl_of_all(&self, source: &DataSource, objects: Vec<DbObject>) -> Job<Result<String>> {
+        let (source, access) = (source.clone(), self.access.clone());
+        self.spawn(async move {
+            let mut session = connect(&source, &access).await?;
+            let mut all = Vec::new();
+            for object in &objects {
+                all.push(session.ddl(object).await?);
+            }
+            Ok(all.join("\n"))
+        })
+    }
+
     pub fn structure(&self, source: &DataSource, schema: &str) -> Job<Result<Structure>> {
         let (source, schema, access) = (source.clone(), schema.to_owned(), self.access.clone());
         self.spawn(async move { connect(&source, &access).await?.structure(&schema).await })

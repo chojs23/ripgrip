@@ -66,6 +66,12 @@ pub enum Action {
         /// Selects the line of this column.
         column: Option<String>,
     },
+    /// Puts the SQL that creates these objects somewhere else.
+    TakeDdl {
+        source: Uuid,
+        objects: Vec<DbObject>,
+        to: DdlPlace,
+    },
     /// Shows a schema, or a table with its neighbours, as a picture.
     ShowDiagram {
         source: Uuid,
@@ -150,6 +156,13 @@ pub enum Action {
     Copy(String),
     HidePanel(Panel),
     Status(Status),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DdlPlace {
+    /// A new console.
+    Console,
+    Clipboard,
 }
 
 /// The message in the status bar.

@@ -950,7 +950,13 @@
     "These data sources, their passwords and their query history are removed from this app, and their tabs are closed. The databases do not change. The consoles stay on disk.\n\n{names}{unsaved}": "아래 데이터 소스의 연결 정보, 비밀번호, 쿼리 기록을 이 앱에서 지우고 탭을 닫습니다. 데이터베이스는 바뀌지 않으며, 콘솔 파일은 디스크에 남습니다.\n\n{names}{unsaved}",
     "Delete Consoles?": "콘솔을 삭제할까요?",
     "The files of {consoles} are deleted for good.": "{consoles}의 파일을 완전히 삭제합니다.",
-    "Copy Names": "이름 복사"
+    "Copy Names": "이름 복사",
+    "Find in Explorer": "탐색기에서 찾기",
+    "Not found": "없음",
+    "Copy DDL": "DDL 복사",
+    "DDL to Console": "DDL을 콘솔로",
+    "DDL of {objects}": "{objects}의 DDL",
+    "DDL of {objects} copied": "{objects}의 DDL 복사 완료"
   },
   "messages": {
     "Schema": "스키마",

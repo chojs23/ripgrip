@@ -1,5 +1,6 @@
 //! The Database Explorer: data sources and everything inside them, as a tree.
 
+mod find;
 mod menu;
 mod selection;
 mod tree;
@@ -28,7 +29,7 @@ use rdg_db::{DataSource, DbObject, Engine, ObjectKind, Panel, Routine};
 use uuid::Uuid;
 
 use crate::{
-    action::Action,
+    action::{Action, DdlPlace},
     app::NewConsole,
     keys::{Area, Command, bind},
     language::tr,
@@ -39,9 +40,10 @@ use crate::{
     workspace::{FirstLoaded, Workspace},
 };
 
+use find::Find;
 use menu::{change_menu, context_menu, several_menu};
 use selection::Selection;
-use tree::{Folder, Node, NodeId, Target, Tree, names, opening, removal};
+use tree::{Folder, Node, NodeId, Target, Tree, ddl_of, names, opening, removal};
 
 pub use menu::new_source_menu;
 pub use tree::{column_look, foreign_key_detail, index_detail, object_icon, open_object};
@@ -62,12 +64,15 @@ enum Key {
     Open,
     OpenBeside,
     ShowDdl,
+    CopyDdl,
+    DdlToConsole,
     Modify,
     Rename,
     Drop,
 }
 
 pub fn bind_keys(cx: &mut App) {
+    find::bind_keys(cx);
     bind("up", Key::Previous, Some(CONTEXT), cx);
     bind("down", Key::Next, Some(CONTEXT), cx);
     bind("home", Key::First, Some(CONTEXT), cx);
@@ -88,6 +93,8 @@ pub fn commands() -> Vec<Command> {
     let command = |id, label, key, action: Key| Command::new(Area::Explorer, id, label, key, action);
     vec![
         command("explorer.ddl", "Show DDL", "secondary-b", Key::ShowDdl),
+        command("explorer.copy-ddl", "Copy DDL", "secondary-alt-shift-g", Key::CopyDdl),
+        command("explorer.ddl-to-console", "DDL to Console", "secondary-alt-shift-b", Key::DdlToConsole),
         command("explorer.modify", "Modify Table", "secondary-f6", Key::Modify),
         command("explorer.rename", "Rename", "shift-f6", Key::Rename),
         command("explorer.drop", "Drop", "secondary-backspace", Key::Drop),
@@ -99,6 +106,8 @@ pub struct Explorer {
     expanded: HashSet<NodeId>,
     selection: Selection,
     filter: Entity<InputState>,
+    /// While the user types to go to a line.
+    find: Option<Find>,
     /// The visible lines, as drawn last.
     nodes: Rc<Vec<Node>>,
     focus: FocusHandle,
@@ -139,6 +148,7 @@ impl Explorer {
             expanded: HashSet::new(),
             selection: Selection::default(),
             filter,
+            find: None,
             nodes: Rc::default(),
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
@@ -335,6 +345,10 @@ impl Explorer {
                     cx.emit(Action::OpenBeside(Box::new(action)));
                 }
             }
+            (Key::CopyDdl | Key::DdlToConsole, _) => {
+                let to = if *key == Key::CopyDdl { DdlPlace::Clipboard } else { DdlPlace::Console };
+                ddl_of(&self.chosen(), to).into_iter().for_each(|action| cx.emit(action));
+            }
             (Key::ShowDdl, _) => {
                 if let Target::Object(object) = &node.target {
                     cx.emit(Action::ShowDdl { source: node.source, object: object.clone(), column: None });
@@ -477,7 +491,10 @@ impl Render for Explorer {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.rebuild(cx);
         let colors = palette(cx);
-        let field = Input::new(&self.filter).aria_label(tr!("Filter tables")).with_size(Size::Small);
+        let field = match self.find_field(cx) {
+            Some(field) => field.into_any_element(),
+            None => Input::new(&self.filter).aria_label(tr!("Filter tables")).with_size(Size::Small).into_any_element(),
+        };
         let panel = v_flex()
             .size_full()
             .text_size(TEXT)
@@ -500,6 +517,7 @@ impl Render for Explorer {
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::on_key))
+            .on_key_down(cx.listener(Self::on_letter))
             .on_action(cx.listener(|explorer, _: &ShowContextMenu, _, cx| {
                 if let Some(index) = explorer.selected_index() {
                     explorer.scroll.scroll_to_item(index, ScrollStrategy::Nearest);

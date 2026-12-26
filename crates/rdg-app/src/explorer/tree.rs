@@ -14,7 +14,7 @@ use rdg_db::{
 use uuid::Uuid;
 
 use crate::{
-    action::{Action, grouped},
+    action::{Action, DdlPlace, grouped},
     language::{counted, tr},
     theme::{self, Palette},
     workspace::{SourceState, Workspace},
@@ -401,6 +401,16 @@ pub(super) fn names(nodes: &[Node]) -> Option<String> {
     let names = nodes.iter().filter(|node| node.target != Target::Message).map(|node| &*node.label);
     let names = names.collect::<Vec<_>>().join("\n");
     (!names.is_empty()).then_some(names)
+}
+
+/// Gets the SQL of these, if all of them are objects of one database.
+pub(super) fn ddl_of(nodes: &[Node], to: DdlPlace) -> Option<Action> {
+    let source = nodes.first()?.source;
+    let objects = nodes.iter().map(|node| match &node.target {
+        Target::Object(object) if node.source == source => Some(object.clone()),
+        _ => None,
+    });
+    Some(Action::TakeDdl { source, objects: objects.collect::<Option<_>>()?, to })
 }
 
 /// Asks to remove all of these, if one question can be about them: they have to be of one kind,
