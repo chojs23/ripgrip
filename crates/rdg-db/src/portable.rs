@@ -113,15 +113,32 @@ impl Portable {
         }
     }
 
+    /// Only data sources, for the clipboard.
+    pub fn of_sources(sources: Vec<DataSource>) -> Self {
+        let (settings, templates, consoles) = (None, Vec::new(), Vec::new());
+        Self { ripgrip: FORMAT, settings, templates, sources, hidden_schemas: HiddenSchemas::new(), consoles }
+    }
+
+    pub fn into_sources(self) -> Vec<DataSource> {
+        self.sources
+    }
+
     pub fn write(&self, path: &Path) -> Result<()> {
-        write_atomic(path, &serde_json::to_string_pretty(self)?)
+        write_atomic(path, &self.to_text()?)
+    }
+
+    pub fn to_text(&self) -> Result<String> {
+        Ok(serde_json::to_string_pretty(self)?)
     }
 
     pub fn read(path: &Path) -> Result<Self> {
-        let text = fs::read_to_string(path)?;
+        Self::from_text(&fs::read_to_string(path)?)
+    }
+
+    pub fn from_text(text: &str) -> Result<Self> {
         let no_export = || DbError::new(ErrorKind::Io, "This is not a file with exported settings");
         // The format comes first, as the rest of a newer one can look different.
-        let json: serde_json::Value = serde_json::from_str(&text).map_err(|_| no_export())?;
+        let json: serde_json::Value = serde_json::from_str(text).map_err(|_| no_export())?;
         match json.get("ripgrip").and_then(serde_json::Value::as_u64) {
             Some(format) if format <= u64::from(FORMAT) => Ok(serde_json::from_value(json)?),
             Some(_) => Err(DbError::new(ErrorKind::Io, "A newer version of the app has made this file")),

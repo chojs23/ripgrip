@@ -134,6 +134,21 @@ pub fn tree_row(row: TreeRow, on_toggle: OnClick, cx: &App) -> impl Control + us
         .child(detail)
 }
 
+/// The name of something that the user drags. It follows the pointer.
+pub fn dragged_label(label: SharedString, cx: &App) -> Div {
+    let colors = palette(cx);
+    div()
+        .px(dp(10.))
+        .py(dp(4.))
+        .rounded(dp(6.))
+        .bg(colors.tab_selected)
+        .border_1()
+        .border_color(colors.tab_edge)
+        .text_size(TEXT)
+        .text_color(colors.text)
+        .child(label)
+}
+
 /// Makes a button open a menu.
 pub fn opens_menu(
     button: Button,

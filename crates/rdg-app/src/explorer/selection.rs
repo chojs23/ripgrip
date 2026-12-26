@@ -26,6 +26,12 @@ impl Selection {
         *self = Self { last: Some(id), anchor: Some(id), all: HashSet::from([id]) };
     }
 
+    pub fn set(&mut self, ids: impl IntoIterator<Item = NodeId>) {
+        self.all = ids.into_iter().collect();
+        self.last = self.all.iter().next().copied();
+        self.anchor = self.last;
+    }
+
     /// Adds a line, or takes it away. One always stays, as the keys need a place to start from.
     pub fn toggle(&mut self, id: NodeId) {
         if self.all.len() > 1 && self.all.remove(&id) {

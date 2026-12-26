@@ -10,6 +10,7 @@ use gpui_kit::{Hsla, SharedString, assets::IconName};
 use rdg_db::{
     ColumnInfo, Console, DataSource, DbObject, ForeignKey, Index, ObjectKind, Schema, Table, TableKind,
     change::{Item, PartKind},
+    source_folders::{self, Entry, folder_name},
 };
 use uuid::Uuid;
 
@@ -54,6 +55,11 @@ impl NodeId {
         Self(0).with(source)
     }
 
+    /// A folder with data sources, by its path.
+    pub(super) fn source_folder(path: &str) -> Self {
+        Self(1).with(path)
+    }
+
     /// The database that the data source itself connects to.
     pub(super) fn database(source: Uuid) -> Self {
         Self::source(source).with("database")
@@ -81,12 +87,15 @@ pub(super) struct Node {
     pub(super) detail: String,
     /// `None` for a leaf.
     pub(super) open: Option<bool>,
+    /// Nil for a folder of data sources.
     pub(super) source: Uuid,
     pub(super) target: Target,
 }
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) enum Target {
+    /// The path of a folder with data sources.
+    SourceFolder(String),
     Source,
     Database,
     /// A database of Redis, which has nothing below it.
@@ -133,13 +142,15 @@ pub(super) struct Tree<'a> {
     pub(super) filter: String,
     pub(super) colors: Rc<Palette>,
     pub(super) source: Uuid,
+    /// How deep the data source is in folders.
+    pub(super) base: usize,
 }
 
 impl Tree<'_> {
     fn push(&mut self, id: NodeId, depth: usize, icon: IconName, tint: Hsla, label: &str, target: Target) -> &mut Node {
         self.nodes.push(Node {
             id,
-            depth,
+            depth: self.base + depth,
             icon,
             tint,
             label: label.to_owned().into(),
@@ -170,7 +181,31 @@ impl Tree<'_> {
         self.filter.is_empty() || name.to_lowercase().contains(&self.filter)
     }
 
-    pub(super) fn source(&mut self, source: &DataSource, workspace: &Workspace) {
+    /// The data sources and folders in a folder.
+    pub(super) fn sources(&mut self, folder: &str, workspace: &Workspace) {
+        for entry in source_folders::entries(workspace.sources(), folder) {
+            let path = match entry {
+                Entry::Source(source) => {
+                    self.source(source, workspace);
+                    continue;
+                }
+                Entry::Folder(path) => path,
+            };
+            self.source = Uuid::nil();
+            let id = NodeId::source_folder(path);
+            let open = !self.filter.is_empty() || self.expanded.contains(&id);
+            let (icon, tint) = (if open { IconName::FolderOpen } else { IconName::Folder }, self.colors.text_muted);
+            let target = Target::SourceFolder(path.to_owned());
+            self.push(id, 0, icon, tint, folder_name(path), target).open = Some(open);
+            if open {
+                self.base += 1;
+                self.sources(path, workspace);
+                self.base -= 1;
+            }
+        }
+    }
+
+    fn source(&mut self, source: &DataSource, workspace: &Workspace) {
         self.source = source.id;
         let id = NodeId::source(source.id);
         let open = self.expanded.contains(&id);

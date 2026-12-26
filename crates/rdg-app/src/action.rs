@@ -1,6 +1,9 @@
 use std::path::PathBuf;
 
-use rdg_db::{Bookmark, Console, DbObject, Engine, Panel, SavedTab, Secret, change::Item, key_commands::span_text};
+use rdg_db::{
+    Bookmark, Console, DbObject, Engine, Panel, SavedTab, Secret, SourceColor, change::Item, key_commands::span_text,
+    source_folders::Moved,
+};
 use uuid::Uuid;
 
 /// Something a panel asks the app to do.
@@ -13,6 +16,29 @@ pub enum Action {
     EditSource(Uuid),
     DuplicateSource(Uuid),
     RemoveSources(Vec<Uuid>),
+    /// Puts their settings on the clipboard, without passwords.
+    CopySources(Vec<Uuid>),
+    /// Adds those from the clipboard to the folder that is selected in the explorer.
+    PasteSources,
+    ColorSources {
+        sources: Vec<Uuid>,
+        color: Option<SourceColor>,
+    },
+    /// Takes data sources to a folder: in front of another one, or to its end.
+    MoveSources {
+        moved: Moved,
+        folder: String,
+        before: Option<Uuid>,
+    },
+    ShiftSources {
+        moved: Moved,
+        up: bool,
+    },
+    /// Asks for the name of a new folder, and moves them there.
+    NewSourceFolder(Moved),
+    RenameSourceFolder(String),
+    /// Brings everything in the folder one level up.
+    DissolveSourceFolder(String),
     /// Goes to it in the explorer, and loads its structure if that is not there yet.
     ShowSource(Uuid),
     /// Connects and loads the structure again.

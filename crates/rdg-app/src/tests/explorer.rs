@@ -20,6 +20,26 @@ impl Driver {
         });
     }
 
+    fn lines(&mut self) -> Vec<String> {
+        let items = self.act(|window, _| window.find_all_by_role(Role::TreeItem));
+        items.into_iter().filter_map(|item| item.label().map(str::to_owned)).collect()
+    }
+
+    #[track_caller]
+    fn drag_line(&mut self, label: &str, to: &str) {
+        let from = self.until_role(Role::TreeItem, label).bounds().center();
+        let to = self.until_role(Role::TreeItem, to).bounds().center();
+        self.act(|window, cx| window.drag(from, to, cx));
+    }
+
+    #[track_caller]
+    fn choose_in_submenu(&mut self, label: &str, menu: &str, item: &str) {
+        self.choose_in_menu(Role::TreeItem, label, menu);
+        self.until_role(Role::MenuItem, item);
+        self.screenshot("submenu of the explorer");
+        self.click_role(Role::MenuItem, item);
+    }
+
     fn selected_lines(&mut self) -> Vec<String> {
         let items = self.act(|window, _| window.find_all_by_role(Role::TreeItem));
         let selected = items.into_iter().filter(|item| item.selected() == Some(true));
@@ -82,4 +102,46 @@ fn the_ddl_of_several_tables_goes_to_a_console_or_the_clipboard() {
     app.choose_in_menu(Role::TreeItem, "orders", "DDL to Console");
     app.until_role(Role::Tab, "console");
     assert_eq!(app.copy_all(), ddl);
+}
+
+#[test]
+fn data_sources_go_into_folders_and_keep_their_place() {
+    let mut app = Driver::open_files(&[("shop", SHOP), ("archive", SHOP), ("test", SHOP)]);
+    app.until_role(Role::TreeItem, "test");
+    app.click_role(Role::TreeItem, "archive");
+    app.key("shift-down");
+    app.choose_in_submenu("archive", "Move", "New Folder…");
+    app.until_label("New Folder");
+    app.type_text("old");
+    app.key("enter");
+    app.until_role(Role::TreeItem, "old");
+    assert_eq!(app.lines(), ["shop", "old", "archive", "test"]);
+
+    app.drag_line("shop", "test");
+    assert_eq!(app.lines(), ["old", "archive", "shop", "test"]);
+    app.click_role(Role::TreeItem, "test");
+    app.key("alt-shift-up");
+    assert_eq!(app.lines(), ["old", "archive", "test", "shop"]);
+    app.choose_in_submenu("archive", "Color", "Red");
+    app.screenshot("folders of data sources");
+    app.key("secondary-q");
+
+    let mut app = Driver::start(app.folder);
+    app.until_role(Role::TreeItem, "shop");
+    assert_eq!(app.lines(), ["old", "archive", "test", "shop"]);
+    let sources = Store::new(app.folder.path()).load_sources().unwrap();
+    assert_eq!(sources[0].color, Some(rdg_db::SourceColor::Red));
+}
+
+#[test]
+fn data_sources_are_copied_and_pasted() {
+    let mut app = Driver::open();
+    app.click_role(Role::TreeItem, "shop");
+    app.key("secondary-c");
+    app.until_label("1 data source copied, without passwords");
+    app.key("secondary-v");
+    app.until_role(Role::TreeItem, "shop [2]");
+    assert_eq!(app.selected_lines(), ["shop [2]"]);
+    app.open_tree_item("shop [2]");
+    app.until_role(Role::TreeItem, "orders");
 }

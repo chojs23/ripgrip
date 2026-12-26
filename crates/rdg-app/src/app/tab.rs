@@ -19,6 +19,7 @@ use crate::{
     status_tab::StatusTab,
     table_tab::TableTab,
     theme::{self, Palette},
+    workspace::Workspace,
 };
 
 #[derive(Clone)]
@@ -173,8 +174,10 @@ impl Tab {
         changes
     }
 
-    pub fn tint(&self, colors: &Palette, cx: &App) -> Hsla {
-        self.source(cx).color.map_or(colors.text_muted, theme::source_color)
+    pub fn tint(&self, workspace: &Workspace, colors: &Palette, cx: &App) -> Hsla {
+        // The user may have chosen another colour since the tab was opened.
+        let source = workspace.source(self.source(cx).id);
+        source.and_then(|source| source.color).map_or(colors.text_muted, theme::source_color)
     }
 }
 

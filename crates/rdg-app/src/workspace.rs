@@ -9,6 +9,7 @@ use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use rdg_db::{
     Catalog, Console, Credentials, DataSource, DbError, HiddenSchemas, Result, Schema, Settings, Store, Table,
     portable::{Imported, Portable},
+    source_folders::{self, Moved},
 };
 use uuid::Uuid;
 
@@ -145,6 +146,37 @@ impl Workspace {
             self.backend.move_passwords(&source)?;
         }
         self.backend.set_passwords(&source, passwords)
+    }
+
+    /// Changes what the explorer shows, such as folders and colours. Connections stay as they are.
+    pub fn arrange(&mut self, change: impl FnOnce(&mut Vec<DataSource>), cx: &mut Context<Self>) -> Result<()> {
+        change(&mut self.sources);
+        for source in &self.sources {
+            let state = self.states.entry(source.id).or_default();
+            state.databases.iter_mut().for_each(|database| *database = source.for_database(&database.database));
+        }
+        cx.notify();
+        self.store.save_sources(&self.sources)
+    }
+
+    /// Adds copies to a folder. One that is here already gets another id and name, and so has no
+    /// password at first. Returns the ids.
+    pub fn paste(&mut self, new: Vec<DataSource>, folder: &str, cx: &mut Context<Self>) -> Result<Vec<Uuid>> {
+        let mut ids = Vec::new();
+        for mut source in new {
+            if self.source(source.id).is_some() {
+                source.id = Uuid::new_v4();
+            }
+            let is_free = |name: &String| self.sources.iter().all(|other| other.name != *name);
+            let mut names = std::iter::once(source.name.clone()).chain((2..).map(|n| format!("{} [{n}]", source.name)));
+            source.name = names.find(is_free).expect("the names never end");
+            source.folder = folder.to_owned();
+            ids.push(source.id);
+            self.sources.push(source);
+        }
+        let moved = Moved::Sources(ids.clone());
+        self.arrange(|sources| source_folders::move_to(sources, &moved, folder, None), cx)?;
+        Ok(ids)
     }
 
     /// What can go to another computer.

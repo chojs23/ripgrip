@@ -9,13 +9,13 @@ use std::{collections::HashSet, ops::Range, rc::Rc};
 
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable as _, MouseButton,
-    MouseDownEvent, Role, ScrollStrategy, Subscription, UniformListScrollHandle, Window,
+    MouseDownEvent, Role, ScrollStrategy, SharedString, Subscription, UniformListScrollHandle, Window,
     assets::IconName,
     base::TestSupportExt as _,
     component::{
         Sizable as _, Size,
         button::Button,
-        input::{Copy, Input, InputEvent, InputState, SelectAll},
+        input::{Copy, Input, InputEvent, InputState, Paste, SelectAll},
         menu::{ContextMenuExt as _, ShowContextMenu},
         scroll::ScrollableElement as _,
         tooltip::Tooltip,
@@ -25,7 +25,10 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     uniform_list,
 };
-use rdg_db::{DataSource, DbObject, Engine, ObjectKind, Panel, Routine};
+use rdg_db::{
+    DataSource, DbObject, ObjectKind, Panel, Routine,
+    source_folders::{Moved, folders, parent},
+};
 use uuid::Uuid;
 
 use crate::{
@@ -36,12 +39,12 @@ use crate::{
     panel::panel_bar,
     settings::{self, settings},
     theme::{TEXT, dp, palette},
-    widgets::{MenuKey, TreeRow, icon_button, opens_menu, spoken, tree_row},
+    widgets::{MenuKey, TreeRow, dragged_label, icon_button, opens_menu, spoken, tree_row},
     workspace::{FirstLoaded, Workspace},
 };
 
 use find::Find;
-use menu::{change_menu, context_menu, several_menu};
+use menu::context_menu;
 use selection::Selection;
 use tree::{Folder, Node, NodeId, Target, Tree, ddl_of, names, opening, removal};
 
@@ -68,6 +71,8 @@ enum Key {
     DdlToConsole,
     Modify,
     Rename,
+    MoveUp,
+    MoveDown,
     Drop,
 }
 
@@ -81,6 +86,7 @@ pub fn bind_keys(cx: &mut App) {
     bind("shift-down", Key::ExtendDown, Some(CONTEXT), cx);
     bind("secondary-a", SelectAll, Some(CONTEXT), cx);
     bind("secondary-c", Copy, Some(CONTEXT), cx);
+    bind("secondary-v", Paste, Some(CONTEXT), cx);
     bind("right", Key::Unfold, Some(CONTEXT), cx);
     bind("left", Key::Fold, Some(CONTEXT), cx);
     bind("enter", Key::Open, Some(CONTEXT), cx);
@@ -97,6 +103,8 @@ pub fn commands() -> Vec<Command> {
         command("explorer.ddl-to-console", "DDL to Console", "secondary-alt-shift-b", Key::DdlToConsole),
         command("explorer.modify", "Modify Table", "secondary-f6", Key::Modify),
         command("explorer.rename", "Rename", "shift-f6", Key::Rename),
+        command("explorer.move-up", "Move Up", "alt-shift-up", Key::MoveUp),
+        command("explorer.move-down", "Move Down", "alt-shift-down", Key::MoveDown),
         command("explorer.drop", "Drop", "secondary-backspace", Key::Drop),
     ]
 }
@@ -104,6 +112,8 @@ pub fn commands() -> Vec<Command> {
 pub struct Explorer {
     workspace: Entity<Workspace>,
     expanded: HashSet<NodeId>,
+    /// The folders of data sources that were there before. New ones open by themselves.
+    source_folders: HashSet<String>,
     selection: Selection,
     filter: Entity<InputState>,
     /// While the user types to go to a line.
@@ -146,6 +156,7 @@ impl Explorer {
         Self {
             workspace: workspace.clone(),
             expanded: HashSet::new(),
+            source_folders: HashSet::new(),
             selection: Selection::default(),
             filter,
             find: None,
@@ -170,9 +181,38 @@ impl Explorer {
     }
 
     pub fn select_source(&mut self, source: Uuid, cx: &mut Context<Self>) {
-        self.selection.only(NodeId::source(source));
+        self.select_sources(&[source], cx);
         self.expanded.insert(NodeId::source(source));
+    }
+
+    pub fn select_sources(&mut self, sources: &[Uuid], cx: &mut Context<Self>) {
+        self.selection.set(sources.iter().map(|source| NodeId::source(*source)));
+        for source in sources {
+            self.open_folders_of(*source, cx);
+        }
+        self.rebuild(cx);
+        if let Some(index) = self.selected_index() {
+            self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+        }
         cx.notify();
+    }
+
+    fn open_folders_of(&mut self, source: Uuid, cx: &App) {
+        let Some(source) = self.workspace.read(cx).source(source) else { return };
+        let mut folder = &*source.folder;
+        while !folder.is_empty() {
+            self.expanded.insert(NodeId::source_folder(folder));
+            folder = parent(folder);
+        }
+    }
+
+    /// Where the user is among the folders of data sources. New ones go there.
+    pub fn current_folder(&self, cx: &App) -> String {
+        match self.selected_index().map(|index| &self.nodes[index]) {
+            Some(Node { target: Target::SourceFolder(path), .. }) => path.clone(),
+            Some(node) => self.workspace.read(cx).source(node.source).map(|s| s.folder.clone()).unwrap_or_default(),
+            None => String::new(),
+        }
     }
 
     /// Opens the tree down to something, and selects it. If it is not there, such as a table of
@@ -182,6 +222,7 @@ impl Explorer {
             self.filter.update(cx, |filter, cx| filter.set_value("", window, cx));
         }
         self.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(source.id, cx));
+        self.open_folders_of(source.id, cx);
         let root = NodeId::source(source.root());
         // The database of the data source itself has another place than others on the server.
         let database = if source.parent.is_some() { NodeId::source(source.id) } else { NodeId::database(source.id) };
@@ -233,10 +274,11 @@ impl Explorer {
     /// buttons act on it.
     pub fn current_source(&self) -> Option<Uuid> {
         if let Some(index) = self.selected_index() {
-            return Some(self.nodes[index].source);
+            return Some(self.nodes[index].source).filter(|source| !source.is_nil());
         }
-        let first = self.nodes.first()?.source;
-        self.nodes.iter().all(|node| node.source == first).then_some(first)
+        let mut sources = self.nodes.iter().map(|node| node.source).filter(|source| !source.is_nil());
+        let first = sources.next()?;
+        sources.all(|source| source == first).then_some(first)
     }
 
     /// The line that the keys go on from.
@@ -252,16 +294,21 @@ impl Explorer {
 
     fn rebuild(&mut self, cx: &App) {
         let workspace = self.workspace.read(cx);
+        for folder in folders(workspace.sources()) {
+            if !self.source_folders.contains(&folder) {
+                self.expanded.insert(NodeId::source_folder(&folder));
+                self.source_folders.insert(folder);
+            }
+        }
         let mut tree = Tree {
             nodes: Vec::new(),
             expanded: &self.expanded,
             filter: self.filter.read(cx).value().trim().to_lowercase(),
             colors: palette(cx),
             source: Uuid::nil(),
+            base: 0,
         };
-        for source in workspace.sources() {
-            tree.source(source, workspace);
-        }
+        tree.sources("", workspace);
         self.nodes = Rc::new(tree.nodes);
     }
 
@@ -355,11 +402,17 @@ impl Explorer {
                 }
             }
             (Key::Modify, _) => node.target.table_to_edit(node.source).into_iter().for_each(|action| cx.emit(action)),
-            (Key::Rename, _) => match node.target.item() {
-                Some(item) => cx.emit(Action::Rename { source: node.source, item }),
-                None if node.target == Target::Source => cx.emit(Action::EditSource(node.source)),
-                None => {}
+            (Key::Rename, _) => match (&node.target, node.target.item()) {
+                (_, Some(item)) => cx.emit(Action::Rename { source: node.source, item }),
+                (Target::Source, _) => cx.emit(Action::EditSource(node.source)),
+                (Target::SourceFolder(path), _) => cx.emit(Action::RenameSourceFolder(path.clone())),
+                _ => {}
             },
+            (Key::MoveUp | Key::MoveDown, _) => {
+                if let Some(moved) = moved(node) {
+                    cx.emit(Action::ShiftSources { moved, up: *key == Key::MoveUp });
+                }
+            }
             (Key::Drop, _) => removal(&self.chosen()).into_iter().for_each(|action| cx.emit(action)),
         }
     }
@@ -377,9 +430,37 @@ impl Explorer {
         } else if event.modifiers.secondary(cx) {
             self.selection.toggle(id);
             cx.notify();
-        } else {
+        } else if !self.selection.contains(id) {
             self.select(index, cx);
         }
+        // One of several stays selected until the click is over, as it can also start to drag them.
+    }
+
+    /// Everything that comes along when the user drags one of the lines.
+    fn taken(&self, dragged: &DraggedLine) -> Moved {
+        let ids = |nodes: Vec<Node>| -> Option<Vec<Uuid>> {
+            nodes.iter().map(|node| (node.target == Target::Source).then_some(node.source)).collect()
+        };
+        match &dragged.moved {
+            Moved::Sources(one) if one.iter().all(|id| self.selection.contains(NodeId::source(*id))) => {
+                Moved::Sources(ids(self.chosen()).unwrap_or_else(|| one.clone()))
+            }
+            moved => moved.clone(),
+        }
+    }
+
+    /// Takes the dragged lines in front of a data source, or into a folder.
+    fn drop_on(&mut self, dragged: &DraggedLine, node: Option<&Node>, cx: &mut Context<Self>) {
+        let (folder, before) = match node.map(|node| (&node.target, node.source)) {
+            Some((Target::SourceFolder(path), _)) => (path.clone(), None),
+            Some((Target::Source, id)) => match self.workspace.read(cx).source(id) {
+                Some(source) => (source.folder.clone(), Some(source.id)),
+                None => return,
+            },
+            Some(_) => return,
+            None => (String::new(), None),
+        };
+        cx.emit(Action::MoveSources { moved: self.taken(dragged), folder, before });
     }
 
     // ------------------------------------------------------------------------
@@ -422,16 +503,8 @@ impl Explorer {
         let right_press = cx.listener(move |explorer, event: &MouseDownEvent, window, cx| {
             explorer.press(index, event, window, cx);
         });
-        let (explorer, menu_node) = (cx.weak_entity(), node.clone());
-        // With several databases, the schemas are under one of them.
-        let has_schemas = self.workspace.read(cx).catalog(node.source).is_some_and(|catalog| {
-            catalog.schemas.len() > 1 && (node.target == Target::Database || catalog.databases.is_empty())
-        });
-        let source = self.workspace.read(cx).source(node.source);
-        let engine = source.map_or(Engine::Sqlite, |source| source.engine);
-        let source = source.filter(|source| !source.read_only);
-        let changeable = source.cloned();
-        let nodes = self.nodes.clone();
+        let (explorer, workspace, menu_node) = (cx.weak_entity(), self.workspace.clone(), node.clone());
+        let (nodes, all) = (self.nodes.clone(), self.nodes.clone());
         let full_text = node.label.clone();
         let row = TreeRow {
             index,
@@ -445,6 +518,8 @@ impl Explorer {
             selected,
             focused,
         };
+        let dragged = moved(node).map(|moved| DraggedLine { moved, label: node.label.clone() });
+        let (edge, is_folder) = (palette(cx).accent, matches!(node.target, Target::SourceFolder(_)));
         let toggle = {
             let nodes = nodes.clone();
             cx.listener(move |explorer, _: &ClickEvent, _, cx| {
@@ -458,7 +533,10 @@ impl Explorer {
             .on_click(cx.listener(move |explorer, event: &ClickEvent, _, cx| {
                 if event.modifiers().modified() {
                     // This has only changed what is selected.
-                } else if event.click_count() == 2 {
+                    return;
+                }
+                explorer.select(index, cx);
+                if event.click_count() == 2 {
                     explorer.activate(&nodes[index], cx);
                 } else if settings(cx).preview_tabs
                     && !matches!(nodes[index].target, Target::Console(_))
@@ -467,22 +545,28 @@ impl Explorer {
                     cx.emit(Action::Preview(Box::new(action)));
                 }
             }))
+            .when_some(dragged, |row, dragged| {
+                row.on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone())).drag_over::<DraggedLine>(
+                    move |style, _, _, _| match is_folder {
+                        true => style.bg(edge.opacity(0.2)),
+                        false => style.border_t_2().border_color(edge),
+                    },
+                )
+            })
+            .on_drop(cx.listener(move |explorer, dragged: &DraggedLine, _, cx| {
+                explorer.drop_on(dragged, Some(&all[index]), cx);
+            }))
             .when(is_message, |row| row.tooltip(move |window, cx| Tooltip::new(full_text.clone()).build(window, cx)))
             .when(is_last, |row| row.child(self.menu_key.target()))
-            .context_menu(move |menu, _, cx| {
+            .context_menu(move |menu, window, cx| {
                 let emit = emit_from(explorer.clone());
-                if let Some(explorer) = explorer.upgrade().map(|explorer| explorer.read(cx))
-                    && let chosen = explorer.chosen()
-                    && chosen.len() > 1
-                    && chosen.iter().any(|node| node.id == menu_node.id)
-                {
-                    return several_menu(menu, &chosen, explorer.workspace.read(cx), emit);
-                }
-                let menu = context_menu(menu, &menu_node, engine, has_schemas, emit.clone());
-                match &changeable {
-                    Some(source) => change_menu(menu, &menu_node, source, emit),
-                    None => menu,
-                }
+                // The one that was clicked may not be among them yet.
+                let chosen = explorer.upgrade().map(|explorer| explorer.read(cx).chosen()).unwrap_or_default();
+                let nodes = match chosen.iter().any(|node| node.id == menu_node.id) {
+                    true => &chosen[..],
+                    false => std::slice::from_ref(&menu_node),
+                };
+                context_menu(menu, nodes, &workspace, emit, window, cx)
             })
     }
 }
@@ -526,10 +610,15 @@ impl Render for Explorer {
                 }
             }))
             .on_action(cx.listener(|explorer, _: &Copy, _, cx| {
-                if let Some(names) = names(&explorer.chosen()) {
-                    cx.emit(Action::Copy(names));
+                let chosen = explorer.chosen();
+                let sources = chosen.iter().map(|node| (node.target == Target::Source).then_some(node.source));
+                match sources.collect::<Option<Vec<_>>>().filter(|sources| !sources.is_empty()) {
+                    Some(sources) => cx.emit(Action::CopySources(sources)),
+                    None => names(&chosen).into_iter().for_each(|names| cx.emit(Action::Copy(names))),
                 }
             }))
+            .on_action(cx.listener(|_, _: &Paste, _, cx| cx.emit(Action::PasteSources)))
+            .on_drop(cx.listener(|explorer, dragged: &DraggedLine, _, cx| explorer.drop_on(dragged, None, cx)))
             .on_action(cx.listener(|explorer, _: &SelectAll, _, cx| {
                 explorer.selection.neighbours(&explorer.nodes);
                 cx.notify();
@@ -544,6 +633,28 @@ impl Render for Explorer {
             .child(list)
             .vertical_scrollbar(&self.scroll);
         panel.child(tree)
+    }
+}
+
+/// What moves with this line, if the user can arrange it.
+fn moved(node: &Node) -> Option<Moved> {
+    match &node.target {
+        Target::Source => Some(Moved::Sources(vec![node.source])),
+        Target::SourceFolder(path) => Some(Moved::Folder(path.clone())),
+        _ => None,
+    }
+}
+
+/// A data source or a folder of them on its way to another place, which follows the pointer.
+#[derive(Clone)]
+struct DraggedLine {
+    moved: Moved,
+    label: SharedString,
+}
+
+impl Render for DraggedLine {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        dragged_label(self.label.clone(), cx)
     }
 }
 

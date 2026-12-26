@@ -54,6 +54,7 @@ mod secrets;
 mod session;
 mod settings;
 mod source;
+pub mod source_folders;
 mod sql_log;
 pub mod status;
 mod store;

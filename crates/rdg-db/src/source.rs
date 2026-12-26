@@ -167,6 +167,9 @@ pub struct DataSource {
     #[serde(skip)]
     pub parent: Option<Uuid>,
     pub name: String,
+    /// Where it is in the explorer, such as `work/billing`. Empty for the top level.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub folder: String,
     pub engine: Engine,
     /// For DynamoDB the URL, or nothing for that of AWS.
     #[serde(default)]
@@ -205,6 +208,7 @@ impl DataSource {
             id: Uuid::new_v4(),
             parent: None,
             name: String::new(),
+            folder: String::new(),
             engine,
             host: if engine.is_file() || engine == Engine::DynamoDb { String::new() } else { "localhost".into() },
             port: engine.default_port(),

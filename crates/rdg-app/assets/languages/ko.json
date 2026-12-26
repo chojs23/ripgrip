@@ -956,7 +956,18 @@
     "Copy DDL": "DDL 복사",
     "DDL to Console": "DDL을 콘솔로",
     "DDL of {objects}": "{objects}의 DDL",
-    "DDL of {objects} copied": "{objects}의 DDL 복사 완료"
+    "DDL of {objects} copied": "{objects}의 DDL 복사 완료",
+    "{sources} copied, without passwords": "{sources} 복사 완료 (비밀번호는 제외)",
+    "{sources} added": "{sources} 추가 완료",
+    "There is no data source on the clipboard": "클립보드에 데이터 소스가 없습니다",
+    "Rename Folder": "폴더 이름 바꾸기",
+    "Paste Data Source": "데이터 소스 붙여넣기",
+    "Up": "위로",
+    "Down": "아래로",
+    "Top Level": "맨 위 단계",
+    "Dissolve Folder": "폴더 풀기",
+    "Move Up": "위로 옮기기",
+    "Move Down": "아래로 옮기기"
   },
   "messages": {
     "Schema": "스키마",

@@ -1,38 +1,156 @@
 //! What the menus of the tree offer.
 
 use gpui_kit::{
-    App,
-    component::menu::{PopupMenu, PopupMenuItem},
-    prelude::FluentBuilder as _,
+    App, Context, Entity, Window,
+    assets::IconName,
+    component::{
+        Icon,
+        menu::{PopupMenu, PopupMenuItem},
+    },
+    prelude::{FluentBuilder as _, *},
     px,
 };
 use rdg_db::{
-    DataSource, Engine, ObjectKind, TableKind,
+    DataSource, Engine, ObjectKind, SourceColor, TableKind,
     change::{self, Item},
+    source_folders::{self, Moved, parent},
     template,
 };
+use uuid::Uuid;
 
 use super::tree::{Node, Target, ddl_of, names, open_object, opening, removal};
 use crate::{
     action::{Action, DdlPlace},
     language::tr,
+    source_dialog::color_name,
+    theme::{self, dp},
     workspace::Workspace,
 };
 
 pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone + 'static) -> PopupMenu {
-    Engine::ALL.into_iter().fold(menu.min_w(px(160.)), |menu, engine| {
-        let emit = emit.clone();
-        menu.item(PopupMenuItem::new(engine.label()).on_click(move |_, _, cx| emit(Action::NewSource(engine), cx)))
-    })
+    Engine::ALL
+        .into_iter()
+        .fold(menu.min_w(px(160.)), |menu, engine| {
+            let emit = emit.clone();
+            menu.item(PopupMenuItem::new(engine.label()).on_click(move |_, _, cx| emit(Action::NewSource(engine), cx)))
+        })
+        .separator()
+        .item(PopupMenuItem::new(tr!("Paste Data Source")).on_click(move |_, _, cx| emit(Action::PasteSources, cx)))
 }
 
+/// Where data sources are now, and how they look. Its menus change that.
+struct Arrangement {
+    moved: Moved,
+    /// With those in a folder.
+    sources: Vec<Uuid>,
+    /// `None` if they have several.
+    color: Option<Option<SourceColor>>,
+    folder: String,
+    /// All that there are.
+    folders: Vec<String>,
+}
+
+impl Arrangement {
+    /// `None` if these are not only data sources, or a single folder of them.
+    fn of(nodes: &[Node], workspace: &Workspace) -> Option<Self> {
+        let moved = match nodes {
+            [Node { target: Target::SourceFolder(path), .. }] => Moved::Folder(path.clone()),
+            _ => {
+                let ids = nodes.iter().map(|node| (node.target == Target::Source).then_some(node.source));
+                Moved::Sources(ids.collect::<Option<_>>()?)
+            }
+        };
+        let is_in = |source: &&DataSource| match &moved {
+            Moved::Sources(ids) => ids.contains(&source.id),
+            Moved::Folder(path) => source.folder == *path || source.folder.starts_with(&format!("{path}/")),
+        };
+        let sources: Vec<&DataSource> = workspace.sources().iter().filter(is_in).collect();
+        let first = sources.first()?;
+        let color = sources.iter().all(|source| source.color == first.color).then_some(first.color);
+        let folder = match &moved {
+            Moved::Sources(_) => first.folder.clone(),
+            Moved::Folder(path) => parent(path).to_owned(),
+        };
+        let sources = sources.iter().map(|source| source.id).collect();
+        Some(Self { sources, color, folder, folders: source_folders::folders(workspace.sources()), moved })
+    }
+
+    fn items(
+        self,
+        menu: PopupMenu,
+        emit: impl Fn(Action, &mut App) + Clone + 'static,
+        window: &mut Window,
+        cx: &mut Context<PopupMenu>,
+    ) -> PopupMenu {
+        let Self { moved, sources, color: now, folder, folders } = self;
+        let item = move |label: String, action: Action| {
+            let emit = emit.clone();
+            PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
+        };
+        let colored = item.clone();
+        let menu = menu.submenu(tr!("Color"), window, cx, move |menu, _, _| {
+            std::iter::once(None).chain(SourceColor::ALL.map(Some)).fold(menu, |menu, color| {
+                let action = Action::ColorSources { sources: sources.clone(), color };
+                let icon = color
+                    .map(|color| Icon::new(IconName::Database).size(dp(14.)).text_color(theme::source_color(color)));
+                let item = colored(color_name(color).to_owned(), action).checked(now == Some(color));
+                menu.item(match icon {
+                    Some(icon) => item.icon(icon),
+                    None => item,
+                })
+            })
+        });
+        menu.submenu(tr!("Move"), window, cx, move |menu, _, _| {
+            let is_one = !matches!(&moved, Moved::Sources(ids) if ids.len() > 1);
+            let shift = |up| Action::ShiftSources { moved: moved.clone(), up };
+            let to =
+                |folder: &str| Action::MoveSources { moved: moved.clone(), folder: folder.to_owned(), before: None };
+            let menu = menu.when(is_one, |menu| {
+                menu.item(item(tr!("Up").into(), shift(true))).item(item(tr!("Down").into(), shift(false))).separator()
+            });
+            let menu = menu.item(item(tr!("Top Level").into(), to("")).checked(folder.is_empty()));
+            let others = folders.iter().filter(|path| moved != Moved::Folder((*path).clone()));
+            others
+                .fold(menu, |menu, path| menu.item(item(path.clone(), to(path)).checked(*path == folder)))
+                .separator()
+                .item(item(tr!("New Folder…").into(), Action::NewSourceFolder(moved.clone())))
+        })
+    }
+}
+
+/// The menu of these lines. Usually there is one.
 pub(super) fn context_menu(
     menu: PopupMenu,
-    node: &Node,
-    engine: Engine,
-    has_schemas: bool,
+    nodes: &[Node],
+    workspace: &Entity<Workspace>,
     emit: impl Fn(Action, &mut App) + Clone + 'static,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
+    let [node] = nodes else { return several_menu(menu, nodes, workspace, emit, window, cx) };
+    let menu = open_menu(menu, node, workspace, emit.clone(), window, cx);
+    match workspace.read(cx).source(node.source).filter(|source| !source.read_only) {
+        Some(source) => change_menu(menu, node, source, emit),
+        None => menu,
+    }
+}
+
+/// Offers everything that leaves the database as it is.
+fn open_menu(
+    menu: PopupMenu,
+    node: &Node,
+    workspace: &Entity<Workspace>,
+    emit: impl Fn(Action, &mut App) + Clone + 'static,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let known = workspace.read(cx);
+    let engine = known.source(node.source).map_or(Engine::Sqlite, |source| source.engine);
+    // With several databases, the schemas are under one of them.
+    let has_schemas = known.catalog(node.source).is_some_and(|catalog| {
+        catalog.schemas.len() > 1 && (node.target == Target::Database || catalog.databases.is_empty())
+    });
+    let arrangement = Arrangement::of(std::slice::from_ref(node), known);
     let item = |label: &'static str, action: Action| {
         let emit = emit.clone();
         PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
@@ -40,7 +158,22 @@ pub(super) fn context_menu(
     let beside = opening(node).map(|action| item(tr!("Open in Right Split"), Action::OpenBeside(Box::new(action))));
     let source = node.source;
     let menu = menu.min_w(px(180.));
+    let arrange = |menu: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>| match arrangement {
+        Some(arrangement) => arrangement.items(menu, emit.clone(), window, cx),
+        None => menu,
+    };
     match &node.target {
+        Target::SourceFolder(path) => {
+            let new = emit.clone();
+            let menu = menu
+                .submenu(tr!("New Data Source"), window, cx, move |menu, _, _| new_source_menu(menu, new.clone()))
+                .separator();
+            arrange(menu, window, cx)
+                .item(item(tr!("Rename…"), Action::RenameSourceFolder(path.clone())))
+                .item(item(tr!("Dissolve Folder"), Action::DissolveSourceFolder(path.clone())))
+                .separator()
+                .item(item(tr!("Copy Name"), Action::Copy(node.label.to_string())))
+        }
         Target::Source => menu
             .item(item(tr!("New Query Console"), Action::NewConsole(source)))
             .item(item(tr!("Refresh"), Action::Refresh(source)))
@@ -48,7 +181,9 @@ pub(super) fn context_menu(
             .when(engine.has_status(), |menu| menu.item(item(tr!("Show Status"), Action::ShowStatus(source))))
             .separator()
             .item(item(tr!("Properties…"), Action::EditSource(source)))
+            .item(item(tr!("Copy"), Action::CopySources(vec![source])))
             .item(item(tr!("Duplicate"), Action::DuplicateSource(source)))
+            .map(|menu| arrange(menu, window, cx))
             .item(item(tr!("Remove…"), Action::RemoveSources(vec![source])))
             .separator()
             .item(item(tr!("Copy Name"), Action::Copy(node.label.to_string()))),
@@ -112,12 +247,16 @@ pub(super) fn context_menu(
 }
 
 /// For several lines, with what makes sense for all of them.
-pub(super) fn several_menu(
+fn several_menu(
     menu: PopupMenu,
     nodes: &[Node],
-    workspace: &Workspace,
+    workspace: &Entity<Workspace>,
     emit: impl Fn(Action, &mut App) + Clone + 'static,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
+    let arrangement = Arrangement::of(nodes, workspace.read(cx));
+    let sources = arrangement.as_ref().map(|arrangement| Action::CopySources(arrangement.sources.clone()));
     let item = |label: &'static str, actions: Vec<Action>| {
         let emit = emit.clone();
         PopupMenuItem::new(label).on_click(move |_, _, cx| actions.iter().for_each(|action| emit(action.clone(), cx)))
@@ -125,16 +264,19 @@ pub(super) fn several_menu(
     let all = |action: fn(&Node) -> Option<Action>| nodes.iter().map(action).collect::<Option<Vec<_>>>();
     let refresh = all(|node| (node.target == Target::Source).then_some(Action::Refresh(node.source)));
     let removal = removal(nodes).filter(|action| match action {
-        Action::Drop { source, items } => workspace.source(*source).is_some_and(|source| {
+        Action::Drop { source, items } => workspace.read(cx).source(*source).is_some_and(|source| {
             !source.read_only && items.iter().all(|item| change::drop(source.engine, item, false).is_some())
         }),
         _ => true,
     });
+    let engine = workspace.read(cx).source(nodes[0].source).map(|source| source.engine);
     menu.min_w(px(180.))
         .when_some(all(opening), |menu, open| menu.item(item(tr!("Open"), open)))
         .when_some(refresh, |menu, refresh| menu.item(item(tr!("Refresh"), refresh)))
+        .when_some(sources, |menu, copy| menu.item(item(tr!("Copy"), vec![copy])))
         .when_some(names(nodes), |menu, names| menu.item(item(tr!("Copy Names"), vec![Action::Copy(names)])))
-        .when_some(workspace.source(nodes[0].source), |menu, source| ddl_items(menu, nodes, source.engine, &emit))
+        .when_some(engine, |menu, engine| ddl_items(menu, nodes, engine, &emit))
+        .when_some(arrangement, |menu, arrangement| arrangement.items(menu.separator(), emit.clone(), window, cx))
         .when_some(removal, |menu, removal| {
             let label = match removal {
                 Action::RemoveSources(_) => tr!("Remove…"),
@@ -162,7 +304,7 @@ fn ddl_items(
 }
 
 /// Offers the changes that the engine has statements for.
-pub(super) fn change_menu(
+fn change_menu(
     menu: PopupMenu,
     node: &Node,
     DataSource { engine, database, .. }: &DataSource,

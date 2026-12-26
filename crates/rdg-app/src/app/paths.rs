@@ -55,7 +55,7 @@ impl MainWindow {
                 let mut source = DataSource::new(Engine::Sqlite);
                 source.database = path.display().to_string();
                 let backend = self.workspace.read(cx).backend.clone();
-                SourceDialog::create_from(source, backend, self.on_confirm(cx), window, cx);
+                SourceDialog::create(source, backend, self.on_confirm(cx), window, cx);
             } else {
                 self.open_file(path.clone(), window, cx);
             }

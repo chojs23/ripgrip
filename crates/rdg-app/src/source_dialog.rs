@@ -78,12 +78,8 @@ enum Test {
 }
 
 impl SourceDialog {
-    pub fn create(engine: Engine, backend: Backend, on_confirm: OnConfirm, window: &mut Window, cx: &mut App) {
-        Self::open(DataSource::new(engine), true, false, backend, on_confirm, window, cx);
-    }
-
-    /// Starts with some settings that are known already.
-    pub fn create_from(source: DataSource, backend: Backend, on_confirm: OnConfirm, window: &mut Window, cx: &mut App) {
+    /// Starts with what is known already.
+    pub fn create(source: DataSource, backend: Backend, on_confirm: OnConfirm, window: &mut Window, cx: &mut App) {
         Self::open(source, true, false, backend, on_confirm, window, cx);
     }
 
@@ -431,14 +427,7 @@ impl SourceDialog {
 
     fn color_choice(&self, color: Option<SourceColor>, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = palette(cx);
-        let label = SharedString::from(match color {
-            None => tr!("No color"),
-            Some(SourceColor::Red) => tr!("Red"),
-            Some(SourceColor::Orange) => tr!("Orange"),
-            Some(SourceColor::Green) => tr!("Green"),
-            Some(SourceColor::Blue) => tr!("Blue"),
-            Some(SourceColor::Violet) => tr!("Violet"),
-        });
+        let label = SharedString::from(color_name(color));
         let chosen = self.source.color == color;
         let dot = div().size(dp(14.)).rounded_full().map(|dot| match color {
             Some(color) => dot.bg(theme::source_color(color)),
@@ -498,6 +487,17 @@ impl Render for SourceDialog {
             .child(self.rows(cx))
             .children(self.test_result(cx))
             .child(h_flex().justify_between().pt(dp(4.)).child(test).child(buttons))
+    }
+}
+
+pub fn color_name(color: Option<SourceColor>) -> &'static str {
+    match color {
+        None => tr!("No color"),
+        Some(SourceColor::Red) => tr!("Red"),
+        Some(SourceColor::Orange) => tr!("Orange"),
+        Some(SourceColor::Green) => tr!("Green"),
+        Some(SourceColor::Blue) => tr!("Blue"),
+        Some(SourceColor::Violet) => tr!("Violet"),
     }
 }
 

@@ -25,7 +25,7 @@ use crate::{
         tab::{Tab, titles},
     },
     language::tr,
-    theme::{ISLAND_GAP, TEXT, dp, palette, pixels},
+    theme::{ISLAND_GAP, dp, palette, pixels},
     widgets::{self, closable_tab, icon_button, island, opens_menu, pinned_tab, toolbar},
 };
 
@@ -155,23 +155,30 @@ impl MainWindow {
         let [.., full_name] = view.names(cx);
         let dragged = DraggedTab { id, title: title.clone() };
         let drop_edge = colors.accent;
-        let element = widgets::tab(("tab", index).into(), view.icon(cx), view.tint(&colors, cx), shown, selected, cx)
-            .when(selected && !is_current, |tab| {
-                tab.bg(colors.selected_inactive).border_color(gpui_kit::transparent_black())
-            })
-            .when(tab.preview, |tab| tab.border_dashed().border_color(colors.tab_edge))
-            .on_click(cx.listener(move |app, event: &ClickEvent, window, cx| {
-                if let Some(tab) = app.tabs.tab_mut(id) {
-                    tab.preview &= event.click_count() < 2;
-                }
-                app.activate(id, window, cx);
-            }))
-            .tooltip(move |window, cx| Tooltip::new(full_name.clone()).build(window, cx))
-            .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
-            .drag_over::<DraggedTab>(move |style, _, _, _| style.border_color(drop_edge))
-            .on_drop(cx.listener(move |app, dragged: &DraggedTab, window, cx| {
-                app.move_tab(dragged.id, group_id, index, window, cx);
-            }));
+        let element = widgets::tab(
+            ("tab", index).into(),
+            view.icon(cx),
+            view.tint(self.workspace.read(cx), &colors, cx),
+            shown,
+            selected,
+            cx,
+        )
+        .when(selected && !is_current, |tab| {
+            tab.bg(colors.selected_inactive).border_color(gpui_kit::transparent_black())
+        })
+        .when(tab.preview, |tab| tab.border_dashed().border_color(colors.tab_edge))
+        .on_click(cx.listener(move |app, event: &ClickEvent, window, cx| {
+            if let Some(tab) = app.tabs.tab_mut(id) {
+                tab.preview &= event.click_count() < 2;
+            }
+            app.activate(id, window, cx);
+        }))
+        .tooltip(move |window, cx| Tooltip::new(full_name.clone()).build(window, cx))
+        .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+        .drag_over::<DraggedTab>(move |style, _, _, _| style.border_color(drop_edge))
+        .on_drop(cx.listener(move |app, dragged: &DraggedTab, window, cx| {
+            app.move_tab(dragged.id, group_id, index, window, cx);
+        }));
         let app = cx.weak_entity();
         let element = match tab.pinned {
             true => pinned_tab(element, &title, cx, cx.listener(move |app, _, _, cx| app.toggle_pin(id, cx))),
@@ -254,17 +261,7 @@ struct DraggedTab {
 
 impl Render for DraggedTab {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = palette(cx);
-        div()
-            .px(dp(10.))
-            .py(dp(4.))
-            .rounded(dp(6.))
-            .bg(colors.tab_selected)
-            .border_1()
-            .border_color(colors.tab_edge)
-            .text_size(TEXT)
-            .text_color(colors.text)
-            .child(self.title.clone())
+        widgets::dragged_label(self.title.clone(), cx)
     }
 }
 

@@ -15,6 +15,7 @@ mod panels;
 mod paths;
 mod places;
 mod portable;
+mod sources;
 mod status_bar;
 mod tab;
 mod tab_area;
@@ -40,7 +41,7 @@ use gpui_kit::{
 };
 use rdg_db::{
     Console, DataSource, DbError, DbObject, Ended, ErrorKind, Look, ObjectKind, Outcome, Panel, PanelLayout, SavedTab,
-    SecretStore, Settings, Store, TabContent, TableKind, WindowState, change::Item,
+    SecretStore, Settings, Store, TabContent, TableKind, WindowState, change::Item, source_folders,
 };
 use uuid::Uuid;
 
@@ -439,7 +440,27 @@ impl MainWindow {
         let source = |id: &Uuid| self.workspace.read(cx).source(*id).cloned();
         match action {
             Action::NewSource(engine) => {
-                SourceDialog::create(*engine, backend, self.on_confirm(cx), window, cx);
+                let folder = self.explorer.read(cx).current_folder(cx);
+                let source = DataSource { folder, ..DataSource::new(*engine) };
+                SourceDialog::create(source, backend, self.on_confirm(cx), window, cx);
+            }
+            Action::CopySources(ids) => self.copy_sources(ids, cx),
+            Action::PasteSources => self.paste_sources(cx),
+            Action::ColorSources { sources: ids, color } => self.arrange_sources(
+                |sources| sources.iter_mut().filter(|s| ids.contains(&s.id)).for_each(|source| source.color = *color),
+                cx,
+            ),
+            Action::MoveSources { moved, folder, before } => {
+                self.arrange_sources(|sources| source_folders::move_to(sources, moved, folder, *before), cx);
+            }
+            Action::ShiftSources { moved, up } => {
+                self.arrange_sources(|sources| source_folders::shift(sources, moved, *up), cx);
+            }
+            Action::NewSourceFolder(moved) => self.new_source_folder(moved.clone(), window, cx),
+            Action::RenameSourceFolder(folder) => self.rename_source_folder(folder, window, cx),
+            Action::DissolveSourceFolder(folder) => {
+                let to = source_folders::parent(folder);
+                self.arrange_sources(|sources| source_folders::rename_folder(sources, folder, to), cx);
             }
             Action::EditSource(id) => {
                 if let Some(source) = source(id) {
