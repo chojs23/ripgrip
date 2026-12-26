@@ -82,6 +82,7 @@ use crate::{
     files::{SqlFile, choose_file, choose_new_file},
     files_panel::{self, FilesPanel},
     go_to::{self, Scope},
+    grants_dialog::GrantsForm,
     grid,
     import_dialog::ImportForm,
     import_new_dialog::ImportNewForm,
@@ -90,6 +91,7 @@ use crate::{
     language::{self, counted, tr},
     notifications::Notifications,
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
+    roles_dialog::RolesForm,
     schema_dialog::SchemaDialog,
     search_list,
     settings::{self, settings},
@@ -693,6 +695,24 @@ impl MainWindow {
                     let _ = app.update(cx, |app, cx| app.dropped(id, &old, window, cx));
                 };
                 RemoveForm::open(Removal::Drop(items.clone()), source, &workspace, on_done, window, cx);
+            }
+            Action::ShowGrants { source, on } => {
+                let Some(source) = self.workspace.read(cx).source(*source).cloned() else { return };
+                let (app, workspace) = (cx.weak_entity(), self.workspace.clone());
+                let on_done = move |name: String, _: &mut Window, cx: &mut App| {
+                    let status = Status { text: tr!("Permissions on {name} changed", name), is_error: false };
+                    let _ = app.update(cx, |app, cx| app.say(status, cx));
+                };
+                GrantsForm::open(on.clone(), source, &workspace, on_done, window, cx);
+            }
+            Action::ShowRoles(source) => {
+                let Some(source) = self.workspace.read(cx).source(*source).cloned() else { return };
+                let (app, workspace) = (cx.weak_entity(), self.workspace.clone());
+                let on_done = move |_: &mut Window, cx: &mut App| {
+                    let status = Status { text: tr!("Users and roles changed").into(), is_error: false };
+                    let _ = app.update(cx, |app, cx| app.say(status, cx));
+                };
+                RolesForm::open(source, &workspace, on_done, window, cx);
             }
             Action::Truncate { source: id, table } => {
                 let Some(source) = self.writable(*id, cx) else { return };

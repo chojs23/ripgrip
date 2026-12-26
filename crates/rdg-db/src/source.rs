@@ -65,6 +65,11 @@ impl Engine {
         matches!(self, Engine::Postgres | Engine::Mysql)
     }
 
+    /// Whether it has users that get rights with SQL.
+    pub fn has_users(self) -> bool {
+        matches!(self, Engine::Postgres | Engine::Mysql)
+    }
+
     /// Whether it can be asked how it is doing. AWS keeps that in another service.
     pub fn has_status(self) -> bool {
         self != Engine::DynamoDb

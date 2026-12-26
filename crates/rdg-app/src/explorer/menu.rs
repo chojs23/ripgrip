@@ -13,6 +13,7 @@ use gpui_kit::{
 use rdg_db::{
     DataSource, Engine, ObjectKind, Settings, SourceColor, TableKind,
     change::{self, Item},
+    grants::Securable,
     source_folders::{self, Moved, parent},
     template,
 };
@@ -162,10 +163,38 @@ pub(super) fn context_menu(
 ) -> PopupMenu {
     let [node] = nodes else { return several_menu(menu, nodes, workspace, emit, window, cx) };
     let menu = open_menu(menu, node, workspace, emit.clone(), window, cx);
-    match workspace.read(cx).source(node.source).filter(|source| !source.read_only) {
-        Some(source) => change_menu(menu, node, source, emit),
-        None => menu,
-    }
+    let workspace = workspace.read(cx);
+    // It takes a connection to look at rights, so the password is known by then.
+    let is_connected = workspace.catalog(node.source).is_some();
+    let Some(source) = workspace.source(node.source) else { return menu };
+    let menu = if is_connected { rights_menu(menu, node, source.engine, emit.clone()) } else { menu };
+    if source.read_only { menu } else { change_menu(menu, node, source, emit) }
+}
+
+/// Offers to show who may do what. With a read-only data source, that is all there is to it.
+fn rights_menu(
+    menu: PopupMenu,
+    node: &Node,
+    engine: Engine,
+    emit: impl Fn(Action, &mut App) + Clone + 'static,
+) -> PopupMenu {
+    let source = node.source;
+    let on = match &node.target {
+        _ if !engine.has_users() => None,
+        Target::Source if engine == Engine::Mysql => Some(Securable::Server),
+        Target::Database if engine == Engine::Postgres => Some(Securable::Database(node.label.to_string())),
+        Target::Schema(schema) => Some(Securable::Schema(schema.clone())),
+        Target::Object(object) => Some(Securable::Object(object.clone())),
+        _ => None,
+    };
+    let has_roles = engine.has_users() && matches!(node.target, Target::Source | Target::Database);
+    let roles = has_roles.then_some((tr!("Users and Roles…"), Action::ShowRoles(source)));
+    let grants = on.map(|on| (tr!("Permissions…"), Action::ShowGrants { source, on }));
+    let menu = menu.when(roles.is_some() || grants.is_some(), PopupMenu::separator);
+    roles.into_iter().chain(grants).fold(menu, |menu, (label, action)| {
+        let emit = emit.clone();
+        menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx)))
+    })
 }
 
 /// Offers everything that leaves the database as it is.

@@ -35,6 +35,7 @@ similar.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+postgres-protocol.workspace = true
 tokio-postgres.workspace = true
 tokio-postgres-rustls.workspace = true
 tokio-rustls.workspace = true

@@ -2,7 +2,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use rdg_db::{
     Bookmark, Console, DbObject, Engine, Panel, ResultSet, SavedTab, Secret, SourceColor, change::Item,
-    key_commands::span_text, source_folders::Moved,
+    grants::Securable, key_commands::span_text, source_folders::Moved,
 };
 use uuid::Uuid;
 
@@ -184,6 +184,13 @@ pub enum Action {
         source: Uuid,
         schema: String,
     },
+    /// Shows who may do what with this, and lets the user change it.
+    ShowGrants {
+        source: Uuid,
+        on: Securable,
+    },
+    /// Shows the users and roles of a server, and lets the user change them.
+    ShowRoles(Uuid),
     /// Asks which schemas of a database the explorer shows.
     ChooseSchemas(Uuid),
     HideSchema {

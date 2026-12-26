@@ -24,10 +24,12 @@ use rdg_db::{
     dump::Dump,
     edit::{self, EditTarget, NewValue, RowChange, RowKey},
     export::{self, Exporter, FileExporter, FileFormat, Format},
+    grants::{Grantee, Right, Securable, Through, Wishes},
     guess::guess,
     import::Import,
     navigate,
     records::{Layout, Preview},
+    roles::{Flag, Holding, Passwords, Role, RoleDraft},
     script::Script,
     sheet::SheetFormat,
     status::{ListedSession, Measure, Stop},
@@ -1108,6 +1110,149 @@ async fn sessions_start_with_the_sql_of_their_data_source(server: Server) {
     fixture.source.startup = "SELECT nothing".into();
     let error = Session::connect(&fixture.source, &credentials(), &Tunnels::default()).await.err().unwrap();
     assert!(error.message.starts_with("The startup SQL has failed: "), "{error:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn gives_and_takes_rights() {
+    for server in [Server::Postgres, Server::Mysql, Server::Mariadb] {
+        let fixture = Fixture::new(server).await;
+        let mut session = fixture.shop().await;
+        let engine = fixture.source.engine;
+        // Users belong to the whole server, so each run has its own.
+        let name = format!("u{}", &fixture.schema[1..20]);
+        let (user, quoted) = match engine {
+            Engine::Postgres => (Grantee::Role(name.clone()), name),
+            _ => (Grantee::User { name: name.clone(), host: "%".into() }, format!("'{name}'@'%'")),
+        };
+        let create = if engine == Engine::Postgres { "ROLE" } else { "USER" };
+        run(&mut session, &format!("CREATE {create} {quoted}")).await;
+        let body = if engine == Engine::Postgres { "LANGUAGE sql AS 'SELECT 1'" } else { "DETERMINISTIC RETURN 1" };
+        run(&mut session, &format!("CREATE FUNCTION one() RETURNS INT {body}")).await;
+
+        let schema = fixture.schema.clone();
+        let object = |name: &str, kind| Securable::Object(DbObject { schema: schema.clone(), name: name.into(), kind });
+        let function = ObjectKind::Routine { kind: RoutineKind::Function, arguments: String::new() };
+        let (first, second) = if engine == Engine::Postgres { ("USAGE", "CREATE") } else { ("SELECT", "CREATE VIEW") };
+        let mut places = vec![
+            (Securable::Schema(schema.clone()), first, second),
+            (object("orders", ObjectKind::Table(TableKind::Table)), "SELECT", "INSERT"),
+            (object("one", function), "EXECUTE", "EXECUTE"),
+        ];
+        match engine {
+            Engine::Postgres => {
+                places.push((Securable::TablesOf(schema.clone()), "SELECT", "UPDATE"));
+                places.push((Securable::Database("rdg".into()), "CREATE", "TEMPORARY"));
+            }
+            _ => places.push((Securable::Server, "SELECT", "PROCESS")),
+        }
+        for (place, first, second) in places {
+            let mut change = async |first_right, second_right| {
+                let wish = |privilege: &str, right| ((user.clone(), privilege.to_owned()), right);
+                let mut wishes = Wishes::from([wish(second, second_right)]);
+                wishes.extend([wish(first, first_right)]);
+                let statements = session.grants(&place).await.unwrap().statements(engine, &wishes);
+                session.execute(&statements).await.unwrap_or_else(|error| panic!("{error} {statements:?}"));
+                let grants = session.grants(&place).await.unwrap();
+                assert!(grants.privileges.iter().any(|name| name == second), "{:?}", grants.privileges);
+                assert_eq!(grants.right(&user, first), first_right, "{statements:?}");
+                assert_eq!(grants.statements(engine, &wishes), [""; 0]);
+            };
+            change(Right::Yes, Right::Yes).await;
+            if engine == Engine::Postgres {
+                change(Right::WithGrant, Right::Yes).await;
+                change(Right::Yes, Right::Yes).await;
+            }
+            change(Right::No, Right::No).await;
+        }
+
+        // A right on more than the table
+        let on =
+            if engine == Engine::Postgres { "orders TO PUBLIC".to_owned() } else { format!("{schema}.* TO {quoted}") };
+        run(&mut session, &format!("GRANT DELETE ON {on}")).await;
+        let table = object("orders", ObjectKind::Table(TableKind::Table));
+        let grants = session.grants(&table).await.unwrap();
+        assert_eq!(grants.right(&user, "DELETE"), Right::No);
+        let through = if engine == Engine::Postgres { Through::Everyone } else { Through::Schema(schema.clone()) };
+        assert_eq!(grants.through(&user, "DELETE").collect::<Vec<_>>(), [&through]);
+
+        run(&mut session, &format!("DROP {create} {quoted}")).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn makes_and_changes_users() {
+    for server in [Server::Postgres, Server::Mysql, Server::Mariadb] {
+        let fixture = Fixture::new(server).await;
+        let mut session = fixture.shop().await;
+        let engine = fixture.source.engine;
+        let named = |start: &str| format!("{start}{}", &fixture.schema[1..20]);
+        let user = |name: String| match engine {
+            Engine::Postgres => Grantee::Role(name),
+            _ => Grantee::User { name, host: "%".into() },
+        };
+        let mut reader = RoleDraft { grantee: user(named("r")), ..RoleDraft::new(engine) };
+        reader.flags.remove(&Flag::Login);
+        let password = "it's \\ secret";
+        let ada = RoleDraft { grantee: user(named("a")), password: password.into(), ..RoleDraft::new(engine) };
+
+        // Changes the roles, and returns them as they are then.
+        let change = async |session: &mut Session, drafts: &[RoleDraft]| {
+            let roles = session.roles().await.unwrap();
+            let shown = roles.statements(engine, drafts, Passwords::Hidden);
+            assert!(!shown.concat().contains("secret"), "{shown:?}");
+            session.execute(&roles.statements(engine, drafts, Passwords::Real)).await.unwrap();
+            let roles = session.roles().await.unwrap().list;
+            let ours = |role: &&Role| role.grantee.label().contains(&fixture.schema[1..20]);
+            let mut ours: Vec<_> = roles.iter().filter(ours).map(RoleDraft::from).collect();
+            ours.sort_by_key(|draft| draft.grantee.label());
+            ours
+        };
+        let source = DataSource { user: named("a"), ..fixture.source.clone() };
+        let login = async |password: &str| {
+            // A new user of MySQL may not use any database yet.
+            let database = if engine == Engine::Mysql { String::new() } else { source.database.clone() };
+            let credentials = Credentials { password: Some(password.into()), ..Credentials::default() };
+            let source = DataSource { database, ..source.clone() };
+            Session::connect(&source, &credentials, &Tunnels::default()).await.map(|_| ())
+        };
+
+        let mut drafts = change(&mut session, &[reader, ada]).await;
+        assert_eq!(drafts.len(), 2);
+        assert!(!drafts[1].flags.contains(&Flag::Login));
+        login(password).await.unwrap();
+
+        let role = drafts[1].grantee.clone();
+        drafts[0].member_of.insert(role.clone());
+        drafts[0].password = "another".into();
+        drafts[0].flags.remove(&Flag::Login);
+        let mut drafts = change(&mut session, &drafts).await;
+        assert!(drafts[0].member_of.contains(&role));
+        login("another").await.unwrap_err();
+
+        drafts[0].member_of.clear();
+        drafts[0].flags.insert(Flag::Login);
+        let mut drafts = change(&mut session, &drafts).await;
+        assert!(drafts[0].member_of.is_empty());
+        login("another").await.unwrap();
+
+        let schema = Securable::Schema(fixture.schema.clone());
+        let right = if engine == Engine::Postgres { "CREATE" } else { "SELECT" };
+        for (wish, count) in [(Right::Yes, 1), (Right::No, 0)] {
+            let wishes = Wishes::from([((drafts[0].grantee.clone(), right.to_owned()), wish)]);
+            let grants = session.grants(&schema).await.unwrap();
+            session.execute(&grants.statements(engine, &wishes)).await.unwrap();
+            let holdings = session.holdings(&drafts[0].grantee).await.unwrap();
+            let start = format!("GRANT {right} ON ");
+            let given =
+                holdings.iter().filter(|holding| matches!(holding, Holding::Grant(sql) if sql.starts_with(&start)));
+            assert_eq!(given.count(), count, "{holdings:?}");
+        }
+
+        drafts.iter_mut().for_each(|draft| draft.is_dropped = true);
+        assert!(change(&mut session, &drafts).await.is_empty());
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

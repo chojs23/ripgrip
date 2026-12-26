@@ -1,0 +1,416 @@
+//! The users and roles of a server: reads them, and writes the SQL that changes them.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use postgres_protocol::password::scram_sha_256;
+
+use crate::{
+    DbError, Engine, Result, Session, Value,
+    catalog::{Row, optional, text},
+    edit::literal,
+    grants::Grantee,
+};
+
+/// Something that a role is or may do on the whole server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Flag {
+    Login,
+    CreateDatabases,
+    CreateRoles,
+    Superuser,
+    Replication,
+    BypassRowSecurity,
+    /// Has the rights of its roles without `SET ROLE`.
+    Inherit,
+}
+
+impl Flag {
+    const POSTGRES: [Self; 7] = [
+        Self::Login,
+        Self::CreateDatabases,
+        Self::CreateRoles,
+        Self::Superuser,
+        Self::Replication,
+        Self::BypassRowSecurity,
+        Self::Inherit,
+    ];
+
+    pub fn all(engine: Engine) -> &'static [Self] {
+        match engine {
+            Engine::Postgres => &Self::POSTGRES,
+            // The others are rights there.
+            Engine::Mysql => &[Self::Login],
+            Engine::Sqlite | Engine::Redis | Engine::DynamoDb => &[],
+        }
+    }
+
+    /// What PostgreSQL calls it. With `NO` before it, it is the opposite.
+    fn keyword(self) -> &'static str {
+        match self {
+            Self::Login => "LOGIN",
+            Self::CreateDatabases => "CREATEDB",
+            Self::CreateRoles => "CREATEROLE",
+            Self::Superuser => "SUPERUSER",
+            Self::Replication => "REPLICATION",
+            Self::BypassRowSecurity => "BYPASSRLS",
+            Self::Inherit => "INHERIT",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Role {
+    pub grantee: Grantee,
+    pub flags: BTreeSet<Flag>,
+    /// The roles that it belongs to. One can be there twice, given by different users.
+    memberships: Vec<Membership>,
+    pub can_have_members: bool,
+    /// Comes with the server, and stays as it is.
+    pub is_builtin: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Membership {
+    role: Grantee,
+    /// Whom PostgreSQL has to be told to take it away again.
+    given_by: Option<String>,
+}
+
+impl Role {
+    pub fn member_of(&self) -> BTreeSet<Grantee> {
+        self.memberships.iter().map(|membership| membership.role.clone()).collect()
+    }
+}
+
+/// All roles of a server.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Roles {
+    pub list: Vec<Role>,
+    /// In MariaDB, a role is something else than a user, and has no host.
+    without_host: bool,
+}
+
+/// How a role should be. It has no `Debug`, as that would show the password.
+#[derive(Clone, PartialEq, Eq)]
+pub struct RoleDraft {
+    pub grantee: Grantee,
+    pub flags: BTreeSet<Flag>,
+    pub member_of: BTreeSet<Grantee>,
+    /// A new one. Empty if it stays as it is.
+    pub password: String,
+    pub is_new: bool,
+    pub is_dropped: bool,
+}
+
+impl RoleDraft {
+    pub fn new(engine: Engine) -> Self {
+        let grantee = match engine {
+            Engine::Mysql => Grantee::User { name: String::new(), host: "%".into() },
+            _ => Grantee::Role(String::new()),
+        };
+        Self {
+            grantee,
+            flags: BTreeSet::from([Flag::Login, Flag::Inherit]),
+            member_of: BTreeSet::new(),
+            password: String::new(),
+            is_new: true,
+            is_dropped: false,
+        }
+    }
+}
+
+impl From<&Role> for RoleDraft {
+    fn from(role: &Role) -> Self {
+        Self {
+            grantee: role.grantee.clone(),
+            flags: role.flags.clone(),
+            member_of: role.member_of(),
+            password: String::new(),
+            is_new: false,
+            is_dropped: false,
+        }
+    }
+}
+
+/// Whether statements are to be shown or to be run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Passwords {
+    Hidden,
+    Real,
+}
+
+impl Passwords {
+    fn literal(self, engine: Engine, password: &str) -> String {
+        let text = match self {
+            Self::Hidden => "********".to_owned(),
+            // The server would keep nothing else either. This way, neither its log nor
+            // `pg_stat_statements` can ever get to see the password.
+            Self::Real if engine == Engine::Postgres => scram_sha_256(password.as_bytes()),
+            Self::Real => password.to_owned(),
+        };
+        literal(engine, &Value::Text(text))
+    }
+}
+
+impl Roles {
+    /// The SQL that makes the roles what the drafts say.
+    pub fn statements(&self, engine: Engine, drafts: &[RoleDraft], passwords: Passwords) -> Vec<String> {
+        let mut drafts = drafts.to_vec();
+        for draft in drafts.iter_mut().filter(|draft| draft.is_new && self.without_host) {
+            if let Grantee::User { name, .. } = &draft.grantee
+                && !draft.flags.contains(&Flag::Login)
+            {
+                draft.grantee = Grantee::Role(name.clone());
+            }
+        }
+        statements(engine, &self.list, &drafts, passwords)
+    }
+}
+
+fn statements(engine: Engine, roles: &[Role], drafts: &[RoleDraft], passwords: Passwords) -> Vec<String> {
+    let before = |draft: &RoleDraft| roles.iter().find(|role| !draft.is_new && role.grantee == draft.grantee);
+    let mut statements = Vec::new();
+    // All roles have to exist before the first one can become a member.
+    for draft in drafts.iter().filter(|draft| !draft.is_dropped) {
+        match (engine, before(draft)) {
+            (_, None) => statements.push(create(engine, draft, passwords)),
+            (Engine::Postgres, Some(role)) => {
+                let mut changes: Vec<String> = Flag::POSTGRES
+                    .into_iter()
+                    .filter(|flag| role.flags.contains(flag) != draft.flags.contains(flag))
+                    .map(|flag| option(flag, &draft.flags))
+                    .collect();
+                if !draft.password.is_empty() {
+                    changes.push(format!("PASSWORD {}", passwords.literal(engine, &draft.password)));
+                }
+                if !changes.is_empty() {
+                    statements.push(format!("ALTER ROLE {} WITH {}", draft.grantee.sql(engine), changes.join(" ")));
+                }
+            }
+            (_, Some(role)) => {
+                let user = draft.grantee.sql(engine);
+                if !draft.password.is_empty() {
+                    let password = passwords.literal(engine, &draft.password);
+                    statements.push(format!("ALTER USER {user} IDENTIFIED BY {password}"));
+                }
+                let can_login = draft.flags.contains(&Flag::Login);
+                if role.flags.contains(&Flag::Login) != can_login {
+                    statements.push(format!("ALTER USER {user} ACCOUNT {}", if can_login { "UNLOCK" } else { "LOCK" }));
+                }
+            }
+        }
+    }
+    for draft in drafts.iter().filter(|draft| !draft.is_dropped) {
+        let member = draft.grantee.sql(engine);
+        let role = before(draft);
+        for membership in role.iter().flat_map(|role| &role.memberships) {
+            if !draft.member_of.contains(&membership.role) {
+                let giver = membership.given_by.as_ref().map(|giver| Grantee::Role(giver.clone()).sql(engine));
+                let giver = giver.map(|giver| format!(" GRANTED BY {giver}")).unwrap_or_default();
+                statements.push(format!("REVOKE {} FROM {member}{giver}", membership.role.sql(engine)));
+            }
+        }
+        let had = role.map(Role::member_of).unwrap_or_default();
+        statements
+            .extend(draft.member_of.difference(&had).map(|role| format!("GRANT {} TO {member}", role.sql(engine))));
+    }
+    for draft in drafts.iter().filter(|draft| draft.is_dropped) {
+        let what = if matches!(draft.grantee, Grantee::User { .. }) { "USER" } else { "ROLE" };
+        statements.push(format!("DROP {what} {}", draft.grantee.sql(engine)));
+    }
+    statements
+}
+
+fn option(flag: Flag, flags: &BTreeSet<Flag>) -> String {
+    format!("{}{}", if flags.contains(&flag) { "" } else { "NO" }, flag.keyword())
+}
+
+fn create(engine: Engine, draft: &RoleDraft, passwords: Passwords) -> String {
+    let name = draft.grantee.sql(engine);
+    let can_login = draft.flags.contains(&Flag::Login);
+    if engine != Engine::Postgres {
+        return match can_login {
+            true if draft.password.is_empty() => format!("CREATE USER {name}"),
+            true => format!("CREATE USER {name} IDENTIFIED BY {}", passwords.literal(engine, &draft.password)),
+            false => format!("CREATE ROLE {name}"),
+        };
+    }
+    // A new role has none of them, except the last.
+    let is_other = |flag: &Flag| draft.flags.contains(flag) != (*flag == Flag::Inherit);
+    let mut options: Vec<String> =
+        Flag::POSTGRES.into_iter().filter(is_other).map(|flag| option(flag, &draft.flags)).collect();
+    if !draft.password.is_empty() {
+        options.push(format!("PASSWORD {}", passwords.literal(engine, &draft.password)));
+    }
+    let with = if options.is_empty() { "" } else { " WITH " };
+    format!("CREATE ROLE {name}{with}{}", options.join(" "))
+}
+
+/// Something that a role has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Holding {
+    /// It owns this, and so may do everything with it.
+    Owner(String),
+    /// The SQL that gave it a right.
+    Grant(String),
+}
+
+/// How many of them are read at most.
+pub const MAX_HOLDINGS: usize = 1000;
+
+fn flags(row: &Row, first: usize) -> BTreeSet<Flag> {
+    let is_on = |index: &usize| text(row, first + index) == "1";
+    (0..Flag::POSTGRES.len()).filter(is_on).map(|index| Flag::POSTGRES[index]).collect()
+}
+
+impl Session {
+    pub async fn roles(&mut self) -> Result<Roles> {
+        match self.engine() {
+            Engine::Postgres => self.postgres_roles().await,
+            Engine::Mysql => self.mysql_roles().await,
+            engine => Err(DbError::query(format!("{} has no users", engine.label()))),
+        }
+    }
+
+    async fn postgres_roles(&mut self) -> Result<Roles> {
+        let roles = "SELECT rolname, (rolname ~ '^pg_')::int, rolcanlogin::int, rolcreatedb::int, rolcreaterole::int,
+                            rolsuper::int, rolreplication::int, rolbypassrls::int, rolinherit::int
+                     FROM pg_roles ORDER BY rolname ~ '^pg_', rolcanlogin DESC, rolname";
+        let mut roles: Vec<Role> = self
+            .rows(roles)
+            .await?
+            .iter()
+            .map(|row| Role {
+                grantee: Grantee::Role(text(row, 0)),
+                flags: flags(row, 2),
+                memberships: Vec::new(),
+                can_have_members: true,
+                is_builtin: text(row, 1) == "1",
+            })
+            .collect();
+        // Since version 16, several users can give the same membership, and each one has to be
+        // taken away by itself. What a superuser does counts as done by the first of them.
+        let members = "SELECT pg_get_userbyid(m.member), pg_get_userbyid(m.roleid),
+                              CASE WHEN current_setting('server_version_num')::int >= 160000
+                                        AND m.grantor <> CASE WHEN me.rolsuper THEN 10 ELSE me.oid END
+                                   THEN pg_get_userbyid(m.grantor) END
+                       FROM pg_auth_members m, pg_roles me WHERE me.rolname = current_user ORDER BY 1, 2";
+        let members = self.rows(members).await?;
+        let members = members.iter().map(|row| {
+            let role = Grantee::Role(text(row, 1));
+            (Grantee::Role(text(row, 0)), Membership { role, given_by: optional(row, 2) })
+        });
+        add_members(&mut roles, members);
+        Ok(Roles { list: roles, without_host: false })
+    }
+
+    async fn mysql_roles(&mut self) -> Result<Roles> {
+        let is_mariadb =
+            self.rows("SELECT VERSION() LIKE '%MariaDB%'").await?.first().is_some_and(|r| text(r, 0) == "1");
+        // MariaDB shows neither in `mysql.user`, but keeps them as JSON since version 10.4.
+        let users = match is_mariadb {
+            true => {
+                "SELECT User, Host, JSON_VALUE(Priv, '$.account_locked') <=> 'true' OR JSON_VALUE(Priv, '$.account_locked') <=> '1',
+                        JSON_VALUE(Priv, '$.is_role') <=> 'true' OR JSON_VALUE(Priv, '$.is_role') <=> '1'
+                 FROM mysql.global_priv ORDER BY 4, User, Host"
+            }
+            false => "SELECT User, Host, account_locked = 'Y', 1 FROM mysql.user ORDER BY 3, User, Host",
+        };
+        let rows = self.rows(users).await?;
+        let mut roles: Vec<Role> = rows
+            .iter()
+            .map(|row| {
+                let name = text(row, 0);
+                let is_role = is_mariadb && text(row, 3) == "1";
+                let is_builtin = name.starts_with("mysql.") || name == "mariadb.sys";
+                Role {
+                    is_builtin,
+                    grantee: Grantee::of_mysql(name, text(row, 1)),
+                    flags: (!is_role && text(row, 2) != "1").then_some(Flag::Login).into_iter().collect(),
+                    memberships: Vec::new(),
+                    can_have_members: is_role || (!is_mariadb && !is_builtin),
+                }
+            })
+            .collect();
+        let members = match is_mariadb {
+            true => "SELECT User, Host, Role, '' FROM mysql.roles_mapping ORDER BY 1, 2, 3",
+            false => "SELECT TO_USER, TO_HOST, FROM_USER, FROM_HOST FROM mysql.role_edges ORDER BY 1, 2, 3, 4",
+        };
+        match self.rows(members).await {
+            Ok(rows) => {
+                let members = rows.iter().map(|row| {
+                    let role = Grantee::of_mysql(text(row, 2), text(row, 3));
+                    (Grantee::of_mysql(text(row, 0), text(row, 1)), Membership { role, given_by: None })
+                });
+                add_members(&mut roles, members);
+            }
+            // Version 5.7 has no roles.
+            Err(_) => roles.iter_mut().for_each(|role| role.can_have_members = false),
+        }
+        Ok(Roles { list: roles, without_host: is_mariadb })
+    }
+
+    /// What a role owns and may do, in this database.
+    pub async fn holdings(&mut self, grantee: &Grantee) -> Result<Vec<Holding>> {
+        let engine = self.engine();
+        let role = grantee.sql(engine);
+        if engine == Engine::Mysql {
+            let rows = self.rows(&format!("SHOW GRANTS FOR {role}")).await?;
+            return Ok(rows.iter().map(|row| Holding::Grant(without_hash(&text(row, 0)))).collect());
+        }
+        let Grantee::Role(name) = grantee else { return Ok(Vec::new()) };
+        let name = literal(engine, &Value::Text(name.clone()));
+        let sql = format!(
+            "WITH me AS (SELECT oid FROM pg_roles WHERE rolname = {name}), things (kind, name, owner, acl) AS (
+                 SELECT 1, 'DATABASE ' || quote_ident(datname), datdba, coalesce(datacl, acldefault('d', datdba))
+                 FROM pg_database WHERE NOT datistemplate
+                 UNION ALL
+                 SELECT 2, 'SCHEMA ' || quote_ident(nspname), nspowner, coalesce(nspacl, acldefault('n', nspowner))
+                 FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema'
+                 UNION ALL
+                 SELECT CASE relkind WHEN 'S' THEN 4 ELSE 3 END,
+                        CASE relkind WHEN 'S' THEN 'SEQUENCE ' ELSE 'TABLE ' END || format('%I.%I', nspname, relname),
+                        relowner, coalesce(relacl, acldefault(CASE relkind WHEN 'S' THEN 's' ELSE 'r' END::\"char\", relowner))
+                 FROM pg_class JOIN pg_namespace n ON n.oid = relnamespace
+                 WHERE relkind IN ('r', 'p', 'v', 'm', 'f', 'S') AND nspname !~ '^pg_' AND nspname <> 'information_schema'
+                 UNION ALL
+                 SELECT 5, 'ROUTINE ' || format('%I.%I(%s)', nspname, proname, pg_get_function_identity_arguments(p.oid)),
+                        proowner, coalesce(proacl, acldefault('f', proowner))
+                 FROM pg_proc p JOIN pg_namespace n ON n.oid = pronamespace
+                 WHERE nspname !~ '^pg_' AND nspname <> 'information_schema')
+             SELECT kind, name, NULL, 0 FROM things, me WHERE owner = me.oid
+             UNION ALL
+             SELECT kind, name, string_agg(a.privilege_type, ', ' ORDER BY a.privilege_type), a.is_grantable::int
+             FROM me, things, aclexplode(acl) a WHERE a.grantee = me.oid AND owner <> me.oid GROUP BY 1, 2, 4
+             ORDER BY 1, 2 LIMIT {MAX_HOLDINGS}"
+        );
+        let rows = self.rows(&sql).await?;
+        let holding = |row: &Row| {
+            let name = text(row, 1);
+            match optional(row, 2) {
+                None => Holding::Owner(name),
+                Some(rights) => {
+                    let option = if text(row, 3) == "1" { " WITH GRANT OPTION" } else { "" };
+                    Holding::Grant(format!("GRANT {rights} ON {name} TO {role}{option}"))
+                }
+            }
+        };
+        Ok(rows.iter().map(holding).collect())
+    }
+}
+
+fn add_members(roles: &mut [Role], members: impl Iterator<Item = (Grantee, Membership)>) {
+    let mut places: BTreeMap<Grantee, &mut Role> = roles.iter_mut().map(|role| (role.grantee.clone(), role)).collect();
+    for (member, membership) in members {
+        if let Some(role) = places.get_mut(&member) {
+            role.memberships.push(membership);
+        }
+    }
+}
+
+/// MariaDB shows the hash of the password, which nobody needs to see.
+fn without_hash(sql: &str) -> String {
+    const START: &str = " IDENTIFIED BY PASSWORD '";
+    let Some((before, after)) = sql.split_once(START) else { return sql.to_owned() };
+    format!("{before}{}", after.split_once('\'').map_or("", |(_, rest)| rest))
+}

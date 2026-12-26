@@ -13,6 +13,7 @@ mod language;
 mod navigation;
 mod network;
 mod panels;
+mod rights;
 mod splits;
 mod tasks;
 mod windows;

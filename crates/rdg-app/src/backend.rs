@@ -23,12 +23,14 @@ use rdg_db::{
     copy_result::ResultCopy,
     dump::Dump,
     export::{FileExporter, FileFormat},
+    grants::{Grantee, Grants, Securable},
     guess::{self, FieldGuess},
     import::Import,
     key_edit::KeyEdit,
     key_folders::Folder,
     keys::{Browse, KeyFacts, KeyKind},
     records::{Layout, Preview},
+    roles::{Holding, Roles},
     script::Script,
     status::{ListedSession, ServerStatus, Stop},
     structure::Structure,
@@ -175,6 +177,21 @@ impl Backend {
     pub fn structure(&self, source: &DataSource, schema: &str) -> Job<Result<Structure>> {
         let (source, schema, access) = (source.clone(), schema.to_owned(), self.access.clone());
         self.spawn(async move { connect(&source, &access).await?.structure(&schema).await })
+    }
+
+    pub fn grants(&self, source: &DataSource, on: Securable) -> Job<Result<Grants>> {
+        let (source, access) = (source.clone(), self.access.clone());
+        self.spawn(async move { connect(&source, &access).await?.grants(&on).await })
+    }
+
+    pub fn roles(&self, source: &DataSource) -> Job<Result<Roles>> {
+        let (source, access) = (source.clone(), self.access.clone());
+        self.spawn(async move { connect(&source, &access).await?.roles().await })
+    }
+
+    pub fn holdings(&self, source: &DataSource, grantee: Grantee) -> Job<Result<Vec<Holding>>> {
+        let (source, access) = (source.clone(), self.access.clone());
+        self.spawn(async move { connect(&source, &access).await?.holdings(&grantee).await })
     }
 
     /// Reads the start of a file that is going to be imported.

@@ -6753,6 +6753,7 @@ dependencies = [
  "keyring",
  "log",
  "mysql_async",
+ "postgres-protocol",
  "rdg-sql",
  "regex",
  "rusqlite",

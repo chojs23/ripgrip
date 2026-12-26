@@ -100,6 +100,15 @@ pub enum RoutineKind {
     Procedure,
 }
 
+impl RoutineKind {
+    pub(crate) fn keyword(self) -> &'static str {
+        match self {
+            Self::Function => "FUNCTION",
+            Self::Procedure => "PROCEDURE",
+        }
+    }
+}
+
 impl Catalog {
     pub fn schema(&self, name: &str) -> Option<&Schema> {
         self.schemas.iter().find(|s| s.name.eq_ignore_ascii_case(name))
@@ -158,7 +167,7 @@ impl CatalogQueries {
     }
 }
 
-type Row = Vec<Value>;
+pub(crate) type Row = Vec<Value>;
 
 #[derive(Default)]
 pub(crate) struct Assembler {

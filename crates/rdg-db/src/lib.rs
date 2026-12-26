@@ -6,6 +6,7 @@
 //! - [`structure`]: a whole schema as SQL
 //! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`guess`], [`copy`], [`copy_result`], [`compare`], [`compare_rows`],
 //!   [`chart`], [`diagram`], [`code`], [`complete`], [`find`] and [`navigate`]: features built on top of those
+//! - [`grants`] and [`roles`]: who there is, and who may do what
 //! - [`text_search`]: finds and replaces in many files
 //! - [`text_diff`]: compares two texts
 //! - [`svg`]: what the pictures of diagrams and charts share
@@ -40,6 +41,7 @@ mod excel;
 pub mod export;
 pub mod find;
 mod folders;
+pub mod grants;
 pub mod guess;
 mod history;
 pub mod import;
@@ -56,6 +58,7 @@ mod plan;
 pub mod portable;
 mod proxy;
 pub mod records;
+pub mod roles;
 pub mod script;
 mod secrets;
 mod session;

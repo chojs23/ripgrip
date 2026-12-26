@@ -68,7 +68,7 @@ fn keyword(engine: Engine, kind: &ObjectKind) -> &'static str {
 
 /// The object with everything that tells it from others. In PostgreSQL, routines can
 /// share a name.
-fn signature(engine: Engine, object: &DbObject) -> String {
+pub(crate) fn signature(engine: Engine, object: &DbObject) -> String {
     let path = path(engine, &object.schema, &object.name);
     match &object.kind {
         ObjectKind::Routine { arguments, .. } if engine == Engine::Postgres => format!("{path}({arguments})"),

@@ -59,6 +59,7 @@ tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "macros", "time", "process", "net", "io-util"] }
 tokio-postgres = "0.7"
+postgres-protocol = "0.6"
 tokio-postgres-rustls = { version = "0.14", default-features = false, features = ["ring"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 unicode-width = "0.2"
