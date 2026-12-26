@@ -26,13 +26,15 @@ use gpui_kit::{
     relative,
 };
 use rdg_db::{
-    Catalog, DataSource, DbObject, EditorLook, Engine, ObjectKind,
+    Catalog, DataSource, DbObject, EditorLook, Engine, ObjectKind, RunScope,
     code::{Usages, extend, neighbour, usages},
     complete::Template,
     navigate::Declaration,
     text_search::{FoundLine, TextSearch},
 };
-use rdg_sql::{Dialect, Edit, Token, format, same_place, split, statement_at, toggle_comment, tokenize, unquote};
+use rdg_sql::{
+    Dialect, Edit, Token, format, queries_at, same_place, split, statement_at, toggle_comment, tokenize, unquote,
+};
 use uuid::Uuid;
 
 use self::{
@@ -279,7 +281,10 @@ impl SqlEditor {
                 editor.state.update(cx, |state, cx| state.refresh(cx));
             }
         });
-        let set = settings::observe(cx, |editor, cx| editor.state.update(cx, |state, cx| state.refresh(cx)));
+        let set = settings::observe(cx, |editor, cx| {
+            editor.marked = None;
+            editor.state.update(cx, |state, cx| state.refresh(cx));
+        });
         let mut editor = Self {
             state,
             language,
@@ -509,16 +514,43 @@ impl SqlEditor {
         }
     }
 
-    /// The statements that Execute runs: those in the selection, or the one at the
-    /// caret. Ranges refer to `text`, which is [`Self::text`].
-    pub fn statements_to_run(&self, text: &str, cx: &App) -> Vec<Range<usize>> {
+    /// The places in `text` that Execute can run, which is [`Self::text`]. There is only one if
+    /// something is selected.
+    pub fn choices_to_run(&self, text: &str, scope: RunScope, cx: &App) -> Vec<(RunScope, Vec<Range<usize>>)> {
         let (state, dialect) = (self.state.read(cx), self.dialect());
-        let selection = state.selected_range();
-        if selection.is_empty() {
-            return statement_at(text, state.cursor(), dialect).map(|s| s.range).into_iter().collect();
+        let (selection, caret) = (state.selected_range(), state.cursor());
+        if !selection.is_empty() {
+            let statements = split(&text[selection.clone()], dialect);
+            let moved = |range: Range<usize>| range.start + selection.start..range.end + selection.start;
+            return vec![(scope, statements.into_iter().map(|statement| moved(statement.range)).collect())];
         }
-        let statements = split(&text[selection.clone()], dialect);
-        statements.into_iter().map(|s| s.range.start + selection.start..s.range.end + selection.start).collect()
+        let Some(current) = statement_at(text, caret, dialect).map(|statement| statement.range) else {
+            return Vec::new();
+        };
+        let from = |start| split(text, dialect).into_iter().map(|s| s.range).filter(|s| s.start >= start).collect();
+        match scope {
+            RunScope::Statement => vec![(scope, vec![current])],
+            RunScope::Query => {
+                let query = queries_at(text, caret, dialect).into_iter().next();
+                vec![(scope, vec![query.unwrap_or(current)])]
+            }
+            RunScope::Rest => vec![(scope, from(current.start))],
+            RunScope::Everything => vec![(scope, from(0))],
+            RunScope::Ask => {
+                let queries = queries_at(text, caret, dialect).into_iter().map(|query| (RunScope::Query, vec![query]));
+                let mut choices: Vec<_> = queries.collect();
+                let (rest, all): (Vec<_>, Vec<_>) = (from(current.start), from(0));
+                let is_first = rest.len() == all.len();
+                choices.push((RunScope::Statement, vec![current]));
+                if rest.len() > 1 && !is_first {
+                    choices.push((RunScope::Rest, rest));
+                }
+                if all.len() > 1 {
+                    choices.push((RunScope::Everything, all));
+                }
+                choices
+            }
+        }
     }
 
     fn on_toggle_comment(&mut self, _: &ToggleComment, window: &mut Window, cx: &mut Context<Self>) {
@@ -605,6 +637,9 @@ impl SqlEditor {
             true => range.as_ref().and_then(|_| self.usages(&text, caret, false, cx)).map(|usages| usages.places),
             false => Some(same_as(&text, selection)),
         };
+        let query = range.as_ref().filter(|_| settings::settings(cx).run_scope == RunScope::Query);
+        let query = query.and_then(|_| queries_at(&text, caret, self.dialect()).into_iter().next());
+        let range = query.or(range);
         let color = palette(cx).usage;
         let fill = |place: Range<usize>| RangeDecoration::new(place).with_style(RangeDecorationStyle::Fill);
         // A name that is used only once needs no attention.
@@ -719,7 +754,7 @@ impl SqlEditor {
     fn save_template(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (text, selection) = (self.text(cx), self.state.read(cx).selected_range());
         let sql = match selection.is_empty() {
-            true => self.statements_to_run(&text, cx).first().map(|range| text[range.clone()].to_owned()),
+            true => statement_at(&text, selection.start, self.dialect()).map(|s| text[s.range].to_owned()),
             false => Some(text[selection].to_owned()),
         };
         let (workspace, source) = (self.language.workspace.clone(), self.language.source.get());

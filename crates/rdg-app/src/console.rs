@@ -21,7 +21,8 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
 };
 use rdg_db::{
-    Charset, Console, DataSource, DbError, DbObject, Ended, Engine, Finish, TabContent, TextFormat, Window as RowWindow,
+    Charset, Console, DataSource, DbError, DbObject, Ended, Engine, Finish, RunScope, TabContent, TextFormat,
+    Window as RowWindow,
 };
 use rdg_sql::{Bound, StatementKind, completion_context, inspect, statement_kind, title_before, tokenize};
 use uuid::Uuid;
@@ -35,6 +36,7 @@ use crate::{
     language::{self, counted, tr},
     output::{LogKind, Output, Pane},
     parameters::{Answers, ParameterDialog},
+    pick_dialog::{PickRow, one_line, pick},
     plan_view::PlanView,
     results::{ResultRequest, ResultView, exported},
     settings::settings,
@@ -110,13 +112,20 @@ enum RunKind {
     Export,
 }
 
-/// One statement of a script.
-struct Step {
+/// SQL of the editor that the user wants to run.
+#[derive(Clone)]
+struct Part {
     /// Where it starts in the text.
     start: usize,
-    bound: Bound,
+    sql: String,
     /// From the comment above it.
     title: Option<String>,
+}
+
+/// A part with the values of its parameters.
+struct Step {
+    part: Part,
+    bound: Bound,
 }
 
 /// The text has changed.
@@ -462,12 +471,57 @@ impl ConsoleTab {
         let shown = self.output.read(cx).shown_result().map(|result| result.read(cx).data.clone());
         match shown.filter(|data| data.read(cx).is_editable(cx) && data.read(cx).contains_focus(window, cx)) {
             Some(data) => data.update(cx, |data, cx| data.submit(window, cx)),
-            None => self.execute(window, cx),
+            None => self.execute(settings(cx).run_scope, window, cx),
         }
     }
 
-    fn execute(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.replace_results(self.output.read(cx).unsaved_to_clear(cx), window, cx, Self::run_editor);
+    pub fn execute(&mut self, scope: RunScope, window: &mut Window, cx: &mut Context<Self>) {
+        self.choose_parts(scope, window, cx, |tab, parts, window, cx| {
+            let count = tab.output.read(cx).unsaved_to_clear(cx);
+            tab.replace_results(count, window, cx, move |tab, window, cx| tab.check_and_run(parts.clone(), window, cx));
+        });
+    }
+
+    /// Finds the SQL to run, and asks the user if it can be more than one thing. Without any SQL
+    /// nothing happens.
+    fn choose_parts(
+        &mut self,
+        scope: RunScope,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl Fn(&mut Self, Vec<Part>, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        if self.run.is_some() {
+            return;
+        }
+        let text = self.text(cx);
+        let part = |range: Range<usize>| Part {
+            start: range.start,
+            title: title_before(&text, range.start).map(str::to_owned),
+            sql: text[range].to_owned(),
+        };
+        let choices = self.editor.read(cx).choices_to_run(&text, scope, cx);
+        let choices = choices.into_iter().map(|(scope, ranges)| (scope, ranges.into_iter().map(part).collect()));
+        let mut choices: Vec<(RunScope, Vec<Part>)> = choices.collect();
+        choices.retain(|(_, parts)| !parts.is_empty());
+        if choices.len() < 2 {
+            return choices.into_iter().for_each(|(_, parts)| then(self, parts, window, cx));
+        }
+        let row = |(scope, parts): &(RunScope, Vec<Part>)| PickRow {
+            title: one_line(&parts[0].sql),
+            note: match scope {
+                RunScope::Query => tr!("query").into(),
+                RunScope::Rest => tr!("to the end: {count}", count = counted(parts.len(), "statement")).into(),
+                RunScope::Everything => tr!("everything: {count}", count = counted(parts.len(), "statement")).into(),
+                RunScope::Statement | RunScope::Ask => tr!("statement").into(),
+            },
+        };
+        let rows = choices.iter().map(row).collect();
+        let tab = cx.weak_entity();
+        pick(tr!("Choose What to Execute"), tr!("Words of the SQL"), rows, 0, window, cx, move |index, window, cx| {
+            let parts = choices[index].1.clone();
+            let _ = tab.update(cx, |tab, cx| then(tab, parts, window, cx));
+        });
     }
 
     /// Does something that ends current results, after asking if that would throw away edits.
@@ -497,27 +551,26 @@ impl ConsoleTab {
     }
 
     /// Runs the SQL, after a question if that writes to every row of a table.
-    fn run_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (text, dialect) = (self.text(cx), self.source.engine.dialect());
-        let ranges = self.editor.read(cx).statements_to_run(&text, cx);
-        let warnings = ranges.into_iter().flat_map(|range| inspect(&text[range], dialect));
+    fn check_and_run(&mut self, parts: Vec<Part>, window: &mut Window, cx: &mut Context<Self>) {
+        let dialect = self.source.engine.dialect();
+        let warnings = parts.iter().flat_map(|part| inspect(&part.sql, dialect));
         let risks: Vec<String> = warnings
             .filter(|warning| warning.is_risky)
             .map(|warning| language::message(&warning.message).into_owned())
             .collect();
-        if risks.is_empty() || self.run.is_some() {
-            return self.run_statements(window, cx);
+        if risks.is_empty() {
+            return self.run_parts(parts, window, cx);
         }
         let title = if self.source.engine.has_tables() { tr!("Run Without WHERE?") } else { tr!("Run This Command?") };
         let question = Question { title, message: risks.join("\n"), button: tr!("Run") };
         let tab = cx.weak_entity();
         ask(question, window, cx, move |window, cx| {
-            let _ = tab.update(cx, |tab, cx| tab.run_statements(window, cx));
+            let _ = tab.update(cx, |tab, cx| tab.run_parts(parts.clone(), window, cx));
         });
     }
 
-    fn run_statements(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.with_statements(window, cx, |tab, script, cx| {
+    fn run_parts(&mut self, parts: Vec<Part>, window: &mut Window, cx: &mut Context<Self>) {
+        self.with_values(parts, window, cx, |tab, script, cx| {
             let statements = script.iter().map(|step| step.bound.sql.clone()).collect();
             let output = tab.output.read(cx);
             // A mistake in the SQL leaves no results. The looks wait until it is corrected.
@@ -548,35 +601,37 @@ impl ConsoleTab {
         if !self.source.engine.is_relational() {
             return;
         }
-        self.with_statements(window, cx, move |tab, script, cx| {
-            let statements = script.iter().map(|step| step.bound.sql.clone()).collect();
-            tab.output.update(cx, |output, cx| output.clear_plans(cx));
-            tab.start(RunKind::Script(script), Command::Explain { statements, analyze }, cx);
+        let scope = match settings(cx).run_scope {
+            // Nobody wants the plans of a whole script.
+            RunScope::Rest | RunScope::Everything => RunScope::Statement,
+            scope => scope,
+        };
+        self.choose_parts(scope, window, cx, move |tab, parts, window, cx| {
+            tab.with_values(parts, window, cx, move |tab, script, cx| {
+                let statements = script.iter().map(|step| step.bound.sql.clone()).collect();
+                tab.output.update(cx, |output, cx| output.clear_plans(cx));
+                tab.start(RunKind::Script(script), Command::Explain { statements, analyze }, cx);
+            });
         });
     }
 
-    /// Takes the selected statements, or the one at the caret, and asks for the values
-    /// of their parameters. `then` also gets the place of each in the text.
-    fn with_statements(
+    /// Asks for the values of the parameters.
+    fn with_values(
         &mut self,
+        parts: Vec<Part>,
         window: &mut Window,
         cx: &mut Context<Self>,
         then: impl Fn(&mut Self, Vec<Step>, &mut Context<Self>) + Clone + 'static,
     ) {
-        let text = self.text(cx);
-        let ranges = self.editor.read(cx).statements_to_run(&text, cx);
-        if self.run.is_some() || ranges.is_empty() {
+        if self.run.is_some() {
             return;
         }
         self.editor.update(cx, |editor, cx| editor.clear_error(cx));
-        let statements: Vec<String> = ranges.iter().map(|range| text[range.clone()].to_owned()).collect();
+        let statements: Vec<String> = parts.iter().map(|part| part.sql.clone()).collect();
         let original = statements.clone();
-        let title = |range: &Range<usize>| title_before(&text, range.start).map(str::to_owned);
-        let places: Vec<_> = ranges.iter().map(|range| (range.start, title(range))).collect();
         let tab = cx.weak_entity();
         let on_bound = Rc::new(move |bound: Vec<Bound>, answers: Answers, window: &mut Window, cx: &mut App| {
-            let steps = places.iter().cloned().zip(bound).map(|((start, title), bound)| Step { start, bound, title });
-            let script: Vec<_> = steps.collect();
+            let script: Vec<_> = parts.iter().cloned().zip(bound).map(|(part, bound)| Step { part, bound }).collect();
             let (tab, then, original) = (tab.clone(), then.clone(), original.clone());
             // Without parameters this is called while the tab is still busy here.
             window.defer(cx, move |_, cx| {
@@ -798,7 +853,7 @@ impl ConsoleTab {
         if let Some(Run { kind: RunKind::Script(script), .. }) = &self.run
             && let (Some(step), Some(position)) = (script.get(index), error.position)
         {
-            let offset = step.start + step.bound.original_offset(position);
+            let offset = step.part.start + step.bound.original_offset(position);
             self.editor.update(cx, |editor, cx| editor.show_error(offset, &error.message, cx));
         }
         if let Some(secret) = error.missing_secret() {
@@ -835,7 +890,7 @@ impl ConsoleTab {
         let data = view.read(cx).data.clone();
         data.update(cx, |data, cx| self.looks.iter().for_each(|look| data.go_on_with(look, cx)));
         let name = match self.run.as_ref().map(|run| &run.kind) {
-            Some(RunKind::Script(script)) => script.get(index).and_then(|step| step.title.clone()),
+            Some(RunKind::Script(script)) => script.get(index).and_then(|step| step.part.title.clone()),
             _ => None,
         };
         self.output.update(cx, |output, cx| output.add(Pane::Result(view), name, cx));
@@ -868,7 +923,7 @@ impl ConsoleTab {
         let roll_back = icon_button(IconName::Undo2, tr!("Roll Back"), pending, cx);
         let elapsed = self.run.as_ref().map(|run| format!("{:.1} s", run.started.elapsed().as_secs_f32()));
         toolbar(cx)
-            .child(execute.on_click(cx.listener(|tab, _, window, cx| tab.execute(window, cx))))
+            .child(execute.on_click(cx.listener(|tab, _, window, cx| tab.execute(settings(cx).run_scope, window, cx))))
             .child(cancel.on_click(cx.listener(|tab, _, _, _| tab.session.cancel())))
             .when(is_relational, |bar| {
                 bar.child(self.explain_button(!running, cx)).child(format.on_click(cx.listener(

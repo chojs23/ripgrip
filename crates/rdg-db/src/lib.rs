@@ -90,7 +90,7 @@ pub use secrets::{Credentials, KeychainSecrets, MemorySecrets, Secret, SecretSto
 pub use session::{Canceller, Finish, Flow, Outcome, Session, Sink};
 pub use settings::{
     AfterClosing, CODE_SIZES, Colors, EditorLook, ExplorerLook, Format, Keymap, Keys, Keywords, Language, Look,
-    Settings,
+    RunScope, Settings,
 };
 pub use source::{DataSource, Engine, SourceColor, TlsFiles, TlsMode};
 pub use sql_log::{LogEntry, SqlLog, local_time};

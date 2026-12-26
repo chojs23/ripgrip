@@ -1009,7 +1009,20 @@
     "Time zone": "시간대",
     "Empty for that of the server, or Asia/Seoul, +09:00": "비우면 서버의 시간대. 예: Asia/Seoul, +09:00",
     "Rename Tab": "탭 이름 바꾸기",
-    "{changes} not submitted. Closing loses them.": "아직 반영하지 않은 내용이 있습니다 ({changes}). 닫으면 사라집니다."
+    "{changes} not submitted. Closing loses them.": "아직 반영하지 않은 내용이 있습니다 ({changes}). 닫으면 사라집니다.",
+    "Without a selection, Execute runs": "선택하지 않고 실행할 때의 범위",
+    "caret cursor statement subquery script whole ask": "커서 SQL 문 서브쿼리 스크립트 전체 묻기 범위",
+    "The statement at the caret": "커서가 있는 SQL 문",
+    "The innermost query at the caret": "커서가 있는 가장 안쪽 쿼리",
+    "From the caret to the end": "커서부터 끝까지",
+    "The whole text": "전체",
+    "Ask each time": "매번 묻기",
+    "Choose What to Execute": "실행할 부분 고르기",
+    "query": "쿼리",
+    "statement": "SQL 문",
+    "to the end: {count}": "끝까지: {count}",
+    "everything: {count}": "전체: {count}",
+    "Words of the SQL": "SQL의 단어"
   },
   "messages": {
     "Schema": "스키마",

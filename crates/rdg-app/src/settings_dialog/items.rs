@@ -17,7 +17,7 @@ use gpui_kit::{
     div,
     prelude::{FluentBuilder as _, *},
 };
-use rdg_db::{AfterClosing, Dates, Digits, Keymap, Keywords, Language, Look, Nulls, Settings};
+use rdg_db::{AfterClosing, Dates, Digits, Keymap, Keywords, Language, Look, Nulls, RunScope, Settings};
 
 use crate::{
     app::ZOOMS,
@@ -70,7 +70,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(colors).collect()
 });
 
-const OTHERS: [Item; 28] = [
+const OTHERS: [Item; 29] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -220,6 +220,23 @@ const OTHERS: [Item; 28] = [
         words: "mouse zoom scroll",
         control: |_, label, cx| {
             check(label, settings(cx).editor.wheel_zoom, |settings, on| settings.editor.wheel_zoom = on, cx)
+        },
+    },
+    Item {
+        id: "run-scope",
+        page: Page::Editor,
+        label: "Without a selection, Execute runs",
+        words: "caret cursor statement subquery script whole ask",
+        control: |_, label, cx| {
+            let options = [RunScope::Statement, RunScope::Query, RunScope::Rest, RunScope::Everything, RunScope::Ask];
+            let name = |scope| match scope {
+                RunScope::Statement => tr!("The statement at the caret").into(),
+                RunScope::Query => tr!("The innermost query at the caret").into(),
+                RunScope::Rest => tr!("From the caret to the end").into(),
+                RunScope::Everything => tr!("The whole text").into(),
+                RunScope::Ask => tr!("Ask each time").into(),
+            };
+            pick(label, options, settings(cx).run_scope, name, |settings, scope| settings.run_scope = scope, cx)
         },
     },
     Item {

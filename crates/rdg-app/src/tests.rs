@@ -3,6 +3,7 @@
 //! Set `RDG_SCREENSHOTS` to a folder to get a picture of each step.
 
 mod chart;
+mod console;
 mod data;
 mod editor;
 mod explorer;

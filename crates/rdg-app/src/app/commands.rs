@@ -79,6 +79,7 @@ actions!(
         ShowShortcuts,
         OpenTemplates,
         Run,
+        ChooseRun,
         Explain,
         ShowHistory,
         ShowSqlLog,
@@ -182,6 +183,7 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "present", "Presentation Mode", None, Present),
         Command::new(area, "explorer.select", "Select in Explorer", "alt-f1", SelectInExplorer),
         Command::new(area, "run", "Execute or Submit", "secondary-enter", Run),
+        Command::new(area, "run.choose", "Choose What to Execute", None, ChooseRun),
         Command::new(area, "explain", "Explain Plan", "secondary-shift-e", Explain),
         Command::new(area, "history", "Query History", "secondary-alt-e", ShowHistory),
         Command::new(area, "sql-log", "SQL Log", None, ShowSqlLog),
@@ -338,6 +340,7 @@ pub fn menus() -> Vec<Menu> {
         ]),
         Menu::new(tr!("Run")).items([
             MenuItem::action(tr!("Execute or Submit"), Run),
+            MenuItem::action(tr!("Choose What to Execute"), ChooseRun),
             MenuItem::action(tr!("Explain Plan"), Explain),
             MenuItem::action(tr!("Query History"), ShowHistory),
             MenuItem::action(tr!("SQL Log"), ShowSqlLog),

@@ -40,8 +40,8 @@ use gpui_kit::{
     px, size,
 };
 use rdg_db::{
-    Console, DataSource, DbError, DbObject, Ended, ErrorKind, Look, ObjectKind, Outcome, Panel, PanelLayout, SavedTab,
-    SecretStore, Settings, Store, TabContent, TableKind, WindowState, change::Item, source_folders,
+    Console, DataSource, DbError, DbObject, Ended, ErrorKind, Look, ObjectKind, Outcome, Panel, PanelLayout, RunScope,
+    SavedTab, SecretStore, Settings, Store, TabContent, TableKind, WindowState, change::Item, source_folders,
 };
 use uuid::Uuid;
 
@@ -52,10 +52,10 @@ use crate::{
     app::bookmarks::{BookmarkList, Bookmarks},
     app::{
         commands::{
-            Back, ChangeWindow, CloseAllTabs, CloseOtherTabs, CloseTab, CompareWith, Explain, FindCommand, Forward,
-            GoToName, Hide, HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit, NextSplit, NextTab,
-            OpenFile, OpenSettings, OpenTemplates, PasteEarlier, PinTab, PreviousSplit, PreviousTab, Quit, Reload,
-            ReopenTab, Run, Save, SaveAs, SelectInExplorer, ShowHistory, ShowRecent, ShowVersions, SplitDown,
+            Back, ChangeWindow, ChooseRun, CloseAllTabs, CloseOtherTabs, CloseTab, CompareWith, Explain, FindCommand,
+            Forward, GoToName, Hide, HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit, NextSplit,
+            NextTab, OpenFile, OpenSettings, OpenTemplates, PasteEarlier, PinTab, PreviousSplit, PreviousTab, Quit,
+            Reload, ReopenTab, Run, Save, SaveAs, SelectInExplorer, ShowHistory, ShowRecent, ShowVersions, SplitDown,
             SplitRight, SwitchTab, TurnSplit, Unsplit, UnsplitAll, Zoom, commands, menus,
         },
         find_in_files::Within,
@@ -1328,6 +1328,12 @@ impl MainWindow {
         }
     }
 
+    fn on_choose_run(&mut self, _: &ChooseRun, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Tab::Console(tab)) = self.tabs.active() {
+            tab.update(cx, |tab, cx| tab.execute(RunScope::Ask, window, cx));
+        }
+    }
+
     fn on_explain(&mut self, _: &Explain, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(Tab::Console(tab)) = self.tabs.active() {
             tab.update(cx, |tab, cx| tab.explain(false, window, cx));
@@ -1521,6 +1527,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_settings))
             .on_action(cx.listener(Self::on_templates))
             .on_action(cx.listener(Self::on_run))
+            .on_action(cx.listener(Self::on_choose_run))
             .on_action(cx.listener(Self::on_explain))
             .on_action(cx.listener(Self::on_show_history))
             .on_action(cx.listener(Self::on_reload))

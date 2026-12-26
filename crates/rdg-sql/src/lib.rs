@@ -37,7 +37,7 @@ pub use meaning::{Meaning, meaning_at};
 pub use parameters::{Bound, Parameter, parameters};
 pub use redis::{BadArgument, Effect, RedisCommand, redis_arguments, redis_command, redis_quote};
 pub use redis_commands::COMMANDS as REDIS_COMMANDS;
-pub use split::{Splitter, Statement, split, statement_at};
+pub use split::{Splitter, Statement, queries_at, split, statement_at};
 pub use words::{KEYWORDS, TYPES, is_keyword};
 
 /// The languages that differ in quoting, comments and compound statements.

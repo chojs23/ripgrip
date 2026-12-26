@@ -133,7 +133,7 @@ impl PickList {
                 Self::choose(&list, window, cx);
             });
         });
-        let note = div().flex_none().text_size(SMALL_TEXT).text_color(palette(cx).text_muted).child(note.clone());
+        let note = spoken(note.clone()).flex_none().text_size(SMALL_TEXT).text_color(palette(cx).text_muted);
         search_row(index, title.clone(), index == self.selected, cx)
             .on_click(press)
             .child(div().flex_1().min_w_0().truncate().font_family(code_font(cx)).child(title.clone()))

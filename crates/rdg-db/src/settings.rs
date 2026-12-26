@@ -36,6 +36,7 @@ pub struct Settings {
     /// Whether Save also formats the SQL. Consoles that save themselves stay as they are.
     pub format_on_save: bool,
     pub editor: EditorLook,
+    pub run_scope: RunScope,
     pub format: Format,
     /// Made by the user. One with the name of a built-in template replaces it.
     pub templates: Vec<Template>,
@@ -79,6 +80,22 @@ pub enum Language {
     System,
     English,
     Korean,
+}
+
+/// What of the text runs while nothing is selected.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RunScope {
+    /// The statement at the caret.
+    #[default]
+    Statement,
+    /// The innermost query around the caret.
+    Query,
+    /// The statement at the caret and all that follow.
+    Rest,
+    Everything,
+    /// The user picks one of the others each time.
+    Ask,
 }
 
 /// Which tab to show when the one in front closes.
@@ -234,6 +251,7 @@ impl Default for Settings {
             column_names: true,
             format_on_save: false,
             editor: EditorLook::default(),
+            run_scope: RunScope::default(),
             preview_tabs: false,
             tab_limit: None,
             after_closing: AfterClosing::default(),
