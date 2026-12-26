@@ -356,7 +356,14 @@ impl Driver {
     #[track_caller]
     fn until_cell(&mut self, column: &str, row: usize, expected: &str) {
         let deadline = Instant::now() + Duration::from_secs(10);
-        while self.copy_cell(column, row) != expected {
+        loop {
+            self.click_cell(column, row, 1);
+            self.key("secondary-c");
+            // There is nothing to copy before the first row has arrived.
+            let copied = self.cx.update(|cx| cx.read_from_clipboard()).and_then(|item| item.text());
+            if copied.as_deref() == Some(expected) {
+                return;
+            }
             assert!(Instant::now() < deadline, "timed out waiting for {expected} in {column}");
             std::thread::sleep(Duration::from_millis(10));
         }
