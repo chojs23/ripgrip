@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, ops::RangeInclusive};
 
-use rdg_sql::{Letters, Style};
+use rdg_sql::{Letters, ParameterStyles, Style};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -37,6 +37,7 @@ pub struct Settings {
     pub format_on_save: bool,
     pub editor: EditorLook,
     pub run_scope: RunScope,
+    pub parameters: Parameters,
     pub format: Format,
     /// Made by the user. One with the name of a built-in template replaces it.
     pub templates: Vec<Template>,
@@ -96,6 +97,28 @@ pub enum RunScope {
     Everything,
     /// The user picks one of the others each time.
     Ask,
+}
+
+/// What happens to the parameters of a query.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Parameters {
+    /// Whether the app asks for their values. The database gets them as they are otherwise.
+    pub ask: bool,
+    /// Examples of other ways to write them, for [`ParameterStyles::new`].
+    pub styles: String,
+}
+
+impl Default for Parameters {
+    fn default() -> Self {
+        Self { ask: true, styles: String::new() }
+    }
+}
+
+impl Parameters {
+    pub fn styles(&self) -> ParameterStyles {
+        if self.ask { ParameterStyles::new(&self.styles) } else { ParameterStyles::default() }
+    }
 }
 
 /// Which tab to show when the one in front closes.
@@ -252,6 +275,7 @@ impl Default for Settings {
             format_on_save: false,
             editor: EditorLook::default(),
             run_scope: RunScope::default(),
+            parameters: Parameters::default(),
             preview_tabs: false,
             tab_limit: None,
             after_closing: AfterClosing::default(),

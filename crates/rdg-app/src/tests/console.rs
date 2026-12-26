@@ -98,3 +98,24 @@ fn consoles_share_a_session_and_its_transaction() {
     app.click_role(Role::MenuItem, "A Session of Its Own");
     app.until_label("Own Session");
 }
+
+#[test]
+fn parameters_can_have_the_form_that_templates_use() {
+    let mut app = Driver::open_editor("SELECT id FROM ${table} WHERE city = '{{city}}' ORDER BY id|");
+    app.click("Settings");
+    app.click_role(Role::ListItem, "SQL Editor");
+    app.click("Other forms of parameters");
+    app.type_text("${name} {{name}}");
+    app.screenshot("forms of parameters");
+    app.click("Save");
+    app.key("escape");
+    app.key("secondary-enter");
+    app.until_role(Role::TextInput, "{{city}}");
+    app.type_text("customers");
+    app.click_role(Role::CheckBox, "SQL");
+    app.click_field("{{city}}");
+    app.type_text("Lyon");
+    app.screenshot("values of parameters");
+    app.click("Run");
+    assert_eq!(app.copy_cell("id", 0), "3");
+}

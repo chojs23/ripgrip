@@ -48,7 +48,18 @@ pub fn ask_for_text(
     cx: &mut App,
     on_ok: impl Fn(&str, &mut Window, &mut App) + 'static,
 ) {
-    let question = Question { title, label, hint: None, button: tr!("Save") };
+    ask_with_hint((title, label, None), now, window, cx, on_ok);
+}
+
+/// With the title, the label and the hint of the field.
+pub fn ask_with_hint(
+    (title, label, hint): (&'static str, &'static str, Option<String>),
+    now: String,
+    window: &mut Window,
+    cx: &mut App,
+    on_ok: impl Fn(&str, &mut Window, &mut App) + 'static,
+) {
+    let question = Question { title, label, hint, button: tr!("Save") };
     ask(question, now, window, cx, move |text, window, cx| {
         on_ok(text, window, cx);
         true

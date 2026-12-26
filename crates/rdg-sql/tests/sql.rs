@@ -1,8 +1,8 @@
 use rdg_sql::{
-    Bound, Dialect, Expected, Letters, LineChange, Meaning, Splitter, Style, TokenKind, completion_context,
-    delete_lines, duplicate, folds, format, inspect, join_lines, meaning_at, move_lines, parameters, partiql,
-    redis_arguments, reverse_lines, single_table, sort_lines, split, statement_at, toggle_block_comment, toggle_case,
-    toggle_comment, tokenize,
+    Bound, Dialect, Expected, Letters, LineChange, Meaning, ParameterStyles, Place, Splitter, Style, TokenKind,
+    completion_context, delete_lines, duplicate, folds, format, inspect, join_lines, meaning_at, move_lines,
+    parameters, partiql, redis_arguments, reverse_lines, single_table, sort_lines, split, statement_at,
+    toggle_block_comment, toggle_case, toggle_comment, tokenize,
 };
 
 fn statements(text: &str, dialect: Dialect) -> Vec<&str> {
@@ -118,7 +118,8 @@ fn finds_the_single_table_of_a_query() {
 
 #[test]
 fn finds_the_parameters_of_each_dialect() {
-    let names = |sql, dialect| parameters(sql, dialect).into_iter().map(|p| p.name).collect::<Vec<_>>();
+    let styles = ParameterStyles::default();
+    let names = |sql, dialect| parameters(sql, dialect, &styles).into_iter().map(|p| p.name).collect::<Vec<_>>();
     let sql = "select list[1:2], a::text, '10:30', :from, $1 from t where b=:to";
     assert_eq!(names(sql, Dialect::Postgres), [":from", "$1", ":to"]);
     assert_eq!(names("select @x, ? from t where a = :a and b = ?", Dialect::Mysql), ["?", ":a", "?"]);
@@ -128,10 +129,34 @@ fn finds_the_parameters_of_each_dialect() {
 #[test]
 fn puts_values_in_the_place_of_parameters() {
     let sql = "select a-:n from t limit:n offset x";
-    let found = parameters(sql, Dialect::Mysql);
+    let found = parameters(sql, Dialect::Mysql, &ParameterStyles::default());
     let bound = Bound::new(sql, &found, &["-5".into(), "10".into()]);
     assert_eq!(bound.sql, "select a- -5 from t limit 10 offset x");
     assert_eq!(bound.original_offset(bound.sql.find('x').unwrap()), sql.find('x').unwrap());
+}
+
+#[test]
+fn finds_and_keeps_the_parameters_of_templates() {
+    let styles = ParameterStyles::new("${name} {{name}} %(name)s");
+    let sql = "select '%${word}%', a from ${schema}.logs_{{year}} /* ${no} */ where id=%(id)s and at>{{ from-date }}";
+    let found = parameters(sql, Dialect::Postgres, &styles);
+    let places: Vec<_> = found.iter().map(|parameter| (&*parameter.name, parameter.place)).collect();
+    let expected = [
+        ("${word}", Place::Quoted('\'')),
+        ("${schema}", Place::Name),
+        ("{{year}}", Place::Name),
+        ("%(id)s", Place::Alone),
+        ("{{from-date}}", Place::Alone),
+    ];
+    assert_eq!(places, expected);
+
+    let hidden = styles.hide(sql, Dialect::Postgres);
+    let edit = format(&hidden.text, 0..0, Dialect::Postgres, Style::default()).unwrap();
+    let expected = "\
+SELECT '%${word}%', a
+FROM ${schema}.logs_{{year}} /* ${no} */
+WHERE id = %(id)s AND at > {{ from-date }}";
+    assert_eq!(hidden.restore(edit.range, &edit.text), expected);
 }
 
 fn formatted(sql: &str, dialect: Dialect) -> String {
@@ -285,7 +310,7 @@ fn reads_statements_of_dynamodb() {
     let reading = partiql::reading(sql).unwrap();
     assert_eq!((reading.table.as_str(), reading.has_condition), ("my-table", true));
     assert_eq!(reading.names, ["id", "info", "rating"]);
-    assert!(parameters(sql, Dialect::PartiQl).is_empty());
+    assert!(parameters(sql, Dialect::PartiQl, &ParameterStyles::default()).is_empty());
 
     let sent = partiql::without_comments("SELECT * FROM t /* all */ WHERE a = '--b'; -- end");
     assert_eq!(sent, "SELECT * FROM t   WHERE a = '--b'");

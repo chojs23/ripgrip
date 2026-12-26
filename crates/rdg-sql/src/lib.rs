@@ -34,7 +34,7 @@ pub use lines::{
     Change as LineChange, delete_lines, duplicate, join_lines, move_lines, reverse_lines, sort_lines, toggle_case,
 };
 pub use meaning::{Meaning, meaning_at};
-pub use parameters::{Bound, Parameter, parameters};
+pub use parameters::{Bound, Hidden, Parameter, ParameterStyles, Place, parameters};
 pub use redis::{BadArgument, Effect, RedisCommand, redis_arguments, redis_command, redis_quote};
 pub use redis_commands::COMMANDS as REDIS_COMMANDS;
 pub use split::{Splitter, Statement, queries_at, split, statement_at};

@@ -5,6 +5,7 @@ use std::{ops::Range, sync::Arc, time::Duration};
 use crate::{
     action::Action,
     language::{self, tr},
+    settings,
 };
 use gpui_kit::{
     App, Context, Task,
@@ -14,9 +15,10 @@ use gpui_kit::{
     },
 };
 use rdg_db::{
-    Catalog,
+    Catalog, Engine,
     code::{Problem, check},
 };
+use rdg_sql::ParameterStyles;
 
 use super::SqlEditor;
 
@@ -46,6 +48,20 @@ pub struct Problems {
     check: Option<Task<()>>,
 }
 
+/// Leaves out what is said about parameters, as nobody knows yet what will be there.
+fn check_with(
+    styles: &ParameterStyles,
+    catalog: Option<&Catalog>,
+    engine: Engine,
+    text: &str,
+    read_only: bool,
+) -> Vec<Problem> {
+    let hidden = styles.hide(text, engine.dialect());
+    let mut found = check(catalog, engine, &hidden.text, read_only);
+    found.retain(|problem| !hidden.has_any_in(&problem.range));
+    found
+}
+
 impl SqlEditor {
     /// Checks a text that is new, so that the error of the last run says nothing about it.
     pub(super) fn check_new_text(&mut self, cx: &mut Context<Self>) {
@@ -62,8 +78,9 @@ impl SqlEditor {
         let is_locked = workspace.source(source).is_some_and(|source| source.read_only);
         self.problems.catalog = workspace.shared_catalog(source);
         let (catalog, text) = (self.problems.catalog.clone(), self.text(cx));
+        let styles = settings::settings(cx).parameters.styles();
         if text.len() <= SMALL {
-            self.problems.found = check(catalog.as_deref(), engine, &text, is_locked);
+            self.problems.found = check_with(&styles, catalog.as_deref(), engine, &text, is_locked);
             self.problems.check = None;
             return self.mark_problems(cx);
         }
@@ -71,7 +88,7 @@ impl SqlEditor {
         self.mark_problems(cx);
         self.problems.check = Some(cx.spawn(async move |editor, cx| {
             cx.background_executor().timer(PAUSE).await;
-            let check = async move { check(catalog.as_deref(), engine, &text, is_locked) };
+            let check = async move { check_with(&styles, catalog.as_deref(), engine, &text, is_locked) };
             let found = cx.background_executor().spawn(check).await;
             // A change of the text in the meantime has replaced this task.
             let _ = editor.update(cx, |editor, cx| {

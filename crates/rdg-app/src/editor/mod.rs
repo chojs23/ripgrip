@@ -518,6 +518,8 @@ impl SqlEditor {
     /// something is selected.
     pub fn choices_to_run(&self, text: &str, scope: RunScope, cx: &App) -> Vec<(RunScope, Vec<Range<usize>>)> {
         let (state, dialect) = (self.state.read(cx), self.dialect());
+        let hidden = settings::settings(cx).parameters.styles().hide(text, dialect);
+        let text = &*hidden.text;
         let (selection, caret) = (state.selected_range(), state.cursor());
         if !selection.is_empty() {
             let statements = split(&text[selection.clone()], dialect);
@@ -577,7 +579,10 @@ impl SqlEditor {
     fn format_part(&mut self, part: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.text(cx);
         let style = settings::settings(cx).format.style();
-        let Some(edit) = format(&text, part.clone(), self.dialect(), style) else { return };
+        let styles = settings::settings(cx).parameters.styles();
+        let hidden = styles.hide(&text, self.dialect());
+        let Some(mut edit) = format(&hidden.text, part.clone(), self.dialect(), style) else { return };
+        edit.text = hidden.restore(edit.range.clone(), &edit.text);
         let Range { start, end } = edit.range;
         let selected = if !part.is_empty() {
             start..start + edit.text.len()
@@ -631,14 +636,15 @@ impl SqlEditor {
         let state = self.state.read(cx);
         let text = state.text().to_string();
         let caret = state.cursor();
-        let statement = if selection.is_empty() { statement_at(&text, caret, self.dialect()) } else { None };
+        let hidden = settings::settings(cx).parameters.styles().hide(&text, self.dialect());
+        let statement = if selection.is_empty() { statement_at(&hidden.text, caret, self.dialect()) } else { None };
         let range = statement.map(|statement| statement.range);
         let usages = match selection.is_empty() {
             true => range.as_ref().and_then(|_| self.usages(&text, caret, false, cx)).map(|usages| usages.places),
             false => Some(same_as(&text, selection)),
         };
         let query = range.as_ref().filter(|_| settings::settings(cx).run_scope == RunScope::Query);
-        let query = query.and_then(|_| queries_at(&text, caret, self.dialect()).into_iter().next());
+        let query = query.and_then(|_| queries_at(&hidden.text, caret, self.dialect()).into_iter().next());
         let range = query.or(range);
         let color = palette(cx).usage;
         let fill = |place: Range<usize>| RangeDecoration::new(place).with_style(RangeDecorationStyle::Fill);

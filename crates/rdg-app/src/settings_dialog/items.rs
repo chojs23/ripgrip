@@ -22,6 +22,7 @@ use rdg_db::{AfterClosing, Dates, Digits, Keymap, Keywords, Language, Look, Null
 use crate::{
     app::ZOOMS,
     language::{self, tr},
+    line_dialog::ask_with_hint,
     settings::settings,
     settings_dialog::{Page, SettingsDialog, proxy::ProxyDialog},
     templates_dialog::TemplatesDialog,
@@ -70,7 +71,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(colors).collect()
 });
 
-const OTHERS: [Item; 29] = [
+const OTHERS: [Item; 31] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -237,6 +238,37 @@ const OTHERS: [Item; 29] = [
                 RunScope::Ask => tr!("Ask each time").into(),
             };
             pick(label, options, settings(cx).run_scope, name, |settings, scope| settings.run_scope = scope, cx)
+        },
+    },
+    Item {
+        id: "parameters",
+        page: Page::Editor,
+        label: "Ask for the values of parameters",
+        words: "variables placeholders bind",
+        control: |_, label, cx| {
+            check(label, settings(cx).parameters.ask, |settings, on| settings.parameters.ask = on, cx)
+        },
+    },
+    Item {
+        id: "parameter-styles",
+        page: Page::Editor,
+        label: "Other forms of parameters",
+        words: "variables placeholders pattern template ${name} {{name}} #{name} %(name)s",
+        control: |_, label, cx| {
+            let now = settings(cx).parameters.styles.clone();
+            let name = if now.is_empty() { tr!("None").to_owned() } else { now.clone() };
+            let edit = cx.listener(move |_, _, window, cx| {
+                let form = cx.weak_entity();
+                let hint = tr!("Examples with a parameter called name, such as ${name} {{name}} %(name)s");
+                let texts = (tr!("Other Forms of Parameters"), tr!("Examples"), Some(hint.to_owned()));
+                ask_with_hint(texts, now.clone(), window, cx, move |styles, _, cx| {
+                    let styles = styles.trim().to_owned();
+                    let _ = form.update(cx, |form: &mut SettingsDialog, cx| {
+                        form.change(move |settings| settings.parameters.styles = styles, cx);
+                    });
+                });
+            });
+            Button::new("parameter-styles").label(name).accessibility_label(label).on_click(edit).into_any_element()
         },
     },
     Item {

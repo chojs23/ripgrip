@@ -15,11 +15,12 @@ use gpui_kit::{
     prelude::*,
 };
 use rdg_db::{DataSource, Engine, Value, edit};
-use rdg_sql::{Bound, Parameter, parameters};
+use rdg_sql::{Bound, Parameter, Place, parameters};
 
 use crate::{
     editor::SqlEditor,
     language::tr,
+    settings::settings,
     theme::{TEXT, code_font, dp, palette},
     widgets::{dialog_footer, plain},
     workspace::Workspace,
@@ -43,6 +44,17 @@ impl Answer {
             false => edit::literal(engine, &Value::Number(self.text.clone())),
         }
     }
+
+    /// As a part of a text or a quoted name that ends with this sign.
+    fn within(&self, quote: char, engine: Engine) -> String {
+        // Postgres reads everything between two `$$` as it is.
+        if quote == '$' {
+            return self.text.clone();
+        }
+        let has_escapes = engine == Engine::Mysql && matches!(quote, '\'' | '"');
+        let text = if has_escapes { self.text.replace('\\', "\\\\") } else { self.text.clone() };
+        text.replace(quote, &format!("{quote}{quote}"))
+    }
 }
 
 /// The last answers by the name of the parameter. They are only kept while the tab is
@@ -60,8 +72,15 @@ struct Statement {
 
 impl Statement {
     fn bind(&self, answers: &Answers, engine: Engine) -> Bound {
-        let (parameters, values): (Vec<_>, Vec<_>) =
-            self.parameters.iter().map(|(parameter, key)| (parameter.clone(), answers[key].to_sql(engine))).unzip();
+        let value = |(parameter, key): &(Parameter, String)| {
+            let value = match parameter.place {
+                Place::Alone => answers[key].to_sql(engine),
+                Place::Quoted(quote) => answers[key].within(quote, engine),
+                Place::Name => answers[key].text.trim().to_owned(),
+            };
+            (parameter.clone(), value)
+        };
+        let (parameters, values): (Vec<_>, Vec<_>) = self.parameters.iter().map(value).unzip();
         Bound::new(&self.sql, &parameters, &values)
     }
 }
@@ -93,6 +112,8 @@ impl ParameterDialog {
         cx: &mut App,
     ) {
         let engine = source.engine;
+        let rules = settings(cx).parameters.clone();
+        let styles = rules.styles();
         let mut anonymous = 0;
         let mut key = |parameter: &Parameter| {
             if !parameter.is_anonymous() {
@@ -102,7 +123,8 @@ impl ParameterDialog {
             format!("? {anonymous}")
         };
         let statements = statements.into_iter().map(|sql| {
-            let parameters = parameters(&sql, engine.dialect()).into_iter().map(|p| (p.clone(), key(&p))).collect();
+            let found = if rules.ask { parameters(&sql, engine.dialect(), &styles) } else { Vec::new() };
+            let parameters = found.into_iter().map(|p| (p.clone(), key(&p))).collect();
             Statement { sql, parameters }
         });
         let statements: Vec<Statement> = statements.collect();
