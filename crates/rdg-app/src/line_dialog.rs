@@ -108,7 +108,7 @@ fn ask(
             .text_size(TEXT)
             .gap(dp(8.))
             .child(Input::new(&field).aria_label(label))
-            .children(hint.clone().map(|hint| small_text(hint, palette(cx).text_muted)));
+            .children(hint.clone().map(|hint| small_text(hint, palette(cx).text_muted).whitespace_normal()));
         plain(dialog, dp(320.), cx)
             .title(title)
             .overlay_closable(true)
