@@ -10,6 +10,16 @@ A fast, native database tool in the style of DataGrip, written in Rust with
 | ![Rows that are changed, deleted and added, but not submitted yet](.github/images/edits.png)<br>Changes wait until you submit them | ![A new column, with the SQL that adds it](.github/images/modify-table.png)<br>A new column, with its SQL    |
 | ![Sales by week as a line for each status](.github/images/chart.png)<br>A table as a chart                                         | ![The keys of a Redis database, and the fields of one](.github/images/redis.png)<br>Keys and values of Redis |
 
+## Databases
+
+- PostgreSQL
+- MySQL and MariaDB
+- SQLite
+- SQL Server
+- MongoDB
+- Redis
+- DynamoDB
+
 ## Performance
 
 The same table opened in DataGrip and in ripgrip, on the same Mac:
