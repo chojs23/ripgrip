@@ -2058,3 +2058,48 @@ fn an_item_of_dynamodb_gets_a_new_attribute() {
     app.until_role(Role::ColumnHeader, "billing");
     app.screenshot("status dynamodb");
 }
+
+#[test]
+#[ignore = "needs docker compose up"]
+fn a_group_of_a_stream_hands_over_its_entries() {
+    let commands = [
+        "XADD jobs 1-0 task mail",
+        "XADD jobs 2-0 task print",
+        "XGROUP CREATE jobs workers 0",
+        "XREADGROUP GROUP workers ada COUNT 2 STREAMS jobs >",
+    ];
+    let mut app = Driver::open_redis(25, &commands);
+    app.open_tree_item("db25");
+    app.until_label("1-1 of 1");
+    app.click_cell("key", 0, 1);
+    app.until_role(Role::ColumnHeader, "fields");
+    app.click("Groups of Consumers");
+    app.until_role(Role::ColumnHeader, "deliveries");
+    app.screenshot("groups");
+
+    app.click_cell("id", 0, 1);
+    app.click("Hand Over to Another Consumer…");
+    app.until_label("Hand Over Entries in cache / db25");
+    app.type_text("bob");
+    app.screenshot("groups hand over");
+    app.click("Hand Over");
+    app.until_label("1 entry handed over");
+    app.click_cell("id", 1, 1);
+    app.click("Acknowledge…");
+    app.click("Acknowledge");
+    app.until_label("1 entry acknowledged");
+    app.click_role(Role::Tab, "Consumers");
+    app.until_cell("consumer", 1, "bob");
+    app.screenshot("groups consumers");
+    let pending = redis(25, "XPENDING jobs workers - + 10");
+    assert_eq!(pending[..2], ["1-0", "bob"]);
+
+    app.click("New Group…");
+    app.type_text("archive");
+    app.click_role(Role::Button, "Reads");
+    app.click_role(Role::MenuItem, "All entries");
+    app.screenshot("groups new");
+    app.click("Create");
+    app.until_label("Group created");
+    app.until_cell("group", 0, "archive");
+}

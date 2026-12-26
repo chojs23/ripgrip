@@ -154,9 +154,5 @@ fn fields_of(json: &[u8]) -> Result<Vec<(String, String)>, String> {
 
 /// As Redis stores it.
 pub(crate) fn bytes(value: &Value) -> Vec<u8> {
-    match value {
-        Value::Null => Vec::new(),
-        Value::Number(text) | Value::Text(text) | Value::Document(text) => text.clone().into_bytes(),
-        Value::Bytes(bytes) => bytes.clone(),
-    }
+    value.clone().into_bytes()
 }

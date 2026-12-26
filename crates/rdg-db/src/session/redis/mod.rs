@@ -1,5 +1,6 @@
 mod browse;
 mod changes;
+mod groups;
 mod protocol;
 mod rows;
 mod status;

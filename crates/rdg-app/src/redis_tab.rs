@@ -26,6 +26,7 @@ use crate::{
     data_view::{DataEvent, DataView, chart_toggle, edit_buttons, notes, panel_toggles, totals, view_options},
     files::choose_new_file,
     grid::{GridEvent, GridModel as _, KeyAction},
+    groups_view::{GroupsView, entries},
     key_dialogs::{DeleteForm, ExpiryForm, KeyNameForm, NewKeyForm},
     key_folders::{FolderChosen, KeyFolders},
     language::{self, counted, tr},
@@ -358,12 +359,9 @@ impl RedisTab {
     }
 }
 
-/// As Redis has it. Only names that are no text are shown as bytes.
+/// As Redis has it.
 fn key_name(cell: &Value) -> Vec<u8> {
-    match cell {
-        Value::Bytes(bytes) => bytes.clone(),
-        _ => cell.display().unwrap_or_default().into_bytes(),
-    }
+    cell.clone().into_bytes()
 }
 
 impl Render for RedisTab {
@@ -413,6 +411,11 @@ struct Pane {
     notice: Option<String>,
     /// What was last heard about a key. It may be about one that was here before.
     facts: Option<(Vec<u8>, KeyFacts)>,
+    workspace: Entity<Workspace>,
+    /// Look at the groups of streams, and not at their entries.
+    show_groups: bool,
+    /// Those of the stream that was shown last.
+    groups: Option<(Entity<GroupsView>, Subscription)>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -474,8 +477,31 @@ impl Pane {
             error: None,
             notice: None,
             facts: None,
+            workspace: workspace.clone(),
+            show_groups: false,
+            groups: None,
             _subscriptions: subscriptions,
         }
+    }
+
+    /// The stream that is asked for, if it is one.
+    fn stream(&self) -> Option<&Vec<u8>> {
+        match &self.wanted()?.browse {
+            Browse::Value { key, kind: KeyKind::Stream } => Some(key),
+            _ => None,
+        }
+    }
+
+    /// The groups of this stream, if they should be on the screen.
+    fn groups(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<GroupsView>> {
+        let key = self.stream().filter(|_| self.show_groups)?.clone();
+        if let Some((groups, _)) = self.groups.as_ref().filter(|(groups, _)| groups.read(cx).key == key) {
+            return Some(groups.clone());
+        }
+        let groups = cx.new(|cx| GroupsView::new(key, &self.source, &self.workspace, window, cx));
+        let actions = cx.subscribe(&groups, |_, _, action: &Action, cx| cx.emit(action.clone()));
+        self.groups = Some((groups.clone(), actions));
+        Some(groups)
     }
 
     /// Goes on with changed settings.
@@ -489,7 +515,7 @@ impl Pane {
         let backend = workspace.read(cx).backend.clone();
         self.session = backend.session(source, window, cx, Self::on_event);
         self.source = source.clone();
-        self.busy = false;
+        (self.busy, self.groups) = (false, None);
         if self.data.read(cx).unsaved(cx) == 0 {
             return self.reload(cx);
         }
@@ -766,7 +792,15 @@ impl Render for Pane {
             None => (Some(String::new()), Vec::new()),
         };
         let is_value = self.wanted().is_some_and(Page::is_value);
-        let has_rows = is_value && !self.wanted().is_some_and(Page::is_text);
+        let groups = self.groups(window, cx);
+        let toggle = self.stream().is_some().then(|| {
+            let toggle = toggle_button(IconName::Users, tr!("Groups of Consumers"), self.show_groups, cx);
+            toggle.on_click(cx.listener(|pane, _, _, cx| {
+                pane.show_groups = !pane.show_groups;
+                cx.notify();
+            }))
+        });
+        let has_rows = is_value && groups.is_none() && !self.wanted().is_some_and(Page::is_text);
         // The buttons below fill the width of the pane, so these have their place next to the name.
         let title = title.map(|kind| {
             toolbar(cx)
@@ -774,6 +808,7 @@ impl Render for Pane {
                 .child(small_text(kind, colors.text_muted))
                 .child(h_flex().flex_1().min_w_0().overflow_hidden().gap(dp(10.)).children(facts))
                 .when(is_value && self.source.read_only, |bar| bar.child(read_only_mark(cx)))
+                .children(toggle)
                 .when(has_rows, |bar| {
                     bar.child(view_options(&self.data, cx))
                         .child(chart_toggle(&self.data, window, cx))
@@ -784,6 +819,9 @@ impl Render for Pane {
             .notice
             .clone()
             .map(|text| div().px(dp(10.)).py(dp(6.)).child(small_text(text, colors.text_muted).whitespace_normal()));
+        if let Some(groups) = groups {
+            return v_flex().size_full().children(title).child(div().flex_1().min_h_0().w_full().child(groups));
+        }
         v_flex()
             .size_full()
             .children(title)
@@ -801,8 +839,7 @@ fn facts_text(kind: KeyKind, facts: &KeyFacts) -> impl Iterator<Item = String> +
         KeyKind::Hash => counted(length, "field"),
         KeyKind::List => counted(length, "item"),
         KeyKind::Set | KeyKind::SortedSet => counted(length, "member"),
-        KeyKind::Stream if length == 1 => tr!("1 entry").into(),
-        KeyKind::Stream => tr!("{count} entries", count = length),
+        KeyKind::Stream => entries(length),
     });
     let memory = facts.memory.map(|bytes| tr!("{size} in memory", size = size_text(bytes)));
     let expiry =

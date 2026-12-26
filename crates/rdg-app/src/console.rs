@@ -889,6 +889,7 @@ impl ConsoleTab {
             Event::Browsed { .. }
             | Event::KeyDescribed { .. }
             | Event::Folders(_)
+            | Event::Groups(_)
             | Event::Status(_)
             | Event::Stopped { .. } => {}
         }

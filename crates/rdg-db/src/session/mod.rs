@@ -29,6 +29,7 @@ use crate::{
     records::Records,
     script::Ignore,
     sql_log::{SessionLog, SqlLog},
+    stream_groups::StreamGroups,
     tls,
     tunnel::{Tunnel, Tunnels},
 };
@@ -360,6 +361,14 @@ impl Session {
         match &mut self.driver {
             Driver::Redis(c) => c.change(edit).await,
             _ => Err(DbError::query(format!("{} has no keys to change", self.engine.label()))),
+        }
+    }
+
+    /// Reads the groups of a stream of Redis, and what is in the one that is `wanted`.
+    pub async fn stream_groups(&mut self, key: &[u8], wanted: Option<&[u8]>) -> Result<StreamGroups> {
+        match &mut self.driver {
+            Driver::Redis(c) => c.stream_groups(key, wanted).await,
+            _ => Err(DbError::query(format!("{} has no streams", self.engine.label()))),
         }
     }
 

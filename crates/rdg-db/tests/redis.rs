@@ -13,6 +13,7 @@ use rdg_db::{
     key_edit::{KeyChange, KeyEdit},
     keys::{Browse, KeyKind},
     status::{ListedSession, Measure, Stop},
+    stream_groups::{self, Start},
 };
 
 /// Tests run at the same time, so each has a database of its own.
@@ -422,4 +423,40 @@ fn completes_commands_with_their_second_word() {
     assert_eq!(labels("GET a\nhget"), (6..10, vec!["HGET".into(), "HGETALL".into()]));
     assert_eq!(labels("config g"), (0..8, vec!["CONFIG GET".into()]));
     assert_eq!(labels("GET a").1, Vec::<String>::new());
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn shows_and_changes_the_groups_of_a_stream() {
+    let commands = [
+        "XADD jobs 1-0 task mail",
+        "XADD jobs 2-0 task print",
+        "XADD jobs 3-0 task pack",
+        "XGROUP CREATE jobs archive $",
+        "XGROUP CREATE jobs workers 0",
+        "XREADGROUP GROUP workers ada COUNT 2 STREAMS jobs >",
+    ];
+    let mut session = with_keys(23, &commands).await;
+    let found = session.stream_groups(b"jobs", Some(b"workers")).await.unwrap();
+    let names = "group | consumers | pending | last id | read | waiting";
+    // The server cannot tell how much a group has read that started in the middle.
+    assert_eq!(text(&found.groups)[0], names);
+    assert_eq!(text(&found.groups)[2], "workers | 1 | 2 | 2-0 | 2 | 1");
+    assert_eq!(text(&found.consumers), ["consumer | pending | idle seconds", "ada | 2 | 0"]);
+    let names = "id | consumer | idle seconds | deliveries | fields";
+    let first = r#"1-0 | ada | 0 | 1 | {"task":"mail"}"#;
+    assert_eq!(text(&found.pending), [names, first, r#"2-0 | ada | 0 | 1 | {"task":"print"}"#]);
+
+    let mut commands = stream_groups::acknowledge(b"jobs", b"workers", &["1-0".into()]);
+    commands.extend(stream_groups::claim(b"jobs", b"workers", "bob smith", &["2-0".into()]));
+    commands.extend(stream_groups::delete_consumers(b"jobs", b"workers", &[b"ada".to_vec()]));
+    commands.push(stream_groups::move_to(b"jobs", b"workers", &Start::After("1-0".into())));
+    commands.push(stream_groups::delete(b"jobs", b"archive"));
+    commands.push(stream_groups::create(b"jobs", "late", &Start::New));
+    session.execute(&commands).await.unwrap();
+    let found = session.stream_groups(b"jobs", Some(b"workers")).await.unwrap();
+    let groups: Vec<_> = found.groups.rows.iter().map(|row| [&row[0], &row[3]].map(|cell| cell.display())).collect();
+    assert_eq!(groups, [["late", "3-0"], ["workers", "1-0"]].map(|row| row.map(|cell| Some(cell.to_owned()))));
+    assert_eq!(text(&found.consumers)[1..], ["bob smith | 1 | 0"]);
+    assert_eq!(text(&found.pending)[1..], [r#"2-0 | bob smith | 0 | 1 | {"task":"print"}"#]);
 }

@@ -290,16 +290,10 @@ impl Connection {
         let is_full = found.len() == wanted;
         let mut rows = Vec::with_capacity(found.len());
         let mut last = None;
-        for entry in found {
-            let mut parts = entry.into_list().into_iter();
-            let id = parts.next().map(Reply::into_text).unwrap_or_default();
-            let mut fields = parts.next().map(Reply::into_list).unwrap_or_default().into_iter();
-            let mut object = serde_json::Map::new();
-            while let (Some(field), Some(value)) = (fields.next(), fields.next()) {
-                object.insert(field.into_text(), rows::json(value));
-            }
+        for found in found {
+            let (id, fields) = entry(found);
             last = before(&id);
-            rows.push(vec![Value::Text(id), Value::Text(serde_json::Value::Object(object).to_string())]);
+            rows.push(vec![Value::Text(id), fields]);
         }
         Ok((rows, last.filter(|_| is_full).map(Next::Cursor)))
     }
@@ -310,6 +304,18 @@ type Rows = (Vec<Vec<Value>>, Option<Next>);
 fn pairs(flat: Vec<Reply>) -> Vec<Vec<Value>> {
     let mut cells = flat.into_iter().map(rows::cell);
     std::iter::from_fn(|| Some(vec![cells.next()?, cells.next()?])).collect()
+}
+
+/// The id of an entry of a stream, and its fields as JSON.
+pub fn entry(reply: Reply) -> (String, Value) {
+    let mut parts = reply.into_list().into_iter();
+    let id = parts.next().map(Reply::into_text).unwrap_or_default();
+    let mut fields = parts.next().map(Reply::into_list).unwrap_or_default().into_iter();
+    let mut object = serde_json::Map::new();
+    while let (Some(field), Some(value)) = (fields.next(), fields.next()) {
+        object.insert(field.into_text(), rows::json(value));
+    }
+    (id, Value::Text(serde_json::Value::Object(object).to_string()))
 }
 
 /// The largest id below this one. Redis 6.2 has a sign for that, but older servers do not.

@@ -28,6 +28,15 @@ impl Value {
         }
     }
 
+    /// The cell as Redis has it. Only what is no text comes as [`Value::Bytes`].
+    pub fn into_bytes(self) -> Vec<u8> {
+        match self {
+            Value::Null => Vec::new(),
+            Value::Number(text) | Value::Text(text) | Value::Document(text) => text.into_bytes(),
+            Value::Bytes(bytes) => bytes,
+        }
+    }
+
     /// Reads what the user typed into a cell of the given kind.
     ///
     /// An empty string is only a valid value for text. Everywhere else it can only

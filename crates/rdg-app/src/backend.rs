@@ -34,6 +34,7 @@ use rdg_db::{
     roles::{Holding, Roles},
     script::Script,
     status::{ListedSession, ServerStatus, Stop},
+    stream_groups::StreamGroups,
     structure::Structure,
 };
 use tokio::{
@@ -383,6 +384,11 @@ pub enum Command {
     ChangeKey(KeyEdit),
     /// Groups the keys of Redis by their names, from where the last call has ended.
     ReadFolders(Option<Vec<u8>>),
+    /// Reads the groups of a stream of Redis, and what is in this one.
+    ReadGroups {
+        key: Vec<u8>,
+        group: Option<Vec<u8>>,
+    },
     /// Asks the server how it is doing.
     ReadStatus,
     /// Stops sessions of that server, or only what they run.
@@ -497,6 +503,7 @@ pub enum Event {
     },
     /// With where to go on, if there are more keys.
     Folders(Result<(Folder, Option<Vec<u8>>)>),
+    Groups(Result<StreamGroups>),
     Status(Result<ServerStatus>),
     Stopped {
         stop: Stop,
@@ -597,6 +604,14 @@ impl Actor {
                     };
                     self.drop_broken(&result);
                     self.emit(Event::Folders(result));
+                }
+                Command::ReadGroups { key, group } => {
+                    let result = match self.session().await {
+                        Ok(session) => session.stream_groups(&key, group.as_deref()).await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::Groups(result));
                 }
                 Command::ReadStatus => {
                     let result = match self.session().await {

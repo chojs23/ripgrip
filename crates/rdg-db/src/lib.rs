@@ -71,6 +71,7 @@ pub mod source_folders;
 mod sql_log;
 pub mod status;
 mod store;
+pub mod stream_groups;
 pub mod structure;
 pub mod svg;
 mod tabs;

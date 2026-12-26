@@ -27,7 +27,7 @@ use crate::{
 };
 
 /// A server has several databases, which can have keys of the same name.
-fn place(source: &DataSource) -> String {
+pub fn place(source: &DataSource) -> String {
     format!("{} / db{}", source.name, source.database_number())
 }
 
