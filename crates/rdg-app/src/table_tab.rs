@@ -20,7 +20,7 @@ use rdg_db::{
 };
 
 use crate::{
-    action::Action,
+    action::{Action, CopiedResult},
     backend::{Command, Event, Rows, SessionHandle},
     data_view::{DataEvent, DataView, chart_toggle, edit_buttons, notes, panel_toggles, totals, view_options},
     files::choose_new_file,
@@ -456,6 +456,12 @@ impl TableTab {
                     cx.emit(action);
                 }
             }
+            Target::Table => {
+                let Page { filter, order, .. } = &self.requested;
+                let sql = edit::table_query(self.engine(), &self.schema, &self.table, filter, order);
+                let result = CopiedResult::new(self.table.clone(), &self.data(cx).result, Some(sql), self.engine());
+                cx.emit(Action::CopyResult { source: self.source.id, result });
+            }
             Target::File(format) => {
                 choose_new_file(&format.file_name(&self.table), window, cx, move |tab, path, _, cx| {
                     let Page { filter, order, .. } = &tab.requested;
@@ -489,7 +495,7 @@ impl TableTab {
             });
         });
         let tab = cx.weak_entity();
-        let exports = export_menus(self.engine(), cx, move |target, window, cx| {
+        let exports = export_menus(self.engine(), true, cx, move |target, window, cx| {
             let _ = tab.update(cx, |tab, cx| tab.export(target, window, cx));
         });
         let cancel = tinted_icon_button(IconName::Square, tr!("Cancel"), true, colors.danger, cx);

@@ -1,8 +1,8 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 use rdg_db::{
-    Bookmark, Console, DbObject, Engine, Panel, SavedTab, Secret, SourceColor, change::Item, key_commands::span_text,
-    source_folders::Moved,
+    Bookmark, Console, DbObject, Engine, Panel, ResultSet, SavedTab, Secret, SourceColor, change::Item,
+    key_commands::span_text, source_folders::Moved,
 };
 use uuid::Uuid;
 
@@ -162,6 +162,11 @@ pub enum Action {
         source: Uuid,
         table: DbObject,
     },
+    /// Asks for a table, which can be a new one in another data source.
+    CopyResult {
+        source: Uuid,
+        result: CopiedResult,
+    },
     /// Asks for a file, and puts its records into the table.
     Import {
         source: Uuid,
@@ -182,6 +187,29 @@ pub enum Action {
     Copy(String),
     HidePanel(Panel),
     Status(Status),
+}
+
+/// The rows of a result that become those of a table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CopiedResult {
+    /// For the new table.
+    pub name: String,
+    pub loaded: Arc<ResultSet>,
+    /// Returns every row, if it can run again.
+    pub query: Option<String>,
+}
+
+impl CopiedResult {
+    pub fn new(name: String, loaded: &ResultSet, query: Option<String>, engine: Engine) -> Self {
+        // In the others every item can have columns of its own, so another run may not fit.
+        let query = query.filter(|_| engine.is_relational());
+        Self { name, loaded: Arc::new(loaded.clone()), query }
+    }
+
+    /// Whether the query has rows that are not loaded.
+    pub fn has_more(&self) -> bool {
+        self.query.is_some() && (self.loaded.has_more || self.loaded.offset > 0)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

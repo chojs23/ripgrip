@@ -299,10 +299,24 @@ fn column(column: &mysql_async::Column) -> Column {
     };
     Column {
         name: column.name_str().into_owned(),
-        type_name: name.to_owned(),
+        type_name: with_digits(column, name),
         kind,
         origin: Some(origin).filter(|o| !o.table.is_empty() && !o.column.is_empty()),
     }
+}
+
+/// Adds what a table with such a column has to know, or it would lose digits.
+fn with_digits(column: &mysql_async::Column, name: &str) -> String {
+    let is_unsigned = column.flags().contains(ColumnFlags::UNSIGNED_FLAG);
+    if name == "decimal" {
+        // The length counts the sign and the point too.
+        let scale = u32::from(column.decimals());
+        let signs = u32::from(!is_unsigned) + u32::from(scale > 0);
+        let digits = column.column_length().saturating_sub(signs).clamp(scale.max(1), 65);
+        return format!("decimal({digits},{scale})");
+    }
+    let is_whole = matches!(name, "tinyint" | "smallint" | "mediumint" | "int" | "bigint");
+    if is_whole && is_unsigned { format!("{name} unsigned") } else { name.to_owned() }
 }
 
 fn error(error: mysql_async::Error) -> DbError {

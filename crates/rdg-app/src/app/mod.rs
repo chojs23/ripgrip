@@ -48,7 +48,7 @@ use uuid::Uuid;
 pub use commands::NewConsole;
 
 use crate::{
-    action::{Action, Status},
+    action::{Action, CopiedResult, Status},
     app::bookmarks::{BookmarkList, Bookmarks},
     app::{
         commands::{
@@ -721,6 +721,7 @@ impl MainWindow {
                 }
             }
             Action::CopyTable { source, table } => self.copy_table(*source, table, window, cx),
+            Action::CopyResult { source, result } => self.copy_result(*source, result, window, cx),
             Action::ChooseSchemas(id) => {
                 let workspace = self.workspace.read(cx);
                 let (Some(source), Some(catalog)) = (source(id), workspace.catalog(*id)) else { return };
@@ -929,24 +930,37 @@ impl MainWindow {
         let known = workspace.read(cx);
         let table = known.table(id, &object.schema, &object.name).cloned();
         let Some((source, table)) = known.source(id).cloned().zip(table) else { return };
+        CopyForm::open_table(source, object, table, &workspace, Self::when_copied(cx), window, cx);
+    }
+
+    fn copy_result(&mut self, id: Uuid, result: &CopiedResult, window: &mut Window, cx: &mut Context<Self>) {
+        let workspace = self.workspace.clone();
+        let Some(source) = workspace.read(cx).source(id).cloned() else { return };
+        CopyForm::open_result(source, result.clone(), &workspace, Self::when_copied(cx), window, cx);
+    }
+
+    fn when_copied(cx: &Context<Self>) -> impl Fn(Done, &mut Window, &mut App) + 'static {
         let app = cx.weak_entity();
-        let on_done = move |Done { source, work, outcome }: Done, window: &mut Window, cx: &mut App| {
-            let Work::Copy { copy, .. } = &*work else { return };
-            let (schema, name) = (copy.to.schema.clone(), copy.to.table.clone());
+        move |Done { source, work, outcome }: Done, window: &mut Window, cx: &mut App| {
+            let (to, is_new, with_rows) = match &*work {
+                Work::Copy { copy, .. } => (&copy.to, !copy.create.is_empty(), copy.with_rows),
+                Work::CopyResult { copy, .. } => (&copy.to, !copy.create.is_empty(), true),
+                _ => return,
+            };
+            let (schema, name) = (to.schema.clone(), to.table.clone());
             let _ = app.update(cx, |app, cx| {
-                let text = match copy.with_rows {
+                let text = match with_rows {
                     true => tr!("{rows} copied into {name}", rows = counted(outcome.count, "row"), name),
                     false => tr!("{name} was created without rows", name),
                 };
                 app.say_outcome(text, outcome, cx);
                 let table = DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) };
-                match copy.create.is_empty() {
-                    true => app.rows_changed(source.id, &table, window, cx),
-                    false => app.structure_changed(source.id, &[&table], window, cx),
+                match is_new {
+                    true => app.structure_changed(source.id, &[&table], window, cx),
+                    false => app.rows_changed(source.id, &table, window, cx),
                 }
             });
-        };
-        CopyForm::open(source, object, table, &workspace, on_done, window, cx);
+        }
     }
 
     fn say_outcome(&mut self, mut text: String, outcome: Outcome, cx: &mut Context<Self>) {

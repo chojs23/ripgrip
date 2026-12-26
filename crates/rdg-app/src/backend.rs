@@ -20,6 +20,7 @@ use rdg_db::{
     Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Tunnels, Window,
     compare_rows::{RowChanges, RowComparison, RowDifferences, compare_rows},
     copy::TableCopy,
+    copy_result::ResultCopy,
     csv::{CsvFormat, Preview},
     dump::Dump,
     export::{FileExporter, FileFormat},
@@ -382,6 +383,11 @@ pub enum Work {
         /// The data source of the old table, if the session cannot read it.
         from: Option<Box<DataSource>>,
     },
+    CopyResult {
+        copy: ResultCopy,
+        /// The data source of the result, if the session needs something from it.
+        from: Option<Box<DataSource>>,
+    },
     Dump(Dump),
     Script(Script),
     ChangeRows(RowChanges),
@@ -646,11 +652,15 @@ impl Actor {
         match work {
             Work::Import(import) => self.session().await?.import(import, progress).await,
             Work::Copy { copy, from } => {
-                let reader = match from {
-                    Some(from) => Some(connect(from, &self.access).await?),
-                    None => None,
-                };
+                let reader = self.reader(from.as_deref()).await?;
                 self.session().await?.copy_table(copy, reader, progress).await
+            }
+            Work::CopyResult { copy, from } => {
+                let reader = self.reader(from.as_deref()).await?;
+                let copied = self.session().await?.copy_result(copy, reader, progress).await;
+                // It may have the time zone of the other data source now.
+                self.session = None;
+                copied
             }
             Work::Dump(dump) => {
                 let dumped = self.session().await?.dump(dump, progress).await;
@@ -665,6 +675,13 @@ impl Actor {
                 self.session = None;
                 run
             }
+        }
+    }
+
+    async fn reader(&mut self, source: Option<&DataSource>) -> Result<Option<Session>> {
+        match source {
+            Some(source) => connect(source, &self.access).await.map(Some),
+            None => Ok(None),
         }
     }
 

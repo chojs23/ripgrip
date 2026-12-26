@@ -46,3 +46,26 @@ fn a_part_of_the_sql_can_be_picked_to_run() {
     app.until_label("three");
     assert_eq!(app.tabs(), ["console", "Output", "orders", "result"]);
 }
+
+#[test]
+fn the_rows_of_a_query_become_a_table_of_another_data_source() {
+    let mut app = Driver::open_files(&[("archive", "CREATE TABLE notes (id INTEGER)"), ("shop", SHOP)]);
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    app.choose_in_menu(Role::TreeItem, "shop", "New Query Console");
+    app.type_text("SELECT id, total * 2 AS twice, note AS id FROM orders");
+    app.key("secondary-enter");
+    app.until_label("1-500 of 500+");
+    app.click("Export All Rows");
+    app.click_role(Role::MenuItem, "Table of a Data Source…");
+    app.until_label("All rows of the query. Only 500 rows loaded");
+    app.click("Target data source");
+    app.click_role(Role::MenuItem, "archive");
+    app.screenshot("copy rows");
+    app.click("Copy");
+    app.until_label("1200 rows copied into orders");
+    let archive = rusqlite::Connection::open(app.folder.path().join("archive.db")).unwrap();
+    let found = |row: &rusqlite::Row| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
+    let row = archive.query_row("SELECT count(*), max(twice), max(id_2) FROM orders", [], found).unwrap();
+    assert_eq!(row, (1200, 3000.0, "gift wrap".to_owned()));
+}

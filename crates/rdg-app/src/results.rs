@@ -21,9 +21,10 @@ use rdg_db::{
     navigate,
     status::Stop,
 };
+use uuid::Uuid;
 
 use crate::{
-    action::Action,
+    action::{Action, CopiedResult},
     data_view::{DataEvent, DataView, chart_toggle, edit_buttons, notes, panel_toggles, totals, view_options},
     files::choose_new_file,
     language::{self, counted, tr},
@@ -63,8 +64,9 @@ pub struct ResultView {
     /// export every row. Running an `INSERT ... RETURNING` again would add rows.
     pub repeatable: bool,
     has_pages: bool,
-    /// The console is on another data source now, so nothing can be asked for.
-    is_frozen: bool,
+    /// The data source of the rows, once the console is on another one. Then nothing can be asked
+    /// for any more.
+    left: Option<Uuid>,
     engine: Engine,
     busy: bool,
     error: Option<String>,
@@ -84,6 +86,9 @@ pub enum ResultRequest {
         format: FileFormat,
         path: PathBuf,
     },
+    /// Puts the rows into a table. The data source is that of the rows, if it is not the one of the
+    /// console.
+    Copy(Option<Uuid>, CopiedResult),
     /// Runs the statements as one transaction.
     Submit(Vec<String>),
     /// Opens another table with the rows that match the filter.
@@ -146,7 +151,7 @@ impl ResultView {
             sql,
             repeatable,
             has_pages: true,
-            is_frozen: false,
+            left: None,
             engine,
             busy: false,
             error: None,
@@ -189,7 +194,7 @@ impl ResultView {
     /// Finds out if the rows can be edited, and which rows of other tables belong to
     /// them. That changes with the data source and with what is known about its structure.
     pub fn find_target(&mut self, source: &DataSource, catalog: Option<&Catalog>, cx: &mut Context<Self>) {
-        if self.is_frozen {
+        if self.left.is_some() {
             return;
         }
         let result = &self.data.read(cx).data(cx).result;
@@ -205,8 +210,9 @@ impl ResultView {
     }
 
     /// Keeps only the rows, without a way back to their database.
-    pub fn freeze(&mut self, cx: &mut Context<Self>) {
-        (self.is_frozen, self.repeatable) = (true, false);
+    pub fn freeze(&mut self, source: Uuid, cx: &mut Context<Self>) {
+        self.left.get_or_insert(source);
+        self.repeatable = false;
         self.data.update(cx, |view, cx| {
             view.stop_refreshing(cx);
             view.change(cx, |data| {
@@ -261,6 +267,11 @@ impl ResultView {
                     cx.emit(action);
                 }
             }
+            Target::Table => {
+                let query = self.repeatable.then(|| self.sql.clone());
+                let result = CopiedResult::new(self.title.clone(), self.result(cx), query, self.engine);
+                cx.emit(ResultRequest::Copy(self.left, result));
+            }
             Target::File(format) => {
                 choose_new_file(&format.file_name(&self.title), window, cx, move |view, path, _, cx| {
                     if view.repeatable {
@@ -288,7 +299,7 @@ impl Render for ResultView {
             false => div().px(dp(4.)).child(label),
         };
         let view = cx.weak_entity();
-        let exports = export_menus(self.engine, cx, move |target, window, cx| {
+        let exports = export_menus(self.engine, self.has_pages, cx, move |target, window, cx| {
             let _ = view.update(cx, |view, cx| view.export(target, window, cx));
         });
         let editable = self.data.read(cx).is_editable(cx);
@@ -354,11 +365,14 @@ pub fn page_label(result: &ResultSet, total: Option<&str>) -> String {
 pub enum Target {
     Clipboard(Format),
     File(FileFormat),
+    /// Of any data source.
+    Table,
 }
 
 /// The "Copy as" and "Export" menus.
 pub fn export_menus(
     engine: Engine,
+    into_tables: bool,
     cx: &App,
     on_choose: impl Fn(Target, &mut Window, &mut App) + Clone + 'static,
 ) -> Div {
@@ -373,6 +387,7 @@ pub fn export_menus(
     };
     let copies = Format::all_for(engine).map(|format| (format.label(), Target::Clipboard(format)));
     let files = FileFormat::all_for(engine).map(|format| (format.label(), Target::File(format)));
+    let files = files.chain(into_tables.then(|| (tr!("Table of a Data Source…"), Target::Table)));
     h_flex().gap(dp(4.)).child(menu(IconName::Copy, tr!("Copy Page As"), copies.collect())).child(menu(
         IconName::FileDown,
         tr!("Export All Rows"),

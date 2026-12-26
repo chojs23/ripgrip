@@ -21,7 +21,7 @@ use rdg_db::{
 };
 
 use crate::{
-    action::{Action, size_text, time_text},
+    action::{Action, CopiedResult, size_text, time_text},
     backend::{Command, Event, Rows, SessionHandle},
     data_view::{DataEvent, DataView, chart_toggle, edit_buttons, notes, panel_toggles, totals, view_options},
     files::choose_new_file,
@@ -673,6 +673,11 @@ impl Pane {
                     cx.emit(action);
                 }
             }
+            Target::Table => {
+                let loaded = &self.data.read(cx).data(cx).result;
+                let result = CopiedResult::new(name, loaded, None, self.source.engine);
+                cx.emit(Action::CopyResult { source: self.source.id, result });
+            }
             Target::File(format) => choose_new_file(&format.file_name(&name), window, cx, move |pane, path, _, cx| {
                 if !pane.busy {
                     let (rows, table) = (Rows::OfRedis(browse.clone()), name.clone());
@@ -707,7 +712,7 @@ impl Pane {
             pager(small_text(label, colors.text), result, !self.busy, cx, on_move).into_any_element()
         };
         let pane = cx.weak_entity();
-        let exports = export_menus(self.source.engine, cx, move |target, window, cx| {
+        let exports = export_menus(self.source.engine, true, cx, move |target, window, cx| {
             let _ = pane.update(cx, |pane, cx| pane.export(target, window, cx));
         });
         let cancel = tinted_icon_button(IconName::Square, tr!("Cancel"), true, colors.danger, cx);

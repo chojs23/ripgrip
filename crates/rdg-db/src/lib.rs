@@ -4,7 +4,7 @@
 //! - [`Session`]: one open connection that runs statements
 //! - [`Catalog`]: the introspected schemas, tables and columns
 //! - [`structure`]: a whole schema as SQL
-//! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`guess`], [`copy`], [`compare`], [`compare_rows`],
+//! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`guess`], [`copy`], [`copy_result`], [`compare`], [`compare_rows`],
 //!   [`chart`], [`diagram`], [`code`], [`complete`], [`find`] and [`navigate`]: features built on top of those
 //! - [`text_search`]: finds and replaces in many files
 //! - [`text_diff`]: compares two texts
@@ -24,6 +24,7 @@ pub mod compare_rows;
 pub mod complete;
 pub mod condition;
 pub mod copy;
+pub mod copy_result;
 pub mod csv;
 mod ddl;
 pub mod design;

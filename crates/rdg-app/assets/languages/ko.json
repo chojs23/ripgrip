@@ -1022,7 +1022,10 @@
     "statement": "SQL 문",
     "to the end: {count}": "끝까지: {count}",
     "everything: {count}": "전체: {count}",
-    "Words of the SQL": "SQL의 단어"
+    "Words of the SQL": "SQL의 단어",
+    "Copy Rows to a Table": "행을 테이블로 복사",
+    "All rows of the query. Only {loaded} loaded": "쿼리의 모든 행. 지금 불러온 것은 {loaded}뿐입니다",
+    "Table of a Data Source…": "데이터 소스의 테이블…"
   },
   "messages": {
     "Schema": "스키마",
@@ -1308,6 +1311,7 @@
     "The proxy cannot be used: AWS can only be reached through an HTTP proxy, and yours is a SOCKS proxy": "프록시를 쓸 수 없습니다: AWS에는 HTTP 프록시로만 연결할 수 있는데, 지금은 SOCKS 프록시입니다",
     "The file is not a text in UTF-8": "UTF-8 텍스트 파일이 아닙니다",
     "The server does not know the time zone {zone}. Try a difference such as +09:00": "서버가 {zone} 시간대를 모릅니다. +09:00처럼 시차로 적어 보세요",
-    "The servers are in different time zones. Choose the same one in the properties of both data sources": "두 서버의 시간대가 다릅니다. 두 데이터 소스의 속성에서 같은 시간대를 고르세요"
+    "The servers are in different time zones. Choose the same one in the properties of both data sources": "두 서버의 시간대가 다릅니다. 두 데이터 소스의 속성에서 같은 시간대를 고르세요",
+    "No column of {table} has the name of one in the result": "{table}에는 결과와 이름이 같은 컬럼이 없습니다"
   }
 }

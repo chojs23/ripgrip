@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use jiff::{Timestamp, tz::TimeZone};
 use rdg_sql::{TokenKind, tokenize};
 use tokio::{sync::mpsc, task::JoinHandle};
 
@@ -96,19 +97,6 @@ impl TableCopy {
         format!("SELECT {} FROM {}", columns.join(", "), qualified(engine, &self.from.schema, &self.from.table))
     }
 
-    /// The start of an `INSERT`, up to the rows or the query that returns them.
-    fn head(&self) -> String {
-        let engine = self.to.engine;
-        let names: Vec<String> = self.filled().into_iter().map(|name| quote(engine, name)).collect();
-        // Otherwise PostgreSQL refuses numbers for a column that is always numbered by itself.
-        let overriding = if engine == Engine::Postgres { " OVERRIDING SYSTEM VALUE" } else { "" };
-        format!("INSERT INTO {} ({}){overriding}", self.target(), names.join(", "))
-    }
-
-    fn target(&self) -> String {
-        qualified(self.to.engine, &self.to.schema, &self.to.table)
-    }
-
     pub(crate) fn fits(&self) -> Vec<Fit> {
         self.columns.iter().map(|(_, column)| Fit::new(self.from.engine, self.to.engine, column)).collect()
     }
@@ -132,7 +120,7 @@ impl Session {
     ) -> Result<Outcome> {
         self.keep_zeros().await?;
         let fill = async |session: &mut Session| session.copy_rows(copy, reader, &mut progress).await;
-        self.make_and_fill(&copy.create, &copy.target(), fill).await
+        self.make_and_fill(&copy.create, &target(&copy.to), fill).await
     }
 
     /// Runs `create` if there is a table to make, and then `fill`: either both, or nothing.
@@ -183,46 +171,48 @@ impl Session {
         if !copy.with_rows {
             return Ok(Outcome::default());
         }
+        let head = insert_into(&copy.to, &copy.filled());
         let count = match reader {
-            Some(reader) => self.receive_rows(copy, reader, progress).await?,
-            None => {
-                let sql = format!("{} {}", copy.head(), copy.select());
-                match self.fetch(&sql, Window::ALL, &mut Collector::new(Window::ALL), false).await? {
-                    Finish::Affected(count) => count as usize,
-                    Finish::Rows | Finish::Done => 0,
-                }
+            Some(mut reader) => {
+                reader.use_time_zone_of(self).await?;
+                let fits: Vec<_> = copy.fits().into_iter().map(Some).collect();
+                self.receive_rows(copy.select(), &head, &fits, reader, progress).await?
             }
+            None => self.insert_query(&head, &copy.select()).await?,
         };
-        let warning = self.pass_numbers(&copy.target(), &copy.filled()).await?;
+        let warning = self.pass_numbers(&target(&copy.to), &copy.filled()).await?;
         Ok(Outcome { count, warning })
     }
 
-    /// Reads and writes at the same time, with only a few batches in memory.
-    async fn receive_rows(
+    /// Lets the database itself write the rows of a query.
+    pub(crate) async fn insert_query(&mut self, head: &str, query: &str) -> Result<usize> {
+        let sql = format!("{head} {query}");
+        match self.fetch(&sql, Window::ALL, &mut Collector::new(Window::ALL), false).await? {
+            Finish::Affected(count) => Ok(count as usize),
+            Finish::Rows | Finish::Done => Ok(0),
+        }
+    }
+
+    /// Reads the rows of a query and writes them at the same time, with only a few batches in
+    /// memory. `fits` has an entry for each column of the query, and `None` leaves it out.
+    pub(crate) async fn receive_rows(
         &mut self,
-        copy: &TableCopy,
-        mut reader: Session,
+        query: String,
+        head: &str,
+        fits: &[Option<Fit>],
+        reader: Session,
         progress: &mut impl FnMut(usize) -> bool,
     ) -> Result<usize> {
-        reader.use_time_zone_of(self).await?;
-        let mut reader = Reader::start(reader, copy.select());
-        let (engine, fits) = (self.engine(), copy.fits());
-        let write = |row: Vec<Value>| {
-            let values = row.into_iter().zip(&fits).map(|(value, fit)| literal(engine, &fit.apply(value)));
-            format!("({})", values.collect::<Vec<_>>().join(", "))
-        };
-        let head = format!("{} VALUES ", copy.head());
-        let stopped = || DbError::new(ErrorKind::Cancelled, "The copy was stopped");
+        let mut reader = Reader::start(reader, query);
         let mut count = 0;
         let written = loop {
             match tokio::time::timeout(PATIENCE, reader.batches.recv()).await {
                 Ok(None) => break Ok(count),
                 Ok(Some(batch)) => {
-                    let rows: Vec<String> = batch.into_iter().map(write).collect();
-                    if let Err(error) = self.exec(&format!("{head}{}", rows.join(", "))).await {
+                    if let Err(error) = self.insert_rows(head, fits, &batch).await {
                         break Err(error);
                     }
-                    count += rows.len();
+                    count += batch.len();
                 }
                 // The other database still looks for rows.
                 Err(_) => {}
@@ -238,6 +228,16 @@ impl Session {
                 Err(error)
             }
         }
+    }
+
+    pub(crate) async fn insert_rows(&mut self, head: &str, fits: &[Option<Fit>], rows: &[Vec<Value>]) -> Result<()> {
+        let engine = self.engine();
+        let row = |row: &Vec<Value>| {
+            let used = row.iter().zip(fits).filter_map(|(value, fit)| fit.as_ref().map(|fit| fit.apply(value.clone())));
+            format!("({})", used.map(|value| literal(engine, &value)).collect::<Vec<_>>().join(", "))
+        };
+        let rows: Vec<String> = rows.iter().map(row).collect();
+        self.exec(&format!("{head} VALUES {}", rows.join(", "))).await
     }
 
     /// MySQL takes the number 0 as a wish for the next free one otherwise.
@@ -348,16 +348,37 @@ impl Sink for Batches {
     }
 
     fn row(&mut self, row: Vec<Value>) -> Result<Flow> {
-        let size = |value: &Value| match value {
-            Value::Null => 4,
-            Value::Number(text) | Value::Text(text) | Value::Document(text) => text.len() + 4,
-            Value::Bytes(bytes) => bytes.len() * 2 + 4,
-        };
-        self.size += row.iter().map(size).sum::<usize>();
+        self.size += size(&row);
         self.batch.push(row);
         let is_full = self.batch.len() >= BATCH_ROWS || self.size >= BATCH_BYTES;
         Ok(if is_full { self.send() } else { Flow::Continue })
     }
+}
+
+/// How long a row is as SQL, more or less.
+pub(crate) fn size(row: &[Value]) -> usize {
+    let size = |value: &Value| match value {
+        Value::Null => 4,
+        Value::Number(text) | Value::Text(text) | Value::Document(text) => text.len() + 4,
+        Value::Bytes(bytes) => bytes.len() * 2 + 4,
+    };
+    row.iter().map(size).sum()
+}
+
+pub(crate) fn stopped() -> DbError {
+    DbError::new(ErrorKind::Cancelled, "The copy was stopped")
+}
+
+pub(crate) fn target(to: &EditTarget) -> String {
+    qualified(to.engine, &to.schema, &to.table)
+}
+
+/// The start of an `INSERT`, up to the rows or the query that returns them.
+pub(crate) fn insert_into(to: &EditTarget, columns: &[&str]) -> String {
+    let names: Vec<String> = columns.iter().map(|name| quote(to.engine, name)).collect();
+    // Otherwise PostgreSQL refuses numbers for a column that is always numbered by itself.
+    let overriding = if to.engine == Engine::Postgres { " OVERRIDING SYSTEM VALUE" } else { "" };
+    format!("INSERT INTO {} ({}){overriding}", target(to), names.join(", "))
 }
 
 /// Turns a value into what the type of the new column wants.
@@ -369,7 +390,7 @@ pub(crate) struct Fit {
 }
 
 impl Fit {
-    fn new(from: Engine, to: Engine, column: &ColumnInfo) -> Self {
+    pub fn new(from: Engine, to: Engine, column: &ColumnInfo) -> Self {
         let family = Family::of(to, &column.type_name);
         let is_flag = family == Family::Bool || is_flag(to, &column.type_name);
         Self { from, to, family, is_flag }
@@ -394,6 +415,11 @@ impl Fit {
             Value::Text(text) if is_postgres && self.family == Family::Moment && self.from != self.to => {
                 let has_zone = text.split_once(':').is_none_or(|(_, rest)| rest.contains(['+', '-', 'Z']));
                 Value::Text(if has_zone { text } else { text + "+00" })
+            }
+            // MySQL has no type for a time with its zone, and may not even read one.
+            Value::Text(text) if self.to == Engine::Mysql && self.family == Family::Timestamp => {
+                let utc = |time: Timestamp| time.to_zoned_datetime(TimeZone::UTC).strftime("%Y-%m-%d %H:%M:%S%.f");
+                Value::Text(text.parse().map_or(text, |time| utc(time).to_string()))
             }
             value => value,
         }
@@ -449,6 +475,13 @@ impl Family {
         match base.trim().trim_end_matches(" unsigned") {
             "boolean" | "bool" => Family::Bool,
             "tinyint" | "bit" if length == Some(1) && engine == Engine::Mysql => Family::Bool,
+            // PostgreSQL has these short names in its results.
+            "int2" => Family::Integer(2),
+            "int4" => Family::Integer(4),
+            "int8" => Family::Integer(8),
+            "float4" => Family::Float,
+            "float8" => Family::Double,
+            "timestamptz" => Family::Moment,
             "tinyint" | "year" => Family::Integer(2),
             "smallint" if !is_unsigned => Family::Integer(2),
             "int" if is_unsigned => Family::Integer(8),
@@ -564,7 +597,7 @@ fn is_long(type_name: &str) -> bool {
     ["text", "blob", "json", "geometry"].iter().any(|word| name.contains(word))
 }
 
-fn convert(from: Engine, to: Engine, info: &ColumnInfo, is_only_key: bool, is_indexed: bool) -> ColumnInfo {
+pub(crate) fn convert(from: Engine, to: Engine, info: &ColumnInfo, is_only_key: bool, is_indexed: bool) -> ColumnInfo {
     let mut new = info.clone();
     // Its expression may read what is not there, so the new column keeps the values.
     if new.generated {

@@ -16,6 +16,7 @@ use gpui_kit::{
     prelude::*,
     uniform_list,
 };
+use rdg_db::DataSource;
 
 use crate::{
     clips,
@@ -140,12 +141,12 @@ impl Output {
 
     /// The console goes on with another data source. What the user has pinned stays, but only to
     /// look at it.
-    pub fn leave(&mut self, source: &str, cx: &mut Context<Self>) {
+    pub fn leave(&mut self, source: &DataSource, cx: &mut Context<Self>) {
         self.clear(cx);
         for tab in &mut self.tabs {
-            tab.name = Some(format!("{} [{source}]", tab.title(cx)).into());
+            tab.name = Some(format!("{} [{}]", tab.title(cx), source.title()).into());
             if let Pane::Result(result) = &tab.pane {
-                result.update(cx, ResultView::freeze);
+                result.update(cx, |result, cx| result.freeze(source.id, cx));
             }
         }
     }

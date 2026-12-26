@@ -448,8 +448,7 @@ impl ConsoleTab {
             self.editor.update(cx, |editor, cx| editor.set_source(&source, cx));
             // The rows of another database cannot be edited or paged here.
             if source.id != self.source.id {
-                let title = self.source.title();
-                self.output.update(cx, |output, cx| output.leave(&title, cx));
+                self.output.update(cx, |output, cx| output.leave(&self.source, cx));
                 cx.emit(Action::info(tr!("Runs on {source} now", source = source.title())));
                 if let Document::Console(console) = &mut self.document {
                     console.database = source.parent.map(|_| source.database.clone());
@@ -706,13 +705,17 @@ impl ConsoleTab {
             let (schema, table, filter) = (schema.clone(), table.clone(), Some(filter.clone()));
             return cx.emit(Action::OpenTable { source: self.source.id, schema, table, filter });
         }
+        if let ResultRequest::Copy(source, result) = request {
+            let source = source.unwrap_or(self.source.id);
+            return cx.emit(Action::CopyResult { source, result: result.clone() });
+        }
         if self.run.is_some() {
             return;
         }
         let sql = view.read(cx).sql.clone();
         match request.clone() {
-            // It has a tab of its own, so a running statement is not in the way.
-            ResultRequest::Follow { .. } => {}
+            // Neither needs the session, so a running statement is not in the way.
+            ResultRequest::Follow { .. } | ResultRequest::Copy(..) => {}
             ResultRequest::Page(movement) => {
                 let offset = movement.from(view.read(cx).result(cx), cx);
                 self.load_page(RunKind::Page(view.clone()), sql, offset, cx);

@@ -5,17 +5,19 @@
 
 use std::{
     path::Path,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
 use rdg_db::{
     Catalog, ColumnInfo, Credentials, DataSource, DbObject, Engine, ErrorKind, Finish, ForeignKey, Index, ObjectKind,
-    Outcome, RoutineKind, Session, Ssh, TableKind, TlsFiles, TlsMode, Tunnels, Value, ValueKind, Window,
+    Outcome, ResultSet, RoutineKind, Session, Ssh, TableKind, TlsFiles, TlsMode, Tunnels, Value, ValueKind, Window,
     change::{self, Item, PartKind},
     compare::{Change, Comparison},
     compare_rows::{RowChanges, RowComparison, RowDifference, RowDifferences, compare_rows},
     complete,
     copy::TableCopy,
+    copy_result::{CopiedRows, ResultCopy},
     csv::{CsvFormat, Preview},
     design::{Design, DesignedColumn, can_change_columns, key_type},
     dump::Dump,
@@ -684,6 +686,55 @@ async fn copies_a_table_to_another_database(server: Server) {
     assert_eq!(session.copy_table(&copy, None, |_| true).await.unwrap().count, 1200);
 }
 
+/// Calculated columns have no table that tells their type, and names can be there twice.
+async fn copies_a_result_to_another_database(server: Server) {
+    let (fixture, file) = (Fixture::new(server).await, Fixture::new(Server::Sqlite).await);
+    let engine = fixture.source.engine;
+    let (mut session, mut there) = (fixture.session().await, file.session().await);
+    let moment = match engine {
+        Engine::Postgres => "TIMESTAMPTZ '2026-07-01 12:00:00.5+00'",
+        Engine::Mysql => "CAST('2026-07-01 12:00:00.5' AS DATETIME(1))",
+        _ => "'2026-07-01 12:00:00.5'",
+    };
+    let sql = format!(
+        "SELECT 7 AS id, 12.25 * 2 AS price, {moment} AS sold, 'it''s 한' AS id, NULL AS blank UNION ALL \
+         SELECT 8, 0.5, NULL, '', NULL"
+    );
+    let target = |fixture: &Fixture, table: &str| EditTarget {
+        engine: fixture.source.engine,
+        schema: fixture.schema.clone(),
+        table: table.into(),
+    };
+    let result = |mut results: Vec<ResultSet>| results.remove(0);
+    let all = "SELECT id, price, sold, id_2, blank FROM copied ORDER BY id";
+
+    // Reads in one database, and writes in the other.
+    let loaded = result(session.query(&sql, Window::ALL).await.unwrap().0);
+    let rows_of = CopiedRows::OfQuery(sql.clone());
+    let copy = ResultCopy::into_new(engine, &loaded, None, rows_of, target(&file, "copied")).unwrap();
+    let copied = there.copy_result(&copy, Some(fixture.session().await), |_| true).await.unwrap();
+    assert_eq!(copied, Outcome { count: 2, warning: None });
+
+    // The way back starts with rows that are loaded, and the last one stays in the database.
+    let loaded = result(there.query(all, Window::ALL).await.unwrap().0);
+    let rows_of = CopiedRows::Loaded(Arc::new(loaded.clone()));
+    let copy = ResultCopy::into_new(Engine::Sqlite, &loaded, None, rows_of, target(&fixture, "copied")).unwrap();
+    session.copy_result(&copy, None, |_| true).await.unwrap();
+    let table = session.introspect().await.unwrap().table(None, "copied").unwrap().1.clone();
+    let more = "SELECT 9 AS id, 'x' AS unknown, 1.5 AS price -- the last";
+    let loaded = result(session.query(more, Window::ALL).await.unwrap().0);
+    let rows_of = CopiedRows::OfQuery(more.into());
+    let copy = ResultCopy::into_existing(engine, &loaded, rows_of, target(&fixture, "copied"), &table).unwrap();
+    session.copy_result(&copy, None, |_| true).await.unwrap();
+
+    let found = rows(&mut session, "SELECT id, price + 0.0, id_2 FROM copied ORDER BY id").await;
+    let number = |text: &Option<String>| text.as_deref().unwrap().parse::<f64>().unwrap();
+    let found: Vec<_> = found.iter().map(|row| (number(&row[0]), number(&row[1]), row[2].as_deref())).collect();
+    assert_eq!(found, [(7.0, 24.5, Some("it's 한")), (8.0, 0.5, Some("")), (9.0, 1.5, None)]);
+    let sold = rows(&mut session, "SELECT sold FROM copied WHERE id = 7").await[0][0].clone().unwrap();
+    assert!(sold.starts_with("2026-07-01 12:00:00.5"), "{sold}");
+}
+
 /// The copy of a table in another kind of database has the same rows, until some change. The
 /// differences bring them back.
 async fn makes_the_rows_of_a_table_like_another(server: Server) {
@@ -998,6 +1049,7 @@ for_each_engine!(
     renames_and_drops_what_is_in_a_database,
     creates_and_changes_a_table,
     copies_a_table_to_another_database,
+    copies_a_result_to_another_database,
     dumps_a_schema_and_restores_it,
     makes_a_schema_like_another,
     makes_the_rows_of_a_table_like_another,
