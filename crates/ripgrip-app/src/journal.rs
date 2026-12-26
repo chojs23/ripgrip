@@ -11,7 +11,7 @@ use tokio::sync::mpsc;
 
 use crate::{
     backend::Stopper,
-    language::{counted, tr},
+    language::{counted, message, time_span, tr},
     log_lines::{LogKind, LogLines},
 };
 
@@ -20,6 +20,10 @@ pub enum Note {
     Connected(Duration),
     /// It could not connect.
     Refused(String),
+    /// The connection was lost while there was nothing to do.
+    Lost(String),
+    /// Nobody has used the connection for so long.
+    Closed(Duration),
     Step(LogStep),
     /// What the user has asked for did not work. That can be before a statement gets to the server,
     /// such as one that changes something in a data source that is only for reading.
@@ -106,16 +110,24 @@ impl Journal {
         let (at, kind, text) = match note {
             Note::Connected(took) => (now, LogKind::Info, tr!("connected {took}", took = taken(took))),
             Note::Refused(message) => (now, LogKind::Error, message),
+            // What comes next is not about this, so it is told even if it says the same.
+            Note::Lost(message) => {
+                return self.add_error(now, &message, cx);
+            }
+            Note::Closed(rest) => {
+                (now, LogKind::Info, tr!("disconnected after {time} without use", time = time_span(rest.as_secs())))
+            }
             Note::Failed { sql, message } => {
+                let said = self.error.take();
                 // The server has said it already.
-                if self.error.take().is_some_and(|said| message.contains(&said)) {
+                if said.as_ref().is_some_and(|said| message.contains(said)) {
                     return;
                 }
-                if let Some(sql) = sql {
+                // This can also be the reason for what the server has said about the statement above.
+                if let Some(sql) = sql.filter(|_| said.is_none()) {
                     self.add_statement(author, now, &loggable(&sql, author.engine), cx);
                 }
-                self.lines.update(cx, |lines, cx| lines.add(now, LogKind::Error, &message, cx));
-                return;
+                return self.add_error(now, &message, cx);
             }
             Note::Step(LogStep::Notice(text)) => (now, LogKind::Info, text),
             Note::Step(LogStep::Started { at, sql }) => {
@@ -131,8 +143,18 @@ impl Journal {
                 }
             }
         };
-        self.error = (kind == LogKind::Error).then(|| text.clone());
+        if kind == LogKind::Error {
+            self.add_error(at, &text, cx);
+            self.error = Some(text);
+            return;
+        }
+        self.error = None;
         self.lines.update(cx, |lines, cx| lines.add(at, kind, &text, cx));
+    }
+
+    /// What the app itself says is in the language of the user. What a server says stays as it is.
+    fn add_error(&self, at: SystemTime, text: &str, cx: &mut Context<Self>) {
+        self.lines.update(cx, |lines, cx| lines.add(at, LogKind::Error, &message(text), cx));
     }
 
     fn add_statement(&mut self, author: &Author, at: SystemTime, sql: &str, cx: &mut Context<Self>) {

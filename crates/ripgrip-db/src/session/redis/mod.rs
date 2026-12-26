@@ -105,6 +105,14 @@ impl Connection {
         Canceller(self.cancelled.clone())
     }
 
+    pub async fn ping(&mut self) -> Result<()> {
+        // The log is for what the user or the app wants to know.
+        let log = self.log.take();
+        let answer = self.call(&["PING"]).await;
+        self.log = log;
+        answer.map(|_| ())
+    }
+
     pub fn take_notices(&mut self) -> Vec<String> {
         std::mem::take(&mut self.notices)
     }
@@ -142,6 +150,12 @@ impl Connection {
         let arguments = self.read(command).await?;
         let reply = self.call(&arguments).await?;
         if reply == Reply::Status("OK".into()) {
+            // Stopping a command ends the connection. The next one has to go on in the same database.
+            if let [name, database] = &*arguments
+                && name.eq_ignore_ascii_case(b"SELECT")
+            {
+                self.server.database = String::from_utf8_lossy(database).into_owned();
+            }
             return Ok(Finish::Done);
         }
         let (columns, rows) = rows::table(reply);

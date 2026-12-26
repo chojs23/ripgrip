@@ -146,6 +146,10 @@ impl Connection {
         self.state.transaction != 0
     }
 
+    pub async fn ping(&mut self) -> Result<()> {
+        self.run("SELECT 1", Vec::new(), &mut Collector::new(Window::ALL)).await.map(|_| ())
+    }
+
     /// `with_origins` costs one more round trip.
     pub async fn fetch(
         &mut self,

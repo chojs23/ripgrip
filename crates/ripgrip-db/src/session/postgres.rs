@@ -133,6 +133,11 @@ impl Connection {
         Canceller { token: self.client.cancel_token(), tls: self.tls.clone() }
     }
 
+    /// An empty statement also works after an error in a transaction.
+    pub async fn ping(&self) -> Result<()> {
+        self.client.batch_execute("").await.map_err(error)
+    }
+
     pub fn notices(&self) -> Arc<Notices> {
         self.notices.clone()
     }

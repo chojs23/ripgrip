@@ -1,10 +1,10 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 use ripgrip_sql::Dialect;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{ColumnInfo, DbError, ErrorKind, Ssh};
+use crate::{Canceller, ColumnInfo, DbError, ErrorKind, Result, Ssh};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -120,6 +120,11 @@ impl Engine {
     /// SQLite is a file: it has no host, user or password.
     pub fn is_file(self) -> bool {
         self == Engine::Sqlite
+    }
+
+    /// Whether sessions hold a connection to a server. DynamoDB answers each request by itself.
+    pub fn stays_connected(self) -> bool {
+        !matches!(self, Engine::Sqlite | Engine::DynamoDb)
     }
 
     /// Whether the times that a session shows depend on its time zone.
@@ -261,6 +266,8 @@ pub struct DataSource {
     /// change at once.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub manual_commit: bool,
+    #[serde(default, skip_serializing_if = "Times::is_default")]
+    pub times: Times,
     #[serde(default)]
     pub color: Option<SourceColor>,
     /// What the user wants to remember about it.
@@ -269,6 +276,34 @@ pub struct DataSource {
     /// Keep the password in the system keychain instead of only in memory.
     #[serde(default)]
     pub save_password: bool,
+}
+
+/// How long the sessions of a data source work and wait, in seconds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Times {
+    /// Stops a query that takes longer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub query: Option<u32>,
+    /// Sends the server a sign of life so often while there is nothing to do.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep_alive: Option<u32>,
+    /// Closes a connection that nobody has used for so long.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub idle: Option<u32>,
+}
+
+impl Times {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Waits for a query of the session with this canceller, for as long as a query may take.
+    pub async fn limit<T>(self, canceller: Canceller, query: impl Future<Output = Result<T>>) -> Result<T> {
+        let Some(seconds) = self.query else { return query.await };
+        let message = format!("Stopped after {seconds} s, the time limit of this data source");
+        canceller.within(Duration::from_secs(seconds.into()), message, query).await
+    }
 }
 
 impl DataSource {
@@ -292,6 +327,7 @@ impl DataSource {
             time_zone: String::new(),
             startup: String::new(),
             manual_commit: false,
+            times: Times::default(),
             color: None,
             comment: String::new(),
             save_password: true,
@@ -328,7 +364,8 @@ impl DataSource {
         self.id == other.id || self.engine.is_file() && other.engine.is_file() && file(self) == file(other)
     }
 
-    /// Whether a session of one does for the other, as they only differ in how they are shown.
+    /// Whether a session of one does for the other, as they only differ in what a session can follow
+    /// or does not notice.
     pub fn connects_like(&self, other: &DataSource) -> bool {
         let settings = |source: &DataSource| DataSource {
             name: String::new(),
@@ -336,6 +373,7 @@ impl DataSource {
             comment: String::new(),
             color: None,
             manual_commit: false,
+            times: Times::default(),
             save_password: false,
             ..source.clone()
         };

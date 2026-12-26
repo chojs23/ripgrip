@@ -112,6 +112,15 @@ pub fn fill(text: &str, values: &[(&str, &dyn Display)]) -> String {
     filled + rest
 }
 
+/// "30 s", "5 min", "2 h", for times that the user has chosen.
+pub fn time_span(seconds: u64) -> String {
+    match seconds {
+        seconds if seconds > 0 && seconds.is_multiple_of(3600) => tr!("{hours} h", hours = seconds / 3600),
+        seconds if seconds > 0 && seconds.is_multiple_of(60) => tr!("{minutes} min", minutes = seconds / 60),
+        _ => tr!("{seconds} s", seconds),
+    }
+}
+
 /// "1 row", "2 rows".
 pub fn counted(count: impl ToString, noun: &str) -> String {
     let count = count.to_string();

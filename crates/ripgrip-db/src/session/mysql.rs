@@ -140,6 +140,11 @@ impl Connection {
         self.canceller.clone()
     }
 
+    pub async fn ping(&mut self) -> Result<()> {
+        let Some(conn) = &mut self.conn else { return Err(connection_error("The connection was closed")) };
+        conn.ping().await.map_err(error)
+    }
+
     /// Runs a `KILL` for another session. Returns `false` if there is no such session any more.
     pub async fn kill(&mut self, command: &str) -> Result<bool> {
         let Some(conn) = &mut self.conn else { return Err(connection_error("The connection was closed")) };

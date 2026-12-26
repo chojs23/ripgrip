@@ -117,7 +117,7 @@ pub use settings::{
     AfterClosing, CODE_SIZES, Colors, EditorLook, ExplorerLook, Keymap, Keys, Language, Look, Parameters, RunScope,
     Settings,
 };
-pub use source::{DataSource, Engine, SourceColor, TlsFiles, TlsMode};
+pub use source::{DataSource, Engine, SourceColor, Times, TlsFiles, TlsMode};
 pub use source_url::UrlExtras;
 pub use sql_log::{Answer, LogEntry, LogStep, OnStep, SqlLog, exact_time, local_time, loggable};
 pub use store::{Console, HiddenSchemas, Store, WindowState};

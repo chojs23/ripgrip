@@ -91,3 +91,108 @@ fn consoles_start_with_the_transactions_of_their_data_source() {
     app.click_role(Role::Tab, "console_1");
     app.until_label("Tx: Manual");
 }
+
+/// Starts the app again after a change of its only data source.
+fn restart_with(app: Driver, change: impl FnOnce(&mut DataSource)) -> Driver {
+    let store = Store::new(app.folder.path());
+    let mut sources = store.load_sources().unwrap();
+    change(&mut sources[0]);
+    store.save_sources(&sources).unwrap();
+    Driver::start(app.folder)
+}
+
+/// Waits for a line in the output.
+#[track_caller]
+fn until_told(app: &mut Driver, text: &str) {
+    app.click_role(Role::Tab, "Output");
+    app.until(text, |window| {
+        let lines = window.find_all_by_role(Role::Label);
+        lines.into_iter().any(|line| line.label().is_some_and(|label| label.contains(text))).then_some(())
+    });
+}
+
+#[test]
+fn a_query_ends_at_the_time_limit_of_its_data_source() {
+    let mut app = restart_with(Driver::open(), |source| source.times.query = Some(1));
+    app.choose_in_menu(Role::TreeItem, "shop", "New Query Console");
+    app.until_role(Role::Tab, "console");
+    app.type_text("WITH RECURSIVE n (x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT count(*) FROM n");
+    app.key("secondary-enter");
+    until_told(&mut app, "Stopped after 1 s, the time limit of this data source");
+    app.screenshot("time limit");
+
+    app.choose_in_menu(Role::TreeItem, "shop", "Properties…");
+    app.click_role(Role::Tab, "Options");
+    app.click("Time limit");
+    app.click_role(Role::MenuItem, "5 min");
+    app.click("OK");
+    let sources = Store::new(app.folder.path()).load_sources().unwrap();
+    assert_eq!(sources[0].times.query, Some(300));
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
+fn an_unused_connection_is_closed_if_nothing_is_lost_with_it() {
+    let mut app = restart_with(Driver::open_postgres(), |source| source.times.idle = Some(1));
+    app.open_server();
+    app.choose_in_menu(Role::TreeItem, "server", "New Query Console");
+    app.until_role(Role::Tab, "console");
+    app.type_text("SELECT 1");
+    app.key("secondary-enter");
+    app.until_role(Role::Tab, "result");
+    until_told(&mut app, "disconnected after 1 s without use");
+
+    app.click_role(Role::Tab, "console");
+    app.key("secondary-a");
+    app.type_text("CREATE TEMP TABLE found AS SELECT 'kept' AS state");
+    app.key("secondary-enter");
+    until_told(&mut app, "completed in ");
+    std::thread::sleep(Duration::from_secs(2));
+    app.click_role(Role::Tab, "console");
+    app.key("secondary-a");
+    app.type_text("SELECT * FROM found");
+    app.key("secondary-enter");
+    app.until_role(Role::ColumnHeader, "state");
+    app.screenshot("idle");
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
+fn a_connection_is_kept_alive() {
+    let mut app = restart_with(Driver::open_postgres(), |source| {
+        source.startup = "SET idle_session_timeout = '2s'".into();
+        source.times.keep_alive = Some(1);
+    });
+    app.open_server();
+    app.choose_in_menu(Role::TreeItem, "server", "New Query Console");
+    app.until_role(Role::Tab, "console");
+    app.type_text("CREATE TEMP TABLE found AS SELECT 'kept' AS state");
+    app.key("secondary-enter");
+    until_told(&mut app, "completed in ");
+    // Without a sign of life, the server ends the session.
+    std::thread::sleep(Duration::from_secs(4));
+    app.click_role(Role::Tab, "console");
+    app.key("secondary-a");
+    app.type_text("SELECT * FROM found");
+    app.key("secondary-enter");
+    app.until_role(Role::ColumnHeader, "state");
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
+fn the_user_hears_about_a_lost_transaction_before_anything_else_runs() {
+    let mut app = restart_with(Driver::open_postgres(), |source| {
+        source.startup = "SET idle_in_transaction_session_timeout = '300ms'".into();
+        source.manual_commit = true;
+        source.times.keep_alive = Some(1);
+    });
+    app.open_server();
+    app.choose_in_menu(Role::TreeItem, "server", "New Query Console");
+    app.until_role(Role::Tab, "console");
+    app.type_text("CREATE TABLE never_there (id int)");
+    app.key("secondary-enter");
+    until_told(&mut app, "The open transaction, temporary tables and settings of this session are gone.");
+    app.click_role(Role::Tab, "console");
+    app.key("secondary-enter");
+    until_told(&mut app, "Nothing was run, as the connection was lost.");
+}

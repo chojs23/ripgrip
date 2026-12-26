@@ -42,6 +42,12 @@ impl DbError {
         }
     }
 
+    /// For a statement that was not even tried, as it counts on something that was lost before it.
+    pub fn not_run_after(loss: &str) -> Self {
+        let note = "Nothing was run, as the connection was lost. The next run starts a new session.";
+        Self::new(ErrorKind::Connection, format!("{note}\n{loss}"))
+    }
+
     pub fn query(message: impl Into<String>) -> Self {
         Self::new(ErrorKind::Query, message)
     }

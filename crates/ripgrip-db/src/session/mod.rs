@@ -7,6 +7,7 @@ mod postgres;
 mod redis;
 mod sqlite;
 mod status;
+mod traces;
 
 use std::{
     sync::{
@@ -88,6 +89,8 @@ pub struct Session {
     manual: bool,
     /// A transaction is open, started by us in manual mode or by the user's SQL.
     in_transaction: bool,
+    /// A statement of the user may have left something here that a new session would not have.
+    has_traces: bool,
     /// How SQL Server reads dates in this session, if it would swap day and month in those that the app
     /// writes. That comes from the language of the login.
     date_format: Option<String>,
@@ -145,6 +148,32 @@ impl Canceller {
             }
         }
     }
+
+    /// Waits for this work of the session. If it takes longer than this, it is stopped and fails with
+    /// the message.
+    pub async fn within<T>(self, time: Duration, message: String, work: impl Future<Output = Result<T>>) -> Result<T> {
+        // Only the first of both to end says so. A query that is done must not be cancelled: that
+        // could hit the next one.
+        let is_over = Arc::new(AtomicBool::new(false));
+        let over = is_over.clone();
+        // SQLite does not return while it works, so this needs a task of its own.
+        let timer = tokio::spawn(async move {
+            tokio::time::sleep(time).await;
+            if !over.swap(true, Ordering::Relaxed) {
+                let _ = self.cancel().await;
+            }
+        });
+        let result = work.await;
+        if !is_over.swap(true, Ordering::Relaxed) {
+            timer.abort();
+            return result;
+        }
+        let _ = timer.await;
+        result.map_err(|error| match error.kind {
+            ErrorKind::Cancelled => DbError::new(ErrorKind::Cancelled, message),
+            _ => error,
+        })
+    }
 }
 
 impl Session {
@@ -193,6 +222,8 @@ impl Session {
         }
         if source.engine.is_relational() {
             session.start_with(&source.startup).await?;
+            // The next session starts with the same.
+            session.has_traces = false;
         }
         Ok(session)
     }
@@ -218,6 +249,7 @@ impl Session {
             database: source.database.clone(),
             manual: false,
             in_transaction: false,
+            has_traces: false,
             date_format: None,
             log: None,
             told: Vec::new(),
@@ -301,6 +333,31 @@ impl Session {
 
     pub fn in_transaction(&self) -> bool {
         self.in_transaction
+    }
+
+    /// Whether a new session would do just as well.
+    pub fn is_replaceable(&self) -> bool {
+        !self.in_transaction && !self.has_traces
+    }
+
+    /// What the user has lost if the connection is gone. `None` if a new one will do just as well.
+    pub fn loss(&self) -> Option<&'static str> {
+        let lost = "The open transaction, temporary tables and settings of this session are gone.";
+        (!self.is_replaceable()).then_some(lost)
+    }
+
+    /// Asks the server something that costs nothing. So it sees that somebody is still there, and so
+    /// does everything on the way to it.
+    pub async fn ping(&mut self) -> Result<()> {
+        match &mut self.driver {
+            Driver::Postgres(c) => c.ping().await,
+            Driver::Mysql(c) => c.ping().await,
+            Driver::Redis(c) => c.ping().await,
+            Driver::SqlServer(c) => c.ping().await,
+            Driver::MongoDb(c) => c.ping().await,
+            // There is no connection that could be lost.
+            Driver::Sqlite(_) | Driver::Joined(_) | Driver::DynamoDb(_) => Ok(()),
+        }
     }
 
     /// Server messages since the last call, such as `RAISE NOTICE` in Postgres.
@@ -404,6 +461,8 @@ impl Session {
 
     /// Runs one statement and passes the rows of `window` to the sink.
     pub async fn run(&mut self, sql: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {
+        // Also if it fails, as a part of it can have worked.
+        self.has_traces |= traces::leaves_traces(sql, self.engine);
         if !self.engine.is_relational() || matches!(self.driver, Driver::Joined(_)) {
             return self.fetch(sql, window, sink, true).await;
         }
@@ -435,27 +494,8 @@ impl Session {
         sql: &str,
         window: Window,
     ) -> Result<(Vec<ResultSet>, Finish)> {
-        // Only the first of both to end says so. A query that is done must not be cancelled: that
-        // could hit the next one.
-        let is_over = Arc::new(AtomicBool::new(false));
-        let (canceller, over) = (self.canceller(), is_over.clone());
-        // SQLite does not return while it works, so this needs a task of its own.
-        let timer = tokio::spawn(async move {
-            tokio::time::sleep(time).await;
-            if !over.swap(true, Ordering::Relaxed) {
-                let _ = canceller.cancel().await;
-            }
-        });
-        let result = self.query(sql, window).await;
-        if !is_over.swap(true, Ordering::Relaxed) {
-            timer.abort();
-            return result;
-        }
-        let _ = timer.await;
-        result.map_err(|error| match error.kind {
-            ErrorKind::Cancelled => DbError::new(ErrorKind::Cancelled, format!("Not done after {} s", time.as_secs())),
-            _ => error,
-        })
+        let message = format!("Not done after {} s", time.as_secs());
+        self.canceller().within(time, message, self.query(sql, window)).await
     }
 
     /// Reads a page of the keys of Redis, or of a value.

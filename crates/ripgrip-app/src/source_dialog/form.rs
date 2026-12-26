@@ -1,7 +1,7 @@
 //! The settings of one data source, on a few pages.
 
 use gpui_kit::{
-    App, Context, Div, Entity, FocusHandle, Focusable as _, Role, SharedString, Subscription, Task, Window,
+    AnyElement, App, Context, Div, Entity, FocusHandle, Focusable as _, Role, SharedString, Subscription, Task, Window,
     assets::IconName,
     base::TestSupportExt as _,
     component::{
@@ -16,13 +16,13 @@ use gpui_kit::{
     div,
     prelude::{FluentBuilder as _, *},
 };
-use ripgrip_db::{Credentials, DataSource, Engine, Result, SourceColor, Ssh, TlsFiles, TlsMode, UrlExtras};
+use ripgrip_db::{Credentials, DataSource, Engine, Result, SourceColor, Ssh, Times, TlsFiles, TlsMode, UrlExtras};
 
 use super::{Confirmed, color_name, row};
 use crate::{
     backend::{Backend, Tested},
     files::choose_file,
-    language::{self, tr},
+    language::{self, time_span, tr},
     theme::{self, SMALL_TEXT, TEXT, code_font, dp, palette},
     widgets::{choice, dialog_button, icon_label, spoken, tab},
 };
@@ -235,6 +235,9 @@ impl SourceForm {
         source.comment = self.comment.read(cx).value().trim_end().to_owned();
         if source.engine.is_relational() {
             source.startup = text(&self.fields.startup).trim().to_owned();
+        }
+        if !source.engine.stays_connected() {
+            (source.times.keep_alive, source.times.idle) = (None, None);
         }
         if !source.engine.is_file() {
             source.host = text(&self.fields.host);
@@ -544,6 +547,7 @@ impl SourceForm {
     }
 
     fn options(&self, cx: &mut Context<Self>) -> Div {
+        let cx = &*cx;
         let (fields, engine) = (&self.fields, self.source.engine);
         let read_only = Checkbox::new("read-only").label(tr!("Read-only")).checked(self.source.read_only).on_change(
             cx.listener(|form, read_only: &bool, _, cx| {
@@ -562,14 +566,73 @@ impl SourceForm {
         };
         let label = |manual| if manual { tr!("Tx: Manual").into() } else { tr!("Tx: Auto").into() };
         let mode = choice(tr!("Transactions"), [false, true], self.source.manual_commit, label, set_mode);
-        let explained = tr!("How consoles start. With Tx: Manual, changes only stay after a commit.");
-        let explained = spoken(explained).text_size(SMALL_TEXT).text_color(palette(cx).text_muted);
+        let hint = |text: &'static str| row("", spoken(text).text_size(SMALL_TEXT).text_color(palette(cx).text_muted));
+        let limit = Self::time_choice(
+            tr!("Time limit"),
+            &[10, 30, 60, 300, 600, 1800, 3600],
+            self.source.times.query,
+            |limit| limit.map_or_else(|| tr!("No limit").into(), time_span),
+            |times| &mut times.query,
+            cx,
+        );
+        let keep_alive = Self::time_choice(
+            tr!("Keep alive"),
+            &[30, 60, 120, 300],
+            self.source.times.keep_alive,
+            |time| time.map_or_else(|| tr!("Off").into(), |time| tr!("Every {time}", time = time_span(time))),
+            |times| &mut times.keep_alive,
+            cx,
+        );
+        let disconnect = Self::time_choice(
+            tr!("Auto-disconnect"),
+            &[300, 600, 1800, 3600],
+            self.source.times.idle,
+            |time| {
+                time.map_or_else(
+                    || tr!("Not by itself").into(),
+                    |time| tr!("After {time} without use", time = time_span(time)),
+                )
+            },
+            |times| &mut times.idle,
+            cx,
+        );
         v_flex()
             .gap(dp(8.))
             .child(row("", read_only))
-            .when(engine.is_relational(), |rows| rows.child(row(tr!("Transactions"), mode)).child(row("", explained)))
+            .when(engine.is_relational(), |rows| {
+                let explained = tr!("How consoles start. With Tx: Manual, changes only stay after a commit.");
+                rows.child(row(tr!("Transactions"), mode)).child(hint(explained))
+            })
+            .child(row(tr!("Time limit"), limit))
+            .child(hint(tr!("For queries of consoles and tables, not for exports and imports.")))
+            .when(engine.stays_connected(), |rows| {
+                let explained = tr!("Never with an open transaction, temporary tables or changed settings.");
+                let rows = rows.child(row(tr!("Keep alive"), keep_alive));
+                rows.child(row(tr!("Auto-disconnect"), disconnect)).child(hint(explained))
+            })
             .when(engine.has_time_zones(), |rows| rows.child(input(tr!("Time zone"), &fields.time_zone)))
             .when(engine.is_relational(), |rows| rows.child(input(tr!("Startup SQL"), &fields.startup)))
+    }
+
+    /// One of the [`Times`]. `None` is always there.
+    fn time_choice(
+        name: &'static str,
+        times: &[u32],
+        current: Option<u32>,
+        label: impl Fn(Option<u64>) -> String + 'static,
+        time: fn(&mut Times) -> &mut Option<u32>,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let form = cx.weak_entity();
+        let options = std::iter::once(None).chain(times.iter().copied().map(Some));
+        let label = move |time: Option<u32>| SharedString::from(label(time.map(u64::from)));
+        choice(name, options, current, label, move |chosen, _, cx| {
+            let _ = form.update(cx, |form, cx| {
+                *time(&mut form.source.times) = chosen;
+                cx.notify();
+            });
+        })
+        .into_any_element()
     }
 
     fn settle_options(&mut self, cx: &mut Context<Self>) {

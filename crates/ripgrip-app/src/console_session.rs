@@ -100,6 +100,9 @@ impl ConsoleSession {
             let backend = self.workspace.read(cx).backend.clone();
             self.handle = backend.session_of(self.journal(), source, cx, Self::on_event);
         }
+        if old.times != source.times && !connects_anew {
+            self.handle.send(Command::SetTimes(source.times));
+        }
         if has_other_mode || connects_anew {
             self.handle.send(Command::SetManual(self.manual));
         }

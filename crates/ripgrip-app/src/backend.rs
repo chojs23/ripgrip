@@ -2,7 +2,7 @@
 //!
 //! The UI never blocks. It starts a [`Job`] or sends a [`Command`] to a
 //! [`SessionHandle`]. The answers are awaited by tasks on the UI thread, so nothing
-//! runs while the app is idle.
+//! runs while the app is idle, except for what the [`Times`] of a data source ask for.
 
 mod debug;
 mod reach;
@@ -20,7 +20,7 @@ use std::{
 use gpui_kit::{App, AppContext as _, Context, Entity, Task, Window as UiWindow};
 use ripgrip_db::{
     Canceller, Catalog, Credentials, DataSource, DbError, DbObject, ErrorKind, Finish, LogEntry, MemorySecrets,
-    Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Tunnels, Window,
+    Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Times, Tunnels, Window,
     channels::Heard,
     client_tools::{self, Installed, Tool, ToolRun},
     cloud::{self, Found},
@@ -353,6 +353,7 @@ impl Backend {
             source: source.clone(),
             access: self.access.clone(),
             session: None,
+            loss: None,
             manual: false,
             canceller: stopper.canceller.clone(),
             events: sender,
@@ -525,6 +526,7 @@ pub enum Command {
         path: PathBuf,
     },
     SetManual(bool),
+    SetTimes(Times),
     Commit,
     Rollback,
 }
@@ -685,11 +687,17 @@ impl Stopper {
     }
 }
 
+/// The time that a server has to answer a sign of life.
+const ANSWER_TIME: Duration = Duration::from_secs(10);
+
 /// Owns one session and works through its commands one by one.
 struct Actor {
     source: DataSource,
     access: Arc<Access>,
     session: Option<Session>,
+    /// More than the connection was lost while there was nothing to do. The next command has to say
+    /// so, as it could otherwise run in another database than the user thinks.
+    loss: Option<DbError>,
     manual: bool,
     canceller: Arc<Mutex<Option<Canceller>>>,
     events: mpsc::UnboundedSender<Event>,
@@ -698,7 +706,7 @@ struct Actor {
 
 impl Actor {
     async fn run(mut self, mut inbox: mpsc::UnboundedReceiver<Command>) {
-        while let Some(command) = inbox.recv().await {
+        while let Some(command) = self.next(&mut inbox).await {
             match command {
                 Command::Run { statements, window, afresh } => {
                     // Without a new place for its rows, there is no session either.
@@ -837,10 +845,12 @@ impl Actor {
                     };
                     self.emit_transaction(result);
                 }
+                Command::SetTimes(times) => self.source.times = times,
                 Command::Commit => {
                     let result = match &mut self.session {
                         Some(session) => session.commit().await,
-                        None => Ok(()),
+                        // There may have been something to commit.
+                        None => self.loss.take().map_or(Ok(()), Err),
                     };
                     self.emit_transaction(result);
                 }
@@ -852,6 +862,54 @@ impl Actor {
                     self.emit_transaction(result);
                 }
             }
+        }
+    }
+
+    /// Waits for the next command, and looks after the connection until then.
+    async fn next(&mut self, inbox: &mut mpsc::UnboundedReceiver<Command>) -> Option<Command> {
+        let rested = Instant::now();
+        let mut asked = rested;
+        loop {
+            let times = self.source.times;
+            let after = |start: Instant, seconds: Option<u32>| Some(start + Duration::from_secs(seconds?.into()));
+            let (ask_at, close_at) = match &self.session {
+                Some(session) if session.is_replaceable() => {
+                    (after(asked, times.keep_alive), after(rested, times.idle))
+                }
+                Some(_) => (after(asked, times.keep_alive), None),
+                None => (None, None),
+            };
+            let Some(next) = ask_at.into_iter().chain(close_at).min() else { return inbox.recv().await };
+            // Only the waiting ends early. A question that is given up would break the connection.
+            tokio::select! {
+                biased;
+                command = inbox.recv() => return command,
+                () = tokio::time::sleep_until(next.into()) => {}
+            }
+            if close_at == Some(next) {
+                self.forget_session();
+                self.writer.write(Note::Closed(rested.elapsed()));
+            } else {
+                self.ask_for_life().await;
+                asked = Instant::now();
+            }
+        }
+    }
+
+    async fn ask_for_life(&mut self) {
+        let Some(session) = &mut self.session else { return };
+        let answer = tokio::time::timeout(ANSWER_TIME, session.ping()).await;
+        let answer = answer.unwrap_or_else(|_| Err(DbError::new(ErrorKind::Connection, "The server does not answer")));
+        // A server that refuses the question is there.
+        if let Err(error) = answer
+            && error.kind == ErrorKind::Connection
+        {
+            let loss = session.loss();
+            self.forget_session();
+            let told = [Some(error.message.as_str()), loss].into_iter().flatten().collect::<Vec<_>>().join("\n");
+            self.writer.write(Note::Lost(told));
+            self.loss = loss.map(DbError::not_run_after);
+            self.emit_transaction(Ok(()));
         }
     }
 
@@ -963,10 +1021,11 @@ impl Actor {
     }
 
     async fn run_all(&mut self, statements: Vec<String>, window: Window) {
+        let times = self.source.times;
         for (index, sql) in statements.into_iter().enumerate() {
             let started = Instant::now();
             let result = match self.session().await {
-                Ok(session) => session.query(&sql, window).await,
+                Ok(session) => times.limit(session.canceller(), session.query(&sql, window)).await,
                 Err(error) => Err(error),
             };
             let elapsed = started.elapsed();
@@ -1008,9 +1067,10 @@ impl Actor {
     }
 
     async fn explain_all(&mut self, statements: Vec<String>, analyze: bool) {
+        let times = self.source.times;
         for (index, sql) in statements.into_iter().enumerate() {
             let result = match self.session().await {
-                Ok(session) => session.explain(&sql, analyze).await,
+                Ok(session) => times.limit(session.canceller(), session.explain(&sql, analyze)).await,
                 Err(error) => Err(error),
             };
             self.drop_broken(&result);
@@ -1026,13 +1086,19 @@ impl Actor {
     /// A lost connection cannot recover. The next command opens a new one.
     fn drop_broken<T>(&mut self, result: &Result<T>) {
         if result.as_ref().is_err_and(|e| e.kind == ErrorKind::Connection) {
-            self.session = None;
-            *self.canceller.lock().unwrap() = None;
+            self.forget_session();
         }
     }
 
+    fn forget_session(&mut self) {
+        self.session = None;
+        *self.canceller.lock().unwrap() = None;
+    }
+
     async fn count(&mut self, sql: &str) -> Result<String> {
-        let (results, _) = self.session().await?.query(sql, Window::first(1)).await?;
+        let times = self.source.times;
+        let session = self.session().await?;
+        let (results, _) = times.limit(session.canceller(), session.query(sql, Window::first(1))).await?;
         let cell = results.first().and_then(|r| r.rows.first()).and_then(|row| row.first());
         Ok(cell.and_then(ripgrip_db::Value::display).unwrap_or_default())
     }
@@ -1049,6 +1115,9 @@ impl Actor {
     }
 
     async fn session(&mut self) -> Result<&mut Session> {
+        if let Some(loss) = self.loss.take() {
+            return Err(loss);
+        }
         if self.session.is_none() {
             let started = Instant::now();
             let session = match self.source.joins {

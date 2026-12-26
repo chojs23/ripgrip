@@ -98,6 +98,10 @@ impl Connection {
         Canceller { server: self.server.clone(), session: self.session, cancelled: self.cancelled.clone() }
     }
 
+    pub async fn ping(&mut self) -> Result<()> {
+        self.command("admin", doc! { "ping": 1 }).await.map(|_| ())
+    }
+
     pub fn take_notices(&mut self) -> Vec<String> {
         std::mem::take(&mut self.notices)
     }
