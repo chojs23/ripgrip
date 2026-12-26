@@ -31,7 +31,8 @@ use crate::{
     data_view::DataView,
     editor::{Places, SqlEditor},
     language::{self, counted, tr},
-    output::{LogKind, Output, Pane},
+    log_lines::LogKind,
+    output::{Output, Pane},
     parameters::{Answers, ParameterDialog},
     results::ResultView,
     settings,
@@ -150,7 +151,7 @@ impl DebugTab {
             focus: cx.focus_handle(),
             call,
             code,
-            output: cx.new(|_| Output::default()),
+            output: cx.new(Output::new),
             variables,
             frames,
             value,
@@ -183,7 +184,7 @@ impl DebugTab {
 
     /// What has come of the calls, for the area below the tab.
     pub fn panel(&self, cx: &App) -> Option<Entity<Output>> {
-        (!self.output.read(cx).is_empty()).then(|| self.output.clone())
+        (!self.output.read(cx).is_empty(cx)).then(|| self.output.clone())
     }
 
     /// Reads the text of the routine, which someone may have changed.
@@ -312,7 +313,7 @@ impl DebugTab {
         let Some(subject) = self.subject.clone().filter(|_| self.run.is_none()) else { return };
         self.output.update(cx, |output, cx| {
             output.clear(cx);
-            calls.iter().for_each(|call| output.log(LogKind::Statement, call, cx));
+            calls.iter().for_each(|call| output.log_statement(&self.source, call, cx));
         });
         let breakpoints = self.breakpoints.iter().copied().collect();
         let launch = Launch { routine: subject.id, calls, breakpoints, rolls_back: self.rolls_back };

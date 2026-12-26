@@ -22,6 +22,7 @@ use crate::{
     action::{Action, grouped, size_text, time_text},
     backend::{Command, Event, SessionHandle},
     grid::{GridEvent, GridModel as _},
+    journal::Journal,
     language::{self, counted, tr},
     results::ResultView,
     stop_dialog::ask_to_stop,
@@ -84,7 +85,7 @@ impl StatusTab {
         let follow = cx.observe_in(workspace, window, |tab, workspace, window, cx| {
             let workspace = workspace.read(cx);
             if let Some(source) = workspace.source(tab.source.id).filter(|source| **source != tab.source).cloned() {
-                tab.session = workspace.backend.clone().session(&source, window, cx, Self::on_event);
+                tab.session = workspace.backend.clone().session_in(tab.journal(), &source, window, cx, Self::on_event);
                 tab.source = source;
                 (tab.busy, tab.read_at) = (false, None);
                 tab.reload(cx);
@@ -113,6 +114,11 @@ impl StatusTab {
         };
         tab.reload(cx);
         tab
+    }
+
+    /// What its session has done.
+    pub fn journal(&self) -> Entity<Journal> {
+        self.session.journal.clone()
     }
 
     pub fn reload(&mut self, cx: &mut Context<Self>) {

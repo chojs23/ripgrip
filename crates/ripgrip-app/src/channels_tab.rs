@@ -26,6 +26,7 @@ use crate::{
     backend::{Command, Event, SessionHandle},
     data_view::{DataEvent, DataView},
     grid::GridModel as _,
+    journal::Journal,
     language::{self, counted, tr},
     results::ResultView,
     settings,
@@ -123,7 +124,8 @@ impl ChannelsTab {
             cx.observe_in(workspace, window, |tab, workspace, window, cx| {
                 let workspace = workspace.read(cx);
                 if let Some(source) = workspace.source(tab.source.id).filter(|source| **source != tab.source).cloned() {
-                    tab.session = workspace.backend.clone().session(&source, window, cx, Self::on_event);
+                    tab.session =
+                        workspace.backend.clone().session_in(tab.journal(), &source, window, cx, Self::on_event);
                     (tab.source, tab.busy) = (source, false);
                     // It may be another server now.
                     tab.listening = Listening::No;
@@ -156,6 +158,11 @@ impl ChannelsTab {
     }
 
     /// Asks which channels there are.
+    /// What its sessions have done.
+    pub fn journal(&self) -> Entity<Journal> {
+        self.session.journal.clone()
+    }
+
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         if !self.busy {
             (self.busy, self.error, self.waits_for_password) = (true, None, false);
@@ -172,7 +179,8 @@ impl ChannelsTab {
             Ok(names) => names,
             Err(problem) => return self.error = Some(problem),
         };
-        let session = self.workspace.read(cx).backend.clone().session(&self.source, window, cx, Self::on_event);
+        let backend = self.workspace.read(cx).backend.clone();
+        let session = backend.session_in(self.journal(), &self.source, window, cx, Self::on_event);
         session.send(Command::Listen(names));
         (self.listening, self.error) = (Listening::Starting(session), None);
     }

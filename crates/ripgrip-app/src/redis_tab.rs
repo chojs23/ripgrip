@@ -27,6 +27,7 @@ use crate::{
     files::choose_new_file,
     grid::{GridEvent, GridModel as _, KeyAction},
     groups_view::{GroupsView, entries},
+    journal::Journal,
     key_dialogs::{DeleteForm, ExpiryForm, KeyNameForm, NewKeyForm},
     key_folders::{FolderChosen, KeyFolders},
     language::{self, counted, tr},
@@ -50,6 +51,8 @@ pub struct RedisTab {
     keys: Entity<Pane>,
     value: Entity<Pane>,
     folders: Entity<KeyFolders>,
+    /// All its sessions write into the same one.
+    journal: Entity<Journal>,
     /// The key that was selected last, with its type.
     selected: Option<(Value, Value)>,
     _subscriptions: [Subscription; 9],
@@ -69,9 +72,10 @@ impl RedisTab {
         settings::hint(&pattern, || tr!("All keys, or a pattern such as user:*"), window, cx);
         // Each has a connection of its own. So a look at a value does not lose the place among
         // the keys, which the server only finds again by going through all of them.
-        let [keys, value] = [(); 2].map(|()| cx.new(|cx| Pane::new(workspace, &source, window, cx)));
+        let journal = cx.new(Journal::new);
+        let [keys, value] = [(); 2].map(|()| cx.new(|cx| Pane::new(workspace, &journal, &source, window, cx)));
         let backend = workspace.read(cx).backend.clone();
-        let folders = cx.new(|cx| KeyFolders::new(&backend, &source, window, cx));
+        let folders = cx.new(|cx| KeyFolders::new(&backend, journal.clone(), &source, window, cx));
         let grid = keys.read(cx).data.read(cx).grid.clone();
         let subscriptions = [
             cx.observe(&keys, |tab, _, cx| tab.read_folders(cx)),
@@ -113,11 +117,17 @@ impl RedisTab {
             keys,
             value,
             folders,
+            journal,
             selected: None,
             _subscriptions: subscriptions,
         };
         tab.find(cx);
         tab
+    }
+
+    /// What its sessions have done.
+    pub fn journal(&self) -> Entity<Journal> {
+        self.journal.clone()
     }
 
     /// Shows the keys that match.
@@ -438,7 +448,13 @@ impl Page {
 impl EventEmitter<Action> for Pane {}
 
 impl Pane {
-    fn new(workspace: &Entity<Workspace>, source: &DataSource, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        workspace: &Entity<Workspace>,
+        journal: &Entity<Journal>,
+        source: &DataSource,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let backend = workspace.read(cx).backend.clone();
         let data = cx.new(|cx| DataView::new(TableData::default(), window, cx).refreshable(true));
         let subscriptions = [
@@ -467,7 +483,7 @@ impl Pane {
         ];
         Self {
             source: source.clone(),
-            session: backend.session(source, window, cx, Self::on_event),
+            session: backend.session_in(journal.clone(), source, window, cx, Self::on_event),
             name: SharedString::default(),
             page: None,
             shown: None,
@@ -498,7 +514,8 @@ impl Pane {
         if let Some((groups, _)) = self.groups.as_ref().filter(|(groups, _)| groups.read(cx).key == key) {
             return Some(groups.clone());
         }
-        let groups = cx.new(|cx| GroupsView::new(key, &self.source, &self.workspace, window, cx));
+        let groups =
+            cx.new(|cx| GroupsView::new(key, self.session.journal.clone(), &self.source, &self.workspace, window, cx));
         let actions = cx.subscribe(&groups, |_, _, action: &Action, cx| cx.emit(action.clone()));
         self.groups = Some((groups.clone(), actions));
         Some(groups)
@@ -513,7 +530,7 @@ impl Pane {
         cx: &mut Context<Self>,
     ) {
         let backend = workspace.read(cx).backend.clone();
-        self.session = backend.session(source, window, cx, Self::on_event);
+        self.session = backend.session_in(self.session.journal.clone(), source, window, cx, Self::on_event);
         self.source = source.clone();
         (self.busy, self.groups) = (false, None);
         if self.data.read(cx).unsaved(cx) == 0 {

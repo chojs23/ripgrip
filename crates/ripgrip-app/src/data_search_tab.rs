@@ -38,6 +38,7 @@ use crate::{
     action::Action,
     backend::{Command, Event, Execution, SessionHandle},
     data_view::{DataEvent, DataView, notes, panel_toggles, picture_toggles, totals, view_options},
+    journal::Journal,
     language::{self, counted, tr},
     search_list::{self, Key, search_row},
     settings,
@@ -111,6 +112,8 @@ pub struct DataSearchTab {
     selected: Option<usize>,
     data: Entity<DataView>,
     session: Option<SessionHandle>,
+    /// What the searches have done so far.
+    pub journal: Option<Entity<Journal>>,
     task: Option<Entity<LongTask>>,
     stop: Arc<AtomicBool>,
     error: Option<String>,
@@ -176,6 +179,7 @@ impl DataSearchTab {
             selected: None,
             data,
             session: None,
+            journal: None,
             task: None,
             stop: Arc::default(),
             error: None,
@@ -254,7 +258,8 @@ impl DataSearchTab {
         self.select(None, cx);
 
         let backend = self.workspace.read(cx).backend.clone();
-        let session = backend.session(&self.source, window, cx, Self::on_event);
+        let journal = self.journal.get_or_insert_with(|| cx.new(Journal::new)).clone();
+        let session = backend.session_in(journal, &self.source, window, cx, Self::on_event);
         let (window, time) = (RowWindow::first(self.limit), Duration::from_secs(self.seconds));
         session.send(Command::Search { statements, window, time, stop: self.stop.clone() });
         self.session = Some(session);

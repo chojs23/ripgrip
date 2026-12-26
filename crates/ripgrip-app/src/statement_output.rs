@@ -11,7 +11,7 @@ use gpui_kit::{
 
 use crate::{
     language::tr,
-    output::LogKind,
+    log_lines::LogKind,
     results::ResultView,
     theme::{ROW_HEIGHT, SMALL_TEXT, TOOLBAR_HEIGHT, code_row_height, dp, palette, pixels},
     widgets::{icon_button, spoken, tab},

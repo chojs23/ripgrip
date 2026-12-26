@@ -16,6 +16,7 @@ pub fn title(panel: Panel) -> &'static str {
         Panel::Files => tr!("Files"),
         Panel::Bookmarks => tr!("Bookmarks"),
         Panel::Structure => tr!("Structure"),
+        Panel::Output => tr!("Output"),
         Panel::Problems => tr!("Problems"),
         Panel::Notifications => tr!("Notifications"),
     }
@@ -27,6 +28,7 @@ pub fn icon(panel: Panel) -> IconName {
         Panel::Files => IconName::Folder,
         Panel::Bookmarks => IconName::Bookmark,
         Panel::Structure => IconName::ListTree,
+        Panel::Output => IconName::SquareTerminal,
         Panel::Problems => IconName::TriangleAlert,
         Panel::Notifications => IconName::Bell,
     }

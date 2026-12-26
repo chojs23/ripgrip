@@ -6,7 +6,7 @@
 use std::mem;
 
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, Empty, Entity, Focusable as _, Window,
+    AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, Empty, Entity, Focusable as _, SharedString, Window,
     component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem},
     component::v_flex,
     div,
@@ -17,11 +17,15 @@ use ripgrip_db::{Panel, Side};
 use crate::{
     app::{
         MainWindow, STRIPE_WIDTH,
-        commands::{HideAllPanels, HidePanel, ShowNotifications, ShowProblems, ShowStructure, ToggleExplorer},
+        commands::{
+            HideAllPanels, HidePanel, ShowNotifications, ShowOutput, ShowProblems, ShowStructure, ToggleExplorer,
+        },
         outline::Outline,
+        tab::{self, Tab},
     },
     keys::bind,
     language::tr,
+    output_panel::Entry,
     panel,
     theme::{ISLAND_GAP, dp, palette, pixels},
     widgets::{island, toggle_button},
@@ -71,6 +75,7 @@ impl MainWindow {
             Panel::Files => self.files.focus_handle(cx).contains_focused(window, cx),
             Panel::Bookmarks => self.bookmarks.focus_handle(cx).contains_focused(window, cx),
             Panel::Structure => self.structure.focus_handle(cx).contains_focused(window, cx),
+            Panel::Output => self.output.focus_handle(cx).contains_focused(window, cx),
             Panel::Problems => self.problems.focus_handle(cx).contains_focused(window, cx),
             Panel::Notifications => self.notifications.focus_handle(cx).contains_focused(window, cx),
         }
@@ -82,6 +87,7 @@ impl MainWindow {
             Panel::Files => self.files.focus_handle(cx).focus(window, cx),
             Panel::Bookmarks => self.bookmarks.focus_handle(cx).focus(window, cx),
             Panel::Structure => self.structure.focus_handle(cx).focus(window, cx),
+            Panel::Output => self.output.focus_handle(cx).focus(window, cx),
             Panel::Problems => self.problems.focus_handle(cx).focus(window, cx),
             Panel::Notifications => self.notifications.focus_handle(cx).focus(window, cx),
         }
@@ -105,6 +111,10 @@ impl MainWindow {
 
     pub(super) fn on_structure(&mut self, _: &ShowStructure, window: &mut Window, cx: &mut Context<Self>) {
         self.toggle_panel(Panel::Structure, window, cx);
+    }
+
+    pub(super) fn on_output(&mut self, _: &ShowOutput, window: &mut Window, cx: &mut Context<Self>) {
+        self.toggle_panel(Panel::Output, window, cx);
     }
 
     pub(super) fn on_problems(&mut self, _: &ShowProblems, window: &mut Window, cx: &mut Context<Self>) {
@@ -196,6 +206,7 @@ impl MainWindow {
             Panel::Files => self.files.clone().into_any_element(),
             Panel::Bookmarks => self.bookmarks.clone().into_any_element(),
             Panel::Structure => self.outline(&self.structure, cx),
+            Panel::Output => self.output_of_tabs(cx),
             Panel::Problems => self.outline(&self.problems, cx),
             Panel::Notifications => self.notifications.clone().into_any_element(),
         };
@@ -230,6 +241,19 @@ impl MainWindow {
         outline.clone().into_any_element()
     }
 
+    /// What the sessions of the tabs have done.
+    fn output_of_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
+        let tabs: Vec<_> = self.tabs.iter().collect();
+        let in_front = self.tabs.active_id();
+        let entry = |(tab, title): (&&Tab, SharedString)| {
+            let journal = tab.journal(cx)?;
+            Some(Entry { title, icon: tab.icon(cx), journal, is_in_front: Some(tab.id()) == in_front })
+        };
+        let entries = tabs.iter().zip(tab::titles(&tabs, cx)).filter_map(entry).collect();
+        self.output.update(cx, |output, cx| output.follow(entries, cx));
+        self.output.clone().into_any_element()
+    }
+
     fn stripe(&self, side: Side, cx: &mut Context<Self>) -> Div {
         let panels = Panel::ALL.into_iter().filter(|panel| self.panels.side(*panel) == side);
         let buttons: Vec<_> = panels.map(|panel| self.stripe_button(panel, cx)).collect();
@@ -244,7 +268,7 @@ impl MainWindow {
             .on_click(cx.listener(move |app, _, window, cx| app.show_panel(panel, !is_open, window, cx)));
         let mark = match panel {
             _ if is_open => None,
-            Panel::Explorer | Panel::Files | Panel::Bookmarks | Panel::Structure => None,
+            Panel::Explorer | Panel::Files | Panel::Bookmarks | Panel::Structure | Panel::Output => None,
             Panel::Problems => self.tabs.active().and_then(|tab| tab.editor(cx)).and_then(|editor| {
                 match editor.read(cx).worst_finding()? {
                     None => Some(colors.danger),

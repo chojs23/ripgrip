@@ -11,19 +11,27 @@ pub enum Panel {
     Files,
     Bookmarks,
     Structure,
+    Output,
     Problems,
     Notifications,
 }
 
 impl Panel {
-    pub const ALL: [Panel; 6] =
-        [Panel::Explorer, Panel::Files, Panel::Bookmarks, Panel::Structure, Panel::Problems, Panel::Notifications];
+    pub const ALL: [Panel; 7] = [
+        Panel::Explorer,
+        Panel::Files,
+        Panel::Bookmarks,
+        Panel::Structure,
+        Panel::Output,
+        Panel::Problems,
+        Panel::Notifications,
+    ];
 
     fn usual_side(self) -> Side {
         match self {
             Panel::Explorer | Panel::Files | Panel::Bookmarks => Side::Left,
             Panel::Structure | Panel::Notifications => Side::Right,
-            Panel::Problems => Side::Bottom,
+            Panel::Output | Panel::Problems => Side::Bottom,
         }
     }
 }

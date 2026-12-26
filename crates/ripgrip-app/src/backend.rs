@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use gpui_kit::{Context, Task, Window as UiWindow};
+use gpui_kit::{App, AppContext as _, Context, Entity, Task, Window as UiWindow};
 use ripgrip_db::{
     Canceller, Catalog, Credentials, DataSource, DbError, DbObject, ErrorKind, Finish, LogEntry, MemorySecrets,
     Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Tunnels, Window,
@@ -49,6 +49,8 @@ use tokio::{
 use uuid::Uuid;
 
 pub use self::debug::{DebugHandle, Order, Report};
+
+use crate::journal::{Journal, Note, Writer};
 
 /// The result of a background task. Await it on the UI thread.
 pub type Job<T> = oneshot::Receiver<T>;
@@ -277,53 +279,69 @@ impl Backend {
         cx: &mut Context<T>,
         handle: fn(&mut T, Event, &mut UiWindow, &mut Context<T>),
     ) -> SessionHandle {
-        self.start(source, |mut events| {
-            cx.spawn_in(window, async move |tab, cx| {
-                while let Some(event) = events.recv().await {
-                    if tab.update_in(cx, |tab, window, cx| handle(tab, event, window, cx)).is_err() {
-                        break;
-                    }
+        self.session_in(cx.new(Journal::new), source, window, cx, handle)
+    }
+
+    /// The same, but it goes on with the journal of another session.
+    pub fn session_in<T: 'static>(
+        &self,
+        journal: Entity<Journal>,
+        source: &DataSource,
+        window: &UiWindow,
+        cx: &mut Context<T>,
+        handle: fn(&mut T, Event, &mut UiWindow, &mut Context<T>),
+    ) -> SessionHandle {
+        let (mut session, mut events) = self.start(journal, source, cx);
+        session._events = cx.spawn_in(window, async move |tab, cx| {
+            while let Some(event) = events.recv().await {
+                if tab.update_in(cx, |tab, window, cx| handle(tab, event, window, cx)).is_err() {
+                    break;
                 }
-            })
-        })
+            }
+        });
+        session
     }
 
     /// Creates a session that belongs to no window.
     pub fn session_of<T: 'static>(
         &self,
+        journal: Entity<Journal>,
         source: &DataSource,
         cx: &mut Context<T>,
         handle: fn(&mut T, Event, &mut Context<T>),
     ) -> SessionHandle {
-        self.start(source, |mut events| {
-            cx.spawn(async move |owner, cx| {
-                while let Some(event) = events.recv().await {
-                    if owner.update(cx, |owner, cx| handle(owner, event, cx)).is_err() {
-                        break;
-                    }
+        let (mut session, mut events) = self.start(journal, source, cx);
+        session._events = cx.spawn(async move |owner, cx| {
+            while let Some(event) = events.recv().await {
+                if owner.update(cx, |owner, cx| handle(owner, event, cx)).is_err() {
+                    break;
                 }
-            })
-        })
+            }
+        });
+        session
     }
 
+    /// The caller has to deliver the events.
     fn start(
         &self,
+        journal: Entity<Journal>,
         source: &DataSource,
-        deliver: impl FnOnce(mpsc::UnboundedReceiver<Event>) -> Task<()>,
-    ) -> SessionHandle {
+        cx: &App,
+    ) -> (SessionHandle, mpsc::UnboundedReceiver<Event>) {
         let (commands, inbox) = mpsc::unbounded_channel();
         let (sender, events) = mpsc::unbounded_channel();
-        let canceller = Arc::new(Mutex::new(None));
+        let stopper = Stopper { canceller: Arc::default(), runtime: self.runtime.handle().clone() };
         let actor = Actor {
             source: source.clone(),
             access: self.access.clone(),
             session: None,
             manual: false,
-            canceller: canceller.clone(),
+            canceller: stopper.canceller.clone(),
             events: sender,
+            writer: journal.read(cx).writer(source, stopper.clone()),
         };
         self.runtime.spawn(actor.run(inbox));
-        SessionHandle { commands, canceller, runtime: self.runtime.handle().clone(), _events: deliver(events) }
+        (SessionHandle { commands, stopper, journal, _events: Task::ready(()) }, events)
     }
 }
 
@@ -603,8 +621,9 @@ const MAX_HEARD: usize = 1000;
 /// The UI side of a session.
 pub struct SessionHandle {
     commands: mpsc::UnboundedSender<Command>,
-    canceller: Arc<Mutex<Option<Canceller>>>,
-    runtime: tokio::runtime::Handle,
+    stopper: Stopper,
+    /// What the session has done.
+    pub journal: Entity<Journal>,
     /// Delivers the events for as long as this handle lives.
     _events: Task<()>,
 }
@@ -616,6 +635,19 @@ impl SessionHandle {
     }
 
     /// Stops the running statement. Its `Finished` event then reports the cancel.
+    pub fn cancel(&self) {
+        self.stopper.cancel();
+    }
+}
+
+/// Stops whatever a session runs at the time.
+#[derive(Clone)]
+pub struct Stopper {
+    canceller: Arc<Mutex<Option<Canceller>>>,
+    runtime: tokio::runtime::Handle,
+}
+
+impl Stopper {
     pub fn cancel(&self) {
         if let Some(canceller) = self.canceller.lock().unwrap().clone() {
             self.runtime.spawn(async move { canceller.cancel().await });
@@ -631,6 +663,7 @@ struct Actor {
     manual: bool,
     canceller: Arc<Mutex<Option<Canceller>>>,
     events: mpsc::UnboundedSender<Event>,
+    writer: Writer,
 }
 
 impl Actor {
@@ -990,10 +1023,17 @@ impl Actor {
 
     async fn session(&mut self) -> Result<&mut Session> {
         if self.session.is_none() {
-            let mut session = match self.source.joins {
-                true => reach::join(&self.access, Some(self.events.clone()))?,
-                false => connect(&self.source, &self.access).await?,
+            let started = Instant::now();
+            let session = match self.source.joins {
+                true => reach::join(&self.access, Some(self.events.clone())),
+                false => connect(&self.source, &self.access).await,
             };
+            self.writer.write(match &session {
+                Ok(_) => Note::Connected(started.elapsed()),
+                Err(error) => Note::Refused(error.message.clone()),
+            });
+            let (mut session, writer) = (session?, self.writer.clone());
+            session.tell(Arc::new(move |step| writer.write(Note::Step(step))));
             if self.manual {
                 session.set_manual(true).await?;
             }

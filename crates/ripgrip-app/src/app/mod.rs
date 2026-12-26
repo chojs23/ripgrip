@@ -93,6 +93,7 @@ use crate::{
     language::{self, counted, tr},
     notifications::Notifications,
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
+    output_panel::OutputPanel,
     roles_dialog::RolesForm,
     schema_dialog::SchemaDialog,
     search_list,
@@ -223,6 +224,7 @@ pub struct MainWindow {
     files: Entity<FilesPanel>,
     bookmarks: Entity<BookmarkList>,
     structure: Entity<Outline>,
+    output: Entity<OutputPanel>,
     problems: Entity<Outline>,
     notifications: Entity<Notifications>,
     menu_bar: Option<Entity<AppMenuBar>>,
@@ -285,6 +287,9 @@ impl MainWindow {
                 app.handle(action, window, cx);
             }),
             cx.subscribe_in(&app.structure, window, |app, _, action: &Action, window, cx| {
+                app.handle(action, window, cx);
+            }),
+            cx.subscribe_in(&app.output, window, |app, _, action: &Action, window, cx| {
                 app.handle(action, window, cx);
             }),
             cx.subscribe_in(&app.problems, window, |app, _, action: &Action, window, cx| {
@@ -374,6 +379,7 @@ impl MainWindow {
             explorer,
             files,
             structure: cx.new(|cx| Outline::new(Panel::Structure, cx)),
+            output: cx.new(OutputPanel::new),
             problems: cx.new(|cx| Outline::new(Panel::Problems, cx)),
             notifications,
             menu_bar: None,
@@ -1697,6 +1703,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_next_bookmark))
             .on_action(cx.listener(Self::on_previous_bookmark))
             .on_action(cx.listener(Self::on_problems))
+            .on_action(cx.listener(Self::on_output))
             .on_action(cx.listener(Self::on_notifications))
             .on_action(cx.listener(Self::on_hide_panel))
             .on_action(cx.listener(Self::on_hide_all_panels))

@@ -17,6 +17,7 @@ use crate::{
     debug_tab::DebugTab,
     diagram_tab::DiagramTab,
     editor::SqlEditor,
+    journal::Journal,
     language::tr,
     output::Output,
     redis_tab::RedisTab,
@@ -190,6 +191,21 @@ impl Tab {
             Tab::Console(tab) => tab.read(cx).panel(cx),
             Tab::Debug(tab) => tab.read(cx).panel(cx),
             _ => None,
+        }
+    }
+
+    /// What its session has done, if it has one of its own.
+    pub fn journal(&self, cx: &App) -> Option<Entity<Journal>> {
+        match self {
+            Tab::Console(tab) => Some(tab.read(cx).journal(cx)),
+            Tab::Table(tab) => Some(tab.read(cx).journal()),
+            Tab::Redis(tab) => Some(tab.read(cx).journal()),
+            Tab::Channels(tab) => Some(tab.read(cx).journal()),
+            Tab::Status(tab) => Some(tab.read(cx).journal()),
+            Tab::Search(tab) => tab.read(cx).journal.clone(),
+            Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) | Tab::Debug(_) | Tab::Waiting(_) => {
+                None
+            }
         }
     }
 

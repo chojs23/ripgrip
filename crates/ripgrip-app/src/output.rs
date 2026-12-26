@@ -1,39 +1,28 @@
 //! The panel below a console: its log, the results of its queries, and their plans.
 
-use std::rc::Rc;
+use std::{rc::Rc, time::SystemTime};
 
 use gpui_kit::{
-    AnyElement, App, Context, Entity, EntityId, Hsla, ListHorizontalSizingBehavior, SharedString,
-    UniformListScrollHandle, Window,
+    App, Context, Entity, EntityId, SharedString, Window,
     assets::IconName,
-    base::TestSupportExt as _,
     component::{
         menu::{ContextMenuExt as _, PopupMenuItem},
-        scroll::ScrollableElement as _,
         v_flex,
     },
     div,
     prelude::*,
-    uniform_list,
 };
 use ripgrip_db::DataSource;
 
 use crate::{
-    clips,
-    language::{self, counted, tr},
+    language::{counted, tr},
     line_dialog::ask_for_text,
+    log_lines::{LogKind, LogLines},
     plan_view::PlanView,
     results::ResultView,
-    theme::{code_font, code_text, dp, palette},
-    widgets::{Question, ask, closable_tab, pinned_tab, speaks, tab, toolbar},
+    theme::palette,
+    widgets::{Question, ask, closable_tab, pinned_tab, tab, toolbar},
 };
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LogKind {
-    Statement,
-    Info,
-    Error,
-}
 
 /// What a tab next to the log shows.
 #[derive(Clone)]
@@ -78,19 +67,20 @@ impl PaneTab {
     }
 }
 
-#[derive(Default)]
 pub struct Output {
-    /// One entry per line on the screen, so that every entry is equally high.
-    log: Vec<(LogKind, SharedString)>,
+    log: Entity<LogLines>,
     tabs: Vec<PaneTab>,
     /// `None` shows the log.
     shown: Option<usize>,
-    scroll: UniformListScrollHandle,
 }
 
 impl Output {
-    pub fn is_empty(&self) -> bool {
-        self.log.is_empty()
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        Self { log: cx.new(|_| LogLines::default()), tabs: Vec::new(), shown: None }
+    }
+
+    pub fn is_empty(&self, cx: &App) -> bool {
+        self.log.read(cx).is_empty()
     }
 
     /// Whether there is more than the log.
@@ -99,12 +89,16 @@ impl Output {
     }
 
     pub fn log(&mut self, kind: LogKind, text: &str, cx: &mut Context<Self>) {
-        let text = match kind {
-            LogKind::Statement => text.into(),
-            _ => language::message(text),
-        };
-        self.log.extend(text.lines().map(|line| (kind, SharedString::from(line.to_owned()))));
-        self.scroll.scroll_to_bottom();
+        self.log.update(cx, |log, cx| log.add(SystemTime::now(), kind, text, cx));
+        cx.notify();
+    }
+
+    pub fn log_statement(&mut self, source: &DataSource, sql: &str, cx: &mut Context<Self>) {
+        self.log.update(cx, |log, cx| {
+            log.add_statement(SystemTime::now(), &source.title(), sql, source.engine, cx);
+            // The user has just run it, and wants to see what comes of it.
+            log.scroll_to_end(cx);
+        });
         cx.notify();
     }
 
@@ -262,59 +256,6 @@ impl Output {
         self.shown = result;
         cx.notify();
     }
-
-    fn render_log(&self, cx: &mut Context<Self>) -> AnyElement {
-        let lines = cx.processor(|output, range: std::ops::Range<usize>, _, cx| {
-            let colors = palette(cx);
-            let line = |index| {
-                let (kind, text): &(LogKind, SharedString) = &output.log[index];
-                let color = match kind {
-                    LogKind::Statement => colors.text,
-                    LogKind::Info => colors.text_muted,
-                    LogKind::Error => colors.danger,
-                };
-                log_line(index, text.clone(), color, cx)
-            };
-            range.map(line).collect::<Vec<_>>()
-        });
-        let list = uniform_list("log", self.log.len(), lines)
-            .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
-            .with_width_from_item((0..self.log.len()).max_by_key(|&index| self.log[index].1.len()))
-            .track_scroll(&self.scroll)
-            .size_full();
-        div()
-            .flex_1()
-            .min_h_0()
-            .px(dp(12.))
-            .py(dp(6.))
-            .font_family(code_font(cx))
-            .text_size(code_text(cx))
-            .child(list)
-            .vertical_scrollbar(&self.scroll)
-            .into_any_element()
-    }
-}
-
-fn log_line(index: usize, text: SharedString, color: Hsla, cx: &mut Context<Output>) -> impl IntoElement + use<> {
-    let output = cx.weak_entity();
-    speaks(div().id(("log", index)), text.clone())
-        .test_support()
-        .h(dp(20.))
-        .whitespace_nowrap()
-        .text_color(color)
-        .child(text.clone())
-        .context_menu(move |menu, _, _| {
-            let (text, output) = (text.clone(), output.clone());
-            menu.item(PopupMenuItem::new(tr!("Copy Line")).on_click(move |_, _, cx| {
-                clips::copy(text.to_string(), cx);
-            }))
-            .item(PopupMenuItem::new(tr!("Copy All")).on_click(move |_, _, cx| {
-                let Some(output) = output.upgrade() else { return };
-                let lines: Vec<&str> = output.read(cx).log.iter().map(|(_, line)| line.as_ref()).collect();
-                let text = lines.join("\n");
-                clips::copy(text, cx);
-            }))
-        })
 }
 
 impl Render for Output {
@@ -329,7 +270,7 @@ impl Render for Output {
         let content = match self.shown.and_then(|index| self.tabs.get(index)).map(|tab| &tab.pane) {
             Some(Pane::Result(result)) => frame.child(result.clone()).into_any_element(),
             Some(Pane::Plan(plan)) => frame.child(plan.clone()).into_any_element(),
-            None => self.render_log(cx),
+            None => frame.child(self.log.clone()).into_any_element(),
         };
         v_flex().size_full().child(tabs).child(content)
     }

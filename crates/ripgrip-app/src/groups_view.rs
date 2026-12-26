@@ -25,6 +25,7 @@ use crate::{
     change_dialog::{ChangeDialog, ChangeForm, Look},
     data_view::{DataEvent, DataView},
     grid::GridModel as _,
+    journal::Journal,
     key_dialogs::place,
     language::{counted, tr},
     source_dialog::row,
@@ -59,6 +60,7 @@ impl EventEmitter<Action> for GroupsView {}
 impl GroupsView {
     pub fn new(
         key: Vec<u8>,
+        journal: Entity<Journal>,
         source: &DataSource,
         workspace: &Entity<Workspace>,
         window: &mut Window,
@@ -89,7 +91,7 @@ impl GroupsView {
         let mut view = Self {
             source: source.clone(),
             workspace: workspace.clone(),
-            session: backend.session(source, window, cx, Self::on_event),
+            session: backend.session_in(journal, source, window, cx, Self::on_event),
             key,
             group: None,
             groups,

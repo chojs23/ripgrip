@@ -73,6 +73,32 @@ fn the_structure_of_a_tab_leads_to_its_parts() {
 }
 
 #[test]
+fn the_output_shows_what_the_tab_in_front_has_run() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("orders");
+    app.until_role(Role::ColumnHeader, "total");
+    app.click_role(Role::Button, "Output");
+    let line = |starts: &'static str, ends: &'static str| {
+        move |window: &Window| {
+            let lines = window.find_all_by_role(Role::Label);
+            let is_it = |text: &str| text.starts_with(starts) && text.contains(ends);
+            lines.into_iter().find(|line| line.visible() && line.label().is_some_and(is_it)).map(|_| ())
+        }
+    };
+    app.until("the statement", line("shop> SELECT", "orders"));
+    app.until("the rows", line("500 rows retrieved starting from 1 in ", "fetching: "));
+    app.screenshot("output of a table");
+
+    app.open_tree_item("customers");
+    app.until("the other statement", line("shop> SELECT", "customers"));
+    app.click("Output of customers");
+    app.click("orders");
+    app.until("the first statement again", line("shop> SELECT", "orders"));
+    app.screenshot("output of a chosen tab");
+}
+
+#[test]
 fn problems_are_listed_and_lead_to_their_place() {
     let mut app = Driver::open_editor("SELECT id FROM orders;\nSELECT nme FROM customers;|");
     app.key("secondary-6");

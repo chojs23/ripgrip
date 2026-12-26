@@ -27,7 +27,7 @@ use self::protocol::Reply;
 use super::{Finish, Sink, connection_error};
 use crate::{
     Catalog, DataSource, DbError, ErrorKind, Flow, Result, TlsMode, Window,
-    sql_log::{self, SessionLog},
+    sql_log::{self, Answer, SessionLog},
     tls::Tls,
 };
 
@@ -313,16 +313,21 @@ fn write_down(log: &SessionLog, commands: &[Vec<Vec<u8>>], replies: &Result<Vec<
         Reply::Error(message) => Some(DbError::query(message.clone())),
         _ => None,
     });
-    let count = match replies.as_deref() {
-        Ok([Reply::List(list)]) => Some(list.len() as u64),
-        _ => None,
+    // `SCAN` and its kind answer with a place to go on from, and with a list.
+    let scans = commands.iter().filter_map(|command| command.first()).any(|name| name.ends_with(b"SCAN"));
+    let answer = match replies.as_deref() {
+        Ok([Reply::List(list)]) if !scans => {
+            Answer::Rows { counts: vec![list.len() as u64], offset: 0, waited: started.elapsed() }
+        }
+        _ => Answer::Done,
     };
+    log.begin(&text, started);
     log.add(
         &text,
         started,
         match (replies, &refused) {
             (Err(error), _) | (_, Some(error)) => Err(error),
-            _ => Ok(count),
+            _ => Ok(answer),
         },
     );
 }

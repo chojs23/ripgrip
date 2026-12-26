@@ -35,7 +35,7 @@ use crate::{
     proxy::ProxyLogin,
     records::Records,
     script::Ignore,
-    sql_log::{SessionLog, SqlLog},
+    sql_log::{Answer, LogStep, OnStep, SessionLog, SqlLog},
     stream_groups::StreamGroups,
     tls,
     tunnel::{Tunnel, Tunnels},
@@ -92,6 +92,8 @@ pub struct Session {
     /// writes. That comes from the language of the login.
     date_format: Option<String>,
     log: Option<SessionLog>,
+    /// Notices that nobody has taken yet, but which were told while the statement ran.
+    told: Vec<String>,
 }
 
 enum Driver {
@@ -218,6 +220,7 @@ impl Session {
             in_transaction: false,
             date_format: None,
             log: None,
+            told: Vec::new(),
         }
     }
 
@@ -263,6 +266,17 @@ impl Session {
         }
     }
 
+    /// Tells about these statements while they run.
+    pub fn tell(&mut self, on_step: OnStep) {
+        let log = match &mut self.driver {
+            Driver::Redis(connection) => &mut connection.log,
+            _ => &mut self.log,
+        };
+        if let Some(log) = log {
+            log.on_step = Some(on_step);
+        }
+    }
+
     /// For questions that the app asks all the time. They would bury those of the user.
     pub(crate) fn stop_log(&mut self) {
         self.log = None;
@@ -291,6 +305,25 @@ impl Session {
 
     /// Server messages since the last call, such as `RAISE NOTICE` in Postgres.
     pub fn take_notices(&mut self) -> Vec<String> {
+        let mut notices = std::mem::take(&mut self.told);
+        notices.extend(self.new_notices());
+        notices
+    }
+
+    /// Passes the notices on to who follows the statements.
+    fn tell_notices(&mut self) {
+        let log = match &self.driver {
+            Driver::Redis(connection) => &connection.log,
+            _ => &self.log,
+        };
+        let Some(on_step) = log.as_ref().and_then(|log| log.on_step.clone()) else { return };
+        for notice in self.new_notices() {
+            on_step(LogStep::Notice(notice.clone()));
+            self.told.push(notice);
+        }
+    }
+
+    fn new_notices(&mut self) -> Vec<String> {
         match &mut self.driver {
             Driver::Postgres(c) => c.take_notices(),
             Driver::Redis(c) => c.take_notices(),
@@ -436,7 +469,11 @@ impl Session {
     /// Passes the rows of `window` on. Returns whether there can be more after them.
     pub async fn browse_into(&mut self, browse: &Browse, window: Window, sink: &mut dyn Sink) -> Result<bool> {
         match &mut self.driver {
-            Driver::Redis(c) => c.browse(browse, window, sink).await,
+            Driver::Redis(c) => {
+                let has_more = c.browse(browse, window, sink).await;
+                self.tell_notices();
+                has_more
+            }
             _ => Err(DbError::query(format!("{} has no keys to look at", self.engine.label()))),
         }
     }
@@ -518,14 +555,20 @@ impl Session {
     /// else edited the row) or several (a table without a primary key holds
     /// duplicates), everything is undone.
     pub async fn apply(&mut self, statements: &[String]) -> Result<()> {
-        let started = Instant::now();
+        if !matches!(self.driver, Driver::DynamoDb(_) | Driver::MongoDb(_)) {
+            return self.run_together(statements, true).await;
+        }
+        let (all, started) = (statements.join(";\n"), Instant::now());
+        if let Some(log) = &self.log {
+            log.begin(&all, started);
+        }
         let applied = match &mut self.driver {
             Driver::DynamoDb(connection) => connection.apply(statements).await,
             Driver::MongoDb(connection) => connection.apply(statements).await,
-            _ => return self.run_together(statements, true).await,
+            _ => Ok(()),
         };
         if let Some(log) = &self.log {
-            log.add(&statements.join(";\n"), started, applied.as_ref().map(|()| None));
+            log.add(&all, started, applied.as_ref().map(|()| Answer::Done));
         }
         applied
     }
@@ -823,14 +866,14 @@ impl Session {
             Driver::DynamoDb(c) => {
                 let (started, catalog) = (Instant::now(), c.introspect().await);
                 if let Some(log) = &self.log {
-                    log.add("-- ListTables, DescribeTable", started, catalog.as_ref().map(|_| None));
+                    log.add("-- ListTables, DescribeTable", started, catalog.as_ref().map(|_| Answer::Done));
                 }
                 return catalog;
             }
             Driver::MongoDb(c) => {
                 let (started, catalog) = (Instant::now(), c.introspect().await);
                 if let Some(log) = &self.log {
-                    log.add("// listCollections, listIndexes", started, catalog.as_ref().map(|_| None));
+                    log.add("// listCollections, listIndexes", started, catalog.as_ref().map(|_| Answer::Done));
                 }
                 return catalog;
             }
@@ -901,12 +944,15 @@ impl Session {
         next: impl FnMut() -> Result<Option<Vec<u8>>> + Send,
     ) -> Result<()> {
         let started = Instant::now();
+        if let Some(log) = &self.log {
+            log.begin(sql, started);
+        }
         let copied = match &mut self.driver {
             Driver::Postgres(c) => c.copy_in(sql, next).await,
             _ => Err(DbError::query("Only PostgreSQL reads data this way")),
         };
         if let Some(log) = &self.log {
-            log.add(sql, started, copied.as_ref().map(|()| None));
+            log.add(sql, started, copied.as_ref().map(|()| Answer::Done));
         }
         copied
     }
@@ -922,7 +968,11 @@ impl Session {
         of_user: bool,
     ) -> Result<Finish> {
         let with_cursor = of_user && statement_kind(sql, self.engine.dialect()) == StatementKind::Query;
-        let (started, sink) = (Instant::now(), &mut Counting { sink, rows: 0 });
+        let started = Instant::now();
+        let sink = &mut Counting { sink, limit: window.limit, counts: Vec::new(), first_row: None };
+        if let Some(log) = &self.log {
+            log.begin(sql, started);
+        }
         let finish = match &mut self.driver {
             Driver::Postgres(c) => c.fetch(sql, with_cursor, of_user, self.in_transaction, window, sink).await,
             Driver::Mysql(c) => c.fetch(sql, window, sink).await,
@@ -938,13 +988,18 @@ impl Session {
                 finish
             }
         };
+        self.tell_notices();
         if let Some(log) = &self.log {
-            let count = |finish: &Finish| match finish {
-                Finish::Rows => Some(sink.rows),
-                Finish::Affected(count) => Some(*count),
-                Finish::Done => None,
+            let answer = |finish: &Finish| match finish {
+                Finish::Rows => Answer::Rows {
+                    counts: std::mem::take(&mut sink.counts),
+                    offset: window.offset,
+                    waited: sink.first_row.map_or_else(|| started.elapsed(), |first| first - started),
+                },
+                Finish::Affected(count) => Answer::Affected(*count),
+                Finish::Done => Answer::Done,
             };
-            log.add(sql, started, finish.as_ref().map(count));
+            log.add(sql, started, finish.as_ref().map(answer));
         }
         finish
     }
@@ -968,16 +1023,25 @@ impl Sink for LastRow {
 /// Counts the rows for the log.
 struct Counting<'a> {
     sink: &'a mut dyn Sink,
-    rows: u64,
+    /// One row more is read, only to know that it exists.
+    limit: Option<usize>,
+    counts: Vec<u64>,
+    first_row: Option<Instant>,
 }
 
 impl Sink for Counting<'_> {
     fn begin(&mut self, columns: Vec<Column>) -> Result<()> {
+        self.counts.push(0);
         self.sink.begin(columns)
     }
 
     fn row(&mut self, row: Vec<Value>) -> Result<Flow> {
-        self.rows += 1;
+        self.first_row.get_or_insert_with(Instant::now);
+        if let Some(count) =
+            self.counts.last_mut().filter(|count| self.limit.is_none_or(|limit| **count < limit as u64))
+        {
+            *count += 1;
+        }
         self.sink.row(row)
     }
 }

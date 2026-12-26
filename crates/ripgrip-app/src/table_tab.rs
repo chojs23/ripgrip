@@ -22,6 +22,7 @@ use crate::{
     editor::{ClauseField, FieldEvent},
     files::choose_new_file,
     grid::GridModel as _,
+    journal::Journal,
     language::{self, counted, tr},
     results::{Target, copy_as, export_menus, exported, page_label, pager},
     settings::settings,
@@ -176,6 +177,11 @@ impl TableTab {
         TabContent::Table { schema: self.schema.clone(), table: self.table.clone(), filter, order }
     }
 
+    /// What its session has done.
+    pub fn journal(&self) -> Entity<Journal> {
+        self.session.journal.clone()
+    }
+
     pub fn info(&self) -> &Table {
         &self.info
     }
@@ -242,7 +248,7 @@ impl TableTab {
         }
         if let Some(source) = self.next_source.take() {
             let backend = self.workspace.read(cx).backend.clone();
-            self.session = backend.session(&source, window, cx, Self::on_event);
+            self.session = backend.session_in(self.journal(), &source, window, cx, Self::on_event);
             self.source = source;
             let target = self.target();
             self.data.update(cx, |view, cx| view.change(cx, |data| data.target = target.map(Destination::Table)));

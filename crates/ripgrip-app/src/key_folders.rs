@@ -6,8 +6,8 @@
 use std::{collections::HashSet, ops::Range, rc::Rc};
 
 use gpui_kit::{
-    AnyElement, App, Context, EventEmitter, FocusHandle, FontWeight, MouseButton, MouseDownEvent, Role, ScrollStrategy,
-    SharedString, UniformListScrollHandle, Window,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, FontWeight, MouseButton, MouseDownEvent, Role,
+    ScrollStrategy, SharedString, UniformListScrollHandle, Window,
     assets::IconName,
     component::{
         Sizable as _,
@@ -28,6 +28,7 @@ use ripgrip_db::{
 use crate::{
     action::{Action, grouped},
     backend::{Backend, Command, Event, SessionHandle},
+    journal::Journal,
     keys::bind,
     language::{counted, tr},
     theme::{dp, palette},
@@ -99,10 +100,16 @@ impl EventEmitter<Action> for KeyFolders {}
 impl EventEmitter<FolderChosen> for KeyFolders {}
 
 impl KeyFolders {
-    pub fn new(backend: &Backend, source: &DataSource, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        backend: &Backend,
+        journal: Entity<Journal>,
+        source: &DataSource,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         Self {
             source: source.clone(),
-            session: backend.session(source, window, cx, Self::on_event),
+            session: backend.session_in(journal, source, window, cx, Self::on_event),
             all: Folder::default(),
             next: None,
             state: State::New,
@@ -117,7 +124,7 @@ impl KeyFolders {
 
     /// Goes on with changed settings.
     pub fn set_source(&mut self, backend: &Backend, source: &DataSource, window: &Window, cx: &mut Context<Self>) {
-        self.session = backend.session(source, window, cx, Self::on_event);
+        self.session = backend.session_in(self.session.journal.clone(), source, window, cx, Self::on_event);
         self.source = source.clone();
         self.state = State::New;
     }

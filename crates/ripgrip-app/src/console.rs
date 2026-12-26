@@ -35,8 +35,10 @@ use crate::{
     data_view::Look,
     editor::{Changed, PlaceId, SqlEditor},
     files::SqlFile,
+    journal::Journal,
     language::{self, counted, tr},
-    output::{LogKind, Output, Pane},
+    log_lines::LogKind,
+    output::{Output, Pane},
     parameters::{Answers, ParameterDialog},
     pick_dialog::{PickRow, one_line, pick},
     plan_view::PlanView,
@@ -184,7 +186,7 @@ impl ConsoleTab {
         ];
         let tab = Self {
             document,
-            output: cx.new(|_| Output::default()),
+            output: cx.new(Output::new),
             _session_changed: Self::enter(&session, window, cx),
             session,
             window: window.window_handle(),
@@ -306,7 +308,7 @@ impl ConsoleTab {
     /// The panel below the editor, unless everything in it is in the editor as well.
     pub fn panel(&self, cx: &App) -> Option<Entity<Output>> {
         let output = self.output.read(cx);
-        let is_needed = if settings(cx).results_in_editor { output.has_tabs() } else { !output.is_empty() };
+        let is_needed = if settings(cx).results_in_editor { output.has_tabs() } else { !output.is_empty(cx) };
         is_needed.then(|| self.output.clone())
     }
 
@@ -840,7 +842,7 @@ impl ConsoleTab {
             }
             ResultRequest::Submit(statements) => {
                 for sql in &statements {
-                    self.log(LogKind::Statement, &format!("{}> {sql}", self.source.title()), cx);
+                    self.log_statement(sql, cx);
                 }
                 view.update(cx, |view, cx| view.set_error(None, cx));
                 self.start(RunKind::Submit(view.clone()), Command::Apply(statements), cx);
@@ -881,7 +883,7 @@ impl ConsoleTab {
 
     pub fn on_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
         match event {
-            Event::Started { sql } => self.log(LogKind::Statement, &format!("{}> {sql}", self.source.title()), cx),
+            Event::Started { sql } => self.log_statement(&sql, cx),
             Event::Finished(execution) => self.finished(*execution, window, cx),
             Event::Explained { index, result } => match result {
                 Ok(plan) => {
@@ -1067,11 +1069,19 @@ impl ConsoleTab {
         self.output.update(cx, |output, cx| output.add(Pane::Result(view), name, cx));
     }
 
+    /// What its session has done, also for other consoles.
+    pub fn journal(&self, cx: &App) -> Entity<Journal> {
+        self.session.read(cx).journal()
+    }
+
+    fn log_statement(&mut self, sql: &str, cx: &mut Context<Self>) {
+        self.output.update(cx, |output, cx| output.log_statement(&self.source, sql, cx));
+        cx.notify();
+    }
+
     fn log(&mut self, kind: LogKind, text: &str, cx: &mut Context<Self>) {
         self.output.update(cx, |output, cx| output.log(kind, text, cx));
-        if let Some(below) = self.run.as_mut().and_then(|run| run.below.as_mut())
-            && kind != LogKind::Statement
-        {
+        if let Some(below) = self.run.as_mut().and_then(|run| run.below.as_mut()) {
             let text = language::message(text);
             below.notes.extend(text.lines().map(|line| (kind, SharedString::from(line.to_owned()))));
         }

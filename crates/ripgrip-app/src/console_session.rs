@@ -7,6 +7,7 @@ use ripgrip_db::DataSource;
 use crate::{
     backend::{Command, Event, SessionHandle},
     console::ConsoleTab,
+    journal::Journal,
     workspace::Workspace,
 };
 
@@ -44,7 +45,7 @@ impl ConsoleSession {
         let session = cx.new(|cx| Self {
             source: source.clone(),
             workspace: workspace.clone(),
-            handle: backend.session_of(source, cx, Self::on_event),
+            handle: backend.session_of(cx.new(Journal::new), source, cx, Self::on_event),
             manual,
             in_transaction: false,
             schema_changed: false,
@@ -89,7 +90,7 @@ impl ConsoleSession {
         if self.source != *source {
             let backend = self.workspace.read(cx).backend.clone();
             self.source = source.clone();
-            self.handle = backend.session_of(source, cx, Self::on_event);
+            self.handle = backend.session_of(self.journal(), source, cx, Self::on_event);
             self.handle.send(Command::SetManual(self.manual));
         }
     }
@@ -109,6 +110,10 @@ impl ConsoleSession {
     pub fn tell(&mut self, command: Command, user: User) {
         self.asker = Some(user);
         self.handle.send(command);
+    }
+
+    pub fn journal(&self) -> Entity<Journal> {
+        self.handle.journal.clone()
     }
 
     pub fn cancel(&self) {
