@@ -21,15 +21,16 @@ impl DataSource {
         let user = encode(&self.user, "");
         let host = if self.host.contains(':') { format!("[{}]", self.host) } else { self.host.clone() };
         let place = |scheme: &str| {
+            let port = if self.is_cluster { String::new() } else { format!(":{}", self.port) };
             let user = if user.is_empty() { String::new() } else { format!("{user}@") };
             let database = if self.database.is_empty() { String::new() } else { "/".to_owned() + &self.database };
-            format!("{scheme}://{user}{host}:{}{}", self.port, encode(&database, "/"))
+            format!("{scheme}://{user}{host}{port}{}", encode(&database, "/"))
         };
         match self.engine {
             Engine::Postgres => place("postgresql"),
             Engine::Mysql => place("mysql"),
             Engine::Redis => place(if self.tls.insists() { "rediss" } else { "redis" }),
-            Engine::MongoDb => place("mongodb"),
+            Engine::MongoDb => place(if self.is_cluster { "mongodb+srv" } else { "mongodb" }),
             Engine::SqlServer => {
                 let option = |name: &str, value: &str| match value {
                     "" => String::new(),
@@ -57,10 +58,6 @@ impl DataSource {
         let no_url = || DbError::query("Not an address like mysql://user@host:3306/shop");
         let (scheme, rest) = url.split_once(':').ok_or_else(no_url)?;
         let scheme = scheme.to_ascii_lowercase();
-        if scheme == "mongodb+srv" {
-            // Such a name leads to a list of servers, which this app cannot look up.
-            return Err(DbError::query("mongodb+srv does not work here. Use the address of one of the servers"));
-        }
         // SQLAlchemy names the driver as well, as in `postgresql+psycopg2`.
         let engine = match scheme.split('+').next().unwrap_or_default() {
             "postgres" | "postgresql" => Engine::Postgres,
@@ -74,6 +71,11 @@ impl DataSource {
         let mut read = Self { engine, ..self.clone() };
         if engine != self.engine {
             read.tls = engine.default_tls();
+        }
+        read.is_cluster = scheme == "mongodb+srv";
+        // This also stands for encryption, if no option says something else.
+        if read.is_cluster && !self.is_cluster && !read.tls.insists() {
+            read.tls = TlsMode::VerifyFull;
         }
         let extras = match engine {
             Engine::Sqlite => {
@@ -287,6 +289,12 @@ mod tests {
             TlsMode::VerifyFull,
             "two:27018 replicaSet",
         );
+        same(
+            "mongodb+srv://neo:x@cluster0.abcde.mongodb.net/shop?retryWrites=true",
+            "MongoDb neo x cluster0.abcde.mongodb.net:27017 shop",
+            TlsMode::VerifyFull,
+            "retryWrites",
+        );
         same("jdbc:sqlite:/data/my%20shop.db", "Sqlite   :0 /data/my shop.db", TlsMode::Prefer, "");
         same("sqlite:///C:/data/shop.db", "Sqlite   :0 C:/data/shop.db", TlsMode::Prefer, "");
     }
@@ -298,6 +306,7 @@ mod tests {
             "mysql://[::1]:3307",
             "redis://cache:6379/2",
             "mongodb://db:27017/가게",
+            "mongodb+srv://neo@cluster0.abcde.mongodb.net/shop",
             "sqlserver://db:1433;databaseName=shop;user=sa",
             "sqlite:///data/shop.db",
         ] {

@@ -233,6 +233,10 @@ pub struct DataSource {
     pub host: String,
     #[serde(default)]
     pub port: u16,
+    /// The host is the name of a whole cluster of MongoDB, as in `mongodb+srv://`. The port does not count
+    /// then, as each server behind the name has its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_cluster: bool,
     /// For DynamoDB the id of an access key, whose secret is the password.
     #[serde(default)]
     pub user: String,
@@ -316,6 +320,7 @@ impl DataSource {
             engine,
             host: if engine.is_file() || engine == Engine::DynamoDb { String::new() } else { "localhost".into() },
             port: engine.default_port(),
+            is_cluster: false,
             user: String::new(),
             aws_profile: String::new(),
             database: String::new(),
@@ -385,6 +390,11 @@ impl DataSource {
             Some(_) => format!("{} / {}", self.name, self.database),
             None => self.name.clone(),
         }
+    }
+
+    /// Where the server is, for somebody to read.
+    pub fn address(&self) -> String {
+        if self.is_cluster { self.host.clone() } else { format!("{}:{}", self.host, self.port) }
     }
 
     /// The host, and the name of one of several SQL Servers on it, as in `localhost\SQLEXPRESS`.

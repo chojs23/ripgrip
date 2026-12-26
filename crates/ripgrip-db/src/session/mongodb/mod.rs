@@ -94,6 +94,11 @@ impl Connection {
         Ok(connection)
     }
 
+    /// Whether this is one of the servers of a cluster that do not take changes.
+    pub fn only_reads(&self) -> bool {
+        self.stream.as_ref().is_some_and(|stream| stream.is_secondary)
+    }
+
     pub fn canceller(&self) -> Canceller {
         Canceller { server: self.server.clone(), session: self.session, cancelled: self.cancelled.clone() }
     }

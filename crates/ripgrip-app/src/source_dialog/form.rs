@@ -316,10 +316,19 @@ impl SourceForm {
     fn set_engine(&mut self, engine: Engine, window: &mut Window, cx: &mut Context<Self>) {
         if engine != self.source.engine {
             let DataSource { host, port, database, tls, .. } = DataSource::new(engine);
-            let source = DataSource { engine, host, port, database, tls, ..self.settings(cx) };
+            let source = DataSource { engine, host, port, database, tls, is_cluster: false, ..self.settings(cx) };
             self.fill(source, window, cx);
             self.changed(window, cx);
         }
+    }
+
+    fn set_cluster(&mut self, is_cluster: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.source.is_cluster = is_cluster;
+        // Nobody runs such a cluster without encryption.
+        if is_cluster && !self.source.tls.insists() {
+            self.source.tls = TlsMode::VerifyFull;
+        }
+        self.changed(window, cx);
     }
 
     /// Shows another place, but keeps the name and the options.
@@ -480,13 +489,19 @@ impl SourceForm {
             }
             _ => {
                 let host = Input::new(&fields.host).aria_label(tr!("Host"));
-                let port = Input::new(&fields.port).aria_label(tr!("Port"));
+                let is_cluster = self.source.is_cluster;
+                let port = Input::new(&fields.port).aria_label(tr!("Port")).disabled(is_cluster);
+                let cluster = Checkbox::new("cluster")
+                    .label(tr!("The name of a cluster (mongodb+srv)"))
+                    .checked(is_cluster)
+                    .on_change(cx.listener(|form, on: &bool, window, cx| form.set_cluster(*on, window, cx)));
                 let place = h_flex()
                     .gap(dp(10.))
                     .child(div().flex_1().child(host))
                     .child(tr!("Port"))
                     .child(div().w(dp(74.)).child(port));
                 rows.child(row(tr!("Host"), place))
+                    .when(self.source.engine == Engine::MongoDb, |rows| rows.child(row("", cluster)))
                     .child(input(tr!("User"), &fields.user))
                     .child(input(tr!("Password"), &fields.password))
                     .child(save)

@@ -60,6 +60,26 @@ fn a_pasted_url_fills_in_a_data_source() {
 }
 
 #[test]
+fn the_url_of_a_cluster_stays_the_name_of_all_its_servers() {
+    let mut app = Driver::start(tempfile::tempdir().unwrap());
+    app.click("New Data Source");
+    app.click("MongoDB");
+    app.click_field("URL");
+    app.key("secondary-a");
+    let url = "mongodb+srv://neo:secret@cluster0.abcde.example.com/shop?retryWrites=true";
+    app.act(|_, cx| cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(url.into())));
+    app.key("secondary-v");
+    app.until_label("Not used: retryWrites");
+    app.screenshot("sources cluster");
+    app.click("OK");
+    app.until_role(Role::TreeItem, "shop@cluster0.abcde.example.com");
+
+    let source = Store::new(app.folder.path()).load_sources().unwrap().remove(0);
+    assert_eq!((source.is_cluster, source.tls), (true, ripgrip_db::TlsMode::VerifyFull));
+    assert_eq!(source.url(), "mongodb+srv://neo@cluster0.abcde.example.com/shop");
+}
+
+#[test]
 fn consoles_start_with_the_transactions_of_their_data_source() {
     let mut app = Driver::open();
     app.choose_in_menu(Role::TreeItem, "shop", "New Query Console");

@@ -26,7 +26,7 @@ use crate::{
     Secret, Value, Window,
     catalog::{self, Assembler, CatalogQueries, text},
     channels::Heard,
-    edit,
+    cluster, edit,
     import::{self, BATCH_BYTES, BATCH_ROWS, Import},
     joined::{self, Reach},
     key_edit::KeyEdit,
@@ -189,6 +189,10 @@ impl Session {
         credentials: &Credentials,
         tunnels: &Tunnels,
     ) -> Result<Self> {
+        if source.is_cluster {
+            let servers = cluster::servers(&source.host).await?;
+            return Self::connect_to_one(servers, proxy, source, credentials, tunnels).await;
+        }
         let proxy = proxy.filter(|login| login.proxy.is_for(source));
         let tunnel = tunnels.way_to(source, credentials, proxy).await?;
         let password = credentials.get(Secret::Password);
@@ -227,6 +231,33 @@ impl Session {
             session.has_traces = false;
         }
         Ok(session)
+    }
+
+    /// Connects to the server of a cluster that takes changes, or to another one if that is not there.
+    async fn connect_to_one(
+        servers: Vec<(String, u16)>,
+        proxy: Option<&ProxyLogin>,
+        source: &DataSource,
+        credentials: &Credentials,
+        tunnels: &Tunnels,
+    ) -> Result<Self> {
+        let (mut reader, mut problem) = (None, None);
+        for (host, port) in servers {
+            let server = DataSource { host, port, is_cluster: false, ..source.clone() };
+            match Box::pin(Self::connect_through(proxy, &server, credentials, tunnels)).await {
+                Ok(session) if matches!(&session.driver, Driver::MongoDb(connection) if connection.only_reads()) => {
+                    reader.get_or_insert(session);
+                }
+                Ok(session) => return Ok(session),
+                // The others have the same users, and too many wrong passwords can lock one out.
+                Err(error) if error.kind == ErrorKind::Auth => return Err(error),
+                Err(error) => {
+                    problem.get_or_insert(error);
+                }
+            }
+        }
+        let nobody = || DbError::new(ErrorKind::Connection, format!("The cluster {} has no servers", source.host));
+        reader.ok_or_else(|| problem.unwrap_or_else(nobody))
     }
 
     /// For queries over the tables of several data sources.

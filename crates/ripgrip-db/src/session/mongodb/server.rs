@@ -130,8 +130,7 @@ impl Server {
             match error.kind() {
                 io::ErrorKind::ConnectionRefused | io::ErrorKind::TimedOut => connection_error(error),
                 _ if is_cluster => connection_error(format!(
-                    "{name} is the name of a whole cluster. Write the name of one of its servers, such as \
-                     cluster0-shard-00-00.abcde.mongodb.net"
+                    "{name} is the name of a whole cluster. Switch on mongodb+srv next to the host"
                 )),
                 _ => connection_error(error),
             }
@@ -139,8 +138,9 @@ impl Server {
         socket.set_nodelay(true).map_err(connection_error)?;
         let wire: Box<dyn Wire> = match tls {
             Some(connector) => {
-                let name = ServerName::try_from(name.to_owned()).map_err(connection_error)?;
-                Box::new(connector.connect(name, socket).await.map_err(connection_error)?)
+                let host = name;
+                let name = ServerName::try_from(host.to_owned()).map_err(connection_error)?;
+                Box::new(connector.connect(name, socket).await.map_err(|error| no_way_in(host, &error))?)
             }
             None => Box::new(socket),
         };
@@ -247,6 +247,14 @@ impl Server {
             reply = accepted(stream.exchange(&go_on(String::new())).await?)?;
         }
         Ok(())
+    }
+}
+
+/// Atlas greets strangers with an error that says nothing.
+fn no_way_in(host: &str, error: &io::Error) -> DbError {
+    match host.ends_with(".mongodb.net") && error.to_string().contains("InternalError") {
+        true => connection_error("Atlas does not let this computer in. Add its address to the IP access list there"),
+        false => connection_error(error),
     }
 }
 

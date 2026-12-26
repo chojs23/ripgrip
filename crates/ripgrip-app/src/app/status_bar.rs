@@ -46,8 +46,8 @@ impl MainWindow {
                 _ if source.joins => String::new(),
                 true => source.database.clone(),
                 false if source.engine == Engine::DynamoDb => source.aws_place(),
-                false if source.user.is_empty() => format!("{}:{}", source.host, source.port),
-                false => format!("{}@{}:{}", source.user, source.host, source.port),
+                false if source.user.is_empty() => source.address(),
+                false => format!("{}@{}", source.user, source.address()),
             };
             let text = format!("{}  {place}", kind_name(source));
             small_text(text, colors.text_muted).max_w(dp(320.)).min_w_0().truncate()

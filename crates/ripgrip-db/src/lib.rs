@@ -28,6 +28,7 @@ pub mod channels;
 pub mod chart;
 pub mod client_tools;
 pub mod cloud;
+mod cluster;
 pub mod code;
 pub mod compare;
 pub mod compare_rows;
