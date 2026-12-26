@@ -4,6 +4,7 @@
 //! and the SQL of DynamoDB, only needs the word in front of the caret.
 
 mod query;
+mod routine;
 mod templates;
 
 use std::{collections::HashSet, ops::Range};
@@ -25,6 +26,8 @@ pub enum CandidateKind {
     Schema,
     Function,
     Keyword,
+    /// Of the routine around the caret.
+    Variable,
     /// The condition of a join.
     Condition,
     /// A short word for a longer text.
@@ -84,6 +87,21 @@ pub fn complete(catalog: Option<&Catalog>, own: &[Template], engine: Engine, tex
     if engine == Engine::Redis {
         return redis_commands(text, offset);
     }
+    match routine::complete(catalog, own, engine, text, offset) {
+        Some(completion) => completion,
+        None => complete_with(catalog, own, engine, text, offset, Vec::new()),
+    }
+}
+
+/// `variables` are those of the routine that the SQL is a part of.
+fn complete_with(
+    catalog: Option<&Catalog>,
+    own: &[Template],
+    engine: Engine,
+    text: &str,
+    offset: usize,
+    variables: Vec<Candidate>,
+) -> Completion {
     let context = completion_context(text, offset, engine.dialect());
     let typed = &text[context.prefix.clone()];
     let prefix = unquote(typed).trim_start_matches(['"', '`', '[']).to_lowercase();
@@ -96,6 +114,12 @@ pub fn complete(catalog: Option<&Catalog>, own: &[Template], engine: Engine, tex
     // Inside of a statement they only come when somebody types them. The names there matter more.
     if matches!(context.expected, Expected::Relation | Expected::Expression) && !prefix.is_empty() {
         found.extend(templates::own(own).filter(|template| template.label.to_lowercase().starts_with(&prefix)));
+    }
+    if context.expected == Expected::Expression {
+        // They come after the columns.
+        let is_name = |found: &Candidate| matches!(found.kind, CandidateKind::Column | CandidateKind::Table);
+        let after = found.iter().rposition(is_name).map_or(0, |last| last + 1);
+        found.splice(after..after, variables);
     }
     // Columns of the statement come before functions, and those before keywords.
     let mut candidates = best(found, &prefix);

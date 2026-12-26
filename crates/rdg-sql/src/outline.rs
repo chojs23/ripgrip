@@ -147,8 +147,19 @@ pub enum Role {
 }
 
 impl<'a> Outline<'a> {
-    /// `None` if the statement has no query. The body of a routine is not looked at.
+    /// `None` if the statement has no query. The body of a [`Routine`](crate::routine::Routine) is
+    /// not looked at.
     pub fn new(text: &'a str, statement: Range<usize>, dialect: Dialect) -> Option<Self> {
+        Self::read(text, statement, dialect, false)
+    }
+
+    /// Of an expression in a routine. It is read like the columns of a `SELECT`, which is also what
+    /// the server makes of it.
+    pub fn of_expression(text: &'a str, range: Range<usize>, dialect: Dialect) -> Option<Self> {
+        Self::read(text, range, dialect, true)
+    }
+
+    fn read(text: &'a str, statement: Range<usize>, dialect: Dialect, is_expression: bool) -> Option<Self> {
         if matches!(dialect, Dialect::Redis | Dialect::PartiQl) {
             return None;
         }
@@ -159,8 +170,12 @@ impl<'a> Outline<'a> {
         }
         let roles = vec![Role::Used; tokens.len()];
         let mut outline = Self { text, tokens, queries: Vec::new(), ctes: Vec::new(), roles, around: Vec::new() };
-        let start = outline.start()?;
-        outline.read_query(start..outline.tokens.len(), None);
+        if is_expression {
+            outline.read_side(0..outline.tokens.len(), None, Some(ClauseKind::Select));
+        } else {
+            let start = outline.start()?;
+            outline.read_query(start..outline.tokens.len(), None);
+        }
         // The larger ones first, so that the smaller ones in them have the last word.
         let mut spans: Vec<(usize, Span)> =
             outline.queries.iter().map(|query| query.span.clone()).enumerate().rev().collect();
@@ -294,6 +309,11 @@ impl<'a> Outline<'a> {
         self.around.get(index).copied().flatten()
     }
 
+    /// The clause of the innermost query around a token.
+    pub fn clause_of(&self, index: usize) -> Option<ClauseKind> {
+        Some(self.clause_at(self.query_at(index)?, index)?.kind)
+    }
+
     pub fn clause_at(&self, query: usize, index: usize) -> Option<&Clause> {
         self.queries[query].clauses.iter().find(|clause| clause.head.start <= index && index < clause.body.end)
     }
@@ -350,7 +370,7 @@ impl<'a> Outline<'a> {
             start = self.read_ctes(span.clone(), parent);
         }
         if self.is_any(start, &["INSERT", "REPLACE", "UPDATE", "DELETE"]) {
-            return Some(self.read_side(start..span.end, parent));
+            return Some(self.read_side(start..span.end, parent, None));
         }
         let mut sides = Vec::new();
         for index in self.top_level(start..span.end).collect::<Vec<_>>() {
@@ -368,7 +388,7 @@ impl<'a> Outline<'a> {
                 let inner = side.start + 1..self.close(side.start).min(side.end);
                 self.read_query(inner, parent)
             } else {
-                Some(self.read_side(side, parent))
+                Some(self.read_side(side, parent, None))
             };
             first = first.or(read);
             if in_set && let Some(read) = read {
@@ -416,15 +436,15 @@ impl<'a> Outline<'a> {
         index.min(span.end)
     }
 
-    /// Reads one query without `WITH`.
-    fn read_side(&mut self, span: Span, parent: Option<usize>) -> usize {
+    /// Reads one query without `WITH`. It can start in a clause whose words are not there.
+    fn read_side(&mut self, span: Span, parent: Option<usize>, first: Option<ClauseKind>) -> usize {
         let query = self.queries.len();
         self.queries.push(Query { parent, span: span.clone(), ..Query::default() });
         let writes = self.is_any(span.start, &["INSERT", "REPLACE", "UPDATE", "DELETE"]);
 
         let mut index = span.start;
         let mut clauses: Vec<Clause> = Vec::new();
-        let mut open: Option<(ClauseKind, Span)> = None;
+        let mut open = first.map(|kind| (kind, span.start..span.start));
         // Where the query of an `INSERT … SELECT` is.
         let mut inner = None;
         while index < span.end {
@@ -549,7 +569,8 @@ impl<'a> Outline<'a> {
         match () {
             // `IS DISTINCT FROM` is a comparison.
             () if is("FROM")
-                && !(self.is(index - 1, "DISTINCT") && self.is_any(index.saturating_sub(2), &["IS", "NOT"])) =>
+                && !(self.is(index.saturating_sub(1), "DISTINCT")
+                    && self.is_any(index.saturating_sub(2), &["IS", "NOT"])) =>
             {
                 Some((From, 1))
             }

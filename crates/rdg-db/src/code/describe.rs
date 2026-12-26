@@ -2,9 +2,9 @@
 
 use std::ops::Range;
 
-use rdg_sql::{Token, TokenKind, functions, outline::Outline, statement_at, tokenize, unquote};
+use rdg_sql::{Token, TokenKind, functions, statement_at, tokenize, unquote};
 
-use super::{Names, Thing, about};
+use super::{Names, Thing, about, routine_at, unit_at};
 use crate::{
     Catalog, Engine, ObjectKind,
     navigate::{Declaration, declaration},
@@ -17,13 +17,19 @@ pub fn describe(
     text: &str,
     offset: usize,
 ) -> Option<(Range<usize>, String)> {
-    let statement = statement_at(text, offset, engine.dialect())?.range;
-    if let Some(outline) = Outline::new(text, statement.clone(), engine.dialect())
-        && let Some(index) = outline.token_at(offset)
-        && let Some(about) = in_query(&Names::new(&outline, engine, catalog), index)
+    if let Some(unit) = unit_at(text, offset, engine)
+        && let Some(index) = unit.outline.token_at(offset)
+        && let Some(about) = in_query(&unit.names(engine, catalog), index)
     {
-        return Some((outline.tokens[index].range(), about));
+        return Some((unit.outline.tokens[index].range(), about));
     }
+    let routine = routine_at(text, offset, engine);
+    if let Some((routine, (variable, place))) =
+        routine.as_ref().and_then(|routine| Some((routine, routine.variable_at(text, offset)?)))
+    {
+        return Some((place, about::variable(&routine.variables[variable])));
+    }
+    let statement = part(text, offset, engine)?;
     if let Some((place, Declaration::Object { object, column })) = declaration(catalog, engine, text, offset) {
         let schema = catalog?.schema(&object.schema)?;
         let about = match &object.kind {
@@ -50,7 +56,7 @@ pub fn describe_call(
     text: &str,
     offset: usize,
 ) -> Option<(Range<usize>, String)> {
-    let tokens = tokens(text, statement_at(text, offset, engine.dialect())?.range, engine);
+    let tokens = tokens(text, part(text, offset, engine)?, engine);
     let mut closed = 0;
     for index in (0..tokens.partition_point(|token| token.end <= offset)).rev() {
         match &text[tokens[index].range()] {
@@ -65,6 +71,16 @@ pub fn describe_call(
         }
     }
     None
+}
+
+/// The statement at a place, or only the body of a routine if the place is in there. PostgreSQL has
+/// that in a string.
+fn part(text: &str, offset: usize, engine: Engine) -> Option<Range<usize>> {
+    let body = routine_at(text, offset, engine).map(|routine| routine.body.clone());
+    match body.filter(|body| body.start <= offset && offset <= body.end) {
+        Some(body) => Some(body),
+        None => Some(statement_at(text, offset, engine.dialect())?.range),
+    }
 }
 
 fn tokens(text: &str, statement: Range<usize>, engine: Engine) -> Vec<Token> {
@@ -118,6 +134,7 @@ fn in_query(names: &Names, index: usize) -> Option<String> {
                 None => about::result(&outline.name(own.alias?), &names.fields(query, source)?),
             })
         }
+        Thing::Variable(variable) => Some(about::variable(&names.routine?.variables[variable])),
         Thing::Cte(cte) => {
             let cte = &outline.ctes[cte];
             Some(about::result(&outline.name(cte.name), &names.result(cte.query?)?))

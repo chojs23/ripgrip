@@ -86,6 +86,9 @@ impl Checker<'_, '_> {
         let (left, right) = (outline.slice(&(start..index)), outline.slice(&(index + 1..end + 1)));
         let kinds = (outline.tokens[index - 1].kind, outline.tokens.get(index + 1).map(|token| token.kind));
         let is_literal = |kind: TokenKind| matches!(kind, TokenKind::Number | TokenKind::String);
+        if let Some((message, fixes)) = kinds.1.and_then(|_| self.both_the_same(index - 1, end)) {
+            return self.add(Check::FixedComparison, &(start..end + 1), message, fixes);
+        }
         let message = match kinds {
             // `1 = 1` is often written on purpose.
             (TokenKind::Number, _) if left == "1" && right == "1" => return,

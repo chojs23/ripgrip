@@ -2,7 +2,10 @@
 
 use std::fmt::Write as _;
 
-use rdg_sql::Function;
+use rdg_sql::{
+    Function,
+    routine::{Variable, VariableKind},
+};
 
 use super::names::Field;
 use crate::{ColumnInfo, Routine, Schema, Table, TableKind};
@@ -40,6 +43,20 @@ pub(crate) fn result(name: &str, fields: &[Field]) -> String {
 pub(crate) fn named(name: &str, value: &str, info: Option<&ColumnInfo>) -> String {
     let title = format!("**{}** stands for", escaped(name));
     titled(&title, None, &info.map_or(value.to_owned(), |info| format!("{value}  {}", info.type_name)))
+}
+
+pub(crate) fn variable(variable: &Variable) -> String {
+    let kind = match variable.kind {
+        VariableKind::Parameter => "Parameter",
+        VariableKind::Output => "Output",
+        VariableKind::Cursor => "Cursor",
+        VariableKind::Condition => "Condition",
+        VariableKind::Local | VariableKind::Loop | VariableKind::Given => "Variable",
+        VariableKind::Label => "Label",
+    };
+    let title = format!("{kind} **{}**", escaped(&variable.name));
+    let has_type = !variable.type_name.is_empty() && variable.kind != VariableKind::Cursor;
+    if has_type { titled(&title, None, &variable.type_name) } else { title }
 }
 
 pub(crate) fn function(function: &Function) -> String {

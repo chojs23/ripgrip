@@ -4,6 +4,7 @@ use std::ops::Range;
 
 use rdg_sql::{outline::Outline, split, statement_at, tokenize};
 
+use super::{routine_at, unit_at};
 use crate::Engine;
 
 /// The next larger part around a selection: the word, the expression, the clause, the query,
@@ -14,9 +15,18 @@ pub fn extend(engine: Engine, text: &str, selection: Range<usize>) -> Range<usiz
     let mut parts: Vec<_> = tokens.iter().filter(|token| !token.is_trivia()).map(|token| token.range()).collect();
     parts.push(0..text.len());
     if let Some(statement) = statement_at(text, selection.start, dialect) {
-        parts.push(statement.range.clone());
-        if let Some(outline) = Outline::new(text, statement.range, dialect) {
-            parts.extend(spans(&outline).into_iter().map(|span| outline.range(&span)));
+        parts.push(statement.range);
+        if let Some(routine) = routine_at(text, selection.start, engine) {
+            // PostgreSQL has the body in one string.
+            let words = tokenize(&text[routine.body.clone()], dialect).into_iter().filter(|token| !token.is_trivia());
+            let start = routine.body.start;
+            parts.extend(words.map(|token| start + token.start..start + token.end));
+            parts.extend(routine.all_steps().into_iter().map(|step| step.range.clone()));
+            parts.push(routine.body.clone());
+        }
+        if let Some(unit) = unit_at(text, selection.start, engine) {
+            parts.extend(unit.range());
+            parts.extend(spans(&unit.outline).into_iter().map(|span| unit.outline.range(&span)));
         }
     }
     let is_larger = |part: &Range<usize>| {

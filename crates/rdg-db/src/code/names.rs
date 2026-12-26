@@ -9,6 +9,7 @@ use std::{
 use rdg_sql::{
     TokenKind,
     outline::{ClauseKind, Origin, Outline, Role, Source},
+    routine::{Routine, VariableKind},
 };
 
 use crate::{Catalog, ColumnInfo, Engine, Schema, Table};
@@ -32,6 +33,8 @@ pub(crate) enum Thing {
         table: String,
         name: String,
     },
+    /// Position in [`Routine::variables`].
+    Variable(usize),
 }
 
 /// A column that a table or a query offers.
@@ -56,6 +59,10 @@ pub(crate) type Fields<'a> = Rc<Vec<Field<'a>>>;
 #[derive(Debug, Clone)]
 pub(crate) enum Found<'a> {
     Field(Field<'a>),
+    /// Something of the routine around, by its position in [`Routine::variables`].
+    Variable(usize),
+    /// The variable has a row of this table, which has no such column.
+    NoMember(&'a Table),
     /// More than one source has it. These are their positions in the query.
     Several(usize, Vec<usize>),
     Missing,
@@ -77,6 +84,7 @@ pub(crate) struct Names<'a> {
     pub catalog: Option<&'a Catalog>,
     /// Tables for which the catalog does not count.
     changed: Option<&'a HashSet<String>>,
+    pub routine: Option<&'a Routine>,
     /// Queries in queries ask for the same columns again and again.
     known: RefCell<HashMap<Place, Option<Fields<'a>>>>,
     /// The CTEs that the names of tables stand for, by their tokens.
@@ -85,12 +93,47 @@ pub(crate) struct Names<'a> {
 
 impl<'a> Names<'a> {
     pub fn new(outline: &'a Outline<'a>, engine: Engine, catalog: Option<&'a Catalog>) -> Self {
-        Self { outline, engine, catalog, changed: None, known: RefCell::default(), ctes: RefCell::default() }
+        Self {
+            outline,
+            engine,
+            catalog,
+            changed: None,
+            routine: None,
+            known: RefCell::default(),
+            ctes: RefCell::default(),
+        }
     }
 
     /// Takes these tables, in lower case, for unknown.
     pub fn without(self, changed: &'a HashSet<String>) -> Self {
         Self { changed: Some(changed), ..self }
+    }
+
+    /// Also knows the variables of this routine.
+    pub fn inside(self, routine: Option<&'a Routine>) -> Self {
+        Self { routine, ..self }
+    }
+
+    /// The variable that a name would be, if no column hides it.
+    pub fn variable(&self, index: usize) -> Option<usize> {
+        self.routine?.variable(&self.outline.name(index), self.outline.tokens.get(index)?.start)
+    }
+
+    /// The table whose rows a variable has.
+    pub fn row_of(&self, variable: usize) -> Option<(&'a Schema, &'a Table)> {
+        let (schema, name) = self.routine?.variables[variable].row_of.as_ref()?;
+        if self.is_changed(name) { None } else { self.catalog?.table(schema.as_deref(), name) }
+    }
+
+    /// What `row.name` stands for if `row` is a variable.
+    fn member(&self, variable: usize, name: &str) -> Found<'a> {
+        let Some((schema, table)) = self.row_of(variable) else { return Found::Variable(variable) };
+        let Some(info) = table.columns.iter().find(|column| column.name.eq_ignore_ascii_case(name)) else {
+            return Found::NoMember(table);
+        };
+        let (schema, table, name) = (Some(lower(&schema.name)), lower(&table.name), lower(&info.name));
+        let thing = Some(Thing::Column { schema, table, name });
+        Found::Field(Field { name: Some(info.name.clone()), thing, info: Some(info) })
     }
 
     /// Whether a source is a table that should be in the catalog, but is not.
@@ -118,6 +161,9 @@ impl<'a> Names<'a> {
         if !outline.is_name(index) {
             return None;
         }
+        if self.routine.is_some_and(|routine| routine.is_mention(outline.tokens[index].start)) {
+            return self.variable(index).map(Thing::Variable);
+        }
         match outline.role(index) {
             Role::Cte(cte) => Some(Thing::Cte(cte)),
             Role::Table(query, source) => self.table_thing(&outline.queries[query].sources[source]),
@@ -130,12 +176,15 @@ impl<'a> Names<'a> {
             },
             Role::Using(query, source) => self.column_of(query, source, &outline.name(index)),
             Role::Used if outline.is(index + 1, "(") => None,
-            Role::Used if outline.is(index + 1, ".") => {
-                let (query, source) = self.source(&outline.name(index), index)?;
-                Some(self.source_thing(query, source)?)
-            }
+            Role::Used if outline.is(index + 1, ".") => match self.source(&outline.name(index), index) {
+                Some((query, source)) => self.source_thing(query, source),
+                None => self.variable(index).map(Thing::Variable),
+            },
             Role::Used => match self.column(index) {
                 Found::Field(field) => field.thing,
+                // The part of a row whose table is not known has no declaration.
+                Found::Variable(_) if self.is_qualified(index) && !self.is_labelled(index) => None,
+                Found::Variable(variable) => Some(Thing::Variable(variable)),
                 Found::Several(query, sources) => self.column_of(query, sources[0], &outline.name(index)),
                 // A whole row, as in `SELECT count(t) FROM t`.
                 Found::Missing if !self.is_qualified(index) => {
@@ -208,23 +257,70 @@ impl<'a> Names<'a> {
         columns
     }
 
+    /// The names of all variables that can be seen from a token.
+    pub fn known_variables(&self, index: usize) -> Vec<String> {
+        let at = self.outline.tokens[index].start;
+        let all = self.routine.into_iter().flat_map(|routine| &routine.variables);
+        all.filter(|own| own.scope.contains(&at) && own.kind != VariableKind::Label)
+            .map(|own| own.name.clone())
+            .collect()
+    }
+
     pub fn is_qualified(&self, index: usize) -> bool {
         index >= 2 && self.outline.is(index - 1, ".")
     }
 
-    /// The column that is meant by a name in an expression.
+    /// Whether the name of the routine or of a block is in front, as in `add_up.total`.
+    fn is_labelled(&self, index: usize) -> bool {
+        let label = self.variable(index - 2);
+        label.is_some_and(|label| {
+            self.routine.is_some_and(|routine| routine.variables[label].kind == VariableKind::Label)
+        })
+    }
+
+    /// Whether a variable is meant wherever both are possible. PostgreSQL refuses such a name, or
+    /// takes the column if the body is only SQL.
+    pub fn prefers_variables(&self) -> bool {
+        self.engine != Engine::Postgres
+    }
+
+    /// What is meant by a name in an expression.
     pub fn column(&self, index: usize) -> Found<'a> {
+        self.column_or(index, self.variable(index))
+    }
+
+    /// The same if there were no variables.
+    pub fn column_only(&self, index: usize) -> Found<'a> {
+        self.column_or(index, None)
+    }
+
+    fn column_or(&self, index: usize, variable: Option<usize>) -> Found<'a> {
         let outline = self.outline;
         let name = outline.name(index);
         if self.is_qualified(index) {
             let qualifier = outline.name(index - 2);
-            let Some((query, source)) = self.source(&qualifier, index) else { return Found::NoSource };
-            return self.in_source(query, source, &name);
+            return match (self.source(&qualifier, index), self.variable(index - 2)) {
+                (Some((query, source)), _) => self.in_source(query, source, &name),
+                (None, Some(_)) if self.is_labelled(index) => {
+                    self.variable(index).map_or(Found::Unclear, Found::Variable)
+                }
+                (None, Some(variable)) => self.member(variable, &name),
+                (None, None) => Found::NoSource,
+            };
+        }
+        if let Some(variable) = variable.filter(|_| self.prefers_variables()) {
+            return Found::Variable(variable);
         }
         let mut next = outline.query_at(index);
         while let Some(query) = next {
             let own = &outline.queries[query];
+            // The values of a new row cannot look at the table.
+            let is_insert = outline.is_any(own.span.start, &["INSERT", "REPLACE"]);
             let clause = outline.clause_at(query, index).map(|clause| clause.kind);
+            if variable.is_some() && is_insert && matches!(clause, None | Some(ClauseKind::Values)) {
+                next = own.parent;
+                continue;
+            }
             let by_alias = || {
                 let mut items = own.items.iter().filter_map(|item| item.alias);
                 let alias = items.find(|alias| *alias != index && outline.name(*alias).eq_ignore_ascii_case(&name))?;
@@ -240,6 +336,8 @@ impl<'a> Names<'a> {
             let mut is_clear = true;
             for source in 0..own.sources.len() {
                 match self.in_source(query, source, &name) {
+                    // Of a table that nobody knows, it is only a guess that it has the column.
+                    Found::Field(_) if variable.is_some() && self.fields(query, source).is_none() => is_clear = false,
                     Found::Field(field) => found.push((source, field)),
                     Found::Missing => {}
                     _ => is_clear = false,
@@ -260,6 +358,9 @@ impl<'a> Names<'a> {
             if sees_aliases && let Some(field) = by_alias() {
                 return Found::Field(field);
             }
+            if let Some(variable) = variable.filter(|_| !is_clear) {
+                return Found::Variable(variable);
+            }
             if !is_clear {
                 // With only one table there is no doubt, even if it is not known.
                 if own.sources.len() == 1
@@ -271,7 +372,7 @@ impl<'a> Names<'a> {
             }
             next = own.parent;
         }
-        Found::Missing
+        variable.map_or(Found::Missing, Found::Variable)
     }
 
     pub fn in_source(&self, query: usize, source: usize, name: &str) -> Found<'a> {

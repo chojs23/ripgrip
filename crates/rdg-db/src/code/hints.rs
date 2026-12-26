@@ -5,7 +5,7 @@ use rdg_sql::{
     split,
 };
 
-use super::Names;
+use super::{Names, units};
 use crate::{Catalog, Engine};
 
 /// More of them slow the editor down, and nobody reads that far.
@@ -25,28 +25,33 @@ pub fn hints(catalog: Option<&Catalog>, engine: Engine, text: &str) -> Vec<Hint>
         if !sql.contains("insert") && !sql.contains("replace") {
             continue;
         }
-        let Some(outline) = Outline::new(text, statement.range, engine.dialect()) else { continue };
-        let names = Names::new(&outline, engine, catalog);
-        for (index, query) in outline.queries.iter().enumerate() {
-            let columns = columns(&names, index, query);
-            // There is nothing to mix up with only one.
-            if columns.len() < 2 {
-                continue;
-            }
-            for row in &query.rows {
-                add(&outline, &columns, row.iter().cloned(), &mut hints);
-            }
-            if let Some(select) = query.select {
-                // Nobody has written down what comes from a star, nor how much it is.
-                let items = outline.queries[select].items.iter().take_while(|item| !item.is_star);
-                add(&outline, &columns, items.map(|item| item.value.clone()), &mut hints);
-            }
+        for unit in units(text, statement.range, engine).0 {
+            of_unit(&unit.names(engine, catalog), &mut hints);
             if hints.len() >= MOST {
                 return hints;
             }
         }
     }
     hints
+}
+
+fn of_unit(names: &Names, hints: &mut Vec<Hint>) {
+    let outline = names.outline;
+    for (index, query) in outline.queries.iter().enumerate() {
+        let columns = columns(names, index, query);
+        // There is nothing to mix up with only one.
+        if columns.len() < 2 {
+            continue;
+        }
+        for row in &query.rows {
+            add(outline, &columns, row.iter().cloned(), hints);
+        }
+        if let Some(select) = query.select {
+            // Nobody has written down what comes from a star, nor how much it is.
+            let items = outline.queries[select].items.iter().take_while(|item| !item.is_star);
+            add(outline, &columns, items.map(|item| item.value.clone()), hints);
+        }
+    }
 }
 
 /// The names of the columns that an `INSERT` writes to, in their order.

@@ -199,7 +199,15 @@ impl Checker<'_, '_> {
             }
         }
         match found {
+            Found::Variable(_) => self.conflict(index),
+            Found::NoMember(table) => {
+                let columns = table.columns.iter().map(|column| column.name.clone());
+                let fixes = self.similar(index, columns);
+                let message = format!("{} has no column {name}.", table.name);
+                self.add(Check::UnknownName, &(index..index + 1), message, fixes);
+            }
             Found::Field(field) => {
+                self.conflict(index);
                 if let (Some(Thing::Column { .. }), Some(info)) = (field.thing, field.info)
                     && info.name.eq_ignore_ascii_case(&name)
                 {
@@ -239,7 +247,9 @@ impl Checker<'_, '_> {
                         (format!("{} has no column {name}.", owner.unwrap_or("The subquery".into())), fixes)
                     }
                     None => {
-                        let fixes = self.similar(index, self.names.visible(index).into_iter());
+                        let mut known = self.names.visible(index);
+                        known.extend(self.names.known_variables(index));
+                        let fixes = self.similar(index, known.into_iter());
                         (self.missing(index, &name), fixes)
                     }
                 };
@@ -264,7 +274,12 @@ impl Checker<'_, '_> {
         if is_alias {
             return format!("{name} is the name of a result column, which only GROUP BY, HAVING and ORDER BY can use.");
         }
-        format!("There is no column {name}.")
+        let has_columns = self.outline.queries.iter().any(|query| !query.sources.is_empty());
+        match self.names.routine {
+            Some(_) if has_columns => format!("There is no column or variable {name}."),
+            Some(_) => format!("There is no variable {name}."),
+            None => format!("There is no column {name}."),
+        }
     }
 
     /// `SELECT count(t) FROM t` is about whole rows.

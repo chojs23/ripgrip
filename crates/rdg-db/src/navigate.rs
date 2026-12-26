@@ -3,11 +3,11 @@
 
 use std::ops::Range;
 
-use rdg_sql::{Meaning, meaning_at, outline::Outline, statement_at};
+use rdg_sql::{Meaning, meaning_at};
 
 use crate::{
     Catalog, DbObject, Engine, ObjectKind, ResultSet, Table, Value,
-    code::{Names, Thing},
+    code::{Thing, routine_at, unit_at},
     complete::identifier,
     edit::literal,
 };
@@ -123,22 +123,33 @@ pub fn declaration(
         let object = DbObject { schema: schema.name.clone(), name: table.name.clone(), kind };
         Some(Declaration::Object { object, column })
     };
-    if let Some(outline) = Outline::new(text, statement_at(text, offset, engine.dialect())?.range, engine.dialect())
-        && let Some(index) = outline.token_at(offset)
-        && let Some(thing) = Names::new(&outline, engine, catalog).thing(index)
+    if let Some(routine) = routine_at(text, offset, engine)
+        && let Some((variable, place)) = routine.variable_at(text, offset)
     {
+        let declared = routine.variables[variable].place.clone().filter(|declared| *declared != place);
+        return declared.map(|declared| (place, Declaration::Here(declared)));
+    }
+    if let Some(unit) = unit_at(text, offset, engine)
+        && let Some(index) = unit.outline.token_at(offset)
+        && let Some(thing) = unit.names(engine, catalog).thing(index)
+    {
+        let outline = &unit.outline;
         let here = |token: usize| (token != index).then(|| Declaration::Here(outline.tokens[token].range()));
         let declaration = match thing {
             Thing::Cte(cte) => here(outline.ctes[cte].name),
             // The alias itself leads to the table.
             Thing::Alias(query, source) => match &outline.queries[query].sources[source] {
-                source if source.alias == Some(index) => match Names::new(&outline, engine, catalog).table(source) {
+                source if source.alias == Some(index) => match unit.names(engine, catalog).table(source) {
                     Some((schema, found)) => table(Some(&schema.name), &found.name, None),
                     None => None,
                 },
                 source => here(source.alias?),
             },
             Thing::Named(token) => here(token),
+            Thing::Variable(variable) => {
+                let declared = unit.routine.as_ref().and_then(|own| own.variables[variable].place.clone());
+                declared.map(Declaration::Here)
+            }
             Thing::Table { schema, name } => table(schema.as_deref(), &name, None),
             Thing::Column { schema, table: owner, name } => table(schema.as_deref(), &owner, Some(&name)),
         };
@@ -147,7 +158,18 @@ pub fn declaration(
         }
     }
     // Statements without a query, and names of routines.
-    let (place, meaning) = meaning_at(text, offset, engine.dialect())?;
+    let body = routine_at(text, offset, engine).map(|routine| routine.body.clone());
+    let (place, meaning) = match body.filter(|body| body.start <= offset && offset <= body.end) {
+        Some(body) => {
+            let (place, meaning) = meaning_at(&text[body.clone()], offset - body.start, engine.dialect())?;
+            // What is defined in the body was found before.
+            if matches!(meaning, Meaning::Local(_)) {
+                return None;
+            }
+            (body.start + place.start..body.start + place.end, meaning)
+        }
+        None => meaning_at(text, offset, engine.dialect())?,
+    };
     let declaration = match meaning {
         Meaning::Local(range) => Some(Declaration::Here(range)),
         Meaning::Relation { schema, name } => {

@@ -217,6 +217,46 @@ fn problems_of_stock(engine: Engine, text: &str) -> Vec<String> {
 }
 
 #[test]
+fn finds_mistakes_in_a_routine() {
+    let function = |variables: &str, steps: &str| {
+        let text = format!(
+            "CREATE FUNCTION f(p_id int) RETURNS int LANGUAGE plpgsql AS $$ DECLARE {variables} BEGIN {steps} END $$;"
+        );
+        problems(Engine::Postgres, &text)
+    };
+    assert_eq!(
+        function("n int;", "SELECT nme INTO n FROM customers WHERE id = p_id; nn := 1; RETURN n;"),
+        ["nme: There is no column or variable nme.", "nn: There is no variable nn."]
+    );
+    assert_eq!(
+        function("city text;", "SELECT name INTO city FROM customers WHERE city = 'Oslo' AND id = p_id; RETURN 1;"),
+        ["city: city is a column and a variable here, and PostgreSQL refuses that."]
+    );
+    assert_eq!(
+        function("n int;", "IF p_id = 1 THEN RETURN 1; END IF;"),
+        ["n: Nothing uses n.", "END: The function can get here without a RETURN, and then it fails."]
+    );
+    assert_eq!(
+        function("", "RAISE NOTICE '% of %', p_id; RETURN 1; p_id := 2;"),
+        ["'% of %', p_id: Places for values in the text: 2. Values: 1.", "p_id := 2: This never runs."]
+    );
+    assert_eq!(
+        problems(
+            Engine::Mysql,
+            "CREATE TRIGGER t BEFORE INSERT ON customers FOR EACH ROW BEGIN SELECT 1; SET NEW.town = 'Oslo'; END"
+        ),
+        [
+            "SELECT: Only a procedure can return the rows of a query. INTO keeps them in variables.",
+            "town: customers has no column town."
+        ]
+    );
+    assert_eq!(
+        fixed(Engine::Mysql, "CREATE PROCEDURE p(id INT) BEGIN DELETE FROM customers WHERE id = id; END"),
+        "CREATE PROCEDURE p(id INT) BEGIN DELETE FROM customers WHERE customers.id = id; END"
+    );
+}
+
+#[test]
 fn finds_values_that_cannot_be() {
     let postgres = |text| problems_of_stock(Engine::Postgres, text);
     assert_eq!(
@@ -603,11 +643,39 @@ fn offers_what_can_be_done_with_a_name() {
 }
 
 #[test]
+fn offers_what_fits_into_a_routine() {
+    let offered = |step: &str| {
+        offered(&format!(
+            "create function f(p_city text) returns int language plpgsql as $$\ndeclare\n  amount int;\n  \
+             buyer customers%rowtype;\nbegin\n  {step}\n  return 1;\nend $$;"
+        ))
+    };
+    assert_eq!(offered("amo|")[0], "amount");
+    assert_eq!(offered("amount := buyer.c|;"), ["city"]);
+    assert_eq!(offered("select count(*) into am| from orders;"), ["amount"]);
+    assert_eq!(offered("perform 1 from customers where city = p_|;")[0], "p_city");
+    assert_eq!(offered("whi|")[0], "while  loop\n    \nend loop;");
+    assert_eq!(offered("raise n|")[0], "notice");
+}
+
+#[test]
 fn offers_the_templates_of_the_user() {
     assert_eq!(offered("select 1; today|")[0], "SELECT * FROM orders WHERE placed = CURRENT_DATE");
     assert_eq!(offered("select * from orders where recen|"), ["placed > CURRENT_DATE - 7"]);
     // This one replaces a built-in template.
     assert_eq!(offered("selc|"), ["SELECT count(DISTINCT ) FROM "]);
+}
+
+#[test]
+fn finds_every_usage_of_a_variable() {
+    assert_eq!(
+        marked(
+            "create function f() returns int language plpgsql as $$ declare n int; begin select count(*) into n| from \
+             orders where total > n; return n; end $$; select n from t"
+        ),
+        "create function f() returns int language plpgsql as $$ declare [n] int; begin select count(*) into [n] from \
+         orders where total > [n]; return [n]; end $$; select n from t"
+    );
 }
 
 #[test]

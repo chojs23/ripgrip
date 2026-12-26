@@ -240,6 +240,7 @@ fn item(candidate: &Candidate, replace: lsp_types::Range) -> CompletionItem {
         CandidateKind::View => tr!("view"),
         CandidateKind::Schema => tr!("schema"),
         CandidateKind::Function => tr!("function"),
+        CandidateKind::Variable => tr!("variable"),
         CandidateKind::Keyword | CandidateKind::Condition | CandidateKind::Template | CandidateKind::OwnTemplate => "",
     };
     let mut detail =

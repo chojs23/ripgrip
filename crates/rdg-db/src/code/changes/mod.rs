@@ -17,7 +17,7 @@ use rdg_sql::{
 };
 
 pub(crate) use self::names::alias;
-use super::{Change, Names, checks::changed_tables};
+use super::{Change, Names, checks::changed_tables, unit_at};
 use crate::{Catalog, Engine, complete::identifier};
 
 /// Other ways to write the same at a selection. What is wrong there is up to [`super::check`].
@@ -27,17 +27,22 @@ pub fn changes(catalog: Option<&Catalog>, engine: Engine, text: &str, selection:
     let statement = statement.range;
     let changed = changed_tables(text, engine);
     let mut found = Vec::new();
-    if let Some(outline) = Outline::new(text, statement.clone(), dialect) {
-        let names = Names::new(&outline, engine, catalog).without(&changed);
+    if let Some(unit) = unit_at(text, selection.start, engine) {
+        let outline = &unit.outline;
+        let names = unit.names(engine, catalog).without(&changed);
         let before = outline.tokens.iter().rposition(|token| token.end <= selection.start);
         if let Some(index) = outline.token_at(selection.start).or(before) {
             let caret = selection.is_empty().then_some(selection.start);
-            let writer = Writer { names: &names, outline: &outline, engine, index, caret };
+            let writer = Writer { names: &names, outline, engine, index, caret };
             found.extend(writer.all());
-            found.extend(inserts::merge_inserts(engine, &writer, statement.clone()));
+            if unit.routine.is_none() {
+                found.extend(inserts::merge_inserts(engine, &writer, statement.clone()));
+            }
         }
         let start = statement.start;
-        found.extend(affected_rows(engine, &outline).map(|sql| Change {
+        // Nobody would see its rows in a routine.
+        let rows = if unit.routine.is_none() { affected_rows(engine, outline) } else { None };
+        found.extend(rows.map(|sql| Change {
             stops: std::iter::once(start..start).collect(),
             ..Change::new("Write a SELECT for its rows", vec![Edit { range: start..start, text: format!("{sql};\n") }])
         }));

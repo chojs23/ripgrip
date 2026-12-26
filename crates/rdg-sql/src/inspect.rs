@@ -3,9 +3,11 @@
 use std::ops::Range;
 
 use crate::{
-    Dialect, Edit, Token, TokenKind,
+    Dialect, Edit, Statement, Token, TokenKind,
     context::{relation, significant},
-    redis, split,
+    redis,
+    routine::Routine,
+    split,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,18 +31,29 @@ pub fn inspect(text: &str, dialect: Dialect) -> Vec<Warning> {
         return Vec::new();
     }
     let mut warnings = Vec::new();
-    for statement in split(text, dialect) {
-        let sql = &text[statement.range.clone()];
+    for Statement { range } in split(text, dialect) {
+        if let Some(routine) = Routine::new(text, range.clone(), dialect) {
+            // It is only stored here, and runs later. So nothing in it is risky now.
+            for piece in &routine.pieces {
+                let sql = &text[piece.range.clone()];
+                let found = comparisons_with_null(sql, &significant(sql, dialect), piece.is_expression);
+                warnings.extend(found.into_iter().map(|warning| moved(warning, piece.range.start)));
+            }
+            continue;
+        }
+        let sql = &text[range.clone()];
         let tokens = significant(sql, dialect);
-        let found = writes_to_every_row(sql, &tokens).into_iter().chain(comparisons_with_null(sql, &tokens));
-        warnings.extend(found.map(|warning| {
-            let moved = |range: Range<usize>| range.start + statement.range.start..range.end + statement.range.start;
-            let fix = warning.fix.map(|fix| Edit { range: moved(fix.range), ..fix });
-            Warning { range: moved(warning.range), fix, ..warning }
-        }));
+        let found = writes_to_every_row(sql, &tokens).into_iter().chain(comparisons_with_null(sql, &tokens, false));
+        warnings.extend(found.map(|warning| moved(warning, range.start)));
     }
     warnings.sort_by_key(|warning| warning.range.start);
     warnings
+}
+
+fn moved(warning: Warning, by: usize) -> Warning {
+    let moved = |range: Range<usize>| range.start + by..range.end + by;
+    let fix = warning.fix.map(|fix| Edit { range: moved(fix.range), ..fix });
+    Warning { range: moved(warning.range), fix, ..warning }
 }
 
 fn upper(sql: &str, token: &Token) -> String {
@@ -98,11 +111,11 @@ fn writes_to_every_row(sql: &str, tokens: &[Token]) -> Vec<Warning> {
 }
 
 /// `x = NULL` in a condition. The result is never true, not even if `x` is null.
-fn comparisons_with_null(sql: &str, tokens: &[Token]) -> Vec<Warning> {
+fn comparisons_with_null(sql: &str, tokens: &[Token], is_expression: bool) -> Vec<Warning> {
     let mut warnings = Vec::new();
     // In `SET x = NULL` the same characters are an assignment. After a parenthesis the
     // text goes on with what it was before.
-    let (mut in_condition, mut outer) = (false, Vec::new());
+    let (mut in_condition, mut outer) = (is_expression, Vec::new());
     for (index, token) in tokens.iter().enumerate() {
         match upper(sql, token).as_str() {
             "(" => outer.push(in_condition),

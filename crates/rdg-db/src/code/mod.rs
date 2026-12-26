@@ -12,6 +12,7 @@ pub(crate) mod joins;
 pub(crate) mod names;
 mod selection;
 mod surround;
+mod units;
 mod usages;
 
 pub use changes::{changes, merge};
@@ -21,4 +22,5 @@ pub use hints::{Hint, hints};
 pub(crate) use names::{Names, Thing};
 pub use selection::{extend, neighbour};
 pub use surround::surround;
+pub(crate) use units::{Unit, routine_at, unit_at, units};
 pub use usages::{Usages, usages};

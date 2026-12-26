@@ -10,6 +10,7 @@ mod leftovers;
 mod literals;
 mod names;
 mod results;
+mod routines;
 mod structure;
 mod writes;
 
@@ -18,12 +19,13 @@ use std::{collections::HashSet, ops::Range};
 use rdg_sql::{
     Edit, StatementKind, Token, Warning, inspect,
     outline::{Outline, Source, Span},
+    routine::{Routine, StepKind},
     split, statement_kind,
 };
 
 pub use self::kinds::Check;
 use self::names::distance;
-use super::Names;
+use super::{Names, units};
 use crate::{Catalog, Engine, complete::identifier};
 
 /// Something in the SQL that is probably not what somebody wants.
@@ -121,9 +123,13 @@ fn check_names(
     changed: &HashSet<String>,
 ) -> Vec<Problem> {
     let mut problems = Vec::new();
-    if let Some(outline) = Outline::new(text, statement, engine.dialect()) {
-        let names = Names::new(&outline, engine, catalog).without(changed);
-        Checker { names: &names, outline: &outline, engine, problems: &mut problems }.run();
+    let (units, routine) = units(text, statement, engine);
+    for unit in &units {
+        let names = unit.names(engine, catalog).without(changed);
+        Checker { names: &names, outline: &unit.outline, engine, problems: &mut problems }.run();
+    }
+    if let Some(routine) = routine {
+        problems.extend(routines::check(catalog, engine, text, &routine, &units, changed));
     }
     problems
 }
@@ -133,27 +139,39 @@ fn check_names(
 pub(crate) fn changed_tables(text: &str, engine: Engine) -> HashSet<String> {
     let mut changed = HashSet::new();
     for statement in split(text, engine.dialect()) {
-        let words = Words::new(text, statement.range, engine);
-        let (word, is) = (|index| words.str(index), |index, any: &[&str]| words.is_any(index, any));
-        let tokens = &words.tokens;
-        let is_change = is(0, &["CREATE", "ALTER", "DROP"]);
-        for index in 0..tokens.len() {
-            let names_table = is_change && index < 8 && is(index, &["TABLE", "VIEW"]);
-            // `SELECT … INTO new_table`
-            if !names_table && !(is(0, &["SELECT", "WITH"]) && is(index, &["INTO"])) {
-                continue;
+        // A routine often fills a temporary table of its own.
+        if let Some(routine) = Routine::new(text, statement.range.clone(), engine.dialect()) {
+            for step in routine.all_steps() {
+                if matches!(step.kind, StepKind::Other) {
+                    changed_by(text, step.range.clone(), engine, &mut changed);
+                }
             }
-            let mut name = index + 1;
-            while is(name, &["IF", "NOT", "EXISTS", "ONLY", "TEMP", "TEMPORARY", "TABLE", "UNLOGGED"]) {
-                name += 1;
-            }
-            while word(name + 1) == "." {
-                name += 2;
-            }
-            changed.insert(rdg_sql::unquote(word(name)).to_lowercase());
         }
+        changed_by(text, statement.range, engine, &mut changed);
     }
     changed
+}
+
+fn changed_by(text: &str, statement: Range<usize>, engine: Engine, changed: &mut HashSet<String>) {
+    let words = Words::new(text, statement, engine);
+    let (word, is) = (|index| words.str(index), |index, any: &[&str]| words.is_any(index, any));
+    let tokens = &words.tokens;
+    let is_change = is(0, &["CREATE", "ALTER", "DROP"]);
+    for index in 0..tokens.len() {
+        let names_table = is_change && index < 8 && is(index, &["TABLE", "VIEW"]);
+        // `SELECT … INTO new_table`
+        if !names_table && !(is(0, &["SELECT", "WITH"]) && is(index, &["INTO"])) {
+            continue;
+        }
+        let mut name = index + 1;
+        while is(name, &["IF", "NOT", "EXISTS", "ONLY", "TEMP", "TEMPORARY", "TABLE", "UNLOGGED"]) {
+            name += 1;
+        }
+        while word(name + 1) == "." {
+            name += 2;
+        }
+        changed.insert(rdg_sql::unquote(word(name)).to_lowercase());
+    }
 }
 
 /// The words of a statement that has no [`Outline`].

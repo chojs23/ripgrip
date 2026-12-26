@@ -2,9 +2,9 @@
 
 use std::ops::Range;
 
-use rdg_sql::{outline::Outline, split, statement_at};
+use rdg_sql::{split, statement_at};
 
-use super::{Names, Thing};
+use super::{Names, Thing, units};
 use crate::{Catalog, Engine};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,15 +20,31 @@ pub struct Usages {
 pub fn usages(catalog: Option<&Catalog>, engine: Engine, text: &str, offset: usize, script: bool) -> Option<Usages> {
     let dialect = engine.dialect();
     let statement = statement_at(text, offset, dialect)?.range;
-    let outline = Outline::new(text, statement.clone(), dialect)?;
-    let names = Names::new(&outline, engine, catalog);
-    let thing = names.thing(outline.token_at(offset)?)?;
+    let (all, routine) = units(text, statement.clone(), engine);
+    let declared = routine.as_ref().and_then(|routine| routine.variable_at(text, offset));
+    let is_around =
+        |range: Option<Range<usize>>| range.is_some_and(|range| range.start <= offset && offset <= range.end);
+    let unit = all.iter().rfind(|unit| routine.is_none() || is_around(unit.range()));
+    let thing = match declared {
+        Some((variable, _)) => Thing::Variable(variable),
+        None => unit?.names(engine, catalog).thing(unit?.outline.token_at(offset)?)?,
+    };
     let is_local = !matches!(thing, Thing::Table { .. } | Thing::Column { .. });
-    let mut places = places(&names, &thing);
+    let mut places = match (&thing, &routine) {
+        (Thing::Variable(variable), Some(routine)) => routine.places_of(text, *variable),
+        _ => Vec::new(),
+    };
+    // Those of other pieces are only the same if they do not belong to a query.
+    let is_shared = !is_local || matches!(thing, Thing::Variable(_));
+    for own in all.iter().filter(|own| is_shared || unit.is_some_and(|unit| std::ptr::eq(*own, unit))) {
+        places.extend(self::places(&own.names(engine, catalog), &thing));
+    }
+    places.sort_by_key(|place| place.start);
+    places.dedup();
     if script && !is_local {
         for other in split(text, dialect).into_iter().map(|other| other.range).filter(|other| *other != statement) {
-            if let Some(outline) = Outline::new(text, other, dialect) {
-                places.extend(self::places(&Names::new(&outline, engine, catalog), &thing));
+            for unit in units(text, other, engine).0 {
+                places.extend(self::places(&unit.names(engine, catalog), &thing));
             }
         }
         places.sort_by_key(|place| place.start);

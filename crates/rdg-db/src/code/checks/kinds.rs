@@ -34,10 +34,17 @@ pub enum Check {
     ReadOnly,
     Redundant,
     UsualOrder,
+    VariableConflict,
+    RepeatedVariable,
+    UnusedVariable,
+    MissingReturn,
+    ReturnValue,
+    LostResult,
+    Unreachable,
 }
 
 impl Check {
-    pub const ALL: [Check; 31] = [
+    pub const ALL: [Check; 38] = [
         Check::UnknownName,
         Check::AmbiguousName,
         Check::Spelling,
@@ -69,6 +76,13 @@ impl Check {
         Check::ReadOnly,
         Check::Redundant,
         Check::UsualOrder,
+        Check::VariableConflict,
+        Check::RepeatedVariable,
+        Check::UnusedVariable,
+        Check::MissingReturn,
+        Check::ReturnValue,
+        Check::LostResult,
+        Check::Unreachable,
     ];
 
     /// For the settings file, so it never changes.
@@ -113,6 +127,13 @@ impl Check {
             Check::ReadOnly => ("read-only", "Writes to read-only data sources"),
             Check::Redundant => ("redundant", "Parts that do nothing"),
             Check::UsualOrder => ("usual-order", "ASC, which is the usual order"),
+            Check::VariableConflict => ("variable-conflict", "Variables named like a column"),
+            Check::RepeatedVariable => ("repeated-variable", "Variables that are declared twice"),
+            Check::UnusedVariable => ("unused-variable", "Unused variables and parameters"),
+            Check::MissingReturn => ("missing-return", "Functions that end without RETURN"),
+            Check::ReturnValue => ("return-value", "RETURN with a wrong value"),
+            Check::LostResult => ("lost-result", "Query results in a routine that go nowhere"),
+            Check::Unreachable => ("unreachable", "Steps of a routine that never run"),
         }
     }
 }

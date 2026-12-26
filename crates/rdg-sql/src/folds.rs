@@ -2,7 +2,7 @@
 
 use std::cmp::Reverse;
 
-use crate::{Dialect, TokenKind, split, tokenize};
+use crate::{Dialect, TokenKind, routine::Routine, split, tokenize};
 
 /// Hides the lines between two others, which are counted from 0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +23,12 @@ pub fn folds(text: &str, dialect: Dialect) -> Vec<Fold> {
     let statements = split(text, dialect);
     // Of a statement only the first line stays, as it says which one it is.
     folds.extend(statements.iter().map(|s| Fold { start: line(s.range.start), end: line(s.range.end) + 1 }));
+
+    for routine in statements.iter().filter_map(|s| Routine::new(text, s.range.clone(), dialect)) {
+        let steps = routine.all_steps().into_iter().filter(|step| step.parts.iter().any(|part| !part.is_empty()));
+        // The last line stays, as it says what ends there.
+        folds.extend(steps.map(|step| Fold { start: line(step.range.start), end: line(step.range.end) }));
+    }
 
     let tokens: Vec<_> = tokenize(text, dialect).into_iter().filter(|t| t.kind != TokenKind::Whitespace).collect();
     let mut last_line = None;

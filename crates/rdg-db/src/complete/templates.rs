@@ -83,6 +83,11 @@ pub(super) fn own(templates: &[Template]) -> impl Iterator<Item = Candidate> {
     templates.iter().map(|template| candidate(&template.name, &template.text, CandidateKind::OwnTemplate))
 }
 
+/// A text with places, for a word that starts it.
+pub(super) fn shape(name: &str, text: &str) -> Candidate {
+    candidate(name, text, CandidateKind::Template)
+}
+
 fn candidate(name: &str, text: &str, kind: CandidateKind) -> Candidate {
     let (mut insert, mut shown, mut stops, mut at) = (String::new(), String::new(), Vec::new(), 0);
     for place in Template::places(text) {

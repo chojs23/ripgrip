@@ -351,7 +351,20 @@ fn finds_what_can_be_folded() {
     assert_eq!(hidden(notes), [(0, 2), (3, 5), (6, 11)]);
     let routine =
         "CREATE PROCEDURE p()\nBEGIN\n  IF a THEN\n    SELECT CASE\n      WHEN b THEN 1\n    END;\n  END IF;\nEND";
-    assert_eq!(hidden(routine), [(0, 8), (1, 7), (3, 5)]);
+    assert_eq!(hidden(routine), [(0, 8), (1, 7), (2, 6), (3, 5)]);
+}
+
+#[test]
+fn shows_the_body_of_a_function_as_sql() {
+    let mut script = LiveScript::new(Dialect::Postgres, ParameterStyles::default());
+    script.update("CREATE FUNCTION f() RETURNS int LANGUAGE plpgsql AS $$ BEGIN PERFORM g('a'); END $$;".into());
+    let whole = 0..script.source().len();
+    let shown = script.tokens(&whole).filter(|token| !token.is_trivia());
+    let body: Vec<_> = shown.map(|token| (&script.source()[token.range()], token.kind)).skip(10).collect();
+    use TokenKind::{Ident, Keyword, String};
+    let expected = [("$$", String), ("BEGIN", Keyword), ("PERFORM", Keyword), ("g", Ident)];
+    assert_eq!(body[..4], expected);
+    assert!(body.contains(&("'a'", String)));
 }
 
 #[test]

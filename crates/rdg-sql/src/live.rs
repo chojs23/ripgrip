@@ -6,7 +6,7 @@
 
 use std::{borrow::Cow, ops::Range, sync::Arc};
 
-use crate::{Dialect, ParameterStyles, Splitter, Token};
+use crate::{Dialect, ParameterStyles, Splitter, Token, routine::Routine};
 
 pub struct LiveScript {
     dialect: Dialect,
@@ -195,7 +195,15 @@ impl LiveScript {
 
     /// The tokens of all parts that touch a range.
     pub fn tokens(&self, range: &Range<usize>) -> impl Iterator<Item = Token> {
-        self.touched(range).flat_map(|index| self.tokens_of(index))
+        self.touched(range).flat_map(|index| {
+            let tokens = self.tokens_of(index);
+            let routine =
+                self.statement(index).and_then(|statement| Routine::new(self.text(), statement, self.dialect));
+            match routine {
+                Some(routine) => routine.opened(self.text(), tokens, self.dialect),
+                None => tokens,
+            }
+        })
     }
 
     fn tokens_of(&self, index: usize) -> Vec<Token> {

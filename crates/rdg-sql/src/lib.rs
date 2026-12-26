@@ -21,6 +21,7 @@ mod parameters;
 pub mod partiql;
 mod redis;
 mod redis_commands;
+pub mod routine;
 mod split;
 mod words;
 
