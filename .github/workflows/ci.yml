@@ -1,9 +1,17 @@
-# Checks the systems that nobody develops on. macOS is left out on purpose: its
-# runners cost about ten times as much as those of Linux, and it is where the app is
-# written and tested by hand.
+# A pull request gets a quick answer from Linux: lint, and the tests that need no server. Only
+# main also gets the tests with servers, the licences, the packages and Windows. Other branches
+# get nothing. To have all of it for one, start it by hand: gh workflow run ci.yml --ref <branch>
+#
+# macOS is left out on purpose: its runners cost about ten times as much as those of Linux, and
+# it is where the app is written and tested by hand.
 name: CI
 on:
   push:
+    branches: [main]
+    paths-ignore: ["**/*.md", LICENSE, ".github/images/**"]
+  pull_request:
+    branches: [main]
+    paths-ignore: ["**/*.md", LICENSE, ".github/images/**"]
   workflow_dispatch:
 
 permissions:
@@ -19,6 +27,8 @@ env:
   # room in the cache.
   CARGO_INCREMENTAL: 0
   CARGO_PROFILE_DEV_DEBUG: 0
+  # The condition of the jobs that only main needs. They have to repeat it, as they cannot read this.
+  FULL: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
 
 # The parts of a system do not need each other, so they run at the same time.
 jobs:
@@ -56,20 +66,22 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       # The packages contain this page, so it has to fit the libraries in Cargo.lock.
       - name: Check the licences of the libraries
-        if: matrix.part == 'lint'
+        if: matrix.part == 'lint' && env.FULL == 'true'
         run: |
           packaging/licenses.sh
           git diff --exit-code --stat packaging/licenses.html
       - name: Start the test servers
-        if: matrix.part == 'test'
+        if: matrix.part == 'test' && env.FULL == 'true'
         run: docker compose up --detach --wait
+      # The tests that need a server are marked as ignored.
       - if: matrix.part == 'test'
-        run: cargo test --locked --workspace --no-fail-fast -- --include-ignored
+        run: cargo test --locked --workspace --no-fail-fast -- ${{ env.FULL == 'true' && '--include-ignored' || '' }}
 
   # Its own job, as the packages only start on systems that are as new as this container. The
   # tests stay on the runner itself, where Docker can start the servers.
   linux-packages:
     name: Linux (packages)
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     container: ubuntu:22.04
     timeout-minutes: 60
@@ -110,6 +122,7 @@ jobs:
 
   windows:
     name: Windows (${{ matrix.part }})
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: windows-2025
     timeout-minutes: 60
     strategy:
