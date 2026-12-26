@@ -555,7 +555,10 @@ impl<'a> Outline<'a> {
             }
             () if is("USING") && self.is(start, "DELETE") && current == Some(Target) => Some((From, 1)),
             () if is("WHERE") => Some((Where, 1)),
-            () if is("GROUP") => Some((Group, 1 + usize::from(self.is(index + 1, "BY")))),
+            // `WITHIN GROUP (ORDER BY …)` belongs to a function.
+            () if is("GROUP") && !self.is(index.saturating_sub(1), "WITHIN") => {
+                Some((Group, 1 + usize::from(self.is(index + 1, "BY"))))
+            }
             () if is("HAVING") => Some((Having, 1)),
             () if is("WINDOW") => Some((Window, 1)),
             () if is("ORDER") => Some((Order, 1 + usize::from(self.is(index + 1, "BY")))),

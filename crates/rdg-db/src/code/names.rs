@@ -93,6 +93,21 @@ impl<'a> Names<'a> {
         Self { changed: Some(changed), ..self }
     }
 
+    /// Whether a source is a table that should be in the catalog, but is not.
+    pub fn is_missing(&self, source: &Source) -> bool {
+        let (Some(catalog), Origin::Table(names)) = (self.catalog, &source.origin) else { return false };
+        let Some(name) = names.last().map(|name| self.outline.name(*name).to_ascii_lowercase()) else { return false };
+        // The catalog leaves out the schemas of the server itself.
+        let schema = names.iter().rev().nth(1).map(|schema| self.outline.name(*schema));
+        let is_known = schema.is_none_or(|schema| catalog.schema(&schema).is_some()) && !catalog.schemas.is_empty();
+        let is_of_server = name.starts_with("pg_") || name.starts_with("sqlite_") || name == "dual";
+        is_known
+            && !is_of_server
+            && !self.is_changed(&name)
+            && self.cte(source).is_none()
+            && self.table(source).is_none()
+    }
+
     pub fn is_changed(&self, table: &str) -> bool {
         self.changed.is_some_and(|changed| changed.contains(&table.to_lowercase()))
     }

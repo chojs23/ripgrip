@@ -8,14 +8,16 @@ use rdg_sql::{
     statement_at,
 };
 
-use super::{Candidate, CandidateKind, Case, called, identifier, named, relation_name, relations, table, words};
+use super::{
+    Candidate, CandidateKind, Case, called, identifier, named, relation_name, relations, table, templates, words,
+};
 use crate::{
-    Catalog, ColumnInfo, Engine,
+    Catalog, Engine,
     code::{
         Names, about,
         changes::alias,
         joins::{Side, conditions, related},
-        names::Field,
+        names::{Field, Found},
     },
 };
 
@@ -60,7 +62,7 @@ pub(super) fn candidates(
         }
         Role::Cte(_) | Role::ColumnAlias => false,
         _ if names.is_qualified(index) => {
-            caret.members(&mut found, prefix);
+            caret.members(&mut found);
             false
         }
         Role::SourceAlias(..) | Role::ItemAlias(..) if !caret.next_words(&mut found) => {
@@ -261,7 +263,7 @@ impl<'a> Caret<'a, '_> {
     }
 
     /// What comes after `name.`
-    fn members(&self, found: &mut Vec<Candidate>, prefix: &Range<usize>) {
+    fn members(&self, found: &mut Vec<Candidate>) {
         let outline = self.outline;
         let label = outline.name(self.index - 2);
         if let Some((query, source)) = self.names.source(&label, self.index) {
@@ -281,16 +283,15 @@ impl<'a> Caret<'a, '_> {
             }));
             return;
         }
-        // `total.cast` becomes `CAST(total AS …)`.
-        let start = outline.range(&(self.index - 2..self.index - 1)).start;
-        let head = format!("{}({} {} ", self.case.write("CAST"), outline.str(self.index - 2), self.case.write("AS"));
-        let insert = format!("{head})");
-        found.push(Candidate {
-            start: Some(start),
-            stops: vec![head.len()..head.len(), insert.len()..insert.len()],
-            ..Candidate::new("cast", &insert, CandidateKind::Template).detail(insert)
-        });
-        debug_assert!(start < prefix.start);
+        // `total.cast` becomes `CAST(total AS …)`, and `o.total.cast` too.
+        let last = self.index - 2;
+        let mut first = last;
+        while self.names.is_qualified(first) {
+            first -= 2;
+        }
+        let is_column = first < last || matches!(self.names.column(last), Found::Field(_));
+        let start = outline.range(&(first..last)).start;
+        found.extend(templates::for_value(outline.slice(&(first..last + 1)), start, is_column, self.case));
     }
 
     fn expressions(&self, found: &mut Vec<Candidate>, text: &str, prefix: &Range<usize>) {
@@ -403,12 +404,7 @@ impl<'a> Caret<'a, '_> {
         let is_new = own.columns.is_empty() && own.rows.is_empty() && own.select.is_none();
         let target = own.target.filter(|target| is_new && own.sources[*target].span.end == self.index);
         let Some(fields) = target.and_then(|target| self.names.fields(self.query, target)) else { return false };
-        // SQLite also numbers the rows with such a column.
-        let is_row_id = |info: &ColumnInfo| {
-            self.engine == Engine::Sqlite && info.primary_key && info.type_name.eq_ignore_ascii_case("integer")
-        };
-        let is_given =
-            |field: &&Field| field.info.is_some_and(|info| !info.generated && !info.identity && !is_row_id(info));
+        let is_given = |field: &&Field| field.info.is_some_and(|info| templates::is_given(self.engine, info));
         let names = fields.iter().filter(is_given).filter_map(|field| field.name.as_ref());
         let names: Vec<String> = names.map(|name| identifier(self.engine, name)).collect();
         if names.is_empty() {

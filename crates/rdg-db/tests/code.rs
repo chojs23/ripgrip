@@ -32,9 +32,9 @@ fn shop() -> Catalog {
     Catalog { schemas: vec![public], default_schema: Some("public".into()), ..Catalog::default() }
 }
 
-/// The text without `|`, which stands for the caret.
+/// The text without its first `|`, which stands for the caret.
 fn at_caret(text: &str) -> (String, usize) {
-    (text.replace('|', ""), text.find('|').expect("caret marker"))
+    (text.replacen('|', "", 1), text.find('|').expect("caret marker"))
 }
 
 /// Puts `[` and `]` around every usage of the name at the caret.
@@ -418,6 +418,18 @@ fn writes_names_in_another_way() {
         ),
         "select customers.name, o.placed from customers join orders o on o.customer_id = customers.id"
     );
+    // Both have an `id`.
+    assert_eq!(
+        rewritten(
+            "select c.na|me, o.placed from customers c join orders o on o.customer_id = c.id",
+            "Remove the table in front of every column"
+        ),
+        "select name, placed from customers c join orders o on customer_id = c.id"
+    );
+    assert_eq!(
+        rewritten("select name from customers natural| join orders", "Replace NATURAL with USING"),
+        "select name from customers join orders using (id)"
+    );
 }
 
 #[test]
@@ -487,6 +499,59 @@ fn writes_results_and_rows_in_another_way() {
     );
 }
 
+#[test]
+fn writes_values_in_another_way() {
+    let call = "select coalesce(city, name, 'none') from customers";
+    let case =
+        "select case when city is not null then city when name is not null then name else 'none' end from customers";
+    assert_eq!(rewritten(&call.replace("coal", "coal|"), "Replace coalesce with CASE"), case);
+    assert_eq!(rewritten(&case.replace("else", "else|"), "Change to coalesce(city, name, 'none')"), call);
+    assert_eq!(
+        rewritten("select case| when city = '' then null else city end from customers", "Change to nullif(city, '')"),
+        "select nullif(city, '') from customers"
+    );
+    assert_eq!(
+        changed(Engine::Mysql, "select if|(id > 1 or id < 0, 'a', 'b') from customers", "Replace if with CASE"),
+        "select case when id > 1 or id < 0 then 'a' else 'b' end from customers"
+    );
+    let cast = "select cast(placed + 1 as timestamp(3) with time zone) from orders";
+    let short = "select (placed + 1)::timestamp(3) with time zone from orders";
+    assert_eq!(rewritten(&cast.replace("cast", "cast|"), "Change to (placed + 1)::timestamp(3) with time zone"), short);
+    assert_eq!(
+        rewritten("select o.placed::|text || 'x' from orders o", "Change to cast(o.placed as text)"),
+        "select cast(o.placed as text) || 'x' from orders o"
+    );
+    assert_eq!(rewritten("select 'one |two'", "Split the text here"), "select 'one ' || 'two'");
+    assert_eq!(rewritten("select 'on|e ' || 'two'", "Join the two texts"), "select 'one two'");
+    assert_eq!(changed(Engine::Mysql, "select 'one |two'", "Split the text here"), "select concat('one ', 'two')");
+}
+
+#[test]
+fn writes_lists_in_another_way() {
+    let one = "select id, name, city from customers";
+    let apart = "select id,\n       name,\n       city from customers";
+    assert_eq!(rewritten(&one.replace("select", "select|"), "Put each part of the list on its own line"), apart);
+    assert_eq!(rewritten(&apart.replace("select", "select|"), "Put the list on one line"), one);
+    assert_eq!(rewritten("select id,| name from customers", "Swap id and name"), "select name, id from customers");
+    assert_eq!(
+        rewritten("insert into customers (name,| city) values ('a', 'b'), ('c', 'd')", "Swap name and city"),
+        "insert into customers (city, name) values ('b', 'a'), ('d', 'c')"
+    );
+    assert_eq!(
+        rewritten("select count(*) from customers group by| city", "Add city to SELECT"),
+        "select city, count(*) from customers group by city"
+    );
+}
+
+#[test]
+fn writes_a_table_that_is_missing() {
+    let insert = "insert into visits (customer_id, page) values (1, '/')";
+    assert_eq!(
+        rewritten(&insert.replace("visits", "visits|"), "Write CREATE TABLE visits"),
+        format!("create table visits (\n    customer_id integer,\n    page text\n);\n{insert}")
+    );
+}
+
 /// The first candidates at the caret.
 fn offered(text: &str) -> Vec<String> {
     let (text, offset) = at_caret(text);
@@ -525,7 +590,16 @@ fn offers_the_next_words_and_whole_statements() {
     assert_eq!(offered("UPDATE orders |")[0], "SET");
     assert_eq!(offered("INSERT INTO customers |")[0], "(name, city) VALUES (name, city)");
     assert!(offered("selw|").contains(&"select * from  where ".to_owned()));
+}
+
+#[test]
+fn offers_what_can_be_done_with_a_name() {
     assert_eq!(offered("orders.fr|")[0], "select * from orders");
+    assert_eq!(offered("orders.jo|"), ["select * from orders join customers on customers.id = orders.customer_id"]);
+    assert_eq!(offered("ORDERS.UPDATE|")[0], "UPDATE orders SET  =  WHERE id = ");
+    assert_eq!(offered("customers.ins|"), ["insert into customers (name, city) values (name, city)"]);
+    assert_eq!(offered("select o.placed.cast| from orders o"), ["cast(o.placed as )"]);
+    assert_eq!(offered("SELECT * FROM orders WHERE total.bet|"), ["total BETWEEN  AND "]);
 }
 
 #[test]

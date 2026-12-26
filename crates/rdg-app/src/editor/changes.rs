@@ -32,7 +32,11 @@ pub enum Offer {
 impl Offer {
     fn title(&self) -> String {
         match self {
-            Offer::Change(change) => language::message(&change.title).into_owned(),
+            Offer::Change(change) => {
+                // It can contain SQL from several lines.
+                let title = change.title.split_whitespace().collect::<Vec<_>>().join(" ");
+                language::message(&title).into_owned()
+            }
             Offer::TurnOff(check) => tr!("Turn off “{check}”", check = language::text(check.title())),
         }
     }
@@ -66,7 +70,7 @@ impl SqlLanguage {
         let length = |offer: &Offer| offer.title().chars().count();
         let longest = found.iter().map(length).max().unwrap_or(0).min(TITLE);
         let action = |(position, offer): (usize, &Offer)| {
-            let mut title: String = offer.title().split_whitespace().collect::<Vec<_>>().join(" ");
+            let mut title = offer.title();
             if title.chars().count() > TITLE {
                 title = title.chars().take(TITLE - 1).chain(['…']).collect();
             }

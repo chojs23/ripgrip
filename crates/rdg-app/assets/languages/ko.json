@@ -1425,6 +1425,16 @@
     "MySQL allows only one AUTO_INCREMENT column in a table.": "MySQL에서 AUTO_INCREMENT 컬럼은 테이블에 하나만 둘 수 있습니다.",
     "An AUTO_INCREMENT column has to be a key.": "AUTO_INCREMENT 컬럼은 키여야 합니다.",
     "Add PRIMARY KEY": "PRIMARY KEY 추가",
-    "Change to CALL": "CALL로 바꾸기"
+    "Change to CALL": "CALL로 바꾸기",
+    "Replace {name} with CASE": "{name} 대신 CASE 쓰기",
+    "Split the text here": "여기서 글자를 둘로 나누기",
+    "Join the two texts": "글자 두 개를 하나로 합치기",
+    "Swap {first} and {second}": "{first}, {second} 자리 바꾸기",
+    "Put the list on one line": "목록을 한 줄로 쓰기",
+    "Put each part of the list on its own line": "목록을 한 줄에 하나씩 쓰기",
+    "Add {name} to SELECT": "SELECT에 {name} 추가",
+    "Write CREATE TABLE {name}": "{name}: CREATE TABLE 만들기",
+    "Remove the table in front of every column": "모든 컬럼 앞의 테이블 이름 없애기",
+    "Replace NATURAL with USING": "NATURAL 대신 USING 쓰기"
   }
 }

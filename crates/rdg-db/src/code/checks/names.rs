@@ -129,20 +129,16 @@ impl Checker<'_, '_> {
                 continue;
             };
             let Some(&token) = names.last() else { continue };
-            if self.names.cte(source).is_some() {
-                continue;
-            }
-            if let Some((_, table)) = self.names.table(source) {
+            if self.names.cte(source).is_none()
+                && let Some((_, table)) = self.names.table(source)
+            {
                 self.spelling(token, &table.name, "table");
+            }
+            if !self.names.is_missing(source) {
                 continue;
             }
             let name = self.outline.name(token);
             let schema = names.iter().rev().nth(1).map(|schema| self.outline.name(*schema));
-            // The catalog leaves out the schemas of the server itself.
-            let is_known = schema.as_ref().is_none_or(|schema| catalog.schema(schema).is_some());
-            if !is_known || self.names.is_changed(&name) || is_elsewhere(&name) || catalog.schemas.is_empty() {
-                continue;
-            }
             let schemas = match &schema {
                 Some(schema) => catalog.schema(schema),
                 None => catalog.default_schema.as_deref().and_then(|schema| catalog.schema(schema)),
@@ -357,12 +353,6 @@ impl Checker<'_, '_> {
             );
         }
     }
-}
-
-/// Whether the names of tables can mean another schema than the one of the connection.
-fn is_elsewhere(name: &str) -> bool {
-    let name = name.to_ascii_lowercase();
-    name.starts_with("pg_") || name.starts_with("sqlite_") || name == "dual"
 }
 
 /// How many letters have to change to get from one name to the other, if that is only a few.
