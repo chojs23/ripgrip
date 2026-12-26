@@ -10,6 +10,39 @@ PostgreSQL, MySQL/MariaDB and SQLite, also through an SSH tunnel.
 
 ![A new column, with the SQL that adds it](docs/images/modify-table.png)
 
+## Performance
+
+The same table opened in DataGrip and in ripgrip, on the same Mac:
+
+| | DataGrip 2026.3.2 | ripgrip 0.1.0 |
+| --- | ---: | ---: |
+| Download | 1,283 MB | 29 MB |
+| Installed size | 3.3 GB | 64 MB |
+| Start until the main window is there | 2.0 s | 0.13 s |
+| Memory after the start | 1,169 MB | 77 MB |
+| Memory with a table open, 500 rows | 1,556 MB | 90 MB |
+| Memory with a table open, 100,000 rows | 1,776 MB | 166 MB |
+| CPU while nothing happens, of one core | about 2 % | below 0.1 % |
+| Read 500 rows | 1 ms | 1 ms |
+| Read 100,000 rows (8 MB), first time after the start | 1.1 s | 0.03 s |
+
+How this was measured, in December 2026:
+
+- An Apple M5 Max with 48 GB and macOS 26.7, and MySQL 8.4 in
+  Docker on the same machine.
+- Both apps had new settings, no plugins but the bundled ones, the same window
+  size, and their window in front. They took turns, and each number is the middle
+  one of three runs or more.
+- Both apps had been started before, so their files were already in the cache of
+  the system. The first start after a reboot was not measured.
+- The time to read rows is from the query to the last byte, seen between the app
+  and the server. It does not include drawing. DataGrip gets faster when it reads
+  the same rows again: 0.6 to 0.7 s.
+- Typing and scrolling were not compared.
+
+DataGrip also does more. It knows many more databases, and comes with Git,
+plugins and AI tools, so it has more to load.
+
 ## Run
 
 ```sh
