@@ -173,3 +173,17 @@ fn the_view_options_change_what_the_tree_shows() {
     let table = lines.iter().position(|line| line == "customers").unwrap();
     assert_eq!(lines[table + 1..][..5], ["city", "email", "id", "name", "vip"]);
 }
+
+#[test]
+fn a_list_of_data_sources_that_cannot_be_read_is_kept() {
+    let folder = tempfile::tempdir().unwrap();
+    let newer =
+        r#"[{"id": "00000000-0000-0000-0000-000000000001", "name": "new", "engine": "tomorrow", "tls": "prefer"}]"#;
+    std::fs::write(folder.path().join("data_sources.json"), newer).unwrap();
+    let mut app = Driver::start(folder);
+    app.screenshot("unreadable data sources");
+    app.key("secondary-q");
+    Store::new(app.folder.path()).save_sources(&[DataSource::new(Engine::Sqlite)]).unwrap();
+    let copy = std::fs::read_to_string(app.folder.path().join("data_sources.unreadable.json")).unwrap();
+    assert_eq!(copy, newer);
+}

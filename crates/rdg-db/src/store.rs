@@ -7,12 +7,13 @@ use std::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{DataSource, PanelLayout, Result};
+use crate::{DataSource, DbError, ErrorKind, PanelLayout, Result};
 
 /// The files the app keeps between runs:
 ///
 /// ```text
 /// data_sources.json
+/// data_sources.unreadable.json
 /// window.json
 /// settings.json
 /// hidden_schemas.json
@@ -72,11 +73,17 @@ impl Store {
         &self.root
     }
 
+    /// A newer version of the app can have saved something that this one does not know, such as
+    /// another engine. The next save would then replace the whole list, so a copy of it stays.
     pub fn load_sources(&self) -> Result<Vec<DataSource>> {
-        match read_optional(&self.root.join("data_sources.json"))? {
-            Some(text) => Ok(serde_json::from_str(&text)?),
-            None => Ok(Vec::new()),
-        }
+        let path = self.root.join("data_sources.json");
+        let Some(text) = read_optional(&path)? else { return Ok(Vec::new()) };
+        serde_json::from_str(&text).or_else(|error| {
+            let copy = self.root.join("data_sources.unreadable.json");
+            fs::copy(&path, &copy)?;
+            let copy = copy.display();
+            Err(DbError::new(ErrorKind::Io, format!("The data sources cannot be read. A copy is in {copy}: {error}")))
+        })
     }
 
     pub fn save_sources(&self, sources: &[DataSource]) -> Result<()> {

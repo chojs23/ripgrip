@@ -1811,6 +1811,7 @@
     "There should be a document in place of {found}": "{found} 자리에 문서가 와야 합니다",
     "Operations": "작업",
     "Operations per Second": "초당 작업",
-    "Databases": "데이터베이스"
+    "Databases": "데이터베이스",
+    "The data sources cannot be read. A copy is in {path}: {error}": "데이터 소스 목록을 읽을 수 없습니다. 원본은 {path}에 복사해 두었습니다: {error}"
   }
 }
