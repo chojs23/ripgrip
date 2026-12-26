@@ -10,22 +10,18 @@ use rdg_sql::{
 
 use super::{
     Change, Names, Thing,
-    checks::{changed_tables, check_statement, remove_cte},
+    checks::{changed_tables, remove_cte},
     names::Found,
 };
 use crate::{Catalog, Engine, complete::identifier, edit::quote};
 
-/// What can be done at a selection: first the fixes for problems there, then other ways to
-/// write the same.
+/// Other ways to write the same at a selection. What is wrong there is up to [`super::check`].
 pub fn changes(catalog: Option<&Catalog>, engine: Engine, text: &str, selection: Range<usize>) -> Vec<Change> {
     let dialect = engine.dialect();
     let Some(statement) = statement_at(text, selection.start, dialect) else { return Vec::new() };
     let statement = statement.range;
     let changed = changed_tables(text, engine);
-    let touches = |range: &Range<usize>| range.start <= selection.end && selection.start <= range.end;
-    let problems = check_statement(catalog, engine, text, statement.clone(), &changed).into_iter();
-    let mut found: Vec<Change> = problems.filter(|p| touches(&p.range)).flat_map(|problem| problem.fixes).collect();
-
+    let mut found = Vec::new();
     if let Some(outline) = Outline::new(text, statement.clone(), dialect) {
         let names = Names::new(&outline, engine, catalog).without(&changed);
         let before = outline.tokens.iter().rposition(|token| token.end <= selection.start);

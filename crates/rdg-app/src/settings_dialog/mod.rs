@@ -44,6 +44,7 @@ pub enum Page {
     Tabs,
     Editor,
     Format,
+    Checks,
     Data,
     Network,
     Notifications,
@@ -51,12 +52,13 @@ pub enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 9] = [
+    const ALL: [Page; 10] = [
         Page::Appearance,
         Page::Colors,
         Page::Tabs,
         Page::Editor,
         Page::Format,
+        Page::Checks,
         Page::Data,
         Page::Network,
         Page::Notifications,
@@ -70,6 +72,7 @@ impl Page {
             Page::Tabs => tr!("Tabs"),
             Page::Editor => tr!("SQL Editor"),
             Page::Format => tr!("SQL Format"),
+            Page::Checks => tr!("SQL Checks"),
             Page::Data => tr!("Data"),
             Page::Network => tr!("Network"),
             Page::Notifications => tr!("Notifications"),
@@ -215,6 +218,10 @@ impl SettingsDialog {
                 true => tr!("These are for the dark theme. The other one has its own."),
                 false => tr!("These are for the light theme. The other one has its own."),
             };
+            lines.insert(0, note(what, cx));
+        }
+        if self.page == Page::Checks {
+            let what = tr!("The editor underlines these while you type. Turn off what you do not want to see.");
             lines.insert(0, note(what, cx));
         }
         if self.page == Page::Data {

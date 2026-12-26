@@ -664,7 +664,7 @@ fn convert_default(from: Engine, to: Engine, sql: &str, family: &Family) -> Opti
 }
 
 /// The text behind a literal such as `'it''s'`.
-fn string_value(engine: Engine, sql: &str) -> Option<String> {
+pub(crate) fn string_value(engine: Engine, sql: &str) -> Option<String> {
     let mut left = sql.strip_prefix('\'')?.strip_suffix('\'')?.chars();
     let mut text = String::new();
     while let Some(character) = left.next() {

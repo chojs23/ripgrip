@@ -18,6 +18,8 @@ pub struct Outline<'a> {
     pub queries: Vec<Query>,
     pub ctes: Vec<Cte>,
     roles: Vec<Role>,
+    /// The innermost query around each token.
+    around: Vec<Option<usize>>,
 }
 
 /// One `SELECT`, or a statement that writes. The two sides of a `UNION` are two of them.
@@ -156,9 +158,18 @@ impl<'a> Outline<'a> {
             token.end += statement.start;
         }
         let roles = vec![Role::Used; tokens.len()];
-        let mut outline = Self { text, tokens, queries: Vec::new(), ctes: Vec::new(), roles };
+        let mut outline = Self { text, tokens, queries: Vec::new(), ctes: Vec::new(), roles, around: Vec::new() };
         let start = outline.start()?;
         outline.read_query(start..outline.tokens.len(), None);
+        // The larger ones first, so that the smaller ones in them have the last word.
+        let mut spans: Vec<(usize, Span)> =
+            outline.queries.iter().map(|query| query.span.clone()).enumerate().rev().collect();
+        spans.sort_by_key(|(_, span)| std::cmp::Reverse(span.len()));
+        outline.around = vec![None; outline.tokens.len()];
+        for (query, span) in spans {
+            let end = span.end.min(outline.tokens.len());
+            outline.around[span.start.min(end)..end].fill(Some(query));
+        }
         (!outline.queries.is_empty()).then_some(outline)
     }
 
@@ -234,13 +245,14 @@ impl<'a> Outline<'a> {
         Some(if next && !self.is_name(first) { first + 1 } else { first })
     }
 
-    /// The parenthesis that belongs to the one at `open`, or the end if it is missing.
+    /// The parenthesis or bracket that belongs to the one at `open`, or the end if it is missing.
     pub fn close(&self, open: usize) -> usize {
+        let (opening, closing) = if self.is(open, "[") { ("[", "]") } else { ("(", ")") };
         let mut depth = 0_usize;
         for index in open..self.tokens.len() {
             match self.str(index) {
-                "(" => depth += 1,
-                ")" => {
+                word if word == opening => depth += 1,
+                word if word == closing => {
                     depth = depth.saturating_sub(1);
                     if depth == 0 {
                         return index;
@@ -252,12 +264,12 @@ impl<'a> Outline<'a> {
         self.tokens.len()
     }
 
-    /// The tokens of a part that are not in parentheses.
+    /// The tokens of a part that are not in parentheses or in brackets, as in `ARRAY[1, 2]`.
     pub fn top_level(&self, span: Span) -> impl Iterator<Item = usize> + '_ {
         let mut index = span.start;
         std::iter::from_fn(move || {
             let current = (index < span.end).then_some(index)?;
-            index = if self.is(current, "(") { self.close(current) + 1 } else { current + 1 };
+            index = if self.is_any(current, &["(", "["]) { self.close(current) + 1 } else { current + 1 };
             Some(current)
         })
     }
@@ -279,9 +291,7 @@ impl<'a> Outline<'a> {
 
     /// The innermost query around a token.
     pub fn query_at(&self, index: usize) -> Option<usize> {
-        let around = |query: &&usize| self.queries[**query].span.contains(&index);
-        let all: Vec<usize> = (0..self.queries.len()).collect();
-        all.iter().filter(around).min_by_key(|query| self.queries[**query].span.len()).copied()
+        self.around.get(index).copied().flatten()
     }
 
     pub fn clause_at(&self, query: usize, index: usize) -> Option<&Clause> {

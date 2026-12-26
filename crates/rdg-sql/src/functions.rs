@@ -1,5 +1,7 @@
 //! The functions that come with the databases, as far as they are used in everyday queries.
 
+use std::ops::RangeInclusive;
+
 use crate::Dialect;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -7,6 +9,39 @@ pub struct Function {
     pub name: &'static str,
     /// What goes between the parentheses. Square brackets stand around what can be left out.
     pub arguments: &'static str,
+}
+
+impl Function {
+    /// The smallest and the largest number of arguments. `None` if there is no largest one, if
+    /// there are several ways to call it, or if words stand between the arguments.
+    pub fn counts(&self) -> Option<RangeInclusive<usize>> {
+        let (mut least, mut most, mut depth) = (0, 0, 0_usize);
+        let mut starts = true;
+        // What is in quotes is an example of a value.
+        for part in self.arguments.split('\'').step_by(2) {
+            let is_word = |word: &str| word.len() > 1 && word.chars().all(|c| c.is_ascii_uppercase());
+            if part.contains(['…', '|', '*']) || part.split(|c: char| !c.is_alphanumeric()).any(is_word) {
+                return None;
+            }
+            for letter in part.chars() {
+                match letter {
+                    '[' => depth += 1,
+                    ']' => depth -= 1,
+                    ',' => starts = true,
+                    ' ' => {}
+                    _ if starts => {
+                        (least, most, starts) = (least + usize::from(depth == 0), most + 1, false);
+                    }
+                    _ => {}
+                }
+            }
+            // The value itself, which this loop does not see.
+            if starts && !self.arguments.is_empty() {
+                (least, most, starts) = (least + usize::from(depth == 0), most + 1, false);
+            }
+        }
+        Some(least..=most)
+    }
 }
 
 /// The functions of a database, first those that all of them have.
@@ -68,7 +103,7 @@ const POSTGRES: &[Function] = &[
     f("array_agg", "expression [ORDER BY …]"),
     f("array_append", "array, element"),
     f("array_length", "array, dimension"),
-    f("array_position", "array, element"),
+    f("array_position", "array, element [, start]"),
     f("array_remove", "array, element"),
     f("array_to_string", "array, separator [, null_text]"),
     f("bool_and", "condition"),
@@ -86,7 +121,7 @@ const POSTGRES: &[Function] = &[
     f("extract", "field FROM timestamp"),
     f("format", "'template', value, …"),
     f("gen_random_uuid", ""),
-    f("generate_series", "start, stop [, step]"),
+    f("generate_series", "start, stop [, step [, 'zone']]"),
     f("greatest", "value, value, …"),
     f("initcap", "text"),
     f("json_agg", "expression [ORDER BY …]"),
@@ -101,7 +136,7 @@ const POSTGRES: &[Function] = &[
     f("jsonb_each_text", "json"),
     f("jsonb_object_agg", "key, value"),
     f("jsonb_object_keys", "json"),
-    f("jsonb_path_query", "json, 'path'"),
+    f("jsonb_path_query", "json, 'path' [, vars [, silent]]"),
     f("jsonb_pretty", "json"),
     f("jsonb_set", "json, '{path}', value [, create]"),
     f("jsonb_strip_nulls", "json"),
@@ -119,28 +154,28 @@ const POSTGRES: &[Function] = &[
     f("percentile_disc", "fraction"),
     f("pg_backend_pid", ""),
     f("pg_cancel_backend", "pid"),
-    f("pg_get_viewdef", "'view'::regclass"),
-    f("pg_relation_size", "'table'"),
+    f("pg_get_viewdef", "'view'::regclass [, pretty]"),
+    f("pg_relation_size", "'table' [, 'fork']"),
     f("pg_size_pretty", "bytes"),
-    f("pg_terminate_backend", "pid"),
+    f("pg_terminate_backend", "pid [, milliseconds]"),
     f("pg_total_relation_size", "'table'"),
     f("position", "part IN text"),
     f("random", ""),
     f("regexp_match", "text, 'pattern' [, 'flags']"),
     f("regexp_matches", "text, 'pattern' [, 'flags']"),
-    f("regexp_replace", "text, 'pattern', 'replacement' [, 'flags']"),
+    f("regexp_replace", "text, 'pattern', 'replacement' [, start [, nth]] [, 'flags']"),
     f("regexp_split_to_table", "text, 'pattern' [, 'flags']"),
     f("repeat", "text, times"),
     f("reverse", "text"),
     f("right", "text, length"),
-    f("row_to_json", "row"),
+    f("row_to_json", "row [, pretty]"),
     f("rpad", "text, length [, fill]"),
     f("rtrim", "text [, characters]"),
     f("setval", "'sequence', value [, is_called]"),
     f("split_part", "text, 'separator', position"),
     f("starts_with", "text, 'start'"),
     f("string_agg", "expression, 'separator' [ORDER BY …]"),
-    f("string_to_array", "text, 'separator'"),
+    f("string_to_array", "text, 'separator' [, 'null_text']"),
     f("strpos", "text, 'part'"),
     f("to_char", "value, 'format'"),
     f("to_date", "text, 'format'"),
@@ -153,7 +188,7 @@ const POSTGRES: &[Function] = &[
     f("translate", "text, 'from', 'to'"),
     f("trunc", "number [, digits]"),
     f("unnest", "array"),
-    f("width_bucket", "value, low, high, count"),
+    f("width_bucket", "value, low, high, count | value, array"),
 ];
 
 const MYSQL: &[Function] = &[
@@ -178,7 +213,7 @@ const MYSQL: &[Function] = &[
     f("extract", "unit FROM datetime"),
     f("field", "value, option, …"),
     f("find_in_set", "text, 'a,b,…'"),
-    f("format", "number, digits"),
+    f("format", "number, digits [, 'locale']"),
     f("found_rows", ""),
     f("from_unixtime", "seconds [, 'format']"),
     f("greatest", "value, value, …"),
@@ -219,8 +254,8 @@ const MYSQL: &[Function] = &[
     f("quarter", "date"),
     f("rand", "[seed]"),
     f("regexp_like", "text, 'pattern' [, 'flags']"),
-    f("regexp_replace", "text, 'pattern', 'replacement'"),
-    f("regexp_substr", "text, 'pattern'"),
+    f("regexp_replace", "text, 'pattern', 'replacement' [, start [, nth [, 'flags']]]"),
+    f("regexp_substr", "text, 'pattern' [, start [, nth [, 'flags']]]"),
     f("repeat", "text, times"),
     f("reverse", "text"),
     f("right", "text, length"),

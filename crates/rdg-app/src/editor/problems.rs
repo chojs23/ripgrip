@@ -1,22 +1,22 @@
 //! Underlines what is wrong with the SQL.
 
-use std::{ops::Range, sync::Arc, time::Duration};
+use std::{collections::BTreeSet, ops::Range, sync::Arc, time::Duration};
 
 use crate::{
     action::Action,
     language::{self, tr},
-    settings,
+    settings::{self, settings},
 };
 use gpui_kit::{
-    App, Context, Task,
+    App, Context, Task, Window,
     component::{
         highlighter::{Diagnostic, DiagnosticSeverity},
         input::RopeExt as _,
     },
 };
 use rdg_db::{
-    Catalog, Engine,
-    code::{Problem, check},
+    Catalog, Engine, Settings,
+    code::{Check, Problem, check},
 };
 use rdg_sql::ParameterStyles;
 
@@ -48,18 +48,30 @@ pub struct Problems {
     check: Option<Task<()>>,
 }
 
-/// Leaves out what is said about parameters, as nobody knows yet what will be there.
-fn check_with(
-    styles: &ParameterStyles,
-    catalog: Option<&Catalog>,
-    engine: Engine,
-    text: &str,
+/// Picked in the menu of a problem.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, gpui_kit::Action)]
+#[action(namespace = editor, no_json)]
+pub struct TurnOff(pub Check);
+
+/// What the user wants to know about.
+pub struct Wanted {
+    styles: ParameterStyles,
+    ignored: BTreeSet<String>,
     read_only: bool,
-) -> Vec<Problem> {
-    let hidden = styles.hide(text, engine.dialect());
-    let mut found = check(catalog, engine, &hidden.text, read_only);
-    found.retain(|problem| !hidden.has_any_in(&problem.range));
-    found
+}
+
+impl Wanted {
+    pub fn new(settings: &Settings, read_only: bool) -> Self {
+        Self { styles: settings.parameters.styles(), ignored: settings.ignored_checks.clone(), read_only }
+    }
+
+    pub fn check(&self, catalog: Option<&Catalog>, engine: Engine, text: &str) -> Vec<Problem> {
+        let hidden = self.styles.hide(text, engine.dialect());
+        let mut found = check(catalog, engine, &hidden.text, self.read_only);
+        // Nobody knows yet what will be in the place of a parameter.
+        found.retain(|problem| !hidden.has_any_in(&problem.range) && !self.ignored.contains(problem.check.id()));
+        found
+    }
 }
 
 impl SqlEditor {
@@ -78,9 +90,9 @@ impl SqlEditor {
         let is_locked = workspace.source(source).is_some_and(|source| source.read_only);
         self.problems.catalog = workspace.shared_catalog(source);
         let (catalog, text) = (self.problems.catalog.clone(), self.text(cx));
-        let styles = settings::settings(cx).parameters.styles();
+        let wanted = Wanted::new(settings(cx), is_locked);
         if text.len() <= SMALL {
-            self.problems.found = check_with(&styles, catalog.as_deref(), engine, &text, is_locked);
+            self.problems.found = wanted.check(catalog.as_deref(), engine, &text);
             self.problems.check = None;
             return self.mark_problems(cx);
         }
@@ -88,7 +100,7 @@ impl SqlEditor {
         self.mark_problems(cx);
         self.problems.check = Some(cx.spawn(async move |editor, cx| {
             cx.background_executor().timer(PAUSE).await;
-            let check = async move { check_with(&styles, catalog.as_deref(), engine, &text, is_locked) };
+            let check = async move { wanted.check(catalog.as_deref(), engine, &text) };
             let found = cx.background_executor().spawn(check).await;
             // A change of the text in the meantime has replaced this task.
             let _ = editor.update(cx, |editor, cx| {
@@ -139,6 +151,18 @@ impl SqlEditor {
         let Finding { start, message, .. } = all.swap_remove(next);
         self.jump(start, cx);
         cx.emit(Action::info(message));
+    }
+
+    pub(super) fn turn_off(&mut self, TurnOff(check): &TurnOff, _: &mut Window, cx: &mut Context<Self>) {
+        let workspace = self.language.workspace.clone();
+        let saved = settings::change(&workspace, cx, |settings| {
+            settings.ignored_checks.insert(check.id().to_owned());
+        });
+        let check = language::text(check.title());
+        cx.emit(match saved {
+            Ok(()) => Action::info(tr!("“{check}” is off now. SQL Checks in the settings has all of them.", check)),
+            Err(error) => Action::error(language::message(&error.message)),
+        });
     }
 
     pub fn clear_error(&mut self, cx: &mut Context<Self>) {

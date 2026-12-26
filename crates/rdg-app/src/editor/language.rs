@@ -17,12 +17,13 @@ use lsp_types::{
 };
 use rdg_db::{
     Engine,
-    code::{Change, describe, describe_call, hints},
+    code::{describe, describe_call, hints},
     complete::{Candidate, CandidateKind, complete},
     navigate::{Declaration, declaration},
 };
 use uuid::Uuid;
 
+use super::changes::Offer;
 use crate::{
     language::{self, tr},
     settings::settings,
@@ -47,8 +48,8 @@ pub struct SqlLanguage {
     pub around: Rc<Cell<bool>>,
     /// The candidates in the open popup that have places to fill in.
     pub templates: Rc<RefCell<Offered>>,
-    /// The changes in the open menu, and the text that they belong to.
-    pub offered: Rc<RefCell<(String, Vec<Change>)>>,
+    /// What the open menu has, and the text that they belong to.
+    pub offered: Rc<RefCell<(String, Vec<Offer>)>>,
     /// The places to fill in of the change that was picked last.
     pub stops: Rc<RefCell<Vec<Range<usize>>>>,
 }

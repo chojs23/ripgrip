@@ -15,7 +15,7 @@ mod surround;
 mod usages;
 
 pub use changes::{changes, merge};
-pub use checks::{Change, Problem, check};
+pub use checks::{Change, Check, Problem, check, fix_all};
 pub use describe::{describe, describe_call};
 pub use hints::{Hint, hints};
 pub(crate) use names::{Names, Thing};

@@ -1,8 +1,8 @@
 //! What the editor knows about SQL. None of this needs a server.
 
 use rdg_db::{
-    Catalog, ColumnInfo, Engine, ForeignKey, Schema, Table, TableKind,
-    code::{changes, check, describe, extend, hints, merge, surround, usages},
+    Catalog, ColumnInfo, Engine, ForeignKey, Index, Routine, RoutineKind, Schema, Table, TableKind,
+    code::{Check, changes, check, describe, extend, fix_all, hints, merge, surround, usages},
     complete::{Template, complete},
 };
 
@@ -187,6 +187,147 @@ fn offers_to_fix_what_it_finds() {
     );
     assert_eq!(postgres("select id from customers where city=null"), "select id from customers where city IS NULL");
     assert_eq!(fixed(Engine::Mysql, "select count (*) from orders"), "select count(*) from orders");
+}
+
+/// Like the shop, with a table for every type and with routines.
+fn stock() -> Catalog {
+    let mut catalog = shop();
+    let index = |name: &str, column: &str| Index {
+        name: name.into(),
+        unique: false,
+        constraint: false,
+        partial: false,
+        columns: vec![column.into()],
+    };
+    let columns = vec![column("code", "varchar(5)"), column("price", "numeric"), column("made", "date")];
+    let indexes = vec![index("stock_made", "made")];
+    let schema = &mut catalog.schemas[0];
+    schema.tables.push(Table { indexes, ..table("stock", columns, Vec::new()) });
+    let routine = |name: &str, arguments: &str, kind| Routine { name: name.into(), arguments: arguments.into(), kind };
+    schema.routines = vec![
+        routine("tax", "price numeric, rate numeric", RoutineKind::Function),
+        routine("restock", "code text", RoutineKind::Procedure),
+    ];
+    catalog
+}
+
+fn problems_of_stock(engine: Engine, text: &str) -> Vec<String> {
+    let found = check(Some(&stock()), engine, text, false);
+    found.into_iter().map(|problem| format!("{}: {}", &text[problem.range], problem.message)).collect()
+}
+
+#[test]
+fn finds_values_that_cannot_be() {
+    let postgres = |text| problems_of_stock(Engine::Postgres, text);
+    assert_eq!(
+        postgres(
+            "insert into stock (code, price, made) values ('abcdef', 'cheap', '2024-02-30'), ('abc', '5', 'today')"
+        ),
+        [
+            "'abcdef': code holds at most 5 characters, and this has 6.",
+            "'cheap': price holds numbers, and this is none.",
+            "'2024-02-30': There is no such date or time.",
+        ]
+    );
+    assert_eq!(
+        postgres("select 1 from stock s where s.price in (1, 'x') and made between '2024-13-01' and '2025-01-01'"),
+        ["'x': price holds numbers, and this is none.", "'2024-13-01': There is no such date or time."]
+    );
+    assert_eq!(postgres("select date '2023-02-29'"), ["'2023-02-29': There is no such date or time."]);
+}
+
+#[test]
+fn finds_mistakes_with_calls() {
+    let postgres = |text| problems_of_stock(Engine::Postgres, text);
+    assert_eq!(postgres("select nullif(price) from stock"), ["nullif(price): nullif takes 2 arguments, not 1."]);
+    assert_eq!(
+        postgres(
+            "select round(price, 1, 2), substring(code from 1 for 2), rank(5) within group (order by price) from stock"
+        ),
+        ["round(price, 1, 2): round takes 1 to 2 arguments, not 3."]
+    );
+    assert_eq!(postgres("insert into stock (code) values (array_to_string(array['a', 'b'], ','))"), [""; 0]);
+    assert_eq!(postgres("select tax(1, 2, 3)"), ["tax(1, 2, 3): tax takes at most 2 arguments, not 3."]);
+    assert_eq!(postgres("select restock('a')"), ["restock: restock is a procedure, so it needs CALL."]);
+}
+
+#[test]
+fn finds_parts_that_do_nothing() {
+    let hints = |text: &str| {
+        let found = check(Some(&shop()), Engine::Postgres, text, false);
+        assert!(found.iter().all(|problem| problem.is_hint), "{found:?}");
+        let mut found: Vec<&str> = found.into_iter().map(|problem| &text[problem.range]).collect();
+        found.dedup();
+        found.join(" | ")
+    };
+    assert_eq!(
+        hints("select c.name as name, id as Id from customers as c order by id asc, name desc"),
+        "as name | asc"
+    );
+    assert_eq!(hints("select coalesce(city, null, name), coalesce(city, '-', name) from customers"), "null | name");
+    assert_eq!(hints("select 1 from customers c where exists (select 1 from orders limit 1) limit 1"), "limit 1");
+    assert_eq!(
+        hints("select s.id from (select id, name, city from customers order by city) s join orders o on o.id = s.id"),
+        "name | city"
+    );
+    assert_eq!(hints("with a as (select id, name from customers) select * from a"), "");
+}
+
+#[test]
+fn finds_mistakes_with_result_columns() {
+    let mysql = |text| problems_of_stock(Engine::Mysql, text);
+    assert_eq!(
+        mysql("select * from (select * from customers c join orders o on o.customer_id = c.id) t"),
+        ["*: id is there twice."]
+    );
+    assert_eq!(
+        fixed(
+            Engine::Postgres,
+            "create view v as select c.id, o.id from customers c join orders o on o.customer_id = c.id"
+        ),
+        "create view v as select c.id, o.id as o_id from customers c join orders o on o.customer_id = c.id"
+    );
+    assert_eq!(
+        problems(Engine::Postgres, "create view v as select id + 1 from customers"),
+        ["id + 1: This column gets a name that the server makes up. Give it one with AS."]
+    );
+    assert_eq!(
+        fixed(Engine::Postgres, "select lower(city) as city, count(*) from customers group by city"),
+        "select lower(city) as city, count(*) from customers group by lower(city)"
+    );
+}
+
+#[test]
+fn finds_mistakes_when_a_table_changes() {
+    let postgres = |text| problems_of_stock(Engine::Postgres, text);
+    assert_eq!(
+        postgres("alter table stock add column a int not null, add b int not null default 0, drop column made"),
+        [
+            "not null: The rows of the table get no value for this column, so it needs a DEFAULT.",
+            "made: This also changes the index stock_made.",
+        ]
+    );
+    assert_eq!(
+        problems_of_stock(Engine::Sqlite, "alter table stock drop column made"),
+        ["made: SQLite cannot drop this column, as the index stock_made uses it."]
+    );
+    assert_eq!(
+        fixed(Engine::Mysql, "create table t (id int auto_increment, name text)"),
+        "create table t (id int auto_increment PRIMARY KEY, name text)"
+    );
+}
+
+#[test]
+fn fixes_all_problems_of_a_kind_at_once() {
+    let text = "select 1 from customers where city = null;\nselect 1 from orders where placed <> null and id = null";
+    let found = check(Some(&shop()), Engine::Postgres, text, false);
+    let change = fix_all(&found, Check::NullComparison).expect("more than one");
+    assert_eq!(change.title, "Fix all 3 of this kind");
+    let (edit, _) = merge(text, change.edits, 0).expect("a change");
+    assert_eq!(
+        format!("{}{}{}", &text[..edit.range.start], edit.text, &text[edit.range.end..]),
+        "select 1 from customers where city IS NULL;\nselect 1 from orders where placed IS NOT NULL and id IS NULL"
+    );
 }
 
 /// The editor asks after every letter, so nothing may depend on a finished statement.

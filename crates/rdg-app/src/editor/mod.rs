@@ -286,6 +286,7 @@ impl SqlEditor {
         });
         let set = settings::observe(cx, |editor, cx| {
             editor.marked = None;
+            editor.find_problems(cx);
             editor.state.update(cx, |state, cx| state.refresh(cx));
         });
         let mut editor = Self {
@@ -901,6 +902,7 @@ impl Render for SqlEditor {
             .on_action(cx.listener(|editor, _: &Rename, _, cx| editor.rename(cx)))
             .on_action(cx.listener(|editor, _: &NextUsage, _, cx| editor.go_to_usage(true, cx)))
             .on_action(cx.listener(|editor, _: &PreviousUsage, _, cx| editor.go_to_usage(false, cx)))
+            .on_action(cx.listener(Self::turn_off))
             .on_action(cx.listener(|editor, _: &NextProblem, _, cx| editor.go_to_problem(true, cx)))
             .on_action(cx.listener(|editor, _: &PreviousProblem, _, cx| editor.go_to_problem(false, cx)))
             .on_action(cx.listener(|editor, _: &ExtendSelection, _, cx| editor.extend_selection(cx)))

@@ -1,6 +1,9 @@
 //! What the user has set for the whole app.
 
-use std::{collections::BTreeMap, ops::RangeInclusive};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ops::RangeInclusive,
+};
 
 use rdg_sql::{ParameterStyles, Style};
 use serde::{Deserialize, Serialize};
@@ -42,6 +45,8 @@ pub struct Settings {
     pub parameters: Parameters,
     /// How the editor formats SQL.
     pub format: Style,
+    /// The ids of the checks that the editor leaves out, from [`crate::code::Check`].
+    pub ignored_checks: BTreeSet<String>,
     /// Made by the user. One with the name of a built-in template replaces it.
     pub templates: Vec<Template>,
     /// Whether one click on a table in the explorer shows it, in a tab that the next one takes
@@ -248,6 +253,7 @@ impl Default for Settings {
             tab_limit: None,
             after_closing: AfterClosing::default(),
             format: Style::default(),
+            ignored_checks: BTreeSet::new(),
             templates: Vec::new(),
             proxy: None,
             tell_after: Some(10),

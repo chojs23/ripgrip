@@ -79,11 +79,13 @@ pub(crate) struct Names<'a> {
     changed: Option<&'a HashSet<String>>,
     /// Queries in queries ask for the same columns again and again.
     known: RefCell<HashMap<Place, Option<Fields<'a>>>>,
+    /// The CTEs that the names of tables stand for, by their tokens.
+    ctes: RefCell<HashMap<usize, Option<usize>>>,
 }
 
 impl<'a> Names<'a> {
     pub fn new(outline: &'a Outline<'a>, engine: Engine, catalog: Option<&'a Catalog>) -> Self {
-        Self { outline, engine, catalog, changed: None, known: RefCell::default() }
+        Self { outline, engine, catalog, changed: None, known: RefCell::default(), ctes: RefCell::default() }
     }
 
     /// Takes these tables, in lower case, for unknown.
@@ -310,7 +312,10 @@ impl<'a> Names<'a> {
     /// The CTE that a source reads from.
     pub fn cte(&self, source: &Source) -> Option<usize> {
         match &source.origin {
-            Origin::Table(names) if names.len() == 1 => self.outline.cte(&self.outline.name(names[0]), names[0]),
+            Origin::Table(names) if names.len() == 1 => {
+                let find = || self.outline.cte(&self.outline.name(names[0]), names[0]);
+                *self.ctes.borrow_mut().entry(names[0]).or_insert_with(find)
+            }
             _ => None,
         }
     }

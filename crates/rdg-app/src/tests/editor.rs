@@ -74,6 +74,41 @@ fn the_menu_fixes_a_mistake() {
 }
 
 #[test]
+fn a_kind_of_problem_is_fixed_everywhere_and_turned_off() {
+    let mut app =
+        Driver::open_editor("SELECT id FROM orders WHERE note = NULL|;\nSELECT id FROM orders WHERE status = NULL");
+    app.key("alt-enter");
+    app.screenshot("fix all");
+    app.key("down");
+    app.key("enter");
+    let fixed = "SELECT id FROM orders WHERE note IS NULL;\nSELECT id FROM orders WHERE status IS NULL";
+    assert_eq!(app.copy_all(), fixed);
+
+    app.key("right");
+    app.type_text(" ORDER BY id ASC");
+    app.key("f2");
+    app.until_label("ORDER BY sorts this way without ASC as well.");
+    app.key("alt-enter");
+    app.key("up");
+    app.screenshot("turn off");
+    app.key("enter");
+    app.until_label("“ASC, which is the usual order” is off now. SQL Checks in the settings has all of them.");
+    app.key("f2");
+    app.until_label("No problems found");
+
+    app.click("Settings");
+    app.click_role(Role::ListItem, "SQL Checks");
+    app.screenshot("checks");
+    app.click_field("Find Setting");
+    app.type_text("asc");
+    app.click("ASC, which is the usual order");
+    app.key("escape");
+    app.key("escape");
+    app.key("f2");
+    app.until_label("ORDER BY sorts this way without ASC as well.");
+}
+
+#[test]
 fn a_join_and_a_new_row_are_written_with_their_columns() {
     let mut app = Driver::open_editor("SELECT * FROM customers c |");
     app.type_text("JOIN ");

@@ -17,7 +17,7 @@ use gpui_kit::{
     div,
     prelude::{FluentBuilder as _, *},
 };
-use rdg_db::{AfterClosing, Dates, Digits, Keymap, Language, Look, Nulls, RunScope, Settings};
+use rdg_db::{AfterClosing, Dates, Digits, Keymap, Language, Look, Nulls, RunScope, Settings, code::Check};
 
 use crate::{
     app::ZOOMS,
@@ -68,7 +68,14 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
         words: "color colour theme",
         control: |form, label, cx| form.color(label, cx),
     });
-    OTHERS.into_iter().chain(format::ITEMS).chain(colors).collect()
+    let checks = Check::ALL.iter().map(|check| Item {
+        id: check.id(),
+        page: Page::Checks,
+        label: check.title(),
+        words: "check inspection warning underline problem",
+        control: |form, label, cx| form.check(label, cx),
+    });
+    OTHERS.into_iter().chain(format::ITEMS).chain(checks).chain(colors).collect()
 });
 
 const OTHERS: [Item; 28] = [
@@ -421,6 +428,20 @@ impl SettingsDialog {
                 picker.update(cx, |picker, cx| picker.set_value(color, window, cx));
             }
         }
+    }
+
+    fn check(&self, label: &'static str, cx: &mut Context<Self>) -> AnyElement {
+        let check = Check::ALL.into_iter().find(|check| language::text(check.title()) == label).expect("made from it");
+        let is_on = !settings(cx).ignored_checks.contains(check.id());
+        let change = cx.listener(move |form, on: &bool, _, cx| {
+            let on = *on;
+            let change = |settings: &mut Settings| match on {
+                true => settings.ignored_checks.remove(check.id()),
+                false => settings.ignored_checks.insert(check.id().to_owned()),
+            };
+            form.change(|settings| _ = change(settings), cx);
+        });
+        Checkbox::new(label).accessibility_label(label).checked(is_on).on_change(change).into_any_element()
     }
 
     fn color(&self, label: &'static str, cx: &mut Context<Self>) -> AnyElement {
