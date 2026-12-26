@@ -60,6 +60,7 @@ struct Fields {
     user: Entity<InputState>,
     password: Entity<InputState>,
     aws_profile: Entity<InputState>,
+    time_zone: Entity<InputState>,
     /// The name of the database, or its file, number or region.
     database: Entity<InputState>,
     tls_ca: Entity<InputState>,
@@ -145,6 +146,7 @@ impl SourceDialog {
             user: field(&source.user),
             password: field(""),
             aws_profile: field(&source.aws_profile),
+            time_zone: field(&source.time_zone),
             database: field(&source.database),
             tls_ca: field(&source.tls_files.ca),
             tls_certificate: field(&source.tls_files.certificate),
@@ -158,6 +160,7 @@ impl SourceDialog {
             (&fields.user, user_hint(source.engine)),
             (&fields.aws_profile, tr!("One of ~/.aws/config, or the default if empty")),
             (&fields.database, database_hint(source.engine)),
+            (&fields.time_zone, tr!("Empty for that of the server, or Asia/Seoul, +09:00")),
             (&fields.tls_ca, tr!("Empty for those of the system")),
             (&fields.tls_certificate, tr!("If the server asks for one")),
             (&fields.ssh_server, tr!("user@host, if the database is behind one")),
@@ -178,6 +181,7 @@ impl SourceDialog {
             &fields.user,
             &fields.password,
             &fields.aws_profile,
+            &fields.time_zone,
             &fields.database,
             &fields.tls_ca,
             &fields.tls_certificate,
@@ -226,6 +230,7 @@ impl SourceDialog {
             source.port = text(&self.fields.port).trim().parse().unwrap_or(source.engine.default_port());
             source.user = text(&self.fields.user);
             source.aws_profile = text(&self.fields.aws_profile).trim().to_owned();
+            source.time_zone = text(&self.fields.time_zone).trim().to_owned();
             source.tls_files = TlsFiles {
                 ca: text(&self.fields.tls_ca).trim().to_owned(),
                 certificate: text(&self.fields.tls_certificate).trim().to_owned(),
@@ -411,6 +416,9 @@ impl SourceDialog {
                     .when(!fields.ssh_server.read(cx).value().trim().is_empty(), |rows| {
                         let password = if self.has_ssh_key(cx) { tr!("Passphrase") } else { tr!("SSH password") };
                         rows.child(file(tr!("SSH key"), &fields.ssh_key)).child(input(password, &fields.ssh_password))
+                    })
+                    .when(self.source.engine.has_time_zones(), |rows| {
+                        rows.child(input(tr!("Time zone"), &fields.time_zone))
                     })
             }
         };

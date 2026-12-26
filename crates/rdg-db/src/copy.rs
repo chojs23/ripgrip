@@ -250,18 +250,42 @@ impl Session {
 
     /// Makes MySQL return a `timestamp` as the other session would, which can be on a
     /// server in another time zone. The other databases name the zone in the value.
+    ///
+    /// Without the name of the zone, only its difference is left. That is not enough where the
+    /// clocks change in summer: half of the times would be wrong by an hour.
     pub(crate) async fn use_time_zone_of(&mut self, other: &mut Session) -> Result<()> {
         const ZONE: &str = "SELECT @@session.time_zone, @@system_time_zone";
-        if (self.engine(), other.engine()) != (Engine::Mysql, Engine::Mysql)
-            || self.rows(ZONE).await? == other.rows(ZONE).await?
-        {
+        /// The differences on the first days of January and July 2026.
+        const DIFFERENCES: &str = "SELECT
+            TIME_FORMAT(TIMEDIFF(FROM_UNIXTIME(1767225600), '2026-01-01 00:00:00'), '%H:%i'),
+            TIME_FORMAT(TIMEDIFF(FROM_UNIXTIME(1782864000), '2026-07-01 00:00:00'), '%H:%i')";
+        if (self.engine(), other.engine()) != (Engine::Mysql, Engine::Mysql) {
             return Ok(());
         }
-        // Not every server knows the names of the zones, but each knows the difference.
-        let sql = "SELECT TIME_FORMAT(TIMEDIFF(NOW(), UTC_TIMESTAMP()), '%H:%i')";
-        let Some(Some(offset)) = other.rows(sql).await?.first().map(|row| row[0].display()) else { return Ok(()) };
-        let sign = if offset.starts_with('-') { "" } else { "+" };
-        self.exec(&format!("SET SESSION time_zone = '{sign}{offset}'")).await
+        let (own, others) = (self.rows(ZONE).await?, other.rows(ZONE).await?);
+        if own == others {
+            return Ok(());
+        }
+        if let Some(name) = others[0][0].display().filter(|name| name != "SYSTEM") {
+            // Not every server knows the names of the zones.
+            let named = format!("SET SESSION time_zone = {}", literal(Engine::Mysql, &Value::Text(name)));
+            match self.exec(&named).await {
+                Err(error) if error.kind != ErrorKind::Connection => {}
+                done => return done,
+            }
+        }
+        let differences = other.rows(DIFFERENCES).await?;
+        let [Some(winter), Some(summer)] = [0, 1].map(|column| differences[0][column].display()) else {
+            return Ok(());
+        };
+        if winter != summer {
+            return Err(DbError::new(
+                ErrorKind::Query,
+                "The servers are in different time zones. Choose the same one in the properties of both data sources",
+            ));
+        }
+        let sign = if winter.starts_with('-') { "" } else { "+" };
+        self.exec(&format!("SET SESSION time_zone = '{sign}{winter}'")).await
     }
 }
 

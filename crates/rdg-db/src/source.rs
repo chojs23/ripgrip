@@ -75,6 +75,11 @@ impl Engine {
         self == Engine::Sqlite
     }
 
+    /// Whether the times that a session shows depend on its time zone.
+    pub fn has_time_zones(self) -> bool {
+        matches!(self, Engine::Postgres | Engine::Mysql)
+    }
+
     /// What can be chosen for the encryption. Redis cannot say whether it wants any, so there
     /// is nothing to prefer.
     pub fn tls_modes(self) -> impl Iterator<Item = TlsMode> {
@@ -195,6 +200,9 @@ pub struct DataSource {
     pub ssh: Option<Ssh>,
     #[serde(default)]
     pub read_only: bool,
+    /// Of its sessions, such as `Asia/Seoul` or `+09:00`. Empty for that of the server.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub time_zone: String,
     #[serde(default)]
     pub color: Option<SourceColor>,
     /// Keep the password in the system keychain instead of only in memory.
@@ -219,6 +227,7 @@ impl DataSource {
             tls_files: TlsFiles::default(),
             ssh: None,
             read_only: false,
+            time_zone: String::new(),
             color: None,
             save_password: true,
         }

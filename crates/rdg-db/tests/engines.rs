@@ -924,6 +924,48 @@ async fn stops_queries_and_sessions(server: Server) {
     }
 }
 
+/// A moment of winter and one of summer, when the clocks of Berlin are an hour ahead.
+const MOMENTS: [&str; 2] = ["2026-01-15 12:00:00", "2026-07-15 12:00:00"];
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn sessions_are_in_the_time_zone_of_their_data_source() {
+    for server in [Server::Postgres, Server::Mysql, Server::Mariadb] {
+        let fixture = Fixture::new(server).await;
+        let mut session = fixture.session().await;
+        let time = if server == Server::Postgres { "TIMESTAMPTZ" } else { "TIMESTAMP" };
+        let table = format!("{}.moments", fixture.schema);
+        run(&mut session, &format!("CREATE TABLE {table} (made {time} NULL)")).await;
+        run(&mut session, &format!("INSERT INTO {table} VALUES ('{}')", MOMENTS[1])).await;
+        for (zone, hour) in [("Asia/Seoul", "21"), ("+09:00", "21"), ("-03:30", "08")] {
+            let source = DataSource { time_zone: zone.into(), read_only: true, ..fixture.source.clone() };
+            let shown = rows(&mut connect(&source).await, &format!("SELECT made FROM {table}")).await;
+            let shown = shown[0][0].as_deref().unwrap();
+            assert!(shown.starts_with(&format!("2026-07-15 {hour}:")), "{server:?} {zone} {shown}");
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn a_copy_keeps_moments_in_another_time_zone() {
+    let (from, mut to) = (Fixture::new(Server::Mysql).await, Fixture::new(Server::Mariadb).await);
+    to.source.time_zone = "Europe/Berlin".into();
+    let (mut old, mut new) = (from.session().await, to.session().await);
+    run(&mut old, "CREATE TABLE moments (id INT PRIMARY KEY, made TIMESTAMP NULL)").await;
+    run(&mut old, &format!("INSERT INTO moments VALUES (1, '{}'), (2, '{}')", MOMENTS[0], MOMENTS[1])).await;
+    let target = |fixture: &Fixture| EditTarget {
+        engine: fixture.source.engine,
+        schema: fixture.schema.clone(),
+        table: "moments".into(),
+    };
+    let moments = old.introspect().await.unwrap().table(None, "moments").unwrap().1.clone();
+    let copy = TableCopy::into_new(target(&from), &moments, target(&to), true).unwrap();
+    new.copy_table(&copy, Some(from.session().await), |_| true).await.unwrap();
+    let seconds = "SELECT UNIX_TIMESTAMP(made) + 0 FROM moments ORDER BY id";
+    assert_eq!(rows(&mut new, seconds).await, rows(&mut old, seconds).await);
+}
+
 macro_rules! for_each_engine {
     ($($test:ident),* $(,)?) => {
         mod sqlite {

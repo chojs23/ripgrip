@@ -149,7 +149,7 @@ impl Session {
             (Err(error), Some(tunnel)) => return Err(tunnel.explain(error).await),
             (driver, _) => driver?,
         };
-        Ok(Self {
+        let mut session = Self {
             driver,
             _tunnel: tunnel,
             engine: source.engine,
@@ -158,6 +158,30 @@ impl Session {
             manual: false,
             in_transaction: false,
             log: None,
+        };
+        if source.engine.has_time_zones() && !source.time_zone.is_empty() {
+            session.use_time_zone(&source.time_zone).await?;
+        }
+        Ok(session)
+    }
+
+    async fn use_time_zone(&mut self, zone: &str) -> Result<()> {
+        let text = edit::literal(self.engine, &Value::Text(zone.to_owned()));
+        let sql = match self.engine {
+            // By itself, `+09:00` would be west of Greenwich there, which only POSIX agrees with.
+            Engine::Postgres if zone.starts_with(['+', '-']) => {
+                format!("SET TIME ZONE INTERVAL {text} HOUR TO MINUTE")
+            }
+            Engine::Postgres => format!("SET TIME ZONE {text}"),
+            _ => format!("SET SESSION time_zone = {text}"),
+        };
+        self.exec(&sql).await.map_err(|error| match error.kind {
+            ErrorKind::Connection => error,
+            // MySQL only knows the names after someone has loaded them.
+            _ => DbError::new(
+                error.kind,
+                format!("The server does not know the time zone {zone}. Try a difference such as +09:00"),
+            ),
         })
     }
 
