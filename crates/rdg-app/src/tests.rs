@@ -2139,6 +2139,10 @@ fn messages_of_channels_are_shown_and_sent() {
 
     app.click("Stop Listening");
     app.until_label("Listen");
+    // The server notices a little later that the connection is closed.
+    while !redis(26, "PUBSUB CHANNELS app:news").is_empty() {
+        std::thread::sleep(Duration::from_millis(10));
+    }
     app.click("Send");
     app.until_label("Sent, but nobody listens to this channel now");
 }
