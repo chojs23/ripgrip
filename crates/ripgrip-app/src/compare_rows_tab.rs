@@ -13,10 +13,9 @@ use gpui_kit::{
     App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Subscription, Window,
     assets::IconName,
     component::{
-        Disableable as _, Sizable as _, Size,
+        Disableable as _, Sizable as _,
         button::{Button, ButtonVariants as _},
         h_flex,
-        input::{Input, InputEvent, InputState},
         menu::PopupMenuItem,
         v_flex,
     },
@@ -26,6 +25,7 @@ use gpui_kit::{
 use ripgrip_db::{
     DataSource, DbError, DbObject, ErrorKind, ObjectKind, Outcome, Table,
     compare_rows::{RowChanges, RowComparison, RowDifferences},
+    complete::Clause,
     edit::EditTarget,
 };
 use uuid::Uuid;
@@ -34,6 +34,7 @@ use crate::{
     action::Action,
     backend::{Command, Event, SessionHandle, Work},
     data_view::{DataEvent, DataView, notes, panel_toggles, review_buttons, totals, view_options},
+    editor::{ClauseField, FieldEvent},
     language::{self, counted, tr},
     place::{Place, place_picker},
     table_data::{TableData, next_sort},
@@ -93,7 +94,7 @@ pub struct CompareRowsTab {
     workspace: Entity<Workspace>,
     /// Columns that may differ, such as the time of the last change.
     ignored: BTreeSet<String>,
-    filter: Entity<InputState>,
+    filter: Entity<ClauseField>,
     /// Made from the choices above, or what is wrong with them.
     comparison: Result<RowComparison, SharedString>,
     /// What the rows in the grid are the result of, with the number of rows.
@@ -133,7 +134,9 @@ impl CompareRowsTab {
         cx: &mut Context<Self>,
     ) -> Self {
         let data = cx.new(|cx| DataView::new(TableData::default(), window, cx));
-        let filter = cx.new(|cx| InputState::new(window, cx).placeholder("created_at > '2024-01-01'"));
+        let hint = "created_at > '2024-01-01'".to_owned();
+        let place = (source.id, source.engine, table.schema.as_str(), table.name.as_str());
+        let filter = cx.new(|cx| ClauseField::new(Clause::Filter, "", hint, place, workspace, window, cx));
         let subscriptions = [
             cx.subscribe_in(&data, window, |tab, _, event: &DataEvent, window, cx| match event {
                 DataEvent::Sort { column } => {
@@ -150,8 +153,8 @@ impl CompareRowsTab {
                 | DataEvent::Arranged => {}
             }),
             cx.observe(&data, |_, _, cx| cx.notify()),
-            cx.subscribe_in(&filter, window, |tab, _, event: &InputEvent, window, cx| {
-                if matches!(event, InputEvent::PressEnter { .. }) {
+            cx.subscribe_in(&filter, window, |tab, _, event: &FieldEvent, window, cx| {
+                if *event == FieldEvent::Applied {
                     tab.compare(window, cx);
                 }
             }),
@@ -202,6 +205,10 @@ impl CompareRowsTab {
         if let Some(source) = self.sides[TARGET].place.source.and_then(|id| workspace.source(id)) {
             self.source = source.clone();
         }
+        // Both tables have the columns that are compared, so one of them is enough to complete names.
+        if let Some((source, target, _)) = self.sides[TARGET].resolve(workspace) {
+            self.filter.read(cx).move_to_source(&source, &target.schema, &target.table);
+        }
         self.comparison = self.prepare(workspace);
         // Differences that are about other tables would be submitted to the wrong one.
         if self.running.is_none() && self.shown.is_some() && self.compared != self.tables(workspace) {
@@ -249,7 +256,7 @@ impl CompareRowsTab {
         let model = self.sides[MODEL].place.source.and_then(|id| self.workspace.read(cx).source(id)).cloned();
         let (Ok(comparison), Some(model), None) = (&self.comparison, model, self.running) else { return };
         let mut comparison = comparison.clone();
-        comparison.filter = self.filter.read(cx).value().trim().to_owned();
+        comparison.filter = self.filter.read(cx).text(cx).trim().to_owned();
         self.compared = self.tables(self.workspace.read(cx));
         let stop = self.start(Running::Comparing, window, cx);
         self.send(Command::CompareRows { comparison: Box::new(comparison), model: Box::new(model), stop }, cx);
@@ -438,14 +445,14 @@ impl CompareRowsTab {
 
     fn options(&self, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
-        let input = Input::new(&self.filter).aria_label("WHERE").appearance(false).with_size(Size::Small);
         let filter = h_flex()
             .flex_1()
             .min_w_0()
             .font_family(code_font(cx))
             .text_size(TEXT)
-            .child(div().text_color(colors.keyword).child("WHERE"))
-            .child(div().flex_1().min_w_0().child(input.text_size(TEXT)));
+            .gap(dp(8.))
+            .child(div().text_color(colors.keyword).child(self.filter.read(cx).label()))
+            .child(div().flex_1().min_w_0().child(self.filter.clone()));
         let progress = self.running.map(|(running, count)| {
             let text = match running {
                 _ if self.stop.load(Ordering::Relaxed) => tr!("Stopping…").to_owned(),

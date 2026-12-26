@@ -1622,6 +1622,19 @@ fn makes_the_rows_of_a_table_like_those_of_another() {
     app.until_label("2 changed");
     app.screenshot("compare rows");
 
+    app.click_field("WHERE");
+    app.type_text("ci");
+    app.until_label("city");
+    app.screenshot("compare rows where");
+    app.key("enter");
+    app.type_text(" = 'Osaka'");
+    app.key("enter");
+    app.until_label("Both have the same 1 row");
+    app.key("secondary-a");
+    app.key("backspace");
+    app.key("enter");
+    app.until_label("2 changed");
+
     // The fourth customer stays as it is.
     app.choose_in_cell("name", 1, "Revert Rows");
     app.click("Submit");

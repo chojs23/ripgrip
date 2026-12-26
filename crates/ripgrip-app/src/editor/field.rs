@@ -12,7 +12,7 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use ripgrip_db::{Engine, complete::Clause};
+use ripgrip_db::{DataSource, Engine, complete::Clause};
 use uuid::Uuid;
 
 use super::{
@@ -127,6 +127,13 @@ impl ClauseField {
         if let Some(part) = &self.language.part {
             part.table.replace((schema.to_owned(), table.to_owned()));
         }
+    }
+
+    /// The field is about a table of another data source now.
+    pub fn move_to_source(&self, source: &DataSource, schema: &str, table: &str) {
+        self.language.source.set(source.id);
+        self.language.engine.set(source.engine);
+        self.move_to(schema, table);
     }
 
     /// Goes to the first place to fill in of what was completed, such as between the parentheses.
