@@ -84,6 +84,33 @@ services:
       test: ["CMD", "/opt/mssql-tools18/bin/sqlcmd", "-C", "-U", "sa", "-P", "Rdg-12345", "-Q", "SELECT 1"]
       interval: 1s
       retries: 90
+  mongo:
+    image: mongo:8
+    # Transactions only exist where several servers can belong together, also if there is just one. Those
+    # need a common key as soon as there are users.
+    entrypoint:
+      - bash
+      - -ec
+      - |
+        echo cmlwZ3JpcA== > /tmp/key && chmod 400 /tmp/key && chown mongodb /tmp/key
+        exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /tmp/key --bind_ip_all
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: rdg
+    ports: ["127.0.0.1:57017:27017"]
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - mongodb://root:rdg@127.0.0.1/admin
+        - --eval
+        - |
+          try { rs.status() } catch { rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27017"}]}) }
+          if (!db.hello().isWritablePrimary) quit(1)
+      interval: 2s
+      timeout: 20s
+      retries: 60
   redis:
     image: redis:8-alpine
     # With certificates, which the tests read as keys. The encrypted port asks clients for one.

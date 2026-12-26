@@ -13,6 +13,7 @@
 //! - [`grants`] and [`roles`]: who there is, and who may do what
 //! - [`text_search`]: finds and replaces in many files
 //! - [`text_diff`]: compares two texts
+//! - [`shell`]: the statements and values of MongoDB
 //! - [`svg`]: what the pictures of diagrams and charts share
 //! - [`keys`]: what there is in Redis, which has none of the above
 
@@ -75,6 +76,7 @@ mod secrets;
 mod session;
 mod settings;
 pub mod sheet;
+pub mod shell;
 mod source;
 pub mod source_folders;
 mod sql_log;

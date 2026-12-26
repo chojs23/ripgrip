@@ -115,9 +115,9 @@ impl Style {
 
 /// Formats the statements that `selection` touches, or all of them if it is empty. Comments
 /// between statements stay, and so do statements between the comments `@formatter:off` and
-/// `@formatter:on`. The commands of Redis have no layout.
+/// `@formatter:on`. This only knows the layout of SQL.
 pub fn format(text: &str, selection: Range<usize>, dialect: Dialect, style: Style) -> Option<Edit> {
-    if dialect == Dialect::Redis {
+    if !dialect.is_sql() {
         return None;
     }
     let overlaps = |a: &Range<usize>, b: &Range<usize>| a.start < b.end && b.start < a.end;

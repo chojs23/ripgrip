@@ -1,4 +1,6 @@
 mod dynamodb;
+mod items;
+mod mongodb;
 mod mssql;
 mod mysql;
 mod postgres;
@@ -19,8 +21,8 @@ use rdg_sql::{StatementKind, TokenKind, split, statement_kind, tokenize};
 pub(crate) use postgres::Notices;
 
 use crate::{
-    Catalog, Collector, Column, Credentials, DataSource, DbError, Engine, ErrorKind, Plan, Result, ResultSet, Secret,
-    Value, Window,
+    Catalog, Collector, Column, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Plan, Result, ResultSet,
+    Secret, Value, Window,
     catalog::{self, Assembler, CatalogQueries, text},
     channels::Heard,
     edit,
@@ -100,6 +102,7 @@ enum Driver {
     Redis(Box<redis::Connection>),
     DynamoDb(Box<dynamodb::Connection>),
     SqlServer(Box<mssql::Connection>),
+    MongoDb(Box<mongodb::Connection>),
 }
 
 /// Stops the running statement of one session.
@@ -112,6 +115,7 @@ pub enum Canceller {
     Redis(redis::Canceller),
     DynamoDb(dynamodb::Canceller),
     SqlServer(mssql::Canceller),
+    MongoDb(mongodb::Canceller),
 }
 
 impl Canceller {
@@ -120,6 +124,7 @@ impl Canceller {
             Canceller::Postgres(canceller) => canceller.cancel().await,
             Canceller::Mysql(canceller) => canceller.cancel().await,
             Canceller::Joined(canceller) => canceller.cancel().await,
+            Canceller::MongoDb(canceller) => canceller.cancel().await,
             Canceller::Sqlite(canceller) => {
                 canceller.cancel();
                 Ok(())
@@ -166,6 +171,9 @@ impl Session {
             }
             Engine::SqlServer => {
                 mssql::Connection::open(source, password, port).await.map(Box::new).map(Driver::SqlServer)
+            }
+            Engine::MongoDb => {
+                mongodb::Connection::open(source, password, port).await.map(Box::new).map(Driver::MongoDb)
             }
         };
         let driver = match (driver.map_err(|error| tls::explain(error, source)), &tunnel) {
@@ -269,6 +277,7 @@ impl Session {
             Driver::Redis(c) => Canceller::Redis(c.canceller()),
             Driver::DynamoDb(c) => Canceller::DynamoDb(c.canceller()),
             Driver::SqlServer(c) => Canceller::SqlServer(c.canceller()),
+            Driver::MongoDb(c) => Canceller::MongoDb(c.canceller()),
         }
     }
 
@@ -288,6 +297,7 @@ impl Session {
             Driver::DynamoDb(c) => c.take_notices(),
             Driver::Joined(c) => c.take_notices(),
             Driver::SqlServer(c) => c.take_notices(),
+            Driver::MongoDb(c) => c.take_notices(),
             Driver::Mysql(_) | Driver::Sqlite(_) => Vec::new(),
         }
     }
@@ -508,23 +518,31 @@ impl Session {
     /// else edited the row) or several (a table without a primary key holds
     /// duplicates), everything is undone.
     pub async fn apply(&mut self, statements: &[String]) -> Result<()> {
-        if let Driver::DynamoDb(connection) = &mut self.driver {
-            let (started, applied) = (Instant::now(), connection.apply(statements).await);
-            if let Some(log) = &self.log {
-                log.add(&statements.join(";\n"), started, applied.as_ref().map(|()| None));
-            }
-            return applied;
+        let started = Instant::now();
+        let applied = match &mut self.driver {
+            Driver::DynamoDb(connection) => connection.apply(statements).await,
+            Driver::MongoDb(connection) => connection.apply(statements).await,
+            _ => return self.run_together(statements, true).await,
+        };
+        if let Some(log) = &self.log {
+            log.add(&statements.join(";\n"), started, applied.as_ref().map(|()| None));
         }
-        self.run_together(statements, true).await
+        applied
     }
 
     /// Runs statements that change the structure: either all of them, or none.
     ///
     /// MySQL commits each of these by itself, so there the ones before an error stay.
-    /// Neither does Redis undo anything.
+    /// Neither do Redis and MongoDB undo anything.
     pub async fn execute(&mut self, statements: &[String]) -> Result<()> {
         if let Driver::Redis(connection) = &mut self.driver {
             return connection.execute(statements).await;
+        }
+        if self.engine == Engine::MongoDb {
+            for (index, statement) in statements.iter().enumerate() {
+                self.query(statement, Window::first(1)).await.map_err(|error| mongodb::after(index, error))?;
+            }
+            return Ok(());
         }
         self.run_together(statements, false).await
     }
@@ -736,7 +754,9 @@ impl Session {
             (Engine::Mysql, false) => "EXPLAIN FORMAT=TREE ",
             (Engine::Mysql, true) => "EXPLAIN ANALYZE ",
             (Engine::Sqlite, _) => "EXPLAIN QUERY PLAN ",
-            (Engine::SqlServer | Engine::Redis | Engine::DynamoDb, _) => return Err(not_relational(self.engine)),
+            (Engine::SqlServer | Engine::Redis | Engine::DynamoDb | Engine::MongoDb, _) => {
+                return Err(not_relational(self.engine));
+            }
         };
         let rows = self.rows(&format!("{command}{sql}")).await;
         // Older servers have no trees.
@@ -752,7 +772,7 @@ impl Session {
         match self.engine {
             Engine::Postgres => plan::postgres(cell),
             Engine::Sqlite => Ok(plan::sqlite(&rows)),
-            Engine::SqlServer | Engine::Redis | Engine::DynamoDb => Err(not_relational(self.engine)),
+            Engine::SqlServer | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => Err(not_relational(self.engine)),
             Engine::Mysql => match plan::mysql_tree(cell) {
                 Some(plan) => Ok(plan),
                 None if analyze => {
@@ -804,6 +824,13 @@ impl Session {
                 let (started, catalog) = (Instant::now(), c.introspect().await);
                 if let Some(log) = &self.log {
                     log.add("-- ListTables, DescribeTable", started, catalog.as_ref().map(|_| None));
+                }
+                return catalog;
+            }
+            Driver::MongoDb(c) => {
+                let (started, catalog) = (Instant::now(), c.introspect().await);
+                if let Some(log) = &self.log {
+                    log.add("// listCollections, listIndexes", started, catalog.as_ref().map(|_| None));
                 }
                 return catalog;
             }
@@ -903,6 +930,7 @@ impl Session {
             Driver::Joined(c) => c.fetch(sql, window, sink).await,
             Driver::Redis(c) => c.fetch(sql, window, sink).await,
             Driver::DynamoDb(c) => c.fetch(sql, window, sink).await,
+            Driver::MongoDb(c) => c.fetch(sql, window, sink).await,
             Driver::SqlServer(c) => {
                 let finish = c.fetch(sql, with_cursor, window, sink).await;
                 // It says so itself. Some errors also end a transaction.
@@ -990,10 +1018,11 @@ fn transaction_control(sql: &str, engine: Engine) -> Option<bool> {
 
 /// For what the app does not offer on Redis.
 impl Session {
-    /// How to make a table of DynamoDB again, as JSON for the tools of AWS.
-    pub(crate) async fn dynamodb_table(&mut self, table: &str) -> Result<String> {
+    /// How to make a table of DynamoDB again, as JSON for the tools of AWS, or a collection of MongoDB.
+    pub(crate) async fn definition(&mut self, object: &DbObject) -> Result<String> {
         match &mut self.driver {
-            Driver::DynamoDb(c) => c.definition(table).await,
+            Driver::DynamoDb(c) => c.definition(&object.name).await,
+            Driver::MongoDb(c) => c.definition(&object.schema, &object.name).await,
             _ => Err(DbError::query(format!("{} describes its tables in SQL", self.engine.label()))),
         }
     }

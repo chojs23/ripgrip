@@ -92,15 +92,23 @@ impl TableTab {
         data.read(cx).grid.clone().update(cx, |grid, cx| grid.keep_layout(layout, cx));
         // Only an exact key saves DynamoDB from reading the whole table.
         let key = info.columns.iter().find(|column| column.primary_key).filter(|_| !source.engine.is_relational());
-        let filter_hint = key.map_or("id > 100 AND status = 'new'".to_owned(), |key| {
-            let example = if key.type_name == "number" { "1" } else { "'…'" };
-            format!("{} = {example}", edit::quote(source.engine, &key.name))
-        });
+        let filter_hint = match key {
+            _ if source.engine == Engine::MongoDb => "{status: \"new\", total: {$gt: 100}}".to_owned(),
+            Some(key) => {
+                let example = if key.type_name == "number" { "1" } else { "'…'" };
+                format!("{} = {example}", edit::quote(source.engine, &key.name))
+            }
+            None => "id > 100 AND status = 'new'".to_owned(),
+        };
         let filter = cx.new(|cx| {
             let field = InputState::new(window, cx).placeholder(filter_hint);
             field.default_value(page.filter.clone())
         });
-        let order_hint = if source.engine.is_relational() { "created_at DESC" } else { "" };
+        let order_hint = match source.engine {
+            Engine::MongoDb => "{created_at: -1}",
+            engine if engine.is_relational() => "created_at DESC",
+            _ => "",
+        };
         let order = cx.new(|cx| {
             let field = InputState::new(window, cx).placeholder(order_hint);
             field.default_value(page.order.clone())
@@ -127,7 +135,7 @@ impl TableTab {
                 DataEvent::Refresh => {}
                 DataEvent::Filter(condition) => {
                     let typed = tab.filter.read(cx).value();
-                    tab.filter(both(&typed, condition), window, cx);
+                    tab.filter(both(tab.engine(), &typed, condition), window, cx);
                 }
                 DataEvent::Arranged => tab.save_layout(cx),
             }),
@@ -433,7 +441,7 @@ impl TableTab {
     /// Sorts in the database, as the loaded page is only a part of the table.
     fn sort_by(&mut self, column: usize, window: &mut Window, cx: &mut Context<Self>) {
         // DynamoDB only sorts by the key, and only within one partition.
-        if !self.engine().is_relational() {
+        if !self.engine().can_sort() {
             return self.data.update(cx, |data, cx| data.arrange(cx, move |rows| next_sort(rows, column)));
         }
         let data = self.data(cx);
@@ -443,16 +451,17 @@ impl TableTab {
             Some(true) => Some((name, false)),
             Some(false) => None,
         };
-        let order = self.sort.as_ref().map_or_else(String::new, |(name, ascending)| {
-            format!("{}{}", edit::quote(self.engine(), name), if *ascending { "" } else { " DESC" })
-        });
+        let order = self
+            .sort
+            .as_ref()
+            .map_or_else(String::new, |(name, ascending)| edit::order_by(self.engine(), name, *ascending));
         self.order.update(cx, |field, cx| field.set_value(order, window, cx));
         self.request(self.page(0, cx), window, cx);
     }
 
     fn count(&mut self, cx: &mut Context<Self>) {
         // DynamoDB would have to read the whole table for that, which can cost a lot.
-        if !self.is_busy() && self.engine().is_relational() {
+        if !self.is_busy() && self.engine().can_sort() {
             let sql = edit::count_query(self.engine(), &self.schema, &self.table, &self.requested.filter);
             self.send(Command::Count(sql), cx);
         }
@@ -492,7 +501,7 @@ impl TableTab {
         let label = text_button("count", page_label(&data.result, self.total.as_deref()), colors.text)
             .text_size(SMALL_TEXT)
             .whitespace_nowrap()
-            .when(self.engine().is_relational(), |label| {
+            .when(self.engine().can_sort(), |label| {
                 label.tooltip(|window, cx| Tooltip::new(tr!("Count all rows")).build(window, cx))
             })
             .on_click(cx.listener(|tab, _, _, cx| tab.count(cx)));
@@ -532,8 +541,10 @@ impl TableTab {
             .child(panel_toggles(&self.data, window, cx))
     }
 
-    /// `WHERE` and `ORDER BY`, written as SQL and applied with Enter.
+    /// `WHERE` and `ORDER BY`, written as SQL and applied with Enter. MongoDB takes documents.
     fn filter_bar(&self, cx: &App) -> Div {
+        let is_mongo = self.engine() == Engine::MongoDb;
+        let (filter, order) = if is_mongo { ("FIND", "SORT") } else { ("WHERE", "ORDER BY") };
         let colors = palette(cx);
         let field = |name: &'static str, state| {
             let input = Input::new(state).aria_label(name).appearance(false).with_size(Size::Small).text_size(TEXT);
@@ -547,8 +558,8 @@ impl TableTab {
             .h(dp(30.))
             .font_family(code_font(cx))
             .text_size(TEXT)
-            .child(field("WHERE", &self.filter))
-            .child(field("ORDER BY", &self.order))
+            .child(field(filter, &self.filter))
+            .child(field(order, &self.order))
     }
 }
 

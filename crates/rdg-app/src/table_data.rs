@@ -15,6 +15,7 @@ use rdg_db::{
     key_edit::{KeyChange, KeyEdit},
     keys::KeyKind,
     navigate::Link,
+    shell::field,
     status::Stop,
 };
 
@@ -395,7 +396,8 @@ impl TableData {
     /// The first column worth filling in by hand in a new row.
     pub fn first_value_column(&self) -> usize {
         // A database with types often numbers the keys. Elsewhere they come first.
-        let is_open = |info: &ColumnInfo| !info.generated && !(info.primary_key && self.has_types());
+        let numbers_keys = self.has_types() || self.has_attributes() == Some(Engine::MongoDb);
+        let is_open = |info: &ColumnInfo| !info.generated && !(info.primary_key && numbers_keys);
         let by_hand = |info: &Option<ColumnInfo>| info.as_ref().is_some_and(is_open);
         self.info.iter().position(by_hand).unwrap_or(0)
     }
@@ -479,9 +481,12 @@ impl TableData {
     }
 
     /// Adds an empty row at the end, and returns its place in the grid.
-    /// Whether each row can have attributes that others do not have.
-    pub fn has_attributes(&self) -> bool {
-        matches!(&self.target, Some(Destination::Table(target)) if target.engine == Engine::DynamoDb)
+    /// The engine, if each row can have attributes that others do not have.
+    pub fn has_attributes(&self) -> Option<Engine> {
+        match &self.target {
+            Some(Destination::Table(target)) if !target.engine.is_relational() => Some(target.engine),
+            _ => None,
+        }
     }
 
     /// Makes room for another attribute, and returns its column. There may be one of this name.
@@ -489,7 +494,8 @@ impl TableData {
         if let Some(known) = self.result.columns.iter().position(|column| column.name == name) {
             return known;
         }
-        self.result.columns.push(attribute(name, type_name));
+        let column = if self.has_attributes() == Some(Engine::MongoDb) { field } else { attribute };
+        self.result.columns.push(column(name, type_name));
         self.info.push(Some(ColumnInfo { name: name.into(), type_name: type_name.into(), ..ColumnInfo::default() }));
         self.result.rows.iter_mut().for_each(|row| row.push(Value::Null));
         for row in &mut self.rows {
@@ -586,16 +592,22 @@ impl TableData {
             None => return Ok(Vec::new()),
         };
         let key = |row: &EditRow| {
-            let cells = self.info.iter().zip(&self.result.rows[row.loaded?]);
-            Some(RowKey::new(cells.filter_map(|(info, value)| Some((info.as_ref()?, value)))))
+            let cells = self.info.iter().zip(self.result.columns.iter().zip(&self.result.rows[row.loaded?]));
+            let cells: Vec<_> = cells
+                .filter_map(|(info, (column, value))| {
+                    Some((info.as_ref()?, edit::exact(target.engine, column, Some(value), value)))
+                })
+                .collect();
+            Some(RowKey::new(cells.iter().map(|(info, value)| (*info, value))))
         };
         let cells = |row: &EditRow| -> Vec<(String, NewValue)> {
-            let cells = self.info.iter().zip(row.values.iter().zip(&row.edits));
-            let cells = cells.filter_map(|(info, (value, edit))| {
+            let cells = self.info.iter().zip(row.values.iter().zip(&row.edits)).enumerate();
+            let cells = cells.filter_map(|(index, (info, (value, edit)))| {
                 let info = info.as_ref()?;
+                let old = self.loaded_value(row, index);
                 let value = match edit {
                     Edit::None => return None,
-                    Edit::Value => NewValue::Value(value.clone()),
+                    Edit::Value => NewValue::Value(edit::exact(target.engine, &self.result.columns[index], old, value)),
                     Edit::Default => NewValue::Default(info.default.clone()),
                 };
                 Some((info.name.clone(), value))

@@ -3,6 +3,7 @@
 //! In a query, [`query`] knows what every place is for. Everything else, such as `DROP TABLE`
 //! and the SQL of DynamoDB, only needs the word in front of the caret.
 
+mod mongo;
 mod query;
 mod routine;
 mod templates;
@@ -84,8 +85,10 @@ const LIMIT: usize = 50;
 
 /// `own` are the templates of the user.
 pub fn complete(catalog: Option<&Catalog>, own: &[Template], engine: Engine, text: &str, offset: usize) -> Completion {
-    if engine == Engine::Redis {
-        return redis_commands(text, offset);
+    match engine {
+        Engine::Redis => return redis_commands(text, offset),
+        Engine::MongoDb => return mongo::complete(catalog, own, text, offset),
+        _ => {}
     }
     match routine::complete(catalog, own, engine, text, offset) {
         Some(completion) => completion,

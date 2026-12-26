@@ -33,8 +33,8 @@ impl Session {
     /// Owners, rights and storage settings are left out: they belong to one server, and
     /// would be in the way on another.
     pub async fn ddl(&mut self, object: &DbObject) -> Result<String> {
-        if self.engine() == Engine::DynamoDb {
-            return self.dynamodb_table(&object.name).await;
+        if matches!(self.engine(), Engine::DynamoDb | Engine::MongoDb) {
+            return self.definition(object).await;
         }
         let statements = match (self.engine(), &object.kind) {
             (Engine::Postgres, ObjectKind::Table(kind)) => self.postgres_table(object, *kind).await?,
@@ -44,7 +44,7 @@ impl Session {
             (Engine::Mysql, kind) => self.mysql_object(object, kind).await?,
             (Engine::Sqlite, _) => self.sqlite_table(object).await?,
             (Engine::SqlServer, kind) => self.mssql_object(object, kind).await?,
-            (Engine::Redis | Engine::DynamoDb, _) => return Err(not_relational(self.engine())),
+            (Engine::Redis | Engine::DynamoDb | Engine::MongoDb, _) => return Err(not_relational(self.engine())),
         };
         if statements.is_empty() {
             return Err(DbError::query(format!("{} does not exist any more", object.name)));

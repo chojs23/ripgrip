@@ -162,7 +162,7 @@ pub fn enter(engine: Engine, schema: &str) -> Option<String> {
     match engine {
         Engine::Postgres => Some(format!("SET search_path = {name}")),
         Engine::Mysql => Some(format!("USE {name}")),
-        Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb => None,
+        Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => None,
     }
 }
 
@@ -180,7 +180,7 @@ impl Session {
             Engine::Mysql => self.mysql_structure(&mut structure).await?,
             Engine::Sqlite => self.sqlite_structure(&mut structure).await?,
             Engine::SqlServer => self.mssql_structure(&mut structure).await?,
-            engine @ (Engine::Redis | Engine::DynamoDb) => return Err(not_relational(engine)),
+            engine @ (Engine::Redis | Engine::DynamoDb | Engine::MongoDb) => return Err(not_relational(engine)),
         }
         structure.objects = in_order(structure.objects, self.engine().dialect());
         Ok(structure)

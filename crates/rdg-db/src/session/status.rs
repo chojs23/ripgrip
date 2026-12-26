@@ -92,6 +92,7 @@ impl Session {
         match &mut self.driver {
             Driver::Redis(connection) => return connection.status().await,
             Driver::DynamoDb(connection) => return connection.status().await,
+            Driver::MongoDb(connection) => return connection.status().await,
             _ => {}
         }
         match self.engine {
@@ -99,7 +100,7 @@ impl Session {
             Engine::Mysql => self.mysql_status().await,
             Engine::Sqlite => self.sqlite_status().await,
             Engine::SqlServer => self.mssql_status().await,
-            Engine::Redis | Engine::DynamoDb => {
+            Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
                 Err(DbError::query(format!("{} does not tell how it is doing", self.engine.label())))
             }
         }
@@ -141,6 +142,7 @@ impl Session {
     async fn sessions(&mut self) -> Result<Vec<ListedSession>> {
         let list = match &mut self.driver {
             Driver::Redis(connection) => connection.clients().await?,
+            Driver::MongoDb(connection) => connection.operations().await?,
             Driver::Postgres(_) => self.table(POSTGRES_SESSIONS).await?,
             Driver::Mysql(_) => self.table(MYSQL_SESSIONS).await?,
             Driver::SqlServer(_) => self.table(MSSQL_SESSIONS).await?,
@@ -155,6 +157,7 @@ impl Session {
         let command = session.command(stop);
         match &mut self.driver {
             Driver::Redis(connection) => connection.kill(&command).await,
+            Driver::MongoDb(connection) => connection.stop(session.id).await,
             Driver::Mysql(connection) => connection.kill(&command).await,
             Driver::SqlServer(connection) => connection.kill(&command).await,
             _ => Ok(self.first_row(&command).await?.text(0).starts_with('t')),

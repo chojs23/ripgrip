@@ -5,7 +5,7 @@ use std::ops::Range;
 use crate::{
     Dialect, Edit, Statement, Token, TokenKind,
     context::{relation, significant},
-    redis,
+    mongo, redis,
     routine::Routine,
     split,
 };
@@ -25,6 +25,9 @@ pub struct Warning {
 pub fn inspect(text: &str, dialect: Dialect) -> Vec<Warning> {
     if dialect == Dialect::Redis {
         return redis::inspect(text);
+    }
+    if dialect == Dialect::Mongo {
+        return mongo::inspect(text);
     }
     // DynamoDB only ever writes to one item, and there NULL is a value like others.
     if dialect == Dialect::PartiQl {

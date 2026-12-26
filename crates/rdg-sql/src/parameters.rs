@@ -58,7 +58,7 @@ impl ParameterStyles {
                         || after.starts_with(joins)
                         || self.read(after).is_some()
                         || hidden.places.last().is_some_and(|place| place.range.end == position);
-                    let sign = if is_name || dialect == Dialect::PartiQl { "_" } else { ":" };
+                    let sign = if is_name || matches!(dialect, Dialect::PartiQl | Dialect::Mongo) { "_" } else { ":" };
                     let word = format!("{sign}{}", "_".repeat(length - 1));
                     hidden.text.to_mut().replace_range(range.clone(), &word);
                     hidden.places.push(HiddenPlace { name, range, is_name });

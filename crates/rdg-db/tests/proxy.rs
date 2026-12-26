@@ -14,6 +14,7 @@ fn source(engine: Engine) -> DataSource {
         Engine::Postgres => ("postgres", "postgres"),
         Engine::Mysql => ("mysql", "root"),
         Engine::Redis => ("redis", ""),
+        Engine::MongoDb => ("mongo", "root"),
         Engine::DynamoDb => ("http://dynamodb:8000", "proxytest"),
         Engine::Sqlite | Engine::SqlServer => unreachable!("is not among them"),
     };
@@ -31,9 +32,13 @@ async fn connect(login: &ProxyLogin, source: &DataSource) -> rdg_db::Result<Sess
 #[ignore = "needs the servers of compose.yaml"]
 async fn servers_are_reached_through_a_proxy() {
     for kind in [ProxyKind::Socks5, ProxyKind::Http] {
-        for engine in [Engine::Postgres, Engine::Mysql, Engine::Redis] {
+        for engine in [Engine::Postgres, Engine::Mysql, Engine::Redis, Engine::MongoDb] {
             let mut session = connect(&login(kind, "rdg-proxy"), &source(engine)).await.unwrap();
-            let question = if engine == Engine::Redis { "ECHO 1" } else { "SELECT 1" };
+            let question = match engine {
+                Engine::Redis => "ECHO 1",
+                Engine::MongoDb => "db.version()",
+                _ => "SELECT 1",
+            };
             let (results, _) = session.query(question, Window::ALL).await.unwrap();
             assert_eq!(results[0].rows.len(), 1, "{engine:?} through {kind:?}");
         }

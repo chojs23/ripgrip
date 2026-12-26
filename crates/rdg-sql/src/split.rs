@@ -1,6 +1,6 @@
 use std::{ops::Range, sync::Arc};
 
-use crate::{Dialect, Token, TokenKind, lexer, redis, tokenize, tsql};
+use crate::{Dialect, Token, TokenKind, lexer, mongo, redis, tokenize, tsql};
 
 /// One statement in a script, without its delimiter or surrounding blank space.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,8 +13,8 @@ pub struct Statement {
 /// A semicolon does not always end a statement: routine and trigger bodies hold
 /// statements of their own. Postgres hides those inside dollar quotes, which the
 /// lexer already treats as one string. MySQL and SQLite spell the body out, so
-/// `BEGIN`/`CASE` and `END` are counted there. In Redis a line is a statement. For SQL Server see
-/// [`tsql`].
+/// `BEGIN`/`CASE` and `END` are counted there. In Redis a line is a statement. For the others see
+/// [`tsql`] and [`mongo`].
 pub fn split(text: &str, dialect: Dialect) -> Vec<Statement> {
     Splitter::new(dialect).split(text, true).0
 }
@@ -70,6 +70,7 @@ impl Splitter {
         match self.dialect {
             Dialect::Redis => return redis::cut(text, start),
             Dialect::TSql => return tsql::cut(text, start),
+            Dialect::Mongo => return mongo::cut(text, start),
             _ => {}
         }
         let (mut builder, mut position) = (Builder::default(), start);
@@ -167,7 +168,7 @@ pub fn statement_at(text: &str, offset: usize, dialect: Dialect) -> Option<State
 /// The queries in parentheses around `offset`, the innermost one first. The statement itself is
 /// not one of them.
 pub fn queries_at(text: &str, offset: usize, dialect: Dialect) -> Vec<Range<usize>> {
-    if dialect == Dialect::Redis {
+    if !dialect.is_sql() {
         return Vec::new();
     }
     let Some(statement) = statement_at(text, offset, dialect) else { return Vec::new() };

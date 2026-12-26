@@ -11,9 +11,9 @@ pub enum Value {
     Number(String),
     Text(String),
     Bytes(Vec<u8>),
-    /// `true`, a list, a map or a set, written as in [`crate::document`].
+    /// `true`, a list, a map, a set or a type of MongoDB, written as in [`crate::document`].
     ///
-    /// Only DynamoDB has them. There the types belong to the values and not to the columns, and
+    /// Only DynamoDB and MongoDB have them. There the types belong to the values and not to the columns, and
     /// a text can look the same.
     Document(String),
 }

@@ -31,7 +31,7 @@ pub fn key_type(engine: Engine) -> &'static str {
     match engine {
         Engine::Postgres => "integer",
         Engine::Mysql | Engine::SqlServer => "int",
-        Engine::Sqlite | Engine::Redis | Engine::DynamoDb => "INTEGER",
+        Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => "INTEGER",
     }
 }
 
@@ -186,7 +186,7 @@ impl Design {
                 Engine::SqlServer => {
                     mssql_comment(&self.schema, &old.name, None, &before.comment, &self.comment, false)
                 }
-                Engine::Sqlite | Engine::Redis | Engine::DynamoDb => None,
+                Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => None,
             });
         }
         // The last one, so that the others can use the old name.

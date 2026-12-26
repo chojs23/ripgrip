@@ -419,7 +419,7 @@ fn ddl_items(
     emit: &(impl Fn(Action, &mut App) + Clone + 'static),
 ) -> PopupMenu {
     // DynamoDB describes a table with JSON, which no console can run.
-    let to_console = ddl_of(nodes, DdlPlace::Console).filter(|_| engine.is_relational());
+    let to_console = ddl_of(nodes, DdlPlace::Console).filter(|_| engine != Engine::DynamoDb);
     let copy = ddl_of(nodes, DdlPlace::Clipboard);
     let items = [(tr!("DDL to Console"), to_console), (tr!("Copy DDL"), copy)];
     items.into_iter().filter_map(|(label, action)| Some((label, action?))).fold(menu, |menu, (label, action)| {
@@ -436,7 +436,8 @@ fn change_menu(
     emit: impl Fn(Action, &mut App) + Clone + 'static,
 ) -> PopupMenu {
     let (source, engine) = (node.source, *engine);
-    if !engine.is_relational() {
+    let is_relational = engine.is_relational();
+    if !is_relational && engine != Engine::MongoDb {
         return menu;
     }
     let mut entries = Vec::new();
@@ -449,9 +450,28 @@ fn change_menu(
     if can_have_schemas {
         entries.push((tr!("New Schema…"), Action::NewSchema(source)));
     }
-    if let Target::Schema(schema) | Target::Tables(schema) = &node.target {
+    if let Target::Schema(schema) | Target::Tables(schema) = &node.target
+        && is_relational
+    {
         entries.push((tr!("New Table…"), Action::EditTable { source, schema: schema.clone(), table: None }));
         entries.push((tr!("Import File as New Table…"), Action::ImportNew { source, schema: schema.clone() }));
+    }
+    if engine == Engine::MongoDb {
+        let in_console = |sql| Action::NewQuery { source, sql };
+        match &node.target {
+            Target::Schema(schema) | Target::Tables(schema) => {
+                entries.push((tr!("New Collection in Console"), in_console(template::collection(schema))));
+            }
+            // A database starts with its first collection.
+            Target::Source => {
+                let name = if database.is_empty() { "new_database" } else { database };
+                entries.push((tr!("New Collection in Console"), in_console(template::collection(name))));
+            }
+            Target::Object(table) if table.kind == ObjectKind::Table(TableKind::Table) => {
+                entries.push((tr!("New Index in Console"), in_console(template::index(table))));
+            }
+            _ => {}
+        }
     }
     if let Target::Schema(schema) = &node.target {
         entries.push((tr!("New View in Console"), Action::NewQuery { source, sql: template::view(engine, schema) }));
@@ -461,8 +481,14 @@ fn change_menu(
         Target::Schema(schema) => Some(Some(schema.clone())),
         _ => None,
     };
-    entries.extend(schema_to_run_in.map(|schema| (tr!("Run SQL File…"), Action::RunFile { source, schema })));
-    entries.extend(node.target.table_to_edit(source).map(|action| (tr!("Modify Table…"), action)));
+    entries.extend(
+        schema_to_run_in
+            .filter(|_| is_relational)
+            .map(|schema| (tr!("Run SQL File…"), Action::RunFile { source, schema })),
+    );
+    entries.extend(
+        node.target.table_to_edit(source).filter(|_| is_relational).map(|action| (tr!("Modify Table…"), action)),
+    );
     if let Target::Object(object @ DbObject { kind: ObjectKind::Routine { .. }, .. }) = &node.target
         && engine == Engine::Postgres
     {
@@ -475,7 +501,9 @@ fn change_menu(
         if let Item::Object(table) = &item
             && table.kind == ObjectKind::Table(TableKind::Table)
         {
-            entries.push((tr!("Import File…"), Action::Import { source, table: table.clone() }));
+            if is_relational {
+                entries.push((tr!("Import File…"), Action::Import { source, table: table.clone() }));
+            }
             entries.push((tr!("Truncate…"), Action::Truncate { source, table: table.clone() }));
         }
         if change::drop(engine, &item, false).is_some() {

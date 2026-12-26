@@ -1,9 +1,12 @@
 //! Conditions that find rows by the value of one of their cells.
 
-use crate::{Column, Engine, Value, ValueKind, edit};
+use crate::{Column, Engine, Value, ValueKind, document::Node, edit, shell};
 
 /// What the user may want of the other rows, as SQL for a `WHERE`.
 pub fn conditions(engine: Engine, column: &Column, value: &Value) -> Vec<String> {
+    if engine == Engine::MongoDb {
+        return filters(column, value);
+    }
     let name = edit::quote(engine, &column.name);
     let null = match engine {
         // An item of DynamoDB does not have the attribute at all.
@@ -21,9 +24,38 @@ pub fn conditions(engine: Engine, column: &Column, value: &Value) -> Vec<String>
     operators.iter().map(|operator| format!("{name} {operator} {literal}")).chain(null).collect()
 }
 
+/// The same for MongoDB. There `null` also finds documents without the field.
+fn filters(column: &Column, value: &Value) -> Vec<String> {
+    let filter = |operator: &str, node: Node| {
+        let test = if operator.is_empty() { node } else { Node::Map(vec![(operator.into(), node)]) };
+        Node::Map(vec![(column.name.clone(), test)]).to_shell()
+    };
+    let null = ["", "$ne"].map(|operator| filter(operator, Node::Null));
+    if *value == Value::Null || column.kind == ValueKind::Json {
+        return null.into();
+    }
+    let value = Node::from(&edit::exact(Engine::MongoDb, column, Some(value), value));
+    let has_order = matches!(column.kind, ValueKind::Number | ValueKind::DateTime);
+    let operators: &[&str] = if has_order { &["", "$ne", "$gte", "$lte"] } else { &["", "$ne"] };
+    operators.iter().map(|operator| filter(operator, value.clone())).chain(null).collect()
+}
+
 /// Rows have to match both. The first one is what the user has typed so far.
-pub fn both(typed: &str, condition: &str) -> String {
+pub fn both(engine: Engine, typed: &str, condition: &str) -> String {
     let typed = typed.trim();
+    if engine == Engine::MongoDb && !typed.is_empty() {
+        let typed = shell::document(typed);
+        return match (shell::value(&typed), shell::value(condition)) {
+            // A field can only be there once.
+            (Ok(Node::Map(mut all)), Ok(Node::Map(more)))
+                if all.iter().all(|(name, _)| more.iter().all(|(other, _)| name != other)) =>
+            {
+                all.extend(more);
+                Node::Map(all).to_shell()
+            }
+            _ => format!("{{$and: [{typed}, {condition}]}}"),
+        };
+    }
     let mut words = typed.split(|letter: char| !letter.is_alphanumeric());
     match typed {
         "" => condition.to_owned(),
@@ -48,8 +80,14 @@ mod tests {
         let missing = conditions(Engine::DynamoDb, &status, &Value::Null);
         assert_eq!(missing, ["\"status\" IS MISSING", "\"status\" IS NOT MISSING"]);
 
-        assert_eq!(both(" ", "b = 2"), "b = 2");
-        assert_eq!(both("a = 1", "b = 2"), "a = 1 AND b = 2");
-        assert_eq!(both("a = 1 or c = 3", "b = 2"), "(a = 1 or c = 3) AND b = 2");
+        let id = Column { type_name: "objectId".into(), ..column("customer", ValueKind::Text) };
+        let found = conditions(Engine::MongoDb, &id, &Value::Text("65a1b2c3d4e5f60718293a4b".into()));
+        assert_eq!(found[0], r#"{customer: ObjectId("65a1b2c3d4e5f60718293a4b")}"#);
+        assert_eq!(both(Engine::MongoDb, "n: {$gt: 1}", "{a: 2}"), "{n: {$gt: 1}, a: 2}");
+        assert_eq!(both(Engine::MongoDb, "{a: {$gt: 1}}", "{a: 2}"), "{$and: [{a: {$gt: 1}}, {a: 2}]}");
+
+        assert_eq!(both(Engine::Mysql, " ", "b = 2"), "b = 2");
+        assert_eq!(both(Engine::Mysql, "a = 1", "b = 2"), "a = 1 AND b = 2");
+        assert_eq!(both(Engine::Mysql, "a = 1 or c = 3", "b = 2"), "(a = 1 or c = 3) AND b = 2");
     }
 }

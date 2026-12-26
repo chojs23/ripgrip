@@ -1,12 +1,15 @@
-//! Values with parts, such as the maps and lists of DynamoDB.
+//! Values with parts, such as the maps and lists of DynamoDB and MongoDB.
 //!
 //! They are shown and typed as JSON, with two additions for what JSON does not have: `<<1, 2>>`
-//! is a set, and `X'00ff'` holds bytes. Both are also how PartiQL and SQL write them.
+//! is a set, and `X'00ff'` holds bytes. Both are also how PartiQL and SQL write them. Values of
+//! MongoDB can have more types, such as `ObjectId("…")`. See [`crate::shell`].
 
+use base64::prelude::{BASE64_STANDARD, Engine as _};
+use rdg_sql::mongo::is_plain_name;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Column, Value, ValueKind,
+    Column, Value, ValueKind, shell,
     value::{hex, is_plain_number, unhex},
 };
 
@@ -24,6 +27,11 @@ pub enum Node {
     List(Vec<Node>),
     Map(Vec<(String, Node)>),
     Set(Vec<Node>),
+    /// A type that only MongoDB has, as its shell writes it: `ISODate("2026-01-02")`.
+    Call {
+        name: String,
+        arguments: Vec<Node>,
+    },
 }
 
 /// The types that an attribute of DynamoDB can have.
@@ -48,7 +56,9 @@ impl From<Node> for Value {
             Node::Number(text) => Value::Number(text),
             Node::String(text) => Value::Text(text),
             Node::Bytes(bytes) => Value::Bytes(bytes),
-            Node::Bool(_) | Node::List(_) | Node::Map(_) | Node::Set(_) => Value::Document(node.to_text()),
+            Node::Bool(_) | Node::List(_) | Node::Map(_) | Node::Set(_) | Node::Call { .. } => {
+                Value::Document(node.to_text())
+            }
         }
     }
 }
@@ -72,13 +82,15 @@ enum Notation {
     /// Without the additions, for programs that only know JSON.
     Json,
     PartiQl,
+    /// The shell of MongoDB.
+    Shell,
 }
 
 impl Node {
     /// Reads all of the text. Strings can have the quotes of JSON or those of SQL.
     pub fn parse(text: &str) -> Option<Self> {
-        let (node, end) = Self::parse_start(text)?;
-        text[end..].trim().is_empty().then_some(node)
+        let whole = |(node, end): (Self, usize)| text[end..].trim().is_empty().then_some(node);
+        Self::parse_start(text).and_then(whole).or_else(|| shell::value(text).ok())
     }
 
     /// Reads the value at the start of the text, and tells where it ends.
@@ -88,7 +100,7 @@ impl Node {
         Some((node, parser.at))
     }
 
-    /// As DynamoDB calls it.
+    /// As DynamoDB calls it, if it has the type.
     pub fn type_name(&self) -> &'static str {
         match self {
             Node::Null => "null",
@@ -99,6 +111,7 @@ impl Node {
             Node::List(_) => "list",
             Node::Map(_) => "map",
             Node::Set(_) => "set",
+            Node::Call { .. } => shell::type_of(self),
         }
     }
 
@@ -112,6 +125,10 @@ impl Node {
 
     pub fn to_partiql(&self) -> String {
         self.written(Notation::PartiQl)
+    }
+
+    pub fn to_shell(&self) -> String {
+        self.written(Notation::Shell)
     }
 
     fn written(&self, notation: Notation) -> String {
@@ -128,29 +145,53 @@ impl Node {
             Node::Number(text) => out.push_str(text),
             Node::String(text) => write_string(text, notation, out),
             Node::Bytes(bytes) if notation == Notation::Json => out.push_str(&format!("\"0x{}\"", hex(bytes))),
+            Node::Bytes(bytes) if notation == Notation::Shell => {
+                out.push_str(&format!("BinData(0, \"{}\")", BASE64_STANDARD.encode(bytes)));
+            }
             Node::Bytes(bytes) => out.push_str(&format!("X'{}'", hex(bytes))),
-            Node::Set(parts) if notation != Notation::Json => write_parts(["<<", ">>"], parts, notation, out),
+            Node::Set(parts) if !matches!(notation, Notation::Json | Notation::Shell) => {
+                write_parts(["<<", ">>"], parts, notation, out);
+            }
             Node::List(parts) | Node::Set(parts) => write_parts(["[", "]"], parts, notation, out),
             Node::Map(parts) => {
                 out.push('{');
                 for (index, (name, node)) in parts.iter().enumerate() {
                     if index > 0 {
-                        out.push(',');
+                        out.push_str(notation.comma());
                     }
-                    write_string(name, notation, out);
-                    out.push(':');
+                    match notation {
+                        Notation::Shell if is_plain_name(name) => out.push_str(name),
+                        _ => write_string(name, notation, out),
+                    }
+                    out.push_str(if notation == Notation::Shell { ": " } else { ":" });
                     node.write(notation, out);
                 }
                 out.push('}');
             }
+            Node::Call { name, arguments } if notation == Notation::Json => match (name.as_str(), arguments.as_slice())
+            {
+                ("NumberLong" | "NumberDecimal", [Node::String(text)]) if is_plain_number(text) => out.push_str(text),
+                ("ObjectId" | "ISODate" | "UUID", [text]) => text.write(notation, out),
+                _ => write_string(&self.to_text(), notation, out),
+            },
+            Node::Call { name, arguments } => {
+                out.push_str(name);
+                write_parts(["(", ")"], arguments, notation, out);
+            }
         }
+    }
+}
+
+impl Notation {
+    fn comma(self) -> &'static str {
+        if self == Notation::Shell { ", " } else { "," }
     }
 }
 
 fn write_string(text: &str, notation: Notation, out: &mut String) {
     match notation {
         Notation::PartiQl => out.push_str(&format!("'{}'", text.replace('\'', "''"))),
-        Notation::Shown | Notation::Json => out.push_str(&serde_json::Value::from(text).to_string()),
+        Notation::Shown | Notation::Json | Notation::Shell => out.push_str(&serde_json::Value::from(text).to_string()),
     }
 }
 
@@ -158,7 +199,7 @@ fn write_parts([open, close]: [&str; 2], parts: &[Node], notation: Notation, out
     out.push_str(open);
     for (index, part) in parts.iter().enumerate() {
         if index > 0 {
-            out.push(',');
+            out.push_str(notation.comma());
         }
         part.write(notation, out);
     }
@@ -292,7 +333,7 @@ impl Spacing {
     /// round long numbers.
     pub fn apply(self, document: &str) -> String {
         let mut out = String::with_capacity(document.len());
-        let (mut rest, mut depth) = (document.trim(), 0_usize);
+        let (mut rest, mut depth, mut in_call) = (document.trim(), 0_usize, false);
         let line = |out: &mut String, depth: usize| {
             if self == Spacing::Lines {
                 out.push('\n');
@@ -320,6 +361,12 @@ impl Spacing {
                     }
                     out.push_str(part);
                 }
+                "(" | ")" => {
+                    out.push_str(part);
+                    in_call = part == "(";
+                }
+                // `BinData(0, "…")` is one value.
+                "," if in_call => out.push_str(", "),
                 "," => {
                     out.push(',');
                     line(&mut out, depth);

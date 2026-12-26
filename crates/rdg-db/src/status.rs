@@ -50,7 +50,7 @@ pub enum Stop {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListedSession {
     engine: Engine,
-    id: u64,
+    pub(crate) id: u64,
     pub user: Option<String>,
     pub client: Option<String>,
     /// What it runs now, or has run last.
@@ -87,6 +87,7 @@ impl ListedSession {
                 ("id", "last command", false)
             }
             Engine::SqlServer => ("id", "query", text("state").is_some_and(|state| state != "sleeping")),
+            Engine::MongoDb => ("id", "query", text("state").as_deref() == Some("active")),
             Engine::Sqlite | Engine::DynamoDb => return None,
         };
         let user = text("user");
@@ -103,6 +104,7 @@ impl ListedSession {
             (Engine::Mysql, Stop::Query) => format!("KILL QUERY {id}"),
             (Engine::Mysql, Stop::Session) => format!("KILL CONNECTION {id}"),
             (Engine::Redis, _) => format!("CLIENT KILL ID {id}"),
+            (Engine::MongoDb, _) => format!("db.killOp({id})"),
             // It cannot stop the query of somebody else without the session.
             (Engine::SqlServer, _) => format!("KILL {id}"),
             (_, Stop::Query) => format!("SELECT pg_cancel_backend({id})"),

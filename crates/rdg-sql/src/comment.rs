@@ -5,7 +5,11 @@ use crate::{Dialect, Edit, TokenKind, lines::Change, lines::touched_lines, token
 /// Puts a comment sign before the lines that the selection touches, or takes it away again when
 /// all of them have it. Blank lines stay as they are.
 pub fn toggle_comment(text: &str, selection: Range<usize>, dialect: Dialect) -> Edit {
-    let sign = if dialect == Dialect::Redis { "#" } else { "--" };
+    let sign = match dialect {
+        Dialect::Redis => "#",
+        Dialect::Mongo => "//",
+        _ => "--",
+    };
     let Range { start, end } = touched_lines(text, selection);
     let lines: Vec<&str> = text[start..end].split('\n').collect();
 
@@ -63,7 +67,7 @@ pub fn title_before(text: &str, start: usize) -> Option<&str> {
     let line = before[before.rfind('\n').map_or(0, |end| end + 1)..].trim_start();
     let inside = match line.strip_prefix("/*") {
         Some(rest) => rest.strip_suffix("*/")?,
-        None => line.strip_prefix("--").or_else(|| line.strip_prefix('#'))?,
+        None => ["--", "#", "//"].iter().find_map(|sign| line.strip_prefix(sign))?,
     };
     let title = inside.trim_matches(|letter: char| letter.is_whitespace() || "-=*#+".contains(letter));
     (!title.is_empty() && title.chars().count() <= LONGEST).then_some(title)

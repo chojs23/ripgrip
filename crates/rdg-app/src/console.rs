@@ -23,9 +23,9 @@ use gpui_kit::{
 };
 use rdg_db::{
     Charset, Console, DataSource, DbError, DbObject, Ended, Engine, Finish, RunScope, TabContent, TextFormat,
-    Window as RowWindow,
+    Window as RowWindow, shell::collection_of,
 };
-use rdg_sql::{Bound, StatementKind, completion_context, inspect, statement_kind, title_before, tokenize};
+use rdg_sql::{Bound, StatementKind, completion_context, inspect, mongo, statement_kind, title_before, tokenize};
 use uuid::Uuid;
 
 use crate::{
@@ -659,7 +659,8 @@ impl ConsoleTab {
         if risks.is_empty() {
             return self.run_parts(parts, window, cx);
         }
-        let title = if self.source.engine.has_tables() { tr!("Run Without WHERE?") } else { tr!("Run This Command?") };
+        let is_sql = self.source.engine.dialect().is_sql();
+        let title = if is_sql { tr!("Run Without WHERE?") } else { tr!("Run This Command?") };
         let question = Question { title, message: risks.join("\n"), button: tr!("Run") };
         let tab = cx.weak_entity();
         ask(question, window, cx, move |window, cx| {
@@ -1082,6 +1083,9 @@ impl ConsoleTab {
         if !self.source.engine.has_tables() {
             return sql.split_ascii_whitespace().next().unwrap_or_default().to_ascii_uppercase();
         }
+        if self.source.engine == Engine::MongoDb {
+            return collection_of(sql).unwrap_or_else(|| tr!("result").into());
+        }
         let context = completion_context(sql, sql.len(), self.source.engine.dialect());
         context.relations.into_iter().next().map_or_else(|| tr!("result").into(), |r| r.name)
     }
@@ -1273,6 +1277,10 @@ impl Render for ConsoleTab {
 }
 
 fn changes_schema(sql: &str, engine: Engine) -> bool {
+    if engine == Engine::MongoDb {
+        let changes = |name: &str| ["create", "drop", "rename"].iter().any(|start| name.starts_with(start));
+        return mongo::calls(sql).iter().any(|(name, _)| changes(name));
+    }
     if !engine.is_relational() {
         return false;
     }

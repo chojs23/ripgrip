@@ -209,7 +209,7 @@ fn settings_to_read(engine: Engine) -> &'static [&'static str] {
                  SET TRANSACTION ISOLATION LEVEL REPEATABLE READ",
             "BEGIN TRANSACTION",
         ],
-        Engine::Redis | Engine::DynamoDb => &[],
+        Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
     }
 }
 
@@ -229,7 +229,7 @@ fn settings_to_run(engine: Engine) -> &'static [&'static str] {
         Engine::Sqlite => &["PRAGMA foreign_keys = OFF", "BEGIN"],
         // The language of a login can swap day and month.
         Engine::SqlServer => &["SET XACT_ABORT ON", "SET DATEFORMAT ymd", "BEGIN TRANSACTION"],
-        Engine::Redis | Engine::DynamoDb => &[],
+        Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
     }
 }
 

@@ -664,7 +664,7 @@ impl Family {
                 Family::Moment => "datetimeoffset".into(),
                 Family::Uuid => "uniqueidentifier".into(),
             },
-            (Engine::Sqlite | Engine::Redis | Engine::DynamoDb, family) => match family {
+            (Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb, family) => match family {
                 Family::Bool => "BOOLEAN".into(),
                 Family::Integer(_) => "INTEGER".into(),
                 Family::Decimal(digits) => with("DECIMAL", digits),

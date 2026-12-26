@@ -190,7 +190,7 @@ impl Routine {
     /// not known here.
     pub fn new(text: &str, statement: Range<usize>, dialect: Dialect) -> Option<Self> {
         // Those of SQL Server are not taken apart yet.
-        if matches!(dialect, Dialect::Redis | Dialect::PartiQl | Dialect::TSql) {
+        if matches!(dialect, Dialect::Redis | Dialect::PartiQl | Dialect::TSql | Dialect::Mongo) {
             return None;
         }
         // Most statements are something else, and one with a lot of data takes long to read.

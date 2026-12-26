@@ -1,6 +1,11 @@
 //! SQL for the user to go on from.
 
-use crate::{DbObject, Engine, ObjectKind, RoutineKind, change::path, complete::identifier};
+use crate::{
+    DbObject, Engine, ObjectKind, RoutineKind, Value,
+    change::path,
+    complete::identifier,
+    edit::{collection_path, literal},
+};
 
 /// The parts between commas, except for commas in parentheses.
 pub fn split_list(text: &str) -> Vec<&str> {
@@ -75,7 +80,25 @@ fn parameter_name(argument: &str) -> Option<String> {
     (is_word && !is_type && !name.starts_with(|c: char| c.is_ascii_digit())).then(|| name.to_owned())
 }
 
+/// A collection of MongoDB. It also makes the database, if that does not exist yet.
+pub fn collection(database: &str) -> String {
+    format!(
+        "db.getSiblingDB({}).createCollection(\"new_collection\")",
+        literal(Engine::MongoDb, &Value::Text(database.into()))
+    )
+}
+
+pub fn index(table: &DbObject) -> String {
+    format!("{}.createIndex({{field: 1}}, {{unique: false}})", collection_path(&table.schema, &table.name))
+}
+
 pub fn view(engine: Engine, schema: &str) -> String {
+    if engine == Engine::MongoDb {
+        let database = literal(engine, &Value::Text(schema.into()));
+        return format!(
+            "db.getSiblingDB({database}).createView(\"new_view\", \"collection\", [\n  {{$match: {{}}}},\n])"
+        );
+    }
     format!("CREATE VIEW {} AS\nSELECT *\nFROM ", path(engine, schema, "new_view"))
 }
 

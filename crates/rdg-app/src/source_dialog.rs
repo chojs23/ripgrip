@@ -578,6 +578,7 @@ fn database_hint(engine: Engine) -> &'static str {
         Engine::Redis => tr!("A number, 0 if empty"),
         Engine::DynamoDb => tr!("eu-west-1, or that of the profile if empty"),
         Engine::SqlServer => tr!("That of the user if empty"),
+        Engine::MongoDb => tr!("All databases if empty"),
         _ => "",
     }
 }

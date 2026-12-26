@@ -5,7 +5,7 @@ use super::*;
 impl Driver {
     /// Chooses something in a submenu of the menu of a cell.
     #[track_caller]
-    fn choose_below_cell(&mut self, column: &str, row: usize, menu: &str, item: &str) {
+    pub fn choose_below_cell(&mut self, column: &str, row: usize, menu: &str, item: &str) {
         self.choose_in_cell(column, row, menu);
         self.click_role(Role::MenuItem, item);
     }

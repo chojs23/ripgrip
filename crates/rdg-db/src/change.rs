@@ -5,7 +5,8 @@ use std::collections::HashSet;
 use crate::{
     Catalog, DbObject, Engine, ObjectKind, RoutineKind, TableKind, Value,
     complete::identifier,
-    edit::{literal, quote},
+    document::Node,
+    edit::{collection_path, literal, quote},
 };
 
 /// Something in a database that can be changed by itself.
@@ -82,9 +83,12 @@ pub(crate) fn signature(engine: Engine, object: &DbObject) -> String {
 
 /// `None` if the engine has no statement for this.
 pub fn rename(engine: Engine, item: &Item, name: &str) -> Option<String> {
+    if engine == Engine::MongoDb {
+        return mongodb_rename(item, name);
+    }
     let to = identifier(engine, name);
     Some(match (engine, item) {
-        (Engine::Redis | Engine::DynamoDb, _) => return None,
+        (Engine::Redis | Engine::DynamoDb | Engine::MongoDb, _) => return None,
         (Engine::Postgres, Item::Schema(old)) => format!("ALTER SCHEMA {} RENAME TO {to}", identifier(engine, old)),
         (_, Item::Schema(_)) => return None,
         (Engine::SqlServer, item) => return mssql_rename(item, name),
@@ -146,6 +150,27 @@ fn mssql_text(text: &str) -> String {
     literal(Engine::SqlServer, &Value::Text(text.to_owned()))
 }
 
+/// Views cannot get another name, and neither can databases and indexes.
+fn mongodb_rename(item: &Item, name: &str) -> Option<String> {
+    let Item::Object(DbObject { schema, name: old, kind: ObjectKind::Table(TableKind::Table) }) = item else {
+        return None;
+    };
+    Some(format!("{}.renameCollection({})", collection_path(schema, old), Node::String(name.into()).to_shell()))
+}
+
+/// A field belongs to each document by itself, so it cannot be dropped here.
+fn mongodb_drop(item: &Item) -> Option<String> {
+    let text = |text: &str| Node::String(text.into()).to_shell();
+    Some(match item {
+        Item::Schema(name) => format!("db.getSiblingDB({}).dropDatabase()", text(name)),
+        Item::Object(object) => format!("{}.drop()", collection_path(&object.schema, &object.name)),
+        Item::Part { table, name, kind: PartKind::Index } => {
+            format!("{}.dropIndex({})", collection_path(&table.schema, &table.name), text(name))
+        }
+        Item::Part { .. } => return None,
+    })
+}
+
 /// Sets the comment of a table or a view, or of one of its columns. It is a property with a name that
 /// all tools agree on. `None` if there is nothing to change.
 pub(crate) fn mssql_comment(
@@ -179,6 +204,9 @@ pub fn can_cascade(engine: Engine) -> bool {
 
 /// `None` if the engine has no statement for this.
 pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
+    if engine == Engine::MongoDb {
+        return mongodb_drop(item);
+    }
     let sql = match item {
         Item::Schema(_) if engine == Engine::Sqlite => return None,
         Item::Schema(name) => format!("DROP SCHEMA {}", identifier(engine, name)),
@@ -187,7 +215,7 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
             let alter = format!("ALTER TABLE {} DROP", signature(engine, table));
             let quoted = identifier(engine, name);
             match (engine, kind) {
-                (Engine::Redis | Engine::DynamoDb, _) => return None,
+                (Engine::Redis | Engine::DynamoDb | Engine::MongoDb, _) => return None,
                 (_, PartKind::Column) => format!("{alter} COLUMN {quoted}"),
                 (Engine::Sqlite, PartKind::Constraint | PartKind::ForeignKey) => return None,
                 (Engine::Mysql, PartKind::Index) => format!("{alter} INDEX {quoted}"),
@@ -255,6 +283,7 @@ pub fn truncate(engine: Engine, table: &DbObject, cascade: bool) -> String {
     let path = signature(engine, table);
     match engine {
         Engine::Sqlite => format!("DELETE FROM {path}"),
+        Engine::MongoDb => format!("{}.deleteMany({{}})", collection_path(&table.schema, &table.name)),
         _ if cascade && can_cascade(engine) => format!("TRUNCATE TABLE {path} CASCADE"),
         _ => format!("TRUNCATE TABLE {path}"),
     }

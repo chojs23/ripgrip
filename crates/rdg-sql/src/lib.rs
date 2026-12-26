@@ -4,7 +4,7 @@
 //! holds SQL that is half typed, so the analysis has to give a useful answer for
 //! text a strict parser would reject.
 //!
-//! The console of Redis asks the same questions about its commands, so they are here too.
+//! The consoles of Redis and MongoDB ask the same questions about their commands, so they are here too.
 
 mod comment;
 mod context;
@@ -16,6 +16,7 @@ mod lexer;
 mod lines;
 mod live;
 mod meaning;
+pub mod mongo;
 pub mod outline;
 mod parameters;
 pub mod partiql;
@@ -56,6 +57,15 @@ pub enum Dialect {
     PartiQl,
     /// The SQL of SQL Server, see [`tsql`].
     TSql,
+    /// The shell of MongoDB, see [`mongo`]. This is no SQL either.
+    Mongo,
+}
+
+impl Dialect {
+    /// Whether statements have clauses, keywords and names as in SQL.
+    pub fn is_sql(self) -> bool {
+        !matches!(self, Dialect::Redis | Dialect::Mongo)
+    }
 }
 
 /// A change to a text: what `range` holds becomes `text`.
@@ -83,6 +93,9 @@ pub fn statement_kind(sql: &str, dialect: Dialect) -> StatementKind {
             Some(Effect::Writes) => StatementKind::Write,
             Some(Effect::Connection) | None => StatementKind::Other,
         };
+    }
+    if dialect == Dialect::Mongo {
+        return mongo::kind(sql);
     }
     let mut words = tokenize(sql, dialect)
         .into_iter()

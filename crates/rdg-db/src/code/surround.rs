@@ -39,7 +39,7 @@ const TEXT: &str = "'${selected}'";
 /// All that can go around the selection, or around the word at the caret. The templates of the
 /// user are among them if they have a place for it.
 pub fn surround(engine: Engine, text: &str, selection: Range<usize>, templates: &[Template]) -> Vec<Change> {
-    if engine == Engine::Redis {
+    if !engine.dialect().is_sql() {
         return Vec::new();
     }
     let selection = if selection.is_empty() { extend(engine, text, selection) } else { selection };

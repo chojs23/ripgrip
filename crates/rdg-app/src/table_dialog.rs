@@ -545,7 +545,7 @@ fn common_types(engine: Engine) -> Vec<SharedString> {
             "uniqueidentifier",
             "varbinary(max)",
         ],
-        Engine::Redis | Engine::DynamoDb => &[],
+        Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
     };
     types.iter().map(|name| SharedString::from(*name)).collect()
 }

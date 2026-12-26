@@ -165,7 +165,7 @@ impl CatalogQueries {
             Engine::Mysql => mysql(database),
             Engine::Sqlite => sqlite(schemas),
             Engine::SqlServer => mssql(),
-            Engine::Redis | Engine::DynamoDb => unreachable!("their drivers read the catalog"),
+            Engine::Redis | Engine::DynamoDb | Engine::MongoDb => unreachable!("their drivers read the catalog"),
         }
     }
 }

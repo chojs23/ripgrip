@@ -1,8 +1,11 @@
 //! Turns grid edits into SQL.
 
+use rdg_sql::mongo::{DATABASE_METHODS, is_plain_name};
+
 use crate::{
     Catalog, Column, ColumnInfo, Engine, Origin, ResultSet, Value, ValueKind,
     document::{Node, is_json_document, json_problem},
+    shell,
     value::{hex, unhex},
 };
 
@@ -116,8 +119,10 @@ impl RowChange {
     pub fn to_sql(&self, target: &EditTarget) -> String {
         let engine = target.engine;
         let table = qualified(engine, &target.schema, &target.table);
-        if engine == Engine::DynamoDb {
-            return self.to_partiql(&table);
+        match engine {
+            Engine::DynamoDb => return self.to_partiql(&table),
+            Engine::MongoDb => return self.to_shell(&table),
+            _ => {}
         }
         match self {
             RowChange::Insert { values, .. } if values.is_empty() => match engine {
@@ -159,6 +164,47 @@ impl RowChange {
             RowChange::Delete { key } => format!("DELETE FROM {table} WHERE {}", key.condition(engine)),
         }
     }
+
+    /// A field without a value stays away from a new document, but it can also hold nothing.
+    fn to_shell(&self, collection: &str) -> String {
+        let fields = |values: &[(String, NewValue)]| -> Vec<(String, Node)> {
+            let value = |(name, new): &(String, NewValue)| match new {
+                NewValue::Value(value) => Some((name.clone(), Node::from(value))),
+                NewValue::Default(_) => None,
+            };
+            values.iter().filter_map(value).collect()
+        };
+        let filter = |key: &RowKey| {
+            let columns = key.columns.iter().map(|column| (column.name.clone(), Node::from(&column.value)));
+            Node::Map(columns.collect()).to_shell()
+        };
+        match self {
+            RowChange::Insert { values, .. } => {
+                format!("{collection}.insertOne({})", Node::Map(fields(values)).to_shell())
+            }
+            RowChange::Update { key, set } => {
+                let set = fields(set);
+                // For `$set`, a dot leads into another document.
+                let is_plain = |(name, _): &(String, Node)| !name.contains('.') && !name.starts_with('$');
+                let update = if set.iter().all(is_plain) {
+                    Node::Map(vec![("$set".into(), Node::Map(set))])
+                } else {
+                    Node::List(set.into_iter().map(set_exactly).collect())
+                };
+                format!("{collection}.updateOne({}, {})", filter(key), update.to_shell())
+            }
+            RowChange::Delete { key } => format!("{collection}.deleteOne({})", filter(key)),
+        }
+    }
+}
+
+/// The stage that writes a field of this very name.
+fn set_exactly((name, value): (String, Node)) -> Node {
+    let map = |parts: Vec<(&str, Node)>| Node::Map(parts.into_iter().map(|(name, node)| (name.into(), node)).collect());
+    let literal = |node| map(vec![("$literal", node)]);
+    let input = Node::String("$$ROOT".into());
+    let field = map(vec![("field", literal(Node::String(name))), ("input", input), ("value", literal(value))]);
+    map(vec![("$replaceWith", map(vec![("$setField", field)]))])
 }
 
 // ----------------------------------------------------------------------------
@@ -169,10 +215,38 @@ impl RowChange {
 ///
 /// A server without types for its columns accepts everything. A typing error in a number would
 /// make a text of it, and nobody would notice before some program fails to read it.
+///
+/// The types of MongoDB go by the names of the others here, as far as there are any.
 fn type_to_keep<'a>(column: &'a Column, old: Option<&Value>) -> &'a str {
+    family(exact_type(column, old))
+}
+
+fn exact_type<'a>(column: &'a Column, old: Option<&Value>) -> &'a str {
+    // If all values of a column have such a type, its cells do not show it.
+    if matches!(&*column.type_name, "objectId" | "date" | "uuid" | "int" | "long" | "double" | "decimal") {
+        return &column.type_name;
+    }
     match old {
         None | Some(Value::Null) => &column.type_name,
         Some(old) => Node::from(old).type_name(),
+    }
+}
+
+fn family(type_name: &str) -> &str {
+    match type_name {
+        "int" | "long" | "double" | "decimal" => "number",
+        "bool" => "boolean",
+        "array" => "list",
+        "object" => "map",
+        other => other,
+    }
+}
+
+/// The value with the type that its cell does not show, for a statement.
+pub fn exact(engine: Engine, column: &Column, old: Option<&Value>, value: &Value) -> Value {
+    match engine {
+        Engine::MongoDb => shell::exact(exact_type(column, old), value).into(),
+        _ => value.clone(),
     }
 }
 
@@ -193,7 +267,11 @@ pub fn read_cell(text: &str, column: &Column, old: Option<&Value>) -> Value {
             Some(node @ (Node::Bool(_) | Node::List(_) | Node::Map(_) | Node::Set(_))) => node.into(),
             _ => kept(),
         },
-        _ => kept(),
+        // `ISODate("2026-01-02")` also works where the cells only show the date.
+        type_name => match Node::parse(text) {
+            Some(node @ Node::Call { .. }) if node.type_name() == type_name => shell::cell(node, &column.type_name),
+            _ => kept(),
+        },
     }
 }
 
@@ -214,8 +292,8 @@ pub fn misfit(column: &Column, old: Option<&Value>, new: &Value) -> Option<Strin
     }
     let kept = type_to_keep(column, old);
     let fits = match kept {
-        "number" | "binary" | "boolean" | "list" | "map" | "set" => Node::from(new).type_name() == kept,
-        _ => true,
+        "number" | "binary" | "boolean" | "list" | "map" | "set" => family(Node::from(new).type_name()) == kept,
+        _ => shell::fits(new, kept),
     };
     if fits || *new == Value::Null {
         return None;
@@ -251,6 +329,7 @@ pub fn quote(engine: Engine, name: &str) -> String {
         Engine::Postgres | Engine::Sqlite | Engine::Redis | Engine::DynamoDb => {
             format!("\"{}\"", name.replace('"', "\"\""))
         }
+        Engine::MongoDb => Node::String(name.into()).to_shell(),
     }
 }
 
@@ -259,13 +338,26 @@ pub fn qualified(engine: Engine, schema: &str, table: &str) -> String {
     if engine == Engine::DynamoDb {
         return quote(engine, table);
     }
+    if engine == Engine::MongoDb {
+        return collection_path(schema, table);
+    }
     format!("{}.{}", quote(engine, schema), quote(engine, table))
+}
+
+/// What a statement of MongoDB starts with: `db.getSiblingDB("shop").orders`
+pub(crate) fn collection_path(database: &str, name: &str) -> String {
+    let text = |text: &str| Node::String(text.into()).to_shell();
+    // In other shells, `db.stats` is a function and no collection.
+    let is_plain = name.split('.').all(is_plain_name) && !DATABASE_METHODS.iter().any(|method| method.name == name);
+    let name = if is_plain { name.to_owned() } else { format!("getCollection({})", text(name)) };
+    format!("db.getSiblingDB({}).{name}", text(database))
 }
 
 /// Writes a value as an SQL literal.
 pub fn literal(engine: Engine, value: &Value) -> String {
     match value {
         _ if engine == Engine::DynamoDb => Node::from(value).to_partiql(),
+        _ if engine == Engine::MongoDb => Node::from(value).to_shell(),
         Value::Null => "NULL".into(),
         Value::Number(text) if crate::value::is_plain_number(text) => text.clone(),
         // SQLite has no name for infinity, but reads a number that is too large as one.
@@ -330,12 +422,31 @@ pub fn query_target(
 /// They go on lines of their own, so a trailing `-- comment` cannot swallow the
 /// rest of the query.
 pub fn table_query(engine: Engine, schema: &str, table: &str, filter: &str, order: &str) -> String {
+    if engine == Engine::MongoDb {
+        let order = shell::document(order);
+        let order = if order.is_empty() { order } else { format!(".sort({order})") };
+        return format!("{}.find({}){order}", collection_path(schema, table), shell::document(filter));
+    }
     let mut sql = format!("SELECT * FROM {}", qualified(engine, schema, table));
     push_clauses(&mut sql, filter, order);
     sql
 }
 
+/// What to type into the field for the order to sort by one column.
+pub fn order_by(engine: Engine, column: &str, ascending: bool) -> String {
+    if engine == Engine::MongoDb {
+        let direction = Node::Number(if ascending { "1" } else { "-1" }.into());
+        return Node::Map(vec![(column.into(), direction)]).to_shell();
+    }
+    format!("{}{}", quote(engine, column), if ascending { "" } else { " DESC" })
+}
+
 pub fn count_query(engine: Engine, schema: &str, table: &str, filter: &str) -> String {
+    if engine == Engine::MongoDb {
+        // Without a filter, the server knows the number and does not have to count.
+        let method = if filter.trim().is_empty() { "estimatedDocumentCount" } else { "countDocuments" };
+        return format!("{}.{method}({})", collection_path(schema, table), shell::document(filter));
+    }
     // The other one of SQL Server ends at two billion rows.
     let count = if engine == Engine::SqlServer { "COUNT_BIG(*)" } else { "COUNT(*)" };
     let mut sql = format!("SELECT {count} FROM {}", qualified(engine, schema, table));

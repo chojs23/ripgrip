@@ -105,7 +105,7 @@ fn warnings(engine: Engine, text: &str) -> Vec<Problem> {
     let problem = |warning: Warning| {
         let fixes = warning.fix.map(|fix| Change::new(format!("Change to {}", fix.text.trim()), vec![fix]));
         let check = match (engine, warning.is_risky) {
-            (Engine::Redis, _) => Check::RiskyCommand,
+            (Engine::Redis | Engine::MongoDb, _) => Check::RiskyCommand,
             (_, true) => Check::EveryRow,
             (_, false) => Check::NullComparison,
         };

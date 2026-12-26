@@ -86,6 +86,13 @@ pub(crate) fn names_a_password(sql: &str, dialect: Dialect) -> bool {
         // `ACL SETUSER ada on >secret` has no word that would tell.
         return words.any(|word| ["auth", "setuser", "requirepass", "masterauth"].contains(&word.as_str()));
     }
+    if dialect == Dialect::Mongo {
+        let about_users = ["pwd", "createUser", "updateUser", "changeUserPassword", "auth"];
+        return tokenize(sql, dialect).into_iter().any(|token| {
+            // The name of a field can also be in quotes.
+            about_users.contains(&sql[token.range()].trim_matches(['"', '\'']))
+        });
+    }
     tokenize(sql, dialect).into_iter().any(|token| {
         let word = &sql[token.range()];
         token.kind == TokenKind::Ident

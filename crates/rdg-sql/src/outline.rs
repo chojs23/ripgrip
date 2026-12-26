@@ -161,7 +161,7 @@ impl<'a> Outline<'a> {
     }
 
     fn read(text: &'a str, statement: Range<usize>, dialect: Dialect, is_expression: bool) -> Option<Self> {
-        if matches!(dialect, Dialect::Redis | Dialect::PartiQl) {
+        if matches!(dialect, Dialect::Redis | Dialect::PartiQl | Dialect::Mongo) {
             return None;
         }
         let mut tokens = significant(&text[statement.clone()], dialect);

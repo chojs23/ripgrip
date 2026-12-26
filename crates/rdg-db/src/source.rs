@@ -17,11 +17,21 @@ pub enum Engine {
     /// Has tables, but only their keys have fixed columns. It knows a small part of SQL.
     DynamoDb,
     SqlServer,
+    /// Has collections of documents, which can all have other fields. Its commands are those of its
+    /// own shell.
+    MongoDb,
 }
 
 impl Engine {
-    pub const ALL: [Engine; 6] =
-        [Engine::Postgres, Engine::Mysql, Engine::SqlServer, Engine::Sqlite, Engine::Redis, Engine::DynamoDb];
+    pub const ALL: [Engine; 7] = [
+        Engine::Postgres,
+        Engine::Mysql,
+        Engine::SqlServer,
+        Engine::Sqlite,
+        Engine::MongoDb,
+        Engine::Redis,
+        Engine::DynamoDb,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -31,6 +41,7 @@ impl Engine {
             Engine::Redis => "Redis",
             Engine::DynamoDb => "DynamoDB",
             Engine::SqlServer => "SQL Server",
+            Engine::MongoDb => "MongoDB",
         }
     }
 
@@ -41,6 +52,7 @@ impl Engine {
             Engine::Sqlite | Engine::DynamoDb => 0,
             Engine::Redis => 6379,
             Engine::SqlServer => 1433,
+            Engine::MongoDb => 27017,
         }
     }
 
@@ -52,6 +64,7 @@ impl Engine {
             Engine::Redis => Dialect::Redis,
             Engine::DynamoDb => Dialect::PartiQl,
             Engine::SqlServer => Dialect::TSql,
+            Engine::MongoDb => Dialect::Mongo,
         }
     }
 
@@ -62,7 +75,12 @@ impl Engine {
     /// Whether its tables have fixed columns, and all of SQL works with them. Transactions,
     /// plans, edits and changes of the structure are only for such engines.
     pub fn is_relational(self) -> bool {
-        !matches!(self, Engine::Redis | Engine::DynamoDb)
+        self.dialect().is_sql() && self != Engine::DynamoDb
+    }
+
+    /// Whether its tables can be sorted and counted by the server.
+    pub fn can_sort(self) -> bool {
+        self.is_relational() || self == Engine::MongoDb
     }
 
     /// Whether a plan can hold measured times.

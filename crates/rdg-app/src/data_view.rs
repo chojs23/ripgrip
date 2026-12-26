@@ -25,7 +25,7 @@ use gpui_kit::{
     px, relative,
 };
 use rdg_db::{
-    Column, Value, ValueKind, cell_file,
+    Column, Engine, Value, ValueKind, cell_file,
     document::{Node, Spacing, is_json, is_json_document},
     totals::{Numbers, Totals},
 };
@@ -455,7 +455,8 @@ impl DataView {
         // An open editor belongs to a cell, and that has to stay where it is.
         self.grid.update(cx, |grid, cx| grid.commit(cx));
         let grid = self.grid.downgrade();
-        ask_for_attribute(window, cx, move |name, type_name, window, cx| {
+        let Some(engine) = self.data(cx).has_attributes() else { return };
+        ask_for_attribute(engine, window, cx, move |name, type_name, window, cx| {
             let _ = grid.update(cx, |grid, cx| {
                 let column = grid.change_columns(cx, |data| data.add_attribute(name, type_name));
                 let row = grid.current(cx).map_or(0, |(row, _)| row);
@@ -650,9 +651,10 @@ pub fn edit_buttons(view: &Entity<DataView>, idle: bool, window: &Window, cx: &A
     let delete = icon_button(IconName::Minus, tr!("Delete Rows"), selected, cx);
     let revert = icon_button(IconName::RotateCcw, tr!("Revert Changes"), changed, cx);
     let has_rows = !view.read(cx).value.read(cx).is_alone;
-    let attribute = view.read(cx).data(cx).has_attributes().then(|| {
+    let attribute = view.read(cx).data(cx).has_attributes().map(|engine| {
         let can_add = idle && view.read(cx).picture.is_none();
-        let button = icon_button(IconName::BetweenVerticalStart, tr!("New Attribute…"), can_add, cx);
+        let label = if engine == Engine::MongoDb { tr!("New Field…") } else { tr!("New Attribute…") };
+        let button = icon_button(IconName::BetweenVerticalStart, label, can_add, cx);
         pressing(view, button, window, DataView::add_attribute)
     });
     h_flex()

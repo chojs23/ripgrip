@@ -154,7 +154,12 @@ impl<F: ChangeForm> ChangeDialog<F> {
                 (statements, text)
             }
             Err(missing) => {
-                (Vec::new(), format!("{} {}", if is_redis { "#" } else { "--" }, language::message(&missing)))
+                let sign = match self.source.engine {
+                    Engine::Redis => "#",
+                    Engine::MongoDb => "//",
+                    _ => "--",
+                };
+                (Vec::new(), format!("{sign} {}", language::message(&missing)))
             }
         };
         // Drawing the form also lands here, and setting the same text would scroll it back.

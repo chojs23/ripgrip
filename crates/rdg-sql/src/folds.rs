@@ -43,7 +43,7 @@ pub fn folds(text: &str, dialect: Dialect) -> Vec<Fold> {
             // Also the body of a function, which is a string in PostgreSQL.
             TokenKind::Comment | TokenKind::String if first < last => folds.push(Fold { start: first, end: last }),
             TokenKind::Comment if is_alone => {
-                let title = word.trim_start_matches(['-', '#', ' ']);
+                let title = word.trim_start_matches(['-', '#', '/', ' ']);
                 let is = |mark: &str| title.get(..mark.len()).is_some_and(|start| start.eq_ignore_ascii_case(mark));
                 if is("region") {
                     regions.push(first);

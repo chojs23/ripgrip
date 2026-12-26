@@ -459,7 +459,7 @@ impl Pair<'_> {
             match engine {
                 // The app does not compare schemas of SQL Server: it gives constraints without a name
                 // another one each time, so two equal tables look different.
-                Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb => {
+                Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
                     steps.problems.push(format!("SQLite cannot change the type or the rules of {}", part.name));
                 }
                 Engine::Mysql => clauses.push(format!("MODIFY COLUMN {}", part.sql)),

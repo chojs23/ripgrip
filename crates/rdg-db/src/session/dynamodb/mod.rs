@@ -1,7 +1,7 @@
 //! DynamoDB, which takes a part of SQL that it calls PartiQL.
 
+mod attributes;
 mod changes;
-mod items;
 mod status;
 
 use std::{
@@ -24,8 +24,11 @@ use rdg_sql::{Dialect, StatementKind, partiql, statement_kind};
 use serde_json::{Map, json};
 use tokio::sync::Notify;
 
-use self::items::{Cell, Items, cells};
-use super::{Finish, Sink};
+use self::attributes::cells;
+use super::{
+    Finish, Sink,
+    items::{Cell, DYNAMODB, Items},
+};
 use crate::{
     Catalog, ColumnInfo, DataSource, DbError, ErrorKind, Index, ProxyLogin, Result, Schema, Table, TableKind, Window,
     aws::{self, failed},
@@ -152,7 +155,7 @@ impl Connection {
         let output = self.execute(self.client.execute_statement().statement(statement)).await?;
         // `RETURNING` shows the item.
         let Some(found) = output.items.filter(|found| !found.is_empty()) else { return Ok(Finish::Done) };
-        let mut items = Items::in_memory();
+        let mut items = Items::in_memory(DYNAMODB);
         found.into_iter().try_for_each(|item| items.push(cells(item)))?;
         items.pass(&[], sink)?;
         Ok(Finish::Rows)
@@ -179,7 +182,7 @@ impl Connection {
         self.has_written = false;
 
         // The columns are only known at the end, as every item can have others.
-        let mut items = if window.limit.is_some() { Items::in_memory() } else { Items::in_file()? };
+        let mut items = if window.limit.is_some() { Items::in_memory(DYNAMODB) } else { Items::in_file(DYNAMODB)? };
         while window.limit.is_none_or(|limit| items.count < limit) && !reader.is_done() {
             let Some(item) = reader.left.pop_front() else {
                 self.step(&mut reader).await?;

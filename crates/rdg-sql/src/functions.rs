@@ -51,7 +51,7 @@ pub fn functions(dialect: Dialect) -> impl Iterator<Item = &'static Function> {
         Dialect::Mysql => MYSQL,
         Dialect::Sqlite => SQLITE,
         Dialect::TSql => TSQL,
-        Dialect::Redis | Dialect::PartiQl => &[],
+        Dialect::Redis | Dialect::PartiQl | Dialect::Mongo => &[],
     };
     let common = if own.is_empty() { &[] } else { COMMON };
     let is_there = move |function: &&Function| dialect != Dialect::TSql || !NOT_IN_TSQL.contains(&function.name);

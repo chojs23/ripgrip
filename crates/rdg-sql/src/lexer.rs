@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{Dialect, partiql, redis, tsql, words};
+use crate::{Dialect, mongo, partiql, redis, tsql, words};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenKind {
@@ -53,8 +53,11 @@ pub fn tokenize(text: &str, dialect: Dialect) -> Vec<Token> {
     tokens
 }
 
-/// The token of SQL that starts here. What comes before it makes no difference.
+/// The token that starts here, but not in Redis. What comes before it makes no difference.
 pub(crate) fn token(text: &str, start: usize, dialect: Dialect) -> Token {
+    if dialect == Dialect::Mongo {
+        return mongo::token(text, start);
+    }
     let (kind, end) = Lexer { text, bytes: text.as_bytes(), dialect }.next(start);
     Token { kind, start, end }
 }
