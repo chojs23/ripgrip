@@ -1,7 +1,7 @@
 # ripgrip
 
 A fast, native database tool in the style of DataGrip, written in Rust with
-[GPUI](https://gpui-kit.com). It runs on
+[GPUI](https://gpui-kit.com). It runs on macOS, Windows and Linux.
 
 ![A query console with its result](.github/images/console.png)
 
@@ -39,7 +39,7 @@ This needs [rustup](https://rustup.rs), which installs the Rust version from
 
 ```sh
 cargo test --workspace                        # SQL, SQLite and the user interface
-docker compose up -d --wait                   # throwaway PostgreSQL, MySQL, MariaDB and SSH servers
+docker compose up -d --wait                   # throwaway servers of every database
 cargo test --workspace -- --include-ignored   # everything
 docker compose down -v
 ```
