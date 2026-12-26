@@ -4,8 +4,8 @@
 use std::{cmp::Reverse, ops::Range, rc::Rc};
 
 use gpui_kit::{
-    AnyElement, App, Context, Entity, Focusable as _, Hsla, ModifiersChangedEvent, Role, ScrollStrategy, SharedString,
-    Subscription, UniformListScrollHandle, Window,
+    AnyElement, App, Context, Entity, FocusHandle, Focusable as _, Hsla, ModifiersChangedEvent, Role, ScrollStrategy,
+    SharedString, Subscription, UniformListScrollHandle, Window,
     assets::IconName,
     base::TestSupportExt as _,
     component::{
@@ -114,6 +114,8 @@ pub struct GoTo {
     search: Entity<InputState>,
     scroll: UniformListScrollHandle,
     on_choose: OnChoose,
+    /// What had the focus before.
+    from: Option<FocusHandle>,
     /// The key that opened the list is still down. The list is done when it goes up.
     is_held: bool,
     _subscriptions: [Subscription; 2],
@@ -151,6 +153,7 @@ impl GoTo {
     pub fn open(workspace: &Entity<Workspace>, start: Start, window: &mut Window, cx: &mut App) {
         // The commands are for what has the focus now, so this has to come before the dialog.
         let commands = commands(window, cx);
+        let from = window.focused(cx);
         let list = cx.new(|cx| {
             let hint = tr!("Name of a table, column, console, file, command or setting");
             let search = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
@@ -177,6 +180,7 @@ impl GoTo {
                 search,
                 scroll: UniformListScrollHandle::new(),
                 on_choose,
+                from,
                 is_held: held,
                 _subscriptions: subscriptions,
             };
@@ -201,9 +205,14 @@ impl GoTo {
         let Some(&found) = this.found.get(this.selected) else { return false };
         let open = this.action(found, cx);
         let open = if beside { Action::OpenBeside(Box::new(open)) } else { open };
-        let on_choose = this.on_choose.clone();
-        // The dialog gives the focus back when it closes, so that has to come first.
-        window.defer(cx, move |window, cx| on_choose(&open, window, cx));
+        let (on_choose, from) = (this.on_choose.clone(), this.from.clone());
+        // A command is for what had the focus. The dialog only gives it back after its exit.
+        window.defer(cx, move |window, cx| {
+            if let Some(from) = from {
+                from.focus(window, cx);
+            }
+            on_choose(&open, window, cx);
+        });
         true
     }
 

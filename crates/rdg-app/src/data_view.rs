@@ -1,7 +1,11 @@
 //! Rows in a grid, and edits that are submitted together. Table tabs and query
 //! results both show their rows in one of these.
 
-use std::{collections::HashSet, time::Duration};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use gpui_kit::{
     App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Pixels, SharedString, Subscription, Task, Window,
@@ -21,17 +25,19 @@ use gpui_kit::{
     px, relative,
 };
 use rdg_db::{
-    Column, Value, ValueKind,
+    Column, Value, ValueKind, cell_file,
     document::{Node, Spacing, is_json, is_json_document},
     totals::{Numbers, Totals},
 };
 
 use crate::{
-    action::Status,
+    action::{Status, size_text},
     chart::{ChartView, ShownChart},
+    diff_dialog::compare_two,
+    files::{choose_file, choose_new_file, file_name},
     filter_dialog::{Choice, FilterDialog},
     grid::{Grid, GridEvent, GridModel as _},
-    language::{counted, tr},
+    language::{self, counted, tr},
     record_panel::RecordPanel,
     table_data::{Arrangement, Condition, TableData},
     theme::{SMALL_TEXT, TEXT, code_font, code_text, dp, palette},
@@ -40,6 +46,9 @@ use crate::{
         toggle_button, toolbar_separator,
     },
 };
+
+/// A larger one makes a statement that hardly any server takes.
+const MAX_FILE: u64 = 32 * 1024 * 1024;
 
 /// In seconds.
 const REFRESH_TIMES: [u64; 5] = [5, 10, 30, 60, 300];
@@ -256,6 +265,10 @@ impl DataView {
             GridEvent::Edit { row, column, text } => self.edit(*row, *column, text, cx),
             GridEvent::SetNull => self.change_cells(cx, TableData::set_null),
             GridEvent::SetDefault => self.change_cells(cx, TableData::set_default),
+            GridEvent::SetUuid => self.change_cells(cx, TableData::set_uuid),
+            GridEvent::LoadFile => self.load_file(window, cx),
+            GridEvent::SaveFile => self.save_file(window, cx),
+            GridEvent::Compare => self.compare_cells(window, cx),
             GridEvent::CloneRow => {
                 let Some((row, _)) = self.grid.read(cx).current(cx) else { return };
                 let (row, column) = self.change(cx, |data| (data.clone_row(row), data.first_value_column()));
@@ -319,6 +332,83 @@ impl DataView {
                 None => arrangement.columns.remove(&column),
             };
         });
+    }
+
+    fn load_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let grid = self.grid.read(cx);
+        let Some((row, column)) = grid.current(cx).filter(|_| grid.can_edit(cx)) else { return };
+        let cell = (self.data(cx).values(row).to_vec(), column);
+        choose_file(window, cx, move |view, path, window, cx| view.load_from(cell, path, window, cx));
+    }
+
+    /// The rows can move or go away until there is a file, so the cell comes with the values of its
+    /// row.
+    pub fn load_from(
+        &mut self,
+        (row, column): (Vec<Value>, usize),
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let name = file_name(&path);
+        let read = cx.background_spawn(async move {
+            let is_large = std::fs::metadata(&path)?.len() > MAX_FILE;
+            if is_large { Ok(None) } else { std::fs::read(&path).map(Some) }
+        });
+        cx.spawn_in(window, async move |view, cx| {
+            let read = read.await;
+            let _ = view.update(cx, |view, cx| {
+                let data = view.data(cx);
+                let row = data.shown_rows().position(|values| values == row);
+                let problem = match read {
+                    Ok(Some(bytes)) => match row.map(|row| view.change(cx, |data| data.load(row, column, bytes))) {
+                        Some(Ok(())) => return,
+                        Some(Err(error)) => language::message(&error.message).into_owned(),
+                        None => tr!("The row is no longer here").into(),
+                    },
+                    Ok(None) => tr!("It is larger than {size}", size = size_text(MAX_FILE)),
+                    Err(error) => error.to_string(),
+                };
+                cx.emit(DataEvent::Tell(Status { text: format!("{name}: {problem}"), is_error: true }));
+            });
+        })
+        .detach();
+    }
+
+    fn save_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((row, column)) = self.grid.read(cx).current(cx) else { return };
+        let data = self.data(cx);
+        let value = data.value(row, column).clone();
+        let name = format!("{}.{}", data.columns()[column].name, cell_file::extension(&value));
+        choose_new_file(&name, window, cx, move |view, path, _, cx| view.save_to(&value, &path, cx));
+    }
+
+    pub fn save_to(&mut self, value: &Value, path: &Path, cx: &mut Context<Self>) {
+        let name = file_name(path);
+        cx.emit(DataEvent::Tell(match std::fs::write(path, cell_file::to_bytes(value)) {
+            Ok(()) => Status { text: tr!("{name} saved", name), is_error: false },
+            Err(error) => Status { text: format!("{name}: {error}"), is_error: true },
+        }));
+    }
+
+    fn compare_cells(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let grid = self.grid.read(cx);
+        let Some(ends) = grid.ends(cx) else { return };
+        let data = grid.model(cx);
+        let values = ends.map(|(row, column)| data.value(row, column));
+        let has_lines = |value: &Value| value.display().is_some_and(|text| is_json_document(&text));
+        // Whoever compares JSON wants to know which part of it differs, and that needs lines.
+        let is_json = values.iter().all(|value| has_lines(value));
+        let texts = values.map(|value| {
+            let text = value.display().unwrap_or_default();
+            if is_json { Spacing::Lines.apply(&text) } else { text }
+        });
+        let names = ends.map(|(row, column)| {
+            let null = if *data.value(row, column) == Value::Null { " <null>" } else { "" };
+            let row = tr!("row {number}", number = data.row_label(row));
+            format!("{}, {row}{null}", data.columns()[column].name).into()
+        });
+        compare_two(tr!("Compare Cells").into(), names, texts, window, cx);
     }
 
     fn change_cells(&self, cx: &mut Context<Self>, change: fn(&mut TableData, usize, usize)) {

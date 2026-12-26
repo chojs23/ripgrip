@@ -74,6 +74,32 @@ pub fn bind_keys(cx: &mut App) {
     bind("down", Key::Next, Some(diff_view::CONTEXT), cx);
 }
 
+/// Shows two texts that nobody can change here.
+pub fn compare_two(
+    title: SharedString,
+    names: [SharedString; 2],
+    texts: [String; 2],
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let view = cx.new(|cx| {
+        let mut view = DiffView::new(names, cx);
+        view.compare(texts, None, false, cx);
+        view
+    });
+    let focus = view.focus_handle(cx);
+    window.defer(cx, move |window, cx| focus.focus(window, cx));
+    window.open_dialog(cx, move |shell, _, cx| {
+        let content = div().h(dp(HEIGHT)).child(view.clone());
+        plain(shell, dp(1160.), cx).title(title.clone()).child(content).footer(close_button())
+    });
+}
+
+fn close_button() -> impl IntoElement {
+    let close = Button::new("ok").label(tr!("Close")).primary();
+    h_flex().justify_end().child(dialog_button(close, |window, cx| window.close_dialog(cx)))
+}
+
 impl DiffDialog {
     fn new(others: Vec<Other>, own: Own, store: Store, window: &mut Window, cx: &mut App) -> Entity<Self> {
         let dialog = cx.new(|cx| {
@@ -96,10 +122,7 @@ impl DiffDialog {
     pub fn open(title: SharedString, other: Other, own: Own, store: Store, window: &mut Window, cx: &mut App) {
         let dialog = Self::new(vec![other], own, store, window, cx);
         window.open_dialog(cx, move |shell, _, cx| {
-            let close = Button::new("ok").label(tr!("Close")).primary();
-            let close = dialog_button(close, |window, cx| window.close_dialog(cx));
-            let footer = h_flex().justify_end().child(close);
-            plain(shell, dp(1160.), cx).title(title.clone()).child(dialog.clone()).footer(footer)
+            plain(shell, dp(1160.), cx).title(title.clone()).child(dialog.clone()).footer(close_button())
         });
     }
 
@@ -153,7 +176,7 @@ impl DiffDialog {
         self.view.update(cx, |view, cx| {
             view.can_take = can_take;
             view.set_names(names);
-            view.compare([other, own], dialect, stays, cx);
+            view.compare([other, own], Some(dialect), stays, cx);
         });
         cx.notify();
     }

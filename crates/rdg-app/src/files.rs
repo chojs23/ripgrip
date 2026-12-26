@@ -98,6 +98,11 @@ fn problem(path: &Path, error: impl std::fmt::Display) -> DbError {
     DbError::new(ErrorKind::Io, format!("{}: {error}", path.display()))
 }
 
+/// For messages. The folder would only make them longer.
+pub fn file_name(path: &Path) -> String {
+    path.file_name().map_or_else(|| path.display().to_string(), |name| name.to_string_lossy().into_owned())
+}
+
 /// Asks for an existing file, and continues once there is one.
 pub fn choose_file<T: 'static>(
     window: &Window,

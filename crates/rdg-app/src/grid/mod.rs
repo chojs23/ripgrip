@@ -74,6 +74,12 @@ pub enum GridEvent {
     },
     SetNull,
     SetDefault,
+    SetUuid,
+    /// Put what is in a file into the current cell.
+    LoadFile,
+    SaveFile,
+    /// Compare both ends of the selection.
+    Compare,
     CloneRow,
     DeleteRows,
     RevertRows,
@@ -110,7 +116,24 @@ struct Move {
     extend: bool,
 }
 
-actions!(grid, [Edit, EditNext, CancelEdit, SetNull, SetDefault, CloneRow, DeleteRows, FollowLink, Transpose]);
+actions!(
+    grid,
+    [
+        Edit,
+        EditNext,
+        CancelEdit,
+        SetNull,
+        SetDefault,
+        CloneRow,
+        DeleteRows,
+        FollowLink,
+        Transpose,
+        GenerateUuid,
+        LoadFile,
+        SaveFile,
+        CompareCells
+    ]
+);
 
 pub fn bind_keys(cx: &mut App) {
     let moves = [
@@ -146,6 +169,10 @@ pub fn commands() -> Vec<Command> {
     vec![
         Command::new(area, "data.null", "Set NULL", "secondary-alt-n", SetNull),
         Command::new(area, "data.default", "Set DEFAULT", "secondary-alt-d", SetDefault),
+        Command::new(area, "data.uuid", "Generate UUID", None, GenerateUuid),
+        Command::new(area, "data.load-file", "Load Value from File", None, LoadFile),
+        Command::new(area, "data.save-file", "Save Value to File", None, SaveFile),
+        Command::new(area, "data.compare", "Compare Cells", None, CompareCells),
         Command::new(area, "data.clone", "Clone Row", "secondary-d", CloneRow),
         Command::new(area, "data.delete", "Delete Rows", "secondary-backspace", DeleteRows),
         Command::new(area, "data.follow", "Go to Referenced Row", "f4", FollowLink),
@@ -349,6 +376,13 @@ impl<M: GridModel> Grid<M> {
     pub fn current(&self, cx: &App) -> Option<(usize, usize)> {
         let cells = self.cells(cx);
         cells.selection.map(|(_, (row, column))| (row, cells.shown[column]))
+    }
+
+    /// The cells of the model where the selection starts and ends, if there are several.
+    pub fn ends(&self, cx: &App) -> Option<[(usize, usize); 2]> {
+        let cells = self.cells(cx);
+        let (first, last) = cells.selection.filter(|(first, last)| first != last)?;
+        Some([first, last].map(|(row, column)| (row, cells.shown[column])))
     }
 
     pub fn selected_rows(&self, cx: &App) -> Option<RangeInclusive<usize>> {
@@ -591,6 +625,10 @@ impl<M: GridModel> Render for Grid<M> {
             .on_action(cx.listener(|grid, _: &SelectAll, _, cx| grid.select_all(cx)))
             .on_action(cx.listener(|grid, _: &SetNull, _, cx| grid.emit_if_editable(GridEvent::SetNull, cx)))
             .on_action(cx.listener(|grid, _: &SetDefault, _, cx| grid.emit_if_editable(GridEvent::SetDefault, cx)))
+            .on_action(cx.listener(|grid, _: &GenerateUuid, _, cx| grid.emit_if_editable(GridEvent::SetUuid, cx)))
+            .on_action(cx.listener(|grid, _: &LoadFile, _, cx| grid.emit_if_editable(GridEvent::LoadFile, cx)))
+            .on_action(cx.listener(|_, _: &SaveFile, _, cx| cx.emit(GridEvent::SaveFile)))
+            .on_action(cx.listener(|_, _: &CompareCells, _, cx| cx.emit(GridEvent::Compare)))
             .on_action(cx.listener(|grid, _: &CloneRow, _, cx| match grid.model(cx).has_keys() {
                 true => cx.emit(GridEvent::Keys(KeyAction::Duplicate)),
                 false => grid.emit_if_editable(GridEvent::CloneRow, cx),

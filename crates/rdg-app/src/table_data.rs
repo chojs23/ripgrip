@@ -7,7 +7,7 @@ use std::{
 };
 
 use rdg_db::{
-    Column, ColumnInfo, Engine, ResultSet, Table, Value,
+    Column, ColumnInfo, DbError, Engine, ResultSet, Table, Value, cell_file,
     compare_rows::{RowDifference, RowDifferences},
     condition,
     edit::{self, EditTarget, NewValue, RowChange, RowKey},
@@ -16,6 +16,8 @@ use rdg_db::{
     navigate::Link,
     status::Stop,
 };
+
+use uuid::Uuid;
 
 use crate::grid::{GridModel, RowState};
 
@@ -414,6 +416,28 @@ impl TableData {
             false => edit::read_cell(text, info, self.loaded_value(self.row(row), column)),
         };
         self.set(row, column, value);
+    }
+
+    pub fn values(&self, row: usize) -> &[Value] {
+        &self.row(row).values
+    }
+
+    /// Takes over what was in a file.
+    pub fn load(&mut self, row: usize, column: usize, bytes: Vec<u8>) -> Result<(), DbError> {
+        let old = self.loaded_value(self.row(row), column);
+        match cell_file::from_bytes(bytes, &self.result.columns[column], old)? {
+            Value::Text(text) => self.enter(row, column, &text),
+            value => self.set(row, column, value),
+        }
+        Ok(())
+    }
+
+    pub fn set_uuid(&mut self, row: usize, column: usize) {
+        let (new, old) = (Uuid::new_v4(), self.loaded_value(self.row(row), column));
+        match edit::holds_bytes(&self.result.columns[column], old) {
+            true => self.set(row, column, Value::Bytes(new.as_bytes().to_vec())),
+            false => self.enter(row, column, &new.to_string()),
+        }
     }
 
     /// Whether the server refuses values that do not fit into their column, and fills in defaults.

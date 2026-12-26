@@ -29,7 +29,7 @@ use std::{collections::BTreeSet, mem, path::PathBuf, rc::Rc, sync::Arc, time::Du
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, Axis, Bounds, Context, Div, Entity, FocusHandle, FontWeight, Menu, MouseButton,
     NavigationDirection, Pixels, QuitMode, Rems, Subscription, SystemNotificationResponse, Task, TitlebarOptions,
-    WeakEntity, Window, WindowBounds, WindowDecorations, WindowOptions,
+    WeakEntity, WeakFocusHandle, Window, WindowBounds, WindowDecorations, WindowOptions,
     assets::IconName,
     component::{
         ActiveTheme as _, GlobalState, TitleBar, WindowExt as _, button::Button, dialog::DialogId, h_flex,
@@ -230,6 +230,8 @@ pub struct MainWindow {
     status_timer: Option<Task<()>>,
     /// Has the focus while there is no tab, so that shortcuts still work.
     focus: FocusHandle,
+    /// What had the focus before the dialogs that are open.
+    last_focus: Option<WeakFocusHandle>,
     password_prompt: WeakEntity<PasswordPrompt>,
     quit_question: Option<DialogId>,
     /// The user agreed to lose what is not saved.
@@ -311,7 +313,11 @@ impl MainWindow {
             // dialog. Shortcuts only work while something in the window has the focus.
             cx.on_focus_lost(window, |app, window, cx| {
                 if !window.has_active_dialog(cx) {
-                    app.focus_tab(window, cx);
+                    let before = app.last_focus.as_ref().and_then(WeakFocusHandle::upgrade);
+                    match before.filter(|focus| focus.is_rendered(window)) {
+                        Some(focus) => focus.focus(window, cx),
+                        None => app.focus_tab(window, cx),
+                    }
                 }
             }),
             cx.observe_in(&workspace, window, |app, _, window, cx| {
@@ -371,6 +377,7 @@ impl MainWindow {
             status: Status::default(),
             status_timer: None,
             focus,
+            last_focus: None,
             password_prompt: WeakEntity::new_invalid(),
             quit_question: None,
             quitting: false,
@@ -1423,6 +1430,11 @@ impl MainWindow {
 
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !window.has_active_dialog(cx)
+            && let Some(focus) = window.focused(cx)
+        {
+            self.last_focus = Some(focus.downgrade());
+        }
         let colors = palette(cx);
         let tabs = self.tab_area(cx);
         let drop_zone = cx.has_active_drag().then(|| Self::file_drop_zone(window, cx));

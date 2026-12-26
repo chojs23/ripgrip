@@ -74,7 +74,11 @@ impl<M: GridModel> Cells<M> {
                 let _ = grid.update(cx, |grid, cx| run(grid, window, cx));
             })
         };
-        let menu = menu.item(item(tr!("Copy"), |grid, _, cx| grid.copy(cx)));
+        let is_range = self.selection.is_some_and(|(first, last)| first != last);
+        let menu = menu.item(item(tr!("Copy"), |grid, _, cx| grid.copy(cx))).map(|menu| match is_range {
+            true => menu.item(item(tr!("Compare Cells"), |_, _, cx| cx.emit(GridEvent::Compare))),
+            false => menu.item(item(tr!("Save to File…"), |_, _, cx| cx.emit(GridEvent::SaveFile))),
+        });
         let Some((row, column)) = self.selection.map(|(_, (row, column))| (row, self.shown[column])) else {
             return menu;
         };
@@ -86,6 +90,10 @@ impl<M: GridModel> Cells<M> {
                 })
                 .when(cell && self.model.has_defaults(), |menu| {
                     menu.item(item(tr!("Set DEFAULT"), |_, _, cx| cx.emit(GridEvent::SetDefault)))
+                })
+                .when(cell, |menu| {
+                    menu.item(item(tr!("Generate UUID"), |_, _, cx| cx.emit(GridEvent::SetUuid)))
+                        .item(item(tr!("Load from File…"), |_, _, cx| cx.emit(GridEvent::LoadFile)))
                 })
                 .separator()
                 .item(item(tr!("Clone Row"), |_, _, cx| cx.emit(GridEvent::CloneRow)))

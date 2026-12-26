@@ -86,3 +86,56 @@ fn rows_are_loaded_again_from_time_to_time() {
     app.cx.advance_clock(Duration::from_secs(5));
     app.until_label("1-5 of 5");
 }
+
+#[test]
+fn a_cell_takes_its_value_from_a_file() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_label("1-6 of 6");
+    let files = ["city.txt", "name.txt"].map(|name| app.folder.path().join(name));
+    std::fs::write(&files[0], "Den Haag").unwrap();
+    // The dialog of the system, which asks for the file, is left out.
+    let (main, [city, name]) = (app.main.clone(), files.clone());
+    app.act(|window, cx| {
+        let data = main.read(cx).open_table_tab().unwrap().read(cx).data.clone();
+        data.update(cx, |data, cx| {
+            data.save_to(&data.data(cx).values(0)[1].clone(), &name, cx);
+            data.load_from((data.data(cx).values(1).to_vec(), 3), city, window, cx);
+        });
+    });
+    app.until_role(Role::Cell, "Den Haag");
+    assert_eq!(std::fs::read_to_string(&files[1]).unwrap(), "Ada Park");
+}
+
+#[test]
+fn a_cell_gets_a_new_uuid() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_label("1-6 of 6");
+    app.choose_in_cell("name", 0, "Generate UUID");
+    app.key("secondary-c");
+    let name = app.clipboard();
+    assert_eq!(uuid::Uuid::parse_str(&name).map(|id| id.get_version_num()), Ok(4), "{name}");
+}
+
+#[test]
+fn two_cells_are_compared() {
+    let mut app = Driver::open_editor(
+        r#"SELECT '{"city": "Seoul", "vip": true}' AS before, '{"city": "Lyon", "vip": true}' AS after|"#,
+    );
+    app.key("secondary-enter");
+    app.until_label("1-1 of 1");
+    app.click_cell("before", 0, 1);
+    app.key("shift-right");
+    app.run_command("Compare Cells");
+    app.until_label("1 difference");
+    app.until_label("before, row 1");
+    app.screenshot("compared cells");
+    app.key("escape");
+    app.until("no dialog", |window| window.try_find_by_label("1 difference").is_none().then_some(()));
+    app.key("left");
+    app.key("secondary-c");
+    assert_eq!(app.clipboard(), r#"{"city": "Seoul", "vip": true}"#);
+}

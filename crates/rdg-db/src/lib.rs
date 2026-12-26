@@ -15,6 +15,7 @@ mod askpass;
 mod bookmarks;
 mod calendar;
 mod catalog;
+pub mod cell_file;
 pub mod change;
 pub mod chart;
 pub mod code;

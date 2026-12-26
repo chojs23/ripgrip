@@ -21,7 +21,7 @@ use crate::{
     keys::bind,
     language::{counted, tr},
     theme::{TEXT, code_font, code_glyph, code_row_height, code_text, dp, palette},
-    widgets::{icon_button, small_text, spinner},
+    widgets::{icon_button, small_text, spinner, spoken},
 };
 
 /// Equal lines that are shown around a difference.
@@ -109,10 +109,11 @@ impl DiffView {
     }
 
     /// Goes to the first difference, or stays where the user has just taken one.
-    pub fn compare(&mut self, texts: [String; 2], dialect: Dialect, stays: bool, cx: &mut Context<Self>) {
+    /// Without a dialect, the texts are no SQL.
+    pub fn compare(&mut self, texts: [String; 2], dialect: Option<Dialect>, stays: bool, cx: &mut Context<Self>) {
         let work = cx.background_spawn(async move {
             let diff = TextDiff::new(texts.each_ref().map(String::as_str));
-            let runs = texts.each_ref().map(|text| runs(text, dialect));
+            let runs = texts.each_ref().map(|text| dialect.map(|dialect| runs(text, dialect)).unwrap_or_default());
             let lines = texts.iter().zip(&diff.lines);
             let width = lines.flat_map(|(text, lines)| lines.iter().map(|line| text[line.clone()].chars().count()));
             let width = width.max().unwrap_or(0);
@@ -325,8 +326,10 @@ impl DiffView {
     }
 
     fn names(&self, cx: &App) -> impl IntoElement + use<> {
-        let [left, right] =
-            self.names.clone().map(|name| div().flex_1().min_w_0().truncate().px(dp(8.)).py(dp(4.)).child(name));
+        let [left, right] = self
+            .names
+            .clone()
+            .map(|name| div().flex_1().min_w_0().truncate().px(dp(8.)).py(dp(4.)).child(spoken(name)));
         let colors = palette(cx);
         let line = h_flex().w_full().text_color(colors.text_muted).border_b_1().border_color(colors.border);
         line.child(left).child(div().w(dp(24.)).flex_none()).child(right)

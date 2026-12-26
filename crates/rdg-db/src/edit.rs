@@ -159,6 +159,11 @@ fn type_to_keep<'a>(column: &'a Column, old: Option<&Value>) -> &'a str {
     }
 }
 
+/// Whether a new value of this cell should be bytes and not a text.
+pub fn holds_bytes(column: &Column, old: Option<&Value>) -> bool {
+    column.kind == ValueKind::Binary || matches!(old, Some(Value::Bytes(_))) || type_to_keep(column, old) == "binary"
+}
+
 /// Reads what the user typed into a cell. If it does not fit the type, it stays a text, which
 /// [`misfit`] finds later. So nothing that was typed gets lost.
 pub fn read_cell(text: &str, column: &Column, old: Option<&Value>) -> Value {
