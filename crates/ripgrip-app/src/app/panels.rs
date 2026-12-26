@@ -6,7 +6,8 @@
 use std::mem;
 
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, Empty, Entity, Focusable as _, SharedString, Window,
+    AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, Empty, Entity, Focusable as _, SharedString, Stateful,
+    Window,
     component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem},
     component::v_flex,
     div,
@@ -87,7 +88,10 @@ impl MainWindow {
             Panel::Files => self.files.focus_handle(cx).focus(window, cx),
             Panel::Bookmarks => self.bookmarks.focus_handle(cx).focus(window, cx),
             Panel::Structure => self.structure.focus_handle(cx).focus(window, cx),
-            Panel::Output => self.output.focus_handle(cx).focus(window, cx),
+            Panel::Output => {
+                self.tell_output(cx);
+                self.output.update(cx, |output, cx| output.focus(window, cx));
+            }
             Panel::Problems => self.problems.focus_handle(cx).focus(window, cx),
             Panel::Notifications => self.notifications.focus_handle(cx).focus(window, cx),
         }
@@ -95,7 +99,8 @@ impl MainWindow {
 
     /// Goes to a panel, or hides it if the user is already there.
     pub(super) fn toggle_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.is_main {
+        // The only panel that each window has for itself.
+        if !self.is_main && panel != Panel::Output {
             return self.go_to_panel(panel, None, cx);
         }
         let show = !self.panels.is_open(panel) || !self.is_in_panel(panel, window, cx);
@@ -153,31 +158,14 @@ impl MainWindow {
 
     /// The tabs and everything around them.
     pub(super) fn with_panels(&self, tabs: AnyElement, cx: &mut Context<Self>) -> Div {
-        let resize = cx.listener(|app, event: &DragMoveEvent<DraggedEdge>, _, cx| {
-            let (side, area, at) = (event.drag(cx).0, event.bounds, event.event.position);
-            let (size, whole) = match side {
-                Side::Left => (at.x - area.left(), area.size.width),
-                Side::Right => (area.right() - at.x, area.size.width),
-                Side::Bottom => (area.bottom() - at.y, area.size.height),
-            };
-            let unit = pixels(dp(1.), cx);
-            let most = (whole / unit - TAB_AREA).max(MIN_SIZE);
-            app.panels.resize(side, (size / unit).clamp(MIN_SIZE, most));
-            cx.notify();
-        });
         let middle = v_flex()
             .flex_1()
             .h_full()
             .min_w(dp(TAB_AREA))
             .child(div().flex_1().min_h_0().child(tabs))
             .children(self.panel_at(Side::Bottom, cx));
-        let area = div()
-            .id("panels")
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .on_drag_move(resize)
+        let area = self
+            .area_of_panels(cx)
             .children(self.panel_at(Side::Left, cx))
             .child(middle)
             .children(self.panel_at(Side::Right, cx));
@@ -198,6 +186,30 @@ impl MainWindow {
             .map(|all| if has_right { all.child(self.stripe(Side::Right, cx)) } else { all.pr(ISLAND_GAP) })
     }
 
+    /// For a window besides the main one. Its consoles need a place for their results, and the
+    /// other panels are in the main window.
+    pub(super) fn with_output(&self, tabs: AnyElement, cx: &mut Context<Self>) -> Div {
+        let area = self.area_of_panels(cx).flex_col().child(div().flex_1().min_h_0().child(tabs));
+        div().flex().size_full().child(area.children(self.panel_at(Side::Bottom, cx)))
+    }
+
+    /// Where the edges of the panels can be dragged.
+    fn area_of_panels(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let resize = cx.listener(|app, event: &DragMoveEvent<DraggedEdge>, _, cx| {
+            let (side, area, at) = (event.drag(cx).0, event.bounds, event.event.position);
+            let (size, whole) = match side {
+                Side::Left => (at.x - area.left(), area.size.width),
+                Side::Right => (area.right() - at.x, area.size.width),
+                Side::Bottom => (area.bottom() - at.y, area.size.height),
+            };
+            let unit = pixels(dp(1.), cx);
+            let most = (whole / unit - TAB_AREA).max(MIN_SIZE);
+            app.panels.resize(side, (size / unit).clamp(MIN_SIZE, most));
+            cx.notify();
+        });
+        div().id("panels").flex().flex_1().min_w_0().h_full().on_drag_move(resize)
+    }
+
     /// The open panel of a side, with the edge that changes its size.
     fn panel_at(&self, side: Side, cx: &mut Context<Self>) -> Option<Div> {
         let panel = self.panels.open_at(side)?;
@@ -206,7 +218,7 @@ impl MainWindow {
             Panel::Files => self.files.clone().into_any_element(),
             Panel::Bookmarks => self.bookmarks.clone().into_any_element(),
             Panel::Structure => self.outline(&self.structure, cx),
-            Panel::Output => self.output_of_tabs(cx),
+            Panel::Output => self.output.clone().into_any_element(),
             Panel::Problems => self.outline(&self.problems, cx),
             Panel::Notifications => self.notifications.clone().into_any_element(),
         };
@@ -241,17 +253,21 @@ impl MainWindow {
         outline.clone().into_any_element()
     }
 
-    /// What the sessions of the tabs have done.
-    fn output_of_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// Tells the output panel which tabs there are. While it is hidden it knows none of them, as it
+    /// would keep the results of a closed console in memory.
+    pub(super) fn tell_output(&self, cx: &mut Context<Self>) {
+        if !self.panels.is_open(Panel::Output) {
+            return self.output.update(cx, |output, cx| output.follow(Vec::new(), cx));
+        }
         let tabs: Vec<_> = self.tabs.iter().collect();
         let in_front = self.tabs.active_id();
         let entry = |(tab, title): (&&Tab, SharedString)| {
-            let journal = tab.journal(cx)?;
-            Some(Entry { title, icon: tab.icon(cx), journal, is_in_front: Some(tab.id()) == in_front })
+            let (journal, output) = (tab.journal(cx)?, tab.output(cx));
+            let (icon, is_in_front) = (tab.icon(cx), Some(tab.id()) == in_front);
+            Some(Entry { tab: tab.id(), title, icon, journal, output, is_in_front })
         };
         let entries = tabs.iter().zip(tab::titles(&tabs, cx)).filter_map(entry).collect();
         self.output.update(cx, |output, cx| output.follow(entries, cx));
-        self.output.clone().into_any_element()
     }
 
     fn stripe(&self, side: Side, cx: &mut Context<Self>) -> Div {

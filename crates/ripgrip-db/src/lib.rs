@@ -117,7 +117,7 @@ pub use settings::{
     Settings,
 };
 pub use source::{DataSource, Engine, SourceColor, TlsFiles, TlsMode};
-pub use sql_log::{Answer, LogEntry, LogStep, OnStep, SqlLog, exact_time, local_time};
+pub use sql_log::{Answer, LogEntry, LogStep, OnStep, SqlLog, exact_time, local_time, loggable};
 pub use store::{Console, HiddenSchemas, Store, WindowState};
 pub use tabs::{SavedGroup, SavedLayout, SavedSplit, SavedTab, SavedTabs, SavedWindow, TabContent};
 pub use text_file::{Charset, LineBreak, TextFormat};

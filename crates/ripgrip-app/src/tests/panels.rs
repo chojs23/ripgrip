@@ -78,7 +78,7 @@ fn the_output_shows_what_the_tab_in_front_has_run() {
     app.open_tree_item("shop");
     app.open_tree_item("orders");
     app.until_role(Role::ColumnHeader, "total");
-    app.click_role(Role::Button, "Output");
+    app.click_role(Role::Button, "Database Output");
     let line = |starts: &'static str, ends: &'static str| {
         move |window: &Window| {
             let lines = window.find_all_by_role(Role::Label);
@@ -96,6 +96,31 @@ fn the_output_shows_what_the_tab_in_front_has_run() {
     app.click("orders");
     app.until("the first statement again", line("shop> SELECT", "orders"));
     app.screenshot("output of a chosen tab");
+}
+
+#[test]
+fn a_console_has_its_log_and_its_results_in_one_panel() {
+    let mut app = Driver::open_editor("SELECT id, status FROM orders;|");
+    app.key("secondary-enter");
+    app.until_role(Role::ColumnHeader, "status");
+    assert_eq!(app.tabs(), ["console", "Output", "orders"]);
+    app.screenshot("results in the output panel");
+
+    app.click_role(Role::Tab, "Output");
+    app.until("the rows", |window| {
+        let lines = window.find_all_by_role(Role::Label);
+        let is_it = |text: &str| text.starts_with("500 rows retrieved starting from 1 in ");
+        let lines: Vec<_> = lines.into_iter().filter(|line| line.label().is_some_and(is_it)).collect();
+        (lines.len() == 1).then_some(())
+    });
+    app.screenshot("log in the output panel");
+
+    app.click("Hide");
+    app.until("the panel is gone", |window| {
+        window.find_all_by_role(Role::Tab).iter().all(|tab| tab.label() != Some("Output")).then_some(())
+    });
+    app.click_role(Role::Button, "Database Output");
+    app.until_role(Role::Tab, "orders");
 }
 
 #[test]

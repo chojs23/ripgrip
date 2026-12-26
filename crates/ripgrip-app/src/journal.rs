@@ -6,7 +6,7 @@ use std::{
 };
 
 use gpui_kit::{Context, Entity, Task, prelude::*};
-use ripgrip_db::{Answer, DataSource, Engine, LogStep};
+use ripgrip_db::{Answer, DataSource, Engine, LogStep, loggable};
 use tokio::sync::mpsc;
 
 use crate::{
@@ -21,6 +21,12 @@ pub enum Note {
     /// It could not connect.
     Refused(String),
     Step(LogStep),
+    /// What the user has asked for did not work. That can be before a statement gets to the server,
+    /// such as one that changes something in a data source that is only for reading.
+    Failed {
+        sql: Option<String>,
+        message: String,
+    },
 }
 
 /// How many notes are written down before the window is drawn again.
@@ -56,6 +62,8 @@ pub struct Journal {
     running: Vec<Arc<Author>>,
     /// The time that the last statement took.
     pub took: Option<Duration>,
+    /// The error in the last line, until the one who asked hears about it.
+    error: Option<String>,
     notes: mpsc::UnboundedSender<Entry>,
     _listener: Task<()>,
 }
@@ -76,7 +84,7 @@ impl Journal {
             }
         });
         let lines = cx.new(|_| LogLines::default());
-        Self { lines, running: Vec::new(), took: None, notes: sender, _listener: listener }
+        Self { lines, running: Vec::new(), took: None, error: None, notes: sender, _listener: listener }
     }
 
     /// For one more session.
@@ -98,12 +106,21 @@ impl Journal {
         let (at, kind, text) = match note {
             Note::Connected(took) => (now, LogKind::Info, tr!("connected {took}", took = taken(took))),
             Note::Refused(message) => (now, LogKind::Error, message),
+            Note::Failed { sql, message } => {
+                // The server has said it already.
+                if self.error.take().is_some_and(|said| message.contains(&said)) {
+                    return;
+                }
+                if let Some(sql) = sql {
+                    self.add_statement(author, now, &loggable(&sql, author.engine), cx);
+                }
+                self.lines.update(cx, |lines, cx| lines.add(now, LogKind::Error, &message, cx));
+                return;
+            }
             Note::Step(LogStep::Notice(text)) => (now, LogKind::Info, text),
             Note::Step(LogStep::Started { at, sql }) => {
                 self.running.push(author.clone());
-                let Author { place, engine, .. } = &**author;
-                self.lines.update(cx, |lines, cx| lines.add_statement(at, place, &sql, *engine, cx));
-                return;
+                return self.add_statement(author, at, &sql, cx);
             }
             Note::Step(LogStep::Ended { at, took, answer }) => {
                 self.running.retain(|other| !Arc::ptr_eq(other, author));
@@ -114,7 +131,13 @@ impl Journal {
                 }
             }
         };
+        self.error = (kind == LogKind::Error).then(|| text.clone());
         self.lines.update(cx, |lines, cx| lines.add(at, kind, &text, cx));
+    }
+
+    fn add_statement(&mut self, author: &Author, at: SystemTime, sql: &str, cx: &mut Context<Self>) {
+        self.error = None;
+        self.lines.update(cx, |lines, cx| lines.add_statement(at, &author.place, sql, author.engine, cx));
     }
 }
 

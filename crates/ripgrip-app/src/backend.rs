@@ -548,9 +548,6 @@ impl Work {
 }
 
 pub enum Event {
-    Started {
-        sql: String,
-    },
     Finished(Box<Execution>),
     Explained {
         /// Position in [`Command::Explain`].
@@ -596,6 +593,21 @@ pub enum Event {
         open: bool,
         result: Result<()>,
     },
+}
+
+impl Event {
+    /// What has gone wrong with something that the user has asked for, and the statement if it is
+    /// known.
+    fn failure(&self) -> Option<(Option<&str>, &DbError)> {
+        let (sql, error) = match self {
+            Event::Finished(execution) => (Some(execution.sql.as_str()), execution.result.as_ref().err()),
+            Event::Explained { result, .. } => (None, result.as_ref().err()),
+            Event::Applied(result) | Event::Transaction { result, .. } => (None, result.as_ref().err()),
+            Event::Exported(result) => (None, result.as_ref().err()),
+            _ => return None,
+        };
+        Some((sql, error?))
+    }
 }
 
 /// What was compared, with the result. An error names the data source that it is about.
@@ -934,7 +946,6 @@ impl Actor {
 
     async fn run_all(&mut self, statements: Vec<String>, window: Window) {
         for (index, sql) in statements.into_iter().enumerate() {
-            self.emit(Event::Started { sql: sql.clone() });
             let started = Instant::now();
             let result = match self.session().await {
                 Ok(session) => session.query(&sql, window).await,
@@ -980,8 +991,6 @@ impl Actor {
 
     async fn explain_all(&mut self, statements: Vec<String>, analyze: bool) {
         for (index, sql) in statements.into_iter().enumerate() {
-            let command = if analyze { "EXPLAIN ANALYZE" } else { "EXPLAIN" };
-            self.emit(Event::Started { sql: format!("{command} {sql}") });
             let result = match self.session().await {
                 Ok(session) => session.explain(&sql, analyze).await,
                 Err(error) => Err(error),
@@ -1049,6 +1058,9 @@ impl Actor {
     }
 
     fn emit(&self, event: Event) {
+        if let Some((sql, error)) = event.failure() {
+            self.writer.write(Note::Failed { sql: sql.map(str::to_owned), message: error.message.clone() });
+        }
         let _ = self.events.send(event);
     }
 }

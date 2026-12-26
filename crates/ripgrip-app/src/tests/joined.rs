@@ -32,5 +32,5 @@ fn a_console_joins_the_tables_of_two_data_sources() {
     app.run_command("Open Data");
     app.until_label("1-6 of 6");
     app.screenshot("joined origin");
-    assert_eq!(app.tabs(), ["console", "customers"]);
+    assert_eq!(app.tabs(), ["console", "customers", "Output"]);
 }

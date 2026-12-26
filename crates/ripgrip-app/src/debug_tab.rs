@@ -1,6 +1,6 @@
 //! Runs a routine of PostgreSQL step by step.
 
-use std::{collections::HashSet, rc::Rc};
+use std::{collections::HashSet, rc::Rc, time::SystemTime};
 
 use gpui_kit::{
     App, Context, Entity, EventEmitter, FocusHandle, Focusable, MouseButton, MouseDownEvent, Subscription, Task,
@@ -30,6 +30,7 @@ use crate::{
     backend::{DebugHandle, Order, Report},
     data_view::DataView,
     editor::{Places, SqlEditor},
+    journal::Journal,
     language::{self, counted, tr},
     log_lines::LogKind,
     output::{Output, Pane},
@@ -65,7 +66,9 @@ pub struct DebugTab {
     call: Entity<SqlEditor>,
     /// Shows the routine, or another one that it calls.
     code: Entity<SqlEditor>,
-    output: Entity<Output>,
+    /// What the calls and the routine say. The connection of the debugger is not a session.
+    pub journal: Entity<Journal>,
+    pub output: Entity<Output>,
     variables: Entity<DataView>,
     frames: Entity<DataView>,
     /// SQL for a new value of the selected variable.
@@ -151,7 +154,8 @@ impl DebugTab {
             focus: cx.focus_handle(),
             call,
             code,
-            output: cx.new(Output::new),
+            journal: cx.new(Journal::new),
+            output: cx.new(|_| Output::default()),
             variables,
             frames,
             value,
@@ -180,11 +184,6 @@ impl DebugTab {
     /// Whether a run would end with the tab.
     pub fn is_running(&self) -> bool {
         self.run.is_some()
-    }
-
-    /// What has come of the calls, for the area below the tab.
-    pub fn panel(&self, cx: &App) -> Option<Entity<Output>> {
-        (!self.output.read(cx).is_empty(cx)).then(|| self.output.clone())
     }
 
     /// Reads the text of the routine, which someone may have changed.
@@ -311,10 +310,14 @@ impl DebugTab {
 
     fn launch(&mut self, calls: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(subject) = self.subject.clone().filter(|_| self.run.is_none()) else { return };
-        self.output.update(cx, |output, cx| {
-            output.clear(cx);
-            calls.iter().for_each(|call| output.log_statement(&self.source, call, cx));
+        self.output.update(cx, |output, cx| output.clear(cx));
+        let (lines, source) = (self.journal.read(cx).lines.clone(), &self.source);
+        lines.update(cx, |lines, cx| {
+            let title = source.title();
+            calls.iter().for_each(|call| lines.add_statement(SystemTime::now(), &title, call, source.engine, cx));
+            lines.scroll_to_end(cx);
         });
+        cx.emit(Action::ShowOutput);
         let breakpoints = self.breakpoints.iter().copied().collect();
         let launch = Launch { routine: subject.id, calls, breakpoints, rolls_back: self.rolls_back };
         let backend = self.workspace.read(cx).backend.clone();
@@ -415,7 +418,7 @@ impl DebugTab {
     fn on_report(&mut self, report: Report, window: &mut Window, cx: &mut Context<Self>) {
         match report {
             Report::Paused(mut pause, subjects) => {
-                self.say(std::mem::take(&mut pause.messages), cx);
+                self.say(LogKind::Info, &std::mem::take(&mut pause.messages), cx);
                 self.others = subjects;
                 let (frames, variables) = (self.rows_of_frames(&pause), pause.variables.clone());
                 let place = pause.frames[0].place;
@@ -437,9 +440,9 @@ impl DebugTab {
         cx.notify();
     }
 
-    fn say(&self, messages: Vec<String>, cx: &mut Context<Self>) {
-        self.output.update(cx, |output, cx| {
-            messages.iter().for_each(|message| output.log(LogKind::Info, message, cx));
+    fn say(&self, kind: LogKind, messages: &[String], cx: &mut Context<Self>) {
+        self.journal.read(cx).lines.clone().update(cx, |lines, cx| {
+            messages.iter().for_each(|message| lines.add(SystemTime::now(), kind, message, cx));
         });
     }
 
@@ -470,7 +473,7 @@ impl DebugTab {
 
     fn ended(&mut self, ending: Ending, window: &mut Window, cx: &mut Context<Self>) {
         let was_stopped = self.run.take().is_some_and(|run| run.is_stopping);
-        self.say(ending.messages, cx);
+        self.say(LogKind::Info, &ending.messages, cx);
         let (kind, text) = match ending.result {
             Err(_) if was_stopped => (LogKind::Info, tr!("Stopped").to_owned()),
             Err(error) => {
@@ -490,7 +493,7 @@ impl DebugTab {
                 (LogKind::Info, tr!("The routine has ended with {rows}", rows = count))
             }
         };
-        self.output.update(cx, |output, cx| output.log(kind, &text, cx));
+        self.say(kind, &[text], cx);
         for view in [&self.frames, &self.variables] {
             self.fill(view, ResultSet::default(), cx);
         }

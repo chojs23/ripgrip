@@ -39,7 +39,7 @@ fn a_console_and_a_table_are_side_by_side_also_after_a_restart() {
     app.click_role(Role::MenuItem, "Split");
     app.click_role(Role::MenuItem, "Unsplit");
     app.until_role(Role::Tab, "orders");
-    assert_eq!(app.tabs(), ["console", "orders"]);
+    assert_eq!(app.tabs(), ["console", "orders", "Output"]);
     let bar = app.until_role(Role::Tab, "orders").bounds().center().y;
     assert_eq!(app.until_role(Role::Tab, "console").bounds().center().y, bar);
 }

@@ -223,6 +223,8 @@ pub enum Action {
     AskPassword(Uuid, Secret),
     Copy(String),
     HidePanel(Panel),
+    /// Something runs in the tab, and the user wants to see what comes of it.
+    ShowOutput,
     Status(Status),
 }
 

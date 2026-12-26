@@ -110,12 +110,13 @@ impl SessionLog {
     /// Tells that a statement runs. [`Self::add`] has to follow.
     pub fn begin(&self, sql: &str, started: Instant) {
         if let Some(on_step) = &self.on_step {
-            on_step(LogStep::Started { at: before(started.elapsed()), sql: self.shown(sql).into_owned() });
+            let sql = loggable(sql, self.engine).into_owned();
+            on_step(LogStep::Started { at: before(started.elapsed()), sql });
         }
     }
 
     pub fn add(&self, sql: &str, started: Instant, ended: Result<Answer, &DbError>) {
-        let (took, sql) = (started.elapsed(), self.shown(sql));
+        let (took, sql) = (started.elapsed(), loggable(sql, self.engine));
         // Servers also count rows for a statement like `SET`, where the number says nothing.
         let changes_rows = !self.engine.is_relational()
             || !matches!(ended, Ok(Answer::Affected(_)))
@@ -141,16 +142,16 @@ impl SessionLog {
             ended: ended.map(|answer| answer.count()).map_err(|error| error.message.clone()),
         });
     }
+}
 
-    /// The statement without what is too long, and without passwords.
-    fn shown<'a>(&self, sql: &'a str) -> Cow<'a, str> {
-        let end = sql.char_indices().nth(LENGTH).map(|(end, _)| end);
-        let kept = &sql[..end.unwrap_or(sql.len())];
-        match names_a_password(kept, self.engine.dialect()) {
-            true => format!("{} …", kept.split_whitespace().next().unwrap_or_default()).into(),
-            false if end.is_some() => format!("{kept} …").into(),
-            false => kept.into(),
-        }
+/// The statement without what is too long, and without passwords.
+pub fn loggable(sql: &str, engine: Engine) -> Cow<'_, str> {
+    let end = sql.char_indices().nth(LENGTH).map(|(end, _)| end);
+    let kept = &sql[..end.unwrap_or(sql.len())];
+    match names_a_password(kept, engine.dialect()) {
+        true => format!("{} …", kept.split_whitespace().next().unwrap_or_default()).into(),
+        false if end.is_some() => format!("{kept} …").into(),
+        false => kept.into(),
     }
 }
 

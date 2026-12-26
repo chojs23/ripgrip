@@ -10,13 +10,12 @@ use gpui_kit::{
     component::{
         Icon, h_flex,
         menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem},
-        resizable::{resizable_panel, v_resizable},
         tooltip::Tooltip,
         v_flex,
     },
     div,
     prelude::*,
-    px, relative,
+    relative,
 };
 
 use crate::{
@@ -91,27 +90,10 @@ impl MainWindow {
 
     fn group(&self, group: &Group, titles: &Titles, cx: &mut Context<Self>) -> AnyElement {
         let Some(tab) = group.active() else { return div().into_any_element() };
-        // The result area is an island of its own below the editor.
-        let output = tab.panel(cx);
         let content = v_flex()
             .size_full()
             .child(self.tab_bar(group, titles, cx))
             .child(div().flex_1().min_h_0().child(tab.view()));
-        let content = match output {
-            None => island(content, cx).into_any_element(),
-            Some(output) => {
-                let output = div().size_full().pt(ISLAND_GAP).child(island(output, cx));
-                // The debugger says less than a query, and needs its room for the text.
-                let (id, height) = match tab {
-                    Tab::Debug(_) => ("debug-output", px(170.)),
-                    _ => ("editor-split", px(340.)),
-                };
-                v_resizable(id)
-                    .child(resizable_panel().size_range(px(160.)..px(4000.)).child(island(content, cx)))
-                    .child(resizable_panel().size(height).size_range(px(120.)..px(2000.)).child(output))
-                    .into_any_element()
-            }
-        };
         let id = group.id;
         div()
             .id(("group", id))
@@ -123,7 +105,7 @@ impl MainWindow {
                 app.visit(cx);
                 cx.notify();
             }))
-            .child(content)
+            .child(island(content, cx))
             .child(self.wheel_zoom(cx))
             .when(cx.has_active_drag(), |area| area.child(self.drop_zones(id, cx)))
             .into_any_element()

@@ -95,7 +95,7 @@ impl PanelLayout {
     }
 
     pub fn size(&self, side: Side) -> f32 {
-        let usual = if side == Side::Bottom { 220. } else { 300. };
+        let usual = if side == Side::Bottom { 320. } else { 300. };
         self.sizes.get(&side).copied().unwrap_or(usual)
     }
 

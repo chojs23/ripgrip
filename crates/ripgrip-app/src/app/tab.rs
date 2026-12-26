@@ -185,11 +185,11 @@ impl Tab {
         }
     }
 
-    /// What belongs below the tab.
-    pub fn panel(&self, cx: &App) -> Option<Entity<Output>> {
+    /// What it has in the output panel besides its journal.
+    pub fn output(&self, cx: &App) -> Option<Entity<Output>> {
         match self {
-            Tab::Console(tab) => tab.read(cx).panel(cx),
-            Tab::Debug(tab) => tab.read(cx).panel(cx),
+            Tab::Console(tab) => Some(tab.read(cx).output.clone()),
+            Tab::Debug(tab) => Some(tab.read(cx).output.clone()),
             _ => None,
         }
     }
@@ -203,9 +203,8 @@ impl Tab {
             Tab::Channels(tab) => Some(tab.read(cx).journal()),
             Tab::Status(tab) => Some(tab.read(cx).journal()),
             Tab::Search(tab) => tab.read(cx).journal.clone(),
-            Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) | Tab::Debug(_) | Tab::Waiting(_) => {
-                None
-            }
+            Tab::Debug(tab) => Some(tab.read(cx).journal.clone()),
+            Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) | Tab::Waiting(_) => None,
         }
     }
 

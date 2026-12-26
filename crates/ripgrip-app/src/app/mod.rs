@@ -845,6 +845,10 @@ impl MainWindow {
             }
             Action::Copy(text) => clips::copy(text.clone(), cx),
             Action::HidePanel(panel) => self.show_panel(*panel, false, window, cx),
+            Action::ShowOutput => {
+                self.output.update(cx, |output, cx| output.follow_tabs(cx));
+                self.show_panel(Panel::Output, true, window, cx);
+            }
             Action::Status(status) => {
                 self.say(status.clone(), cx);
             }
@@ -1647,11 +1651,12 @@ impl Render for MainWindow {
             self.last_focus = Some(focus.downgrade());
         }
         let colors = palette(cx);
+        self.tell_output(cx);
         let tabs = self.tab_area(cx);
         let drop_zone = cx.has_active_drag().then(|| Self::file_drop_zone(window, cx));
         let center = match self.is_main {
             true => self.with_panels(tabs, cx),
-            false => div().size_full().px(ISLAND_GAP).child(tabs),
+            false => self.with_output(tabs, cx).px(ISLAND_GAP),
         };
         v_flex()
             .id("main-window")

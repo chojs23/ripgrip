@@ -1,15 +1,12 @@
-//! The panel below a console: its log, the results of its queries, and their plans.
+//! What has come of the queries of a console: their results and plans, in tabs next to its log. The
+//! output panel draws them.
 
-use std::{rc::Rc, time::SystemTime};
+use std::rc::Rc;
 
 use gpui_kit::{
-    App, Context, Entity, EntityId, SharedString, Window,
+    AnyElement, App, Context, Entity, EntityId, SharedString, Window,
     assets::IconName,
-    component::{
-        menu::{ContextMenuExt as _, PopupMenuItem},
-        v_flex,
-    },
-    div,
+    component::menu::{ContextMenuExt as _, PopupMenuItem},
     prelude::*,
 };
 use ripgrip_db::DataSource;
@@ -17,11 +14,10 @@ use ripgrip_db::DataSource;
 use crate::{
     language::{counted, tr},
     line_dialog::ask_for_text,
-    log_lines::{LogKind, LogLines},
     plan_view::PlanView,
     results::ResultView,
     theme::palette,
-    widgets::{Question, ask, closable_tab, pinned_tab, tab, toolbar},
+    widgets::{Question, ask, closable_tab, pinned_tab, tab},
 };
 
 /// What a tab next to the log shows.
@@ -67,41 +63,14 @@ impl PaneTab {
     }
 }
 
+#[derive(Default)]
 pub struct Output {
-    log: Entity<LogLines>,
     tabs: Vec<PaneTab>,
     /// `None` shows the log.
     shown: Option<usize>,
 }
 
 impl Output {
-    pub fn new(cx: &mut Context<Self>) -> Self {
-        Self { log: cx.new(|_| LogLines::default()), tabs: Vec::new(), shown: None }
-    }
-
-    pub fn is_empty(&self, cx: &App) -> bool {
-        self.log.read(cx).is_empty()
-    }
-
-    /// Whether there is more than the log.
-    pub fn has_tabs(&self) -> bool {
-        !self.tabs.is_empty()
-    }
-
-    pub fn log(&mut self, kind: LogKind, text: &str, cx: &mut Context<Self>) {
-        self.log.update(cx, |log, cx| log.add(SystemTime::now(), kind, text, cx));
-        cx.notify();
-    }
-
-    pub fn log_statement(&mut self, source: &DataSource, sql: &str, cx: &mut Context<Self>) {
-        self.log.update(cx, |log, cx| {
-            log.add_statement(SystemTime::now(), &source.title(), sql, source.engine, cx);
-            // The user has just run it, and wants to see what comes of it.
-            log.scroll_to_end(cx);
-        });
-        cx.notify();
-    }
-
     pub fn add(&mut self, pane: Pane, name: Option<String>, cx: &mut Context<Self>) {
         self.tabs.push(PaneTab { pane, name: name.map(Into::into), is_pinned: false });
         self.show(Some(self.tabs.len() - 1), cx);
@@ -114,8 +83,13 @@ impl Output {
         })
     }
 
+    /// What to show instead of the log.
+    pub fn shown(&self) -> Option<&Pane> {
+        Some(&self.tabs.get(self.shown?)?.pane)
+    }
+
     pub fn shown_result(&self) -> Option<&Entity<ResultView>> {
-        match &self.tabs.get(self.shown?)?.pane {
+        match self.shown()? {
             Pane::Result(result) => Some(result),
             Pane::Plan(_) => None,
         }
@@ -198,7 +172,11 @@ impl Output {
         });
     }
 
-    fn render_tab(&self, index: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub fn tabs(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        (0..self.tabs.len()).map(|index| self.tab(index, cx)).collect()
+    }
+
+    fn tab(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let PaneTab { pane, is_pinned, .. } = &self.tabs[index];
         let (id, is_pinned, title) = (pane.id(), *is_pinned, self.tabs[index].title(cx));
         let icon = if let Pane::Plan(_) = pane { IconName::ListTree } else { IconName::Table };
@@ -217,35 +195,40 @@ impl Output {
         };
         // As in the window itself, pinned tabs only close by themselves.
         let loose = self.tabs.iter().filter(|tab| !tab.is_pinned).map(|tab| tab.pane.id()).collect::<Vec<_>>();
-        element.context_menu(move |menu, _, _| {
-            let item = |label: &'static str, run: Run| {
-                let output = output.clone();
-                PopupMenuItem::new(label).on_click(move |_, window, cx| {
-                    let _ = output.update(cx, |output, cx| run(output, window, cx));
-                })
-            };
-            let others: Vec<_> = loose.iter().copied().filter(|other| *other != id).collect();
-            let (has_others, all) = (!others.is_empty(), loose.clone());
-            let pin = if is_pinned { tr!("Unpin Tab") } else { tr!("Pin Tab") };
-            let set_pin = move |output: &mut Output, _: &mut Window, cx: &mut Context<Output>| {
-                output.change_tab(id, |tab| tab.is_pinned = !is_pinned, cx);
-            };
-            menu.item(item(pin, Rc::new(set_pin)))
-                .item(item(tr!("Rename…"), Rc::new(move |output, window, cx| output.rename(id, window, cx))))
-                .separator()
-                .item(item(tr!("Close"), Rc::new(move |output, window, cx| output.close(vec![id], window, cx))))
-                .item(
-                    item(
-                        tr!("Close Others"),
-                        Rc::new(move |output, window, cx| output.close(others.clone(), window, cx)),
+        element
+            .context_menu(move |menu, _, _| {
+                let item = |label: &'static str, run: Run| {
+                    let output = output.clone();
+                    PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                        let _ = output.update(cx, |output, cx| run(output, window, cx));
+                    })
+                };
+                let others: Vec<_> = loose.iter().copied().filter(|other| *other != id).collect();
+                let (has_others, all) = (!others.is_empty(), loose.clone());
+                let pin = if is_pinned { tr!("Unpin Tab") } else { tr!("Pin Tab") };
+                let set_pin = move |output: &mut Output, _: &mut Window, cx: &mut Context<Output>| {
+                    output.change_tab(id, |tab| tab.is_pinned = !is_pinned, cx);
+                };
+                menu.item(item(pin, Rc::new(set_pin)))
+                    .item(item(tr!("Rename…"), Rc::new(move |output, window, cx| output.rename(id, window, cx))))
+                    .separator()
+                    .item(item(tr!("Close"), Rc::new(move |output, window, cx| output.close(vec![id], window, cx))))
+                    .item(
+                        item(
+                            tr!("Close Others"),
+                            Rc::new(move |output, window, cx| output.close(others.clone(), window, cx)),
+                        )
+                        .disabled(!has_others),
                     )
-                    .disabled(!has_others),
-                )
-                .item(
-                    item(tr!("Close All"), Rc::new(move |output, window, cx| output.close(all.clone(), window, cx)))
+                    .item(
+                        item(
+                            tr!("Close All"),
+                            Rc::new(move |output, window, cx| output.close(all.clone(), window, cx)),
+                        )
                         .disabled(loose.is_empty()),
-                )
-        })
+                    )
+            })
+            .into_any_element()
     }
 
     pub fn show_log(&mut self, cx: &mut Context<Self>) {
@@ -255,23 +238,5 @@ impl Output {
     fn show(&mut self, result: Option<usize>, cx: &mut Context<Self>) {
         self.shown = result;
         cx.notify();
-    }
-}
-
-impl Render for Output {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = palette(cx);
-        let log =
-            tab("output".into(), IconName::List, colors.text_muted, tr!("Output").into(), self.shown.is_none(), cx)
-                .on_click(cx.listener(|output, _, _, cx| output.show(None, cx)));
-        let panes: Vec<_> = (0..self.tabs.len()).map(|index| self.render_tab(index, cx)).collect();
-        let tabs = toolbar(cx).id("results").overflow_x_scroll().child(log).children(panes);
-        let frame = div().flex_1().min_h_0();
-        let content = match self.shown.and_then(|index| self.tabs.get(index)).map(|tab| &tab.pane) {
-            Some(Pane::Result(result)) => frame.child(result.clone()).into_any_element(),
-            Some(Pane::Plan(plan)) => frame.child(plan.clone()).into_any_element(),
-            None => frame.child(self.log.clone()).into_any_element(),
-        };
-        v_flex().size_full().child(tabs).child(content)
     }
 }

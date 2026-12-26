@@ -425,8 +425,7 @@ impl TableTab {
             | Event::Loading { .. }
             | Event::WorkDone(_)
             | Event::Compared(_) => {}
-            Event::Started { .. }
-            | Event::Transaction { .. }
+            Event::Transaction { .. }
             | Event::Browsed { .. }
             | Event::KeyDescribed { .. }
             | Event::Folders(_)

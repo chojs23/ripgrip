@@ -187,7 +187,7 @@ impl ConsoleTab {
         ];
         let tab = Self {
             document,
-            output: cx.new(Output::new),
+            output: cx.new(|_| Output::default()),
             _session_changed: Self::enter(&session, window, cx),
             session,
             window: window.window_handle(),
@@ -304,13 +304,6 @@ impl ConsoleTab {
     fn results_below(&self, statements: Option<&[Range<usize>]>, cx: &App) -> Vec<Entity<ResultView>> {
         let outputs = self.editor.read(cx).outputs(statements, cx);
         outputs.iter().flat_map(|output| output.read(cx).results().to_vec()).collect()
-    }
-
-    /// The panel below the editor, unless everything in it is in the editor as well.
-    pub fn panel(&self, cx: &App) -> Option<Entity<Output>> {
-        let output = self.output.read(cx);
-        let is_needed = if settings(cx).results_in_editor { output.has_tabs() } else { !output.is_empty(cx) };
-        is_needed.then(|| self.output.clone())
     }
 
     /// Finds out again which results can be edited.
@@ -684,6 +677,7 @@ impl ConsoleTab {
             if !in_editor {
                 tab.output.update(cx, |output, cx| output.clear(cx));
                 tab.editor.update(cx, |editor, cx| editor.close_outputs(cx));
+                tab.show_output(cx);
             }
             let command = Command::Run { statements, window: RowWindow::first(settings(cx).page_size), afresh: true };
             tab.start(RunKind::Script(script), command, cx);
@@ -723,6 +717,7 @@ impl ConsoleTab {
             tab.with_values(parts, window, cx, move |tab, script, cx| {
                 let statements = script.iter().map(|step| step.bound.sql.clone()).collect();
                 tab.output.update(cx, |output, cx| output.clear_plans(cx));
+                tab.show_output(cx);
                 tab.start(RunKind::Script(script), Command::Explain { statements, analyze }, cx);
             });
         });
@@ -842,9 +837,6 @@ impl ConsoleTab {
                 self.load_page(RunKind::Refresh(view.clone()), sql, view.read(cx).offset(cx), cx);
             }
             ResultRequest::Submit(statements) => {
-                for sql in &statements {
-                    self.log_statement(sql, cx);
-                }
                 view.update(cx, |view, cx| view.set_error(None, cx));
                 self.start(RunKind::Submit(view.clone()), Command::Apply(statements), cx);
             }
@@ -863,11 +855,10 @@ impl ConsoleTab {
     }
 
     fn submitted(&mut self, result: ripgrip_db::Result<()>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Run { kind: RunKind::Submit(view), started, .. }) = &self.run else { return };
-        let (view, elapsed) = (view.clone(), started.elapsed());
+        let Some(Run { kind: RunKind::Submit(view), .. }) = &self.run else { return };
+        let view = view.clone();
         match result {
             Ok(()) => {
-                self.log(LogKind::Info, &tr!("changes submitted in {time} ms", time = elapsed.as_millis()), cx);
                 cx.emit(Action::info(tr!("Changes to {name} submitted", name = view.read(cx).title)));
                 view.update(cx, |view, cx| view.accept(cx));
                 // Only the database knows defaults and what triggers have changed.
@@ -875,7 +866,6 @@ impl ConsoleTab {
                 self.load_page(RunKind::Page(view), sql, offset, cx);
             }
             Err(error) => {
-                self.log(LogKind::Error, &error.message, cx);
                 view.update(cx, |view, cx| view.set_error(Some(error.message), cx));
                 self.stop(window, cx);
             }
@@ -884,7 +874,6 @@ impl ConsoleTab {
 
     pub fn on_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
         match event {
-            Event::Started { sql } => self.log_statement(&sql, cx),
             Event::Finished(execution) => self.finished(*execution, window, cx),
             Event::Explained { index, result } => match result {
                 Ok(plan) => {
@@ -895,12 +884,9 @@ impl ConsoleTab {
             },
             Event::RunDone => self.stop(window, cx),
             Event::Transaction { result, .. } => {
+                // It belongs to no statement, so that the editor has no place for it.
                 if let Err(error) = result {
-                    self.log(LogKind::Error, &error.message, cx);
-                    // It belongs to no statement, so that the editor has no place for it.
-                    if self.panel(cx).is_none() {
-                        cx.emit(Action::error(error.message));
-                    }
+                    cx.emit(Action::error(error.message));
                 }
             }
             Event::Exported(result) => {
@@ -940,7 +926,7 @@ impl ConsoleTab {
             return;
         }
         for notice in notices {
-            self.log(LogKind::Info, &notice, cx);
+            self.note(LogKind::Info, &notice);
         }
         let took = tr!("in {time} ms", time = elapsed.as_millis());
         match result {
@@ -950,9 +936,9 @@ impl ConsoleTab {
                 }
                 match finish {
                     Finish::Affected(rows) => {
-                        self.log(LogKind::Info, &tr!("{rows} affected {took}", rows = counted(rows, "row"), took), cx)
+                        self.note(LogKind::Info, &tr!("{rows} affected {took}", rows = counted(rows, "row"), took))
                     }
-                    Finish::Done => self.log(LogKind::Info, &tr!("completed {took}", took), cx),
+                    Finish::Done => self.note(LogKind::Info, &tr!("completed {took}", took)),
                     Finish::Rows => {}
                 }
                 let page = match self.run.as_ref().map(|run| &run.kind) {
@@ -961,10 +947,9 @@ impl ConsoleTab {
                 };
                 for result in results {
                     let (count, from) = (counted(result.rows.len(), "row"), rows.offset + 1);
-                    self.log(
+                    self.note(
                         LogKind::Info,
                         &tr!("{rows} retrieved starting from {first} {took}", rows = count, first = from, took),
-                        cx,
                     );
                     match &page {
                         Some(view) => {
@@ -990,6 +975,7 @@ impl ConsoleTab {
         if !self.editor.update(cx, |editor, cx| editor.show_below(place, output, cx)) {
             for result in results {
                 self.output.update(cx, |output, cx| output.add(Pane::Result(result), None, cx));
+                self.show_output(cx);
             }
         }
     }
@@ -1008,6 +994,7 @@ impl ConsoleTab {
                     self.editor.update(cx, |editor, cx| editor.close_output(output, cx));
                 }
                 self.output.update(cx, |output, cx| output.add(Pane::Result(result.clone()), None, cx));
+                self.show_output(cx);
                 cx.notify();
             }
             OutputRequest::Close => {
@@ -1019,7 +1006,7 @@ impl ConsoleTab {
         }
     }
 
-    /// Reports an error in the log, and marks its place in the text.
+    /// Lets the user see the error, and marks its place in the text.
     fn failed(&mut self, index: usize, error: &DbError, cx: &mut Context<Self>) {
         if let Some(Run { kind: RunKind::Script(script), .. }) = &self.run
             && let (Some(step), Some(position)) = (script.get(index), error.position)
@@ -1030,7 +1017,7 @@ impl ConsoleTab {
         if let Some(secret) = error.missing_secret() {
             cx.emit(Action::AskPassword(self.source.id, secret));
         }
-        self.log(LogKind::Error, &error.message, cx);
+        self.note(LogKind::Error, &error.message);
         if let Some(Run { kind: RunKind::Refresh(view), .. }) = &self.run {
             // It would only fail again.
             let data = view.read(cx).data.clone();
@@ -1075,18 +1062,20 @@ impl ConsoleTab {
         self.session.read(cx).journal()
     }
 
-    fn log_statement(&mut self, sql: &str, cx: &mut Context<Self>) {
-        self.output.update(cx, |output, cx| output.log_statement(&self.source, sql, cx));
-        cx.notify();
+    /// The user has asked for something, and wants to see what comes of it.
+    fn show_output(&self, cx: &mut Context<Self>) {
+        let lines = self.journal(cx).read(cx).lines.clone();
+        lines.update(cx, |lines, cx| lines.scroll_to_end(cx));
+        cx.emit(Action::ShowOutput);
     }
 
-    fn log(&mut self, kind: LogKind, text: &str, cx: &mut Context<Self>) {
-        self.output.update(cx, |output, cx| output.log(kind, text, cx));
+    /// Keeps what is said about a statement for the place below it, if its result goes there. The
+    /// output has it from the session itself.
+    fn note(&mut self, kind: LogKind, text: &str) {
         if let Some(below) = self.run.as_mut().and_then(|run| run.below.as_mut()) {
             let text = language::message(text);
             below.notes.extend(text.lines().map(|line| (kind, SharedString::from(line.to_owned()))));
         }
-        cx.notify();
     }
 
     /// Names a result after the first table in its query, or after the command.
