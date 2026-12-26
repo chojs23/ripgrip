@@ -10,7 +10,7 @@ use gpui_kit::{
     prelude::*,
 };
 use rdg_db::{
-    ColumnInfo, DataSource, Table,
+    ColumnInfo, CsvStyle, DataSource, Table,
     csv::{CsvFormat, DELIMITERS, ENCODINGS},
     import::Import,
     records::{Layout, Preview},
@@ -20,6 +20,7 @@ use rdg_db::{
 use crate::{
     backend::Work,
     language::tr,
+    settings::settings,
     theme::{code_font, dp, palette},
     widgets::{choice, icon_label, spoken},
     work_dialog::{Done, Words, WorkDialog, WorkForm},
@@ -134,7 +135,7 @@ impl ImportForm {
             table: self.table.clone(),
             create: Vec::new(),
             columns: columns.collect(),
-            empty_is_null: self.empty_is_null,
+            empty_is_null: self.empty_is_null || preview.layout.names_null(),
         })
         .filter(|import: &Import| !import.columns.is_empty())
     }
@@ -147,7 +148,7 @@ impl ImportForm {
             form.empty_is_null = *on;
             cx.notify();
         });
-        layout_options(preview, self.empty_is_null, on_layout, on_nulls)
+        layout_options(preview, self.empty_is_null, on_layout, on_nulls, cx)
     }
 
     /// A table column, the field that goes into it, and the first values.
@@ -224,10 +225,11 @@ pub fn layout_options(
     empty_is_null: bool,
     on_layout: impl Fn(Layout, &mut Window, &mut App) + Clone + 'static,
     on_nulls: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> Div {
     let choices = h_flex().flex_wrap().gap(dp(12.));
     let choices = match &preview.layout {
-        Layout::Csv(format) => csv_options(choices, *format, on_layout.clone()),
+        Layout::Csv(format) => csv_options(choices, format, on_layout.clone(), &settings(cx).csv_styles),
         Layout::Sheet(format) => {
             let (format, names, on_layout) = (*format, preview.sheets.clone(), on_layout.clone());
             choices.child(choice(
@@ -247,32 +249,46 @@ pub fn layout_options(
         .label(tr!("First row has the names"))
         .checked(layout.has_header())
         .on_change(move |on, window, cx| on_layout(layout.clone().with_header(*on), window, cx));
-    let nulls = Checkbox::new("nulls").label(tr!("Empty is NULL")).checked(empty_is_null).on_change(on_nulls);
-    choices.child(header).child(nulls)
+    // With a text for NULL, an empty field is an empty text.
+    let nulls = (!preview.layout.names_null())
+        .then(|| Checkbox::new("nulls").label(tr!("Empty is NULL")).checked(empty_is_null).on_change(on_nulls));
+    choices.child(header).children(nulls)
 }
 
 fn csv_options(
     choices: Div,
-    format: CsvFormat,
+    format: &CsvFormat,
     on_layout: impl Fn(Layout, &mut Window, &mut App) + Clone + 'static,
+    own: &[CsvStyle],
 ) -> Div {
     let on_format = move |format, window: &mut Window, cx: &mut App| on_layout(Layout::Csv(format), window, cx);
+    let usual = DELIMITERS.map(|delimiter| {
+        let name = match delimiter {
+            b',' => tr!("Comma"),
+            b';' => tr!("Semicolon"),
+            b'\t' => tr!("Tab"),
+            _ => tr!("Pipe"),
+        };
+        (SharedString::from(name), CsvFormat { delimiter, quote: b'"', null: String::new(), ..format.clone() })
+    });
+    let own = own.iter().map(|style| (style.name.clone().into(), style.format()));
+    let known: Vec<(SharedString, CsvFormat)> = usual.into_iter().chain(own).collect();
+    let marks = |format: &CsvFormat| (format.delimiter, format.quote, format.null.clone());
+    let name = known.iter().find(|(_, known)| known == format);
+    let name = name.or_else(|| known.iter().find(|(_, known)| marks(known) == marks(format)));
+    let current = (name.map(|(name, _)| name.clone()).unwrap_or_default(), format.clone());
+    let on_known = on_format.clone();
     let delimiter = choice(
         tr!("Delimiter"),
-        DELIMITERS.map(|delimiter| CsvFormat { delimiter, ..format }),
-        format,
-        |format| match format.delimiter {
-            b',' => tr!("Comma").into(),
-            b';' => tr!("Semicolon").into(),
-            b'\t' => tr!("Tab").into(),
-            _ => tr!("Pipe").into(),
-        },
-        on_format.clone(),
+        known,
+        current,
+        |(name, _)| name,
+        move |(_, format), window, cx: &mut App| on_known(format, window, cx),
     );
     let encoding = choice(
         tr!("Encoding"),
-        ENCODINGS.map(|encoding| CsvFormat { encoding, ..format }),
-        format,
+        ENCODINGS.map(|encoding| CsvFormat { encoding, ..format.clone() }),
+        format.clone(),
         |format| match format.encoding.name() {
             "EUC-KR" => tr!("Korean (EUC-KR, CP949)").into(),
             "Shift_JIS" => tr!("Japanese (Shift JIS)").into(),

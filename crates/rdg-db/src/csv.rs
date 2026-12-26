@@ -26,9 +26,12 @@ const MAX_FIELD: usize = 64 << 20;
 /// How much of a file is read to guess its format.
 const SAMPLE: u64 = 64 << 10;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CsvFormat {
     pub delimiter: u8,
+    pub quote: u8,
+    /// What stands for NULL. If this is empty, an empty field does.
+    pub null: String,
     pub encoding: &'static Encoding,
     /// The first record has the names of the fields.
     pub has_header: bool,
@@ -56,7 +59,7 @@ impl CsvFormat {
         let count = |delimiter: &u8| first.bytes().filter(|byte| byte == delimiter).count();
         // The first one wins a tie, and `max_by_key` takes the last.
         let delimiter = DELIMITERS.into_iter().rev().max_by_key(count).unwrap_or(b',');
-        Ok(Self { delimiter, encoding, has_header: true })
+        Ok(Self { delimiter, quote: b'"', null: String::new(), encoding, has_header: true })
     }
 }
 
@@ -83,7 +86,7 @@ impl Reader {
             .build(File::open(path)?);
         let input = Box::new(BufReader::with_capacity(64 << 10, decoder));
         let mut reader = Self { input, format, line: 1, width: None, header: None };
-        if format.has_header {
+        if reader.format.has_header {
             reader.header = reader.read()?.map(|(_, record)| record);
         }
         Ok(reader)
@@ -94,9 +97,10 @@ impl Reader {
         loop {
             let start = self.line;
             let Some(record) = self.parse()? else { return Ok(None) };
-            let is_blank = record == [None];
+            let empty = (!self.format.null.is_empty()).then(String::new);
+            let is_blank = record == [empty];
             let width = *self.width.get_or_insert(record.len());
-            // With a single field, a blank line is a NULL.
+            // With a single field, a blank line is a record.
             if is_blank && width > 1 {
                 continue;
             }
@@ -129,32 +133,32 @@ impl Reader {
             /// After a quote inside of quotes. Another one makes it a part of the text.
             Closed,
         }
-        let start = self.line;
+        let (start, quote) = (self.line, self.format.quote);
         let (mut record, mut field, mut state) = (Record::new(), Vec::new(), State::Start);
         loop {
             let byte = self.next_byte()?;
             match (&state, byte) {
                 (State::Start, None) if record.is_empty() => return Ok(None),
                 (State::Quoted, None) => return Err(self.error(start, "has a quote that is never closed".into())),
-                (State::Quoted, Some(b'"')) => state = State::Closed,
+                (State::Quoted, Some(byte)) if byte == quote => state = State::Closed,
                 (State::Quoted, Some(byte)) => {
                     self.line += usize::from(byte == b'\n');
                     field.push(byte);
                 }
-                (State::Closed, Some(b'"')) => {
-                    field.push(b'"');
+                (State::Closed, Some(byte)) if byte == quote => {
+                    field.push(quote);
                     state = State::Quoted;
                 }
-                (State::Start, Some(b'"')) => state = State::Quoted,
+                (State::Start, Some(byte)) if byte == quote => state = State::Quoted,
                 (_, byte) => {
                     let ends_record = matches!(byte, None | Some(b'\n' | b'\r'));
                     if !ends_record && byte != Some(self.format.delimiter) {
                         field.extend(byte);
                         state = State::Plain;
                     } else {
-                        let is_empty = state == State::Start;
+                        let has_quotes = state == State::Closed;
                         let text = self.text(start, std::mem::take(&mut field))?;
-                        record.push((!is_empty).then_some(text));
+                        record.push(Some(text).filter(|text| has_quotes || *text != self.format.null));
                         state = State::Start;
                     }
                     if ends_record {

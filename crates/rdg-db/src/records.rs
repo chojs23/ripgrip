@@ -37,6 +37,11 @@ impl Layout {
         }
     }
 
+    /// Whether something else than an empty field stands for NULL.
+    pub fn names_null(&self) -> bool {
+        matches!(self, Layout::Csv(format) if !format.null.is_empty())
+    }
+
     /// Where a record is, for a message.
     pub(crate) fn place(&self, number: usize) -> String {
         match self {
@@ -61,7 +66,7 @@ pub enum Records {
 impl Records {
     pub fn open(path: &Path, layout: &Layout) -> Result<Self> {
         match layout {
-            Layout::Csv(format) => csv::Reader::open(path, *format).map(Records::Csv),
+            Layout::Csv(format) => csv::Reader::open(path, format.clone()).map(Records::Csv),
             Layout::Sheet(format) => SheetReader::open(path, *format).map(Records::Sheet),
         }
     }

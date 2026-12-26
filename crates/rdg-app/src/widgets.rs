@@ -425,7 +425,7 @@ pub fn long_menu(menu: PopupMenu, length: usize, cx: &App) -> PopupMenu {
 }
 
 /// A button that opens a list of options. `name` is what a screen reader says.
-pub fn choice<T: Copy + PartialEq + 'static>(
+pub fn choice<T: Clone + PartialEq + 'static>(
     name: impl Into<SharedString>,
     options: impl IntoIterator<Item = T>,
     current: T,
@@ -437,7 +437,7 @@ pub fn choice<T: Copy + PartialEq + 'static>(
 }
 
 /// Makes a button open such a list, and show the current option.
-pub fn choice_from<T: Copy + PartialEq + 'static>(
+pub fn choice_from<T: Clone + PartialEq + 'static>(
     button: Button,
     options: impl IntoIterator<Item = T>,
     current: T,
@@ -445,12 +445,12 @@ pub fn choice_from<T: Copy + PartialEq + 'static>(
     on_choose: impl Fn(T, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     let (options, on_choose) = (options.into_iter().collect::<Vec<_>>(), Rc::new(on_choose));
-    opens_menu(button.label(label(current)).dropdown_caret(true), move |menu, _, cx| {
+    opens_menu(button.label(label(current.clone())).dropdown_caret(true), move |menu, _, cx| {
         let menu = long_menu(menu, options.len(), cx);
         options.iter().fold(menu, |menu, option| {
-            let (on_choose, option) = (on_choose.clone(), *option);
-            let item = PopupMenuItem::new(label(option)).checked(option == current);
-            menu.item(item.on_click(move |_, window, cx| on_choose(option, window, cx)))
+            let (on_choose, option) = (on_choose.clone(), option.clone());
+            let item = PopupMenuItem::new(label(option.clone())).checked(option == current);
+            menu.item(item.on_click(move |_, window, cx| on_choose(option.clone(), window, cx)))
         })
     })
 }

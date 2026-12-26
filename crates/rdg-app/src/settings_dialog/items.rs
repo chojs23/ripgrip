@@ -21,6 +21,7 @@ use rdg_db::{AfterClosing, Dates, Digits, Keymap, Language, Look, Nulls, RunScop
 
 use crate::{
     app::ZOOMS,
+    csv_styles_dialog::CsvStylesDialog,
     language::{self, tr},
     line_dialog::ask_with_hint,
     settings::settings,
@@ -78,7 +79,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(format::ITEMS).chain(checks).chain(colors).collect()
 });
 
-const OTHERS: [Item; 28] = [
+const OTHERS: [Item; 29] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -309,6 +310,19 @@ const OTHERS: [Item; 28] = [
         control: |_, label, cx| {
             let (sizes, size) = ([100, 200, 500, 1_000, 2_000, 5_000, 10_000], settings(cx).page_size);
             pick(label, sizes, size, number, |settings, size| settings.page_size = size, cx)
+        },
+    },
+    Item {
+        id: "csv-formats",
+        page: Page::Data,
+        label: "CSV formats",
+        words: "export import delimiter separator quotes encoding tsv",
+        control: |_, _, cx| {
+            let edit = cx.listener(|form: &mut SettingsDialog, _, window, cx| {
+                CsvStylesDialog::open(&form.workspace, window, cx);
+            });
+            let button = Button::new("csv-formats").label(tr!("Edit…")).accessibility_label(tr!("Edit CSV Formats"));
+            button.on_click(edit).into_any_element()
         },
     },
     Item {

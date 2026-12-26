@@ -45,7 +45,7 @@ use rdg_db::{
 };
 use uuid::Uuid;
 
-pub use commands::NewConsole;
+pub use commands::{NewConsole, OpenCsvFormats};
 
 use crate::{
     action::{Action, CopiedResult, Status},
@@ -73,6 +73,7 @@ use crate::{
     compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
     copy_dialog::CopyForm,
+    csv_styles_dialog::CsvStylesDialog,
     data_search_tab::{DataSearchTab, SearchScope},
     diff_dialog,
     dump_dialog::{DumpForm, ScriptForm, file_name},
@@ -1360,6 +1361,12 @@ impl MainWindow {
         }
     }
 
+    fn on_csv_formats(&mut self, _: &OpenCsvFormats, window: &mut Window, cx: &mut Context<Self>) {
+        if !window.has_active_dialog(cx) {
+            CsvStylesDialog::open(&self.workspace, window, cx);
+        }
+    }
+
     fn on_run(&mut self, _: &Run, window: &mut Window, cx: &mut Context<Self>) {
         match self.tabs.active() {
             Some(Tab::Console(tab)) => tab.update(cx, |tab, cx| tab.execute_or_submit(window, cx)),
@@ -1577,6 +1584,7 @@ impl Render for MainWindow {
             )
             .on_action(cx.listener(Self::on_settings))
             .on_action(cx.listener(Self::on_templates))
+            .on_action(cx.listener(Self::on_csv_formats))
             .on_action(cx.listener(Self::on_run))
             .on_action(cx.listener(Self::on_choose_run))
             .on_action(cx.listener(Self::on_results_in_editor))

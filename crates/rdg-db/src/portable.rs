@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    Console, DataSource, DbError, ErrorKind, HiddenSchemas, Result, Settings, Store, complete::Template,
+    Console, CsvStyle, DataSource, DbError, ErrorKind, HiddenSchemas, Result, Settings, Store, complete::Template,
     store::write_atomic,
 };
 
@@ -160,7 +160,11 @@ impl Portable {
     ) -> Result<Imported> {
         let mut added = Imported { settings: self.settings.is_some(), ..Imported::default() };
         if let Some(new) = self.settings {
-            *settings = Settings { templates: std::mem::take(&mut settings.templates), ..new.checked() };
+            let old = std::mem::replace(settings, new.checked());
+            settings.templates = old.templates;
+            let is_new = |style: &CsvStyle| settings.csv_styles.iter().all(|new| new.name != style.name);
+            let kept: Vec<CsvStyle> = old.csv_styles.into_iter().filter(is_new).collect();
+            settings.csv_styles.extend(kept);
         }
         added.templates = self.templates.len();
         for template in self.templates {

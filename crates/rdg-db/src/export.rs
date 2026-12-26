@@ -4,80 +4,101 @@ use std::{
     fs::File,
     io::{self, BufWriter, Write},
     path::Path,
+    sync::Arc,
 };
 
 use crate::{
-    Column, Engine, Flow, Outcome, Result, ResultSet, Sink, Value, ValueKind, complete::identifier, document::Node,
-    edit, excel::ExcelWriter, unfinished::Unfinished,
+    Column, CsvStyle, Engine, Flow, Outcome, Result, ResultSet, Sink, Value, ValueKind,
+    complete::identifier,
+    document::Node,
+    edit,
+    excel::ExcelWriter,
+    markup,
+    text_file::{Charset, LineBreak, TextFormat},
+    unfinished::Unfinished,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Format {
     Csv,
     Tsv,
+    /// Made by the user.
+    Own(Arc<CsvStyle>),
     Json,
     SqlInserts,
     Markdown,
+    Html,
+    Xml,
 }
 
 impl Format {
-    const ALL: [Format; 5] = [Format::Csv, Format::Tsv, Format::Json, Format::SqlInserts, Format::Markdown];
-
-    pub fn all_for(engine: Engine) -> impl Iterator<Item = Format> {
-        Format::ALL.into_iter().filter(move |format| engine.is_relational() || *format != Format::SqlInserts)
+    /// `own` are the styles of the user.
+    pub fn all_for(engine: Engine, own: &[CsvStyle]) -> Vec<Format> {
+        let own = own.iter().map(|style| Format::Own(Arc::new(style.clone())));
+        let others = [Format::Json, Format::SqlInserts, Format::Markdown, Format::Html, Format::Xml];
+        let others = others.into_iter().filter(|format| engine.is_relational() || *format != Format::SqlInserts);
+        [Format::Csv, Format::Tsv].into_iter().chain(own).chain(others).collect()
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(&self) -> &str {
         match self {
             Format::Csv => "CSV",
             Format::Tsv => "TSV",
+            Format::Own(style) => &style.name,
             Format::Json => "JSON",
             Format::SqlInserts => "SQL Inserts",
             Format::Markdown => "Markdown",
+            Format::Html => "HTML",
+            Format::Xml => "XML",
         }
     }
 
-    fn extension(self) -> &'static str {
+    fn extension(&self) -> &'static str {
         match self {
-            Format::Csv => "csv",
+            Format::Own(style) if style.delimiter == '\t' => "tsv",
+            Format::Csv | Format::Own(_) => "csv",
             Format::Tsv => "tsv",
             Format::Json => "json",
             Format::SqlInserts => "sql",
             Format::Markdown => "md",
+            Format::Html => "html",
+            Format::Xml => "xml",
+        }
+    }
+
+    /// `None` for those without separated values.
+    fn style(&self) -> Option<Arc<CsvStyle>> {
+        match self {
+            Format::Csv => Some(Arc::default()),
+            Format::Tsv => Some(Arc::new(CsvStyle::tabs())),
+            Format::Own(style) => Some(style.clone()),
+            _ => None,
         }
     }
 }
 
 /// Excel is not a text, so it only goes into a file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileFormat {
     Text(Format),
     Excel,
 }
 
 impl FileFormat {
-    const ALL: [FileFormat; 6] = [
-        FileFormat::Text(Format::Csv),
-        FileFormat::Text(Format::Tsv),
-        FileFormat::Excel,
-        FileFormat::Text(Format::Json),
-        FileFormat::Text(Format::SqlInserts),
-        FileFormat::Text(Format::Markdown),
-    ];
-
-    pub fn all_for(engine: Engine) -> impl Iterator<Item = FileFormat> {
-        let sql = FileFormat::Text(Format::SqlInserts);
-        FileFormat::ALL.into_iter().filter(move |format| engine.is_relational() || *format != sql)
+    pub fn all_for(engine: Engine, own: &[CsvStyle]) -> Vec<FileFormat> {
+        let mut formats: Vec<FileFormat> = Format::all_for(engine, own).into_iter().map(FileFormat::Text).collect();
+        formats.insert(own.len() + 2, FileFormat::Excel);
+        formats
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(&self) -> &str {
         match self {
             FileFormat::Text(format) => format.label(),
             FileFormat::Excel => "Excel",
         }
     }
 
-    pub fn file_name(self, title: &str) -> String {
+    pub fn file_name(&self, title: &str) -> String {
         let extension = match self {
             FileFormat::Text(format) => format.extension(),
             FileFormat::Excel => "xlsx",
@@ -104,7 +125,7 @@ impl FileExporter {
         let file = Unfinished::new(path);
         let out = BufWriter::new(File::create(file.part())?);
         let out = match format {
-            FileFormat::Text(format) => Out::Text(Exporter::new(out, format, engine, identifier(engine, table))),
+            FileFormat::Text(format) => Out::Text(Exporter::new(out, format, engine, table).whole_file()),
             FileFormat::Excel => Out::Excel(Box::new(ExcelWriter::new(out, table)?)),
         };
         Ok(Self { out, file })
@@ -140,30 +161,47 @@ impl Sink for FileExporter {
 pub struct Exporter<W> {
     out: W,
     format: Format,
+    style: Option<Arc<CsvStyle>>,
     engine: Engine,
-    /// Quoted table name for `INSERT` statements.
     table: String,
+    /// Whether this has all that a file needs, and not only the rows.
+    is_file: bool,
     columns: Vec<Column>,
     pub rows: usize,
 }
 
 impl<W: Write> Exporter<W> {
     pub fn new(out: W, format: Format, engine: Engine, table: impl Into<String>) -> Self {
-        Self { out, format, engine, table: table.into(), columns: Vec::new(), rows: 0 }
+        let style = format.style();
+        Self { out, format, style, engine, table: table.into(), is_file: false, columns: Vec::new(), rows: 0 }
+    }
+
+    fn whole_file(self) -> Self {
+        Self { is_file: true, ..self }
     }
 
     pub fn finish(mut self) -> Result<(W, usize)> {
-        if self.format == Format::Json {
-            self.out.write_all(if self.rows == 0 { b"[]\n" } else { b"\n]\n" })?;
+        match self.format {
+            Format::Json => self.out.write_all(if self.rows == 0 { b"[]\n" } else { b"\n]\n" })?,
+            Format::Html => {
+                markup::html_end(&mut self.out)?;
+                if self.is_file {
+                    markup::page_end(&mut self.out)?;
+                }
+            }
+            Format::Xml => markup::xml_end(&mut self.out)?,
+            _ => {}
         }
         self.out.flush()?;
         Ok((self.out, self.rows))
     }
 
-    fn write_row(&mut self, row: &[Value]) -> io::Result<()> {
+    fn write_row(&mut self, row: &[Value]) -> Result<()> {
+        if let Some(style) = self.style.clone() {
+            return self.delimited(&style, row.iter().map(Value::display));
+        }
         match self.format {
-            Format::Csv => self.delimited(row.iter().map(|v| v.display()), b','),
-            Format::Tsv => self.delimited(row.iter().map(|v| v.display()), b'\t'),
+            Format::Csv | Format::Tsv | Format::Own(_) => {}
             Format::Json => {
                 self.out.write_all(if self.rows == 0 { b"[\n  {" } else { b",\n  {" })?;
                 for (index, (column, value)) in self.columns.iter().zip(row).enumerate() {
@@ -175,36 +213,33 @@ impl<W: Write> Exporter<W> {
                     write_json(&mut self.out, column.kind, value)?;
                 }
                 self.out.write_all(b"}")?;
-                Ok(())
             }
             Format::SqlInserts => {
                 let values = row.iter().map(|value| edit::literal(self.engine, value));
                 let values = self.columns.iter().map(|c| c.name.as_str()).zip(values);
-                writeln!(self.out, "{};", edit::insert(self.engine, &self.table, values, false))
+                let table = identifier(self.engine, &self.table);
+                writeln!(self.out, "{};", edit::insert(self.engine, &table, values, false))?;
             }
             Format::Markdown => {
                 let cells: Vec<String> = row.iter().map(|v| v.display().unwrap_or_default()).collect();
-                self.markdown(&cells)
+                self.markdown(&cells)?;
             }
+            Format::Html => markup::html_row(&mut self.out, &self.columns, row)?,
+            Format::Xml => markup::xml_row(&mut self.out, &self.columns, row)?,
         }
+        Ok(())
     }
 
-    /// NULL becomes an empty field and an empty string becomes `""`, so the two
-    /// stay different after a round trip.
-    fn delimited(&mut self, cells: impl Iterator<Item = Option<String>>, separator: u8) -> io::Result<()> {
-        for (index, cell) in cells.enumerate() {
-            if index > 0 {
-                self.out.write_all(&[separator])?;
-            }
-            let Some(cell) = cell else { continue };
-            let quote = cell.is_empty() || cell.bytes().any(|b| b == separator || matches!(b, b'"' | b'\n' | b'\r'));
-            if quote {
-                write!(self.out, "\"{}\"", cell.replace('"', "\"\""))?;
-            } else {
-                self.out.write_all(cell.as_bytes())?;
-            }
+    fn delimited(&mut self, style: &CsvStyle, cells: impl Iterator<Item = Option<String>>) -> Result<()> {
+        let line = style.line(cells);
+        // The clipboard has an encoding of its own.
+        if !self.is_file || style.charset == Charset::UTF_8 {
+            return Ok(self.out.write_all(line.as_bytes())?);
         }
-        self.out.write_all(b"\n")
+        let charset = Charset { has_bom: false, ..style.charset };
+        // The line has its end already.
+        let format = TextFormat { charset, line_break: LineBreak::Lf };
+        Ok(self.out.write_all(&format.encode(&line)?)?)
     }
 
     fn markdown(&mut self, cells: &[String]) -> io::Result<()> {
@@ -217,14 +252,28 @@ impl<W: Write + Send> Sink for Exporter<W> {
     fn begin(&mut self, columns: Vec<Column>) -> Result<()> {
         self.columns = columns;
         let names: Vec<String> = self.columns.iter().map(|c| c.name.clone()).collect();
+        if let Some(style) = self.style.clone() {
+            if self.is_file && style.charset.has_bom {
+                self.out.write_all(&TextFormat { charset: style.charset, line_break: LineBreak::Lf }.encode("")?)?;
+            }
+            if style.has_header {
+                self.delimited(&style, names.into_iter().map(Some))?;
+            }
+            return Ok(());
+        }
         match self.format {
-            Format::Csv => self.delimited(names.into_iter().map(Some), b',')?,
-            Format::Tsv => self.delimited(names.into_iter().map(Some), b'\t')?,
+            Format::Html => {
+                if self.is_file {
+                    markup::page_start(&mut self.out, &self.table)?;
+                }
+                markup::html_head(&mut self.out, &self.columns)?;
+            }
+            Format::Xml => markup::xml_start(&mut self.out)?,
             Format::Markdown => {
                 self.markdown(&names)?;
                 writeln!(self.out, "|{}", " --- |".repeat(names.len()))?;
             }
-            Format::Json | Format::SqlInserts => {}
+            Format::Csv | Format::Tsv | Format::Own(_) | Format::Json | Format::SqlInserts => {}
         }
         Ok(())
     }
@@ -250,7 +299,7 @@ pub fn save(result: &ResultSet, path: &Path, format: FileFormat, engine: Engine,
 
 /// Exports rows that are already loaded, for the clipboard.
 pub fn to_string(result: &ResultSet, format: Format, engine: Engine, table: &str) -> Result<String> {
-    let mut exporter = Exporter::new(Vec::new(), format, engine, identifier(engine, table));
+    let mut exporter = Exporter::new(Vec::new(), format, engine, table);
     write_loaded(result, &mut exporter)?;
     let (bytes, _) = exporter.finish()?;
     Ok(String::from_utf8(bytes).expect("every format writes UTF-8"))

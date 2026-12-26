@@ -9,7 +9,7 @@ use rdg_sql::{ParameterStyles, Style};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Display, Proxy, Result, Store,
+    CsvStyle, Display, Proxy, Result, Store,
     complete::Template,
     store::{read_optional, write_atomic},
 };
@@ -49,6 +49,7 @@ pub struct Settings {
     pub ignored_checks: BTreeSet<String>,
     /// Made by the user. One with the name of a built-in template replaces it.
     pub templates: Vec<Template>,
+    pub csv_styles: Vec<CsvStyle>,
     /// Whether one click on a table in the explorer shows it, in a tab that the next one takes
     /// over. Each click runs a query, so this is off at first.
     pub preview_tabs: bool,
@@ -255,6 +256,7 @@ impl Default for Settings {
             format: Style::default(),
             ignored_checks: BTreeSet::new(),
             templates: Vec::new(),
+            csv_styles: Vec::new(),
             proxy: None,
             tell_after: Some(10),
             explorer: ExplorerLook::default(),
@@ -267,7 +269,8 @@ impl Default for Settings {
 
 impl Settings {
     /// Someone may have edited the file by hand.
-    pub(crate) fn checked(self) -> Self {
+    pub(crate) fn checked(mut self) -> Self {
+        self.csv_styles.retain(CsvStyle::is_valid);
         Self {
             zoom: self.zoom.clamp(50, 300),
             code_size: self.code_size.clamp(*CODE_SIZES.start(), *CODE_SIZES.end()),

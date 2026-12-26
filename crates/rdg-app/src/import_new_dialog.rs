@@ -257,7 +257,7 @@ impl ImportNewForm {
             table,
             create: design.create(self.source.engine)?,
             columns,
-            empty_is_null: self.empty_is_null,
+            empty_is_null: self.empty_is_null || preview.layout.names_null(),
         })
     }
 
@@ -282,7 +282,7 @@ impl ImportNewForm {
             form.empty_is_null = *on;
             form.set_types(window, cx);
         });
-        layout_options(preview, self.empty_is_null, on_layout, on_nulls)
+        layout_options(preview, self.empty_is_null, on_layout, on_nulls, cx)
     }
 
     /// Whether the field is used, its column, and the first values.

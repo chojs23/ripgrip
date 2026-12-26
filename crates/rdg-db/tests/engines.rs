@@ -10,8 +10,9 @@ use std::{
 };
 
 use rdg_db::{
-    Catalog, ColumnInfo, Credentials, DataSource, DbObject, Engine, ErrorKind, Finish, ForeignKey, Index, ObjectKind,
-    Outcome, ResultSet, RoutineKind, Session, Ssh, TableKind, TlsFiles, TlsMode, Tunnels, Value, ValueKind, Window,
+    Catalog, Charset, Column, ColumnInfo, Credentials, CsvStyle, DataSource, DbObject, Engine, ErrorKind, Finish,
+    ForeignKey, Index, LineBreak, ObjectKind, Outcome, ResultSet, RoutineKind, Session, Ssh, TableKind, TlsFiles,
+    TlsMode, Tunnels, Value, ValueKind, Window,
     change::{self, Item, PartKind},
     compare::{Change, Comparison},
     compare_rows::{RowChanges, RowComparison, RowDifference, RowDifferences, compare_rows},
@@ -1378,6 +1379,71 @@ async fn sqlite_shows_what_is_left_beside_a_broken_view() {
     };
     assert_eq!(columns("orders"), ["id", "total"]);
     assert!(columns("a_view").is_empty());
+}
+
+#[test]
+fn rows_in_a_format_of_the_user_come_back_as_they_were() {
+    let column = |name: &str, kind| Column { name: name.into(), type_name: String::new(), kind, origin: None };
+    let text = |text: &str| Value::Text(text.to_owned());
+    let result = ResultSet {
+        columns: vec![column("이름", ValueKind::Text), column("note", ValueKind::Text)],
+        rows: vec![
+            vec![text("민수"), Value::Null],
+            vec![text("it's ^ "), text("")],
+            vec![text("two\nlines"), text("\\N")],
+        ],
+        ..ResultSet::default()
+    };
+    let style = CsvStyle {
+        name: "Old".into(),
+        delimiter: '^',
+        quote: '\'',
+        null: "\\N".into(),
+        line_break: LineBreak::CrLf,
+        charset: Charset::from("EUC-KR".to_owned()),
+        ..CsvStyle::default()
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("people.csv");
+    let format = FileFormat::Text(Format::Own(Arc::new(style.clone())));
+    export::save(&result, &path, format, Engine::Sqlite, "people").unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    assert!(bytes.starts_with(b"\xc0\xcc\xb8\xa7^note\r\n\xb9\xce\xbc\xf6^\\N\r\n"), "{bytes:?}");
+
+    let preview = Preview::read(&path, Some(Layout::Csv(style.format()))).unwrap();
+    assert_eq!(preview.fields, ["이름", "note"]);
+    let rows: Vec<Vec<Option<String>>> =
+        result.rows.iter().map(|row| row.iter().map(Value::display).collect()).collect();
+    assert_eq!(preview.records, rows);
+}
+
+#[test]
+fn writes_rows_as_html_and_xml() {
+    let column = |name: &str, kind| Column { name: name.into(), type_name: String::new(), kind, origin: None };
+    let result = ResultSet {
+        columns: vec![column("id", ValueKind::Number), column("a \"b\"", ValueKind::Text)],
+        rows: vec![
+            vec![Value::Number("1".into()), Value::Text("x < y\n& z".into())],
+            vec![Value::Number("2".into()), Value::Null],
+        ],
+        ..ResultSet::default()
+    };
+    let write = |format| export::to_string(&result, format, Engine::Sqlite, "sums").unwrap();
+    assert_eq!(
+        write(Format::Html),
+        "<table>\n<thead>\n<tr><th>id</th><th>a &quot;b&quot;</th></tr>\n</thead>\n<tbody>\n\
+         <tr><td class=\"number\">1</td><td>x &lt; y<br>&amp; z</td></tr>\n\
+         <tr><td class=\"number\">2</td><td class=\"null\"></td></tr>\n</tbody>\n</table>\n"
+    );
+    assert_eq!(
+        write(Format::Xml),
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+         <resultset xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n\
+         \x20 <row>\n    <field name=\"id\">1</field>\n\
+         \x20   <field name=\"a &quot;b&quot;\">x &lt; y&#10;&amp; z</field>\n  </row>\n\
+         \x20 <row>\n    <field name=\"id\">2</field>\n\
+         \x20   <field name=\"a &quot;b&quot;\" xsi:nil=\"true\"/>\n  </row>\n</resultset>\n"
+    );
 }
 
 #[test]

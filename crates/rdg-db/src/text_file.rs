@@ -2,16 +2,21 @@
 
 use encoding_rs::{EUC_KR, Encoding, SHIFT_JIS, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1252};
 
+use serde::{Deserialize, Serialize};
+
 use crate::{DbError, ErrorKind, Result, csv::ENCODINGS};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// In the settings, this has the name that the user sees.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(into = "String", from = "String")]
 pub struct Charset {
     pub encoding: &'static Encoding,
     /// Whether the file starts with the mark that names its encoding.
     pub has_bom: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum LineBreak {
     Lf,
     CrLf,
@@ -55,6 +60,18 @@ impl Charset {
     }
 }
 
+impl From<Charset> for String {
+    fn from(charset: Charset) -> Self {
+        charset.label()
+    }
+}
+
+impl From<String> for Charset {
+    fn from(label: String) -> Self {
+        Charset::ALL.into_iter().find(|charset| charset.label() == label).unwrap_or(Charset::UTF_8)
+    }
+}
+
 impl LineBreak {
     pub const ALL: [LineBreak; 2] = [LineBreak::Lf, LineBreak::CrLf];
 
@@ -62,6 +79,13 @@ impl LineBreak {
         match self {
             LineBreak::Lf => "LF",
             LineBreak::CrLf => "CRLF",
+        }
+    }
+
+    pub fn text(self) -> &'static str {
+        match self {
+            LineBreak::Lf => "\n",
+            LineBreak::CrLf => "\r\n",
         }
     }
 }

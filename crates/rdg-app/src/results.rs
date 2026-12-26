@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use gpui_kit::{
-    App, Context, Div, Entity, EventEmitter, Subscription, Window,
+    App, Context, Div, Entity, EventEmitter, SharedString, Subscription, Window,
     assets::IconName,
     component::{
         Sizable as _, Size, h_flex,
@@ -25,6 +25,7 @@ use uuid::Uuid;
 
 use crate::{
     action::{Action, CopiedResult},
+    app::OpenCsvFormats,
     data_view::{DataEvent, DataView, chart_toggle, edit_buttons, notes, panel_toggles, totals, view_options},
     files::choose_new_file,
     language::{self, counted, tr},
@@ -365,7 +366,7 @@ pub fn page_label(result: &ResultSet, total: Option<&str>) -> String {
     tr!("{first}-{last} of {all}", first = offset + 1, last = offset + rows, all = of)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     Clipboard(Format),
     File(FileFormat),
@@ -380,18 +381,23 @@ pub fn export_menus(
     cx: &App,
     on_choose: impl Fn(Target, &mut Window, &mut App) + Clone + 'static,
 ) -> Div {
-    let menu = |icon, title: &'static str, items: Vec<(&'static str, Target)>| {
+    let menu = |icon, title: &'static str, items: Vec<(SharedString, Target)>| {
         let on_choose = on_choose.clone();
         opens_menu(icon_button(icon, title, true, cx), move |menu, _, _| {
-            items.iter().fold(menu.min_w(px(160.)).label(title), |menu, (label, target)| {
-                let (on_choose, target) = (on_choose.clone(), *target);
-                menu.item(PopupMenuItem::new(*label).on_click(move |_, window, cx| on_choose(target, window, cx)))
-            })
+            let menu = items.iter().fold(menu.min_w(px(160.)).label(title), |menu, (label, target)| {
+                let (on_choose, target) = (on_choose.clone(), target.clone());
+                let item = PopupMenuItem::new(label.clone());
+                menu.item(item.on_click(move |_, window, cx| on_choose(target.clone(), window, cx)))
+            });
+            menu.separator().menu(tr!("CSV Formats…"), Box::new(OpenCsvFormats))
         })
     };
-    let copies = Format::all_for(engine).map(|format| (format.label(), Target::Clipboard(format)));
-    let files = FileFormat::all_for(engine).map(|format| (format.label(), Target::File(format)));
-    let files = files.chain(into_tables.then(|| (tr!("Table of a Data Source…"), Target::Table)));
+    let own = &settings::settings(cx).csv_styles;
+    let copies = Format::all_for(engine, own).into_iter();
+    let copies = copies.map(|format| (format.label().to_owned().into(), Target::Clipboard(format)));
+    let files = FileFormat::all_for(engine, own).into_iter();
+    let files = files.map(|format| (format.label().to_owned().into(), Target::File(format)));
+    let files = files.chain(into_tables.then(|| (tr!("Table of a Data Source…").into(), Target::Table)));
     h_flex().gap(dp(4.)).child(menu(IconName::Copy, tr!("Copy Page As"), copies.collect())).child(menu(
         IconName::FileDown,
         tr!("Export All Rows"),
@@ -414,10 +420,10 @@ pub fn exported(result: rdg_db::Result<(PathBuf, Outcome)>) -> Action {
 }
 
 pub fn copy_as(result: &ResultSet, format: Format, engine: Engine, table: &str) -> Vec<Action> {
+    let name = format.label().to_owned();
     match export::to_string(result, format, engine, table) {
         Ok(text) => {
-            let done =
-                tr!("{rows} copied as {format}", rows = counted(result.rows.len(), "row"), format = format.label());
+            let done = tr!("{rows} copied as {format}", rows = counted(result.rows.len(), "row"), format = name);
             vec![Action::Copy(text), Action::info(done)]
         }
         Err(error) => vec![Action::error(error.message)],

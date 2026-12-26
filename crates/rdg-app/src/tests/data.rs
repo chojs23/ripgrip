@@ -158,6 +158,32 @@ fn cells_look_as_the_user_has_set_them() {
 }
 
 #[test]
+fn rows_are_copied_in_a_format_of_the_user() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_role(Role::ColumnHeader, "email");
+    app.click_role(Role::Button, "Copy Page As");
+    app.click_role(Role::MenuItem, "CSV Formats…");
+    app.click_role(Role::Button, "New Format");
+    app.type_text("Bank");
+    app.click_field("Delimiter");
+    app.key("secondary-a");
+    app.type_text("^");
+    app.click_field("Text for NULL");
+    app.type_text("\\N");
+    app.click("First row has the names");
+    app.screenshot("csv format");
+    app.click("Save");
+    app.click_role(Role::Button, "Copy Page As");
+    app.click_role(Role::MenuItem, "Bank");
+    app.until_label("6 rows copied as Bank");
+    let text = app.clipboard();
+    assert!(text.starts_with("1^Ada Park^"), "{text}");
+    assert!(text.contains("^\\N^"), "{text}");
+}
+
+#[test]
 fn a_text_is_found_in_every_table() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
