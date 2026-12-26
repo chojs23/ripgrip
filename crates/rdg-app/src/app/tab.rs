@@ -14,9 +14,11 @@ use crate::{
     console::ConsoleTab,
     data_search_tab::DataSearchTab,
     ddl_tab::DdlTab,
+    debug_tab::DebugTab,
     diagram_tab::DiagramTab,
     editor::SqlEditor,
     language::tr,
+    output::Output,
     redis_tab::RedisTab,
     status_tab::StatusTab,
     table_tab::TableTab,
@@ -35,6 +37,7 @@ pub enum Tab {
     Diagram(Entity<DiagramTab>),
     Redis(Entity<RedisTab>),
     Channels(Entity<ChannelsTab>),
+    Debug(Entity<DebugTab>),
     Status(Entity<StatusTab>),
     /// Becomes one of the others when the user looks at it.
     Waiting(Entity<WaitingTab>),
@@ -53,6 +56,7 @@ macro_rules! with_view {
             Tab::Diagram($view) => $result,
             Tab::Redis($view) => $result,
             Tab::Channels($view) => $result,
+            Tab::Debug($view) => $result,
             Tab::Status($view) => $result,
             Tab::Waiting($view) => $result,
         }
@@ -87,6 +91,7 @@ impl Tab {
             Tab::Diagram(tab) => &tab.read(cx).source,
             Tab::Redis(tab) => &tab.read(cx).source,
             Tab::Channels(tab) => &tab.read(cx).source,
+            Tab::Debug(tab) => &tab.read(cx).source,
             Tab::Status(tab) => &tab.read(cx).source,
             Tab::Waiting(tab) => tab.read(cx).source(),
         }
@@ -98,14 +103,15 @@ impl Tab {
             Tab::Console(tab) => tab.read(cx).unsaved(cx),
             Tab::Table(tab) => tab.read(cx).unsaved(cx),
             Tab::Redis(tab) => tab.read(cx).unsaved(cx),
-            // Differences and rows can be found again at any time. Messages cannot, but they are not
-            // the work of the user.
+            // Differences and rows can be found again at any time, and a routine can be started
+            // again. Messages are gone, but they are not the work of the user.
             Tab::Ddl(_)
             | Tab::Compare(_)
             | Tab::CompareRows(_)
             | Tab::Search(_)
             | Tab::Diagram(_)
             | Tab::Channels(_)
+            | Tab::Debug(_)
             | Tab::Status(_)
             | Tab::Waiting(_) => None,
         }
@@ -113,7 +119,11 @@ impl Tab {
 
     /// Whether it waits for a query that is not done yet.
     pub fn is_busy(&self, cx: &App) -> bool {
-        matches!(self, Tab::Console(tab) if tab.read(cx).is_running())
+        match self {
+            Tab::Console(tab) => tab.read(cx).is_running(),
+            Tab::Debug(tab) => tab.read(cx).is_running(),
+            _ => false,
+        }
     }
 
     /// Why taking this tab to another window would lose something. Text goes along.
@@ -135,7 +145,7 @@ impl Tab {
             Tab::Channels(_) => TabContent::Channels,
             Tab::Status(_) => TabContent::Status,
             Tab::Waiting(tab) => return Some(tab.read(cx).saved.clone()),
-            Tab::Compare(_) | Tab::CompareRows(_) | Tab::Search(_) => return None,
+            Tab::Compare(_) | Tab::CompareRows(_) | Tab::Search(_) | Tab::Debug(_) => return None,
         };
         Some(SavedTab::new(self.source(cx), content))
     }
@@ -149,6 +159,7 @@ impl Tab {
             (Tab::Compare(tab), None) => with_source(tab.read(cx).title(), source),
             (Tab::CompareRows(tab), None) => with_source(tab.read(cx).title(), source),
             (Tab::Search(tab), None) => with_source(tab.read(cx).title(), source),
+            (Tab::Debug(tab), None) => with_source(tab.read(cx).title(), source),
             (_, None) => with_source(String::new(), source),
         }
     }
@@ -160,6 +171,7 @@ impl Tab {
     pub fn icon(&self, cx: &App) -> IconName {
         match self {
             Tab::Search(_) => IconName::DatabaseSearch,
+            Tab::Debug(_) => IconName::Bug,
             _ => self.saved(cx).map_or(IconName::GitCompare, |saved| icon(&saved.content)),
         }
     }
@@ -168,6 +180,15 @@ impl Tab {
         match self {
             Tab::Console(tab) => Some(tab.read(cx).editor.clone()),
             Tab::Ddl(tab) => Some(tab.read(cx).editor.clone()),
+            _ => None,
+        }
+    }
+
+    /// What belongs below the tab.
+    pub fn panel(&self, cx: &App) -> Option<Entity<Output>> {
+        match self {
+            Tab::Console(tab) => tab.read(cx).panel(cx),
+            Tab::Debug(tab) => tab.read(cx).panel(cx),
             _ => None,
         }
     }

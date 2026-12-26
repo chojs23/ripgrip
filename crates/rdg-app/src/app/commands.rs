@@ -7,6 +7,7 @@ use gpui_kit::{
 
 use crate::{
     app::NAME,
+    debug_tab::Debug,
     editor::{
         ExtendSelection, FoldAll, Format, NextProblem, PreviousProblem, Rename, ReverseLines, SaveTemplate,
         ShowChanges, ShowDescription, ShowStatements, ShrinkSelection, SortLines, SurroundWith, ToggleBlockComment,
@@ -134,6 +135,7 @@ pub fn commands() -> Vec<Command> {
     let full_screen = if cfg!(target_os = "macos") { "ctrl-cmd-f" } else { "f11" };
     // Elsewhere, DataGrip has F11 for it, which is the key for a full screen in most apps.
     let bookmark = if cfg!(target_os = "macos") { "f3" } else { "ctrl-f2" };
+    let stop = if cfg!(target_os = "macos") { "cmd-f2" } else { "shift-f5" };
     vec![
         Command::new(area, "console.new", "New Query Console", "secondary-shift-l", NewConsole),
         Command::new(area, "file.open", "Open SQL File", "secondary-o", OpenFile),
@@ -190,6 +192,13 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "run.choose", "Choose What to Execute", None, ChooseRun),
         Command::new(area, "run.results-in-editor", "Results Below Their Statements", None, ResultsInEditor),
         Command::new(area, "explain", "Explain Plan", "secondary-shift-e", Explain),
+        Command::new(area, "debug.resume", "Start Debugging or Resume", "f9", Debug::Resume),
+        Command::new(area, "debug.over", "Step Over", "f8", Debug::StepOver),
+        Command::new(area, "debug.into", "Step Into", "f7", Debug::StepInto),
+        Command::new(area, "debug.out", "Step Out", "shift-f8", Debug::StepOut),
+        Command::new(area, "debug.caret", "Run to Caret", "alt-f9", Debug::RunToCaret),
+        Command::new(area, "debug.stop", "Stop Debugging", stop, Debug::Stop),
+        Command::new(area, "debug.breakpoint", "Toggle Breakpoint", "secondary-f8", Debug::ToggleBreakpoint),
         Command::new(area, "history", "Query History", "secondary-alt-e", ShowHistory),
         Command::new(area, "sql-log", "SQL Log", None, ShowSqlLog),
         Command::new(area, "reload", "Reload Page", "secondary-r", Reload),
@@ -354,6 +363,17 @@ pub fn menus() -> Vec<Menu> {
             MenuItem::action(tr!("Query History"), ShowHistory),
             MenuItem::action(tr!("SQL Log"), ShowSqlLog),
             MenuItem::action(tr!("Reload Page"), Reload),
+            MenuItem::separator(),
+            MenuItem::submenu(Menu::new(tr!("Debug Routine")).items([
+                MenuItem::action(tr!("Start Debugging or Resume"), Debug::Resume),
+                MenuItem::action(tr!("Step Over"), Debug::StepOver),
+                MenuItem::action(tr!("Step Into"), Debug::StepInto),
+                MenuItem::action(tr!("Step Out"), Debug::StepOut),
+                MenuItem::action(tr!("Run to Caret"), Debug::RunToCaret),
+                MenuItem::action(tr!("Stop Debugging"), Debug::Stop),
+                MenuItem::separator(),
+                MenuItem::action(tr!("Toggle Breakpoint"), Debug::ToggleBreakpoint),
+            ])),
         ]),
         Menu::new(tr!("Window")).items([
             MenuItem::action(tr!("Minimize"), Minimize),

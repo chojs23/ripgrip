@@ -33,6 +33,7 @@ pub mod csv;
 mod csv_style;
 pub mod data_search;
 mod ddl;
+pub mod debugger;
 pub mod design;
 pub mod diagram;
 mod display;

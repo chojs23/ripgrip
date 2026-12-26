@@ -22,6 +22,7 @@ mod csv_styles_dialog;
 mod data_search_tab;
 mod data_view;
 mod ddl_tab;
+mod debug_tab;
 mod diagnostics;
 mod diagram_tab;
 mod diff_dialog;

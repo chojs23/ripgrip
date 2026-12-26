@@ -447,6 +447,11 @@ fn change_menu(
     };
     entries.extend(schema_to_run_in.map(|schema| (tr!("Run SQL File…"), Action::RunFile { source, schema })));
     entries.extend(node.target.table_to_edit(source).map(|action| (tr!("Modify Table…"), action)));
+    if let Target::Object(object @ DbObject { kind: ObjectKind::Routine { .. }, .. }) = &node.target
+        && engine == Engine::Postgres
+    {
+        entries.push((tr!("Debug…"), Action::Debug { source, object: object.clone() }));
+    }
     if let Some(item) = node.target.item() {
         if change::rename(engine, &item, "name").is_some() {
             entries.push((tr!("Rename…"), Action::Rename { source, item: item.clone() }));

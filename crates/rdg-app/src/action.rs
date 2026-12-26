@@ -120,6 +120,11 @@ pub enum Action {
         source: Uuid,
         schema: String,
     },
+    /// Opens a tab that runs a routine step by step.
+    Debug {
+        source: Uuid,
+        object: DbObject,
+    },
     /// Opens a tab that shows which rows differ between this table and another one.
     CompareRows {
         source: Uuid,

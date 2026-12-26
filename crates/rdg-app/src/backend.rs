@@ -4,6 +4,8 @@
 //! [`SessionHandle`]. The answers are awaited by tasks on the UI thread, so nothing
 //! runs while the app is idle.
 
+mod debug;
+
 use std::{
     ops::Deref,
     path::{Path, PathBuf},
@@ -40,9 +42,11 @@ use rdg_db::{
 };
 use tokio::{
     runtime::Runtime,
-    sync::{mpsc, oneshot},
+    sync::{mpsc, oneshot, watch},
 };
 use uuid::Uuid;
+
+pub use self::debug::{DebugHandle, Order, Report};
 
 /// The result of a background task. Await it on the UI thread.
 pub type Job<T> = oneshot::Receiver<T>;
@@ -82,6 +86,8 @@ struct Access {
     tunnels: Tunnels,
     proxy: Mutex<Option<Proxy>>,
     log: SqlLog,
+    /// Becomes true when the app ends. Every run of the debugger has a receiver.
+    debuggers: watch::Sender<bool>,
 }
 
 impl Backend {
@@ -93,6 +99,7 @@ impl Backend {
             tunnels: Tunnels::default(),
             proxy: Mutex::default(),
             log: SqlLog::default(),
+            debuggers: watch::Sender::default(),
         });
         Ok(Self { runtime: Arc::new(Threads(Some(runtime))), access })
     }

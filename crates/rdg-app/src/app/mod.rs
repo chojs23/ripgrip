@@ -75,6 +75,7 @@ use crate::{
     copy_dialog::CopyForm,
     csv_styles_dialog::CsvStylesDialog,
     data_search_tab::{DataSearchTab, SearchScope},
+    debug_tab::{Debug, DebugTab},
     diff_dialog,
     dump_dialog::{DumpForm, ScriptForm, file_name},
     editor,
@@ -353,6 +354,7 @@ impl MainWindow {
                 let _ = app.save_consoles(cx);
                 app.save_tabs(cx);
                 let _ = Bookmarks::save(cx);
+                app.workspace.read(cx).backend.end_debugging();
                 log::info!("the app ends");
                 async {}
             }),
@@ -650,6 +652,21 @@ impl MainWindow {
                 let (workspace, schema) = (self.workspace.clone(), schema.clone());
                 let tab = cx.new(|cx| CompareTab::new(&workspace, source, schema, window, cx));
                 let tab = Tab::Compare(self.follow(tab, window, cx));
+                self.add_tab(tab, window, cx);
+            }
+            Action::Debug { source: id, object } => {
+                let is_same = |tab: &Tab| match tab {
+                    Tab::Debug(tab) => tab.read(cx).source.id == *id && tab.read(cx).object == *object,
+                    _ => false,
+                };
+                let open = self.tabs.iter().find(|tab| is_same(tab)).map(Tab::id);
+                if let Some(open) = open {
+                    return self.show_tab(open, true, window, cx);
+                }
+                let Some(source) = self.writable(*id, cx) else { return };
+                let (workspace, object) = (self.workspace.clone(), object.clone());
+                let tab = cx.new(|cx| DebugTab::new(&workspace, source, object, window, cx));
+                let tab = Tab::Debug(self.follow(tab, window, cx));
                 self.add_tab(tab, window, cx);
             }
             Action::CompareRows { source: id, table } => {
@@ -1474,7 +1491,14 @@ impl MainWindow {
             Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::Search(tab)) => tab.update(cx, |tab, cx| tab.find(window, cx)),
             Some(Tab::Channels(tab)) => tab.update(cx, |tab, cx| tab.listen(window, cx)),
+            Some(Tab::Debug(tab)) => tab.update(cx, |tab, cx| tab.debug(Debug::Resume, window, cx)),
             Some(Tab::Ddl(_) | Tab::Compare(_) | Tab::Diagram(_) | Tab::Status(_) | Tab::Waiting(_)) | None => {}
+        }
+    }
+
+    fn on_debug(&mut self, command: &Debug, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Tab::Debug(tab)) = self.tabs.active() {
+            tab.update(cx, |tab, cx| tab.debug(*command, window, cx));
         }
     }
 
@@ -1513,6 +1537,7 @@ impl MainWindow {
             Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
             Some(Tab::Status(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
             Some(Tab::Channels(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
+            Some(Tab::Debug(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
             Some(Tab::Console(_) | Tab::Waiting(_)) | None => {}
         }
     }
@@ -1692,6 +1717,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_explain))
             .on_action(cx.listener(Self::on_show_history))
             .on_action(cx.listener(Self::on_reload))
+            .on_action(cx.listener(Self::on_debug))
             .size_full()
             .bg(colors.frame)
             .text_color(colors.text)

@@ -15,6 +15,8 @@ use std::{
 
 use rdg_sql::{StatementKind, TokenKind, split, statement_kind, tokenize};
 
+pub(crate) use postgres::Notices;
+
 use crate::{
     Catalog, Collector, Column, Credentials, DataSource, DbError, Engine, ErrorKind, Plan, Result, ResultSet, Secret,
     Value, Window,
@@ -214,6 +216,11 @@ impl Session {
         }
     }
 
+    /// For questions that the app asks all the time. They would bury those of the user.
+    pub(crate) fn stop_log(&mut self) {
+        self.log = None;
+    }
+
     pub fn canceller(&self) -> Canceller {
         match &self.driver {
             Driver::Postgres(c) => Canceller::Postgres(Box::new(c.canceller())),
@@ -239,6 +246,14 @@ impl Session {
             Driver::Redis(c) => c.take_notices(),
             Driver::DynamoDb(c) => c.take_notices(),
             Driver::Mysql(_) | Driver::Sqlite(_) => Vec::new(),
+        }
+    }
+
+    /// The same as they come, also while a statement runs. Only PostgreSQL has them.
+    pub(crate) fn notices(&self) -> Option<Arc<Notices>> {
+        match &self.driver {
+            Driver::Postgres(connection) => Some(connection.notices()),
+            _ => None,
         }
     }
 

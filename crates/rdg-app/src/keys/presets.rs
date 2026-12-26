@@ -84,8 +84,15 @@ const VS_CODE_MAC: Preset = &[
     ("editor.join-lines", &["ctrl-j"]),
     ("editor.next-occurrence", &["cmd-d"]),
     ("editor.line", &["ctrl-g"]),
+    ("debug.resume", &["f5"]),
+    ("debug.over", &["f10"]),
+    ("debug.into", &["f11"]),
+    ("debug.out", &["shift-f11"]),
+    ("debug.stop", &["shift-f5"]),
+    ("debug.breakpoint", &["f9"]),
 ];
 
+// F11 is for the full screen there too, so stepping into a routine needs another key.
 const VS_CODE: Preset = &[
     ("commands", &["ctrl-shift-p"]),
     ("go-to", &["ctrl-p", "ctrl-t"]),
@@ -115,4 +122,10 @@ const VS_CODE: Preset = &[
     ("editor.move-line-down", &["alt-down"]),
     ("editor.next-occurrence", &["ctrl-d"]),
     ("editor.line", &["ctrl-g"]),
+    ("debug.resume", &["f5"]),
+    ("debug.over", &["f10"]),
+    ("debug.into", &["alt-f11"]),
+    ("debug.out", &["shift-f11"]),
+    ("debug.stop", &["shift-f5"]),
+    ("debug.breakpoint", &["f9"]),
 ];

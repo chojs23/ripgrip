@@ -31,6 +31,24 @@ services:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
       interval: 1s
       retries: 60
+  # Has the extension that a debugger needs. There is no package of it for the image above.
+  debugger:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: rdg
+      POSTGRES_DB: rdg
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        apt-get update
+        apt-get install -y --no-install-recommends postgresql-17-pldebugger
+        exec docker-entrypoint.sh postgres -c shared_preload_libraries=plugin_debugger
+    ports: ["127.0.0.1:55433:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      retries: 90
   mysql:
     image: mysql:8.4
     # Lets the tests read the certificates that it makes for itself.

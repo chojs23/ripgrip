@@ -87,10 +87,7 @@ impl MainWindow {
     fn group(&self, group: &Group, titles: &Titles, cx: &mut Context<Self>) -> AnyElement {
         let Some(tab) = group.active() else { return div().into_any_element() };
         // The result area is an island of its own below the editor.
-        let output = match tab {
-            Tab::Console(tab) => tab.read(cx).panel(cx),
-            _ => None,
-        };
+        let output = tab.panel(cx);
         let content = v_flex()
             .size_full()
             .child(self.tab_bar(group, titles, cx))
@@ -99,9 +96,14 @@ impl MainWindow {
             None => island(content, cx).into_any_element(),
             Some(output) => {
                 let output = div().size_full().pt(ISLAND_GAP).child(island(output, cx));
-                v_resizable("editor-split")
+                // The debugger says less than a query, and needs its room for the text.
+                let (id, height) = match tab {
+                    Tab::Debug(_) => ("debug-output", px(170.)),
+                    _ => ("editor-split", px(340.)),
+                };
+                v_resizable(id)
                     .child(resizable_panel().size_range(px(160.)..px(4000.)).child(island(content, cx)))
-                    .child(resizable_panel().size(px(340.)).size_range(px(120.)..px(2000.)).child(output))
+                    .child(resizable_panel().size(height).size_range(px(120.)..px(2000.)).child(output))
                     .into_any_element()
             }
         };

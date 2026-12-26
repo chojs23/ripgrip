@@ -5,6 +5,7 @@
 mod chart;
 mod console;
 mod data;
+mod debugger;
 mod editor;
 mod explorer;
 mod files;
@@ -104,9 +105,13 @@ impl Driver {
     }
 
     fn open_postgres_with(secrets: impl SecretStore + 'static) -> Self {
+        Self::open_postgres_at(55432, secrets)
+    }
+
+    fn open_postgres_at(port: u16, secrets: impl SecretStore + 'static) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let mut source = DataSource::new(Engine::Postgres);
-        (source.name, source.host, source.port) = ("server".into(), "127.0.0.1".into(), 55432);
+        (source.name, source.host, source.port) = ("server".into(), "127.0.0.1".into(), port);
         (source.user, source.database) = ("postgres".into(), "rdg".into());
         Store::new(folder.path()).save_sources(&[source]).unwrap();
         let mut app = Self::start_with(folder, secrets);

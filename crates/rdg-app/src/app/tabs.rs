@@ -242,7 +242,7 @@ impl MainWindow {
         self.show_tab(tab, true, window, cx);
     }
 
-    fn show_tab(&mut self, tab: EntityId, takes_focus: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_tab(&mut self, tab: EntityId, takes_focus: bool, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(group) = self.tabs.group_of(tab).map(|group| group.id) {
             self.tabs.enter(group);
             self.tabs.current_mut().show(tab);

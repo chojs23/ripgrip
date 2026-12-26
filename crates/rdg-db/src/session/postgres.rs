@@ -8,6 +8,7 @@ use std::{
 };
 
 use futures_util::{SinkExt, StreamExt, future::poll_fn};
+use tokio::sync::Notify;
 use tokio_postgres::{
     AsyncMessage, CancelToken, Client, Config, SimpleQueryMessage, SimpleQueryRow,
     config::SslMode,
@@ -27,7 +28,44 @@ const BATCH: usize = 2000;
 pub struct Connection {
     client: Client,
     tls: MakeRustlsConnect,
-    notices: Arc<Mutex<Vec<String>>>,
+    notices: Arc<Notices>,
+}
+
+/// What the server says while a statement runs.
+#[derive(Default)]
+pub struct Notices {
+    texts: Mutex<Vec<String>>,
+    came: Notify,
+}
+
+impl Notices {
+    fn add(&self, text: String) {
+        self.texts.lock().unwrap().push(text);
+        self.came.notify_one();
+    }
+
+    pub fn take(&self) -> Vec<String> {
+        std::mem::take(&mut self.texts.lock().unwrap())
+    }
+
+    /// Waits until the server says something certain, and takes only that.
+    pub async fn find<T>(&self, wanted: impl Fn(&str) -> Option<T>) -> T {
+        loop {
+            // A notice that comes right after the look is not missed, as the permit stays.
+            let found = {
+                let mut texts = self.texts.lock().unwrap();
+                let found = texts.iter().enumerate().find_map(|(index, text)| Some((index, wanted(text)?)));
+                found.map(|(index, found)| {
+                    texts.remove(index);
+                    found
+                })
+            };
+            match found {
+                Some(found) => return found,
+                None => self.came.notified().await,
+            }
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -75,12 +113,12 @@ impl Connection {
 
         // The connection future does the socket work and ends when `client` is
         // dropped. Connection errors also reach the statement that is waiting.
-        let notices = Arc::new(Mutex::new(Vec::new()));
+        let notices = Arc::new(Notices::default());
         let sink = notices.clone();
         tokio::spawn(async move {
             while let Some(Ok(message)) = poll_fn(|cx| connection.poll_message(cx)).await {
                 if let AsyncMessage::Notice(notice) = message {
-                    sink.lock().unwrap().push(format!("{}: {}", notice.severity(), notice.message()));
+                    sink.add(format!("{}: {}", notice.severity(), notice.message()));
                 }
             }
         });
@@ -95,8 +133,12 @@ impl Connection {
         Canceller { token: self.client.cancel_token(), tls: self.tls.clone() }
     }
 
+    pub fn notices(&self) -> Arc<Notices> {
+        self.notices.clone()
+    }
+
     pub fn take_notices(&mut self) -> Vec<String> {
-        std::mem::take(&mut self.notices.lock().unwrap())
+        self.notices.take()
     }
 
     /// `with_origins` costs one more round trip.

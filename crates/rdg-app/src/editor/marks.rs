@@ -28,7 +28,7 @@ impl SqlEditor {
         MarkedLine::new(number, &text.slice(self.line_range(number, cx)).to_string())
     }
 
-    fn line_range(&self, number: usize, cx: &App) -> Range<usize> {
+    pub(super) fn line_range(&self, number: usize, cx: &App) -> Range<usize> {
         let text = self.state.read(cx).text();
         text.line_start_offset(number)..text.line_end_offset(number)
     }

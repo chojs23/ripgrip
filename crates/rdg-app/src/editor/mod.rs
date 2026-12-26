@@ -9,6 +9,7 @@ mod language;
 mod lines;
 mod marks;
 mod pinned;
+mod places;
 mod problems;
 mod statements;
 mod stops;
@@ -46,7 +47,7 @@ use self::{
     problems::Problems,
     stops::Stops,
 };
-pub use self::{below::PlaceId, highlight::runs, problems::Finding};
+pub use self::{below::PlaceId, highlight::runs, places::Places, problems::Finding};
 use crate::{
     action::Action,
     clips,
@@ -182,6 +183,8 @@ pub struct SqlEditor {
     later: RangeDecorationCollection,
     /// The lines that have a bookmark.
     marks: GutterDecorationCollection,
+    /// Only a debugged routine has them.
+    places: Option<places::Marks>,
     read_only: bool,
     is_template: bool,
     /// It is too small for scrolling sideways, whatever the user has set.
@@ -307,6 +310,7 @@ impl SqlEditor {
             columns: Columns::default(),
             later,
             marks,
+            places: None,
             read_only: false,
             is_template: false,
             is_small: false,
