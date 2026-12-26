@@ -69,3 +69,32 @@ fn the_rows_of_a_query_become_a_table_of_another_data_source() {
     let row = archive.query_row("SELECT count(*), max(twice), max(id_2) FROM orders", [], found).unwrap();
     assert_eq!(row, (1200, 3000.0, "gift wrap".to_owned()));
 }
+
+#[test]
+fn consoles_share_a_session_and_its_transaction() {
+    let mut app = Driver::open_editor("CREATE TEMP TABLE mine AS SELECT 42 AS answer|");
+    app.click("Tx: Auto");
+    app.click_role(Role::MenuItem, "Tx: Manual");
+    app.key("secondary-enter");
+    app.until("the button to commit", |window| {
+        window
+            .find_all_by_label("Commit")
+            .into_iter()
+            .find(|button| button.visible() && button.disabled() != Some(true))
+    });
+    app.choose_in_menu(Role::TreeItem, "shop", "New Query Console");
+    app.type_text("SELECT answer FROM mine");
+    app.click("Own Session");
+    app.screenshot("choose session");
+    app.click_role(Role::MenuItem, "Session of console");
+    app.key("secondary-enter");
+    app.until_label("1-1 of 1");
+    assert_eq!(app.copy_cell("answer", 0), "42");
+
+    // Either of them can end the transaction.
+    app.click("Commit");
+    app.click_role(Role::Tab, "console");
+    app.click("Session of console_1");
+    app.click_role(Role::MenuItem, "A Session of Its Own");
+    app.until_label("Own Session");
+}

@@ -1025,7 +1025,14 @@
     "Words of the SQL": "SQL의 단어",
     "Copy Rows to a Table": "행을 테이블로 복사",
     "All rows of the query. Only {loaded} loaded": "쿼리의 모든 행. 지금 불러온 것은 {loaded}뿐입니다",
-    "Table of a Data Source…": "데이터 소스의 테이블…"
+    "Table of a Data Source…": "데이터 소스의 테이블…",
+    "{name} shares a session with an open transaction. Closing the last console of the session rolls the transaction back.": "{name}: 다른 콘솔과 함께 쓰는 세션에 끝나지 않은 트랜잭션이 있습니다. 이 세션을 쓰는 마지막 콘솔을 닫으면 롤백됩니다.",
+    "Another console uses the session now": "지금 다른 콘솔이 이 세션을 쓰고 있습니다",
+    "Session of {consoles}": "{consoles} 세션",
+    "A Session of Its Own": "따로 쓰는 세션",
+    "Own Session": "따로 쓰는 세션",
+    "Session": "세션",
+    "Commit or roll back the open transaction first": "먼저 열린 트랜잭션을 커밋하거나 롤백하세요"
   },
   "messages": {
     "Schema": "스키마",

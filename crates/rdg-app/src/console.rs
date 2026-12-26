@@ -8,7 +8,8 @@ use std::{
 };
 
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Task, Window,
+    AnyElement, AnyWindowHandle, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Task,
+    Window,
     assets::IconName,
     component::{
         Sizable as _, Size,
@@ -29,7 +30,8 @@ use uuid::Uuid;
 
 use crate::{
     action::Action,
-    backend::{Command, Event, Execution, Rows, SessionHandle},
+    backend::{Command, Event, Execution, Rows},
+    console_session::{ConsoleSession, User},
     data_view::Look,
     editor::{Changed, SqlEditor},
     files::SqlFile,
@@ -70,12 +72,9 @@ pub struct ConsoleTab {
     workspace: Entity<Workspace>,
     source: DataSource,
     pub editor: Entity<SqlEditor>,
-    session: SessionHandle,
+    session: Entity<ConsoleSession>,
+    window: AnyWindowHandle,
     run: Option<Run>,
-    manual: bool,
-    in_transaction: bool,
-    /// A statement changed the structure, so the explorer has to load it again.
-    schema_changed: bool,
     /// New settings that wait until the session has nothing to lose.
     next_source: Option<DataSource>,
     unsaved_text: bool,
@@ -86,6 +85,7 @@ pub struct ConsoleTab {
     /// How the user has looked at the results before these ones. Running a query again keeps that.
     looks: Vec<Look>,
     autosave: Task<()>,
+    _session_changed: Subscription,
     _subscriptions: [Subscription; 3],
 }
 
@@ -149,7 +149,7 @@ impl ConsoleTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let backend = workspace.read(cx).backend.clone();
+        let session = ConsoleSession::open(&source, false, workspace, cx);
         let editor = cx.new(|cx| SqlEditor::new(text, source.id, source.engine, workspace, window, cx));
         let saved = editor.read(cx).rope(cx);
         let subscriptions = [
@@ -166,14 +166,13 @@ impl ConsoleTab {
         Self {
             document,
             output: cx.new(|_| Output::default()),
-            session: backend.session(&source, window, cx, Self::on_event),
+            _session_changed: Self::enter(&session, window, cx),
+            session,
+            window: window.window_handle(),
             workspace: workspace.clone(),
             source,
             editor,
             run: None,
-            manual: false,
-            in_transaction: false,
-            schema_changed: false,
             next_source: None,
             unsaved_text: false,
             saved,
@@ -215,8 +214,15 @@ impl ConsoleTab {
     /// Why closing this tab would lose something.
     pub fn unsaved(&self, cx: &App) -> Option<String> {
         let name = self.name();
-        if self.in_transaction {
-            return Some(tr!("{name} has an open transaction. Closing it rolls the transaction back.", name));
+        let session = self.session.read(cx);
+        if session.in_transaction {
+            return Some(match session.users().len() {
+                0 | 1 => tr!("{name} has an open transaction. Closing it rolls the transaction back.", name),
+                _ => tr!(
+                    "{name} shares a session with an open transaction. Closing the last console of the session rolls the transaction back.",
+                    name
+                ),
+            });
         }
         let count = self.unsaved_edits(cx);
         if count > 0 {
@@ -235,7 +241,7 @@ impl ConsoleTab {
 
     /// Whether the text of a file is all that closing this tab would lose.
     pub fn loses_only_text(&self, cx: &App) -> bool {
-        self.is_unsaved_file() && !self.in_transaction && self.unsaved_edits(cx) == 0
+        self.is_unsaved_file() && !self.session.read(cx).in_transaction && self.unsaved_edits(cx) == 0
     }
 
     /// Goes on with text that is not in the file yet.
@@ -436,15 +442,18 @@ impl ConsoleTab {
 
     /// Switches to changed connection settings, unless a statement or transaction
     /// is open.
-    fn use_next_source(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if self.run.is_some() || self.in_transaction {
+    fn use_next_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let session = self.session.read(cx);
+        if self.run.is_some() || session.is_busy || session.in_transaction {
             return;
         }
         if let Some(source) = self.next_source.take() {
-            let backend = self.workspace.read(cx).backend.clone();
-            let session = backend.session(&source, window, cx, Self::on_event);
-            session.send(Command::SetManual(self.manual));
-            self.session = session;
+            if source.id == self.source.id {
+                self.session.update(cx, |session, cx| session.follow(&source, cx));
+            } else {
+                let session = ConsoleSession::open(&source, self.session.read(cx).manual, &self.workspace, cx);
+                self.use_session(session, window, cx);
+            }
             self.editor.update(cx, |editor, cx| editor.set_source(&source, cx));
             // The rows of another database cannot be edited or paged here.
             if source.id != self.source.id {
@@ -462,6 +471,33 @@ impl ConsoleTab {
             self.find_targets(cx);
             cx.notify();
         }
+    }
+
+    /// Runs the SQL in this session from now on.
+    fn use_session(&mut self, session: Entity<ConsoleSession>, window: &mut Window, cx: &mut Context<Self>) {
+        let id = cx.entity_id();
+        self.session.update(cx, |old, cx| old.leave(id, cx));
+        self._session_changed = Self::enter(&session, window, cx);
+        self.session = session;
+        self.busy_changed(cx);
+    }
+
+    fn enter(session: &Entity<ConsoleSession>, window: &mut Window, cx: &mut Context<Self>) -> Subscription {
+        let user = User { console: cx.weak_entity(), window: window.window_handle() };
+        session.update(cx, |session, cx| session.enter(user, cx));
+        cx.observe_in(session, window, |tab, _, window, cx| {
+            tab.use_next_source(window, cx);
+            tab.busy_changed(cx);
+        })
+    }
+
+    /// Whether nothing can start now. If another console is the reason, the user hears about it.
+    fn is_blocked(&self, cx: &mut Context<Self>) -> bool {
+        let is_shared = self.run.is_none() && self.session.read(cx).is_busy;
+        if is_shared {
+            cx.emit(Action::error(tr!("Another console uses the session now")));
+        }
+        is_shared || self.run.is_some()
     }
 
     /// Submits the edits of a result while the user works in it, and otherwise runs
@@ -490,7 +526,7 @@ impl ConsoleTab {
         cx: &mut Context<Self>,
         then: impl Fn(&mut Self, Vec<Part>, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        if self.run.is_some() {
+        if self.is_blocked(cx) {
             return;
         }
         let text = self.text(cx);
@@ -622,7 +658,7 @@ impl ConsoleTab {
         cx: &mut Context<Self>,
         then: impl Fn(&mut Self, Vec<Step>, &mut Context<Self>) + Clone + 'static,
     ) {
-        if self.run.is_some() {
+        if self.is_blocked(cx) {
             return;
         }
         self.editor.update(cx, |editor, cx| editor.clear_error(cx));
@@ -669,18 +705,19 @@ impl ConsoleTab {
         });
         let tab = cx.weak_entity();
         let stop = move |cx: &mut App| {
-            let _ = tab.update(cx, |tab, _| tab.session.cancel());
+            let _ = tab.update(cx, |tab, cx| tab.session.read(cx).cancel());
         };
         let title = format!("{} [{}]", self.name(), self.source.title());
         let task = LongTask::start(title, Origin::Tab(cx.entity_id()), stop, cx);
         // One run can follow another at once, such as a reload after a submit.
         self.end_run(cx);
         self.run = Some(Run { started: Instant::now(), kind, task, error: None, _ticker: ticker });
-        self.session.send(command);
+        let user = User { console: cx.weak_entity(), window: self.window };
+        self.session.update(cx, |session, cx| session.start(command, user, cx));
         self.busy_changed(cx);
     }
 
-    fn stop(&mut self, window: &Window, cx: &mut Context<Self>) {
+    fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.end_run(cx);
         self.use_next_source(window, cx);
         self.busy_changed(cx);
@@ -689,11 +726,12 @@ impl ConsoleTab {
     fn end_run(&mut self, cx: &mut Context<Self>) {
         if let Some(run) = self.run.take() {
             LongTask::end(&run.task, run.error.as_deref(), cx);
+            self.session.update(cx, |session, cx| session.finish(cx));
         }
     }
 
     fn busy_changed(&mut self, cx: &mut Context<Self>) {
-        let busy = self.run.is_some();
+        let busy = self.run.is_some() || self.session.read(cx).is_busy;
         for result in self.output.read(cx).results().cloned().collect::<Vec<_>>() {
             result.update(cx, |result, cx| result.set_busy(busy, cx));
         }
@@ -709,7 +747,8 @@ impl ConsoleTab {
             let source = source.unwrap_or(self.source.id);
             return cx.emit(Action::CopyResult { source, result: result.clone() });
         }
-        if self.run.is_some() {
+        let is_refresh = matches!(request, ResultRequest::Refresh);
+        if is_refresh && self.session.read(cx).is_busy || !is_refresh && self.is_blocked(cx) {
             return;
         }
         let sql = view.read(cx).sql.clone();
@@ -743,7 +782,7 @@ impl ConsoleTab {
         self.start(kind, Command::Run { statements: vec![sql], window }, cx);
     }
 
-    fn submitted(&mut self, result: rdg_db::Result<()>, window: &Window, cx: &mut Context<Self>) {
+    fn submitted(&mut self, result: rdg_db::Result<()>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Run { kind: RunKind::Submit(view), started, .. }) = &self.run else { return };
         let (view, elapsed) = (view.clone(), started.elapsed());
         match result {
@@ -763,7 +802,7 @@ impl ConsoleTab {
         }
     }
 
-    fn on_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn on_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             Event::Started { sql } => self.log(LogKind::Statement, &format!("{}> {sql}", self.source.title()), cx),
             Event::Finished(execution) => self.finished(*execution, window, cx),
@@ -775,18 +814,10 @@ impl ConsoleTab {
                 Err(error) => self.failed(index, &error, cx),
             },
             Event::RunDone => self.stop(window, cx),
-            Event::Transaction { open, result } => {
-                self.in_transaction = open;
-                // Other sessions only see the new structure after the commit.
-                if !open && std::mem::take(&mut self.schema_changed) {
-                    let id = self.source.id;
-                    self.workspace.update(cx, |workspace, cx| workspace.refresh(id, cx));
-                }
+            Event::Transaction { result, .. } => {
                 if let Err(error) = result {
                     self.log(LogKind::Error, &error.message, cx);
                 }
-                self.use_next_source(window, cx);
-                cx.notify();
             }
             Event::Exported(result) => {
                 self.stop(window, cx);
@@ -819,7 +850,9 @@ impl ConsoleTab {
         let took = tr!("in {time} ms", time = elapsed.as_millis());
         match result {
             Ok((results, finish)) => {
-                self.schema_changed |= changes_schema(&sql, self.source.engine);
+                if changes_schema(&sql, self.source.engine) {
+                    self.session.update(cx, |session, _| session.schema_changed = true);
+                }
                 match finish {
                     Finish::Affected(rows) => {
                         self.log(LogKind::Info, &tr!("{rows} affected {took}", rows = counted(rows, "row"), took), cx)
@@ -915,10 +948,11 @@ impl ConsoleTab {
 
     fn controls(&self, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
-        let running = self.is_running();
-        let pending = self.in_transaction && !running;
+        let (running, busy) = (self.is_running(), self.session.read(cx).is_busy);
+        let session = self.session.read(cx);
+        let pending = session.in_transaction && !session.is_busy;
         let is_relational = self.source.engine.is_relational();
-        let execute = tinted_icon_button(IconName::Play, tr!("Execute"), !running, colors.success, cx);
+        let execute = tinted_icon_button(IconName::Play, tr!("Execute"), !busy, colors.success, cx);
         let cancel = tinted_icon_button(IconName::Square, tr!("Cancel Running Statement"), running, colors.danger, cx);
         let format = icon_button(IconName::WandSparkles, tr!("Format SQL"), true, cx);
         let history = icon_button(IconName::RotateCcwClock, tr!("Query History"), true, cx);
@@ -927,13 +961,11 @@ impl ConsoleTab {
         let elapsed = self.run.as_ref().map(|run| format!("{:.1} s", run.started.elapsed().as_secs_f32()));
         toolbar(cx)
             .child(execute.on_click(cx.listener(|tab, _, window, cx| tab.execute(settings(cx).run_scope, window, cx))))
-            .child(cancel.on_click(cx.listener(|tab, _, _, _| tab.session.cancel())))
+            .child(cancel.on_click(cx.listener(|tab, _, _, cx| tab.session.read(cx).cancel())))
             .when(is_relational, |bar| {
-                bar.child(self.explain_button(!running, cx)).child(format.on_click(cx.listener(
-                    |tab, _, window, cx| {
-                        tab.editor.update(cx, |editor, cx| editor.format(window, cx));
-                    },
-                )))
+                bar.child(self.explain_button(!busy, cx)).child(format.on_click(cx.listener(|tab, _, window, cx| {
+                    tab.editor.update(cx, |editor, cx| editor.format(window, cx));
+                })))
             })
             .child(history.on_click(cx.listener(|tab, _, window, cx| tab.show_history(window, cx))))
             // Redis and DynamoDB take the parts of a transaction together, so there is nothing to
@@ -941,8 +973,8 @@ impl ConsoleTab {
             .when(is_relational, |bar| {
                 bar.child(toolbar_separator(cx))
                     .child(self.transaction_menu(cx))
-                    .child(commit.on_click(cx.listener(|tab, _, _, _| tab.session.send(Command::Commit))))
-                    .child(roll_back.on_click(cx.listener(|tab, _, _, _| tab.session.send(Command::Rollback))))
+                    .child(commit.on_click(cx.listener(|tab, _, _, cx| tab.tell(Command::Commit, cx))))
+                    .child(roll_back.on_click(cx.listener(|tab, _, _, cx| tab.tell(Command::Rollback, cx))))
             })
             .when_some(elapsed, |bar, elapsed| {
                 bar.child(spinner(cx))
@@ -950,6 +982,7 @@ impl ConsoleTab {
             })
             .child(div().flex_1())
             .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
+            .children(self.session_menu(cx))
             .child(self.source_name(cx))
     }
 
@@ -1002,7 +1035,7 @@ impl ConsoleTab {
 
     fn transaction_menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let mode = |manual| if manual { tr!("Tx: Manual") } else { tr!("Tx: Auto") };
-        let (tab, current) = (cx.weak_entity(), self.manual);
+        let (tab, current) = (cx.weak_entity(), self.session.read(cx).manual);
         let button = Button::new("transaction")
             .ghost()
             .with_size(Size::Small)
@@ -1021,11 +1054,61 @@ impl ConsoleTab {
     }
 
     fn set_manual(&mut self, manual: bool, cx: &mut Context<Self>) {
-        if self.manual != manual {
-            self.manual = manual;
-            self.session.send(Command::SetManual(manual));
-            cx.notify();
+        if self.session.read(cx).manual != manual {
+            self.session.update(cx, |session, _| session.manual = manual);
+            self.tell(Command::SetManual(manual), cx);
         }
+    }
+
+    fn tell(&self, command: Command, cx: &mut Context<Self>) {
+        let user = User { console: cx.weak_entity(), window: self.window };
+        self.session.update(cx, |session, cx| {
+            session.tell(command, user);
+            cx.notify();
+        });
+    }
+
+    /// Chooses the session, once there is more than one for this data source.
+    fn session_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let name = |users: &[Entity<Self>]| {
+            let names: Vec<String> = users.iter().map(|user| user.read(cx).name()).collect();
+            tr!("Session of {consoles}", consoles = names.join(", "))
+        };
+        let others = ConsoleSession::others(&self.session, cx);
+        let others: Vec<_> = others.into_iter().map(|(session, users)| (session, name(&users))).collect();
+        let mut sharing = self.session.read(cx).users();
+        sharing.retain(|user| user.entity_id() != cx.entity_id());
+        if others.is_empty() && sharing.is_empty() {
+            return None;
+        }
+        let own = tr!("A Session of Its Own");
+        let shared = (!sharing.is_empty()).then(|| name(&sharing));
+        let label = shared.clone().unwrap_or_else(|| tr!("Own Session").into());
+        let button = Button::new("session").ghost().with_size(Size::Small).label(label);
+        let (tab, is_free) = (cx.weak_entity(), !self.session.read(cx).is_busy);
+        let menu = opens_menu(button.dropdown_caret(true).tooltip(tr!("Session")), move |menu, _, _| {
+            let item = |label: String, session: Option<Entity<ConsoleSession>>| {
+                let tab = tab.clone();
+                PopupMenuItem::new(label).disabled(!is_free).on_click(move |_, window, cx| {
+                    let _ = tab.update(cx, |tab, cx| tab.choose_session(session.clone(), window, cx));
+                })
+            };
+            let menu = match &shared {
+                Some(label) => menu.item(PopupMenuItem::new(label.clone()).checked(true)).item(item(own.into(), None)),
+                None => menu.item(PopupMenuItem::new(own).checked(true)),
+            };
+            others.iter().fold(menu, |menu, (session, name)| menu.item(item(name.clone(), Some(session.clone()))))
+        });
+        Some(menu.into_any_element())
+    }
+
+    fn choose_session(&mut self, session: Option<Entity<ConsoleSession>>, window: &mut Window, cx: &mut Context<Self>) {
+        let old = self.session.read(cx);
+        if old.in_transaction && old.users().len() == 1 {
+            return cx.emit(Action::error(tr!("Commit or roll back the open transaction first")));
+        }
+        let session = session.unwrap_or_else(|| ConsoleSession::open(&self.source, false, &self.workspace, cx));
+        self.use_session(session, window, cx);
     }
 }
 

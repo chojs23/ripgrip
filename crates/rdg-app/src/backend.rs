@@ -218,8 +218,42 @@ impl Backend {
         cx: &mut Context<T>,
         handle: fn(&mut T, Event, &mut UiWindow, &mut Context<T>),
     ) -> SessionHandle {
+        self.start(source, |mut events| {
+            cx.spawn_in(window, async move |tab, cx| {
+                while let Some(event) = events.recv().await {
+                    if tab.update_in(cx, |tab, window, cx| handle(tab, event, window, cx)).is_err() {
+                        break;
+                    }
+                }
+            })
+        })
+    }
+
+    /// Creates a session that belongs to no window.
+    pub fn session_of<T: 'static>(
+        &self,
+        source: &DataSource,
+        cx: &mut Context<T>,
+        handle: fn(&mut T, Event, &mut Context<T>),
+    ) -> SessionHandle {
+        self.start(source, |mut events| {
+            cx.spawn(async move |owner, cx| {
+                while let Some(event) = events.recv().await {
+                    if owner.update(cx, |owner, cx| handle(owner, event, cx)).is_err() {
+                        break;
+                    }
+                }
+            })
+        })
+    }
+
+    fn start(
+        &self,
+        source: &DataSource,
+        deliver: impl FnOnce(mpsc::UnboundedReceiver<Event>) -> Task<()>,
+    ) -> SessionHandle {
         let (commands, inbox) = mpsc::unbounded_channel();
-        let (sender, mut events) = mpsc::unbounded_channel();
+        let (sender, events) = mpsc::unbounded_channel();
         let canceller = Arc::new(Mutex::new(None));
         let actor = Actor {
             source: source.clone(),
@@ -230,14 +264,7 @@ impl Backend {
             events: sender,
         };
         self.runtime.spawn(actor.run(inbox));
-        let _events = cx.spawn_in(window, async move |tab, cx| {
-            while let Some(event) = events.recv().await {
-                if tab.update_in(cx, |tab, window, cx| handle(tab, event, window, cx)).is_err() {
-                    break;
-                }
-            }
-        });
-        SessionHandle { commands, canceller, runtime: self.runtime.handle().clone(), _events }
+        SessionHandle { commands, canceller, runtime: self.runtime.handle().clone(), _events: deliver(events) }
     }
 }
 
