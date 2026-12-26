@@ -1,0 +1,101 @@
+//! The statements that were run in the consoles of a data source.
+
+use std::{
+    collections::HashSet,
+    fs::{self, OpenOptions},
+    io::{self, Write as _},
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use ripgrip_sql::{Dialect, TokenKind, tokenize};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{
+    Result, Store,
+    store::{read_optional, write_atomic},
+};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HistoryEntry {
+    /// Seconds since 1970.
+    pub at: u64,
+    pub sql: String,
+}
+
+/// The history keeps this many different statements.
+const KEPT: usize = 1000;
+/// Longer statements are data more than they are SQL.
+const MAX_LENGTH: usize = 64 * 1024;
+
+impl Store {
+    /// Adds statements to the history, one JSON object per line.
+    pub fn add_history(&self, source: Uuid, statements: &[String], dialect: Dialect) -> Result<()> {
+        let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs());
+        let mut lines = String::new();
+        for sql in statements.iter().filter(|sql| sql.len() <= MAX_LENGTH && !names_a_password(sql, dialect)) {
+            lines += &serde_json::to_string(&HistoryEntry { at, sql: sql.clone() })?;
+            lines.push('\n');
+        }
+        let path = self.history_path(source);
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        let mut options = OpenOptions::new();
+        options.create(true).append(true);
+        // Values in old statements are nobody else's business.
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        Ok(options.open(path)?.write_all(lines.as_bytes())?)
+    }
+
+    /// The newest comes first. A statement that ran several times is there once.
+    pub fn history(&self, source: Uuid) -> Result<Vec<HistoryEntry>> {
+        let path = self.history_path(source);
+        let text = read_optional(&path)?.unwrap_or_default();
+        // A crash can leave half a line at the end. The rest is still good.
+        let entries = text.lines().rev().filter_map(|line| serde_json::from_str::<HistoryEntry>(line).ok());
+        let mut seen = HashSet::new();
+        let entries: Vec<_> = entries.filter(|entry| seen.insert(entry.sql.clone())).take(KEPT).collect();
+        // Adding only ever appends, so this is the time to drop what is too old.
+        if text.lines().count() > 2 * KEPT {
+            let lines = entries.iter().rev().map(serde_json::to_string).collect::<serde_json::Result<Vec<_>>>()?;
+            write_atomic(&path, &(lines.join("\n") + "\n"))?;
+        }
+        Ok(entries)
+    }
+
+    pub fn forget_history(&self, source: Uuid) -> Result<()> {
+        match fs::remove_file(self.history_path(source)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
+            _ => Ok(()),
+        }
+    }
+
+    fn history_path(&self, source: Uuid) -> PathBuf {
+        self.root.join("history").join(format!("{source}.jsonl"))
+    }
+}
+
+/// `ALTER USER … PASSWORD '…'` and `IDENTIFIED BY '…'` would put a password on disk. The
+/// `mysql` client leaves them out of its history too, and `redis-cli` those with `AUTH`.
+pub(crate) fn names_a_password(sql: &str, dialect: Dialect) -> bool {
+    if dialect == Dialect::Redis {
+        let mut words = sql.split_ascii_whitespace().map(str::to_ascii_lowercase);
+        // `ACL SETUSER ada on >secret` has no word that would tell.
+        return words.any(|word| ["auth", "setuser", "requirepass", "masterauth"].contains(&word.as_str()));
+    }
+    if dialect == Dialect::Mongo {
+        let about_users = ["pwd", "createUser", "updateUser", "changeUserPassword", "auth"];
+        return tokenize(sql, dialect).into_iter().any(|token| {
+            // The name of a field can also be in quotes.
+            about_users.contains(&sql[token.range()].trim_matches(['"', '\'']))
+        });
+    }
+    tokenize(sql, dialect).into_iter().any(|token| {
+        let word = &sql[token.range()];
+        token.kind == TokenKind::Ident
+            && (word.eq_ignore_ascii_case("password") || word.eq_ignore_ascii_case("identified"))
+    })
+}

@@ -1,0 +1,1037 @@
+mod dynamodb;
+mod items;
+mod mongodb;
+mod mssql;
+mod mysql;
+mod postgres;
+mod redis;
+mod sqlite;
+mod status;
+
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+use ripgrip_sql::{StatementKind, TokenKind, split, statement_kind, tokenize};
+
+pub(crate) use postgres::Notices;
+
+use crate::{
+    Catalog, Collector, Column, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Plan, Result, ResultSet,
+    Secret, Value, Window,
+    catalog::{self, Assembler, CatalogQueries, text},
+    channels::Heard,
+    edit,
+    import::{self, BATCH_BYTES, BATCH_ROWS, Import},
+    joined::{self, Reach},
+    key_edit::KeyEdit,
+    key_folders::Folder,
+    keys::{Browse, KeyFacts, KeyKind},
+    plan,
+    proxy::ProxyLogin,
+    records::Records,
+    script::Ignore,
+    sql_log::{SessionLog, SqlLog},
+    stream_groups::StreamGroups,
+    tls,
+    tunnel::{Tunnel, Tunnels},
+};
+
+/// Receives the rows of a statement as they arrive.
+pub trait Sink: Send {
+    /// Starts a result set. One statement can return several, like `CALL` in MySQL.
+    fn begin(&mut self, columns: Vec<Column>) -> Result<()>;
+    fn row(&mut self, row: Vec<Value>) -> Result<Flow>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flow {
+    Continue,
+    /// The sink has enough rows: the server should stop sending them.
+    Stop,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Finish {
+    /// The statement returned rows.
+    Rows,
+    /// The statement changed this many rows.
+    Affected(u64),
+    /// The statement finished and has no row count, like DDL.
+    Done,
+}
+
+/// What a long task has done.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Outcome {
+    /// Of rows or statements.
+    pub count: usize,
+    /// What the user still has to know.
+    pub warning: Option<String>,
+}
+
+/// One open connection.
+///
+/// A session runs one statement at a time. To stop a running statement, use a
+/// [`Canceller`], which works from any other task.
+pub struct Session {
+    driver: Driver,
+    /// Stays open for as long as a session uses it.
+    _tunnel: Option<Arc<Tunnel>>,
+    engine: Engine,
+    read_only: bool,
+    database: String,
+    manual: bool,
+    /// A transaction is open, started by us in manual mode or by the user's SQL.
+    in_transaction: bool,
+    /// How SQL Server reads dates in this session, if it would swap day and month in those that the app
+    /// writes. That comes from the language of the login.
+    date_format: Option<String>,
+    log: Option<SessionLog>,
+}
+
+enum Driver {
+    Postgres(postgres::Connection),
+    Mysql(Box<mysql::Connection>),
+    Sqlite(sqlite::Connection),
+    Joined(Box<joined::Connection>),
+    Redis(Box<redis::Connection>),
+    DynamoDb(Box<dynamodb::Connection>),
+    SqlServer(Box<mssql::Connection>),
+    MongoDb(Box<mongodb::Connection>),
+}
+
+/// Stops the running statement of one session.
+#[derive(Clone)]
+pub enum Canceller {
+    Postgres(Box<postgres::Canceller>),
+    Mysql(Box<mysql::Canceller>),
+    Sqlite(sqlite::Canceller),
+    Joined(joined::Canceller),
+    Redis(redis::Canceller),
+    DynamoDb(dynamodb::Canceller),
+    SqlServer(mssql::Canceller),
+    MongoDb(mongodb::Canceller),
+}
+
+impl Canceller {
+    pub async fn cancel(&self) -> Result<()> {
+        match self {
+            Canceller::Postgres(canceller) => canceller.cancel().await,
+            Canceller::Mysql(canceller) => canceller.cancel().await,
+            Canceller::Joined(canceller) => canceller.cancel().await,
+            Canceller::MongoDb(canceller) => canceller.cancel().await,
+            Canceller::Sqlite(canceller) => {
+                canceller.cancel();
+                Ok(())
+            }
+            Canceller::Redis(canceller) => {
+                canceller.cancel();
+                Ok(())
+            }
+            Canceller::DynamoDb(canceller) => {
+                canceller.cancel();
+                Ok(())
+            }
+            Canceller::SqlServer(canceller) => {
+                canceller.cancel();
+                Ok(())
+            }
+        }
+    }
+}
+
+impl Session {
+    pub async fn connect(source: &DataSource, credentials: &Credentials, tunnels: &Tunnels) -> Result<Self> {
+        Self::connect_through(None, source, credentials, tunnels).await
+    }
+
+    /// The proxy only counts if it [`is_for`](crate::Proxy::is_for) the data source.
+    pub async fn connect_through(
+        proxy: Option<&ProxyLogin>,
+        source: &DataSource,
+        credentials: &Credentials,
+        tunnels: &Tunnels,
+    ) -> Result<Self> {
+        let proxy = proxy.filter(|login| login.proxy.is_for(source));
+        let tunnel = tunnels.way_to(source, credentials, proxy).await?;
+        let password = credentials.get(Secret::Password);
+        let port = tunnel.as_ref().map(|tunnel| tunnel.port);
+        let driver = match source.engine {
+            Engine::Postgres => postgres::Connection::open(source, password, port).await.map(Driver::Postgres),
+            Engine::Mysql => mysql::Connection::open(source, password, port).await.map(Box::new).map(Driver::Mysql),
+            Engine::Sqlite => sqlite::Connection::open(source).map(Driver::Sqlite),
+            Engine::Redis => redis::Connection::open(source, password, port).await.map(Box::new).map(Driver::Redis),
+            Engine::DynamoDb => {
+                dynamodb::Connection::open(source, password, proxy).await.map(Box::new).map(Driver::DynamoDb)
+            }
+            Engine::SqlServer => {
+                mssql::Connection::open(source, password, port).await.map(Box::new).map(Driver::SqlServer)
+            }
+            Engine::MongoDb => {
+                mongodb::Connection::open(source, password, port).await.map(Box::new).map(Driver::MongoDb)
+            }
+        };
+        let driver = match (driver.map_err(|error| tls::explain(error, source)), &tunnel) {
+            (Err(error), Some(tunnel)) => return Err(tunnel.explain(error).await),
+            (driver, _) => driver?,
+        };
+        let mut session = Self { _tunnel: tunnel, ..Self::over(driver, source) };
+        if source.engine.has_time_zones() && !source.time_zone.is_empty() {
+            session.use_time_zone(&source.time_zone).await?;
+        }
+        if source.engine == Engine::SqlServer {
+            let format = "SELECT date_format FROM sys.dm_exec_sessions WHERE session_id = @@SPID";
+            let format = session.rows(format).await.unwrap_or_default().first().map(|row| text(row, 0));
+            session.date_format = format.filter(|format| !matches!(format.as_str(), "ymd" | "mdy" | "myd"));
+        }
+        if source.engine.is_relational() {
+            session.start_with(&source.startup).await?;
+        }
+        Ok(session)
+    }
+
+    /// For queries over the tables of several data sources.
+    pub fn join(reach: Arc<dyn Reach>) -> Result<Self> {
+        Ok(Self::over(Driver::Joined(Box::new(joined::Connection::open(reach)?)), &DataSource::joining("")))
+    }
+
+    /// An empty database of SQLite. It is in memory until it becomes too large, and then in a file
+    /// that SQLite deletes at the end.
+    pub(crate) fn temporary() -> Result<Self> {
+        let nameless = DataSource { database: String::new(), ..DataSource::new(Engine::Sqlite) };
+        Ok(Self::over(Driver::Sqlite(sqlite::Connection::open(&nameless)?), &nameless))
+    }
+
+    fn over(driver: Driver, source: &DataSource) -> Self {
+        Self {
+            driver,
+            _tunnel: None,
+            engine: source.engine,
+            read_only: source.read_only,
+            database: source.database.clone(),
+            manual: false,
+            in_transaction: false,
+            date_format: None,
+            log: None,
+        }
+    }
+
+    /// Without this SQL a session could see or change something else than the user expects, so
+    /// there is none if it fails.
+    async fn start_with(&mut self, sql: &str) -> Result<()> {
+        for statement in split(sql, self.engine.dialect()) {
+            self.query(&sql[statement.range], Window::first(1)).await.map_err(|error| match error.kind {
+                ErrorKind::Connection => error,
+                _ => DbError::new(error.kind, format!("The startup SQL has failed: {}", error.message)),
+            })?;
+        }
+        Ok(())
+    }
+
+    async fn use_time_zone(&mut self, zone: &str) -> Result<()> {
+        let text = edit::literal(self.engine, &Value::Text(zone.to_owned()));
+        let sql = match self.engine {
+            // By itself, `+09:00` would be west of Greenwich there, which only POSIX agrees with.
+            Engine::Postgres if zone.starts_with(['+', '-']) => {
+                format!("SET TIME ZONE INTERVAL {text} HOUR TO MINUTE")
+            }
+            Engine::Postgres => format!("SET TIME ZONE {text}"),
+            _ => format!("SET SESSION time_zone = {text}"),
+        };
+        self.exec(&sql).await.map_err(|error| match error.kind {
+            ErrorKind::Connection => error,
+            // MySQL only knows the names after someone has loaded them.
+            _ => DbError::new(
+                error.kind,
+                format!("The server does not know the time zone {zone}. Try a difference such as +09:00"),
+            ),
+        })
+    }
+
+    /// Writes down all statements from now on. Those of the login are left out, as they have passwords.
+    pub fn log_to(&mut self, log: &SqlLog, source: &DataSource) {
+        let log = SessionLog::new(log.clone(), source);
+        // One command can stand for many, and Redis knows them all.
+        match &mut self.driver {
+            Driver::Redis(connection) => connection.log = Some(log),
+            _ => self.log = Some(log),
+        }
+    }
+
+    /// For questions that the app asks all the time. They would bury those of the user.
+    pub(crate) fn stop_log(&mut self) {
+        self.log = None;
+    }
+
+    pub fn canceller(&self) -> Canceller {
+        match &self.driver {
+            Driver::Postgres(c) => Canceller::Postgres(Box::new(c.canceller())),
+            Driver::Mysql(c) => Canceller::Mysql(Box::new(c.canceller())),
+            Driver::Sqlite(c) => Canceller::Sqlite(c.canceller()),
+            Driver::Joined(c) => Canceller::Joined(c.canceller()),
+            Driver::Redis(c) => Canceller::Redis(c.canceller()),
+            Driver::DynamoDb(c) => Canceller::DynamoDb(c.canceller()),
+            Driver::SqlServer(c) => Canceller::SqlServer(c.canceller()),
+            Driver::MongoDb(c) => Canceller::MongoDb(c.canceller()),
+        }
+    }
+
+    pub fn engine(&self) -> Engine {
+        self.engine
+    }
+
+    pub fn in_transaction(&self) -> bool {
+        self.in_transaction
+    }
+
+    /// Server messages since the last call, such as `RAISE NOTICE` in Postgres.
+    pub fn take_notices(&mut self) -> Vec<String> {
+        match &mut self.driver {
+            Driver::Postgres(c) => c.take_notices(),
+            Driver::Redis(c) => c.take_notices(),
+            Driver::DynamoDb(c) => c.take_notices(),
+            Driver::Joined(c) => c.take_notices(),
+            Driver::SqlServer(c) => c.take_notices(),
+            Driver::MongoDb(c) => c.take_notices(),
+            Driver::Mysql(_) | Driver::Sqlite(_) => Vec::new(),
+        }
+    }
+
+    /// The same as they come, also while a statement runs. Only PostgreSQL has them.
+    pub(crate) fn notices(&self) -> Option<Arc<Notices>> {
+        match &self.driver {
+            Driver::Postgres(connection) => Some(connection.notices()),
+            _ => None,
+        }
+    }
+
+    /// Switches between committing every statement and waiting for [`Self::commit`].
+    pub async fn set_manual(&mut self, manual: bool) -> Result<()> {
+        // Nothing can change there.
+        if matches!(self.driver, Driver::Joined(_)) {
+            return Ok(());
+        }
+        // MySQL commits by itself around DDL. A `BEGIN` sent earlier would then be
+        // gone and later writes would commit at once, so there the server has to
+        // keep track of the mode.
+        if self.engine == Engine::Mysql {
+            self.exec(if manual { "SET autocommit = 0" } else { "SET autocommit = 1" }).await?;
+        }
+        if !manual {
+            self.commit().await?;
+        }
+        self.manual = manual;
+        Ok(())
+    }
+
+    pub async fn commit(&mut self) -> Result<()> {
+        self.end_transaction("COMMIT").await
+    }
+
+    pub async fn rollback(&mut self) -> Result<()> {
+        self.end_transaction("ROLLBACK").await
+    }
+
+    async fn end_transaction(&mut self, command: &str) -> Result<()> {
+        if self.in_transaction {
+            // There a `BEGIN` inside of a transaction only counts one up.
+            let every = if self.engine == Engine::SqlServer { "WHILE @@TRANCOUNT > 0 " } else { "" };
+            self.exec(&format!("{every}{command}")).await?;
+            self.in_transaction = false;
+        }
+        Ok(())
+    }
+
+    /// In manual mode the first statement opens the transaction.
+    pub(crate) async fn begin_if_manual(&mut self) -> Result<()> {
+        if self.manual && !self.in_transaction {
+            // Without autocommit, MySQL does this by itself.
+            match self.engine {
+                Engine::Mysql => {}
+                Engine::SqlServer => self.exec("BEGIN TRANSACTION").await?,
+                _ => self.exec("BEGIN").await?,
+            }
+            self.in_transaction = true;
+        }
+        Ok(())
+    }
+
+    /// Lets a query over several data sources read all its rows again.
+    pub fn forget_rows(&mut self) -> Result<()> {
+        match &mut self.driver {
+            Driver::Joined(connection) => connection.forget_rows(),
+            _ => Ok(()),
+        }
+    }
+
+    /// Runs one statement and passes the rows of `window` to the sink.
+    pub async fn run(&mut self, sql: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {
+        if !self.engine.is_relational() || matches!(self.driver, Driver::Joined(_)) {
+            return self.fetch(sql, window, sink, true).await;
+        }
+        let control = transaction_control(sql, self.engine);
+        if control.is_none() && !(self.engine == Engine::SqlServer && controls_transaction(sql)) {
+            self.begin_if_manual().await?;
+        }
+        let finish = self.fetch(sql, window, sink, true).await?;
+        if let Some(open) = control {
+            self.in_transaction = open;
+        }
+        Ok(match finish {
+            Finish::Affected(_) if statement_kind(sql, self.engine.dialect()) != StatementKind::Write => Finish::Done,
+            finish => finish,
+        })
+    }
+
+    /// Runs one statement and gathers its rows.
+    pub async fn query(&mut self, sql: &str, window: Window) -> Result<(Vec<ResultSet>, Finish)> {
+        let mut collector = Collector::new(window);
+        let finish = self.run(sql, window, &mut collector).await?;
+        Ok((collector.results, finish))
+    }
+
+    /// Like [`Self::query`], but stops a statement that takes longer than this.
+    pub async fn query_within(
+        &mut self,
+        time: Duration,
+        sql: &str,
+        window: Window,
+    ) -> Result<(Vec<ResultSet>, Finish)> {
+        // Only the first of both to end says so. A query that is done must not be cancelled: that
+        // could hit the next one.
+        let is_over = Arc::new(AtomicBool::new(false));
+        let (canceller, over) = (self.canceller(), is_over.clone());
+        // SQLite does not return while it works, so this needs a task of its own.
+        let timer = tokio::spawn(async move {
+            tokio::time::sleep(time).await;
+            if !over.swap(true, Ordering::Relaxed) {
+                let _ = canceller.cancel().await;
+            }
+        });
+        let result = self.query(sql, window).await;
+        if !is_over.swap(true, Ordering::Relaxed) {
+            timer.abort();
+            return result;
+        }
+        let _ = timer.await;
+        result.map_err(|error| match error.kind {
+            ErrorKind::Cancelled => DbError::new(ErrorKind::Cancelled, format!("Not done after {} s", time.as_secs())),
+            _ => error,
+        })
+    }
+
+    /// Reads a page of the keys of Redis, or of a value.
+    pub async fn browse(&mut self, browse: &Browse, window: Window) -> Result<ResultSet> {
+        let mut collector = Collector::new(window);
+        let has_more = self.browse_into(browse, window, &mut collector).await?;
+        let page = collector.results.pop().unwrap_or_default();
+        Ok(ResultSet { has_more, ..page })
+    }
+
+    /// Passes the rows of `window` on. Returns whether there can be more after them.
+    pub async fn browse_into(&mut self, browse: &Browse, window: Window, sink: &mut dyn Sink) -> Result<bool> {
+        match &mut self.driver {
+            Driver::Redis(c) => c.browse(browse, window, sink).await,
+            _ => Err(DbError::query(format!("{} has no keys to look at", self.engine.label()))),
+        }
+    }
+
+    /// Submits edits of a value of Redis: either all of them, or none.
+    pub async fn change_key(&mut self, edit: &KeyEdit) -> Result<()> {
+        match &mut self.driver {
+            Driver::Redis(c) => c.change(edit).await,
+            _ => Err(DbError::query(format!("{} has no keys to change", self.engine.label()))),
+        }
+    }
+
+    /// Listens to channels of Redis until the connection ends, and returns the reason. Drop this to
+    /// stop. The session can then go on with something else.
+    pub async fn listen(&mut self, names: &[Vec<u8>], on_heard: impl FnMut(Heard) + Send) -> DbError {
+        match &mut self.driver {
+            Driver::Redis(c) => c.listen(names, on_heard).await,
+            _ => self.no_channels(),
+        }
+    }
+
+    /// The channels of Redis that somebody listens to.
+    pub async fn channels(&mut self) -> Result<ResultSet> {
+        match &mut self.driver {
+            Driver::Redis(c) => c.channels().await,
+            _ => Err(self.no_channels()),
+        }
+    }
+
+    /// Sends a message through a channel of Redis. Returns how many have got it.
+    pub async fn publish(&mut self, channel: &[u8], text: &str) -> Result<u64> {
+        match &mut self.driver {
+            Driver::Redis(c) => c.publish(channel, text).await,
+            _ => Err(self.no_channels()),
+        }
+    }
+
+    fn no_channels(&self) -> DbError {
+        DbError::query(format!("{} has no channels", self.engine.label()))
+    }
+
+    /// Reads the groups of a stream of Redis, and what is in the one that is `wanted`.
+    pub async fn stream_groups(&mut self, key: &[u8], wanted: Option<&[u8]>) -> Result<StreamGroups> {
+        match &mut self.driver {
+            Driver::Redis(c) => c.stream_groups(key, wanted).await,
+            _ => Err(DbError::query(format!("{} has no streams", self.engine.label()))),
+        }
+    }
+
+    /// Groups the keys of Redis by their names. It can take several calls, each from where the last
+    /// one has ended.
+    pub async fn key_folders(&mut self, from: Option<Vec<u8>>) -> Result<(Folder, Option<Vec<u8>>)> {
+        match &mut self.driver {
+            Driver::Redis(c) => c.folders(from).await,
+            _ => Err(DbError::query(format!("{} has no keys to group", self.engine.label()))),
+        }
+    }
+
+    /// Asks Redis about a key.
+    pub async fn key_facts(&mut self, key: &[u8], kind: KeyKind) -> Result<KeyFacts> {
+        match &mut self.driver {
+            Driver::Redis(c) => c.facts(key, kind).await,
+            _ => Err(DbError::query(format!("{} has no keys to look at", self.engine.label()))),
+        }
+    }
+
+    /// Runs commands of Redis that make this key. If it exists already, nothing changes.
+    pub async fn make_key(&mut self, name: &[u8], commands: &[String]) -> Result<()> {
+        match &mut self.driver {
+            Driver::Redis(c) => c.make(name, commands).await,
+            _ => Err(DbError::query(format!("{} has no keys to make", self.engine.label()))),
+        }
+    }
+
+    /// Submits grid edits: either all of them, or none.
+    ///
+    /// They become part of an open transaction, and commit by themselves if there is
+    /// none. Each statement is meant for exactly one row. If one changes none (someone
+    /// else edited the row) or several (a table without a primary key holds
+    /// duplicates), everything is undone.
+    pub async fn apply(&mut self, statements: &[String]) -> Result<()> {
+        let started = Instant::now();
+        let applied = match &mut self.driver {
+            Driver::DynamoDb(connection) => connection.apply(statements).await,
+            Driver::MongoDb(connection) => connection.apply(statements).await,
+            _ => return self.run_together(statements, true).await,
+        };
+        if let Some(log) = &self.log {
+            log.add(&statements.join(";\n"), started, applied.as_ref().map(|()| None));
+        }
+        applied
+    }
+
+    /// Runs statements that change the structure: either all of them, or none.
+    ///
+    /// MySQL commits each of these by itself, so there the ones before an error stay.
+    /// Neither do Redis and MongoDB undo anything.
+    pub async fn execute(&mut self, statements: &[String]) -> Result<()> {
+        if let Driver::Redis(connection) = &mut self.driver {
+            return connection.execute(statements).await;
+        }
+        if self.engine == Engine::MongoDb {
+            for (index, statement) in statements.iter().enumerate() {
+                self.query(statement, Window::first(1)).await.map_err(|error| mongodb::after(index, error))?;
+            }
+            return Ok(());
+        }
+        self.run_together(statements, false).await
+    }
+
+    async fn run_together(&mut self, statements: &[String], one_row_each: bool) -> Result<()> {
+        self.begin_if_manual().await?;
+        let [begin, accept, undo] = self.step();
+        self.exec(&begin).await?;
+        let result = self.run_each(statements, one_row_each).await;
+        // The first error explains the problem. A failing rollback after it only
+        // means that the connection, and with it the transaction, is gone.
+        match result {
+            Ok(()) => self.exec(&accept).await,
+            Err(error) => {
+                let _ = self.exec(&undo).await;
+                Err(error)
+            }
+        }
+    }
+
+    /// Puts every record of a file into a table, or none if one does not fit.
+    ///
+    /// `progress` gets the number of rows so far. It can stop the import by returning
+    /// `false`.
+    pub async fn import(&mut self, import: &Import, mut progress: impl FnMut(usize) -> bool) -> Result<Outcome> {
+        let table = import.table_name(self.engine);
+        let fill = async |session: &mut Session| {
+            let columns: Vec<&str> = import.columns.iter().map(|(column, _)| column.name.as_str()).collect();
+            session.take_numbers(&table, &columns, true).await?;
+            let count = session.import_all(import, &mut progress).await?;
+            let warning = session.pass_numbers(&table, &columns).await?;
+            Ok(Outcome { count, warning })
+        };
+        self.make_and_fill(&import.create, &table, fill).await
+    }
+
+    async fn import_all(&mut self, import: &Import, progress: &mut impl FnMut(usize) -> bool) -> Result<usize> {
+        let mut reader = Records::open(&import.path, &import.layout)?;
+        let head = import.head(self.engine);
+        let mut count = 0;
+        loop {
+            let (mut rows, mut lines, mut size) = (Vec::new(), Vec::new(), 0);
+            while rows.len() < BATCH_ROWS
+                && size < BATCH_BYTES
+                && let Some((line, record)) = reader.read()?
+            {
+                let row = import.row(self.engine, &record);
+                size += row.len();
+                rows.push(row);
+                lines.push(line);
+            }
+            if rows.is_empty() {
+                return Ok(count);
+            }
+            self.import_batch(import, &head, &rows, |index| import.layout.place(lines[index])).await?;
+            count += rows.len();
+            if !progress(count) {
+                return Err(DbError::new(ErrorKind::Cancelled, "The import was stopped"));
+            }
+        }
+    }
+
+    async fn import_batch(
+        &mut self,
+        import: &Import,
+        head: &str,
+        rows: &[String],
+        place: impl Fn(usize) -> String,
+    ) -> Result<()> {
+        let [begin, accept, undo] = self.savepoint("ripgrip_batch");
+        self.exec(&begin).await?;
+        let Err(error) = self.exec(&format!("{head}{}", rows.join(", "))).await else {
+            return self.exec(&accept).await;
+        };
+        if error.kind != ErrorKind::Query {
+            return Err(error);
+        }
+        // The database does not say which row it was. One by one, they tell.
+        self.exec(&undo).await?;
+        // A value that does not fit its type makes SQL Server undo everything, maybe also the table.
+        let is_undone = self.engine == Engine::SqlServer && !self.in_transaction;
+        let head = if is_undone { import.head_of_trial() } else { head.to_owned() };
+        for (index, row) in rows.iter().enumerate() {
+            if let Err(error) = self.exec(&format!("{head}{row}")).await {
+                return Err(DbError {
+                    message: format!("{}: {}", place(index), error.message),
+                    position: None,
+                    ..error
+                });
+            }
+        }
+        Err(error)
+    }
+
+    /// Makes PostgreSQL go on behind the numbers that came from the file. The other
+    /// databases do this by themselves.
+    ///
+    /// The rows are worth keeping if this fails, for example because the user may not
+    /// change the sequence. Then it returns the reason.
+    pub(crate) async fn pass_numbers(&mut self, table: &str, columns: &[&str]) -> Result<Option<String>> {
+        self.take_numbers(table, columns, false).await?;
+        if self.engine != Engine::Postgres {
+            return Ok(None);
+        }
+        self.exec("SAVEPOINT ripgrip_numbers").await?;
+        match self.move_sequences(table, columns).await {
+            Ok(()) => self.exec("RELEASE SAVEPOINT ripgrip_numbers").await.map(|()| None),
+            Err(error) if error.kind == ErrorKind::Query => {
+                let warning = format!("New rows may get numbers that are taken: {}", error.message);
+                self.exec("ROLLBACK TO SAVEPOINT ripgrip_numbers").await.map(|()| Some(warning))
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Lets SQL Server take numbers for a column that it numbers by itself. It only does so for one table
+    /// at a time, and then each new row needs a number.
+    pub(crate) async fn take_numbers(&mut self, table: &str, columns: &[&str], is_on: bool) -> Result<()> {
+        if self.engine != Engine::SqlServer {
+            return Ok(());
+        }
+        let literal = |text: &str| edit::literal(self.engine, &Value::Text(text.to_owned()));
+        let numbered = format!("SELECT name FROM sys.identity_columns WHERE object_id = OBJECT_ID({})", literal(table));
+        let numbered = self.rows(&numbered).await?;
+        if !numbered.iter().any(|row| columns.contains(&text(row, 0).as_str())) {
+            return Ok(());
+        }
+        self.exec(&format!("SET IDENTITY_INSERT {table} {}", if is_on { "ON" } else { "OFF" })).await
+    }
+
+    async fn move_sequences(&mut self, table: &str, columns: &[&str]) -> Result<()> {
+        for row in self.rows(&import::sequences(table, columns)).await? {
+            let (column, sequence) = (edit::quote(self.engine, &text(&row, 0)), text(&row, 1));
+            // On its own, as it can take a while. Others may take numbers in the meantime,
+            // and the sequence must never go back.
+            let largest = self.rows(&format!("SELECT max({column}) FROM {table}")).await?;
+            let Some(Value::Number(largest)) = largest.first().and_then(|row| row.first()) else { continue };
+            let name = edit::literal(self.engine, &Value::Text(sequence.clone()));
+            // Without `is_called`, the last value is the next number and not a used one.
+            self.exec(&format!(
+                "SELECT setval({name}, {largest}) FROM {sequence} WHERE last_value + is_called::int <= {largest}"
+            ))
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// The commands that start, keep and undo a step. In an open transaction the step is
+    /// only a part of it.
+    pub(crate) fn step(&self) -> [String; 3] {
+        let mut step = match self.engine {
+            _ if self.in_transaction => self.savepoint("ripgrip_step"),
+            // Some errors undo the transaction by themselves.
+            Engine::SqlServer => ["BEGIN TRANSACTION", "COMMIT", "IF @@TRANCOUNT > 0 ROLLBACK"].map(str::to_owned),
+            _ => ["BEGIN", "COMMIT", "ROLLBACK"].map(str::to_owned),
+        };
+        if let Some(format) = &self.date_format {
+            let formats = ["ymd", format, format];
+            for (part, format) in step.iter_mut().zip(formats) {
+                *part = format!("SET DATEFORMAT {format}; {part}");
+            }
+        }
+        step
+    }
+
+    fn savepoint(&self, name: &str) -> [String; 3] {
+        match self.engine {
+            // There it stays until the end of the transaction, or until another one takes its name.
+            Engine::SqlServer => {
+                let undo = format!("IF XACT_STATE() = 1 ROLLBACK TRANSACTION {name}");
+                [format!("SAVE TRANSACTION {name}"), String::new(), undo]
+            }
+            _ => ["SAVEPOINT", "RELEASE SAVEPOINT", "ROLLBACK TO SAVEPOINT"].map(|word| format!("{word} {name}")),
+        }
+    }
+
+    /// Asks how the database would run a statement.
+    ///
+    /// With `analyze` it does run, to measure each part. Its changes are undone, but
+    /// not what lies outside of transactions, such as the next number of a sequence.
+    pub async fn explain(&mut self, sql: &str, analyze: bool) -> Result<Plan> {
+        if matches!(self.driver, Driver::Joined(_)) {
+            return Err(DbError::query("There are no plans for queries over several data sources"));
+        }
+        // Also without `analyze`: in Postgres, a mistake in the SQL would otherwise
+        // break the open transaction.
+        let [begin, _, undo] = self.step();
+        self.exec(&begin).await?;
+        let plan = self.read_plan(sql, analyze).await;
+        let undone = self.exec(&undo).await;
+        let plan = plan?;
+        undone.map(|()| plan)
+    }
+
+    async fn read_plan(&mut self, sql: &str, analyze: bool) -> Result<Plan> {
+        if self.engine == Engine::Mysql
+            && self.rows("SELECT VERSION()").await?.first().is_some_and(|row| text(row, 0).contains("MariaDB"))
+        {
+            let command = if analyze { "ANALYZE FORMAT=JSON" } else { "EXPLAIN FORMAT=JSON" };
+            let rows = self.rows(&format!("{command} {sql}")).await?;
+            return plan::mariadb(rows.first().map(|row| text(row, 0)).unwrap_or_default(), analyze);
+        }
+        if self.engine == Engine::SqlServer {
+            return self.read_mssql_plan(sql, analyze).await;
+        }
+        let command = match (self.engine, analyze) {
+            (Engine::Postgres, false) => "EXPLAIN (FORMAT JSON) ",
+            (Engine::Postgres, true) => "EXPLAIN (ANALYZE, FORMAT JSON) ",
+            (Engine::Mysql, false) => "EXPLAIN FORMAT=TREE ",
+            (Engine::Mysql, true) => "EXPLAIN ANALYZE ",
+            (Engine::Sqlite, _) => "EXPLAIN QUERY PLAN ",
+            (Engine::SqlServer | Engine::Redis | Engine::DynamoDb | Engine::MongoDb, _) => {
+                return Err(not_relational(self.engine));
+            }
+        };
+        let rows = self.rows(&format!("{command}{sql}")).await;
+        // Older servers have no trees.
+        let no_tree = self.engine == Engine::Mysql && rows.as_ref().is_err_and(|e| e.kind == ErrorKind::Query);
+        if no_tree && !analyze {
+            return self.read_plan_table(sql).await;
+        }
+        let rows = rows.map_err(|error| DbError {
+            position: error.position.and_then(|position| position.checked_sub(command.len())),
+            ..error
+        })?;
+        let cell = rows.first().map(|row| text(row, 0)).unwrap_or_default();
+        match self.engine {
+            Engine::Postgres => plan::postgres(cell),
+            Engine::Sqlite => Ok(plan::sqlite(&rows)),
+            Engine::SqlServer | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => Err(not_relational(self.engine)),
+            Engine::Mysql => match plan::mysql_tree(cell) {
+                Some(plan) => Ok(plan),
+                None if analyze => {
+                    Err(DbError::query("MySQL cannot measure this statement. Explain it without running it."))
+                }
+                None => self.read_plan_table(sql).await,
+            },
+        }
+    }
+
+    /// There it is a setting of the session. The plan then comes in place of the rows, or behind them.
+    async fn read_mssql_plan(&mut self, sql: &str, analyze: bool) -> Result<Plan> {
+        let setting = if analyze { "STATISTICS XML" } else { "SHOWPLAN_XML" };
+        self.exec(&format!("SET {setting} ON")).await?;
+        let mut last = LastRow::default();
+        let run = self.fetch(sql, Window::ALL, &mut last, false).await;
+        let off = self.exec(&format!("SET {setting} OFF")).await;
+        run.and_then(|_| off.and_then(|()| plan::mssql(text(&last.0, 0))))
+    }
+
+    async fn read_plan_table(&mut self, sql: &str) -> Result<Plan> {
+        let mut collector = Collector::new(Window::ALL);
+        self.fetch(&format!("EXPLAIN {sql}"), Window::ALL, &mut collector, false).await?;
+        Ok(plan::mysql_table(&collector.results.pop().unwrap_or_default()))
+    }
+
+    pub(crate) async fn run_each(&mut self, statements: &[String], one_row_each: bool) -> Result<()> {
+        for sql in statements {
+            let mut ignore = Collector::new(Window::ALL);
+            let finish = self.fetch(sql, Window::ALL, &mut ignore, false).await?;
+            if let Finish::Affected(count) = finish
+                && one_row_each
+                && count != 1
+            {
+                return Err(DbError::query(format!(
+                    "Nothing was saved: a change matched {count} rows instead of 1.\n{sql}"
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn introspect(&mut self) -> Result<Catalog> {
+        match &mut self.driver {
+            // It has no tables of its own. See [`joined::catalog`].
+            Driver::Joined(_) => return Ok(Catalog::default()),
+            Driver::Redis(c) => return c.introspect().await,
+            Driver::DynamoDb(c) => {
+                let (started, catalog) = (Instant::now(), c.introspect().await);
+                if let Some(log) = &self.log {
+                    log.add("-- ListTables, DescribeTable", started, catalog.as_ref().map(|_| None));
+                }
+                return catalog;
+            }
+            Driver::MongoDb(c) => {
+                let (started, catalog) = (Instant::now(), c.introspect().await);
+                if let Some(log) = &self.log {
+                    log.add("// listCollections, listIndexes", started, catalog.as_ref().map(|_| None));
+                }
+                return catalog;
+            }
+            _ => {}
+        }
+        let queries = CatalogQueries::new(self.engine, &[], &self.database);
+        let schemas = self.rows(&queries.schemas).await?;
+        let names: Vec<String> = schemas.iter().map(|row| text(row, 0)).collect();
+        let queries = CatalogQueries::new(self.engine, &names, &self.database);
+
+        let mut assembler = Assembler::default();
+        assembler.schemas(&schemas);
+        let tables = self.rows(&queries.tables).await?;
+        assembler.tables(&tables);
+        let columns = match self.rows(&queries.columns).await {
+            // One view of a table that is gone is enough for this. The others are still fine.
+            Err(_) if self.engine == Engine::Sqlite => {
+                let mut columns = Vec::new();
+                for table in &tables {
+                    let query = catalog::sqlite_columns(&text(table, 0), &text(table, 1));
+                    columns.extend(self.rows(&query).await.unwrap_or_default());
+                }
+                columns
+            }
+            columns => columns?,
+        };
+        assembler.columns(&columns);
+        assembler.indexes(&self.rows(&queries.indexes).await?);
+        assembler.foreign_keys(&self.rows(&queries.foreign_keys).await?);
+        if let Some(routines) = &queries.routines {
+            assembler.routines(&self.rows(routines).await?);
+        }
+        let databases = match &queries.databases {
+            Some(databases) => self.rows(databases).await?.iter().map(|row| text(row, 0)).collect(),
+            None => Vec::new(),
+        };
+        let default = self.rows(&queries.default_schema).await?;
+        assembler.finish(default.first().map(|row| text(row, 0)).filter(|name| !name.is_empty()), databases)
+    }
+
+    pub(crate) async fn rows(&mut self, sql: &str) -> Result<Vec<Vec<Value>>> {
+        let mut collector = Collector::new(Window::ALL);
+        self.fetch(sql, Window::ALL, &mut collector, false).await?;
+        Ok(collector.results.pop().map(|r| r.rows).unwrap_or_default())
+    }
+
+    /// An empty text stands for nothing to do.
+    pub(crate) async fn exec(&mut self, sql: &str) -> Result<()> {
+        if sql.is_empty() {
+            return Ok(());
+        }
+        self.fetch(sql, Window::ALL, &mut Collector::new(Window::ALL), false).await.map(|_| ())
+    }
+
+    /// Runs a statement of a script. Its rows are not wanted.
+    pub(crate) async fn run_quietly(&mut self, sql: &str) -> Result<()> {
+        self.fetch(sql, Window::ALL, &mut Ignore, false).await?;
+        if let Some(open) = transaction_control(sql, self.engine) {
+            self.in_transaction = open;
+        }
+        Ok(())
+    }
+
+    /// Runs a `COPY … FROM stdin` with the data that `next` returns until it has no more.
+    pub(crate) async fn copy_in(
+        &mut self,
+        sql: &str,
+        next: impl FnMut() -> Result<Option<Vec<u8>>> + Send,
+    ) -> Result<()> {
+        let started = Instant::now();
+        let copied = match &mut self.driver {
+            Driver::Postgres(c) => c.copy_in(sql, next).await,
+            _ => Err(DbError::query("Only PostgreSQL reads data this way")),
+        };
+        if let Some(log) = &self.log {
+            log.add(sql, started, copied.as_ref().map(|()| None));
+        }
+        copied
+    }
+
+    /// A statement `of_user` gets [`Column::origin`], which takes extra work on PostgreSQL.
+    /// Its rows come through a cursor, and that can open and commit a transaction. The
+    /// statements of the app itself must not do this, as they can be a part of a step.
+    pub(crate) async fn fetch(
+        &mut self,
+        sql: &str,
+        window: Window,
+        sink: &mut dyn Sink,
+        of_user: bool,
+    ) -> Result<Finish> {
+        let with_cursor = of_user && statement_kind(sql, self.engine.dialect()) == StatementKind::Query;
+        let (started, sink) = (Instant::now(), &mut Counting { sink, rows: 0 });
+        let finish = match &mut self.driver {
+            Driver::Postgres(c) => c.fetch(sql, with_cursor, of_user, self.in_transaction, window, sink).await,
+            Driver::Mysql(c) => c.fetch(sql, window, sink).await,
+            Driver::Sqlite(c) => c.fetch(sql, window, sink),
+            Driver::Joined(c) => c.fetch(sql, window, sink).await,
+            Driver::Redis(c) => c.fetch(sql, window, sink).await,
+            Driver::DynamoDb(c) => c.fetch(sql, window, sink).await,
+            Driver::MongoDb(c) => c.fetch(sql, window, sink).await,
+            Driver::SqlServer(c) => {
+                let finish = c.fetch(sql, with_cursor, window, sink).await;
+                // It says so itself. Some errors also end a transaction.
+                self.in_transaction = c.in_transaction();
+                finish
+            }
+        };
+        if let Some(log) = &self.log {
+            let count = |finish: &Finish| match finish {
+                Finish::Rows => Some(sink.rows),
+                Finish::Affected(count) => Some(*count),
+                Finish::Done => None,
+            };
+            log.add(sql, started, finish.as_ref().map(count));
+        }
+        finish
+    }
+}
+
+#[derive(Default)]
+struct LastRow(Vec<Value>);
+
+impl Sink for LastRow {
+    fn begin(&mut self, _: Vec<Column>) -> Result<()> {
+        self.0.clear();
+        Ok(())
+    }
+
+    fn row(&mut self, row: Vec<Value>) -> Result<Flow> {
+        self.0 = row;
+        Ok(Flow::Continue)
+    }
+}
+
+/// Counts the rows for the log.
+struct Counting<'a> {
+    sink: &'a mut dyn Sink,
+    rows: u64,
+}
+
+impl Sink for Counting<'_> {
+    fn begin(&mut self, columns: Vec<Column>) -> Result<()> {
+        self.sink.begin(columns)
+    }
+
+    fn row(&mut self, row: Vec<Value>) -> Result<Flow> {
+        self.rows += 1;
+        self.sink.row(row)
+    }
+}
+
+/// Whether a statement for SQL Server starts or ends a transaction by itself.
+fn controls_transaction(sql: &str) -> bool {
+    let mut words = tokenize(sql, Engine::SqlServer.dialect()).into_iter().filter(|token| !token.is_trivia());
+    let mut next = || words.next().map(|token| sql[token.range()].to_ascii_uppercase()).unwrap_or_default();
+    match next().as_str() {
+        "BEGIN" => matches!(next().as_str(), "TRAN" | "TRANSACTION" | "DISTRIBUTED"),
+        first => matches!(first, "COMMIT" | "ROLLBACK"),
+    }
+}
+
+/// Whether a transaction is open after this statement. `None` if the statement
+/// does not start or end one.
+fn transaction_control(sql: &str, engine: Engine) -> Option<bool> {
+    // There `BEGIN` can also start a block, and one `COMMIT` can be for another inside of it. The
+    // server tells what is open.
+    if engine == Engine::SqlServer {
+        return None;
+    }
+    let words: Vec<String> = tokenize(sql, engine.dialect())
+        .into_iter()
+        .filter(|t| matches!(t.kind, TokenKind::Keyword | TokenKind::Ident))
+        .take(3)
+        .map(|t| sql[t.range()].to_ascii_uppercase())
+        .collect();
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    match words.as_slice() {
+        ["BEGIN", ..] | ["START", "TRANSACTION", ..] => Some(true),
+        // Rolling back to a savepoint keeps the transaction open.
+        ["ROLLBACK", "TO", ..] | ["ROLLBACK", _, "TO"] => Some(true),
+        ["COMMIT" | "ROLLBACK" | "END" | "ABORT", ..] => Some(false),
+        _ => None,
+    }
+}
+
+/// For what the app does not offer on Redis.
+impl Session {
+    /// How to make a table of DynamoDB again, as JSON for the tools of AWS, or a collection of MongoDB.
+    pub(crate) async fn definition(&mut self, object: &DbObject) -> Result<String> {
+        match &mut self.driver {
+            Driver::DynamoDb(c) => c.definition(&object.name).await,
+            Driver::MongoDb(c) => c.definition(&object.schema, &object.name).await,
+            _ => Err(DbError::query(format!("{} describes its tables in SQL", self.engine.label()))),
+        }
+    }
+}
+
+pub(crate) fn not_relational(engine: Engine) -> DbError {
+    DbError::query(format!("{} has nothing like that", engine.label()))
+}
+
+pub(crate) fn connection_error(error: impl std::fmt::Display) -> DbError {
+    DbError::new(ErrorKind::Connection, error.to_string())
+}

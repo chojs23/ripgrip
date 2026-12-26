@@ -1,0 +1,355 @@
+//! Windows next to the main one, for tabs that the user has taken out of it.
+//!
+//! Each window has its own tabs. A tab cannot go to another window as it is, because fields and
+//! editors belong to the window that they were made in. So it closes in one, and opens in the
+//! other from what is saved about it.
+
+use gpui_kit::{
+    AnyWindowHandle, App, Bounds, Context, EntityId, Global, Pixels, WeakEntity, Window, point, prelude::*, px, size,
+};
+use ripgrip_db::{DataSource, Panel, SavedGroup, SavedLayout, SavedTab, SavedTabs, SavedWindow, Store, TabContent};
+
+use crate::{
+    app::{MainWindow, Shared, groups::OpenTab, tab::Tab, window_options},
+    explorer::Spot,
+    language::{self, tr},
+    tasks::{LongTask, Origin, Tasks},
+    widgets::Question,
+};
+
+/// What the windows know about each other. A window cannot look into another one at any time,
+/// as that one may be at work. So each leaves here what it shows.
+#[derive(Default)]
+pub struct Windows {
+    list: Vec<OpenWindow>,
+    /// The app ends, and closes its windows one by one. The file about them stays as it is.
+    ending: bool,
+    /// What the user has opened lately in any window, the last one first.
+    recent: Vec<SavedTab>,
+    /// What the file says.
+    saved: SavedTabs,
+}
+
+const MAX_RECENT: usize = 50;
+
+impl Global for Windows {}
+
+#[derive(Clone)]
+struct OpenWindow {
+    handle: AnyWindowHandle,
+    app: WeakEntity<MainWindow>,
+    is_main: bool,
+    saved: SavedWindow,
+}
+
+type Other = (AnyWindowHandle, WeakEntity<MainWindow>);
+
+impl Windows {
+    pub fn add(app: &MainWindow, entity: WeakEntity<MainWindow>, bounds: Bounds<Pixels>, cx: &mut App) {
+        let saved = SavedWindow { bounds: numbers(bounds), layout: SavedLayout::default() };
+        let window = OpenWindow { handle: app.handle, app: entity, is_main: app.is_main, saved };
+        cx.default_global::<Self>().list.push(window);
+    }
+
+    fn change(handle: AnyWindowHandle, cx: &mut App, change: impl FnOnce(&mut SavedWindow)) {
+        if let Some(window) = cx.default_global::<Self>().list.iter_mut().find(|window| window.handle == handle) {
+            change(&mut window.saved);
+        }
+    }
+
+    pub fn others(handle: AnyWindowHandle, cx: &App) -> Vec<Other> {
+        let windows = cx.try_global::<Self>().into_iter().flat_map(|windows| &windows.list);
+        windows.filter(|window| window.handle != handle).map(|window| (window.handle, window.app.clone())).collect()
+    }
+
+    fn main(cx: &App) -> Option<Other> {
+        let main = cx.try_global::<Self>()?.list.iter().find(|window| window.is_main)?;
+        Some((main.handle, main.app.clone()))
+    }
+
+    /// The other window that has a tab for this.
+    fn showing(handle: AnyWindowHandle, wanted: &SavedTab, cx: &App) -> Option<Other> {
+        let mut windows = cx.try_global::<Self>()?.list.iter().filter(|window| window.handle != handle);
+        let window = windows.find(|window| window.saved.layout.tabs().iter().any(|tab| tab.is_same_as(wanted)))?;
+        Some((window.handle, window.app.clone()))
+    }
+
+    pub fn recent(cx: &App) -> &[SavedTab] {
+        cx.try_global::<Self>().map(|windows| &*windows.recent).unwrap_or_default()
+    }
+
+    /// Takes over the list of the last run.
+    pub fn remember(recent: Vec<SavedTab>, cx: &mut App) {
+        cx.default_global::<Self>().recent = recent;
+    }
+
+    pub fn change_recent(cx: &mut App, change: impl Fn(&mut SavedTab)) {
+        cx.default_global::<Self>().recent.iter_mut().for_each(change);
+    }
+
+    /// The user has gone to this tab.
+    pub fn visited(tab: &SavedTab, cx: &mut App) {
+        let mut tab = SavedTab { pinned: false, preview: false, ..tab.clone() };
+        // Who comes back to a table later does not expect to miss rows.
+        if let TabContent::Table { filter, order, .. } = &mut tab.content {
+            filter.clear();
+            order.clear();
+        }
+        let recent = &mut cx.default_global::<Self>().recent;
+        recent.retain(|other| !other.is_same_as(&tab));
+        recent.insert(0, tab);
+        recent.truncate(MAX_RECENT);
+    }
+
+    fn save(store: &Store, cx: &mut App) {
+        let windows = cx.default_global::<Self>();
+        let mut saved = SavedTabs { recent: windows.recent.clone(), ..SavedTabs::default() };
+        for window in &windows.list {
+            match window.is_main {
+                true => saved.layout = window.saved.layout.clone(),
+                false => saved.others.push(window.saved.clone()),
+            }
+        }
+        if !windows.ending && saved != windows.saved {
+            // Losing the tabs is not worth a message.
+            let _ = store.save_tabs(&saved);
+            windows.saved = saved;
+        }
+    }
+}
+
+fn numbers(bounds: Bounds<Pixels>) -> [f32; 4] {
+    let Bounds { origin, size } = bounds;
+    [origin.x, origin.y, size.width, size.height].map(f32::from)
+}
+
+/// Opens a window that has only these tabs. `text` goes into the editor of the one in front.
+pub fn open_beside(saved: SavedWindow, text: Option<String>, shared: Shared, cx: &mut App) {
+    let [x, y, width, height] = saved.bounds.map(px);
+    let bounds = Bounds { origin: point(x, y), size: size(width, height) };
+    // A new one has no place yet, and the display of an old one may be gone.
+    let is_visible = cx.displays().iter().any(|display| display.bounds().intersects(&bounds));
+    let bounds = if is_visible { bounds } else { Bounds::centered(None, size(px(1000.), px(700.)), cx) };
+    let opened = gpui_kit::open_window(window_options(bounds), cx, move |window, cx| {
+        cx.new(|cx| {
+            let mut app = MainWindow::with(shared, false, window, cx);
+            app.restore_layout(saved.layout, window, cx);
+            app.put_text(text, window, cx);
+            app
+        })
+    });
+    // Without a window, the tabs can still be opened again in the main one.
+    cx.spawn(async move |_| drop(opened.await)).detach();
+}
+
+impl MainWindow {
+    /// Does the same in every window.
+    pub(super) fn in_all_windows(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        act: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        act(self, window, cx);
+        let others = Windows::others(self.handle, cx);
+        // One of the others may be what has led here.
+        cx.defer(move |cx| {
+            for other in others {
+                update(&other, cx, |app, window, cx| act(app, window, cx));
+            }
+        });
+    }
+
+    /// Whether a question that no tab has asked belongs into this window.
+    pub(super) fn is_in_front(&self, cx: &App) -> bool {
+        let others = Windows::others(self.handle, cx);
+        match cx.active_window().filter(|active| others.iter().any(|(other, _)| other == active)) {
+            Some(_) => false,
+            None => self.is_main || cx.active_window() == Some(self.handle),
+        }
+    }
+
+    pub(super) fn save_layout(&self, cx: &mut App) {
+        let layout = self.tabs.to_save(cx);
+        Windows::change(self.handle, cx, |saved| saved.layout = layout);
+        let store = self.workspace.read(cx).store.clone();
+        Windows::save(&store, cx);
+    }
+
+    pub(super) fn save_bounds(&self, bounds: Bounds<Pixels>, cx: &mut App) {
+        Windows::change(self.handle, cx, |saved| saved.bounds = numbers(bounds));
+    }
+
+    /// Goes to the other window that shows this, if there is one.
+    pub(super) fn open_elsewhere(&self, wanted: &SavedTab, cx: &mut Context<Self>) -> bool {
+        let tab = wanted.clone();
+        self.leave_to_other(wanted, cx, move |app, window, cx| {
+            app.open(tab.clone(), window, cx);
+        })
+    }
+
+    /// Does something in the other window that shows this, if there is one.
+    pub(super) fn leave_to_other(
+        &self,
+        wanted: &SavedTab,
+        cx: &mut Context<Self>,
+        act: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> bool {
+        let Some(other) = Windows::showing(self.handle, wanted, cx) else { return false };
+        cx.defer(move |cx| {
+            update(&other, cx, |app, window, cx| {
+                window.activate_window();
+                act(app, window, cx);
+            });
+        });
+        true
+    }
+
+    // ------------------------------------------------------------------------
+    // Moving tabs
+    // ------------------------------------------------------------------------
+
+    /// Takes a tab out of the main window, or brings it back.
+    pub(super) fn change_window(&mut self, tab: EntityId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.tabs.tab_mut(tab).map(|tab| tab.view.clone()) else { return };
+        match view.lost_by_moving(cx) {
+            None => self.leave_with(&view, window, cx),
+            Some(message) => {
+                let question = Question { title: tr!("Move Tab?"), message, button: tr!("Move") };
+                self.confirm(question, window, cx, move |app, window, cx| app.leave_with(&view, window, cx));
+            }
+        }
+    }
+
+    fn leave_with(&mut self, view: &Tab, window: &mut Window, cx: &mut Context<Self>) {
+        // The text of a console goes through its file.
+        if let Tab::Console(tab) = view
+            && let Err(error) = tab.update(cx, |tab, cx| tab.save_console(cx))
+        {
+            return self.show(Err(error), cx);
+        }
+        let text = match view {
+            Tab::Console(tab) if tab.read(cx).is_unsaved_file() => Some(tab.read(cx).text(cx)),
+            _ => None,
+        };
+        let Some(saved) = view.saved(cx) else { return };
+        self.tabs.take(view.id());
+        self.show_tabs(true, window, cx);
+        if self.is_main {
+            let group = SavedGroup { tabs: vec![saved], active: 0, focused: true };
+            let saved = SavedWindow { bounds: [0.; 4], layout: SavedLayout::Group(group) };
+            return open_beside(saved, text, self.shared(), cx);
+        }
+        let Some(main) = Windows::main(cx) else { return };
+        cx.defer(move |cx| {
+            update(&main, cx, |app, window, cx| {
+                window.activate_window();
+                app.open(saved.clone(), window, cx);
+                app.put_text(text.clone(), window, cx);
+            });
+        });
+    }
+
+    fn put_text(&mut self, text: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        if let (Some(text), Some(Tab::Console(tab))) = (text, self.tabs.active()) {
+            tab.update(cx, |tab, cx| tab.put_text(text, window, cx));
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // Closing
+    // ------------------------------------------------------------------------
+
+    /// Saves the consoles of all windows that close with this one, and says what would be lost.
+    pub(super) fn save_before_closing(&mut self, cx: &mut Context<Self>) -> Vec<String> {
+        let mut lost = self.save_own_tabs(cx);
+        let others = Windows::others(self.handle, cx).into_iter().filter(|_| self.is_main);
+        let windows = others.map(|(handle, _)| handle).chain([self.handle]);
+        let tasks: Vec<_> = windows.flat_map(|window| Tasks::of_window(window, cx)).collect();
+        lost.extend(tasks.iter().map(|task| tr!("{name} is still running.", name = task.read(cx).title)));
+        for (_, app) in Windows::others(self.handle, cx).into_iter().filter(|_| self.is_main) {
+            lost.extend(app.update(cx, |app, cx| app.save_own_tabs(cx)).unwrap_or_default());
+        }
+        lost
+    }
+
+    fn save_own_tabs(&mut self, cx: &mut Context<Self>) -> Vec<String> {
+        self.save_tabs(cx);
+        let failed = self
+            .save_consoles(cx)
+            .into_iter()
+            .map(|e| tr!("A console could not be saved: {error}", error = language::message(&e.message)));
+        failed.chain(self.tabs.iter().filter_map(|tab| tab.unsaved(cx))).collect()
+    }
+
+    /// The app ends with its main window. Another window leaves its tabs to the main one, where
+    /// they can be opened again.
+    pub(super) fn about_to_close(&mut self, cx: &mut Context<Self>) {
+        if self.is_main {
+            cx.default_global::<Windows>().ending = true;
+            let others = Windows::others(self.handle, cx);
+            cx.defer(move |cx| {
+                for (handle, _) in others {
+                    let _ = handle.update(cx, |_, window, _| window.remove_window());
+                }
+            });
+            return;
+        }
+        let handle = self.handle;
+        for task in Tasks::of_window(handle, cx) {
+            LongTask::stop(&task, cx);
+        }
+        cx.default_global::<Windows>().list.retain(|window| window.handle != handle);
+        let closed: Vec<SavedTab> = self.tabs.list_mut().filter_map(|tab: &mut OpenTab| tab.saved(cx)).collect();
+        let Some(main) = Windows::main(cx) else { return };
+        cx.defer(move |cx| {
+            update(&main, cx, |app, _, cx| {
+                app.tabs.remember(&closed);
+                app.save_layout(cx);
+            });
+        });
+    }
+
+    /// Goes to where the user has started something.
+    pub(super) fn go_to_origin(origin: Origin, cx: &mut App) {
+        let windows = cx.try_global::<Windows>().into_iter().flat_map(|windows| &windows.list);
+        let windows: Vec<Other> = windows.map(|window| (window.handle, window.app.clone())).collect();
+        cx.defer(move |cx| {
+            for other in windows {
+                update(&other, cx, |app, window, cx| {
+                    let tab = match origin {
+                        Origin::Tab(tab) => app.tabs.iter().any(|open| open.id() == tab).then_some(tab),
+                        Origin::Dialog(_) | Origin::App => None,
+                    };
+                    if let Some(tab) = tab {
+                        app.activate(tab, window, cx);
+                    }
+                    if tab.is_some() || origin == Origin::Dialog(app.handle) || (origin == Origin::App && app.is_main) {
+                        window.activate_window();
+                    }
+                });
+            }
+        });
+    }
+
+    /// Goes to a panel, all of which are in the main window, and to a place in the explorer.
+    pub(super) fn go_to_panel(&self, panel: Panel, spot: Option<(DataSource, Spot)>, cx: &mut Context<Self>) {
+        let Some(main) = Windows::main(cx) else { return };
+        cx.defer(move |cx| {
+            update(&main, cx, |app, window, cx| {
+                window.activate_window();
+                app.show_panel(panel, true, window, cx);
+                if let Some((source, spot)) = &spot {
+                    app.explorer.update(cx, |explorer, cx| explorer.reveal(source, spot, window, cx));
+                }
+                app.focus_panel(panel, window, cx);
+            });
+        });
+    }
+}
+
+/// A window that is gone needs nothing.
+fn update(other: &Other, cx: &mut App, act: impl FnOnce(&mut MainWindow, &mut Window, &mut Context<MainWindow>)) {
+    let (handle, app) = other;
+    let _ = handle.update(cx, |_, window, cx| app.update(cx, |app, cx| act(app, window, cx)));
+}

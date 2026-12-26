@@ -1,0 +1,1291 @@
+//! A query console: an SQL editor and its session. The results are shown below it.
+
+use std::{
+    ops::Range,
+    path::{Path, PathBuf},
+    rc::Rc,
+    time::{Duration, Instant},
+};
+
+use gpui_kit::{
+    AnyElement, AnyWindowHandle, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, SharedString,
+    Subscription, Task, Window,
+    assets::IconName,
+    component::{
+        Sizable as _, Size,
+        button::{Button, ButtonVariants as _},
+        input::Rope,
+        menu::PopupMenuItem,
+        v_flex,
+    },
+    div,
+    prelude::{FluentBuilder as _, *},
+};
+use ripgrip_db::{
+    Charset, Console, DataSource, DbError, DbObject, Ended, Engine, Finish, RunScope, TabContent, TextFormat,
+    Window as RowWindow, shell::collection_of,
+};
+use ripgrip_sql::{Bound, StatementKind, completion_context, inspect, mongo, statement_kind, title_before, tokenize};
+use uuid::Uuid;
+
+use crate::{
+    action::Action,
+    backend::{Command, Event, Execution, Rows},
+    console_session::{ConsoleSession, User},
+    data_view::Look,
+    editor::{Changed, PlaceId, SqlEditor},
+    files::SqlFile,
+    language::{self, counted, tr},
+    output::{LogKind, Output, Pane},
+    parameters::{Answers, ParameterDialog},
+    pick_dialog::{PickRow, one_line, pick},
+    plan_view::PlanView,
+    results::{ResultRequest, ResultView, exported},
+    settings::{self, settings},
+    statement_list::StatementList,
+    statement_output::{OutputRequest, StatementOutput},
+    table_tab::read_only_mark,
+    tasks::{LongTask, Origin},
+    theme::palette,
+    widgets::{
+        Question, ask, icon_button, long_menu, opens_menu, small_text, spinner, tinted_icon_button, toggle_button,
+        toolbar, toolbar_separator,
+    },
+    workspace::Workspace,
+};
+
+/// Typing pauses this long before the console is saved.
+const SAVE_DELAY: Duration = Duration::from_secs(1);
+/// How often the running time is updated.
+const TICK: Duration = Duration::from_millis(100);
+
+/// Where the text of a tab is kept.
+pub enum Document {
+    /// Is saved while the user types.
+    Console(Console),
+    /// Belongs to the user, who decides when it is saved.
+    File(SqlFile),
+}
+
+pub struct ConsoleTab {
+    document: Document,
+    pub output: Entity<Output>,
+    workspace: Entity<Workspace>,
+    source: DataSource,
+    pub editor: Entity<SqlEditor>,
+    session: Entity<ConsoleSession>,
+    window: AnyWindowHandle,
+    run: Option<Run>,
+    /// New settings that wait until the session has nothing to lose.
+    next_source: Option<DataSource>,
+    unsaved_text: bool,
+    /// The text of a file as it is on disk.
+    saved: Rope,
+    /// The last values of parameters.
+    answers: Answers,
+    /// How the user has looked at the results before these ones. Running a query again keeps that.
+    looks: Vec<Look>,
+    autosave: Task<()>,
+    _session_changed: Subscription,
+    _subscriptions: [Subscription; 3],
+}
+
+/// What the session is working on.
+struct Run {
+    started: Instant,
+    kind: RunKind,
+    task: Entity<LongTask>,
+    /// The last error, if there was one.
+    error: Option<String>,
+    /// Where the output goes, if that is below the statements.
+    below: Option<BelowStatements>,
+    /// Redraws the running time.
+    _ticker: Task<()>,
+}
+
+/// Collects what comes of a statement until it is done.
+struct BelowStatements {
+    /// One for each statement of the run.
+    places: Vec<PlaceId>,
+    notes: Vec<(LogKind, SharedString)>,
+    results: Vec<Entity<ResultView>>,
+}
+
+enum RunKind {
+    /// Statements from the editor.
+    Script(Vec<Step>),
+    /// Another page for a result, or the same one again.
+    Page(Entity<ResultView>),
+    /// The same page, only because some time has passed.
+    Refresh(Entity<ResultView>),
+    /// Edits in the rows of a result.
+    Submit(Entity<ResultView>),
+    Export,
+}
+
+/// SQL of the editor that the user wants to run.
+#[derive(Clone)]
+struct Part {
+    /// Where it starts in the text.
+    start: usize,
+    sql: String,
+    /// From the comment above it.
+    title: Option<String>,
+}
+
+impl Part {
+    fn range(&self) -> Range<usize> {
+        self.start..self.start + self.sql.len()
+    }
+}
+
+/// A part with the values of its parameters.
+struct Step {
+    part: Part,
+    bound: Bound,
+}
+
+/// The text has changed.
+pub struct Edited;
+
+impl EventEmitter<Action> for ConsoleTab {}
+impl EventEmitter<Edited> for ConsoleTab {}
+
+impl Focusable for ConsoleTab {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.editor.focus_handle(cx)
+    }
+}
+
+impl ConsoleTab {
+    pub fn new(
+        workspace: &Entity<Workspace>,
+        source: DataSource,
+        document: Document,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let session = ConsoleSession::open(&source, false, workspace, cx);
+        let editor = cx.new(|cx| SqlEditor::new(text, source.id, source.engine, workspace, window, cx));
+        let saved = editor.read(cx).rope(cx);
+        let subscriptions = [
+            cx.subscribe(&editor, |tab, _, _: &Changed, cx| tab.text_changed(cx)),
+            cx.subscribe(&editor, |_, _, action: &Action, cx| cx.emit(action.clone())),
+            cx.observe_in(workspace, window, |tab, workspace, window, cx| {
+                if let Some(source) = workspace.read(cx).source(tab.source.id).filter(|s| **s != tab.source) {
+                    tab.next_source = Some(source.clone());
+                    tab.use_next_source(window, cx);
+                }
+                tab.find_targets(cx);
+                // A server that is known now can have databases that the text names.
+                tab.load_named(cx);
+            }),
+        ];
+        let tab = Self {
+            document,
+            output: cx.new(|_| Output::default()),
+            _session_changed: Self::enter(&session, window, cx),
+            session,
+            window: window.window_handle(),
+            workspace: workspace.clone(),
+            source,
+            editor,
+            run: None,
+            next_source: None,
+            unsaved_text: false,
+            saved,
+            answers: Answers::new(),
+            looks: Vec::new(),
+            autosave: Task::ready(()),
+            _subscriptions: subscriptions,
+        };
+        tab.load_named(cx);
+        tab
+    }
+
+    /// Completion and the checks need the structure of the data sources that a query joins.
+    fn load_named(&self, cx: &mut Context<Self>) {
+        if self.source.joins {
+            let (text, workspace) = (self.text(cx), self.workspace.clone());
+            // The workspace may be the one that calls this.
+            cx.defer(move |cx| workspace.update(cx, |workspace, cx| workspace.ensure_named_loaded(&text, cx)));
+        }
+    }
+
+    /// Whether there are transactions and plans.
+    fn has_plans(&self) -> bool {
+        self.source.engine.is_relational() && !self.source.joins
+    }
+
+    pub fn source(&self) -> &DataSource {
+        &self.source
+    }
+
+    pub fn object_at_caret(&self, cx: &App) -> Option<DbObject> {
+        self.editor.read(cx).object_at_caret(cx)
+    }
+
+    pub fn content(&self) -> TabContent {
+        match &self.document {
+            Document::Console(console) => TabContent::Console(console.name.clone()),
+            Document::File(file) => TabContent::File(file.path.clone()),
+        }
+    }
+
+    /// Whether a file has changes that are not on the disk. Consoles are saved by themselves.
+    pub fn is_unsaved_file(&self) -> bool {
+        self.path().is_some() && self.unsaved_text
+    }
+
+    /// The path of the file, unless this is a console.
+    pub fn path(&self) -> Option<&Path> {
+        match &self.document {
+            Document::Console(_) => None,
+            Document::File(file) => Some(&file.path),
+        }
+    }
+
+    /// Why closing this tab would lose something.
+    pub fn unsaved(&self, cx: &App) -> Option<String> {
+        let name = self.name();
+        let session = self.session.read(cx);
+        if session.in_transaction {
+            return Some(match session.users().len() {
+                0 | 1 => tr!("{name} has an open transaction. Closing it rolls the transaction back.", name),
+                _ => tr!(
+                    "{name} shares a session with an open transaction. Closing the last console of the session rolls the transaction back.",
+                    name
+                ),
+            });
+        }
+        let count = self.unsaved_edits(cx);
+        if count > 0 {
+            return Some(tr!(
+                "{name}: {changes} to its results not submitted.",
+                name,
+                changes = counted(count, "change")
+            ));
+        }
+        self.is_unsaved_file().then(|| tr!("{name} has changes that are not saved.", name))
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.run.is_some()
+    }
+
+    /// Whether the text of a file is all that closing this tab would lose.
+    pub fn loses_only_text(&self, cx: &App) -> bool {
+        self.is_unsaved_file() && !self.session.read(cx).in_transaction && self.unsaved_edits(cx) == 0
+    }
+
+    /// Goes on with text that is not in the file yet.
+    pub fn put_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.editor.update(cx, |editor, cx| editor.set_text(text, window, cx));
+        self.unsaved_text = true;
+        cx.notify();
+    }
+
+    fn unsaved_edits(&self, cx: &App) -> usize {
+        self.results(cx).iter().map(|result| result.read(cx).data.read(cx).unsaved(cx)).sum()
+    }
+
+    /// All results that are open, wherever they are.
+    fn results(&self, cx: &App) -> Vec<Entity<ResultView>> {
+        let mut results: Vec<_> = self.output.read(cx).results().cloned().collect();
+        results.extend(self.results_below(None, cx));
+        results
+    }
+
+    /// The results below all statements in the editor, or below some of them.
+    fn results_below(&self, statements: Option<&[Range<usize>]>, cx: &App) -> Vec<Entity<ResultView>> {
+        let outputs = self.editor.read(cx).outputs(statements, cx);
+        outputs.iter().flat_map(|output| output.read(cx).results().to_vec()).collect()
+    }
+
+    /// The panel below the editor, unless everything in it is in the editor as well.
+    pub fn panel(&self, cx: &App) -> Option<Entity<Output>> {
+        let output = self.output.read(cx);
+        let is_needed = if settings(cx).results_in_editor { output.has_tabs() } else { !output.is_empty() };
+        is_needed.then(|| self.output.clone())
+    }
+
+    /// Finds out again which results can be edited.
+    fn find_targets(&self, cx: &mut Context<Self>) {
+        for result in self.results(cx) {
+            self.find_target(&result, cx);
+        }
+    }
+
+    fn find_target(&self, result: &Entity<ResultView>, cx: &mut Context<Self>) {
+        let workspace = self.workspace.clone();
+        result.update(cx, |result, cx| {
+            let catalog = workspace.read(cx).shared_catalog(self.source.id);
+            result.find_target(&self.source, catalog.as_deref(), cx);
+        });
+    }
+
+    /// Saves a console after a pause in typing.
+    fn text_changed(&mut self, cx: &mut Context<Self>) {
+        // Undo can lead back to what is on disk.
+        self.unsaved_text = self.path().is_none() || self.editor.read(cx).rope(cx) != self.saved;
+        cx.emit(Edited);
+        self.load_named(cx);
+        if self.path().is_some() {
+            return cx.notify();
+        }
+        self.autosave = cx.spawn(async move |tab, cx| {
+            cx.background_executor().timer(SAVE_DELAY).await;
+            let _ = tab.update(cx, |tab, cx| {
+                if let Err(error) = tab.save_console(cx) {
+                    cx.emit(Action::error(error.message));
+                }
+            });
+        });
+    }
+
+    pub fn save_console(&mut self, cx: &App) -> ripgrip_db::Result<()> {
+        if let Document::Console(console) = &self.document
+            && self.unsaved_text
+        {
+            let store = &self.workspace.read(cx).store;
+            let text = self.editor.read(cx).rope(cx);
+            store.save_console(console, &text.to_string())?;
+            self.unsaved_text = false;
+            let before = std::mem::replace(&mut self.saved, text);
+            store.keep_before_edit(&store.console_path(console), &before.to_string(), &self.saved.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// Keeps the text as an earlier version, because something is about to replace much of it.
+    pub fn keep_version(&self, ended: Ended, cx: &mut Context<Self>) {
+        let store = &self.workspace.read(cx).store;
+        let path = match &self.document {
+            Document::Console(console) => store.console_path(console),
+            Document::File(file) => file.path.clone(),
+        };
+        if let Err(error) = store.keep_version(&path, &self.text(cx), ended) {
+            cx.emit(Action::error(error.message));
+        }
+    }
+
+    pub fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if settings(cx).format_on_save {
+            self.editor.update(cx, |editor, cx| editor.format_all(window, cx));
+        }
+        let Document::File(file) = &self.document else {
+            let action =
+                self.save_console(cx).map_or_else(|e| Action::error(e.message), |()| Action::info(tr!("Saved")));
+            return cx.emit(action);
+        };
+        if !file.changed_on_disk() {
+            return self.write_file(cx);
+        }
+        let question = Question {
+            title: tr!("Overwrite the File?"),
+            message: tr!("Another program has changed {name} since it was opened.", name = file.name()),
+            button: tr!("Overwrite"),
+        };
+        let tab = cx.weak_entity();
+        ask(question, window, cx, move |_, cx| {
+            let _ = tab.update(cx, |tab, cx| tab.write_file(cx));
+        });
+    }
+
+    fn write_file(&mut self, cx: &mut Context<Self>) {
+        let text = self.text(cx);
+        let Document::File(file) = &mut self.document else { return };
+        let written = file.write(&text).and_then(|()| {
+            self.unsaved_text = false;
+            let before = std::mem::replace(&mut self.saved, self.editor.read(cx).rope(cx));
+            self.workspace.read(cx).store.keep_before_edit(&file.path, &before.to_string(), &text)
+        });
+        cx.emit(match written {
+            Ok(()) => Action::info(tr!("{name} saved", name = file.path.display())),
+            Err(error) => Action::error(error.message),
+        });
+        cx.notify();
+    }
+
+    pub fn text(&self, cx: &App) -> String {
+        self.editor.read(cx).text(cx)
+    }
+
+    /// Goes on with the same text in another file.
+    pub fn move_to(&mut self, file: SqlFile, cx: &mut Context<Self>) {
+        self.document = Document::File(file);
+        self.unsaved_text = false;
+        self.saved = self.editor.read(cx).rope(cx);
+        cx.notify();
+    }
+
+    /// The file has another name now.
+    pub fn follow_path(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if let Document::File(file) = &mut self.document {
+            file.path = path;
+            cx.notify();
+        }
+    }
+
+    /// Reads the file again if another program has changed it. Unsaved changes win, and
+    /// saving them asks first.
+    pub fn follow_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Document::File(file) = &mut self.document else { return };
+        if self.unsaved_text || !file.changed_on_disk() {
+            return;
+        }
+        let text = file.read();
+        if text.as_ref().is_ok_and(|text| self.saved != text.as_str()) {
+            self.keep_version(Ended::Outside, cx);
+        }
+        self.show_text(text, window, cx);
+    }
+
+    fn show_text(&mut self, text: ripgrip_db::Result<String>, window: &mut Window, cx: &mut Context<Self>) {
+        match text {
+            Ok(text) => {
+                self.editor.update(cx, |editor, cx| editor.set_text(text, window, cx));
+                self.saved = self.editor.read(cx).rope(cx);
+                cx.notify();
+            }
+            Err(error) => cx.emit(Action::error(error.message)),
+        }
+    }
+
+    /// How the file of this tab is written.
+    pub fn format(&self) -> Option<TextFormat> {
+        match &self.document {
+            Document::File(file) => Some(file.format),
+            Document::Console(_) => None,
+        }
+    }
+
+    /// Reads the file again with another encoding, because the first guess was wrong.
+    pub fn read_as(&mut self, charset: Charset, window: &mut Window, cx: &mut Context<Self>) {
+        let Document::File(file) = &mut self.document else { return };
+        let text = file.read_as(charset);
+        self.show_text(text, window, cx);
+    }
+
+    /// Writes the file in another way from now on.
+    pub fn save_with(&mut self, format: TextFormat, window: &mut Window, cx: &mut Context<Self>) {
+        // Not every encoding has all letters of the text.
+        if let Err(error) = format.encode(&self.text(cx)) {
+            return cx.emit(Action::error(error.message));
+        }
+        if let Document::File(file) = &mut self.document {
+            file.format = format;
+            self.save(window, cx);
+        }
+    }
+
+    /// Runs the SQL on another database from now on.
+    fn choose_source(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
+        self.replace_results(self.unsaved_edits(cx), window, cx, move |tab, window, cx| {
+            tab.next_source = tab.workspace.read(cx).source(id).cloned();
+            tab.use_next_source(window, cx);
+            if let Some(source) = &tab.next_source {
+                let text = tr!(
+                    "Switches to {source} when the statement and its transaction have ended",
+                    source = source.title()
+                );
+                cx.emit(Action::info(text));
+            }
+            tab.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(id, cx));
+        });
+    }
+
+    /// Switches to changed connection settings, unless a statement or transaction
+    /// is open.
+    fn use_next_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let session = self.session.read(cx);
+        if self.run.is_some() || session.is_busy || session.in_transaction {
+            return;
+        }
+        if let Some(source) = self.next_source.take() {
+            if source.id == self.source.id {
+                self.session.update(cx, |session, cx| session.follow(&source, cx));
+            } else {
+                let session = ConsoleSession::open(&source, self.session.read(cx).manual, &self.workspace, cx);
+                self.use_session(session, window, cx);
+            }
+            self.editor.update(cx, |editor, cx| editor.set_source(&source, cx));
+            // The rows of another database cannot be edited or paged here.
+            if source.id != self.source.id {
+                self.output.update(cx, |output, cx| output.leave(&self.source, cx));
+                self.editor.update(cx, |editor, cx| editor.close_outputs(cx));
+                cx.emit(Action::info(tr!("Runs on {source} now", source = source.title())));
+                if let Document::Console(console) = &mut self.document {
+                    console.database = source.parent.map(|_| source.database.clone());
+                    let saved = self.workspace.update(cx, |workspace, cx| workspace.console_moved(console, cx));
+                    if let Err(error) = saved {
+                        cx.emit(Action::error(error.message));
+                    }
+                }
+            }
+            self.source = source;
+            self.find_targets(cx);
+            cx.notify();
+        }
+    }
+
+    /// Runs the SQL in this session from now on.
+    fn use_session(&mut self, session: Entity<ConsoleSession>, window: &mut Window, cx: &mut Context<Self>) {
+        let id = cx.entity_id();
+        self.session.update(cx, |old, cx| old.leave(id, cx));
+        self._session_changed = Self::enter(&session, window, cx);
+        self.session = session;
+        self.busy_changed(cx);
+    }
+
+    fn enter(session: &Entity<ConsoleSession>, window: &mut Window, cx: &mut Context<Self>) -> Subscription {
+        let user = User { console: cx.weak_entity(), window: window.window_handle() };
+        session.update(cx, |session, cx| session.enter(user, cx));
+        cx.observe_in(session, window, |tab, _, window, cx| {
+            tab.use_next_source(window, cx);
+            tab.busy_changed(cx);
+        })
+    }
+
+    /// Whether nothing can start now. If another console is the reason, the user hears about it.
+    fn is_blocked(&self, cx: &mut Context<Self>) -> bool {
+        let is_shared = self.run.is_none() && self.session.read(cx).is_busy;
+        if is_shared {
+            cx.emit(Action::error(tr!("Another console uses the session now")));
+        }
+        is_shared || self.run.is_some()
+    }
+
+    /// Submits the edits of a result while the user works in it, and otherwise runs
+    /// the SQL in the editor.
+    pub fn execute_or_submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut shown = self.results_below(None, cx);
+        shown.extend(self.output.read(cx).shown_result().cloned());
+        let mut shown = shown.into_iter().map(|result| result.read(cx).data.clone());
+        match shown.find(|data| data.read(cx).is_editable(cx) && data.read(cx).contains_focus(window, cx)) {
+            Some(data) => data.update(cx, |data, cx| data.submit(window, cx)),
+            None => self.execute(settings(cx).run_scope, window, cx),
+        }
+    }
+
+    pub fn execute(&mut self, scope: RunScope, window: &mut Window, cx: &mut Context<Self>) {
+        self.choose_parts(scope, window, cx, |tab, parts, window, cx| {
+            let in_editor = settings(cx).results_in_editor;
+            let ranges: Vec<_> = parts.iter().map(Part::range).collect();
+            let below = tab.results_below(in_editor.then_some(&*ranges), cx);
+            let below: usize = below.iter().map(|result| result.read(cx).data.read(cx).unsaved(cx)).sum();
+            let count = if in_editor { below } else { below + tab.output.read(cx).unsaved_to_clear(cx) };
+            tab.replace_results(count, window, cx, move |tab, window, cx| tab.check_and_run(parts.clone(), window, cx));
+        });
+    }
+
+    /// Finds the SQL to run, and asks the user if it can be more than one thing. Without any SQL
+    /// nothing happens.
+    fn choose_parts(
+        &mut self,
+        scope: RunScope,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl Fn(&mut Self, Vec<Part>, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        if self.is_blocked(cx) {
+            return;
+        }
+        let text = self.text(cx);
+        let part = |range: Range<usize>| Part {
+            start: range.start,
+            title: title_before(&text, range.start).map(str::to_owned),
+            sql: text[range].to_owned(),
+        };
+        let choices = self.editor.read(cx).choices_to_run(&text, scope, cx);
+        let choices = choices.into_iter().map(|(scope, ranges)| (scope, ranges.into_iter().map(part).collect()));
+        let mut choices: Vec<(RunScope, Vec<Part>)> = choices.collect();
+        choices.retain(|(_, parts)| !parts.is_empty());
+        if choices.len() < 2 {
+            return choices.into_iter().for_each(|(_, parts)| then(self, parts, window, cx));
+        }
+        let row = |(scope, parts): &(RunScope, Vec<Part>)| PickRow {
+            title: one_line(&parts[0].sql),
+            note: match scope {
+                RunScope::Query => tr!("query").into(),
+                RunScope::Rest => tr!("to the end: {count}", count = counted(parts.len(), "statement")).into(),
+                RunScope::Everything => tr!("everything: {count}", count = counted(parts.len(), "statement")).into(),
+                RunScope::Statement | RunScope::Ask => tr!("statement").into(),
+            },
+        };
+        let rows = choices.iter().map(row).collect();
+        let tab = cx.weak_entity();
+        pick(tr!("Choose What to Execute"), tr!("Words of the SQL"), rows, 0, window, cx, move |index, window, cx| {
+            let parts = choices[index].1.clone();
+            let _ = tab.update(cx, |tab, cx| then(tab, parts, window, cx));
+        });
+    }
+
+    /// Does something that ends current results, after asking if that would throw away edits.
+    /// `count` says how many.
+    fn replace_results(
+        &mut self,
+        count: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        if count == 0 {
+            return then(self, window, cx);
+        }
+        let question = Question {
+            title: tr!("Discard Changes?"),
+            message: tr!(
+                "{changes} not submitted. New results replace the current ones.",
+                changes = counted(count, "change")
+            ),
+            button: tr!("Discard"),
+        };
+        let tab = cx.weak_entity();
+        ask(question, window, cx, move |window, cx| {
+            let _ = tab.update(cx, |tab, cx| then(tab, window, cx));
+        });
+    }
+
+    /// Runs the SQL, after a question if that writes to every row of a table.
+    fn check_and_run(&mut self, parts: Vec<Part>, window: &mut Window, cx: &mut Context<Self>) {
+        let dialect = self.source.engine.dialect();
+        let warnings = parts.iter().flat_map(|part| inspect(&part.sql, dialect));
+        let risks: Vec<String> = warnings
+            .filter(|warning| warning.is_risky)
+            .map(|warning| language::message(&warning.message).into_owned())
+            .collect();
+        if risks.is_empty() {
+            return self.run_parts(parts, window, cx);
+        }
+        let is_sql = self.source.engine.dialect().is_sql();
+        let title = if is_sql { tr!("Run Without WHERE?") } else { tr!("Run This Command?") };
+        let question = Question { title, message: risks.join("\n"), button: tr!("Run") };
+        let tab = cx.weak_entity();
+        ask(question, window, cx, move |window, cx| {
+            let _ = tab.update(cx, |tab, cx| tab.run_parts(parts.clone(), window, cx));
+        });
+    }
+
+    fn run_parts(&mut self, parts: Vec<Part>, window: &mut Window, cx: &mut Context<Self>) {
+        self.with_values(parts, window, cx, |tab, script, cx| {
+            let statements = script.iter().map(|step| step.bound.sql.clone()).collect();
+            let ranges: Vec<_> = script.iter().map(|step| step.part.range()).collect();
+            let in_editor = settings(cx).results_in_editor;
+            let old = if in_editor { tab.results_below(Some(&ranges), cx) } else { tab.results(cx) };
+            // A mistake in the SQL leaves no results. The looks wait until it is corrected.
+            if !old.is_empty() {
+                tab.looks = old.iter().map(|result| result.read(cx).data.read(cx).look(cx)).collect();
+            }
+            if !in_editor {
+                tab.output.update(cx, |output, cx| output.clear(cx));
+                tab.editor.update(cx, |editor, cx| editor.close_outputs(cx));
+            }
+            let command = Command::Run { statements, window: RowWindow::first(settings(cx).page_size), afresh: true };
+            tab.start(RunKind::Script(script), command, cx);
+            if let Some(run) = tab.run.as_mut().filter(|_| in_editor) {
+                let places = tab.editor.update(cx, |editor, cx| {
+                    ranges.into_iter().map(|statement| editor.await_output(statement, cx)).collect()
+                });
+                run.below = Some(BelowStatements { places, notes: Vec::new(), results: Vec::new() });
+            }
+        });
+    }
+
+    /// Lets the user put an old statement into the editor.
+    pub fn show_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let entries = match self.workspace.read(cx).store.history(self.source.root()) {
+            Ok(entries) => entries,
+            Err(error) => return cx.emit(Action::error(error.message)),
+        };
+        let editor = self.editor.clone();
+        let insert = Rc::new(move |sql: &str, window: &mut Window, cx: &mut App| {
+            editor.update(cx, |editor, cx| editor.insert(sql, window, cx));
+        });
+        StatementList::open_history(entries, &self.source, &self.workspace, insert, window, cx);
+    }
+
+    /// Shows how the database runs the statements, instead of their rows.
+    pub fn explain(&mut self, analyze: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.has_plans() {
+            return;
+        }
+        let scope = match settings(cx).run_scope {
+            // Nobody wants the plans of a whole script.
+            RunScope::Rest | RunScope::Everything => RunScope::Statement,
+            scope => scope,
+        };
+        self.choose_parts(scope, window, cx, move |tab, parts, window, cx| {
+            tab.with_values(parts, window, cx, move |tab, script, cx| {
+                let statements = script.iter().map(|step| step.bound.sql.clone()).collect();
+                tab.output.update(cx, |output, cx| output.clear_plans(cx));
+                tab.start(RunKind::Script(script), Command::Explain { statements, analyze }, cx);
+            });
+        });
+    }
+
+    /// Asks for the values of the parameters.
+    fn with_values(
+        &mut self,
+        parts: Vec<Part>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl Fn(&mut Self, Vec<Step>, &mut Context<Self>) + Clone + 'static,
+    ) {
+        if self.is_blocked(cx) {
+            return;
+        }
+        self.editor.update(cx, |editor, cx| editor.clear_error(cx));
+        let statements: Vec<String> = parts.iter().map(|part| part.sql.clone()).collect();
+        let original = statements.clone();
+        let tab = cx.weak_entity();
+        let on_bound = Rc::new(move |bound: Vec<Bound>, answers: Answers, window: &mut Window, cx: &mut App| {
+            let script: Vec<_> = parts.iter().cloned().zip(bound).map(|(part, bound)| Step { part, bound }).collect();
+            let (tab, then, original) = (tab.clone(), then.clone(), original.clone());
+            // Without parameters this is called while the tab is still busy here.
+            window.defer(cx, move |_, cx| {
+                let _ = tab.update(cx, |tab, cx| {
+                    tab.answers.extend(answers);
+                    tab.remember(&original, cx);
+                    then(tab, script, cx);
+                });
+            });
+        });
+        ParameterDialog::open(statements, self.answers.clone(), &self.source, &self.workspace, on_bound, window, cx);
+    }
+
+    fn remember(&self, statements: &[String], cx: &mut Context<Self>) {
+        let store = &self.workspace.read(cx).store;
+        if let Err(error) = store.add_history(self.source.root(), statements, self.source.engine.dialect()) {
+            cx.emit(Action::error(error.message));
+        }
+    }
+
+    fn name(&self) -> String {
+        match &self.document {
+            Document::Console(console) => console.name.clone(),
+            Document::File(file) => file.name(),
+        }
+    }
+
+    fn start(&mut self, kind: RunKind, command: Command, cx: &mut Context<Self>) {
+        let ticker = cx.spawn(async move |tab, cx| {
+            loop {
+                cx.background_executor().timer(TICK).await;
+                if tab.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        });
+        let tab = cx.weak_entity();
+        let stop = move |cx: &mut App| {
+            let _ = tab.update(cx, |tab, cx| tab.session.read(cx).cancel());
+        };
+        let title = format!("{} [{}]", self.name(), self.source.title());
+        let task = LongTask::start(title, Origin::Tab(cx.entity_id()), stop, cx);
+        // One run can follow another at once, such as a reload after a submit.
+        self.end_run(cx);
+        self.run = Some(Run { started: Instant::now(), kind, task, error: None, below: None, _ticker: ticker });
+        let user = User { console: cx.weak_entity(), window: self.window };
+        self.session.update(cx, |session, cx| session.start(command, user, cx));
+        self.busy_changed(cx);
+    }
+
+    fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.end_run(cx);
+        self.use_next_source(window, cx);
+        self.busy_changed(cx);
+    }
+
+    fn end_run(&mut self, cx: &mut Context<Self>) {
+        if let Some(run) = self.run.take() {
+            LongTask::end(&run.task, run.error.as_deref(), cx);
+            self.session.update(cx, |session, cx| session.finish(cx));
+            self.editor.update(cx, |editor, cx| editor.stop_waiting(cx));
+        }
+    }
+
+    fn busy_changed(&mut self, cx: &mut Context<Self>) {
+        let busy = self.run.is_some() || self.session.read(cx).is_busy;
+        for result in self.results(cx) {
+            result.update(cx, |result, cx| result.set_busy(busy, cx));
+        }
+        cx.notify();
+    }
+
+    fn on_request(&mut self, view: &Entity<ResultView>, request: &ResultRequest, cx: &mut Context<Self>) {
+        if let ResultRequest::Follow { schema, table, filter } = request {
+            let (schema, table, filter) = (schema.clone(), table.clone(), Some(filter.clone()));
+            return cx.emit(Action::OpenTable { source: self.source.id, schema, table, filter });
+        }
+        if let ResultRequest::Copy(source, result) = request {
+            let source = source.unwrap_or(self.source.id);
+            return cx.emit(Action::CopyResult { source, result: result.clone() });
+        }
+        let is_refresh = matches!(request, ResultRequest::Refresh);
+        if is_refresh && self.session.read(cx).is_busy || !is_refresh && self.is_blocked(cx) {
+            return;
+        }
+        let sql = view.read(cx).sql.clone();
+        match request.clone() {
+            // Neither needs the session, so a running statement is not in the way.
+            ResultRequest::Follow { .. } | ResultRequest::Copy(..) => {}
+            ResultRequest::Page(movement) => {
+                let offset = movement.from(view.read(cx).result(cx), cx);
+                self.load_page(RunKind::Page(view.clone()), sql, offset, cx);
+            }
+            ResultRequest::Refresh => {
+                self.load_page(RunKind::Refresh(view.clone()), sql, view.read(cx).offset(cx), cx);
+            }
+            ResultRequest::Submit(statements) => {
+                for sql in &statements {
+                    self.log(LogKind::Statement, &format!("{}> {sql}", self.source.title()), cx);
+                }
+                view.update(cx, |view, cx| view.set_error(None, cx));
+                self.start(RunKind::Submit(view.clone()), Command::Apply(statements), cx);
+            }
+            ResultRequest::ExportAll { format, path } => {
+                let table = self.table_name(&sql);
+                let rows = Rows::OfQuery(sql);
+                self.start(RunKind::Export, Command::Export { rows, table, format, path }, cx);
+            }
+        }
+    }
+
+    fn load_page(&mut self, kind: RunKind, sql: String, offset: usize, cx: &mut Context<Self>) {
+        let window = RowWindow { offset, limit: Some(settings(cx).page_size) };
+        let afresh = matches!(kind, RunKind::Refresh(_));
+        self.start(kind, Command::Run { statements: vec![sql], window, afresh }, cx);
+    }
+
+    fn submitted(&mut self, result: ripgrip_db::Result<()>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Run { kind: RunKind::Submit(view), started, .. }) = &self.run else { return };
+        let (view, elapsed) = (view.clone(), started.elapsed());
+        match result {
+            Ok(()) => {
+                self.log(LogKind::Info, &tr!("changes submitted in {time} ms", time = elapsed.as_millis()), cx);
+                cx.emit(Action::info(tr!("Changes to {name} submitted", name = view.read(cx).title)));
+                view.update(cx, |view, cx| view.accept(cx));
+                // Only the database knows defaults and what triggers have changed.
+                let (sql, offset) = (view.read(cx).sql.clone(), view.read(cx).offset(cx));
+                self.load_page(RunKind::Page(view), sql, offset, cx);
+            }
+            Err(error) => {
+                self.log(LogKind::Error, &error.message, cx);
+                view.update(cx, |view, cx| view.set_error(Some(error.message), cx));
+                self.stop(window, cx);
+            }
+        }
+    }
+
+    pub fn on_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            Event::Started { sql } => self.log(LogKind::Statement, &format!("{}> {sql}", self.source.title()), cx),
+            Event::Finished(execution) => self.finished(*execution, window, cx),
+            Event::Explained { index, result } => match result {
+                Ok(plan) => {
+                    let view = cx.new(|_| PlanView::new(plan));
+                    self.output.update(cx, |output, cx| output.add(Pane::Plan(view), None, cx));
+                }
+                Err(error) => self.failed(index, &error, cx),
+            },
+            Event::RunDone => self.stop(window, cx),
+            Event::Transaction { result, .. } => {
+                if let Err(error) = result {
+                    self.log(LogKind::Error, &error.message, cx);
+                    // It belongs to no statement, so that the editor has no place for it.
+                    if self.panel(cx).is_none() {
+                        cx.emit(Action::error(error.message));
+                    }
+                }
+            }
+            Event::Exported(result) => {
+                self.stop(window, cx);
+                cx.emit(exported(result));
+            }
+            Event::Applied(result) => self.submitted(result, window, cx),
+            Event::Loading { table, rows } => {
+                if let Some(run) = &self.run {
+                    let progress = tr!("{table}: {rows}", table, rows = counted(rows, "row"));
+                    LongTask::set_progress(&run.task, progress, cx);
+                }
+            }
+            // Only table tabs count rows, and only a dialog imports them.
+            Event::Counted(_) | Event::Progress(_) | Event::WorkDone(_) | Event::Compared(_) => {}
+            Event::Browsed { .. }
+            | Event::KeyDescribed { .. }
+            | Event::Folders(_)
+            | Event::Heard(_)
+            | Event::ListeningEnded(_)
+            | Event::Channels(_)
+            | Event::Published(_)
+            | Event::Groups(_)
+            | Event::Status(_)
+            | Event::Stopped { .. } => {}
+        }
+    }
+
+    fn finished(&mut self, execution: Execution, window: &mut Window, cx: &mut Context<Self>) {
+        let Execution { index, sql, window: rows, result, notices, elapsed } = execution;
+        if let (Some(RunKind::Refresh(view)), Ok((results, _))) = (self.run.as_ref().map(|run| &run.kind), &result) {
+            let view = view.clone();
+            if let Some(result) = results.first().cloned() {
+                view.update(cx, |view, cx| view.replace(result, cx));
+                self.find_target(&view, cx);
+            }
+            return;
+        }
+        for notice in notices {
+            self.log(LogKind::Info, &notice, cx);
+        }
+        let took = tr!("in {time} ms", time = elapsed.as_millis());
+        match result {
+            Ok((results, finish)) => {
+                if changes_schema(&sql, self.source.engine) {
+                    self.session.update(cx, |session, _| session.schema_changed = true);
+                }
+                match finish {
+                    Finish::Affected(rows) => {
+                        self.log(LogKind::Info, &tr!("{rows} affected {took}", rows = counted(rows, "row"), took), cx)
+                    }
+                    Finish::Done => self.log(LogKind::Info, &tr!("completed {took}", took), cx),
+                    Finish::Rows => {}
+                }
+                let page = match self.run.as_ref().map(|run| &run.kind) {
+                    Some(RunKind::Page(view)) => Some(view.clone()),
+                    _ => None,
+                };
+                for result in results {
+                    let (count, from) = (counted(result.rows.len(), "row"), rows.offset + 1);
+                    self.log(
+                        LogKind::Info,
+                        &tr!("{rows} retrieved starting from {first} {took}", rows = count, first = from, took),
+                        cx,
+                    );
+                    match &page {
+                        Some(view) => {
+                            view.update(cx, |view, cx| view.replace(result, cx));
+                            self.find_target(view, cx);
+                        }
+                        None => self.add_result(index, &sql, result, window, cx),
+                    }
+                }
+            }
+            Err(error) => self.failed(index, &error, cx),
+        }
+        self.show_below(index, window, cx);
+    }
+
+    /// Puts what has come of a statement below it, if that is where the user wants it.
+    fn show_below(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(below) = self.run.as_mut().and_then(|run| run.below.as_mut()) else { return };
+        let Some(&place) = below.places.get(index) else { return };
+        let (notes, results) = (std::mem::take(&mut below.notes), std::mem::take(&mut below.results));
+        let output = cx.new(|_| StatementOutput::new(notes, results.clone()));
+        cx.subscribe_in(&output, window, Self::on_output_request).detach();
+        if !self.editor.update(cx, |editor, cx| editor.show_below(place, output, cx)) {
+            for result in results {
+                self.output.update(cx, |output, cx| output.add(Pane::Result(result), None, cx));
+            }
+        }
+    }
+
+    fn on_output_request(
+        &mut self,
+        output: &Entity<StatementOutput>,
+        request: &OutputRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match request {
+            OutputRequest::ToPanel(result) => {
+                output.update(cx, |output, cx| output.remove(result, cx));
+                if output.read(cx).results().is_empty() {
+                    self.editor.update(cx, |editor, cx| editor.close_output(output, cx));
+                }
+                self.output.update(cx, |output, cx| output.add(Pane::Result(result.clone()), None, cx));
+                cx.notify();
+            }
+            OutputRequest::Close => {
+                let (count, output) = (output.read(cx).unsaved(cx), output.clone());
+                self.replace_results(count, window, cx, move |tab, _, cx| {
+                    tab.editor.update(cx, |editor, cx| editor.close_output(&output, cx));
+                });
+            }
+        }
+    }
+
+    /// Reports an error in the log, and marks its place in the text.
+    fn failed(&mut self, index: usize, error: &DbError, cx: &mut Context<Self>) {
+        if let Some(Run { kind: RunKind::Script(script), .. }) = &self.run
+            && let (Some(step), Some(position)) = (script.get(index), error.position)
+        {
+            let offset = step.part.start + step.bound.original_offset(position);
+            self.editor.update(cx, |editor, cx| editor.show_error(offset, &error.message, cx));
+        }
+        if let Some(secret) = error.missing_secret() {
+            cx.emit(Action::AskPassword(self.source.id, secret));
+        }
+        self.log(LogKind::Error, &error.message, cx);
+        if let Some(Run { kind: RunKind::Refresh(view), .. }) = &self.run {
+            // It would only fail again.
+            let data = view.read(cx).data.clone();
+            data.update(cx, |data, cx| data.set_refresh(None, cx));
+        }
+        if let Some(run) = &mut self.run {
+            run.error = Some(error.message.clone());
+        }
+        self.output.update(cx, |output, cx| output.show_log(cx));
+    }
+
+    fn add_result(
+        &mut self,
+        index: usize,
+        sql: &str,
+        result: ripgrip_db::ResultSet,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let engine = self.source.engine;
+        let repeatable = statement_kind(sql, engine.dialect()) == StatementKind::Query;
+        let (title, sql) = (self.table_name(sql), sql.to_owned());
+        let view = cx.new(|cx| ResultView::new(title, sql, repeatable, engine, result, window, cx));
+        // These end together with the result.
+        cx.subscribe(&view, |tab, view, request: &ResultRequest, cx| tab.on_request(&view, request, cx)).detach();
+        cx.subscribe(&view, |_, _, action: &Action, cx| cx.emit(action.clone())).detach();
+        self.find_target(&view, cx);
+        let data = view.read(cx).data.clone();
+        data.update(cx, |data, cx| self.looks.iter().for_each(|look| data.go_on_with(look, cx)));
+        if let Some(below) = self.run.as_mut().and_then(|run| run.below.as_mut()) {
+            return below.results.push(view);
+        }
+        let name = match self.run.as_ref().map(|run| &run.kind) {
+            Some(RunKind::Script(script)) => script.get(index).and_then(|step| step.part.title.clone()),
+            _ => None,
+        };
+        self.output.update(cx, |output, cx| output.add(Pane::Result(view), name, cx));
+    }
+
+    fn log(&mut self, kind: LogKind, text: &str, cx: &mut Context<Self>) {
+        self.output.update(cx, |output, cx| output.log(kind, text, cx));
+        if let Some(below) = self.run.as_mut().and_then(|run| run.below.as_mut())
+            && kind != LogKind::Statement
+        {
+            let text = language::message(text);
+            below.notes.extend(text.lines().map(|line| (kind, SharedString::from(line.to_owned()))));
+        }
+        cx.notify();
+    }
+
+    /// Names a result after the first table in its query, or after the command.
+    fn table_name(&self, sql: &str) -> String {
+        if !self.source.engine.has_tables() {
+            return sql.split_ascii_whitespace().next().unwrap_or_default().to_ascii_uppercase();
+        }
+        if self.source.engine == Engine::MongoDb {
+            return collection_of(sql).unwrap_or_else(|| tr!("result").into());
+        }
+        let context = completion_context(sql, sql.len(), self.source.engine.dialect());
+        context.relations.into_iter().next().map_or_else(|| tr!("result").into(), |r| r.name)
+    }
+
+    fn controls(&self, cx: &mut Context<Self>) -> Div {
+        let colors = palette(cx);
+        let (running, busy) = (self.is_running(), self.session.read(cx).is_busy);
+        let session = self.session.read(cx);
+        let pending = session.in_transaction && !session.is_busy;
+        let (is_relational, has_plans) = (self.source.engine.is_relational(), self.has_plans());
+        let execute = tinted_icon_button(IconName::Play, tr!("Execute"), !busy, colors.success, cx);
+        let cancel = tinted_icon_button(IconName::Square, tr!("Cancel Running Statement"), running, colors.danger, cx);
+        let format = icon_button(IconName::WandSparkles, tr!("Format SQL"), true, cx);
+        let history = icon_button(IconName::RotateCcwClock, tr!("Query History"), true, cx);
+        let is_on = settings(cx).results_in_editor;
+        let in_editor = toggle_button(IconName::BetweenHorizontalEnd, tr!("Results Below Their Statements"), is_on, cx)
+            .on_click(cx.listener(|tab, _, _, cx| {
+                let changed = settings::change(&tab.workspace, cx, |settings| {
+                    settings.results_in_editor = !settings.results_in_editor;
+                });
+                if let Err(error) = changed {
+                    cx.emit(Action::error(error.message));
+                }
+            }));
+        let commit = icon_button(IconName::Check, tr!("Commit"), pending, cx);
+        let roll_back = icon_button(IconName::Undo2, tr!("Roll Back"), pending, cx);
+        let elapsed = self.run.as_ref().map(|run| format!("{:.1} s", run.started.elapsed().as_secs_f32()));
+        toolbar(cx)
+            .child(execute.on_click(cx.listener(|tab, _, window, cx| tab.execute(settings(cx).run_scope, window, cx))))
+            .child(cancel.on_click(cx.listener(|tab, _, _, cx| tab.session.read(cx).cancel())))
+            .when(is_relational, |bar| {
+                bar.when(has_plans, |bar| bar.child(self.explain_button(!busy, cx))).child(format.on_click(
+                    cx.listener(|tab, _, window, cx| {
+                        tab.editor.update(cx, |editor, cx| editor.format(window, cx));
+                    }),
+                ))
+            })
+            .child(history.on_click(cx.listener(|tab, _, window, cx| tab.show_history(window, cx))))
+            .child(in_editor)
+            // Redis and DynamoDB take the parts of a transaction together, so there is nothing to
+            // look at and take back.
+            .when(has_plans, |bar| {
+                bar.child(toolbar_separator(cx))
+                    .child(self.transaction_menu(cx))
+                    .child(commit.on_click(cx.listener(|tab, _, _, cx| tab.tell(Command::Commit, cx))))
+                    .child(roll_back.on_click(cx.listener(|tab, _, _, cx| tab.tell(Command::Rollback, cx))))
+            })
+            .when_some(elapsed, |bar, elapsed| {
+                bar.child(spinner(cx))
+                    .child(div().text_size(crate::theme::SMALL_TEXT).text_color(colors.text_muted).child(elapsed))
+            })
+            .child(div().flex_1())
+            .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
+            .children(self.session_menu(cx))
+            .child(self.source_name(cx))
+    }
+
+    /// Where the SQL runs. A console always belongs to the same data source, but a file
+    /// does not.
+    fn source_name(&self, cx: &mut Context<Self>) -> AnyElement {
+        let workspace = self.workspace.read(cx);
+        let roots = match self.path() {
+            Some(_) => workspace.sources().iter().map(|source| source.id).collect(),
+            None => vec![self.source.root()],
+        };
+        let sources = roots.into_iter().flat_map(|id| workspace.with_databases(id));
+        let sources: Vec<_> = sources.map(|source| (source.id, source.title())).collect();
+        if sources.len() < 2 {
+            return small_text(self.source.title(), palette(cx).text_muted).into_any_element();
+        }
+        let (tab, current) = (cx.weak_entity(), self.source.id);
+        let button = Button::new("source").ghost().with_size(Size::Small).label(self.source.title());
+        let menu = opens_menu(button.dropdown_caret(true).tooltip(tr!("Data Source")), move |menu, _, cx| {
+            sources.iter().fold(long_menu(menu, sources.len(), cx), |menu, (id, name)| {
+                let (tab, id) = (tab.clone(), *id);
+                let item = PopupMenuItem::new(name.clone()).checked(id == current);
+                menu.item(item.on_click(move |_, window, cx| {
+                    let _ = tab.update(cx, |tab, cx| tab.choose_source(id, window, cx));
+                }))
+            })
+        });
+        menu.into_any_element()
+    }
+
+    fn explain_button(&self, enabled: bool, cx: &mut Context<Self>) -> AnyElement {
+        let button = icon_button(IconName::ListTree, tr!("Explain Plan"), enabled, cx);
+        if !self.source.engine.can_analyze() {
+            return button
+                .on_click(cx.listener(|tab, _, window, cx| tab.explain(false, window, cx)))
+                .into_any_element();
+        }
+        let tab = cx.weak_entity();
+        let menu = opens_menu(button, move |menu, _, _| {
+            let item = |label: &'static str, analyze| {
+                let tab = tab.clone();
+                PopupMenuItem::new(label).on_click(move |_, window, cx| {
+                    let _ = tab.update(cx, |tab, cx| tab.explain(analyze, window, cx));
+                })
+            };
+            menu.item(item(tr!("Explain Plan"), false)).item(item(tr!("Run and Measure, Then Undo"), true))
+        });
+        menu.into_any_element()
+    }
+
+    fn transaction_menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let mode = |manual| if manual { tr!("Tx: Manual") } else { tr!("Tx: Auto") };
+        let (tab, current) = (cx.weak_entity(), self.session.read(cx).manual);
+        let button = Button::new("transaction")
+            .ghost()
+            .with_size(Size::Small)
+            .label(mode(current))
+            .dropdown_caret(true)
+            .tooltip(tr!("Transaction Mode"));
+        opens_menu(button, move |menu, _, _| {
+            [false, true].into_iter().fold(menu, |menu, manual| {
+                let tab = tab.clone();
+                let choose = move |_: &_, _: &mut Window, cx: &mut App| {
+                    let _ = tab.update(cx, |tab, cx| tab.set_manual(manual, cx));
+                };
+                menu.item(PopupMenuItem::new(mode(manual)).checked(manual == current).on_click(choose))
+            })
+        })
+    }
+
+    fn set_manual(&mut self, manual: bool, cx: &mut Context<Self>) {
+        if self.session.read(cx).manual != manual {
+            self.session.update(cx, |session, _| session.manual = manual);
+            self.tell(Command::SetManual(manual), cx);
+        }
+    }
+
+    fn tell(&self, command: Command, cx: &mut Context<Self>) {
+        let user = User { console: cx.weak_entity(), window: self.window };
+        self.session.update(cx, |session, cx| {
+            session.tell(command, user);
+            cx.notify();
+        });
+    }
+
+    /// Chooses the session, once there is more than one for this data source.
+    fn session_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let name = |users: &[Entity<Self>]| {
+            let names: Vec<String> = users.iter().map(|user| user.read(cx).name()).collect();
+            tr!("Session of {consoles}", consoles = names.join(", "))
+        };
+        let others = ConsoleSession::others(&self.session, cx);
+        let others: Vec<_> = others.into_iter().map(|(session, users)| (session, name(&users))).collect();
+        let mut sharing = self.session.read(cx).users();
+        sharing.retain(|user| user.entity_id() != cx.entity_id());
+        if others.is_empty() && sharing.is_empty() {
+            return None;
+        }
+        let own = tr!("A Session of Its Own");
+        let shared = (!sharing.is_empty()).then(|| name(&sharing));
+        let label = shared.clone().unwrap_or_else(|| tr!("Own Session").into());
+        let button = Button::new("session").ghost().with_size(Size::Small).label(label);
+        let (tab, is_free) = (cx.weak_entity(), !self.session.read(cx).is_busy);
+        let menu = opens_menu(button.dropdown_caret(true).tooltip(tr!("Session")), move |menu, _, _| {
+            let item = |label: String, session: Option<Entity<ConsoleSession>>| {
+                let tab = tab.clone();
+                PopupMenuItem::new(label).disabled(!is_free).on_click(move |_, window, cx| {
+                    let _ = tab.update(cx, |tab, cx| tab.choose_session(session.clone(), window, cx));
+                })
+            };
+            let menu = match &shared {
+                Some(label) => menu.item(PopupMenuItem::new(label.clone()).checked(true)).item(item(own.into(), None)),
+                None => menu.item(PopupMenuItem::new(own).checked(true)),
+            };
+            others.iter().fold(menu, |menu, (session, name)| menu.item(item(name.clone(), Some(session.clone()))))
+        });
+        Some(menu.into_any_element())
+    }
+
+    fn choose_session(&mut self, session: Option<Entity<ConsoleSession>>, window: &mut Window, cx: &mut Context<Self>) {
+        let old = self.session.read(cx);
+        if old.in_transaction && old.users().len() == 1 {
+            return cx.emit(Action::error(tr!("Commit or roll back the open transaction first")));
+        }
+        let session = session.unwrap_or_else(|| ConsoleSession::open(&self.source, false, &self.workspace, cx));
+        self.use_session(session, window, cx);
+    }
+}
+
+impl Render for ConsoleTab {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let editor = div().flex_1().min_h_0().child(self.editor.clone());
+        v_flex().size_full().child(self.controls(cx)).child(editor)
+    }
+}
+
+fn changes_schema(sql: &str, engine: Engine) -> bool {
+    if engine == Engine::MongoDb {
+        let changes = |name: &str| ["create", "drop", "rename"].iter().any(|start| name.starts_with(start));
+        return mongo::calls(sql).iter().any(|(name, _)| changes(name));
+    }
+    if !engine.is_relational() {
+        return false;
+    }
+    let first = tokenize(sql, engine.dialect()).into_iter().find(|t| !t.is_trivia());
+    first.is_some_and(|t| {
+        ["CREATE", "ALTER", "DROP", "RENAME"].iter().any(|word| word.eq_ignore_ascii_case(&sql[t.range()]))
+    })
+}

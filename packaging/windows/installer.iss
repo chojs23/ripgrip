@@ -47,7 +47,7 @@ Source: "{#Program}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}\licenses"
 Source: "..\..\THIRD_PARTY.md"; DestDir: "{app}\licenses"
 Source: "..\licenses.html"; DestDir: "{app}\licenses"
-Source: "..\..\crates\rdg-app\assets\fonts\*-LICENSE.txt"; DestDir: "{app}\licenses"
+Source: "..\..\crates\ripgrip-app\assets\fonts\*-LICENSE.txt"; DestDir: "{app}\licenses"
 
 [Icons]
 ; The program gives itself the same ID. Without it, a pinned icon and the window would be two

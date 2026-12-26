@@ -1,0 +1,103 @@
+//! Edits lines and words, whatever the SQL in them means.
+
+use std::ops::Range;
+
+use gpui_kit::{Context, Window, component::input::RopeExt as _};
+use ripgrip_sql::{
+    LineChange, delete_lines, duplicate, join_lines, move_lines, reverse_lines, sort_lines, toggle_block_comment,
+    toggle_case,
+};
+
+use super::{
+    DeleteLine, Duplicate, JoinLines, MoveLineDown, MoveLineUp, ReverseLines, SelectNextOccurrence, SortLines,
+    SqlEditor, ToggleBlockComment, ToggleCase,
+};
+use crate::{action::Action, language::tr};
+
+impl SqlEditor {
+    pub(super) fn duplicate(&mut self, _: &Duplicate, window: &mut Window, cx: &mut Context<Self>) {
+        self.change_lines(|text, selection| Some(duplicate(text, selection)), window, cx);
+    }
+
+    pub(super) fn delete_line(&mut self, _: &DeleteLine, window: &mut Window, cx: &mut Context<Self>) {
+        self.change_lines(|text, selection| Some(delete_lines(text, selection)), window, cx);
+    }
+
+    pub(super) fn move_line_up(&mut self, _: &MoveLineUp, window: &mut Window, cx: &mut Context<Self>) {
+        self.change_lines(|text, selection| move_lines(text, selection, false), window, cx);
+    }
+
+    pub(super) fn move_line_down(&mut self, _: &MoveLineDown, window: &mut Window, cx: &mut Context<Self>) {
+        self.change_lines(|text, selection| move_lines(text, selection, true), window, cx);
+    }
+
+    pub(super) fn join_lines(&mut self, _: &JoinLines, window: &mut Window, cx: &mut Context<Self>) {
+        let dialect = self.dialect();
+        self.change_lines(|text, selection| join_lines(text, selection, dialect), window, cx);
+    }
+
+    pub(super) fn toggle_case(&mut self, _: &ToggleCase, window: &mut Window, cx: &mut Context<Self>) {
+        self.change_lines(|text, selection| Some(toggle_case(text, selection)), window, cx);
+    }
+
+    pub(super) fn sort_lines(&mut self, _: &SortLines, window: &mut Window, cx: &mut Context<Self>) {
+        self.reorder_lines(sort_lines, window, cx);
+    }
+
+    pub(super) fn reverse_lines(&mut self, _: &ReverseLines, window: &mut Window, cx: &mut Context<Self>) {
+        self.reorder_lines(reverse_lines, window, cx);
+    }
+
+    fn reorder_lines(
+        &mut self,
+        order: fn(&str, Range<usize>) -> Option<LineChange>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if order(&self.text(cx), self.state.read(cx).selected_range()).is_none() {
+            return cx.emit(Action::info(tr!("Select the lines first")));
+        }
+        self.change_lines(order, window, cx);
+    }
+
+    pub(super) fn toggle_block_comment(&mut self, _: &ToggleBlockComment, window: &mut Window, cx: &mut Context<Self>) {
+        let dialect = self.dialect();
+        self.change_lines(|text, selection| toggle_block_comment(text, selection, dialect), window, cx);
+    }
+
+    fn change_lines(
+        &mut self,
+        change: impl FnOnce(&str, Range<usize>) -> Option<LineChange>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((edit, selected)) = change(&self.text(cx), self.state.read(cx).selected_range()) {
+            self.apply(edit, selected, window, cx);
+        }
+    }
+
+    /// Selects the word at the caret, and with every further call the next place with the same
+    /// text, so that typing changes all of them.
+    pub(super) fn select_next_occurrence(&mut self, _: &SelectNextOccurrence, _: &mut Window, cx: &mut Context<Self>) {
+        let text = self.text(cx);
+        let mut selections = self.state.read(cx).selections();
+        let last = selections[0].0.clone();
+        if last.is_empty() {
+            let is_word = |c: char| c.is_alphanumeric() || c == '_';
+            let start = text[..last.start].trim_end_matches(is_word).len();
+            let end = text.len() - text[last.start..].trim_start_matches(is_word).len();
+            return self.go_to(start..end, cx);
+        }
+        let word = &text[last.clone()];
+        let is_free = |start: &usize| !selections.iter().any(|(range, _)| range.start == *start);
+        let after = text[last.end..].match_indices(word).map(|(offset, _)| last.end + offset);
+        let before = text[..last.start].match_indices(word).map(|(offset, _)| offset);
+        let Some(next) = after.chain(before).find(is_free) else { return };
+        // The first one is the one that the editor scrolls to.
+        selections.insert(0, (next..next + word.len(), false));
+        self.state.update(cx, |state, cx| {
+            state.unfold_at(state.text().offset_to_position(next), cx);
+            state.set_selections(selections, cx);
+        });
+    }
+}

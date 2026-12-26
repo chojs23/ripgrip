@@ -6,8 +6,8 @@ of the app contains it, together with this file.
 
 | Material | Used for | Licence |
 | --- | --- | --- |
-| [Inter](https://github.com/rsms/inter) | Interface font | SIL OFL 1.1, [text](crates/rdg-app/assets/fonts/Inter-LICENSE.txt) |
-| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | Code and data font | SIL OFL 1.1, [text](crates/rdg-app/assets/fonts/JetBrainsMono-LICENSE.txt) |
+| [Inter](https://github.com/rsms/inter) | Interface font | SIL OFL 1.1, [text](crates/ripgrip-app/assets/fonts/Inter-LICENSE.txt) |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | Code and data font | SIL OFL 1.1, [text](crates/ripgrip-app/assets/fonts/JetBrainsMono-LICENSE.txt) |
 | [Lucide](https://lucide.dev), through `gpui-kit-assets` | Icons | ISC and MIT, text in `licenses.html` |
 | [GPUI and GPUI Kit](https://github.com/longbridge/gpui-kit) | Window, text, editor and table controls | Apache-2.0 |
 | [Natural Earth](https://www.naturalearthdata.com) | Coasts, borders and cities of the map view, in `world.bin` | Public domain |

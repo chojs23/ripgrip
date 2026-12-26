@@ -1,0 +1,1014 @@
+//! Runs all database work away from the UI thread.
+//!
+//! The UI never blocks. It starts a [`Job`] or sends a [`Command`] to a
+//! [`SessionHandle`]. The answers are awaited by tasks on the UI thread, so nothing
+//! runs while the app is idle.
+
+mod debug;
+mod reach;
+
+use std::{
+    ops::Deref,
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+use gpui_kit::{Context, Task, Window as UiWindow};
+use ripgrip_db::{
+    Canceller, Catalog, Credentials, DataSource, DbError, DbObject, ErrorKind, Finish, LogEntry, MemorySecrets,
+    Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Tunnels, Window,
+    channels::Heard,
+    client_tools::{self, Installed, Tool, ToolRun},
+    cloud::{self, Found},
+    compare_rows::{RowChanges, RowComparison, RowDifferences, compare_rows},
+    copy::TableCopy,
+    copy_result::ResultCopy,
+    dump::Dump,
+    export::{FileExporter, FileFormat},
+    grants::{Grantee, Grants, Securable},
+    guess::{self, FieldGuess},
+    import::Import,
+    key_edit::KeyEdit,
+    key_folders::Folder,
+    keys::{Browse, KeyFacts, KeyKind},
+    records::{Layout, Preview},
+    roles::{Holding, Roles},
+    script::Script,
+    status::{ListedSession, ServerStatus, Stop},
+    stream_groups::StreamGroups,
+    structure::Structure,
+};
+use tokio::{
+    runtime::Runtime,
+    sync::{mpsc, oneshot, watch},
+};
+use uuid::Uuid;
+
+pub use self::debug::{DebugHandle, Order, Report};
+
+/// The result of a background task. Await it on the UI thread.
+pub type Job<T> = oneshot::Receiver<T>;
+
+/// Cloning it gives another handle to the same threads and passwords.
+#[derive(Clone)]
+pub struct Backend {
+    runtime: Arc<Threads>,
+    access: Arc<Access>,
+}
+
+struct Threads(Option<Runtime>);
+
+impl Deref for Threads {
+    type Target = Runtime;
+
+    fn deref(&self) -> &Runtime {
+        self.0.as_ref().expect("only dropping it takes the runtime")
+    }
+}
+
+impl Drop for Threads {
+    /// Lets connections and tunnels close, but does not wait for a query of SQLite, which could
+    /// keep the app from ending for as long as it runs.
+    fn drop(&mut self) {
+        if let Some(runtime) = self.0.take() {
+            runtime.shutdown_timeout(Duration::from_secs(1));
+        }
+    }
+}
+
+/// What connecting takes besides the settings of a data source.
+struct Access {
+    /// The passwords that were typed in this run come before those in the keychain.
+    memory: MemorySecrets,
+    saved: Arc<dyn SecretStore>,
+    tunnels: Tunnels,
+    proxy: Mutex<Option<Proxy>>,
+    /// All of them, for the queries that join their tables.
+    sources: Mutex<Vec<DataSource>>,
+    log: SqlLog,
+    /// Becomes true when the app ends. Every run of the debugger has a receiver.
+    debuggers: watch::Sender<bool>,
+}
+
+impl Backend {
+    pub fn new(saved: Arc<dyn SecretStore>) -> std::io::Result<Self> {
+        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build()?;
+        let access = Arc::new(Access {
+            memory: MemorySecrets::default(),
+            saved,
+            tunnels: Tunnels::default(),
+            proxy: Mutex::default(),
+            sources: Mutex::default(),
+            log: SqlLog::default(),
+            debuggers: watch::Sender::default(),
+        });
+        Ok(Self { runtime: Arc::new(Threads(Some(runtime))), access })
+    }
+
+    /// What the app has run since it was started, the newest first.
+    pub fn log(&self) -> Vec<LogEntry> {
+        self.access.log.entries()
+    }
+
+    /// Keeps the passwords for this run, and in the keychain if the source asks for it.
+    pub fn set_passwords(&self, source: &DataSource, passwords: &Credentials) -> Result<()> {
+        let (id, access) = (source.root(), &self.access);
+        let typed = || Secret::ALL.into_iter().filter_map(|secret| Some((secret, passwords.get(secret)?)));
+        // They still work in this run if the keychain refuses them.
+        typed().try_for_each(|(secret, password)| access.memory.set(id, secret, password))?;
+        typed().try_for_each(|(secret, password)| match source.save_password {
+            true => access.saved.set(id, secret, password),
+            false => access.saved.remove(id, secret),
+        })
+    }
+
+    /// Moves the known passwords after "save the passwords" was switched on or off.
+    pub fn move_passwords(&self, source: &DataSource) -> Result<()> {
+        let mut known = Credentials::default();
+        for secret in Secret::ALL {
+            let password = match self.access.memory.get(source.root(), secret)? {
+                Some(password) => Some(password),
+                None => self.access.saved.get(source.root(), secret)?,
+            };
+            known.set(secret, password);
+        }
+        self.set_passwords(source, &known)
+    }
+
+    pub fn forget_passwords(&self, source: &DataSource) -> Result<()> {
+        for secret in Secret::ALL {
+            self.access.memory.remove(source.root(), secret)?;
+            self.access.saved.remove(source.root(), secret)?;
+        }
+        Ok(())
+    }
+
+    /// All connections from now on go through it.
+    pub fn use_proxy(&self, proxy: Option<Proxy>) {
+        *self.access.proxy.lock().unwrap() = proxy;
+    }
+
+    /// These are the data sources from now on.
+    pub fn use_sources(&self, sources: &[DataSource]) {
+        *self.access.sources.lock().unwrap() = sources.to_vec();
+    }
+
+    pub fn set_proxy_password(&self, password: Option<&str>) -> Result<()> {
+        let (id, secret, access) = (ProxyLogin::ID, Secret::Password, &self.access);
+        match password {
+            Some(password) => {
+                access.memory.set(id, secret, password)?;
+                access.saved.set(id, secret, password)
+            }
+            None => {
+                access.memory.remove(id, secret)?;
+                access.saved.remove(id, secret)
+            }
+        }
+    }
+
+    pub fn introspect(&self, source: &DataSource) -> Job<Result<Catalog>> {
+        let (source, access) = (source.clone(), self.access.clone());
+        self.spawn(async move { connect(&source, &access).await?.introspect().await })
+    }
+
+    pub fn ddl(&self, source: &DataSource, object: &DbObject) -> Job<Result<String>> {
+        let (source, object, access) = (source.clone(), object.clone(), self.access.clone());
+        self.spawn(async move { connect(&source, &access).await?.ddl(&object).await })
+    }
+
+    /// The SQL of several objects, one below the other.
+    pub fn ddl_of_all(&self, source: &DataSource, objects: Vec<DbObject>) -> Job<Result<String>> {
+        let (source, access) = (source.clone(), self.access.clone());
+        self.spawn(async move {
+            let mut session = connect(&source, &access).await?;
+            let mut all = Vec::new();
+            for object in &objects {
+                all.push(session.ddl(object).await?);
+            }
+            Ok(all.join("\n"))
+        })
+    }
+
+    pub fn structure(&self, source: &DataSource, schema: &str) -> Job<Result<Structure>> {
+        let (source, schema, access) = (source.clone(), schema.to_owned(), self.access.clone());
+        self.spawn(async move { connect(&source, &access).await?.structure(&schema).await })
+    }
+
+    /// Looks in the AWS account that this data source for DynamoDB belongs to.
+    pub fn find_in_cloud(&self, account: &DataSource, regions: Vec<String>) -> Job<Result<Found>> {
+        let (account, access) = (account.clone(), self.access.clone());
+        self.spawn(async move {
+            let (credentials, proxy) = way_in(&account, Credentials::default(), &access).await?;
+            cloud::find(&account, &regions, credentials.password.as_deref(), proxy.as_ref()).await
+        })
+    }
+
+    pub fn aws_profiles(&self) -> Job<Vec<String>> {
+        self.spawn(cloud::profiles())
+    }
+
+    /// Looks for the programs that can do this.
+    pub fn installed(&self, tool: Tool, chosen: Option<PathBuf>) -> Job<Vec<Installed>> {
+        self.spawn(client_tools::find(tool, chosen))
+    }
+
+    pub fn ask_program(&self, path: PathBuf) -> Job<Result<Installed>> {
+        self.spawn(async move { Installed::ask(&path).await })
+    }
+
+    pub fn grants(&self, source: &DataSource, on: Securable) -> Job<Result<Grants>> {
+        let (source, access) = (source.clone(), self.access.clone());
+        self.spawn(async move { connect(&source, &access).await?.grants(&on).await })
+    }
+
+    pub fn roles(&self, source: &DataSource) -> Job<Result<Roles>> {
+        let (source, access) = (source.clone(), self.access.clone());
+        self.spawn(async move { connect(&source, &access).await?.roles().await })
+    }
+
+    pub fn holdings(&self, source: &DataSource, grantee: Grantee) -> Job<Result<Vec<Holding>>> {
+        let (source, access) = (source.clone(), self.access.clone());
+        self.spawn(async move { connect(&source, &access).await?.holdings(&grantee).await })
+    }
+
+    /// Reads the start of a file that is going to be imported.
+    pub fn preview(&self, path: PathBuf, layout: Option<Layout>) -> Job<Result<Preview>> {
+        let (sender, receiver) = oneshot::channel();
+        self.runtime.spawn_blocking(move || sender.send(Preview::read(&path, layout)));
+        receiver
+    }
+
+    /// Reads all of such a file. This stops when nobody waits for it any more.
+    pub fn guess(&self, path: PathBuf, layout: Layout) -> Job<Result<Vec<FieldGuess>>> {
+        let (sender, receiver) = oneshot::channel();
+        self.runtime.spawn_blocking(move || {
+            let guesses = guess::guess(&path, &layout, || !sender.is_closed());
+            sender.send(guesses)
+        });
+        receiver
+    }
+
+    /// Tries a data source that is still being edited, so the typed passwords are not saved.
+    pub fn test(&self, source: &DataSource, typed: Credentials) -> Job<Result<()>> {
+        let (source, access) = (source.clone(), self.access.clone());
+        self.spawn(async move { connect_with(&source, typed, &access).await.map(|_| ()) })
+    }
+
+    fn spawn<T: Send + 'static>(&self, task: impl Future<Output = T> + Send + 'static) -> Job<T> {
+        let (sender, receiver) = oneshot::channel();
+        self.runtime.spawn(async move {
+            // The receiver is gone when the user closed the dialog or tab. Fine.
+            let _ = sender.send(task.await);
+        });
+        receiver
+    }
+
+    /// Creates a session for one tab. It connects when the first command arrives,
+    /// and `handle` gets everything it reports.
+    pub fn session<T: 'static>(
+        &self,
+        source: &DataSource,
+        window: &UiWindow,
+        cx: &mut Context<T>,
+        handle: fn(&mut T, Event, &mut UiWindow, &mut Context<T>),
+    ) -> SessionHandle {
+        self.start(source, |mut events| {
+            cx.spawn_in(window, async move |tab, cx| {
+                while let Some(event) = events.recv().await {
+                    if tab.update_in(cx, |tab, window, cx| handle(tab, event, window, cx)).is_err() {
+                        break;
+                    }
+                }
+            })
+        })
+    }
+
+    /// Creates a session that belongs to no window.
+    pub fn session_of<T: 'static>(
+        &self,
+        source: &DataSource,
+        cx: &mut Context<T>,
+        handle: fn(&mut T, Event, &mut Context<T>),
+    ) -> SessionHandle {
+        self.start(source, |mut events| {
+            cx.spawn(async move |owner, cx| {
+                while let Some(event) = events.recv().await {
+                    if owner.update(cx, |owner, cx| handle(owner, event, cx)).is_err() {
+                        break;
+                    }
+                }
+            })
+        })
+    }
+
+    fn start(
+        &self,
+        source: &DataSource,
+        deliver: impl FnOnce(mpsc::UnboundedReceiver<Event>) -> Task<()>,
+    ) -> SessionHandle {
+        let (commands, inbox) = mpsc::unbounded_channel();
+        let (sender, events) = mpsc::unbounded_channel();
+        let canceller = Arc::new(Mutex::new(None));
+        let actor = Actor {
+            source: source.clone(),
+            access: self.access.clone(),
+            session: None,
+            manual: false,
+            canceller: canceller.clone(),
+            events: sender,
+        };
+        self.runtime.spawn(actor.run(inbox));
+        SessionHandle { commands, canceller, runtime: self.runtime.handle().clone(), _events: deliver(events) }
+    }
+}
+
+async fn connect(source: &DataSource, access: &Arc<Access>) -> Result<Session> {
+    connect_with(source, Credentials::default(), access).await
+}
+
+/// What it takes to connect. Looks up the passwords that are not in `typed`.
+async fn way_in(
+    source: &DataSource,
+    typed: Credentials,
+    access: &Arc<Access>,
+) -> Result<(Credentials, Option<ProxyLogin>)> {
+    let mut credentials = typed;
+    for secret in Secret::ALL {
+        let is_needed = match secret {
+            Secret::Password => !source.engine.is_file(),
+            Secret::Ssh => source.ssh.is_some(),
+        };
+        if is_needed && credentials.get(secret).is_none() {
+            credentials.set(secret, known_password(source, secret, access).await?);
+        }
+    }
+    let proxy = access.proxy.lock().unwrap().clone().filter(|proxy| proxy.is_for(source));
+    let proxy = match proxy {
+        Some(proxy) if proxy.user.is_empty() => Some(ProxyLogin { proxy, password: None }),
+        Some(proxy) => {
+            let password = saved_password(ProxyLogin::ID, Secret::Password, access).await?;
+            Some(ProxyLogin { proxy, password })
+        }
+        None => None,
+    };
+    Ok((credentials, proxy))
+}
+
+async fn connect_with(source: &DataSource, typed: Credentials, access: &Arc<Access>) -> Result<Session> {
+    if source.joins {
+        return reach::join(access, None);
+    }
+    let (credentials, proxy) = way_in(source, typed, access).await?;
+    let (name, started) = (format!("{} {}", source.engine.label(), source.title()), Instant::now());
+    let session = Session::connect_through(proxy.as_ref(), source, &credentials, &access.tunnels).await;
+    match &session {
+        Ok(_) => log::info!("{name}: connected in {} ms", started.elapsed().as_millis()),
+        Err(error) => log::warn!("{name}: not connected: {}", error.message),
+    }
+    let mut session = session?;
+    session.log_to(&access.log, source);
+    Ok(session)
+}
+
+async fn known_password(source: &DataSource, secret: Secret, access: &Arc<Access>) -> Result<Option<String>> {
+    match source.save_password {
+        true => saved_password(source.root(), secret, access).await,
+        false => access.memory.get(source.root(), secret),
+    }
+}
+
+async fn saved_password(id: Uuid, secret: Secret, access: &Arc<Access>) -> Result<Option<String>> {
+    let typed = access.memory.get(id, secret)?;
+    if typed.is_some() {
+        return Ok(typed);
+    }
+    // The keychain can show a prompt and block for as long as the user likes.
+    let store = access.clone();
+    let saved = tokio::task::spawn_blocking(move || store.saved.get(id, secret))
+        .await
+        .map_err(|e| DbError::new(ErrorKind::Io, e.to_string()))?;
+    // The user may have refused access. Then the server misses the password, and that makes
+    // the app ask for it.
+    let saved = saved.unwrap_or_default();
+    if let Some(password) = &saved {
+        access.memory.set(id, secret, password)?;
+    }
+    Ok(saved)
+}
+
+pub enum Command {
+    /// Runs statements in order and stops at the first error.
+    Run {
+        statements: Vec<String>,
+        window: Window,
+        /// Otherwise, a query over several data sources uses the rows that it has read before.
+        afresh: bool,
+    },
+    /// Asks for the plans of statements. `analyze` runs them, and undoes their changes.
+    Explain {
+        statements: Vec<String>,
+        analyze: bool,
+    },
+    /// Submits grid edits: either all of them, or none.
+    Apply(Vec<String>),
+    /// Submits the edits of a value of Redis. This also ends with [`Event::Applied`].
+    ChangeKey(KeyEdit),
+    /// Groups the keys of Redis by their names, from where the last call has ended.
+    ReadFolders(Option<Vec<u8>>),
+    /// Listens to channels of Redis. The session does nothing else until its handle is dropped, or
+    /// until [`Event::ListeningEnded`].
+    Listen(Vec<Vec<u8>>),
+    /// Reads which channels of Redis somebody listens to.
+    ReadChannels,
+    /// Sends a message through a channel of Redis.
+    Publish {
+        channel: Vec<u8>,
+        text: String,
+    },
+    /// Reads the groups of a stream of Redis, and what is in this one.
+    ReadGroups {
+        key: Vec<u8>,
+        group: Option<Vec<u8>>,
+    },
+    /// Asks the server how it is doing.
+    ReadStatus,
+    /// Stops sessions of that server, or only what they run.
+    Stop {
+        sessions: Vec<ListedSession>,
+        stop: Stop,
+    },
+    /// Asks about a key of Redis. Without an answer, there is no event.
+    DescribeKey {
+        key: Vec<u8>,
+        kind: KeyKind,
+    },
+    /// Runs commands that make this key of Redis, if there is none of this name. This also ends with
+    /// [`Event::Applied`].
+    MakeKey {
+        name: String,
+        commands: Vec<String>,
+    },
+    /// Changes the structure. This also ends with [`Event::Applied`].
+    Execute(Vec<String>),
+    Count(String),
+    /// Reads a page of the keys of Redis, or of a value.
+    Browse {
+        browse: Browse,
+        window: Window,
+    },
+    Work {
+        work: Arc<Work>,
+        /// Set by the user interface when the work has to stop. Cancelling the running
+        /// statement is not enough, as the session may be between two of them.
+        stop: Arc<AtomicBool>,
+    },
+    /// Compares a table with one of another data source, or of this one.
+    CompareRows {
+        comparison: Box<RowComparison>,
+        model: Box<DataSource>,
+        stop: Arc<AtomicBool>,
+    },
+    /// Runs these one after the other, and goes on after one that fails. Each has an
+    /// [`Event::Finished`].
+    Search {
+        statements: Vec<String>,
+        window: Window,
+        /// Ends a statement that takes longer.
+        time: Duration,
+        stop: Arc<AtomicBool>,
+    },
+    Export {
+        rows: Rows,
+        table: String,
+        format: FileFormat,
+        path: PathBuf,
+    },
+    SetManual(bool),
+    Commit,
+    Rollback,
+}
+
+/// What an export writes.
+pub enum Rows {
+    OfQuery(String),
+    OfRedis(Browse),
+}
+
+/// Something that can take long, and counts what it has done.
+pub enum Work {
+    Import(Import),
+    Copy {
+        copy: TableCopy,
+        /// The data source of the old table, if the session cannot read it.
+        from: Option<Box<DataSource>>,
+    },
+    CopyResult {
+        copy: ResultCopy,
+        /// The data source of the result, if the session needs something from it.
+        from: Option<Box<DataSource>>,
+    },
+    Dump(Dump),
+    Tool(Box<ToolRun>),
+    Script(Script),
+    ChangeRows(RowChanges),
+}
+
+impl Work {
+    /// Whether some of it stays if it fails.
+    pub fn leaves_parts(&self) -> bool {
+        match self {
+            Work::Script(_) => true,
+            Work::Tool(run) => matches!(run.job, client_tools::Job::Restore { is_together: false, .. }),
+            _ => false,
+        }
+    }
+}
+
+pub enum Event {
+    Started {
+        sql: String,
+    },
+    Finished(Box<Execution>),
+    Explained {
+        /// Position in [`Command::Explain`].
+        index: usize,
+        result: Result<Plan>,
+    },
+    /// All statements are done, or one has failed.
+    RunDone,
+    Applied(Result<()>),
+    Counted(Result<String>),
+    Browsed {
+        result: Result<ResultSet>,
+        notices: Vec<String>,
+    },
+    /// With where to go on, if there are more keys.
+    Folders(Result<(Folder, Option<Vec<u8>>)>),
+    Heard(Vec<Heard>),
+    ListeningEnded(DbError),
+    Channels(Result<ResultSet>),
+    /// With how many have got the message.
+    Published(Result<u64>),
+    Groups(Result<StreamGroups>),
+    Status(Result<ServerStatus>),
+    Stopped {
+        stop: Stop,
+        result: Result<Outcome>,
+    },
+    KeyDescribed {
+        key: Vec<u8>,
+        facts: KeyFacts,
+    },
+    Exported(Result<(PathBuf, Outcome)>),
+    /// How far [`Command::Work`] or [`Command::CompareRows`] is.
+    Progress(usize),
+    /// So many rows of a table are here, for a query over several data sources.
+    Loading {
+        table: String,
+        rows: usize,
+    },
+    Compared(Box<Compared>),
+    WorkDone(Result<Outcome>),
+    Transaction {
+        open: bool,
+        result: Result<()>,
+    },
+}
+
+/// What was compared, with the result. An error names the data source that it is about.
+pub type Compared = Result<(RowComparison, RowDifferences), (Uuid, DbError)>;
+
+pub struct Execution {
+    /// Position in [`Command::Run`] or [`Command::Search`].
+    pub index: usize,
+    pub sql: String,
+    pub window: Window,
+    pub result: Result<(Vec<ResultSet>, Finish)>,
+    pub notices: Vec<String>,
+    pub elapsed: Duration,
+}
+
+/// Often enough for a number that counts up. The work can do hundreds of steps a second,
+/// and each event draws the window again.
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
+
+/// How many messages of channels go into one event.
+const MAX_HEARD: usize = 1000;
+
+/// The UI side of a session.
+pub struct SessionHandle {
+    commands: mpsc::UnboundedSender<Command>,
+    canceller: Arc<Mutex<Option<Canceller>>>,
+    runtime: tokio::runtime::Handle,
+    /// Delivers the events for as long as this handle lives.
+    _events: Task<()>,
+}
+
+impl SessionHandle {
+    pub fn send(&self, command: Command) {
+        // The actor runs until this handle is dropped, so sending cannot fail.
+        let _ = self.commands.send(command);
+    }
+
+    /// Stops the running statement. Its `Finished` event then reports the cancel.
+    pub fn cancel(&self) {
+        if let Some(canceller) = self.canceller.lock().unwrap().clone() {
+            self.runtime.spawn(async move { canceller.cancel().await });
+        }
+    }
+}
+
+/// Owns one session and works through its commands one by one.
+struct Actor {
+    source: DataSource,
+    access: Arc<Access>,
+    session: Option<Session>,
+    manual: bool,
+    canceller: Arc<Mutex<Option<Canceller>>>,
+    events: mpsc::UnboundedSender<Event>,
+}
+
+impl Actor {
+    async fn run(mut self, mut inbox: mpsc::UnboundedReceiver<Command>) {
+        while let Some(command) = inbox.recv().await {
+            match command {
+                Command::Run { statements, window, afresh } => {
+                    // Without a new place for its rows, there is no session either.
+                    if afresh && self.session.as_mut().is_some_and(|session| session.forget_rows().is_err()) {
+                        self.session = None;
+                    }
+                    self.run_all(statements, window).await;
+                }
+                Command::Search { statements, window, time, stop } => {
+                    self.search(statements, window, time, &stop).await;
+                }
+                Command::Explain { statements, analyze } => self.explain_all(statements, analyze).await,
+                Command::Apply(statements) => {
+                    let result = match self.session().await {
+                        Ok(session) => session.apply(&statements).await,
+                        Err(error) => Err(error),
+                    };
+                    self.applied(result);
+                }
+                Command::ChangeKey(edit) => {
+                    let result = match self.session().await {
+                        Ok(session) => session.change_key(&edit).await,
+                        Err(error) => Err(error),
+                    };
+                    self.applied(result);
+                }
+                Command::ReadFolders(from) => {
+                    let result = match self.session().await {
+                        Ok(session) => session.key_folders(from).await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::Folders(result));
+                }
+                Command::Listen(names) => self.listen(&names).await,
+                Command::ReadChannels => {
+                    let result = match self.session().await {
+                        Ok(session) => session.channels().await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::Channels(result));
+                }
+                Command::Publish { channel, text } => {
+                    let result = match self.session().await {
+                        Ok(session) => session.publish(&channel, &text).await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::Published(result));
+                }
+                Command::ReadGroups { key, group } => {
+                    let result = match self.session().await {
+                        Ok(session) => session.stream_groups(&key, group.as_deref()).await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::Groups(result));
+                }
+                Command::ReadStatus => {
+                    let result = match self.session().await {
+                        Ok(session) => session.status().await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::Status(result));
+                }
+                Command::Stop { sessions, stop } => {
+                    let result = match self.session().await {
+                        Ok(session) => session.stop(&sessions, stop).await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::Stopped { stop, result });
+                }
+                Command::DescribeKey { key, kind } => {
+                    let result = match self.session().await {
+                        Ok(session) => session.key_facts(&key, kind).await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    if let Ok(facts) = result {
+                        self.emit(Event::KeyDescribed { key, facts });
+                    }
+                }
+                Command::MakeKey { name, commands } => {
+                    let result = match self.session().await {
+                        Ok(session) => session.make_key(name.as_bytes(), &commands).await,
+                        Err(error) => Err(error),
+                    };
+                    self.applied(result);
+                }
+                Command::Execute(statements) => {
+                    let result = match self.session().await {
+                        Ok(session) => session.execute(&statements).await,
+                        Err(error) => Err(error),
+                    };
+                    self.applied(result);
+                }
+                Command::Count(sql) => {
+                    let result = self.count(&sql).await;
+                    self.drop_broken(&result);
+                    self.emit(Event::Counted(result));
+                }
+                Command::Browse { browse, window } => {
+                    let result = match self.session().await {
+                        Ok(session) => session.browse(&browse, window).await,
+                        Err(error) => Err(error),
+                    };
+                    let notices = self.session.as_mut().map(Session::take_notices).unwrap_or_default();
+                    self.drop_broken(&result);
+                    self.emit(Event::Browsed { result, notices });
+                }
+                Command::Export { rows, table, format, path } => {
+                    let result = self.export(&rows, &table, format, &path).await.map(|outcome| (path, outcome));
+                    self.drop_broken(&result);
+                    self.emit(Event::Exported(result));
+                }
+                Command::CompareRows { comparison, model, stop } => {
+                    let progress = self.progress(stop);
+                    let found = self.compare_rows(&comparison, &model, progress).await;
+                    self.emit(Event::Compared(Box::new(found.map(|found| (*comparison, found)))));
+                }
+                Command::Work { work, stop } => {
+                    let progress = self.progress(stop);
+                    let result = self.work(&work, progress).await;
+                    self.drop_broken(&result);
+                    self.emit(Event::WorkDone(result));
+                }
+                Command::SetManual(manual) => {
+                    self.manual = manual;
+                    // Without a connection, `session` applies the mode on connecting.
+                    let result = match &mut self.session {
+                        Some(session) => session.set_manual(manual).await,
+                        None => Ok(()),
+                    };
+                    self.emit_transaction(result);
+                }
+                Command::Commit => {
+                    let result = match &mut self.session {
+                        Some(session) => session.commit().await,
+                        None => Ok(()),
+                    };
+                    self.emit_transaction(result);
+                }
+                Command::Rollback => {
+                    let result = match &mut self.session {
+                        Some(session) => session.rollback().await,
+                        None => Ok(()),
+                    };
+                    self.emit_transaction(result);
+                }
+            }
+        }
+    }
+
+    /// Passes on what comes through these channels, until nobody wants to know it any more.
+    async fn listen(&mut self, names: &[Vec<u8>]) {
+        let events = self.events.clone();
+        let (sender, mut heard) = mpsc::unbounded_channel();
+        let listening = async {
+            match self.session().await {
+                Ok(session) => session.listen(names, move |heard| _ = sender.send(heard)).await,
+                Err(error) => error,
+            }
+        };
+        // A channel can carry thousands of messages a second, and each event draws the window again.
+        let passing_on = async {
+            let mut batch = Vec::new();
+            while heard.recv_many(&mut batch, MAX_HEARD).await > 0 {
+                let _ = events.send(Event::Heard(std::mem::take(&mut batch)));
+                tokio::time::sleep(PROGRESS_INTERVAL).await;
+            }
+            std::future::pending::<()>().await;
+        };
+        let error = tokio::select! {
+            error = listening => error,
+            () = passing_on => return,
+            () = events.closed() => return,
+        };
+        let rest: Vec<Heard> = std::iter::from_fn(|| heard.try_recv().ok()).collect();
+        self.emit(Event::Heard(rest));
+        let ended: Result<()> = Err(error);
+        self.drop_broken(&ended);
+        if let Err(error) = ended {
+            self.emit(Event::ListeningEnded(error));
+        }
+    }
+
+    /// Tells the user interface how far it is, and returns `false` when that wants to stop.
+    fn progress(&self, stop: Arc<AtomicBool>) -> impl FnMut(usize) -> bool + Send + use<> {
+        let (events, mut shown) = (self.events.clone(), Instant::now());
+        move |count| {
+            if shown.elapsed() >= PROGRESS_INTERVAL {
+                shown = Instant::now();
+                let _ = events.send(Event::Progress(count));
+            }
+            // Nobody receives the events if the window is closed.
+            !events.is_closed() && !stop.load(Ordering::Relaxed)
+        }
+    }
+
+    /// Both tables are read at the same time, so each takes a session of its own.
+    async fn compare_rows(
+        &mut self,
+        comparison: &RowComparison,
+        model: &DataSource,
+        progress: impl FnMut(usize) -> bool,
+    ) -> std::result::Result<RowDifferences, (Uuid, DbError)> {
+        let id = self.source.id;
+        let here = |error| (id, error);
+        let target = connect(&self.source, &self.access).await.map_err(here)?;
+        let model = connect(model, &self.access).await.map_err(|error| (model.id, error))?;
+        compare_rows(comparison, model, target, progress).await.map_err(here)
+    }
+
+    fn applied(&mut self, result: Result<()>) {
+        self.drop_broken(&result);
+        self.emit(Event::Applied(result));
+        self.emit_transaction(Ok(()));
+    }
+
+    async fn work(&mut self, work: &Work, progress: impl FnMut(usize) -> bool + Send) -> Result<Outcome> {
+        match work {
+            Work::Import(import) => self.session().await?.import(import, progress).await,
+            Work::Copy { copy, from } => {
+                let reader = self.reader(from.as_deref()).await?;
+                self.session().await?.copy_table(copy, reader, progress).await
+            }
+            Work::CopyResult { copy, from } => {
+                let reader = self.reader(from.as_deref()).await?;
+                let copied = self.session().await?.copy_result(copy, reader, progress).await;
+                // It may have the time zone of the other data source now.
+                self.session = None;
+                copied
+            }
+            Work::Dump(dump) => {
+                let dumped = self.session().await?.dump(dump, progress).await;
+                // It has settings now that only fit a dump.
+                self.session = None;
+                dumped
+            }
+            Work::Tool(run) => {
+                let (credentials, proxy) = way_in(&self.source, Credentials::default(), &self.access).await?;
+                run.run(&self.source, &credentials, proxy.as_ref(), &self.access.tunnels, progress).await
+            }
+            Work::ChangeRows(changes) => self.session().await?.change_rows(changes, progress).await,
+            Work::Script(script) => {
+                let run = self.session().await?.run_script(script, progress).await;
+                // The file can have changed any setting.
+                self.session = None;
+                run
+            }
+        }
+    }
+
+    async fn reader(&mut self, source: Option<&DataSource>) -> Result<Option<Session>> {
+        match source {
+            Some(source) => connect(source, &self.access).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
+    async fn run_all(&mut self, statements: Vec<String>, window: Window) {
+        for (index, sql) in statements.into_iter().enumerate() {
+            self.emit(Event::Started { sql: sql.clone() });
+            let started = Instant::now();
+            let result = match self.session().await {
+                Ok(session) => session.query(&sql, window).await,
+                Err(error) => Err(error),
+            };
+            let elapsed = started.elapsed();
+            let notices = self.session.as_mut().map(Session::take_notices).unwrap_or_default();
+            let failed = result.is_err();
+            self.drop_broken(&result);
+            self.emit(Event::Finished(Box::new(Execution { index, sql, window, result, notices, elapsed })));
+            self.emit_transaction(Ok(()));
+            if failed {
+                break;
+            }
+        }
+        self.emit(Event::RunDone);
+    }
+
+    async fn search(&mut self, statements: Vec<String>, window: Window, time: Duration, stop: &AtomicBool) {
+        for (index, sql) in statements.into_iter().enumerate() {
+            // Nobody receives the events if the tab is closed.
+            if stop.load(Ordering::Relaxed) || self.events.is_closed() {
+                break;
+            }
+            let started = Instant::now();
+            let result = match self.session().await {
+                Ok(session) => session.query_within(time, &sql, window).await,
+                Err(error) => Err(error),
+            };
+            let elapsed = started.elapsed();
+            let notices = self.session.as_mut().map(Session::take_notices).unwrap_or_default();
+            self.drop_broken(&result);
+            // Without a server, there is no answer from the next table either.
+            let is_over =
+                result.as_ref().is_err_and(|error| !matches!(error.kind, ErrorKind::Query | ErrorKind::Cancelled));
+            self.emit(Event::Finished(Box::new(Execution { index, sql, window, result, notices, elapsed })));
+            if is_over {
+                break;
+            }
+        }
+        self.emit(Event::RunDone);
+    }
+
+    async fn explain_all(&mut self, statements: Vec<String>, analyze: bool) {
+        for (index, sql) in statements.into_iter().enumerate() {
+            let command = if analyze { "EXPLAIN ANALYZE" } else { "EXPLAIN" };
+            self.emit(Event::Started { sql: format!("{command} {sql}") });
+            let result = match self.session().await {
+                Ok(session) => session.explain(&sql, analyze).await,
+                Err(error) => Err(error),
+            };
+            self.drop_broken(&result);
+            let failed = result.is_err();
+            self.emit(Event::Explained { index, result });
+            if failed {
+                break;
+            }
+        }
+        self.emit(Event::RunDone);
+    }
+
+    /// A lost connection cannot recover. The next command opens a new one.
+    fn drop_broken<T>(&mut self, result: &Result<T>) {
+        if result.as_ref().is_err_and(|e| e.kind == ErrorKind::Connection) {
+            self.session = None;
+            *self.canceller.lock().unwrap() = None;
+        }
+    }
+
+    async fn count(&mut self, sql: &str) -> Result<String> {
+        let (results, _) = self.session().await?.query(sql, Window::first(1)).await?;
+        let cell = results.first().and_then(|r| r.rows.first()).and_then(|row| row.first());
+        Ok(cell.and_then(ripgrip_db::Value::display).unwrap_or_default())
+    }
+
+    async fn export(&mut self, rows: &Rows, table: &str, format: FileFormat, path: &Path) -> Result<Outcome> {
+        let engine = self.source.engine;
+        let session = self.session().await?;
+        let mut exporter = FileExporter::create(path, format, engine, table)?;
+        match rows {
+            Rows::OfQuery(sql) => session.run(sql, Window::ALL, &mut exporter).await.map(|_| ())?,
+            Rows::OfRedis(browse) => session.browse_into(browse, Window::ALL, &mut exporter).await.map(|_| ())?,
+        }
+        exporter.finish()
+    }
+
+    async fn session(&mut self) -> Result<&mut Session> {
+        if self.session.is_none() {
+            let mut session = match self.source.joins {
+                true => reach::join(&self.access, Some(self.events.clone()))?,
+                false => connect(&self.source, &self.access).await?,
+            };
+            if self.manual {
+                session.set_manual(true).await?;
+            }
+            *self.canceller.lock().unwrap() = Some(session.canceller());
+            self.session = Some(session);
+        }
+        Ok(self.session.as_mut().expect("connected above"))
+    }
+
+    fn emit_transaction(&self, result: Result<()>) {
+        let open = self.session.as_ref().is_some_and(Session::in_transaction);
+        self.emit(Event::Transaction { open, result });
+    }
+
+    fn emit(&self, event: Event) {
+        let _ = self.events.send(event);
+    }
+}

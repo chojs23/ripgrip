@@ -1,0 +1,274 @@
+//! Other names for tables and columns.
+
+use ripgrip_sql::{
+    Edit, TokenKind,
+    outline::{ClauseKind, Origin, Role, Span},
+};
+
+use super::{Change, Writer};
+use crate::{
+    Engine,
+    code::{Thing, names::Found},
+    complete::identifier,
+    edit::quote,
+};
+
+impl Writer<'_, '_> {
+    /// What stands in front of the columns of a source, as the statement writes it.
+    pub(super) fn label(&self, query: usize, source: usize) -> Option<String> {
+        let source = &self.outline.queries[query].sources[source];
+        let name = match &source.origin {
+            Origin::Table(names) => source.alias.or(names.last().copied()),
+            _ => source.alias,
+        };
+        match name {
+            Some(name) => Some(self.outline.str(name).to_owned()),
+            None => Some(identifier(self.engine, &self.outline.label(source)?)),
+        }
+    }
+
+    pub(super) fn expand_star(&self) -> Option<Change> {
+        let outline = self.outline;
+        let query = outline.query_at(self.index)?;
+        let own = &outline.queries[query];
+        let item = own.items.iter().find(|item| item.is_star && item.value.contains(&self.index))?;
+        let fields = self.names.star(query, item.value.clone())?;
+        let is_long = own.sources.len() > 1 || item.value.len() > 1;
+        let columns = fields.into_iter().map(|(query, source, field)| {
+            let name = identifier(self.engine, &field.name?);
+            Some(match self.label(query, source).filter(|_| is_long) {
+                Some(label) => format!("{label}.{name}"),
+                None => name,
+            })
+        });
+        let columns: Vec<String> = columns.collect::<Option<_>>()?;
+        Some(Change::new("Replace * with all columns", vec![self.replace(item.value.clone(), columns.join(", "))]))
+    }
+
+    /// Puts the name of the table in front of columns.
+    pub(super) fn qualify(&self) -> Vec<Change> {
+        let outline = self.outline;
+        let Some(query) = outline.query_at(self.index) else { return Vec::new() };
+        let prefix = |index: usize| {
+            // The order of a `UNION` knows only the names of its result.
+            let clause = outline.clause_at(query, index).map(|clause| clause.kind);
+            let is_free = outline.role(index) == Role::Used
+                && !(outline.queries[query].set.is_some() && clause == Some(ClauseKind::Order))
+                && !self.names.is_qualified(index)
+                && !outline.is_any(index + 1, &["(", "."])
+                && outline.query_at(index) == Some(query);
+            let Found::Field(field) = (if is_free { self.names.column(index) } else { Found::Missing }) else {
+                return None;
+            };
+            // A name of the result belongs to no table.
+            let (own, source) = self.names.owner(index).filter(|_| !self.is_item_name(query, &field.thing))?;
+            Some(self.insert(self.start(index), format!("{}.", self.label(own, source)?)))
+        };
+        let names = outline.queries[query].span.clone().filter(|index| outline.is_name(*index));
+        let all: Vec<Edit> = names.filter_map(prefix).collect();
+        let mut found = Vec::new();
+        if let Some(edit) = outline.is_name(self.index).then(|| prefix(self.index)).flatten() {
+            let title = format!("Change to {}{}", edit.text, outline.str(self.index));
+            found.push(Change::new(title, vec![edit]));
+            if all.len() > 1 {
+                found.push(Change::new("Name the table of every column", all));
+            }
+        }
+        found
+    }
+
+    fn is_item_name(&self, query: usize, thing: &Option<Thing>) -> bool {
+        let own = &self.outline.queries[query];
+        matches!(thing, Some(Thing::Named(token)) if own.items.iter().any(|item| item.alias == Some(*token)))
+    }
+
+    /// The places where a source is named: in front of a column, or alone for a whole row and
+    /// in `FOR UPDATE OF`.
+    fn mentions(&self, query: usize, source: usize) -> Vec<Span> {
+        let outline = self.outline;
+        let is_mention = |index: &usize| {
+            let name = outline.name(*index);
+            outline.is_name(*index)
+                && outline.role(*index) == Role::Used
+                && !outline.is(index + 1, "(")
+                && !name.eq_ignore_ascii_case("excluded")
+                && self.names.source(&name, *index) == Some((query, source))
+                && (outline.is(index + 1, ".")
+                    || !self.names.is_qualified(*index) && !matches!(self.names.column(*index), Found::Field(_)))
+        };
+        let span = |index: usize| {
+            // `schema.table.column`
+            let start = if self.names.is_qualified(index) { index - 2 } else { index };
+            start..index + 1
+        };
+        (0..outline.tokens.len()).filter(is_mention).map(span).collect()
+    }
+
+    pub(super) fn add_alias(&self) -> Option<Change> {
+        let outline = self.outline;
+        let Role::Table(query, position) = outline.role(self.index) else { return None };
+        let own = &outline.queries[query];
+        let source = &own.sources[position];
+        let is_dual = self.engine == Engine::Mysql && outline.is(self.index, "DUAL");
+        if source.alias.is_some() || own.target == Some(position) || is_dual {
+            return None;
+        }
+        let alias = alias(self.engine, &outline.name(self.index), &self.names.labels(self.index));
+        let mut edits = vec![self.insert(outline.range(&source.span).end, format!(" {alias}"))];
+        edits.extend(self.mentions(query, position).into_iter().map(|span| self.replace(span, alias.clone())));
+        Some(Change::new(format!("Add the alias {alias}"), edits))
+    }
+
+    pub(super) fn remove_alias(&self) -> Option<Change> {
+        let outline = self.outline;
+        let Thing::Alias(query, position) = self.names.thing(self.index)? else { return None };
+        let own = &outline.queries[query];
+        let source = &own.sources[position];
+        let (Origin::Table(names), Some(alias)) = (&source.origin, source.alias) else { return None };
+        let table = outline.str(*names.last()?);
+        // The other one is only called like the table.
+        let others = own.sources.iter().enumerate().filter(|(other, _)| *other != position);
+        let is_taken = others
+            .filter_map(|(_, other)| outline.label(other))
+            .any(|other| other.eq_ignore_ascii_case(&outline.name(*names.last().expect("a table has a name"))));
+        if is_taken || !source.columns.is_empty() {
+            return None;
+        }
+        let mut edits = vec![Edit { range: outline.range(&source.span).end..self.end(alias), text: String::new() }];
+        edits.extend(self.mentions(query, position).into_iter().map(|span| self.replace(span, table)));
+        Some(Change::new(format!("Replace the alias {} with {table}", outline.str(alias)), edits))
+    }
+
+    /// Takes the name of the table away from columns that only one table has.
+    pub(super) fn unqualify(&self) -> Vec<Change> {
+        let outline = self.outline;
+        let Some(query) = outline.query_at(self.index) else { return Vec::new() };
+        let own = &outline.queries[query];
+        let clause = |index: usize| outline.clause_at(query, index).map(|clause| clause.kind);
+        let cut = |index: usize| {
+            let is_column = outline.is_name(index)
+                && outline.role(index) == Role::Used
+                && self.names.is_qualified(index)
+                && !outline.is_any(index + 1, &["(", "."])
+                && outline.query_at(index) == Some(query)
+                // There the row that was not added has the same columns.
+                && clause(index) != Some(ClauseKind::Conflict);
+            let (_, source) = is_column
+                .then(|| self.names.source(&outline.name(index - 2), index))
+                .flatten()
+                .filter(|(owner, _)| *owner == query)?;
+            let name = outline.name(index);
+            let is_only_one = (0..own.sources.len()).all(|other| match self.names.in_source(query, other, &name) {
+                Found::Field(_) => other == source,
+                Found::Missing => other != source,
+                _ => false,
+            });
+            // `ORDER BY name` would mean the column of the result.
+            let is_alias = |alias: usize| alias != index && outline.name(alias).eq_ignore_ascii_case(&name);
+            if !is_only_one || own.items.iter().filter_map(|item| item.alias).any(is_alias) {
+                return None;
+            }
+            let mut start = index - 2;
+            while self.names.is_qualified(start) {
+                start -= 2;
+            }
+            Some(Edit { range: self.start(start)..self.start(index), text: String::new() })
+        };
+        let here = if outline.is(self.index + 1, ".") { self.index + 2 } else { self.index };
+        let Some(edit) = cut(here) else { return Vec::new() };
+        let all: Vec<Edit> = own.span.clone().filter_map(cut).collect();
+        let mut found = vec![Change::new(format!("Change to {}", outline.str(here)), vec![edit])];
+        if all.len() > 1 {
+            found.push(Change::new("Remove the table in front of every column", all));
+        }
+        found
+    }
+
+    /// `CREATE TABLE` for a table that does not exist yet, with the columns that the statement uses.
+    pub(super) fn create_table(&self) -> Option<Change> {
+        let outline = self.outline;
+        let Role::Table(query, position) = outline.role(self.index) else { return None };
+        let source = &outline.queries[query].sources[position];
+        if !self.names.is_missing(source) {
+            return None;
+        }
+        let name = outline.name(self.index);
+        let mut columns: Vec<&str> = Vec::new();
+        let targets = outline.queries[query].columns.iter().map(|column| column.end - 1);
+        for index in targets.chain(0..outline.tokens.len()) {
+            let is_column = matches!(
+                self.names.thing(index),
+                Some(Thing::Column { table, .. }) if table == name.to_lowercase()
+            );
+            if is_column && !columns.iter().any(|other| other.eq_ignore_ascii_case(outline.str(index))) {
+                columns.push(outline.str(index));
+            }
+        }
+        if columns.is_empty() {
+            columns.push("id");
+        }
+        let mut text = format!("{} {} (", self.word("CREATE TABLE"), outline.slice(&source.span));
+        let start = outline.tokens[0].start;
+        let mut stops = Vec::new();
+        for (position, column) in columns.iter().enumerate() {
+            text += if position > 0 { ",\n    " } else { "\n    " };
+            text += &format!("{column} ");
+            let is_key = column.eq_ignore_ascii_case("id");
+            let is_number = is_key || column.to_ascii_lowercase().ends_with("_id");
+            // The user knows better, and gets to each of them with the Tab key.
+            let type_name = match self.engine {
+                _ if is_number => "integer",
+                Engine::Mysql => "varchar(255)",
+                Engine::SqlServer => "nvarchar(255)",
+                _ => "text",
+            };
+            stops.push(start + text.len()..start + text.len() + type_name.len());
+            text += type_name;
+            if is_key {
+                text += &format!(" {}", self.word("PRIMARY KEY"));
+            }
+        }
+        text += "\n);\n";
+        let title = format!("Write CREATE TABLE {}", outline.str(self.index));
+        Some(Change { stops, ..Change::new(title, vec![self.insert(start, text)]) })
+    }
+
+    pub(super) fn quotes(&self) -> Option<Change> {
+        let outline = self.outline;
+        if !outline.is_name(self.index) || outline.is(self.index + 1, "(") {
+            return None;
+        }
+        let name = outline.name(self.index);
+        let span = self.index..self.index + 1;
+        if outline.tokens[self.index].kind == TokenKind::QuotedIdent {
+            let is_plain = identifier(self.engine, &name) == name;
+            return is_plain.then(|| Change::new("Remove the quotes", vec![self.replace(span, name)]));
+        }
+        // Many words, such as `FIRST` in `NULLS FIRST`, only look like names.
+        self.names.thing(self.index)?;
+        let name = if self.engine == Engine::Postgres { name.to_lowercase() } else { name };
+        Some(Change::new("Put the name in quotes", vec![self.replace(span, quote(self.engine, &name))]))
+    }
+}
+
+/// A short name for a table that is still free: `oi` for `order_items`.
+pub(crate) fn alias(engine: Engine, table: &str, taken: &[String]) -> String {
+    let mut short = String::new();
+    let mut is_start = true;
+    let mut was_small = false;
+    for letter in table.chars() {
+        if letter.is_alphabetic() && (is_start || was_small && letter.is_uppercase()) {
+            short.extend(letter.to_lowercase());
+        }
+        is_start = !letter.is_alphanumeric();
+        was_small = letter.is_lowercase();
+    }
+    if short.is_empty() {
+        short.push('t');
+    }
+    let is_free = |name: &String| {
+        identifier(engine, name) == *name && !taken.iter().any(|taken| taken.eq_ignore_ascii_case(name))
+    };
+    let numbered = (2..).map(|number| format!("{short}{number}"));
+    [short.clone()].into_iter().chain(numbered).find(is_free).expect("there is always a next number")
+}

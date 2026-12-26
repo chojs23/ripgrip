@@ -6806,87 +6806,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rdg-app"
-version = "0.1.0"
-dependencies = [
- "gpui-kit",
- "gpui_platform_apple",
- "gpui_renderer_wgpu",
- "log",
- "lsp-types",
- "proc-macro2",
- "rdg-db",
- "rdg-sql",
- "resvg",
- "rusqlite",
- "rust_xlsxwriter",
- "serde",
- "serde_json",
- "syn 2.0.119",
- "sys-locale",
- "tempfile",
- "tokio",
- "unicode-width",
- "uuid",
- "winresource",
-]
-
-[[package]]
-name = "rdg-db"
-version = "0.1.0"
-dependencies = [
- "aws-config",
- "aws-credential-types",
- "aws-sdk-dynamodb",
- "aws-sdk-elasticache",
- "aws-sdk-rds",
- "aws-smithy-http-client",
- "aws-types",
- "base64 0.22.1",
- "bson",
- "calamine",
- "directories",
- "encoding_rs",
- "encoding_rs_io",
- "futures-util",
- "ignore",
- "jiff 1.1.1",
- "keyring",
- "log",
- "md-5",
- "mysql_async",
- "postgres-protocol",
- "quick-xml 0.42.0",
- "rdg-sql",
- "regex",
- "ring",
- "rusqlite",
- "rust_xlsxwriter",
- "rustls",
- "rustls-native-certs",
- "serde",
- "serde_json",
- "similar",
- "stringprep",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-postgres",
- "tokio-postgres-rustls",
- "tokio-rustls",
- "unicode-width",
- "uuid",
- "win32job",
-]
-
-[[package]]
-name = "rdg-sql"
-version = "0.1.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
 name = "read-fonts"
 version = "0.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7097,6 +7016,87 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "ripgrip-app"
+version = "0.1.0"
+dependencies = [
+ "gpui-kit",
+ "gpui_platform_apple",
+ "gpui_renderer_wgpu",
+ "log",
+ "lsp-types",
+ "proc-macro2",
+ "resvg",
+ "ripgrip-db",
+ "ripgrip-sql",
+ "rusqlite",
+ "rust_xlsxwriter",
+ "serde",
+ "serde_json",
+ "syn 2.0.119",
+ "sys-locale",
+ "tempfile",
+ "tokio",
+ "unicode-width",
+ "uuid",
+ "winresource",
+]
+
+[[package]]
+name = "ripgrip-db"
+version = "0.1.0"
+dependencies = [
+ "aws-config",
+ "aws-credential-types",
+ "aws-sdk-dynamodb",
+ "aws-sdk-elasticache",
+ "aws-sdk-rds",
+ "aws-smithy-http-client",
+ "aws-types",
+ "base64 0.22.1",
+ "bson",
+ "calamine",
+ "directories",
+ "encoding_rs",
+ "encoding_rs_io",
+ "futures-util",
+ "ignore",
+ "jiff 1.1.1",
+ "keyring",
+ "log",
+ "md-5",
+ "mysql_async",
+ "postgres-protocol",
+ "quick-xml 0.42.0",
+ "regex",
+ "ring",
+ "ripgrip-sql",
+ "rusqlite",
+ "rust_xlsxwriter",
+ "rustls",
+ "rustls-native-certs",
+ "serde",
+ "serde_json",
+ "similar",
+ "stringprep",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-postgres",
+ "tokio-postgres-rustls",
+ "tokio-rustls",
+ "unicode-width",
+ "uuid",
+ "win32job",
+]
+
+[[package]]
+name = "ripgrip-sql"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

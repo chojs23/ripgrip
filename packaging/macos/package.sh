@@ -12,7 +12,7 @@ export MACOSX_DEPLOYMENT_TARGET=11.0
 RIPGRIP_BUILD=${GITHUB_SHA:-$(git rev-parse HEAD)}
 export RIPGRIP_BUILD
 cargo build --locked --release
-version=$(cargo pkgid -p rdg-app | sed 's/.*[#@]//')
+version=$(cargo pkgid -p ripgrip-app | sed 's/.*[#@]//')
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -20,7 +20,7 @@ contents=$work/ripgrip.app/Contents
 mkdir -p "$contents/MacOS" "$contents/Resources/licenses" target/packages
 cp target/release/ripgrip "$contents/MacOS/"
 cp packaging/macos/icon.icns "$contents/Resources/"
-cp LICENSE THIRD_PARTY.md packaging/licenses.html crates/rdg-app/assets/fonts/*-LICENSE.txt \
+cp LICENSE THIRD_PARTY.md packaging/licenses.html crates/ripgrip-app/assets/fonts/*-LICENSE.txt \
   "$contents/Resources/licenses/"
 sed -e "s/@VERSION@/$version/" -e "s/@MINIMUM@/$MACOSX_DEPLOYMENT_TARGET/" packaging/macos/Info.plist >"$contents/Info.plist"
 codesign --force --options runtime --sign "${SIGN_IDENTITY:--}" "$work/ripgrip.app"

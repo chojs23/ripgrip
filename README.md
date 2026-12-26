@@ -48,7 +48,7 @@ The user interface tests click through the real app without opening a window. To
 see what they see:
 
 ```sh
-RDG_SCREENSHOTS=/tmp/shots cargo test -p rdg-app
+RIPGRIP_SCREENSHOTS=/tmp/shots cargo test -p ripgrip-app
 ```
 
 ## License

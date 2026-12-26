@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes crates/rdg-db/assets/world.bin, the background of the map view.
+"""Makes crates/ripgrip-db/assets/world.bin, the background of the map view.
 
 The outlines and cities are from Natural Earth (https://www.naturalearthdata.com), which is in the
 public domain. Put these files of https://github.com/nvkelso/natural-earth-vector (folder geojson)
@@ -8,7 +8,7 @@ into a folder, and give it as the argument:
     ne_10m_land  ne_10m_lakes  ne_10m_admin_0_boundary_lines_land  ne_10m_populated_places
 
 The outlines come without most of their points, as nobody sees a bay of 500 metres here, and they
-would be ten times as large. `crates/rdg-db/src/map/world.rs` reads the result and explains it.
+would be ten times as large. `crates/ripgrip-db/src/map/world.rs` reads the result and explains it.
 """
 
 import json
@@ -21,7 +21,7 @@ LAKE_TOLERANCE = 0.01
 SMALLEST_LAKE = 0.15
 STEPS_PER_DEGREE = 1000
 
-OUTPUT = Path(__file__).parent.parent / "crates/rdg-db/assets/world.bin"
+OUTPUT = Path(__file__).parent.parent / "crates/ripgrip-db/assets/world.bin"
 
 
 def features(folder, name):

@@ -1,0 +1,518 @@
+//! What the menus of the tree offer.
+
+use gpui_kit::{
+    App, Context, Entity, Window,
+    assets::IconName,
+    component::{
+        Icon,
+        menu::{PopupMenu, PopupMenuItem},
+    },
+    prelude::{FluentBuilder as _, *},
+    px,
+};
+use ripgrip_db::{
+    DataSource, DbObject, Engine, ObjectKind, Settings, SourceColor, TableKind,
+    change::{self, Item},
+    client_tools::Tool,
+    grants::Securable,
+    source_folders::{self, Moved, parent},
+    template,
+};
+use uuid::Uuid;
+
+use super::tree::{Node, Target, ddl_of, names, open_object, opening, removal, search_scope};
+use crate::{
+    action::{Action, DdlPlace},
+    language::tr,
+    settings,
+    source_dialog::color_name,
+    theme::{self, dp},
+    workspace::Workspace,
+};
+
+pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone + 'static) -> PopupMenu {
+    let (join, find) = (emit.clone(), emit.clone());
+    Engine::ALL
+        .into_iter()
+        .fold(menu.min_w(px(160.)), |menu, engine| {
+            let emit = emit.clone();
+            menu.item(PopupMenuItem::new(engine.label()).on_click(move |_, _, cx| emit(Action::NewSource(engine), cx)))
+        })
+        .item(
+            PopupMenuItem::new(tr!("Several Data Sources"))
+                .on_click(move |_, _, cx| join(Action::NewJoiningSource, cx)),
+        )
+        .separator()
+        .item(
+            PopupMenuItem::new(tr!("Find in AWS Account…"))
+                .on_click(move |_, _, cx| find(Action::FindInCloud(None), cx)),
+        )
+        .item(PopupMenuItem::new(tr!("Paste Data Source")).on_click(move |_, _, cx| emit(Action::PasteSources, cx)))
+}
+
+/// What the explorer shows.
+pub(super) fn look_menu(
+    menu: PopupMenu,
+    workspace: Entity<Workspace>,
+    emit: impl Fn(Action, &mut App) + Clone + 'static,
+    now: &Settings,
+) -> PopupMenu {
+    type Change = fn(&mut Settings);
+    let item = |label: &'static str, is_on: bool, change: Change| {
+        let (workspace, emit) = (workspace.clone(), emit.clone());
+        PopupMenuItem::new(label).checked(is_on).on_click(move |_, _, cx| {
+            if let Err(error) = settings::change(&workspace, cx, change) {
+                emit(Action::error(error.message), cx);
+            }
+        })
+    };
+    let look = &now.explorer;
+    menu.item(item(tr!("Folders for Tables, Views and Routines"), look.object_folders, |settings| {
+        settings.explorer.object_folders ^= true;
+    }))
+    .item(item(tr!("Folders for Columns, Keys and Indexes"), look.part_folders, |settings| {
+        settings.explorer.part_folders ^= true;
+    }))
+    .item(item(tr!("Empty Folders"), look.empty_folders, |settings| settings.explorer.empty_folders ^= true))
+    .item(item(tr!("Sort Columns by Name"), look.sort_columns, |settings| settings.explorer.sort_columns ^= true))
+    .separator()
+    .item(item(tr!("Types and Other Details"), look.details, |settings| settings.explorer.details ^= true))
+    .item(item(tr!("Comments of Tables and Columns"), look.comments, |settings| settings.explorer.comments ^= true))
+    .separator()
+    .item(item(tr!("Show a table with a single click"), now.preview_tabs, |settings| settings.preview_tabs ^= true))
+}
+
+/// Where data sources are now, and how they look. Its menus change that.
+struct Arrangement {
+    moved: Moved,
+    /// With those in a folder.
+    sources: Vec<Uuid>,
+    /// `None` if they have several.
+    color: Option<Option<SourceColor>>,
+    folder: String,
+    /// All that there are.
+    folders: Vec<String>,
+}
+
+impl Arrangement {
+    /// `None` if these are not only data sources, or a single folder of them.
+    fn of(nodes: &[Node], workspace: &Workspace) -> Option<Self> {
+        let moved = match nodes {
+            [Node { target: Target::SourceFolder(path), .. }] => Moved::Folder(path.clone()),
+            _ => {
+                let ids = nodes.iter().map(|node| (node.target == Target::Source).then_some(node.source));
+                Moved::Sources(ids.collect::<Option<_>>()?)
+            }
+        };
+        let is_in = |source: &&DataSource| match &moved {
+            Moved::Sources(ids) => ids.contains(&source.id),
+            Moved::Folder(path) => source.folder == *path || source.folder.starts_with(&format!("{path}/")),
+        };
+        let sources: Vec<&DataSource> = workspace.sources().iter().filter(is_in).collect();
+        let first = sources.first()?;
+        let color = sources.iter().all(|source| source.color == first.color).then_some(first.color);
+        let folder = match &moved {
+            Moved::Sources(_) => first.folder.clone(),
+            Moved::Folder(path) => parent(path).to_owned(),
+        };
+        let sources = sources.iter().map(|source| source.id).collect();
+        Some(Self { sources, color, folder, folders: source_folders::folders(workspace.sources()), moved })
+    }
+
+    fn items(
+        self,
+        menu: PopupMenu,
+        emit: impl Fn(Action, &mut App) + Clone + 'static,
+        window: &mut Window,
+        cx: &mut Context<PopupMenu>,
+    ) -> PopupMenu {
+        let Self { moved, sources, color: now, folder, folders } = self;
+        let item = move |label: String, action: Action| {
+            let emit = emit.clone();
+            PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
+        };
+        let colored = item.clone();
+        let menu = menu.submenu(tr!("Color"), window, cx, move |menu, _, _| {
+            std::iter::once(None).chain(SourceColor::ALL.map(Some)).fold(menu, |menu, color| {
+                let action = Action::ColorSources { sources: sources.clone(), color };
+                let icon = color
+                    .map(|color| Icon::new(IconName::Database).size(dp(14.)).text_color(theme::source_color(color)));
+                let item = colored(color_name(color).to_owned(), action).checked(now == Some(color));
+                menu.item(match icon {
+                    Some(icon) => item.icon(icon),
+                    None => item,
+                })
+            })
+        });
+        menu.submenu(tr!("Move"), window, cx, move |menu, _, _| {
+            let is_one = !matches!(&moved, Moved::Sources(ids) if ids.len() > 1);
+            let shift = |up| Action::ShiftSources { moved: moved.clone(), up };
+            let to =
+                |folder: &str| Action::MoveSources { moved: moved.clone(), folder: folder.to_owned(), before: None };
+            let menu = menu.when(is_one, |menu| {
+                menu.item(item(tr!("Up").into(), shift(true))).item(item(tr!("Down").into(), shift(false))).separator()
+            });
+            let menu = menu.item(item(tr!("Top Level").into(), to("")).checked(folder.is_empty()));
+            let others = folders.iter().filter(|path| moved != Moved::Folder((*path).clone()));
+            others
+                .fold(menu, |menu, path| menu.item(item(path.clone(), to(path)).checked(*path == folder)))
+                .separator()
+                .item(item(tr!("New Folder…").into(), Action::NewSourceFolder(moved.clone())))
+        })
+    }
+}
+
+/// The menu of these lines. Usually there is one.
+pub(super) fn context_menu(
+    menu: PopupMenu,
+    nodes: &[Node],
+    workspace: &Entity<Workspace>,
+    emit: impl Fn(Action, &mut App) + Clone + 'static,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let [node] = nodes else { return several_menu(menu, nodes, workspace, emit, window, cx) };
+    let menu = open_menu(menu, node, workspace, emit.clone(), window, cx);
+    let workspace = workspace.read(cx);
+    // It takes a connection to look at rights, so the password is known by then.
+    let is_connected = workspace.catalog(node.source).is_some();
+    let Some(source) = workspace.source(node.source) else { return menu };
+    let menu = if is_connected { rights_menu(menu, node, source.engine, emit.clone()) } else { menu };
+    let menu = tool_menu(menu, node, source, is_connected, emit.clone());
+    if source.read_only { menu } else { change_menu(menu, node, source, emit) }
+}
+
+/// Offers what `pg_dump` and its like can do.
+fn tool_menu(
+    menu: PopupMenu,
+    node: &Node,
+    DataSource { engine, read_only, .. }: &DataSource,
+    is_connected: bool,
+    emit: impl Fn(Action, &mut App) + Clone + 'static,
+) -> PopupMenu {
+    let Some(tool) = Tool::dump(*engine).filter(|_| is_connected) else { return menu };
+    let (schema, table) = match &node.target {
+        Target::Database if *engine == Engine::Postgres => (None, None),
+        Target::Schema(schema) => (Some(schema.clone()), None),
+        Target::Object(DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) }) => {
+            (Some(schema.clone()), Some(name.clone()))
+        }
+        _ => return menu,
+    };
+    let source = node.source;
+    // A backup of PostgreSQL knows its schemas itself.
+    let can_restore = !read_only && table.is_none() && (schema.is_none() || *engine == Engine::Mysql);
+    let restore = can_restore.then(|| Action::Restore { source, schema: schema.clone() });
+    let back_up = Action::BackUp { source, schema, table };
+    let item = |label: String, action: Action| {
+        let emit = emit.clone();
+        PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
+    };
+    menu.separator()
+        .item(item(tr!("Back Up with {program}…", program = tool.name()), back_up))
+        .when_some(restore, |menu, restore| menu.item(item(tr!("Restore a Backup…").to_owned(), restore)))
+}
+
+/// Offers to show who may do what. With a read-only data source, that is all there is to it.
+fn rights_menu(
+    menu: PopupMenu,
+    node: &Node,
+    engine: Engine,
+    emit: impl Fn(Action, &mut App) + Clone + 'static,
+) -> PopupMenu {
+    let source = node.source;
+    let on = match &node.target {
+        _ if !engine.has_users() => None,
+        Target::Source if engine == Engine::Mysql => Some(Securable::Server),
+        Target::Database if engine == Engine::Postgres => Some(Securable::Database(node.label.to_string())),
+        Target::Schema(schema) => Some(Securable::Schema(schema.clone())),
+        Target::Object(object) => Some(Securable::Object(object.clone())),
+        _ => None,
+    };
+    let has_roles = engine.has_users() && matches!(node.target, Target::Source | Target::Database);
+    let roles = has_roles.then_some((tr!("Users and Roles…"), Action::ShowRoles(source)));
+    let grants = on.map(|on| (tr!("Permissions…"), Action::ShowGrants { source, on }));
+    let menu = menu.when(roles.is_some() || grants.is_some(), PopupMenu::separator);
+    roles.into_iter().chain(grants).fold(menu, |menu, (label, action)| {
+        let emit = emit.clone();
+        menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx)))
+    })
+}
+
+/// Offers everything that leaves the database as it is.
+fn open_menu(
+    menu: PopupMenu,
+    node: &Node,
+    workspace: &Entity<Workspace>,
+    emit: impl Fn(Action, &mut App) + Clone + 'static,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let known = workspace.read(cx);
+    let engine = known.source(node.source).map_or(Engine::Sqlite, |source| source.engine);
+    let joins = known.source(node.source).is_some_and(|source| source.joins);
+    // With several databases, the schemas are under one of them.
+    let has_schemas = known.catalog(node.source).is_some_and(|catalog| {
+        !joins && catalog.schemas.len() > 1 && (node.target == Target::Database || catalog.databases.is_empty())
+    });
+    let arrangement = Arrangement::of(std::slice::from_ref(node), known);
+    let item = |label: &'static str, action: Action| {
+        let emit = emit.clone();
+        PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
+    };
+    let search = find_in_data(std::slice::from_ref(node), engine).filter(|_| !joins);
+    let beside = opening(node).map(|action| item(tr!("Open in Right Split"), Action::OpenBeside(Box::new(action))));
+    let source = node.source;
+    let menu = menu.min_w(px(180.));
+    let arrange = |menu: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>| match arrangement {
+        Some(arrangement) => arrangement.items(menu, emit.clone(), window, cx),
+        None => menu,
+    };
+    match &node.target {
+        Target::SourceFolder(path) => {
+            let new = emit.clone();
+            let menu = menu
+                .submenu(tr!("New Data Source"), window, cx, move |menu, _, _| new_source_menu(menu, new.clone()))
+                .separator();
+            arrange(menu, window, cx)
+                .item(item(tr!("Rename…"), Action::RenameSourceFolder(path.clone())))
+                .item(item(tr!("Dissolve Folder"), Action::DissolveSourceFolder(path.clone())))
+                .separator()
+                .item(item(tr!("Copy Name"), Action::Copy(node.label.to_string())))
+        }
+        Target::Source => menu
+            .item(item(tr!("New Query Console"), Action::NewConsole(source)))
+            .when(!joins, |menu| menu.item(item(tr!("Refresh"), Action::Refresh(source))))
+            .when(has_schemas, |menu| menu.item(item(tr!("Choose Schemas…"), Action::ChooseSchemas(source))))
+            .when(!joins, |menu| menu.item(item(tr!("Show Status"), Action::ShowStatus(source))))
+            .when(engine == Engine::Redis, |menu| menu.item(item(tr!("Show Channels"), Action::ShowChannels(source))))
+            .when(engine == Engine::DynamoDb, |menu| {
+                menu.item(item(tr!("Find More in This Account…"), Action::FindInCloud(Some(source))))
+            })
+            .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
+            .separator()
+            .item(item(tr!("Properties…"), Action::EditSource(source)))
+            .item(item(tr!("Copy"), Action::CopySources(vec![source])))
+            .item(item(tr!("Duplicate"), Action::DuplicateSource(source)))
+            .map(|menu| arrange(menu, window, cx))
+            .item(item(tr!("Remove…"), Action::RemoveSources(vec![source])))
+            .separator()
+            .item(item(tr!("Copy Name"), Action::Copy(node.label.to_string()))),
+        Target::Database => menu
+            .item(item(tr!("New Query Console"), Action::NewConsole(source)))
+            .item(item(tr!("Refresh"), Action::Refresh(source)))
+            .when(has_schemas, |menu| menu.item(item(tr!("Choose Schemas…"), Action::ChooseSchemas(source))))
+            .item(item(tr!("Show Status"), Action::ShowStatus(source)))
+            .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
+            .separator()
+            .item(item(tr!("Copy Name"), Action::Copy(node.label.to_string()))),
+        Target::Keys => menu
+            .item(item(tr!("Show Keys"), Action::OpenKeys(source)))
+            .when_some(beside, PopupMenu::item)
+            .item(item(tr!("New Query Console"), Action::NewConsole(source)))
+            .item(item(tr!("Refresh"), Action::Refresh(source))),
+        Target::Schema(name) => menu
+            .item(item(tr!("New Query Console"), Action::NewConsole(source)))
+            .item(item(tr!("Refresh"), Action::Refresh(source)))
+            .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
+            .when(engine.is_relational(), |menu| {
+                let schema = name.clone();
+                menu.item(item(
+                    tr!("Show Diagram"),
+                    Action::ShowDiagram { source, schema: schema.clone(), table: None },
+                ))
+                .when(engine.can_compare(), |menu| {
+                    let compare = Action::CompareStructure { source, schema: schema.clone() };
+                    menu.item(item(tr!("Compare Structure…"), compare))
+                })
+                .item(item(tr!("Dump to SQL File…"), Action::Dump { source, schema, table: None }))
+            })
+            .item(item(tr!("Hide Schema"), Action::HideSchema { source, schema: name.clone() }))
+            .separator()
+            .item(item(tr!("Copy Name"), Action::Copy(name.clone()))),
+        Target::Console(console) => menu
+            .item(item(tr!("Open"), Action::OpenConsole(console.clone())))
+            .when_some(beside, PopupMenu::item)
+            .item(item(tr!("Delete…"), Action::DeleteConsoles(vec![console.clone()]))),
+        Target::Object(object) => {
+            let is_table = matches!(object.kind, ObjectKind::Table(_));
+            menu.when(is_table, |menu| menu.item(item(tr!("Open Data"), open_object(source, object))))
+                .when_some(beside, PopupMenu::item)
+                .when_some(template::call(engine, object), |menu, sql| {
+                    menu.item(item(tr!("Call in Console"), Action::NewQuery { source, sql }))
+                })
+                .item(item(tr!("Show DDL"), Action::ShowDdl { source, object: object.clone(), column: None }))
+                .map(|menu| ddl_items(menu, std::slice::from_ref(node), engine, &emit))
+                .item(item(tr!("New Query Console"), Action::NewConsole(source)))
+                .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
+                .when(is_table && engine.is_relational(), |menu| {
+                    menu.item(item(tr!("Copy Table to…"), Action::CopyTable { source, table: object.clone() }))
+                })
+                .when(object.kind == ObjectKind::Table(TableKind::Table) && engine.is_relational(), |menu| {
+                    let (schema, table) = (object.schema.clone(), Some(object.name.clone()));
+                    let diagram = Action::ShowDiagram { source, schema: schema.clone(), table: table.clone() };
+                    menu.item(item(tr!("Show Diagram"), diagram))
+                        .item(item(tr!("Compare Data…"), Action::CompareRows { source, table: object.clone() }))
+                        .item(item(tr!("Dump to SQL File…"), Action::Dump { source, schema, table }))
+                })
+                .separator()
+                .item(item(tr!("Copy Name"), Action::Copy(object.name.clone())))
+        }
+        Target::Part(_) | Target::Message => menu.item(item(tr!("Copy"), Action::Copy(node.label.to_string()))),
+        Target::Folder | Target::Tables(_) => menu.item(item(tr!("Refresh"), Action::Refresh(source))),
+    }
+}
+
+/// For several lines, with what makes sense for all of them.
+fn several_menu(
+    menu: PopupMenu,
+    nodes: &[Node],
+    workspace: &Entity<Workspace>,
+    emit: impl Fn(Action, &mut App) + Clone + 'static,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let arrangement = Arrangement::of(nodes, workspace.read(cx));
+    let sources = arrangement.as_ref().map(|arrangement| Action::CopySources(arrangement.sources.clone()));
+    let item = |label: &'static str, actions: Vec<Action>| {
+        let emit = emit.clone();
+        PopupMenuItem::new(label).on_click(move |_, _, cx| actions.iter().for_each(|action| emit(action.clone(), cx)))
+    };
+    let all = |action: fn(&Node) -> Option<Action>| nodes.iter().map(action).collect::<Option<Vec<_>>>();
+    let refresh = all(|node| (node.target == Target::Source).then_some(Action::Refresh(node.source)));
+    let removal = removal(nodes).filter(|action| match action {
+        Action::Drop { source, items } => workspace.read(cx).source(*source).is_some_and(|source| {
+            !source.read_only && items.iter().all(|item| change::drop(source.engine, item, false).is_some())
+        }),
+        _ => true,
+    });
+    let engine = workspace.read(cx).source(nodes[0].source).map(|source| source.engine);
+    menu.min_w(px(180.))
+        .when_some(all(opening), |menu, open| menu.item(item(tr!("Open"), open)))
+        .when_some(refresh, |menu, refresh| menu.item(item(tr!("Refresh"), refresh)))
+        .when_some(sources, |menu, copy| menu.item(item(tr!("Copy"), vec![copy])))
+        .when_some(names(nodes), |menu, names| menu.item(item(tr!("Copy Names"), vec![Action::Copy(names)])))
+        .when_some(engine, |menu, engine| ddl_items(menu, nodes, engine, &emit))
+        .when_some(engine.and_then(|engine| find_in_data(nodes, engine)), |menu, search| {
+            menu.item(item(tr!("Find in Data…"), vec![search]))
+        })
+        .when_some(arrangement, |menu, arrangement| arrangement.items(menu.separator(), emit.clone(), window, cx))
+        .when_some(removal, |menu, removal| {
+            let label = match removal {
+                Action::RemoveSources(_) => tr!("Remove…"),
+                Action::DeleteConsoles(_) => tr!("Delete…"),
+                _ => tr!("Drop…"),
+            };
+            menu.separator().item(item(label, vec![removal]))
+        })
+}
+
+fn find_in_data(nodes: &[Node], engine: Engine) -> Option<Action> {
+    let (source, scope) = search_scope(nodes).filter(|_| engine.is_relational())?;
+    Some(Action::FindInData { source, scope })
+}
+
+fn ddl_items(
+    menu: PopupMenu,
+    nodes: &[Node],
+    engine: Engine,
+    emit: &(impl Fn(Action, &mut App) + Clone + 'static),
+) -> PopupMenu {
+    // DynamoDB describes a table with JSON, which no console can run.
+    let to_console = ddl_of(nodes, DdlPlace::Console).filter(|_| engine != Engine::DynamoDb);
+    let copy = ddl_of(nodes, DdlPlace::Clipboard);
+    let items = [(tr!("DDL to Console"), to_console), (tr!("Copy DDL"), copy)];
+    items.into_iter().filter_map(|(label, action)| Some((label, action?))).fold(menu, |menu, (label, action)| {
+        let emit = emit.clone();
+        menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx)))
+    })
+}
+
+/// Offers the changes that the engine has statements for.
+fn change_menu(
+    menu: PopupMenu,
+    node: &Node,
+    DataSource { engine, database, .. }: &DataSource,
+    emit: impl Fn(Action, &mut App) + Clone + 'static,
+) -> PopupMenu {
+    let (source, engine) = (node.source, *engine);
+    let is_relational = engine.is_relational();
+    if !is_relational && engine != Engine::MongoDb {
+        return menu;
+    }
+    let mut entries = Vec::new();
+    let can_have_schemas = match node.target {
+        Target::Database => engine.has_databases(),
+        // With a database in its settings, the explorer would not show another one.
+        Target::Source => engine == Engine::Mysql && database.is_empty(),
+        _ => false,
+    };
+    if can_have_schemas {
+        entries.push((tr!("New Schema…"), Action::NewSchema(source)));
+    }
+    if let Target::Schema(schema) | Target::Tables(schema) = &node.target
+        && is_relational
+    {
+        entries.push((tr!("New Table…"), Action::EditTable { source, schema: schema.clone(), table: None }));
+        entries.push((tr!("Import File as New Table…"), Action::ImportNew { source, schema: schema.clone() }));
+    }
+    if engine == Engine::MongoDb {
+        let in_console = |sql| Action::NewQuery { source, sql };
+        match &node.target {
+            Target::Schema(schema) | Target::Tables(schema) => {
+                entries.push((tr!("New Collection in Console"), in_console(template::collection(schema))));
+            }
+            // A database starts with its first collection.
+            Target::Source => {
+                let name = if database.is_empty() { "new_database" } else { database };
+                entries.push((tr!("New Collection in Console"), in_console(template::collection(name))));
+            }
+            Target::Object(table) if table.kind == ObjectKind::Table(TableKind::Table) => {
+                entries.push((tr!("New Index in Console"), in_console(template::index(table))));
+            }
+            _ => {}
+        }
+    }
+    if let Target::Schema(schema) = &node.target {
+        entries.push((tr!("New View in Console"), Action::NewQuery { source, sql: template::view(engine, schema) }));
+    }
+    let schema_to_run_in = match &node.target {
+        Target::Source | Target::Database => Some(None),
+        Target::Schema(schema) => Some(Some(schema.clone())),
+        _ => None,
+    };
+    entries.extend(
+        schema_to_run_in
+            .filter(|_| is_relational)
+            .map(|schema| (tr!("Run SQL File…"), Action::RunFile { source, schema })),
+    );
+    entries.extend(
+        node.target.table_to_edit(source).filter(|_| is_relational).map(|action| (tr!("Modify Table…"), action)),
+    );
+    if let Target::Object(object @ DbObject { kind: ObjectKind::Routine { .. }, .. }) = &node.target
+        && engine == Engine::Postgres
+    {
+        entries.push((tr!("Debug…"), Action::Debug { source, object: object.clone() }));
+    }
+    if let Some(item) = node.target.item() {
+        if change::rename(engine, &item, "name").is_some() {
+            entries.push((tr!("Rename…"), Action::Rename { source, item: item.clone() }));
+        }
+        if let Item::Object(table) = &item
+            && table.kind == ObjectKind::Table(TableKind::Table)
+        {
+            if is_relational {
+                entries.push((tr!("Import File…"), Action::Import { source, table: table.clone() }));
+            }
+            entries.push((tr!("Truncate…"), Action::Truncate { source, table: table.clone() }));
+        }
+        if change::drop(engine, &item, false).is_some() {
+            entries.push((tr!("Drop…"), Action::Drop { source, items: vec![item] }));
+        }
+    }
+    let menu = menu.when(!entries.is_empty(), PopupMenu::separator);
+    entries.into_iter().fold(menu, |menu, (label, action)| {
+        let emit = emit.clone();
+        menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx)))
+    })
+}

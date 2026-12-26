@@ -1,0 +1,743 @@
+//! What the editor knows about SQL. None of this needs a server.
+
+use ripgrip_db::{
+    Catalog, ColumnInfo, Engine, ForeignKey, Index, Routine, RoutineKind, Schema, Table, TableKind,
+    code::{Check, changes, check, describe, extend, fix_all, hints, merge, surround, usages},
+    complete::{Clause, Template, complete, complete_clause},
+};
+
+fn column(name: &str, type_name: &str) -> ColumnInfo {
+    ColumnInfo { name: name.into(), type_name: type_name.into(), ..ColumnInfo::default() }
+}
+
+fn table(name: &str, columns: Vec<ColumnInfo>, foreign_keys: Vec<ForeignKey>) -> Table {
+    Table { name: name.into(), kind: TableKind::Table, comment: None, columns, indexes: Vec::new(), foreign_keys }
+}
+
+/// Customers with orders.
+fn shop() -> Catalog {
+    let id = || ColumnInfo { primary_key: true, not_null: true, identity: true, ..column("id", "integer") };
+    let key = ForeignKey {
+        name: "orders_customer_id_fkey".into(),
+        columns: vec!["customer_id".into()],
+        target_schema: "public".into(),
+        target_table: "customers".into(),
+        target_columns: vec!["id".into()],
+    };
+    let customers = vec![id(), ColumnInfo { not_null: true, ..column("name", "text") }, column("city", "text")];
+    let total = ColumnInfo { generated: true, ..column("total", "numeric") };
+    let orders = vec![id(), column("customer_id", "integer"), column("placed", "date"), total];
+    let tables = vec![table("customers", customers, Vec::new()), table("orders", orders, vec![key])];
+    let public = Schema { name: "public".into(), tables, routines: Vec::new() };
+    Catalog { schemas: vec![public], default_schema: Some("public".into()), ..Catalog::default() }
+}
+
+/// The text without its first `|`, which stands for the caret.
+fn at_caret(text: &str) -> (String, usize) {
+    (text.replacen('|', "", 1), text.find('|').expect("caret marker"))
+}
+
+/// Puts `[` and `]` around every usage of the name at the caret.
+fn marked(text: &str) -> String {
+    let (mut text, offset) = at_caret(text);
+    let found = usages(Some(&shop()), Engine::Postgres, &text, offset, true).expect("a name");
+    for place in found.places.into_iter().rev() {
+        text.insert(place.end, ']');
+        text.insert(place.start, '[');
+    }
+    text
+}
+
+#[test]
+fn finds_every_usage_of_a_name() {
+    // An alias belongs to its own query, also if another one uses the same.
+    assert_eq!(
+        marked("select c|.name from customers c where exists (select 1 from orders c where c.id = 1) and c.city = 'x'"),
+        "select [c].name from customers [c] where exists (select 1 from orders c where c.id = 1) and [c].city = 'x'"
+    );
+    // The name of a CTE ends with its statement.
+    assert_eq!(
+        marked(
+            "with recent as (select id from orders) select * from rec|ent r join recent on true; select * from recent"
+        ),
+        "with [recent] as (select id from orders) select * from [recent] r join [recent] on true; select * from recent"
+    );
+    // A column is the same through subqueries, stars and other statements.
+    assert_eq!(
+        marked(
+            "select s.customer_id from (select * from orders) s order by customer|_id; update orders set customer_id = 1"
+        ),
+        "select s.[customer_id] from (select * from orders) s order by [customer_id]; update orders set [customer_id] = 1"
+    );
+    // The name of a result column hides it from there on.
+    assert_eq!(
+        marked("select s.who from (select c.name as wh|o from customers c) s order by who"),
+        "select s.[who] from (select c.name as [who] from customers c) s order by [who]"
+    );
+    assert_eq!(
+        marked(
+            "insert into customers (na|me, city) values ('a', 'b') on conflict (name) do update set city = excluded.city, name = excluded.name"
+        ),
+        "insert into customers ([name], city) values ('a', 'b') on conflict ([name]) do update set city = excluded.city, [name] = excluded.[name]"
+    );
+}
+
+#[test]
+fn extends_the_selection_step_by_step() {
+    let (text, offset) = at_caret("select 1; select name from customers where city = low|er('X') and id > 3");
+    let mut selection = offset..offset;
+    let mut steps = Vec::new();
+    while selection != (0..text.len()) {
+        selection = extend(Engine::Postgres, &text, selection);
+        steps.push(text[selection.clone()].to_owned());
+    }
+    let condition = "city = lower('X')";
+    let clause = format!("{condition} and id > 3");
+    let statement = format!("select name from customers where {clause}");
+    assert_eq!(steps, ["lower", "lower('X')", condition, &clause, &format!("where {clause}"), &statement, &text]);
+}
+
+/// The messages of all problems, each after the text that it is about.
+fn problems(engine: Engine, text: &str) -> Vec<String> {
+    let found = check(Some(&shop()), engine, text, false);
+    found.into_iter().map(|problem| format!("{}: {}", &text[problem.range], problem.message)).collect()
+}
+
+/// The text after the first fix of its first problem.
+fn fixed(engine: Engine, text: &str) -> String {
+    let problem = check(Some(&shop()), engine, text, false).into_iter().next().expect("a problem");
+    let mut text = text.to_owned();
+    let mut edits = problem.fixes.into_iter().next().expect("a fix").edits;
+    edits.sort_by_key(|edit| edit.range.start);
+    for edit in edits.into_iter().rev() {
+        text.replace_range(edit.range, &edit.text);
+    }
+    text
+}
+
+#[test]
+fn finds_mistakes_with_names() {
+    let problems = |text| problems(Engine::Postgres, text);
+    assert_eq!(problems("select * from custmers"), ["custmers: There is no table or view custmers."]);
+    assert_eq!(problems("select nme from customers"), ["nme: There is no column nme."]);
+    assert_eq!(problems("select c.nme from customers c"), ["nme: customers has no column nme."]);
+    assert_eq!(problems("select x.name from customers c"), ["x: Nothing in FROM is called x."]);
+    assert_eq!(
+        problems("select id from customers c join orders o on o.customer_id = c.id"),
+        ["id: id could be from c or o."]
+    );
+    assert_eq!(
+        problems("select name as who from customers where who = 'x'"),
+        ["who: who is the name of a result column, which only GROUP BY, HAVING and ORDER BY can use."]
+    );
+    assert_eq!(problems("with a as (select 1) select name from customers"), ["a: Nothing uses a."]);
+    assert_eq!(problems("select s.city from (select name from customers) s"), ["city: s has no column city."]);
+}
+
+#[test]
+fn finds_mistakes_with_rows() {
+    let problems = |text| problems(Engine::Postgres, text);
+    assert_eq!(
+        problems("insert into customers (name, city, name) values ('a', null)"),
+        ["name: name is there twice.", "'a', null: 2 values for 3 columns."]
+    );
+    assert_eq!(
+        problems("insert into orders (customer_id, total) select id, name, city from customers"),
+        ["select: 3 values for 2 columns."]
+    );
+    assert_eq!(problems("update customers set name = null where id = 1"), ["null: name cannot be NULL."]);
+    assert_eq!(problems("update orders set total = 5 where id = 1"), ["5: The database computes total itself."]);
+    assert_eq!(
+        problems("select city, name, count(*) from customers group by city"),
+        ["name: This is neither in GROUP BY nor in a function such as max()."]
+    );
+    assert_eq!(
+        problems("select city from customers where count(*) > 1 group by city"),
+        ["count(*): WHERE picks rows before they are grouped. Put this condition into HAVING."]
+    );
+    assert_eq!(
+        problems("select id from customers union select id, placed from orders"),
+        ["select: This side has 2 columns, and the first one 1."]
+    );
+    assert_eq!(
+        problems("select 1 from orders a join orders b on a.customer_id = a.customer_id"),
+        ["a.customer_id = a.customer_id: This compares a value with itself."]
+    );
+}
+
+#[test]
+fn offers_to_fix_what_it_finds() {
+    let postgres = |text| fixed(Engine::Postgres, text);
+    assert_eq!(postgres("select * from custmoers"), "select * from customers");
+    assert_eq!(
+        postgres("select id from customers c join orders o on o.customer_id = c.id"),
+        "select c.id from customers c join orders o on o.customer_id = c.id"
+    );
+    assert_eq!(
+        postgres("select c.name from customers c join orders o"),
+        "select c.name from customers c join orders o on o.customer_id = c.id"
+    );
+    assert_eq!(
+        postgres("select city, name, count(*) from customers group by city order by 1"),
+        "select city, name, count(*) from customers group by city, name order by 1"
+    );
+    assert_eq!(
+        postgres("with a as (select 1), b as (select 2 x) select x from b"),
+        "with b as (select 2 x) select x from b"
+    );
+    assert_eq!(postgres("select id from customers where city=null"), "select id from customers where city IS NULL");
+    assert_eq!(fixed(Engine::Mysql, "select count (*) from orders"), "select count(*) from orders");
+}
+
+/// Like the shop, with a table for every type and with routines.
+fn stock() -> Catalog {
+    let mut catalog = shop();
+    let index = |name: &str, column: &str| Index {
+        name: name.into(),
+        unique: false,
+        constraint: false,
+        partial: false,
+        columns: vec![column.into()],
+    };
+    let columns = vec![column("code", "varchar(5)"), column("price", "numeric"), column("made", "date")];
+    let indexes = vec![index("stock_made", "made")];
+    let schema = &mut catalog.schemas[0];
+    schema.tables.push(Table { indexes, ..table("stock", columns, Vec::new()) });
+    let routine = |name: &str, arguments: &str, kind| Routine { name: name.into(), arguments: arguments.into(), kind };
+    schema.routines = vec![
+        routine("tax", "price numeric, rate numeric", RoutineKind::Function),
+        routine("restock", "code text", RoutineKind::Procedure),
+    ];
+    catalog
+}
+
+fn problems_of_stock(engine: Engine, text: &str) -> Vec<String> {
+    let found = check(Some(&stock()), engine, text, false);
+    found.into_iter().map(|problem| format!("{}: {}", &text[problem.range], problem.message)).collect()
+}
+
+#[test]
+fn finds_mistakes_in_a_routine() {
+    let function = |variables: &str, steps: &str| {
+        let text = format!(
+            "CREATE FUNCTION f(p_id int) RETURNS int LANGUAGE plpgsql AS $$ DECLARE {variables} BEGIN {steps} END $$;"
+        );
+        problems(Engine::Postgres, &text)
+    };
+    assert_eq!(
+        function("n int;", "SELECT nme INTO n FROM customers WHERE id = p_id; nn := 1; RETURN n;"),
+        ["nme: There is no column or variable nme.", "nn: There is no variable nn."]
+    );
+    assert_eq!(
+        function("city text;", "SELECT name INTO city FROM customers WHERE city = 'Oslo' AND id = p_id; RETURN 1;"),
+        ["city: city is a column and a variable here, and PostgreSQL refuses that."]
+    );
+    assert_eq!(
+        function("n int;", "IF p_id = 1 THEN RETURN 1; END IF;"),
+        ["n: Nothing uses n.", "END: The function can get here without a RETURN, and then it fails."]
+    );
+    assert_eq!(
+        function("", "RAISE NOTICE '% of %', p_id; RETURN 1; p_id := 2;"),
+        ["'% of %', p_id: Places for values in the text: 2. Values: 1.", "p_id := 2: This never runs."]
+    );
+    assert_eq!(
+        problems(
+            Engine::Mysql,
+            "CREATE TRIGGER t BEFORE INSERT ON customers FOR EACH ROW BEGIN SELECT 1; SET NEW.town = 'Oslo'; END"
+        ),
+        [
+            "SELECT: Only a procedure can return the rows of a query. INTO keeps them in variables.",
+            "town: customers has no column town."
+        ]
+    );
+    assert_eq!(
+        fixed(Engine::Mysql, "CREATE PROCEDURE p(id INT) BEGIN DELETE FROM customers WHERE id = id; END"),
+        "CREATE PROCEDURE p(id INT) BEGIN DELETE FROM customers WHERE customers.id = id; END"
+    );
+}
+
+#[test]
+fn finds_values_that_cannot_be() {
+    let postgres = |text| problems_of_stock(Engine::Postgres, text);
+    assert_eq!(
+        postgres(
+            "insert into stock (code, price, made) values ('abcdef', 'cheap', '2024-02-30'), ('abc', '5', 'today')"
+        ),
+        [
+            "'abcdef': code holds at most 5 characters, and this has 6.",
+            "'cheap': price holds numbers, and this is none.",
+            "'2024-02-30': There is no such date or time.",
+        ]
+    );
+    assert_eq!(
+        postgres("select 1 from stock s where s.price in (1, 'x') and made between '2024-13-01' and '2025-01-01'"),
+        ["'x': price holds numbers, and this is none.", "'2024-13-01': There is no such date or time."]
+    );
+    assert_eq!(postgres("select date '2023-02-29'"), ["'2023-02-29': There is no such date or time."]);
+}
+
+#[test]
+fn finds_mistakes_with_calls() {
+    let postgres = |text| problems_of_stock(Engine::Postgres, text);
+    assert_eq!(postgres("select nullif(price) from stock"), ["nullif(price): nullif takes 2 arguments, not 1."]);
+    assert_eq!(
+        postgres(
+            "select round(price, 1, 2), substring(code from 1 for 2), rank(5) within group (order by price) from stock"
+        ),
+        ["round(price, 1, 2): round takes 1 to 2 arguments, not 3."]
+    );
+    assert_eq!(postgres("insert into stock (code) values (array_to_string(array['a', 'b'], ','))"), [""; 0]);
+    assert_eq!(postgres("select tax(1, 2, 3)"), ["tax(1, 2, 3): tax takes at most 2 arguments, not 3."]);
+    assert_eq!(postgres("select restock('a')"), ["restock: restock is a procedure, so it needs CALL."]);
+}
+
+#[test]
+fn finds_parts_that_do_nothing() {
+    let hints = |text: &str| {
+        let found = check(Some(&shop()), Engine::Postgres, text, false);
+        assert!(found.iter().all(|problem| problem.is_hint), "{found:?}");
+        let mut found: Vec<&str> = found.into_iter().map(|problem| &text[problem.range]).collect();
+        found.dedup();
+        found.join(" | ")
+    };
+    assert_eq!(
+        hints("select c.name as name, id as Id from customers as c order by id asc, name desc"),
+        "as name | asc"
+    );
+    assert_eq!(hints("select coalesce(city, null, name), coalesce(city, '-', name) from customers"), "null | name");
+    assert_eq!(hints("select 1 from customers c where exists (select 1 from orders limit 1) limit 1"), "limit 1");
+    assert_eq!(
+        hints("select s.id from (select id, name, city from customers order by city) s join orders o on o.id = s.id"),
+        "name | city"
+    );
+    assert_eq!(hints("with a as (select id, name from customers) select * from a"), "");
+}
+
+#[test]
+fn finds_mistakes_with_result_columns() {
+    let mysql = |text| problems_of_stock(Engine::Mysql, text);
+    assert_eq!(
+        mysql("select * from (select * from customers c join orders o on o.customer_id = c.id) t"),
+        ["*: id is there twice."]
+    );
+    assert_eq!(
+        fixed(
+            Engine::Postgres,
+            "create view v as select c.id, o.id from customers c join orders o on o.customer_id = c.id"
+        ),
+        "create view v as select c.id, o.id as o_id from customers c join orders o on o.customer_id = c.id"
+    );
+    assert_eq!(
+        problems(Engine::Postgres, "create view v as select id + 1 from customers"),
+        ["id + 1: This column gets a name that the server makes up. Give it one with AS."]
+    );
+    assert_eq!(
+        fixed(Engine::Postgres, "select lower(city) as city, count(*) from customers group by city"),
+        "select lower(city) as city, count(*) from customers group by lower(city)"
+    );
+}
+
+#[test]
+fn finds_mistakes_when_a_table_changes() {
+    let postgres = |text| problems_of_stock(Engine::Postgres, text);
+    assert_eq!(
+        postgres("alter table stock add column a int not null, add b int not null default 0, drop column made"),
+        [
+            "not null: The rows of the table get no value for this column, so it needs a DEFAULT.",
+            "made: This also changes the index stock_made.",
+        ]
+    );
+    assert_eq!(
+        problems_of_stock(Engine::Sqlite, "alter table stock drop column made"),
+        ["made: SQLite cannot drop this column, as the index stock_made uses it."]
+    );
+    assert_eq!(
+        fixed(Engine::Mysql, "create table t (id int auto_increment, name text)"),
+        "create table t (id int auto_increment PRIMARY KEY, name text)"
+    );
+}
+
+#[test]
+fn fixes_all_problems_of_a_kind_at_once() {
+    let text = "select 1 from customers where city = null;\nselect 1 from orders where placed <> null and id = null";
+    let found = check(Some(&shop()), Engine::Postgres, text, false);
+    let change = fix_all(&found, Check::NullComparison).expect("more than one");
+    assert_eq!(change.title, "Fix all 3 of this kind");
+    let (edit, _) = merge(text, change.edits, 0).expect("a change");
+    assert_eq!(
+        format!("{}{}{}", &text[..edit.range.start], edit.text, &text[edit.range.end..]),
+        "select 1 from customers where city IS NULL;\nselect 1 from orders where placed IS NOT NULL and id IS NULL"
+    );
+}
+
+/// The editor asks after every letter, so nothing may depend on a finished statement.
+#[test]
+fn checks_a_statement_while_it_is_written() {
+    let statements = [
+        "WITH big AS (SELECT * FROM orders o WHERE o.total > 10) SELECT c.name, max(b.id) FROM customers c JOIN big b \
+         ON b.customer_id = c.id AND b.placed = NULL WHERE c.city IN ('a', 'b') OR c.id BETWEEN 1 AND 5 GROUP BY 1",
+        "SELECT * FROM customers JOIN orders USING (id) WHERE CASE WHEN city IS NULL THEN 1 ELSE NULL END = 1",
+        "INSERT INTO customers (name, city) VALUES ('a', lower('b')), ('c', NULL) RETURNING id",
+        "UPDATE orders o SET placed = c.name FROM customers c WHERE c.id = o.customer_id",
+    ];
+    for sql in statements {
+        for engine in [Engine::Postgres, Engine::Mysql, Engine::Sqlite] {
+            for end in 0..=sql.len() {
+                check(Some(&shop()), engine, &sql[..end], false);
+            }
+        }
+    }
+}
+
+/// The text with something around what is between `[` and `]`, and `|` where the user goes on.
+fn surrounded(text: &str, title: &str, own: &[Template]) -> String {
+    let range = text.find('[').expect("a start")..text.find(']').expect("an end") - 1;
+    let text = text.replace(['[', ']'], "");
+    let found = surround(Engine::Postgres, &text, range, own);
+    let titles: Vec<String> = found.iter().map(|change| change.title.clone()).collect();
+    let change = found.into_iter().find(|change| change.title == title);
+    let change = change.unwrap_or_else(|| panic!("{title} is not one of {titles:?}"));
+    let edit = &change.edits[0];
+    let mut text = format!("{}{}{}", &text[..edit.range.start], edit.text, &text[edit.range.end..]);
+    text.insert(change.stops[0].start, '|');
+    text
+}
+
+#[test]
+fn surrounds_a_part_of_a_statement() {
+    let own = [Template { name: "json".into(), text: "to_jsonb(${selected})->${key}".into() }];
+    assert_eq!(surrounded("SELECT a[] + 1", "(…)", &own), "SELECT (a)| + 1");
+    assert_eq!(surrounded("select [a + 1 ]from t", "coalesce(…, 0)", &own), "select coalesce(a + 1, |0) from t");
+    assert_eq!(surrounded("SELECT [it's]", "'…'", &own), "SELECT 'it''s'|");
+    assert_eq!(surrounded("SELECT [a]", "json", &own), "SELECT to_jsonb(a)->|key");
+    let transaction = "BEGIN; …; COMMIT;";
+    assert_eq!(
+        surrounded("[DELETE FROM a;\nDELETE FROM b;]\n", transaction, &own),
+        "BEGIN;\nDELETE FROM a;\nDELETE FROM b;\nCOMMIT;|\n"
+    );
+    assert_eq!(surrounded("[SELECT 1];", "CREATE VIEW name AS …", &own), "CREATE VIEW |name AS\nSELECT 1;");
+}
+
+/// The text after the change with this title at the caret.
+fn changed(engine: Engine, text: &str, title: &str) -> String {
+    let (text, offset) = at_caret(text);
+    let found = changes(Some(&shop()), engine, &text, offset..offset);
+    let titles: Vec<String> = found.iter().map(|change| change.title.clone()).collect();
+    let change = found.into_iter().find(|change| change.title == title);
+    let edits = change.unwrap_or_else(|| panic!("{title} is not one of {titles:?}")).edits;
+    let (edit, _) = merge(&text, edits, offset).expect("a change");
+    format!("{}{}{}", &text[..edit.range.start], edit.text, &text[edit.range.end..])
+}
+
+fn rewritten(text: &str, title: &str) -> String {
+    changed(Engine::Postgres, text, title)
+}
+
+#[test]
+fn writes_names_in_another_way() {
+    assert_eq!(
+        rewritten("select *| from customers", "Replace * with all columns"),
+        "select id, name, city from customers"
+    );
+    assert_eq!(
+        rewritten("select o.*| from customers c join orders o on true", "Replace * with all columns"),
+        "select o.id, o.customer_id, o.placed, o.total from customers c join orders o on true"
+    );
+    assert_eq!(
+        rewritten("select customers.name from custom|ers where customers.id = 1", "Add the alias c"),
+        "select c.name from customers c where c.id = 1"
+    );
+    assert_eq!(
+        rewritten("select c|.name from customers as c where c.id = 1", "Replace the alias c with customers"),
+        "select customers.name from customers where customers.id = 1"
+    );
+    assert_eq!(
+        rewritten(
+            "select na|me, placed from customers join orders o on customer_id = customers.id",
+            "Name the table of every column"
+        ),
+        "select customers.name, o.placed from customers join orders o on o.customer_id = customers.id"
+    );
+    // Both have an `id`.
+    assert_eq!(
+        rewritten(
+            "select c.na|me, o.placed from customers c join orders o on o.customer_id = c.id",
+            "Remove the table in front of every column"
+        ),
+        "select name, placed from customers c join orders o on customer_id = c.id"
+    );
+    assert_eq!(
+        rewritten("select name from customers natural| join orders", "Replace NATURAL with USING"),
+        "select name from customers join orders using (id)"
+    );
+}
+
+#[test]
+fn moves_queries_in_and_out_of_with() {
+    let inline = "SELECT s.n FROM (SELECT count(*) AS n FROM orders) AS s WHERE s.n > 1";
+    let with = "WITH s AS (SELECT count(*) AS n FROM orders)\nSELECT s.n FROM s WHERE s.n > 1";
+    assert_eq!(rewritten(&inline.replace("orders)", "ord|ers)"), "Move the subquery to WITH s"), with);
+    assert_eq!(rewritten(&with.replace("WITH s", "WITH s|"), "Put s where it is used"), inline);
+    assert_eq!(
+        rewritten("|select id from orders", "Wrap it in SELECT * FROM (…)"),
+        "select * from (select id from orders) as t"
+    );
+}
+
+#[test]
+fn writes_conditions_in_another_way() {
+    let list = "select 1 from customers c where id > 3 and c.city IN ('a', 'b')";
+    let either = "select 1 from customers c where id > 3 and (c.city = 'a' or c.city = 'b')";
+    assert_eq!(rewritten(&list.replace("IN", "IN|"), "Replace IN with OR"), either);
+    assert_eq!(rewritten(&either.replace("'b'", "'b|'"), "Replace OR with IN"), list.replace("IN", "in"));
+
+    let between = "select 1 from orders where total between 1 and 5 or id = 2";
+    let two = "select 1 from orders where total >= 1 and total <= 5 or id = 2";
+    assert_eq!(rewritten(&between.replace("total", "total|"), "Replace BETWEEN with two comparisons"), two);
+    assert_eq!(rewritten(&two.replace("1 and", "1| and"), "Replace the two comparisons with BETWEEN"), between);
+
+    assert_eq!(
+        rewritten("select 1 from orders where total |<= abs(5) and id = 1", "Change to abs(5) >= total"),
+        "select 1 from orders where abs(5) >= total and id = 1"
+    );
+    let on = "select c.id from customers c join orders o on c.id = o.id where o.total > 1";
+    let using = "select c.id from customers c join orders o using (id) where o.total > 1";
+    assert_eq!(rewritten(&on.replace(" on", " on|"), "Replace ON with USING"), using);
+    assert_eq!(rewritten(&using.replace("using", "using|"), "Replace USING with ON"), on);
+    assert_eq!(
+        rewritten(
+            "select case| when city is null then '-' else city end from customers",
+            "Change to coalesce(city, '-')"
+        ),
+        "select coalesce(city, '-') from customers"
+    );
+}
+
+#[test]
+fn writes_results_and_rows_in_another_way() {
+    let distinct = "select distinct city, name from customers where id > 1 order by city";
+    let grouped = "select city, name from customers where id > 1 group by city, name order by city";
+    assert_eq!(rewritten(&distinct.replace("distinct", "distinct|"), "Replace DISTINCT with GROUP BY"), grouped);
+    assert_eq!(rewritten(&grouped.replace("group", "group|"), "Replace GROUP BY with DISTINCT"), distinct);
+    assert_eq!(
+        rewritten("select id, city as town from customers order by town| desc", "Replace town with 2"),
+        "select id, city as town from customers order by 2 desc"
+    );
+    let joined = "insert into customers (name, city) values ('a', 'b'),\n('c', 'd')";
+    let apart =
+        "insert into customers (name, city) values ('a', 'b');\ninsert into customers (name, city) values ('c', 'd')";
+    assert_eq!(rewritten(&joined.replace("into", "into|"), "Split into 2 INSERTs"), apart);
+    assert_eq!(rewritten(&apart.replacen("into", "into|", 1), "Join with the next INSERT"), joined);
+    assert_eq!(
+        rewritten(&joined.replace("name,", "name|,"), "Remove name and its values"),
+        "insert into customers (city) values ('b'),\n('d')"
+    );
+    let update = "update orders o set placed = null from customers c where c.id = o.customer_id";
+    assert_eq!(
+        rewritten(&update.replace("set", "set|"), "Write a SELECT for its rows"),
+        format!("SELECT o.* FROM orders o, customers c where c.id = o.customer_id;\n{update}")
+    );
+}
+
+#[test]
+fn writes_values_in_another_way() {
+    let call = "select coalesce(city, name, 'none') from customers";
+    let case =
+        "select case when city is not null then city when name is not null then name else 'none' end from customers";
+    assert_eq!(rewritten(&call.replace("coal", "coal|"), "Replace coalesce with CASE"), case);
+    assert_eq!(rewritten(&case.replace("else", "else|"), "Change to coalesce(city, name, 'none')"), call);
+    assert_eq!(
+        rewritten("select case| when city = '' then null else city end from customers", "Change to nullif(city, '')"),
+        "select nullif(city, '') from customers"
+    );
+    assert_eq!(
+        changed(Engine::Mysql, "select if|(id > 1 or id < 0, 'a', 'b') from customers", "Replace if with CASE"),
+        "select case when id > 1 or id < 0 then 'a' else 'b' end from customers"
+    );
+    let cast = "select cast(placed + 1 as timestamp(3) with time zone) from orders";
+    let short = "select (placed + 1)::timestamp(3) with time zone from orders";
+    assert_eq!(rewritten(&cast.replace("cast", "cast|"), "Change to (placed + 1)::timestamp(3) with time zone"), short);
+    assert_eq!(
+        rewritten("select o.placed::|text || 'x' from orders o", "Change to cast(o.placed as text)"),
+        "select cast(o.placed as text) || 'x' from orders o"
+    );
+    assert_eq!(rewritten("select 'one |two'", "Split the text here"), "select 'one ' || 'two'");
+    assert_eq!(rewritten("select 'on|e ' || 'two'", "Join the two texts"), "select 'one two'");
+    assert_eq!(changed(Engine::Mysql, "select 'one |two'", "Split the text here"), "select concat('one ', 'two')");
+}
+
+#[test]
+fn writes_lists_in_another_way() {
+    let one = "select id, name, city from customers";
+    let apart = "select id,\n       name,\n       city from customers";
+    assert_eq!(rewritten(&one.replace("select", "select|"), "Put each part of the list on its own line"), apart);
+    assert_eq!(rewritten(&apart.replace("select", "select|"), "Put the list on one line"), one);
+    assert_eq!(rewritten("select id,| name from customers", "Swap id and name"), "select name, id from customers");
+    assert_eq!(
+        rewritten("insert into customers (name,| city) values ('a', 'b'), ('c', 'd')", "Swap name and city"),
+        "insert into customers (city, name) values ('b', 'a'), ('d', 'c')"
+    );
+    assert_eq!(
+        rewritten("select count(*) from customers group by| city", "Add city to SELECT"),
+        "select city, count(*) from customers group by city"
+    );
+}
+
+#[test]
+fn writes_a_table_that_is_missing() {
+    let insert = "insert into visits (customer_id, page) values (1, '/')";
+    assert_eq!(
+        rewritten(&insert.replace("visits", "visits|"), "Write CREATE TABLE visits"),
+        format!("create table visits (\n    customer_id integer,\n    page text\n);\n{insert}")
+    );
+}
+
+/// The first candidates at the caret.
+fn offered(text: &str) -> Vec<String> {
+    let (text, offset) = at_caret(text);
+    let own = [
+        ("today", "SELECT * FROM ${orders} WHERE placed = ${CURRENT_DATE}"),
+        ("selc", "SELECT count(DISTINCT ${}) FROM ${}"),
+        ("recent", "placed > CURRENT_DATE - ${7}"),
+    ];
+    let own = own.map(|(name, text)| Template { name: name.into(), text: text.into() });
+    let found = complete(Some(&shop()), &own, Engine::Postgres, &text, offset).candidates;
+    found.into_iter().map(|candidate| candidate.insert).collect()
+}
+
+/// The first candidates in one of the fields above the rows of `orders`.
+fn offered_in_field(engine: Engine, clause: Clause, text: &str) -> Vec<String> {
+    let (text, offset) = at_caret(text);
+    let found = complete_clause(Some(&shop()), &[], engine, ("public", "orders"), clause, &text, offset);
+    assert_eq!(found.replace.end, offset);
+    found.candidates.into_iter().map(|candidate| candidate.insert).collect()
+}
+
+#[test]
+fn completes_the_fields_above_a_table() {
+    let filter = |text: &str| offered_in_field(Engine::Postgres, Clause::Filter, text);
+    assert_eq!(filter("|")[..4], ["id", "customer_id", "placed", "total"]);
+    assert_eq!(filter("id > 1 AND pla|")[0], "placed");
+    assert_eq!(filter("id > 1 an|")[0], "AND");
+    assert_eq!(filter("id > 1 and total > 5 o|")[0], "or");
+    let order = |text: &str| offered_in_field(Engine::Postgres, Clause::Order, text);
+    assert_eq!(order("cust|, id")[0], "customer_id");
+    assert_eq!(order("to|")[0], "total");
+    assert_eq!(order("total de|")[0], "DESC");
+    let mongo = |clause, text: &str| offered_in_field(Engine::MongoDb, clause, text);
+    assert_eq!(mongo(Clause::Filter, "{pla|")[0], "placed");
+    assert_eq!(mongo(Clause::Filter, "total: {$gt|")[..2], ["$gt", "$gte"]);
+    assert_eq!(mongo(Clause::Order, "to|")[0], "total");
+    assert_eq!(offered_in_field(Engine::DynamoDb, Clause::Filter, "cus|")[0], "\"customer_id\"");
+}
+
+#[test]
+fn offers_joins_with_their_conditions() {
+    assert_eq!(offered("SELECT * FROM customers c JOIN |")[0], "orders o ON o.customer_id = c.id");
+    assert_eq!(offered("select * from orders join |")[0], "customers on customers.id = orders.customer_id");
+    assert_eq!(offered("SELECT * FROM customers c JOIN orders o |")[0], "ON o.customer_id = c.id");
+    assert_eq!(offered("SELECT * FROM customers c JOIN orders o ON | WHERE c.id = 1")[0], "o.customer_id = c.id");
+}
+
+#[test]
+fn offers_the_columns_of_every_source() {
+    assert_eq!(offered("SELECT s.| FROM (SELECT id, count(*) AS n FROM orders GROUP BY id) s"), ["id", "n"]);
+    assert_eq!(offered("WITH big AS (SELECT total AS much FROM orders) SELECT | FROM big")[0], "much");
+    // Only one that is in both tables needs the name of its table.
+    let both = offered("SELECT | FROM customers c JOIN orders o ON true");
+    assert_eq!(both[..5], ["c.id", "name", "city", "o.id", "customer_id"]);
+    assert_eq!(offered("INSERT INTO customers (name, |) VALUES ('Ada')"), ["id", "city"]);
+}
+
+#[test]
+fn offers_the_next_words_and_whole_statements() {
+    assert_eq!(offered("SELECT * |")[0], "FROM");
+    assert_eq!(offered("select * from orders wh|")[0], "where");
+    assert_eq!(offered("UPDATE orders |")[0], "SET");
+    assert_eq!(offered("INSERT INTO customers |")[0], "(name, city) VALUES (name, city)");
+    assert!(offered("selw|").contains(&"select * from  where ".to_owned()));
+}
+
+#[test]
+fn offers_what_can_be_done_with_a_name() {
+    assert_eq!(offered("orders.fr|")[0], "select * from orders");
+    assert_eq!(offered("orders.jo|"), ["select * from orders join customers on customers.id = orders.customer_id"]);
+    assert_eq!(offered("ORDERS.UPDATE|")[0], "UPDATE orders SET  =  WHERE id = ");
+    assert_eq!(offered("customers.ins|"), ["insert into customers (name, city) values (name, city)"]);
+    assert_eq!(offered("select o.placed.cast| from orders o"), ["cast(o.placed as )"]);
+    assert_eq!(offered("SELECT * FROM orders WHERE total.bet|"), ["total BETWEEN  AND "]);
+}
+
+#[test]
+fn offers_what_fits_into_a_routine() {
+    let offered = |step: &str| {
+        offered(&format!(
+            "create function f(p_city text) returns int language plpgsql as $$\ndeclare\n  amount int;\n  \
+             buyer customers%rowtype;\nbegin\n  {step}\n  return 1;\nend $$;"
+        ))
+    };
+    assert_eq!(offered("amo|")[0], "amount");
+    assert_eq!(offered("amount := buyer.c|;"), ["city"]);
+    assert_eq!(offered("select count(*) into am| from orders;"), ["amount"]);
+    assert_eq!(offered("perform 1 from customers where city = p_|;")[0], "p_city");
+    assert_eq!(offered("whi|")[0], "while  loop\n    \nend loop;");
+    assert_eq!(offered("raise n|")[0], "notice");
+}
+
+#[test]
+fn offers_the_templates_of_the_user() {
+    assert_eq!(offered("select 1; today|")[0], "SELECT * FROM orders WHERE placed = CURRENT_DATE");
+    assert_eq!(offered("select * from orders where recen|"), ["placed > CURRENT_DATE - 7"]);
+    // This one replaces a built-in template.
+    assert_eq!(offered("selc|"), ["SELECT count(DISTINCT ) FROM "]);
+}
+
+#[test]
+fn finds_every_usage_of_a_variable() {
+    assert_eq!(
+        marked(
+            "create function f() returns int language plpgsql as $$ declare n int; begin select count(*) into n| from \
+             orders where total > n; return n; end $$; select n from t"
+        ),
+        "create function f() returns int language plpgsql as $$ declare [n] int; begin select count(*) into [n] from \
+         orders where total > [n]; return [n]; end $$; select n from t"
+    );
+}
+
+#[test]
+fn describes_names() {
+    let about = |text: &str| {
+        let (text, offset) = at_caret(text);
+        let (place, about) = describe(Some(&shop()), Engine::Postgres, &text, offset).expect("a name");
+        (text[place].to_owned(), about.replace("\n\n", "\n").replace("```", ""))
+    };
+    let orders = "id           integer, primary key, numbered\ncustomer_id  integer → customers.id\n\
+                  placed       date\ntotal        numeric, generated";
+    let table = format!("Table **orders** in public\ntext\n{orders}\n");
+    assert_eq!(about("SELECT * FROM ord|ers"), ("orders".into(), table.clone()));
+    assert_eq!(about("SELECT o|.id FROM orders o"), ("o".into(), table));
+    let column = "Column **name** of customers\ntext\ntext, not null\n".to_owned();
+    assert_eq!(about("SELECT c.na|me FROM customers c"), ("name".into(), column));
+    let query = "Columns of **s**\ntext\nid  integer\nn\n".to_owned();
+    assert_eq!(about("SELECT s|.n FROM (SELECT id, count(*) AS n FROM orders GROUP BY id) s"), ("s".into(), query));
+    assert_eq!(about("SELECT rou|nd(1.5)"), ("round".into(), "text\nround(number [, digits])\n".into()));
+}
+
+#[test]
+fn names_the_column_of_every_value() {
+    let shown = |text: &str| {
+        let mut shown = text.to_owned();
+        for hint in hints(Some(&shop()), Engine::Postgres, text).into_iter().rev() {
+            shown.insert_str(hint.offset, &hint.text);
+        }
+        shown
+    };
+    assert_eq!(
+        shown("INSERT INTO customers (name, city) VALUES ('Ada', 'Oslo'), (upper('b'), NULL)"),
+        "INSERT INTO customers (name, city) VALUES (name:'Ada', city:'Oslo'), (name:upper('b'), city:NULL)"
+    );
+    assert_eq!(
+        shown("INSERT INTO customers SELECT 7, c.name, 'Oslo' FROM customers c"),
+        "INSERT INTO customers SELECT id:7, c.name, city:'Oslo' FROM customers c"
+    );
+}

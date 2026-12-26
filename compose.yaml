@@ -1,4 +1,4 @@
-# Throwaway servers for `cargo test -p rdg-db -- --include-ignored`.
+# Throwaway servers for `cargo test -p ripgrip-db -- --include-ignored`.
 #
 # The health checks use TCP on purpose. While an image sets up its database, a
 # temporary server already answers on the socket, but not yet on the port.
@@ -7,8 +7,8 @@ services:
   postgres:
     image: postgres:17-alpine
     environment:
-      POSTGRES_PASSWORD: rdg
-      POSTGRES_DB: rdg
+      POSTGRES_PASSWORD: ripgrip
+      POSTGRES_DB: ripgrip
     # With certificates that the tests read through SQL.
     entrypoint:
       - sh
@@ -35,8 +35,8 @@ services:
   debugger:
     image: postgres:17
     environment:
-      POSTGRES_PASSWORD: rdg
-      POSTGRES_DB: rdg
+      POSTGRES_PASSWORD: ripgrip
+      POSTGRES_DB: ripgrip
     entrypoint:
       - sh
       - -ec
@@ -54,11 +54,11 @@ services:
     # Lets the tests read the certificates that it makes for itself.
     command: ["--secure-file-priv=/var/lib/mysql"]
     environment:
-      MYSQL_ROOT_PASSWORD: rdg
-      MYSQL_DATABASE: rdg
+      MYSQL_ROOT_PASSWORD: ripgrip
+      MYSQL_DATABASE: ripgrip
     ports: ["127.0.0.1:53306:3306"]
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-prdg"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pripgrip"]
       interval: 1s
       retries: 60
   mariadb:
@@ -66,10 +66,10 @@ services:
     # MySQL counts its statements without being asked to.
     command: ["--performance-schema=ON"]
     environment:
-      MARIADB_ROOT_PASSWORD: rdg
+      MARIADB_ROOT_PASSWORD: ripgrip
     ports: ["127.0.0.1:53307:3306"]
     healthcheck:
-      test: ["CMD", "mariadb-admin", "ping", "-h", "127.0.0.1", "-uroot", "-prdg"]
+      test: ["CMD", "mariadb-admin", "ping", "-h", "127.0.0.1", "-uroot", "-pripgrip"]
       interval: 1s
       retries: 60
   mssql:
@@ -78,10 +78,10 @@ services:
     platform: linux/amd64
     environment:
       ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: Rdg-12345
+      MSSQL_SA_PASSWORD: Ripgrip-12345
     ports: ["127.0.0.1:51433:1433"]
     healthcheck:
-      test: ["CMD", "/opt/mssql-tools18/bin/sqlcmd", "-C", "-U", "sa", "-P", "Rdg-12345", "-Q", "SELECT 1"]
+      test: ["CMD", "/opt/mssql-tools18/bin/sqlcmd", "-C", "-U", "sa", "-P", "Ripgrip-12345", "-Q", "SELECT 1"]
       interval: 1s
       retries: 90
   mongo:
@@ -96,14 +96,14 @@ services:
         exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /tmp/key --bind_ip_all
     environment:
       MONGO_INITDB_ROOT_USERNAME: root
-      MONGO_INITDB_ROOT_PASSWORD: rdg
+      MONGO_INITDB_ROOT_PASSWORD: ripgrip
     ports: ["127.0.0.1:57017:27017"]
     healthcheck:
       test:
         - CMD
         - mongosh
         - --quiet
-        - mongodb://root:rdg@127.0.0.1/admin
+        - mongodb://root:ripgrip@127.0.0.1/admin
         - --eval
         - |
           try { rs.status() } catch { rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27017"}]}) }
@@ -128,13 +128,13 @@ services:
         done
         chown redis *.key
         (until redis-cli ping | grep -q NOAUTH; do sleep 0.1; done
-        for name in ca.pem client.pem client.key; do redis-cli -a rdg -x set /certs/$$name < $$name; done
-        redis-cli -a rdg set ready 1) &
-        exec docker-entrypoint.sh redis-server --requirepass rdg --databases 32 --save "" --tls-port 6380 --tls-ca-cert-file ca.pem \
+        for name in ca.pem client.pem client.key; do redis-cli -a ripgrip -x set /certs/$$name < $$name; done
+        redis-cli -a ripgrip set ready 1) &
+        exec docker-entrypoint.sh redis-server --requirepass ripgrip --databases 32 --save "" --tls-port 6380 --tls-ca-cert-file ca.pem \
           --tls-cert-file server.pem --tls-key-file server.key
     ports: ["127.0.0.1:56379:6379", "127.0.0.1:56380:6380"]
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -h 127.0.0.1 -a rdg get ready | grep -q 1"]
+      test: ["CMD-SHELL", "redis-cli -h 127.0.0.1 -a ripgrip get ready | grep -q 1"]
       interval: 1s
       retries: 60
   # Keeps the tables of each access key apart, so every test uses its own.
@@ -163,7 +163,7 @@ services:
       - |
         apk add --no-cache openssh-server && ssh-keygen -A
         adduser -D -s /sbin/nologin tunnel && passwd -d tunnel
-        adduser -D -s /sbin/nologin visitor && echo visitor:rdg-ssh | chpasswd
+        adduser -D -s /sbin/nologin visitor && echo visitor:ripgrip-ssh | chpasswd
         exec /usr/sbin/sshd -D -e -o PermitEmptyPasswords=yes -o AllowTcpForwarding=local -o PerSourcePenalties=no
     ports: ["127.0.0.1:52222:22"]
     healthcheck:
@@ -179,7 +179,7 @@ services:
       - -ec
       - |
         apk add --no-cache dante-server tinyproxy
-        adduser -D -s /sbin/nologin ada && echo ada:rdg-proxy | chpasswd
+        adduser -D -s /sbin/nologin ada && echo ada:ripgrip-proxy | chpasswd
         cat > /etc/sockd.conf <<END
         internal: 0.0.0.0 port = 1080
         external: eth0
@@ -189,7 +189,7 @@ services:
         client pass { from: 0.0.0.0/0 to: 0.0.0.0/0 }
         socks pass { from: 0.0.0.0/0 to: 0.0.0.0/0 }
         END
-        printf 'Port 8888\nListen 0.0.0.0\nTimeout 600\nBasicAuth ada rdg-proxy\n' > /tmp/tinyproxy.conf
+        printf 'Port 8888\nListen 0.0.0.0\nTimeout 600\nBasicAuth ada ripgrip-proxy\n' > /tmp/tinyproxy.conf
         sockd &
         exec tinyproxy -d -c /tmp/tinyproxy.conf
     ports: ["127.0.0.1:51080:1080", "127.0.0.1:58888:8888"]

@@ -1,0 +1,307 @@
+//! What the app does with MongoDB, whose documents have types of their own.
+//!
+//! The tests need `docker compose up -d --wait` and run with
+//! `cargo test -p ripgrip-db -- --include-ignored`.
+
+use std::time::{Duration, Instant};
+
+use ripgrip_db::{
+    Credentials, DataSource, DbObject, Engine, ErrorKind, ObjectKind, ResultSet, Session, TableKind, Tunnels, Value,
+    Window, change,
+    complete::complete,
+    condition::{both, conditions},
+    edit::{EditTarget, NewValue, RowChange, RowKey, count_query, exact, order_by, read_cell, table_query},
+    export::{FileExporter, FileFormat, Format},
+    status::{ListedSession, Measure, Stop},
+};
+
+fn source(database: &str) -> DataSource {
+    let (user, database) = ("root".into(), database.into());
+    DataSource { host: "127.0.0.1".into(), port: 57017, user, database, ..DataSource::new(Engine::MongoDb) }
+}
+
+async fn connect(source: &DataSource) -> Session {
+    let credentials = Credentials { password: Some("ripgrip".into()), ..Credentials::default() };
+    Session::connect(source, &credentials, &Tunnels::default()).await.unwrap()
+}
+
+/// Starts with a new database. Each test has one of its own.
+async fn with_documents(database: &str, documents: &str) -> Session {
+    let mut session = connect(&source(database)).await;
+    run(&mut session, "db.dropDatabase()").await;
+    if !documents.is_empty() {
+        run(&mut session, &format!("db.orders.insertMany([{documents}])")).await;
+    }
+    session
+}
+
+async fn run(session: &mut Session, text: &str) -> Vec<ResultSet> {
+    session.query(text, Window::ALL).await.unwrap_or_else(|error| panic!("{error}\n{text}")).0
+}
+
+async fn rows(session: &mut Session, text: &str, window: Window) -> ResultSet {
+    let (results, _) = session.query(text, window).await.unwrap_or_else(|error| panic!("{error}\n{text}"));
+    results.into_iter().next().expect("a result")
+}
+
+/// A line per row, with the names and types of the columns first.
+fn text(result: &ResultSet) -> Vec<String> {
+    let cell = |value: &Value| value.display().unwrap_or("(nil)".into());
+    let names = result.columns.iter().map(|column| format!("{} {}", column.name, column.type_name).trim().to_owned());
+    let rows = result.rows.iter().map(|row| row.iter().map(cell).collect::<Vec<_>>().join(" | "));
+    std::iter::once(names.collect::<Vec<_>>().join(" | ")).chain(rows).collect()
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn shows_documents_with_different_fields() {
+    let documents = r#"
+        {_id: 1, status: "new", total: NumberDecimal("12.50"), placed: ISODate("2026-01-02T03:04:05Z"), n: 1},
+        {_id: 2, status: "paid", items: [{sku: "a'b", n: 2}], total: NumberDecimal("7"), n: "many"},
+        {_id: 3, status: "new", ref: ObjectId("65a1b2c3d4e5f60718293a4b"), big: NumberLong("9007199254740993"), gone: null}"#;
+    let mut session = with_documents("docs", documents).await;
+    let sql = table_query(Engine::MongoDb, "docs", "orders", "total: {$gt: 0}", "total: -1");
+    assert_eq!(
+        text(&rows(&mut session, &sql, Window::first(10)).await),
+        [
+            "_id int | status string | total decimal | placed date | n | items array",
+            "1 | new | 12.50 | 2026-01-02T03:04:05Z | 1 | (nil)",
+            "2 | paid | 7 | (nil) | many | [{\"sku\":\"a'b\",\"n\":2}]",
+        ]
+    );
+    assert_eq!(
+        text(&rows(&mut session, "db.orders.find({_id: 3}, {_id: 0, status: 0})", Window::ALL).await),
+        ["ref objectId | big long | gone null", "65a1b2c3d4e5f60718293a4b | 9007199254740993 | (nil)"]
+    );
+    let grouped = "db.orders.aggregate([{$group: {_id: '$status', n: {$sum: 1}}}, {$sort: {_id: 1}}])";
+    assert_eq!(text(&rows(&mut session, grouped, Window::ALL).await), ["_id string | n int", "new | 2", "paid | 1"]);
+
+    // What the menu of a cell offers finds the row of that cell.
+    let all = rows(&mut session, "db.orders.find()", Window::ALL).await;
+    for (column, info) in all.columns.iter().enumerate() {
+        for row in &all.rows {
+            // For a whole document, it only offers whether there is one.
+            let offered = conditions(Engine::MongoDb, info, &row[column]);
+            let is_document = matches!(row[column], Value::Document(_));
+            let condition = if is_document { offered.last() } else { offered.first() }.unwrap();
+            let filter = both(Engine::MongoDb, "_id: {$gt: 0}", condition);
+            let query = table_query(Engine::MongoDb, "docs", "orders", &filter, "");
+            let found = rows(&mut session, &query, Window::ALL).await;
+            assert!(found.rows.iter().any(|other| other[0] == row[0]), "{filter}: {:?}", text(&found));
+        }
+    }
+    let count = count_query(Engine::MongoDb, "docs", "orders", "status: 'new'");
+    assert_eq!(rows(&mut session, &count, Window::ALL).await.rows[0][0].display().unwrap(), "2");
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn saves_edited_documents_with_their_types() {
+    let documents = r#"
+        {_id: ObjectId("65a1b2c3d4e5f60718293a4b"), total: NumberDecimal("1.5"), at: ISODate("2026-01-02T03:04:05.678Z"),
+         n: NumberLong(1), info: {by: "me", codes: [NumberLong(1), 2.5]}, "a b": "x"},
+        {_id: ObjectId("65a1b2c3d4e5f60718293a4c"), total: NumberDecimal("2.5"), at: ISODate("2026-01-03T00:00:00Z"),
+         n: NumberLong(2), info: null},
+        {_id: ObjectId("65a1b2c3d4e5f60718293a4d"), n: NumberLong(3)}"#;
+    let mut session = with_documents("edits", documents).await;
+    let sql = table_query(Engine::MongoDb, "edits", "orders", "", "_id: 1");
+    let loaded = rows(&mut session, &sql, Window::ALL).await;
+    let names: Vec<&str> = loaded.columns.iter().map(|column| column.name.as_str()).collect();
+    assert_eq!(names, ["_id", "total", "at", "n", "info", "a b"]);
+    let catalog = session.introspect().await.unwrap();
+    let info = &catalog.table(Some("edits"), "orders").unwrap().1.columns;
+    let value = |row: usize, column: usize, typed: &str| {
+        let old = row.checked_sub(1).map(|row| &loaded.rows[row][column]);
+        let typed = read_cell(typed, &loaded.columns[column], old);
+        (names[column].to_owned(), NewValue::Value(exact(Engine::MongoDb, &loaded.columns[column], old, &typed)))
+    };
+    let key = |row: usize| {
+        let cells = &loaded.rows[row - 1];
+        let id = exact(Engine::MongoDb, &loaded.columns[0], Some(&cells[0]), &cells[0]);
+        RowKey::new(info.iter().zip([&id]))
+    };
+    let target = EditTarget { engine: Engine::MongoDb, schema: "edits".into(), table: "orders".into() };
+    let changes = [
+        RowChange::Delete { key: key(3) },
+        RowChange::Update {
+            key: key(1),
+            set: vec![
+                value(1, 1, "99999999999999999999.10"),
+                value(1, 2, "2026-07-01 12:00"),
+                value(1, 3, "9007199254740993"),
+                value(1, 4, r#"{by: "it's you", codes: [NumberLong(7)], live: true}"#),
+                value(1, 5, "두 단어"),
+            ],
+        },
+        RowChange::Insert { values: vec![value(0, 1, "3"), value(0, 3, "4")], sets_identity: false },
+    ];
+    let statements: Vec<String> = changes.iter().map(|change| change.to_sql(&target)).collect();
+    session.apply(&statements).await.unwrap();
+    let types = "db.orders.aggregate([{$sort: {_id: 1}}, {$project: {_id: {$type: '$_id'}, total: {$type: '$total'}, \
+                 at: {$type: '$at'}, n: {$type: '$n'}, code: {$type: {$first: '$info.codes'}}}}])";
+    let saved = text(&rows(&mut session, &sql, Window::ALL).await);
+    assert_eq!(
+        saved[1..3],
+        [
+            "65a1b2c3d4e5f60718293a4b | 99999999999999999999.10 | 2026-07-01T12:00:00Z | 9007199254740993 | \
+             {\"by\":\"it's you\",\"codes\":[NumberLong(\"7\")],\"live\":true} | 두 단어",
+            "65a1b2c3d4e5f60718293a4c | 2.5 | 2026-01-03T00:00:00Z | 2 | (nil) | (nil)",
+        ]
+    );
+    assert!(saved.len() == 4 && saved[3].ends_with(" | 3 | (nil) | 4 | (nil) | (nil)"), "{saved:?}");
+    assert_eq!(
+        text(&rows(&mut session, types, Window::ALL).await)[1..],
+        [
+            "objectId | decimal | date | long | long",
+            "objectId | decimal | date | long | null",
+            "objectId | decimal | missing | long | null",
+        ]
+    );
+
+    // The third document is gone now, so nothing of this may be saved.
+    let changes = [1, 3].map(|row| RowChange::Update { key: key(row), set: vec![value(row, 3, "0")] }.to_sql(&target));
+    let error = session.apply(&changes).await.unwrap_err();
+    assert_eq!(error.message, format!("Nothing was saved: This document does not exist any more\n{}", changes[1]));
+    assert_eq!(text(&rows(&mut session, &sql, Window::ALL).await), saved);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn goes_through_documents_page_by_page() {
+    let mut session = with_documents("pages", "").await;
+    let documents = (0..2500).map(|n| format!("{{_id: {n}, odd: {}}}", n % 2 == 1)).collect::<Vec<_>>().join(", ");
+    run(&mut session, &format!("db.orders.insertMany([{documents}])")).await;
+    for (filter, expected) in [("", 2500), ("odd: true", 1250)] {
+        let sql = table_query(Engine::MongoDb, "pages", "orders", filter, "_id: 1");
+        let (mut ids, mut offset) = (Vec::new(), 0);
+        loop {
+            let page = rows(&mut session, &sql, Window { offset, limit: Some(500) }).await;
+            ids.extend(page.rows.iter().map(|row| row[0].display().unwrap().parse::<u32>().unwrap()));
+            offset += page.rows.len();
+            if !page.has_more {
+                break;
+            }
+            assert_eq!(page.rows.len(), 500);
+        }
+        assert_eq!(ids.len(), expected);
+        assert!(ids.is_sorted_by(|a, b| a < b));
+    }
+
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("orders.csv");
+    let mut exporter = FileExporter::create(&path, FileFormat::Text(Format::Csv), Engine::MongoDb, "orders").unwrap();
+    session.run("db.orders.find().sort({_id: 1})", Window::ALL, &mut exporter).await.unwrap();
+    exporter.finish().unwrap();
+    let file = std::fs::read_to_string(path).unwrap();
+    assert!(file.starts_with("_id,odd\n0,false\n1,true\n") && file.lines().count() == 2501);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn reads_and_changes_the_structure() {
+    let mut session = with_documents("structure", "{email: 'a@b.org', orders: 1}, {email: null, tags: ['x']}").await;
+    run(&mut session, "db.orders.createIndex({email: 1, orders: -1}, {name: 'by email', unique: true})").await;
+    run(&mut session, "db.createView('with mail', 'orders', [{$match: {email: {$ne: null}}}])").await;
+    let catalog = session.introspect().await.unwrap();
+    let (schema, table) = catalog.table(None, "orders").unwrap();
+    let columns = table.columns.iter().map(|c| (c.name.as_str(), c.type_name.as_str(), c.primary_key));
+    let mut columns: Vec<_> = columns.collect();
+    columns.sort();
+    assert_eq!(
+        columns,
+        [("_id", "objectId", true), ("email", "string", false), ("orders", "int", false), ("tags", "array", false)]
+    );
+    let index = table.indexes.iter().find(|index| index.name == "by email").unwrap();
+    assert!(index.unique && index.columns == ["email", "orders"], "{index:?}");
+    assert_eq!(schema.tables.iter().find(|table| table.name == "with mail").unwrap().kind, TableKind::View);
+
+    let completion = complete(Some(&catalog), &[], Engine::MongoDb, "db.ord", 6);
+    assert_eq!(completion.candidates[0].insert, "orders");
+    let completion = complete(Some(&catalog), &[], Engine::MongoDb, "db.orders.find({ema", 19);
+    assert_eq!(completion.candidates[0].insert, "email");
+
+    // The DDL makes the same collection again.
+    let object = |name: &str| DbObject {
+        schema: "structure".into(),
+        name: name.into(),
+        kind: ObjectKind::Table(TableKind::Table),
+    };
+    let ddl = session.ddl(&object("orders")).await.unwrap();
+    for change in [
+        change::rename(Engine::MongoDb, &change::Item::Object(object("orders")), "old").unwrap(),
+        change::drop(Engine::MongoDb, &change::Item::Object(object("old")), false).unwrap(),
+    ] {
+        run(&mut session, &change).await;
+    }
+    for statement in ripgrip_sql::split(&ddl, ripgrip_sql::Dialect::Mongo) {
+        run(&mut session, &ddl[statement.range]).await;
+    }
+    assert_eq!(session.ddl(&object("orders")).await.unwrap(), ddl);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn stops_what_takes_too_long() {
+    let mut session = with_documents("slow", "{_id: 1}").await;
+    let slow = "db.orders.find({$where: 'sleep(20000) || true'})";
+    let canceller = session.canceller();
+    let mut other = connect(&source("slow")).await;
+    let stopping = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        canceller.cancel().await.unwrap();
+    });
+    let started = Instant::now();
+    let error = session.query(slow, Window::ALL).await.unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Cancelled, "{error}");
+    assert!(started.elapsed() < Duration::from_secs(10));
+    stopping.await.unwrap();
+    assert_eq!(rows(&mut session, "db.orders.find()", Window::ALL).await.rows.len(), 1);
+
+    let running = tokio::spawn(async move { session.query(slow, Window::ALL).await.map(|_| ()).unwrap_err() });
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let status = other.status().await.unwrap();
+    assert!(status.facts.iter().any(|fact| fact.name == "Version" && matches!(&fact.measure, Measure::Text(_))));
+    let list = status.lists.iter().find(|list| list.name == "Operations").unwrap();
+    let operations = list.rows.as_ref().unwrap();
+    let read = |row: &Vec<Value>| ListedSession::read(Engine::MongoDb, &operations.columns, |column| &row[column]);
+    let mut listed = operations.rows.iter().filter_map(read);
+    let found = listed.find(|other| other.query.as_ref().is_some_and(|query| query.contains("sleep(20000)")));
+    let found = found.expect("the operation is in the list");
+    other.stop(&[found], Stop::Query).await.unwrap();
+    assert!(running.await.unwrap().message.contains("interrupted"));
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_read_only_source_changes_nothing() {
+    with_documents("reader", "{_id: 1}").await;
+    let mut session = connect(&DataSource { read_only: true, ..source("reader") }).await;
+    for change in [
+        "db.orders.insertOne({_id: 2})",
+        "db.orders.aggregate([{$match: {}}, {$out: 'copy'}])",
+        "db.runCommand({drop: 'orders'})",
+        "db.dropDatabase()",
+    ] {
+        assert_eq!(session.query(change, Window::ALL).await.unwrap_err().kind, ErrorKind::Query, "{change}");
+    }
+    assert_eq!(rows(&mut session, "db.orders.find()", Window::ALL).await.rows.len(), 1);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn sorts_like_the_heads_of_the_columns() {
+    let mut session = with_documents("sorted", "{_id: 1, 'a b': 2}, {_id: 2, 'a b': 1}").await;
+    for (ascending, first) in [(true, "2"), (false, "1")] {
+        let order = order_by(Engine::MongoDb, "a b", ascending);
+        let sql = table_query(Engine::MongoDb, "sorted", "orders", "", &order);
+        assert_eq!(rows(&mut session, &sql, Window::ALL).await.rows[0][0].display().unwrap(), first);
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn asks_again_for_a_wrong_password() {
+    let credentials = Credentials { password: Some("wrong".into()), ..Credentials::default() };
+    let error = Session::connect(&source(""), &credentials, &Tunnels::default()).await.err().unwrap();
+    assert_eq!(error.kind, ErrorKind::Auth);
+}

@@ -1,0 +1,666 @@
+//! A loaded page of a table or query, and the edits that are not submitted yet.
+
+use std::{
+    cmp::Ordering,
+    collections::{BTreeMap, HashMap, HashSet},
+    ops::RangeInclusive,
+};
+
+use ripgrip_db::{
+    Column, ColumnInfo, DbError, Engine, ResultSet, Table, Value, cell_file,
+    compare_rows::{RowDifference, RowDifferences},
+    condition,
+    document::attribute,
+    edit::{self, EditTarget, NewValue, RowChange, RowKey},
+    key_edit::{KeyChange, KeyEdit},
+    keys::KeyKind,
+    navigate::Link,
+    shell::field,
+    status::Stop,
+};
+
+use uuid::Uuid;
+
+use crate::grid::{GridModel, RowState};
+
+struct EditRow {
+    /// Position in the loaded page. `None` for a new row.
+    loaded: Option<usize>,
+    values: Vec<Value>,
+    edits: Vec<Edit>,
+    deleted: bool,
+}
+
+impl EditRow {
+    fn unchanged(loaded: usize, values: &[Value]) -> Self {
+        let edits = vec![Edit::None; values.len()];
+        Self { loaded: Some(loaded), values: values.to_vec(), edits, deleted: false }
+    }
+}
+
+/// What the user has done to a cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Edit {
+    /// In a new row, the database fills in the default.
+    None,
+    Value,
+    /// Brings a saved row back to the default.
+    Default,
+}
+
+/// Where edits go.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Destination {
+    Table(EditTarget),
+    /// A value of Redis.
+    Key(Vec<u8>, KeyKind),
+}
+
+impl Destination {
+    fn has_types(&self) -> bool {
+        matches!(self, Destination::Table(target) if target.engine.is_relational())
+    }
+}
+
+/// Column and direction: `true` is ascending.
+pub type Sort = (usize, bool);
+
+/// How the loaded rows are shown. This happens in memory, and only to the rows of a
+/// query: a table is sorted and filtered by the database.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Arrangement {
+    pub sort: Option<Sort>,
+    pub filter: String,
+    /// The values that are shown, for each column that hides some.
+    pub columns: BTreeMap<usize, HashSet<Value>>,
+}
+
+impl Arrangement {
+    /// The part of it that also fits rows with other columns.
+    pub fn without_columns(self) -> Self {
+        Self { filter: self.filter, ..Self::default() }
+    }
+}
+
+/// What the rows should have in common with a cell.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Condition {
+    /// The database looks for them, with this in its `WHERE`.
+    Sql(String),
+    Is(usize, Value),
+    IsNot(usize, Value),
+}
+
+/// Sorts by a column: up, then down, then not at all.
+pub fn next_sort(arrangement: &mut Arrangement, column: usize) {
+    arrangement.sort = match arrangement.sort {
+        Some((sorted, true)) if sorted == column => Some((column, false)),
+        Some((sorted, false)) if sorted == column => None,
+        _ => Some((column, true)),
+    };
+}
+
+#[derive(Default)]
+pub struct TableData {
+    pub result: ResultSet,
+    /// The table column behind each column of the result, if there is one.
+    info: Vec<Option<ColumnInfo>>,
+    rows: Vec<EditRow>,
+    /// Positions in `rows`, in display order.
+    visible: Vec<usize>,
+    /// The order in which the database sent the rows. It only needs its mark.
+    sorted: Option<Sort>,
+    arrangement: Arrangement,
+    /// Where edits go. Without it nothing can be changed.
+    pub target: Option<Destination>,
+    /// The database that can look for rows again, with another condition.
+    pub filtered_by: Option<Engine>,
+    /// Lead from the rows to those of other tables.
+    pub links: Vec<Link>,
+    /// Cells with what the user has looked for, as positions in `result`.
+    pub found: HashSet<(usize, usize)>,
+    /// The rows are what differs from another table, and not the content of one.
+    is_comparison: bool,
+    /// The rows are keys of Redis, which the user may delete.
+    has_keys: bool,
+    /// The rows are sessions of a server, which the user may stop.
+    stops: &'static [Stop],
+}
+
+impl GridModel for TableData {
+    fn columns(&self) -> &[Column] {
+        &self.result.columns
+    }
+    fn row_count(&self) -> usize {
+        self.visible.len()
+    }
+    fn value(&self, row: usize, column: usize) -> &Value {
+        &self.row(row).values[column]
+    }
+    fn row_label(&self, row: usize) -> String {
+        if self.is_comparison {
+            let sign = match self.row_state(row) {
+                RowState::Inserted => "+",
+                RowState::Deleted => "−",
+                RowState::Unchanged if is_changed(self.row(row)) => "~",
+                RowState::Unchanged => "",
+            };
+            return sign.into();
+        }
+        self.row(row).loaded.map_or_else(|| "*".into(), |loaded| (self.result.offset + loaded + 1).to_string())
+    }
+    fn sorted(&self, column: usize) -> Option<bool> {
+        self.arrangement.sort.or(self.sorted).filter(|(sorted, _)| *sorted == column).map(|(_, ascending)| ascending)
+    }
+    fn is_filtered(&self, column: usize) -> bool {
+        self.arrangement.columns.contains_key(&column)
+    }
+    fn conditions(&self, row: usize, column: usize) -> Vec<String> {
+        let name = &self.result.columns[column].name;
+        let text = |value: &Value| value.display().map_or_else(|| "<null>".into(), |text| text.replace('\n', " "));
+        let label = |condition| match condition {
+            Condition::Sql(sql) => sql,
+            Condition::Is(_, value) => format!("{name} = {}", text(&value)),
+            Condition::IsNot(_, value) => format!("{name} ≠ {}", text(&value)),
+        };
+        self.conditions_of(row, column).into_iter().map(label).collect()
+    }
+    fn row_state(&self, row: usize) -> RowState {
+        match self.row(row) {
+            EditRow { deleted: true, .. } => RowState::Deleted,
+            EditRow { loaded: None, .. } => RowState::Inserted,
+            _ => RowState::Unchanged,
+        }
+    }
+    fn is_modified(&self, row: usize, column: usize) -> bool {
+        self.row(row).edits[column] != Edit::None
+    }
+    fn replaced(&self, row: usize, column: usize) -> Option<&Value> {
+        let loaded = self.row(row).loaded.filter(|_| self.is_comparison && self.is_modified(row, column))?;
+        Some(&self.result.rows[loaded][column])
+    }
+    fn is_found(&self, row: usize, column: usize) -> bool {
+        self.row(row).loaded.is_some_and(|loaded| self.found.contains(&(loaded, column)))
+    }
+    fn takes_null(&self) -> bool {
+        !matches!(self.target, Some(Destination::Key(..)))
+    }
+    fn has_defaults(&self) -> bool {
+        self.has_types()
+    }
+    fn is_default(&self, row: usize, column: usize) -> bool {
+        match self.row(row).edits[column] {
+            _ if !self.has_defaults() => false,
+            Edit::None => self.row(row).loaded.is_none(),
+            Edit::Value => false,
+            Edit::Default => true,
+        }
+    }
+    fn is_editable(&self, column: usize) -> bool {
+        self.target.is_some() && self.info[column].as_ref().is_some_and(|info| !info.generated)
+    }
+    fn can_edit(&self, row: usize, column: usize) -> bool {
+        // An entry of a stream never changes.
+        let is_fixed = matches!(self.target, Some(Destination::Key(_, KeyKind::Stream)));
+        let state = self.row_state(row);
+        self.is_editable(column) && state != RowState::Deleted && !(is_fixed && state == RowState::Unchanged)
+    }
+    fn is_key(&self, column: usize) -> bool {
+        self.info[column].as_ref().is_some_and(|info| info.primary_key)
+    }
+    fn has_names(&self, column: usize) -> bool {
+        self.is_key(column) || self.links.iter().any(|link| link.uses(column))
+    }
+    fn has_keys(&self) -> bool {
+        self.has_keys
+    }
+    fn stops(&self) -> &'static [Stop] {
+        self.stops
+    }
+    fn links(&self, row: usize, column: usize) -> Vec<String> {
+        let label = |(link, filter): (&Link, String)| format!("{} where {filter}", link.table);
+        self.followed(row, column).into_iter().map(label).collect()
+    }
+}
+
+impl TableData {
+    /// `sort` names the column that the database has sorted by.
+    pub fn of_table(
+        result: ResultSet,
+        table: &Table,
+        target: Option<EditTarget>,
+        sort: Option<&(String, bool)>,
+    ) -> Self {
+        let target = target.map(Destination::Table);
+        let info = |column: &Column| {
+            // A column added since the last refresh is not in the catalog yet.
+            table.columns.iter().find(|c| c.name == column.name).cloned().unwrap_or_else(|| ColumnInfo {
+                name: column.name.clone(),
+                type_name: column.type_name.clone(),
+                ..ColumnInfo::default()
+            })
+        };
+        let info = result.columns.iter().map(|column| Some(info(column))).collect();
+        let sorted = sort.and_then(|(name, ascending)| {
+            result.columns.iter().position(|column| column.name == *name).map(|column| (column, *ascending))
+        });
+        Self { result, info, sorted, target, ..Self::default() }.loaded()
+    }
+
+    /// Read-only, until [`Self::set_target`] tells which table the rows come from.
+    pub fn of_query(result: ResultSet, arrangement: Arrangement) -> Self {
+        let info = vec![None; result.columns.len()];
+        Self { result, info, arrangement, ..Self::default() }.loaded()
+    }
+
+    /// The keys of a Redis database.
+    pub fn of_keys(result: ResultSet, arrangement: Arrangement, can_change: bool) -> Self {
+        Self { has_keys: can_change, ..Self::of_query(result, arrangement) }
+    }
+
+    /// A list about a server.
+    pub fn of_list(result: ResultSet, arrangement: Arrangement, stops: &'static [Stop]) -> Self {
+        Self { stops, ..Self::of_query(result, arrangement) }
+    }
+
+    /// What is in a key of Redis.
+    pub fn of_key(result: ResultSet, arrangement: Arrangement, key: &[u8], kind: KeyKind, can_edit: bool) -> Self {
+        let info = |(index, column): (usize, &Column)| ColumnInfo {
+            name: column.name.clone(),
+            type_name: column.type_name.clone(),
+            primary_key: index == 0 && kind.has_names(),
+            // Redis numbers these by itself.
+            generated: index == 0 && matches!(kind, KeyKind::List | KeyKind::Stream),
+            ..ColumnInfo::default()
+        };
+        let info = result.columns.iter().enumerate().map(|column| Some(info(column))).collect();
+        let target = can_edit.then(|| Destination::Key(key.to_vec(), kind));
+        Self { result, info, arrangement, target, ..Self::default() }.loaded()
+    }
+
+    /// Shows the differences as edits that make the table like the other one.
+    pub fn of_differences(found: &RowDifferences, info: Vec<ColumnInfo>, target: Option<EditTarget>) -> Self {
+        let result = ResultSet { columns: found.columns.clone(), ..ResultSet::default() };
+        let info = info.into_iter().map(Some).collect();
+        let target = target.map(Destination::Table);
+        let mut data = Self { result, info, target, is_comparison: true, ..Self::default() };
+        let unchanged = vec![Edit::None; found.columns.len()];
+        for difference in &found.rows {
+            let mut row = EditRow { loaded: None, values: Vec::new(), edits: unchanged.clone(), deleted: false };
+            match difference {
+                RowDifference::Missing(values) => {
+                    row.values = values.clone();
+                    row.edits.fill(Edit::Value);
+                }
+                RowDifference::Extra(values) => {
+                    row.values = values.clone();
+                    row.deleted = true;
+                }
+                RowDifference::Changed { row: values, changes } => {
+                    row.values = values.clone();
+                    for (column, value) in changes {
+                        row.values[*column] = value.clone();
+                        row.edits[*column] = Edit::Value;
+                    }
+                }
+            }
+            if let RowDifference::Extra(values) | RowDifference::Changed { row: values, .. } = difference {
+                row.loaded = Some(data.result.rows.len());
+                data.result.rows.push(values.clone());
+            }
+            data.rows.push(row);
+        }
+        data.refresh();
+        data
+    }
+
+    fn loaded(mut self) -> Self {
+        self.revert();
+        self
+    }
+
+    /// Sets where edits go, and the table column behind each result column.
+    pub fn set_target(&mut self, target: Option<(EditTarget, Vec<Option<ColumnInfo>>)>) {
+        match target {
+            Some((target, info)) => (self.target, self.info) = (Some(Destination::Table(target)), info),
+            None => self.target = None,
+        }
+    }
+
+    /// The links of a row, with the filter that finds the rows at the other end. Those
+    /// that use the column come first.
+    pub fn followed(&self, row: usize, column: usize) -> Vec<(&Link, String)> {
+        let filter = |link: &Link| link.condition(|column| self.value(row, column));
+        let mut links: Vec<_> = self.links.iter().filter_map(|link| Some((link, filter(link)?))).collect();
+        links.sort_by_key(|(link, _)| !link.uses(column));
+        links
+    }
+
+    /// What the user may want of the other rows, because of this cell.
+    pub fn conditions_of(&self, row: usize, column: usize) -> Vec<Condition> {
+        let (info, value) = (&self.result.columns[column], self.value(row, column));
+        match self.filtered_by {
+            Some(engine) => condition::conditions(engine, info, value).into_iter().map(Condition::Sql).collect(),
+            None => vec![Condition::Is(column, value.clone()), Condition::IsNot(column, value.clone())],
+        }
+    }
+
+    /// The different values in a column of the loaded rows, sorted, and how many rows have each.
+    pub fn values_of(&self, column: usize) -> Vec<(Value, usize)> {
+        let mut counts: HashMap<&Value, usize> = HashMap::new();
+        self.rows.iter().for_each(|row| *counts.entry(&row.values[column]).or_default() += 1);
+        let mut values: Vec<_> = counts.into_iter().map(|(value, count)| (value.clone(), count)).collect();
+        values.sort_by(|(a, _), (b, _)| compare(a, b));
+        values
+    }
+
+    /// The values of the rows in the grid, with the changes of the user.
+    pub fn shown_rows(&self) -> impl Iterator<Item = &[Value]> {
+        (0..self.visible.len()).map(|row| self.row(row).values.as_slice())
+    }
+
+    fn row(&self, row: usize) -> &EditRow {
+        &self.rows[self.visible[row]]
+    }
+
+    pub fn arrangement(&self) -> &Arrangement {
+        &self.arrangement
+    }
+
+    pub fn arrange(&mut self, arrangement: Arrangement) {
+        self.arrangement = arrangement;
+        self.refresh();
+    }
+
+    /// Finds the rows to show. Edits do not do this by themselves, as the row would
+    /// then jump away while the user works on it.
+    fn refresh(&mut self) {
+        let Arrangement { sort, filter, columns } = &self.arrangement;
+        let filter = filter.to_lowercase();
+        let is_new = |row: &EditRow| row.loaded.is_none();
+        let matches = |value: &Value| value.display().is_some_and(|text| text.to_lowercase().contains(&filter));
+        let is_wanted = |row: &EditRow| columns.iter().all(|(column, values)| values.contains(&row.values[*column]));
+        let is_found = |row: &EditRow| filter.is_empty() || row.values.iter().any(matches);
+        let shows = |row: &EditRow| is_new(row) || is_found(row) && is_wanted(row);
+        self.visible = (0..self.rows.len()).filter(|&row| shows(&self.rows[row])).collect();
+        if let Some((column, ascending)) = *sort {
+            self.visible.sort_by(|&a, &b| {
+                let (a, b) = (&self.rows[a], &self.rows[b]);
+                let order = compare(&a.values[column], &b.values[column]);
+                // New rows stay at the end, where they were added.
+                is_new(a).cmp(&is_new(b)).then(if ascending { order } else { order.reverse() })
+            });
+        }
+    }
+
+    /// The first column worth filling in by hand in a new row.
+    pub fn first_value_column(&self) -> usize {
+        // A database with types often numbers the keys. Elsewhere they come first.
+        let numbers_keys = self.has_types() || self.has_attributes() == Some(Engine::MongoDb);
+        let is_open = |info: &ColumnInfo| !info.generated && !(info.primary_key && numbers_keys);
+        let by_hand = |info: &Option<ColumnInfo>| info.as_ref().is_some_and(is_open);
+        self.info.iter().position(by_hand).unwrap_or(0)
+    }
+
+    /// The database has the edits now, so they are no longer pending.
+    pub fn accept(&mut self) {
+        self.rows.retain(|row| !row.deleted);
+        self.result.rows = self.rows.iter().map(|row| row.values.clone()).collect();
+        self.revert();
+    }
+
+    /// Shows the rows as they were loaded.
+    pub fn revert(&mut self) {
+        let rows = self.result.rows.iter().enumerate();
+        self.rows = rows.map(|(index, values)| EditRow::unchanged(index, values)).collect();
+        self.refresh();
+    }
+
+    /// Takes over what the user typed into a cell.
+    pub fn enter(&mut self, row: usize, column: usize, text: &str) {
+        let info = &self.result.columns[column];
+        let value = match self.has_types() {
+            true => Value::parse(text, info.kind),
+            false => edit::read_cell(text, info, self.loaded_value(self.row(row), column)),
+        };
+        self.set(row, column, value);
+    }
+
+    pub fn values(&self, row: usize) -> &[Value] {
+        &self.row(row).values
+    }
+
+    /// Takes over what was in a file.
+    pub fn load(&mut self, row: usize, column: usize, bytes: Vec<u8>) -> Result<(), DbError> {
+        let old = self.loaded_value(self.row(row), column);
+        match cell_file::from_bytes(bytes, &self.result.columns[column], old)? {
+            Value::Text(text) => self.enter(row, column, &text),
+            value => self.set(row, column, value),
+        }
+        Ok(())
+    }
+
+    pub fn set_uuid(&mut self, row: usize, column: usize) {
+        let (new, old) = (Uuid::new_v4(), self.loaded_value(self.row(row), column));
+        match edit::holds_bytes(&self.result.columns[column], old) {
+            true => self.set(row, column, Value::Bytes(new.as_bytes().to_vec())),
+            false => self.enter(row, column, &new.to_string()),
+        }
+    }
+
+    /// Whether the server refuses values that do not fit into their column, and fills in defaults.
+    pub fn has_types(&self) -> bool {
+        self.target.as_ref().is_none_or(Destination::has_types)
+    }
+
+    fn loaded_value(&self, row: &EditRow, column: usize) -> Option<&Value> {
+        Some(&self.result.rows[row.loaded?][column])
+    }
+
+    pub fn set(&mut self, row: usize, column: usize, value: Value) {
+        let edited = &mut self.rows[self.visible[row]];
+        // Typing the old value back removes the mark.
+        let is_old = edited.loaded.is_some_and(|loaded| self.result.rows[loaded][column] == value);
+        edited.edits[column] = if is_old { Edit::None } else { Edit::Value };
+        edited.values[column] = value;
+    }
+
+    pub fn set_null(&mut self, row: usize, column: usize) {
+        if self.takes_null() {
+            self.set(row, column, Value::Null);
+        }
+    }
+
+    pub fn set_default(&mut self, row: usize, column: usize) {
+        if !self.has_defaults() {
+            return;
+        }
+        let edited = &mut self.rows[self.visible[row]];
+        edited.edits[column] = if edited.loaded.is_some() { Edit::Default } else { Edit::None };
+        edited.values[column] = Value::Null;
+    }
+
+    /// Adds an empty row at the end, and returns its place in the grid.
+    /// The engine, if each row can have attributes that others do not have.
+    pub fn has_attributes(&self) -> Option<Engine> {
+        match &self.target {
+            Some(Destination::Table(target)) if !target.engine.is_relational() => Some(target.engine),
+            _ => None,
+        }
+    }
+
+    /// Makes room for another attribute, and returns its column. There may be one of this name.
+    pub fn add_attribute(&mut self, name: &str, type_name: &str) -> usize {
+        if let Some(known) = self.result.columns.iter().position(|column| column.name == name) {
+            return known;
+        }
+        let column = if self.has_attributes() == Some(Engine::MongoDb) { field } else { attribute };
+        self.result.columns.push(column(name, type_name));
+        self.info.push(Some(ColumnInfo { name: name.into(), type_name: type_name.into(), ..ColumnInfo::default() }));
+        self.result.rows.iter_mut().for_each(|row| row.push(Value::Null));
+        for row in &mut self.rows {
+            row.values.push(Value::Null);
+            row.edits.push(Edit::None);
+        }
+        self.result.columns.len() - 1
+    }
+
+    pub fn add_row(&mut self) -> usize {
+        let count = self.result.columns.len();
+        self.push(vec![Value::Null; count], vec![Edit::None; count])
+    }
+
+    /// Adds a copy of a row at the end. A copied key could never be saved, so the
+    /// database makes a new one. Only a key of several columns is copied, as there the
+    /// user has to change one of them.
+    pub fn clone_row(&mut self, row: usize) -> usize {
+        let keys = self.info.iter().flatten().filter(|info| info.primary_key).count();
+        let copies = |column: usize| {
+            let info = self.info[column].as_ref();
+            info.is_some_and(|info| !info.generated && !(info.primary_key && keys == 1))
+                && !self.is_default(row, column)
+        };
+        let cells = self.row(row).values.iter().enumerate().map(|(column, value)| match copies(column) {
+            true => (value.clone(), Edit::Value),
+            false => (Value::Null, Edit::None),
+        });
+        let (values, edits) = cells.unzip();
+        self.push(values, edits)
+    }
+
+    fn push(&mut self, values: Vec<Value>, edits: Vec<Edit>) -> usize {
+        self.visible.push(self.rows.len());
+        self.rows.push(EditRow { loaded: None, values, edits, deleted: false });
+        self.visible.len() - 1
+    }
+
+    /// Marks saved rows as deleted, and removes new ones right away.
+    pub fn delete(&mut self, rows: RangeInclusive<usize>) {
+        for row in rows.rev() {
+            let index = self.visible[row];
+            match self.rows[index].loaded {
+                Some(_) => self.rows[index].deleted = true,
+                None => self.remove(row),
+            }
+        }
+    }
+
+    /// Takes back what was done to these rows. New ones go away.
+    pub fn revert_rows(&mut self, rows: RangeInclusive<usize>) {
+        for row in rows.rev() {
+            let index = self.visible[row];
+            match self.rows[index].loaded {
+                Some(loaded) => self.rows[index] = EditRow::unchanged(loaded, &self.result.rows[loaded]),
+                None => self.remove(row),
+            }
+        }
+    }
+
+    fn remove(&mut self, row: usize) {
+        let index = self.visible.remove(row);
+        self.rows.remove(index);
+        self.visible.iter_mut().filter(|other| **other > index).for_each(|other| *other -= 1);
+    }
+
+    /// The number of rows, also of those that the filter hides.
+    pub fn row_total(&self) -> usize {
+        self.rows.len()
+    }
+
+    pub fn has_changes(&self) -> bool {
+        self.rows.iter().any(is_changed)
+    }
+
+    /// The number of changed rows.
+    pub fn change_count(&self) -> usize {
+        self.rows.iter().filter(|row| is_changed(row)).count()
+    }
+
+    /// The SQL that writes the edits. Deletes come first and inserts last, so that a
+    /// deleted key can be used again. Fails if a value cannot be saved.
+    ///
+    /// For a value of Redis, these are the commands to show. [`Self::key_edit`] is what saves it.
+    pub fn statements(&self) -> Result<Vec<String>, String> {
+        if !self.has_types()
+            && let Some(problem) = self.misfit()
+        {
+            return Err(problem);
+        }
+        let target = match &self.target {
+            Some(Destination::Table(target)) => target,
+            Some(Destination::Key(..)) => return self.key_edit().map_or_else(|| Ok(Vec::new()), |edit| edit.to_text()),
+            None => return Ok(Vec::new()),
+        };
+        let key = |row: &EditRow| {
+            let cells = self.info.iter().zip(self.result.columns.iter().zip(&self.result.rows[row.loaded?]));
+            let cells: Vec<_> = cells
+                .filter_map(|(info, (column, value))| {
+                    Some((info.as_ref()?, edit::exact(target.engine, column, Some(value), value)))
+                })
+                .collect();
+            Some(RowKey::new(cells.iter().map(|(info, value)| (*info, value))))
+        };
+        let cells = |row: &EditRow| -> Vec<(String, NewValue)> {
+            let cells = self.info.iter().zip(row.values.iter().zip(&row.edits)).enumerate();
+            let cells = cells.filter_map(|(index, (info, (value, edit)))| {
+                let info = info.as_ref()?;
+                let old = self.loaded_value(row, index);
+                let value = match edit {
+                    Edit::None => return None,
+                    Edit::Value => NewValue::Value(edit::exact(target.engine, &self.result.columns[index], old, value)),
+                    Edit::Default => NewValue::Default(info.default.clone()),
+                };
+                Some((info.name.clone(), value))
+            });
+            cells.collect()
+        };
+        let sets_identity = |row: &EditRow| {
+            let cells = &mut self.info.iter().flatten().zip(&row.edits);
+            cells.any(|(info, edit)| info.identity && *edit == Edit::Value)
+        };
+        let (mut deletes, mut updates, mut inserts) = (Vec::new(), Vec::new(), Vec::new());
+        for row in self.rows.iter().filter(|row| is_changed(row)) {
+            match key(row) {
+                Some(key) if row.deleted => deletes.push(RowChange::Delete { key }),
+                Some(key) => updates.push(RowChange::Update { key, set: cells(row) }),
+                None => inserts.push(RowChange::Insert { values: cells(row), sets_identity: sets_identity(row) }),
+            }
+        }
+        Ok(deletes.into_iter().chain(updates).chain(inserts).map(|change| change.to_sql(target)).collect())
+    }
+
+    /// The edits of a value of Redis.
+    pub fn key_edit(&self) -> Option<KeyEdit> {
+        let Some(Destination::Key(key, kind)) = &self.target else { return None };
+        let changes = self.rows.iter().filter(|row| is_changed(row)).map(|row| KeyChange {
+            old: row.loaded.map(|loaded| self.result.rows[loaded].clone()),
+            new: (!row.deleted).then(|| row.values.clone()),
+        });
+        Some(KeyEdit { key: key.clone(), kind: *kind, changes: changes.collect() })
+    }
+
+    fn misfit(&self) -> Option<String> {
+        self.rows.iter().filter(|row| !row.deleted).find_map(|row| {
+            let mut cells =
+                self.result.columns.iter().enumerate().filter(|(index, _)| row.edits[*index] == Edit::Value);
+            cells.find_map(|(index, column)| edit::misfit(column, self.loaded_value(row, index), &row.values[index]))
+        })
+    }
+}
+
+fn is_changed(row: &EditRow) -> bool {
+    row.loaded.is_none() || row.deleted || row.edits.iter().any(|edit| *edit != Edit::None)
+}
+
+fn compare(a: &Value, b: &Value) -> Ordering {
+    match (a, b) {
+        (Value::Null, Value::Null) => Ordering::Equal,
+        (Value::Null, _) => Ordering::Less,
+        (_, Value::Null) => Ordering::Greater,
+        (Value::Number(a), Value::Number(b)) => {
+            let number = |text: &str| text.parse::<f64>().unwrap_or(f64::NAN);
+            number(a).total_cmp(&number(b))
+        }
+        _ => a.display().cmp(&b.display()),
+    }
+}

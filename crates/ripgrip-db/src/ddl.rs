@@ -1,0 +1,278 @@
+//! The SQL that would create an object again.
+
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    DbError, Engine, Result, RoutineKind, Session, TableKind, Value,
+    catalog::{optional, text},
+    complete::identifier,
+    edit::{literal, qualified},
+    session::not_relational,
+};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DbObject {
+    pub schema: String,
+    pub name: String,
+    pub kind: ObjectKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ObjectKind {
+    Table(TableKind),
+    Routine {
+        kind: RoutineKind,
+        /// As in the catalog. Routines can share a name and differ only in these.
+        arguments: String,
+    },
+}
+
+impl Session {
+    /// The object, with the indexes, triggers and comments that belong to it.
+    ///
+    /// Owners, rights and storage settings are left out: they belong to one server, and
+    /// would be in the way on another.
+    pub async fn ddl(&mut self, object: &DbObject) -> Result<String> {
+        if matches!(self.engine(), Engine::DynamoDb | Engine::MongoDb) {
+            return self.definition(object).await;
+        }
+        let statements = match (self.engine(), &object.kind) {
+            (Engine::Postgres, ObjectKind::Table(kind)) => self.postgres_table(object, *kind).await?,
+            (Engine::Postgres, ObjectKind::Routine { arguments, .. }) => {
+                self.postgres_routine(object, arguments).await?
+            }
+            (Engine::Mysql, kind) => self.mysql_object(object, kind).await?,
+            (Engine::Sqlite, _) => self.sqlite_table(object).await?,
+            (Engine::SqlServer, kind) => self.mssql_object(object, kind).await?,
+            (Engine::Redis | Engine::DynamoDb | Engine::MongoDb, _) => return Err(not_relational(self.engine())),
+        };
+        if statements.is_empty() {
+            return Err(DbError::query(format!("{} does not exist any more", object.name)));
+        }
+        // Each of these has to be alone in its batch.
+        let is_module = |sql: &String| ripgrip_sql::tsql::is_module(sql);
+        if self.engine() == Engine::SqlServer && statements.len() > 1 && statements.iter().any(is_module) {
+            return Ok(statements.iter().map(|sql| format!("{}\nGO\n", sql.trim())).collect::<Vec<_>>().join("\n"));
+        }
+        let ended = statements.iter().map(|sql| format!("{};\n", sql.trim().trim_end_matches(';')));
+        Ok(ended.collect::<Vec<_>>().join("\n"))
+    }
+
+    // ------------------------------------------------------------------------
+    // PostgreSQL has functions for the parts of a table, but not for the whole
+    // ------------------------------------------------------------------------
+
+    async fn postgres_table(&mut self, object: &DbObject, kind: TableKind) -> Result<Vec<String>> {
+        let engine = Engine::Postgres;
+        let quote = |text: &str| literal(engine, &Value::Text(text.to_owned()));
+        let table = format!("{}::pg_catalog.regclass", quote(&qualified(engine, &object.schema, &object.name)));
+        let name = format!("{}.{}", identifier(engine, &object.schema), identifier(engine, &object.name));
+
+        let properties = self
+            .rows(&format!(
+                "SELECT c.relpersistence, pg_get_partkeydef(c.oid), pg_get_expr(c.relpartbound, c.oid),
+                        (SELECT string_agg(inhparent::regclass::text, ', ' ORDER BY inhseqno)
+                         FROM pg_inherits WHERE inhrelid = c.oid),
+                        pg_get_viewdef(c.oid, true), obj_description(c.oid, 'pg_class'),
+                        (SELECT format('SERVER %I', s.srvname) || COALESCE(' OPTIONS (' ||
+                                (SELECT string_agg(format('%I %L', option_name, option_value), ', ')
+                                 FROM pg_options_to_table(f.ftoptions)) || ')', '')
+                         FROM pg_foreign_table f JOIN pg_foreign_server s ON s.oid = f.ftserver
+                         WHERE f.ftrelid = c.oid)
+                 FROM pg_class c WHERE c.oid = {table}"
+            ))
+            .await?;
+        let Some(properties) = properties.first() else { return Ok(Vec::new()) };
+
+        let columns = self.rows(&postgres_columns(&format!("a.attrelid = {table}"))).await?;
+        let (partition_key, bound, parents) = (text(properties, 1), text(properties, 2), text(properties, 3));
+        let definition = match kind {
+            TableKind::View => format!("CREATE VIEW {name} AS\n{}", text(properties, 4).trim_end_matches(';')),
+            TableKind::MaterializedView => {
+                format!("CREATE MATERIALIZED VIEW {name} AS\n{}", text(properties, 4).trim_end_matches(';'))
+            }
+            TableKind::Table | TableKind::ForeignTable => {
+                let what = match (kind, text(properties, 0).as_str()) {
+                    (TableKind::ForeignTable, _) => "FOREIGN TABLE",
+                    (_, "u") => "UNLOGGED TABLE",
+                    _ => "TABLE",
+                };
+                let mut lines: Vec<String> = columns.iter().map(postgres_column).collect();
+                // Since version 18 `NOT NULL` is a constraint too. It is already next to
+                // its column.
+                let constraints = self
+                    .rows(&format!(
+                        "SELECT quote_ident(conname), pg_get_constraintdef(oid, true) FROM pg_constraint
+                         WHERE conrelid = {table} AND contype NOT IN ('t', 'n')
+                         ORDER BY position(contype::text IN 'pufcx'), conname"
+                    ))
+                    .await?;
+                lines.extend(constraints.iter().map(|row| format!("CONSTRAINT {} {}", text(row, 0), text(row, 1))));
+                let lines: Vec<String> = lines.into_iter().map(|line| format!("    {line}")).collect();
+
+                let mut sql = format!("CREATE {what} {name} (\n{}\n)", lines.join(",\n"));
+                if !bound.is_empty() {
+                    sql = format!("CREATE {what} {name} PARTITION OF {parents} {bound}");
+                } else if !parents.is_empty() {
+                    sql.push_str(&format!("\nINHERITS ({parents})"));
+                }
+                if !partition_key.is_empty() {
+                    sql.push_str(&format!("\nPARTITION BY {partition_key}"));
+                }
+                if let Some(server) = optional(properties, 6) {
+                    sql.push_str(&format!("\n{server}"));
+                }
+                sql
+            }
+        };
+
+        let mut statements = vec![definition];
+        // Constraints bring their own index, and partitions get those of their parent.
+        // Triggers of foreign keys are internal.
+        let more = format!(
+            "SELECT pg_get_indexdef(i.indexrelid) FROM pg_index i
+             WHERE i.indrelid = {table} AND NOT EXISTS (
+                 SELECT 1 FROM pg_constraint k WHERE k.conindid = i.indexrelid AND k.contype IN ('p', 'u', 'x'))
+                 AND NOT EXISTS (SELECT 1 FROM pg_inherits h WHERE h.inhrelid = i.indexrelid)
+             UNION ALL
+             SELECT pg_get_triggerdef(t.oid, true) FROM pg_trigger t
+             WHERE t.tgrelid = {table} AND NOT t.tgisinternal
+                 AND COALESCE(to_jsonb(t) ->> 'tgparentid', '0') = '0'"
+        );
+        statements.extend(self.rows(&more).await?.iter().map(|row| text(row, 0)));
+
+        let kind = match kind {
+            TableKind::View => "VIEW",
+            TableKind::MaterializedView => "MATERIALIZED VIEW",
+            TableKind::Table => "TABLE",
+            TableKind::ForeignTable => "FOREIGN TABLE",
+        };
+        let comment = |on: String, comment: String| format!("COMMENT ON {on} IS {}", quote(&comment));
+        statements.extend(optional(properties, 5).map(|about| comment(format!("{kind} {name}"), about)));
+        let of_columns = columns
+            .iter()
+            .filter_map(|row| Some(comment(format!("COLUMN {name}.{}", text(row, 0)), optional(row, 7)?)));
+        statements.extend(of_columns);
+        Ok(statements)
+    }
+
+    async fn postgres_routine(&mut self, object: &DbObject, arguments: &str) -> Result<Vec<String>> {
+        let quote = |text: &str| literal(Engine::Postgres, &Value::Text(text.to_owned()));
+        let sql = format!(
+            "SELECT pg_get_functiondef(p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+             WHERE n.nspname = {} AND p.proname = {} AND pg_get_function_identity_arguments(p.oid) = {}",
+            quote(&object.schema),
+            quote(&object.name),
+            quote(arguments)
+        );
+        Ok(self.rows(&sql).await?.iter().map(|row| text(row, 0)).collect())
+    }
+
+    // ------------------------------------------------------------------------
+    // MySQL and SQLite keep the SQL
+    // ------------------------------------------------------------------------
+
+    async fn mysql_object(&mut self, object: &DbObject, kind: &ObjectKind) -> Result<Vec<String>> {
+        let engine = Engine::Mysql;
+        let name = qualified(engine, &object.schema, &object.name);
+        // The SQL is in another column for each kind of object.
+        let (what, column) = match kind {
+            ObjectKind::Table(kind) if kind.is_view() => ("VIEW", 1),
+            ObjectKind::Table(_) => ("TABLE", 1),
+            ObjectKind::Routine { kind: RoutineKind::Function, .. } => ("FUNCTION", 2),
+            ObjectKind::Routine { kind: RoutineKind::Procedure, .. } => ("PROCEDURE", 2),
+        };
+        let created = self.rows(&format!("SHOW CREATE {what} {name}")).await?;
+        let mut statements = Vec::new();
+        for row in &created {
+            // The server only shows the body of a routine to those who may see it.
+            let sql = optional(row, column);
+            statements.push(sql.ok_or_else(|| DbError::query("This user may not see the definition"))?);
+        }
+        if what == "TABLE" {
+            let quote = |text: &str| literal(engine, &Value::Text(text.to_owned()));
+            let triggers = format!(
+                "SELECT TRIGGER_NAME FROM information_schema.TRIGGERS
+                 WHERE EVENT_OBJECT_SCHEMA = {} AND EVENT_OBJECT_TABLE = {} ORDER BY 1",
+                quote(&object.schema),
+                quote(&object.name)
+            );
+            for trigger in self.rows(&triggers).await? {
+                let name = qualified(engine, &object.schema, &text(&trigger, 0));
+                let created = self.rows(&format!("SHOW CREATE TRIGGER {name}")).await?;
+                statements.extend(created.iter().map(|row| text(row, 2)));
+            }
+        }
+        Ok(statements)
+    }
+
+    async fn mssql_object(&mut self, object: &DbObject, kind: &ObjectKind) -> Result<Vec<String>> {
+        let DbObject { schema, name, .. } = object;
+        let (sql, parts) = match kind {
+            ObjectKind::Table(kind) if !kind.is_view() => {
+                let Some(table) = self.mssql_tables(schema, Some(name)).await?.pop() else { return Ok(Vec::new()) };
+                (table.sql, table.parts)
+            }
+            kind => {
+                let Some(sql) = self.mssql_module(schema, name).await? else { return Ok(Vec::new()) };
+                let is_view = matches!(kind, ObjectKind::Table(_));
+                (sql, if is_view { self.mssql_parts(schema, name).await? } else { Vec::new() })
+            }
+        };
+        let path = crate::change::path(Engine::SqlServer, schema, name);
+        let parts = parts.iter().filter(|part| part.kind != crate::structure::PartKind::Counter);
+        Ok(std::iter::once(sql).chain(parts.filter_map(|part| part.statement(&path))).collect())
+    }
+
+    async fn sqlite_table(&mut self, object: &DbObject) -> Result<Vec<String>> {
+        let engine = Engine::Sqlite;
+        // Indexes that SQLite made by itself, for a UNIQUE column, have no SQL.
+        let sql = format!(
+            "SELECT sql FROM {} WHERE tbl_name = {} AND sql IS NOT NULL
+             ORDER BY type NOT IN ('table', 'view'), type, name",
+            qualified(engine, &object.schema, "sqlite_master"),
+            literal(engine, &Value::Text(object.name.clone()))
+        );
+        Ok(self.rows(&sql).await?.iter().map(|row| text(row, 0)).collect())
+    }
+}
+
+/// The columns of tables. Names come last once more, those of the table and of the column
+/// without quotes.
+pub(crate) fn postgres_columns(condition: &str) -> String {
+    format!(
+        "SELECT quote_ident(a.attname), format_type(a.atttypid, a.atttypmod),
+                (SELECT format('%s.%I', l.collnamespace::regnamespace, l.collname)
+                 FROM pg_collation l WHERE l.oid = a.attcollation AND a.attcollation <> t.typcollation),
+                a.attnotnull::int, pg_get_expr(d.adbin, d.adrelid),
+                to_jsonb(a) ->> 'attidentity', to_jsonb(a) ->> 'attgenerated',
+                col_description(a.attrelid, a.attnum), c.relname, a.attname
+         FROM pg_attribute a
+         JOIN pg_class c ON c.oid = a.attrelid
+         JOIN pg_type t ON t.oid = a.atttypid
+         LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+         WHERE a.attnum > 0 AND NOT a.attisdropped AND {condition}
+         ORDER BY c.relname, a.attnum"
+    )
+}
+
+/// Columns of the row: name, type, collation, not null, default, identity, generated.
+pub(crate) fn postgres_column(row: &Vec<Value>) -> String {
+    let mut sql = format!("{} {}", text(row, 0), text(row, 1));
+    if let Some(collation) = optional(row, 2) {
+        sql.push_str(&format!(" COLLATE {collation}"));
+    }
+    let expression = text(row, 4);
+    match (text(row, 5).as_str(), text(row, 6).as_str()) {
+        ("a", _) => sql.push_str(" GENERATED ALWAYS AS IDENTITY"),
+        ("d", _) => sql.push_str(" GENERATED BY DEFAULT AS IDENTITY"),
+        (_, "s") => sql.push_str(&format!(" GENERATED ALWAYS AS ({expression}) STORED")),
+        (_, "v") => sql.push_str(&format!(" GENERATED ALWAYS AS ({expression}) VIRTUAL")),
+        _ if !expression.is_empty() => sql.push_str(&format!(" DEFAULT {expression}")),
+        _ => {}
+    }
+    if text(row, 3) == "1" {
+        sql.push_str(" NOT NULL");
+    }
+    sql
+}
