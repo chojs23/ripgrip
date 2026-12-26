@@ -1,10 +1,15 @@
 //! A loaded page of a table or query, and the edits that are not submitted yet.
 
-use std::{cmp::Ordering, ops::RangeInclusive};
+use std::{
+    cmp::Ordering,
+    collections::{BTreeMap, HashMap, HashSet},
+    ops::RangeInclusive,
+};
 
 use rdg_db::{
-    Column, ColumnInfo, ResultSet, Table, Value,
+    Column, ColumnInfo, Engine, ResultSet, Table, Value,
     compare_rows::{RowDifference, RowDifferences},
+    condition,
     edit::{self, EditTarget, NewValue, RowChange, RowKey},
     key_edit::{KeyChange, KeyEdit},
     keys::KeyKind,
@@ -62,6 +67,24 @@ pub type Sort = (usize, bool);
 pub struct Arrangement {
     pub sort: Option<Sort>,
     pub filter: String,
+    /// The values that are shown, for each column that hides some.
+    pub columns: BTreeMap<usize, HashSet<Value>>,
+}
+
+impl Arrangement {
+    /// The part of it that also fits rows with other columns.
+    pub fn without_columns(self) -> Self {
+        Self { filter: self.filter, ..Self::default() }
+    }
+}
+
+/// What the rows should have in common with a cell.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Condition {
+    /// The database looks for them, with this in its `WHERE`.
+    Sql(String),
+    Is(usize, Value),
+    IsNot(usize, Value),
 }
 
 /// Sorts by a column: up, then down, then not at all.
@@ -86,6 +109,8 @@ pub struct TableData {
     arrangement: Arrangement,
     /// Where edits go. Without it nothing can be changed.
     pub target: Option<Destination>,
+    /// The database that can look for rows again, with another condition.
+    pub filtered_by: Option<Engine>,
     /// Lead from the rows to those of other tables.
     pub links: Vec<Link>,
     /// The rows are what differs from another table, and not the content of one.
@@ -120,6 +145,19 @@ impl GridModel for TableData {
     }
     fn sorted(&self, column: usize) -> Option<bool> {
         self.arrangement.sort.or(self.sorted).filter(|(sorted, _)| *sorted == column).map(|(_, ascending)| ascending)
+    }
+    fn is_filtered(&self, column: usize) -> bool {
+        self.arrangement.columns.contains_key(&column)
+    }
+    fn conditions(&self, row: usize, column: usize) -> Vec<String> {
+        let name = &self.result.columns[column].name;
+        let text = |value: &Value| value.display().map_or_else(|| "<null>".into(), |text| text.replace('\n', " "));
+        let label = |condition| match condition {
+            Condition::Sql(sql) => sql,
+            Condition::Is(_, value) => format!("{name} = {}", text(&value)),
+            Condition::IsNot(_, value) => format!("{name} ≠ {}", text(&value)),
+        };
+        self.conditions_of(row, column).into_iter().map(label).collect()
     }
     fn row_state(&self, row: usize) -> RowState {
         match self.row(row) {
@@ -289,6 +327,24 @@ impl TableData {
         links
     }
 
+    /// What the user may want of the other rows, because of this cell.
+    pub fn conditions_of(&self, row: usize, column: usize) -> Vec<Condition> {
+        let (info, value) = (&self.result.columns[column], self.value(row, column));
+        match self.filtered_by {
+            Some(engine) => condition::conditions(engine, info, value).into_iter().map(Condition::Sql).collect(),
+            None => vec![Condition::Is(column, value.clone()), Condition::IsNot(column, value.clone())],
+        }
+    }
+
+    /// The different values in a column of the loaded rows, sorted, and how many rows have each.
+    pub fn values_of(&self, column: usize) -> Vec<(Value, usize)> {
+        let mut counts: HashMap<&Value, usize> = HashMap::new();
+        self.rows.iter().for_each(|row| *counts.entry(&row.values[column]).or_default() += 1);
+        let mut values: Vec<_> = counts.into_iter().map(|(value, count)| (value.clone(), count)).collect();
+        values.sort_by(|(a, _), (b, _)| compare(a, b));
+        values
+    }
+
     /// The values of the rows in the grid, with the changes of the user.
     pub fn shown_rows(&self) -> impl Iterator<Item = &[Value]> {
         (0..self.visible.len()).map(|row| self.row(row).values.as_slice())
@@ -310,11 +366,13 @@ impl TableData {
     /// Finds the rows to show. Edits do not do this by themselves, as the row would
     /// then jump away while the user works on it.
     fn refresh(&mut self) {
-        let Arrangement { sort, filter } = &self.arrangement;
+        let Arrangement { sort, filter, columns } = &self.arrangement;
         let filter = filter.to_lowercase();
         let is_new = |row: &EditRow| row.loaded.is_none();
         let matches = |value: &Value| value.display().is_some_and(|text| text.to_lowercase().contains(&filter));
-        let shows = |row: &EditRow| filter.is_empty() || is_new(row) || row.values.iter().any(matches);
+        let is_wanted = |row: &EditRow| columns.iter().all(|(column, values)| values.contains(&row.values[*column]));
+        let is_found = |row: &EditRow| filter.is_empty() || row.values.iter().any(matches);
+        let shows = |row: &EditRow| is_new(row) || is_found(row) && is_wanted(row);
         self.visible = (0..self.rows.len()).filter(|&row| shows(&self.rows[row])).collect();
         if let Some((column, ascending)) = *sort {
             self.visible.sort_by(|&a, &b| {

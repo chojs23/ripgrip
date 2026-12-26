@@ -23,7 +23,7 @@ use rdg_db::{
 use crate::{
     action::{Action, size_text, time_text},
     backend::{Command, Event, Rows, SessionHandle},
-    data_view::{DataEvent, DataView, chart_toggle, edit_buttons, panel_toggles, totals},
+    data_view::{DataEvent, DataView, chart_toggle, edit_buttons, filter_note, panel_toggles, totals},
     files::choose_new_file,
     grid::{GridEvent, GridModel as _, KeyAction},
     key_dialogs::{DeleteForm, ExpiryForm, KeyNameForm, NewKeyForm},
@@ -31,7 +31,7 @@ use crate::{
     language::{self, counted, tr},
     results::{PageMove, Target, copy_as, export_menus, exported, page_label, pager},
     settings::{self, settings},
-    table_data::{Arrangement, TableData, next_sort},
+    table_data::{TableData, next_sort},
     table_tab::read_only_mark,
     theme::{dp, palette},
     widgets::{
@@ -456,7 +456,7 @@ impl Pane {
                 DataEvent::Reverted => pane.error = None,
                 DataEvent::Tell(status) => cx.emit(Action::Status(status.clone())),
                 // Rows lead nowhere else, and the next key has other columns.
-                DataEvent::Follow { .. } | DataEvent::Arranged => {}
+                DataEvent::Follow { .. } | DataEvent::Filter(_) | DataEvent::Arranged => {}
             }),
             cx.observe(&data, |_, _, cx| cx.notify()),
         ];
@@ -634,8 +634,8 @@ impl Pane {
         }
         let reloaded = self.shown == self.page;
         let same_columns = self.data.read(cx).data(cx).result.columns == result.columns;
-        let sort = self.data.read(cx).data(cx).arrangement().sort.filter(|_| same_columns);
-        let arrangement = Arrangement { sort, ..Arrangement::default() };
+        let old = self.data.read(cx).data(cx).arrangement().clone();
+        let arrangement = if same_columns { old } else { old.without_columns() };
         let is_text = self.page.as_ref().is_some_and(Page::is_text);
         let data = match &self.page {
             Some(Page { browse: Browse::Value { key, kind }, .. }) => {
@@ -719,6 +719,7 @@ impl Pane {
                 bar.child(spinner(cx)).child(cancel.on_click(cx.listener(|pane, _, _, _| pane.session.cancel())))
             })
             .child(totals(&self.data, cx))
+            .children(filter_note(&self.data, window, cx))
     }
 
     fn key_buttons(&self, cx: &App) -> [impl IntoElement + use<>; 3] {

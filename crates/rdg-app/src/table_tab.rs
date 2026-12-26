@@ -14,6 +14,7 @@ use gpui_kit::{
 };
 use rdg_db::{
     DataSource, DbObject, Engine, ObjectKind, TabContent, Table, Window as RowWindow,
+    condition::both,
     edit::{self, EditTarget},
     navigate::links,
 };
@@ -21,7 +22,7 @@ use rdg_db::{
 use crate::{
     action::Action,
     backend::{Command, Event, Rows, SessionHandle},
-    data_view::{DataEvent, DataView, chart_toggle, edit_buttons, panel_toggles, totals},
+    data_view::{DataEvent, DataView, chart_toggle, edit_buttons, filter_note, panel_toggles, totals},
     files::choose_new_file,
     grid::GridModel as _,
     language::{self, counted, tr},
@@ -121,6 +122,10 @@ impl TableTab {
                     table: table.clone(),
                     filter: Some(filter.clone()),
                 }),
+                DataEvent::Filter(condition) => {
+                    let typed = tab.filter.read(cx).value();
+                    tab.filter(both(&typed, condition), window, cx);
+                }
                 DataEvent::Arranged => tab.save_layout(cx),
             }),
             cx.observe(&data, |_, _, cx| cx.notify()),
@@ -359,7 +364,12 @@ impl TableTab {
             Event::Finished(execution) => match execution.result {
                 Ok((results, _)) => {
                     let Some(result) = results.into_iter().next() else { return };
-                    let data = TableData::of_table(result, &self.info, self.target(), self.sort.as_ref());
+                    let mut data = TableData::of_table(result, &self.info, self.target(), self.sort.as_ref());
+                    data.filtered_by = Some(self.engine());
+                    let old = self.data(cx);
+                    if old.result.columns == data.result.columns {
+                        data.arrange(old.arrangement().clone());
+                    }
                     let reloaded = self.shown.as_ref() == Some(&self.requested);
                     self.data.update(cx, |view, cx| view.replace(data, reloaded, cx));
                     self.find_links(cx);
@@ -496,6 +506,7 @@ impl TableTab {
                 bar.child(spinner(cx)).child(cancel.on_click(cx.listener(|tab, _, _, _| tab.session.cancel())))
             })
             .child(totals(&self.data, cx))
+            .children(filter_note(&self.data, window, cx))
             .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
             .child(ddl)
             .child(chart_toggle(&self.data, window, cx))

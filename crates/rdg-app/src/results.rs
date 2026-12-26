@@ -24,7 +24,7 @@ use rdg_db::{
 
 use crate::{
     action::Action,
-    data_view::{DataEvent, DataView, chart_toggle, edit_buttons, panel_toggles, totals},
+    data_view::{DataEvent, DataView, chart_toggle, edit_buttons, filter_note, panel_toggles, totals},
     files::choose_new_file,
     language::{self, counted, tr},
     settings::{self, settings},
@@ -122,6 +122,8 @@ impl ResultView {
                     let (schema, table, filter) = (schema.clone(), table.clone(), filter.clone());
                     cx.emit(ResultRequest::Follow { schema, table, filter });
                 }
+                // Only rows of a table are looked for again.
+                DataEvent::Filter(_) => {}
                 // Another query can have other columns with the same names.
                 DataEvent::Arranged => {}
             }),
@@ -157,8 +159,8 @@ impl ResultView {
     pub fn renew(&mut self, rows: ResultSet, stops: &'static [Stop], cx: &mut Context<Self>) {
         let old = self.data.read(cx).data(cx);
         let same_columns = old.result.columns == rows.columns;
-        let Arrangement { sort, filter } = old.arrangement().clone();
-        let data = TableData::of_list(rows, Arrangement { sort: sort.filter(|_| same_columns), filter }, stops);
+        let old = old.arrangement().clone();
+        let data = TableData::of_list(rows, if same_columns { old } else { old.without_columns() }, stops);
         let grid = self.data.read(cx).grid.clone();
         grid.update(cx, |grid, cx| match same_columns && !stops.is_empty() {
             true => grid.follow(data, 0, cx),
@@ -171,8 +173,8 @@ impl ResultView {
         let old = self.data.read(cx).data(cx);
         let same_columns = old.result.columns == result.columns;
         let keep_place = same_columns && old.result.offset == result.offset;
-        let Arrangement { sort, filter } = old.arrangement().clone();
-        let data = TableData::of_query(result, Arrangement { sort: sort.filter(|_| same_columns), filter });
+        let old = old.arrangement().clone();
+        let data = TableData::of_query(result, if same_columns { old } else { old.without_columns() });
         self.data.update(cx, |view, cx| view.replace(data, keep_place, cx));
         self.error = None;
     }
@@ -275,6 +277,7 @@ impl Render for ResultView {
             .children(edits)
             .child(exports)
             .child(totals(&self.data, cx))
+            .children(filter_note(&self.data, window, cx))
             .child(filter)
             .child(chart_toggle(&self.data, window, cx))
             .child(panel_toggles(&self.data, window, cx));

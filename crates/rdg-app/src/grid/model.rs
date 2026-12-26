@@ -19,6 +19,14 @@ pub trait GridModel: 'static {
     /// `Some(true)` for ascending, `Some(false)` for descending.
     fn sorted(&self, column: usize) -> Option<bool>;
 
+    /// Whether some of the rows are hidden because of their value in this column.
+    fn is_filtered(&self, _column: usize) -> bool {
+        false
+    }
+    /// What the user may want of the other rows, because of this cell.
+    fn conditions(&self, _row: usize, _column: usize) -> Vec<String> {
+        Vec::new()
+    }
     fn row_state(&self, _row: usize) -> RowState {
         RowState::Unchanged
     }

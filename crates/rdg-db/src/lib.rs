@@ -21,6 +21,7 @@ pub mod code;
 pub mod compare;
 pub mod compare_rows;
 pub mod complete;
+pub mod condition;
 pub mod copy;
 pub mod csv;
 mod ddl;

@@ -2,13 +2,16 @@
 
 use gpui_kit::{
     Context, Window,
-    component::menu::{PopupMenu, PopupMenuItem},
+    component::{
+        menu::{PopupMenu, PopupMenuItem},
+        table::TableState,
+    },
     prelude::FluentBuilder as _,
 };
 use rdg_db::{ColumnLayout, status::Stop};
 
 use super::{Grid, GridEvent, GridModel, KeyAction, cells::Cells};
-use crate::language::tr;
+use crate::{clips, language::tr};
 
 /// With more links than this, the menu scrolls.
 const MAX_LINKS: usize = 5;
@@ -19,6 +22,8 @@ impl<M: GridModel> Cells<M> {
         position: usize,
     ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
         let (grid, pinned) = (self.grid.clone(), position < self.pinned);
+        let column = self.shown[position];
+        let (name, is_filtered) = (self.model.columns()[column].name.clone(), self.model.is_filtered(column));
         let (can_hide, has_hidden) = (self.shown.len() > 1, self.hidden() > 0);
         let is_arranged = self.current_layout() != ColumnLayout::default();
         move |menu, _, _| {
@@ -28,8 +33,26 @@ impl<M: GridModel> Cells<M> {
                     let _ = grid.update(cx, |grid, cx| grid.arrange_columns(cx, |cells| change(cells, position)));
                 })
             };
-            menu.item(item(if pinned { tr!("Unpin Column") } else { tr!("Pin Column") }, Self::toggle_pin))
+            let emit = |label: &'static str, event: GridEvent| {
+                let grid = grid.clone();
+                PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                    let _ = grid.update(cx, |_, cx| cx.emit(event.clone()));
+                })
+            };
+            let (copied, selected) = (name.clone(), grid.clone());
+            let copy = PopupMenuItem::new(tr!("Copy Name")).on_click(move |_, _, cx| clips::copy(copied.clone(), cx));
+            let select = PopupMenuItem::new(tr!("Select Column")).on_click(move |_, window, cx| {
+                let _ = selected.update(cx, |grid, cx| grid.select_column(position, window, cx));
+            });
+            menu.item(emit(tr!("Filter…"), GridEvent::Filter { column }))
+                .when(is_filtered, |menu| menu.item(emit(tr!("Clear Filter"), GridEvent::ClearFilter { column })))
+                .separator()
+                .item(copy)
+                .item(select)
+                .separator()
+                .item(item(if pinned { tr!("Unpin Column") } else { tr!("Pin Column") }, Self::toggle_pin))
                 .item(item(tr!("Hide Column"), Self::hide).disabled(!can_hide))
+                .item(item(tr!("Hide Other Columns"), Self::hide_others).disabled(!can_hide))
                 .when(has_hidden, |menu| menu.item(item(tr!("Show All Columns"), |cells, _| cells.show_all())))
                 .separator()
                 .item(
@@ -39,7 +62,12 @@ impl<M: GridModel> Cells<M> {
         }
     }
 
-    pub(super) fn cell_menu(&self, menu: PopupMenu) -> PopupMenu {
+    pub(super) fn cell_menu(
+        &self,
+        menu: PopupMenu,
+        window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> PopupMenu {
         let item = |label: &'static str, run: fn(&mut Grid<M>, &mut Window, &mut Context<Grid<M>>)| {
             let grid = self.grid.clone();
             PopupMenuItem::new(label).on_click(move |_, window, cx| {
@@ -63,6 +91,19 @@ impl<M: GridModel> Cells<M> {
                 .item(item(tr!("Clone Row"), |_, _, cx| cx.emit(GridEvent::CloneRow)))
                 .item(item(tr!("Delete Rows"), |_, _, cx| cx.emit(GridEvent::DeleteRows)))
                 .item(item(tr!("Revert Rows"), |_, _, cx| cx.emit(GridEvent::RevertRows)))
+        };
+        let (grid, conditions) = (self.grid.clone(), self.model.conditions(row, column));
+        let filter_by = |menu: PopupMenu| {
+            // The table lends its own context, which the submenu of a menu does not take.
+            let conditions = PopupMenu::build(window, cx, move |menu, _, _| {
+                conditions.iter().enumerate().fold(menu, |menu, (index, condition)| {
+                    let grid = grid.clone();
+                    menu.item(PopupMenuItem::new(short(condition)).on_click(move |_, _, cx| {
+                        let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::FilterBy(index)));
+                    }))
+                })
+            });
+            menu.item(PopupMenuItem::submenu(tr!("Filter by"), conditions))
         };
         let links = self.model.links(row, column);
         let follow = |menu: PopupMenu, (index, name): (usize, String)| {
@@ -88,7 +129,8 @@ impl<M: GridModel> Cells<M> {
             Stop::Query => menu.item(item(tr!("Stop Query…"), |_, _, cx| cx.emit(GridEvent::Stop(Stop::Query)))),
             Stop::Session => menu.item(item(tr!("Disconnect…"), |_, _, cx| cx.emit(GridEvent::Stop(Stop::Session)))),
         };
-        menu.when(self.model.has_editable_rows(), edit)
+        menu.map(filter_by)
+            .when(self.model.has_editable_rows(), edit)
             .when(self.model.has_keys(), keys)
             .when(!stops.is_empty(), |menu| stops.iter().fold(menu.separator(), stop))
             // Dozens of tables can refer to a central one.

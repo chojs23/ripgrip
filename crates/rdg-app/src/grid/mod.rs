@@ -58,6 +58,15 @@ pub enum GridEvent {
     Sort {
         column: usize,
     },
+    /// Ask which values of the column to show.
+    Filter {
+        column: usize,
+    },
+    ClearFilter {
+        column: usize,
+    },
+    /// Show the rows that match this one of [`GridModel::conditions`].
+    FilterBy(usize),
     Edit {
         row: usize,
         column: usize,
@@ -334,6 +343,11 @@ impl<M: GridModel> Grid<M> {
         self.cells(cx).cell_text(row, column)
     }
 
+    /// The text that a value has in this column.
+    pub fn describe(&self, value: &Value, column: usize, cx: &App) -> SharedString {
+        self.cells(cx).describe(value, column).0
+    }
+
     pub fn selected_values<'a>(&self, cx: &'a App) -> impl Iterator<Item = &'a Value> + use<'a, M> {
         let cells = self.cells(cx);
         let rows = cells.selected_rows().into_iter().flatten();
@@ -435,6 +449,14 @@ impl<M: GridModel> Grid<M> {
             Direction::LastColumn => (row, last_column),
         };
         self.move_to(cell, action.extend, window, cx);
+    }
+
+    fn select_column(&mut self, position: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(last) = self.model(cx).row_count().checked_sub(1) {
+            self.commit(cx);
+            self.update_cells(cx, |cells| cells.selection = Some(((last, position), (0, position))));
+            self.focus.focus(window, cx);
+        }
     }
 
     fn select_all(&mut self, cx: &mut Context<Self>) {

@@ -1,6 +1,8 @@
 //! Rows in a grid, and edits that are submitted together. Table tabs and query
 //! results both show their rows in one of these.
 
+use std::collections::HashSet;
+
 use gpui_kit::{
     App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Pixels, SharedString, Subscription, Window,
     assets::IconName,
@@ -10,6 +12,7 @@ use gpui_kit::{
         h_flex,
         input::{InputEvent, Textarea, TextareaState},
         resizable::{h_resizable, resizable_panel, v_resizable},
+        tooltip::Tooltip,
         v_flex,
     },
     div,
@@ -25,13 +28,14 @@ use rdg_db::{
 use crate::{
     action::Status,
     chart::{ChartView, ShownChart},
+    filter_dialog::{Choice, FilterDialog},
     grid::{Grid, GridEvent, GridModel as _},
     language::{counted, tr},
     record_panel::RecordPanel,
-    table_data::{Arrangement, TableData},
+    table_data::{Arrangement, Condition, TableData},
     theme::{SMALL_TEXT, TEXT, code_font, code_text, dp, palette},
     widgets::{
-        Question, ask, dialog_footer, icon_button, plain, small_text, tinted_icon_button, toggle_button,
+        Question, ask, dialog_footer, icon_button, plain, small_text, text_button, tinted_icon_button, toggle_button,
         toolbar_separator,
     },
 };
@@ -68,6 +72,8 @@ pub enum DataEvent {
         table: String,
         filter: String,
     },
+    /// Look for the rows that also match this condition.
+    Filter(String),
     /// Remember the new layout of the columns.
     Arranged,
     /// Show this message.
@@ -240,10 +246,53 @@ impl DataView {
                 }
             }
             GridEvent::Sort { column } => cx.emit(DataEvent::Sort { column: *column }),
+            GridEvent::Filter { column } => self.ask_for_filter(*column, window, cx),
+            GridEvent::ClearFilter { column } => self.filter_column(*column, None, cx),
+            GridEvent::FilterBy(index) => {
+                let Some((row, column)) = self.grid.read(cx).current(cx) else { return };
+                let shows = |view: &Self, is_shown: &dyn Fn(&Value) -> bool, cx: &App| {
+                    let values = view.data(cx).values_of(column).into_iter().map(|(value, _)| value);
+                    Some(values.filter(is_shown).collect())
+                };
+                match self.data(cx).conditions_of(row, column).into_iter().nth(*index) {
+                    Some(Condition::Sql(sql)) => cx.emit(DataEvent::Filter(sql)),
+                    Some(Condition::Is(column, value)) => {
+                        self.filter_column(column, Some(HashSet::from([value])), cx);
+                    }
+                    Some(Condition::IsNot(column, value)) => {
+                        let shown = shows(self, &|other| *other != value, cx);
+                        self.filter_column(column, shown, cx);
+                    }
+                    None => {}
+                }
+            }
             GridEvent::Arranged => cx.emit(DataEvent::Arranged),
             // The Redis tab and the status tab hear these by themselves. Nobody else has such rows.
             GridEvent::Keys(_) | GridEvent::Stop(_) => {}
         }
+    }
+
+    fn ask_for_filter(&mut self, column: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let grid = self.grid.read(cx);
+        let data = grid.model(cx);
+        let choice = |(value, count)| Choice { text: grid.describe(&value, column, cx), value, count };
+        let choices = data.values_of(column).into_iter().map(choice).collect();
+        let shown = data.arrangement().columns.get(&column).cloned();
+        let (name, view) = (data.result.columns[column].name.clone(), cx.weak_entity());
+        let on_chosen = move |shown, _: &mut Window, cx: &mut App| {
+            let _ = view.update(cx, |view, cx| view.filter_column(column, shown, cx));
+        };
+        FilterDialog::open(&name, choices, shown.as_ref(), on_chosen, window, cx);
+    }
+
+    /// Shows only the rows with one of these values in the column, or all.
+    fn filter_column(&mut self, column: usize, shown: Option<HashSet<Value>>, cx: &mut Context<Self>) {
+        self.arrange(cx, move |arrangement| {
+            match shown {
+                Some(shown) => arrangement.columns.insert(column, shown),
+                None => arrangement.columns.remove(&column),
+            };
+        });
     }
 
     fn change_cells(&self, cx: &mut Context<Self>, change: fn(&mut TableData, usize, usize)) {
@@ -453,6 +502,22 @@ pub fn panel_toggles(view: &Entity<DataView>, window: &Window, cx: &App) -> Div 
         .gap(dp(4.))
         .child(record.on_click(window.listener_for(view, |view, _, window, cx| view.toggle_record(window, cx))))
         .child(value.on_click(window.listener_for(view, |view, _, window, cx| view.toggle_value(window, cx))))
+}
+
+/// Says how many rows the filters of the columns leave, and clears those with a click.
+pub fn filter_note(view: &Entity<DataView>, window: &Window, cx: &App) -> Option<impl IntoElement + use<>> {
+    let data = view.read(cx).data(cx);
+    let is_filtered = !data.arrangement().columns.is_empty();
+    let shown = tr!("{shown} of {all} rows shown", shown = data.row_count(), all = data.row_total());
+    is_filtered.then(|| {
+        text_button("clear-filters", shown, palette(cx).link)
+            .text_size(SMALL_TEXT)
+            .whitespace_nowrap()
+            .tooltip(|window, cx| Tooltip::new(tr!("Clear Filters")).build(window, cx))
+            .on_click(window.listener_for(view, |view, _, _, cx| {
+                view.arrange(cx, |arrangement| arrangement.columns.clear());
+            }))
+    })
 }
 
 /// Fills the free part of a toolbar with the totals of the selected cells.

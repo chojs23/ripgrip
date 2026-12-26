@@ -105,6 +105,11 @@ impl<M: GridModel> Cells<M> {
         self.pinned -= usize::from(position < self.pinned);
     }
 
+    pub(super) fn hide_others(&mut self, position: usize) {
+        self.pinned = usize::from(position < self.pinned);
+        self.shown = vec![self.shown[position]];
+    }
+
     /// Pins the column behind the other pinned ones, or puts it back in front of the rest.
     pub(super) fn toggle_pin(&mut self, position: usize) {
         let column = self.shown.remove(position);
@@ -306,6 +311,13 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             let icon = if ascending { IconName::ChevronUp } else { IconName::ChevronDown };
             Icon::new(icon).size(dp(13.)).text_color(colors.link)
         });
+        let filter = self.model.is_filtered(column).then(|| {
+            let grid = self.grid.clone();
+            icon_button(IconName::Funnel, tr!("Filter"), true, cx).on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::Filter { column }));
+            })
+        });
         let key =
             self.model.is_key(column).then(|| Icon::new(IconName::KeyRound).size(dp(13.)).text_color(colors.warning));
         header
@@ -319,6 +331,7 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             })
             .children(key)
             .child(div().flex_1().min_w_0().truncate().child(info.name.clone()))
+            .children(filter)
             .children(arrow)
             .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
             .on_click(move |_, _, cx| {
@@ -436,14 +449,14 @@ impl<M: GridModel> TableDelegate for Cells<M> {
         &mut self,
         _: usize,
         menu: PopupMenu,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> PopupMenu {
         // The table keeps an outline around the row, also after the menu is closed. The
         // selection already shows what the menu acts on.
         let table = cx.entity();
         cx.defer(move |cx| table.update(cx, |table, cx| table.set_right_clicked_row(None, cx)));
-        self.cell_menu(menu)
+        self.cell_menu(menu, window, cx)
     }
 
     fn render_empty(&mut self, _: &mut Window, _: &mut Context<TableState<Self>>) -> impl IntoElement {

@@ -26,6 +26,7 @@ mod editor;
 mod explorer;
 mod files;
 mod files_panel;
+mod filter_dialog;
 mod go_to;
 mod grid;
 mod import_dialog;
