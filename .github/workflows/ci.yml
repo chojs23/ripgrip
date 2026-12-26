@@ -1,6 +1,9 @@
 # A pull request gets a quick answer from Linux: lint, and the tests that need no server. Only
-# main also gets the tests with servers, the licences, the packages and Windows. Other branches
-# get nothing. To have all of it for one, start it by hand: gh workflow run ci.yml --ref <branch>
+# main also gets the tests with servers, and Windows. Other branches get nothing. To have all
+# of it for one, start it by hand: gh workflow run ci.yml --ref <branch>
+#
+# The packages have a workflow of their own, packages.yml, as they take the longest and seldom
+# break.
 #
 # macOS is left out on purpose: its runners cost about ten times as much as those of Linux, and
 # it is where the app is written and tested by hand.
@@ -8,10 +11,10 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ["**/*.md", LICENSE, ".github/images/**"]
+    paths-ignore: ["**/*.md", LICENSE, ".github/images/**", ".github/workflows/packages.yml"]
   pull_request:
     branches: [main]
-    paths-ignore: ["**/*.md", LICENSE, ".github/images/**"]
+    paths-ignore: ["**/*.md", LICENSE, ".github/images/**", ".github/workflows/packages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -27,15 +30,19 @@ env:
   # room in the cache.
   CARGO_INCREMENTAL: 0
   CARGO_PROFILE_DEV_DEBUG: 0
-  # The condition of the jobs that only main needs. They have to repeat it, as they cannot read this.
+  # The condition of the steps that only main needs.
   FULL: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
 
-# The parts of a system do not need each other, so they run at the same time.
+# Compiling the libraries takes most of the time, so their cache decides how long all of this
+# takes. A cache is never written again for the same Cargo.lock: if a job that is cancelled
+# halfway saved what it has, all later ones would compile the rest again. So each job only saves
+# it after everything is compiled, and only main does, as pull requests can read that one.
 jobs:
   linux:
     name: Linux (${{ matrix.part }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Enough for a build without any cache. If that one is stopped, there will never be a cache.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -44,6 +51,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The servers do not fit on the disk next to the tools for Android, which nothing here
+      # needs. Fetching them takes a minute or two, which the compiler can use.
+      - name: Fetch the test servers in the background
+        if: matrix.part == 'test' && env.FULL == 'true'
+        run: |
+          nohup sh -c 'sudo rm -rf /usr/local/lib/android; docker compose pull --quiet' \
+            > "$RUNNER_TEMP/servers.log" 2>&1 < /dev/null &
       # The Vulkan packages draw in software. The tests of the interface need them, as the
       # runner has no GPU.
       - name: Install system libraries
@@ -58,86 +72,38 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ${{ matrix.part }}
-          # Compiling the libraries takes most of the time, also when a test fails.
-          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - if: matrix.part == 'lint'
         run: cargo fmt --all --check
       - if: matrix.part == 'lint'
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      # The packages contain this page, so it has to fit the libraries in Cargo.lock.
-      - name: Check the licences of the libraries
-        if: matrix.part == 'lint' && env.FULL == 'true'
+      # The action reads this variable at the end of the job: the cache is complete now, so it
+      # can be saved even if a test fails.
+      - name: Compile the tests
+        if: matrix.part == 'test'
         run: |
-          packaging/licenses.sh
-          git diff --exit-code --stat packaging/licenses.html
+          cargo test --locked --workspace --no-run
+          echo "CACHE_ON_FAILURE=true" >> "$GITHUB_ENV"
+      # Not before the compiler is done, as both together need more memory than there is.
       - name: Start the test servers
         if: matrix.part == 'test' && env.FULL == 'true'
-        run: docker compose up --detach --wait
+        run: |
+          cat "$RUNNER_TEMP/servers.log"
+          docker compose up --detach --wait
+          df --human-readable /
       # The tests that need a server are marked as ignored.
       - if: matrix.part == 'test'
         run: cargo test --locked --workspace --no-fail-fast -- ${{ env.FULL == 'true' && '--include-ignored' || '' }}
-
-  # Its own job, as the packages only start on systems that are as new as this container. The
-  # tests stay on the runner itself, where Docker can start the servers.
-  linux-packages:
-    name: Linux (packages)
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
-    container: ubuntu:22.04
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
-    env:
-      CARGO_HOME: /opt/cargo
-      RUSTUP_HOME: /opt/rustup
-    steps:
-      - name: Install system libraries
-        run: |
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential ca-certificates cmake curl dpkg-dev file git pkg-config zstd \
-            libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev \
-            libwayland-dev libfontconfig-dev libfreetype-dev libdbus-1-dev
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install Rust
-        run: |
-          curl -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --default-toolchain none
-          echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
-          "$CARGO_HOME/bin/rustup" toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          cache-on-failure: true
-      - run: packaging/linux/package.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ripgrip-linux
-          path: |
-            target/packages/*.deb
-            target/packages/*.AppImage
-          if-no-files-found: error
-          retention-days: 7
 
   windows:
     name: Windows (${{ matrix.part }})
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - part: lint
-            run: cargo clippy --locked --workspace --all-targets -- -D warnings
-          # Without the tests that need a server: the runner cannot start the Linux
-          # containers of compose.yaml.
-          - part: test
-            run: cargo test --locked --workspace --no-fail-fast
-          # Only a release build compiles the shaders and packs the pictures into the file.
-          - part: release
-            run: cargo build --locked --release
+        part: [lint, test]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -147,15 +113,16 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ${{ matrix.part }}
-          cache-on-failure: true
-      - run: ${{ matrix.run }}
-      - name: Make the installer
-        if: matrix.part == 'release'
-        run: iscc packaging\windows\installer.iss
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.part == 'release'
-        with:
-          name: ripgrip-windows
-          path: target/packages/*.exe
-          if-no-files-found: error
-          retention-days: 7
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - if: matrix.part == 'lint'
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Compile the tests
+        if: matrix.part == 'test'
+        shell: bash
+        run: |
+          cargo test --locked --workspace --no-run
+          echo "CACHE_ON_FAILURE=true" >> "$GITHUB_ENV"
+      # Without the tests that need a server: the runner cannot start the Linux containers of
+      # compose.yaml.
+      - if: matrix.part == 'test'
+        run: cargo test --locked --workspace --no-fail-fast

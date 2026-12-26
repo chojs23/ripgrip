@@ -1,0 +1,111 @@
+# Makes the packages for Linux and Windows, and checks the page with the licences in them.
+#
+# Release builds take long, and what only they can break is in the libraries or in the scripts:
+# the shaders that are compiled for Windows, and what the packages contain. So main only makes
+# them after a change of those. To have them at another time, start it by hand and download them
+# from the run: gh workflow run packages.yml --ref <branch>
+name: Packages
+on:
+  push:
+    branches: [main]
+    paths:
+      - Cargo.lock
+      - "**/Cargo.toml"
+      - rust-toolchain.toml
+      - crates/ripgrip-app/build.rs
+      - "crates/ripgrip-app/assets/**/*LICENSE.txt"
+      - "packaging/**"
+      - .github/workflows/packages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+# As in ci.yml, only main saves caches, and none of a job that has not come to its end.
+jobs:
+  # The packages contain this page, so it has to fit the libraries in Cargo.lock.
+  licences:
+    name: Licences
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install
+      - name: Check the licences of the libraries
+        run: |
+          packaging/licenses.sh
+          git diff --exit-code --stat packaging/licenses.html
+
+  linux:
+    name: Linux
+    runs-on: ubuntu-24.04
+    # The packages only start on systems that are as new as this container.
+    container: ubuntu:22.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_HOME: /opt/cargo
+      RUSTUP_HOME: /opt/rustup
+    steps:
+      - name: Install system libraries
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential ca-certificates cmake curl dpkg-dev file git pkg-config zstd \
+            libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev \
+            libwayland-dev libfontconfig-dev libfreetype-dev libdbus-1-dev
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --default-toolchain none
+          echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
+          "$CARGO_HOME/bin/rustup" toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: packaging/linux/package.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ripgrip-linux
+          path: |
+            target/packages/*.deb
+            target/packages/*.AppImage
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: Windows
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build --locked --release
+      - name: Make the installer
+        run: iscc packaging\windows\installer.iss
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ripgrip-windows
+          path: target/packages/*.exe
+          if-no-files-found: error
+          retention-days: 7
