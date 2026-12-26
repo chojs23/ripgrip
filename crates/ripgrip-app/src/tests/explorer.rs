@@ -1,6 +1,6 @@
 //! The tree of the explorer, and what can be done with several of its lines.
 
-use gpui_kit::{InputEvent as _, Modifiers, MouseDownEvent, MouseUpEvent};
+use gpui_kit::{InputEvent as _, Modifiers, MouseDownEvent, MouseUpEvent, base::test_support::texts};
 
 use super::*;
 
@@ -38,6 +38,20 @@ impl Driver {
         self.until_role(Role::MenuItem, item);
         self.screenshot("submenu of the explorer");
         self.click_role(Role::MenuItem, item);
+    }
+
+    /// The entries of the open menu that show a key, with that key.
+    fn keys_in_menu(&mut self) -> Vec<(String, String)> {
+        self.act(|window, _| {
+            let (items, texts) = (window.find_all_by_role(Role::MenuItem), texts(window));
+            let key = |item: &ElementSnapshot| {
+                let key = texts.iter().find(|text| {
+                    item.bounds().contains(&text.bounds().center()) && Some(text.text()) != item.label()
+                })?;
+                Some((item.label()?.to_owned(), key.text().to_owned()))
+            };
+            items.iter().filter_map(key).collect()
+        })
     }
 
     fn selected_lines(&mut self) -> Vec<String> {
@@ -211,4 +225,31 @@ fn long_names_are_read_by_scrolling_sideways() {
     app.key("up");
     app.screenshot("explorer back");
     assert_eq!(place(&mut app), before);
+}
+
+#[test]
+fn the_menu_of_a_table_shows_the_keys() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    let table = app.until_role(Role::TreeItem, "customers").bounds().center();
+    app.act(|window, cx| press_at(window, MouseButton::Right, table, 1, cx));
+    app.until_role(Role::MenuItem, "Rename…");
+    app.screenshot("menu of a table");
+    let keys = app.keys_in_menu();
+    let key = |label: &str| keys.iter().find(|(item, _)| item == label).map(|(_, key)| key.as_str());
+    let [rename, modify] = ["shift-f6", "secondary-f6"].map(|key| app.act(|_, cx| crate::keys::label(key, cx)));
+    assert_eq!(key("Rename…"), Some(&*rename), "{keys:?}");
+    assert_eq!(key("Modify Table…"), Some(&*modify), "{keys:?}");
+    assert_eq!(key("Truncate…"), None, "{keys:?}");
+}
+
+#[test]
+fn the_key_for_reloading_reads_the_structure_again() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.click_role(Role::TreeItem, "customers");
+    let file = rusqlite::Connection::open(app.folder.path().join("shop.db")).unwrap();
+    file.execute_batch("CREATE TABLE refunds (id INTEGER)").unwrap();
+    app.key("secondary-r");
+    app.until_role(Role::TreeItem, "refunds");
 }

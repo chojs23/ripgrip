@@ -1,10 +1,11 @@
 //! What the menus of the tree offer.
 
 use gpui_kit::{
-    App, Context, Entity, Window,
+    App, ClickEvent, Context, Entity, SharedString, Window,
     assets::IconName,
     component::{
         Icon,
+        input::Copy,
         menu::{PopupMenu, PopupMenuItem},
     },
     prelude::{FluentBuilder as _, *},
@@ -20,15 +21,49 @@ use ripgrip_db::{
 };
 use uuid::Uuid;
 
-use super::tree::{Node, Target, ddl_of, names, open_object, opening, removal, search_scope};
+use super::{
+    Key,
+    tree::{Node, Target, ddl_of, names, open_object, opening, removal, search_scope},
+};
 use crate::{
     action::{Action, DdlPlace},
+    app::{FindInData, NewConsole, Reload},
     language::tr,
     settings,
     source_dialog::color_name,
     theme::{self, dp},
     workspace::Workspace,
 };
+
+/// An entry that does this. It shows the key that does the same with the selected lines.
+fn entry(label: impl Into<SharedString>, action: Action, emit: impl Fn(Action, &mut App) + 'static) -> PopupMenuItem {
+    let key: Option<Box<dyn gpui_kit::Action>> = match &action {
+        Action::NewConsole(_) => Some(Box::new(NewConsole)),
+        Action::Refresh(_) => Some(Box::new(Reload)),
+        Action::FindInData { .. } => Some(Box::new(FindInData)),
+        Action::OpenTable { .. } | Action::OpenKeys(_) | Action::OpenConsole(_) => Some(Box::new(Key::Open)),
+        Action::OpenBeside(_) => Some(Box::new(Key::OpenBeside)),
+        Action::ShowDdl { .. } => Some(Box::new(Key::ShowDdl)),
+        Action::TakeDdl { to: DdlPlace::Clipboard, .. } => Some(Box::new(Key::CopyDdl)),
+        Action::TakeDdl { to: DdlPlace::Console, .. } => Some(Box::new(Key::DdlToConsole)),
+        Action::EditTable { table: Some(_), .. } => Some(Box::new(Key::Modify)),
+        Action::Rename { .. } | Action::EditSource(_) | Action::RenameSourceFolder(_) => Some(Box::new(Key::Rename)),
+        Action::ShiftSources { up: true, .. } => Some(Box::new(Key::MoveUp)),
+        Action::ShiftSources { up: false, .. } => Some(Box::new(Key::MoveDown)),
+        Action::Drop { .. } | Action::RemoveSources(_) | Action::DeleteConsoles(_) => Some(Box::new(Key::Drop)),
+        Action::Copy(_) | Action::CopySources(_) => Some(Box::new(Copy)),
+        _ => None,
+    };
+    entry_without_key(label, action, emit).when_some(key, PopupMenuItem::action)
+}
+
+fn entry_without_key(
+    label: impl Into<SharedString>,
+    action: Action,
+    emit: impl Fn(Action, &mut App) + 'static,
+) -> PopupMenuItem {
+    PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
+}
 
 pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone + 'static) -> PopupMenu {
     let (join, find) = (emit.clone(), emit.clone());
@@ -47,6 +82,7 @@ pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone 
             PopupMenuItem::new(tr!("Find in AWS Account…"))
                 .on_click(move |_, _, cx| find(Action::FindInCloud(None), cx)),
         )
+        // Its key only works in the tree, and this menu also opens without one.
         .item(PopupMenuItem::new(tr!("Paste Data Source")).on_click(move |_, _, cx| emit(Action::PasteSources, cx)))
 }
 
@@ -127,10 +163,7 @@ impl Arrangement {
         cx: &mut Context<PopupMenu>,
     ) -> PopupMenu {
         let Self { moved, sources, color: now, folder, folders } = self;
-        let item = move |label: String, action: Action| {
-            let emit = emit.clone();
-            PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
-        };
+        let item = move |label: String, action: Action| entry(label, action, emit.clone());
         let colored = item.clone();
         let menu = menu.submenu(tr!("Color"), window, cx, move |menu, _, _| {
             std::iter::once(None).chain(SourceColor::ALL.map(Some)).fold(menu, |menu, color| {
@@ -204,10 +237,7 @@ fn tool_menu(
     let can_restore = !read_only && table.is_none() && (schema.is_none() || *engine == Engine::Mysql);
     let restore = can_restore.then(|| Action::Restore { source, schema: schema.clone() });
     let back_up = Action::BackUp { source, schema, table };
-    let item = |label: String, action: Action| {
-        let emit = emit.clone();
-        PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
-    };
+    let item = |label: String, action: Action| entry(label, action, emit.clone());
     menu.separator()
         .item(item(tr!("Back Up with {program}…", program = tool.name()), back_up))
         .when_some(restore, |menu, restore| menu.item(item(tr!("Restore a Backup…").to_owned(), restore)))
@@ -233,10 +263,7 @@ fn rights_menu(
     let roles = has_roles.then_some((tr!("Users and Roles…"), Action::ShowRoles(source)));
     let grants = on.map(|on| (tr!("Permissions…"), Action::ShowGrants { source, on }));
     let menu = menu.when(roles.is_some() || grants.is_some(), PopupMenu::separator);
-    roles.into_iter().chain(grants).fold(menu, |menu, (label, action)| {
-        let emit = emit.clone();
-        menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx)))
-    })
+    roles.into_iter().chain(grants).fold(menu, |menu, (label, action)| menu.item(entry(label, action, emit.clone())))
 }
 
 /// Offers everything that leaves the database as it is.
@@ -256,10 +283,9 @@ fn open_menu(
         !joins && catalog.schemas.len() > 1 && (node.target == Target::Database || catalog.databases.is_empty())
     });
     let arrangement = Arrangement::of(std::slice::from_ref(node), known);
-    let item = |label: &'static str, action: Action| {
-        let emit = emit.clone();
-        PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx))
-    };
+    let item = |label: &'static str, action: Action| entry(label, action, emit.clone());
+    // The key copies something else from these lines.
+    let copy_name = || entry_without_key(tr!("Copy Name"), Action::Copy(node.label.to_string()), emit.clone());
     let search = find_in_data(std::slice::from_ref(node), engine).filter(|_| !joins);
     let beside = opening(node).map(|action| item(tr!("Open in Right Split"), Action::OpenBeside(Box::new(action))));
     let source = node.source;
@@ -297,7 +323,7 @@ fn open_menu(
             .map(|menu| arrange(menu, window, cx))
             .item(item(tr!("Remove…"), Action::RemoveSources(vec![source])))
             .separator()
-            .item(item(tr!("Copy Name"), Action::Copy(node.label.to_string()))),
+            .item(copy_name()),
         Target::Database => menu
             .item(item(tr!("New Query Console"), Action::NewConsole(source)))
             .item(item(tr!("Refresh"), Action::Refresh(source)))
@@ -358,7 +384,11 @@ fn open_menu(
                 .separator()
                 .item(item(tr!("Copy Name"), Action::Copy(object.name.clone())))
         }
-        Target::Part(_) | Target::Message => menu.item(item(tr!("Copy"), Action::Copy(node.label.to_string()))),
+        Target::Part(_) => menu.item(item(tr!("Copy"), Action::Copy(node.label.to_string()))),
+        // The key leaves messages out.
+        Target::Message => {
+            menu.item(entry_without_key(tr!("Copy"), Action::Copy(node.label.to_string()), emit.clone()))
+        }
         Target::Folder | Target::Tables(_) => menu.item(item(tr!("Refresh"), Action::Refresh(source))),
     }
 }
@@ -375,9 +405,13 @@ fn several_menu(
     let arrangement = Arrangement::of(nodes, workspace.read(cx));
     let sources = arrangement.as_ref().map(|arrangement| Action::CopySources(arrangement.sources.clone()));
     let item = |label: &'static str, actions: Vec<Action>| {
-        let emit = emit.clone();
-        PopupMenuItem::new(label).on_click(move |_, _, cx| actions.iter().for_each(|action| emit(action.clone(), cx)))
+        let (first, emit) = (actions[0].clone(), emit.clone());
+        let run = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+            actions.iter().for_each(|action| emit(action.clone(), cx));
+        };
+        entry(label, first, |_, _| {}).on_click(run)
     };
+    let are_sources = nodes.iter().all(|node| node.target == Target::Source);
     let all = |action: fn(&Node) -> Option<Action>| nodes.iter().map(action).collect::<Option<Vec<_>>>();
     let refresh = all(|node| (node.target == Target::Source).then_some(Action::Refresh(node.source)));
     let removal = removal(nodes).filter(|action| match action {
@@ -391,7 +425,14 @@ fn several_menu(
         .when_some(all(opening), |menu, open| menu.item(item(tr!("Open"), open)))
         .when_some(refresh, |menu, refresh| menu.item(item(tr!("Refresh"), refresh)))
         .when_some(sources, |menu, copy| menu.item(item(tr!("Copy"), vec![copy])))
-        .when_some(names(nodes), |menu, names| menu.item(item(tr!("Copy Names"), vec![Action::Copy(names)])))
+        .when_some(names(nodes), |menu, names| {
+            let copy = Action::Copy(names);
+            menu.item(match are_sources {
+                // The key copies all of them, and not only their names.
+                true => entry_without_key(tr!("Copy Names"), copy, emit.clone()),
+                false => item(tr!("Copy Names"), vec![copy]),
+            })
+        })
         .when_some(engine, |menu, engine| ddl_items(menu, nodes, engine, &emit))
         .when_some(engine.and_then(|engine| find_in_data(nodes, engine)), |menu, search| {
             menu.item(item(tr!("Find in Data…"), vec![search]))
@@ -422,10 +463,10 @@ fn ddl_items(
     let to_console = ddl_of(nodes, DdlPlace::Console).filter(|_| engine != Engine::DynamoDb);
     let copy = ddl_of(nodes, DdlPlace::Clipboard);
     let items = [(tr!("DDL to Console"), to_console), (tr!("Copy DDL"), copy)];
-    items.into_iter().filter_map(|(label, action)| Some((label, action?))).fold(menu, |menu, (label, action)| {
-        let emit = emit.clone();
-        menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx)))
-    })
+    items
+        .into_iter()
+        .filter_map(|(label, action)| Some((label, action?)))
+        .fold(menu, |menu, (label, action)| menu.item(entry(label, action, emit.clone())))
 }
 
 /// Offers the changes that the engine has statements for.
@@ -511,8 +552,5 @@ fn change_menu(
         }
     }
     let menu = menu.when(!entries.is_empty(), PopupMenu::separator);
-    entries.into_iter().fold(menu, |menu, (label, action)| {
-        let emit = emit.clone();
-        menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| emit(action.clone(), cx)))
-    })
+    entries.into_iter().fold(menu, |menu, (label, action)| menu.item(entry(label, action, emit.clone())))
 }

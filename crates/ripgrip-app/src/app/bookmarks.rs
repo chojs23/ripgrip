@@ -209,16 +209,17 @@ impl BookmarkList {
             selected: index == self.selected,
             focused,
         };
-        let list = cx.weak_entity();
+        let (list, focus) = (cx.weak_entity(), self.focus.clone());
         let row = tree_row(row, Box::new(|_, _, _| {}), cx)
             .on_click(cx.listener(move |list, _, window, cx| {
                 list.select(index, cx);
                 list.act(Key::Open, index, window, cx);
             }))
             .context_menu(move |menu, _, _| {
+                let menu = menu.action_context(focus.clone());
                 let item = |label: &'static str, key: Key| {
                     let list = list.clone();
-                    PopupMenuItem::new(label).on_click(move |_: &ClickEvent, window, cx| {
+                    PopupMenuItem::new(label).action(Box::new(key)).on_click(move |_: &ClickEvent, window, cx| {
                         let _ = list.update(cx, |list, cx| list.act(key, index, window, cx));
                     })
                 };

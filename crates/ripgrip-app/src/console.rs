@@ -30,6 +30,7 @@ use uuid::Uuid;
 
 use crate::{
     action::Action,
+    app::Explain,
     backend::{Command, Event, Execution, Rows},
     console_session::{ConsoleSession, User},
     data_view::Look,
@@ -1195,7 +1196,8 @@ impl ConsoleTab {
                     let _ = tab.update(cx, |tab, cx| tab.explain(analyze, window, cx));
                 })
             };
-            menu.item(item(tr!("Explain Plan"), false)).item(item(tr!("Run and Measure, Then Undo"), true))
+            menu.item(item(tr!("Explain Plan"), false).action(Box::new(Explain)))
+                .item(item(tr!("Run and Measure, Then Undo"), true))
         });
         menu.into_any_element()
     }

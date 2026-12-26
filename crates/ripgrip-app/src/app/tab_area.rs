@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 
 use gpui_kit::{
-    AnyElement, App, Axis, ClickEvent, Context, DragMoveEvent, Empty, EntityId, SharedString, WeakEntity, Window,
+    Action, AnyElement, App, Axis, ClickEvent, Context, DragMoveEvent, Empty, EntityId, SharedString, WeakEntity,
+    Window,
     assets::IconName,
     base::Side,
     component::{
@@ -21,6 +22,10 @@ use gpui_kit::{
 use crate::{
     app::{
         MainWindow, TAB_BAR_HEIGHT,
+        commands::{
+            ChangeWindow, CloseAllTabs, CloseOtherTabs, CloseTab, CopyPath, MoveToNextSplit, PinTab, ReopenTab,
+            SelectInExplorer, ShowInFileManager, SplitDown, SplitRight,
+        },
         groups::{Group, GroupId, Layout, OpenTab, Split, Which},
         tab::{Tab, titles},
     },
@@ -274,15 +279,23 @@ fn tab_menu(menu: PopupMenu, tab: EntityId, app: &WeakEntity<MainWindow>, cx: &A
     let tabs = &entity.read(cx).tabs;
     let Some(group) = tabs.group_of(tab) else { return menu };
     let (group_id, is_pinned) = (group.id, group.list.iter().any(|open| open.pinned && open.view.id() == tab));
-    let item = |label: &'static str, enabled: bool, run: TabCommand| {
+    // The keys do the same with the tab in front.
+    let item = |label: &'static str, key: Box<dyn Action>, enabled: bool, run: TabCommand| {
         let app = app.clone();
-        PopupMenuItem::new(label).disabled(!enabled).on_click(move |_, window, cx| {
+        PopupMenuItem::new(label).action(key).disabled(!enabled).on_click(move |_, window, cx| {
             let _ = app.update(cx, |app, cx| run(app, tab, group_id, window, cx));
         })
     };
-    let menu = Which::ALL.into_iter().fold(menu, |menu, which| {
+    let menu = Which::ALL.into_iter().fold(menu.action_context(entity.read(cx).focus.clone()), |menu, which| {
         let app = app.clone();
+        let key: Option<Box<dyn Action>> = match which {
+            Which::This => Some(Box::new(CloseTab)),
+            Which::Others => Some(Box::new(CloseOtherTabs)),
+            Which::All => Some(Box::new(CloseAllTabs)),
+            Which::Left | Which::Right | Which::Unmodified => None,
+        };
         let close = PopupMenuItem::new(which.label()).disabled(group.to_close(which, tab, cx).is_empty());
+        let close = close.when_some(key, PopupMenuItem::action);
         menu.item(close.on_click(move |_, window, cx| {
             let _ = app.update(cx, |app, cx| app.request_close(which, tab, window, cx));
         }))
@@ -293,34 +306,38 @@ fn tab_menu(menu: PopupMenu, tab: EntityId, app: &WeakEntity<MainWindow>, cx: &A
     let has_path = tabs.iter().any(|open| open.id() == tab && entity.read(cx).path_of(open, cx).is_some());
     let can_be_opened_again = tabs.iter().any(|open| open.id() == tab && open.saved(cx).is_some());
     let (has_others, is_split) = (group.list.len() > 1, tabs.is_split());
-    menu.item(item(tr!("Reopen Closed Tab"), tabs.has_closed(), |app, _, _, window, cx| app.reopen_tab(window, cx)))
-        .separator()
-        .item(item(pin, true, |app, tab, _, _, cx| app.toggle_pin(tab, cx)))
-        .separator()
-        .item(item(tr!("Split and Move Right"), has_others, |app, tab, group, window, cx| {
-            app.split_off(tab, group, Axis::Horizontal, false, window, cx);
-        }))
-        .item(item(tr!("Split and Move Down"), has_others, |app, tab, group, window, cx| {
-            app.split_off(tab, group, Axis::Vertical, false, window, cx);
-        }))
-        .item(item(tr!("Move to Opposite Group"), is_split, |app, tab, _, window, cx| {
-            app.move_to_next_group(tab, window, cx);
-        }))
-        .item(item(change_window, can_be_opened_again, |app, tab, _, window, cx| app.change_window(tab, window, cx)))
-        .separator()
-        .item(item(tr!("Copy Path"), has_path, |app, tab, _, _, cx| {
-            if let Some(tab) = app.tabs.iter().find(|open| open.id() == tab) {
-                app.copy_path(tab, cx);
-            }
-        }))
-        .item(item(tr!("Show in File Manager"), has_path, |app, tab, _, _, cx| {
-            if let Some(tab) = app.tabs.iter().find(|open| open.id() == tab) {
-                app.show_in_file_manager(tab, cx);
-            }
-        }))
-        .item(item(tr!("Select in Explorer"), true, |app, tab, _, _, cx| {
-            if let Some(tab) = app.tabs.iter().find(|open| open.id() == tab) {
-                app.select_in_explorer(tab, false, cx);
-            }
-        }))
+    menu.item(item(tr!("Reopen Closed Tab"), Box::new(ReopenTab), tabs.has_closed(), |app, _, _, window, cx| {
+        app.reopen_tab(window, cx)
+    }))
+    .separator()
+    .item(item(pin, Box::new(PinTab), true, |app, tab, _, _, cx| app.toggle_pin(tab, cx)))
+    .separator()
+    .item(item(tr!("Split and Move Right"), Box::new(SplitRight), has_others, |app, tab, group, window, cx| {
+        app.split_off(tab, group, Axis::Horizontal, false, window, cx);
+    }))
+    .item(item(tr!("Split and Move Down"), Box::new(SplitDown), has_others, |app, tab, group, window, cx| {
+        app.split_off(tab, group, Axis::Vertical, false, window, cx);
+    }))
+    .item(item(tr!("Move to Opposite Group"), Box::new(MoveToNextSplit), is_split, |app, tab, _, window, cx| {
+        app.move_to_next_group(tab, window, cx);
+    }))
+    .item(item(change_window, Box::new(ChangeWindow), can_be_opened_again, |app, tab, _, window, cx| {
+        app.change_window(tab, window, cx)
+    }))
+    .separator()
+    .item(item(tr!("Copy Path"), Box::new(CopyPath), has_path, |app, tab, _, _, cx| {
+        if let Some(tab) = app.tabs.iter().find(|open| open.id() == tab) {
+            app.copy_path(tab, cx);
+        }
+    }))
+    .item(item(tr!("Show in File Manager"), Box::new(ShowInFileManager), has_path, |app, tab, _, _, cx| {
+        if let Some(tab) = app.tabs.iter().find(|open| open.id() == tab) {
+            app.show_in_file_manager(tab, cx);
+        }
+    }))
+    .item(item(tr!("Select in Explorer"), Box::new(SelectInExplorer), true, |app, tab, _, _, cx| {
+        if let Some(tab) = app.tabs.iter().find(|open| open.id() == tab) {
+            app.select_in_explorer(tab, false, cx);
+        }
+    }))
 }

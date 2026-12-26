@@ -412,6 +412,7 @@ impl FilesPanel {
             panel.toggle(&folder, cx);
         });
         let (clicked, panel) = (line.clone(), cx.weak_entity());
+        let focus = self.focus.clone();
         let row = tree_row(row, Box::new(toggle), cx)
             .when(selected, |row| row.child(self.menu_key.target()))
             .on_click(cx.listener(move |panel, event: &ClickEvent, window, cx| {
@@ -421,9 +422,10 @@ impl FilesPanel {
                 }
             }))
             .context_menu(move |menu, _, _| {
+                let menu = menu.action_context(focus.clone());
                 let item = |label: &'static str, key: Key| {
                     let (panel, line) = (panel.clone(), line.clone());
-                    PopupMenuItem::new(label).on_click(move |_: &ClickEvent, window, cx| {
+                    PopupMenuItem::new(label).action(Box::new(key)).on_click(move |_: &ClickEvent, window, cx| {
                         let _ = panel.update(cx, |panel, cx| panel.act(key, &line, window, cx));
                     })
                 };

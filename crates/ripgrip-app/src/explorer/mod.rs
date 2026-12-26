@@ -33,7 +33,7 @@ use uuid::Uuid;
 
 use crate::{
     action::{Action, DdlPlace},
-    app::NewConsole,
+    app::{NewConsole, Reload},
     data_search_tab::SearchScope,
     keys::{Area, Command, bind},
     language::tr,
@@ -527,6 +527,7 @@ impl Explorer {
             explorer.press(index, event, window, cx);
         });
         let (explorer, workspace, menu_node) = (cx.weak_entity(), self.workspace.clone(), node.clone());
+        let focus = self.focus.clone();
         let (nodes, all) = (self.nodes.clone(), self.nodes.clone());
         let full_text = node.label.clone();
         let row = TreeRow {
@@ -581,6 +582,7 @@ impl Explorer {
             }))
             .when(is_message, |row| row.tooltip(move |window, cx| Tooltip::new(full_text.clone()).build(window, cx)))
             .when(is_last, |row| row.child(self.menu_key.target()))
+            // The keys in the menu are those of the tree, wherever the focus was before.
             .context_menu(move |menu, window, cx| {
                 let emit = emit_from(explorer.clone());
                 // The one that was clicked may not be among them yet.
@@ -589,7 +591,7 @@ impl Explorer {
                     true => &chosen[..],
                     false => std::slice::from_ref(&menu_node),
                 };
-                context_menu(menu, nodes, &workspace, emit, window, cx)
+                context_menu(menu.action_context(focus.clone()), nodes, &workspace, emit, window, cx)
             })
     }
 }
@@ -650,6 +652,16 @@ impl Render for Explorer {
             .on_action(cx.listener(|explorer, _: &NewConsole, _, cx| match explorer.current_source() {
                 Some(source) => cx.emit(Action::NewConsole(source)),
                 None => cx.propagate(),
+            }))
+            .on_action(cx.listener(|explorer, _: &Reload, _, cx| {
+                let mut sources: Vec<_> = explorer.chosen().iter().map(|node| node.source).collect();
+                sources.retain(|source| !source.is_nil());
+                sources.dedup();
+                match sources.is_empty() {
+                    // The window reloads the tab in front.
+                    true => cx.propagate(),
+                    false => sources.into_iter().for_each(|source| cx.emit(Action::Refresh(source))),
+                }
             }))
             .flex_1()
             .min_h_0()

@@ -45,19 +45,18 @@ use ripgrip_db::{
 };
 use uuid::Uuid;
 
-pub use commands::{NewConsole, OpenCsvFormats};
+pub use commands::{Explain, FindInData, NewConsole, OpenCsvFormats, Reload};
 
 use crate::{
     action::{Action, CopiedResult, Status},
     app::bookmarks::{BookmarkList, Bookmarks},
     app::{
         commands::{
-            Back, ChangeWindow, ChooseRun, CloseAllTabs, CloseOtherTabs, CloseTab, CompareWith, Explain, FindCommand,
-            FindInData, Forward, GoToName, Hide, HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit,
-            NextSplit, NextTab, OpenFile, OpenSettings, OpenTemplates, PasteEarlier, PinTab, PreviousSplit,
-            PreviousTab, Quit, Reload, ReopenTab, ResultsInEditor, Run, Save, SaveAs, SelectInExplorer, ShowHistory,
-            ShowRecent, ShowVersions, SplitDown, SplitRight, SwitchTab, TurnSplit, Unsplit, UnsplitAll, Zoom, commands,
-            menus,
+            Back, ChangeWindow, ChooseRun, CloseAllTabs, CloseOtherTabs, CloseTab, CompareWith, FindCommand, Forward,
+            GoToName, Hide, HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit, NextSplit, NextTab,
+            OpenFile, OpenSettings, OpenTemplates, PasteEarlier, PinTab, PreviousSplit, PreviousTab, Quit, ReopenTab,
+            ResultsInEditor, Run, Save, SaveAs, SelectInExplorer, ShowHistory, ShowRecent, ShowVersions, SplitDown,
+            SplitRight, SwitchTab, TurnSplit, Unsplit, UnsplitAll, Zoom, commands, menus,
         },
         find_in_files::Within,
         groups::{Tabs, Which},

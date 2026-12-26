@@ -1,8 +1,9 @@
 //! The menus of a cell and of a column.
 
 use gpui_kit::{
-    Context, Window,
+    Action, Context, Focusable as _, Window,
     component::{
+        input::Copy,
         menu::{PopupMenu, PopupMenuItem},
         table::TableState,
     },
@@ -10,7 +11,10 @@ use gpui_kit::{
 };
 use ripgrip_db::{ColumnLayout, status::Stop};
 
-use super::{Grid, GridEvent, GridModel, KeyAction, cells::Cells};
+use super::{
+    CloneRow, CompareCells, DeleteRows, Edit, FollowLink, GenerateUuid, Grid, GridEvent, GridModel, KeyAction,
+    LoadFile, SaveFile, SetDefault, SetNull, cells::Cells,
+};
 use crate::{clips, language::tr};
 
 /// With more links than this, the menu scrolls.
@@ -68,37 +72,46 @@ impl<M: GridModel> Cells<M> {
         window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> PopupMenu {
-        let item = |label: &'static str, run: fn(&mut Grid<M>, &mut Window, &mut Context<Grid<M>>)| {
+        type Run<M> = fn(&mut Grid<M>, &mut Window, &mut Context<Grid<M>>);
+        let item = |label: &'static str, run: Run<M>| {
             let grid = self.grid.clone();
             PopupMenuItem::new(label).on_click(move |_, window, cx| {
                 let _ = grid.update(cx, |grid, cx| run(grid, window, cx));
             })
         };
+        let with_key = |label, key: &dyn Action, run| item(label, run).action(key.boxed_clone());
+        // The keys in the menu are those of the grid, and not of the table that it is made of.
+        let menu = match self.grid.upgrade() {
+            Some(grid) => menu.action_context(grid.focus_handle(cx)),
+            None => menu,
+        };
         let is_range = self.selection.is_some_and(|(first, last)| first != last);
-        let menu = menu.item(item(tr!("Copy"), |grid, _, cx| grid.copy(cx))).map(|menu| match is_range {
-            true => menu.item(item(tr!("Compare Cells"), |_, _, cx| cx.emit(GridEvent::Compare))),
-            false => menu.item(item(tr!("Save to File…"), |_, _, cx| cx.emit(GridEvent::SaveFile))),
+        let menu = menu.item(with_key(tr!("Copy"), &Copy, |grid, _, cx| grid.copy(cx))).map(|menu| match is_range {
+            true => menu.item(with_key(tr!("Compare Cells"), &CompareCells, |_, _, cx| cx.emit(GridEvent::Compare))),
+            false => menu.item(with_key(tr!("Save to File…"), &SaveFile, |_, _, cx| cx.emit(GridEvent::SaveFile))),
         });
         let Some((row, column)) = self.selection.map(|(_, (row, column))| (row, self.shown[column])) else {
             return menu;
         };
         let edit = |menu: PopupMenu| {
             let cell = self.model.can_edit(row, column);
-            menu.when(cell, |menu| menu.item(item(tr!("Edit"), |grid, window, cx| grid.edit(true, window, cx))))
-                .when(cell && self.model.takes_null(), |menu| {
-                    menu.item(item(tr!("Set NULL"), |_, _, cx| cx.emit(GridEvent::SetNull)))
-                })
-                .when(cell && self.model.has_defaults(), |menu| {
-                    menu.item(item(tr!("Set DEFAULT"), |_, _, cx| cx.emit(GridEvent::SetDefault)))
-                })
-                .when(cell, |menu| {
-                    menu.item(item(tr!("Generate UUID"), |_, _, cx| cx.emit(GridEvent::SetUuid)))
-                        .item(item(tr!("Load from File…"), |_, _, cx| cx.emit(GridEvent::LoadFile)))
-                })
-                .separator()
-                .item(item(tr!("Clone Row"), |_, _, cx| cx.emit(GridEvent::CloneRow)))
-                .item(item(tr!("Delete Rows"), |_, _, cx| cx.emit(GridEvent::DeleteRows)))
-                .item(item(tr!("Revert Rows"), |_, _, cx| cx.emit(GridEvent::RevertRows)))
+            menu.when(cell, |menu| {
+                menu.item(with_key(tr!("Edit"), &Edit, |grid, window, cx| grid.edit(true, window, cx)))
+            })
+            .when(cell && self.model.takes_null(), |menu| {
+                menu.item(with_key(tr!("Set NULL"), &SetNull, |_, _, cx| cx.emit(GridEvent::SetNull)))
+            })
+            .when(cell && self.model.has_defaults(), |menu| {
+                menu.item(with_key(tr!("Set DEFAULT"), &SetDefault, |_, _, cx| cx.emit(GridEvent::SetDefault)))
+            })
+            .when(cell, |menu| {
+                menu.item(with_key(tr!("Generate UUID"), &GenerateUuid, |_, _, cx| cx.emit(GridEvent::SetUuid)))
+                    .item(with_key(tr!("Load from File…"), &LoadFile, |_, _, cx| cx.emit(GridEvent::LoadFile)))
+            })
+            .separator()
+            .item(with_key(tr!("Clone Row"), &CloneRow, |_, _, cx| cx.emit(GridEvent::CloneRow)))
+            .item(with_key(tr!("Delete Rows"), &DeleteRows, |_, _, cx| cx.emit(GridEvent::DeleteRows)))
+            .item(item(tr!("Revert Rows"), |_, _, cx| cx.emit(GridEvent::RevertRows)))
         };
         let (grid, conditions) = (self.grid.clone(), self.model.conditions(row, column));
         let filter_by = |menu: PopupMenu| {
@@ -116,21 +129,28 @@ impl<M: GridModel> Cells<M> {
         let links = self.model.links(row, column);
         let follow = |menu: PopupMenu, (index, name): (usize, String)| {
             let grid = self.grid.clone();
-            menu.item(PopupMenuItem::new(tr!("Go to {name}", name = short(&name))).on_click(move |_, _, cx| {
+            let go = PopupMenuItem::new(tr!("Go to {name}", name = short(&name))).on_click(move |_, _, cx| {
                 let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::Follow(index)));
-            }))
+            });
+            // The key only goes to the first one.
+            menu.item(go.when(index == 0, |go| go.action(Box::new(FollowLink))))
         };
         let is_one = self.selected_rows().is_some_and(|rows| rows.start() == rows.end());
         let keys = |menu: PopupMenu| {
             menu.separator()
                 .item(item(tr!("New Key…"), |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::New))))
                 .when(is_one, |menu| {
-                    menu.item(item(tr!("Rename Key…"), |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Rename))))
-                        .item(item(tr!("Duplicate Key…"), |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Duplicate))))
+                    menu.item(item(tr!("Rename Key…"), |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Rename)))).item(
+                        with_key(tr!("Duplicate Key…"), &CloneRow, |_, _, cx| {
+                            cx.emit(GridEvent::Keys(KeyAction::Duplicate))
+                        }),
+                    )
                 })
                 .separator()
                 .item(item(tr!("Change Expiry…"), |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::ChangeExpiry))))
-                .item(item(tr!("Delete Keys…"), |_, _, cx| cx.emit(GridEvent::Keys(KeyAction::Delete))))
+                .item(with_key(tr!("Delete Keys…"), &DeleteRows, |_, _, cx| {
+                    cx.emit(GridEvent::Keys(KeyAction::Delete))
+                }))
         };
         let stops = self.model.stops();
         let stop = |menu: PopupMenu, stop: &Stop| match stop {

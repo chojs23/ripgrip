@@ -37,7 +37,7 @@ use crate::{
     diff_dialog::compare_two,
     files::{choose_file, choose_new_file, file_name},
     filter_dialog::{Choice, FilterDialog},
-    grid::{Grid, GridEvent, GridModel as _, Heat},
+    grid::{Grid, GridEvent, GridModel as _, Heat, Transpose},
     language::{self, counted, tr},
     map::{MapView, ShownMap},
     record_panel::RecordPanel,
@@ -713,19 +713,24 @@ pub fn view_options(view: &Entity<DataView>, cx: &App) -> impl IntoElement + use
         let transpose = PopupMenuItem::new(tr!("Transpose")).checked(is_turned).on_click(move |_, _, cx| {
             turned.update(cx, |grid, cx| grid.set_turned(!is_turned, cx));
         });
-        let menu = menu.item(transpose).submenu(tr!("Color Numbers by Size"), window, cx, move |menu, _, _| {
-            let options = [
-                (None, tr!("Off")),
-                (Some(Heat::OfColumn), tr!("In Each Column")),
-                (Some(Heat::OfTable), tr!("In the Whole Table")),
-            ];
-            options.into_iter().fold(menu, |menu, (option, label)| {
-                let grid = heated.clone();
-                menu.item(PopupMenuItem::new(label).checked(option == heat).on_click(move |_, _, cx| {
-                    grid.update(cx, |grid, cx| grid.set_heat(option, cx));
-                }))
-            })
-        });
+        let menu = menu.action_context(grid.focus_handle(cx)).item(transpose.action(Box::new(Transpose))).submenu(
+            tr!("Color Numbers by Size"),
+            window,
+            cx,
+            move |menu, _, _| {
+                let options = [
+                    (None, tr!("Off")),
+                    (Some(Heat::OfColumn), tr!("In Each Column")),
+                    (Some(Heat::OfTable), tr!("In the Whole Table")),
+                ];
+                options.into_iter().fold(menu, |menu, (option, label)| {
+                    let grid = heated.clone();
+                    menu.item(PopupMenuItem::new(label).checked(option == heat).on_click(move |_, _, cx| {
+                        grid.update(cx, |grid, cx| grid.set_heat(option, cx));
+                    }))
+                })
+            },
+        );
         if !view.read(cx).can_refresh {
             return menu;
         }
