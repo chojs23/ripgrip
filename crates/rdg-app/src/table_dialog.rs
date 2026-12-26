@@ -1,7 +1,7 @@
 //! Creates a table, or changes one.
 
 use gpui_kit::{
-    App, Context, Div, Entity, FocusHandle, Focusable as _, Rems, SharedString, Subscription, Window,
+    App, Context, Div, Entity, FocusHandle, Focusable as _, Rems, ScrollHandle, SharedString, Subscription, Window,
     assets::IconName,
     component::{
         Disableable as _,
@@ -50,18 +50,18 @@ struct Field {
     /// What the database has, and how the input shows it, which is without line breaks.
     original: String,
     shown: SharedString,
-    _typed: Subscription,
+    _events: Subscription,
 }
 
 impl Field {
     fn new(text: &str, placeholder: &'static str, window: &mut Window, cx: &mut Context<TableForm>) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder).default_value(text.to_owned()));
-        let typed = cx.subscribe(&input, |_, _, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                cx.notify();
-            }
+        let events = cx.subscribe(&input, |form, input, event: &InputEvent, cx| match event {
+            InputEvent::Change => cx.notify(),
+            InputEvent::Focus => form.show_row_of(&input, cx),
+            _ => {}
         });
-        Self { original: text.to_owned(), shown: input.read(cx).value(), input, _typed: typed }
+        Self { original: text.to_owned(), shown: input.read(cx).value(), input, _events: events }
     }
 
     fn text(&self, cx: &App) -> String {
@@ -122,6 +122,7 @@ pub struct TableForm {
     indexes: Vec<IndexRow>,
     keys: Vec<KeyRow>,
     section: Section,
+    scroll: ScrollHandle,
     next_id: usize,
 }
 
@@ -181,6 +182,7 @@ impl TableForm {
             indexes: Vec::new(),
             keys: Vec::new(),
             section: Section::Columns,
+            scroll: ScrollHandle::new(),
             next_id: 0,
         };
         for column in design.columns {
@@ -240,10 +242,28 @@ impl TableForm {
                 self.keys.last().map(|row| &row.columns)
             }
         };
-        if let Some(field) = first {
-            field.input.focus_handle(cx).focus(window, cx);
+        if let Some(input) = first.map(|field| field.input.clone()) {
+            input.focus_handle(cx).focus(window, cx);
+            // A field this new can get the focus before it is able to tell about it.
+            self.show_row_of(&input, cx);
         }
-        cx.notify();
+    }
+
+    /// A new row or the Tab key can lead to a field that is out of view.
+    fn show_row_of(&mut self, input: &Entity<InputState>, cx: &mut Context<Self>) {
+        let has_input = |fields: &[&Field]| fields.iter().any(|field| field.input == *input);
+        let row = match self.section {
+            Section::Columns => (self.columns.iter())
+                .position(|row| has_input(&[&row.name, &row.type_name, &row.default, &row.comment])),
+            Section::Indexes => self.indexes.iter().position(|row| has_input(&[&row.name, &row.columns])),
+            Section::ForeignKeys => {
+                self.keys.iter().position(|row| has_input(&[&row.columns, &row.target, &row.target_columns]))
+            }
+        };
+        if let Some(row) = row {
+            self.scroll.scroll_to_item(row);
+            cx.notify();
+        }
     }
 
     fn design(&self, cx: &App) -> Design {
@@ -574,7 +594,15 @@ impl Render for TableForm {
             )
         });
 
-        let list = v_flex().id("rows").flex_1().min_h_0().overflow_y_scroll().p(dp(3.)).gap(dp(6.)).children(rows);
+        let list = v_flex()
+            .id("rows")
+            .track_scroll(&self.scroll)
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .px(dp(3.))
+            // Not a gap between them, so that the frame of a focused field stays in view as well.
+            .children(rows.into_iter().map(|row| row.py(dp(3.))));
         v_flex()
             .gap(dp(10.))
             .child(names)

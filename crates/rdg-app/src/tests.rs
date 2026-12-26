@@ -1277,6 +1277,32 @@ fn a_table_is_created_and_changed() {
 }
 
 #[test]
+fn a_long_list_of_columns_follows_the_focus() {
+    let columns = "a INT, b INT, c INT, d INT, e INT, f INT, g INT, h INT";
+    let mut app = Driver::open_files(&[("shop", &format!("CREATE TABLE visits ({columns})"))]);
+    app.open_tree_item("shop");
+    app.click("visits");
+    app.key("secondary-f6");
+    app.until_label("Modify Table visits");
+    app.click("Add Column");
+    app.type_text("note");
+    app.click_field("Type 9");
+    app.type_text("TEXT");
+    app.screenshot("column in view");
+
+    app.click_field("Name 9");
+    // Each of the eight rows before it has three fields and a button.
+    for _ in 0..8 * 4 {
+        app.key("shift-tab");
+    }
+    app.click_field("Name 1");
+    app.key("secondary-a");
+    app.type_text("guests");
+    app.key("enter");
+    app.until_scalar("SELECT group_concat(name) FROM pragma_table_info('visits')", "guests,b,c,d,e,f,g,h,note");
+}
+
+#[test]
 #[ignore = "needs docker compose up"]
 fn a_routine_is_called_in_a_new_schema() {
     let mut app = Driver::open_postgres();
