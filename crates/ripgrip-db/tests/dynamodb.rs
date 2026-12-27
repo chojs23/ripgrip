@@ -21,6 +21,7 @@ use ripgrip_db::{
     edit::{EditTarget, NewValue, RowChange, RowKey, read_cell, table_query},
     export::{FileExporter, FileFormat, Format},
     status::Measure,
+    template::{Statement, statement},
 };
 
 const URL: &str = "http://127.0.0.1:58000";
@@ -261,6 +262,23 @@ async fn reads_the_keys_and_indexes_of_tables() {
 
     let completion = complete(Some(&catalog), &[], Engine::DynamoDb, "SELECT * FROM mus", 17);
     assert_eq!(completion.candidates[0].insert, "\"music-shop\"");
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn writes_statements_for_a_table() {
+    let mut session = with_table("statements").await;
+    let catalog = session.introspect().await.unwrap();
+    let (schema, table) = catalog.table(None, "music-shop").unwrap();
+    let write = |kind| {
+        let sql = statement(Engine::DynamoDb, Some(&catalog), &schema.name, table, kind).unwrap();
+        sql.replace("'Artist': ''", "'Artist': 'Nina'").replace("\"Artist\" = ''", "\"Artist\" = 'Nina'")
+    };
+    run(&mut session, &write(Statement::Insert).replace("'Genre': ''", "'Genre': 'Soul'")).await;
+    run(&mut session, &write(Statement::Update).replace("\"Genre\" = ''", "\"Genre\" = 'Jazz'")).await;
+    let found = rows(&mut session, &write(Statement::Select), Window::ALL).await;
+    let row = found.rows[0].iter().map(|value| value.display().unwrap()).collect::<Vec<_>>();
+    assert_eq!(row, ["Nina", "0", "Jazz"]);
 }
 
 #[tokio::test]

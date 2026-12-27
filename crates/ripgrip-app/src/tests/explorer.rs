@@ -33,6 +33,13 @@ impl Driver {
     }
 
     #[track_caller]
+    fn drag_into_editor(&mut self, label: &str) {
+        let from = self.until_role(Role::TreeItem, label).bounds().center();
+        let to = self.until_label("SQL").bounds().center();
+        self.act(|window, cx| window.drag(from, to, cx));
+    }
+
+    #[track_caller]
     fn choose_in_submenu(&mut self, label: &str, menu: &str, item: &str) {
         self.choose_in_menu(Role::TreeItem, label, menu);
         self.until_role(Role::MenuItem, item);
@@ -252,4 +259,46 @@ fn the_key_for_reloading_reads_the_structure_again() {
     file.execute_batch("CREATE TABLE refunds (id INTEGER)").unwrap();
     app.key("secondary-r");
     app.until_role(Role::TreeItem, "refunds");
+}
+
+#[test]
+fn a_table_starts_a_statement_in_a_console() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.choose_in_submenu("customers", "New Statement", "INSERT");
+    app.until_role(Role::Tab, "console");
+    app.until_label("SQL");
+    assert_eq!(
+        app.copy_all(),
+        "INSERT INTO customers (name, email, city, vip)\nVALUES (:name, :email, :city, :vip);\n"
+    );
+}
+
+#[test]
+fn names_are_dragged_into_the_editor() {
+    let mut app = Driver::open_editor("SELECT |");
+    app.click_role(Role::TreeItem, "customers");
+    app.key("right");
+    app.open_tree_item("columns");
+    app.click_role(Role::TreeItem, "id");
+    app.key("shift-down");
+    app.drag_into_editor("id");
+    // The caret has come along.
+    app.type_text(" FROM ");
+    app.drag_into_editor("orders");
+    assert_eq!(app.copy_all(), "SELECT id, name FROM orders");
+}
+
+#[test]
+fn a_table_is_dragged_to_another_data_source() {
+    let mut app = Driver::open_files(&[("archive", "CREATE TABLE notes (id INTEGER)"), ("shop", SHOP)]);
+    app.open_tree_item("shop");
+    app.drag_line("orders", "archive");
+    app.until_label("Copy the rows too");
+    app.screenshot("table dragged to another data source");
+    app.click("Copy");
+    app.until_label("1200 rows copied into orders");
+    let archive = rusqlite::Connection::open(app.folder.path().join("archive.db")).unwrap();
+    let count = archive.query_row("SELECT count(*) FROM orders", [], |row| row.get::<_, i64>(0)).unwrap();
+    assert_eq!(count, 1200);
 }

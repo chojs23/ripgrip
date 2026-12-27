@@ -1,0 +1,102 @@
+//! Tables and columns on their way out of the tree: as names into an editor, or as a copy to
+//! another place.
+
+use gpui_kit::{App, Context, IntoElement, Render, SharedString, WeakEntity, Window};
+use ripgrip_db::{
+    DbObject, ObjectKind,
+    change::{Item, PartKind},
+    complete::identifier,
+};
+use uuid::Uuid;
+
+use super::{
+    Explorer,
+    tree::{Node, Target},
+};
+use crate::{place::Place, widgets::dragged_label};
+
+/// The line that the user holds. The other selected ones come along.
+#[derive(Clone)]
+pub struct DraggedNames {
+    explorer: WeakEntity<Explorer>,
+    node: Node,
+}
+
+impl DraggedNames {
+    pub(super) fn new(node: &Node, cx: &Context<Explorer>) -> Option<Self> {
+        has_name(node).then(|| Self { explorer: cx.weak_entity(), node: node.clone() })
+    }
+
+    pub(super) fn source(&self) -> Uuid {
+        self.node.source
+    }
+
+    fn nodes(&self, cx: &App) -> Vec<Node> {
+        let chosen = self.explorer.upgrade().map(|explorer| explorer.read(cx).chosen()).unwrap_or_default();
+        if !chosen.iter().any(|node| node.id == self.node.id) {
+            return vec![self.node.clone()];
+        }
+        chosen.into_iter().filter(|node| node.source == self.node.source && has_name(node)).collect()
+    }
+
+    /// As a list for a statement that runs in this data source.
+    pub fn list_for(&self, source: Uuid, cx: &App) -> String {
+        let Some(explorer) = self.explorer.upgrade() else { return String::new() };
+        let workspace = explorer.read(cx).workspace.read(cx);
+        let Some(engine) = workspace.source(source).map(|source| source.engine) else { return String::new() };
+        let names = self.nodes(cx).into_iter().map(|node| match &node.target {
+            Target::Object(object) => workspace.name_in(source, node.source, object),
+            _ => identifier(engine, &node.label),
+        });
+        names.collect::<Vec<_>>().join(", ")
+    }
+
+    /// Where a copy goes that is dropped on this line. `None` if it cannot go there.
+    pub(super) fn place(&self, to: &Node, cx: &App) -> Option<Place> {
+        let explorer = self.explorer.upgrade()?;
+        let workspace = explorer.read(cx).workspace.read(cx);
+        let object = self.table(cx)?;
+        let is_fit =
+            |id: Uuid| workspace.source(id).is_some_and(|source| source.engine.is_relational() && !source.joins);
+        if !is_fit(self.node.source) || !is_fit(to.source) || workspace.source(to.source)?.read_only {
+            return None;
+        }
+        let schema = match &to.target {
+            Target::Source | Target::Database => {
+                workspace.catalog(to.source).and_then(|catalog| catalog.default_schema.clone())
+            }
+            Target::Schema(schema) | Target::Tables(schema) => Some(schema.clone()),
+            Target::Object(object) => Some(object.schema.clone()),
+            _ => return None,
+        };
+        let place = Place { source: Some(to.source), schema };
+        (place != Place::new(self.node.source, object.schema)).then_some(place)
+    }
+
+    /// The dragged table, if it is the only one.
+    pub(super) fn table(&self, cx: &App) -> Option<DbObject> {
+        match self.nodes(cx).as_slice() {
+            [Node { target: Target::Object(object), .. }] if matches!(object.kind, ObjectKind::Table(_)) => {
+                Some(object.clone())
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Whether a statement can name it.
+fn has_name(node: &Node) -> bool {
+    matches!(node.target, Target::Object(_) | Target::Part(Item::Part { kind: PartKind::Column, .. }))
+}
+
+impl Render for DraggedNames {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        const SHOWN: usize = 3;
+        let nodes = self.nodes(cx);
+        let mut names = nodes.iter().take(SHOWN).map(|node| &*node.label).collect::<Vec<_>>().join(", ");
+        if nodes.len() > SHOWN {
+            names += ", …";
+        }
+        dragged_label(SharedString::from(names), cx)
+    }
+}

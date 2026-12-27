@@ -60,17 +60,24 @@ pub struct CopyForm {
 }
 
 impl CopyForm {
+    /// Without a place to copy the table to, the user starts with the one that it is in.
     pub fn open_table(
         source: DataSource,
-        object: &DbObject,
-        table: Table,
+        (object, table): (&DbObject, Table),
+        to: Option<Place>,
         workspace: &Entity<Workspace>,
         on_done: impl Fn(Done, &mut Window, &mut App) + 'static,
         window: &mut Window,
         cx: &mut App,
     ) {
-        let (title, name) = (tr!("Copy Table {name}", name = table.name), format!("{}_copy", table.name));
-        let place = Place::new(source.id, object.schema.clone());
+        let title = tr!("Copy Table {name}", name = table.name);
+        let (name, place) = match to {
+            Some(to) => (table.name.clone(), to),
+            None => (format!("{}_copy", table.name), Place::new(source.id, object.schema.clone())),
+        };
+        if let Some(id) = place.source {
+            workspace.update(cx, |workspace, cx| workspace.ensure_loaded(id, cx));
+        }
         let copied = Copied::Table { schema: object.schema.clone(), table };
         Self::open(source, copied, (title, name, place), workspace, on_done, window, cx);
     }

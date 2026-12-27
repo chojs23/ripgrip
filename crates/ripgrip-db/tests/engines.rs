@@ -39,7 +39,7 @@ use ripgrip_db::{
     sheet::SheetFormat,
     status::{ListedSession, Measure, ServerStatus, Stop},
     summary::{Details, Subject, Summary},
-    template,
+    template::{self, Statement},
     undo::{self, Keeper, Kept},
 };
 use uuid::Uuid;
@@ -2515,6 +2515,31 @@ async fn a_copy_keeps_moments_in_another_time_zone() {
     assert_eq!(rows(&mut new, seconds).await, rows(&mut old, seconds).await);
 }
 
+/// The statements that the user starts with run as soon as their parameters have values.
+async fn writes_statements_for_a_table(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.shop().await;
+    let catalog = session.introspect().await.unwrap();
+    let write = |name: &str, kind| {
+        let table = catalog.table(Some(&fixture.schema), name).unwrap().1;
+        template::statement(engine, Some(&catalog), &fixture.schema, table, kind)
+    };
+    let insert = write("customers", Statement::Insert).unwrap();
+    let insert = insert.replace(":email", "'eve@example.com'").replace(":notes", "'new'");
+    let update = write("customers", Statement::Update).unwrap();
+    let update = update.replace(":email", "'ada@example.org'").replace(":notes", "NULL").replace(":id", "1");
+    for sql in [insert, update] {
+        run(&mut session, sql.trim_end().trim_end_matches(';')).await;
+    }
+    let select = write("customers", Statement::Select).unwrap();
+    let mut found = rows(&mut session, select.trim_end().trim_end_matches(';')).await;
+    found.sort();
+    let emails: Vec<_> = found.iter().map(|row| row[1].as_deref().unwrap()).collect();
+    assert_eq!(emails, ["ada@example.org", "bob@example.com", "eve@example.com"]);
+    assert_eq!(write("big_orders", Statement::Update), None);
+}
+
 macro_rules! for_each_engine {
     ($($test:ident),* $(,)?) => {
         mod sqlite {
@@ -2667,6 +2692,7 @@ for_each_engine!(
     fills_tables_with_made_up_rows,
     makes_a_schema_like_another,
     makes_the_rows_of_a_table_like_another,
+    writes_statements_for_a_table,
     shows_how_to_create_a_table,
     explains_a_statement,
     keeps_edits_in_a_manual_transaction,

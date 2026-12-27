@@ -1,5 +1,6 @@
 //! The Database Explorer: data sources and everything inside them, as a tree.
 
+mod dragged;
 mod find;
 mod menu;
 mod selection;
@@ -51,6 +52,7 @@ use menu::{context_menu, look_menu};
 use selection::Selection;
 use tree::{Folder, Node, NodeId, Target, Tree, ddl_of, names, opening, removal, search_scope};
 
+pub use dragged::DraggedNames;
 pub use menu::new_source_menu;
 pub use tree::{column_look, foreign_key_detail, index_detail, object_icon, open_object};
 
@@ -554,6 +556,7 @@ impl Explorer {
         };
         let dragged = moved(node).map(|moved| DraggedLine { moved, label: node.label.clone() });
         let (edge, is_folder) = (palette(cx).accent, matches!(node.target, Target::SourceFolder(_)));
+        let (names, target) = (DraggedNames::new(node, cx), node.clone());
         let toggle = {
             let nodes = nodes.clone();
             cx.listener(move |explorer, _: &ClickEvent, _, cx| {
@@ -590,6 +593,19 @@ impl Explorer {
             .on_drop(cx.listener(move |explorer, dragged: &DraggedLine, _, cx| {
                 explorer.drop_on(dragged, Some(&all[index]), cx);
             }))
+            .when_some(names, |row, names| row.on_drag(names, |names, _, _, cx| cx.new(|_| names.clone())))
+            .drag_over::<DraggedNames>(move |style, dragged, _, cx| match dragged.place(&target, cx) {
+                Some(_) => style.bg(edge.opacity(0.2)),
+                None => style,
+            })
+            .on_drop({
+                let (explorer, target) = (cx.weak_entity(), node.clone());
+                move |dragged: &DraggedNames, _, cx| {
+                    let Some((table, to)) = dragged.table(cx).zip(dragged.place(&target, cx)) else { return };
+                    let copy = Action::CopyTable { source: dragged.source(), table, to: Some(to) };
+                    let _ = explorer.update(cx, |_, cx| cx.emit(copy));
+                }
+            })
             .when_some(kind, |row, kind| row.aria_description(kind))
             .when_some(hint, |row, hint| row.tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx)))
             .when(is_last, |row| row.child(self.menu_key.target()))

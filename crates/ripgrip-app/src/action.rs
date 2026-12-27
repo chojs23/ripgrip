@@ -7,7 +7,7 @@ use ripgrip_db::{
 };
 use uuid::Uuid;
 
-use crate::data_search_tab::SearchScope;
+use crate::{data_search_tab::SearchScope, place::Place};
 
 /// Something a panel asks the app to do.
 ///
@@ -216,6 +216,8 @@ pub enum Action {
     CopyTable {
         source: Uuid,
         table: DbObject,
+        /// Chosen already, though it can still be changed.
+        to: Option<Place>,
     },
     /// Asks for a table, which can be a new one in another data source.
     CopyResult {

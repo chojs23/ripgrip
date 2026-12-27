@@ -404,11 +404,14 @@ pub fn qualified(engine: Engine, schema: &str, table: &str) -> String {
 
 /// What a statement of MongoDB starts with: `db.getSiblingDB("shop").orders`
 pub(crate) fn collection_path(database: &str, name: &str) -> String {
-    let text = |text: &str| Node::String(text.into()).to_shell();
+    format!("db.getSiblingDB({}).{}", Node::String(database.into()).to_shell(), collection_name(name))
+}
+
+/// What comes behind the database: `orders`, or `getCollection("odd name")`
+pub(crate) fn collection_name(name: &str) -> String {
     // In other shells, `db.stats` is a function and no collection.
     let is_plain = name.split('.').all(is_plain_name) && !DATABASE_METHODS.iter().any(|method| method.name == name);
-    let name = if is_plain { name.to_owned() } else { format!("getCollection({})", text(name)) };
-    format!("db.getSiblingDB({}).{name}", text(database))
+    if is_plain { name.to_owned() } else { format!("getCollection({})", Node::String(name.into()).to_shell()) }
 }
 
 /// Writes a value as an SQL literal.

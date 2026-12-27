@@ -7,8 +7,10 @@ use std::{
 
 use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use ripgrip_db::{
-    Catalog, Console, Credentials, DataSource, DbError, DbObject, HiddenSchemas, Result, Schema, Settings, Store,
-    Table, joined,
+    Catalog, Console, Credentials, DataSource, DbError, DbObject, Engine, HiddenSchemas, ObjectKind, Result, Schema,
+    Settings, Store, Table,
+    complete::object_name,
+    joined,
     portable::{Imported, Portable},
     source_folders::{self, Moved},
     undo::Keeper,
@@ -156,6 +158,25 @@ impl Workspace {
                 Some(Action::ShowDdl { source, object, column: column.clone() })
             }
             _ => None,
+        }
+    }
+
+    /// What a statement in the data source `into` calls an object of another one, or of its own.
+    pub fn name_in(&self, into: Uuid, source: Uuid, object: &DbObject) -> String {
+        let Some(DataSource { engine, joins, .. }) = self.source(into) else { return object.name.clone() };
+        let is_origin = |schema: &&Schema| {
+            joined::origin(self.structures(), &schema.name)
+                .is_some_and(|(origin, name)| origin.id == source && name == object.schema)
+        };
+        let joined = self.catalog(into).filter(|_| *joins && into != source);
+        match joined.and_then(|catalog| catalog.schemas.iter().find(is_origin)) {
+            Some(schema) => object_name(None, *engine, &schema.name, &object.name),
+            None => {
+                // SQL Server only finds its own functions without a schema.
+                let is_short = *engine != Engine::SqlServer || matches!(object.kind, ObjectKind::Table(_));
+                let catalog = self.catalog(source).filter(|_| is_short);
+                object_name(catalog, *engine, &object.schema, &object.name)
+            }
         }
     }
 

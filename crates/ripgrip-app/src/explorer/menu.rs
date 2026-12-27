@@ -17,8 +17,9 @@ use ripgrip_db::{
     client_tools::Tool,
     grants::Securable,
     source_folders::{self, Moved, parent},
-    template,
+    template::{self, Statement},
 };
+use ripgrip_sql::format;
 use uuid::Uuid;
 
 use super::{
@@ -375,17 +376,30 @@ fn open_menu(
             .item(item(tr!("Delete…"), Action::DeleteConsoles(vec![console.clone()]))),
         Target::Object(object) => {
             let is_table = matches!(object.kind, ObjectKind::Table(_));
+            let statements = statements(source, object, workspace.read(cx), cx);
             menu.when(is_table, |menu| menu.item(item(tr!("Open Data"), open_object(source, object))))
                 .when_some(beside, PopupMenu::item)
                 .when_some(template::call(engine, object), |menu, sql| {
                     menu.item(item(tr!("Call in Console"), Action::NewQuery { source, sql }))
+                })
+                .when(!statements.is_empty(), |menu| {
+                    let emit = emit.clone();
+                    menu.submenu(tr!("New Statement"), window, cx, move |menu, _, _| {
+                        statements.iter().fold(menu, |menu, (name, sql)| {
+                            let action = Action::NewQuery { source, sql: sql.clone() };
+                            menu.item(entry(*name, action, emit.clone()))
+                        })
+                    })
                 })
                 .item(item(tr!("Show DDL"), Action::ShowDdl { source, object: object.clone(), column: None }))
                 .map(|menu| ddl_items(menu, std::slice::from_ref(node), engine, &emit))
                 .item(item(tr!("New Query Console"), Action::NewConsole(source)))
                 .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
                 .when(is_table && engine.is_relational(), |menu| {
-                    menu.item(item(tr!("Copy Table to…"), Action::CopyTable { source, table: object.clone() }))
+                    menu.item(item(
+                        tr!("Copy Table to…"),
+                        Action::CopyTable { source, table: object.clone(), to: None },
+                    ))
                 })
                 .when(object.kind == ObjectKind::Table(TableKind::Table) && engine.is_relational(), |menu| {
                     let (schema, table) = (object.schema.clone(), Some(object.name.clone()));
@@ -466,6 +480,21 @@ fn several_menu(
 fn find_in_data(nodes: &[Node], engine: Engine) -> Option<Action> {
     let (source, scope) = search_scope(nodes).filter(|_| engine.is_relational())?;
     Some(Action::FindInData { source, scope })
+}
+
+/// The statements that a table can start with, laid out as the user likes it.
+fn statements(source: Uuid, object: &DbObject, workspace: &Workspace, cx: &App) -> Vec<(&'static str, String)> {
+    let table = workspace.table(source, &object.schema, &object.name);
+    let Some((table, source)) = table.zip(workspace.source(source)) else { return Vec::new() };
+    let (engine, catalog) = (source.engine, workspace.catalog(source.id));
+    let write = |kind: Statement| {
+        let mut sql = template::statement(engine, catalog, &object.schema, table, kind)?;
+        if let Some(edit) = format(&sql, 0..0, engine.dialect(), settings::settings(cx).format) {
+            sql.replace_range(edit.range, &edit.text);
+        }
+        Some((kind.name(engine), sql))
+    };
+    Statement::ALL.into_iter().filter(|_| engine != Engine::Redis).filter_map(write).collect()
 }
 
 fn ddl_items(

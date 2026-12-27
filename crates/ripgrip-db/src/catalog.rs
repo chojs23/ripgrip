@@ -50,6 +50,24 @@ pub struct Table {
     pub foreign_keys: Vec<ForeignKey>,
 }
 
+impl Table {
+    /// Whether this is another name for the number that SQLite gives each row.
+    pub(crate) fn is_row_id(&self, engine: Engine, column: &ColumnInfo) -> bool {
+        let is_only_key = self.columns.iter().filter(|column| column.primary_key).count() == 1;
+        let is_integer = column.type_name.eq_ignore_ascii_case("integer");
+        engine == Engine::Sqlite && column.primary_key && is_only_key && is_integer
+    }
+
+    /// Whether the database makes up a key here for a new row.
+    pub(crate) fn makes_up(&self, engine: Engine, column: &ColumnInfo) -> bool {
+        let makes_keys = |default: &String| {
+            let default = default.to_ascii_lowercase();
+            ["nextval(", "uuid", "rowid", "newid("].iter().any(|word| default.contains(word))
+        };
+        column.identity || self.is_row_id(engine, column) || column.default.as_ref().is_some_and(makes_keys)
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ColumnInfo {
     pub name: String,

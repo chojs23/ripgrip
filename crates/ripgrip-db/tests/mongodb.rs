@@ -17,6 +17,7 @@ use ripgrip_db::{
     records::Preview,
     status::{ListedSession, Measure, Stop},
     summary::{Details, Subject},
+    template::{Statement, statement},
 };
 
 fn source(database: &str) -> DataSource {
@@ -389,6 +390,26 @@ async fn reads_and_changes_the_structure() {
         run(&mut session, &ddl[statement.range]).await;
     }
     assert_eq!(session.ddl(&object("orders")).await.unwrap(), ddl);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn writes_statements_for_a_collection() {
+    let documents =
+        "{_id: 1, name: 'a', total: NumberDecimal('1.5'), placed: ISODate('2026-01-02T03:04:05Z'), tags: []}";
+    let mut session = with_documents("statements", documents).await;
+    let catalog = session.introspect().await.unwrap();
+    let (schema, table) = catalog.table(None, "orders").unwrap();
+    let write = |kind| statement(Engine::MongoDb, Some(&catalog), &schema.name, table, kind).unwrap();
+    let insert = write(Statement::Insert).replace("_id: 0", "_id: 2");
+    let update = write(Statement::Update).replace("_id: 0", "_id: 1").replace("name: \"\"", "name: \"b\"");
+    run(&mut session, &insert).await;
+    run(&mut session, &update).await;
+    let found = rows(&mut session, &write(Statement::Select), Window::ALL).await;
+    let mut names: Vec<_> = found.rows.iter().map(|row| (row[0].display(), row[1].display())).collect();
+    names.sort();
+    let row = |id: &str, name: &str| (Some(id.to_owned()), Some(name.to_owned()));
+    assert_eq!(names, [row("1", "b"), row("2", "")], "{insert}{update}");
 }
 
 #[tokio::test]

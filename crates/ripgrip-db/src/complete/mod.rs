@@ -20,7 +20,7 @@ pub use templates::Template;
 use crate::{
     Catalog, Engine, RoutineKind, Schema, Table,
     code::about,
-    edit::{collection_path, quote, table_query},
+    edit::{collection_name, collection_path, quote, table_query},
     find::rank,
 };
 
@@ -458,9 +458,20 @@ fn relations(found: &mut Vec<Candidate>, catalog: &Catalog, engine: Engine) {
 /// The name of a table for a statement. Tables outside of the default schema only work with
 /// their schema in front.
 fn relation_name(catalog: &Catalog, engine: Engine, schema: &Schema, table: &Table) -> String {
-    let name = identifier(engine, &table.name);
-    let is_default = catalog.default_schema.as_ref().is_some_and(|default| *default == schema.name);
-    if is_default { name } else { format!("{}.{name}", identifier(engine, &schema.name)) }
+    object_name(Some(catalog), engine, &schema.name, &table.name)
+}
+
+/// The same for anything in a schema, and for every engine.
+pub fn object_name(catalog: Option<&Catalog>, engine: Engine, schema: &str, name: &str) -> String {
+    let is_default = catalog.and_then(|catalog| catalog.default_schema.as_deref()) == Some(schema);
+    match engine {
+        Engine::MongoDb if is_default => format!("db.{}", collection_name(name)),
+        Engine::MongoDb => collection_path(schema, name),
+        // Its only schema is the region, which no statement can name.
+        Engine::DynamoDb => identifier(engine, name),
+        _ if is_default => identifier(engine, name),
+        _ => format!("{}.{}", identifier(engine, schema), identifier(engine, name)),
+    }
 }
 
 fn columns(engine: Engine, table: &Table) -> impl Iterator<Item = Candidate> {

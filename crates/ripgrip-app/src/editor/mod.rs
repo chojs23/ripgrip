@@ -3,6 +3,7 @@
 mod below;
 mod changes;
 mod columns;
+mod dropped;
 mod field;
 mod folds;
 mod highlight;
@@ -209,6 +210,8 @@ pub struct SqlEditor {
     is_small: bool,
     /// Where the user has left the caret, while edits from another editor move it.
     left_at: Option<Range<usize>>,
+    /// Where the names go that the user is dragging over the text.
+    drop_at: Option<usize>,
     /// What `state` was told last.
     look: Option<EditorLook>,
     _subscriptions: [Subscription; 4],
@@ -324,6 +327,7 @@ impl SqlEditor {
             is_template: false,
             is_small: false,
             left_at: None,
+            drop_at: None,
             look: None,
             _subscriptions: [changed, moved, loaded, set],
         };
@@ -1037,7 +1041,10 @@ impl Render for SqlEditor {
                 cx.listener(|editor, _: &UnfoldAll, _, cx| editor.state.update(cx, |state, cx| state.unfold_all(cx))),
             )
             .child(editor.h(relative(1.)).aria_label("SQL").appearance(false).text_size(code_text(cx)))
-            .when(self.columns.are_on, |area| area.child(self.column_drag()));
+            .when(self.columns.are_on, |area| area.child(self.column_drag()))
+            .on_drag_move(cx.listener(Self::on_names_over))
+            .on_drop(cx.listener(Self::on_names_dropped))
+            .children(self.drop_mark(cx));
         // The keys of the editor are not for the results in it.
         div().relative().size_full().child(text).children(self.below(cx)).children(self.pinned(cx))
     }

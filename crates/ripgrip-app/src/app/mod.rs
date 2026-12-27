@@ -100,6 +100,7 @@ use crate::{
     notifications::Notifications,
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
     output_panel::OutputPanel,
+    place::Place,
     related_dialog::RelatedDialog,
     roles_dialog::RolesForm,
     schema_dialog::SchemaDialog,
@@ -862,7 +863,7 @@ impl MainWindow {
                     });
                 }
             }
-            Action::CopyTable { source, table } => self.copy_table(*source, table, window, cx),
+            Action::CopyTable { source, table, to } => self.copy_table(*source, table, to.clone(), window, cx),
             Action::CopyResult { source, result } => self.copy_result(*source, result, window, cx),
             Action::ChooseSchemas(id) => {
                 let workspace = self.workspace.read(cx);
@@ -1191,12 +1192,19 @@ impl MainWindow {
         }
     }
 
-    fn copy_table(&mut self, id: Uuid, object: &DbObject, window: &mut Window, cx: &mut Context<Self>) {
+    fn copy_table(
+        &mut self,
+        id: Uuid,
+        object: &DbObject,
+        to: Option<Place>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let workspace = self.workspace.clone();
         let known = workspace.read(cx);
         let table = known.table(id, &object.schema, &object.name).cloned();
         let Some((source, table)) = known.source(id).cloned().zip(table) else { return };
-        CopyForm::open_table(source, object, table, &workspace, Self::when_copied(cx), window, cx);
+        CopyForm::open_table(source, (object, table), to, &workspace, Self::when_copied(cx), window, cx);
     }
 
     fn copy_result(&mut self, id: Uuid, result: &CopiedResult, window: &mut Window, cx: &mut Context<Self>) {

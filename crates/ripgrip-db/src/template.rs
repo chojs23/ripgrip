@@ -1,9 +1,9 @@
 //! SQL for the user to go on from.
 
 use crate::{
-    DbObject, Engine, ObjectKind, RoutineKind, Value,
+    Catalog, ColumnInfo, DbObject, Engine, ObjectKind, RoutineKind, Table, Value,
     change::path,
-    complete::identifier,
+    complete::{identifier, object_name},
     edit::{collection_path, literal},
 };
 
@@ -105,4 +105,155 @@ pub fn view(engine: Engine, schema: &str) -> String {
 /// SQLite has no statement for this: a schema is a file there.
 pub fn schema(engine: Engine, name: &str) -> Option<String> {
     (engine != Engine::Sqlite).then(|| format!("CREATE SCHEMA {}", identifier(engine, name)))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Statement {
+    Select,
+    Insert,
+    Update,
+}
+
+impl Statement {
+    pub const ALL: [Self; 3] = [Self::Select, Self::Insert, Self::Update];
+
+    pub fn name(self, engine: Engine) -> &'static str {
+        match (self, engine) {
+            (Self::Select, Engine::MongoDb) => "find",
+            (Self::Insert, Engine::MongoDb) => "insertOne",
+            (Self::Update, Engine::MongoDb) => "updateOne",
+            (Self::Select, _) => "SELECT",
+            (Self::Insert, _) => "INSERT",
+            (Self::Update, _) => "UPDATE",
+        }
+    }
+}
+
+/// A statement with every column of a table. The app asks for the values of its parameters, such as
+/// `:email`, before it runs. DynamoDB and MongoDB have no parameters, so there are empty values to fill in.
+/// `None` if the table is a view and the statement writes.
+pub fn statement(
+    engine: Engine,
+    catalog: Option<&Catalog>,
+    schema: &str,
+    table: &Table,
+    kind: Statement,
+) -> Option<String> {
+    if table.kind.is_view() && kind != Statement::Select {
+        return None;
+    }
+    let name = object_name(catalog, engine, schema, &table.name);
+    let mut keys: Vec<&ColumnInfo> = table.columns.iter().filter(|column| column.primary_key).collect();
+    if keys.is_empty() {
+        keys.extend(table.columns.first());
+    }
+    let is_free = |column: &&ColumnInfo| !column.generated && !column.identity && !keys.contains(column);
+    let mut others: Vec<&ColumnInfo> = table.columns.iter().filter(is_free).collect();
+    Some(match engine {
+        Engine::MongoDb => in_shell(&name, table, &keys, &others, kind),
+        Engine::DynamoDb => in_partiql(&name, table, &keys, &others, kind),
+        _ => {
+            if others.is_empty() {
+                others.clone_from(&keys);
+            }
+            let named = |column: &ColumnInfo| identifier(engine, &column.name);
+            match kind {
+                Statement::Select if table.columns.is_empty() => format!("SELECT *\nFROM {name};\n"),
+                Statement::Select => {
+                    format!("SELECT {}\nFROM {name};\n", joined(&table.columns, ", ", named))
+                }
+                Statement::Insert => {
+                    let is_given = |column: &&ColumnInfo| !column.generated && !table.makes_up(engine, column);
+                    let given: Vec<&ColumnInfo> = table.columns.iter().filter(is_given).collect();
+                    match given.is_empty() {
+                        true if engine == Engine::Mysql => format!("INSERT INTO {name} () VALUES ();\n"),
+                        true => format!("INSERT INTO {name} DEFAULT VALUES;\n"),
+                        false => format!(
+                            "INSERT INTO {name} ({})\nVALUES ({});\n",
+                            joined(given.iter().copied(), ", ", named),
+                            joined(given.iter().copied(), ", ", |column| parameter("", column)),
+                        ),
+                    }
+                }
+                Statement::Update => {
+                    let set = |column: &ColumnInfo| {
+                        // The same parameter would write the value back that the row was found by.
+                        let before = if keys.contains(&column) { "new_" } else { "" };
+                        format!("{} = {}", named(column), parameter(before, column))
+                    };
+                    let key = |column: &ColumnInfo| format!("{} = {}", named(column), parameter("", column));
+                    format!(
+                        "UPDATE {name}\nSET {}\nWHERE {};\n",
+                        joined(others.iter().copied(), ", ", set),
+                        joined(keys.iter().copied(), " AND ", key),
+                    )
+                }
+            }
+        }
+    })
+}
+
+fn joined<'a>(
+    columns: impl IntoIterator<Item = &'a ColumnInfo>,
+    between: &str,
+    write: impl Fn(&ColumnInfo) -> String,
+) -> String {
+    columns.into_iter().map(write).collect::<Vec<_>>().join(between)
+}
+
+/// `:order_id` for a column that is called `Order id`.
+fn parameter(before: &str, column: &ColumnInfo) -> String {
+    let name: String = column.name.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
+    let before = if before.is_empty() && name.starts_with(|c: char| c.is_numeric()) { "p" } else { before };
+    format!(":{before}{name}")
+}
+
+fn in_shell(name: &str, table: &Table, keys: &[&ColumnInfo], others: &[&ColumnInfo], kind: Statement) -> String {
+    let empty = |column: &ColumnInfo| match &*column.type_name {
+        "string" => "\"\"",
+        "int" | "double" => "0",
+        "long" => "NumberLong(\"0\")",
+        "decimal" => "NumberDecimal(\"0\")",
+        "bool" => "false",
+        "date" => "new Date()",
+        // It has to be filled in, so nothing is found or written by accident.
+        "objectId" => "ObjectId(\"\")",
+        "array" => "[]",
+        "object" => "{}",
+        _ => "null",
+    };
+    let field = |column: &ColumnInfo| format!("{}: {}", identifier(Engine::MongoDb, &column.name), empty(column));
+    let lines = |columns: Vec<&ColumnInfo>| joined(columns, "", |column| format!("  {},\n", field(column)));
+    match kind {
+        Statement::Select => format!("{name}.find({{}})\n"),
+        Statement::Insert => {
+            let is_given = |column: &&ColumnInfo| column.name != "_id" || column.type_name != "objectId";
+            format!("{name}.insertOne({{\n{}}})\n", lines(table.columns.iter().filter(is_given).collect()))
+        }
+        Statement::Update => format!(
+            "{name}.updateOne({{{}}}, {{$set: {{\n{}}}}})\n",
+            joined(keys.iter().copied(), ", ", field),
+            lines(others.to_vec()),
+        ),
+    }
+}
+
+/// Of a table of DynamoDB, only the columns of its keys are known.
+fn in_partiql(name: &str, table: &Table, keys: &[&ColumnInfo], others: &[&ColumnInfo], kind: Statement) -> String {
+    let empty = |column: &ColumnInfo| if column.type_name == "number" { "0" } else { "''" };
+    let equal = |column: &ColumnInfo| format!("{} = {}", identifier(Engine::DynamoDb, &column.name), empty(column));
+    match kind {
+        Statement::Select => format!("SELECT *\nFROM {name};\n"),
+        Statement::Insert => {
+            let field = |column: &ColumnInfo| format!("'{}': {}", column.name.replace('\'', "''"), empty(column));
+            format!("INSERT INTO {name}\nVALUE {{{}}};\n", joined(&table.columns, ", ", field))
+        }
+        Statement::Update => {
+            let set = match others {
+                [] => "\"attribute\" = ''".to_owned(),
+                others => joined(others.iter().copied(), ", ", equal),
+            };
+            format!("UPDATE {name}\nSET {set}\nWHERE {};\n", joined(keys.iter().copied(), " AND ", equal))
+        }
+    }
 }

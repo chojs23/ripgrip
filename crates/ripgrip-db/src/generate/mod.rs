@@ -223,7 +223,7 @@ impl Model {
     /// Whether a column stays empty if nothing is written.
     pub fn is_null_by_default(&self, column: usize) -> bool {
         let info = &self.table.columns[column];
-        info.default.is_none() && !info.identity && !self.is_row_id(column)
+        info.default.is_none() && !info.identity && !self.table.is_row_id(self.engine, info)
     }
 
     /// A value comes from the database if a statement does not name the column.
@@ -232,13 +232,6 @@ impl Model {
     }
 
     /// SQLite numbers such a column by itself.
-    fn is_row_id(&self, column: usize) -> bool {
-        let info = &self.table.columns[column];
-        let is_only_key = self.table.columns.iter().filter(|column| column.primary_key).count() == 1;
-        let is_integer = info.type_name.eq_ignore_ascii_case("integer");
-        self.engine == Engine::Sqlite && info.primary_key && is_only_key && is_integer
-    }
-
     fn pool_of(&self, column: usize) -> Option<&Pool> {
         self.pools.iter().find(|pool| pool.columns.contains(&column))
     }
@@ -272,11 +265,7 @@ impl Model {
         if let Some(pool) = self.pool_of(column) {
             return if pool.rows.is_empty() && self.can_be_null(column) { Kind::Default } else { Kind::Reference };
         }
-        let makes_keys = |default: &String| {
-            let default = default.to_ascii_lowercase();
-            ["nextval(", "uuid", "rowid", "newid("].iter().any(|word| default.contains(word))
-        };
-        if info.identity || self.is_row_id(column) || info.default.as_ref().is_some_and(makes_keys) {
+        if self.table.makes_up(self.engine, info) {
             return Kind::Default;
         }
         if !facts.values.is_empty() || self.usual_values(column).is_some() {
