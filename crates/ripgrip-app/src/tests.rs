@@ -26,6 +26,7 @@ mod mssql;
 mod navigation;
 mod network;
 mod panels;
+mod peek;
 mod related;
 mod rights;
 mod risks;

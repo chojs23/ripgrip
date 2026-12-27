@@ -63,8 +63,8 @@ pub(super) enum Editor {
     Text,
     /// The same field, for SQL that takes the place of the value.
     Sql,
-    /// A list to pick from, below the cell.
-    List(AnyView),
+    /// What opens below the cell: a list to pick from, or the rows that belong to it.
+    Below(AnyView),
 }
 
 /// What the pointer selects while it is down.
@@ -405,15 +405,15 @@ impl<M: GridModel> Cells<M> {
             })
     }
 
-    /// Places a list next to a cell, wherever there is room in the window.
-    fn below_cell(&self, list: AnyView, index: usize, cx: &App) -> impl IntoElement + use<M> {
+    /// Places a view next to a cell, wherever there is room in the window.
+    fn below_cell(&self, view: AnyView, index: usize, cx: &App) -> impl IntoElement + use<M> {
         let cell = size(self.column(index, cx).width, code_row_height(cx));
-        let list = div().min_w(cell.width).child(list);
+        let view = div().min_w(cell.width).child(view);
         let place = anchored()
             .attach(Bounds::new(Point::default(), cell), Anchor::BottomLeft)
             .position_mode(AnchoredPositionMode::Local)
             .snap_to_window_with_margin(px(8.));
-        div().absolute().top_0().left_0().child(deferred(place.child(list)))
+        div().absolute().top_0().left_0().child(deferred(place.child(view)))
     }
 
     /// Places the field for SQL over a cell. It can be wider than its column.
@@ -666,8 +666,8 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             }
             None => text.w_full(),
         };
-        let list = match editor {
-            Some(Editor::List(list)) => Some(self.below_cell(list.clone(), index, cx)),
+        let below = match editor {
+            Some(Editor::Below(view)) => Some(self.below_cell(view.clone(), index, cx)),
             _ => None,
         };
         let has_choices = current && self.model.has_choices(row, column);
@@ -675,7 +675,7 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             .child(text)
             .when(current, |element| element.child(frame).child(self.menu_key.target()))
             .when(has_choices, |element| element.pr(CHOICES_WIDTH).child(self.choices_button(cx)))
-            .children(list)
+            .children(below)
             .into_any_element()
     }
 

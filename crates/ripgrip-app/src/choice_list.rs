@@ -168,7 +168,7 @@ impl ChoiceList {
             list
         });
         let focus = list.read(cx).search.focus_handle(cx);
-        grid.update(cx, |grid, cx| grid.open_list(list.into(), cx));
+        grid.update(cx, |grid, cx| grid.open_below(list.into(), cx));
         // A menu that has opened the list first gives the focus back to the grid.
         window.defer(cx, move |window, cx| focus.focus(window, cx));
     }
@@ -274,7 +274,7 @@ impl ChoiceList {
     fn close(&self, window: &mut Window, cx: &mut Context<Self>) {
         let has_focus = self.search.focus_handle(cx).is_focused(window);
         let _ = self.grid.update(cx, |grid, cx| match has_focus {
-            _ if !grid.is_choosing(cx) => {}
+            _ if !grid.is_open_below(cx) => {}
             true => grid.cancel_edit(window, cx),
             false => grid.commit(cx),
         });

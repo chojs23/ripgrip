@@ -13,7 +13,7 @@ use ripgrip_db::{ColumnLayout, condition, export::Format, status::Stop};
 
 use super::{
     ChooseValue, CloneRow, CompareCells, DeleteRows, Edit, EditSql, FollowLink, GenerateUuid, Grid, GridEvent,
-    GridModel, KeyAction, LoadFile, SaveFile, SetDefault, SetNull, cells::Cells,
+    GridModel, KeyAction, LoadFile, PeekLink, SaveFile, SetDefault, SetNull, cells::Cells,
 };
 use crate::{clips, language::tr, settings::settings};
 
@@ -161,6 +161,7 @@ impl<M: GridModel> Cells<M> {
             menu.item(PopupMenuItem::submenu(tr!("Filter by"), conditions))
         };
         let links = self.model.links(row, column);
+        let peek = with_key(tr!("Preview Referenced Rows"), &PeekLink, |grid, _, cx| grid.peek(cx));
         let follow = |menu: PopupMenu, (index, name): (usize, String)| {
             let grid = self.grid.clone();
             let go = PopupMenuItem::new(tr!("Go to {name}", name = short(&name))).on_click(move |_, _, cx| {
@@ -197,7 +198,7 @@ impl<M: GridModel> Cells<M> {
             .when(!stops.is_empty(), |menu| stops.iter().fold(menu.separator(), stop))
             // Dozens of tables can refer to a central one.
             .scrollable(links.len() > MAX_LINKS)
-            .when(!links.is_empty(), |menu| links.into_iter().enumerate().fold(menu.separator(), follow))
+            .when(!links.is_empty(), |menu| links.into_iter().enumerate().fold(menu.separator().item(peek), follow))
             .when(self.model.has_related(), |menu| {
                 menu.separator()
                     .item(item(tr!("Export with Related Rows…"), |_, _, cx| cx.emit(GridEvent::ExportRelated)))

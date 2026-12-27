@@ -415,6 +415,8 @@
     "Edit as SQL": "SQL 식으로 편집",
     "Clone Row": "행 복제",
     "Go to Referenced Row": "참조하는 행으로 이동",
+    "Preview Referenced Rows": "연결된 행 미리 보기",
+    "No rows": "행이 없습니다",
     "Go to Row": "행으로 이동",
     "Row or row:column ({first}–{last})": "행 또는 행:열 ({first}–{last})",
     "Data": "데이터",

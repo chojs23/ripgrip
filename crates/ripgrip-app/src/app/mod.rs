@@ -47,7 +47,7 @@ use ripgrip_db::{
 };
 use uuid::Uuid;
 
-pub use commands::{Explain, FindInData, NewConsole, OpenCsvFormats, OpenMcpServer, Reload};
+pub use commands::{Back, Explain, FindInData, NewConsole, OpenCsvFormats, OpenMcpServer, Reload};
 pub use paths::{files_in_arguments, files_in_urls, open_files};
 pub use windows::Windows;
 
@@ -56,7 +56,7 @@ use crate::{
     app::bookmarks::{BookmarkList, Bookmarks},
     app::{
         commands::{
-            Back, ChangeWindow, ChooseRun, CloseAllTabs, CloseOtherTabs, CloseTab, CompareWith, FindCommand, Forward,
+            ChangeWindow, ChooseRun, CloseAllTabs, CloseOtherTabs, CloseTab, CompareWith, FindCommand, Forward,
             GoToName, Hide, HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit, NextSplit, NextTab,
             OpenFile, OpenSettings, OpenTemplates, PasteEarlier, PinTab, PreviousSplit, PreviousTab, Quit, ReopenTab,
             ResultsInEditor, Run, Save, SaveAs, SelectInExplorer, ShowHistory, ShowRecent, ShowVersions,
@@ -105,6 +105,7 @@ use crate::{
     notifications::Notifications,
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
     output_panel::OutputPanel,
+    peek,
     place::Place,
     related_dialog::RelatedDialog,
     roles_dialog::RolesForm,
@@ -147,6 +148,7 @@ pub fn init(cx: &mut App) {
     key_folders::bind_keys(cx);
     search_list::bind_keys(cx);
     choice_list::bind_keys(cx);
+    peek::bind_keys(cx);
     diff_dialog::bind_keys(cx);
     go_to::bind_keys(cx);
     outline::bind_keys(cx);

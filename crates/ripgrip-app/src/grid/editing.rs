@@ -18,9 +18,9 @@ impl<M: GridModel> Grid<M> {
         self.cells(cx).editing.is_some()
     }
 
-    /// Whether the list below a cell is open.
-    pub fn is_choosing(&self, cx: &App) -> bool {
-        matches!(self.cells(cx).editing, Some(Editing { editor: Editor::List(_), .. }))
+    /// Whether a view is open below a cell.
+    pub fn is_open_below(&self, cx: &App) -> bool {
+        matches!(self.cells(cx).editing, Some(Editing { editor: Editor::Below(_), .. }))
     }
 
     fn is_editing_sql(&self, cx: &App) -> bool {
@@ -78,7 +78,7 @@ impl<M: GridModel> Grid<M> {
     /// Asks for the list of what can stand in the current cell, or closes it again. What the user has typed into the
     /// cell is what to look for.
     pub(super) fn choose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_choosing(cx) {
+        if self.is_open_below(cx) {
             return self.cancel_edit(window, cx);
         }
         let has_choices = self.current(cx).is_some_and(|(row, column)| self.model(cx).has_choices(row, column));
@@ -89,11 +89,17 @@ impl<M: GridModel> Grid<M> {
         }
     }
 
-    /// Opens a list below the current cell.
-    pub fn open_list(&mut self, list: AnyView, cx: &mut Context<Self>) {
+    /// Asks for the rows that belong to the current cell. They are those of the text in its editor.
+    pub(super) fn peek(&mut self, cx: &mut Context<Self>) {
+        self.commit(cx);
+        cx.emit(GridEvent::Peek);
+    }
+
+    /// Opens a view below the current cell.
+    pub fn open_below(&mut self, view: AnyView, cx: &mut Context<Self>) {
         let Some((_, cell)) = self.cells(cx).selection else { return };
         self.reveal(cell, cx);
-        self.update_cells(cx, |cells| cells.editing = Some(Editing { cell, editor: Editor::List(list) }));
+        self.update_cells(cx, |cells| cells.editing = Some(Editing { cell, editor: Editor::Below(view) }));
     }
 
     /// Closes the list and puts what was picked into all selected cells. A key over several columns comes with a text
@@ -132,7 +138,7 @@ impl<M: GridModel> Grid<M> {
         match editor {
             Editor::Text => {}
             Editor::Sql => return (self.opened_with != text).then_some(text),
-            Editor::List(_) => return None,
+            Editor::Below(_) => return None,
         }
         // Leaving a cell unchanged must not turn NULL into an empty string.
         let before = self.model(cx).value(row, column).display().unwrap_or_default();

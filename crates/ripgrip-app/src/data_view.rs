@@ -50,6 +50,7 @@ use crate::{
     keys::bind,
     language::{self, counted, tr},
     map::{MapView, ShownMap},
+    peek::Peek,
     record_panel::RecordPanel,
     results::copied_as,
     settings::settings,
@@ -97,7 +98,7 @@ pub struct DataView {
     refresh: Option<Duration>,
     next_refresh: Option<Task<()>>,
     engine: Engine,
-    /// Where the rows come from, if they can be changed.
+    /// Where the rows come from, if it can be asked for others or told about changes.
     source: Option<(Entity<Workspace>, Uuid)>,
     /// The table of the rows, or what stands for one in other formats.
     pub table: String,
@@ -392,6 +393,11 @@ impl DataView {
                     let (schema, table) = (link.schema.clone(), link.table.clone());
                     cx.emit(DataEvent::Follow { schema, table, filter });
                 }
+            }
+            GridEvent::Peek => {
+                // The rows in that window have no source here. It goes on from them by itself.
+                let Some((workspace, id)) = &self.source else { return };
+                Peek::open(cx.weak_entity(), &self.grid, workspace, *id, window, cx);
             }
             GridEvent::ExportRelated => {
                 let rows = self.grid.read(cx).selected_rows(cx);

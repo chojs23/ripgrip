@@ -12,16 +12,16 @@ use std::{collections::BTreeSet, ops::RangeInclusive};
 
 use gpui_kit::{
     Action, App, Context, ElementInputHandler, Entity, EventEmitter, FocusHandle, Focusable, MouseButton,
-    MouseDownEvent, MouseMoveEvent, SharedString, Subscription, Window, actions, canvas,
+    MouseDownEvent, MouseMoveEvent, Pixels, SharedString, Subscription, Window, actions, canvas,
     component::{
         FocusableExt as _, Sizable as _, Size, Theme,
         input::{Copy, InputEvent, InputState, Paste, Redo, SelectAll, Undo},
         menu::ShowContextMenu,
-        table::{DataTable, TableEvent, TableState},
+        table::{DataTable, TableDelegate as _, TableEvent, TableState},
     },
     div,
     prelude::*,
-    px,
+    px, size,
 };
 use ripgrip_db::{ColumnLayout, Engine, Value, export::Format, status::Stop};
 
@@ -34,7 +34,7 @@ use crate::{
     keys::{Area, Command, bind},
     language::tr,
     line_dialog::{GoToLine, ask_for_line},
-    theme::{code_row_height, code_text},
+    theme::{code_row_height, code_text, dp, pixels},
     widgets::MenuKey,
 };
 
@@ -119,6 +119,8 @@ pub enum GridEvent {
     ExportRelated,
     /// Go to what this one of [`GridModel::links`] names.
     Follow(usize),
+    /// Show what they lead to below the current cell.
+    Peek,
     /// The columns look different now. Only a grid that [`Grid::keep_layout`] was called
     /// for says so.
     Arranged,
@@ -159,6 +161,7 @@ actions!(
         CloneRow,
         DeleteRows,
         FollowLink,
+        PeekLink,
         Transpose,
         GenerateUuid,
         LoadFile,
@@ -216,6 +219,7 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "data.clone", "Clone Row", "secondary-d", CloneRow),
         Command::new(area, "data.delete", "Delete Rows", "secondary-backspace", DeleteRows),
         Command::new(area, "data.follow", "Go to Referenced Row", "f4", FollowLink),
+        Command::new(area, "data.peek", "Preview Referenced Rows", "f1", PeekLink),
         Command::new(area, "data.transpose", "Transpose", None, Transpose),
         Command::new(area, "data.row", "Go to Row", go_to_row, GoToLine),
     ]
@@ -277,8 +281,8 @@ impl<M: GridModel> Grid<M> {
             _ => {}
         });
         let left = cx.subscribe(&editor, |grid, _, event: &InputEvent, cx| {
-            // A list that opens instead takes the focus too.
-            if matches!(event, InputEvent::Blur) && !grid.is_choosing(cx) {
+            // What opens below the cell instead takes the focus too.
+            if matches!(event, InputEvent::Blur) && !grid.is_open_below(cx) {
                 grid.commit(cx);
             }
         });
@@ -421,6 +425,16 @@ impl<M: GridModel> Grid<M> {
         }
     }
 
+    /// The room that it takes to show all of its cells. The table leaves some of it free behind the last column.
+    pub fn full_size(&self, cx: &App) -> gpui_kit::Size<Pixels> {
+        let cells = self.cells(cx);
+        let widths = (0..cells.columns_count(cx)).map(|index| cells.column(index, cx).width);
+        size(
+            widths.sum::<Pixels>() + pixels(dp(12.), cx),
+            header_height(cx) + code_row_height(cx) * cells.rows_count(cx) as f32,
+        )
+    }
+
     fn update_cells<R>(&mut self, cx: &mut Context<Self>, update: impl FnOnce(&mut Cells<M>) -> R) -> R {
         cx.notify();
         self.table.update(cx, |table, cx| {
@@ -527,6 +541,10 @@ impl<M: GridModel> Grid<M> {
     }
 
     fn on_show_menu(&mut self, _: &ShowContextMenu, _: &mut Window, cx: &mut Context<Self>) {
+        // The key is for what is open below the cell.
+        if self.is_open_below(cx) {
+            return;
+        }
         // The table has a menu of its own for this key, which does not know our selection.
         cx.stop_propagation();
         let cells = self.cells(cx);
@@ -616,7 +634,7 @@ impl<M: GridModel> Grid<M> {
     }
 
     fn on_mouse_down(&mut self, cell: Cell, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.cells(cx).edited() == Some(cell) && !self.is_choosing(cx) {
+        if self.cells(cx).edited() == Some(cell) && !self.is_open_below(cx) {
             return;
         }
         // The table would take the focus.
@@ -742,12 +760,16 @@ impl<M: GridModel> Grid<M> {
     }
 }
 
+fn header_height(cx: &App) -> Pixels {
+    code_row_height(cx) + px(2.)
+}
+
 impl<M: GridModel> Render for Grid<M> {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let table = DataTable::new(&self.table)
             .accessibility_label(tr!("Data"))
             .with_size(Size::Size(code_row_height(cx)))
-            .header_row_height(code_row_height(cx) + px(2.))
+            .header_row_height(header_height(cx))
             .bordered(false)
             .focus_ring(false);
         // Without a handler an input method stays off, so only cells that can be
@@ -791,6 +813,7 @@ impl<M: GridModel> Render for Grid<M> {
             }))
             .on_action(cx.listener(|grid, _: &Transpose, _, cx| grid.set_turned(!grid.is_turned(cx), cx)))
             .on_action(cx.listener(|_, _: &FollowLink, _, cx| cx.emit(GridEvent::Follow(0))))
+            .on_action(cx.listener(|grid, _: &PeekLink, _, cx| grid.peek(cx)))
             .on_action(cx.listener(|grid, _: &DeleteRows, _, cx| match grid.model(cx).has_keys() {
                 true => cx.emit(GridEvent::Keys(KeyAction::Delete)),
                 false => grid.emit_if_editable(GridEvent::DeleteRows, cx),

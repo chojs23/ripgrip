@@ -67,6 +67,7 @@ mod output;
 mod output_panel;
 mod panel;
 mod parameters;
+mod peek;
 mod pick_dialog;
 mod place;
 mod plan_view;
