@@ -92,6 +92,7 @@ use crate::{
     keys::{self, bind},
     language::{self, counted, tr},
     mcp_server::{McpDialog, McpServer},
+    memory_tab::MemoryTab,
     notifications::Notifications,
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
     output_panel::OutputPanel,
@@ -721,6 +722,25 @@ impl MainWindow {
                 let workspace = self.workspace.clone();
                 let tab = cx.new(|cx| DataSearchTab::new(&workspace, source, scope.clone(), window, cx));
                 let tab = Tab::Search(self.follow(tab, window, cx));
+                self.add_tab(tab, window, cx);
+            }
+            Action::FindKeys { source, pattern, kind } => {
+                let Some(wanted) = self.wanted(&Action::OpenKeys(*source), cx) else { return };
+                self.open(wanted.clone(), window, cx);
+                if let Some(Tab::Redis(tab)) = self.find_open(&wanted, cx) {
+                    tab.update(cx, |tab, cx| tab.look_for(pattern, *kind, window, cx));
+                }
+            }
+            Action::MeasureKeys(id) => {
+                let is_same = |tab: &&Tab| matches!(tab, Tab::Memory(tab) if tab.read(cx).source.id == *id);
+                let open = self.tabs.iter().find(is_same).map(Tab::id);
+                if let Some(open) = open {
+                    return self.activate(open, window, cx);
+                }
+                let Some(source) = source(id) else { return };
+                let workspace = self.workspace.clone();
+                let tab = cx.new(|cx| MemoryTab::new(&workspace, source, window, cx));
+                let tab = Tab::Memory(self.follow(tab, window, cx));
                 self.add_tab(tab, window, cx);
             }
             Action::RowsChanged { source, table } => self.rows_changed(*source, table, window, cx),
@@ -1582,7 +1602,13 @@ impl MainWindow {
             Some(Tab::Channels(tab)) => tab.update(cx, |tab, cx| tab.listen(window, cx)),
             Some(Tab::Debug(tab)) => tab.update(cx, |tab, cx| tab.debug(Debug::Resume, window, cx)),
             Some(
-                Tab::Ddl(_) | Tab::Compare(_) | Tab::Diagram(_) | Tab::Status(_) | Tab::Checkup(_) | Tab::Waiting(_),
+                Tab::Ddl(_)
+                | Tab::Compare(_)
+                | Tab::Diagram(_)
+                | Tab::Status(_)
+                | Tab::Checkup(_)
+                | Tab::Memory(_)
+                | Tab::Waiting(_),
             )
             | None => {}
         }
@@ -1654,6 +1680,7 @@ impl MainWindow {
             Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
             Some(Tab::Status(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
             Some(Tab::Checkup(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
+            Some(Tab::Memory(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
             Some(Tab::Channels(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
             Some(Tab::Debug(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
             Some(Tab::Console(_) | Tab::Waiting(_)) | None => {}

@@ -54,6 +54,7 @@ mod log_lines;
 mod logos;
 mod map;
 mod mcp_server;
+mod memory_tab;
 mod notifications;
 mod object_dialogs;
 mod output;

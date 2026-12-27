@@ -27,6 +27,7 @@ use super::{
     widths::{Scale, fit_names, fit_rows, fit_widths},
 };
 use crate::{
+    action::size_text,
     language::{counted, tr},
     theme::{SMALL_TEXT, code_font, code_row_height, code_text, dp, palette, text_font},
     widgets::{MenuKey, icon_button},
@@ -337,6 +338,9 @@ impl<M: GridModel> Cells<M> {
 
 /// The text of a value, if the user wants to see it in another way than the database has sent it.
 pub(super) fn shown(model: &impl GridModel, value: &Value, column: usize, display: Display) -> Option<String> {
+    if model.is_size(column) {
+        return value.display()?.parse().ok().map(size_text);
+    }
     arranged(value, model.columns()[column].kind, model.has_names(column), display)
 }
 

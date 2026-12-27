@@ -54,6 +54,19 @@ impl KeyKind {
         KeyKind::ALL.into_iter().find(|kind| kind.type_name() == name)
     }
 
+    /// Tells how many parts a key has, or bytes if it is a string. Nobody counts those of JSON.
+    pub(crate) fn length_command(self) -> Option<&'static str> {
+        match self {
+            KeyKind::String => Some("STRLEN"),
+            KeyKind::Hash => Some("HLEN"),
+            KeyKind::List => Some("LLEN"),
+            KeyKind::Set => Some("SCARD"),
+            KeyKind::SortedSet => Some("ZCARD"),
+            KeyKind::Stream => Some("XLEN"),
+            KeyKind::Json => None,
+        }
+    }
+
     /// Whether the key holds one value, and not many.
     pub fn is_single(self) -> bool {
         matches!(self, KeyKind::String | KeyKind::Json)

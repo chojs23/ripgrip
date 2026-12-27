@@ -1485,7 +1485,14 @@
     "Length": "길이",
     "Distribution": "분포",
     "Most Frequent Values": "자주 나오는 값",
-    "Column Summary…": "컬럼 요약…"
+    "Column Summary…": "컬럼 요약…",
+    "Analyze Memory": "메모리 분석",
+    "{name} Memory": "{name} 메모리",
+    "Read All Keys": "모든 키 읽기",
+    "No keys": "키 없음",
+    "{count} of {keys}": "{keys} 중 {count}개",
+    "* stands for numbers, dates and ids, and for parts with many different names": "*는 숫자, 날짜, ID처럼 키마다 다른 부분입니다",
+    "The server estimates the size of keys with many elements": "요소가 많은 키의 크기는 서버의 추정값입니다"
   },
   "messages": {
     "another part of it writes too": "다른 부분에서도 데이터를 씁니다",
@@ -2019,6 +2026,16 @@
     "WITH NOCHECK skips the rows that are there. Queries then cannot rely on it.": "WITH NOCHECK를 쓰면 기존 행은 검사하지 않습니다. 대신 쿼리 최적화에 쓰이지 않습니다.",
     "Add a new column, fill it in parts, and then give it the name of the old one.": "새 컬럼을 추가해 값을 나눠서 채운 뒤, 이름을 바꾸세요.",
     "WITH (ONLINE = ON) lets others go on, in the Enterprise edition and in Azure.": "Enterprise 에디션과 Azure에서는 WITH (ONLINE = ON)을 쓰면 그동안에도 읽고 쓸 수 있습니다.",
-    "Tools such as gh-ost and pt-online-schema-change do this while others write.": "gh-ost나 pt-online-schema-change 같은 도구를 쓰면 그동안에도 쓸 수 있습니다."
+    "Tools such as gh-ost and pt-online-schema-change do this while others write.": "gh-ost나 pt-online-schema-change 같은 도구를 쓰면 그동안에도 쓸 수 있습니다.",
+    "Largest Keys": "큰 키",
+    "Name Patterns": "이름 패턴",
+    "Types": "타입",
+    "Expiry": "만료",
+    "Within an hour": "1시간 안",
+    "Within a day": "하루 안",
+    "Within a week": "일주일 안",
+    "Within 30 days": "30일 안",
+    "Later": "그 이후",
+    "Never": "만료 없음"
   }
 }

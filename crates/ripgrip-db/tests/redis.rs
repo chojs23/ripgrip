@@ -13,6 +13,7 @@ use ripgrip_db::{
     export::{FileExporter, FileFormat, Format},
     key_commands::{self, NewKey},
     key_edit::{KeyChange, KeyEdit},
+    key_memory::{KeyMemory, MemoryList},
     keys::{Browse, KeyKind},
     status::{ListedSession, Measure, Stop},
     stream_groups::{self, Start},
@@ -276,6 +277,27 @@ async fn finds_the_folders_of_keys() {
     }
     assert_eq!(all.folders.keys().collect::<Vec<_>>(), ["user"]);
     assert_eq!(all.folders["user"].folders.len(), 120_000);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn measures_the_memory_of_keys() {
+    let fill = "EVAL \"for i = 1, 5000 do redis.call('SET', 'user:' .. i .. ':name', 'Ada', 'EX', 7200) end\" 0";
+    let list = "EVAL \"for i = 1, 20000 do redis.call('RPUSH', 'jobs', 'a job with a name') end\" 0";
+    let mut session = with_keys(26, &[fill, list, "SET plain 1"]).await;
+    let first = session.key_memory(KeyMemory::default(), 1000).await.unwrap();
+    assert!(!first.is_complete && first.all.keys < 5002 && first.total == 5002, "{:?}", first.all);
+
+    let all = session.key_memory(first, u64::MAX).await.unwrap();
+    assert!(all.is_complete && all.all.keys == 5002, "{:?}", all.all);
+    let lists = MemoryList::ALL.map(|list| text(&list.table(&all)));
+    assert!(lists[0][1].starts_with("jobs | list | ") && lists[0][1].ends_with(" | 20000 | (nil)"), "{}", lists[0][1]);
+    let start = |list: &[String]| -> Vec<String> {
+        list.iter().map(|line| line.split(" | ").take(2).collect::<Vec<_>>().join(" ")).collect()
+    };
+    assert_eq!(start(&lists[1]), ["name keys", "jobs 1", "user:*:name 5000", "plain 1"]);
+    assert_eq!(start(&lists[2]), ["type keys", "list 1", "string 5001"]);
+    assert_eq!(start(&lists[3]), ["expires keys", "Within a day 5000", "Never 2"]);
 }
 
 #[tokio::test]

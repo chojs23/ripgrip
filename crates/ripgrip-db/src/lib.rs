@@ -64,6 +64,7 @@ pub mod joined;
 pub mod key_commands;
 pub mod key_edit;
 pub mod key_folders;
+pub mod key_memory;
 pub mod keys;
 mod layout;
 mod log_file;

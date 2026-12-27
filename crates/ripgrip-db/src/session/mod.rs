@@ -43,6 +43,7 @@ use crate::{
     joined::{self, Reach},
     key_edit::KeyEdit,
     key_folders::Folder,
+    key_memory::KeyMemory,
     keys::{Browse, KeyFacts, KeyKind},
     plan,
     proxy::ProxyLogin,
@@ -652,6 +653,14 @@ impl Session {
         match &mut self.driver {
             Driver::Redis(c) => c.folders(from).await,
             _ => Err(DbError::query(format!("{} has no keys to group", self.engine.label()))),
+        }
+    }
+
+    /// Measures keys of Redis, `most` at the most. It takes several calls, each with what the last one has found.
+    pub async fn key_memory(&mut self, found: KeyMemory, most: u64) -> Result<KeyMemory> {
+        match &mut self.driver {
+            Driver::Redis(c) => c.measure(found, most).await,
+            _ => Err(DbError::query(format!("{} has no keys to measure", self.engine.label()))),
         }
     }
 

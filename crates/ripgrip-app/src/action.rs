@@ -2,7 +2,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use ripgrip_db::{
     Bookmark, Console, DbObject, Engine, Panel, ResultSet, SavedTab, Secret, SourceColor, change::Item,
-    grants::Securable, key_commands::span_text, source_folders::Moved, undo::Change,
+    grants::Securable, key_commands::span_text, keys::KeyKind, source_folders::Moved, undo::Change,
 };
 use uuid::Uuid;
 
@@ -90,6 +90,14 @@ pub enum Action {
     },
     /// Shows the keys of this Redis database.
     OpenKeys(Uuid),
+    /// Shows the keys of Redis that match.
+    FindKeys {
+        source: Uuid,
+        pattern: String,
+        kind: Option<KeyKind>,
+    },
+    /// Finds out which keys of Redis take the memory.
+    MeasureKeys(Uuid),
     /// Shows how the server is doing.
     ShowStatus(Uuid),
     /// Looks for missing and needless indexes.

@@ -39,7 +39,7 @@ pub struct Reader {
     is_cut: bool,
 }
 
-enum Next {
+pub(super) enum Next {
     Start,
     /// What the server calls the place.
     Cursor(Vec<u8>),
@@ -144,7 +144,12 @@ impl Connection {
     }
 
     /// One step of `SCAN`, `HSCAN` or `SSCAN`.
-    async fn scan(&mut self, command: &[&[u8]], next: Next, options: &[&[u8]]) -> Result<(Vec<Reply>, Option<Next>)> {
+    pub(super) async fn scan(
+        &mut self,
+        command: &[&[u8]],
+        next: Next,
+        options: &[&[u8]],
+    ) -> Result<(Vec<Reply>, Option<Next>)> {
         let cursor = if let Next::Cursor(cursor) = next { cursor } else { b"0".into() };
         let step = STEP.to_string();
         let mut arguments = command.to_vec();
@@ -217,17 +222,8 @@ impl Connection {
     }
 
     pub async fn facts(&mut self, key: &[u8], kind: KeyKind) -> Result<KeyFacts> {
-        let length = match kind {
-            KeyKind::String => Some("STRLEN"),
-            KeyKind::Hash => Some("HLEN"),
-            KeyKind::List => Some("LLEN"),
-            KeyKind::Set => Some("SCARD"),
-            KeyKind::SortedSet => Some("ZCARD"),
-            KeyKind::Stream => Some("XLEN"),
-            KeyKind::Json => None,
-        };
         // The server only looks at a few parts to estimate the memory, so this is quick.
-        let about = [Some("PTTL"), Some("MEMORY USAGE"), length].into_iter().flatten();
+        let about = [Some("PTTL"), Some("MEMORY USAGE"), kind.length_command()].into_iter().flatten();
         let command = |name: &str| name.split(' ').map(|word| word.as_bytes().to_vec()).chain([key.to_vec()]).collect();
         let mut replies = self.send(&about.map(command).collect::<Vec<_>>()).await?.into_iter();
         let rest = replies.next().unwrap_or(Reply::Nil).accepted()?.into_text().parse::<i64>().unwrap_or_default();

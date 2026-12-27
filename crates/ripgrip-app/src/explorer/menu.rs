@@ -322,7 +322,10 @@ fn open_menu(
             .when(!joins && engine.can_undo(), |menu| {
                 menu.item(item(tr!("Undo Executed Changes…"), Action::ShowChanges(source)))
             })
-            .when(engine == Engine::Redis, |menu| menu.item(item(tr!("Show Channels"), Action::ShowChannels(source))))
+            .when(engine == Engine::Redis, |menu| {
+                menu.item(item(tr!("Analyze Memory"), Action::MeasureKeys(source)))
+                    .item(item(tr!("Show Channels"), Action::ShowChannels(source)))
+            })
             .when(engine == Engine::DynamoDb, |menu| {
                 menu.item(item(tr!("Find More in This Account…"), Action::FindInCloud(Some(source))))
             })
@@ -347,6 +350,7 @@ fn open_menu(
         Target::Keys => menu
             .item(item(tr!("Show Keys"), Action::OpenKeys(source)))
             .when_some(beside, PopupMenu::item)
+            .item(item(tr!("Analyze Memory"), Action::MeasureKeys(source)))
             .item(item(tr!("New Query Console"), Action::NewConsole(source)))
             .item(item(tr!("Refresh"), Action::Refresh(source))),
         Target::Schema(name) => menu

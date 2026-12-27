@@ -39,6 +39,7 @@ use ripgrip_db::{
     import::Import,
     key_edit::KeyEdit,
     key_folders::Folder,
+    key_memory::KeyMemory,
     keys::{Browse, KeyFacts, KeyKind},
     records::{Layout, Preview},
     risks::{Sizes, TableName},
@@ -489,6 +490,8 @@ pub enum Command {
     ChangeKey(KeyEdit),
     /// Groups the keys of Redis by their names, from where the last call has ended.
     ReadFolders(Option<Vec<u8>>),
+    /// Goes on measuring the keys of Redis, up to this many.
+    MeasureKeys(Box<KeyMemory>, u64),
     /// Listens to channels of Redis. The session does nothing else until its handle is dropped, or
     /// until [`Event::ListeningEnded`].
     Listen(Vec<Vec<u8>>),
@@ -634,6 +637,7 @@ pub enum Event {
     },
     /// With where to go on, if there are more keys.
     Folders(Result<(Folder, Option<Vec<u8>>)>),
+    KeysMeasured(Result<Box<KeyMemory>>),
     Heard(Vec<Heard>),
     ListeningEnded(DbError),
     Channels(Result<ResultSet>),
@@ -800,6 +804,14 @@ impl Actor {
                     };
                     self.drop_broken(&result);
                     self.emit(Event::Folders(result));
+                }
+                Command::MeasureKeys(found, most) => {
+                    let result = match self.session().await {
+                        Ok(session) => session.key_memory(*found, most).await.map(Box::new),
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::KeysMeasured(result));
                 }
                 Command::Listen(names) => self.listen(&names).await,
                 Command::ReadChannels => {

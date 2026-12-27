@@ -2,6 +2,7 @@ mod browse;
 mod changes;
 mod channels;
 mod groups;
+mod memory;
 mod protocol;
 mod rows;
 mod status;

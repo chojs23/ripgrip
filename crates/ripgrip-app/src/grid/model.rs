@@ -75,6 +75,10 @@ pub trait GridModel: 'static {
     fn has_names(&self, column: usize) -> bool {
         self.is_key(column)
     }
+    /// Whether the numbers of a column are bytes.
+    fn is_size(&self, _column: usize) -> bool {
+        false
+    }
     /// Whether each row stands for a key of Redis, and the user may change those.
     fn has_keys(&self) -> bool {
         false

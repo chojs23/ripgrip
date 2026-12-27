@@ -13,6 +13,7 @@ use ripgrip_db::{
     document::attribute,
     edit::{self, EditTarget, NewValue, RowChange, RowKey},
     key_edit::{KeyChange, KeyEdit},
+    key_memory::SIZE_TYPE,
     keys::KeyKind,
     navigate::Link,
     shell::field,
@@ -123,6 +124,8 @@ pub struct TableData {
     is_comparison: bool,
     /// The rows are keys of Redis, which the user may delete.
     has_keys: bool,
+    /// The app has made the table, and not a database.
+    is_list: bool,
     /// The rows are sessions of a server, which the user may stop.
     stops: &'static [Stop],
 }
@@ -213,6 +216,9 @@ impl GridModel for TableData {
     fn has_names(&self, column: usize) -> bool {
         self.is_key(column) || self.links.iter().any(|link| link.uses(column))
     }
+    fn is_size(&self, column: usize) -> bool {
+        self.is_list && self.result.columns[column].type_name == SIZE_TYPE
+    }
     fn has_keys(&self) -> bool {
         self.has_keys
     }
@@ -262,7 +268,7 @@ impl TableData {
 
     /// A list about a server.
     pub fn of_list(result: ResultSet, arrangement: Arrangement, stops: &'static [Stop]) -> Self {
-        Self { stops, ..Self::of_query(result, arrangement) }
+        Self { stops, is_list: true, ..Self::of_query(result, arrangement) }
     }
 
     /// What is in a key of Redis.

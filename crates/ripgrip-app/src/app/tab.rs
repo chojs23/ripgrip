@@ -20,6 +20,7 @@ use crate::{
     editor::SqlEditor,
     journal::Journal,
     language::tr,
+    memory_tab::MemoryTab,
     output::Output,
     redis_tab::RedisTab,
     status_tab::StatusTab,
@@ -44,6 +45,7 @@ pub enum Tab {
     Debug(Entity<DebugTab>),
     Status(Entity<StatusTab>),
     Checkup(Entity<CheckupTab>),
+    Memory(Entity<MemoryTab>),
     /// Becomes one of the others when the user looks at it.
     Waiting(Entity<WaitingTab>),
 }
@@ -65,6 +67,7 @@ macro_rules! with_view {
             Tab::Debug($view) => $result,
             Tab::Status($view) => $result,
             Tab::Checkup($view) => $result,
+            Tab::Memory($view) => $result,
             Tab::Waiting($view) => $result,
         }
     };
@@ -102,6 +105,7 @@ impl Tab {
             Tab::Debug(tab) => &tab.read(cx).source,
             Tab::Status(tab) => &tab.read(cx).source,
             Tab::Checkup(tab) => &tab.read(cx).source,
+            Tab::Memory(tab) => &tab.read(cx).source,
             Tab::Waiting(tab) => tab.read(cx).source(),
         }
     }
@@ -124,6 +128,7 @@ impl Tab {
             | Tab::Debug(_)
             | Tab::Status(_)
             | Tab::Checkup(_)
+            | Tab::Memory(_)
             | Tab::Waiting(_) => None,
         }
     }
@@ -157,6 +162,8 @@ impl Tab {
             Tab::Status(_) => TabContent::Status,
             Tab::Checkup(_) => TabContent::Checkup,
             Tab::Waiting(tab) => return Some(tab.read(cx).saved.clone()),
+            // Nobody wants a server to be measured because the app starts.
+            Tab::Memory(_) => return None,
             Tab::Compare(_) | Tab::CompareRows(_) | Tab::Undo(_) | Tab::Search(_) | Tab::Debug(_) => return None,
         };
         Some(SavedTab::new(self.source(cx), content))
@@ -173,6 +180,7 @@ impl Tab {
             (Tab::Undo(tab), None) => with_source(tab.read(cx).title(), source),
             (Tab::Search(tab), None) => with_source(tab.read(cx).title(), source),
             (Tab::Debug(tab), None) => with_source(tab.read(cx).title(), source),
+            (Tab::Memory(tab), None) => with_source(tab.read(cx).title(), source),
             (_, None) => with_source(String::new(), source),
         }
     }
@@ -186,6 +194,7 @@ impl Tab {
             Tab::Search(_) => IconName::DatabaseSearch,
             Tab::Debug(_) => IconName::Bug,
             Tab::Undo(_) => IconName::Undo2,
+            Tab::Memory(_) => IconName::MemoryStick,
             _ => self.saved(cx).map_or(IconName::GitCompare, |saved| icon(&saved.content)),
         }
     }
@@ -216,6 +225,7 @@ impl Tab {
             Tab::Channels(tab) => Some(tab.read(cx).journal()),
             Tab::Status(tab) => Some(tab.read(cx).journal()),
             Tab::Checkup(tab) => Some(tab.read(cx).journal()),
+            Tab::Memory(tab) => Some(tab.read(cx).journal()),
             Tab::Search(tab) => tab.read(cx).journal.clone(),
             Tab::Debug(tab) => Some(tab.read(cx).journal.clone()),
             Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Undo(_) | Tab::Diagram(_) | Tab::Waiting(_) => {

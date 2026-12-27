@@ -19,6 +19,7 @@ mod language;
 mod locks;
 mod map;
 mod mcp_server;
+mod memory;
 mod mongodb;
 mod mssql;
 mod navigation;

@@ -465,6 +465,7 @@ impl TableTab {
             | Event::Browsed { .. }
             | Event::KeyDescribed { .. }
             | Event::Folders(_)
+            | Event::KeysMeasured(_)
             | Event::Heard(_)
             | Event::ListeningEnded(_)
             | Event::Channels(_)
