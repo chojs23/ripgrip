@@ -4,7 +4,8 @@
 //! passwords already, and only gets the structure and the rows. Three things keep this safe:
 //!
 //! - Nothing is lent unless the user has chosen it. See [`Host::sources`].
-//! - Nothing can be changed. See [`ripgrip_db::Reader`].
+//! - Nothing is changed unless the user has seen the statement and allowed it. See [`Host::approve`], and
+//!   [`ripgrip_db::Reader`] for everything else.
 //! - Nobody else can ask. The server only listens on this computer, and wants a key. A web page in the browser
 //!   of the user could reach it too, so a request that says it comes from a page is refused.
 //!
@@ -13,6 +14,7 @@
 //!
 //! [Model Context Protocol]: https://modelcontextprotocol.io
 
+pub mod clients;
 mod describe;
 mod http;
 mod protocol;
@@ -21,7 +23,7 @@ mod tools;
 
 use std::{io, net::Ipv4Addr, sync::Arc};
 
-use ripgrip_db::{DataSource, Result, Session};
+use ripgrip_db::{DataSource, Result, Session, undo::Keeper};
 use tokio::{net::TcpListener, task::JoinHandle};
 
 use crate::{http::Service, readers::Readers};
@@ -29,8 +31,36 @@ use crate::{http::Service, readers::Readers};
 /// The app, as this server needs it.
 pub trait Host: Send + Sync + 'static {
     /// The data sources that the user lends. The server asks each time.
-    fn sources(&self) -> Vec<DataSource>;
+    fn sources(&self) -> Vec<Lent>;
     fn connect(&self, source: DataSource) -> impl Future<Output = Result<Session>> + Send;
+    /// Shows a statement to the user, and returns `None` if they refuse it. If this is dropped, nobody waits for
+    /// the answer any more.
+    fn approve(&self, wish: Wish) -> impl Future<Output = Option<Approval>> + Send;
+    /// A statement that the user has allowed is over, also if it has failed.
+    fn has_run(&self, wish: Wish);
+}
+
+/// The user has allowed a statement.
+#[derive(Default)]
+pub struct Approval {
+    /// Keeps the rows that it changes, if the user wants that.
+    pub keeper: Option<Keeper>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Lent {
+    pub source: DataSource,
+    /// Otherwise it can only be read.
+    pub may_write: bool,
+}
+
+/// A statement that is no query.
+#[derive(Debug, Clone)]
+pub struct Wish {
+    /// The name of the tool, as it says itself.
+    pub asker: String,
+    pub source: DataSource,
+    pub sql: String,
 }
 
 /// Runs until it is stopped or dropped. Then its sessions end too, also those at work.

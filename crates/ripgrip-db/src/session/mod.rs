@@ -5,6 +5,7 @@ mod locks;
 pub(crate) mod mongodb;
 mod mssql;
 mod mysql;
+mod once;
 mod postgres;
 mod reader;
 mod redis;
@@ -22,6 +23,7 @@ use std::{
 
 use ripgrip_sql::{StatementKind, TokenKind, split, statement_kind, tokenize};
 
+pub use once::one_statement;
 pub(crate) use postgres::Notices;
 pub use reader::Reader;
 

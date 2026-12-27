@@ -1284,7 +1284,7 @@ impl Render for ConsoleTab {
     }
 }
 
-fn changes_schema(sql: &str, engine: Engine) -> bool {
+pub fn changes_schema(sql: &str, engine: Engine) -> bool {
     if engine == Engine::MongoDb {
         let changes = |name: &str| ["create", "drop", "rename"].iter().any(|start| name.starts_with(start));
         return mongo::calls(sql).iter().any(|(name, _)| changes(name));

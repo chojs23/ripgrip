@@ -46,6 +46,7 @@ use ripgrip_db::{
 use uuid::Uuid;
 
 pub use commands::{Explain, FindInData, NewConsole, OpenCsvFormats, OpenMcpServer, Reload};
+pub use windows::Windows;
 
 use crate::{
     action::{Action, CopiedResult, Status},
@@ -65,7 +66,6 @@ use crate::{
         places::Places,
         tab::Tab,
         text_size::Wheel,
-        windows::Windows,
     },
     backend::{Backend, Work},
     clips,

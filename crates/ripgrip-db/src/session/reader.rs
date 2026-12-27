@@ -9,9 +9,9 @@
 
 use std::time::{Duration, Instant};
 
-use ripgrip_sql::{StatementKind, TokenKind, redis_command, split, statement_kind, tokenize, unquote};
+use ripgrip_sql::{StatementKind, TokenKind, redis_command, statement_kind, tokenize, unquote};
 
-use super::{Canceller, Driver, Finish, Session, Sink};
+use super::{Canceller, Driver, Finish, Session, Sink, once::one_statement};
 use crate::{Catalog, DbError, Engine, ErrorKind, Plan, Result, Window, sql_log::SessionLog};
 
 /// A session that only reads.
@@ -60,7 +60,11 @@ impl Reader {
     }
 }
 
-async fn within<T>(canceller: Canceller, time: Duration, work: impl Future<Output = Result<T>>) -> Result<T> {
+pub(super) async fn within<T>(
+    canceller: Canceller,
+    time: Duration,
+    work: impl Future<Output = Result<T>>,
+) -> Result<T> {
     let mut stop = StopOnDrop(Some(canceller.clone()));
     let result = canceller.within(time, format!("Stopped after {} s", time.as_secs()), work).await;
     stop.0 = None;
@@ -81,7 +85,7 @@ impl Drop for StopOnDrop {
 }
 
 impl Session {
-    fn log_mut(&mut self) -> Option<&mut SessionLog> {
+    pub(super) fn log_mut(&mut self) -> Option<&mut SessionLog> {
         match &mut self.driver {
             Driver::Redis(connection) => connection.log.as_mut(),
             _ => self.log.as_mut(),
@@ -181,9 +185,7 @@ const TELLING: &[&str] = &[
 /// Takes the one statement out of a text, or says why it does not run.
 fn only_reading(text: &str, engine: Engine) -> std::result::Result<&str, String> {
     let dialect = engine.dialect();
-    let statements = split(text, dialect);
-    let [statement] = &statements[..] else { return Err("Only one statement at a time runs here".into()) };
-    let sql = &text[statement.range.clone()];
+    let sql = one_statement(text, engine).map_err(|error| error.message)?;
     if engine == Engine::Redis {
         return redis_reading(sql).map(|()| sql);
     }

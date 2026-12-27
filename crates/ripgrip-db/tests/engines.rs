@@ -27,7 +27,7 @@ use ripgrip_db::{
     grants::{Grantee, Grants, Right, Securable, Through, Wishes},
     guess::guess,
     import::Import,
-    navigate,
+    navigate, one_statement,
     records::{Layout, Preview},
     roles::{Flag, Holding, Passwords, Role, RoleDraft},
     script::Script,
@@ -1597,6 +1597,26 @@ async fn a_reader_reads_and_changes_nothing(server: Server) {
     assert!(started.elapsed() < Duration::from_secs(10));
 }
 
+/// What an AI tool may do after the user has allowed it.
+async fn an_allowed_statement_counts_at_once(server: Server) {
+    let fixture = Fixture::new(server).await;
+    let mut own = fixture.shop().await;
+    let mut source = fixture.source.clone();
+    if source.engine.is_postgres_like() {
+        source.startup = format!("SET search_path = {}", fixture.schema);
+    }
+    let once = async |sql: &str| {
+        let sql = one_statement(sql, source.engine)?;
+        connect(&source).await.run_once("robot", sql, 10, None, Duration::from_secs(20)).await
+    };
+    let (_, finish) = once("UPDATE customers SET email = 'new' WHERE id = 1;").await.unwrap();
+    assert_eq!(finish, Finish::Affected(1));
+    let begin = if server == Server::Mssql { "BEGIN TRANSACTION" } else { "BEGIN" };
+    once(begin).await.unwrap_err();
+    once("DELETE FROM orders; DELETE FROM customers").await.unwrap_err();
+    assert_eq!(rows(&mut own, "SELECT email FROM customers WHERE id = 1").await, [[Some("new".into())]]);
+}
+
 /// Two statements of a console and one of a grid. Somebody else changes a row again before the user wants all
 /// of them back.
 async fn puts_back_the_rows_that_statements_have_changed(server: Server) {
@@ -2138,6 +2158,7 @@ for_each_engine!(
     tells_how_it_is_doing,
     shows_who_is_in_the_way,
     a_reader_reads_and_changes_nothing,
+    an_allowed_statement_counts_at_once,
     puts_back_the_rows_that_statements_have_changed,
     forgets_the_rows_of_a_transaction_that_was_undone,
     stops_queries_and_sessions,

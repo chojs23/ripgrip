@@ -1,11 +1,11 @@
 //! What an AI tool can ask for.
 
-use ripgrip_db::{DataSource, Engine};
+use ripgrip_db::{DataSource, Engine, Finish, Sink as _};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value as Json, json};
 
 use crate::{
-    Host,
+    Host, Lent,
     describe::{self, MOST_TEXT, Rows, cut},
     readers::Readers,
 };
@@ -39,11 +39,22 @@ pub(crate) fn definitions() -> Json {
         "description": "A single statement in the dialect of the database: SQL, a Redis command such as `HGETALL user:1`, \
                         or a MongoDB call such as `db.orders.find({status: \"new\"})`.",
     });
+    let mut execute = tool(
+        "execute_statement",
+        "Execute Statement",
+        "Runs one statement that changes data or structure. This only works for data sources with the access \
+         `read-write`, and ripgrip first asks the user, who has 40 seconds to answer. There are no transactions: each \
+         statement counts at once.",
+        with_place(json!({"statement": statement})),
+        &["data_source", "statement"],
+    );
+    execute["annotations"] =
+        json!({"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false});
     json!([
         tool(
             "list_data_sources",
             "List Data Sources",
-            "Lists the databases that the user lets AI tools read, with the kind of each.",
+            "Lists the databases that the user lets AI tools use, with the kind of each and the access to it.",
             json!({}),
             &[],
         ),
@@ -89,6 +100,7 @@ pub(crate) fn definitions() -> Json {
             with_place(json!({"statement": statement})),
             &["data_source", "statement"],
         ),
+        execute,
     ])
 }
 
@@ -134,6 +146,7 @@ pub(crate) async fn call<H: Host>(
         "describe_tables" => describe_tables(readers, arguments, asker).await,
         "run_query" => run_query(readers, arguments, asker).await,
         "explain_query" => explain_query(readers, arguments, asker).await,
+        "execute_statement" => execute_statement(readers, arguments, asker).await,
         _ => return None,
     })
 }
@@ -143,8 +156,9 @@ fn list_data_sources<H: Host>(readers: &Readers<H>) -> String {
     if sources.is_empty() {
         return NOTHING_LENT.into();
     }
-    let describe = |(name, source): &(String, DataSource)| {
-        let mut text = json!({"name": name, "engine": source.engine.label()});
+    let describe = |(name, Lent { source, may_write }): &(String, Lent)| {
+        let access = if *may_write { "read-write" } else { "read-only" };
+        let mut text = json!({"name": name, "engine": source.engine.label(), "access": access});
         // The path of a file has the name of the user in it.
         if !source.engine.is_file() && !source.database.is_empty() {
             text["database"] = source.database.as_str().into();
@@ -155,11 +169,11 @@ fn list_data_sources<H: Host>(readers: &Readers<H>) -> String {
 }
 
 /// Two data sources can have the same name.
-fn named(sources: Vec<DataSource>) -> Vec<(String, DataSource)> {
-    let is_double = |name: &str| sources.iter().filter(|source| source.name == name).count() > 1;
+fn named(sources: Vec<Lent>) -> Vec<(String, Lent)> {
+    let is_double = |name: &str| sources.iter().filter(|lent| lent.source.name == name).count() > 1;
     let names: Vec<_> = sources
         .iter()
-        .map(|source| match is_double(&source.name) {
+        .map(|Lent { source, .. }| match is_double(&source.name) {
             true => format!("{} ({})", source.name, &source.id.simple().to_string()[..8]),
             false => source.name.clone(),
         })
@@ -168,20 +182,25 @@ fn named(sources: Vec<DataSource>) -> Vec<(String, DataSource)> {
 }
 
 fn find<H: Host>(readers: &Readers<H>, place: &Place) -> Result<DataSource, String> {
+    find_lent(readers, place).map(|lent| lent.source)
+}
+
+fn find_lent<H: Host>(readers: &Readers<H>, place: &Place) -> Result<Lent, String> {
     let sources = named(readers.host.sources());
-    let Some((_, source)) = sources.iter().find(|(name, _)| name.eq_ignore_ascii_case(&place.data_source)) else {
+    let Some((_, lent)) = sources.iter().find(|(name, _)| name.eq_ignore_ascii_case(&place.data_source)) else {
         if sources.is_empty() {
             return Err(NOTHING_LENT.into());
         }
         let names: Vec<_> = sources.iter().map(|(name, _)| name.as_str()).collect();
         return Err(format!("There is no data source {:?}. These are there: {}", place.data_source, names.join(", ")));
     };
+    let Lent { source, may_write } = lent;
     match place.database.as_deref().filter(|name| !name.is_empty() && *name != source.database) {
-        None => Ok(source.clone()),
+        None => Ok(lent.clone()),
         Some(_) if source.engine.is_file() || source.engine == Engine::DynamoDb => {
             Err(format!("{} has no other databases", source.name))
         }
-        Some(name) => Ok(source.for_database(name)),
+        Some(name) => Ok(Lent { source: source.for_database(name), may_write: *may_write }),
     }
 }
 
@@ -234,6 +253,31 @@ async fn explain_query<H: Host>(readers: &Readers<H>, arguments: Json, asker: &s
     }
     let plan = readers.plan(&source, asker, &statement).await?;
     Ok(shortened(describe::plan(&plan)))
+}
+
+async fn execute_statement<H: Host>(readers: &Readers<H>, arguments: Json, asker: &str) -> Result<String, String> {
+    let Query { place, statement, .. } = parse(arguments)?;
+    let Lent { source, may_write } = find_lent(readers, &place)?;
+    if !may_write {
+        return Err(format!(
+            "{} is read-only here. The user can change that in ripgrip, under File > MCP Server.",
+            source.name
+        ));
+    }
+    let (results, finish) = readers.write(&source, asker, &statement, MOST_ROWS).await?;
+    match (results.into_iter().next_back(), finish) {
+        // Such as those of `RETURNING`.
+        (Some(result), _) => {
+            let mut rows = Rows::new(MOST_ROWS);
+            let _ = rows.begin(result.columns);
+            for row in result.rows {
+                let _ = rows.row(row);
+            }
+            Ok(rows.into_text())
+        }
+        (None, Finish::Affected(count)) => Ok(json!({"changed_rows": count}).to_string()),
+        (None, _) => Ok("Done".into()),
+    }
 }
 
 fn shortened(text: String) -> String {

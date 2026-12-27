@@ -98,15 +98,11 @@ impl LongTask {
         let tasks = cx.default_global::<Tasks>();
         tasks.list.retain(|other| other.entity_id() != id);
         if is_told {
-            // The next one from the same tab takes the place of this one.
-            let tag = origin.tag();
-            tasks.told.retain(|(other, _)| *other != tag);
-            tasks.told.push((tag.clone(), origin));
             let body = match error {
                 Some(error) => tr!("Failed after {time}: {error}", time = duration(took), error),
                 None => tr!("Done after {time}", time = duration(took)),
             };
-            cx.show_system_notification(SystemNotification { tag, title, body: body.into(), actions: Vec::new() });
+            Tasks::tell(title, body.into(), origin, cx);
         }
     }
 }
@@ -133,6 +129,15 @@ impl Tasks {
 
     pub fn release(dialog: EntityId, cx: &mut App) {
         cx.default_global::<Self>().in_background.retain(|kept| kept.entity_id() != dialog);
+    }
+
+    /// Lets the system say something. A click on it leads to the origin.
+    pub fn tell(title: SharedString, body: SharedString, origin: Origin, cx: &mut App) {
+        // The next one from the same place takes the place of this one.
+        let (tag, told) = (origin.tag(), &mut cx.default_global::<Self>().told);
+        told.retain(|(other, _)| *other != tag);
+        told.push((tag.clone(), origin));
+        cx.show_system_notification(SystemNotification { tag, title, body, actions: Vec::new() });
     }
 
     /// Where a notification of the system leads to.

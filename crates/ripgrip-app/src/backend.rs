@@ -56,7 +56,7 @@ use uuid::Uuid;
 use self::lend::Lending;
 pub use self::{
     debug::{DebugHandle, Order, Report},
-    lend::can_be_lent,
+    lend::{ToolEvent, can_be_lent},
 };
 
 use crate::journal::{Journal, Note, Writer};

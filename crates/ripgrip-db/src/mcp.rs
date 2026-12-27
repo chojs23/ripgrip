@@ -16,6 +16,8 @@ pub struct McpAccess {
     pub port: Option<u16>,
     /// The ids of the data sources that they may read.
     pub sources: BTreeSet<Uuid>,
+    /// Those of them where they may also change something, after the user has seen the statement.
+    pub writes: BTreeSet<Uuid>,
 }
 
 impl Store {

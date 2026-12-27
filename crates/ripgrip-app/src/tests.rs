@@ -99,6 +99,11 @@ impl Driver {
 
     /// Starts the app with a database file for each name, filled by the SQL.
     fn open_files(files: &[(&str, &str)]) -> Self {
+        Self::start(Self::folder_with(files))
+    }
+
+    /// The folder of an app with a database file for each name.
+    fn folder_with(files: &[(&str, &str)]) -> tempfile::TempDir {
         let folder = tempfile::tempdir().unwrap();
         let sources = files.iter().map(|(name, sql)| {
             let database = folder.path().join(format!("{name}.db"));
@@ -109,7 +114,7 @@ impl Driver {
             source
         });
         Store::new(folder.path()).save_sources(&sources.collect::<Vec<_>>()).unwrap();
-        Self::start(folder)
+        folder
     }
 
     /// Starts the app with the PostgreSQL server of `compose.yaml` as its data source.

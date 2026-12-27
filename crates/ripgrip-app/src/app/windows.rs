@@ -67,6 +67,13 @@ impl Windows {
         Some((main.handle, main.app.clone()))
     }
 
+    /// The window that the user is in, or else the main one.
+    pub fn in_front(cx: &App) -> Option<AnyWindowHandle> {
+        let (list, active) = (&cx.try_global::<Self>()?.list, cx.active_window());
+        let is_active = |window: &&OpenWindow| Some(window.handle) == active;
+        list.iter().find(is_active).or_else(|| list.iter().find(|window| window.is_main)).map(|window| window.handle)
+    }
+
     /// The other window that has a tab for this.
     fn showing(handle: AnyWindowHandle, wanted: &SavedTab, cx: &App) -> Option<Other> {
         let mut windows = cx.try_global::<Self>()?.list.iter().filter(|window| window.handle != handle);

@@ -10,7 +10,8 @@ use std::{
 };
 
 use ripgrip_db::{DataSource, McpAccess, Result, Session};
-use ripgrip_mcp::{Host, Server};
+use ripgrip_mcp::{Approval, Host, Lent, Server, Wish};
+use tokio::sync::{Mutex, mpsc, oneshot};
 use uuid::Uuid;
 
 use super::{Access, Backend, Job, connect};
@@ -20,24 +21,52 @@ const PORTS: std::ops::RangeInclusive<u16> = 17433..=17442;
 
 #[derive(Default)]
 pub(super) struct Lending {
-    server: tokio::sync::Mutex<Option<Server>>,
+    server: Mutex<Option<Server>>,
     /// Counts what the user has wanted. Only the last wish counts, whichever task is the first to run.
     wishes: AtomicU64,
+}
+
+/// What the user has to do with a statement of an AI tool.
+pub enum ToolEvent {
+    /// Whether this may run. Nobody waits any more if the sender is closed.
+    Approve(Wish, oneshot::Sender<Option<Approval>>),
+    /// They have allowed this one, and it is over.
+    HasRun(Wish),
 }
 
 struct Lender {
     access: Arc<Access>,
     lent: BTreeSet<Uuid>,
+    writable: BTreeSet<Uuid>,
+    user: mpsc::UnboundedSender<ToolEvent>,
+    /// The user gets one question at a time.
+    turn: Mutex<()>,
 }
 
 impl Host for Lender {
-    fn sources(&self) -> Vec<DataSource> {
+    fn sources(&self) -> Vec<Lent> {
         let sources = self.access.sources.lock().unwrap();
-        sources.iter().filter(|source| can_be_lent(source) && self.lent.contains(&source.id)).cloned().collect()
+        let lent = sources.iter().filter(|source| can_be_lent(source) && self.lent.contains(&source.id));
+        lent.map(|source| Lent {
+            source: source.clone(),
+            may_write: self.writable.contains(&source.id) && !source.read_only,
+        })
+        .collect()
     }
 
     async fn connect(&self, source: DataSource) -> Result<Session> {
         connect(&source, &self.access).await
+    }
+
+    async fn approve(&self, wish: Wish) -> Option<Approval> {
+        let _turn = self.turn.lock().await;
+        let (answer, answered) = oneshot::channel();
+        self.user.send(ToolEvent::Approve(wish, answer)).ok()?;
+        answered.await.ok()?
+    }
+
+    fn has_run(&self, wish: Wish) {
+        let _ = self.user.send(ToolEvent::HasRun(wish));
     }
 }
 
@@ -50,7 +79,12 @@ impl Backend {
     /// Starts the server for AI tools, or ends it. What was running for them until now ends in any case, so nobody
     /// goes on with a data source that is not lent any more. Returns the port, or `None` if a later call has
     /// come before this one.
-    pub fn lend(&self, mcp: McpAccess, key: String) -> Job<io::Result<Option<u16>>> {
+    pub fn lend(
+        &self,
+        mcp: McpAccess,
+        key: String,
+        user: mpsc::UnboundedSender<ToolEvent>,
+    ) -> Job<io::Result<Option<u16>>> {
         let (access, lending) = (self.access.clone(), self.lending.clone());
         let wish = lending.wishes.fetch_add(1, Ordering::SeqCst) + 1;
         self.spawn(async move {
@@ -64,7 +98,16 @@ impl Backend {
             if !mcp.is_on {
                 return Ok(None);
             }
-            let start = |port| Server::start(Lender { access: access.clone(), lent: mcp.sources.clone() }, &key, port);
+            let start = |port| {
+                let lender = Lender {
+                    access: access.clone(),
+                    lent: mcp.sources.clone(),
+                    writable: mcp.writes.clone(),
+                    user: user.clone(),
+                    turn: Mutex::default(),
+                };
+                Server::start(lender, &key, port)
+            };
             let started = match mcp.port {
                 // The tools know this one.
                 Some(port) => start(port).await?,

@@ -7,14 +7,20 @@ use std::{
     time::{Duration, Instant},
 };
 
-use ripgrip_db::{Catalog, DataSource, DbError, ErrorKind, Plan, Reader, Sink};
+use ripgrip_db::{
+    Catalog, DataSource, DbError, ErrorKind, Finish, Plan, Reader, ResultSet, Session, Sink, one_statement,
+};
 use uuid::Uuid;
 
-use crate::Host;
+use crate::{Host, Wish};
 
 /// Claude Code waits a minute for an answer.
 const QUERY_TIME: Duration = Duration::from_secs(30);
 const CONNECT_TIME: Duration = Duration::from_secs(25);
+/// For the user to read a statement and to decide, together with connecting.
+const ANSWER_TIME: Duration = Duration::from_secs(40);
+/// What is then left of the minute.
+const WRITE_TIME: Duration = Duration::from_secs(15);
 /// The structure of a large database takes a while.
 const CATALOG_TIME: Duration = Duration::from_secs(50);
 /// A session that nobody uses for so long is closed, and a structure so old is read again.
@@ -62,6 +68,40 @@ impl<H: Host> Readers<H> {
         state.give_back(opened, done).map(|_| ())
     }
 
+    /// Runs a statement that may change something, if the user allows it.
+    pub async fn write(
+        &self,
+        source: &DataSource,
+        asker: &str,
+        text: &str,
+        limit: usize,
+    ) -> Result<(Vec<ResultSet>, Finish), String> {
+        let sql = one_statement(text, source.engine).map_err(|error| error.message)?;
+        let wish = Wish { asker: asker.into(), source: source.clone(), sql: sql.into() };
+        let ask = async {
+            // First of all, so that nobody has to decide about something that cannot run anyway.
+            let session = self.connect(DataSource { manual_commit: false, ..source.clone() }).await?;
+            match self.host.approve(wish.clone()).await {
+                Some(approval) => Ok((session, approval)),
+                None => Err("The user has refused this statement. Ask them before you try something else.".to_owned()),
+            }
+        };
+        let (session, approval) = tokio::time::timeout(ANSWER_TIME, ask).await.unwrap_or_else(|_| {
+            Err("The user has not answered in time, so nothing has run. ripgrip shows them the statement again when \
+                 you call this again."
+                .into())
+        })?;
+        let done =
+            session.run_once(asker, sql, limit, approval.keeper.as_ref(), time_for(source).min(WRITE_TIME)).await;
+        // The structure may be another one now.
+        self.slots.lock().unwrap().remove(&source.id);
+        self.host.has_run(wish);
+        done.map_err(|error| match error.kind {
+            ErrorKind::Connection => "The connection was lost. Look whether the statement has run.".into(),
+            _ => error.message,
+        })
+    }
+
     pub async fn plan(&self, source: &DataSource, asker: &str, sql: &str) -> Result<Plan, String> {
         let slot = self.slot(source);
         let mut state = slot.lock().await;
@@ -106,21 +146,24 @@ impl<H: Host> Readers<H> {
             return Ok(opened);
         }
         state.catalog = None;
-        let read_only = DataSource { read_only: true, manual_commit: false, ..source.clone() };
+        let session = self.connect(DataSource { read_only: true, manual_commit: false, ..source.clone() }).await?;
+        let mut reader = Reader::new(session).map_err(|error| error.message)?;
+        reader.on_behalf_of(asker);
+        Ok(Opened { source: source.clone(), reader, used: Instant::now() })
+    }
+
+    async fn connect(&self, source: DataSource) -> Result<Session, String> {
         let name = source.title();
         // The errors of a connection have the addresses and names of servers and users in them, which are nothing
         // for an AI service.
         let cannot = || format!("ripgrip cannot connect to {name}. The user can open it in ripgrip to see why.");
-        let session = match tokio::time::timeout(CONNECT_TIME, self.host.connect(read_only)).await {
-            Ok(Ok(session)) => session,
+        match tokio::time::timeout(CONNECT_TIME, self.host.connect(source)).await {
+            Ok(Ok(session)) => Ok(session),
             Ok(Err(error)) if error.missing_secret().is_some() => {
-                return Err(format!("ripgrip has no password for {name}. The user has to connect to it there first."));
+                Err(format!("ripgrip has no password for {name}. The user has to connect to it there first."))
             }
-            Ok(Err(_)) | Err(_) => return Err(cannot()),
-        };
-        let mut reader = Reader::new(session).map_err(|error| error.message)?;
-        reader.on_behalf_of(asker);
-        Ok(Opened { source: source.clone(), reader, used: Instant::now() })
+            Ok(Err(_)) | Err(_) => Err(cannot()),
+        }
     }
 
     pub fn close_unused(&self) {

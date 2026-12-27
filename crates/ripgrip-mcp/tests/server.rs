@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use ripgrip_db::{Credentials, DataSource, Engine, Result, Session, Tunnels};
-use ripgrip_mcp::{Host, Server};
+use ripgrip_mcp::{Approval, Host, Lent, Server, Wish};
 use serde_json::{Value as Json, json};
 use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _},
@@ -14,10 +14,11 @@ use tokio::{
 
 const KEY: &str = "a-key";
 
-struct Sources(Vec<DataSource>);
+struct Sources(Vec<Lent>);
 
+/// This user allows everything but to delete.
 impl Host for Sources {
-    fn sources(&self) -> Vec<DataSource> {
+    fn sources(&self) -> Vec<Lent> {
         self.0.clone()
     }
 
@@ -25,6 +26,13 @@ impl Host for Sources {
         let credentials = Credentials { password: Some("ripgrip".into()), ..Credentials::default() };
         Session::connect(&source, &credentials, &Tunnels::default()).await
     }
+
+    async fn approve(&self, wish: Wish) -> Option<Approval> {
+        assert_eq!(wish.asker, "robot");
+        (!wish.sql.starts_with("DELETE")).then(Approval::default)
+    }
+
+    fn has_run(&self, _: Wish) {}
 }
 
 /// A shop in a file, which ends with the folder.
@@ -46,7 +54,8 @@ fn shop() -> (tempfile::TempDir, DataSource) {
 }
 
 async fn start(sources: &[DataSource]) -> Server {
-    Server::start(Sources(sources.to_vec()), KEY, 0).await.unwrap()
+    let read = |source: &DataSource| Lent { source: source.clone(), may_write: false };
+    Server::start(Sources(sources.iter().map(read).collect()), KEY, 0).await.unwrap()
 }
 
 /// The status and the body of the answer.
@@ -106,10 +115,11 @@ async fn an_ai_tool_finds_its_way_to_the_rows() {
     assert_eq!(found["supportedVersions"], json!(["2026-07-28"]));
     let tools = ask(&server, "tools/list", json!({})).await["tools"].clone();
     let names: Vec<_> = tools.as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["list_data_sources", "list_tables", "describe_tables", "run_query", "explain_query"]);
+    assert_eq!(names[..3], ["list_data_sources", "list_tables", "describe_tables"]);
+    assert_eq!(names[3..], ["run_query", "explain_query", "execute_statement"]);
 
     let (text, _) = call(&server, "list_data_sources", json!({})).await;
-    assert_eq!(text, r#"{"name":"shop","engine":"SQLite"}"#);
+    assert_eq!(text, r#"{"name":"shop","engine":"SQLite","access":"read-only"}"#);
     let (text, _) = call(&server, "list_tables", json!({"data_source": "shop", "search": "ORD"})).await;
     assert_eq!(text, "main.orders\nDefault schema: main\n");
     let (text, _) = call(&server, "describe_tables", json!({"data_source": "shop", "tables": ["orders"]})).await;
@@ -135,8 +145,30 @@ async fn an_ai_tool_finds_its_way_to_the_rows() {
 
     let write = json!({"data_source": "shop", "statement": "DELETE FROM orders"});
     assert_eq!(call(&server, "run_query", write).await, ("Only statements that read run here".into(), true));
+    let write = json!({"data_source": "shop", "statement": "DELETE FROM orders"});
+    assert!(call(&server, "execute_statement", write).await.0.starts_with("shop is read-only here."));
     let (text, is_error) = call(&server, "list_tables", json!({"data_source": "bank"})).await;
     assert_eq!((&*text, is_error), ("There is no data source \"bank\". These are there: shop", true));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_user_allows_changes_the_rows() {
+    let (_folder, source) = shop();
+    let server = Server::start(Sources(vec![Lent { source, may_write: true }]), KEY, 0).await.unwrap();
+    let execute =
+        async |sql: &str| call(&server, "execute_statement", json!({"data_source": "shop", "statement": sql})).await;
+    let raise = "UPDATE orders SET total = total + 1";
+    assert_eq!(execute(raise).await, ("{\"changed_rows\":2}".into(), false));
+    let (text, _) = execute("INSERT INTO orders VALUES (3, 2, 1) RETURNING id").await;
+    assert_eq!(text, "{\"columns\":[\"id\"],\"rows\":[\n[3]\n],\"has_more\":false}");
+    assert_eq!(execute("CREATE TABLE notes (id INTEGER)").await, ("Done".into(), false));
+    let (text, is_error) = execute("DELETE FROM orders").await;
+    assert!(is_error && text.starts_with("The user has refused"), "{text}");
+    // This would keep the table locked.
+    assert!(execute("BEGIN").await.0.starts_with("Transactions do not work here"));
+
+    let sum = json!({"data_source": "shop", "statement": "SELECT sum(total) FROM orders"});
+    assert!(call(&server, "run_query", sum).await.0.contains("[22.5]"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
