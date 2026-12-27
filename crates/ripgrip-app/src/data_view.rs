@@ -5,6 +5,7 @@ use std::{
     collections::HashSet,
     path::{Path, PathBuf},
     rc::Rc,
+    sync::Arc,
     time::Duration,
 };
 
@@ -39,6 +40,7 @@ use uuid::Uuid;
 use crate::{
     action::{Status, size_text},
     attribute_dialog::ask_for_attribute,
+    cell_picture::{self, Shown},
     chart::{ChartView, ShownChart},
     clips,
     diff_dialog::compare_two,
@@ -738,15 +740,14 @@ impl DataView {
     // ------------------------------------------------------------------------
 
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let is_alone = self.value.read(cx).is_alone;
-        if self.show_value || is_alone {
-            let grid = self.grid.clone();
-            let cell = match is_alone {
-                true => (self.data(cx).row_count() > 0).then_some((0, 0)),
-                false => grid.read(cx).current(cx),
-            };
-            self.value.update(cx, |value, cx| value.follow(&grid, cell, window, cx));
-        }
+        let grid = self.grid.clone();
+        let cell = match (self.value.read(cx).is_alone, self.show_value) {
+            (true, _) => (self.data(cx).row_count() > 0).then_some((0, 0)),
+            (false, true) => grid.read(cx).current(cx),
+            // A panel that nobody sees must not keep a picture.
+            (false, false) => None,
+        };
+        self.value.update(cx, |value, cx| value.follow(&grid, cell, window, cx));
         if self.show_record {
             self.record.update(cx, RecordPanel::follow);
         }
@@ -1079,6 +1080,7 @@ impl Render for DataView {
 struct ValuePanel {
     title: Option<SharedString>,
     text: Entity<TextareaState>,
+    shown: Shown,
     /// The cell that the text belongs to.
     cell: Option<(usize, usize)>,
     /// How the value is laid out, if it is JSON that has a line for each part in here.
@@ -1108,7 +1110,64 @@ impl ValuePanel {
                 cx.emit(ValueEdited { text: panel.value_of(&text.read(cx).value()), is_first });
             }
         });
-        Self { title: None, text, cell: None, spacing: None, is_typing: false, is_alone: false, _changed: changed }
+        cx.on_release(|panel, cx| {
+            if let Shown::Picture(_, picture) = &panel.shown {
+                cx.drop_image(picture.clone(), None);
+            }
+        })
+        .detach();
+        Self {
+            title: None,
+            text,
+            shown: Shown::Text,
+            cell: None,
+            spacing: None,
+            is_typing: false,
+            is_alone: false,
+            _changed: changed,
+        }
+    }
+
+    fn show(&mut self, shown: Shown, window: &mut Window, cx: &mut Context<Self>) {
+        // The graphics card keeps a picture until somebody says that it is no longer needed.
+        if let Shown::Picture(_, old) = std::mem::replace(&mut self.shown, shown) {
+            cx.drop_image(old, Some(window));
+        }
+        cx.notify();
+    }
+
+    fn look_for_picture(
+        &mut self,
+        grid: &Entity<Grid<TableData>>,
+        (row, column): (usize, usize),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let data = grid.read(cx).model(cx);
+        let value = data.value(row, column);
+        // Of a long value of Redis, only the start is there.
+        let is_cut = self.is_alone && data.result.has_more;
+        // A picture must not take the place of the text while the user types.
+        let is_typed = || value.display().is_some_and(|text| text == self.value_of(&self.text.read(cx).value()));
+        let bytes = cell_picture::bytes_of(value).filter(|_| !is_cut && !(self.is_typing && is_typed()));
+        if bytes == self.shown.bytes() {
+            return;
+        }
+        let Some(bytes) = bytes.cloned().map(Arc::new) else { return self.show(Shown::Text, window, cx) };
+        let (same, renderer, grid) = (bytes.clone(), cx.svg_renderer(), grid.clone());
+        let picture = cx.background_spawn(async move { (cell_picture::decode(&same, renderer), same) });
+        let work = cx.spawn_in(window, async move |panel, cx| {
+            let (picture, bytes) = picture.await;
+            let _ = panel.update_in(cx, |panel, window, cx| {
+                let shown = match picture {
+                    Some(picture) => Shown::Picture(bytes, picture),
+                    None => Shown::Broken(bytes),
+                };
+                panel.show(shown, window, cx);
+                panel.follow(&grid, panel.cell, window, cx);
+            });
+        });
+        self.show(Shown::Loading { bytes, _work: work }, window, cx);
     }
 
     /// The value that a text in the panel stands for. Lines are only there for the user, so
@@ -1133,13 +1192,17 @@ impl ValuePanel {
         self.is_typing &= was_here;
         let Some((row, index)) = cell else {
             self.title = None;
-            return;
+            return self.show(Shown::Text, window, cx);
         };
+        self.look_for_picture(grid, (row, index), window, cx);
         let data = grid.read(cx).model(cx);
         let editable = data.can_edit(row, index);
         let (column, value) = (&data.columns()[index], data.value(row, index));
         let kind = if data.is_sql(row, index) { "SQL" } else { &*column.type_name };
         self.title = Some(format!("{}  {kind}", column.name).into());
+        if !self.shown.is_text() {
+            return;
+        }
         let text = value.display().unwrap_or_default();
         let document = if let Value::Document(text) = value { Node::parse(text) } else { None };
         let hint = if *value == Value::Null { settings(cx).display.nulls.text() } else { "" };
@@ -1169,7 +1232,15 @@ impl ValuePanel {
 impl Render for ValuePanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
+        let picture = match &self.shown {
+            Shown::Text | Shown::Broken(_) => None,
+            Shown::Loading { .. } => Some(div().into_any_element()),
+            Shown::Picture(bytes, picture) => Some(cell_picture::draw(bytes, picture, cx).into_any_element()),
+        };
         if self.is_alone {
+            if let Some(picture) = picture {
+                return div().size_full().p(dp(8.)).child(picture);
+            }
             let text = Textarea::new(&self.text).aria_label(tr!("Value of the key")).appearance(false);
             let text = text.h(relative(1.)).text_size(code_text(cx));
             return div().size_full().font_family(code_font(cx)).child(text);
@@ -1179,9 +1250,12 @@ impl Render for ValuePanel {
         let Some(title) = self.title.clone() else {
             return panel.child(small_text(tr!("Select a cell to see its value"), colors.text_faint));
         };
-        let text = Textarea::new(&self.text).aria_label(tr!("Value")).h(relative(1.)).text_size(code_text(cx));
+        let content = picture.unwrap_or_else(|| {
+            let text = Textarea::new(&self.text).aria_label(tr!("Value")).h(relative(1.)).text_size(code_text(cx));
+            div().size_full().font_family(code_font(cx)).child(text).into_any_element()
+        });
         panel
             .child(div().text_size(SMALL_TEXT).text_color(colors.text_muted).truncate().child(title))
-            .child(div().flex_1().min_h_0().font_family(code_font(cx)).child(text))
+            .child(div().flex_1().min_h_0().child(content))
     }
 }

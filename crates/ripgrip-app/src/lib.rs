@@ -10,6 +10,7 @@ mod app;
 mod approval_dialog;
 mod attribute_dialog;
 mod backend;
+mod cell_picture;
 mod change_dialog;
 mod channels_tab;
 mod chart;

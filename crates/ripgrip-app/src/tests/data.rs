@@ -462,6 +462,44 @@ fn a_cell_takes_its_value_from_a_file() {
 }
 
 #[test]
+fn the_value_panel_shows_pictures() {
+    const PNG: &str = "\
+        89504e470d0a1a0a0000000d49484452000000280000001e08060000005edd5cdd000000404944415458c3edce4101802000\
+        0031201151884454a318c1e7f9d8126c3e67dff163ab0e080ad60141c13a202858070405eb80a0601d1014ac03828275e0cb\
+        0ba73d021cda33b05c0000000049454e44ae426082";
+    // There are two pictures in it.
+    const GIF: &str = "\
+        47494638396118001000f00000ff000000000021ff0b4e45545343415045322e30030100000021f90400000000002c000000\
+        0018001000000211848fa9cbed0fa39cb4da8bb3debcfbaf140021f90400000000002c0000000018001000800000ff000000\
+        0211848fa9cbed0fa39cb4da8bb3debcfbaf14003b";
+    let sql = "CREATE TABLE files (id INTEGER PRIMARY KEY, content BLOB); INSERT INTO files (content) VALUES";
+    let mut app = Driver::open_files(&[("shop", &format!("{sql} (X'{PNG}'), (X'{GIF}'), (X'00ff')"))]);
+    app.open_tree_item("shop");
+    app.open_tree_item("files");
+    app.until_label("1-3 of 3");
+    app.click_cell("content", 0, 1);
+    app.click("Show Value Panel");
+    app.until_label("PNG   40 × 30   121 B");
+    app.screenshot("picture in a cell");
+    app.key("down");
+    app.until_label("GIF   24 × 16   121 B");
+    app.key("down");
+    assert_eq!(app.until_role(Role::MultilineTextInput, "Value").value(), Some("0x00ff"));
+
+    let (path, main) = (app.folder.path().join("photo.png"), app.main.clone());
+    let database = rusqlite::Connection::open(app.folder.path().join("shop.db")).unwrap();
+    let png: Vec<u8> = database.query_row("SELECT content FROM files WHERE id = 1", (), |row| row.get(0)).unwrap();
+    std::fs::write(&path, png).unwrap();
+    app.act(|window, cx| {
+        let data = main.read(cx).open_table_tab().unwrap().read(cx).data.clone();
+        data.update(cx, |data, cx| data.load_from((data.data(cx).values(2).to_vec(), 1), path, window, cx));
+    });
+    app.until_label("PNG   40 × 30   121 B");
+    app.key("secondary-z");
+    assert_eq!(app.until_role(Role::MultilineTextInput, "Value").value(), Some("0x00ff"));
+}
+
+#[test]
 fn a_cell_gets_a_new_uuid() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
