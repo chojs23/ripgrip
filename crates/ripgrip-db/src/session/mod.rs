@@ -711,10 +711,13 @@ impl Session {
     /// duplicates), everything is undone.
     pub async fn apply(&mut self, statements: &[String]) -> Result<()> {
         // They name tables of the loaded structure, and none of them says in which database that is.
-        if let Driver::SqlServer(connection) = &self.driver
-            && !connection.is_home()
-        {
+        if !self.is_home().await? {
             return Err(DbError::query("The session is in another database now, so nothing was changed"));
+        }
+        if let Driver::Mysql(connection) = &self.driver
+            && let Some(name) = statements.iter().find_map(|sql| connection.hidden_table(sql))
+        {
+            return Err(DbError::query(format!("A temporary table hides {name} here, so nothing was changed")));
         }
         if !matches!(self.driver, Driver::DynamoDb(_) | Driver::MongoDb(_)) {
             return self.run_together(statements, true).await;
@@ -732,6 +735,16 @@ impl Session {
             log.add(&all, started, applied.as_ref().map(|()| Answer::Done));
         }
         applied
+    }
+
+    /// Whether a name without a database still stands for a table of the data source. A `USE` of the user changes that.
+    /// Names have the database in MySQL.
+    async fn is_home(&mut self) -> Result<bool> {
+        match &mut self.driver {
+            Driver::SqlServer(connection) => Ok(connection.is_home()),
+            Driver::Postgres(connection) => connection.is_home().await,
+            _ => Ok(true),
+        }
     }
 
     /// Runs statements that change the structure: either all of them, or none.

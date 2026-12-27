@@ -38,6 +38,10 @@ pub struct Connection {
     /// keep the whole result on the leader node.
     has_cursors: bool,
     is_redshift: bool,
+    /// The database that a session of CockroachDB has started in. Nobody can leave that of PostgreSQL.
+    home: Option<String>,
+    /// Whether a session of Redshift was told to `USE` another database.
+    has_moved: bool,
 }
 
 /// What the server says while a statement runs.
@@ -185,7 +189,20 @@ impl Connection {
             }
         }
         let canceller = Canceller { token: client.cancel_token(), tls, give_up, arrival: Arc::default() };
-        Ok(Self { client, canceller, notices, has_cursors: source.engine == Engine::Postgres, is_redshift })
+        let home = match source.engine {
+            Engine::Cockroach => Some(current_database(&client).await?),
+            _ => None,
+        };
+        let has_cursors = source.engine == Engine::Postgres;
+        Ok(Self { client, canceller, notices, has_cursors, is_redshift, home, has_moved: false })
+    }
+
+    /// Whether the names of schemas still stand for those of the data source, also after a `USE`.
+    pub async fn is_home(&self) -> Result<bool> {
+        match &self.home {
+            Some(home) => Ok(current_database(&self.client).await? == *home),
+            None => Ok(!self.has_moved),
+        }
     }
 
     pub fn canceller(&self) -> Canceller {
@@ -231,6 +248,9 @@ impl Connection {
         window: Window,
         sink: &mut dyn Sink,
     ) -> Result<Finish> {
+        if self.is_redshift {
+            self.has_moved = moves(sql).unwrap_or(self.has_moved);
+        }
         // The simple query protocol returns every type as text, which is what we
         // want, but no column types. Preparing the statement first provides them,
         // and reports syntax errors with a position in the user's own SQL.
@@ -300,7 +320,8 @@ impl Connection {
     /// The names behind the table and column numbers in the description of a result.
     async fn origins(&self, columns: &[tokio_postgres::Column]) -> Result<HashMap<OriginId, Origin>> {
         let tables: BTreeSet<String> = columns.iter().filter_map(origin_id).map(|(table, _)| table).collect();
-        if tables.is_empty() {
+        // An origin has no database, so it would stand for the table of this name at home.
+        if tables.is_empty() || !self.is_home().await? {
             return Ok(HashMap::new());
         }
         let names = format!(
@@ -403,6 +424,26 @@ fn page_of(sql: &str, dialect: Dialect, window: Window) -> Option<String> {
 
 /// The numbers of a table and one of its columns, as text.
 type OriginId = (String, String);
+
+async fn current_database(client: &Client) -> Result<String> {
+    let answer = client.simple_query("SELECT current_database()").await.map_err(error)?;
+    let name = answer.iter().find_map(|message| match message {
+        SimpleQueryMessage::Row(row) => row.get(0),
+        _ => None,
+    });
+    Ok(name.unwrap_or_default().to_owned())
+}
+
+/// Whether Redshift works in another database after this statement. `None` if it stays where it is.
+fn moves(sql: &str) -> Option<bool> {
+    let tokens = tokenize(sql, Dialect::Postgres);
+    let mut words = tokens.iter().filter(|token| !token.is_trivia()).map(|token| sql[token.range()].to_uppercase());
+    match (words.next()?.as_str(), words.next()?.as_str()) {
+        ("USE", _) => Some(true),
+        ("RESET", "USE") => Some(false),
+        _ => None,
+    }
+}
 
 fn origin_id(column: &tokio_postgres::Column) -> Option<OriginId> {
     Some((column.table_oid()?.to_string(), column.column_id()?.to_string()))

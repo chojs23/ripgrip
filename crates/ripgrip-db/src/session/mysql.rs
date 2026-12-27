@@ -1,5 +1,6 @@
 use std::{
     collections::HashSet,
+    iter::Peekable,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -12,7 +13,7 @@ use mysql_async::{
     consts::{ColumnFlags, ColumnType, StatusFlags},
     prelude::Queryable,
 };
-use ripgrip_sql::{Dialect, StatementKind, TokenKind, statement_kind, tokenize, unquote};
+use ripgrip_sql::{Dialect, StatementKind, Token, TokenKind, statement_kind, tokenize, unquote};
 use tokio::{sync::Notify, time::timeout};
 
 use super::{
@@ -291,24 +292,54 @@ impl Connection {
     pub fn has_temporary(&self, table: &str) -> bool {
         self.temporary.contains(&table.to_lowercase())
     }
+
+    /// The table that an edit is meant for, if a temporary one would get it instead.
+    pub fn hidden_table(&self, edit: &str) -> Option<String> {
+        changed_table(edit).filter(|table| self.has_temporary(table))
+    }
 }
 
 /// The name in a `CREATE TEMPORARY TABLE`.
 fn new_temporary_table(sql: &str) -> Option<String> {
-    // The name is near the start, and an `INSERT` can be very long.
-    let start = sql.get(..4096).unwrap_or(sql);
+    let start = start_of(sql);
     let tokens = tokenize(start, Dialect::Mysql);
-    let words = tokens.iter().filter(|token| !token.is_trivia()).map(|token| &start[token.range()]);
-    let is = |word: &str, known: &[&str]| known.iter().any(|known| word.eq_ignore_ascii_case(known));
-    let mut words = words.peekable();
+    let mut words = words(start, &tokens).peekable();
     words.next_if(|word| is(word, &["CREATE"]))?;
     while words.next_if(|word| is(word, &["OR", "REPLACE"])).is_some() {}
     words.next_if(|word| is(word, &["TEMPORARY"]))?;
     words.next_if(|word| is(word, &["TABLE"]))?;
     while words.next_if(|word| is(word, &["IF", "NOT", "EXISTS"])).is_some() {}
+    table_name(words).map(|name| name.to_lowercase())
+}
+
+/// The table that an `UPDATE`, `INSERT` or `DELETE` for a row changes.
+fn changed_table(sql: &str) -> Option<String> {
+    let start = start_of(sql);
+    let tokens = tokenize(start, Dialect::Mysql);
+    let mut words = words(start, &tokens).peekable();
+    words.next_if(|word| is(word, &["DELETE", "INSERT", "UPDATE"]))?;
+    words.next_if(|word| is(word, &["FROM", "INTO"]));
+    table_name(words)
+}
+
+/// A name is near the start, and an `INSERT` can be very long.
+fn start_of(sql: &str) -> &str {
+    &sql[..sql.floor_char_boundary(4096)]
+}
+
+fn words<'a>(sql: &'a str, tokens: &'a [Token]) -> impl Iterator<Item = &'a str> {
+    tokens.iter().filter(|token| !token.is_trivia()).map(|token| &sql[token.range()])
+}
+
+fn is(word: &str, known: &[&str]) -> bool {
+    known.iter().any(|known| word.eq_ignore_ascii_case(known))
+}
+
+/// Without its database.
+fn table_name<'a>(mut words: Peekable<impl Iterator<Item = &'a str>>) -> Option<String> {
     let name = words.next()?;
     let name = if words.next_if_eq(&".").is_some() { words.next()? } else { name };
-    Some(unquote(name).to_lowercase())
+    Some(unquote(name))
 }
 
 fn selects_into(sql: &str) -> bool {

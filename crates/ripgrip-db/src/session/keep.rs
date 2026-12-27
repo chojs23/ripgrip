@@ -288,14 +288,13 @@ impl Session {
 
     async fn read_before(&mut self, rows: &RowsBefore, keeper: &Keeper) -> Result<Result<Before, String>> {
         // Then the loaded structure is about another table. After a `USE` in MySQL, the name of the schema tells.
-        match &self.driver {
-            Driver::SqlServer(connection) if !connection.is_home() => {
-                return Ok(Err("the table is in another database".into()));
-            }
-            Driver::Mysql(connection) if rows.table.last().is_some_and(|name| connection.has_temporary(name)) => {
-                return Ok(Err("the table is temporary".into()));
-            }
-            _ => {}
+        if !self.is_home().await? {
+            return Ok(Err("the table is in another database".into()));
+        }
+        if let Driver::Mysql(connection) = &self.driver
+            && rows.table.last().is_some_and(|name| connection.has_temporary(name))
+        {
+            return Ok(Err("the table is temporary".into()));
         }
         let mut found = Few::default();
         for sql in rows.queries(MOST_ROWS + 1) {

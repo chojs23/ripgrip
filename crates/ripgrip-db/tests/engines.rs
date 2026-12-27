@@ -3222,30 +3222,41 @@ async fn works_behind_an_address_of_several_servers() {
 #[tokio::test]
 #[ignore = "needs docker compose up"]
 async fn a_result_of_another_table_with_the_same_name_cannot_be_edited() {
-    let sql = "SELECT * FROM customers";
-    for server in [Server::Mssql, Server::Mysql, Server::Mariadb] {
+    for server in [Server::Mssql, Server::Cockroach, Server::Mysql, Server::Mariadb] {
         let (home, other) = (Fixture::new(server).await, Fixture::new(server).await);
         let mut session = home.shop().await;
         other.shop().await;
+        let sql = match server {
+            Server::Cockroach => {
+                let schema = format!("{}.{}", other.source.database, home.schema);
+                run(&mut session, &format!("CREATE SCHEMA {schema}")).await;
+                run(&mut session, &format!("CREATE TABLE {schema}.customers (id INT PRIMARY KEY, notes TEXT)")).await;
+                format!("SELECT * FROM {}.customers", home.schema)
+            }
+            _ => "SELECT * FROM customers".to_owned(),
+        };
         let catalog = session.introspect().await.unwrap();
         let is_home = async |session: &mut Session| {
-            let (results, _) = session.query(sql, Window::ALL).await.unwrap();
-            edit::query_target(sql, &results[0], server.engine(), &catalog).is_some()
+            let (results, _) = session.query(&sql, Window::ALL).await.unwrap();
+            edit::query_target(&sql, &results[0], server.engine(), &catalog).is_some()
         };
+        let edited = |table: &str| [format!("UPDATE {table} SET notes = 'edited' WHERE id = 1")];
         assert!(is_home(&mut session).await);
         run(&mut session, &format!("USE {}", other.source.database)).await;
         assert!(!is_home(&mut session).await);
-        if server == Server::Mssql {
-            let edit = ["UPDATE dbo.customers SET notes = 'edited'".to_owned()];
-            let error = session.apply(&edit).await.unwrap_err();
+        if matches!(server, Server::Mssql | Server::Cockroach) {
+            let error = session.apply(&edited(&format!("{}.customers", home.schema))).await.unwrap_err();
             assert_eq!(error.message, "The session is in another database now, so nothing was changed");
         }
         run(&mut session, &format!("USE {}", home.source.database)).await;
         assert!(is_home(&mut session).await);
-        if server != Server::Mssql {
+        if matches!(server, Server::Mysql | Server::Mariadb) {
             run(&mut session, "CREATE TEMPORARY TABLE IF NOT EXISTS `customers` (id INT PRIMARY KEY, notes TEXT)")
                 .await;
             assert!(!is_home(&mut session).await);
+            // Rows that were read before could still be on the screen.
+            let error = session.apply(&edited(&format!("`{}`.`customers`", home.schema))).await.unwrap_err();
+            assert_eq!(error.message, "A temporary table hides customers here, so nothing was changed");
         }
     }
 }

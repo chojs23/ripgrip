@@ -1836,6 +1836,7 @@
     "No login after {seconds} s": "{seconds}초 안에 로그인하지 못했습니다",
     "The connection was closed": "연결이 닫혔습니다",
     "The session is in another database now, so nothing was changed": "세션이 지금 다른 데이터베이스에 있어 변경하지 않았습니다",
+    "A temporary table hides {name} here, so nothing was changed": "이 세션에서는 임시 테이블이 {name}을(를) 가리고 있어 변경하지 않았습니다",
     "Stopped by closing the connection, as its address leads to several servers and the one that runs the statement was not found again": "연결을 닫아서 중단했습니다. 주소 하나에 서버가 여러 대라서 문을 실행 중인 서버를 다시 찾지 못했습니다",
     "Detail: {detail}": "자세히: {detail}",
     "Hint: {hint}": "도움말: {hint}",
