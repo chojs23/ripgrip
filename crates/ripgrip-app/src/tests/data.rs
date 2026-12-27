@@ -222,6 +222,65 @@ fn what_the_user_types_goes_into_all_selected_cells() {
 }
 
 #[test]
+fn a_cell_takes_sql_instead_of_a_value() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_label("1-6 of 6");
+    app.click_cell("name", 1, 1);
+    app.key("shift-down");
+    app.key("shift-f2");
+    app.type_text(" || (id");
+    app.screenshot("editing sql");
+    app.key("enter");
+    app.click("Submit");
+    app.until_label("The SQL for name cannot be used: the parentheses do not match");
+    app.screenshot("refused sql");
+    app.click_cell("name", 1, 1);
+    app.key("shift-down");
+    app.key("enter");
+    app.type_text(" * 2)");
+    app.key("enter");
+
+    app.click("Add Row");
+    app.type_text("Finn Berg");
+    app.key("enter");
+    app.choose_in_cell("city", 6, "Edit as SQL");
+    app.type_text("SELECT max(city) FROM customers");
+    app.key("enter");
+    app.screenshot("sql in cells");
+    app.click("Preview Pending Changes");
+    let sql = app.until_role(Role::MultilineTextInput, "Pending Changes").value().unwrap_or_default().to_owned();
+    let expected = r#"UPDATE "main"."customers" SET "name" = (name || (id * 2)) WHERE "id" = 2;
+UPDATE "main"."customers" SET "name" = (name || (id * 2)) WHERE "id" = 3;
+INSERT INTO "main"."customers" ("name", "city") VALUES ('Finn Berg', (SELECT max(city) FROM customers));"#;
+    assert_eq!(sql, expected);
+    app.screenshot("preview of sql");
+    app.click("Submit");
+    let rows = "SELECT group_concat(name || ' ' || ifnull(city, '-'), ', ') FROM customers WHERE id IN (2, 3, 7)";
+    app.until_scalar(rows, "Ben Ortiz4 -, Chloe Roux6 Lyon, Finn Berg Utrecht");
+    app.until_role(Role::Cell, "Chloe Roux6");
+}
+
+#[test]
+fn sql_in_cells_is_copied_as_sql() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_label("1-6 of 6");
+    app.choose_in_cell("city", 2, "Edit as SQL");
+    app.key("secondary-a");
+    app.type_text("lower(name)");
+    app.key("enter");
+    app.key("secondary-c");
+    assert_eq!(app.clipboard(), "lower(name)");
+    app.choose_below_cell("city", 2, "Copy Rows As", "SQL Inserts");
+    app.until_label("1 row copied as SQL Inserts");
+    let sql = app.clipboard();
+    assert!(sql.ends_with("VALUES (3, 'Chloe Roux', 'chloe@example.com', (lower(name)), 0);\n"), "{sql}");
+}
+
+#[test]
 fn selected_rows_are_copied_as_insert_statements() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

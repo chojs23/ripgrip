@@ -1,6 +1,9 @@
 //! Turns grid edits into SQL.
 
-use ripgrip_sql::mongo::{DATABASE_METHODS, is_plain_name};
+use ripgrip_sql::{
+    expression_problem,
+    mongo::{DATABASE_METHODS, is_plain_name},
+};
 
 use crate::{
     Catalog, Column, ColumnInfo, Engine, Origin, ResultSet, Value, ValueKind,
@@ -42,9 +45,19 @@ pub enum NewValue {
     Value(Value),
     /// The default of the column, with its SQL if there is any. For MongoDB, no field at all.
     Default(Option<String>),
+    /// The server computes it. [`Self::sql`] makes sure that it fits into a statement.
+    Sql(String),
 }
 
 impl NewValue {
+    /// SQL that the user has typed for a column, or why it cannot be a part of a statement.
+    pub fn sql(engine: Engine, column: &str, sql: &str) -> Result<Self, String> {
+        match expression_problem(sql, engine.dialect()) {
+            Some(problem) => Err(format!("The SQL for {column} cannot be used: {problem}")),
+            None => Ok(Self::Sql(sql.to_owned())),
+        }
+    }
+
     fn to_sql(&self, engine: Engine) -> String {
         match self {
             NewValue::Value(value) => literal(engine, value),
@@ -53,6 +66,7 @@ impl NewValue {
                 sql.as_ref().map_or_else(|| "NULL".into(), |sql| format!("({sql})"))
             }
             NewValue::Default(_) => "DEFAULT".into(),
+            NewValue::Sql(sql) => format!("({sql})"),
         }
     }
 }
@@ -173,7 +187,7 @@ impl RowChange {
         let fields = |values: &[(String, NewValue)]| -> Vec<(String, Node)> {
             let value = |(name, new): &(String, NewValue)| match new {
                 NewValue::Value(value) => Some((name.clone(), Node::from(value))),
-                NewValue::Default(_) => None,
+                NewValue::Default(_) | NewValue::Sql(_) => None,
             };
             values.iter().filter_map(value).collect()
         };

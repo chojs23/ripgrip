@@ -31,8 +31,9 @@ use super::{
 };
 use crate::{
     action::size_text,
+    editor::colored,
     language::{counted, tr},
-    theme::{SMALL_TEXT, code_font, code_row_height, code_text, dp, palette, text_font},
+    theme::{SMALL_TEXT, code_font, code_row_height, code_text, dp, palette, pixels, text_font},
     widgets::{MenuKey, icon_button, tall_menu},
 };
 
@@ -42,6 +43,8 @@ const MAX_FITTED_WIDTH: f32 = 1000.;
 /// Longer values are cut for display. The value panel shows them in full.
 const MAX_CHARS: usize = 300;
 const CHOICES_WIDTH: Rems = dp(20.);
+/// A column of numbers has no room for SQL.
+const SQL_WIDTH: Rems = dp(280.);
 
 /// Row and column, as they are on the screen. Everyone else counts the columns of the
 /// model, which [`Cells::shown`] translates to.
@@ -58,6 +61,8 @@ pub(super) struct Editing {
 pub(super) enum Editor {
     /// The field of [`Cells::editor`], in the place of the value.
     Text,
+    /// The same field, for SQL that takes the place of the value.
+    Sql,
     /// A list to pick from, below the cell.
     List(AnyView),
 }
@@ -407,10 +412,31 @@ impl<M: GridModel> Cells<M> {
         div().absolute().top_0().left_0().child(deferred(place.child(list)))
     }
 
+    /// Places the field for SQL over a cell. It can be wider than its column.
+    fn sql_editor(&self, input: Input, frame: Div, index: usize, cx: &App) -> impl IntoElement + use<M> {
+        let colors = palette(cx);
+        let editor = h_flex()
+            .occlude()
+            .relative()
+            .w(self.column(index, cx).width.max(pixels(SQL_WIDTH, cx)))
+            .h(code_row_height(cx))
+            .px(dp(PADDING))
+            .gap(dp(8.))
+            .bg(colors.island)
+            .child(frame)
+            .child(div().flex_1().min_w_0().child(input))
+            .child(div().flex_none().text_size(SMALL_TEXT).text_color(colors.keyword).child("SQL"));
+        let place = anchored().position_mode(AnchoredPositionMode::Local).snap_to_window_with_margin(px(8.));
+        div().absolute().top_0().left_0().child(deferred(place.child(editor)))
+    }
+
     /// As in [`Grid::text`].
     pub(super) fn cell_text(&self, row: usize, column: usize) -> (SharedString, bool) {
         if self.model.is_default(row, column) {
             return (if self.model.is_field(column) { "<removed>" } else { "<default>" }.into(), false);
+        }
+        if self.model.is_sql(row, column) {
+            return (describe(self.model.value(row, column)), true);
         }
         self.describe(self.model.value(row, column), column)
     }
@@ -596,22 +622,33 @@ impl<M: GridModel> TableDelegate for Cells<M> {
         let frame = div().absolute().inset_0().border_2().border_color(colors.accent);
 
         let editor = self.editing.as_ref().filter(|editing| editing.cell == cell).map(|editing| &editing.editor);
-        if let Some(Editor::Text) = editor {
+        if let Some(Editor::Text | Editor::Sql) = editor {
             // The same padding as the text, so that it does not jump.
             let height = code_row_height(cx) - px(2.);
             let name = self.model.columns()[column].name.clone();
             let input =
                 Input::new(&self.editor).aria_label(name).appearance(false).px_0().h(height).text_size(code_text(cx));
-            return element.bg(colors.island).child(frame).child(input).into_any_element();
+            let element = element.bg(colors.island);
+            return match editor {
+                Some(Editor::Sql) => element.child(self.sql_editor(input, frame, index, cx)),
+                _ => element.child(frame).child(input),
+            }
+            .into_any_element();
         }
         let (text, is_value) = self.cell_text(row, column);
         let value = self.model.value(row, column);
+        let is_sql = self.model.is_sql(row, column);
         let color = match value {
+            _ if is_sql => colors.property,
             Value::Bytes(_) => colors.text_muted,
             _ if is_value => colors.text,
             _ => colors.text_faint,
         };
         let right = matches!(value, Value::Number(_));
+        let text = match is_sql {
+            true => colored(text, self.engine.dialect(), cx).into_any_element(),
+            false => text.into_any_element(),
+        };
         let text = div().truncate().text_color(color).when(right, |text| text.text_right()).child(text);
         let text = match self.model.replaced(row, column) {
             Some(old) => {

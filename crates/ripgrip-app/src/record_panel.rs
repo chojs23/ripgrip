@@ -13,6 +13,7 @@ use gpui_kit::{
 };
 
 use crate::{
+    editor::colored,
     grid::{Grid, GridModel as _},
     language::tr,
     table_data::TableData,
@@ -54,6 +55,10 @@ impl RecordPanel {
         let data = grid.model(cx);
         let name = data.columns()[column].name.clone();
         let (text, is_value) = grid.text(row, column, cx);
+        let (color, shown) = match data.is_sql(row, column) {
+            true => (colors.property, colored(text.clone(), grid.engine(cx).dialect(), cx).into_any_element()),
+            false => (if is_value { colors.text } else { colors.text_faint }, text.clone().into_any_element()),
+        };
         let target = self.grid.clone();
         h_flex()
             .id(("field", column))
@@ -77,8 +82,8 @@ impl RecordPanel {
                     .truncate()
                     .font_family(code_font(cx))
                     .text_size(code_text(cx))
-                    .text_color(if is_value { colors.text } else { colors.text_faint })
-                    .child(text),
+                    .text_color(color)
+                    .child(shown),
             )
             // The grid gets the focus, so the arrow keys go on from here.
             .on_click(move |_, window, cx| target.update(cx, |grid, cx| grid.select(row, column, window, cx)))

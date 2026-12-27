@@ -181,7 +181,10 @@ impl DataView {
                     if *is_first {
                         data.end_step();
                     }
-                    data.enter(row, column, text);
+                    match data.is_sql(row, column) {
+                        true => data.enter_sql(row, column, text),
+                        false => data.enter(row, column, text),
+                    }
                 });
             }),
             cx.subscribe(&chart, |_, _, status: &Status, cx| cx.emit(DataEvent::Tell(status.clone()))),
@@ -336,6 +339,9 @@ impl DataView {
     fn on_grid(&mut self, event: &GridEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             GridEvent::Edit(parts) => self.edit(parts, cx),
+            GridEvent::EditSql(cells, sql) => self.step(cx, |data| {
+                cells.iter().for_each(|&(row, column)| data.enter_sql(row, column, sql));
+            }),
             GridEvent::Choose(search) => cx.emit(DataEvent::Choose(search.clone())),
             GridEvent::Paste { row, columns, block } => self.paste(*row, columns, block.clone(), cx),
             GridEvent::CopyRows(format) => self.copy_rows(format.clone(), cx),
@@ -551,9 +557,18 @@ impl DataView {
         let (data, shown) = (grid.model(cx), grid.shown_columns(cx));
         let Some(rows) = grid.selected_rows(cx) else { return };
         let columns = shown.iter().map(|&column| data.columns()[column].clone()).collect();
-        let rows = rows.map(|row| shown.iter().map(|&column| data.value(row, column).clone()).collect());
+        let mut sql = HashSet::new();
+        let rows = rows.enumerate().map(|(line, row)| {
+            let cells = shown.iter().enumerate().map(|(place, &column)| {
+                if data.is_sql(row, column) {
+                    sql.insert((line, place));
+                }
+                data.value(row, column).clone()
+            });
+            cells.collect()
+        });
         let chosen = ResultSet { columns, rows: rows.collect(), ..ResultSet::default() };
-        let status = match copied_as(&chosen, format, self.engine, &self.table) {
+        let status = match copied_as(&chosen, sql, format, self.engine, &self.table) {
             Ok((text, status)) => {
                 clips::copy(text, cx);
                 status
@@ -1078,7 +1093,8 @@ impl ValuePanel {
         let data = grid.read(cx).model(cx);
         let editable = data.can_edit(row, index);
         let (column, value) = (&data.columns()[index], data.value(row, index));
-        self.title = Some(format!("{}  {}", column.name, column.type_name).into());
+        let kind = if data.is_sql(row, index) { "SQL" } else { &*column.type_name };
+        self.title = Some(format!("{}  {kind}", column.name).into());
         let text = value.display().unwrap_or_default();
         let document = if let Value::Document(text) = value { Node::parse(text) } else { None };
         let hint = if *value == Value::Null { settings(cx).display.nulls.text() } else { "" };

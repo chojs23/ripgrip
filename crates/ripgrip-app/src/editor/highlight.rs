@@ -7,8 +7,11 @@ use std::{
 };
 
 use gpui_kit::{
-    App, Context, HighlightStyle, SharedString, Window,
-    component::input::{EditorState, FoldRange, HighlightStyleResolver, InputEdit, InputHighlighter, Rope},
+    App, Context, HighlightStyle, SharedString, StyledText, Window,
+    component::{
+        ActiveTheme as _,
+        input::{EditorState, FoldRange, HighlightStyleResolver, InputEdit, InputHighlighter, Rope},
+    },
 };
 use ripgrip_db::Engine;
 use ripgrip_sql::{Dialect, LiveScript, Token, TokenKind, folds, tokenize};
@@ -85,6 +88,14 @@ pub struct SqlHighlighter {
 /// Neighbouring parts that cover the whole text, with the names of their styles.
 pub fn runs(text: &str, dialect: Dialect) -> Runs {
     named(text, tokenize(text, dialect).into_iter())
+}
+
+/// SQL with its colours, for a place that is no editor.
+pub fn colored(sql: impl Into<SharedString>, dialect: Dialect, cx: &App) -> StyledText {
+    let (sql, theme) = (sql.into(), &cx.theme().highlight_theme);
+    let styles = runs(&sql, dialect).into_iter().filter_map(|(range, name)| Some((range, theme.style(name?)?)));
+    let styles: Vec<_> = styles.collect();
+    StyledText::new(sql).with_highlights(styles)
 }
 
 fn named(text: &str, tokens: impl Iterator<Item = Token>) -> Runs {

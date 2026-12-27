@@ -1,6 +1,7 @@
 //! Writes query results in other formats, for files and the clipboard.
 
 use std::{
+    collections::HashSet,
     fs::File,
     io::{self, BufWriter, Write},
     path::Path,
@@ -167,6 +168,8 @@ pub struct Exporter<W> {
     table: String,
     /// Whether this has all that a file needs, and not only the rows.
     is_file: bool,
+    /// The cells whose text is SQL and no value, as row and column.
+    sql: HashSet<(usize, usize)>,
     columns: Vec<Column>,
     pub rows: usize,
 }
@@ -174,7 +177,8 @@ pub struct Exporter<W> {
 impl<W: Write> Exporter<W> {
     pub fn new(out: W, format: Format, engine: Engine, table: impl Into<String>) -> Self {
         let style = format.style();
-        Self { out, format, style, engine, table: table.into(), is_file: false, columns: Vec::new(), rows: 0 }
+        let (table, sql) = (table.into(), HashSet::new());
+        Self { out, format, style, engine, table, is_file: false, sql, columns: Vec::new(), rows: 0 }
     }
 
     fn whole_file(self) -> Self {
@@ -222,7 +226,10 @@ impl<W: Write> Exporter<W> {
                 self.out.write_all(b"}")?;
             }
             Format::SqlInserts => {
-                let values = row.iter().map(|value| edit::literal(self.engine, value));
+                let values = row.iter().enumerate().map(|(column, value)| match value {
+                    Value::Text(sql) if self.sql.contains(&(self.rows, column)) => format!("({sql})"),
+                    value => edit::literal(self.engine, value),
+                });
                 let values = self.columns.iter().map(|c| c.name.as_str()).zip(values);
                 let table = identifier(self.engine, &self.table);
                 writeln!(self.out, "{};", edit::insert(self.engine, &table, values, false))?;
@@ -306,7 +313,18 @@ pub fn save(result: &ResultSet, path: &Path, format: FileFormat, engine: Engine,
 
 /// Exports rows that are already loaded, for the clipboard.
 pub fn to_string(result: &ResultSet, format: Format, engine: Engine, table: &str) -> Result<String> {
-    let mut exporter = Exporter::new(Vec::new(), format, engine, table);
+    to_string_with_sql(result, HashSet::new(), format, engine, table)
+}
+
+/// The same for rows with cells whose text is SQL and no value, given as row and column.
+pub fn to_string_with_sql(
+    result: &ResultSet,
+    sql: HashSet<(usize, usize)>,
+    format: Format,
+    engine: Engine,
+    table: &str,
+) -> Result<String> {
+    let mut exporter = Exporter { sql, ..Exporter::new(Vec::new(), format, engine, table) };
     write_loaded(result, &mut exporter)?;
     let (bytes, _) = exporter.finish()?;
     Ok(String::from_utf8(bytes).expect("every format writes UTF-8"))

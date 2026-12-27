@@ -12,8 +12,8 @@ use gpui_kit::{
 use ripgrip_db::{ColumnLayout, export::Format, status::Stop};
 
 use super::{
-    ChooseValue, CloneRow, CompareCells, DeleteRows, Edit, FollowLink, GenerateUuid, Grid, GridEvent, GridModel,
-    KeyAction, LoadFile, SaveFile, SetDefault, SetNull, cells::Cells,
+    ChooseValue, CloneRow, CompareCells, DeleteRows, Edit, EditSql, FollowLink, GenerateUuid, Grid, GridEvent,
+    GridModel, KeyAction, LoadFile, SaveFile, SetDefault, SetNull, cells::Cells,
 };
 use crate::{clips, language::tr, settings::settings};
 
@@ -114,6 +114,9 @@ impl<M: GridModel> Cells<M> {
             let cell = self.model.can_edit(row, column);
             menu.when(cell, |menu| {
                 menu.item(with_key(tr!("Edit"), &Edit, |grid, window, cx| grid.edit(true, window, cx)))
+            })
+            .when(cell && self.model.takes_sql(), |menu| {
+                menu.item(with_key(tr!("Edit as SQL"), &EditSql, |grid, window, cx| grid.edit_sql(window, cx)))
             })
             .when(self.model.has_choices(row, column), |menu| {
                 menu.item(with_key(tr!("Choose Value"), &ChooseValue, |grid, window, cx| grid.choose(window, cx)))

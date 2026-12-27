@@ -10,6 +10,7 @@ use ripgrip_db::{
     Column, ColumnInfo, DbError, Engine, ResultSet, Table, Value, cell_file,
     choices::ChoicesFrom,
     compare_rows::{RowDifference, RowDifferences},
+    complete::identifier,
     condition,
     document::attribute,
     edit::{self, EditTarget, NewValue, RowChange, RowKey},
@@ -179,8 +180,27 @@ impl GridModel for TableData {
     fn is_default(&self, row: usize, column: usize) -> bool {
         match self.row(row).edits[column] {
             Edit::None => self.has_defaults() && self.row(row).loaded.is_none(),
-            Edit::Value => false,
+            Edit::Value | Edit::Sql => false,
             Edit::Default => true,
+        }
+    }
+    fn takes_sql(&self) -> bool {
+        self.target.as_ref().is_some_and(Destination::has_types)
+    }
+    fn is_sql(&self, row: usize, column: usize) -> bool {
+        self.row(row).edits[column] == Edit::Sql
+    }
+    fn to_sql(&self, row: usize, column: usize) -> String {
+        let (Some(Destination::Table(target)), Some(info)) = (&self.target, &self.info[column]) else {
+            return String::new();
+        };
+        let (edited, value) = (self.row(row), self.value(row, column));
+        match edited.edits[column] {
+            Edit::Sql => value.display().unwrap_or_default(),
+            Edit::Value => edit::literal(target.engine, value),
+            // Of all selected rows, each one starts from its own value.
+            Edit::None | Edit::Default if edited.loaded.is_some() => identifier(target.engine, &info.name),
+            Edit::None | Edit::Default => String::new(),
         }
     }
     fn is_editable(&self, column: usize) -> bool {
@@ -354,7 +374,7 @@ impl TableData {
     /// The links of a row, with the filter that finds the rows at the other end. Those
     /// that use the column come first.
     pub fn followed(&self, row: usize, column: usize) -> Vec<(&Link, String)> {
-        let filter = |link: &Link| link.condition(|column| self.value(row, column));
+        let filter = |link: &Link| link.condition(|column| self.known_value(row, column));
         let mut links: Vec<_> = self.links.iter().filter_map(|link| Some((link, filter(link)?))).collect();
         links.sort_by_key(|(link, _)| !link.uses(column));
         links
@@ -383,8 +403,19 @@ impl TableData {
     pub fn conditions_of(&self, row: usize, column: usize) -> Vec<Condition> {
         let (info, value) = (&self.result.columns[column], self.value(row, column));
         match self.filtered_by {
-            Some(engine) => condition::conditions(engine, info, value).into_iter().map(Condition::Sql).collect(),
+            Some(engine) => {
+                let conditions = condition::conditions(engine, info, self.known_value(row, column));
+                conditions.into_iter().map(Condition::Sql).collect()
+            }
             None => vec![Condition::Is(column, value.clone()), Condition::IsNot(column, value.clone())],
+        }
+    }
+
+    /// The value of a cell for the database. Until its SQL has run, that is the old one.
+    fn known_value(&self, row: usize, column: usize) -> &Value {
+        match self.is_sql(row, column) {
+            true => self.loaded_value(self.row(row), column).unwrap_or(&Value::Null),
+            false => self.value(row, column),
         }
     }
 
@@ -448,7 +479,9 @@ impl TableData {
     /// The database has the edits now, so they are no longer pending.
     pub fn accept(&mut self) {
         let kept = self.rows.iter().filter(|row| !row.deleted);
-        self.result.rows = kept.map(|row| row.values.clone()).collect();
+        // Only the database knows what has become of SQL.
+        let value = |(value, edit): (&Value, &Edit)| if *edit == Edit::Sql { Value::Null } else { value.clone() };
+        self.result.rows = kept.map(|row| row.values.iter().zip(&row.edits).map(value).collect()).collect();
         self.start();
     }
 
@@ -505,6 +538,13 @@ impl TableData {
             Some(_) => edit::read_cell(text, info, old),
         };
         self.set(row, column, value);
+    }
+
+    /// Puts SQL into a cell, which the server turns into a value.
+    pub fn enter_sql(&mut self, row: usize, column: usize, sql: &str) {
+        let edited = self.rows.change(self.visible[row]);
+        edited.edits[column] = Edit::Sql;
+        edited.values[column] = Value::Text(sql.to_owned());
     }
 
     /// Puts cells into the rows from this one on, and into these columns. Rows that are missing are
@@ -621,6 +661,7 @@ impl TableData {
                 && !self.is_default(row, column)
         };
         let cells = self.row(row).values.iter().enumerate().map(|(column, value)| match copies(column) {
+            true if self.is_sql(row, column) => (value.clone(), Edit::Sql),
             true => (value.clone(), Edit::Value),
             false => (Value::Null, Edit::None),
         });
@@ -687,7 +728,7 @@ impl TableData {
             None => return Ok(Vec::new()),
         };
         let key = |row: &EditRow| self.key_of(target.engine, row);
-        let cells = |row: &EditRow| -> Vec<(String, NewValue)> {
+        let cells = |row: &EditRow| -> Result<Vec<(String, NewValue)>, String> {
             let cells = self.info.iter().zip(row.values.iter().zip(&row.edits)).enumerate();
             let cells = cells.filter_map(|(index, (info, (value, edit)))| {
                 let info = info.as_ref()?;
@@ -696,21 +737,25 @@ impl TableData {
                     Edit::None => return None,
                     Edit::Value => NewValue::Value(edit::exact(target.engine, &self.result.columns[index], old, value)),
                     Edit::Default => NewValue::Default(info.default.clone()),
+                    Edit::Sql => {
+                        let sql = NewValue::sql(target.engine, &info.name, &value.display().unwrap_or_default());
+                        return Some(sql.map(|sql| (info.name.clone(), sql)));
+                    }
                 };
-                Some((info.name.clone(), value))
+                Some(Ok((info.name.clone(), value)))
             });
             cells.collect()
         };
         let sets_identity = |row: &EditRow| {
             let cells = &mut self.info.iter().flatten().zip(&row.edits);
-            cells.any(|(info, edit)| info.identity && *edit == Edit::Value)
+            cells.any(|(info, edit)| info.identity && matches!(edit, Edit::Value | Edit::Sql))
         };
         let (mut deletes, mut updates, mut inserts) = (Vec::new(), Vec::new(), Vec::new());
         for row in self.rows.iter().filter(|row| row.is_changed()) {
             match key(row) {
                 Some(key) if row.deleted => deletes.push(RowChange::Delete { key }),
-                Some(key) => updates.push(RowChange::Update { key, set: cells(row) }),
-                None => inserts.push(RowChange::Insert { values: cells(row), sets_identity: sets_identity(row) }),
+                Some(key) => updates.push(RowChange::Update { key, set: cells(row)? }),
+                None => inserts.push(RowChange::Insert { values: cells(row)?, sets_identity: sets_identity(row) }),
             }
         }
         Ok(deletes.into_iter().chain(updates).chain(inserts).map(|change| change.to_sql(target)).collect())
@@ -744,6 +789,9 @@ fn compare(a: &Value, b: &Value) -> Ordering {
             let number = |text: &str| text.parse::<f64>().unwrap_or(f64::NAN);
             number(a).total_cmp(&number(b))
         }
+        // A sort needs one order for all of them, and by their letters numbers have another one.
+        (Value::Number(_), _) => Ordering::Less,
+        (_, Value::Number(_)) => Ordering::Greater,
         _ => a.display().cmp(&b.display()),
     }
 }

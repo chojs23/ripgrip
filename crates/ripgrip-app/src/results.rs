@@ -1,6 +1,6 @@
 //! Query results, and the controls they share with table data.
 
-use std::path::PathBuf;
+use std::{collections::HashSet, path::PathBuf};
 
 use gpui_kit::{
     App, Bounds, Context, Div, Entity, EventEmitter, Pixels, SharedString, Subscription, Window,
@@ -462,16 +462,23 @@ pub fn exported(result: ripgrip_db::Result<(PathBuf, Outcome)>) -> Action {
 }
 
 pub fn copy_as(result: &ResultSet, format: Format, engine: Engine, table: &str) -> Vec<Action> {
-    match copied_as(result, format, engine, table) {
+    match copied_as(result, HashSet::new(), format, engine, table) {
         Ok((text, status)) => vec![Action::Copy(text), Action::Status(status)],
         Err(status) => vec![Action::Status(status)],
     }
 }
 
-/// The rows as a text for the clipboard, and what to tell the user about it.
-pub fn copied_as(result: &ResultSet, format: Format, engine: Engine, table: &str) -> Result<(String, Status), Status> {
+/// The rows as a text for the clipboard, and what to tell the user about it. In the cells of `sql`, as row and
+/// column, is SQL and no value.
+pub fn copied_as(
+    result: &ResultSet,
+    sql: HashSet<(usize, usize)>,
+    format: Format,
+    engine: Engine,
+    table: &str,
+) -> Result<(String, Status), Status> {
     let name = format.label().to_owned();
-    match export::to_string(result, format, engine, table) {
+    match export::to_string_with_sql(result, sql, format, engine, table) {
         Ok(text) => {
             let done = tr!("{rows} copied as {format}", rows = counted(result.rows.len(), "row"), format = name);
             Ok((text, Status { text: done, is_error: false }))

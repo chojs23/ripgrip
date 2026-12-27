@@ -311,6 +311,40 @@ async fn saves_grid_edits(server: Server) {
     assert_eq!(saved, [[Some("ada@example.com".into()), Some(tricky.into())], [Some("eve@example.com".into()), None]]);
 }
 
+/// The server computes the cells, and their results are what the way back starts from.
+async fn saves_cells_with_sql(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.shop().await;
+    run(&mut session, "INSERT INTO orders (customer_id, total) VALUES (1, 10)").await;
+    let folder = tempfile::tempdir().unwrap();
+    let store = Store::new(folder.path());
+    let catalog = Arc::new(session.introspect().await.unwrap());
+    let keeper = Keeper::new(store.clone(), fixture.source.clone(), Some(catalog.clone()));
+    let table = catalog.table(None, "orders").unwrap().1;
+    let target = EditTarget { engine, schema: fixture.schema.clone(), table: "orders".into() };
+    let key = RowKey::new([(&table.columns[0], &Value::Number("1".into()))].into_iter());
+    let sql = |column: &str, sql: &str| (column.to_owned(), NewValue::sql(engine, column, sql).unwrap());
+    let edits = [
+        RowChange::Update {
+            key,
+            set: vec![sql("total", "total * 1.5"), sql("customer_id", "SELECT MAX(id) FROM customers")],
+        },
+        RowChange::Insert {
+            values: vec![sql("customer_id", "SELECT MIN(id) FROM customers"), sql("total", "ABS(-2) + 3 -- five\n")],
+            sets_identity: false,
+        },
+    ];
+    let kept = session.apply_keeping(&edits.map(|edit| edit.to_sql(&target)), &keeper).await.unwrap();
+    assert_eq!(kept, Some(Kept::Rows { count: 1, missed: 0 }));
+    let computed = "SELECT COUNT(*) FROM orders WHERE customer_id = 2 AND total = 15 OR customer_id = 1 AND total = 5";
+    assert_eq!(rows(&mut session, computed).await, [[Some("2".into())]]);
+
+    let change = &store.changes(fixture.source.id).unwrap()[0];
+    let undo = session.find_undo(&store, &fixture.source, change, table, false).await.unwrap();
+    assert_eq!((undo.found.rows.len(), undo.newer), (1, 0));
+}
+
 async fn rolls_back_a_manual_transaction(server: Server) {
     let fixture = Fixture::new(server).await;
     let mut session = fixture.shop().await;
@@ -2722,6 +2756,7 @@ for_each_engine!(
     introspects_the_structure,
     pages_through_a_query,
     saves_grid_edits,
+    saves_cells_with_sql,
     rolls_back_a_manual_transaction,
     finds_the_table_behind_a_query,
     imports_a_file,

@@ -2,15 +2,11 @@
 //! statement this is.
 
 use gpui_kit::{
-    AnyElement, App, Context, Pixels, Role, SharedString, StyledText,
-    base::TestSupportExt as _,
-    component::{ActiveTheme as _, input::RopeExt as _},
-    div,
-    prelude::*,
-    px,
+    AnyElement, App, Context, Pixels, Role, SharedString, base::TestSupportExt as _, component::input::RopeExt as _,
+    div, prelude::*, px,
 };
 
-use super::{SqlEditor, highlight::runs};
+use super::{SqlEditor, highlight::colored};
 use crate::{
     settings::settings,
     theme::{dp, palette},
@@ -63,9 +59,6 @@ impl SqlEditor {
             let start = state.text().line_start_offset(line);
             let text: String = state.text().slice(start..state.text().line_end_offset(line)).to_string();
             let text: String = text.chars().take(WIDTH).collect();
-            let theme = &cx.theme().highlight_theme;
-            let styles = runs(&text, self.dialect()).into_iter();
-            let styles = styles.filter_map(|(range, name)| Some((range, theme.style(name?)?))).collect::<Vec<_>>();
             div()
                 .id(("pinned", line))
                 .role(Role::Button)
@@ -76,7 +69,7 @@ impl SqlEditor {
                 .cursor_pointer()
                 .hover(|row| row.bg(colors.hover))
                 .on_click(cx.listener(move |editor, _, _, cx| editor.jump(start, cx)))
-                .child(StyledText::new(text).with_highlights(styles))
+                .child(colored(text, self.dialect(), cx))
         });
         let lines = div()
             .absolute()

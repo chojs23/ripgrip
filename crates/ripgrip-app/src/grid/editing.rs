@@ -19,6 +19,10 @@ impl<M: GridModel> Grid<M> {
         matches!(self.cells(cx).editing, Some(Editing { editor: Editor::List(_), .. }))
     }
 
+    fn is_editing_sql(&self, cx: &App) -> bool {
+        matches!(self.cells(cx).editing, Some(Editing { editor: Editor::Sql, .. }))
+    }
+
     /// Whether the current cell can be changed.
     pub fn can_edit(&self, cx: &App) -> bool {
         let cells = self.cells(cx);
@@ -28,12 +32,28 @@ impl<M: GridModel> Grid<M> {
     /// Opens the cell editor. Typing on a selected cell replaces its value, so then
     /// the editor starts empty.
     pub(super) fn edit(&mut self, keep: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_editing(cx) || !self.can_edit(cx) {
+        let Some((row, column)) = self.current(cx).filter(|_| !self.is_editing(cx) && self.can_edit(cx)) else {
             return;
+        };
+        let model = self.model(cx);
+        if keep && model.is_sql(row, column) {
+            return self.edit_sql(window, cx);
         }
-        let cells = self.cells(cx);
-        let Some((_, cell)) = cells.selection else { return };
-        let text = cells.model.value(cell.0, cells.shown[cell.1]).display().filter(|_| keep).unwrap_or_default();
+        let text = model.value(row, column).display().filter(|_| keep).unwrap_or_default();
+        self.open_editor(Editor::Text, text, window, cx);
+    }
+
+    /// Opens the cell editor for SQL that takes the place of the value.
+    pub(super) fn edit_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let can_edit = !self.is_editing(cx) && self.can_edit(cx) && self.model(cx).takes_sql();
+        let Some((row, column)) = self.current(cx).filter(|_| can_edit) else { return };
+        // The field has one line, and would put the words of two lines together.
+        let sql = self.model(cx).to_sql(row, column).replace(['\r', '\n'], " ");
+        self.open_editor(Editor::Sql, sql, window, cx);
+    }
+
+    fn open_editor(&mut self, kind: Editor, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((_, cell)) = self.cells(cx).selection else { return };
         self.opened_with.clone_from(&text);
         self.editor.update(cx, |editor, cx| {
             let end = text.len();
@@ -41,7 +61,7 @@ impl<M: GridModel> Grid<M> {
             editor.set_selected_range(end..end, cx);
             editor.focus(window, cx);
         });
-        self.update_cells(cx, |cells| cells.editing = Some(Editing { cell, editor: Editor::Text }));
+        self.update_cells(cx, |cells| cells.editing = Some(Editing { cell, editor: kind }));
     }
 
     /// Asks for the list of what can stand in the current cell, or closes it again. What the user has typed into the
@@ -51,7 +71,7 @@ impl<M: GridModel> Grid<M> {
             return self.cancel_edit(window, cx);
         }
         let has_choices = self.current(cx).is_some_and(|(row, column)| self.model(cx).has_choices(row, column));
-        if has_choices {
+        if has_choices && !self.is_editing_sql(cx) {
             let typed = self.typed(cx).unwrap_or_default();
             self.close_editor(cx);
             cx.emit(GridEvent::Choose(typed));
@@ -95,9 +115,14 @@ impl<M: GridModel> Grid<M> {
     /// The text in the cell editor, if it is open and there is something new in it.
     pub(super) fn typed(&self, cx: &App) -> Option<String> {
         let cells = self.cells(cx);
-        let Editing { cell: (row, column), editor: Editor::Text } = *cells.editing.as_ref()? else { return None };
-        let column = cells.shown[column];
+        let Editing { cell: (row, column), editor } = cells.editing.as_ref()?;
+        let (row, column) = (*row, cells.shown[*column]);
         let text = self.editor.read(cx).value().to_string();
+        match editor {
+            Editor::Text => {}
+            Editor::Sql => return (self.opened_with != text).then_some(text),
+            Editor::List(_) => return None,
+        }
         // Leaving a cell unchanged must not turn NULL into an empty string.
         let before = self.model(cx).value(row, column).display().unwrap_or_default();
         // What this cell has already can be new for the others.
@@ -116,7 +141,10 @@ impl<M: GridModel> Grid<M> {
         if let Some(text) = self.typed(cx) {
             let cell = cells.edited().map(|(row, column)| (row, cells.shown[column]));
             let cells = if self.fills_selection(cx) { self.editable_cells(cx) } else { cell.into_iter().collect() };
-            cx.emit(GridEvent::Edit(vec![(cells, text)]));
+            cx.emit(match self.is_editing_sql(cx) {
+                true => GridEvent::EditSql(cells, text),
+                false => GridEvent::Edit(vec![(cells, text)]),
+            });
         }
         self.close_editor(cx);
     }

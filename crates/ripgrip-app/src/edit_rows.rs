@@ -25,6 +25,8 @@ pub enum Edit {
     Value,
     /// Brings a saved row back to the default, or takes a field away from a document.
     Default,
+    /// The text in `values` is SQL, and the server computes the value.
+    Sql,
 }
 
 impl EditRow {

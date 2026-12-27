@@ -53,7 +53,7 @@ use self::{
 pub use self::{
     below::PlaceId,
     field::{ClauseField, FieldEvent},
-    highlight::runs,
+    highlight::{colored, runs},
     places::Places,
     problems::Finding,
 };

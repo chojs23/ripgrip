@@ -57,6 +57,18 @@ pub trait GridModel: 'static {
     fn is_default(&self, _row: usize, _column: usize) -> bool {
         false
     }
+    /// Whether SQL can stand in the place of a value.
+    fn takes_sql(&self) -> bool {
+        false
+    }
+    /// The text of the cell is SQL, which the server turns into a value later.
+    fn is_sql(&self, _row: usize, _column: usize) -> bool {
+        false
+    }
+    /// What the user starts from when they want SQL in this cell.
+    fn to_sql(&self, _row: usize, _column: usize) -> String {
+        String::new()
+    }
     fn is_editable(&self, _column: usize) -> bool {
         false
     }

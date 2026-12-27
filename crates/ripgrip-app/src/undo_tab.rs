@@ -97,9 +97,12 @@ impl UndoTab {
                 DataEvent::Choose(search) => {
                     ChoiceList::open(&tab.data, search, &tab.source, &tab.workspace, window, cx)
                 }
-                DataEvent::Refused(_)
-                | DataEvent::Reverted
-                | DataEvent::Follow { .. }
+                DataEvent::Refused(problem) => {
+                    tab.error = Some(problem.clone());
+                    cx.notify();
+                }
+                DataEvent::Reverted => tab.error = None,
+                DataEvent::Follow { .. }
                 | DataEvent::ExportRelated(_)
                 | DataEvent::Filter(_)
                 | DataEvent::Summarize { .. }

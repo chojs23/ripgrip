@@ -79,6 +79,8 @@ pub enum GridEvent {
     },
     /// Put text into cells of the model, the same one into all cells of a part.
     Edit(Vec<(Vec<(usize, usize)>, String)>),
+    /// Put SQL into all of these cells of the model.
+    EditSql(Vec<(usize, usize)>, String),
     /// Open the list of what can stand in the current cell, and look for this text in it.
     Choose(String),
     /// Put these cells into the rows from this one on, and into these columns.
@@ -142,6 +144,7 @@ actions!(
     grid,
     [
         Edit,
+        EditSql,
         ChooseValue,
         EditNext,
         CancelEdit,
@@ -196,6 +199,7 @@ pub fn commands() -> Vec<Command> {
     let area = Area::Grid;
     let go_to_row = if cfg!(target_os = "macos") { "cmd-l" } else { "ctrl-g" };
     vec![
+        Command::new(area, "data.sql", "Edit as SQL", "shift-f2", EditSql),
         Command::new(area, "data.choose", "Choose Value", "alt-down", ChooseValue),
         Command::new(area, "data.null", "Set NULL", "secondary-alt-n", SetNull),
         Command::new(area, "data.default", "Set DEFAULT", "secondary-alt-d", SetDefault),
@@ -459,6 +463,11 @@ impl<M: GridModel> Grid<M> {
     /// The columns of the model in the order on the screen, without the hidden ones.
     pub fn shown_columns<'a>(&self, cx: &'a App) -> &'a [usize] {
         &self.cells(cx).shown
+    }
+
+    /// The one that the rows come from.
+    pub fn engine(&self, cx: &App) -> Engine {
+        self.cells(cx).engine
     }
 
     /// The text of a cell, and whether it stands for a value or describes it.
@@ -748,6 +757,7 @@ impl<M: GridModel> Render for Grid<M> {
             .on_action(cx.listener(Self::on_move))
             .on_action(cx.listener(Self::on_go_to_row))
             .on_action(cx.listener(Self::on_edit))
+            .on_action(cx.listener(|grid, _: &EditSql, window, cx| grid.edit_sql(window, cx)))
             .on_action(cx.listener(|grid, _: &ChooseValue, window, cx| grid.choose(window, cx)))
             .on_action(cx.listener(Self::on_edit_next))
             .on_action(cx.listener(Self::on_cancel_edit))
