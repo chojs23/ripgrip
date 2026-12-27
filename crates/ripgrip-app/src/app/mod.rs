@@ -2,6 +2,7 @@
 
 mod bookmarks;
 mod commands;
+mod compare_results;
 mod compare_texts;
 mod ddl;
 mod find_in_files;
@@ -737,6 +738,7 @@ impl MainWindow {
                 let tab = Tab::CompareRows(self.follow(tab, window, cx));
                 self.add_tab(tab, window, cx);
             }
+            Action::CompareResult(result) => self.compare_result(*result, window, cx),
             Action::ShowChanges(root) => self.show_changes(*root, window, cx),
             Action::UndoChange { source: id, change } => {
                 let database = (*id != change.source).then_some(change.database.as_str());
@@ -1719,6 +1721,7 @@ impl MainWindow {
             Some(
                 Tab::Ddl(_)
                 | Tab::Compare(_)
+                | Tab::CompareResults(_)
                 | Tab::Diagram(_)
                 | Tab::Status(_)
                 | Tab::Checkup(_)
@@ -1803,7 +1806,7 @@ impl MainWindow {
             Some(Tab::Memory(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
             Some(Tab::Channels(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
             Some(Tab::Debug(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
-            Some(Tab::Console(_) | Tab::Waiting(_)) | None => {}
+            Some(Tab::Console(_) | Tab::CompareResults(_) | Tab::Waiting(_)) | None => {}
         }
     }
 

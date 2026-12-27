@@ -83,6 +83,14 @@ impl Output {
         })
     }
 
+    pub fn named_results(&self, cx: &App) -> Vec<(SharedString, Entity<ResultView>)> {
+        let result = |tab: &PaneTab| match &tab.pane {
+            Pane::Result(result) => Some((tab.title(cx), result.clone())),
+            Pane::Plan(_) => None,
+        };
+        self.tabs.iter().filter_map(result).collect()
+    }
+
     /// What to show instead of the log.
     pub fn shown(&self) -> Option<&Pane> {
         Some(&self.tabs.get(self.shown?)?.pane)
@@ -179,6 +187,7 @@ impl Output {
     fn tab(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let PaneTab { pane, is_pinned, .. } = &self.tabs[index];
         let (id, is_pinned, title) = (pane.id(), *is_pinned, self.tabs[index].title(cx));
+        let result = if let Pane::Result(result) = pane { Some(result.clone()) } else { None };
         let icon = if let Pane::Plan(_) = pane { IconName::ListTree } else { IconName::Table };
         let is_shown = self.shown == Some(index);
         let element = tab(("pane", id).into(), icon, palette(cx).link, title.clone(), is_shown, cx)
@@ -211,6 +220,12 @@ impl Output {
                 };
                 menu.item(item(pin, Rc::new(set_pin)))
                     .item(item(tr!("Rename…"), Rc::new(move |output, window, cx| output.rename(id, window, cx))))
+                    .when_some(result.clone(), |menu, result| {
+                        let compare = move |_: &mut Output, _: &mut Window, cx: &mut Context<Output>| {
+                            result.update(cx, |result, cx| result.compare(cx));
+                        };
+                        menu.item(item(tr!("Compare With…"), Rc::new(compare)))
+                    })
                     .separator()
                     .item(item(tr!("Close"), Rc::new(move |output, window, cx| output.close(vec![id], window, cx))))
                     .item(

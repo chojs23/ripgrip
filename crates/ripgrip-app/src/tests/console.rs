@@ -27,6 +27,68 @@ fn a_pinned_result_stays_next_to_new_ones() {
 }
 
 #[test]
+fn two_results_are_compared_row_by_row() {
+    let mut app = Driver::open_editor(
+        "-- Before\nSELECT id, name, city FROM customers WHERE id < 6;\n\n-- After\n\
+         SELECT vip, name, iif(id = 4, 'Delft', city) AS city, id FROM customers WHERE id <> 2|",
+    );
+    app.key("secondary-a");
+    app.key("secondary-enter");
+    app.until_role(Role::Tab, "After");
+    app.choose_in_menu(Role::Tab, "After", "Compare With…");
+    app.until_label("1 changed");
+    app.until_label("1 only in the first");
+    app.until_label("1 only in the second");
+    app.until_label("3 the same");
+    app.until_label("Not compared: vip");
+    app.screenshot("compare results");
+    assert_eq!([app.copy_cell("id", 0), app.copy_cell("id", 1), app.copy_cell("id", 2)], ["2", "4", "6"]);
+    assert_eq!(app.copy_cell("city", 1), "Delft");
+
+    app.click("Show Same Rows");
+    assert_eq!(app.copy_cell("name", 0), "Ada Park");
+    app.screenshot("compare results with same rows");
+    app.click("Key: id");
+    app.screenshot("compare results key");
+    app.click_role(Role::MenuItem, "Row number");
+    app.until_label("4 changed");
+}
+
+#[test]
+fn a_result_is_compared_with_one_of_another_data_source() {
+    let mut app = Driver::open_files(&[("shop", SHOP), ("staging", SHOP)]);
+    for (source, sql) in
+        [("staging", "SELECT * FROM orders; SELECT * FROM customers"), ("shop", "SELECT * FROM orders")]
+    {
+        app.open_tree_item(source);
+        app.until_role(Role::TreeItem, "orders");
+        app.choose_in_menu(Role::TreeItem, source, "New Query Console");
+        app.type_text(sql);
+        app.key("secondary-a");
+        app.key("secondary-enter");
+        app.until_role(Role::Tab, sql.rsplit(' ').next().unwrap());
+        app.open_tree_item(source);
+    }
+    app.click("Compare With…");
+    app.until_label("console · staging · 6 rows");
+    app.screenshot("compare results pick");
+    app.type_text("orders");
+    app.key("enter");
+    app.until_label("Both have the same 500 rows");
+    app.until_label("Loaded rows only");
+    app.screenshot("compare results of two sources");
+
+    // It keeps its rows when a result is gone.
+    let tabs = app.tabs();
+    let console = tabs.iter().find(|tab| tab.contains("staging") && tab.contains("console")).unwrap();
+    app.click_role(Role::Tab, console);
+    app.choose_in_menu(Role::Tab, "orders", "Close");
+    app.click_role(Role::Tab, "orders Data Compare");
+    app.click("Show Same Rows");
+    assert_eq!(app.copy_cell("status", 0), "paid");
+}
+
+#[test]
 fn a_part_of_the_sql_can_be_picked_to_run() {
     let mut app = Driver::open_editor(
         "SELECT 1 AS one;\n\nSELECT count(*) AS big FROM (SELECT * FROM orders WHERE| total > 1000);\n\nSELECT 3 AS three",

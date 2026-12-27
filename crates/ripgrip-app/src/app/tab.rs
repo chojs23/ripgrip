@@ -10,6 +10,7 @@ use crate::{
     app::waiting::WaitingTab,
     channels_tab::ChannelsTab,
     checkup_tab::CheckupTab,
+    compare_results_tab::CompareResultsTab,
     compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
     console::ConsoleTab,
@@ -24,6 +25,7 @@ use crate::{
     memory_tab::MemoryTab,
     output::Output,
     redis_tab::RedisTab,
+    results::ResultView,
     status_tab::StatusTab,
     table_tab::TableTab,
     theme::{self, Palette},
@@ -38,6 +40,7 @@ pub enum Tab {
     Ddl(Entity<DdlTab>),
     Compare(Entity<CompareTab>),
     CompareRows(Entity<CompareRowsTab>),
+    CompareResults(Entity<CompareResultsTab>),
     Undo(Entity<UndoTab>),
     Search(Entity<DataSearchTab>),
     Diagram(Entity<DiagramTab>),
@@ -60,6 +63,7 @@ macro_rules! with_view {
             Tab::Ddl($view) => $result,
             Tab::Compare($view) => $result,
             Tab::CompareRows($view) => $result,
+            Tab::CompareResults($view) => $result,
             Tab::Undo($view) => $result,
             Tab::Search($view) => $result,
             Tab::Diagram($view) => $result,
@@ -114,6 +118,7 @@ impl Tab {
             Tab::Ddl(tab) => &tab.read(cx).source,
             Tab::Compare(tab) => &tab.read(cx).source,
             Tab::CompareRows(tab) => &tab.read(cx).source,
+            Tab::CompareResults(tab) => &tab.read(cx).source,
             Tab::Undo(tab) => &tab.read(cx).source,
             Tab::Search(tab) => &tab.read(cx).source,
             Tab::Diagram(tab) => &tab.read(cx).source,
@@ -138,6 +143,7 @@ impl Tab {
             Tab::Ddl(_)
             | Tab::Compare(_)
             | Tab::CompareRows(_)
+            | Tab::CompareResults(_)
             | Tab::Undo(_)
             | Tab::Search(_)
             | Tab::Diagram(_)
@@ -181,7 +187,12 @@ impl Tab {
             Tab::Waiting(tab) => return Some(tab.read(cx).saved.clone()),
             // Nobody wants a server to be measured because the app starts.
             Tab::Memory(_) => return None,
-            Tab::Compare(_) | Tab::CompareRows(_) | Tab::Undo(_) | Tab::Search(_) | Tab::Debug(_) => return None,
+            Tab::Compare(_)
+            | Tab::CompareRows(_)
+            | Tab::CompareResults(_)
+            | Tab::Undo(_)
+            | Tab::Search(_)
+            | Tab::Debug(_) => return None,
         };
         Some(SavedTab::new(self.source(cx), content))
     }
@@ -194,6 +205,7 @@ impl Tab {
             (_, Some(saved)) => names(&saved.content, source),
             (Tab::Compare(tab), None) => with_source(tab.read(cx).title(), source),
             (Tab::CompareRows(tab), None) => with_source(tab.read(cx).title(), source),
+            (Tab::CompareResults(tab), None) => with_source(tab.read(cx).title(), source),
             (Tab::Undo(tab), None) => with_source(tab.read(cx).title(), source),
             (Tab::Search(tab), None) => with_source(tab.read(cx).title(), source),
             (Tab::Debug(tab), None) => with_source(tab.read(cx).title(), source),
@@ -233,6 +245,16 @@ impl Tab {
         }
     }
 
+    /// The results of queries in it, with their names.
+    pub fn results(&self, cx: &App) -> Vec<(SharedString, Entity<ResultView>)> {
+        let mut results = self.output(cx).map(|output| output.read(cx).named_results(cx)).unwrap_or_default();
+        if let Some(console) = self.console(cx) {
+            let below = console.read(cx).results_below(None, cx);
+            results.extend(below.into_iter().map(|result| (result.read(cx).title.clone().into(), result)));
+        }
+        results
+    }
+
     /// What its session has done, if it has one of its own.
     pub fn journal(&self, cx: &App) -> Option<Entity<Journal>> {
         match self {
@@ -245,9 +267,13 @@ impl Tab {
             Tab::Memory(tab) => Some(tab.read(cx).journal()),
             Tab::Search(tab) => tab.read(cx).journal.clone(),
             Tab::Debug(tab) => Some(tab.read(cx).journal.clone()),
-            Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Undo(_) | Tab::Diagram(_) | Tab::Waiting(_) => {
-                None
-            }
+            Tab::Ddl(_)
+            | Tab::Compare(_)
+            | Tab::CompareRows(_)
+            | Tab::CompareResults(_)
+            | Tab::Undo(_)
+            | Tab::Diagram(_)
+            | Tab::Waiting(_) => None,
         }
     }
 

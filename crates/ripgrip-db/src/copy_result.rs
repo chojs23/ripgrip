@@ -130,17 +130,22 @@ fn type_name(from: Engine, to: Engine, result: &ResultSet, index: usize, catalog
         // Without a length, there is only one.
         return if column.type_name == "bit" { "varbit".into() } else { column.type_name.clone() };
     }
-    family(from, column, result.rows.iter().map(|row| &row[index])).name(to, false)
+    let family = match family(from, column, result.rows.iter().map(|row| &row[index])) {
+        // MySQL does not tell the length.
+        Family::Char(_) if !column.type_name.contains('(') => Family::Text,
+        family => family,
+    };
+    family.name(to, false)
 }
 
 /// What a calculated column holds. Some databases do not tell, and then the loaded rows do.
-fn family<'a>(engine: Engine, column: &Column, values: impl Iterator<Item = &'a Value> + Clone) -> Family {
+pub(crate) fn family<'a>(engine: Engine, column: &Column, values: impl Iterator<Item = &'a Value> + Clone) -> Family {
     if engine.is_relational() && !column.type_name.is_empty() {
-        let family = Family::of(engine, &column.type_name);
+        // Results of PostgreSQL call every `char` that. In a table, it is one that has no limit.
+        let type_name = if column.type_name == "bpchar" { "character" } else { &column.type_name };
+        let family = Family::of(engine, type_name);
         return match family {
             Family::Text if column.kind == ValueKind::Binary => Family::Bytes,
-            // MySQL does not tell the length.
-            Family::Char(_) if !column.type_name.contains('(') => Family::Text,
             family => family,
         };
     }

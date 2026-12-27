@@ -175,6 +175,13 @@ pub struct ResultSet {
     pub has_more: bool,
 }
 
+impl ResultSet {
+    /// Whether these are not all rows.
+    pub fn is_part(&self) -> bool {
+        self.has_more || self.offset > 0
+    }
+}
+
 /// Gathers rows in memory, up to a limit.
 pub struct Collector {
     window: Window,

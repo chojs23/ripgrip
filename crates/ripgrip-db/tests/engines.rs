@@ -19,6 +19,7 @@ use ripgrip_db::{
     checkup::{self, Check, Finding},
     choices::ChoicesFrom,
     compare::{Change, Comparison},
+    compare_results::{LoadedRows, ResultComparison},
     compare_rows::{RowChanges, RowComparison, RowDifference, RowDifferences, compare_rows},
     complete, condition,
     copy::TableCopy,
@@ -1430,6 +1431,33 @@ async fn makes_the_rows_of_a_table_like_another(server: Server) {
     assert_eq!((found.rows, found.same), (vec![], 1199));
 }
 
+/// Databases write the same values in different ways.
+async fn compares_a_result_with_one_of_another_engine(server: Server) {
+    let load = async |server: Server| {
+        let (engine, fixture) = (server.engine(), Fixture::new(server).await);
+        let mut session = fixture.session().await;
+        let (code, time, json) = match engine {
+            Engine::Postgres | Engine::Cockroach => ("CHAR(5)", "TIMESTAMP", "JSONB"),
+            Engine::Mysql => ("CHAR(5)", "DATETIME(3)", "JSON"),
+            // It sends a `char` as `nvarchar` if the database has UTF-8.
+            Engine::SqlServer => ("NCHAR(5)", "DATETIME2(3)", "NVARCHAR(MAX)"),
+            _ => ("CHAR(5)", "TIMESTAMP", "JSON"),
+        };
+        let columns =
+            format!("code {code}, price DECIMAL(10, 2), made {time}, about {json}, sold BOOLEAN DEFAULT TRUE");
+        run(&mut session, &format!("CREATE TABLE things ({columns})")).await;
+        let row = "2.50, '2024-03-01 00:30:00.500', '{\"a\":[1, 2]}'";
+        let insert = "INSERT INTO things (code, price, made, about) VALUES";
+        run(&mut session, &format!("{insert} ('one', {row}), ('two', {row})")).await;
+        let (mut results, _) = session.query("SELECT * FROM things ORDER BY code", Window::ALL).await.unwrap();
+        LoadedRows { engine, result: results.remove(0), primary_key: Vec::new() }
+    };
+    let comparison = ResultComparison::new([load(server).await, load(Server::Sqlite).await]).unwrap();
+    assert_eq!(comparison.key, [0]);
+    let found = comparison.compare(false);
+    assert_eq!((found.rows, found.same), (vec![], 2));
+}
+
 /// The newer schema has another type, a check, a view of a view and a routine. The older
 /// one has a row that has to stay.
 async fn makes_a_schema_like_another(server: Server) {
@@ -2779,6 +2807,7 @@ for_each_engine!(
     fills_tables_with_made_up_rows,
     makes_a_schema_like_another,
     makes_the_rows_of_a_table_like_another,
+    compares_a_result_with_one_of_another_engine,
     writes_statements_for_a_table,
     shows_how_to_create_a_table,
     explains_a_statement,

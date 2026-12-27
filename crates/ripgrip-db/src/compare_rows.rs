@@ -50,7 +50,7 @@ pub enum RowDifference {
     Missing(Vec<Value>),
     Changed {
         row: Vec<Value>,
-        /// Positions in the row, with the values of the model.
+        /// Positions in the row, with the values of the model. None if the row is the same.
         changes: Vec<(usize, Value)>,
     },
     Extra(Vec<Value>),
@@ -286,11 +286,7 @@ impl<'a> Matcher<'a> {
         } else {
             self.floats.shorten(&mut row);
         }
-        let mut key = Vec::new();
-        for &index in &self.comparison.key {
-            let text = self.readings[index].read(&row[index]);
-            push(&mut key, u8::from(text.is_some()), &text.unwrap_or_default());
-        }
+        let key = key_of(self.comparison.key.iter().map(|&index| (self.readings[index], &row[index])));
         let other = 1 - side;
         if let Some(packed) = self.waiting[other].remove(&key) {
             self.size -= key.len() + packed.len();
@@ -321,10 +317,8 @@ impl<'a> Matcher<'a> {
     }
 
     fn pair(&mut self, model: Vec<Value>, target: Vec<Value>) {
-        let is_same = |index: usize| {
-            let (model, target, reading) = (&model[index], &target[index], self.readings[index]);
-            self.is_ignored[index] || model == target || reading.read(model) == reading.read(target)
-        };
+        let is_same =
+            |index: usize| self.is_ignored[index] || self.readings[index].is_same(&model[index], &target[index]);
         let differs: Vec<bool> = (0..target.len()).map(|index| !is_same(index)).collect();
         if !differs.contains(&true) {
             return self.found.same += 1;
@@ -400,14 +394,23 @@ impl Eq for Key {}
 
 /// Whether two values of a column are the same, even if two sessions write them in different ways.
 pub(crate) fn is_same(engine: Engine, type_name: &str, one: &Value, other: &Value) -> bool {
-    let reading = Reading::of([Family::of(engine, type_name), Family::of(engine, type_name)]);
-    one == other || reading.read(one) == reading.read(other)
+    Reading::of([Family::of(engine, type_name), Family::of(engine, type_name)]).is_same(one, other)
+}
+
+/// The same bytes for all rows with the same values in the columns of a key.
+pub(crate) fn key_of<'a>(cells: impl Iterator<Item = (Reading, &'a Value)>) -> Vec<u8> {
+    let mut key = Vec::new();
+    for (reading, value) in cells {
+        let text = reading.read(value);
+        push(&mut key, u8::from(text.is_some()), &text.unwrap_or_default());
+    }
+    key
 }
 
 /// Databases write the same value in different ways, such as `1.50` and `1.5`. This is how
 /// to look through that.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Reading {
+pub(crate) enum Reading {
     Flag,
     Number,
     Time,
@@ -418,7 +421,7 @@ enum Reading {
 }
 
 impl Reading {
-    fn of(families: [Family; 2]) -> Self {
+    pub fn of(families: [Family; 2]) -> Self {
         let has = |test: fn(&Family) -> bool| families.iter().any(test);
         match () {
             () if has(|family| *family == Family::Bool) => Reading::Flag,
@@ -428,6 +431,10 @@ impl Reading {
             () if has(|family| matches!(family, Family::Char(_))) => Reading::Padded,
             () => Reading::Text,
         }
+    }
+
+    pub fn is_same(self, one: &Value, other: &Value) -> bool {
+        one == other || self.read(one) == self.read(other)
     }
 
     /// The same bytes for the same value. `None` for NULL.

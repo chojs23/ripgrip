@@ -405,7 +405,7 @@ impl ConsoleTab {
     }
 
     /// The results below all statements, or below some of those in the editor that the user is in.
-    fn results_below(&self, statements: Option<&[Range<usize>]>, cx: &App) -> Vec<Entity<ResultView>> {
+    pub fn results_below(&self, statements: Option<&[Range<usize>]>, cx: &App) -> Vec<Entity<ResultView>> {
         let editors = self.editors.iter().map(|other| &other.editor);
         let editors = editors.filter(|editor| statements.is_none() || **editor == self.editor);
         let outputs = editors.flat_map(|editor| editor.read(cx).outputs(statements, cx));

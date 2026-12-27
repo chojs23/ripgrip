@@ -17,7 +17,9 @@ use gpui_kit::{
     px,
 };
 use ripgrip_db::{
-    Catalog, DataSource, Engine, Outcome, ResultSet, edit,
+    Catalog, DataSource, Engine, Outcome, ResultSet,
+    compare_results::LoadedRows,
+    edit,
     export::{self, FileFormat, Format},
     navigate,
     related::ChosenRows,
@@ -30,6 +32,7 @@ use crate::{
     app::OpenCsvFormats,
     data_view::{DataEvent, DataView, edit_buttons, notes, panel_toggles, picture_toggles, totals, view_options},
     files::choose_new_file,
+    grid::GridModel as _,
     language::{self, counted, tr},
     settings::{self, settings},
     table_data::{Arrangement, TableData},
@@ -279,6 +282,22 @@ impl ResultView {
         self.result(cx).offset
     }
 
+    pub fn left(&self) -> Option<Uuid> {
+        self.left
+    }
+
+    /// The rows as the database has sent them, without the edits of the user.
+    pub fn loaded(&self, cx: &App) -> LoadedRows {
+        let data = self.data.read(cx).data(cx);
+        let primary_key = (0..data.result.columns.len()).filter(|&column| data.is_key(column)).collect();
+        LoadedRows { engine: self.engine, result: data.result.clone(), primary_key }
+    }
+
+    /// Asks for a comparison with another result.
+    pub fn compare(&mut self, cx: &mut Context<Self>) {
+        cx.emit(Action::CompareResult(cx.entity_id()));
+    }
+
     fn load(&mut self, movement: PageMove, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.weak_entity();
         self.data.update(cx, |data, cx| {
@@ -330,6 +349,10 @@ impl Render for ResultView {
         let exports = export_menus(self.engine, self.has_pages, cx, move |target, window, cx| {
             let _ = view.update(cx, |view, cx| view.export(target, window, cx));
         });
+        let compare = self.has_pages.then(|| {
+            icon_button(IconName::GitCompare, tr!("Compare With…"), true, cx)
+                .on_click(cx.listener(|view, _, _, cx| view.compare(cx)))
+        });
         let editable = self.data.read(cx).is_editable(cx);
         let edits = editable.then(|| edit_buttons(&self.data, !self.busy, window, cx));
         let filter = Input::new(&self.filter).aria_label(tr!("Filter loaded rows")).with_size(Size::Small).w(dp(180.));
@@ -338,6 +361,7 @@ impl Render for ResultView {
             .child(toolbar_separator(cx))
             .children(edits)
             .child(exports)
+            .children(compare)
             .child(totals(&self.data, cx))
             .child(notes(&self.data, window, cx))
             .child(filter)
@@ -402,6 +426,11 @@ pub fn page_label(result: &ResultSet, total: Option<&str>) -> String {
         None => (offset + rows).to_string(),
     };
     tr!("{first}-{last} of {all}", first = offset + 1, last = offset + rows, all = of)
+}
+
+/// "6 rows", or which ones if there are more.
+pub fn rows_label(result: &ResultSet) -> String {
+    if result.is_part() { page_label(result, None) } else { counted(result.rows.len(), "row") }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

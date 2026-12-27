@@ -26,7 +26,7 @@ impl MainWindow {
         Some(Own { name: name.into(), editor: tab.editor(cx)?, part: None })
     }
 
-    fn note(&mut self, text: String, cx: &mut Context<Self>) {
+    pub(super) fn note(&mut self, text: String, cx: &mut Context<Self>) {
         self.say(Status { text, is_error: false }, cx);
     }
 

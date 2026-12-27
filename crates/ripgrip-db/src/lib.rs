@@ -5,7 +5,7 @@
 //! - [`Catalog`]: the introspected schemas, tables and columns
 //! - [`structure`]: a whole schema as SQL
 //! - [`client_tools`]: runs `pg_dump` and its like
-//! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`guess`], [`copy`], [`copy_result`], [`compare`], [`compare_rows`],
+//! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`guess`], [`copy`], [`copy_result`], [`compare`], [`compare_rows`], [`compare_results`],
 //!   [`chart`], [`diagram`], [`code`], [`complete`], [`find`] and [`navigate`]: features built on top of those
 //! - [`cloud`]: finds the databases of an AWS account
 //! - [`choices`]: what can stand in a column, to pick from
@@ -38,6 +38,7 @@ pub mod cloud;
 mod cluster;
 pub mod code;
 pub mod compare;
+pub mod compare_results;
 pub mod compare_rows;
 pub mod complete;
 pub mod condition;

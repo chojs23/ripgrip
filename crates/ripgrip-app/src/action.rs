@@ -1,5 +1,6 @@
 use std::{path::PathBuf, sync::Arc};
 
+use gpui_kit::EntityId;
 use ripgrip_db::{
     Bookmark, Console, DbObject, Engine, ForeignKey, Panel, ResultSet, SavedTab, Secret, SourceColor, change::Item,
     grants::Securable, key_commands::span_text, keys::KeyKind, related::ChosenRows, source_folders::Moved,
@@ -158,6 +159,8 @@ pub enum Action {
         source: Uuid,
         table: DbObject,
     },
+    /// Opens a tab that shows which rows differ between this result of a query and another one.
+    CompareResult(EntityId),
     /// Lists what can be undone in this data source.
     ShowChanges(Uuid),
     /// Opens a tab that puts the rows of a statement back.
@@ -292,7 +295,7 @@ impl CopiedResult {
 
     /// Whether the query has rows that are not loaded.
     pub fn has_more(&self) -> bool {
-        self.query.is_some() && (self.loaded.has_more || self.loaded.offset > 0)
+        self.query.is_some() && self.loaded.is_part()
     }
 }
 

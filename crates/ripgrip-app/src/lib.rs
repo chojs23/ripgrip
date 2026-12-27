@@ -18,6 +18,7 @@ mod checkup_tab;
 mod choice_list;
 mod clips;
 mod cloud_dialog;
+mod compare_results_tab;
 mod compare_rows_tab;
 mod compare_tab;
 mod concerns;

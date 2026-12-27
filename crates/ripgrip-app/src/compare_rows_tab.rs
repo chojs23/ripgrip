@@ -10,7 +10,7 @@ use std::{
 };
 
 use gpui_kit::{
-    App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, SharedString, Subscription, Window,
+    App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Hsla, SharedString, Subscription, Window,
     assets::IconName,
     component::{
         Disableable as _, Sizable as _,
@@ -515,13 +515,17 @@ impl CompareRowsTab {
 /// How many rows are new, changed and deleted.
 pub fn difference_counts(found: &RowDifferences, cx: &App) -> Div {
     let colors = palette(cx);
-    let part = |count: usize, text: String, color| (count > 0).then(|| small_text(text, color));
-    h_flex()
-        .px(dp(4.))
-        .gap(dp(12.))
-        .children(part(found.missing, tr!("{count} new", count = found.missing), colors.success))
-        .children(part(found.changed, tr!("{count} changed", count = found.changed), colors.link))
-        .children(part(found.extra, tr!("{count} deleted", count = found.extra), colors.danger))
+    difference_parts([
+        (found.missing, tr!("{count} new", count = found.missing), colors.success),
+        (found.changed, tr!("{count} changed", count = found.changed), colors.link),
+        (found.extra, tr!("{count} deleted", count = found.extra), colors.danger),
+    ])
+}
+
+/// Says how many there are of each kind, if there are any.
+pub fn difference_parts(parts: [(usize, String, Hsla); 3]) -> Div {
+    let parts = parts.into_iter().filter(|(count, ..)| *count > 0);
+    h_flex().px(dp(4.)).gap(dp(12.)).children(parts.map(|(_, text, color)| small_text(text, color)))
 }
 
 impl Render for CompareRowsTab {
