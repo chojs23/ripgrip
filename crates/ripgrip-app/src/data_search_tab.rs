@@ -338,7 +338,6 @@ impl DataSearchTab {
         (0..self.tables.len()).filter(|index| self.tables[*index].is_shown()).collect()
     }
 
-    /// Finds the rows of other tables that belong to the rows in the grid.
     fn find_links(&self, cx: &mut Context<Self>) {
         let catalog = self.workspace.read(cx).catalog(self.source.id);
         let result = &self.data.read(cx).data(cx).result;

@@ -131,7 +131,7 @@ fn type_name(from: Engine, to: Engine, result: &ResultSet, index: usize, catalog
         return if column.type_name == "bit" { "varbit".into() } else { column.type_name.clone() };
     }
     let family = match family(from, column, result.rows.iter().map(|row| &row[index])) {
-        // MySQL does not tell the length.
+        // MySQL does not tell the length, and a `bpchar` of PostgreSQL can be without one.
         Family::Char(_) if !column.type_name.contains('(') => Family::Text,
         family => family,
     };

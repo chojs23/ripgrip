@@ -172,7 +172,8 @@ impl VirtualKeyDialog {
         cx.notify();
     }
 
-    /// What the fields stand for, or what is wrong with them. That is nothing as long as one is empty.
+    /// What the fields stand for, or what is wrong with them. `Err(None)` if one is empty and the others have no
+    /// mistake.
     fn key(&self, cx: &App) -> Result<ForeignKey, Option<String>> {
         let missing = |table: &Table, names: &[String]| {
             let has = |name: &String| table.columns.iter().any(|column| column.name == *name);

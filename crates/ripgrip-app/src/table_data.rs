@@ -408,7 +408,6 @@ impl TableData {
         })
     }
 
-    /// Whether a cell of this column can be NULL.
     pub fn can_be_null(&self, column: usize) -> bool {
         self.info[column].as_ref().is_some_and(|info| !info.not_null && !info.primary_key)
     }
@@ -534,7 +533,6 @@ impl TableData {
         Some(self.show_changed(&changed))
     }
 
-    /// Does the step again that was taken back last.
     pub fn redo(&mut self) -> Option<Vec<(usize, usize)>> {
         let changed = self.rows.redo()?;
         Some(self.show_changed(&changed))
@@ -572,7 +570,6 @@ impl TableData {
         self.set(row, column, value);
     }
 
-    /// Puts SQL into a cell, which the server turns into a value.
     pub fn enter_sql(&mut self, row: usize, column: usize, sql: &str) {
         let edited = self.rows.change(self.visible[row]);
         edited.edits[column] = Edit::Sql;
@@ -655,7 +652,6 @@ impl TableData {
         edited.values[column] = Value::Null;
     }
 
-    /// Adds an empty row at the end, and returns its place in the grid.
     /// The engine, if each row can have attributes that others do not have.
     pub fn has_attributes(&self) -> Option<Engine> {
         match &self.target {
@@ -677,6 +673,7 @@ impl TableData {
         self.result.columns.len() - 1
     }
 
+    /// Adds an empty row at the end, and returns its place in the grid.
     pub fn add_row(&mut self) -> usize {
         let count = self.result.columns.len();
         self.push(vec![Value::Null; count], vec![Edit::None; count])

@@ -12,7 +12,6 @@ use ripgrip_sql::{
 use super::{mongodb, reader::only_reading};
 use crate::Engine;
 
-/// Looks at each statement of a text.
 pub fn may_change(text: &str, engine: Engine) -> bool {
     split(text, engine.dialect()).into_iter().any(|statement| changes(&text[statement.range], engine))
 }
@@ -164,7 +163,7 @@ fn calls_unknown(sql: &str, engine: Engine) -> bool {
         let is_call = outline.is_name(index)
             && outline.is(index + 1, "(")
             && outline.role(index) == Role::Used
-            // A type follows, as in `total::money(8, 2)`, or another name.
+            // A type follows, as in `total::numeric(8, 2)`, or another name.
             && !outline.is_any(before, &["::", ":::", "AS"]);
         let is_of_user = outline.is(before, ".") && !outline.is(before.wrapping_sub(1), "pg_catalog");
         is_call && (is_of_user || !only_computes(&outline.name(index).to_lowercase(), engine))

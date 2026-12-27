@@ -56,7 +56,6 @@ pub enum ChoicesFrom {
 }
 
 impl ChoicesFrom {
-    /// What the type of a column leaves to choose from.
     pub fn of_type(target: &EditTarget, shown: &Column, info: &ColumnInfo) -> Option<Self> {
         let EditTarget { engine, schema, table } = target.clone();
         if shown.kind == ValueKind::Enum {

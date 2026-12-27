@@ -144,7 +144,6 @@ fn numbers(bounds: Bounds<Pixels>) -> [f32; 4] {
     [origin.x, origin.y, size.width, size.height].map(f32::from)
 }
 
-/// Opens a window, and fills it with tabs.
 pub fn open_beside(
     bounds: [f32; 4],
     shared: Shared,

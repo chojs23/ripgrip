@@ -100,7 +100,6 @@ pub enum GridEvent {
     CopyRows(Format),
     /// Put the values of the selected cells on the clipboard, as a list for `IN`.
     CopyList,
-    /// Take back what the user has changed last.
     Undo,
     Redo,
     SetNull,
@@ -495,7 +494,6 @@ impl<M: GridModel> Grid<M> {
         &self.cells(cx).shown
     }
 
-    /// The one that the rows come from.
     pub fn engine(&self, cx: &App) -> Engine {
         self.cells(cx).engine
     }

@@ -405,7 +405,6 @@ impl DataView {
                 self.show_value = true;
                 self.follow(window, cx);
                 let text = self.value.read(cx).text.clone();
-                // It is not on the screen before the next frame.
                 window.defer(cx, move |window, cx| {
                     text.update(cx, |text, cx| {
                         let end = text.value().len();

@@ -24,6 +24,8 @@ use crate::{DataSource, DbError, ErrorKind, PanelLayout, Result};
 /// history/<data source id>.jsonl
 /// columns/<data source id>.json
 /// filters/<data source id>.json
+/// keys/<data source id>.json
+/// colors/<data source id>.json
 /// versions.db
 /// changes.db
 /// handover

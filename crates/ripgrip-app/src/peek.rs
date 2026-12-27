@@ -142,7 +142,7 @@ impl Peek {
                         peek.close(window, cx);
                     }
                 }),
-                // After a dialog the app gives the focus to the tab, which does not know about this window.
+                // After a dialog the app can give the focus to the tab, as it does not know about this window.
                 cx.on_focus_lost(window, |peek, window, cx| {
                     let focus = peek.data.focus_handle(cx);
                     if focus.is_rendered(window) && !window.has_active_dialog(cx) {

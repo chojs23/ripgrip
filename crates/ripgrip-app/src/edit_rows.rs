@@ -89,7 +89,6 @@ impl EditRows {
         row
     }
 
-    /// Adds a row at the end.
     pub fn push(&mut self, row: EditRow) {
         self.rows.push(EditRow::gone(row.values.len()));
         *self.change(self.rows.len() - 1) = row;
@@ -128,7 +127,6 @@ impl EditRows {
         Some(cells)
     }
 
-    /// Does the step again that was taken back last.
     pub fn redo(&mut self) -> Option<Vec<(usize, usize)>> {
         self.end_step();
         let mut step = self.undone.pop()?;

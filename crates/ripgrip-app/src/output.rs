@@ -132,7 +132,6 @@ impl Output {
         }
     }
 
-    /// Leaves a result to another owner.
     pub fn give_away(&mut self, result: EntityId, cx: &mut Context<Self>) {
         self.retain(|tab| tab.pane.id() != result, cx);
     }

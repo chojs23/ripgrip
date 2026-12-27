@@ -18,7 +18,6 @@ impl<M: GridModel> Grid<M> {
         self.cells(cx).editing.is_some()
     }
 
-    /// Whether a view is open below a cell.
     pub fn is_open_below(&self, cx: &App) -> bool {
         matches!(self.cells(cx).editing, Some(Editing { editor: Editor::Below(_), .. }))
     }
@@ -95,7 +94,6 @@ impl<M: GridModel> Grid<M> {
         cx.emit(GridEvent::Peek);
     }
 
-    /// Opens a view below the current cell.
     pub fn open_below(&mut self, view: AnyView, cx: &mut Context<Self>) {
         let Some((_, cell)) = self.cells(cx).selection else { return };
         self.reveal(cell, cx);

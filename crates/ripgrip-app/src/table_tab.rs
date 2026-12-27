@@ -350,7 +350,6 @@ impl TableTab {
         cx.notify();
     }
 
-    /// Shows the rows that a link leads to.
     pub fn follow_link(&mut self, filter: String, window: &mut Window, cx: &mut Context<Self>) {
         self.known = filter.clone();
         self.filter(filter, window, cx);

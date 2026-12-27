@@ -16,7 +16,6 @@ pub(super) struct OpenResult {
     /// Of the rows, which can be another one than that of the console by now.
     pub source: DataSource,
     pub name: SharedString,
-    /// The tab that has it.
     pub owner: Tab,
     /// The tab and the data source, which tell it from others with the same name.
     place: SharedString,

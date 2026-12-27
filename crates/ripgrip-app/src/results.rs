@@ -290,7 +290,6 @@ impl ResultView {
         });
     }
 
-    /// From now on, only this owner hears what the result asks for.
     pub fn belong_to(&mut self, owner: Vec<Subscription>) {
         self.owner = owner;
     }
@@ -342,7 +341,6 @@ impl ResultView {
         cx.emit(Action::CompareResult(cx.entity_id()));
     }
 
-    /// Asks for a tab of its own.
     pub fn open_in_tab(&mut self, cx: &mut Context<Self>) {
         cx.emit(Action::OpenResult(cx.entity_id()));
     }

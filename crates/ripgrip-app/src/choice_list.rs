@@ -65,7 +65,7 @@ pub struct ChoiceList {
     /// Runs until the user stops typing.
     pause: Option<Task<()>>,
     error: Option<String>,
-    /// The part of the answer that has the typed text.
+    /// The part of the answer that has the typed text, and NULL.
     lines: Vec<Line>,
     selected: usize,
     /// So many lines have room. This never gets less, as the list could jump to the other side of its cell.

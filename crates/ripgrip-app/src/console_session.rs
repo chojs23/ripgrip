@@ -180,7 +180,6 @@ impl ConsoleSession {
         Some(age.as_secs() / 60 * 60)
     }
 
-    /// Says where a transaction is open. Several consoles are one data source.
     pub fn transaction_title(&self, cx: &App) -> String {
         let name = match self.users().as_slice() {
             [console] => console.read(cx).name(),
@@ -208,7 +207,6 @@ impl ConsoleSession {
         }
     }
 
-    /// Starts to wait anew, as the transaction was just used.
     fn remind_later(&mut self, cx: &mut Context<Self>) {
         let Some(reminder) = self.transaction.as_mut().and_then(|open| open.reminder.as_mut()) else { return };
         *reminder = match settings(cx).tell_transaction_after {
