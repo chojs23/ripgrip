@@ -19,12 +19,12 @@ use gpui_kit::{
 use ripgrip_db::{Charset, Engine, LineBreak, Panel, SavedTab, TabContent, TextFormat, diagram::Scope};
 
 use crate::{
-    ai_tools::{AiTools, State},
-    app::{MainWindow, OpenAiTools, STATUS_BAR_HEIGHT, tab::Tab},
+    app::{MainWindow, OpenMcpServer, STATUS_BAR_HEIGHT, tab::Tab},
     editor::ToggleColumns,
     explorer::Spot,
     language::{counted, tr},
     line_dialog::GoToLine,
+    mcp_server::{McpServer, State},
     source_dialog::kind_name,
     tasks::{LongTask, Tasks, duration},
     theme::{SMALL_TEXT, TEXT, dp, palette},
@@ -61,7 +61,7 @@ impl MainWindow {
             .children(self.path(cx))
             .child(text)
             .children(tasks(cx))
-            .children(ai_tools(cx))
+            .children(mcp_server(cx))
             .children(self.column_mode(cx))
             .children(self.caret_place(cx))
             .children(self.text_format(cx))
@@ -173,15 +173,15 @@ impl MainWindow {
 }
 
 /// Somebody else can read data sources now, and the user should not forget that.
-fn ai_tools(cx: &mut Context<MainWindow>) -> Option<impl IntoElement + use<>> {
+fn mcp_server(cx: &mut Context<MainWindow>) -> Option<impl IntoElement + use<>> {
     let colors = palette(cx);
-    let (text, color) = match AiTools::state(cx) {
+    let (text, color) = match McpServer::state(cx) {
         State::Off | State::Starting => return None,
-        State::On(_) => (tr!("AI Tools On"), colors.text_muted),
-        State::Failed(_) => (tr!("AI Tools Failed"), colors.danger),
+        State::On(_) => (tr!("MCP Server On"), colors.text_muted),
+        State::Failed(_) => (tr!("MCP Server Failed"), colors.danger),
     };
-    let label = text_button("ai-tools", text, color).text_size(SMALL_TEXT).flex_none();
-    Some(label.on_click(|_, window, cx: &mut App| window.dispatch_action(Box::new(OpenAiTools), cx)))
+    let label = text_button("mcp-server", text, color).text_size(SMALL_TEXT).flex_none();
+    Some(label.on_click(|_, window, cx: &mut App| window.dispatch_action(Box::new(OpenMcpServer), cx)))
 }
 
 /// What runs for a while already. A click lists it, with a way to stop each.

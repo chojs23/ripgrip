@@ -2,7 +2,6 @@
 //!
 //! Set `RIPGRIP_SCREENSHOTS` to a folder to get a picture of each step.
 
-mod ai_tools;
 mod chart;
 mod clause_fields;
 mod cloud;
@@ -18,6 +17,7 @@ mod joined;
 mod language;
 mod locks;
 mod map;
+mod mcp_server;
 mod mongodb;
 mod mssql;
 mod navigation;

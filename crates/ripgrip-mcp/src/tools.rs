@@ -13,7 +13,7 @@ use crate::{
 const MOST_ROWS: usize = 1_000;
 const MOST_DESCRIBED: usize = 20;
 const NOTHING_LENT: &str =
-    "The user has not chosen any data source for AI tools yet. That is done in ripgrip, under File > AI Tools.";
+    "The user has not chosen any data source yet. That is done in ripgrip, under File > MCP Server.";
 
 pub(crate) fn definitions() -> Json {
     let tool = |name: &str, title: &str, description: &str, properties: Json, required: &[&str]| {

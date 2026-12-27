@@ -9,7 +9,7 @@ use std::{
     },
 };
 
-use ripgrip_db::{AiAccess, DataSource, Result, Session};
+use ripgrip_db::{DataSource, McpAccess, Result, Session};
 use ripgrip_mcp::{Host, Server};
 use uuid::Uuid;
 
@@ -50,7 +50,7 @@ impl Backend {
     /// Starts the server for AI tools, or ends it. What was running for them until now ends in any case, so nobody
     /// goes on with a data source that is not lent any more. Returns the port, or `None` if a later call has
     /// come before this one.
-    pub fn lend(&self, ai: AiAccess, key: String) -> Job<io::Result<Option<u16>>> {
+    pub fn lend(&self, mcp: McpAccess, key: String) -> Job<io::Result<Option<u16>>> {
         let (access, lending) = (self.access.clone(), self.lending.clone());
         let wish = lending.wishes.fetch_add(1, Ordering::SeqCst) + 1;
         self.spawn(async move {
@@ -61,11 +61,11 @@ impl Backend {
             if let Some(server) = server.take() {
                 server.stop().await;
             }
-            if !ai.is_on {
+            if !mcp.is_on {
                 return Ok(None);
             }
-            let start = |port| Server::start(Lender { access: access.clone(), lent: ai.sources.clone() }, &key, port);
-            let started = match ai.port {
+            let start = |port| Server::start(Lender { access: access.clone(), lent: mcp.sources.clone() }, &key, port);
+            let started = match mcp.port {
                 // The tools know this one.
                 Some(port) => start(port).await?,
                 None => {

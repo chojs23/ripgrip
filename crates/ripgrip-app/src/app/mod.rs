@@ -45,11 +45,10 @@ use ripgrip_db::{
 };
 use uuid::Uuid;
 
-pub use commands::{Explain, FindInData, NewConsole, OpenAiTools, OpenCsvFormats, Reload};
+pub use commands::{Explain, FindInData, NewConsole, OpenCsvFormats, OpenMcpServer, Reload};
 
 use crate::{
     action::{Action, CopiedResult, Status},
-    ai_tools::{AiTools, AiToolsDialog},
     app::bookmarks::{BookmarkList, Bookmarks},
     app::{
         commands::{
@@ -92,6 +91,7 @@ use crate::{
     key_folders,
     keys::{self, bind},
     language::{self, counted, tr},
+    mcp_server::{McpDialog, McpServer},
     notifications::Notifications,
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
     output_panel::OutputPanel,
@@ -264,7 +264,7 @@ impl MainWindow {
         backend.use_proxy(settings::settings(cx).proxy.clone());
         settings::on_change(cx, move |cx| backend.use_proxy(settings::settings(cx).proxy.clone()));
         let workspace = cx.new(|_| workspace);
-        AiTools::follow(&workspace, cx);
+        McpServer::follow(&workspace, cx);
         let explorer = cx.new(|cx| Explorer::new(&workspace, window, cx));
         let files = cx.new(|cx| FilesPanel::new(&workspace.read(cx).store.clone(), cx));
         let shared = Shared { workspace, explorer, files, notifications: cx.new(Notifications::new) };
@@ -360,7 +360,7 @@ impl MainWindow {
                 app.save_bounds(window.window_bounds().get_bounds(), cx);
             }),
             cx.observe_global::<Tasks>(|_, cx| cx.notify()),
-            cx.observe_global::<AiTools>(|_, cx| cx.notify()),
+            cx.observe_global::<McpServer>(|_, cx| cx.notify()),
             cx.observe_global::<Bookmarks>(|app, cx| app.mark_lines(cx)),
             cx.on_app_quit(|app, cx| {
                 let _ = app.save_consoles(cx);
@@ -1567,9 +1567,9 @@ impl MainWindow {
         }
     }
 
-    fn on_ai_tools(&mut self, _: &OpenAiTools, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_mcp_server(&mut self, _: &OpenMcpServer, window: &mut Window, cx: &mut Context<Self>) {
         if !window.has_active_dialog(cx) {
-            AiToolsDialog::open(&self.workspace, window, cx);
+            McpDialog::open(&self.workspace, window, cx);
         }
     }
 
@@ -1836,7 +1836,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_explain))
             .on_action(cx.listener(Self::on_show_history))
             .on_action(cx.listener(Self::on_undo_changes))
-            .on_action(cx.listener(Self::on_ai_tools))
+            .on_action(cx.listener(Self::on_mcp_server))
             .on_action(cx.listener(Self::on_reload))
             .on_action(cx.listener(Self::on_debug))
             .size_full()

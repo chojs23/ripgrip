@@ -40,15 +40,13 @@ impl Tool {
 #[test]
 fn an_ai_tool_reads_what_the_user_lends_it() {
     let mut app = Driver::open();
-    app.run_command("AI Tools");
-    app.until_label("No AI tool can reach ripgrip");
-    app.screenshot("ai tools off");
-    app.click("Let AI tools read data sources");
-    app.until_label("AI Tools On");
+    app.run_command("MCP Server");
+    app.click("Enable MCP server");
+    app.until_label("MCP Server On");
     app.click("shop");
-    app.screenshot("ai tools on");
-    app.click("Copy Command for Claude Code");
+    app.click("Copy Claude Code Command");
     app.until_label("Copied");
+    app.screenshot("mcp server");
     let command = app.clipboard();
     assert!(command.starts_with("claude mcp add --transport http --scope user ripgrip http://127.0.0.1:"), "{command}");
     let tool = Tool::new(&command);
@@ -60,14 +58,14 @@ fn an_ai_tool_reads_what_the_user_lends_it() {
     app.until("the tool to lose the data source", |_| {
         tool.query("SELECT 1").filter(|answer| answer.contains("has not chosen any data source"))
     });
-    app.click("Let AI tools read data sources");
+    app.click("Enable MCP server");
     app.until("the end of the server", |_| tool.query("SELECT 1").is_none().then_some(()));
     app.click("Close");
 
     app.run_command("SQL Log");
     app.until_label("SQL Log");
     app.type_text("robot delete");
-    app.screenshot("ai tools log");
+    app.screenshot("mcp server log");
     app.key("enter");
     assert_eq!(app.clipboard(), "DELETE FROM customers");
 }

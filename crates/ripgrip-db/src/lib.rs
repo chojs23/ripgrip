@@ -18,7 +18,6 @@
 //! - [`svg`]: what the pictures of diagrams and charts share
 //! - [`keys`]: what there is in Redis, which has none of the above
 
-mod ai;
 mod askpass;
 mod aws;
 mod bookmarks;
@@ -68,6 +67,7 @@ mod layout;
 mod log_file;
 pub mod map;
 mod markup;
+mod mcp;
 pub mod navigate;
 mod panels;
 mod plan;
@@ -105,7 +105,6 @@ mod unfinished;
 mod value;
 mod versions;
 
-pub use ai::AiAccess;
 pub use askpass::answer_ssh;
 pub use bookmarks::{Bookmark, MarkedLine, sort_bookmarks};
 pub use catalog::{Catalog, ColumnInfo, ForeignKey, Index, Routine, RoutineKind, Schema, Table, TableKind};
@@ -116,6 +115,7 @@ pub use error::{DbError, ErrorKind, Result};
 pub use history::HistoryEntry;
 pub use layout::ColumnLayout;
 pub use log_file::LogFile;
+pub use mcp::McpAccess;
 pub use panels::{Panel, PanelLayout, Side};
 pub use plan::{Actual, Plan, Step};
 pub use proxy::{Proxy, ProxyKind, ProxyLogin};

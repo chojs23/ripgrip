@@ -6,7 +6,6 @@
 
 mod about;
 mod action;
-mod ai_tools;
 mod app;
 mod attribute_dialog;
 mod backend;
@@ -51,6 +50,7 @@ mod line_dialog;
 mod log_lines;
 mod logos;
 mod map;
+mod mcp_server;
 mod notifications;
 mod object_dialogs;
 mod output;

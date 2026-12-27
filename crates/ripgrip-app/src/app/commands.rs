@@ -83,7 +83,7 @@ actions!(
         ShowShortcuts,
         OpenTemplates,
         OpenCsvFormats,
-        OpenAiTools,
+        OpenMcpServer,
         Run,
         ChooseRun,
         ResultsInEditor,
@@ -224,7 +224,7 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "report", "Save Diagnostic Report", None, SaveReport),
         Command::new(area, "about", "About ripgrip", None, ShowAbout),
         Command::new(area, "sources", "Data Sources", "secondary-;", ShowSources),
-        Command::new(area, "ai-tools", "AI Tools", None, OpenAiTools),
+        Command::new(area, "mcp-server", "MCP Server", None, OpenMcpServer),
         Command::new(area, "settings", "Settings", "secondary-,", OpenSettings),
     ]
 }
@@ -248,7 +248,7 @@ pub fn menus() -> Vec<Menu> {
         MenuItem::separator(),
         MenuItem::action(tr!("Data Sources…"), ShowSources),
         MenuItem::action(tr!("CSV Formats…"), OpenCsvFormats),
-        MenuItem::action(tr!("AI Tools…"), OpenAiTools),
+        MenuItem::action(tr!("MCP Server…"), OpenMcpServer),
         MenuItem::separator(),
         MenuItem::action(tr!("Export Settings…"), ExportSettings),
         MenuItem::action(tr!("Import Settings…"), ImportSettings),

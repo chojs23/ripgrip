@@ -20,11 +20,11 @@ use gpui_kit::{
 use ripgrip_db::{AfterClosing, Dates, Digits, Keymap, Language, Look, Nulls, RunScope, Settings, code::Check};
 
 use crate::{
-    ai_tools::AiToolsDialog,
     app::ZOOMS,
     csv_styles_dialog::CsvStylesDialog,
     language::{self, tr},
     line_dialog::ask_with_hint,
+    mcp_server::McpDialog,
     settings::settings,
     settings_dialog::{Page, SettingsDialog, format, proxy::ProxyDialog},
     templates_dialog::TemplatesDialog,
@@ -406,15 +406,15 @@ const OTHERS: [Item; 31] = [
         },
     },
     Item {
-        id: "ai-tools",
+        id: "mcp-server",
         page: Page::Network,
-        label: "AI tools",
-        words: "mcp claude agent assistant server share",
+        label: "MCP server",
+        words: "ai tools claude agent assistant share",
         control: |_, _, cx| {
             let edit = cx.listener(|form: &mut SettingsDialog, _, window, cx| {
-                AiToolsDialog::open(&form.workspace, window, cx);
+                McpDialog::open(&form.workspace, window, cx);
             });
-            let button = Button::new("ai-tools").label(tr!("Edit…")).accessibility_label(tr!("Edit AI Tools"));
+            let button = Button::new("mcp-server").label(tr!("Edit…")).accessibility_label(tr!("Edit MCP Server"));
             button.on_click(edit).into_any_element()
         },
     },

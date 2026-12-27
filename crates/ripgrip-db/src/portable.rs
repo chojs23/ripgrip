@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    AiAccess, Console, CsvStyle, DataSource, DbError, ErrorKind, HiddenSchemas, Result, Settings, Store,
+    Console, CsvStyle, DataSource, DbError, ErrorKind, HiddenSchemas, McpAccess, Result, Settings, Store,
     complete::Template, store::write_atomic,
 };
 
@@ -87,7 +87,7 @@ impl Portable {
             settings: Some(Settings {
                 templates: Vec::new(),
                 programs: BTreeMap::new(),
-                ai: AiAccess::default(),
+                mcp: McpAccess::default(),
                 ..settings.clone()
             }),
             templates: settings.templates.clone(),
@@ -176,7 +176,7 @@ impl Portable {
             let kept: Vec<CsvStyle> = old.csv_styles.into_iter().filter(is_new).collect();
             settings.csv_styles.extend(kept);
             settings.programs = old.programs;
-            settings.ai = old.ai;
+            settings.mcp = old.mcp;
         }
         added.templates = self.templates.len();
         for template in self.templates {
