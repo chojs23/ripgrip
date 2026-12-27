@@ -68,6 +68,10 @@ pub trait GridModel: 'static {
     fn has_editable_rows(&self) -> bool {
         (0..self.columns().len()).any(|column| self.is_editable(column))
     }
+    /// Whether there is a list of what can stand in this cell, and the user can pick from it.
+    fn has_choices(&self, _row: usize, _column: usize) -> bool {
+        false
+    }
     fn is_key(&self, _column: usize) -> bool {
         false
     }

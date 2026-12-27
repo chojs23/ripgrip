@@ -2,13 +2,21 @@
 
 use std::ops::Range;
 
-use gpui_kit::{App, Bounds, Context, EntityInputHandler, Pixels, Point, UTF16Selection, Window};
+use gpui_kit::{AnyView, App, Bounds, Context, EntityInputHandler, Pixels, Point, UTF16Selection, Window};
 
-use super::{CancelEdit, Edit, EditNext, Grid, GridEvent, GridModel};
+use super::{
+    CancelEdit, Edit, EditNext, Grid, GridEvent, GridModel,
+    cells::{Editing, Editor},
+};
 
 impl<M: GridModel> Grid<M> {
     pub fn is_editing(&self, cx: &App) -> bool {
         self.cells(cx).editing.is_some()
+    }
+
+    /// Whether the list below a cell is open.
+    pub fn is_choosing(&self, cx: &App) -> bool {
+        matches!(self.cells(cx).editing, Some(Editing { editor: Editor::List(_), .. }))
     }
 
     /// Whether the current cell can be changed.
@@ -33,19 +41,62 @@ impl<M: GridModel> Grid<M> {
             editor.set_selected_range(end..end, cx);
             editor.focus(window, cx);
         });
-        self.update_cells(cx, |cells| cells.editing = Some(cell));
+        self.update_cells(cx, |cells| cells.editing = Some(Editing { cell, editor: Editor::Text }));
+    }
+
+    /// Asks for the list of what can stand in the current cell, or closes it again. What the user has typed into the
+    /// cell is what to look for.
+    pub(super) fn choose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_choosing(cx) {
+            return self.cancel_edit(window, cx);
+        }
+        let has_choices = self.current(cx).is_some_and(|(row, column)| self.model(cx).has_choices(row, column));
+        if has_choices {
+            let typed = self.typed(cx).unwrap_or_default();
+            self.close_editor(cx);
+            cx.emit(GridEvent::Choose(typed));
+        }
+    }
+
+    /// Opens a list below the current cell.
+    pub fn open_list(&mut self, list: AnyView, cx: &mut Context<Self>) {
+        let Some((_, cell)) = self.cells(cx).selection else { return };
+        self.reveal(cell, cx);
+        self.update_cells(cx, |cells| cells.editing = Some(Editing { cell, editor: Editor::List(list) }));
+    }
+
+    /// Closes the list and puts what was picked into all selected cells. A key over several columns comes with a text
+    /// for each of them, which goes into the selected rows.
+    pub fn pick(&mut self, texts: &[(usize, String)], window: &mut Window, cx: &mut Context<Self>) {
+        let rows = self.selected_rows(cx).into_iter().flatten();
+        let cells_in = |column: usize| {
+            let cells = rows.clone().map(|row| (row, column));
+            cells.filter(|&(row, column)| self.model(cx).can_edit(row, column)).collect()
+        };
+        let parts = match texts {
+            [(_, text)] => vec![(self.editable_cells(cx), text.clone())],
+            texts => texts.iter().map(|(column, text)| (cells_in(*column), text.clone())).collect(),
+        };
+        self.cancel_edit(window, cx);
+        cx.emit(GridEvent::Edit(parts));
+    }
+
+    pub fn pick_null(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.cancel_edit(window, cx);
+        cx.emit(GridEvent::SetNull);
     }
 
     /// The text in the cell editor goes to all selected cells.
     fn fills_selection(&self, cx: &App) -> bool {
         let cells = self.cells(cx);
-        cells.selection.is_some_and(|(first, lead)| first != lead && Some(lead) == cells.editing)
+        cells.selection.is_some_and(|(first, lead)| first != lead && Some(lead) == cells.edited())
     }
 
     /// The text in the cell editor, if it is open and there is something new in it.
     pub(super) fn typed(&self, cx: &App) -> Option<String> {
         let cells = self.cells(cx);
-        let (row, column) = cells.editing.map(|(row, column)| (row, cells.shown[column]))?;
+        let Editing { cell: (row, column), editor: Editor::Text } = *cells.editing.as_ref()? else { return None };
+        let column = cells.shown[column];
         let text = self.editor.read(cx).value().to_string();
         // Leaving a cell unchanged must not turn NULL into an empty string.
         let before = self.model(cx).value(row, column).display().unwrap_or_default();
@@ -63,9 +114,9 @@ impl<M: GridModel> Grid<M> {
     pub fn commit(&mut self, cx: &mut Context<Self>) {
         let cells = self.cells(cx);
         if let Some(text) = self.typed(cx) {
-            let cell = cells.editing.map(|(row, column)| (row, cells.shown[column]));
+            let cell = cells.edited().map(|(row, column)| (row, cells.shown[column]));
             let cells = if self.fills_selection(cx) { self.editable_cells(cx) } else { cell.into_iter().collect() };
-            cx.emit(GridEvent::Edit { cells, text });
+            cx.emit(GridEvent::Edit(vec![(cells, text)]));
         }
         self.close_editor(cx);
     }
@@ -87,13 +138,17 @@ impl<M: GridModel> Grid<M> {
     }
 
     pub(super) fn on_edit_next(&mut self, _: &EditNext, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((row, column)) = self.cells(cx).editing {
+        if let Some((row, column)) = self.cells(cx).edited() {
             let last = self.cells(cx).shown.len() - 1;
             self.move_to((row, (column + 1).min(last)), false, window, cx);
         }
     }
 
     pub(super) fn on_cancel_edit(&mut self, _: &CancelEdit, window: &mut Window, cx: &mut Context<Self>) {
+        self.cancel_edit(window, cx);
+    }
+
+    pub fn cancel_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_editor(cx);
         self.focus.focus(window, cx);
     }

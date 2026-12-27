@@ -25,6 +25,7 @@ use ripgrip_db::{
 use crate::{
     action::Action,
     backend::{Command, Event, SessionHandle, Work},
+    choice_list::ChoiceList,
     compare_rows_tab::difference_counts,
     data_view::{DataEvent, DataView, notes, panel_toggles, review_buttons, totals, view_options},
     language::{self, counted, tr},
@@ -92,6 +93,9 @@ impl UndoTab {
                 }
                 DataEvent::Submit(statements) => tab.apply(statements.clone(), window, cx),
                 DataEvent::Tell(status) => cx.emit(Action::Status(status.clone())),
+                DataEvent::Choose(search) => {
+                    ChoiceList::open(&tab.data, search, &tab.source, &tab.workspace, window, cx)
+                }
                 DataEvent::Refused(_)
                 | DataEvent::Reverted
                 | DataEvent::Follow { .. }

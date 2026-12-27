@@ -14,6 +14,7 @@ use tokio_postgres::{
     AsyncMessage, CancelToken, Client, Config, SimpleQueryMessage, SimpleQueryRow,
     config::SslMode,
     error::{ErrorPosition, SqlState},
+    types::Kind,
 };
 use tokio_postgres_rustls::MakeRustlsConnect;
 
@@ -241,7 +242,10 @@ impl Connection {
             .map(|c| Column {
                 name: c.name().to_owned(),
                 type_name: type_name(c.type_().name()),
-                kind: value_kind(c.type_().name()),
+                kind: match c.type_().kind() {
+                    Kind::Enum(_) => ValueKind::Enum,
+                    _ => value_kind(c.type_().name()),
+                },
                 origin: origin_id(c).and_then(|id| origins.get(&id).cloned()),
             })
             .collect();

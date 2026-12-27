@@ -125,6 +125,8 @@ pub enum ValueKind {
     Json,
     DateTime,
     Binary,
+    /// Only PostgreSQL and CockroachDB tell. In MySQL these are a [`ValueKind::Text`].
+    Enum,
     Other,
 }
 

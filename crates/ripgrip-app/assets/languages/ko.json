@@ -395,6 +395,7 @@
     "Settings: {page}": "설정: {page}",
     "Type a part of the name": "이름의 일부를 입력하세요",
     "Set NULL": "NULL로 바꾸기",
+    "Choose Value": "값 고르기",
     "Set DEFAULT": "기본값으로 바꾸기",
     "Clone Row": "행 복제",
     "Go to Referenced Row": "참조하는 행으로 이동",

@@ -212,6 +212,7 @@ impl DataSearchTab {
             | DataEvent::ExportRelated(_)
             | DataEvent::Filter(_)
             | DataEvent::Summarize { .. }
+            | DataEvent::Choose(_)
             | DataEvent::Refresh
             | DataEvent::Arranged => {}
         }

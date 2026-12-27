@@ -21,6 +21,7 @@ use ripgrip_db::{
 use crate::{
     action::{Action, CopiedResult},
     backend::{Command, Event, Rows, SessionHandle},
+    choice_list::ChoiceList,
     data_view::{DataEvent, DataView, edit_buttons, notes, panel_toggles, picture_toggles, totals, view_options},
     editor::{ClauseField, FieldEvent},
     files::choose_new_file,
@@ -146,6 +147,9 @@ impl TableTab {
                     tab.filter(both(tab.engine(), &typed, condition), window, cx);
                 }
                 DataEvent::Summarize { column } => tab.summarize(*column, window, cx),
+                DataEvent::Choose(search) => {
+                    ChoiceList::open(&tab.data, search, &tab.source, &tab.workspace, window, cx)
+                }
                 DataEvent::Arranged => tab.save_layout(cx),
             }),
             cx.observe(&data, |_, _, cx| cx.notify()),
@@ -489,6 +493,7 @@ impl TableTab {
             | Event::CheckedUp(_)
             | Event::Weighed(_)
             | Event::Summarized(_)
+            | Event::ChoicesFound(_)
             | Event::Stopped { .. } => {}
         }
     }

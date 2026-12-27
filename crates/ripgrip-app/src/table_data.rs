@@ -8,6 +8,7 @@ use std::{
 
 use ripgrip_db::{
     Column, ColumnInfo, DbError, Engine, ResultSet, Table, Value, cell_file,
+    choices::ChoicesFrom,
     compare_rows::{RowDifference, RowDifferences},
     condition,
     document::attribute,
@@ -191,6 +192,9 @@ impl GridModel for TableData {
         let state = self.row_state(row);
         self.is_editable(column) && state != RowState::Deleted && !(is_fixed && state == RowState::Unchanged)
     }
+    fn has_choices(&self, row: usize, column: usize) -> bool {
+        self.can_edit(row, column) && self.choices(column).is_some()
+    }
     fn is_key(&self, column: usize) -> bool {
         self.info[column].as_ref().is_some_and(|info| info.primary_key)
     }
@@ -354,6 +358,25 @@ impl TableData {
         let mut links: Vec<_> = self.links.iter().filter_map(|link| Some((link, filter(link)?))).collect();
         links.sort_by_key(|(link, _)| !link.uses(column));
         links
+    }
+
+    /// What can be picked for a column, with the columns that get the values. Of a foreign key, these are all.
+    pub fn choices(&self, column: usize) -> Option<(Vec<usize>, ChoicesFrom)> {
+        let rows = self.links.iter().filter(|link| link.uses(column)).filter_map(|link| {
+            let columns: Vec<_> = link.places().collect();
+            Some((columns, link.choices.clone()?))
+        });
+        // The shorter one of two keys says more about their common column.
+        rows.min_by_key(|(columns, _)| columns.len()).or_else(|| {
+            let Some(Destination::Table(target)) = &self.target else { return None };
+            let from = ChoicesFrom::of_type(target, &self.result.columns[column], self.info[column].as_ref()?)?;
+            Some((vec![column], from))
+        })
+    }
+
+    /// Whether a cell of this column can be NULL.
+    pub fn can_be_null(&self, column: usize) -> bool {
+        self.info[column].as_ref().is_some_and(|info| !info.not_null && !info.primary_key)
     }
 
     /// What the user may want of the other rows, because of this cell.

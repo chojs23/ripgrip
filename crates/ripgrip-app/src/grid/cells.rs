@@ -6,8 +6,10 @@ use std::{
 };
 
 use gpui_kit::{
-    App, Context, Div, Entity, MouseButton, Pixels, SharedString, WeakEntity, Window,
+    Anchor, AnchoredPositionMode, AnyView, App, Bounds, Context, Div, Entity, MouseButton, Pixels, Point, Rems, Role,
+    SharedString, WeakEntity, Window, anchored,
     assets::IconName,
+    base::TestSupportExt as _,
     component::{
         Icon, h_flex,
         input::{Input, InputState},
@@ -15,9 +17,9 @@ use gpui_kit::{
         table::{Column as TableColumn, TableDelegate, TableState},
         tooltip::Tooltip,
     },
-    div,
+    deferred, div,
     prelude::{FluentBuilder as _, *},
-    px,
+    px, size,
 };
 use ripgrip_db::{Column, ColumnLayout, Display, Engine, Value, ValueKind};
 use unicode_width::UnicodeWidthStr as _;
@@ -39,10 +41,26 @@ const MIN_WIDTH: f32 = 40.;
 const MAX_FITTED_WIDTH: f32 = 1000.;
 /// Longer values are cut for display. The value panel shows them in full.
 const MAX_CHARS: usize = 300;
+const CHOICES_WIDTH: Rems = dp(20.);
 
 /// Row and column, as they are on the screen. Everyone else counts the columns of the
 /// model, which [`Cells::shown`] translates to.
 pub(super) type Cell = (usize, usize);
+
+/// A cell that is open.
+#[derive(Clone)]
+pub(super) struct Editing {
+    pub(super) cell: Cell,
+    pub(super) editor: Editor,
+}
+
+#[derive(Clone)]
+pub(super) enum Editor {
+    /// The field of [`Cells::editor`], in the place of the value.
+    Text,
+    /// A list to pick from, below the cell.
+    List(AnyView),
+}
 
 /// What the pointer selects while it is down.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,7 +91,7 @@ pub struct Cells<M: GridModel> {
     pub(super) heats: Heats,
     /// Where the selection started, and the cell that moves with the arrow keys.
     pub(super) selection: Option<(Cell, Cell)>,
-    pub(super) editing: Option<Cell>,
+    pub(super) editing: Option<Editing>,
     pub(super) dragging: Option<Dragging>,
     /// The one that the rows come from. It has its own SQL.
     pub(super) engine: Engine,
@@ -123,19 +141,24 @@ impl<M: GridModel> Cells<M> {
                 *cell = (cell.0.min(rows - 1), cell.1.min(columns - 1));
             }
         }
-        if self.editing.is_some_and(|(row, column)| row >= rows || column >= columns) {
+        if self.edited().is_some_and(|(row, column)| row >= rows || column >= columns) {
             self.editing = None;
         }
+    }
+
+    pub(super) fn edited(&self) -> Option<Cell> {
+        self.editing.as_ref().map(|editing| editing.cell)
     }
 
     /// Changes the layout of the columns. The selected cell stays the same one.
     pub(super) fn arrange(&mut self, change: impl FnOnce(&mut Self)) {
         let of_model = |(row, column): Cell| (row, self.shown[column]);
-        let (lead, editing) = (self.selection.map(|(_, lead)| of_model(lead)), self.editing.map(of_model));
+        let (lead, edited) = (self.selection.map(|(_, lead)| of_model(lead)), self.edited().map(of_model));
         change(self);
         let on_screen = |(row, column)| Some((row, self.shown.iter().position(|shown| *shown == column)?));
         self.selection = lead.and_then(on_screen).map(|cell| (cell, cell));
-        self.editing = editing.and_then(on_screen);
+        let editor = self.editing.take().map(|editing| editing.editor);
+        self.editing = edited.and_then(on_screen).zip(editor).map(|(cell, editor)| Editing { cell, editor });
     }
 
     pub(super) fn hide(&mut self, position: usize) {
@@ -347,6 +370,43 @@ impl<M: GridModel> Cells<M> {
         })
     }
 
+    /// Opens the list of what can be picked for the current cell.
+    fn choices_button(&self, cx: &App) -> impl IntoElement + use<M> {
+        let (grid, colors) = (self.grid.clone(), palette(cx));
+        h_flex()
+            .id("choices")
+            .role(Role::Button)
+            .aria_label(tr!("Choose Value"))
+            .test_support()
+            .absolute()
+            .top_0()
+            .right_0()
+            .h_full()
+            .w(CHOICES_WIDTH)
+            .justify_center()
+            .cursor_pointer()
+            .text_color(colors.text_muted)
+            .hover(|style| style.text_color(colors.text))
+            .child(Icon::new(IconName::ChevronDown).size(dp(13.)))
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                // The cell would only select itself.
+                cx.stop_propagation();
+                window.prevent_default();
+                let _ = grid.update(cx, |grid, cx| grid.choose(window, cx));
+            })
+    }
+
+    /// Places a list next to a cell, wherever there is room in the window.
+    fn below_cell(&self, list: AnyView, index: usize, cx: &App) -> impl IntoElement + use<M> {
+        let cell = size(self.column(index, cx).width, code_row_height(cx));
+        let list = div().min_w(cell.width).child(list);
+        let place = anchored()
+            .attach(Bounds::new(Point::default(), cell), Anchor::BottomLeft)
+            .position_mode(AnchoredPositionMode::Local)
+            .snap_to_window_with_margin(px(8.));
+        div().absolute().top_0().left_0().child(deferred(place.child(list)))
+    }
+
     /// As in [`Grid::text`].
     pub(super) fn cell_text(&self, row: usize, column: usize) -> (SharedString, bool) {
         if self.model.is_default(row, column) {
@@ -535,7 +595,8 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             });
         let frame = div().absolute().inset_0().border_2().border_color(colors.accent);
 
-        if self.editing == Some(cell) {
+        let editor = self.editing.as_ref().filter(|editing| editing.cell == cell).map(|editing| &editing.editor);
+        if let Some(Editor::Text) = editor {
             // The same padding as the text, so that it does not jump.
             let height = code_row_height(cx) - px(2.);
             let name = self.model.columns()[column].name.clone();
@@ -564,9 +625,16 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             }
             None => text.w_full(),
         };
+        let list = match editor {
+            Some(Editor::List(list)) => Some(self.below_cell(list.clone(), index, cx)),
+            _ => None,
+        };
+        let has_choices = current && self.model.has_choices(row, column);
         element
             .child(text)
             .when(current, |element| element.child(frame).child(self.menu_key.target()))
+            .when(has_choices, |element| element.pr(CHOICES_WIDTH).child(self.choices_button(cx)))
+            .children(list)
             .into_any_element()
     }
 

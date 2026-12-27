@@ -1,16 +1,16 @@
 //! Finds out what fits into a table.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use super::{Facts, MOST_ROWS, Model, Pool, is_text, read_day, rules::rules, scale_of, scaled};
 use crate::{
     Catalog, ColumnInfo, DbError, DbObject, Engine, ErrorKind, ForeignKey, ObjectKind, Result, Session, Table,
     TableKind, Value,
     catalog::text,
+    choices::{first, labels_in},
     copy::Family,
-    edit::{literal, qualified, quote},
+    edit::{qualified, quote},
 };
-use ripgrip_sql::{TokenKind, tokenize};
 
 /// So many rows show what the values of a table look like.
 const SAMPLE: usize = 1000;
@@ -102,23 +102,16 @@ impl Session {
         for (info, facts) in table.columns.iter().zip(facts.iter_mut()) {
             let name = info.type_name.to_ascii_lowercase();
             if engine == Engine::Mysql && (name.starts_with("enum(") || name.starts_with("set(")) {
-                facts.values = texts_in(engine, &info.type_name);
+                facts.values = labels_in(engine, &info.type_name);
             }
         }
         let place = |name: &str| table.columns.iter().position(|column| column.name == name);
         if matches!(engine, Engine::Postgres | Engine::Cockroach) {
-            let name = literal(engine, &Value::Text(qualified(engine, schema, &table.name)));
-            let labels = format!(
-                "SELECT a.attname, e.enumlabel FROM pg_attribute a JOIN pg_enum e ON e.enumtypid = a.atttypid
-                 WHERE a.attrelid = {name}::regclass ORDER BY a.attnum, e.enumsortorder"
-            );
-            let mut values: HashMap<usize, Vec<String>> = HashMap::new();
-            for row in self.rows(&labels).await? {
-                if let Some(column) = place(&text(&row, 0)) {
-                    values.entry(column).or_default().push(text(&row, 1));
+            for (column, labels) in self.labels(schema, &table.name).await? {
+                if let Some(column) = place(&column) {
+                    facts[column].values = labels;
                 }
             }
-            values.into_iter().for_each(|(column, values)| facts[column].values = values);
         }
 
         let object =
@@ -241,17 +234,4 @@ fn find<'a>(catalog: &'a Catalog, schema: &str, table: &str) -> Option<(&'a str,
     let exact = catalog.schemas.iter().find(|own| own.name == schema);
     let exact = exact.and_then(|own| Some((own, own.tables.iter().find(|own| own.name == table)?)));
     exact.or_else(|| catalog.table(Some(schema), table)).map(|(schema, table)| (schema.name.as_str(), table))
-}
-
-fn first(engine: Engine, columns: &str, from: &str, most: usize) -> String {
-    match engine {
-        Engine::SqlServer => format!("SELECT TOP ({most}) {columns} FROM {from}"),
-        _ => format!("SELECT {columns} FROM {from} LIMIT {most}"),
-    }
-}
-
-/// The texts of a type such as `enum('small','large')`.
-fn texts_in(engine: Engine, type_name: &str) -> Vec<String> {
-    let tokens = tokenize(type_name, engine.dialect()).into_iter().filter(|token| token.kind == TokenKind::String);
-    tokens.map(|token| type_name[token.range()].trim_matches('\'').replace("''", "'")).collect()
 }

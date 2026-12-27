@@ -416,7 +416,7 @@ fn guess_text(words: &[String], table: &str) -> Kind {
 }
 
 /// The parts of a name such as `first_name` or `firstName`, in small letters.
-fn words_of(name: &str) -> Vec<String> {
+pub(crate) fn words_of(name: &str) -> Vec<String> {
     let mut words = vec![String::new()];
     let mut was_small = false;
     for letter in name.chars() {
@@ -435,7 +435,7 @@ fn words_of(name: &str) -> Vec<String> {
 }
 
 /// Types such as `inet` or an enum only look like a text in a result.
-fn is_text(engine: Engine, type_name: &str) -> bool {
+pub(crate) fn is_text(engine: Engine, type_name: &str) -> bool {
     let name = type_name.to_ascii_lowercase();
     let base = name.split(['(', ' ']).next().unwrap_or_default();
     let is_known = matches!(

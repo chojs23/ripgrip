@@ -205,7 +205,7 @@ impl Questions<'_> {
         let column = &self.subject.column;
         let name = quote(self.engine, &column.name);
         let as_type = |type_name: &str| format!("CAST({name} AS {type_name})");
-        let is_loose = matches!(column.kind, ValueKind::Json | ValueKind::Other);
+        let is_loose = matches!(column.kind, ValueKind::Json | ValueKind::Enum | ValueKind::Other);
         match self.engine {
             Engine::Redshift if column.type_name == "super" => format!("JSON_SERIALIZE({name})"),
             Engine::Postgres | Engine::Cockroach | Engine::Redshift if is_loose => as_type("text"),

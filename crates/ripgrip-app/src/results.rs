@@ -104,6 +104,8 @@ pub enum ResultRequest {
     },
     /// Writes these rows into a file, with those of other tables that belong to them.
     ExportRelated(ChosenRows),
+    /// Opens the list of what can stand in the current cell, and looks for this text.
+    Choose(String),
 }
 
 impl EventEmitter<ResultRequest> for ResultView {}
@@ -148,6 +150,7 @@ impl ResultView {
                     cx.emit(ResultRequest::Follow { schema, table, filter });
                 }
                 DataEvent::ExportRelated(rows) => cx.emit(ResultRequest::ExportRelated(rows.clone())),
+                DataEvent::Choose(search) => cx.emit(ResultRequest::Choose(search.clone())),
                 DataEvent::Refresh if view.busy || view.error.is_some() => {}
                 DataEvent::Refresh => cx.emit(ResultRequest::Refresh),
                 // Only rows of a table are looked for again.

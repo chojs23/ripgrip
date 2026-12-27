@@ -31,6 +31,7 @@ use crate::{
     action::Action,
     app::Explain,
     backend::{Command, Event, Execution, Rows},
+    choice_list::ChoiceList,
     concerns::{Concerns, list},
     console_session::{ConsoleSession, User},
     data_view::Look,
@@ -959,7 +960,13 @@ impl ConsoleTab {
         cx.notify();
     }
 
-    fn on_request(&mut self, view: &Entity<ResultView>, request: &ResultRequest, cx: &mut Context<Self>) {
+    fn on_request(
+        &mut self,
+        view: &Entity<ResultView>,
+        request: &ResultRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let ResultRequest::Follow { schema, table, filter } = request {
             let (schema, table, filter) = (schema.clone(), table.clone(), Some(filter.clone()));
             return cx.emit(Action::OpenTable { source: self.source.id, schema, table, filter });
@@ -971,14 +978,21 @@ impl ConsoleTab {
             let source = source.unwrap_or(self.source.id);
             return cx.emit(Action::CopyResult { source, result: result.clone() });
         }
+        if let ResultRequest::Choose(search) = request {
+            let data = view.read(cx).data.clone();
+            return ChoiceList::open(&data, search, &self.source, &self.workspace, window, cx);
+        }
         let is_refresh = matches!(request, ResultRequest::Refresh);
         if is_refresh && self.session.read(cx).is_busy || !is_refresh && self.is_blocked(cx) {
             return;
         }
         let sql = view.read(cx).sql.clone();
         match request.clone() {
-            // Neither needs the session, so a running statement is not in the way.
-            ResultRequest::Follow { .. } | ResultRequest::ExportRelated(_) | ResultRequest::Copy(..) => {}
+            // None of them needs the session, so a running statement is not in the way.
+            ResultRequest::Follow { .. }
+            | ResultRequest::ExportRelated(_)
+            | ResultRequest::Copy(..)
+            | ResultRequest::Choose(_) => {}
             ResultRequest::Page(movement) => {
                 let offset = movement.from(view.read(cx).result(cx), cx);
                 self.load_page(RunKind::Page(view.clone()), sql, offset, cx);
@@ -1069,6 +1083,7 @@ impl ConsoleTab {
             | Event::Status(_)
             | Event::CheckedUp(_)
             | Event::Summarized(_)
+            | Event::ChoicesFound(_)
             | Event::Stopped { .. } => {}
         }
     }
@@ -1201,7 +1216,7 @@ impl ConsoleTab {
         let (title, sql) = (self.table_name(sql), sql.to_owned());
         let view = cx.new(|cx| ResultView::new(title, sql, repeatable, engine, result, window, cx));
         // These end together with the result.
-        cx.subscribe(&view, |tab, view, request: &ResultRequest, cx| tab.on_request(&view, request, cx)).detach();
+        cx.subscribe_in(&view, window, Self::on_request).detach();
         cx.subscribe(&view, |_, _, action: &Action, cx| cx.emit(action.clone())).detach();
         self.find_target(&view, cx);
         let data = view.read(cx).data.clone();

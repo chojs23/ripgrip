@@ -14,6 +14,7 @@ mod change_dialog;
 mod channels_tab;
 mod chart;
 mod checkup_tab;
+mod choice_list;
 mod clips;
 mod cloud_dialog;
 mod compare_rows_tab;

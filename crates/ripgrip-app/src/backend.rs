@@ -26,6 +26,7 @@ use ripgrip_db::{
     change::ModuleText,
     channels::Heard,
     checkup::Checkup,
+    choices::{Choices, ChoicesFrom},
     client_tools::{self, Installed, Tool, ToolRun},
     cloud::{self, Found},
     compare_rows::{RowChanges, RowComparison, RowDifferences, compare_rows},
@@ -521,6 +522,11 @@ pub enum Command {
     /// Asks how large these tables are.
     Weigh(Vec<TableName>),
     Summarize(Subject),
+    /// Asks what can stand in a column.
+    FindChoices {
+        from: ChoicesFrom,
+        search: String,
+    },
     /// Stops sessions of that server, or only what they run.
     Stop {
         sessions: Vec<ListedSession>,
@@ -658,6 +664,7 @@ pub enum Event {
     CheckedUp(Result<Checkup>),
     Weighed(Result<Sizes>),
     Summarized(Result<Summary>),
+    ChoicesFound(Result<Choices>),
     Stopped {
         stop: Stop,
         result: Result<Outcome>,
@@ -933,6 +940,15 @@ impl Actor {
                     };
                     self.drop_broken(&result);
                     self.emit(Event::Summarized(result));
+                }
+                Command::FindChoices { from, search } => {
+                    let times = self.source.times;
+                    let result = match self.session().await {
+                        Ok(session) => times.limit(session.canceller(), session.choices(&from, &search)).await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::ChoicesFound(result));
                 }
                 Command::Stop { sessions, stop } => {
                     let result = match self.session().await {

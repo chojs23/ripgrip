@@ -131,6 +131,8 @@ pub enum DataEvent {
     Summarize {
         column: usize,
     },
+    /// Open a [`ChoiceList`](crate::choice_list::ChoiceList) that looks for this text.
+    Choose(String),
     /// Load the same rows again, unless something is in the way.
     Refresh,
     /// Remember the new layout of the columns.
@@ -323,7 +325,8 @@ impl DataView {
 
     fn on_grid(&mut self, event: &GridEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
-            GridEvent::Edit { cells, text } => self.edit(cells, text, cx),
+            GridEvent::Edit(parts) => self.edit(parts, cx),
+            GridEvent::Choose(search) => cx.emit(DataEvent::Choose(search.clone())),
             GridEvent::Paste { row, columns, block } => self.paste(*row, columns, block.clone(), cx),
             GridEvent::CopyRows(format) => self.copy_rows(format.clone(), cx),
             GridEvent::Undo => self.show_step(self.change(cx, TableData::undo), cx),
@@ -510,8 +513,12 @@ impl DataView {
         self.step(cx, |data| cells.into_iter().for_each(|(row, column)| change(data, row, column)));
     }
 
-    fn edit(&mut self, cells: &[(usize, usize)], text: &str, cx: &mut Context<Self>) {
-        self.step(cx, |data| cells.iter().for_each(|&(row, column)| data.enter(row, column, text)));
+    fn edit(&mut self, parts: &[(Vec<(usize, usize)>, String)], cx: &mut Context<Self>) {
+        self.step(cx, |data| {
+            for (cells, text) in parts {
+                cells.iter().for_each(|&(row, column)| data.enter(row, column, text));
+            }
+        });
     }
 
     fn paste(&mut self, row: usize, columns: &[usize], block: Block, cx: &mut Context<Self>) {

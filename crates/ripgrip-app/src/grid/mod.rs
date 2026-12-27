@@ -77,11 +77,10 @@ pub enum GridEvent {
     Summarize {
         column: usize,
     },
-    /// Put the same text into all of these cells of the model.
-    Edit {
-        cells: Vec<(usize, usize)>,
-        text: String,
-    },
+    /// Put text into cells of the model, the same one into all cells of a part.
+    Edit(Vec<(Vec<(usize, usize)>, String)>),
+    /// Open the list of what can stand in the current cell, and look for this text in it.
+    Choose(String),
     /// Put these cells into the rows from this one on, and into these columns.
     Paste {
         row: usize,
@@ -143,6 +142,7 @@ actions!(
     grid,
     [
         Edit,
+        ChooseValue,
         EditNext,
         CancelEdit,
         SetNull,
@@ -196,6 +196,7 @@ pub fn commands() -> Vec<Command> {
     let area = Area::Grid;
     let go_to_row = if cfg!(target_os = "macos") { "cmd-l" } else { "ctrl-g" };
     vec![
+        Command::new(area, "data.choose", "Choose Value", "alt-down", ChooseValue),
         Command::new(area, "data.null", "Set NULL", "secondary-alt-n", SetNull),
         Command::new(area, "data.default", "Set DEFAULT", "secondary-alt-d", SetDefault),
         Command::new(area, "data.uuid", "Generate UUID", None, GenerateUuid),
@@ -266,7 +267,8 @@ impl<M: GridModel> Grid<M> {
             _ => {}
         });
         let left = cx.subscribe(&editor, |grid, _, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Blur) {
+            // A list that opens instead takes the focus too.
+            if matches!(event, InputEvent::Blur) && !grid.is_choosing(cx) {
                 grid.commit(cx);
             }
         });
@@ -507,7 +509,7 @@ impl<M: GridModel> Grid<M> {
         // The table has a menu of its own for this key, which does not know our selection.
         cx.stop_propagation();
         let cells = self.cells(cx);
-        if let (Some((_, cell)), None) = (cells.selection, cells.editing) {
+        if let (Some((_, cell)), None) = (cells.selection, &cells.editing) {
             self.reveal(cell, cx);
             self.update_cells(cx, |cells| cells.menu_key.press());
         }
@@ -553,7 +555,7 @@ impl<M: GridModel> Grid<M> {
     fn on_move(&mut self, action: &Move, window: &mut Window, cx: &mut Context<Self>) {
         let cells = self.cells(cx);
         let last = (cells.model.row_count().checked_sub(1), cells.shown.len().checked_sub(1));
-        let ((Some(last_row), Some(last_column)), None) = (last, cells.editing) else { return };
+        let ((Some(last_row), Some(last_column)), None) = (last, &cells.editing) else { return };
         let (last_row, last_column) = cells.turn((last_row, last_column));
         let Some((row, column)) = cells.selection.map(|(_, lead)| cells.turn(lead)) else {
             // The first key only shows where the arrow keys start from.
@@ -593,7 +595,7 @@ impl<M: GridModel> Grid<M> {
     }
 
     fn on_mouse_down(&mut self, cell: Cell, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.cells(cx).editing == Some(cell) {
+        if self.cells(cx).edited() == Some(cell) && !self.is_choosing(cx) {
             return;
         }
         // The table would take the focus.
@@ -746,6 +748,7 @@ impl<M: GridModel> Render for Grid<M> {
             .on_action(cx.listener(Self::on_move))
             .on_action(cx.listener(Self::on_go_to_row))
             .on_action(cx.listener(Self::on_edit))
+            .on_action(cx.listener(|grid, _: &ChooseValue, window, cx| grid.choose(window, cx)))
             .on_action(cx.listener(Self::on_edit_next))
             .on_action(cx.listener(Self::on_cancel_edit))
             .capture_action(cx.listener(Self::on_show_menu))

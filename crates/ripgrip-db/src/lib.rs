@@ -8,6 +8,7 @@
 //! - [`edit`], [`change`], [`design`], [`template`], [`export`], [`import`], [`guess`], [`copy`], [`copy_result`], [`compare`], [`compare_rows`],
 //!   [`chart`], [`diagram`], [`code`], [`complete`], [`find`] and [`navigate`]: features built on top of those
 //! - [`cloud`]: finds the databases of an AWS account
+//! - [`choices`]: what can stand in a column, to pick from
 //! - [`map`]: rows as points, lines and areas
 //! - [`joined`]: one query over the tables of several data sources
 //! - [`generate`]: fills a table with made-up rows
@@ -31,6 +32,7 @@ pub mod change;
 pub mod channels;
 pub mod chart;
 pub mod checkup;
+pub mod choices;
 pub mod client_tools;
 pub mod cloud;
 mod cluster;

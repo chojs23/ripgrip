@@ -33,6 +33,7 @@ use uuid::Uuid;
 use crate::{
     action::Action,
     backend::{Command, Event, SessionHandle, Work},
+    choice_list::ChoiceList,
     data_view::{DataEvent, DataView, notes, panel_toggles, review_buttons, totals, view_options},
     editor::{ClauseField, FieldEvent},
     language::{self, counted, tr},
@@ -145,6 +146,9 @@ impl CompareRowsTab {
                 }
                 DataEvent::Submit(statements) => tab.apply(statements.clone(), window, cx),
                 DataEvent::Tell(status) => cx.emit(Action::Status(status.clone())),
+                DataEvent::Choose(search) => {
+                    ChoiceList::open(&tab.data, search, &tab.source, &tab.workspace, window, cx)
+                }
                 DataEvent::Refused(_)
                 | DataEvent::Reverted
                 | DataEvent::Follow { .. }

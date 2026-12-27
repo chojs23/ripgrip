@@ -490,6 +490,7 @@ impl Pane {
                 | DataEvent::ExportRelated(_)
                 | DataEvent::Filter(_)
                 | DataEvent::Summarize { .. }
+                | DataEvent::Choose(_)
                 | DataEvent::Arranged => {}
             }),
             cx.observe(&data, |_, _, cx| cx.notify()),

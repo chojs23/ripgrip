@@ -7,6 +7,7 @@ use ripgrip_sql::{Meaning, meaning_at};
 
 use crate::{
     Catalog, DbObject, Engine, ObjectKind, ResultSet, Table, Value,
+    choices::ChoicesFrom,
     code::{Thing, routine_at, unit_at},
     complete::identifier,
     edit::literal,
@@ -17,8 +18,8 @@ use crate::{
 pub struct Link {
     pub schema: String,
     pub table: String,
-    /// The result has the foreign key. If not, the other table refers to the result.
-    pub is_reference: bool,
+    /// The rows that the foreign key of the result can lead to. None if it is the other table that refers to the result.
+    pub choices: Option<ChoicesFrom>,
     engine: Engine,
     /// Columns of the result, and the columns of the other table with the same values.
     columns: Vec<(usize, String)>,
@@ -26,7 +27,12 @@ pub struct Link {
 
 impl Link {
     pub fn uses(&self, column: usize) -> bool {
-        self.columns.iter().any(|(own, _)| *own == column)
+        self.places().any(|own| own == column)
+    }
+
+    /// The columns of the result, in the order of the key.
+    pub fn places(&self) -> impl Iterator<Item = usize> {
+        self.columns.iter().map(|(own, _)| *own)
     }
 
     /// Picks out the rows that belong to a row of the result, as SQL for `WHERE`.
@@ -67,20 +73,20 @@ pub fn links(result: &ResultSet, engine: Engine, catalog: &Catalog) -> Vec<Link>
                     Some((_, target)) if key.target_columns.is_empty() => primary_key(target),
                     _ => key.target_columns.clone(),
                 };
-                let link = |schema: &str, table: &str, places: Vec<usize>, columns: &[String], is_reference| Link {
+                let link = |schema: &str, table: &str, places: Vec<usize>, columns: &[String], choices| Link {
                     schema: schema.to_owned(),
                     table: table.to_owned(),
-                    is_reference,
+                    choices,
                     engine,
                     columns: places.into_iter().zip(columns.iter().cloned()).collect(),
                 };
-                let target = target.map(|(schema, table)| (schema.name.as_str(), table.name.as_str()));
                 if let (Some(places), Some((schema, table))) = (places(&schema.name, &table.name, &key.columns), target)
                 {
-                    references.push(link(schema, table, places, &targets, true));
+                    let choices = ChoicesFrom::rows(engine, &schema.name, table, &targets);
+                    references.push(link(&schema.name, &table.name, places, &targets, choices));
                 }
                 if let Some(places) = places(&key.target_schema, &key.target_table, &targets) {
-                    referring.push(link(&schema.name, &table.name, places, &key.columns, false));
+                    referring.push(link(&schema.name, &table.name, places, &key.columns, None));
                 }
             }
         }

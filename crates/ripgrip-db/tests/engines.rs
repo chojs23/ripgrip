@@ -6,6 +6,7 @@
 use std::{
     collections::HashSet,
     path::Path,
+    slice,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -16,6 +17,7 @@ use ripgrip_db::{
     SqlLog, Ssh, Store, TableKind, TlsFiles, TlsMode, Tunnels, Value, ValueKind, Window,
     change::{self, Item, PartKind},
     checkup::{self, Check, Finding},
+    choices::ChoicesFrom,
     compare::{Change, Comparison},
     compare_rows::{RowChanges, RowComparison, RowDifference, RowDifferences, compare_rows},
     complete, condition,
@@ -733,6 +735,54 @@ async fn finds_the_rows_that_belong_to_a_row(server: Server) {
         format!("{} WHERE {condition}", link.table)
     });
     assert_eq!(found.collect::<Vec<_>>(), ["customers WHERE id = 2", "orders WHERE customer_id = 2"]);
+}
+
+async fn offers_what_can_stand_in_a_column(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.shop().await;
+    // The last type of PostgreSQL is an enum below a domain.
+    let (types, size, other_size): (&[&str], _, _) = match server {
+        Server::Postgres => {
+            (&["CREATE TYPE size AS ENUM ('small', 'it''s large')", "CREATE DOMAIN fit AS size"], "size", "fit")
+        }
+        Server::Cockroach => (&["CREATE TYPE size AS ENUM ('small', 'it''s large')"], "size", "size"),
+        Server::Mysql | Server::Mariadb => (&[], "ENUM('small', 'it''s large')", "ENUM('small', 'it''s large')"),
+        Server::Sqlite | Server::Mssql => (&[], "VARCHAR(20)", "VARCHAR(20)"),
+    };
+    for sql in types {
+        run(&mut session, sql).await;
+    }
+    let shirts = format!(
+        "CREATE TABLE shirts (id INT PRIMARY KEY, size {size}, fit {other_size}, buyer INT,
+             CONSTRAINT bought_by FOREIGN KEY (buyer) REFERENCES customers (id))"
+    );
+    run(&mut session, &shirts).await;
+
+    let catalog = session.introspect().await.unwrap();
+    let sql = "SELECT * FROM shirts";
+    let result = session.query(sql, Window::ALL).await.unwrap().0.remove(0);
+    let (target, columns) = edit::query_target(sql, &result, engine, &catalog).unwrap();
+    for column in [1, 2] {
+        let from = ChoicesFrom::of_type(&target, &result.columns[column], columns[column].as_ref().unwrap());
+        assert_eq!(from.is_some(), !matches!(server, Server::Sqlite | Server::Mssql));
+        if let Some(from) = from {
+            let choices = session.choices(&from, "").await.unwrap();
+            let values: Vec<_> = choices.rows.iter().flat_map(|choice| &choice.values).collect();
+            assert_eq!(values, ["small", "it's large"]);
+        }
+    }
+
+    let links = navigate::links(&result, engine, &catalog);
+    let from = links.into_iter().find(|link| link.uses(3)).and_then(|link| link.choices).unwrap();
+    let mut find = async |search: &str| {
+        let choices = session.choices(&from, search).await.unwrap();
+        choices.rows.into_iter().map(|choice| (choice.values.join(", "), choice.note)).collect::<Vec<_>>()
+    };
+    let (ada, bob) = (("1".into(), "ada@example.com".into()), ("2".into(), "bob@example.com".into()));
+    assert_eq!(find("").await, [ada, bob.clone()]);
+    assert_eq!(find("EXAMPLE bo").await, slice::from_ref(&bob));
+    assert_eq!(find("2").await, [bob]);
 }
 
 async fn finds_missing_and_needless_indexes(server: Server) {
@@ -2684,6 +2734,7 @@ for_each_engine!(
     finds_missing_and_needless_indexes,
     warns_about_changes_of_large_tables,
     summarizes_the_values_of_a_column,
+    offers_what_can_stand_in_a_column,
     creates_and_changes_a_table,
     copies_a_table_to_another_database,
     copies_a_result_to_another_database,

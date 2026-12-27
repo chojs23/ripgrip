@@ -71,7 +71,7 @@ use crate::{
         text_size::Wheel,
     },
     backend::{Backend, Work},
-    clips,
+    choice_list, clips,
     cloud_dialog::CloudDialog,
     compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
@@ -140,6 +140,7 @@ pub fn init(cx: &mut App) {
     explorer::bind_keys(cx);
     key_folders::bind_keys(cx);
     search_list::bind_keys(cx);
+    choice_list::bind_keys(cx);
     diff_dialog::bind_keys(cx);
     go_to::bind_keys(cx);
     outline::bind_keys(cx);

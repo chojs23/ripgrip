@@ -72,6 +72,73 @@ fn cells_of_a_spreadsheet_are_pasted_into_a_table() {
 }
 
 #[test]
+fn the_customer_of_an_order_is_picked_by_name() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("orders");
+    app.until_label("1-500 of 500+");
+    app.click_cell("customer_id", 0, 1);
+    app.key("shift-down");
+    app.key("alt-down");
+    app.until_role(Role::ListItem, "2 Ben Ortiz");
+    app.screenshot("choices of a foreign key");
+    app.type_text("chlo");
+    app.until("no other customer", |window| window.try_find_by_label("2 Ben Ortiz").is_none().then_some(()));
+    app.key("enter");
+    app.screenshot("picked customer");
+    app.click("Submit");
+    app.until_scalar("SELECT group_concat(customer_id) FROM orders WHERE id < 5", "3,3,4,5");
+}
+
+#[test]
+fn a_row_of_a_large_table_is_picked_with_its_whole_key() {
+    let rooms = "CREATE TABLE rooms (house TEXT, number INTEGER, name TEXT, PRIMARY KEY (house, number));
+         CREATE TABLE visits (id INTEGER PRIMARY KEY, house TEXT, number INTEGER,
+             FOREIGN KEY (house, number) REFERENCES rooms (house, number));
+         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 900)
+         INSERT INTO rooms SELECT CASE i % 2 WHEN 0 THEN 'east' ELSE 'west' END, i, 'Room ' || i FROM n;
+         INSERT INTO visits (id) VALUES (1), (2);";
+    let mut app = Driver::open_files(&[("shop", rooms)]);
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "visits");
+    app.key("secondary-shift-l");
+    app.until_label("SQL");
+    app.type_text("SELECT number, house, id FROM visits");
+    app.key("secondary-enter");
+    app.until_label("1-2 of 2");
+    app.click_cell("number", 1, 1);
+    app.click_role(Role::Button, "Choose Value");
+    app.until_label("First 200 rows");
+    app.type_text("WEST 87");
+    app.cx.advance_clock(Duration::from_secs(1));
+    app.until_role(Role::ListItem, "west, 787 Room 787");
+    app.screenshot("choices of a long key");
+    app.click_role(Role::ListItem, "west, 787 Room 787");
+    app.click("Submit");
+    app.until_scalar("SELECT group_concat(id || ifnull(house || number, '')) FROM visits", "1,2west787");
+}
+
+#[test]
+fn true_false_and_null_are_picked_from_the_menu_of_a_cell() {
+    let tasks = "CREATE TABLE tasks (id INTEGER PRIMARY KEY, done BOOLEAN, seen BOOLEAN);
+         INSERT INTO tasks VALUES (1, 0, 0), (2, 0, 0)";
+    let mut app = Driver::open_files(&[("shop", tasks)]);
+    app.open_tree_item("shop");
+    app.open_tree_item("tasks");
+    app.until_label("1-2 of 2");
+    app.choose_in_cell("done", 0, "Choose Value");
+    app.type_text("tr");
+    app.key("enter");
+    app.choose_in_cell("seen", 1, "Choose Value");
+    app.key("ctrl-p");
+    app.key("ctrl-p");
+    app.screenshot("choices of a boolean");
+    app.key("enter");
+    app.click("Submit");
+    app.until_scalar("SELECT group_concat(done || ifnull(seen, 'null'), ';') FROM tasks", "10;0null");
+}
+
+#[test]
 fn changes_of_rows_are_taken_back_and_done_again() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
