@@ -287,10 +287,15 @@ impl Session {
     }
 
     async fn read_before(&mut self, rows: &RowsBefore, keeper: &Keeper) -> Result<Result<Before, String>> {
-        // After a `USE`, the loaded structure is that of another database. In MySQL, the name of the schema tells.
-        let is_here = "SELECT CASE WHEN DB_NAME() = ORIGINAL_DB_NAME() THEN 1 ELSE 0 END";
-        if self.engine == Engine::SqlServer && self.number(is_here).await? != "1" {
-            return Ok(Err("the table is in another database".into()));
+        // Then the loaded structure is about another table. After a `USE` in MySQL, the name of the schema tells.
+        match &self.driver {
+            Driver::SqlServer(connection) if !connection.is_home() => {
+                return Ok(Err("the table is in another database".into()));
+            }
+            Driver::Mysql(connection) if rows.table.last().is_some_and(|name| connection.has_temporary(name)) => {
+                return Ok(Err("the table is temporary".into()));
+            }
+            _ => {}
         }
         let mut found = Few::default();
         for sql in rows.queries(MOST_ROWS + 1) {

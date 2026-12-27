@@ -40,6 +40,8 @@ pub struct Connection {
     wire: Option<Wire>,
     canceller: Canceller,
     state: State,
+    /// The database of the first moment.
+    home: String,
     read_only: bool,
 }
 
@@ -50,6 +52,8 @@ struct State {
     transaction: u64,
     notices: Vec<String>,
     packet_size: Option<usize>,
+    /// The one that names without a database are looked up in. A `USE` changes it.
+    database: String,
     /// Azure sends some clients on to another address.
     other_address: Option<(String, u16)>,
 }
@@ -135,7 +139,8 @@ impl Connection {
             }
             state.notices.clear();
             wire.packet_size = state.packet_size.unwrap_or(wire.packet_size);
-            return Ok(Self { wire: Some(wire), canceller, state, read_only: source.read_only });
+            let home = state.database.clone();
+            return Ok(Self { wire: Some(wire), canceller, state, home, read_only: source.read_only });
         }
         Err(connection_error("The server sends its clients from one address to the next"))
     }
@@ -146,6 +151,11 @@ impl Connection {
 
     pub fn take_notices(&mut self) -> Vec<String> {
         std::mem::take(&mut self.state.notices)
+    }
+
+    /// Whether the session still is in the database that it was made for, which the loaded structure is about.
+    pub fn is_home(&self) -> bool {
+        self.state.database == self.home
     }
 
     pub fn in_transaction(&self) -> bool {
@@ -222,6 +232,10 @@ impl Connection {
 
     /// The table columns behind the columns of a query. The server only tells if somebody asks.
     async fn origins(&mut self, sql: &str) -> Result<Vec<Option<Origin>>> {
+        // An origin has no database, so it would stand for the table of this name at home.
+        if !self.is_home() {
+            return Ok(Vec::new());
+        }
         let sql = edit::literal(Engine::SqlServer, &Value::Text(sql.to_owned()));
         let question = format!(
             "SELECT CASE WHEN source_database = DB_NAME() THEN source_schema END, source_table, source_column \
@@ -398,6 +412,7 @@ impl State {
             rest.get(..usize::from(*length) * 2).map(wire::utf16)
         };
         match kind {
+            1 => self.database = text(rest).unwrap_or_default(),
             4 => self.packet_size = text(rest).and_then(|size| size.parse().ok()),
             8 => {
                 let number = rest.get(1..9).and_then(|bytes| bytes.try_into().ok()).map(u64::from_le_bytes);

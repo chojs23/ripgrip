@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -11,7 +12,7 @@ use mysql_async::{
     consts::{ColumnFlags, ColumnType, StatusFlags},
     prelude::Queryable,
 };
-use ripgrip_sql::{Dialect, StatementKind, TokenKind, statement_kind, tokenize};
+use ripgrip_sql::{Dialect, StatementKind, TokenKind, statement_kind, tokenize, unquote};
 use tokio::{sync::Notify, time::timeout};
 
 use super::{
@@ -40,6 +41,9 @@ pub struct Connection {
     canceller: Canceller,
     /// The rows that the server returns at most. `None` for all.
     row_limit: Option<usize>,
+    /// The names of the temporary tables, in lower case. Only this session sees them, in place of others with their
+    /// name. One that is dropped stays in here, which only costs the way to edit such a result.
+    temporary: HashSet<String>,
 }
 
 /// MySQL has no cancel message. A second connection has to kill the query.
@@ -148,7 +152,7 @@ impl Connection {
         }
         let (connection_id, server) = identify(&mut conn).await?;
         let canceller = Canceller { opts, connection_id, server, running: Arc::default() };
-        Ok(Self { conn: Some(conn), canceller, row_limit: None })
+        Ok(Self { conn: Some(conn), canceller, row_limit: None, temporary: HashSet::new() })
     }
 
     pub fn canceller(&self) -> Canceller {
@@ -240,7 +244,7 @@ impl Connection {
         let mut result = conn.query_iter(sql).await.map_err(error)?;
         let mut finish = None;
         loop {
-            let columns: Vec<Column> = result.columns_ref().iter().map(column).collect();
+            let mut columns: Vec<Column> = result.columns_ref().iter().map(column).collect();
             if columns.is_empty() {
                 finish.get_or_insert(Finish::Affected(result.affected_rows()));
                 if result.is_empty() {
@@ -251,6 +255,9 @@ impl Connection {
                 continue;
             }
 
+            for column in &mut columns {
+                column.origin.take_if(|origin| self.temporary.contains(&origin.table.to_lowercase()));
+            }
             finish = Some(Finish::Rows);
             let kinds: Vec<(ValueKind, bool)> = columns.iter().map(|c| (c.kind, c.type_name == "bit")).collect();
             sink.begin(columns)?;
@@ -277,8 +284,31 @@ impl Connection {
                 break;
             }
         }
+        self.temporary.extend(new_temporary_table(sql));
         Ok(finish.unwrap_or(Finish::Done))
     }
+
+    pub fn has_temporary(&self, table: &str) -> bool {
+        self.temporary.contains(&table.to_lowercase())
+    }
+}
+
+/// The name in a `CREATE TEMPORARY TABLE`.
+fn new_temporary_table(sql: &str) -> Option<String> {
+    // The name is near the start, and an `INSERT` can be very long.
+    let start = sql.get(..4096).unwrap_or(sql);
+    let tokens = tokenize(start, Dialect::Mysql);
+    let words = tokens.iter().filter(|token| !token.is_trivia()).map(|token| &start[token.range()]);
+    let is = |word: &str, known: &[&str]| known.iter().any(|known| word.eq_ignore_ascii_case(known));
+    let mut words = words.peekable();
+    words.next_if(|word| is(word, &["CREATE"]))?;
+    while words.next_if(|word| is(word, &["OR", "REPLACE"])).is_some() {}
+    words.next_if(|word| is(word, &["TEMPORARY"]))?;
+    words.next_if(|word| is(word, &["TABLE"]))?;
+    while words.next_if(|word| is(word, &["IF", "NOT", "EXISTS"])).is_some() {}
+    let name = words.next()?;
+    let name = if words.next_if_eq(&".").is_some() { words.next()? } else { name };
+    Some(unquote(name).to_lowercase())
 }
 
 fn selects_into(sql: &str) -> bool {

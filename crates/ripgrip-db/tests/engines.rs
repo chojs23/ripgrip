@@ -3216,3 +3216,36 @@ async fn works_behind_an_address_of_several_servers() {
     canceller.cancel().await.unwrap();
     assert_eq!(running.await.unwrap().unwrap_err().kind, ErrorKind::Cancelled);
 }
+
+/// Another table can have the name of one in the loaded structure. Its rows are not those of that one, so an edit
+/// must not reach it, least of all from another session.
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_result_of_another_table_with_the_same_name_cannot_be_edited() {
+    let sql = "SELECT * FROM customers";
+    for server in [Server::Mssql, Server::Mysql, Server::Mariadb] {
+        let (home, other) = (Fixture::new(server).await, Fixture::new(server).await);
+        let mut session = home.shop().await;
+        other.shop().await;
+        let catalog = session.introspect().await.unwrap();
+        let is_home = async |session: &mut Session| {
+            let (results, _) = session.query(sql, Window::ALL).await.unwrap();
+            edit::query_target(sql, &results[0], server.engine(), &catalog).is_some()
+        };
+        assert!(is_home(&mut session).await);
+        run(&mut session, &format!("USE {}", other.source.database)).await;
+        assert!(!is_home(&mut session).await);
+        if server == Server::Mssql {
+            let edit = ["UPDATE dbo.customers SET notes = 'edited'".to_owned()];
+            let error = session.apply(&edit).await.unwrap_err();
+            assert_eq!(error.message, "The session is in another database now, so nothing was changed");
+        }
+        run(&mut session, &format!("USE {}", home.source.database)).await;
+        assert!(is_home(&mut session).await);
+        if server != Server::Mssql {
+            run(&mut session, "CREATE TEMPORARY TABLE IF NOT EXISTS `customers` (id INT PRIMARY KEY, notes TEXT)")
+                .await;
+            assert!(!is_home(&mut session).await);
+        }
+    }
+}

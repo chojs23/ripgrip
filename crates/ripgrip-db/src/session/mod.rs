@@ -710,6 +710,12 @@ impl Session {
     /// else edited the row) or several (a table without a primary key holds
     /// duplicates), everything is undone.
     pub async fn apply(&mut self, statements: &[String]) -> Result<()> {
+        // They name tables of the loaded structure, and none of them says in which database that is.
+        if let Driver::SqlServer(connection) = &self.driver
+            && !connection.is_home()
+        {
+            return Err(DbError::query("The session is in another database now, so nothing was changed"));
+        }
         if !matches!(self.driver, Driver::DynamoDb(_) | Driver::MongoDb(_)) {
             return self.run_together(statements, true).await;
         }
