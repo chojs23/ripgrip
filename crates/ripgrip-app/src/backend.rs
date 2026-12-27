@@ -47,6 +47,7 @@ use ripgrip_db::{
     status::{ListedSession, ServerStatus, Stop},
     stream_groups::StreamGroups,
     structure::Structure,
+    summary::{Subject, Summary},
     undo::{Change, Keeper, Kept, Undo},
 };
 use tokio::{
@@ -509,6 +510,7 @@ pub enum Command {
     CheckUp(Arc<Catalog>),
     /// Asks how large these tables are.
     Weigh(Vec<TableName>),
+    Summarize(Subject),
     /// Stops sessions of that server, or only what they run.
     Stop {
         sessions: Vec<ListedSession>,
@@ -641,6 +643,7 @@ pub enum Event {
     Status(Result<ServerStatus>),
     CheckedUp(Result<Checkup>),
     Weighed(Result<Sizes>),
+    Summarized(Result<Summary>),
     Stopped {
         stop: Stop,
         result: Result<Outcome>,
@@ -847,6 +850,15 @@ impl Actor {
                     };
                     self.drop_broken(&result);
                     self.emit(Event::Weighed(result));
+                }
+                Command::Summarize(subject) => {
+                    let times = self.source.times;
+                    let result = match self.session().await {
+                        Ok(session) => times.limit(session.canceller(), session.summarize(&subject)).await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::Summarized(result));
                 }
                 Command::Stop { sessions, stop } => {
                     let result = match self.session().await {

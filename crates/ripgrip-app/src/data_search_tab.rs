@@ -210,6 +210,7 @@ impl DataSearchTab {
             | DataEvent::Refused(_)
             | DataEvent::Reverted
             | DataEvent::Filter(_)
+            | DataEvent::Summarize { .. }
             | DataEvent::Refresh
             | DataEvent::Arranged => {}
         }

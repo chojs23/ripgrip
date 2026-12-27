@@ -80,7 +80,7 @@ fn number_ticks(low: f64, high: f64, step: f64) -> Vec<(f64, String)> {
 }
 
 /// Adding fractions leaves digits at the end that nobody has put there.
-fn rounded(value: f64) -> f64 {
+pub fn rounded(value: f64) -> f64 {
     format!("{value:.11e}").parse().unwrap_or(value)
 }
 

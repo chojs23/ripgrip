@@ -93,6 +93,23 @@ pub fn label(at: f64, group: Group) -> String {
     }
 }
 
+/// As short as it can be: `2024-03-01`, `2024-03-01 09:30` or `09:30`.
+pub fn moment_label(at: f64, is_clock: bool) -> String {
+    let clock = || clock_label(at, at.rem_euclid(60.) != 0.);
+    match at.rem_euclid(DAY) == 0. {
+        // A day that ends is not the start of the same one.
+        _ if is_clock && at >= DAY => format!("{:02}:{:02}", at as u64 / 3600, at as u64 / 60 % 60),
+        _ if is_clock => clock(),
+        true => label(at, Group::Day),
+        false => format!("{} {}", label(at, Group::Day), clock()),
+    }
+}
+
+/// With every part of it, as in `2024-03-01T09:30:00`.
+pub fn whole_label(at: f64, separator: char) -> String {
+    format!("{}{separator}{}", label(at, Group::Day), clock_label(at, true))
+}
+
 fn clock_label(at: f64, with_seconds: bool) -> String {
     let seconds = at.rem_euclid(DAY) as u32;
     let (hour, minute, second) = (seconds / 3600, seconds / 60 % 60, seconds % 60);

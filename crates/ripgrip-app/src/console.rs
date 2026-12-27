@@ -961,6 +961,7 @@ impl ConsoleTab {
             | Event::Groups(_)
             | Event::Status(_)
             | Event::CheckedUp(_)
+            | Event::Summarized(_)
             | Event::Stopped { .. } => {}
         }
     }

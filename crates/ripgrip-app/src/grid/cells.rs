@@ -19,7 +19,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px,
 };
-use ripgrip_db::{Column, ColumnLayout, Display, Value};
+use ripgrip_db::{Column, ColumnLayout, Display, Value, ValueKind};
 
 use super::{
     Grid, GridEvent, GridModel, PADDING, RowState,
@@ -337,9 +337,18 @@ impl<M: GridModel> Cells<M> {
 
 /// The text of a value, if the user wants to see it in another way than the database has sent it.
 pub(super) fn shown(model: &impl GridModel, value: &Value, column: usize, display: Display) -> Option<String> {
+    arranged(value, model.columns()[column].kind, model.has_names(column), display)
+}
+
+fn arranged(value: &Value, kind: ValueKind, is_name: bool, display: Display) -> Option<String> {
     // Nobody reads the number of a customer as an amount.
-    let is_name = matches!(value, Value::Number(_)) && model.has_names(column);
-    if is_name { None } else { display.text(value, model.columns()[column].kind) }
+    let is_name = is_name && matches!(value, Value::Number(_));
+    if is_name { None } else { display.text(value, kind) }
+}
+
+/// A value that is not NULL, as a cell of such a column shows it.
+pub fn text_of(value: &Value, kind: ValueKind, is_name: bool, display: Display) -> SharedString {
+    arranged(value, kind, is_name, display).map_or_else(|| describe(value), Into::into)
 }
 
 fn describe(value: &Value) -> SharedString {

@@ -10,6 +10,7 @@
 //! - [`cloud`]: finds the databases of an AWS account
 //! - [`map`]: rows as points, lines and areas
 //! - [`joined`]: one query over the tables of several data sources
+//! - [`summary`]: what the values of a column are like
 //! - [`undo`]: keeps the rows that statements change, and puts them back
 //! - [`grants`] and [`roles`]: who there is, and who may do what
 //! - [`text_search`]: finds and replaces in many files
@@ -93,6 +94,7 @@ pub mod status;
 mod store;
 pub mod stream_groups;
 pub mod structure;
+pub mod summary;
 pub mod svg;
 mod tabs;
 pub mod template;

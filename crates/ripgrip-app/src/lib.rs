@@ -78,6 +78,7 @@ mod statement_list;
 mod statement_output;
 mod status_tab;
 mod stop_dialog;
+mod summary_dialog;
 mod table_data;
 mod table_dialog;
 mod table_tab;

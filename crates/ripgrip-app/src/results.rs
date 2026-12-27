@@ -139,7 +139,7 @@ impl ResultView {
                 DataEvent::Refresh if view.busy || view.error.is_some() => {}
                 DataEvent::Refresh => cx.emit(ResultRequest::Refresh),
                 // Only rows of a table are looked for again.
-                DataEvent::Filter(_) => {}
+                DataEvent::Filter(_) | DataEvent::Summarize { .. } => {}
                 // Another query can have other columns with the same names.
                 DataEvent::Arranged => {}
             }),

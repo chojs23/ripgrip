@@ -1472,7 +1472,20 @@
     "{rows} (estimated)": "{rows} (추정)",
     "Ask before risky schema changes": "위험한 구조 변경은 실행 전에 확인",
     "warn confirm drop truncate alter table lock danger": "경고 확인 삭제 비우기 변경 잠금 위험",
-    "Changes that lose data, or keep others waiting on a large table": "데이터가 사라지거나, 큰 테이블에서 다른 사용자를 기다리게 하는 변경"
+    "Changes that lose data, or keep others waiting on a large table": "데이터가 사라지거나, 큰 테이블에서 다른 사용자를 기다리게 하는 변경",
+    "Summary of {column}": "{column} 요약",
+    "First {count} rows": "처음 {count}행",
+    "Loaded rows only": "불러온 행만",
+    "Read All Rows": "모든 행 읽기",
+    "Different Values": "서로 다른 값",
+    "Minimum": "최솟값",
+    "Maximum": "최댓값",
+    "Average": "평균",
+    "Empty": "빈 문자열",
+    "Length": "길이",
+    "Distribution": "분포",
+    "Most Frequent Values": "자주 나오는 값",
+    "Column Summary…": "컬럼 요약…"
   },
   "messages": {
     "another part of it writes too": "다른 부분에서도 데이터를 씁니다",

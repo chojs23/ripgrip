@@ -50,6 +50,7 @@ impl<M: GridModel> Cells<M> {
             });
             menu.item(emit(tr!("Filter…"), GridEvent::Filter { column }))
                 .when(is_filtered, |menu| menu.item(emit(tr!("Clear Filter"), GridEvent::ClearFilter { column })))
+                .item(emit(tr!("Column Summary…"), GridEvent::Summarize { column }))
                 .separator()
                 .item(copy)
                 .item(select)

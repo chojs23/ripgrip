@@ -13,6 +13,7 @@ mod redis;
 mod sizes;
 mod sqlite;
 mod status;
+mod summary;
 mod traces;
 
 use std::{

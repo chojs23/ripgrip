@@ -28,6 +28,7 @@ mod rights;
 mod risks;
 mod sources;
 mod splits;
+mod summary;
 mod tasks;
 mod undo;
 mod windows;

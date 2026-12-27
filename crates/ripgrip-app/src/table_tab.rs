@@ -1,5 +1,7 @@
 //! The data editor: one table, page by page, with edits that are submitted together.
 
+use std::rc::Rc;
+
 use gpui_kit::{
     App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Window,
     assets::IconName,
@@ -8,11 +10,12 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
 };
 use ripgrip_db::{
-    DataSource, DbObject, Engine, ObjectKind, TabContent, Table, Window as RowWindow,
+    DataSource, DbObject, Engine, ObjectKind, TabContent, Table, Value, ValueKind, Window as RowWindow,
     complete::Clause,
-    condition::both,
+    condition::{both, conditions},
     edit::{self, EditTarget},
     navigate::links,
+    summary::Subject,
 };
 
 use crate::{
@@ -26,6 +29,7 @@ use crate::{
     language::{self, counted, tr},
     results::{Target, copy_as, export_menus, exported, page_label, pager},
     settings::settings,
+    summary_dialog::{Summarized, SummaryDialog},
     table_data::{Destination, TableData, next_sort},
     tasks::{LongTask, Origin},
     theme::{SMALL_TEXT, TEXT, code_font, dp, palette},
@@ -136,6 +140,7 @@ impl TableTab {
                     let typed = tab.filter.read(cx).text(cx);
                     tab.filter(both(tab.engine(), &typed, condition), window, cx);
                 }
+                DataEvent::Summarize { column } => tab.summarize(*column, window, cx),
                 DataEvent::Arranged => tab.save_layout(cx),
             }),
             cx.observe(&data, |_, _, cx| cx.notify()),
@@ -328,6 +333,33 @@ impl TableTab {
         self.request(self.page(0, cx), window, cx);
     }
 
+    fn summarize(&mut self, column: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let data = self.data(cx);
+        let info = data.columns()[column].clone();
+        let (engine, tab, same) = (self.engine(), cx.weak_entity(), info.clone());
+        let choose = move |value: &Value, window: &mut Window, cx: &mut App| {
+            let condition = conditions(engine, &same, value).into_iter().next();
+            let _ = tab.update(cx, |tab, cx| {
+                if let Some(condition) = condition {
+                    let typed = tab.filter.read(cx).text(cx);
+                    tab.filter(both(engine, &typed, &condition), window, cx);
+                }
+            });
+        };
+        // Without equality, there is no filter that finds a value.
+        let choose = (info.kind != ValueKind::Json).then(|| Rc::new(choose) as _);
+        let of = Summarized { column: info.clone(), is_name: data.has_names(column), choose };
+        let subject = Subject {
+            schema: self.schema.clone(),
+            table: self.table.clone(),
+            column: info,
+            filter: self.shown.as_ref().map(|page| page.filter.clone()).unwrap_or_default(),
+            reads_all: false,
+        };
+        let backend = self.workspace.read(cx).backend.clone();
+        SummaryDialog::of_table(of, subject, &self.source, &backend, window, cx);
+    }
+
     /// The table has another name now. Edits stay, and will go to the new one.
     pub fn move_to(&mut self, schema: String, table: String, cx: &mut Context<Self>) {
         self.info.name = table.clone();
@@ -441,6 +473,7 @@ impl TableTab {
             | Event::Status(_)
             | Event::CheckedUp(_)
             | Event::Weighed(_)
+            | Event::Summarized(_)
             | Event::Stopped { .. } => {}
         }
     }

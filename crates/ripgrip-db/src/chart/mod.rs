@@ -6,7 +6,7 @@
 
 mod guess;
 mod places;
-mod scale;
+pub(crate) mod scale;
 pub mod time;
 
 use std::collections::{HashMap, HashSet};

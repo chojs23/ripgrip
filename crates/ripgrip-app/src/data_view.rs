@@ -4,6 +4,7 @@
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
+    rc::Rc,
     time::Duration,
 };
 
@@ -27,6 +28,7 @@ use gpui_kit::{
 use ripgrip_db::{
     Column, Engine, Value, ValueKind, cell_file,
     document::{Node, Spacing, is_json, is_json_document},
+    summary::Summary,
     totals::{Numbers, Totals},
 };
 
@@ -42,6 +44,7 @@ use crate::{
     map::{MapView, ShownMap},
     record_panel::RecordPanel,
     settings::settings,
+    summary_dialog::{Summarized, SummaryDialog},
     table_data::{Arrangement, Condition, TableData},
     theme::{SMALL_TEXT, TEXT, code_font, code_text, dp, palette},
     widgets::{
@@ -115,6 +118,10 @@ pub enum DataEvent {
     },
     /// Look for the rows that also match this condition.
     Filter(String),
+    /// Tell what the values of the column are like in all rows, and not only in the loaded ones.
+    Summarize {
+        column: usize,
+    },
     /// Load the same rows again, unless something is in the way.
     Refresh,
     /// Remember the new layout of the columns.
@@ -327,6 +334,7 @@ impl DataView {
                     None => {}
                 }
             }
+            GridEvent::Summarize { column } => self.summarize(*column, window, cx),
             GridEvent::Arranged => cx.emit(DataEvent::Arranged),
             // The Redis tab and the status tab hear these by themselves. Nobody else has such rows.
             GridEvent::Keys(_) | GridEvent::Stop(_) => {}
@@ -344,6 +352,27 @@ impl DataView {
             let _ = view.update(cx, |view, cx| view.filter_column(column, shown, cx));
         };
         FilterDialog::open(&name, choices, shown.as_ref(), on_chosen, window, cx);
+    }
+
+    fn summarize(&mut self, column: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let data = self.data(cx);
+        if data.filtered_by.is_some_and(Engine::can_sort) {
+            return cx.emit(DataEvent::Summarize { column });
+        }
+        let info = data.columns()[column].clone();
+        let summary = Summary::of(&info, data.shown_rows().map(|row| &row[column]));
+        let is_page = data.result.has_more || data.result.offset > 0;
+        let (is_name, view, same) = (data.has_names(column), cx.weak_entity(), info.clone());
+        let choose = move |value: &Value, _: &mut Window, cx: &mut App| {
+            let _ = view.update(cx, |view, cx| {
+                // The rows can be others by now.
+                if view.data(cx).columns().get(column) == Some(&same) {
+                    view.filter_column(column, Some(HashSet::from([value.clone()])), cx);
+                }
+            });
+        };
+        let of = Summarized { column: info, is_name, choose: Some(Rc::new(choose)) };
+        SummaryDialog::of_rows(of, summary, is_page, window, cx);
     }
 
     /// Shows only the rows with one of these values in the column, or all.

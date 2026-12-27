@@ -16,6 +16,7 @@ use ripgrip_db::{
     guess,
     records::Preview,
     status::{ListedSession, Measure, Stop},
+    summary::{Details, Subject},
 };
 
 fn source(database: &str) -> DataSource {
@@ -398,6 +399,41 @@ async fn sorts_like_the_heads_of_the_columns() {
         let sql = table_query(Engine::MongoDb, "sorted", "orders", "", &order);
         assert_eq!(rows(&mut session, &sql, Window::ALL).await.rows[0][0].display().unwrap(), first);
     }
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn summarizes_the_values_of_a_field() {
+    let documents = (0..60).map(|n| {
+        let status = match n % 3 {
+            0 => "status: 'new', ",
+            1 => "status: null, ",
+            _ => "",
+        };
+        format!("{{n: {n}, {status}'a.b': {{x: 1}}, made: ISODate('2025-01-{:02}T10:00:00Z')}}", n % 30 + 1)
+    });
+    let mut session = with_documents("summary", &documents.collect::<Vec<_>>().join(", ")).await;
+    let result = rows(&mut session, "db.orders.find()", Window::ALL).await;
+    let mut summarize = async |name: &str, filter: &str| {
+        let column = result.columns.iter().find(|column| column.name == name).unwrap().clone();
+        let (schema, table, filter) = ("summary".into(), "orders".into(), filter.into());
+        session.summarize(&Subject { schema, table, column, filter, reads_all: false }).await.unwrap()
+    };
+
+    let numbers = summarize("n", "n: {$gte: 20}").await;
+    assert_eq!((numbers.rows, numbers.nulls, numbers.different), (40, 0, 40));
+    assert_eq!(numbers.bars.iter().map(|bar| bar.count).sum::<u64>(), 40);
+    assert!(matches!(&numbers.details, Details::Numbers { average: Some(average), .. } if average == "39.5"));
+
+    let status = summarize("status", "").await;
+    assert_eq!((status.rows, status.nulls, status.different), (60, 40, 1));
+    assert_eq!(status.details, Details::Texts { shortest: 3, longest: 3, empty: 0 });
+    assert_eq!(status.top, [(Value::Text("new".into()), 20)]);
+
+    let days = summarize("made", "").await;
+    assert!(matches!(days.details, Details::Times { .. }), "{days:?}");
+    assert_eq!((days.bars[0].low.as_str(), days.bars[0].count), ("2025-01-01", 2));
+    assert_eq!(summarize("a.b", "").await.different, 1);
 }
 
 #[tokio::test]

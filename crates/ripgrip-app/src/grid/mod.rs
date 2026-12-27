@@ -37,6 +37,7 @@ use crate::{
     widgets::MenuKey,
 };
 
+pub use cells::text_of;
 pub use heat::Heat;
 pub use model::{GridModel, RowState};
 
@@ -70,6 +71,10 @@ pub enum GridEvent {
     },
     /// Show the rows that match this one of [`GridModel::conditions`].
     FilterBy(usize),
+    /// Tell what the values of the column are like.
+    Summarize {
+        column: usize,
+    },
     Edit {
         row: usize,
         column: usize,

@@ -36,6 +36,7 @@ use ripgrip_db::{
     script::Script,
     sheet::SheetFormat,
     status::{ListedSession, Measure, ServerStatus, Stop},
+    summary::{Details, Subject, Summary},
     template,
     undo::{self, Keeper, Kept},
 };
@@ -756,6 +757,134 @@ async fn finds_missing_and_needless_indexes(server: Server) {
     let lists = found(&mut session).await;
     for check in [Check::ForeignKeys, Check::DuplicateIndexes] {
         assert_eq!(names(&lists, check), Some(Vec::new()));
+    }
+}
+
+async fn summarizes_the_values_of_a_column(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.session().await;
+    allow_deep_recursion(&mut session, server).await;
+    // Many of these cannot be compared as they are.
+    let (time, others): (&str, &[(&str, &str)]) = match engine {
+        Engine::Postgres => (
+            "TIMESTAMPTZ",
+            &[
+                ("JSON", "'[1]'"),
+                ("XML", "'<a/>'"),
+                ("POINT", "'(1,2)'"),
+                ("UUID", "gen_random_uuid()"),
+                ("BYTEA", "'x'"),
+                ("OID", "7"),
+                ("INT[]", "'{1}'"),
+                ("MONEY", "5"),
+                ("BOOL", "true"),
+                ("INTERVAL", "'1 day'"),
+                ("TIME", "'09:30'"),
+            ],
+        ),
+        Engine::Cockroach => (
+            "TIMESTAMPTZ",
+            &[
+                ("JSONB", "'[1]'"),
+                ("UUID", "gen_random_uuid()"),
+                ("BYTES", "'x'"),
+                ("INT[]", "ARRAY[1]"),
+                ("BOOL", "true"),
+                ("GEOMETRY", "'POINT(1 2)'"),
+                ("INTERVAL", "'1 day'"),
+                ("TIME", "'09:30'"),
+            ],
+        ),
+        Engine::Mysql => (
+            "DATETIME(3)",
+            &[
+                ("JSON", "'[1]'"),
+                ("BLOB", "'x'"),
+                ("GEOMETRY", "ST_GeomFromText('POINT(1 2)')"),
+                ("BIT(5)", "3"),
+                ("ENUM('x', 'y')", "'x'"),
+                ("BOOL", "1"),
+                ("TIME", "'09:30'"),
+                ("YEAR", "2024"),
+            ],
+        ),
+        Engine::Sqlite => ("TIMESTAMP", &[("JSON", "'[1]'"), ("BLOB", "x'01'"), ("INT", "'x'"), ("BOOL", "1")]),
+        Engine::SqlServer => (
+            "DATETIME",
+            &[
+                ("XML", "'<a/>'"),
+                ("GEOMETRY", "geometry::Point(1, 2, 0)"),
+                ("UNIQUEIDENTIFIER", "NEWID()"),
+                ("VARBINARY(9)", "0x01"),
+                ("NTEXT COLLATE Latin1_General_CI_AS", "'x'"),
+                ("BIT", "1"),
+                ("SQL_VARIANT", "5"),
+                ("IMAGE", "0x01"),
+                ("TIME", "'09:30'"),
+                ("HIERARCHYID", "'/1/'"),
+                ("DATETIMEOFFSET", "'2025-01-01'"),
+                ("MONEY", "5"),
+            ],
+        ),
+        Engine::Redshift => unreachable!("there is no server of it to test with"),
+        Engine::Redis | Engine::DynamoDb | Engine::MongoDb => unreachable!("they have tests of their own"),
+    };
+    let columns = |text: fn(usize, &str, &str) -> String| {
+        let others = others.iter().enumerate().map(|(index, (type_name, value))| text(index, type_name, value));
+        others.collect::<Vec<_>>().join(", ")
+    };
+    let created = columns(|index, type_name, _| format!("other{index} {type_name}"));
+    let create = format!("CREATE TABLE things (n INT, price DECIMAL(10, 2), made {time}, name VARCHAR(20), {created})");
+    run(&mut session, &create).await;
+    let name = "CASE WHEN i % 4 = 0 THEN '' WHEN i % 4 = 1 THEN NULL ELSE 'gift' END";
+    // Half a year with something on each day.
+    let day = match engine {
+        Engine::Postgres | Engine::Cockroach => "TIMESTAMPTZ '2025-01-01' + (i % 181) * INTERVAL '1 day'",
+        Engine::Mysql => "DATE_ADD('2025-01-01', INTERVAL i % 181 DAY)",
+        Engine::Sqlite => "datetime('2025-01-01', (i % 181) || ' days')",
+        _ => "DATEADD(day, i % 181, '20250101')",
+    };
+    let rows = format!("INSERT INTO things (n, price, made, name) SELECT i, i / 8.0, {day}, {name} FROM ({NUMBERS}) n");
+    run(&mut session, &in_dialect(engine, &rows)).await;
+    let set = columns(|index, _, value| format!("other{index} = {value}"));
+    run(&mut session, &format!("UPDATE things SET {set} WHERE n = 1")).await;
+
+    let (table, _) = session.query("SELECT * FROM things", Window::first(1)).await.unwrap();
+    let summarize = async |session: &mut Session, name: &str, filter: &str| -> Summary {
+        let column = table[0].columns.iter().find(|column| column.name == name).unwrap().clone();
+        let (schema, table, filter) = (fixture.schema.clone(), "things".into(), filter.into());
+        let subject = Subject { schema, table, column, filter, reads_all: false };
+        session.summarize(&subject).await.unwrap_or_else(|error| panic!("{name}: {error}"))
+    };
+    let text = |value: &Value| value.display().unwrap_or_default();
+
+    let numbers = summarize(&mut session, "n", "").await;
+    assert_eq!((numbers.rows, numbers.nulls, numbers.different, numbers.top.len()), (1200, 0, 1200, 0));
+    let Details::Numbers { min, max, average } = &numbers.details else { panic!("{numbers:?}") };
+    assert_eq!((text(min), text(max), average.as_deref()), ("1".into(), "1200".into(), Some("600.5")));
+    let bars = |summary: &Summary| {
+        let bars = summary.bars.iter().map(|bar| (bar.low.clone(), bar.high.clone(), bar.count));
+        bars.collect::<Vec<_>>()
+    };
+    assert_eq!(bars(&numbers)[..2], [("0".into(), "50".into(), 49), ("50".into(), "100".into(), 50)]);
+    let prices = summarize(&mut session, "price", "n > 1000 -- the last").await;
+    assert_eq!((prices.rows, prices.bars.iter().map(|bar| bar.count).sum::<u64>()), (200, 200));
+
+    let days = summarize(&mut session, "made", "").await;
+    assert_eq!(days.different, 181);
+    assert!(matches!(&days.details, Details::Times { min, .. } if text(min).starts_with("2025-01-01")), "{days:?}");
+    let weeks = bars(&days);
+    assert_eq!(weeks.len(), 27, "{weeks:?}");
+    assert_eq!(weeks[1], ("2025-01-06".into(), "2025-01-13".into(), 49));
+
+    let names = summarize(&mut session, "name", "").await;
+    assert_eq!((names.rows, names.nulls, names.different), (1200, 300, 2));
+    assert_eq!(names.details, Details::Texts { shortest: 0, longest: 4, empty: 300 });
+    assert_eq!(names.top, [(Value::Text("gift".into()), 600), (Value::Text(String::new()), 300)]);
+    for column in &table[0].columns[4..] {
+        let other = summarize(&mut session, &column.name, "").await;
+        assert_eq!((other.nulls, other.different), (1199, 1), "{column:?}");
     }
 }
 
@@ -2246,6 +2375,7 @@ for_each_engine!(
     renames_and_drops_what_is_in_a_database,
     finds_missing_and_needless_indexes,
     warns_about_changes_of_large_tables,
+    summarizes_the_values_of_a_column,
     creates_and_changes_a_table,
     copies_a_table_to_another_database,
     copies_a_result_to_another_database,
