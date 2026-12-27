@@ -23,7 +23,7 @@ impl Tool {
         self.call("run_query", sql)
     }
 
-    /// The answer of the app. `None` if nobody is there.
+    /// The answer of the app. `None` if nobody is there, or not any more.
     fn call(&self, tool: &str, sql: &str) -> Option<String> {
         let body = format!(
             r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{tool}","arguments":{{"data_source":"shop","statement":"{sql}"}}}}}}"#
@@ -36,9 +36,9 @@ impl Tool {
             self.key,
             body.len()
         );
-        stream.write_all((head + &body).as_bytes()).unwrap();
+        stream.write_all((head + &body).as_bytes()).ok()?;
         let mut answer = String::new();
-        stream.read_to_string(&mut answer).unwrap();
+        stream.read_to_string(&mut answer).ok()?;
         Some(answer)
     }
 }
@@ -59,7 +59,7 @@ fn an_ai_tool_reads_what_the_user_lends_it() {
 
     app.click("shop");
     app.until("the tool to lose the data source", |_| {
-        tool.query("SELECT 1").filter(|answer| answer.contains("has not chosen any data source"))
+        tool.query("SELECT 1").unwrap().contains("has not chosen any data source").then_some(())
     });
     app.click("Enable MCP server");
     app.until("the end of the server", |_| tool.query("SELECT 1").is_none().then_some(()));
