@@ -591,6 +591,35 @@ pub fn change(sql: &str) -> Option<Range<usize>> {
         "UPDATETEXT",
         "WRITETEXT",
     ];
+    // What else can be the first word of a statement.
+    const STARTS: &[&str] = &[
+        "BEGIN",
+        "BREAK",
+        "CLOSE",
+        "COMMIT",
+        "CONTINUE",
+        "DEALLOCATE",
+        "DECLARE",
+        "ELSE",
+        "END",
+        "FETCH",
+        "GO",
+        "GOTO",
+        "IF",
+        "OPEN",
+        "PRINT",
+        "RAISERROR",
+        "RETURN",
+        "ROLLBACK",
+        "SAVE",
+        "SELECT",
+        "SET",
+        "THROW",
+        "USE",
+        "WAITFOR",
+        "WHILE",
+        "WITH",
+    ];
     // Of all procedures, these are known to only read.
     const READING: &[&str] = &[
         "sp_columns",
@@ -620,7 +649,12 @@ pub fn change(sql: &str) -> Option<Range<usize>> {
     ];
     let tokens: Vec<Token> = tokenize(sql, Dialect::TSql).into_iter().filter(|token| !token.is_trivia()).collect();
     let word = |index: usize| tokens.get(index).map(|token| &sql[token.range()]).unwrap_or_default();
-    let is_name = |index: usize| matches!(tokens[index].kind, TokenKind::Ident | TokenKind::QuotedIdent);
+    // Some keywords are good names for a procedure, such as `apply`.
+    let is_name = |index: usize| match tokens[index].kind {
+        TokenKind::Ident | TokenKind::QuotedIdent => true,
+        TokenKind::Keyword => !STARTS.iter().any(|start| start.eq_ignore_ascii_case(word(index))),
+        _ => false,
+    };
     // Behind the first word, a name in quotes is one of a table or a column.
     let is_word = |index: usize| matches!(tokens[index].kind, TokenKind::Keyword | TokenKind::Ident) || index == 0;
     for index in (0..tokens.len()).filter(|index| is_word(*index)) {
@@ -629,8 +663,7 @@ pub fn change(sql: &str) -> Option<Range<usize>> {
             continue;
         }
         let is = |list: &[&str]| list.iter().any(|other| other.eq_ignore_ascii_case(word(index)));
-        // A batch can start with the name of a procedure alone. The first word of it is no
-        // keyword then.
+        // A batch can start with the name of a procedure alone.
         let is_call = is(&["EXEC", "EXECUTE"]);
         let name = match index {
             _ if is_call => Some(index + 1),

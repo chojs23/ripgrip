@@ -160,7 +160,12 @@ fn calls_unknown(sql: &str, engine: Engine) -> bool {
     let (all, dialect) = (0..sql.len(), engine.dialect());
     let outline = Outline::new(sql, all.clone(), dialect).or_else(|| Outline::of_expression(sql, all, dialect));
     let Some(outline) = outline else { return true };
-    let is_syntax = |index: usize| SYNTAX.split_whitespace().any(|word| outline.is(index, word));
+    let is_in = |index: usize, words: &str| words.split_whitespace().any(|word| outline.is(index, word));
+    // Behind a value, `OVER (` is syntax. In place of one it is a call, but not in MySQL, which reserves these words.
+    let is_syntax = |index: usize| {
+        let is_value = index > 0 && is_in(index - 1, BEFORE_VALUES);
+        is_in(index, SYNTAX) || is_in(index, BEHIND_VALUES) && (engine == Engine::Mysql || !is_value)
+    };
     let is_unknown = |index: usize| {
         let before = index.wrapping_sub(1);
         let is_of_user = outline.is(before, ".") && !outline.is(before.wrapping_sub(1), "pg_catalog");
@@ -171,7 +176,10 @@ fn calls_unknown(sql: &str, engine: Engine) -> bool {
             && outline.role(index) == Role::Used
             // A type follows, as in `total::numeric(8, 2)`, or another name.
             && !outline.is_any(before, &["::", ":::", "AS"]);
-        is_call && (is_of_user || !only_computes(&outline.name(index).to_lowercase(), engine))
+        // In quotes, `"Reverse"` is not the function `reverse`.
+        let is_quoted = outline.tokens[index].kind == TokenKind::QuotedIdent;
+        let name = if is_quoted { outline.name(index) } else { outline.str(index).to_lowercase() };
+        is_call && (is_of_user || !only_computes(&name, engine))
     };
     (0..outline.tokens.len()).any(is_unknown)
 }
@@ -186,14 +194,22 @@ fn only_computes(name: &str, engine: Engine) -> bool {
             || name.strip_prefix("st_").is_some_and(|name| MAPS.split_whitespace().any(|known| known == name))
             || TYPES.contains(&name)
             || computing.any(|known| known == name)
+            || engine == Engine::Cockroach && matches!(name, "if" | "iferror" | "iserror")
             || functions(engine.dialect()).any(|function| function.name == name))
 }
 
-/// The keywords that can be in front of a parenthesis without a call.
+/// The keywords that can be in front of a parenthesis without a call. No routine can have such a name without quotes.
 const SYNTAX: &str = "
-    ALL AND ANY AS BETWEEN BY CASE CAST COLLATE DISTINCT ELSE ESCAPE EXCEPT EXISTS FETCH FILTER FOR FROM GROUP
-    HAVING ILIKE IN INDEX INTERSECT INTERVAL JOIN KEY LATERAL LIKE LIMIT MATERIALIZED NOT OFFSET ON OR OVER
-    PARTITION ROW SELECT TABLE THEN UNION USING VALUES WHEN WHERE WITH
+    ALL AND ANY AS BETWEEN CASE CAST DISTINCT ELSE EXCEPT EXISTS FETCH FOR FROM GROUP HAVING IN INTERSECT INTERVAL
+    LATERAL LIMIT MINUS NOT OFFSET ON OR QUALIFY ROW SELECT TABLE THEN TO UNION USING VALUES WHEN WHERE WITH
+";
+
+/// The same for keywords that can also be the name of a routine.
+const BEHIND_VALUES: &str = "BY COLLATE ESCAPE FILTER ILIKE INDEX JOIN KEY LIKE MATERIALIZED OVER PARTITION";
+
+const BEFORE_VALUES: &str = "
+    , ( [ = < > <= >= <> != + - * / % || AND BY CASE DISTINCT ELSE FROM HAVING IN JOIN LATERAL LIKE ON OR SELECT THEN
+    WHEN WHERE
 ";
 
 /// What PostgreSQL and MySQL have besides the [`functions`] of everyday queries. Some are only words in front of a
@@ -267,7 +283,7 @@ const POSTGRES: &str = "
 const MYSQL: &str = "
     adddate addtime aes_decrypt aes_encrypt against benchmark bin charset collation columns compress conv
     convert crc32 current_date current_user dayofmonth default div export_set format_bytes from_base64 from_days
-    get_format inet6_aton inet6_ntoa is_uuid json_contains_path json_depth json_insert json_merge_patch
+    get_format inet6_aton inet6_ntoa is_uuid isnull json_contains_path json_depth json_insert json_merge_patch
     json_merge_preserve json_overlaps json_pretty json_quote json_replace json_table json_type json_value lcase
     log10 log2 make_set makedate maketime match microsecond mid oct ord period_diff position quote random_bytes
     regexp rlike schema sha1 soundex space std strcmp subdate subtime sysdate system_user time_format to_base64

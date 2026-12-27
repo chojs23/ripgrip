@@ -51,6 +51,9 @@ fn changes_are_told_from_statements_that_only_read_or_steer_the_session() {
             "SELECT shop.refresh()",
             "SELECT refresh('totals')",
             "SELECT comment (5) FROM orders",
+            "SELECT * FROM partition('orders')",
+            "SELECT id, over(5) FROM orders",
+            "SELECT \"Reverse\"(5)",
             "SELECT nextval('order_ids')",
             "SELECT pg_terminate_backend(7)",
             "SELECT * FROM orders FOR UPDATE",
@@ -77,6 +80,7 @@ fn changes_are_told_from_statements_that_only_read_or_steer_the_session() {
              WHERE NOT (id = ANY (ARRAY[1]) OR EXISTS (SELECT 1)) AND (id) IN (1) AND note LIKE ('a') AND id BETWEEN (1) AND (2)
              GROUP BY GROUPING SETS ((id), ()) HAVING (count(*) FILTER (WHERE (true)) > ALL (SELECT 1))
              ORDER BY (CASE WHEN (true) THEN (1) ELSE (2) END), ROW (1, 2) LIMIT (1) OFFSET (2)",
+            "WITH a AS NOT MATERIALIZED (SELECT 1) SELECT sum(id) OVER (ORDER BY (id)) FROM a WHERE note SIMILAR TO ('a|b')",
             "(SELECT 1) UNION ALL (SELECT 2) INTERSECT (SELECT 3) EXCEPT (SELECT 4)",
             "EXPLAIN DELETE FROM orders",
             "EXPLAIN ANALYZE SELECT count(*) FROM orders",
@@ -100,9 +104,21 @@ fn changes_are_told_from_statements_that_only_read_or_steer_the_session() {
             "SET CLUSTER SETTING sql.defaults.distsql = 'off'",
             "CANCEL QUERY '15'",
         ],
-        &["SELECT * FROM [SHOW TABLES]", "SELECT ARRAY[1, 2]", "USE shop", "SHOW JOBS"],
+        &[
+            "SELECT * FROM [SHOW TABLES]",
+            "SELECT ARRAY[1, 2], IF(id > 1, 'a', 'b') FROM orders",
+            "USE shop",
+            "SHOW JOBS",
+        ],
     );
-    assert_told_apart(&[Redshift], &["UNLOAD ('SELECT 1') TO 's3://bucket'"], &["SET query_group TO 'reports'"]);
+    assert_told_apart(
+        &[Redshift],
+        &["UNLOAD ('SELECT 1') TO 's3://bucket'"],
+        &[
+            "SET query_group TO 'reports'",
+            "SELECT id FROM orders QUALIFY (row_number() OVER (ORDER BY id)) = 1 MINUS (SELECT 1)",
+        ],
+    );
     assert_told_apart(
         &[Mysql],
         &[
@@ -139,6 +155,7 @@ fn changes_are_told_from_statements_that_only_read_or_steer_the_session() {
             "BEGIN",
             "SELECT IF(id > 1, REPEAT(note, 2), INTERVAL(id, 1, 5)), CONVERT(id, CHAR(8)) FROM orders",
             "SELECT IF(IS_UUID(note), RIGHT(note, 1), LEFT(note, 1)) FROM orders PARTITION (p0) USE INDEX (by_id)",
+            "SELECT ISNULL(id), DATABASE(), SCHEMA(), INSERT(note, 1, 1, 'a'), TRUNCATE(total, 1), DEFAULT(total) FROM orders",
         ],
     );
     assert_told_apart(
@@ -154,6 +171,8 @@ fn changes_are_told_from_statements_that_only_read_or_steer_the_session() {
             "EXEC close_month 2026",
             "close_month 2026",
             "[dbo].[close_month] 2026",
+            "apply 2026",
+            "partition.switch_out 5",
             "\"dbo\".close_month 2026",
             "WAITFOR (RECEIVE * FROM jobs)",
         ],
@@ -162,6 +181,12 @@ fn changes_are_told_from_statements_that_only_read_or_steer_the_session() {
             "DECLARE @id int = 1\nSELECT * FROM orders WHERE id = @id",
             "EXEC sp_help 'orders'",
             "SELECT dbo.total_of(1)",
+            "PRINT 'a'",
+            "WHILE 1 = 0 BREAK",
+            "RAISERROR ('a', 1, 1)",
+            "OPEN found",
+            "THROW",
+            "GO",
             "BEGIN TRANSACTION",
             "SAVE TRANSACTION a",
             "SET NOCOUNT ON",
