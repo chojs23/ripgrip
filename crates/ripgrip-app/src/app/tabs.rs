@@ -65,7 +65,7 @@ impl MainWindow {
                 && !filter.is_empty()
             {
                 match &open {
-                    Tab::Table(tab) => tab.update(cx, |tab, cx| tab.filter(filter.clone(), window, cx)),
+                    Tab::Table(tab) => tab.update(cx, |tab, cx| tab.follow_link(filter.clone(), window, cx)),
                     Tab::Waiting(tab) => tab.update(cx, |tab, _| tab.saved.content = wanted.content),
                     _ => {}
                 }

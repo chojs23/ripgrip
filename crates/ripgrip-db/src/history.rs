@@ -34,7 +34,7 @@ impl Store {
     pub fn add_history(&self, source: Uuid, statements: &[String], dialect: Dialect) -> Result<()> {
         let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs());
         let mut lines = String::new();
-        for sql in statements.iter().filter(|sql| sql.len() <= MAX_LENGTH && !names_a_password(sql, dialect)) {
+        for sql in statements.iter().filter(|sql| may_be_kept(sql, dialect)) {
             lines += &serde_json::to_string(&HistoryEntry { at, sql: sql.clone() })?;
             lines.push('\n');
         }
@@ -76,6 +76,10 @@ impl Store {
     fn history_path(&self, source: Uuid) -> PathBuf {
         self.root.join("history").join(format!("{source}.jsonl"))
     }
+}
+
+pub(crate) fn may_be_kept(sql: &str, dialect: Dialect) -> bool {
+    sql.len() <= MAX_LENGTH && !names_a_password(sql, dialect)
 }
 
 /// `ALTER USER … PASSWORD '…'` and `IDENTIFIED BY '…'` would put a password on disk. The

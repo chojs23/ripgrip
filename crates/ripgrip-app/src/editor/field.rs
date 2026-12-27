@@ -6,10 +6,9 @@ use std::{cell::RefCell, rc::Rc};
 use gpui_kit::{
     App, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, Subscription, Window, actions,
     component::{
-        Sizable as _, Size,
+        Sizable as _, Size, h_flex,
         input::{Editor, EditorState, Enter, InputEvent},
     },
-    div,
     prelude::*,
 };
 use ripgrip_db::{DataSource, Engine, complete::Clause};
@@ -21,6 +20,7 @@ use super::{
     language::{Part, SqlLanguage},
     offer_completions, replace, step_through_list,
     stops::Stops,
+    used::{self, Used},
 };
 use crate::{
     keys::bind,
@@ -33,22 +33,26 @@ actions!(clause_field, [PreviousField]);
 pub fn bind_keys(cx: &mut App) {
     // The editor would change the indentation.
     bind("shift-tab", PreviousField, Some("ClauseField > Input"), cx);
+    used::bind_keys(cx);
 }
 
 pub struct ClauseField {
-    state: Entity<EditorState>,
-    language: SqlLanguage,
+    pub(super) state: Entity<EditorState>,
+    pub(super) language: SqlLanguage,
     label: &'static str,
     stops: Stops,
+    pub(super) used: Used,
     _subscriptions: [Subscription; 2],
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FieldEvent {
     /// The user has typed something.
     Changed,
-    /// The user has pressed Enter.
+    /// The user has pressed Enter, or picked a text that was used before.
     Applied,
+    /// Something could not be saved.
+    Failed(String),
 }
 
 impl EventEmitter<FieldEvent> for ClauseField {}
@@ -106,7 +110,10 @@ impl ClauseField {
             (_, Clause::Filter) => "WHERE",
             (_, Clause::Order) => "ORDER BY",
         };
-        Self { state, language, label, stops: Stops::default(), _subscriptions: [events, popup] }
+        let (stops, used) = (Stops::default(), Used::new(cx));
+        let mut field = Self { state, language, label, stops, used, _subscriptions: [events, popup] };
+        field.read_used(cx);
+        field
     }
 
     /// The keyword in front of the field.
@@ -130,10 +137,12 @@ impl ClauseField {
     }
 
     /// The field is about a table of another data source now.
-    pub fn move_to_source(&self, source: &DataSource, schema: &str, table: &str) {
+    pub fn move_to_source(&mut self, source: &DataSource, schema: &str, table: &str, cx: &mut Context<Self>) {
         self.language.source.set(source.id);
         self.language.engine.set(source.engine);
         self.move_to(schema, table);
+        self.read_used(cx);
+        cx.notify();
     }
 
     /// Goes to the first place to fill in of what was completed, such as between the parentheses.
@@ -177,11 +186,12 @@ impl ClauseField {
 impl Render for ClauseField {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.state.clone();
-        div()
+        h_flex()
             .key_context("SqlEditor ClauseField")
             .w_full()
             .on_action(cx.listener(Self::on_tab))
             .on_action(cx.listener(|_, _: &PreviousField, window, cx| window.focus_prev(cx)))
+            .on_action(cx.listener(Self::show_used))
             .on_action(cx.listener(|field, choice: &Choice, window, cx| {
                 step_through_list(&field.state, *choice, window, cx);
             }))
@@ -195,6 +205,8 @@ impl Render for ClauseField {
             .child(
                 Editor::new(&self.state)
                     .with_size(Size::XSmall)
+                    .flex_1()
+                    .min_w_0()
                     .h(dp(19.5))
                     .role(Role::TextInput)
                     .aria_label(self.label)
@@ -203,5 +215,6 @@ impl Render for ClauseField {
                     .text_size(TEXT)
                     .on_paste(move |item, window, cx| Self::paste(&state, item, window, cx)),
             )
+            .children(self.used_button(cx))
     }
 }

@@ -750,6 +750,8 @@
     "Reading the definition of {name}…": "{name}의 정의를 읽는 중…",
     "{name} does not exist any more": "{name}이(가) 더 이상 없습니다",
     "The layout of the columns could not be saved: {error}": "컬럼 배치를 저장하지 못했습니다: {error}",
+    "Recent Conditions": "최근 조건",
+    "The condition could not be saved: {error}": "조건을 저장하지 못했습니다: {error}",
     "Count all rows": "전체 행 세기",
     "Tab goes through the places written as ${}. ${orders} starts with that text, and places with the same text change together. Surround With puts the selected SQL into ${selected}.": "Tab으로 ${} 자리를 차례로 이동합니다. ${orders}는 그 글자로 시작하고, 같은 글자의 자리는 함께 바뀝니다. 감싸기는 선택한 SQL을 ${selected}에 넣습니다.",
     "Statement Templates": "문장 틀",

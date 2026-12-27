@@ -387,7 +387,7 @@ pub fn closable_tab<T: Control>(
     on_close: impl Fn(&mut Window, &mut App) + Clone + 'static,
 ) -> T {
     let (click, middle) = (on_close.clone(), on_close);
-    let button = tab_button(IconName::X, tr!("Close {title}", title), cx, move |_, window, cx| click(window, cx))
+    let button = small_button(IconName::X, tr!("Close {title}", title), cx, move |_, window, cx| click(window, cx))
         .when(!selected, |button| button.invisible().group_hover("tab", |style| style.visible()));
     tab.pr(dp(6.)).child(button).on_mouse_down(MouseButton::Middle, move |_, window, cx| middle(window, cx))
 }
@@ -399,10 +399,11 @@ pub fn pinned_tab<T: Control>(
     cx: &App,
     on_unpin: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> T {
-    tab.pr(dp(6.)).child(tab_button(IconName::Pin, tr!("Unpin {title}", title), cx, on_unpin))
+    tab.pr(dp(6.)).child(small_button(IconName::Pin, tr!("Unpin {title}", title), cx, on_unpin))
 }
 
-fn tab_button<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
+/// A button in something that takes clicks itself, such as a tab.
+pub fn small_button<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
     icon: IconName,
     label: String,
     cx: &App,
@@ -422,7 +423,7 @@ fn tab_button<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
         .hover(|style| style.bg(colors.hover))
         .child(Icon::new(icon).size(dp(11.)).text_color(colors.text_muted))
         .on_click(move |event, window, cx| {
-            // Otherwise the same click also selects the tab.
+            // Otherwise the same click also goes to what is around it.
             cx.stop_propagation();
             on_click(event, window, cx);
         })

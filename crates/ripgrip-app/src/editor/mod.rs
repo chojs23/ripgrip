@@ -15,6 +15,7 @@ mod places;
 mod problems;
 mod statements;
 mod stops;
+mod used;
 
 use std::{ops::Range, rc::Rc, sync::Arc};
 

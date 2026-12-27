@@ -23,6 +23,7 @@ use crate::{DataSource, DbError, ErrorKind, PanelLayout, Result};
 /// consoles/<data source id>/databases.json
 /// history/<data source id>.jsonl
 /// columns/<data source id>.json
+/// filters/<data source id>.json
 /// versions.db
 /// changes.db
 /// ```
@@ -211,14 +212,21 @@ impl Store {
     /// the same rights.
     pub(crate) fn private_file(&self, name: &str) -> Result<PathBuf> {
         let path = self.root.join(name);
-        fs::create_dir_all(&self.root)?;
-        let mut options = fs::OpenOptions::new();
-        options.create(true).append(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        options.open(&path)?;
+        create_private(&path)?;
         Ok(path)
     }
+}
+
+fn create_private(path: &Path) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut options = fs::OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)?;
+    Ok(())
 }
 
 pub(crate) fn read_optional(path: &Path) -> Result<Option<String>> {
@@ -238,4 +246,11 @@ pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<()> {
     fs::write(&temporary, text)?;
     fs::rename(&temporary, path)?;
     Ok(())
+}
+
+/// The same for a file that nobody else on this computer can read. It gets the rights of the
+/// temporary one.
+pub(crate) fn write_private(path: &Path, text: &str) -> Result<()> {
+    create_private(&path.with_extension("tmp"))?;
+    write_atomic(path, text)
 }

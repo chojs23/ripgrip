@@ -160,10 +160,10 @@ impl CompareRowsTab {
                 | DataEvent::Arranged => {}
             }),
             cx.observe(&data, |_, _, cx| cx.notify()),
-            cx.subscribe_in(&filter, window, |tab, _, event: &FieldEvent, window, cx| {
-                if *event == FieldEvent::Applied {
-                    tab.compare(window, cx);
-                }
+            cx.subscribe_in(&filter, window, |tab, _, event: &FieldEvent, window, cx| match event {
+                FieldEvent::Changed => {}
+                FieldEvent::Applied => tab.compare(window, cx),
+                FieldEvent::Failed(error) => cx.emit(Action::error(error.clone())),
             }),
             cx.observe(workspace, |tab, _, cx| tab.follow(cx)),
         ];
@@ -214,8 +214,9 @@ impl CompareRowsTab {
         }
         // Both tables have the columns that are compared, so one of them is enough to complete names.
         if let Some((source, target, _)) = self.sides[TARGET].resolve(workspace) {
-            self.filter.read(cx).move_to_source(&source, &target.schema, &target.table);
+            self.filter.update(cx, |field, cx| field.move_to_source(&source, &target.schema, &target.table, cx));
         }
+        let workspace = self.workspace.read(cx);
         self.comparison = self.prepare(workspace);
         // Differences that are about other tables would be submitted to the wrong one.
         if self.running.is_none() && self.shown.is_some() && self.compared != self.tables(workspace) {
@@ -325,6 +326,9 @@ impl CompareRowsTab {
                 self.end(result.as_ref().as_ref().err().map(|(_, error)| error), cx);
                 match *result {
                     Ok(found) => {
+                        if self.compared == self.tables(self.workspace.read(cx)) {
+                            self.filter.update(cx, |field, cx| field.remember(&found.0.filter, cx));
+                        }
                         self.show(Some(found), cx);
                         // The tables may be others since then.
                         self.follow(cx);

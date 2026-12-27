@@ -72,3 +72,59 @@ fn ctrl_n_and_ctrl_p_move_through_lists() {
     }
     app.until_label("routines");
 }
+
+/// Filters the orders by one condition after the other.
+fn open_filtered_orders() -> Driver {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("orders");
+    app.until_label("1-500 of 500+");
+    app.click_field("WHERE");
+    for (condition, rows) in [("status = 'paid' AND id < 100", "1-33 of 33"), ("id < 12", "1-11 of 11")] {
+        app.key("secondary-a");
+        app.type_text(condition);
+        app.key("enter");
+        app.until_label(rows);
+    }
+    app
+}
+
+#[test]
+fn a_condition_that_was_used_before_can_be_picked_again() {
+    let mut app = open_filtered_orders();
+    app.key("secondary-w");
+    app.key("secondary-q");
+
+    let mut app = Driver::start(app.folder);
+    app.open_tree_item("shop");
+    app.open_tree_item("orders");
+    app.until_label("1-500 of 500+");
+    app.screenshot("used conditions button");
+    app.click("Recent Conditions");
+    app.screenshot("used conditions");
+    app.click_role(Role::ListItem, "status = 'paid' AND id < 100");
+    app.until_label("1-33 of 33");
+    app.screenshot("used condition picked");
+
+    // It is the last one now, so the other one comes after it.
+    app.key("alt-down");
+    app.key("down");
+    app.screenshot("used conditions by key");
+    app.key("enter");
+    app.until_label("1-11 of 11");
+    assert_eq!(app.copy_all(), "id < 12");
+}
+
+#[test]
+fn a_used_condition_can_be_removed_from_the_list() {
+    let mut app = open_filtered_orders();
+    app.key("alt-down");
+    app.until_role(Role::ListItem, "id < 12");
+    app.key("delete");
+    app.screenshot("used condition removed");
+    let left = app.until("the other condition alone", |window| {
+        let lines = window.find_all_by_role(Role::ListItem);
+        (lines.len() == 1).then(|| lines[0].label().map(str::to_owned))
+    });
+    assert_eq!(left.as_deref(), Some("status = 'paid' AND id < 100"));
+}

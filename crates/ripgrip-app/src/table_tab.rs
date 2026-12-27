@@ -51,6 +51,9 @@ pub struct TableTab {
     pub data: Entity<DataView>,
     filter: Entity<ClauseField>,
     order: Entity<ClauseField>,
+    /// The condition that was remembered last, or that has come from a link or a saved tab. Only
+    /// others are worth remembering.
+    known: String,
     /// The page that was asked for last, and the one in the grid.
     requested: Page,
     shown: Option<Page>,
@@ -94,7 +97,7 @@ impl TableTab {
             DataView::new(TableData::default(), source.engine, info.name.clone(), window, cx).refreshable(true)
         });
         data.update(cx, |data, _| data.set_source(workspace, source.id));
-        let layout = workspace.read(cx).store.column_layout(&source, &schema, &info.name);
+        let layout = workspace.read(cx).store.table_note(&source, &schema, &info.name);
         data.read(cx).grid.clone().update(cx, |grid, cx| grid.keep_layout(layout, cx));
         // Only an exact key saves DynamoDB from reading the whole table.
         let key = info.columns.iter().find(|column| column.primary_key).filter(|_| !source.engine.is_relational());
@@ -154,14 +157,15 @@ impl TableTab {
                 DataEvent::Arranged => tab.save_layout(cx),
             }),
             cx.observe(&data, |_, _, cx| cx.notify()),
-            cx.subscribe_in(&filter, window, |tab, _, event: &FieldEvent, window, cx| {
-                if *event == FieldEvent::Applied {
-                    tab.request(tab.page(0, cx), window, cx);
-                }
+            cx.subscribe_in(&filter, window, |tab, _, event: &FieldEvent, window, cx| match event {
+                FieldEvent::Changed => {}
+                FieldEvent::Applied => tab.request(tab.page(0, cx), window, cx),
+                FieldEvent::Failed(error) => cx.emit(Action::error(error.clone())),
             }),
             cx.subscribe_in(&order, window, |tab, _, event: &FieldEvent, window, cx| match event {
                 FieldEvent::Changed => tab.sort = None,
                 FieldEvent::Applied => tab.request(tab.page(0, cx), window, cx),
+                FieldEvent::Failed(_) => {}
             }),
             cx.observe_in(workspace, window, |tab, workspace, window, cx| {
                 tab.workspace_changed(&workspace, window, cx);
@@ -178,6 +182,7 @@ impl TableTab {
             data,
             filter,
             order,
+            known: page.filter.clone(),
             requested: Page::default(),
             shown: None,
             sort: None,
@@ -342,8 +347,14 @@ impl TableTab {
         cx.notify();
     }
 
+    /// Shows the rows that a link leads to.
+    pub fn follow_link(&mut self, filter: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.known = filter.clone();
+        self.filter(filter, window, cx);
+    }
+
     /// Shows only the rows that match, as if the user had typed it.
-    pub fn filter(&mut self, filter: String, window: &mut Window, cx: &mut Context<Self>) {
+    fn filter(&mut self, filter: String, window: &mut Window, cx: &mut Context<Self>) {
         self.filter.update(cx, |field, cx| field.set_text(filter, window, cx));
         self.request(self.page(0, cx), window, cx);
     }
@@ -385,12 +396,13 @@ impl TableTab {
         let target = self.target();
         self.data.update(cx, |view, cx| view.change(cx, |data| data.target = target.map(Destination::Table)));
         self.save_layout(cx);
+        self.filter.update(cx, |field, cx| field.keep_used(cx));
         cx.notify();
     }
 
     fn save_layout(&self, cx: &mut Context<Self>) {
         let Some(layout) = self.data.read(cx).grid.read(cx).layout(cx) else { return };
-        let saved = self.workspace.read(cx).store.save_column_layout(&self.source, &self.schema, &self.table, layout);
+        let saved = self.workspace.read(cx).store.save_table_note(&self.source, &self.schema, &self.table, layout);
         if let Err(error) = saved {
             cx.emit(Action::error(tr!(
                 "The layout of the columns could not be saved: {error}",
@@ -438,6 +450,10 @@ impl TableTab {
                     self.data.update(cx, |view, cx| view.replace(data, reloaded, cx));
                     self.find_links(cx);
                     self.shown = Some(self.requested.clone());
+                    if self.known != self.requested.filter {
+                        self.known = self.requested.filter.clone();
+                        self.filter.update(cx, |field, cx| field.remember(&self.known, cx));
+                    }
                 }
                 Err(error) => {
                     if let Some(secret) = error.missing_secret() {
