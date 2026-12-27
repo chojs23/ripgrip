@@ -113,7 +113,10 @@ impl TableTab {
             cx.subscribe_in(&data, window, |tab, _, event: &DataEvent, window, cx| match event {
                 DataEvent::Sort { column } => tab.sort_by(*column, window, cx),
                 DataEvent::Submit(_) if tab.is_busy() => {}
-                DataEvent::Submit(statements) => tab.send(Command::Apply(statements.clone()), cx),
+                DataEvent::Submit(statements) => {
+                    let keeper = tab.workspace.read(cx).keeper(&tab.source, cx);
+                    tab.send(Command::Apply { statements: statements.clone(), keeper }, cx);
+                }
                 DataEvent::Refused(problem) => {
                     tab.error = Some(problem.clone());
                     cx.notify();
@@ -285,7 +288,7 @@ impl TableTab {
         let sql = edit::table_query(self.engine(), &self.schema, &self.table, &page.filter, &page.order);
         let window = RowWindow { offset: page.offset, limit: Some(settings(cx).page_size) };
         self.requested = page;
-        self.send(Command::Run { statements: vec![sql], window, afresh: true }, cx);
+        self.send(Command::Run { statements: vec![sql], window, afresh: true, keeper: None }, cx);
     }
 
     fn send(&mut self, command: Command, cx: &mut Context<Self>) {
@@ -424,7 +427,8 @@ impl TableTab {
             | Event::Progress(_)
             | Event::Loading { .. }
             | Event::WorkDone(_)
-            | Event::Compared(_) => {}
+            | Event::Compared(_)
+            | Event::UndoFound(_) => {}
             Event::Transaction { .. }
             | Event::Browsed { .. }
             | Event::KeyDescribed { .. }

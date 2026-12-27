@@ -79,7 +79,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(format::ITEMS).chain(checks).chain(colors).collect()
 });
 
-const OTHERS: [Item; 29] = [
+const OTHERS: [Item; 30] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -255,6 +255,17 @@ const OTHERS: [Item; 29] = [
         words: "output inline notebook in the editor",
         control: |_, label, cx| {
             check(label, settings(cx).results_in_editor, |settings, on| settings.results_in_editor = on, cx)
+        },
+    },
+    Item {
+        id: "keeps-old-rows",
+        page: Page::Editor,
+        label: "Keep the old rows of UPDATE and DELETE for 7 days, to undo them",
+        words: "undo rollback restore history backup changes",
+        control: |_, label, cx| {
+            let change = cx.listener(|form: &mut SettingsDialog, on: &bool, _, cx| form.keep_old_rows(*on, cx));
+            let is_on = settings(cx).keeps_old_rows;
+            Checkbox::new(label).accessibility_label(label).checked(is_on).on_change(change).into_any_element()
         },
     },
     Item {

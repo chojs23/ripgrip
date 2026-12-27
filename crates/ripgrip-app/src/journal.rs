@@ -6,7 +6,7 @@ use std::{
 };
 
 use gpui_kit::{Context, Entity, Task, prelude::*};
-use ripgrip_db::{Answer, DataSource, Engine, LogStep, loggable};
+use ripgrip_db::{Answer, DataSource, Engine, LogStep, loggable, undo::Kept};
 use tokio::sync::mpsc;
 
 use crate::{
@@ -25,6 +25,8 @@ pub enum Note {
     /// Nobody has used the connection for so long.
     Closed(Duration),
     Step(LogStep),
+    /// What there is to undo of the last statement.
+    Kept(Kept),
     /// What the user has asked for did not work. That can be before a statement gets to the server,
     /// such as one that changes something in a data source that is only for reading.
     Failed {
@@ -129,6 +131,7 @@ impl Journal {
                 }
                 return self.add_error(now, &message, cx);
             }
+            Note::Kept(kept) => (now, LogKind::Info, about_kept(&kept)),
             Note::Step(LogStep::Notice(text)) => (now, LogKind::Info, text),
             Note::Step(LogStep::Started { at, sql }) => {
                 self.running.push(author.clone());
@@ -165,6 +168,19 @@ impl Journal {
 
 fn taken(time: Duration) -> String {
     tr!("in {time} ms", time = time.as_millis())
+}
+
+fn about_kept(kept: &Kept) -> String {
+    match kept {
+        Kept::Rows { count, missed } => {
+            let text = tr!("{rows} can be put back with Undo Executed Changes", rows = counted(*count, "row"));
+            match missed {
+                0 => text,
+                _ => format!("{text}. {}", tr!("{rows} more changed at the same time", rows = counted(*missed, "row"))),
+            }
+        }
+        Kept::Nothing(reason) => tr!("This cannot be undone: {reason}", reason = message(reason)),
+    }
 }
 
 fn told(answer: &Answer, time: Duration) -> String {

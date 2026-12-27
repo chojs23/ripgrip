@@ -69,7 +69,7 @@ impl MainWindow {
             return;
         }
         let app = cx.entity();
-        let copy: OnChoose = Rc::new(move |sql, window, cx| {
+        let copy: OnChoose = Rc::new(move |_, sql, window, cx| {
             app.update(cx, |app, cx| app.handle(&Action::Copy(sql.to_owned()), window, cx));
         });
         let log = self.workspace.read(cx).backend.log();

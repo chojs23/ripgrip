@@ -56,7 +56,7 @@ use crate::{
             GoToName, Hide, HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit, NextSplit, NextTab,
             OpenFile, OpenSettings, OpenTemplates, PasteEarlier, PinTab, PreviousSplit, PreviousTab, Quit, ReopenTab,
             ResultsInEditor, Run, Save, SaveAs, SelectInExplorer, ShowHistory, ShowRecent, ShowVersions, SplitDown,
-            SplitRight, SwitchTab, TurnSplit, Unsplit, UnsplitAll, Zoom, commands, menus,
+            SplitRight, SwitchTab, TurnSplit, UndoChanges, Unsplit, UnsplitAll, Zoom, commands, menus,
         },
         find_in_files::Within,
         groups::{Tabs, Which},
@@ -100,11 +100,13 @@ use crate::{
     settings::{self, settings},
     settings_dialog::SettingsDialog,
     source_dialog::{self, Confirmed, OnConfirm, PasswordPrompt, SourcesDialog},
+    statement_list::StatementList,
     table_dialog::TableForm,
     tasks::Tasks,
     templates_dialog::TemplatesDialog,
     theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, dp, palette},
     tool_dialog::ToolForm,
+    undo_tab::UndoTab,
     widgets::{Question, ask, icon_button, opens_menu, spoken, tell, text_button},
     work_dialog::Done,
     workspace::Workspace,
@@ -694,6 +696,17 @@ impl MainWindow {
                 let workspace = self.workspace.clone();
                 let tab = cx.new(|cx| CompareRowsTab::new(&workspace, source, table, window, cx));
                 let tab = Tab::CompareRows(self.follow(tab, window, cx));
+                self.add_tab(tab, window, cx);
+            }
+            Action::ShowChanges(root) => self.show_changes(*root, window, cx),
+            Action::UndoChange { source: id, change } => {
+                let database = (*id != change.source).then_some(change.database.as_str());
+                let find =
+                    |workspace: &mut Workspace, _: &mut Context<Workspace>| workspace.database_source(*id, database);
+                let Some(source) = self.workspace.update(cx, find) else { return };
+                let (workspace, change) = (self.workspace.clone(), (**change).clone());
+                let tab = cx.new(|cx| UndoTab::new(&workspace, source, change, window, cx));
+                let tab = Tab::Undo(self.follow(tab, window, cx));
                 self.add_tab(tab, window, cx);
             }
             Action::FindInData { source: id, scope } => {
@@ -1556,6 +1569,7 @@ impl MainWindow {
             Some(Tab::Console(tab)) => tab.update(cx, |tab, cx| tab.execute_or_submit(window, cx)),
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
+            Some(Tab::Undo(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::Search(tab)) => tab.update(cx, |tab, cx| tab.find(window, cx)),
             Some(Tab::Channels(tab)) => tab.update(cx, |tab, cx| tab.listen(window, cx)),
@@ -1588,6 +1602,30 @@ impl MainWindow {
         }
     }
 
+    /// The rows that the statements of the current data source have changed, whichever tab they are from.
+    fn on_undo_changes(&mut self, _: &UndoChanges, window: &mut Window, cx: &mut Context<Self>) {
+        if window.has_active_dialog(cx) {
+            return;
+        }
+        let Some(root) = self.tabs.active().map(|tab| tab.source(cx).root()) else { return };
+        self.show_changes(root, window, cx);
+    }
+
+    fn show_changes(&mut self, root: Uuid, window: &mut Window, cx: &mut Context<Self>) {
+        let workspace = self.workspace.read(cx);
+        let Some(source) = workspace.source(root).cloned() else { return };
+        let changes = match workspace.store.changes(root) {
+            Ok(changes) => changes,
+            Err(error) => return self.show(Err(error), cx),
+        };
+        let (app, listed) = (cx.weak_entity(), changes.clone());
+        let choose = Rc::new(move |index: usize, _: &str, window: &mut Window, cx: &mut App| {
+            let action = Action::UndoChange { source: root, change: Box::new(listed[index].clone()) };
+            let _ = app.update(cx, |app, cx| app.handle(&action, window, cx));
+        });
+        StatementList::open_changes(&changes, &source, &self.workspace, choose, window, cx);
+    }
+
     fn on_show_history(&mut self, _: &ShowHistory, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(Tab::Console(tab)) = self.tabs.active() {
             tab.update(cx, |tab, cx| tab.show_history(window, cx));
@@ -1600,6 +1638,7 @@ impl MainWindow {
             Some(Tab::Ddl(tab)) => tab.update(cx, |tab, cx| tab.load(None, window, cx)),
             Some(Tab::Compare(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.compare(window, cx)),
+            Some(Tab::Undo(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
             Some(Tab::Search(tab)) => tab.update(cx, |tab, cx| tab.find(window, cx)),
             Some(Tab::Diagram(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
             Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
@@ -1787,6 +1826,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_results_in_editor))
             .on_action(cx.listener(Self::on_explain))
             .on_action(cx.listener(Self::on_show_history))
+            .on_action(cx.listener(Self::on_undo_changes))
             .on_action(cx.listener(Self::on_reload))
             .on_action(cx.listener(Self::on_debug))
             .size_full()

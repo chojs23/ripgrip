@@ -681,7 +681,9 @@ impl ConsoleTab {
                 tab.editor.update(cx, |editor, cx| editor.close_outputs(cx));
                 tab.show_output(cx);
             }
-            let command = Command::Run { statements, window: RowWindow::first(settings(cx).page_size), afresh: true };
+            let keeper = tab.workspace.read(cx).keeper(&tab.source, cx);
+            let window = RowWindow::first(settings(cx).page_size);
+            let command = Command::Run { statements, window, afresh: true, keeper };
             tab.start(RunKind::Script(script), command, cx);
             if let Some(run) = tab.run.as_mut().filter(|_| in_editor) {
                 let places = tab.editor.update(cx, |editor, cx| {
@@ -699,7 +701,7 @@ impl ConsoleTab {
             Err(error) => return cx.emit(Action::error(error.message)),
         };
         let editor = self.editor.clone();
-        let insert = Rc::new(move |sql: &str, window: &mut Window, cx: &mut App| {
+        let insert = Rc::new(move |_, sql: &str, window: &mut Window, cx: &mut App| {
             editor.update(cx, |editor, cx| editor.insert(sql, window, cx));
         });
         StatementList::open_history(entries, &self.source, &self.workspace, insert, window, cx);
@@ -840,7 +842,8 @@ impl ConsoleTab {
             }
             ResultRequest::Submit(statements) => {
                 view.update(cx, |view, cx| view.set_error(None, cx));
-                self.start(RunKind::Submit(view.clone()), Command::Apply(statements), cx);
+                let keeper = self.workspace.read(cx).keeper(&self.source, cx);
+                self.start(RunKind::Submit(view.clone()), Command::Apply { statements, keeper }, cx);
             }
             ResultRequest::ExportAll { format, path } => {
                 let table = self.table_name(&sql);
@@ -853,7 +856,8 @@ impl ConsoleTab {
     fn load_page(&mut self, kind: RunKind, sql: String, offset: usize, cx: &mut Context<Self>) {
         let window = RowWindow { offset, limit: Some(settings(cx).page_size) };
         let afresh = matches!(kind, RunKind::Refresh(_));
-        self.start(kind, Command::Run { statements: vec![sql], window, afresh }, cx);
+        // A statement that writes was kept when it ran, and is not run again for a page.
+        self.start(kind, Command::Run { statements: vec![sql], window, afresh, keeper: None }, cx);
     }
 
     fn submitted(&mut self, result: ripgrip_db::Result<()>, window: &mut Window, cx: &mut Context<Self>) {
@@ -903,7 +907,7 @@ impl ConsoleTab {
                 }
             }
             // Only table tabs count rows, and only a dialog imports them.
-            Event::Counted(_) | Event::Progress(_) | Event::WorkDone(_) | Event::Compared(_) => {}
+            Event::Counted(_) | Event::Progress(_) | Event::WorkDone(_) | Event::Compared(_) | Event::UndoFound(_) => {}
             Event::Browsed { .. }
             | Event::KeyDescribed { .. }
             | Event::Folders(_)

@@ -2,7 +2,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use ripgrip_db::{
     Bookmark, Console, DbObject, Engine, Panel, ResultSet, SavedTab, Secret, SourceColor, change::Item,
-    grants::Securable, key_commands::span_text, source_folders::Moved,
+    grants::Securable, key_commands::span_text, source_folders::Moved, undo::Change,
 };
 use uuid::Uuid;
 
@@ -133,6 +133,13 @@ pub enum Action {
     CompareRows {
         source: Uuid,
         table: DbObject,
+    },
+    /// Lists what can be undone in this data source.
+    ShowChanges(Uuid),
+    /// Opens a tab that puts the rows of a statement back.
+    UndoChange {
+        source: Uuid,
+        change: Box<Change>,
     },
     /// Opens a tab that looks for a text in many tables.
     FindInData {

@@ -15,6 +15,7 @@ use crate::{
     calendar::{date, days},
     copy::{Family, Fit, PATIENCE, Reader, TableCopy},
     edit::{EditTarget, push_clauses, qualified, quote},
+    value::{pack, push, unpack},
 };
 
 /// More differences than this are only counted. Nobody reads that many, and they have to
@@ -352,47 +353,6 @@ impl<'a> Matcher<'a> {
     }
 }
 
-/// A row with a dozen values would take a dozen allocations otherwise, and there can be
-/// millions that wait.
-fn pack(row: &[Value]) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    for value in row {
-        match value {
-            Value::Null => push(&mut bytes, 0, &[]),
-            Value::Number(text) => push(&mut bytes, 1, text.as_bytes()),
-            Value::Text(text) => push(&mut bytes, 2, text.as_bytes()),
-            Value::Bytes(value) => push(&mut bytes, 3, value),
-            Value::Document(text) => push(&mut bytes, 4, text.as_bytes()),
-        }
-    }
-    bytes.shrink_to_fit();
-    bytes
-}
-
-fn push(bytes: &mut Vec<u8>, kind: u8, value: &[u8]) {
-    bytes.push(kind);
-    bytes.extend((value.len() as u64).to_le_bytes());
-    bytes.extend(value);
-}
-
-fn unpack(mut bytes: &[u8]) -> Vec<Value> {
-    let mut row = Vec::new();
-    while let Some((kind, rest)) = bytes.split_first() {
-        let (length, rest) = rest.split_first_chunk::<8>().expect("each value has a length");
-        let (value, rest) = rest.split_at(u64::from_le_bytes(*length) as usize);
-        let text = || String::from_utf8_lossy(value).into_owned();
-        row.push(match kind {
-            0 => Value::Null,
-            1 => Value::Number(text()),
-            2 => Value::Text(text()),
-            3 => Value::Bytes(value.to_vec()),
-            _ => Value::Document(text()),
-        });
-        bytes = rest;
-    }
-    row
-}
-
 /// Roughly as a database sorts them. Only speed and the order on the screen depend on it.
 fn order(a: &[Value], b: &[Value]) -> Ordering {
     let number = |value: &Value| match value {
@@ -431,6 +391,12 @@ impl Eq for Key {}
 // ----------------------------------------------------------------------------
 // Seeing that two values are the same
 // ----------------------------------------------------------------------------
+
+/// Whether two values of a column are the same, even if two sessions write them in different ways.
+pub(crate) fn is_same(engine: Engine, type_name: &str, one: &Value, other: &Value) -> bool {
+    let reading = Reading::of([Family::of(engine, type_name), Family::of(engine, type_name)]);
+    one == other || reading.read(one) == reading.read(other)
+}
 
 /// Databases write the same value in different ways, such as `1.50` and `1.5`. This is how
 /// to look through that.

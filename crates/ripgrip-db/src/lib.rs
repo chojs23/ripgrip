@@ -10,6 +10,7 @@
 //! - [`cloud`]: finds the databases of an AWS account
 //! - [`map`]: rows as points, lines and areas
 //! - [`joined`]: one query over the tables of several data sources
+//! - [`undo`]: keeps the rows that statements change, and puts them back
 //! - [`grants`] and [`roles`]: who there is, and who may do what
 //! - [`text_search`]: finds and replaces in many files
 //! - [`text_diff`]: compares two texts
@@ -98,6 +99,7 @@ pub mod text_search;
 mod tls;
 pub mod totals;
 mod tunnel;
+pub mod undo;
 mod unfinished;
 mod value;
 mod versions;

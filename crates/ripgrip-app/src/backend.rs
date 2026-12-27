@@ -20,7 +20,8 @@ use std::{
 use gpui_kit::{App, AppContext as _, Context, Entity, Task, Window as UiWindow};
 use ripgrip_db::{
     Canceller, Catalog, Credentials, DataSource, DbError, DbObject, ErrorKind, Finish, LogEntry, MemorySecrets,
-    Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Times, Tunnels, Window,
+    Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Store, Table, Times,
+    Tunnels, Window,
     change::ModuleText,
     channels::Heard,
     client_tools::{self, Installed, Tool, ToolRun},
@@ -43,6 +44,7 @@ use ripgrip_db::{
     status::{ListedSession, ServerStatus, Stop},
     stream_groups::StreamGroups,
     structure::Structure,
+    undo::{Change, Keeper, Kept, Undo},
 };
 use tokio::{
     runtime::Runtime,
@@ -459,6 +461,8 @@ pub enum Command {
         window: Window,
         /// Otherwise, a query over several data sources uses the rows that it has read before.
         afresh: bool,
+        /// Gets the rows that the statements change.
+        keeper: Option<Keeper>,
     },
     /// Asks for the plans of statements. `analyze` runs them, and undoes their changes.
     Explain {
@@ -466,7 +470,10 @@ pub enum Command {
         analyze: bool,
     },
     /// Submits grid edits: either all of them, or none.
-    Apply(Vec<String>),
+    Apply {
+        statements: Vec<String>,
+        keeper: Option<Keeper>,
+    },
     /// Submits the edits of a value of Redis. This also ends with [`Event::Applied`].
     ChangeKey(KeyEdit),
     /// Groups the keys of Redis by their names, from where the last call has ended.
@@ -524,6 +531,13 @@ pub enum Command {
         model: Box<DataSource>,
         stop: Arc<AtomicBool>,
     },
+    /// Compares the rows that a statement has changed with those that are in the table now.
+    FindUndo {
+        store: Store,
+        change: Box<Change>,
+        table: Box<Table>,
+        with_newer: bool,
+    },
     /// Runs these one after the other, and goes on after one that fails. Each has an
     /// [`Event::Finished`].
     Search {
@@ -569,6 +583,10 @@ pub enum Work {
     Tool(Box<ToolRun>),
     Script(Script),
     ChangeRows(RowChanges),
+    PutBack {
+        change: Box<Change>,
+        changes: RowChanges,
+    },
 }
 
 impl Work {
@@ -624,6 +642,7 @@ pub enum Event {
         rows: usize,
     },
     Compared(Box<Compared>),
+    UndoFound(Box<Result<Undo>>),
     WorkDone(Result<Outcome>),
     Transaction {
         open: bool,
@@ -724,22 +743,24 @@ impl Actor {
     async fn run(mut self, mut inbox: mpsc::UnboundedReceiver<Command>) {
         while let Some(command) = self.next(&mut inbox).await {
             match command {
-                Command::Run { statements, window, afresh } => {
+                Command::Run { statements, window, afresh, keeper } => {
                     // Without a new place for its rows, there is no session either.
                     if afresh && self.session.as_mut().is_some_and(|session| session.forget_rows().is_err()) {
                         self.session = None;
                     }
-                    self.run_all(statements, window).await;
+                    self.run_all(statements, window, keeper).await;
                 }
                 Command::Search { statements, window, time, stop } => {
                     self.search(statements, window, time, &stop).await;
                 }
                 Command::Explain { statements, analyze } => self.explain_all(statements, analyze).await,
-                Command::Apply(statements) => {
-                    let result = match self.session().await {
-                        Ok(session) => session.apply(&statements).await,
-                        Err(error) => Err(error),
+                Command::Apply { statements, keeper } => {
+                    let result = match (self.session().await, keeper) {
+                        (Ok(session), Some(keeper)) => session.apply_keeping(&statements, &keeper).await,
+                        (Ok(session), None) => session.apply(&statements).await.map(|()| None),
+                        (Err(error), _) => Err(error),
                     };
+                    let result = result.map(|kept| self.tell_kept(kept));
                     self.applied(result);
                 }
                 Command::ChangeKey(edit) => {
@@ -845,6 +866,15 @@ impl Actor {
                     let progress = self.progress(stop);
                     let found = self.compare_rows(&comparison, &model, progress).await;
                     self.emit(Event::Compared(Box::new(found.map(|found| (*comparison, found)))));
+                }
+                Command::FindUndo { store, change, table, with_newer } => {
+                    let source = self.source.clone();
+                    let result = match self.session().await {
+                        Ok(session) => session.find_undo(&store, &source, &change, &table, with_newer).await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::UndoFound(Box::new(result)));
                 }
                 Command::Work { work, stop } => {
                     let progress = self.progress(stop);
@@ -989,6 +1019,12 @@ impl Actor {
         compare_rows(comparison, model, target, progress).await.map_err(here)
     }
 
+    fn tell_kept(&self, kept: Option<Kept>) {
+        if let Some(kept) = kept {
+            self.writer.write(Note::Kept(kept));
+        }
+    }
+
     fn applied(&mut self, result: Result<()>) {
         self.drop_broken(&result);
         self.emit(Event::Applied(result));
@@ -1021,6 +1057,7 @@ impl Actor {
                 run.run(&self.source, &credentials, proxy.as_ref(), &self.access.tunnels, progress).await
             }
             Work::ChangeRows(changes) => self.session().await?.change_rows(changes, progress).await,
+            Work::PutBack { change, changes } => self.session().await?.put_back(change, changes, progress).await,
             Work::Script(script) => {
                 let run = self.session().await?.run_script(script, progress).await;
                 // The file can have changed any setting.
@@ -1037,15 +1074,25 @@ impl Actor {
         }
     }
 
-    async fn run_all(&mut self, statements: Vec<String>, window: Window) {
+    async fn run_all(&mut self, statements: Vec<String>, window: Window, keeper: Option<Keeper>) {
         let times = self.source.times;
         for (index, sql) in statements.into_iter().enumerate() {
             let started = Instant::now();
-            let result = match self.session().await {
-                Ok(session) => times.limit(session.canceller(), session.query(&sql, window)).await,
-                Err(error) => Err(error),
+            let result = match (self.session().await, &keeper) {
+                (Ok(session), Some(keeper)) => {
+                    times.limit(session.canceller(), session.query_keeping(&sql, window, keeper)).await
+                }
+                (Ok(session), None) => {
+                    let result = times.limit(session.canceller(), session.query(&sql, window)).await;
+                    result.map(|done| (done, None))
+                }
+                (Err(error), _) => Err(error),
             };
             let elapsed = started.elapsed();
+            let result = result.map(|(done, kept)| {
+                self.tell_kept(kept);
+                done
+            });
             let notices = self.session.as_mut().map(Session::take_notices).unwrap_or_default();
             let failed = result.is_err();
             self.drop_broken(&result);

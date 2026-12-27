@@ -6,6 +6,7 @@
 //!
 //! The consoles of Redis and MongoDB ask the same questions about their commands, so they are here too.
 
+mod before;
 mod comment;
 mod context;
 mod folds;
@@ -28,6 +29,7 @@ mod split;
 pub mod tsql;
 mod words;
 
+pub use before::RowsBefore;
 pub use comment::{title_before, toggle_block_comment, toggle_comment};
 pub use context::{CompletionContext, Expected, Relation, completion_context, single_table};
 pub use folds::{Fold, folds};

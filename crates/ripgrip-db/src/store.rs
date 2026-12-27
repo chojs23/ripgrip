@@ -24,6 +24,7 @@ use crate::{DataSource, DbError, ErrorKind, PanelLayout, Result};
 /// history/<data source id>.jsonl
 /// columns/<data source id>.json
 /// versions.db
+/// changes.db
 /// ```
 ///
 /// Consoles are plain `.sql` files, so they can be searched, backed up or opened
@@ -204,6 +205,19 @@ impl Store {
 
     pub fn console_path(&self, console: &Console) -> PathBuf {
         self.console_dir(console.source).join(format!("{}.sql", console.name))
+    }
+
+    /// Makes sure that nobody else on this computer can read the file. SQLite gives those that belong to it
+    /// the same rights.
+    pub(crate) fn private_file(&self, name: &str) -> Result<PathBuf> {
+        let path = self.root.join(name);
+        fs::create_dir_all(&self.root)?;
+        let mut options = fs::OpenOptions::new();
+        options.create(true).append(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        options.open(&path)?;
+        Ok(path)
     }
 }
 

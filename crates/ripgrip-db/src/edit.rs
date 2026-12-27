@@ -89,7 +89,7 @@ impl RowKey {
         }
     }
 
-    fn condition(&self, engine: Engine) -> String {
+    pub(crate) fn condition(&self, engine: Engine) -> String {
         let conditions: Vec<String> = self
             .columns
             .iter()

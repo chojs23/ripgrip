@@ -611,7 +611,7 @@ impl<'a> Outline<'a> {
     }
 
     /// The end of `TOP (10) PERCENT WITH TIES`, which can also be `TOP 10`.
-    fn top_end(&self, top: usize) -> usize {
+    pub(crate) fn top_end(&self, top: usize) -> usize {
         let mut end = if self.is(top + 1, "(") { self.close(top + 1) + 1 } else { top + 2 };
         end += usize::from(self.is(end, "PERCENT"));
         if self.is(end, "WITH") && self.is(end + 1, "TIES") { end + 2 } else { end }

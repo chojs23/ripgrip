@@ -2,7 +2,6 @@
 //! helps after that.
 
 use std::{
-    fs::{self, OpenOptions},
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -131,15 +130,8 @@ impl Store {
     }
 
     fn versions_database(&self) -> Result<Connection> {
-        let path = self.root.join("versions.db");
-        fs::create_dir_all(&self.root)?;
-        let mut options = OpenOptions::new();
-        options.create(true).append(true);
-        // Scripts can have values and passwords in them. SQLite gives its other files the same rights.
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        options.open(&path)?;
-        let database = Connection::open(path).map_err(problem)?;
+        // Scripts can have values and passwords in them.
+        let database = Connection::open(self.private_file("versions.db")?).map_err(problem)?;
         // A power cut may lose the last version, but typing never waits for the disk.
         let start = "PRAGMA journal_mode = WAL;
             PRAGMA synchronous = NORMAL;

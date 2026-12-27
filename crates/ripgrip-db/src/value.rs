@@ -59,6 +59,48 @@ pub(crate) fn is_plain_number(text: &str) -> bool {
         && text.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.' | b'e' | b'E'))
 }
 
+/// A row as bytes. With a dozen values it would take a dozen allocations otherwise, and there can be
+/// millions of them.
+pub(crate) fn pack(row: &[Value]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for value in row {
+        match value {
+            Value::Null => push(&mut bytes, 0, &[]),
+            Value::Number(text) => push(&mut bytes, 1, text.as_bytes()),
+            Value::Text(text) => push(&mut bytes, 2, text.as_bytes()),
+            Value::Bytes(value) => push(&mut bytes, 3, value),
+            Value::Document(text) => push(&mut bytes, 4, text.as_bytes()),
+        }
+    }
+    bytes.shrink_to_fit();
+    bytes
+}
+
+/// Adds one value, with its kind and its length before it.
+pub(crate) fn push(bytes: &mut Vec<u8>, kind: u8, value: &[u8]) {
+    bytes.push(kind);
+    bytes.extend((value.len() as u64).to_le_bytes());
+    bytes.extend(value);
+}
+
+pub(crate) fn unpack(mut bytes: &[u8]) -> Vec<Value> {
+    let mut row = Vec::new();
+    while let Some((kind, rest)) = bytes.split_first() {
+        let (length, rest) = rest.split_first_chunk::<8>().expect("each value has a length");
+        let (value, rest) = rest.split_at(u64::from_le_bytes(*length) as usize);
+        let text = || String::from_utf8_lossy(value).into_owned();
+        row.push(match kind {
+            0 => Value::Null,
+            1 => Value::Number(text()),
+            2 => Value::Text(text()),
+            3 => Value::Bytes(value.to_vec()),
+            _ => Value::Document(text()),
+        });
+        bytes = rest;
+    }
+    row
+}
+
 pub(crate) fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write;
     bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut out, byte| {

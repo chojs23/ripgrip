@@ -26,6 +26,7 @@ mod rights;
 mod sources;
 mod splits;
 mod tasks;
+mod undo;
 mod windows;
 
 use std::{

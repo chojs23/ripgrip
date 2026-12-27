@@ -24,6 +24,7 @@ use crate::{
     status_tab::StatusTab,
     table_tab::TableTab,
     theme::{self, Palette},
+    undo_tab::UndoTab,
     workspace::Workspace,
 };
 
@@ -34,6 +35,7 @@ pub enum Tab {
     Ddl(Entity<DdlTab>),
     Compare(Entity<CompareTab>),
     CompareRows(Entity<CompareRowsTab>),
+    Undo(Entity<UndoTab>),
     Search(Entity<DataSearchTab>),
     Diagram(Entity<DiagramTab>),
     Redis(Entity<RedisTab>),
@@ -53,6 +55,7 @@ macro_rules! with_view {
             Tab::Ddl($view) => $result,
             Tab::Compare($view) => $result,
             Tab::CompareRows($view) => $result,
+            Tab::Undo($view) => $result,
             Tab::Search($view) => $result,
             Tab::Diagram($view) => $result,
             Tab::Redis($view) => $result,
@@ -88,6 +91,7 @@ impl Tab {
             Tab::Ddl(tab) => &tab.read(cx).source,
             Tab::Compare(tab) => &tab.read(cx).source,
             Tab::CompareRows(tab) => &tab.read(cx).source,
+            Tab::Undo(tab) => &tab.read(cx).source,
             Tab::Search(tab) => &tab.read(cx).source,
             Tab::Diagram(tab) => &tab.read(cx).source,
             Tab::Redis(tab) => &tab.read(cx).source,
@@ -109,6 +113,7 @@ impl Tab {
             Tab::Ddl(_)
             | Tab::Compare(_)
             | Tab::CompareRows(_)
+            | Tab::Undo(_)
             | Tab::Search(_)
             | Tab::Diagram(_)
             | Tab::Channels(_)
@@ -146,7 +151,7 @@ impl Tab {
             Tab::Channels(_) => TabContent::Channels,
             Tab::Status(_) => TabContent::Status,
             Tab::Waiting(tab) => return Some(tab.read(cx).saved.clone()),
-            Tab::Compare(_) | Tab::CompareRows(_) | Tab::Search(_) | Tab::Debug(_) => return None,
+            Tab::Compare(_) | Tab::CompareRows(_) | Tab::Undo(_) | Tab::Search(_) | Tab::Debug(_) => return None,
         };
         Some(SavedTab::new(self.source(cx), content))
     }
@@ -159,6 +164,7 @@ impl Tab {
             (_, Some(saved)) => names(&saved.content, source),
             (Tab::Compare(tab), None) => with_source(tab.read(cx).title(), source),
             (Tab::CompareRows(tab), None) => with_source(tab.read(cx).title(), source),
+            (Tab::Undo(tab), None) => with_source(tab.read(cx).title(), source),
             (Tab::Search(tab), None) => with_source(tab.read(cx).title(), source),
             (Tab::Debug(tab), None) => with_source(tab.read(cx).title(), source),
             (_, None) => with_source(String::new(), source),
@@ -173,6 +179,7 @@ impl Tab {
         match self {
             Tab::Search(_) => IconName::DatabaseSearch,
             Tab::Debug(_) => IconName::Bug,
+            Tab::Undo(_) => IconName::Undo2,
             _ => self.saved(cx).map_or(IconName::GitCompare, |saved| icon(&saved.content)),
         }
     }
@@ -204,7 +211,9 @@ impl Tab {
             Tab::Status(tab) => Some(tab.read(cx).journal()),
             Tab::Search(tab) => tab.read(cx).journal.clone(),
             Tab::Debug(tab) => Some(tab.read(cx).journal.clone()),
-            Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Diagram(_) | Tab::Waiting(_) => None,
+            Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Undo(_) | Tab::Diagram(_) | Tab::Waiting(_) => {
+                None
+            }
         }
     }
 

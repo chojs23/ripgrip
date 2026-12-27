@@ -478,7 +478,6 @@ impl CompareRowsTab {
 
     fn summary(&self, found: &RowDifferences, window: &Window, cx: &App) -> Div {
         let colors = palette(cx);
-        let part = |count: usize, text: String, color| (count > 0).then(|| small_text(text, color));
         let text = match found.count() {
             0 => small_text(tr!("Both have the same {rows}", rows = counted(found.same, "row")), colors.text_muted),
             _ => small_text(tr!("{count} the same", count = found.same), colors.text_muted),
@@ -493,22 +492,25 @@ impl CompareRowsTab {
         let can_submit = self.data.read(cx).is_editable(cx) && found.count() > 0;
         toolbar(cx)
             .when(can_submit, |bar| bar.child(review_buttons(&self.data, self.running.is_none(), window, cx)))
-            .child(
-                h_flex()
-                    .px(dp(4.))
-                    .gap(dp(12.))
-                    .children(part(found.missing, tr!("{count} new", count = found.missing), colors.success))
-                    .children(part(found.changed, tr!("{count} changed", count = found.changed), colors.link))
-                    .children(part(found.extra, tr!("{count} deleted", count = found.extra), colors.danger))
-                    .child(text)
-                    .children(is_cut),
-            )
+            .child(difference_counts(found, cx).child(text).children(is_cut))
             .child(totals(&self.data, cx))
             .child(notes(&self.data, window, cx))
             .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
             .child(view_options(&self.data, cx))
             .child(panel_toggles(&self.data, window, cx))
     }
+}
+
+/// How many rows are new, changed and deleted.
+pub fn difference_counts(found: &RowDifferences, cx: &App) -> Div {
+    let colors = palette(cx);
+    let part = |count: usize, text: String, color| (count > 0).then(|| small_text(text, color));
+    h_flex()
+        .px(dp(4.))
+        .gap(dp(12.))
+        .children(part(found.missing, tr!("{count} new", count = found.missing), colors.success))
+        .children(part(found.changed, tr!("{count} changed", count = found.changed), colors.link))
+        .children(part(found.extra, tr!("{count} deleted", count = found.extra), colors.danger))
 }
 
 impl Render for CompareRowsTab {

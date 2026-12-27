@@ -1,5 +1,6 @@
 mod dynamodb;
 mod items;
+mod keep;
 mod locks;
 pub(crate) mod mongodb;
 mod mssql;
@@ -101,6 +102,10 @@ pub struct Session {
     log: Option<SessionLog>,
     /// Notices that nobody has taken yet, but which were told while the statement ran.
     told: Vec<String>,
+    /// The old rows of the open transaction, see [`crate::undo`].
+    kept: Vec<(crate::Store, i64)>,
+    /// `LOCK TABLES` of MySQL is in use.
+    locks_tables: bool,
 }
 
 enum Driver {
@@ -290,6 +295,8 @@ impl Session {
             date_format: None,
             log: None,
             told: Vec::new(),
+            kept: Vec::new(),
+            locks_tables: false,
         }
     }
 
@@ -476,6 +483,7 @@ impl Session {
             let every = if self.engine == Engine::SqlServer { "WHILE @@TRANCOUNT > 0 " } else { "" };
             self.exec(&format!("{every}{command}")).await?;
             self.in_transaction = false;
+            self.transaction_over(command == "ROLLBACK");
         }
         Ok(())
     }
@@ -518,7 +526,8 @@ impl Session {
         if !self.engine.is_relational() || matches!(self.driver, Driver::Joined(_)) {
             return self.fetch(sql, window, sink, true).await;
         }
-        let control = transaction_control(sql, self.engine);
+        self.follow_locks(sql);
+        let (control, was_open) = (transaction_control(sql, self.engine), self.in_transaction);
         if control.is_none()
             && !is_setting(sql, self.engine)
             && !(self.engine == Engine::SqlServer && controls_transaction(sql))
@@ -530,11 +539,16 @@ impl Session {
         if control.is_none() && statement_kind(sql, self.engine.dialect()) == StatementKind::Other {
             followed = self.follow_transaction().await;
         }
-        let finish = finish?;
-        followed?;
-        if let Some(open) = control {
+        if let Some(open) = control.filter(|_| finish.is_ok()) {
             self.in_transaction = open;
         }
+        if was_open && !self.in_transaction {
+            // An error of SQL Server can undo everything.
+            let is_undone = finish.is_err() || matches!(first_word(sql, self.engine).as_str(), "ROLLBACK" | "ABORT");
+            self.transaction_over(is_undone);
+        }
+        let finish = finish?;
+        followed?;
         Ok(match finish {
             Finish::Affected(_) if statement_kind(sql, self.engine.dialect()) != StatementKind::Write => Finish::Done,
             finish => finish,
@@ -929,15 +943,7 @@ impl Session {
     /// The commands that start, keep and undo a step. In an open transaction the step is
     /// only a part of it, except in Redshift. Use [`Self::undo_step`] to undo it.
     pub(crate) fn step(&self) -> [String; 3] {
-        let mut step = match self.engine {
-            _ if self.in_transaction => self.savepoint("ripgrip_step"),
-            // Some errors undo the transaction by themselves.
-            Engine::SqlServer => ["BEGIN TRANSACTION", "COMMIT", "IF @@TRANCOUNT > 0 ROLLBACK"].map(str::to_owned),
-            // In its usual mode, it can ask to start all over because of what others do at the same time. The
-            // other databases do not use such a mode either, unless they are told to.
-            Engine::Cockroach => ["BEGIN ISOLATION LEVEL READ COMMITTED", "COMMIT", "ROLLBACK"].map(str::to_owned),
-            _ => ["BEGIN", "COMMIT", "ROLLBACK"].map(str::to_owned),
-        };
+        let mut step = self.step_of_user();
         if let Some(format) = &self.date_format {
             let formats = ["ymd", format, format];
             for (part, format) in step.iter_mut().zip(formats) {
@@ -945,6 +951,19 @@ impl Session {
             }
         }
         step
+    }
+
+    /// The same for statements that the user has written, whose dates are as this session reads them.
+    fn step_of_user(&self) -> [String; 3] {
+        match self.engine {
+            _ if self.in_transaction => self.savepoint("ripgrip_step"),
+            // Some errors undo the transaction by themselves.
+            Engine::SqlServer => ["BEGIN TRANSACTION", "COMMIT", "IF @@TRANCOUNT > 0 ROLLBACK"].map(str::to_owned),
+            // In its usual mode, it can ask to start all over because of what others do at the same time. The
+            // other databases do not use such a mode either, unless they are told to.
+            Engine::Cockroach => ["BEGIN ISOLATION LEVEL READ COMMITTED", "COMMIT", "ROLLBACK"].map(str::to_owned),
+            _ => ["BEGIN", "COMMIT", "ROLLBACK"].map(str::to_owned),
+        }
     }
 
     fn savepoint(&self, name: &str) -> [String; 3] {
@@ -1291,13 +1310,17 @@ fn controls_transaction(sql: &str) -> bool {
 
 /// Some settings of SQLite do nothing inside of a transaction, so they do not open one.
 fn is_setting(sql: &str, engine: Engine) -> bool {
-    let first = || tokenize(sql, engine.dialect()).into_iter().find(|token| !token.is_trivia());
-    engine == Engine::Sqlite && first().is_some_and(|token| sql[token.range()].eq_ignore_ascii_case("pragma"))
+    engine == Engine::Sqlite && first_word(sql, engine) == "PRAGMA"
 }
 
 /// The place of an error in the statement of the user, which the server has got behind this command.
 fn behind(command: &str, error: DbError) -> DbError {
     DbError { position: error.position.and_then(|position| position.checked_sub(command.len())), ..error }
+}
+
+fn first_word(sql: &str, engine: Engine) -> String {
+    let first = tokenize(sql, engine.dialect()).into_iter().find(|token| !token.is_trivia());
+    first.map(|token| sql[token.range()].to_ascii_uppercase()).unwrap_or_default()
 }
 
 /// Whether a transaction is open after this statement. `None` if the statement

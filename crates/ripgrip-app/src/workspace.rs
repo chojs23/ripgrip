@@ -11,6 +11,7 @@ use ripgrip_db::{
     Table, joined,
     portable::{Imported, Portable},
     source_folders::{self, Moved},
+    undo::Keeper,
 };
 use uuid::Uuid;
 
@@ -18,6 +19,7 @@ use crate::{
     action::Action,
     backend::Backend,
     language::tr,
+    settings::settings,
     tasks::{LongTask, Origin},
 };
 
@@ -72,6 +74,7 @@ impl Workspace {
         });
         // It only decides about a logo, and comes back with the next connection.
         let mariadb = store.load_mariadb().unwrap_or_default();
+        errors.extend(store.forget_old_changes().err());
         let mut workspace = Self { store, backend, sources, states: HashMap::new(), hidden_schemas, mariadb };
         for id in workspace.sources.iter().map(|s| s.id).collect::<Vec<_>>() {
             errors.extend(workspace.load_consoles(id).err());
@@ -171,6 +174,12 @@ impl Workspace {
     /// For those who keep it, as a copy can be large.
     pub fn shared_catalog(&self, source: Uuid) -> Option<Arc<Catalog>> {
         self.states.get(&source)?.catalog.clone()
+    }
+
+    /// Keeps the rows that statements change, unless the user does not want that.
+    pub fn keeper(&self, source: &DataSource, cx: &App) -> Option<Keeper> {
+        let keeper = || Keeper::new(self.store.clone(), source.clone(), self.shared_catalog(source.id));
+        settings(cx).keeps_old_rows.then(keeper)
     }
 
     /// The schemas that the user wants to see in the explorer. Completion and links
@@ -278,6 +287,7 @@ impl Workspace {
             None => Ok(()),
         };
         let forgotten = self.store.forget_history(id).and(self.store.forget_column_layouts(id)).and(forgotten);
+        let forgotten = self.store.forget_changes(Some(id)).and(forgotten);
         self.sources.retain(|s| s.id != id);
         for database in self.states.remove(&id).into_iter().flat_map(|state| state.databases) {
             self.states.remove(&database.id);

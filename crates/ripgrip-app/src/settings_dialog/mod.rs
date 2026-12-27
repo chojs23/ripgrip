@@ -164,6 +164,14 @@ impl SettingsDialog {
         cx.notify();
     }
 
+    /// Whoever does not want that does not want those that are there either.
+    fn keep_old_rows(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.change(|settings| settings.keeps_old_rows = on, cx);
+        if !on && let Err(error) = self.workspace.read(cx).store.forget_changes(None) {
+            self.error = Some(language::message(&error.message).into_owned());
+        }
+    }
+
     /// The password only counts if somebody has typed one.
     fn set_proxy(&mut self, proxy: Option<Proxy>, password: Option<String>, cx: &mut Context<Self>) {
         let needs_password = proxy.as_ref().is_some_and(|proxy| !proxy.user.is_empty());

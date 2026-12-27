@@ -110,6 +110,12 @@ impl Engine {
         self.dialect().is_sql() && self != Engine::DynamoDb
     }
 
+    /// Whether the old rows of a statement can be kept, to undo it later. Keys of Redshift are only a hint, so
+    /// several rows can have the same one.
+    pub fn can_undo(self) -> bool {
+        self.is_relational() && self != Engine::Redshift
+    }
+
     /// Whether its tables can be sorted and counted by the server.
     pub fn can_sort(self) -> bool {
         self.is_relational() || self == Engine::MongoDb

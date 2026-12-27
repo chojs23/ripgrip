@@ -8,7 +8,7 @@ use std::{
 
 use mysql_async::{
     Conn, Opts, OptsBuilder, Row,
-    consts::{ColumnFlags, ColumnType},
+    consts::{ColumnFlags, ColumnType, StatusFlags},
     prelude::Queryable,
 };
 use ripgrip_sql::{Dialect, StatementKind, TokenKind, statement_kind, tokenize};
@@ -143,6 +143,22 @@ impl Connection {
     pub async fn ping(&mut self) -> Result<()> {
         let Some(conn) = &mut self.conn else { return Err(connection_error("The connection was closed")) };
         conn.ping().await.map_err(error)
+    }
+
+    /// Whether no transaction is open and none starts by itself. Starting one would commit it.
+    pub async fn is_free(&mut self) -> Result<bool> {
+        let Some(conn) = &mut self.conn else { return Err(connection_error("The connection was closed")) };
+        // Each answer without rows tells it.
+        let mut done = conn.query_iter("DO 0").await.map_err(error)?;
+        let stream = done.stream::<mysql_async::Row>().await.map_err(error)?;
+        let status = stream.as_ref().and_then(|stream| stream.ok_packet()).map(|answer| answer.status_flags());
+        drop(stream);
+        done.drop_result().await.map_err(error)?;
+        let is_free = |status: StatusFlags| {
+            status.contains(StatusFlags::SERVER_STATUS_AUTOCOMMIT)
+                && !status.contains(StatusFlags::SERVER_STATUS_IN_TRANS)
+        };
+        Ok(status.is_some_and(is_free))
     }
 
     /// Runs a `KILL` for another session. Returns `false` if there is no such session any more.

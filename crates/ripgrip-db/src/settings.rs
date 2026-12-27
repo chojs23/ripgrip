@@ -43,6 +43,8 @@ pub struct Settings {
     pub run_scope: RunScope,
     /// What comes of a statement is shown right below it, instead of in a panel.
     pub results_in_editor: bool,
+    /// Whether the rows that a statement changes are kept on this computer, to undo it.
+    pub keeps_old_rows: bool,
     pub parameters: Parameters,
     /// How the editor formats SQL.
     pub format: Style,
@@ -252,6 +254,7 @@ impl Default for Settings {
             editor: EditorLook::default(),
             run_scope: RunScope::default(),
             results_in_editor: false,
+            keeps_old_rows: true,
             parameters: Parameters::default(),
             preview_tabs: false,
             tab_limit: None,

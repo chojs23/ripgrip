@@ -21,7 +21,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     uniform_list,
 };
-use ripgrip_db::{DataSource, Engine, HistoryEntry, LogEntry, local_time};
+use ripgrip_db::{DataSource, Engine, HistoryEntry, LogEntry, local_time, undo::Change};
 use uuid::Uuid;
 
 use crate::{
@@ -36,8 +36,16 @@ use crate::{
 
 const LIST_HEIGHT: f32 = 400.;
 
-/// Receives the chosen statement.
-pub type OnChoose = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+/// Receives the chosen statement, after its place in what the list was made of.
+pub type OnChoose = Rc<dyn Fn(usize, &str, &mut Window, &mut App)>;
+
+/// The words around the statements.
+struct Words {
+    title: String,
+    button: &'static str,
+    /// If there are none.
+    empty: &'static str,
+}
 
 struct Statement {
     sql: String,
@@ -59,6 +67,7 @@ pub struct StatementList {
     search: Entity<InputState>,
     preview: Entity<SqlEditor>,
     scroll: UniformListScrollHandle,
+    empty: &'static str,
     on_choose: OnChoose,
     _subscription: Subscription,
 }
@@ -83,8 +92,49 @@ impl StatementList {
             has_failed: false,
         };
         let title = tr!("Query History of {source}", source = source.name);
+        let words = Words { title, button: tr!("Insert"), empty: tr!("Nothing was run yet") };
         let statements = entries.into_iter().map(statement).collect();
-        Self::open(title, tr!("Insert"), statements, workspace, on_choose, window, cx);
+        Self::open(words, statements, workspace, on_choose, window, cx);
+    }
+
+    /// Lets the user choose a statement whose rows are to be put back.
+    pub fn open_changes(
+        changes: &[Change],
+        source: &DataSource,
+        workspace: &Entity<Workspace>,
+        on_choose: OnChoose,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs());
+        let statement = |change: &Change| {
+            let count = |count: usize, text: String| (count > 0).then_some(text);
+            let place = [&change.database, &change.schema, &change.table].map(String::as_str);
+            // In MySQL, the schema is the database.
+            let mut place: Vec<&str> = place.into_iter().filter(|name| !name.is_empty()).collect();
+            place.dedup();
+            let place = if source.engine.is_file() { change.table.clone() } else { place.join(".") };
+            let about = [
+                Some(place),
+                Some(local_time(UNIX_EPOCH + Duration::from_secs(change.at))),
+                count(change.changed, tr!("{count} changed", count = change.changed)),
+                count(change.deleted, tr!("{count} deleted", count = change.deleted)),
+                change.is_undone.then(|| tr!("put back").to_owned()),
+            ];
+            let time = ago(now.saturating_sub(change.at));
+            Statement {
+                sql: change.sql.clone(),
+                source: source.id,
+                engine: source.engine,
+                note: if change.is_undone { format!("{} · {time}", tr!("put back")) } else { time },
+                about: about.into_iter().flatten().collect::<Vec<_>>().join(" · "),
+                has_failed: false,
+            }
+        };
+        let title = tr!("Undo Executed Changes of {source}", source = source.name);
+        let empty = tr!("No UPDATE or DELETE of the last 7 days can be undone");
+        let words = Words { title, button: tr!("Show Rows"), empty };
+        Self::open(words, changes.iter().map(statement).collect(), workspace, on_choose, window, cx);
     }
 
     /// Shows all that the app has run since it was started.
@@ -113,18 +163,19 @@ impl StatementList {
             }
         };
         let statements = entries.into_iter().map(statement).collect();
-        Self::open(tr!("SQL Log").into(), tr!("Copy"), statements, workspace, on_choose, window, cx);
+        let words = Words { title: tr!("SQL Log").into(), button: tr!("Copy"), empty: tr!("Nothing was run yet") };
+        Self::open(words, statements, workspace, on_choose, window, cx);
     }
 
     fn open(
-        title: String,
-        button: &'static str,
+        words: Words,
         statements: Vec<Statement>,
         workspace: &Entity<Workspace>,
         on_choose: OnChoose,
         window: &mut Window,
         cx: &mut App,
     ) {
+        let Words { title, button, empty } = words;
         let list = cx.new(|cx| {
             let search = cx.new(|cx| InputState::new(window, cx).placeholder(tr!("Search")));
             let subscription = cx.subscribe_in(&search, window, |list: &mut Self, _, event, window, cx| {
@@ -141,6 +192,7 @@ impl StatementList {
                 search,
                 preview,
                 scroll: UniformListScrollHandle::new(),
+                empty,
                 on_choose,
                 _subscription: subscription,
             };
@@ -172,9 +224,9 @@ impl StatementList {
     /// Hands over the selected statement. `false` if there is none.
     fn choose(list: &Entity<Self>, window: &mut Window, cx: &mut App) -> bool {
         let this = list.read(cx);
-        let Some(sql) = this.chosen().map(|statement| statement.sql.clone()) else { return false };
-        let on_choose = this.on_choose.clone();
-        on_choose(&sql, window, cx);
+        let Some(&index) = this.found.get(this.selected) else { return false };
+        let (sql, on_choose) = (this.statements[index].sql.clone(), this.on_choose.clone());
+        on_choose(index, &sql, window, cx);
         true
     }
 
@@ -237,7 +289,7 @@ impl Render for StatementList {
         let rows =
             cx.processor(|list, range: Range<usize>, _, cx| range.map(|index| list.row(index, cx)).collect::<Vec<_>>());
         let list = uniform_list("statements", self.found.len(), rows).track_scroll(&self.scroll).size_full();
-        let empty = if self.statements.is_empty() { tr!("Nothing was run yet") } else { tr!("Nothing found") };
+        let empty = if self.statements.is_empty() { self.empty } else { tr!("Nothing found") };
         let empty = div().p(dp(8.)).text_color(colors.text_muted).child(empty);
         let list = div()
             .w(dp(400.))
