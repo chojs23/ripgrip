@@ -5,12 +5,13 @@
 //! other from what is saved about it.
 
 use gpui_kit::{
-    AnyWindowHandle, App, Bounds, Context, EntityId, Global, Pixels, WeakEntity, Window, point, prelude::*, px, size,
+    AnyWindowHandle, App, Bounds, Context, EntityId, Global, MouseUpEvent, Pixels, Point, Size, WeakEntity, Window,
+    point, prelude::*, px, size,
 };
 use ripgrip_db::{DataSource, Panel, SavedGroup, SavedLayout, SavedTab, SavedTabs, SavedWindow, Store, TabContent};
 
 use crate::{
-    app::{MainWindow, Shared, groups::OpenTab, tab::Tab, window_options},
+    app::{MainWindow, Shared, groups::OpenTab, tab::Tab, tab_area::Held, window_options},
     explorer::Spot,
     language::{self, tr},
     tasks::{LongTask, Origin, Tasks},
@@ -43,6 +44,16 @@ struct OpenWindow {
 }
 
 type Other = (AnyWindowHandle, WeakEntity<MainWindow>);
+
+/// Where a tab goes that leaves its window.
+#[derive(Clone)]
+enum Goal {
+    /// Without a size, the window finds a place by itself.
+    NewWindow([f32; 4]),
+    Window(Other),
+}
+
+const NEW_WINDOW: Size<Pixels> = size(px(1000.), px(700.));
 
 impl Windows {
     pub fn add(app: &MainWindow, entity: WeakEntity<MainWindow>, bounds: Bounds<Pixels>, cx: &mut App) {
@@ -136,7 +147,7 @@ pub fn open_beside(saved: SavedWindow, text: Option<String>, shared: Shared, cx:
     let bounds = Bounds { origin: point(x, y), size: size(width, height) };
     // A new one has no place yet, and the display of an old one may be gone.
     let is_visible = cx.displays().iter().any(|display| display.bounds().intersects(&bounds));
-    let bounds = if is_visible { bounds } else { Bounds::centered(None, size(px(1000.), px(700.)), cx) };
+    let bounds = if is_visible { bounds } else { Bounds::centered(None, NEW_WINDOW, cx) };
     let opened = gpui_kit::open_window(window_options(bounds), cx, move |window, cx| {
         cx.new(|cx| {
             let mut app = MainWindow::with(shared, false, window, cx);
@@ -218,17 +229,60 @@ impl MainWindow {
 
     /// Takes a tab out of the main window, or brings it back.
     pub(super) fn change_window(&mut self, tab: EntityId, window: &mut Window, cx: &mut Context<Self>) {
+        let goal = match self.is_main {
+            true => Goal::NewWindow([0.; 4]),
+            false => match Windows::main(cx) {
+                Some(main) => Goal::Window(main),
+                None => return,
+            },
+        };
+        self.send_tab(tab, goal, window, cx);
+    }
+
+    /// Takes the tab that the user holds to the window below the pointer, or to a new one.
+    pub(super) fn on_let_go_outside(&mut self, event: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let own = Bounds { origin: Point::default(), size: window.viewport_size() };
+        let Some(Held { tab, .. }) = self.held.take().filter(|_| !own.contains(&event.position)) else { return };
+        let (from, display) = (window.bounds().origin, window.display(cx).map(|display| display.id()));
+        let place = from + event.position;
+        let (this, others) = (self.handle, Windows::others(self.handle, cx));
+        let app = cx.weak_entity();
+        cx.defer(move |cx| {
+            let is_below = |(handle, _): &Other, cx: &mut App| {
+                let is_below = handle.update(cx, |_, window, cx| {
+                    let bounds = window.bounds();
+                    // Wayland does not tell where a window is, so all of them seem to be at one place.
+                    let is_known = bounds.origin != from;
+                    is_known && window.display(cx).map(|display| display.id()) == display && bounds.contains(&place)
+                });
+                is_below.unwrap_or(false)
+            };
+            let goal = match others.into_iter().find(|other| is_below(other, cx)) {
+                Some(other) => Goal::Window(other),
+                // The tab stays below the pointer.
+                None => Goal::NewWindow(numbers(Bounds { origin: place - point(px(120.), px(60.)), size: NEW_WINDOW })),
+            };
+            update(&(this, app), cx, |app, window, cx| {
+                let is_alone = !app.is_main && app.tabs.iter().count() == 1;
+                if !is_alone || matches!(goal, Goal::Window(_)) {
+                    app.send_tab(tab, goal, window, cx);
+                }
+            });
+        });
+    }
+
+    fn send_tab(&mut self, tab: EntityId, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
         let Some(view) = self.tabs.tab_mut(tab).map(|tab| tab.view.clone()) else { return };
         match view.lost_by_moving(cx) {
-            None => self.leave_with(&view, window, cx),
+            None => self.leave_with(&view, &goal, window, cx),
             Some(message) => {
                 let question = Question { title: tr!("Move Tab?"), message, button: tr!("Move") };
-                self.confirm(question, window, cx, move |app, window, cx| app.leave_with(&view, window, cx));
+                self.confirm(question, window, cx, move |app, window, cx| app.leave_with(&view, &goal, window, cx));
             }
         }
     }
 
-    fn leave_with(&mut self, view: &Tab, window: &mut Window, cx: &mut Context<Self>) {
+    fn leave_with(&mut self, view: &Tab, goal: &Goal, window: &mut Window, cx: &mut Context<Self>) {
         // The text of a console goes through its file.
         let console = view.console(cx);
         if let Some(console) = &console
@@ -245,14 +299,16 @@ impl MainWindow {
             self.tabs.take(other);
         }
         self.show_tabs(true, window, cx);
-        if self.is_main {
-            let group = SavedGroup { tabs: vec![saved], active: 0, focused: true };
-            let saved = SavedWindow { bounds: [0.; 4], layout: SavedLayout::Group(group) };
-            return open_beside(saved, text, self.shared(), cx);
-        }
-        let Some(main) = Windows::main(cx) else { return };
+        let other = match goal {
+            Goal::Window(other) => other.clone(),
+            Goal::NewWindow(bounds) => {
+                let group = SavedGroup { tabs: vec![saved], active: 0, focused: true };
+                let saved = SavedWindow { bounds: *bounds, layout: SavedLayout::Group(group) };
+                return open_beside(saved, text, self.shared(), cx);
+            }
+        };
         cx.defer(move |cx| {
-            update(&main, cx, |app, window, cx| {
+            update(&other, cx, |app, window, cx| {
                 window.activate_window();
                 app.open(saved.clone(), window, cx);
                 app.put_text(text.clone(), window, cx);

@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use gpui_kit::{
-    Action, AnyElement, App, Axis, ClickEvent, Context, DragMoveEvent, Empty, EntityId, SharedString, WeakEntity,
-    Window,
+    Action, AnyElement, App, Axis, ClickEvent, Context, DragMoveEvent, Empty, EntityId, Modifiers, SharedString,
+    WeakEntity, Window,
     assets::IconName,
     base::Side,
     component::{
@@ -22,8 +22,9 @@ use crate::{
     app::{
         MainWindow, TAB_BAR_HEIGHT,
         commands::{
-            ChangeWindow, CloseAllTabs, CloseOtherTabs, CloseTab, CopyPath, MoveToNextSplit, PinTab, ReopenTab,
-            SelectInExplorer, ShowInFileManager, SplitAndMoveDown, SplitAndMoveRight, SplitDown, SplitRight,
+            ChangeWindow, CloseAllTabs, CloseOtherTabs, CloseTab, CopyPath, HideAllPanels, MoveToNextSplit, NewConsole,
+            PinTab, ReopenTab, SelectInExplorer, ShowInFileManager, SplitAndMoveDown, SplitAndMoveRight, SplitDown,
+            SplitRight,
         },
         groups::{Group, GroupId, Layout, OpenTab, Split, Which},
         tab::{Tab, titles},
@@ -34,6 +35,28 @@ use crate::{
 };
 
 type Titles = HashMap<EntityId, SharedString>;
+
+/// A tab that the user holds with the mouse.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Held {
+    pub tab: EntityId,
+    /// It also stays where it is, as the key for this is down.
+    stays: bool,
+}
+
+/// Where the user lets go of it.
+#[derive(Clone, Copy)]
+enum Place {
+    /// In front of the tab with this index.
+    Among(GroupId, usize),
+    /// In a new group on this side of another one.
+    Beside(GroupId, Axis, bool),
+}
+
+/// The key that copies files too, while they are dragged.
+fn is_copying(modifiers: Modifiers) -> bool {
+    if cfg!(target_os = "macos") { modifiers.alt } else { modifiers.control }
+}
 
 impl MainWindow {
     pub(super) fn tab_area(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -128,9 +151,16 @@ impl MainWindow {
             .overflow_x_scroll()
             .track_scroll(&group.scroll)
             .on_drop(cx.listener(move |app, dragged: &DraggedTab, window, cx| {
-                app.move_tab(dragged.id, id, usize::MAX, window, cx);
+                app.drop_tab(dragged.id, Place::Among(id, usize::MAX), window, cx);
             }))
-            .children(tabs);
+            .children(tabs)
+            .child(div().id("no-tab").flex_1().min_w(dp(16.)).h_full().on_click(cx.listener(
+                |app, event: &ClickEvent, window, cx| {
+                    if event.click_count() == 2 {
+                        app.on_new_console(&NewConsole, window, cx);
+                    }
+                },
+            )));
         toolbar(cx).h(TAB_BAR_HEIGHT).child(list).child(self.all_tabs(group, titles, cx))
     }
 
@@ -157,16 +187,25 @@ impl MainWindow {
         })
         .when(tab.preview, |tab| tab.border_dashed().border_color(colors.tab_edge))
         .on_click(cx.listener(move |app, event: &ClickEvent, window, cx| {
-            if let Some(tab) = app.tabs.tab_mut(id) {
-                tab.preview &= event.click_count() < 2;
-            }
+            // The first click may have closed the tab that was here before.
+            let is_double = event.click_count() == 2 && app.clicked_tab == Some(id);
+            app.clicked_tab = Some(id);
+            let was_preview = app.tabs.tab_mut(id).is_some_and(|tab| {
+                let was_preview = tab.preview;
+                tab.preview &= !is_double;
+                was_preview
+            });
             app.activate(id, window, cx);
+            // The panels are in the main window.
+            if is_double && !was_preview && app.is_main {
+                app.on_hide_all_panels(&HideAllPanels, window, cx);
+            }
         }))
         .tooltip(move |window, cx| Tooltip::new(full_name.clone()).build(window, cx))
         .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
         .drag_over::<DraggedTab>(move |style, _, _, _| style.border_color(drop_edge))
         .on_drop(cx.listener(move |app, dragged: &DraggedTab, window, cx| {
-            app.move_tab(dragged.id, group_id, index, window, cx);
+            app.drop_tab(dragged.id, Place::Among(group_id, index), window, cx);
         }));
         let app = cx.weak_entity();
         let element = match tab.pinned {
@@ -205,6 +244,31 @@ impl MainWindow {
     // Dragging
     // ------------------------------------------------------------------------
 
+    pub(super) fn on_tab_dragged(
+        &mut self,
+        event: &DragMoveEvent<DraggedTab>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let held = Some(Held { tab: event.drag(cx).id, stays: is_copying(window.modifiers()) });
+        if self.held != held {
+            self.held = held;
+            cx.notify();
+        }
+    }
+
+    fn drop_tab(&mut self, tab: EntityId, place: Place, window: &mut Window, cx: &mut Context<Self>) {
+        let own = self.tabs.group_of(tab).map(|group| group.id);
+        let stays = is_copying(window.modifiers());
+        match place {
+            Place::Beside(group, axis, before) if stays => self.split_same(tab, group, axis, before, window, cx),
+            Place::Beside(group, axis, before) => self.split_off(tab, group, axis, before, window, cx),
+            // Next to itself, a tab would be of no use.
+            Place::Among(group, index) if stays && own != Some(group) => self.copy_tab(tab, group, index, window, cx),
+            Place::Among(group, index) => self.move_tab(tab, group, index, window, cx),
+        }
+    }
+
     /// Where a tab can be dropped below the bar of a group: in the middle to join it, or at an
     /// edge to split it. The place that the tab would take lights up.
     fn drop_zones(&self, group: GroupId, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -216,7 +280,11 @@ impl MainWindow {
             ("drop-below", [0.25, 0.75, 0.5, 0.25], [0., 0.5, 1., 0.5], Some((Axis::Vertical, false))),
             ("drop-here", [0.25, 0.25, 0.5, 0.5], [0., 0., 1., 1.], None),
         ];
-        let light = palette(cx).accent.opacity(0.2);
+        // The only tab of a group cannot leave it for a place beside it.
+        let stuck = self.held.filter(|held| !held.stays).is_some_and(|held| {
+            self.tabs.group(group).is_some_and(|group| group.list.len() == 1 && group.position(held.tab).is_some())
+        });
+        let light = palette(cx).accent.opacity(if stuck { 0. } else { 0.2 });
         let place = |[left, top, width, height]: [f32; 4]| {
             div().absolute().left(relative(left)).top(relative(top)).w(relative(width)).h(relative(height))
         };
@@ -224,9 +292,9 @@ impl MainWindow {
             let [left, top, width, height] = zone;
             let taken = [(taken[0] - left) / width, (taken[1] - top) / height, taken[2] / width, taken[3] / height];
             let drop = cx.listener(move |app, dragged: &DraggedTab, window, cx| match split {
-                Some((axis, before)) => app.split_off(dragged.id, group, axis, before, window, cx),
+                Some((axis, before)) => app.drop_tab(dragged.id, Place::Beside(group, axis, before), window, cx),
                 None if app.tabs.group_of(dragged.id).is_some_and(|from| from.id == group) => {}
-                None => app.move_tab(dragged.id, group, usize::MAX, window, cx),
+                None => app.drop_tab(dragged.id, Place::Among(group, usize::MAX), window, cx),
             });
             place(zone).id(name).group(name).on_drop(drop).child(
                 // GPUI only looks at the group of an element that takes part in the hit test itself,
@@ -246,14 +314,15 @@ struct DraggedEdge(usize);
 
 /// A tab on its way to another place, which follows the pointer.
 #[derive(Clone)]
-struct DraggedTab {
+pub(super) struct DraggedTab {
     id: EntityId,
     title: SharedString,
 }
 
 impl Render for DraggedTab {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        widgets::dragged_label(self.title.clone(), cx)
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let title = self.title.clone();
+        widgets::dragged_label(if is_copying(window.modifiers()) { format!("+ {title}").into() } else { title }, cx)
     }
 }
 
@@ -297,11 +366,11 @@ fn tab_menu(menu: PopupMenu, tab: EntityId, app: &WeakEntity<MainWindow>, cx: &A
     .separator()
     .item(item(pin, Box::new(PinTab), true, |app, tab, _, _, cx| app.toggle_pin(tab, cx)))
     .separator()
-    .item(item(tr!("Split Right"), Box::new(SplitRight), can_be_opened_again, |app, tab, _, window, cx| {
-        app.split_same(tab, Axis::Horizontal, window, cx);
+    .item(item(tr!("Split Right"), Box::new(SplitRight), can_be_opened_again, |app, tab, group, window, cx| {
+        app.split_same(tab, group, Axis::Horizontal, false, window, cx);
     }))
-    .item(item(tr!("Split Down"), Box::new(SplitDown), can_be_opened_again, |app, tab, _, window, cx| {
-        app.split_same(tab, Axis::Vertical, window, cx);
+    .item(item(tr!("Split Down"), Box::new(SplitDown), can_be_opened_again, |app, tab, group, window, cx| {
+        app.split_same(tab, group, Axis::Vertical, false, window, cx);
     }))
     .item(item(tr!("Split and Move Right"), Box::new(SplitAndMoveRight), has_others, |app, tab, group, window, cx| {
         app.split_off(tab, group, Axis::Horizontal, false, window, cx);

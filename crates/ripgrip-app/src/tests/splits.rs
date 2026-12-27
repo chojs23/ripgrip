@@ -1,8 +1,32 @@
 //! Tabs side by side.
 
+use gpui_kit::{InputEvent as _, Modifiers, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point};
+
 use super::*;
 
 impl Driver {
+    /// Drags with the key that leaves a tab where it is, too.
+    fn drag_a_copy(&mut self, from: Point<Pixels>, to: Point<Pixels>) {
+        let modifiers = if cfg!(target_os = "macos") { Modifiers::alt() } else { Modifiers::control() };
+        let (button, click_count) = (MouseButton::Left, 1);
+        self.act(|window, cx| {
+            let down = MouseDownEvent { button, position: from, modifiers, click_count, ..Default::default() };
+            window.dispatch_event(down.to_platform_input(), cx);
+            window.render_frame(cx);
+            for position in [from + gpui_kit::point(px(9.), px(9.)), to, to] {
+                let step = MouseMoveEvent { position, pressed_button: Some(button), modifiers };
+                window.dispatch_event(step.to_platform_input(), cx);
+                window.render_frame(cx);
+            }
+        });
+        self.screenshot("dragging a copy");
+        self.act(|window, cx| {
+            let up = MouseUpEvent { button, position: to, modifiers, click_count };
+            window.dispatch_event(up.to_platform_input(), cx);
+            window.render_frame(cx);
+        });
+    }
+
     /// The left edge of an element, to tell which part of a split it is in.
     #[track_caller]
     fn left_of(&mut self, role: Role, label: &str) -> f32 {
@@ -76,6 +100,44 @@ fn a_tab_is_dragged_to_an_edge_and_back() {
     app.act(|window, cx| window.drag(from, to, cx));
     app.until_role(Role::ColumnHeader, "total");
     assert_eq!(app.tabs(), ["orders", "customers"]);
+}
+
+#[test]
+fn a_tab_is_dragged_to_an_edge_and_stays_too() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_role(Role::ColumnHeader, "vip");
+    let tab = app.until_role(Role::Tab, "customers").bounds().center();
+    app.drag_a_copy(tab, gpui_kit::point(px(1200.), px(400.)));
+    app.until("both tables", |window| (window.find_all_by_label("vip").len() == 2).then_some(()));
+    assert_eq!(app.tabs(), ["customers", "customers"]);
+}
+
+#[test]
+fn a_double_click_on_a_tab_leaves_all_the_room_to_it() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_role(Role::ColumnHeader, "vip");
+    let left = app.left_of(Role::Tab, "customers");
+    for is_wide in [true, false] {
+        let tab = app.until_role(Role::Tab, "customers");
+        app.click_element(&tab, 2);
+        assert_eq!(app.left_of(Role::Tab, "customers") < left, is_wide);
+    }
+}
+
+#[test]
+fn a_double_click_next_to_the_tabs_opens_a_console() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    let tab = app.until_role(Role::Tab, "customers").bounds();
+    let beside = gpui_kit::point(tab.right() + px(200.), tab.center().y);
+    app.act(|window, cx| press_at(window, MouseButton::Left, beside, 2, cx));
+    app.until_label("SQL");
+    assert_eq!(app.tabs(), ["customers", "console"]);
 }
 
 #[test]

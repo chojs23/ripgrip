@@ -67,6 +67,7 @@ use crate::{
         outline::Outline,
         places::Places,
         tab::Tab,
+        tab_area::Held,
         text_size::Wheel,
     },
     backend::{Backend, Work},
@@ -247,6 +248,8 @@ pub struct MainWindow {
     focused: Option<Focused>,
     wheel: Wheel,
     tabs: Tabs,
+    held: Option<Held>,
+    clicked_tab: Option<EntityId>,
     places: Places,
     status: Status,
     /// Clears the status later. Dropping it cancels that.
@@ -404,6 +407,8 @@ impl MainWindow {
             focused: None,
             wheel: Wheel::default(),
             tabs: Tabs::default(),
+            held: None,
+            clicked_tab: None,
             places: Places::default(),
             status: Status::default(),
             status_timer: None,
@@ -1491,13 +1496,13 @@ impl MainWindow {
 
     fn on_split_right(&mut self, _: &SplitRight, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.tabs.active_id() {
-            self.split_same(tab, Axis::Horizontal, window, cx);
+            self.split_same(tab, self.tabs.current().id, Axis::Horizontal, false, window, cx);
         }
     }
 
     fn on_split_down(&mut self, _: &SplitDown, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.tabs.active_id() {
-            self.split_same(tab, Axis::Vertical, window, cx);
+            self.split_same(tab, self.tabs.current().id, Axis::Vertical, false, window, cx);
         }
     }
 
@@ -1858,6 +1863,10 @@ impl Render for MainWindow {
             .id("main-window")
             .key_context(CONTEXT)
             .track_focus(&self.focus)
+            // Whatever is dragged next may be something else.
+            .capture_any_mouse_down(cx.listener(|app, _, _, _| app.held = None))
+            .on_drag_move(cx.listener(Self::on_tab_dragged))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_let_go_outside))
             .on_action(|_: &Minimize, window, _| window.minimize_window())
             .on_action(cx.listener(Self::on_new_console))
             .on_action(cx.listener(Self::on_find_in_data))

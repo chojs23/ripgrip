@@ -50,3 +50,30 @@ fn a_tab_gets_its_own_window_and_comes_back() {
     assert_eq!(app.tabs(), ["customers", "orders"]);
     assert_eq!(app.cx.update(|cx| cx.windows()), [main]);
 }
+
+#[test]
+fn a_tab_is_dragged_out_of_its_window_and_back() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    for name in ["customers", "orders"] {
+        app.open_tree_item(name);
+        app.until_role(Role::Tab, name);
+    }
+    let from = app.until_role(Role::Tab, "orders").bounds().center();
+    app.act(|window, cx| window.drag(from, gpui_kit::point(px(500.), px(-300.)), cx));
+    app.until_role(Role::ColumnHeader, "vip");
+    assert_eq!(app.tabs(), ["customers"]);
+    let main = app.enter_other_window();
+    app.until_role(Role::ColumnHeader, "total");
+    assert_eq!(app.tabs(), ["orders"]);
+
+    let from = app.until_role(Role::Tab, "orders").bounds().center();
+    let main_place = main.update(&mut app.cx, |_, window, _| window.bounds().center()).unwrap();
+    app.act(|window, cx| {
+        let to = main_place - window.bounds().origin;
+        window.drag(from, to, cx);
+    });
+    app.window = main;
+    app.until_role(Role::ColumnHeader, "total");
+    assert_eq!(app.tabs(), ["customers", "orders"]);
+}

@@ -115,7 +115,7 @@ impl MainWindow {
         let right = right.unwrap_or_else(|| self.tabs.split(current, Axis::Horizontal, false));
         let there = self.tabs.group(right).and_then(|group| self.find_in(group, &wanted, cx));
         if there.is_none() && self.find_open(&wanted, cx).is_some() {
-            return self.open_again(&wanted, right, window, cx);
+            return self.open_again(&wanted, (right, None), window, cx);
         }
         self.tabs.enter(right);
         self.open(wanted, window, cx);
@@ -123,12 +123,18 @@ impl MainWindow {
     }
 
     /// Opens one more tab for something that is open already.
-    fn open_again(&mut self, saved: &SavedTab, group: GroupId, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_again(
+        &mut self,
+        saved: &SavedTab,
+        (group, index): (GroupId, Option<usize>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match self.build(saved, window, cx) {
             Ok(view) => {
                 let id = view.id();
                 if let Some(group) = self.tabs.group_mut(group) {
-                    group.insert(group.active + 1, OpenTab::new(view));
+                    group.insert(index.unwrap_or(group.active + 1), OpenTab::new(view));
                 }
                 self.activate(id, window, cx);
             }
@@ -497,14 +503,44 @@ impl MainWindow {
     // Splits
     // ------------------------------------------------------------------------
 
-    /// Opens a tab a second time in a new group next to its own one.
-    pub(super) fn split_same(&mut self, tab: EntityId, axis: Axis, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(group) = self.tabs.group_of(tab).map(|group| group.id) else { return };
-        let Some(open) = self.tabs.tab_mut(tab) else { return };
+    /// Opens a tab a second time in a new group next to this one.
+    pub(super) fn split_same(
+        &mut self,
+        tab: EntityId,
+        beside: GroupId,
+        axis: Axis,
+        before: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(saved) = self.saved_to_stay(tab, cx) {
+            let new = self.tabs.split(beside, axis, before);
+            self.open_again(&saved, (new, None), window, cx);
+        }
+    }
+
+    /// Opens a tab a second time in another group, or goes to it if that one has it already.
+    pub(super) fn copy_tab(
+        &mut self,
+        tab: EntityId,
+        to: GroupId,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(saved) = self.saved_to_stay(tab, cx) else { return };
+        match self.tabs.group(to).and_then(|group| self.find_in(group, &saved, cx)) {
+            Some(open) => self.activate(open.id(), window, cx),
+            None => self.open_again(&saved, (to, Some(index)), window, cx),
+        }
+    }
+
+    /// What a second tab needs to show the same. The first one is no preview any more.
+    fn saved_to_stay(&mut self, tab: EntityId, cx: &App) -> Option<SavedTab> {
+        let open = self.tabs.tab_mut(tab)?;
+        let saved = open.view.clone().saved(cx)?;
         open.preview = false;
-        let Some(saved) = open.view.clone().saved(cx) else { return };
-        let new = self.tabs.split(group, axis, false);
-        self.open_again(&saved, new, window, cx);
+        Some(saved)
     }
 
     /// Takes a tab to a new group next to this one. It has to leave another tab behind, or the
