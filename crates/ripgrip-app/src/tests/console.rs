@@ -89,6 +89,70 @@ fn a_result_is_compared_with_one_of_another_data_source() {
 }
 
 #[test]
+fn a_result_in_its_own_tab_stays_while_the_console_goes_on() {
+    let mut app = Driver::open_editor("-- Before\nSELECT id, status, total FROM orders ORDER BY id|");
+    app.key("secondary-enter");
+    app.until_label("1-500 of 500+");
+    app.choose_in_menu(Role::Tab, "Before", "Open in New Tab");
+    app.until_label("SELECT id, status, total FROM orders ORDER BY id");
+    assert_eq!(app.tabs(), ["console", "Before", "Output"]);
+    app.choose_in_menu(Role::Tab, "Before", "Split and Move Right");
+    app.click_role(Role::MultilineTextInput, "SQL");
+    app.key("secondary-a");
+    app.type_text("SELECT id, name, city FROM customers");
+    app.key("secondary-enter");
+    app.until_label("1-6 of 6");
+    app.until_label("1-500 of 500+");
+    app.screenshot("result in its own tab");
+
+    app.click("Next Page");
+    app.until_label("501-1000 of 1000+");
+    app.screenshot("next page in its own tab");
+    assert_eq!(app.copy_cell("total", 0), "626.25");
+    app.click("Compare With…");
+    app.until_role(Role::Tab, "customers Data Compare");
+}
+
+#[test]
+fn a_result_below_its_statement_goes_to_a_tab_with_its_edits() {
+    let mut app = Driver::open_editor("SELECT * FROM customers ORDER BY id|");
+    app.click("Results Below Their Statements");
+    app.key("secondary-enter");
+    app.until_label("1-6 of 6");
+    app.screenshot("result below a statement");
+    app.click_cell("city", 1, 1);
+    app.type_text("Porto");
+    app.key("enter");
+    app.run_command("Open Result in New Tab");
+    app.until_role(Role::Tab, "customers");
+    app.click_role(Role::Tab, "console");
+    app.until("the output to go", |window| window.find_all_by_label("Close Result").is_empty().then_some(()));
+    app.choose_in_menu(Role::Tab, "customers", "Close");
+    app.until_label("customers: 1 change not submitted.");
+    app.screenshot("close a result with edits");
+    app.key("escape");
+    app.click_role(Role::Tab, "customers");
+    app.key("secondary-enter");
+    app.until_label("Changes to customers submitted");
+    app.screenshot("submitted in its own tab");
+    assert_eq!(app.scalar("SELECT city FROM customers WHERE id = 2"), "Porto");
+    app.choose_in_menu(Role::Tab, "customers", "Close");
+    assert_eq!(app.tabs(), ["console"]);
+}
+
+#[test]
+fn a_result_in_its_own_tab_says_why_it_cannot_load_again() {
+    let mut app = Driver::open_editor("CREATE TEMP TABLE mine AS SELECT 42 AS answer; SELECT * FROM mine|");
+    app.key("secondary-a");
+    app.key("secondary-enter");
+    app.choose_in_menu(Role::Tab, "mine", "Open in New Tab");
+    app.key("secondary-r");
+    app.until_label("no such table: mine");
+    app.screenshot("reload without the temporary table");
+    assert_eq!(app.copy_cell("answer", 0), "42");
+}
+
+#[test]
 fn a_part_of_the_sql_can_be_picked_to_run() {
     let mut app = Driver::open_editor(
         "SELECT 1 AS one;\n\nSELECT count(*) AS big FROM (SELECT * FROM orders WHERE| total > 1000);\n\nSELECT 3 AS three",

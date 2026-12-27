@@ -11,10 +11,13 @@ use crate::{
     results::{ResultView, rows_label},
 };
 
-struct OpenResult {
-    view: Entity<ResultView>,
-    source: DataSource,
-    name: SharedString,
+pub(super) struct OpenResult {
+    pub view: Entity<ResultView>,
+    /// Of the rows, which can be another one than that of the console by now.
+    pub source: DataSource,
+    pub name: SharedString,
+    /// The tab that has it.
+    pub owner: Tab,
     /// The tab and the data source, which tell it from others with the same name.
     place: SharedString,
 }
@@ -28,7 +31,7 @@ impl OpenResult {
 
 impl MainWindow {
     /// The results in all tabs, from left to right.
-    fn open_results(&self, cx: &App) -> Vec<OpenResult> {
+    pub(super) fn open_results(&self, cx: &App) -> Vec<OpenResult> {
         let workspace = self.workspace.read(cx);
         let mut results: Vec<OpenResult> = Vec::new();
         for tab in self.tabs.iter() {
@@ -38,9 +41,9 @@ impl MainWindow {
                     continue;
                 }
                 let left = view.read(cx).left().and_then(|id| workspace.source(id));
-                let (source, [tab, ..]) = (left.unwrap_or(tab.source(cx)).clone(), tab.names(cx));
-                let place = format!("{tab} · {}", source.title()).into();
-                results.push(OpenResult { view, source, name, place });
+                let (source, [short, ..]) = (left.unwrap_or(tab.source(cx)).clone(), tab.names(cx));
+                let place = format!("{short} · {}", source.title()).into();
+                results.push(OpenResult { view, source, name, owner: tab.clone(), place });
             }
         }
         results

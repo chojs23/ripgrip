@@ -359,6 +359,7 @@ fn tab_menu(menu: PopupMenu, tab: EntityId, app: &WeakEntity<MainWindow>, cx: &A
     let change_window = if is_main { tr!("Open in New Window") } else { tr!("Move to Main Window") };
     let has_path = tabs.iter().any(|open| open.id() == tab && entity.read(cx).path_of(open, cx).is_some());
     let can_be_opened_again = tabs.iter().any(|open| open.id() == tab && open.saved(cx).is_some());
+    let can_change_window = tabs.iter().any(|open| open.id() == tab && open.can_change_window(cx));
     let (has_others, is_split) = (group.list.len() > 1, tabs.is_split());
     menu.item(item(tr!("Reopen Closed Tab"), Box::new(ReopenTab), tabs.has_closed(), |app, _, _, window, cx| {
         app.reopen_tab(window, cx)
@@ -381,7 +382,7 @@ fn tab_menu(menu: PopupMenu, tab: EntityId, app: &WeakEntity<MainWindow>, cx: &A
     .item(item(tr!("Move to Opposite Group"), Box::new(MoveToNextSplit), is_split, |app, tab, _, window, cx| {
         app.move_to_next_group(tab, window, cx);
     }))
-    .item(item(change_window, Box::new(ChangeWindow), can_be_opened_again, |app, tab, _, window, cx| {
+    .item(item(change_window, Box::new(ChangeWindow), can_change_window, |app, tab, _, window, cx| {
         app.change_window(tab, window, cx)
     }))
     .separator()

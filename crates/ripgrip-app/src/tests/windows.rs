@@ -77,3 +77,31 @@ fn a_tab_is_dragged_out_of_its_window_and_back() {
     app.until_role(Role::ColumnHeader, "total");
     assert_eq!(app.tabs(), ["customers", "orders"]);
 }
+
+#[test]
+fn a_result_takes_its_edits_and_its_order_to_another_window() {
+    let mut app = Driver::open_editor("SELECT * FROM customers|");
+    app.key("secondary-enter");
+    app.until_label("1-6 of 6");
+    app.click_role(Role::ColumnHeader, "vip");
+    app.choose_in_header("name", "Add to Sort");
+    app.choose_in_cell("city", 1, "Edit as SQL");
+    app.key("secondary-a");
+    app.type_text("lower(name)");
+    app.key("enter");
+    app.choose_in_menu(Role::Tab, "customers", "Open in New Tab");
+    app.screenshot("edits in a tab");
+    app.choose_in_menu(Role::Tab, "customers", "Open in New Window");
+    let main = app.enter_other_window();
+    app.until_label("1-6 of 6");
+    app.screenshot("result in its own window");
+    assert_eq!(app.copy_cell("city", 1), "lower(name)");
+    app.click("Submit");
+    app.until_scalar("SELECT city FROM customers WHERE id = 3", "chloe roux");
+    app.until_cell("city", 1, "chloe roux");
+
+    app.choose_in_menu(Role::Tab, "customers", "Move to Main Window");
+    app.window = main;
+    app.until_role(Role::ColumnHeader, "email");
+    assert_eq!(app.copy_cell("city", 1), "chloe roux");
+}

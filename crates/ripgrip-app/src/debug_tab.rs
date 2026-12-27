@@ -489,7 +489,8 @@ impl DebugTab {
                 let count = counted(result.rows.len(), "row");
                 let (name, engine) = (self.object.name.clone(), self.source.engine);
                 let view = cx.new(|cx| ResultView::new(name, String::new(), false, engine, result, window, cx));
-                cx.subscribe(&view, |_, _, action: &Action, cx| cx.emit(action.clone())).detach();
+                let owner = vec![cx.subscribe(&view, |_, _, action: &Action, cx| cx.emit(action.clone()))];
+                view.update(cx, |view, _| view.belong_to(owner));
                 self.output.update(cx, |output, cx| output.add(Pane::Result(view), None, cx));
                 (LogKind::Info, tr!("The routine has ended with {rows}", rows = count))
             }

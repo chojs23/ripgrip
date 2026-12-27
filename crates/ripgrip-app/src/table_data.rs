@@ -87,7 +87,7 @@ pub fn next_sort<C: PartialEq>(sort: &mut Vec<(C, bool)>, column: C, adds: bool)
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct TableData {
     pub result: ResultSet,
     /// The table column behind each column of the result, if there is one.

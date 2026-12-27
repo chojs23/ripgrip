@@ -25,6 +25,7 @@ use crate::{
     memory_tab::MemoryTab,
     output::Output,
     redis_tab::RedisTab,
+    result_tab::ResultTab,
     results::ResultView,
     status_tab::StatusTab,
     table_tab::TableTab,
@@ -37,6 +38,8 @@ use crate::{
 pub enum Tab {
     Console(Entity<ConsoleView>),
     Table(Entity<TableTab>),
+    /// A result that was taken out of its console.
+    Result(Entity<ResultTab>),
     Ddl(Entity<DdlTab>),
     Compare(Entity<CompareTab>),
     CompareRows(Entity<CompareRowsTab>),
@@ -60,6 +63,7 @@ macro_rules! with_view {
         match $tab {
             Tab::Console($view) => $result,
             Tab::Table($view) => $result,
+            Tab::Result($view) => $result,
             Tab::Ddl($view) => $result,
             Tab::Compare($view) => $result,
             Tab::CompareRows($view) => $result,
@@ -115,6 +119,7 @@ impl Tab {
         match self {
             Tab::Console(tab) => tab.read(cx).console.read(cx).source(),
             Tab::Table(tab) => &tab.read(cx).source,
+            Tab::Result(tab) => &tab.read(cx).source,
             Tab::Ddl(tab) => &tab.read(cx).source,
             Tab::Compare(tab) => &tab.read(cx).source,
             Tab::CompareRows(tab) => &tab.read(cx).source,
@@ -137,6 +142,7 @@ impl Tab {
         match self {
             Tab::Console(tab) => tab.read(cx).console.read(cx).unsaved(cx),
             Tab::Table(tab) => tab.read(cx).unsaved(cx),
+            Tab::Result(tab) => tab.read(cx).unsaved(cx),
             Tab::Redis(tab) => tab.read(cx).unsaved(cx),
             // Differences and rows can be found again at any time, and a routine can be started
             // again. Messages are gone, but they are not the work of the user.
@@ -160,14 +166,24 @@ impl Tab {
     pub fn is_busy(&self, cx: &App) -> bool {
         match self {
             Tab::Console(tab) => tab.read(cx).console.read(cx).is_running(),
+            Tab::Result(tab) => tab.read(cx).is_busy(),
             Tab::Debug(tab) => tab.read(cx).is_running(),
             _ => false,
         }
     }
 
-    /// Why taking this tab to another window would lose something. Text goes along.
+    /// Whether another window can show it: again from what is saved, or with the same rows.
+    pub fn can_change_window(&self, cx: &App) -> bool {
+        matches!(self, Tab::Result(_)) || self.saved(cx).is_some()
+    }
+
+    /// Why taking this tab to another window would lose something. Text goes along, and so do the edits of a result.
     pub fn lost_by_moving(&self, cx: &App) -> Option<String> {
         match self {
+            Tab::Result(tab) => {
+                let tab = tab.read(cx);
+                tab.is_busy().then(|| tr!("{name} is still running.", name = tab.title()))
+            }
             Tab::Console(tab) if tab.read(cx).console.read(cx).loses_only_text(cx) => None,
             _ => self.unsaved(cx),
         }
@@ -187,7 +203,8 @@ impl Tab {
             Tab::Waiting(tab) => return Some(tab.read(cx).saved.clone()),
             // Nobody wants a server to be measured because the app starts.
             Tab::Memory(_) => return None,
-            Tab::Compare(_)
+            Tab::Result(_)
+            | Tab::Compare(_)
             | Tab::CompareRows(_)
             | Tab::CompareResults(_)
             | Tab::Undo(_)
@@ -203,6 +220,7 @@ impl Tab {
         let source = self.source(cx);
         match (self, self.saved(cx)) {
             (_, Some(saved)) => names(&saved.content, source),
+            (Tab::Result(tab), None) => with_source(tab.read(cx).title(), source),
             (Tab::Compare(tab), None) => with_source(tab.read(cx).title(), source),
             (Tab::CompareRows(tab), None) => with_source(tab.read(cx).title(), source),
             (Tab::CompareResults(tab), None) => with_source(tab.read(cx).title(), source),
@@ -220,6 +238,7 @@ impl Tab {
 
     pub fn icon(&self, cx: &App) -> IconName {
         match self {
+            Tab::Result(_) => IconName::Sheet,
             Tab::Search(_) => IconName::DatabaseSearch,
             Tab::Debug(_) => IconName::Bug,
             Tab::Undo(_) => IconName::Undo2,
@@ -247,6 +266,10 @@ impl Tab {
 
     /// The results of queries in it, with their names.
     pub fn results(&self, cx: &App) -> Vec<(SharedString, Entity<ResultView>)> {
+        if let Tab::Result(tab) = self {
+            let tab = tab.read(cx);
+            return vec![(tab.title().into(), tab.result.clone())];
+        }
         let mut results = self.output(cx).map(|output| output.read(cx).named_results(cx)).unwrap_or_default();
         if let Some(console) = self.console(cx) {
             let below = console.read(cx).results_below(None, cx);
@@ -255,11 +278,31 @@ impl Tab {
         results
     }
 
+    /// The result that the user works in, or else the one that they see.
+    pub fn result_in_use(&self, window: &Window, cx: &App) -> Option<Entity<ResultView>> {
+        let mut shown = self.console(cx).map(|tab| tab.read(cx).results_below(None, cx)).unwrap_or_default();
+        shown.extend(self.output(cx).and_then(|output| output.read(cx).shown_result().cloned()));
+        let has_focus = |result: &&Entity<ResultView>| result.read(cx).data.read(cx).contains_focus(window, cx);
+        shown.iter().find(has_focus).or(shown.last()).cloned()
+    }
+
+    /// Leaves a result to another owner. Returns `false` if a statement still runs for it.
+    pub fn give_away(&self, result: &Entity<ResultView>, cx: &mut App) -> bool {
+        if let Some(console) = self.console(cx) {
+            return console.update(cx, |console, cx| console.give_away(result, cx));
+        }
+        if let Some(output) = self.output(cx) {
+            output.update(cx, |output, cx| output.give_away(result.entity_id(), cx));
+        }
+        true
+    }
+
     /// What its session has done, if it has one of its own.
     pub fn journal(&self, cx: &App) -> Option<Entity<Journal>> {
         match self {
             Tab::Console(tab) => Some(tab.read(cx).console.read(cx).journal(cx)),
             Tab::Table(tab) => Some(tab.read(cx).journal()),
+            Tab::Result(tab) => Some(tab.read(cx).journal()),
             Tab::Redis(tab) => Some(tab.read(cx).journal()),
             Tab::Channels(tab) => Some(tab.read(cx).journal()),
             Tab::Status(tab) => Some(tab.read(cx).journal()),

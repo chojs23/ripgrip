@@ -11,6 +11,7 @@ mod help;
 mod marks;
 mod modes;
 mod navigate;
+mod open_result;
 mod outline;
 mod panels;
 mod paths;
@@ -741,6 +742,7 @@ impl MainWindow {
                 self.add_tab(tab, window, cx);
             }
             Action::CompareResult(result) => self.compare_result(*result, window, cx),
+            Action::OpenResult(result) => self.open_result(*result, window, cx),
             Action::ShowChanges(root) => self.show_changes(*root, window, cx),
             Action::UndoChange { source: id, change } => {
                 let database = (*id != change.source).then_some(change.database.as_str());
@@ -1714,6 +1716,7 @@ impl MainWindow {
         }
         match self.tabs.active() {
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
+            Some(Tab::Result(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::Undo(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
@@ -1796,6 +1799,7 @@ impl MainWindow {
     fn on_reload(&mut self, _: &Reload, window: &mut Window, cx: &mut Context<Self>) {
         match self.tabs.active() {
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
+            Some(Tab::Result(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
             Some(Tab::Ddl(tab)) => tab.update(cx, |tab, cx| tab.load(None, window, cx)),
             Some(Tab::Compare(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.compare(window, cx)),
@@ -1992,6 +1996,7 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_run))
             .on_action(cx.listener(Self::on_choose_run))
             .on_action(cx.listener(Self::on_results_in_editor))
+            .on_action(cx.listener(Self::on_result_in_tab))
             .on_action(cx.listener(Self::on_explain))
             .on_action(cx.listener(Self::on_show_history))
             .on_action(cx.listener(Self::on_undo_changes))

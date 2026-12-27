@@ -668,7 +668,9 @@ impl MainWindow {
         Windows::remember(recent, cx);
         self.restore_layout(layout, window, cx);
         for saved in others {
-            windows::open_beside(saved, None, self.shared(), cx);
+            windows::open_beside(saved.bounds, self.shared(), cx, |app, window, cx| {
+                app.restore_layout(saved.layout, window, cx);
+            });
         }
     }
 

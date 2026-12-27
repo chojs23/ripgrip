@@ -65,7 +65,7 @@ impl StatementOutput {
         let Some(result) = self.results.get(self.shown) else { return notes };
         let result = result.read(cx);
         let tabs = if self.results.len() > 1 { pixels(TOOLBAR_HEIGHT, cx) } else { px(0.) };
-        let error = if result.has_error() { row * 1.5 } else { px(0.) };
+        let error = if result.error().is_some() { row * 1.5 } else { px(0.) };
         let rows = result.data.read(cx).rows_to_show(cx).clamp(1, MOST_ROWS);
         // With the header, and room for a scrollbar.
         let grid = code_row_height(cx) * (rows + 1) as f32 + pixels(dp(18.), cx);
@@ -91,6 +91,10 @@ impl Render for StatementOutput {
             icon_button(IconName::PanelBottomOpen, tr!("Show in the Panel Below"), true, cx)
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(OutputRequest::ToPanel(result.clone()))))
         });
+        let to_tab = shown.clone().map(|result| {
+            icon_button(IconName::SquareArrowOutUpRight, tr!("Open in New Tab"), true, cx)
+                .on_click(move |_, _, cx| result.update(cx, ResultView::open_in_tab))
+        });
         let close = icon_button(IconName::X, tr!("Close Result"), true, cx)
             .on_click(cx.listener(|_, _, _, cx| cx.emit(OutputRequest::Close)));
         let head = h_flex()
@@ -99,6 +103,7 @@ impl Render for StatementOutput {
             .py(dp(3.))
             .child(v_flex().flex_1().min_w_0().children(lines))
             .children(to_panel)
+            .children(to_tab)
             .child(close);
         let tabs = (self.results.len() > 1).then(|| {
             let tabs = self.results.iter().enumerate().map(|(index, result)| {

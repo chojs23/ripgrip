@@ -161,6 +161,8 @@ pub enum Action {
     },
     /// Opens a tab that shows which rows differ between this result of a query and another one.
     CompareResult(EntityId),
+    /// Takes this result of a query out of its console, into a tab of its own.
+    OpenResult(EntityId),
     /// Lists what can be undone in this data source.
     ShowChanges(Uuid),
     /// Opens a tab that puts the rows of a statement back.

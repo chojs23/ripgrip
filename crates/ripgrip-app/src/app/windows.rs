@@ -2,11 +2,11 @@
 //!
 //! Each window has its own tabs. A tab cannot go to another window as it is, because fields and
 //! editors belong to the window that they were made in. So it closes in one, and opens in the
-//! other from what is saved about it.
+//! other from what is saved about it. A result of a query is made again from its rows.
 
 use gpui_kit::{
-    AnyWindowHandle, App, Bounds, Context, EntityId, Global, MouseUpEvent, Pixels, Point, Size, WeakEntity, Window,
-    point, prelude::*, px, size,
+    AnyWindowHandle, App, Bounds, Context, Entity, EntityId, Global, MouseUpEvent, Pixels, Point, Size, WeakEntity,
+    Window, point, prelude::*, px, size,
 };
 use ripgrip_db::{DataSource, Panel, SavedGroup, SavedLayout, SavedTab, SavedTabs, SavedWindow, Store, TabContent};
 
@@ -14,6 +14,7 @@ use crate::{
     app::{MainWindow, Shared, groups::OpenTab, tab::Tab, tab_area::Held, window_options},
     explorer::Spot,
     language::{self, tr},
+    result_tab::ResultTab,
     tasks::{LongTask, Origin, Tasks},
     widgets::Question,
 };
@@ -125,6 +126,8 @@ impl Windows {
         for window in &windows.list {
             match window.is_main {
                 true => saved.layout = window.saved.layout.clone(),
+                // It would only open to close again.
+                false if window.saved.layout.tabs().is_empty() => {}
                 false => saved.others.push(window.saved.clone()),
             }
         }
@@ -141,9 +144,14 @@ fn numbers(bounds: Bounds<Pixels>) -> [f32; 4] {
     [origin.x, origin.y, size.width, size.height].map(f32::from)
 }
 
-/// Opens a window that has only these tabs. `text` goes into the editor of the one in front.
-pub fn open_beside(saved: SavedWindow, text: Option<String>, shared: Shared, cx: &mut App) {
-    let [x, y, width, height] = saved.bounds.map(px);
+/// Opens a window, and fills it with tabs.
+pub fn open_beside(
+    bounds: [f32; 4],
+    shared: Shared,
+    cx: &mut App,
+    fill: impl FnOnce(&mut MainWindow, &mut Window, &mut Context<MainWindow>) + 'static,
+) {
+    let [x, y, width, height] = bounds.map(px);
     let bounds = Bounds { origin: point(x, y), size: size(width, height) };
     // A new one has no place yet, and the display of an old one may be gone.
     let is_visible = cx.displays().iter().any(|display| display.bounds().intersects(&bounds));
@@ -151,8 +159,7 @@ pub fn open_beside(saved: SavedWindow, text: Option<String>, shared: Shared, cx:
     let opened = gpui_kit::open_window(window_options(bounds), cx, move |window, cx| {
         cx.new(|cx| {
             let mut app = MainWindow::with(shared, false, window, cx);
-            app.restore_layout(saved.layout, window, cx);
-            app.put_text(text, window, cx);
+            fill(&mut app, window, cx);
             app
         })
     });
@@ -283,6 +290,9 @@ impl MainWindow {
     }
 
     fn leave_with(&mut self, view: &Tab, goal: &Goal, window: &mut Window, cx: &mut Context<Self>) {
+        if let Tab::Result(tab) = view {
+            return self.leave_with_rows(tab.clone(), goal.clone(), window, cx);
+        }
         // The text of a console goes through its file.
         let console = view.console(cx);
         if let Some(console) = &console
@@ -302,9 +312,11 @@ impl MainWindow {
         let other = match goal {
             Goal::Window(other) => other.clone(),
             Goal::NewWindow(bounds) => {
-                let group = SavedGroup { tabs: vec![saved], active: 0, focused: true };
-                let saved = SavedWindow { bounds: *bounds, layout: SavedLayout::Group(group) };
-                return open_beside(saved, text, self.shared(), cx);
+                let layout = SavedLayout::Group(SavedGroup { tabs: vec![saved], active: 0, focused: true });
+                return open_beside(*bounds, self.shared(), cx, |app, window, cx| {
+                    app.restore_layout(layout, window, cx);
+                    app.put_text(text, window, cx);
+                });
             }
         };
         cx.defer(move |cx| {
@@ -313,6 +325,31 @@ impl MainWindow {
                 app.open(saved.clone(), window, cx);
                 app.put_text(text.clone(), window, cx);
             });
+        });
+    }
+
+    /// Nothing is saved about a result, so the other window gets the rows themselves.
+    fn leave_with_rows(&mut self, tab: Entity<ResultTab>, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
+        // The text of an open cell editor comes as an event, which arrives before the deferred part runs.
+        let grid = tab.read(cx).result.read(cx).data.read(cx).grid.clone();
+        grid.update(cx, |grid, cx| grid.commit(cx));
+        cx.defer_in(window, move |app, window, cx| {
+            app.tabs.take(tab.entity_id());
+            app.show_tabs(true, window, cx);
+            let take_in = move |app: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                let tab = cx.new(|cx| ResultTab::again(&tab, window, cx));
+                let tab = Tab::Result(app.follow(tab, window, cx));
+                app.add_tab(tab, window, cx);
+            };
+            match goal {
+                Goal::NewWindow(bounds) => open_beside(bounds, app.shared(), cx, take_in),
+                Goal::Window(other) => cx.defer(move |cx| {
+                    update(&other, cx, |app, window, cx| {
+                        window.activate_window();
+                        take_in(app, window, cx);
+                    });
+                }),
+            }
         });
     }
 

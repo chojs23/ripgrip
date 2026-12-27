@@ -17,7 +17,7 @@ use gpui_kit::{
     px,
 };
 use ripgrip_db::{
-    Catalog, DataSource, Engine, Outcome, ResultSet,
+    Catalog, DataSource, Engine, Outcome, ResultSet, Window as RowWindow,
     compare_results::LoadedRows,
     edit,
     export::{self, FileFormat, Format},
@@ -30,6 +30,8 @@ use uuid::Uuid;
 use crate::{
     action::{Action, CopiedResult, Status},
     app::OpenCsvFormats,
+    backend::{Command, Rows},
+    choice_list::ChoiceList,
     data_view::{DataEvent, DataView, edit_buttons, notes, panel_toggles, picture_toggles, totals, view_options},
     files::choose_new_file,
     grid::GridModel as _,
@@ -38,6 +40,7 @@ use crate::{
     table_data::{Arrangement, TableData},
     theme::{dp, palette},
     widgets::{error_bar, icon_button, opens_menu, small_text, toolbar, toolbar_separator},
+    workspace::Workspace,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,7 +64,7 @@ impl PageMove {
     }
 }
 
-/// One result set of a console.
+/// One result set of a console, or in a tab of its own.
 pub struct ResultView {
     /// The first table of the query. It names the tab and exported files.
     pub title: String,
@@ -80,10 +83,12 @@ pub struct ResultView {
     filter: Entity<InputState>,
     /// A narrow toolbar has more than one row.
     toolbar_height: Option<Pixels>,
+    /// Lets somebody hear what the result asks for. A new owner takes the place of the old one.
+    owner: Vec<Subscription>,
     _subscriptions: [Subscription; 3],
 }
 
-/// What a result needs its console for.
+/// What a result needs its owner for.
 #[derive(Clone)]
 pub enum ResultRequest {
     Page(PageMove),
@@ -95,7 +100,7 @@ pub enum ResultRequest {
         path: PathBuf,
     },
     /// Puts the rows into a table. The data source is that of the rows, if it is not the one of the
-    /// console.
+    /// owner.
     Copy(Option<Uuid>, CopiedResult),
     /// Runs the statements as one transaction.
     Submit(Vec<String>),
@@ -115,8 +120,8 @@ impl EventEmitter<ResultRequest> for ResultView {}
 impl EventEmitter<Action> for ResultView {}
 
 impl ResultView {
-    pub fn has_error(&self) -> bool {
-        self.error.is_some()
+    pub fn error(&self) -> Option<&str> {
+        self.error.as_deref()
     }
 
     /// `None` before it has been drawn.
@@ -134,6 +139,32 @@ impl ResultView {
         cx: &mut Context<Self>,
     ) -> Self {
         let data = TableData::of_query(result, Arrangement::default());
+        Self::with_data(title, sql, repeatable, engine, data, window, cx)
+    }
+
+    /// The same result for another window, with its edits. Fields and grids belong to the window that
+    /// they were made in.
+    pub fn again(old: &Entity<Self>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let old = old.read(cx);
+        let Self { left, repeatable, engine, .. } = *old;
+        let (title, sql, rows) = (old.title.clone(), old.sql.clone(), old.data.read(cx));
+        let (data, look) = (rows.data(cx).clone(), rows.look(cx));
+        let filter = data.arrangement().filter.clone();
+        let view = Self::with_data(title, sql, repeatable, engine, data, window, cx);
+        view.filter.update(cx, |field, cx| field.set_value(filter, window, cx));
+        view.data.update(cx, |data, cx| data.go_on_with(&look, cx));
+        Self { left, ..view }
+    }
+
+    fn with_data(
+        title: String,
+        sql: String,
+        repeatable: bool,
+        engine: Engine,
+        data: TableData,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let data = cx.new(|cx| DataView::new(data, engine, title.clone(), window, cx).refreshable(repeatable));
         let filter = cx.new(|cx| InputState::new(window, cx).clean_on_escape());
         settings::hint(&filter, || tr!("Filter loaded rows"), window, cx);
@@ -179,6 +210,7 @@ impl ResultView {
             busy: false,
             error: None,
             toolbar_height: None,
+            owner: Vec::new(),
             data,
             filter,
             _subscriptions: subscriptions,
@@ -258,9 +290,21 @@ impl ResultView {
         });
     }
 
-    /// The database has the edits now.
-    pub fn accept(&mut self, cx: &mut Context<Self>) {
+    /// From now on, only this owner hears what the result asks for.
+    pub fn belong_to(&mut self, owner: Vec<Subscription>) {
+        self.owner = owner;
+    }
+
+    /// Tells how submitting the edits has ended. If the database has them, this returns the command that loads the page
+    /// again, as only the database knows defaults and what triggers have changed.
+    pub fn submitted(&mut self, result: ripgrip_db::Result<()>, cx: &mut Context<Self>) -> Option<Command> {
+        if let Err(error) = result {
+            self.set_error(Some(error.message), cx);
+            return None;
+        }
+        cx.emit(Action::info(tr!("Changes to {name} submitted", name = self.title)));
         self.data.update(cx, |view, cx| view.change(cx, TableData::accept));
+        Some(self.page(self.offset(cx), false, cx))
     }
 
     pub fn set_error(&mut self, error: Option<String>, cx: &mut Context<Self>) {
@@ -298,6 +342,24 @@ impl ResultView {
         cx.emit(Action::CompareResult(cx.entity_id()));
     }
 
+    /// Asks for a tab of its own.
+    pub fn open_in_tab(&mut self, cx: &mut Context<Self>) {
+        cx.emit(Action::OpenResult(cx.entity_id()));
+    }
+
+    pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.repeatable && !self.busy {
+            self.load(PageMove::Reload, window, cx);
+        }
+    }
+
+    /// Reads the rows from this one on. `afresh` also reads those of other data sources again.
+    fn page(&self, offset: usize, afresh: bool, cx: &App) -> Command {
+        let window = RowWindow { offset, limit: Some(settings(cx).page_size) };
+        // A statement that writes was kept when it ran, and is not run again for a page.
+        Command::Run { statements: vec![self.sql.clone()], window, afresh, keeper: None }
+    }
+
     fn load(&mut self, movement: PageMove, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.weak_entity();
         self.data.update(cx, |data, cx| {
@@ -331,6 +393,42 @@ impl ResultView {
             }
         }
     }
+}
+
+/// Does what a result asks for. What takes a session comes back as a command for that of the owner.
+pub fn answer<T: EventEmitter<Action>>(
+    view: &Entity<ResultView>,
+    request: &ResultRequest,
+    source: &DataSource,
+    workspace: &Entity<Workspace>,
+    window: &mut Window,
+    cx: &mut Context<T>,
+) -> Option<Command> {
+    let result = view.read(cx);
+    match request.clone() {
+        ResultRequest::Page(movement) => return Some(result.page(movement.from(result.result(cx), cx), false, cx)),
+        ResultRequest::Refresh => return Some(result.page(result.offset(cx), true, cx)),
+        ResultRequest::ExportAll { format, path } => {
+            let (rows, table) = (Rows::OfQuery(result.sql.clone()), result.title.clone());
+            return Some(Command::Export { rows, table, format, path });
+        }
+        ResultRequest::Submit(statements) => {
+            let keeper = workspace.read(cx).keeper(source, cx);
+            return Some(Command::Apply { statements, keeper });
+        }
+        ResultRequest::Follow { schema, table, filter } => {
+            cx.emit(Action::OpenTable { source: source.id, schema, table, filter: Some(filter) });
+        }
+        ResultRequest::ExportRelated(rows) => cx.emit(Action::ExportRelated { source: source.id, rows }),
+        ResultRequest::Copy(from, result) => {
+            cx.emit(Action::CopyResult { source: from.unwrap_or(source.id), result });
+        }
+        ResultRequest::Choose(search) => {
+            let data = result.data.clone();
+            ChoiceList::open(&data, &search, source, workspace, window, cx);
+        }
+    }
+    None
 }
 
 impl Render for ResultView {

@@ -32,8 +32,7 @@ use uuid::Uuid;
 use crate::{
     action::Action,
     app::Explain,
-    backend::{Command, Event, Execution, Rows},
-    choice_list::ChoiceList,
+    backend::{Command, Event, Execution},
     concerns::{self, Concerns},
     console_session::{ConsoleSession, User},
     data_view::Look,
@@ -46,7 +45,7 @@ use crate::{
     parameters::{Answers, ParameterDialog},
     pick_dialog::{PickRow, one_line, pick},
     plan_view::PlanView,
-    results::{ResultRequest, ResultView, exported},
+    results::{ResultRequest, ResultView, answer, exported},
     settings::{self, settings},
     statement_list::StatementList,
     statement_output::{OutputRequest, StatementOutput},
@@ -978,75 +977,54 @@ impl ConsoleTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let ResultRequest::Follow { schema, table, filter } = request {
-            let (schema, table, filter) = (schema.clone(), table.clone(), Some(filter.clone()));
-            return cx.emit(Action::OpenTable { source: self.source.id, schema, table, filter });
-        }
-        if let ResultRequest::ExportRelated(rows) = request {
-            return cx.emit(Action::ExportRelated { source: self.source.id, rows: rows.clone() });
-        }
-        if let ResultRequest::Copy(source, result) = request {
-            let source = source.unwrap_or(self.source.id);
-            return cx.emit(Action::CopyResult { source, result: result.clone() });
-        }
-        if let ResultRequest::Choose(search) = request {
-            let data = view.read(cx).data.clone();
-            return ChoiceList::open(&data, search, &self.source, &self.workspace, window, cx);
-        }
+        // What takes no session also works while a statement runs.
+        let Some(command) = answer(view, request, &self.source, &self.workspace, window, cx) else { return };
         let is_refresh = matches!(request, ResultRequest::Refresh);
         if is_refresh && self.session.read(cx).is_busy || !is_refresh && self.is_blocked(cx) {
             return;
         }
-        let sql = view.read(cx).sql.clone();
-        match request.clone() {
-            // None of them needs the session, so a running statement is not in the way.
+        let kind = match request {
+            ResultRequest::Page(_) => RunKind::Page(view.clone()),
+            ResultRequest::Refresh => RunKind::Refresh(view.clone()),
+            ResultRequest::Submit(_) => {
+                view.update(cx, |view, cx| view.set_error(None, cx));
+                RunKind::Submit(view.clone())
+            }
+            ResultRequest::ExportAll { .. } => RunKind::Export,
             ResultRequest::Follow { .. }
             | ResultRequest::ExportRelated(_)
             | ResultRequest::Copy(..)
-            | ResultRequest::Choose(_) => {}
-            ResultRequest::Page(movement) => {
-                let offset = movement.from(view.read(cx).result(cx), cx);
-                self.load_page(RunKind::Page(view.clone()), sql, offset, cx);
-            }
-            ResultRequest::Refresh => {
-                self.load_page(RunKind::Refresh(view.clone()), sql, view.read(cx).offset(cx), cx);
-            }
-            ResultRequest::Submit(statements) => {
-                view.update(cx, |view, cx| view.set_error(None, cx));
-                let keeper = self.workspace.read(cx).keeper(&self.source, cx);
-                self.start(RunKind::Submit(view.clone()), Command::Apply { statements, keeper }, cx);
-            }
-            ResultRequest::ExportAll { format, path } => {
-                let table = self.table_name(&sql);
-                let rows = Rows::OfQuery(sql);
-                self.start(RunKind::Export, Command::Export { rows, table, format, path }, cx);
-            }
-        }
-    }
-
-    fn load_page(&mut self, kind: RunKind, sql: String, offset: usize, cx: &mut Context<Self>) {
-        let window = RowWindow { offset, limit: Some(settings(cx).page_size) };
-        let afresh = matches!(kind, RunKind::Refresh(_));
-        // A statement that writes was kept when it ran, and is not run again for a page.
-        self.start(kind, Command::Run { statements: vec![sql], window, afresh, keeper: None }, cx);
+            | ResultRequest::Choose(_) => return,
+        };
+        self.start(kind, command, cx);
     }
 
     fn submitted(&mut self, result: ripgrip_db::Result<()>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Run { kind: RunKind::Submit(view), .. }) = &self.run else { return };
         let view = view.clone();
-        match result {
-            Ok(()) => {
-                cx.emit(Action::info(tr!("Changes to {name} submitted", name = view.read(cx).title)));
-                view.update(cx, |view, cx| view.accept(cx));
-                // Only the database knows defaults and what triggers have changed.
-                let (sql, offset) = (view.read(cx).sql.clone(), view.read(cx).offset(cx));
-                self.load_page(RunKind::Page(view), sql, offset, cx);
-            }
-            Err(error) => {
-                view.update(cx, |view, cx| view.set_error(Some(error.message), cx));
-                self.stop(window, cx);
-            }
+        match view.update(cx, |view, cx| view.submitted(result, cx)) {
+            Some(command) => self.start(RunKind::Page(view), command, cx),
+            None => self.stop(window, cx),
         }
+    }
+
+    /// Leaves a result to another owner. That is not possible while the session works for it, and
+    /// then this returns `false`.
+    pub fn give_away(&mut self, result: &Entity<ResultView>, cx: &mut Context<Self>) -> bool {
+        if let Some(RunKind::Page(view) | RunKind::Refresh(view) | RunKind::Submit(view)) =
+            self.run.as_ref().map(|run| &run.kind)
+            && view == result
+        {
+            return false;
+        }
+        let below = self.editors.iter().flat_map(|other| other.editor.read(cx).outputs(None, cx));
+        let below: Vec<_> = below.filter(|output| output.read(cx).results().contains(result)).collect();
+        for output in below {
+            self.take_from_below(&output, result, cx);
+        }
+        self.output.update(cx, |output, cx| output.give_away(result.entity_id(), cx));
+        cx.notify();
+        true
     }
 
     pub fn on_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
@@ -1165,6 +1143,14 @@ impl ConsoleTab {
         }
     }
 
+    /// Takes a result out of the place below its statement, which closes with its last one.
+    fn take_from_below(&self, output: &Entity<StatementOutput>, result: &Entity<ResultView>, cx: &mut Context<Self>) {
+        output.update(cx, |output, cx| output.remove(result, cx));
+        if output.read(cx).results().is_empty() {
+            self.in_editors(cx, |editor, cx| editor.close_output(output, cx));
+        }
+    }
+
     fn on_output_request(
         &mut self,
         output: &Entity<StatementOutput>,
@@ -1174,10 +1160,7 @@ impl ConsoleTab {
     ) {
         match request {
             OutputRequest::ToPanel(result) => {
-                output.update(cx, |output, cx| output.remove(result, cx));
-                if output.read(cx).results().is_empty() {
-                    self.in_editors(cx, |editor, cx| editor.close_output(output, cx));
-                }
+                self.take_from_below(output, result, cx);
                 self.output.update(cx, |output, cx| output.add(Pane::Result(result.clone()), None, cx));
                 self.show_output(cx);
                 cx.notify();
@@ -1226,9 +1209,11 @@ impl ConsoleTab {
         let repeatable = statement_kind(sql, engine.dialect()) == StatementKind::Query;
         let (title, sql) = (self.table_name(sql), sql.to_owned());
         let view = cx.new(|cx| ResultView::new(title, sql, repeatable, engine, result, window, cx));
-        // These end together with the result.
-        cx.subscribe_in(&view, window, Self::on_request).detach();
-        cx.subscribe(&view, |_, _, action: &Action, cx| cx.emit(action.clone())).detach();
+        let owner = [
+            cx.subscribe_in(&view, window, Self::on_request),
+            cx.subscribe(&view, |_, _, action: &Action, cx| cx.emit(action.clone())),
+        ];
+        view.update(cx, |view, _| view.belong_to(owner.into()));
         self.find_target(&view, cx);
         let data = view.read(cx).data.clone();
         data.update(cx, |data, cx| {

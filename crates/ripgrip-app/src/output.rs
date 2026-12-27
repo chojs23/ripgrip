@@ -132,6 +132,11 @@ impl Output {
         }
     }
 
+    /// Leaves a result to another owner.
+    pub fn give_away(&mut self, result: EntityId, cx: &mut Context<Self>) {
+        self.retain(|tab| tab.pane.id() != result, cx);
+    }
+
     fn retain(&mut self, keep: impl Fn(&PaneTab) -> bool, cx: &mut Context<Self>) {
         let shown = self.shown.map(|index| self.tabs[index].pane.id());
         self.tabs.retain(keep);
@@ -221,10 +226,12 @@ impl Output {
                 menu.item(item(pin, Rc::new(set_pin)))
                     .item(item(tr!("Rename…"), Rc::new(move |output, window, cx| output.rename(id, window, cx))))
                     .when_some(result.clone(), |menu, result| {
-                        let compare = move |_: &mut Output, _: &mut Window, cx: &mut Context<Output>| {
-                            result.update(cx, |result, cx| result.compare(cx));
+                        let ask = |ask: fn(&mut ResultView, &mut Context<ResultView>)| -> Run {
+                            let result = result.clone();
+                            Rc::new(move |_, _, cx| result.update(cx, ask))
                         };
-                        menu.item(item(tr!("Compare With…"), Rc::new(compare)))
+                        menu.item(item(tr!("Open in New Tab"), ask(ResultView::open_in_tab)))
+                            .item(item(tr!("Compare With…"), ask(ResultView::compare)))
                     })
                     .separator()
                     .item(item(tr!("Close"), Rc::new(move |output, window, cx| output.close(vec![id], window, cx))))

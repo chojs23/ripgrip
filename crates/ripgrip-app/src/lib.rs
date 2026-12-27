@@ -75,6 +75,7 @@ mod portable_dialog;
 mod record_panel;
 mod redis_tab;
 mod related_dialog;
+mod result_tab;
 mod results;
 mod roles_dialog;
 mod schema_dialog;

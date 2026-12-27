@@ -60,7 +60,7 @@ impl EditRow {
 type Step = BTreeMap<usize, EditRow>;
 
 /// A row keeps its place in here, as the steps know it by that.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct EditRows {
     rows: Vec<EditRow>,
     /// The step that goes on.
