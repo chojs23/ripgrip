@@ -28,6 +28,9 @@ pub enum Measure {
     Total(u64),
 }
 
+/// The name of the list of sessions that wait for each other.
+pub const LOCKS: &str = "Locks";
+
 /// Such as what is running now.
 #[derive(Debug)]
 pub struct StatusList {

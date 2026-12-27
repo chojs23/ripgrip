@@ -6,12 +6,12 @@
 
 use std::collections::HashMap;
 
-use super::{Driver, Outcome, Session};
+use super::{Driver, Outcome, Session, locks::waiting};
 use crate::{
     DbError, Engine, ErrorKind, Finish, Result, ResultSet, Value, Window,
     edit::quote,
     script::Ignore,
-    status::{ListedSession, Measure, ServerStatus, StatusList, Stop, fact, share},
+    status::{Fact, LOCKS, ListedSession, Measure, ServerStatus, StatusList, Stop, fact, share},
 };
 
 /// How many statements a list has at most. They start with those that take the most time.
@@ -256,6 +256,14 @@ impl Session {
         Ok(results.into_iter().next().unwrap_or_default())
     }
 
+    async fn lock_list(&mut self, sessions: &Result<ResultSet>, stops: &'static [Stop]) -> StatusList {
+        let rows = match sessions {
+            Ok(sessions) => self.locks(sessions).await,
+            Err(error) => Err(error.clone()),
+        };
+        StatusList { name: LOCKS, rows, stops }
+    }
+
     async fn postgres_status(&mut self) -> Result<ServerStatus> {
         let row = self.first_row(POSTGRES_FACTS).await?;
         let mut facts = vec![
@@ -270,9 +278,11 @@ impl Session {
         ];
         facts.extend(share(row.number(9), row.number(10)).map(|hits| fact("Cache Hits", hits)));
         facts.push(fact("Deadlocks", Measure::Count(row.number(11))));
-        let sessions = StatusList { name: "Sessions", rows: self.table(POSTGRES_SESSIONS).await, stops: STOPS };
+        let sessions = self.table(POSTGRES_SESSIONS).await;
+        let locks = self.lock_list(&sessions, STOPS).await;
+        let sessions = StatusList { name: "Sessions", rows: sessions, stops: STOPS };
         let statements = StatusList { name: "Top Statements", rows: self.postgres_statements().await, stops: &[] };
-        Ok(ServerStatus { facts, lists: vec![sessions, statements] })
+        Ok(ServerStatus { facts, lists: vec![sessions, locks, statements] })
     }
 
     /// An extension counts these. It can be in any schema, and its columns have other names since
@@ -331,9 +341,11 @@ impl Session {
                 fact("Storage", Measure::BytesOf(count("capacity.used"), count("capacity"))),
             ]);
         }
+        let locks = self.lock_list(&sessions, STOPS).await;
+        facts.extend(waiting_fact(&locks));
         let sessions = StatusList { name: "Sessions", rows: sessions, stops: STOPS };
         let statements = StatusList { name: "Top Statements", rows: self.cockroach_statements().await, stops: &[] };
-        Ok(ServerStatus { facts, lists: vec![sessions, statements] })
+        Ok(ServerStatus { facts, lists: vec![sessions, locks, statements] })
     }
 
     /// The server keeps the numbers of each hour for days. To read them all would be too much work for a
@@ -378,9 +390,11 @@ impl Session {
         if let Some(storage) = self.rows(storage).await.ok().and_then(|rows| rows.into_iter().next()).map(Row) {
             facts.push(fact("Storage", Measure::BytesOf(storage.number(0), storage.number(1))));
         }
+        let locks = self.lock_list(&sessions, STOPS).await;
+        facts.extend(waiting_fact(&locks));
         let sessions = StatusList { name: "Sessions", rows: sessions, stops: STOPS };
         let statements = StatusList { name: "Top Statements", rows: self.redshift_statements().await, stops: &[] };
-        Ok(ServerStatus { facts, lists: vec![sessions, statements] })
+        Ok(ServerStatus { facts, lists: vec![sessions, locks, statements] })
     }
 
     async fn redshift_sessions(&mut self) -> Result<ResultSet> {
@@ -428,6 +442,11 @@ impl Session {
         let sessions = self.table(MYSQL_SESSIONS).await?;
         let is_active = |row: &&Vec<Value>| !matches!(row[3].display().as_deref(), Some("Sleep" | "Daemon"));
         let active = sessions.rows.iter().filter(is_active).count();
+        let waits = count("innodb_row_lock_current_waits");
+        let locks = self.mysql_locks(&sessions, waits, &settings.text(0), settings.number(4) > 0).await;
+        // The server only counts those that wait for rows, and not those that wait for a whole table.
+        let waits = locks.as_ref().map_or(waits, |locks| waiting(locks).max(waits));
+        let locks = StatusList { name: LOCKS, rows: locks, stops: STOPS };
         let sessions = StatusList { name: "Sessions", rows: Ok(sessions), stops: STOPS };
         let mut facts = vec![
             fact("Version", Measure::Text(settings.text(0))),
@@ -435,7 +454,7 @@ impl Session {
             fact("Mode", Measure::Text(mode.into())),
             fact("Connections", Measure::CountOf(count("threads_connected"), settings.number(2))),
             fact("Active Sessions", Measure::Count(active as u64)),
-            fact("Waiting for Locks", Measure::Count(count("innodb_row_lock_current_waits"))),
+            fact("Waiting for Locks", Measure::Count(waits)),
             fact("Queries per Second", Measure::Total(count("questions"))),
             fact("Slow Queries", Measure::Count(count("slow_queries"))),
             fact("Buffer Pool", Measure::Bytes(settings.number(3))),
@@ -455,7 +474,8 @@ impl Session {
             0 => Err(DbError::query("This server does not count its statements, as performance_schema is off.")),
             _ => self.table(&statements).await,
         };
-        Ok(ServerStatus { facts, lists: vec![sessions, StatusList { name: "Top Statements", rows, stops: &[] }] })
+        let statements = StatusList { name: "Top Statements", rows, stops: &[] };
+        Ok(ServerStatus { facts, lists: vec![sessions, locks, statements] })
     }
 
     async fn mssql_status(&mut self) -> Result<ServerStatus> {
@@ -481,7 +501,9 @@ impl Session {
             facts.extend(share(hits, all.saturating_sub(hits)).map(|hits| fact("Cache Hits", hits)));
             facts.push(fact("Deadlocks", Measure::Count(count("Number of Deadlocks/sec"))));
         }
-        let sessions = StatusList { name: "Sessions", rows: self.table(MSSQL_SESSIONS).await, stops: &[Stop::Session] };
+        let sessions = self.table(MSSQL_SESSIONS).await;
+        let locks = self.lock_list(&sessions, &[Stop::Session]).await;
+        let sessions = StatusList { name: "Sessions", rows: sessions, stops: &[Stop::Session] };
         // The server forgets a statement when it needs the memory of its plan.
         let statements = format!(
             "SELECT TOP {MAX_STATEMENTS} s.execution_count AS calls,
@@ -495,7 +517,7 @@ impl Session {
              ORDER BY s.total_elapsed_time DESC"
         );
         let statements = StatusList { name: "Top Statements", rows: self.table(&statements).await, stops: &[] };
-        Ok(ServerStatus { facts, lists: vec![sessions, statements] })
+        Ok(ServerStatus { facts, lists: vec![sessions, locks, statements] })
     }
 
     /// There is no server, so this is about the file.
@@ -511,6 +533,11 @@ impl Session {
         ];
         Ok(ServerStatus { facts, lists: Vec::new() })
     }
+}
+
+fn waiting_fact(locks: &StatusList) -> Option<Fact> {
+    let locks = locks.rows.as_ref().ok()?;
+    Some(fact("Waiting for Locks", Measure::Count(waiting(locks))))
 }
 
 struct Row(Vec<Value>);

@@ -15,7 +15,7 @@ use gpui_kit::{
 };
 use ripgrip_db::{
     DataSource, Engine, Outcome, Result,
-    status::{Fact, ListedSession, Measure, ServerStatus, StatusList, Stop},
+    status::{Fact, LOCKS, ListedSession, Measure, ServerStatus, StatusList, Stop},
 };
 
 use crate::{
@@ -189,6 +189,9 @@ impl StatusTab {
             }
             let stops = if self.source.read_only { &[] } else { stops };
             let (rows, problem) = match rows {
+                Ok(rows) if name == LOCKS && rows.rows.is_empty() => {
+                    (rows, Some(tr!("No session waits for a lock now").into()))
+                }
                 Ok(rows) => (rows, None),
                 Err(error) => (Default::default(), Some(error.message)),
             };
@@ -339,20 +342,18 @@ impl Render for StatusTab {
 
         let tabs = self.lists.iter().enumerate().map(|(index, list)| {
             let selected = index == self.shown;
-            let tint = if selected { colors.accent } else { colors.text_muted };
+            // Somebody waits, which is worth a look even while another list is in front.
+            let (icon, tint) = match list.name {
+                LOCKS if list.problem.is_none() => (IconName::Lock, colors.warning),
+                LOCKS => (IconName::Lock, colors.text_muted),
+                _ => (IconName::Table, if selected { colors.accent } else { colors.text_muted }),
+            };
             let choose = cx.listener(move |tab, _: &gpui_kit::ClickEvent, _, cx| {
                 tab.shown = index;
                 cx.notify();
             });
-            tab(
-                ("list", index).into(),
-                IconName::Table,
-                tint,
-                language::message(list.name).into_owned().into(),
-                selected,
-                cx,
-            )
-            .on_click(choose)
+            tab(("list", index).into(), icon, tint, language::message(list.name).into_owned().into(), selected, cx)
+                .on_click(choose)
         });
         let tabs = h_flex().id("lists").role(Role::TabList).flex_1().gap(dp(4.)).children(tabs);
         let stops = self.stops(cx).iter().map(|stop| {

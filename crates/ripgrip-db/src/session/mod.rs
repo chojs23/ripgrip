@@ -1,5 +1,6 @@
 mod dynamodb;
 mod items;
+mod locks;
 pub(crate) mod mongodb;
 mod mssql;
 mod mysql;

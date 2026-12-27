@@ -15,6 +15,7 @@ mod files;
 mod help;
 mod joined;
 mod language;
+mod locks;
 mod map;
 mod mongodb;
 mod mssql;

@@ -1400,7 +1400,7 @@ async fn tells_how_it_is_doing(server: Server) {
     let mut session = fixture.session().await;
     let mut status = session.status().await.unwrap();
     let knows_visits = |status: &ServerStatus| {
-        let statements = status.lists[1].rows.as_ref().unwrap();
+        let statements = status.lists[2].rows.as_ref().unwrap();
         let query = statements.columns.iter().position(|column| column.name == "query").unwrap();
         statements.rows.iter().any(|row| row[query].display().unwrap().contains("visits"))
     };
@@ -1431,6 +1431,59 @@ async fn tells_how_it_is_doing(server: Server) {
     assert!((2..=most).contains(&connections));
     assert!(!status.lists[0].rows.as_ref().unwrap().rows.is_empty());
     assert!(knows_visits(&status), "{:?}", status.lists);
+}
+
+async fn shows_who_is_in_the_way(server: Server) {
+    if server == Server::Sqlite {
+        return;
+    }
+    let fixture = Fixture::new(server).await;
+    let mut own = fixture.shop().await;
+    let mut first = fixture.session().await;
+    first.set_manual(true).await.unwrap();
+    // Other tests use the server too, so the statements have a name in them. SQL Server would replace the
+    // texts of simpler ones by parameters.
+    let mark = fixture.mark();
+    let update = |text: &str| format!("UPDATE customers SET notes = '{text}{mark}' WHERE id IN (SELECT 1)");
+    run(&mut first, &update("a")).await;
+    let mut statements = vec![update("b")];
+    // CockroachDB changes the structure in the background, without waiting for a lock.
+    if server != Server::Cockroach {
+        statements.push(format!("ALTER TABLE customers ADD COLUMN b{mark} INT"));
+    }
+    let mut waiting = Vec::new();
+    for sql in &statements {
+        let (mut other, sql) = (fixture.session().await, in_dialect(server.engine(), sql));
+        waiting.push(tokio::spawn(async move { other.query(&sql, Window::ALL).await.map(|_| ()) }));
+    }
+
+    let wanted = format!("b{mark}");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let (locks, found) = loop {
+        let locks = own.status().await.unwrap().lists.remove(1).rows.unwrap();
+        let query = locks.columns.iter().position(|column| column.name == "query").unwrap();
+        let is_wanted = |row: &&Vec<Value>| row[query].display().is_some_and(|query| query.contains(&wanted));
+        let found: Vec<_> = locks.rows.iter().filter(is_wanted).cloned().collect();
+        if found.len() == statements.len() {
+            break (locks, found);
+        }
+        assert!(Instant::now() < deadline, "{locks:?}");
+    };
+    let update =
+        found.iter().find(|row| row.iter().any(|value| value.display().unwrap_or_default().contains("UPDATE")));
+    let [_, blocked_by, _, table, ..] = &update.unwrap()[..] else { unreachable!() };
+    assert!(table.display().unwrap().ends_with("customers"), "{table:?}");
+    let first = locks.rows.iter().position(|row| row[0].display() == blocked_by.display()).unwrap();
+    // MariaDB does not tell who is in the way of a change of the structure.
+    let count = if server == Server::Mariadb { 1 } else { statements.len() };
+    assert_eq!((&locks.rows[first][1], &locks.rows[first][2]), (&Value::Null, &Value::Number(count.to_string())));
+    assert!(locks.rows.iter().position(|row| row == &found[0]) > Some(first));
+
+    let session = ListedSession::read(server.engine(), &locks.columns, |column| &locks.rows[first][column]).unwrap();
+    assert_eq!(own.stop(&[session], Stop::Session).await.unwrap().count, 1);
+    for waiting in waiting {
+        waiting.await.unwrap().unwrap();
+    }
 }
 
 async fn stops_queries_and_sessions(server: Server) {
@@ -1878,6 +1931,7 @@ for_each_engine!(
     exports_every_row,
     exports_to_excel,
     tells_how_it_is_doing,
+    shows_who_is_in_the_way,
     stops_queries_and_sessions,
 );
 
