@@ -32,7 +32,7 @@ use crate::{
     app::Explain,
     backend::{Command, Event, Execution, Rows},
     choice_list::ChoiceList,
-    concerns::{Concerns, list},
+    concerns::{self, Concerns},
     console_session::{ConsoleSession, User},
     data_view::Look,
     editor::{Changed, PlaceId, SqlEditor},
@@ -50,7 +50,7 @@ use crate::{
     statement_output::{OutputRequest, StatementOutput},
     table_tab::read_only_mark,
     tasks::{LongTask, Origin},
-    theme::palette,
+    theme::{dp, palette},
     widgets::{
         Question, ask, ask_showing, icon_button, long_menu, opens_menu, small_text, spinner, tinted_icon_button,
         toggle_button, toolbar, toolbar_separator,
@@ -744,11 +744,15 @@ impl ConsoleTab {
         });
     }
 
-    /// Runs the SQL, after a question if that loses data or makes others wait.
+    /// Runs the SQL, after a question if that loses data or makes others wait, or if the data source asks
+    /// before each change.
     fn check_and_run(&mut self, parts: Vec<Part>, window: &mut Window, cx: &mut Context<Self>) {
-        let catalog = self.workspace.read(cx).shared_catalog(self.source.id);
+        let workspace = self.workspace.read(cx);
+        let catalog = workspace.shared_catalog(self.source.id);
+        // A console in a transaction still has the settings from before a change of them.
+        let source = workspace.source(self.source.id).unwrap_or(&self.source);
         let statements = parts.iter().map(|part| part.sql.as_str());
-        let mut concerns = Concerns::new(statements, &self.source, catalog.as_deref());
+        let mut concerns = Concerns::new(statements, source, catalog.as_deref());
         if !settings(cx).asks_before_risks {
             concerns.risks.clear();
         }
@@ -787,20 +791,25 @@ impl ConsoleTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let lines = concerns.lines(sizes);
-        if lines.is_empty() {
+        let (lines, changes) = (concerns.lines(sizes), concerns.changes.clone());
+        if lines.is_empty() && changes.is_empty() {
             return self.run_parts(parts, window, cx);
         }
-        let title = match () {
-            () if !self.source.engine.dialect().is_sql() => tr!("Run This Command?"),
-            () if lines.len() == concerns.commands.len() => tr!("Run Without WHERE?"),
-            () => tr!("Run This SQL?"),
+        let title: SharedString = match () {
+            () if !changes.is_empty() => tr!("Run This on {source}?", source = self.source.title()).into(),
+            () if !self.source.engine.dialect().is_sql() => tr!("Run This Command?").into(),
+            () if lines.len() == concerns.commands.len() => tr!("Run Without WHERE?").into(),
+            () => tr!("Run This SQL?").into(),
         };
         let tab = cx.weak_entity();
         ask_showing(
             title,
             tr!("Run"),
-            move |cx| list(&lines, cx),
+            dp(if changes.is_empty() { 400. } else { 560. }),
+            move |cx| match changes.is_empty() {
+                true => concerns::list(&lines, cx),
+                false => concerns::changes(&changes, &lines, cx),
+            },
             window,
             cx,
             move |window, cx| {
@@ -1220,7 +1229,10 @@ impl ConsoleTab {
         cx.subscribe(&view, |_, _, action: &Action, cx| cx.emit(action.clone())).detach();
         self.find_target(&view, cx);
         let data = view.read(cx).data.clone();
-        data.update(cx, |data, cx| self.looks.iter().for_each(|look| data.go_on_with(look, cx)));
+        data.update(cx, |data, cx| {
+            data.set_source(&self.workspace, self.source.id);
+            self.looks.iter().for_each(|look| data.go_on_with(look, cx));
+        });
         if let Some(below) = self.run.as_mut().and_then(|run| run.below.as_mut()) {
             return below.results.push(view);
         }

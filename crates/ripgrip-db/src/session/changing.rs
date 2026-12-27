@@ -1,0 +1,228 @@
+//! Whether a statement may change something besides its own session, so that the user can be asked first.
+//!
+//! In doubt it does. A question too many does no harm, but the user relies on none being left out. What the
+//! query of a view calls, or an operator, cannot be seen from here.
+
+use ripgrip_sql::{
+    Effect, StatementKind, TYPES, Token, functions,
+    outline::{Outline, Role},
+    redis_command, split, statement_kind, tokenize, tsql,
+};
+
+use super::{mongodb, reader::only_reading};
+use crate::Engine;
+
+/// Looks at each statement of a text.
+pub fn may_change(text: &str, engine: Engine) -> bool {
+    split(text, engine.dialect()).into_iter().any(|statement| changes(&text[statement.range], engine))
+}
+
+fn changes(sql: &str, engine: Engine) -> bool {
+    match engine {
+        Engine::Redis => {
+            let command = redis_command(sql.split_ascii_whitespace());
+            command.is_none_or(|command| command.effect == Effect::Writes)
+        }
+        Engine::DynamoDb => statement_kind(sql, engine.dialect()) != StatementKind::Query,
+        Engine::MongoDb => mongodb::may_change(sql),
+        Engine::SqlServer => {
+            let words = Words::new(sql, engine);
+            // A sequence never gives the same number again, and the others lock rows or take them out of a queue.
+            let more =
+                |index| words.is(index, &["RECEIVE", "TABLOCKX", "UPDLOCK", "XLOCK"]) || words.is_next_value(index);
+            tsql::change(sql).is_some() || (0..words.tokens.len()).any(more)
+        }
+        Engine::Postgres | Engine::Cockroach | Engine::Redshift | Engine::Mysql | Engine::Sqlite => {
+            let words = Words::new(sql, engine);
+            if words.is(0, &["EXPLAIN", "DESCRIBE", "DESC"]) {
+                return words.explained_changes();
+            }
+            let only_reads =
+                || only_reading(sql, engine).is_ok() && !words.hide_a_write() && !calls_unknown(sql, engine);
+            !words.only_steer() && !only_reads()
+        }
+    }
+}
+
+struct Words<'a> {
+    sql: &'a str,
+    tokens: Vec<Token>,
+    engine: Engine,
+}
+
+impl<'a> Words<'a> {
+    fn new(sql: &'a str, engine: Engine) -> Self {
+        let tokens = tokenize(sql, engine.dialect()).into_iter().filter(|token| !token.is_trivia()).collect();
+        Self { sql, tokens, engine }
+    }
+
+    fn word(&self, index: usize) -> &'a str {
+        self.tokens.get(index).map_or("", |token| &self.sql[token.range()])
+    }
+
+    fn is(&self, index: usize, any: &[&str]) -> bool {
+        any.iter().any(|word| word.eq_ignore_ascii_case(self.word(index)))
+    }
+
+    /// Whether one of these is behind the first word.
+    fn has(&self, any: &[&str]) -> bool {
+        (1..self.tokens.len()).any(|index| self.is(index, any))
+    }
+
+    fn is_next_value(&self, index: usize) -> bool {
+        self.is(index, &["NEXT"]) && self.is(index + 1, &["VALUE"]) && self.is(index + 2, &["FOR"])
+    }
+
+    /// Whether the statement is only about the session: its transaction, its settings, or what it has open.
+    fn only_steer(&self) -> bool {
+        let is_postgres_like = self.engine.is_postgres_like();
+        match &*self.word(0).to_ascii_uppercase() {
+            // `BEGIN NOT ATOMIC` starts a block of MariaDB, with other statements in it.
+            "BEGIN" => !self.is(2, &["ATOMIC"]),
+            "ABORT" | "COMMIT" | "END" | "RELEASE" | "ROLLBACK" | "SAVEPOINT" | "USE" => true,
+            // A replica starts like this too.
+            "START" => self.is(1, &["TRANSACTION"]),
+            // What is prepared only runs with `EXECUTE`.
+            "DEALLOCATE" | "PREPARE" => true,
+            "SET" => {
+                !self.is(1, &["CLUSTER", "DEFAULT", "PASSWORD", "STATEMENT"])
+                    && !self.has(&["GLOBAL", "@GLOBAL", "PERSIST", "@PERSIST", "PERSIST_ONLY", "@PERSIST_ONLY"])
+                    && !calls_unknown(self.sql, self.engine)
+            }
+            "RESET" => is_postgres_like && !self.is(1, &["CLUSTER"]),
+            "CLOSE" | "DISCARD" | "FETCH" | "LISTEN" | "MOVE" | "UNLISTEN" => is_postgres_like,
+            "ATTACH" | "DETACH" => self.engine == Engine::Sqlite,
+            "PRAGMA" => self.engine == Engine::Sqlite && !self.pragma_changes(),
+            _ => false,
+        }
+    }
+
+    /// `PRAGMA main.user_version = 5` stays in the file, `PRAGMA foreign_keys = on` is for this connection.
+    fn pragma_changes(&self) -> bool {
+        const CONNECTION: &[&str] = &[
+            "automatic_index",
+            "busy_timeout",
+            "cache_size",
+            "case_sensitive_like",
+            "defer_foreign_keys",
+            "foreign_keys",
+            "ignore_check_constraints",
+            "mmap_size",
+            "query_only",
+            "read_uncommitted",
+            "recursive_triggers",
+            "synchronous",
+            "temp_store",
+            "threads",
+        ];
+        let name = if self.is(2, &["."]) { 3 } else { 1 };
+        let word = self.word(name).to_ascii_lowercase();
+        let has_value = self.is(name + 1, &["=", "("]);
+        // These take the name of a table or an index.
+        let tells = ["_check", "_info", "_list", "_xinfo"].iter().any(|end| word.ends_with(end));
+        match has_value {
+            true => !tells && !CONNECTION.contains(&&*word),
+            false => matches!(&*word, "incremental_vacuum" | "optimize" | "wal_checkpoint"),
+        }
+    }
+
+    /// With `ANALYZE`, a statement runs to be explained. SQLite never does that.
+    fn explained_changes(&self) -> bool {
+        const STARTS: &[&str] = &[
+            "CREATE", "DELETE", "EXECUTE", "INSERT", "MERGE", "REPLACE", "SELECT", "TABLE", "UPDATE", "UPSERT",
+            "VALUES", "WITH",
+        ];
+        let start = (1..self.tokens.len()).find(|index| self.is(*index, STARTS)).unwrap_or(self.tokens.len());
+        let runs = (1..start).any(|index| self.is(index, &["ANALYZE", "ANALYSE"]));
+        runs && self.engine != Engine::Sqlite
+            && self.tokens.get(start).is_none_or(|token| changes(&self.sql[token.start..], self.engine))
+    }
+
+    /// CockroachDB reads from other statements as from a table: `SELECT * FROM [DELETE FROM orders RETURNING id]`.
+    fn hide_a_write(&self) -> bool {
+        const READING: &[&str] = &["EXPLAIN", "SELECT", "SHOW", "TABLE", "VALUES", "WITH"];
+        let is_hidden = |index: usize| match self.word(index) {
+            "[" => self.is(index.wrapping_sub(1), &["FROM", "JOIN", ","]) && !self.is(index + 1, READING),
+            "(" => self.is(index + 1, &["UPSERT"]),
+            _ => false,
+        };
+        self.engine == Engine::Cockroach && (0..self.tokens.len()).any(is_hidden)
+    }
+}
+
+/// Whether a statement calls something that may do more than compute, such as a routine of the user.
+fn calls_unknown(sql: &str, engine: Engine) -> bool {
+    // There are no routines in SQLite, and its functions change nothing.
+    if engine == Engine::Sqlite {
+        return false;
+    }
+    let (all, dialect) = (0..sql.len(), engine.dialect());
+    let outline = Outline::new(sql, all.clone(), dialect).or_else(|| Outline::of_expression(sql, all, dialect));
+    let Some(outline) = outline else { return true };
+    let is_unknown = |index: usize| {
+        let before = index.wrapping_sub(1);
+        let is_call = outline.is_name(index)
+            && outline.is(index + 1, "(")
+            && outline.role(index) == Role::Used
+            // A type follows, as in `total::money(8, 2)`, or another name.
+            && !outline.is_any(before, &["::", ":::", "AS"]);
+        let is_of_user = outline.is(before, ".") && !outline.is(before.wrapping_sub(1), "pg_catalog");
+        is_call && (is_of_user || !only_computes(&outline.name(index).to_lowercase(), engine))
+    };
+    (0..outline.tokens.len()).any(is_unknown)
+}
+
+fn only_computes(name: &str, engine: Engine) -> bool {
+    let more = if engine == Engine::Mysql { MYSQL } else { POSTGRES };
+    let mut computing = BOTH.split_whitespace().chain(more.split_whitespace());
+    // No transaction gives back the number of a sequence.
+    !matches!(name, "nextval" | "setval")
+        // The reader has already looked at those of PostgreSQL. The others are for maps.
+        && (engine.is_postgres_like() && name.starts_with("pg_")
+            || name.starts_with("st_")
+            || TYPES.contains(&name)
+            || computing.any(|known| known == name)
+            || functions(engine.dialect()).any(|function| function.name == name))
+}
+
+/// What PostgreSQL and MySQL have besides the [`functions`] of everyday queries. Some are only words in front of a
+/// parenthesis.
+const BOTH: &str = "
+    acos any_value ascii asin atan atan2 bit_and bit_count bit_length bit_or bit_xor ceiling character_length cos
+    cot degrees grouping localtime localtimestamp log octet_length pi pow radians regexp_count regexp_instr rollup
+    session_user sin some stddev stddev_pop stddev_samp substr tan var_pop var_samp variance version
+";
+
+const POSTGRES: &str = "
+    acosh array array_cat array_dims array_fill array_lower array_ndims array_positions array_prepend
+    array_replace array_sample array_shuffle array_sort array_to_json array_upper asinh atanh bernoulli box cbrt
+    chr circle clock_timestamp col_description convert_from convert_to corr cosd cosh covar_pop covar_samp crc32
+    cube current_database current_query current_schema current_schemas currval date_add date_subtract daterange
+    digest div enum_first enum_last enum_range every factorial first float8 format_type gcd gen_random_bytes
+    generate_subscripts get_bit get_byte has_column_privilege has_database_privilege has_schema_privilege
+    has_table_privilege hmac host inet_client_addr inet_server_addr int4 int4range int8 int8range isempty isfinite
+    json_array_elements json_array_elements_text json_array_length json_build_array json_each json_each_text
+    json_exists json_extract_path json_extract_path_text json_object json_object_agg json_object_keys
+    json_populate_record json_populate_recordset json_query json_strip_nulls json_to_record json_to_recordset
+    json_typeof json_value jsonb_extract_path jsonb_extract_path_text jsonb_insert jsonb_object jsonb_path_exists
+    jsonb_path_match jsonb_path_query_array jsonb_path_query_first jsonb_populate_record jsonb_populate_recordset
+    jsonb_set_lax jsonb_to_record jsonb_to_recordset justify_days justify_hours justify_interval lastval lcm log10
+    lower_inc lower_inf make_time make_timestamp make_timestamptz masklen mode network num_nonnulls num_nulls
+    numrange obj_description overlaps overlay parse_ident phraseto_tsquery plainto_tsquery point quote_ident
+    quote_literal quote_nullable range_agg range_merge regexp_like regexp_split_to_array regexp_substr regr_slope
+    scale set_bit set_byte sets setweight sha224 sha256 sha384 sha512 shobj_description similarity sind sinh
+    statement_timestamp string_to_table system tand tanh timezone to_ascii to_hex to_regclass to_regtype
+    transaction_timestamp trim_array trim_scale ts_headline ts_rank ts_rank_cd tsrange tstzrange txid_current
+    unaccent unique_rowid upper_inc upper_inf uuid_generate_v4 uuidv4 uuidv7 varying websearch_to_tsquery
+    word_similarity xmlelement xpath
+";
+
+const MYSQL: &str = "
+    adddate addtime aes_decrypt aes_encrypt against benchmark bin charset collation columns compress conv convert
+    crc32 dayofmonth div export_set format_bytes from_base64 from_days get_format inet6_aton inet6_ntoa is_uuid
+    json_contains_path json_depth json_insert json_merge_patch json_merge_preserve json_overlaps json_pretty
+    json_quote json_replace json_table json_type json_value lcase log10 log2 make_set makedate maketime match
+    microsecond mid oct ord period_diff position quote random_bytes regexp rlike sha1 soundex space std strcmp
+    subdate subtime sysdate system_user time_format to_base64 to_seconds ucase uncompress user utc_date utc_time
+    uuid_short weekofyear weight_string xor
+";

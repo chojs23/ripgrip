@@ -1,4 +1,4 @@
-//! Questions before a change of the structure.
+//! Questions before a change.
 
 use super::*;
 
@@ -21,4 +21,59 @@ fn a_change_that_loses_data_asks_first() {
     app.key("secondary-enter");
     app.click("Run");
     app.until_scalar(count, "0");
+}
+
+#[test]
+fn a_data_source_can_ask_before_each_change() {
+    let mut app = Driver::open();
+    app.choose_in_menu(Role::TreeItem, "shop", "Properties…");
+    app.click_role(Role::Tab, "Options");
+    app.click_role(Role::CheckBox, "Ask before changes");
+    app.screenshot("ask option");
+    app.click("OK");
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+
+    app.key("secondary-shift-l");
+    app.until_label("SQL");
+    app.type_text("SELECT name AS found FROM customers; UPDATE customers SET city = 'Porto' WHERE id = 1");
+    app.key("home");
+    app.key("secondary-enter");
+    app.until_role(Role::ColumnHeader, "found");
+    app.key("end");
+    app.key("secondary-enter");
+    app.until_label("Run This on shop?");
+    app.until_label("UPDATE customers SET city = 'Porto' WHERE id = 1");
+    app.screenshot("ask console");
+    let city = "SELECT city FROM customers WHERE id = 1";
+    // The key that runs a statement does not answer the question.
+    app.key("secondary-enter");
+    app.click("Cancel");
+    assert_eq!(app.scalar(city), "Seoul");
+    app.key("secondary-enter");
+    app.click("Run");
+    app.until_scalar(city, "Porto");
+
+    app.open_tree_item("customers");
+    app.click_cell("city", 0, 2);
+    app.key("secondary-a");
+    app.type_text("Faro");
+    app.key("enter");
+    app.click("Submit");
+    app.until_label("Submit to shop?");
+    app.until_label("1 row will change.");
+    app.screenshot("ask submit");
+    assert_eq!(app.scalar(city), "Porto");
+    app.click("Submit");
+    app.until_label("Changes to customers submitted");
+    assert_eq!(app.scalar(city), "Faro");
+
+    // Whoever has read the statements is not asked again.
+    app.click_cell("city", 0, 2);
+    app.key("secondary-a");
+    app.type_text("Lagos");
+    app.key("enter");
+    app.click("Preview Pending Changes");
+    app.click("Submit");
+    app.until_scalar(city, "Lagos");
 }

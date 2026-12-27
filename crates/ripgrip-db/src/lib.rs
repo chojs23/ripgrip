@@ -132,7 +132,7 @@ pub use panels::{Panel, PanelLayout, Side};
 pub use plan::{Actual, Plan, Step};
 pub use proxy::{Proxy, ProxyKind, ProxyLogin};
 pub use secrets::{Credentials, KeychainSecrets, MemorySecrets, Secret, SecretStore};
-pub use session::{Canceller, Finish, Flow, Outcome, Reader, Session, Sink, one_statement};
+pub use session::{Canceller, Finish, Flow, Outcome, Reader, Session, Sink, may_change, one_statement};
 pub use settings::{
     AfterClosing, CODE_SIZES, Colors, EditorLook, ExplorerLook, Keymap, Keys, Language, Look, Parameters, RunScope,
     Settings,

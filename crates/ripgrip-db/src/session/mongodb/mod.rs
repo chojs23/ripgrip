@@ -11,7 +11,8 @@ pub(crate) mod types;
 
 use std::{sync::Arc, time::Duration};
 
-use bson::{Document, Uuid, doc};
+use bson::{Bson, Document, Uuid, doc};
+use ripgrip_sql::{Dialect, StatementKind, statement_kind};
 use tokio::sync::Notify;
 
 pub use self::commands::after;
@@ -19,7 +20,7 @@ use self::server::{Server, Stream, accepted};
 use super::{Finish, Sink};
 use crate::{
     DataSource, DbError, ErrorKind, Result, Window,
-    shell::{self, Statement},
+    shell::{self, Call, Statement},
 };
 
 pub struct Connection {
@@ -170,6 +171,28 @@ impl Connection {
         let name = |found: &bson::Bson| Some(found.as_document()?.get_str("name").ok()?.to_owned());
         Ok(found.iter().filter_map(name).collect())
     }
+}
+
+/// Whether a statement can change something on the server.
+pub fn may_change(statement: &str) -> bool {
+    match shell::statement(statement) {
+        Ok(Statement::Use(_) | Statement::Show(_)) => return false,
+        Ok(Statement::Chain(chain)) => {
+            // `rs` can only be asked here.
+            if chain.of_replica_set {
+                return false;
+            }
+            if let [Call { name, arguments, .. }] = &chain.calls[..]
+                && matches!(&**name, "runCommand" | "adminCommand")
+            {
+                let command = arguments.first().cloned().map(types::bson);
+                return !matches!(command, Some(Ok(Bson::Document(command))) if only_reads(&command));
+            }
+        }
+        // A value that is still missing can make it complete.
+        Err(_) => {}
+    }
+    statement_kind(statement, Dialect::Mongo) != StatementKind::Query
 }
 
 /// Whether a command leaves everything as it is. One that is not known here may do anything.

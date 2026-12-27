@@ -295,6 +295,9 @@ pub struct DataSource {
     pub ssh: Option<Ssh>,
     #[serde(default)]
     pub read_only: bool,
+    /// Whether the user wants to agree to each change. [`Self::asks_first`] tells whether that matters.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asks_before_changes: bool,
     /// This is no database, but queries here can use the tables of all other data sources. See
     /// [`joined`](crate::joined).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -375,6 +378,7 @@ impl DataSource {
             tls_files: TlsFiles::default(),
             ssh: None,
             read_only: false,
+            asks_before_changes: false,
             joins: false,
             time_zone: String::new(),
             startup: String::new(),
@@ -410,6 +414,11 @@ impl DataSource {
         self.parent.unwrap_or(self.id)
     }
 
+    /// Whether the user has to agree to a change. A read-only data source refuses it anyway.
+    pub fn asks_first(&self) -> bool {
+        self.asks_before_changes && !self.read_only
+    }
+
     /// Whether a connection to one also reaches the tables of the other.
     pub fn is_same_database(&self, other: &DataSource) -> bool {
         let file = |source: &DataSource| std::fs::canonicalize(&source.database).ok();
@@ -424,6 +433,7 @@ impl DataSource {
             folder: String::new(),
             comment: String::new(),
             color: None,
+            asks_before_changes: false,
             manual_commit: false,
             times: Times::default(),
             save_password: false,

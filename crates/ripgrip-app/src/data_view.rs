@@ -26,13 +26,14 @@ use gpui_kit::{
     px, relative,
 };
 use ripgrip_db::{
-    Column, Engine, ResultSet, Value, ValueKind, cell_file,
+    Column, DataSource, Engine, ResultSet, Value, ValueKind, cell_file,
     document::{Node, Spacing, is_json, is_json_document},
     export::Format,
     related::ChosenRows,
     summary::Summary,
     totals::{Numbers, Totals},
 };
+use uuid::Uuid;
 
 use crate::{
     action::{Status, size_text},
@@ -52,9 +53,10 @@ use crate::{
     table_data::{Arrangement, Condition, TableData},
     theme::{SMALL_TEXT, TEXT, code_font, code_text, dp, palette},
     widgets::{
-        Question, ask, dialog_footer, icon_button, opens_menu, plain, small_text, text_button, tinted_icon_button,
-        toggle_button, toolbar_separator,
+        Question, ask, ask_showing, dialog_footer, icon_button, opens_menu, plain, small_text, spoken, text_button,
+        tinted_icon_button, toggle_button, toolbar_separator,
     },
+    workspace::Workspace,
 };
 
 /// A larger one makes a statement that hardly any server takes.
@@ -82,6 +84,8 @@ pub struct DataView {
     refresh: Option<Duration>,
     next_refresh: Option<Task<()>>,
     engine: Engine,
+    /// Where the rows come from, if they can be changed.
+    source: Option<(Entity<Workspace>, Uuid)>,
     /// The table of the rows, or what stands for one in other formats.
     pub table: String,
     /// About the selected cells, if there are several.
@@ -197,6 +201,7 @@ impl DataView {
             refresh: None,
             next_refresh: None,
             engine,
+            source: None,
             table: table.into(),
             totals: None,
             _subscriptions: subscriptions,
@@ -205,6 +210,11 @@ impl DataView {
 
     pub fn refreshable(self, can_refresh: bool) -> Self {
         Self { can_refresh, ..self }
+    }
+
+    /// Changes go to this data source, which can ask before them.
+    pub fn set_source(&mut self, workspace: &Entity<Workspace>, id: Uuid) {
+        self.source = Some((workspace.clone(), id));
     }
 
     pub fn data<'a>(&self, cx: &'a App) -> &'a TableData {
@@ -601,12 +611,30 @@ impl DataView {
         }
     }
 
+    /// Submits the changes, after a question if the data source asks before them.
     pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.after_edit(window, cx, |view, _, cx| match view.data(cx).statements() {
+        self.after_edit(window, cx, |view, window, cx| {
+            let source = view.source.as_ref().and_then(|(workspace, id)| workspace.read(cx).source(*id));
+            let asking = source.filter(|source| source.asks_first()).map(DataSource::title);
+            let has_statements = view.data(cx).statements().is_ok_and(|statements| !statements.is_empty());
+            let Some(source) = asking.filter(|_| has_statements) else { return view.send(cx) };
+            let rows = counted(view.data(cx).change_count(), "row");
+            let message = tr!("{rows} will change.", rows);
+            let (title, view) = (tr!("Submit to {source}?", source), cx.weak_entity());
+            let content = move |_: &App| spoken(message.clone()).text_size(TEXT);
+            ask_showing(title, tr!("Submit"), dp(480.), content, window, cx, move |_, cx| {
+                let _ = view.update(cx, |view, cx| view.send(cx));
+            });
+        });
+    }
+
+    /// Leaves the changes to the owner of the view.
+    fn send(&mut self, cx: &mut Context<Self>) {
+        match self.data(cx).statements() {
             Ok(statements) if statements.is_empty() => {}
             Ok(statements) => cx.emit(DataEvent::Submit(statements)),
             Err(problem) => cx.emit(DataEvent::Refused(problem)),
-        });
+        }
     }
 
     fn preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -626,8 +654,9 @@ impl DataView {
             window.open_dialog(cx, move |dialog, _, cx| {
                 let submit = {
                     let view = view.clone();
-                    move |window: &mut Window, cx: &mut App| {
-                        let _ = view.update(cx, |view, cx| view.submit(window, cx));
+                    // Whoever has read the statements needs no other question.
+                    move |cx: &mut App| {
+                        let _ = view.update(cx, |view, cx| view.send(cx));
                     }
                 };
                 let (enter, click) = (submit.clone(), submit);
@@ -635,13 +664,13 @@ impl DataView {
                 plain(dialog, dp(640.), cx)
                     .title(tr!("Preview Pending Changes"))
                     .child(div().font_family(code_font(cx)).child(sql))
-                    .on_ok(move |_, window, cx| {
-                        enter(window, cx);
+                    .on_ok(move |_, _, cx| {
+                        enter(cx);
                         true
                     })
                     .footer(dialog_footer(tr!("Submit"), true, move |window, cx| {
                         window.close_dialog(cx);
-                        click(window, cx);
+                        click(cx);
                     }))
             });
         });

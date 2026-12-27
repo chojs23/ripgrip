@@ -566,6 +566,13 @@ JOIN crm.customers c ON c.id = o.customer_id";
                 form.settle_options(cx);
             }),
         );
+        let asking = self.source.asks_before_changes;
+        let asks = Checkbox::new("asks-before-changes").label(tr!("Ask before changes")).checked(asking).on_change(
+            cx.listener(|form, asks: &bool, _, cx| {
+                form.source.asks_before_changes = *asks;
+                form.settle_options(cx);
+            }),
+        );
         let set_mode = {
             let form = cx.weak_entity();
             move |manual, _: &mut Window, cx: &mut App| {
@@ -617,6 +624,7 @@ JOIN crm.customers c ON c.id = o.customer_id";
         v_flex()
             .gap(dp(8.))
             .child(row("", read_only))
+            .when(!self.source.read_only, |rows| rows.child(row("", asks)))
             .when(engine.is_relational(), |rows| {
                 let explained = tr!("With Tx: Manual, changes only stay after a commit");
                 rows.child(row(tr!("Transactions"), with_help(mode, explained, cx)))

@@ -93,6 +93,7 @@ impl TableTab {
         let data = cx.new(|cx| {
             DataView::new(TableData::default(), source.engine, info.name.clone(), window, cx).refreshable(true)
         });
+        data.update(cx, |data, _| data.set_source(workspace, source.id));
         let layout = workspace.read(cx).store.column_layout(&source, &schema, &info.name);
         data.read(cx).grid.clone().update(cx, |grid, cx| grid.keep_layout(layout, cx));
         // Only an exact key saves DynamoDB from reading the whole table.

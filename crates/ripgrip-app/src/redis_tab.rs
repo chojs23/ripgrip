@@ -466,6 +466,7 @@ impl Pane {
         let backend = workspace.read(cx).backend.clone();
         let data =
             cx.new(|cx| DataView::new(TableData::default(), Engine::Redis, "keys", window, cx).refreshable(true));
+        data.update(cx, |data, _| data.set_source(workspace, source.id));
         let subscriptions = [
             cx.subscribe(&data, |pane, _, event: &DataEvent, cx| match event {
                 &DataEvent::Sort { column } => {

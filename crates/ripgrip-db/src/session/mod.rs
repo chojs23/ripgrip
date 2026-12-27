@@ -1,3 +1,4 @@
+mod changing;
 mod checkup;
 mod dynamodb;
 mod items;
@@ -28,6 +29,7 @@ use std::{
 use ripgrip_sql::{StatementKind, TokenKind, split, statement_kind, tokenize};
 use tokio::{sync::oneshot, time::timeout};
 
+pub use changing::may_change;
 pub use once::one_statement;
 pub(crate) use postgres::Notices;
 pub use reader::Reader;

@@ -183,7 +183,7 @@ const TELLING: &[&str] = &[
 ];
 
 /// Takes the one statement out of a text, or says why it does not run.
-fn only_reading(text: &str, engine: Engine) -> std::result::Result<&str, String> {
+pub(super) fn only_reading(text: &str, engine: Engine) -> std::result::Result<&str, String> {
     let dialect = engine.dialect();
     let sql = one_statement(text, engine).map_err(|error| error.message)?;
     if engine == Engine::Redis {

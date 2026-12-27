@@ -85,6 +85,7 @@ impl UndoTab {
         cx: &mut Context<Self>,
     ) -> Self {
         let data = cx.new(|cx| DataView::new(TableData::default(), source.engine, change.table.clone(), window, cx));
+        data.update(cx, |data, _| data.set_source(workspace, source.id));
         let subscriptions = [
             cx.subscribe_in(&data, window, |tab, _, event: &DataEvent, window, cx| match event {
                 DataEvent::Sort { column } => {

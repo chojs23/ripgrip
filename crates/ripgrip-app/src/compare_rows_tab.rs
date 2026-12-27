@@ -135,6 +135,7 @@ impl CompareRowsTab {
         cx: &mut Context<Self>,
     ) -> Self {
         let data = cx.new(|cx| DataView::new(TableData::default(), source.engine, table.name.clone(), window, cx));
+        data.update(cx, |data, _| data.set_source(workspace, source.id));
         let hint = "created_at > '2024-01-01'".to_owned();
         let place = (source.id, source.engine, table.schema.as_str(), table.name.as_str());
         let filter = cx.new(|cx| ClauseField::new(Clause::Filter, "", hint, place, workspace, window, cx));
