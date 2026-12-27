@@ -198,7 +198,7 @@ impl Session {
 }
 
 /// Starts the snapshot, and asks for values in a form that every server reads the same way.
-fn settings_to_read(engine: Engine) -> &'static [&'static str] {
+pub(crate) fn settings_to_read(engine: Engine) -> &'static [&'static str] {
     match engine {
         // Its values have one form only.
         Engine::Cockroach => &["BEGIN TRANSACTION READ ONLY"],
@@ -259,16 +259,16 @@ struct Script<W> {
     is_strict: bool,
 }
 
-struct Modes {
+pub(crate) struct Modes {
     /// As the server has it. A routine or trigger keeps the mode that it was made in.
     own: String,
     /// For the rest. Rows can hold what the server refuses now, such as the date
     /// 0000-00-00, and a 0 that is not a wish for the next free number.
-    lax: String,
+    pub(crate) lax: String,
 }
 
 impl Modes {
-    fn new(own: String) -> Self {
+    pub(crate) fn new(own: String) -> Self {
         let refuses = ["STRICT_TRANS_TABLES", "STRICT_ALL_TABLES", "NO_ZERO_DATE", "NO_ZERO_IN_DATE"];
         let mut lax: Vec<&str> = own.split(',').filter(|mode| !mode.is_empty() && !refuses.contains(mode)).collect();
         lax.push("NO_AUTO_VALUE_ON_ZERO");

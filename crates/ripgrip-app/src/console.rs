@@ -863,6 +863,9 @@ impl ConsoleTab {
             let (schema, table, filter) = (schema.clone(), table.clone(), Some(filter.clone()));
             return cx.emit(Action::OpenTable { source: self.source.id, schema, table, filter });
         }
+        if let ResultRequest::ExportRelated(rows) = request {
+            return cx.emit(Action::ExportRelated { source: self.source.id, rows: rows.clone() });
+        }
         if let ResultRequest::Copy(source, result) = request {
             let source = source.unwrap_or(self.source.id);
             return cx.emit(Action::CopyResult { source, result: result.clone() });
@@ -874,7 +877,7 @@ impl ConsoleTab {
         let sql = view.read(cx).sql.clone();
         match request.clone() {
             // Neither needs the session, so a running statement is not in the way.
-            ResultRequest::Follow { .. } | ResultRequest::Copy(..) => {}
+            ResultRequest::Follow { .. } | ResultRequest::ExportRelated(_) | ResultRequest::Copy(..) => {}
             ResultRequest::Page(movement) => {
                 let offset = movement.from(view.read(cx).result(cx), cx);
                 self.load_page(RunKind::Page(view.clone()), sql, offset, cx);
@@ -955,6 +958,7 @@ impl ConsoleTab {
             | Event::KeyDescribed { .. }
             | Event::Folders(_)
             | Event::KeysMeasured(_)
+            | Event::RelatedFound(_)
             | Event::Heard(_)
             | Event::ListeningEnded(_)
             | Event::Channels(_)

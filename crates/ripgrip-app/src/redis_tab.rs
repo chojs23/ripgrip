@@ -483,8 +483,11 @@ impl Pane {
                 DataEvent::Refresh => pane.reload(cx),
                 DataEvent::Tell(status) => cx.emit(Action::Status(status.clone())),
                 // Rows lead nowhere else, and the next key has other columns.
-                DataEvent::Follow { .. } | DataEvent::Filter(_) | DataEvent::Summarize { .. } | DataEvent::Arranged => {
-                }
+                DataEvent::Follow { .. }
+                | DataEvent::ExportRelated(_)
+                | DataEvent::Filter(_)
+                | DataEvent::Summarize { .. }
+                | DataEvent::Arranged => {}
             }),
             cx.observe(&data, |_, _, cx| cx.notify()),
         ];

@@ -19,6 +19,7 @@ use ripgrip_db::{
     Catalog, DataSource, Engine, Outcome, ResultSet, edit,
     export::{self, FileFormat, Format},
     navigate,
+    related::ChosenRows,
     status::Stop,
 };
 use uuid::Uuid;
@@ -98,6 +99,8 @@ pub enum ResultRequest {
         table: String,
         filter: String,
     },
+    /// Writes these rows into a file, with those of other tables that belong to them.
+    ExportRelated(ChosenRows),
 }
 
 impl EventEmitter<ResultRequest> for ResultView {}
@@ -136,6 +139,7 @@ impl ResultView {
                     let (schema, table, filter) = (schema.clone(), table.clone(), filter.clone());
                     cx.emit(ResultRequest::Follow { schema, table, filter });
                 }
+                DataEvent::ExportRelated(rows) => cx.emit(ResultRequest::ExportRelated(rows.clone())),
                 DataEvent::Refresh if view.busy || view.error.is_some() => {}
                 DataEvent::Refresh => cx.emit(ResultRequest::Refresh),
                 // Only rows of a table are looked for again.
@@ -215,11 +219,11 @@ impl ResultView {
         }
         let result = &self.data.read(cx).data(cx).result;
         let links = catalog.map(|catalog| navigate::links(result, source.engine, catalog)).unwrap_or_default();
-        let catalog = catalog.filter(|_| !source.read_only && self.repeatable);
-        let target = catalog.and_then(|catalog| edit::query_target(&self.sql, result, source.engine, catalog));
+        let home = catalog.and_then(|catalog| edit::query_target(&self.sql, result, source.engine, catalog));
+        let can_edit = !source.read_only && self.repeatable;
         self.data.update(cx, |view, cx| {
             view.change(cx, |data| {
-                data.set_target(target);
+                data.set_home(home, can_edit);
                 data.links = links;
             })
         });
@@ -233,7 +237,7 @@ impl ResultView {
             view.stop_refreshing(cx);
             view.change(cx, |data| {
                 data.revert();
-                data.set_target(None);
+                data.set_home(None, false);
                 data.links = Vec::new();
             });
         });

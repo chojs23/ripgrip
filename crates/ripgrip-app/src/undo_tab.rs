@@ -95,6 +95,7 @@ impl UndoTab {
                 DataEvent::Refused(_)
                 | DataEvent::Reverted
                 | DataEvent::Follow { .. }
+                | DataEvent::ExportRelated(_)
                 | DataEvent::Filter(_)
                 | DataEvent::Summarize { .. }
                 | DataEvent::Refresh

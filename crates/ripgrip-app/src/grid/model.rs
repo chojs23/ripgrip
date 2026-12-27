@@ -87,6 +87,10 @@ pub trait GridModel: 'static {
     fn stops(&self) -> &'static [Stop] {
         &[]
     }
+    /// Whether rows of other tables can belong to these ones, and all of them can go into a file.
+    fn has_related(&self) -> bool {
+        false
+    }
     /// Names the rows elsewhere that belong to this cell and its row.
     fn links(&self, _row: usize, _column: usize) -> Vec<String> {
         Vec::new()

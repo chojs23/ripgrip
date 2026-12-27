@@ -95,6 +95,8 @@ pub enum GridEvent {
     Keys(KeyAction),
     /// Only one of [`GridModel::stops`].
     Stop(Stop),
+    /// Write the selected rows into a file, with those of other tables that belong to them.
+    ExportRelated,
     /// Go to what this one of [`GridModel::links`] names.
     Follow(usize),
     /// The columns look different now. Only a grid that [`Grid::keep_layout`] was called

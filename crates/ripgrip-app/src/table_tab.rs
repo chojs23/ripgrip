@@ -133,6 +133,9 @@ impl TableTab {
                     table: table.clone(),
                     filter: Some(filter.clone()),
                 }),
+                DataEvent::ExportRelated(rows) => {
+                    cx.emit(Action::ExportRelated { source: tab.source.id, rows: rows.clone() });
+                }
                 // The user may be typing another filter, which has to wait for Enter.
                 DataEvent::Refresh if tab.error.is_none() => tab.load(tab.requested.clone(), cx),
                 DataEvent::Refresh => {}
@@ -219,13 +222,18 @@ impl TableTab {
             .then(|| tr!("{name}: {changes} not submitted.", name = self.table, changes = counted(count, "change")))
     }
 
-    /// Where edits go, if the rows can be edited.
-    fn target(&self) -> Option<EditTarget> {
+    /// The table to find the rows in again.
+    fn home(&self) -> Option<EditTarget> {
         // An item of DynamoDB can only be found by its key, and that takes the right to see it.
         let has_key = || self.info.columns.iter().any(|column| column.primary_key);
         let can_find = self.engine().is_relational() || has_key();
-        let editable = !self.info.kind.is_view() && !self.source.read_only && can_find;
-        editable.then(|| EditTarget { engine: self.engine(), schema: self.schema.clone(), table: self.table.clone() })
+        let has_rows = !self.info.kind.is_view() && can_find;
+        has_rows.then(|| EditTarget { engine: self.engine(), schema: self.schema.clone(), table: self.table.clone() })
+    }
+
+    /// Where edits go, if the rows can be edited.
+    fn target(&self) -> Option<EditTarget> {
+        self.home().filter(|_| !self.source.read_only)
     }
 
     fn engine(&self) -> Engine {
@@ -414,6 +422,7 @@ impl TableTab {
                     let Some(result) = results.into_iter().next() else { return };
                     let mut data = TableData::of_table(result, &self.info, self.target(), self.sort.as_ref());
                     data.filtered_by = Some(self.engine());
+                    data.home = self.home();
                     let old = self.data(cx);
                     if old.result.columns == data.result.columns {
                         data.arrange(old.arrangement().clone());
@@ -466,6 +475,7 @@ impl TableTab {
             | Event::KeyDescribed { .. }
             | Event::Folders(_)
             | Event::KeysMeasured(_)
+            | Event::RelatedFound(_)
             | Event::Heard(_)
             | Event::ListeningEnded(_)
             | Event::Channels(_)

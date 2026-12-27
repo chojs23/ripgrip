@@ -41,7 +41,8 @@ use gpui_kit::{
 };
 use ripgrip_db::{
     Console, DataSource, DbError, DbObject, Ended, Engine, ErrorKind, Look, ObjectKind, Outcome, Panel, PanelLayout,
-    RunScope, SavedTab, SecretStore, Settings, Store, TabContent, TableKind, WindowState, change::Item, source_folders,
+    RunScope, SavedTab, SecretStore, Settings, Store, TabContent, TableKind, WindowState, change::Item,
+    related::ChosenRows, source_folders,
 };
 use uuid::Uuid;
 
@@ -96,6 +97,7 @@ use crate::{
     notifications::Notifications,
     object_dialogs::{MigrationForm, NameForm, Removal, RemoveForm},
     output_panel::OutputPanel,
+    related_dialog::RelatedDialog,
     roles_dialog::RolesForm,
     schema_dialog::SchemaDialog,
     search_list,
@@ -821,6 +823,9 @@ impl MainWindow {
                     app.dump(path, source, (schema, table), window, cx);
                 });
             }
+            Action::ExportRelated { source: id, rows } => {
+                self.export_related(*id, rows.clone(), window, cx);
+            }
             Action::BackUp { source, schema, table } => {
                 let (source, what) = (*source, (schema.clone(), table.clone()));
                 let database = || {
@@ -1056,6 +1061,18 @@ impl MainWindow {
             let _ = app.update(cx, |app, cx| app.say_outcome(text, outcome, cx));
         };
         DumpForm::open(source, what, path, &workspace, on_done, window, cx);
+    }
+
+    /// Asks which of the rows that belong to these to write into a file with them.
+    pub fn export_related(
+        &mut self,
+        id: Uuid,
+        rows: ChosenRows,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<RelatedDialog>> {
+        let source = self.workspace.read(cx).source(id)?.clone();
+        Some(RelatedDialog::open(rows, &source, &self.workspace, window, cx))
     }
 
     /// Lets the program of the server write a file.

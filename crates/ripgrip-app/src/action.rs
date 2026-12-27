@@ -2,7 +2,8 @@ use std::{path::PathBuf, sync::Arc};
 
 use ripgrip_db::{
     Bookmark, Console, DbObject, Engine, Panel, ResultSet, SavedTab, Secret, SourceColor, change::Item,
-    grants::Securable, key_commands::span_text, keys::KeyKind, source_folders::Moved, undo::Change,
+    grants::Securable, key_commands::span_text, keys::KeyKind, related::ChosenRows, source_folders::Moved,
+    undo::Change,
 };
 use uuid::Uuid;
 
@@ -186,6 +187,11 @@ pub enum Action {
         source: Uuid,
         schema: String,
         table: Option<String>,
+    },
+    /// Asks which of the rows that belong to these to write into a file with them.
+    ExportRelated {
+        source: Uuid,
+        rows: ChosenRows,
     },
     /// Asks for a new file, and lets `pg_dump` or `mysqldump` fill it. Without a schema, that is a
     /// whole database of PostgreSQL.

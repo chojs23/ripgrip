@@ -42,6 +42,7 @@ use ripgrip_db::{
     key_memory::KeyMemory,
     keys::{Browse, KeyFacts, KeyKind},
     records::{Layout, Preview},
+    related::{ChosenRows, Related},
     risks::{Sizes, TableName},
     roles::{Holding, Roles},
     script::Script,
@@ -492,6 +493,8 @@ pub enum Command {
     ReadFolders(Option<Vec<u8>>),
     /// Goes on measuring the keys of Redis, up to this many.
     MeasureKeys(Box<KeyMemory>, u64),
+    /// Finds the rows of other tables that belong to these. It stops when the handle is dropped.
+    FindRelated(Box<ChosenRows>),
     /// Listens to channels of Redis. The session does nothing else until its handle is dropped, or
     /// until [`Event::ListeningEnded`].
     Listen(Vec<Vec<u8>>),
@@ -638,6 +641,7 @@ pub enum Event {
     /// With where to go on, if there are more keys.
     Folders(Result<(Folder, Option<Vec<u8>>)>),
     KeysMeasured(Result<Box<KeyMemory>>),
+    RelatedFound(Result<Box<Related>>),
     Heard(Vec<Heard>),
     ListeningEnded(DbError),
     Channels(Result<ResultSet>),
@@ -657,7 +661,7 @@ pub enum Event {
         facts: KeyFacts,
     },
     Exported(Result<(PathBuf, Outcome)>),
-    /// How far [`Command::Work`] or [`Command::CompareRows`] is.
+    /// How far [`Command::Work`], [`Command::CompareRows`] or [`Command::FindRelated`] is.
     Progress(usize),
     /// So many rows of a table are here, for a query over several data sources.
     Loading {
@@ -812,6 +816,16 @@ impl Actor {
                     };
                     self.drop_broken(&result);
                     self.emit(Event::KeysMeasured(result));
+                }
+                Command::FindRelated(rows) => {
+                    let progress = self.progress(Arc::default());
+                    let result = match self.session().await {
+                        Ok(session) => session.find_related(&rows, progress).await.map(Box::new),
+                        Err(error) => Err(error),
+                    };
+                    // It has settings now that only fit such a search.
+                    self.session = None;
+                    self.emit(Event::RelatedFound(result));
                 }
                 Command::Listen(names) => self.listen(&names).await,
                 Command::ReadChannels => {

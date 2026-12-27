@@ -10,6 +10,7 @@
 //! - [`cloud`]: finds the databases of an AWS account
 //! - [`map`]: rows as points, lines and areas
 //! - [`joined`]: one query over the tables of several data sources
+//! - [`related`]: rows together with those of other tables that belong to them
 //! - [`summary`]: what the values of a column are like
 //! - [`undo`]: keeps the rows that statements change, and puts them back
 //! - [`grants`] and [`roles`]: who there is, and who may do what
@@ -79,6 +80,7 @@ mod proxy;
 mod rebuild;
 pub mod records;
 mod redshift;
+pub mod related;
 pub mod risks;
 pub mod roles;
 pub mod script;

@@ -209,6 +209,7 @@ impl DataSearchTab {
             DataEvent::Submit(_)
             | DataEvent::Refused(_)
             | DataEvent::Reverted
+            | DataEvent::ExportRelated(_)
             | DataEvent::Filter(_)
             | DataEvent::Summarize { .. }
             | DataEvent::Refresh

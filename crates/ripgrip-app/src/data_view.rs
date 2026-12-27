@@ -28,6 +28,7 @@ use gpui_kit::{
 use ripgrip_db::{
     Column, Engine, Value, ValueKind, cell_file,
     document::{Node, Spacing, is_json, is_json_document},
+    related::ChosenRows,
     summary::Summary,
     totals::{Numbers, Totals},
 };
@@ -116,6 +117,8 @@ pub enum DataEvent {
         table: String,
         filter: String,
     },
+    /// Write these rows into a file, with those of other tables that belong to them.
+    ExportRelated(ChosenRows),
     /// Look for the rows that also match this condition.
     Filter(String),
     /// Tell what the values of the column are like in all rows, and not only in the loaded ones.
@@ -311,6 +314,12 @@ impl DataView {
                 if let Some((link, filter)) = followed {
                     let (schema, table) = (link.schema.clone(), link.table.clone());
                     cx.emit(DataEvent::Follow { schema, table, filter });
+                }
+            }
+            GridEvent::ExportRelated => {
+                let rows = self.grid.read(cx).selected_rows(cx);
+                if let Some(rows) = rows.and_then(|rows| self.data(cx).chosen(rows)) {
+                    cx.emit(DataEvent::ExportRelated(rows));
                 }
             }
             GridEvent::Sort { column } => cx.emit(DataEvent::Sort { column: *column }),

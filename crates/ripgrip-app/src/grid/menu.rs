@@ -172,6 +172,10 @@ impl<M: GridModel> Cells<M> {
             // Dozens of tables can refer to a central one.
             .scrollable(links.len() > MAX_LINKS)
             .when(!links.is_empty(), |menu| links.into_iter().enumerate().fold(menu.separator(), follow))
+            .when(self.model.has_related(), |menu| {
+                menu.separator()
+                    .item(item(tr!("Export with Related Rows…"), |_, _, cx| cx.emit(GridEvent::ExportRelated)))
+            })
     }
 }
 

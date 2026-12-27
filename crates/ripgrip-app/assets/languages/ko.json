@@ -1492,7 +1492,15 @@
     "No keys": "키 없음",
     "{count} of {keys}": "{keys} 중 {count}개",
     "* stands for numbers, dates and ids, and for parts with many different names": "*는 숫자, 날짜, ID처럼 키마다 다른 부분입니다",
-    "The server estimates the size of keys with many elements": "요소가 많은 키의 크기는 서버의 추정값입니다"
+    "The server estimates the size of keys with many elements": "요소가 많은 키의 크기는 서버의 추정값입니다",
+    "Export with Related Rows…": "연결된 행까지 내보내기…",
+    "Export with Related Rows": "연결된 행까지 내보내기",
+    "Save…": "저장…",
+    "Mask Values": "값 가리기",
+    "Rows that others refer to are always included.": "다른 행이 가리키는 행은 항상 들어갑니다.",
+    "With a +, there are more rows than the file can have.": "+는 파일에 다 넣을 수 없을 만큼 행이 더 있다는 뜻입니다.",
+    "Letters and digits are replaced by random ones. Values that are not text become NULL.": "글자와 숫자를 다른 것으로 바꿉니다. 글자가 아닌 값은 NULL이 됩니다.",
+    "Skip rows that already exist": "이미 있는 행은 건너뛰기"
   },
   "messages": {
     "another part of it writes too": "다른 부분에서도 데이터를 씁니다",
@@ -2036,6 +2044,8 @@
     "Within a week": "일주일 안",
     "Within 30 days": "30일 안",
     "Later": "그 이후",
-    "Never": "만료 없음"
+    "Never": "만료 없음",
+    "The related rows are too large. Choose fewer rows.": "연결된 행이 너무 큽니다. 더 적은 행을 고르세요.",
+    "The search was stopped": "찾기를 멈췄습니다"
   }
 }

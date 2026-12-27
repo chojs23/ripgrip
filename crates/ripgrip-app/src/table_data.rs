@@ -16,6 +16,7 @@ use ripgrip_db::{
     key_memory::SIZE_TYPE,
     keys::KeyKind,
     navigate::Link,
+    related::ChosenRows,
     shell::field,
     status::Stop,
 };
@@ -114,6 +115,8 @@ pub struct TableData {
     arrangement: Arrangement,
     /// Where edits go. Without it nothing can be changed.
     pub target: Option<Destination>,
+    /// The table that has the rows, also if nothing can be changed. Only if the rows can be found there again.
+    pub home: Option<EditTarget>,
     /// The database that can look for rows again, with another condition.
     pub filtered_by: Option<Engine>,
     /// Lead from the rows to those of other tables.
@@ -225,6 +228,9 @@ impl GridModel for TableData {
     fn stops(&self) -> &'static [Stop] {
         self.stops
     }
+    fn has_related(&self) -> bool {
+        self.home.as_ref().is_some_and(|home| home.engine.has_structure()) && !self.links.is_empty()
+    }
     fn links(&self, row: usize, column: usize) -> Vec<String> {
         let label = |(link, filter): (&Link, String)| format!("{} where {filter}", link.table);
         self.followed(row, column).into_iter().map(label).collect()
@@ -327,12 +333,31 @@ impl TableData {
         self
     }
 
-    /// Sets where edits go, and the table column behind each result column.
-    pub fn set_target(&mut self, target: Option<(EditTarget, Vec<Option<ColumnInfo>>)>) {
-        match target {
-            Some((target, info)) => (self.target, self.info) = (Some(Destination::Table(target)), info),
-            None => self.target = None,
+    /// Sets which table has the rows, and its column behind each result column.
+    pub fn set_home(&mut self, home: Option<(EditTarget, Vec<Option<ColumnInfo>>)>, can_edit: bool) {
+        (self.home, self.target) = (None, None);
+        if let Some((home, info)) = home {
+            self.info = info;
+            self.target = can_edit.then(|| Destination::Table(home.clone()));
+            self.home = Some(home);
         }
+    }
+
+    /// Tells how to find some of the rows again. Those that are not saved yet are left out.
+    pub fn chosen(&self, rows: RangeInclusive<usize>) -> Option<ChosenRows> {
+        let target = self.home.clone()?;
+        let keys: Vec<_> = rows.filter_map(|row| self.key_of(target.engine, self.row(row))).collect();
+        (!keys.is_empty()).then_some(ChosenRows { target, keys })
+    }
+
+    fn key_of(&self, engine: Engine, row: &EditRow) -> Option<RowKey> {
+        let cells = self.info.iter().zip(self.result.columns.iter().zip(&self.result.rows[row.loaded?]));
+        let cells: Vec<_> = cells
+            .filter_map(|(info, (column, value))| {
+                Some((info.as_ref()?, edit::exact(engine, column, Some(value), value)))
+            })
+            .collect();
+        Some(RowKey::new(cells.iter().map(|(info, value)| (*info, value))))
     }
 
     /// The links of a row, with the filter that finds the rows at the other end. Those
@@ -599,15 +624,7 @@ impl TableData {
             Some(Destination::Key(..)) => return self.key_edit().map_or_else(|| Ok(Vec::new()), |edit| edit.to_text()),
             None => return Ok(Vec::new()),
         };
-        let key = |row: &EditRow| {
-            let cells = self.info.iter().zip(self.result.columns.iter().zip(&self.result.rows[row.loaded?]));
-            let cells: Vec<_> = cells
-                .filter_map(|(info, (column, value))| {
-                    Some((info.as_ref()?, edit::exact(target.engine, column, Some(value), value)))
-                })
-                .collect();
-            Some(RowKey::new(cells.iter().map(|(info, value)| (*info, value))))
-        };
+        let key = |row: &EditRow| self.key_of(target.engine, row);
         let cells = |row: &EditRow| -> Vec<(String, NewValue)> {
             let cells = self.info.iter().zip(row.values.iter().zip(&row.edits)).enumerate();
             let cells = cells.filter_map(|(index, (info, (value, edit)))| {
