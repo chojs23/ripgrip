@@ -231,6 +231,10 @@ impl DataView {
         self.source = Some((workspace.clone(), id));
     }
 
+    pub fn source<'a>(&self, cx: &'a App) -> Option<&'a DataSource> {
+        self.source.as_ref().and_then(|(workspace, id)| workspace.read(cx).source(*id))
+    }
+
     /// Shows the colors that the user has given to the rows of this data source, and lets them change these. Not for
     /// rows whose colors already tell something else.
     pub fn keep_colors(&mut self, workspace: &Entity<Workspace>, id: Uuid, cx: &mut Context<Self>) {
@@ -724,8 +728,7 @@ impl DataView {
     /// Submits the changes, after a question if the data source asks before them.
     pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.after_edit(window, cx, |view, window, cx| {
-            let source = view.source.as_ref().and_then(|(workspace, id)| workspace.read(cx).source(*id));
-            let asking = source.filter(|source| source.asks_first()).map(DataSource::title);
+            let asking = view.source(cx).filter(|source| source.asks_first()).map(DataSource::title);
             let has_statements = view.data(cx).statements().is_ok_and(|statements| !statements.is_empty());
             let Some(source) = asking.filter(|_| has_statements) else { return view.send(cx) };
             let rows = counted(view.data(cx).change_count(), "row");

@@ -139,7 +139,7 @@ enum RunKind {
     Submit(Entity<ResultView>),
     /// Statements that may do harm wait for the sizes of their tables.
     Weigh {
-        parts: Vec<Part>,
+        script: Vec<Step>,
         concerns: Concerns,
     },
     Export,
@@ -162,6 +162,7 @@ impl Part {
 }
 
 /// A part with the values of its parameters.
+#[derive(Clone)]
 struct Step {
     part: Part,
     bound: Bound,
@@ -676,7 +677,11 @@ impl ConsoleTab {
             let below = tab.results_below(in_editor.then_some(&*ranges), cx);
             let below: usize = below.iter().map(|result| result.read(cx).data.read(cx).unsaved(cx)).sum();
             let count = if in_editor { below } else { below + tab.output.read(cx).unsaved_to_clear(cx) };
-            tab.replace_results(count, window, cx, move |tab, window, cx| tab.check_and_run(parts.clone(), window, cx));
+            tab.replace_results(count, window, cx, move |tab, window, cx| {
+                tab.with_values(parts.clone(), window, cx, |tab, script, window, cx| {
+                    tab.check_and_run(script, window, cx)
+                });
+            });
         });
     }
 
@@ -747,29 +752,30 @@ impl ConsoleTab {
 
     /// Runs the SQL, after a question if that loses data or makes others wait, or if the data source asks
     /// before each change.
-    fn check_and_run(&mut self, parts: Vec<Part>, window: &mut Window, cx: &mut Context<Self>) {
+    fn check_and_run(&mut self, script: Vec<Step>, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = self.workspace.read(cx);
         let catalog = workspace.shared_catalog(self.source.id);
         // A console in a transaction still has the settings from before a change of them.
         let source = workspace.source(self.source.id).unwrap_or(&self.source);
-        let statements = parts.iter().map(|part| part.sql.as_str());
+        // A value can be SQL as well, such as the call of a routine.
+        let statements = script.iter().map(|step| step.bound.sql.as_str());
         let mut concerns = Concerns::new(statements, source, catalog.as_deref());
         if !settings(cx).asks_before_risks {
             concerns.risks.clear();
         }
         let tables = concerns.tables();
         if tables.is_empty() {
-            return self.ask_and_run(parts, &concerns, &Sizes::default(), window, cx);
+            return self.ask_and_run(script, &concerns, &Sizes::default(), window, cx);
         }
         if !self.is_blocked(cx) {
-            self.start(RunKind::Weigh { parts, concerns }, Command::Weigh(tables), cx);
+            self.start(RunKind::Weigh { script, concerns }, Command::Weigh(tables), cx);
         }
     }
 
     /// Goes on once the sizes of the tables are known. Most changes of a small table are no reason to ask.
     fn weighed(&mut self, result: ripgrip_db::Result<Sizes>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Run { kind: RunKind::Weigh { parts, concerns }, .. }) = &self.run else { return };
-        let (parts, concerns) = (parts.clone(), concerns.clone());
+        let Some(Run { kind: RunKind::Weigh { script, concerns }, .. }) = &self.run else { return };
+        let (script, concerns) = (script.clone(), concerns.clone());
         let sizes = match result {
             Ok(sizes) => sizes,
             Err(error) if error.kind == ErrorKind::Query => Sizes::default(),
@@ -781,12 +787,12 @@ impl ConsoleTab {
             }
         };
         self.stop(window, cx);
-        self.ask_and_run(parts, &concerns, &sizes, window, cx);
+        self.ask_and_run(script, &concerns, &sizes, window, cx);
     }
 
     fn ask_and_run(
         &mut self,
-        parts: Vec<Part>,
+        script: Vec<Step>,
         concerns: &Concerns,
         sizes: &Sizes,
         window: &mut Window,
@@ -794,7 +800,7 @@ impl ConsoleTab {
     ) {
         let (lines, changes) = (concerns.lines(sizes), concerns.changes.clone());
         if lines.is_empty() && changes.is_empty() {
-            return self.run_parts(parts, window, cx);
+            return self.run_script(script, cx);
         }
         let title: SharedString = match () {
             () if !changes.is_empty() => tr!("Run This on {source}?", source = self.source.title()).into(),
@@ -813,38 +819,41 @@ impl ConsoleTab {
             },
             window,
             cx,
-            move |window, cx| {
-                let _ = tab.update(cx, |tab, cx| tab.run_parts(parts.clone(), window, cx));
+            move |_, cx| {
+                let _ = tab.update(cx, |tab, cx| tab.run_script(script.clone(), cx));
             },
         );
     }
 
-    fn run_parts(&mut self, parts: Vec<Part>, window: &mut Window, cx: &mut Context<Self>) {
-        self.with_values(parts, window, cx, |tab, script, cx| {
-            let statements = script.iter().map(|step| step.bound.sql.clone()).collect();
-            let ranges: Vec<_> = script.iter().map(|step| step.part.range()).collect();
-            let in_editor = settings(cx).results_in_editor;
-            let old = if in_editor { tab.results_below(Some(&ranges), cx) } else { tab.results(cx) };
-            // A mistake in the SQL leaves no results. The looks wait until it is corrected.
-            if !old.is_empty() {
-                tab.looks = old.iter().map(|result| result.read(cx).data.read(cx).look(cx)).collect();
-            }
-            if !in_editor {
-                tab.output.update(cx, |output, cx| output.clear(cx));
-                tab.in_editors(cx, SqlEditor::close_outputs);
-                tab.show_output(cx);
-            }
-            let keeper = tab.workspace.read(cx).keeper(&tab.source, cx);
-            let window = RowWindow::first(settings(cx).page_size);
-            let command = Command::Run { statements, window, afresh: true, keeper };
-            tab.start(RunKind::Script(script), command, cx);
-            if let Some(run) = tab.run.as_mut().filter(|_| in_editor) {
-                let places = tab.editor.update(cx, |editor, cx| {
-                    ranges.into_iter().map(|statement| editor.await_output(statement, cx)).collect()
-                });
-                run.below = Some(BelowStatements { places, notes: Vec::new(), results: Vec::new() });
-            }
-        });
+    fn run_script(&mut self, script: Vec<Step>, cx: &mut Context<Self>) {
+        // Another console can have started something while the question was open.
+        if self.is_blocked(cx) {
+            return;
+        }
+        self.remember(&script, cx);
+        let statements = script.iter().map(|step| step.bound.sql.clone()).collect();
+        let ranges: Vec<_> = script.iter().map(|step| step.part.range()).collect();
+        let in_editor = settings(cx).results_in_editor;
+        let old = if in_editor { self.results_below(Some(&ranges), cx) } else { self.results(cx) };
+        // A mistake in the SQL leaves no results. The looks wait until it is corrected.
+        if !old.is_empty() {
+            self.looks = old.iter().map(|result| result.read(cx).data.read(cx).look(cx)).collect();
+        }
+        if !in_editor {
+            self.output.update(cx, |output, cx| output.clear(cx));
+            self.in_editors(cx, SqlEditor::close_outputs);
+            self.show_output(cx);
+        }
+        let keeper = self.workspace.read(cx).keeper(&self.source, cx);
+        let window = RowWindow::first(settings(cx).page_size);
+        let command = Command::Run { statements, window, afresh: true, keeper };
+        self.start(RunKind::Script(script), command, cx);
+        if let Some(run) = self.run.as_mut().filter(|_| in_editor) {
+            let places = self.editor.update(cx, |editor, cx| {
+                ranges.into_iter().map(|statement| editor.await_output(statement, cx)).collect()
+            });
+            run.below = Some(BelowStatements { places, notes: Vec::new(), results: Vec::new() });
+        }
     }
 
     /// Lets the user put an old statement into the editor.
@@ -871,7 +880,8 @@ impl ConsoleTab {
             scope => scope,
         };
         self.choose_parts(scope, window, cx, move |tab, parts, window, cx| {
-            tab.with_values(parts, window, cx, move |tab, script, cx| {
+            tab.with_values(parts, window, cx, move |tab, script, _, cx| {
+                tab.remember(&script, cx);
                 let statements = script.iter().map(|step| step.bound.sql.clone()).collect();
                 tab.output.update(cx, |output, cx| output.clear_plans(cx));
                 tab.show_output(cx);
@@ -886,33 +896,33 @@ impl ConsoleTab {
         parts: Vec<Part>,
         window: &mut Window,
         cx: &mut Context<Self>,
-        then: impl Fn(&mut Self, Vec<Step>, &mut Context<Self>) + Clone + 'static,
+        then: impl Fn(&mut Self, Vec<Step>, &mut Window, &mut Context<Self>) + Clone + 'static,
     ) {
         if self.is_blocked(cx) {
             return;
         }
         self.in_editors(cx, SqlEditor::clear_error);
-        let statements: Vec<String> = parts.iter().map(|part| part.sql.clone()).collect();
-        let original = statements.clone();
+        let statements = parts.iter().map(|part| part.sql.clone()).collect();
         let tab = cx.weak_entity();
         let on_bound = Rc::new(move |bound: Vec<Bound>, answers: Answers, window: &mut Window, cx: &mut App| {
             let script: Vec<_> = parts.iter().cloned().zip(bound).map(|(part, bound)| Step { part, bound }).collect();
-            let (tab, then, original) = (tab.clone(), then.clone(), original.clone());
+            let (tab, then) = (tab.clone(), then.clone());
             // Without parameters this is called while the tab is still busy here.
-            window.defer(cx, move |_, cx| {
+            window.defer(cx, move |window, cx| {
                 let _ = tab.update(cx, |tab, cx| {
                     tab.answers.extend(answers);
-                    tab.remember(&original, cx);
-                    then(tab, script, cx);
+                    then(tab, script, window, cx);
                 });
             });
         });
         ParameterDialog::open(statements, self.answers.clone(), &self.source, &self.workspace, on_bound, window, cx);
     }
 
-    fn remember(&self, statements: &[String], cx: &mut Context<Self>) {
+    /// The history gets what the user has written, without the values of parameters.
+    fn remember(&self, script: &[Step], cx: &mut Context<Self>) {
+        let statements: Vec<String> = script.iter().map(|step| step.part.sql.clone()).collect();
         let store = &self.workspace.read(cx).store;
-        if let Err(error) = store.add_history(self.source.root(), statements, self.source.engine.dialect()) {
+        if let Err(error) = store.add_history(self.source.root(), &statements, self.source.engine.dialect()) {
             cx.emit(Action::error(error.message));
         }
     }

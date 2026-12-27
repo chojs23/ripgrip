@@ -108,3 +108,36 @@ fn a_comparison_asks_for_the_data_source_that_it_changes() {
     app.click("Submit");
     app.until_scalar("SELECT city FROM customers WHERE id = 1", "Busan");
 }
+
+#[test]
+#[ignore = "needs the servers of compose.yaml"]
+fn a_call_that_may_change_something_asks_each_time_it_runs() {
+    let mut app = Driver::open_postgres();
+    ask_before_changes(&mut app, "server");
+    app.key("secondary-shift-l");
+    app.until_label("SQL");
+    app.type_text("CREATE FUNCTION pg_temp.visit(int) RETURNS int LANGUAGE sql AS 'SELECT $1 + 40'");
+    app.key("secondary-enter");
+    app.click("Run");
+    app.until("the question to go", |window| window.find_all_by_label("Run This on server?").is_empty().then_some(()));
+
+    app.click_role(Role::MultilineTextInput, "SQL");
+    app.key("secondary-a");
+    app.type_text("SELECT :visits AS visits");
+    app.key("secondary-enter");
+    app.until_label("Parameters");
+    app.type_text("pg_temp.visit(2)");
+    app.click_role(Role::CheckBox, "SQL");
+    app.click("Run");
+    app.until_label("Run This on server?");
+    app.until_label("SELECT pg_temp.visit(2) AS visits");
+    app.screenshot("ask with the values");
+    app.click("Run");
+    app.until_cell("visits", 0, "42");
+
+    app.click("Reload Page");
+    app.until_label("Run This on server?");
+    app.screenshot("ask to run again");
+    app.click("Run");
+    app.until_label("1-1 of 1");
+}

@@ -21,7 +21,7 @@ use ripgrip_db::{
     compare_results::LoadedRows,
     edit,
     export::{self, FileFormat, Format},
-    navigate,
+    may_change, navigate,
     related::ChosenRows,
     status::Stop,
 };
@@ -32,14 +32,16 @@ use crate::{
     app::OpenCsvFormats,
     backend::{Command, Rows},
     choice_list::ChoiceList,
+    concerns,
     data_view::{DataEvent, DataView, edit_buttons, notes, panel_toggles, picture_toggles, totals, view_options},
     files::choose_new_file,
     grid::GridModel as _,
     language::{self, counted, tr},
+    pick_dialog::one_line,
     settings::{self, settings},
     table_data::{Arrangement, TableData},
     theme::{dp, palette},
-    widgets::{error_bar, icon_button, opens_menu, small_text, toolbar, toolbar_separator},
+    widgets::{ask_showing, error_bar, icon_button, opens_menu, small_text, toolbar, toolbar_separator},
     workspace::Workspace,
 };
 
@@ -186,6 +188,11 @@ impl ResultView {
                 DataEvent::ExportRelated(rows) => cx.emit(ResultRequest::ExportRelated(rows.clone())),
                 DataEvent::Choose(search) => cx.emit(ResultRequest::Choose(search.clone())),
                 DataEvent::Refresh if view.busy || view.error.is_some() => {}
+                DataEvent::Refresh if view.asks_again(cx).is_some() => {
+                    view.data.update(cx, |data, cx| data.set_refresh(None, cx));
+                    view.error = Some(tr!("Not refreshed, as this may change something each time").into());
+                    cx.notify();
+                }
                 DataEvent::Refresh => cx.emit(ResultRequest::Refresh),
                 // Only rows of a table are looked for again.
                 DataEvent::Filter(_) | DataEvent::Summarize { .. } => {}
@@ -303,7 +310,7 @@ impl ResultView {
         }
         cx.emit(Action::info(tr!("Changes to {name} submitted", name = self.title)));
         self.data.update(cx, |view, cx| view.change(cx, TableData::accept));
-        Some(self.page(self.offset(cx), false, cx))
+        self.asks_again(cx).is_none().then(|| self.page(self.offset(cx), false, cx))
     }
 
     pub fn set_error(&mut self, error: Option<String>, cx: &mut Context<Self>) {
@@ -361,10 +368,47 @@ impl ResultView {
     fn load(&mut self, movement: PageMove, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.weak_entity();
         self.data.update(cx, |data, cx| {
-            data.before_loading(window, cx, move |_, cx| {
-                let _ = this.update(cx, |_, cx| cx.emit(ResultRequest::Page(movement)));
+            data.before_loading(window, cx, move |window, cx| {
+                let _ = this.update(cx, |view, cx| {
+                    view.run_again(window, cx, move |_, cx| cx.emit(ResultRequest::Page(movement)));
+                });
             });
         });
+    }
+
+    /// The data source, if the user has to agree each time that this query runs.
+    fn asks_again<'a>(&self, cx: &'a App) -> Option<&'a DataSource> {
+        let source = self.data.read(cx).source(cx).filter(|source| source.asks_first())?;
+        may_change(&self.sql, source.engine).then_some(source)
+    }
+
+    /// Does what runs the query once more, after a question if that can change something.
+    fn run_again(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+    ) {
+        let Some(source) = self.asks_again(cx) else { return then(self, cx) };
+        let title = tr!("Run This on {source}?", source = source.title());
+        let (view, sql) = (cx.weak_entity(), [one_line(&self.sql)]);
+        ask_showing(
+            title,
+            tr!("Run"),
+            dp(560.),
+            move |cx| concerns::changes(&sql, &[], cx),
+            window,
+            cx,
+            move |_, cx| {
+                let _ = view.update(cx, |view, cx| then(view, cx));
+            },
+        );
+    }
+
+    fn copy(&mut self, cx: &mut Context<Self>) {
+        let query = self.repeatable.then(|| self.sql.clone());
+        let result = CopiedResult::new(self.title.clone(), self.result(cx), query, self.engine);
+        cx.emit(ResultRequest::Copy(self.left, result));
     }
 
     fn export(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
@@ -374,15 +418,15 @@ impl ResultView {
                     cx.emit(action);
                 }
             }
-            Target::Table => {
-                let query = self.repeatable.then(|| self.sql.clone());
-                let result = CopiedResult::new(self.title.clone(), self.result(cx), query, self.engine);
-                cx.emit(ResultRequest::Copy(self.left, result));
-            }
+            Target::Table if self.repeatable => self.run_again(window, cx, |view, cx| view.copy(cx)),
+            Target::Table => self.copy(cx),
             Target::File(format) => {
-                choose_new_file(&format.file_name(&self.title), window, cx, move |view, path, _, cx| {
+                choose_new_file(&format.file_name(&self.title), window, cx, move |view, path, window, cx| {
                     if view.repeatable {
-                        cx.emit(ResultRequest::ExportAll { format, path });
+                        let format = format.clone();
+                        view.run_again(window, cx, move |_, cx| {
+                            cx.emit(ResultRequest::ExportAll { format: format.clone(), path: path.clone() });
+                        });
                     } else {
                         let saved = export::save(view.result(cx), &path, format, view.engine, &view.title);
                         cx.emit(exported(saved.map(|outcome| (path, outcome))));

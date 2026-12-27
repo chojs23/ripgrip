@@ -1037,6 +1037,7 @@
     "Copy Names": "이름 복사",
     "Find in Explorer": "탐색기에서 찾기",
     "Not found": "없음",
+    "Not refreshed, as this may change something each time": "실행할 때마다 무언가 바뀔 수 있어 새로고침하지 않았습니다",
     "Copy DDL": "DDL 복사",
     "DDL to Console": "DDL을 콘솔로",
     "DDL of {objects}": "{objects}의 DDL",
