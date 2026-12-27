@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::{
     Result, Store,
-    store::{read_optional, write_atomic},
+    store::{read_optional, write_private},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,7 +61,7 @@ impl Store {
         // Adding only ever appends, so this is the time to drop what is too old.
         if text.lines().count() > 2 * KEPT {
             let lines = entries.iter().rev().map(serde_json::to_string).collect::<serde_json::Result<Vec<_>>>()?;
-            write_atomic(&path, &(lines.join("\n") + "\n"))?;
+            write_private(&path, &(lines.join("\n") + "\n"))?;
         }
         Ok(entries)
     }
