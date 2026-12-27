@@ -1286,6 +1286,8 @@ fn a_table_is_created_and_changed() {
     app.screenshot("modify-table");
     app.key("enter");
     app.until_scalar("SELECT group_concat(name) FROM pragma_table_info('visits')", "id,customer,note");
+    // The new column is there a moment before the dialog closes, which would still get the next key.
+    app.until("the dialog to close", |window| window.find_all_by_label("Modify Table visits").is_empty().then_some(()));
     // The dialog starts with what the explorer knows.
     app.key("right");
     app.open_tree_item("columns");
@@ -1952,8 +1954,13 @@ fn a_client_of_a_server_can_be_disconnected() {
 
     // The list renews itself, and the selection follows its client to another row.
     drop(first);
-    app.cx.advance_clock(Duration::from_secs(5));
-    app.until("the first client to go", |window| window.find_all_by_label("stop-first").is_empty().then_some(()));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !app.act(|window, _| window.find_all_by_label("stop-first").is_empty()) {
+        assert!(Instant::now() < deadline, "the first client is still there");
+        // The server can need a moment to notice, so one more list may not be enough.
+        app.cx.advance_clock(Duration::from_secs(5));
+        std::thread::sleep(Duration::from_millis(10));
+    }
     app.screenshot("stop selected");
     app.click("Disconnect Session");
     app.until_label("Cancel");

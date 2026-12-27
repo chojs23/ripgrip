@@ -1387,7 +1387,10 @@ async fn tells_how_it_is_doing(server: Server) {
         }
         Server::Sqlite => {}
         Server::Mssql => _ = run(&mut other, "DBCC FREEPROCCACHE").await,
-        Server::Cockroach => _ = run(&mut other, "SELECT pg_sleep(0.3) AS visits").await,
+        Server::Cockroach => {
+            run(&mut other, "SELECT crdb_internal.reset_sql_stats()").await;
+            run(&mut other, "SELECT pg_sleep(0.3) AS visits").await;
+        }
         _ => {
             run(&mut other, "TRUNCATE TABLE performance_schema.events_statements_summary_by_digest").await;
             run(&mut other, "SELECT sleep(0.3) AS visits").await;
@@ -1401,12 +1404,17 @@ async fn tells_how_it_is_doing(server: Server) {
         let query = statements.columns.iter().position(|column| column.name == "query").unwrap();
         statements.rows.iter().any(|row| row[query].display().unwrap().contains("visits"))
     };
-    // This server forgets a statement as soon as it needs the memory for something else.
     for _ in 0..20 {
-        if server != Server::Mssql || knows_visits(&status) {
+        if !matches!(server, Server::Mssql | Server::Cockroach) || knows_visits(&status) {
             break;
         }
-        run(&mut other, "SELECT COUNT_BIG(*) AS visits FROM GENERATE_SERIES(1, 20000000)").await;
+        if server == Server::Mssql {
+            // It forgets a statement as soon as it needs the memory for something else.
+            run(&mut other, "SELECT COUNT_BIG(*) AS visits FROM GENERATE_SERIES(1, 20000000)").await;
+        } else {
+            // CockroachDB counts a statement some time after it has run.
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
         status = session.status().await.unwrap();
     }
     let fact = |name: &str| status.facts.iter().find(|fact| fact.name == name).map(|fact| fact.measure.clone());
