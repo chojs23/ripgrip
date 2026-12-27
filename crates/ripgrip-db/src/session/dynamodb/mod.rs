@@ -388,5 +388,6 @@ fn table(name: &str, found: &TableDescription) -> Table {
             .chain(local.map(|found| index(found.index_name(), found.key_schema(), found.projection())))
             .collect(),
         foreign_keys: Vec::new(),
+        virtual_keys: Vec::new(),
     }
 }

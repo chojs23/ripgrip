@@ -11,7 +11,8 @@ fn column(name: &str, type_name: &str) -> ColumnInfo {
 }
 
 fn table(name: &str, columns: Vec<ColumnInfo>, foreign_keys: Vec<ForeignKey>) -> Table {
-    Table { name: name.into(), kind: TableKind::Table, comment: None, columns, indexes: Vec::new(), foreign_keys }
+    let (indexes, virtual_keys) = (Vec::new(), Vec::new());
+    Table { name: name.into(), kind: TableKind::Table, comment: None, columns, indexes, foreign_keys, virtual_keys }
 }
 
 /// Customers with orders.

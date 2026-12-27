@@ -36,7 +36,7 @@ const CHECK_WIDTH: Rems = dp(52.);
 const REMOVE_WIDTH: Rems = dp(28.);
 
 /// Menus with more tables than this are slow to open and to read. Typing still works.
-const MAX_CHOICES: usize = 200;
+pub const MAX_CHOICES: usize = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Section {
@@ -500,7 +500,7 @@ fn remove_button(id: usize, label: &'static str, cx: &Context<TableForm>, remove
 }
 
 /// Opens a list, and puts the chosen text into the field.
-fn choices(
+pub fn choices(
     id: (&'static str, usize),
     label: &'static str,
     options: Vec<SharedString>,

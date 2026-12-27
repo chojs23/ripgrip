@@ -14,7 +14,7 @@ use std::{
 use ripgrip_db::{
     Catalog, Charset, Collector, Column, ColumnInfo, Credentials, CsvStyle, DataSource, DbObject, Engine, ErrorKind,
     Finish, ForeignKey, Index, Language, LineBreak, ObjectKind, Outcome, Reader, ResultSet, RoutineKind, Session,
-    SqlLog, Ssh, Store, TableKind, TlsFiles, TlsMode, Tunnels, Value, ValueKind, Window,
+    SqlLog, Ssh, Store, TableKind, TlsFiles, TlsMode, Tunnels, Value, ValueKind, VirtualKeys, Window,
     change::{self, Item, PartKind},
     checkup::{self, Check, Finding},
     choices::ChoicesFrom,
@@ -1828,7 +1828,8 @@ async fn rows_bring_along_what_belongs_to_them(server: Server) {
     let (results, _) = session.query("SELECT * FROM staff WHERE id = 3", Window::ALL).await.unwrap();
     let key = RowKey::new(staff.columns.iter().zip(&results[0].rows[0]));
     let place = EditTarget { engine, schema: full.schema.clone(), table: "staff".into() };
-    let related = session.find_related(&ChosenRows { target: place, keys: vec![key] }, |_| true).await.unwrap();
+    let chosen = ChosenRows { target: place, keys: vec![key] };
+    let related = session.find_related(&chosen, &VirtualKeys::new(), |_| true).await.unwrap();
     let place = |name: &str| {
         let is_it = |table: &RelatedTable| table.schema == full.schema && table.info.name == name;
         related.tables().iter().position(is_it).unwrap()

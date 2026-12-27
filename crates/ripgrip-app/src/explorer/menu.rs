@@ -24,7 +24,7 @@ use uuid::Uuid;
 
 use super::{
     Key,
-    tree::{Node, Target, ddl_of, names, open_object, opening, removal, search_scope},
+    tree::{Node, Target, ddl_of, names, new_virtual_key, open_object, opening, removal, search_scope},
 };
 use crate::{
     action::{Action, DdlPlace},
@@ -52,7 +52,10 @@ fn entry(label: impl Into<SharedString>, action: Action, emit: impl Fn(Action, &
         Action::Rename { .. } | Action::EditSource(_) | Action::RenameSourceFolder(_) => Some(Box::new(Key::Rename)),
         Action::ShiftSources { up: true, .. } => Some(Box::new(Key::MoveUp)),
         Action::ShiftSources { up: false, .. } => Some(Box::new(Key::MoveDown)),
-        Action::Drop { .. } | Action::RemoveSources(_) | Action::DeleteConsoles(_) => Some(Box::new(Key::Drop)),
+        Action::Drop { .. }
+        | Action::RemoveSources(_)
+        | Action::DeleteConsoles(_)
+        | Action::RemoveVirtualKeys { .. } => Some(Box::new(Key::Drop)),
         Action::Copy(_) | Action::CopySources(_) => Some(Box::new(Copy)),
         _ => None,
     };
@@ -294,6 +297,7 @@ fn open_menu(
     let copy_name = || entry_without_key(tr!("Copy Name"), Action::Copy(node.label.to_string()), emit.clone());
     let search = find_in_data(std::slice::from_ref(node), engine).filter(|_| !joins);
     let beside = opening(node).map(|action| item(tr!("Open in Right Split"), Action::OpenBeside(Box::new(action))));
+    let virtual_key = virtual_key(std::slice::from_ref(node), engine);
     let source = node.source;
     let menu = menu.min_w(px(180.));
     let arrange = |menu: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>| match arrangement {
@@ -410,10 +414,16 @@ fn open_menu(
                             menu.item(item(tr!("Dump to SQL File…"), Action::Dump { source, schema, table }))
                         })
                 })
+                .when_some(virtual_key, |menu, add| menu.item(item(tr!("Add Virtual Foreign Key…"), add)))
                 .separator()
                 .item(item(tr!("Copy Name"), Action::Copy(object.name.clone())))
         }
-        Target::Part(_) => menu.item(item(tr!("Copy"), Action::Copy(node.label.to_string()))),
+        Target::Part(_) => menu
+            .when_some(virtual_key, |menu, add| menu.item(item(tr!("Add Virtual Foreign Key…"), add)))
+            .item(item(tr!("Copy"), Action::Copy(node.label.to_string()))),
+        Target::VirtualKey(..) => menu
+            .item(item(tr!("Copy"), Action::Copy(node.label.to_string())))
+            .when_some(removal(std::slice::from_ref(node)), |menu, remove| menu.item(item(tr!("Remove"), remove))),
         // The key leaves messages out.
         Target::Message => {
             menu.item(entry_without_key(tr!("Copy"), Action::Copy(node.label.to_string()), emit.clone()))
@@ -466,10 +476,14 @@ fn several_menu(
         .when_some(engine.and_then(|engine| find_in_data(nodes, engine)), |menu, search| {
             menu.item(item(tr!("Find in Data…"), vec![search]))
         })
+        .when_some(engine.and_then(|engine| virtual_key(nodes, engine)), |menu, add| {
+            menu.item(item(tr!("Add Virtual Foreign Key…"), vec![add]))
+        })
         .when_some(arrangement, |menu, arrangement| arrangement.items(menu.separator(), emit.clone(), window, cx))
         .when_some(removal, |menu, removal| {
             let label = match removal {
                 Action::RemoveSources(_) => tr!("Remove…"),
+                Action::RemoveVirtualKeys { .. } => tr!("Remove"),
                 Action::DeleteConsoles(_) => tr!("Delete…"),
                 _ => tr!("Drop…"),
             };
@@ -480,6 +494,11 @@ fn several_menu(
 fn find_in_data(nodes: &[Node], engine: Engine) -> Option<Action> {
     let (source, scope) = search_scope(nodes).filter(|_| engine.is_relational())?;
     Some(Action::FindInData { source, scope })
+}
+
+/// The others do not say which column of a table a value comes from, so nothing could be followed.
+fn virtual_key(nodes: &[Node], engine: Engine) -> Option<Action> {
+    new_virtual_key(nodes).filter(|_| engine.is_relational())
 }
 
 /// The statements that a table can start with, laid out as the user likes it.

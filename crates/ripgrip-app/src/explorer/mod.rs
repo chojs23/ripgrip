@@ -54,7 +54,7 @@ use tree::{Folder, Node, NodeId, Target, Tree, ddl_of, names, opening, removal, 
 
 pub use dragged::DraggedNames;
 pub use menu::new_source_menu;
-pub use tree::{column_look, foreign_key_detail, index_detail, object_icon, open_object};
+pub use tree::{column_look, foreign_key_detail, foreign_key_icon, index_detail, object_icon, open_object};
 
 const CONTEXT: &str = "Explorer";
 

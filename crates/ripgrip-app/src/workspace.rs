@@ -7,8 +7,8 @@ use std::{
 
 use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use ripgrip_db::{
-    Catalog, Console, Credentials, DataSource, DbError, DbObject, Engine, HiddenSchemas, ObjectKind, Result, Schema,
-    Settings, Store, Table,
+    Catalog, Console, Credentials, DataSource, DbError, DbObject, Engine, ForeignKey, HiddenSchemas, ObjectKind,
+    Result, Schema, Settings, Store, Table, VirtualKeys,
     complete::object_name,
     joined,
     portable::{Imported, Portable},
@@ -228,6 +228,29 @@ impl Workspace {
         self.catalog(source)?.schemas.iter().find(|s| s.name == schema)?.tables.iter().find(|t| t.name == table)
     }
 
+    /// Changes the foreign keys of a table that only the user knows. Every panel then follows, as if the database had
+    /// them.
+    pub fn change_virtual_keys(
+        &mut self,
+        source: Uuid,
+        table: &DbObject,
+        change: impl FnOnce(&mut Vec<ForeignKey>),
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        let Some(source) = self.source(source).cloned() else { return Ok(()) };
+        // Nobody could write the keys again from memory, so a file that cannot be read has to stay as it is.
+        let mut all: VirtualKeys = self.store.notes_of(&source)?;
+        let keys = all.entry(table.schema.clone()).or_default().entry(table.name.clone()).or_default();
+        change(keys);
+        self.store.save_table_note(&source, &table.schema, &table.name, keys)?;
+        if let Some(catalog) = self.states.get_mut(&source.id).and_then(|state| state.catalog.as_mut()) {
+            Arc::make_mut(catalog).set_virtual_keys(&all);
+        }
+        self.sources_changed();
+        cx.notify();
+        Ok(())
+    }
+
     /// Adds the source, or replaces the one with the same id.
     pub fn put(&mut self, source: DataSource, passwords: &Credentials, cx: &mut Context<Self>) -> Result<()> {
         let old = self.sources.iter_mut().find(|s| s.id == source.id);
@@ -377,7 +400,10 @@ impl Workspace {
         }
     }
 
-    fn loaded(&mut self, id: Uuid, result: Result<Catalog>, cx: &mut Context<Self>) {
+    fn loaded(&mut self, id: Uuid, mut result: Result<Catalog>, cx: &mut Context<Self>) {
+        if let (Ok(catalog), Some(source)) = (&mut result, self.source(id)) {
+            catalog.set_virtual_keys(&self.store.notes_of(source).unwrap_or_default());
+        }
         let Some(state) = self.states.get_mut(&id) else { return };
         if let Some((_, task)) = state.loading.take() {
             LongTask::end(&task, result.as_ref().err().map(|error| error.message.as_str()), cx);

@@ -80,7 +80,8 @@ impl ChoicesFrom {
         let mut columns = keys.iter().map(find).collect::<Option<Vec<_>>>()?;
         columns.extend(name_of(engine, table, &columns));
         let columns = columns.into_iter().cloned().collect();
-        let table = Table { columns, indexes: Vec::new(), foreign_keys: Vec::new(), ..table.clone() };
+        let (indexes, foreign_keys, virtual_keys) = (Vec::new(), Vec::new(), Vec::new());
+        let table = Table { columns, indexes, foreign_keys, virtual_keys, ..table.clone() };
         Some(Self::Rows { schema: schema.to_owned(), table, keys: keys.len() })
     }
 }

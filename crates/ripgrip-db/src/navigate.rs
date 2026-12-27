@@ -66,7 +66,7 @@ pub fn links(result: &ResultSet, engine: Engine, catalog: &Catalog) -> Vec<Link>
     let (mut references, mut referring) = (Vec::new(), Vec::new());
     for schema in &catalog.schemas {
         for table in &schema.tables {
-            for key in &table.foreign_keys {
+            for key in table.relations() {
                 // SQLite does not say which columns `REFERENCES customers` means.
                 let target = catalog.table(Some(&key.target_schema), &key.target_table);
                 let targets = match target {

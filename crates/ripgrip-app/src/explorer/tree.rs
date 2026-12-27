@@ -115,6 +115,8 @@ pub(super) enum Target {
     Tables(String),
     /// A column, index or key of a table.
     Part(Item),
+    /// A foreign key of this table that the database does not have.
+    VirtualKey(DbObject, ForeignKey),
     Folder,
     Message,
 }
@@ -422,10 +424,13 @@ impl Tree<'_> {
                     details.into_iter().flatten().collect::<Vec<_>>().join("  ");
             }
         }
-        if let Some((folder, depth)) = folder_for(self, Folder::ForeignKeys, table.foreign_keys.len()) {
-            for key in &table.foreign_keys {
-                let target = part(&key.name, PartKind::ForeignKey);
-                let node = self.push(folder.with(&key.name), depth, IconName::Link, colors.link, &key.name, target);
+        if let Some((folder, depth)) = folder_for(self, Folder::ForeignKeys, table.relations().count()) {
+            for key in table.relations() {
+                let (id, target) = match table.virtual_keys.contains(key) {
+                    true => (folder.with(key), Target::VirtualKey(object.clone(), key.clone())),
+                    false => (folder.with(&key.name), part(&key.name, PartKind::ForeignKey)),
+                };
+                let node = self.push(id, depth, foreign_key_icon(table, key), colors.link, &key.name, target);
                 if look.details {
                     node.detail = foreign_key_detail(key);
                 }
@@ -471,6 +476,10 @@ pub fn column_look(column: &ColumnInfo, colors: &Palette) -> (IconName, Hsla, St
     (icon, tint, detail)
 }
 
+pub fn foreign_key_icon(table: &Table, key: &ForeignKey) -> IconName {
+    if table.virtual_keys.contains(key) { IconName::Spline } else { IconName::Link }
+}
+
 pub fn foreign_key_detail(key: &ForeignKey) -> String {
     format!("({}) → {} ({})", key.columns.join(", "), key.target_table, key.target_columns.join(", "))
 }
@@ -504,6 +513,27 @@ pub(super) fn ddl_of(nodes: &[Node], to: DdlPlace) -> Option<Action> {
         _ => None,
     });
     Some(Action::TakeDdl { source, objects: objects.collect::<Option<_>>()?, to })
+}
+
+/// Asks where a table leads to, or these columns of one.
+pub(super) fn new_virtual_key(nodes: &[Node]) -> Option<Action> {
+    let source = nodes.first()?.source;
+    let (table, columns) = match &nodes[0].target {
+        Target::Object(table) if nodes.len() == 1 && matches!(table.kind, ObjectKind::Table(_)) => (table, Vec::new()),
+        Target::Part(Item::Part { table, .. }) => {
+            let columns = nodes.iter().map(|node| match &node.target {
+                Target::Part(Item::Part { table: own, name, kind: PartKind::Column })
+                    if (node.source, own) == (source, table) =>
+                {
+                    Some(name.clone())
+                }
+                _ => None,
+            });
+            (table, columns.collect::<Option<_>>()?)
+        }
+        _ => return None,
+    };
+    Some(Action::AddVirtualKey { source, table: table.clone(), columns })
 }
 
 /// Where to look for a text, if all of these are in one database and have tables.
@@ -540,6 +570,13 @@ pub(super) fn removal(nodes: &[Node]) -> Option<Action> {
                 _ => None,
             });
             Some(Action::DeleteConsoles(consoles.collect::<Option<_>>()?))
+        }
+        Target::VirtualKey(..) => {
+            let keys = nodes.iter().map(|node| match &node.target {
+                Target::VirtualKey(table, key) if node.source == first.source => Some((table.clone(), key.clone())),
+                _ => None,
+            });
+            Some(Action::RemoveVirtualKeys { source: first.source, keys: keys.collect::<Option<_>>()? })
         }
         _ => {
             let items = nodes.iter().map(|node| node.target.item().filter(|_| node.source == first.source));

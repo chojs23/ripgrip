@@ -40,8 +40,8 @@ use gpui_kit::{
     px, size,
 };
 use ripgrip_db::{
-    Console, DataSource, DbError, DbObject, Ended, Engine, ErrorKind, Look, ObjectKind, Outcome, Panel, PanelLayout,
-    RunScope, SavedTab, SecretStore, Settings, Store, TabContent, TableKind, WindowState, change::Item,
+    Console, DataSource, DbError, DbObject, Ended, Engine, ErrorKind, ForeignKey, Look, ObjectKind, Outcome, Panel,
+    PanelLayout, RunScope, SavedTab, SecretStore, Settings, Store, TabContent, TableKind, WindowState, change::Item,
     related::ChosenRows, source_folders,
 };
 use uuid::Uuid;
@@ -119,6 +119,7 @@ use crate::{
     theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, dp, palette},
     tool_dialog::ToolForm,
     undo_tab::UndoTab,
+    virtual_key_dialog::VirtualKeyDialog,
     widgets::{Question, ask, icon_button, opens_menu, tell, text_button},
     work_dialog::Done,
     workspace::Workspace,
@@ -680,6 +681,21 @@ impl MainWindow {
                     });
                 };
                 TableForm::open(schema.clone(), old, source, &workspace, on_done, window, cx);
+            }
+            Action::AddVirtualKey { source, table, columns } => {
+                let (app, id, object) = (cx.weak_entity(), *source, table.clone());
+                let on_ok = move |key: ForeignKey, cx: &mut App| {
+                    let _ = app.update(cx, |app, cx| {
+                        app.say(Status { text: tr!("{name} created", name = key.name), is_error: false }, cx);
+                        app.change_virtual_keys(id, &object, |keys| keys.push(key), cx);
+                    });
+                };
+                VirtualKeyDialog::open(id, table.clone(), columns, &self.workspace, on_ok, window, cx);
+            }
+            Action::RemoveVirtualKeys { source, keys } => {
+                for (table, key) in keys {
+                    self.change_virtual_keys(*source, table, |known| known.retain(|other| other != key), cx);
+                }
             }
             Action::NewSchema(id) => {
                 let Some(source) = self.writable(*id, cx) else { return };
@@ -1301,6 +1317,20 @@ impl MainWindow {
             }
             cx.notify();
         });
+    }
+
+    fn change_virtual_keys(
+        &mut self,
+        source: Uuid,
+        table: &DbObject,
+        change: impl FnOnce(&mut Vec<ForeignKey>),
+        cx: &mut Context<Self>,
+    ) {
+        let changed =
+            self.workspace.update(cx, |workspace, cx| workspace.change_virtual_keys(source, table, change, cx));
+        if let Err(error) = changed {
+            self.show(Err(error), cx);
+        }
     }
 
     fn hide_schemas(&mut self, source: Uuid, hidden: BTreeSet<String>, cx: &mut Context<Self>) {

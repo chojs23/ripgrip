@@ -161,6 +161,7 @@ impl DataSearchTab {
                 if let Some(source) = workspace.read(cx).source(tab.source.id) {
                     tab.source = source.clone();
                 }
+                tab.find_links(cx);
                 cx.notify();
             }),
         ];
@@ -333,6 +334,14 @@ impl DataSearchTab {
         (0..self.tables.len()).filter(|index| self.tables[*index].is_shown()).collect()
     }
 
+    /// Finds the rows of other tables that belong to the rows in the grid.
+    fn find_links(&self, cx: &mut Context<Self>) {
+        let catalog = self.workspace.read(cx).catalog(self.source.id);
+        let result = &self.data.read(cx).data(cx).result;
+        let links = catalog.map(|catalog| links(result, self.source.engine, catalog)).unwrap_or_default();
+        self.data.update(cx, |view, cx| view.change(cx, |data| data.links = links));
+    }
+
     fn select(&mut self, selected: Option<usize>, cx: &mut Context<Self>) {
         self.selected = selected;
         let chosen = selected.map(|index| &self.tables[index]);
@@ -344,12 +353,6 @@ impl DataSearchTab {
             let found = search.found(engine, table, rows);
             first = found.first().copied();
             data = TableData::of_query(rows.clone(), Arrangement::default());
-            data.links = self
-                .workspace
-                .read(cx)
-                .catalog(self.source.id)
-                .map(|catalog| links(rows, engine, catalog))
-                .unwrap_or_default();
             data.found = found.into_iter().collect();
         }
         self.data.update(cx, |view, cx| {
@@ -360,6 +363,7 @@ impl DataSearchTab {
                 view.grid.update(cx, |grid, cx| grid.show(row, column, cx));
             }
         });
+        self.find_links(cx);
         cx.notify();
     }
 

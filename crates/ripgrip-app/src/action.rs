@@ -1,7 +1,7 @@
 use std::{path::PathBuf, sync::Arc};
 
 use ripgrip_db::{
-    Bookmark, Console, DbObject, Engine, Panel, ResultSet, SavedTab, Secret, SourceColor, change::Item,
+    Bookmark, Console, DbObject, Engine, ForeignKey, Panel, ResultSet, SavedTab, Secret, SourceColor, change::Item,
     grants::Securable, key_commands::span_text, keys::KeyKind, related::ChosenRows, source_folders::Moved,
     undo::Change,
 };
@@ -130,6 +130,17 @@ pub enum Action {
         source: Uuid,
         schema: String,
         table: Option<String>,
+    },
+    /// Asks where these columns of a table lead to. Only the app knows it then, and not the database.
+    AddVirtualKey {
+        source: Uuid,
+        table: DbObject,
+        columns: Vec<String>,
+    },
+    /// Forgets these, each with its table.
+    RemoveVirtualKeys {
+        source: Uuid,
+        keys: Vec<(DbObject, ForeignKey)>,
     },
     NewSchema(Uuid),
     /// Opens a tab that shows what differs between this schema and another one.

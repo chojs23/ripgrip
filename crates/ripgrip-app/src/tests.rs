@@ -34,6 +34,7 @@ mod splits;
 mod summary;
 mod tasks;
 mod undo;
+mod virtual_keys;
 mod windows;
 
 use std::{

@@ -130,6 +130,7 @@ impl Connection {
                 columns,
                 indexes: indexes.iter().map(index_of).collect(),
                 foreign_keys: Vec::new(),
+                virtual_keys: Vec::new(),
             };
             tables.push((index, database, table));
         }

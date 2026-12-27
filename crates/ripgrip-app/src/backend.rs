@@ -22,7 +22,7 @@ use gpui_kit::{App, AppContext as _, Context, Entity, Task, Window as UiWindow};
 use ripgrip_db::{
     Canceller, Catalog, Credentials, DataSource, DbError, DbObject, ErrorKind, Finish, LogEntry, MemorySecrets,
     Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Store, Table, Times,
-    Tunnels, Window,
+    Tunnels, VirtualKeys, Window,
     change::ModuleText,
     channels::Heard,
     checkup::Checkup,
@@ -496,8 +496,9 @@ pub enum Command {
     ReadFolders(Option<Vec<u8>>),
     /// Goes on measuring the keys of Redis, up to this many.
     MeasureKeys(Box<KeyMemory>, u64),
-    /// Finds the rows of other tables that belong to these. It stops when the handle is dropped.
-    FindRelated(Box<ChosenRows>),
+    /// Finds the rows of other tables that belong to these, also through virtual keys. It stops when the handle is
+    /// dropped.
+    FindRelated(Box<ChosenRows>, VirtualKeys),
     /// Finds out what fits into a table. It stops when the handle is dropped.
     Learn(DbObject),
     /// Listens to channels of Redis. The session does nothing else until its handle is dropped, or
@@ -864,10 +865,10 @@ impl Actor {
                     self.drop_broken(&result);
                     self.emit(Event::KeysMeasured(result));
                 }
-                Command::FindRelated(rows) => {
+                Command::FindRelated(rows, keys) => {
                     let progress = self.progress(Arc::default());
                     let result = match self.session().await {
-                        Ok(session) => session.find_related(&rows, progress).await.map(Box::new),
+                        Ok(session) => session.find_related(&rows, &keys, progress).await.map(Box::new),
                         Err(error) => Err(error),
                     };
                     // It has settings now that only fit such a search.

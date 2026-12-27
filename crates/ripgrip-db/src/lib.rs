@@ -142,7 +142,7 @@ pub use source::{DataSource, Engine, SourceColor, Times, TlsFiles, TlsMode};
 pub use source_url::UrlExtras;
 pub use sql_log::{Answer, LogEntry, LogStep, OnStep, SqlLog, exact_time, local_time, loggable};
 pub use store::{Console, HiddenSchemas, Store, WindowState};
-pub use table_notes::{ColumnLayout, TableNote, UsedFilters};
+pub use table_notes::{ColumnLayout, TableNote, TableNotes, UsedFilters, VirtualKeys};
 pub use tabs::{SavedGroup, SavedLayout, SavedSplit, SavedTab, SavedTabs, SavedWindow, TabContent};
 pub use text_file::{Charset, LineBreak, TextFormat};
 pub use tunnel::{Ssh, Tunnels};

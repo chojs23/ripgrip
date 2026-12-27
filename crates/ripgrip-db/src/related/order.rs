@@ -58,8 +58,11 @@ impl Related {
             }
             let circle = &path[seen.get(&place).copied().unwrap_or_default()..];
             let can_be_empty = |&&((table, _), index): &&(Place, usize)| !self.tables[table].emptied(index).is_empty();
-            let link = circle.iter().find(can_be_empty);
-            if let Some(&(place, index)) = link {
+            // Nobody checks a virtual one, so its row can come too early.
+            let is_free = |&&((table, _), index): &&(Place, usize)| self.tables[table].references[index].is_virtual;
+            let free = circle.iter().find(is_free);
+            let link = free.or_else(|| circle.iter().find(can_be_empty));
+            if let Some(&(place, index)) = link.filter(|_| free.is_none()) {
                 order.late.entry(place).or_default().push(index);
             }
             // If none can be empty, the other database has to check the keys at the end. It only got the rows

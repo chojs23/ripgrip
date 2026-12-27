@@ -69,6 +69,8 @@ struct Reference {
     columns: Vec<usize>,
     target: usize,
     target_columns: Vec<usize>,
+    /// No database checks it.
+    is_virtual: bool,
 }
 
 struct Row {
@@ -132,9 +134,13 @@ impl Related {
     pub fn masking(&self, table: usize, column: usize) -> Option<Masking> {
         let RelatedTable { info, columns, references, .. } = &self.tables[table];
         let (kind, info) = (columns.get(column)?.kind, &info.columns[column]);
-        let is_target = |reference: &Reference| reference.target == table && reference.target_columns.contains(&column);
+        // A virtual key is no reason to show somebody's address. The same text still becomes the same one everywhere.
+        let is_source = |reference: &Reference| !reference.is_virtual && reference.columns.contains(&column);
+        let is_target = |reference: &Reference| {
+            !reference.is_virtual && reference.target == table && reference.target_columns.contains(&column)
+        };
         let is_key = info.primary_key
-            || references.iter().any(|reference| reference.columns.contains(&column))
+            || references.iter().any(is_source)
             || self.tables.iter().flat_map(|table| &table.references).any(is_target);
         // The server only takes what is in the list of such a type.
         let has_list = ["enum(", "set("].iter().any(|list| info.type_name.to_lowercase().starts_with(list));

@@ -75,6 +75,8 @@ pub struct Link {
     /// Positions in [`Diagram::boxes`], each with the one of the first column in there.
     pub from: (usize, usize),
     pub to: (usize, usize),
+    /// The database does not have it.
+    pub is_virtual: bool,
     /// Points on the way that keep the line off other boxes.
     way: Vec<Point>,
 }
@@ -143,7 +145,7 @@ impl Diagram {
             tables.iter().enumerate().map(|(index, (schema, table))| ((*schema, &*table.name), index)).collect();
         let keys = tables.iter().enumerate().flat_map(|(from, (_, table))| {
             let target = |key: &ForeignKey| positions.get(&(&*key.target_schema, &*key.target_table)).copied();
-            table.foreign_keys.iter().filter_map(move |key| Some((from, target(key)?, key)))
+            table.relations().filter_map(move |key| Some((from, target(key)?, key)))
         });
         let keys: Vec<(usize, usize, &ForeignKey)> = keys.collect();
 
@@ -157,7 +159,7 @@ impl Diagram {
         };
         let boxes = tables.iter().zip(&linked).map(|((schema, table), linked)| {
             let name = if schema == home { table.name.clone() } else { format!("{schema}.{}", table.name) };
-            let is_foreign = |name: &String| table.foreign_keys.iter().any(|key| key.columns.contains(name));
+            let is_foreign = |name: &String| table.relations().any(|key| key.columns.contains(name));
             let columns = table.columns.iter();
             let shown = columns.filter(|c| !keys_only || c.primary_key || linked.contains(&*c.name));
             let rows = shown.map(|column| Row {
@@ -179,6 +181,7 @@ impl Diagram {
             name: key.name.clone(),
             from: (*from, row(*from, &key.columns)),
             to: (*to, row(*to, &key.target_columns)),
+            is_virtual: tables[*from].1.virtual_keys.contains(key),
             way: Vec::new(),
         });
         let links = links.collect();
@@ -288,11 +291,10 @@ fn chosen<'a>(catalog: &'a Catalog, scope: &Scope) -> Vec<(&'a str, &'a Table)> 
     };
     let centre: Vec<&Table> = all.iter().filter(|table| is_in(table)).map(|(_, table)| *table).collect();
     let is_near = |(schema, table): &(&str, &Table)| {
-        let is_parent =
-            centre.iter().flat_map(|near| &near.foreign_keys).any(|key| is_target(key, schema, &table.name));
+        let is_parent = centre.iter().flat_map(|near| near.relations()).any(|key| is_target(key, schema, &table.name));
         let is_child = match scope {
             Scope::Schema(_) => false,
-            Scope::Table { schema, table: name } => table.foreign_keys.iter().any(|key| is_target(key, schema, name)),
+            Scope::Table { schema, table: name } => table.relations().any(|key| is_target(key, schema, name)),
         };
         is_parent || is_child
     };

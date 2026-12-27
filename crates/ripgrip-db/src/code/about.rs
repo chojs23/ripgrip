@@ -122,7 +122,7 @@ fn facts(table: &Table, column: &ColumnInfo) -> String {
     } else if let Some(default) = &column.default {
         let _ = write!(facts, ", default {default}");
     }
-    for key in &table.foreign_keys {
+    for key in table.relations() {
         let Some(position) = key.columns.iter().position(|own| own.eq_ignore_ascii_case(&column.name)) else {
             continue;
         };

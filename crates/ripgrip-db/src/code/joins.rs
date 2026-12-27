@@ -24,7 +24,7 @@ pub(crate) fn conditions(engine: Engine, joined: &Side, other: &Side) -> Vec<Str
     let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
     let mut found = Vec::new();
     let mut add = |from: &Side, to: &Side, is_turned: bool| {
-        for key in &from.table.foreign_keys {
+        for key in from.table.relations() {
             if !same(&key.target_schema, &to.schema.name) || !same(&key.target_table, &to.table.name) {
                 continue;
             }
@@ -64,7 +64,7 @@ pub(crate) fn related<'a>(catalog: &'a Catalog, other: &Side) -> Vec<(&'a Schema
     let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
     let has_key = |from: (&Schema, &Table), to: (&Schema, &Table)| {
         let fits = |key: &ForeignKey| same(&key.target_schema, &to.0.name) && same(&key.target_table, &to.1.name);
-        from.1.foreign_keys.iter().any(fits)
+        from.1.relations().any(fits)
     };
     let own = (other.schema, other.table);
     let all = catalog.schemas.iter().flat_map(|schema| schema.tables.iter().map(move |table| (schema, table)));
@@ -103,6 +103,19 @@ fn by_name<'a>(from: &'a Table, to: &'a Table) -> impl Iterator<Item = (&'a str,
         .flat_map(move |key| from.columns.iter().filter_map(fits).map(move |column| (column, key.name.as_str())));
     // In a table of its own the column is the key itself.
     columns.filter(move |_| !std::ptr::eq(from, to))
+}
+
+/// The table that a column is named after, such as `customers` for `customer_id`. One in the same schema comes first.
+pub fn named_after<'a>(
+    catalog: &'a Catalog,
+    schema: &str,
+    table: &'a Table,
+    column: &str,
+) -> Option<(&'a Schema, &'a Table)> {
+    let (own, others): (Vec<_>, Vec<_>) = catalog.schemas.iter().partition(|other| other.name == schema);
+    let schemas = own.into_iter().chain(others);
+    let mut all = schemas.flat_map(|schema| schema.tables.iter().map(move |table| (schema, table)));
+    all.find(|(_, other)| by_name(table, other).any(|(name, _)| name == column))
 }
 
 /// Whether a table is called `thing` or `things`.

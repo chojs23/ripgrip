@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use super::{ChosenRows, Place, Reference, Related, RelatedTable, Row};
 use crate::{
     Catalog, Collector, ColumnInfo, DbError, Engine, ErrorKind, ForeignKey, ResultSet, Session, Table, TableKind,
-    Value, Window,
+    Value, VirtualKeys, Window,
     catalog::text,
     dump::settings_to_read,
     edit::{literal, qualified, quote},
@@ -47,10 +47,12 @@ impl Session {
     pub async fn find_related(
         &mut self,
         chosen: &ChosenRows,
+        virtual_keys: &VirtualKeys,
         mut progress: impl FnMut(usize) -> bool + Send,
     ) -> Result<Related> {
         let engine = self.engine();
-        let catalog = self.introspect().await?;
+        let mut catalog = self.introspect().await?;
+        catalog.set_virtual_keys(virtual_keys);
         let (mut start, mut inherited) = ((chosen.target.schema.clone(), chosen.target.table.clone()), HashSet::new());
         if engine == Engine::Postgres {
             start = self.whole_table(&start).await?;
@@ -222,7 +224,7 @@ impl Finder {
         };
         let references = |table: usize| {
             let (schema, info) = &tables[table];
-            let own = info.foreign_keys.iter().filter(|key| {
+            let own = info.relations().filter(|key| {
                 inherited.is_empty() || !inherited.contains(&(schema.clone(), info.name.clone(), key.name.clone()))
             });
             let reference = |key: &ForeignKey| {
@@ -236,7 +238,13 @@ impl Finder {
                     false => places(target, &key.target_columns)?,
                 };
                 let columns = places(table, &key.columns)?;
-                (columns.len() == target_columns.len()).then_some(Reference { columns, target, target_columns })
+                let is_virtual = info.virtual_keys.contains(key);
+                (columns.len() == target_columns.len()).then_some(Reference {
+                    columns,
+                    target,
+                    target_columns,
+                    is_virtual,
+                })
             };
             own.filter_map(reference).collect::<Vec<_>>()
         };

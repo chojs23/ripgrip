@@ -78,7 +78,8 @@ pub fn catalog<'a>(known: impl Iterator<Item = (&'a DataSource, Option<&'a Catal
         };
         schemas.extend(catalog.schemas.iter().map(|schema| {
             let mut tables = schema.tables.clone();
-            for key in tables.iter_mut().flat_map(|table| &mut table.foreign_keys) {
+            let keys = tables.iter_mut().flat_map(|table| table.foreign_keys.iter_mut().chain(&mut table.virtual_keys));
+            for key in keys {
                 key.target_schema = name_of(source, catalog, &key.target_schema);
             }
             Schema { name: name_of(source, catalog, &schema.name), tables, routines: Vec::new() }

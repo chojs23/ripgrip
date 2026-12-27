@@ -27,6 +27,7 @@ fn table(name: &str, columns: usize, parents: &[&str]) -> Table {
         kind: TableKind::Table,
         comment: None,
         foreign_keys: foreign_keys.collect(),
+        virtual_keys: Vec::new(),
         columns: [column("id".into(), true)].into_iter().chain(keys).chain(others).collect(),
         indexes: Vec::new(),
     }
@@ -83,4 +84,16 @@ fn shows_the_keys_of_a_table_and_its_neighbours_as_a_picture() {
     let picture = diagram.to_svg();
     assert!(picture.contains(">customers_id</text>") && picture.contains("<title>orders_customers</title>"));
     assert!(picture.contains("viewBox=\"-424.0 "));
+}
+
+#[test]
+fn a_key_that_only_the_user_knows_is_dashed() {
+    let mut tables =
+        vec![table("customers", 1, &[]), table("orders", 1, &["customers"]), table("visits", 1, &["customers"])];
+    let visits = &mut tables[2];
+    visits.virtual_keys = std::mem::take(&mut visits.foreign_keys);
+    let diagram = Diagram::new(&catalog(tables), &Scope::Schema("shop".into()), false);
+    let is_dashed = |name: &str| diagram.links.iter().find(|link| link.name == name).unwrap().is_virtual;
+    assert!(is_dashed("visits_customers") && !is_dashed("orders_customers"));
+    assert_eq!(diagram.to_svg().matches("stroke-dasharray").count(), 1);
 }

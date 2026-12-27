@@ -69,7 +69,8 @@ impl RelatedDialog {
         let dialog = cx.new(|cx| {
             let session = backend.session(source, window, cx, Self::on_event);
             let table = rows.target.table.clone();
-            session.send(Command::FindRelated(Box::new(rows)));
+            let keys = workspace.read(cx).store.notes_of(source).unwrap_or_default();
+            session.send(Command::FindRelated(Box::new(rows), keys));
             Self {
                 table,
                 workspace: workspace.clone(),

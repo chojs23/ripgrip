@@ -38,7 +38,8 @@ fn write_link(out: &mut String, diagram: &Diagram, link: &super::Link) -> std::f
     let line = diagram.line(link);
     let (start, end, tip) = (line.points[0], line.points[line.points.len() - 1], line.tip);
     write!(out, "<g stroke=\"{LINE}\" fill=\"none\"><title>{}</title>", escape(&link.name))?;
-    write!(out, "<path d=\"M{:.1} {:.1}", start.x, start.y)?;
+    let dashes = if link.is_virtual { " stroke-dasharray=\"5 4\"" } else { "" };
+    write!(out, "<path{dashes} d=\"M{:.1} {:.1}", start.x, start.y)?;
     for [a, b, to] in line.curves() {
         write!(out, " C{:.1} {:.1} {:.1} {:.1} {:.1} {:.1}", a.x, a.y, b.x, b.y, to.x, to.y)?;
     }

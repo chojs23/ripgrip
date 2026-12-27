@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, btree_map::Entry};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{DbError, Engine, ErrorKind, Result, Value, redshift};
+use crate::{DbError, Engine, ErrorKind, Result, Value, redshift, table_notes::VirtualKeys};
 
 /// The structure of a database, loaded once per connection and on refresh.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -48,9 +48,17 @@ pub struct Table {
     pub columns: Vec<ColumnInfo>,
     pub indexes: Vec<Index>,
     pub foreign_keys: Vec<ForeignKey>,
+    /// Those that only the user knows. The database does not have them, so nothing that writes or compares structure
+    /// may use them. [`Self::relations`] is for everything that only reads.
+    pub virtual_keys: Vec<ForeignKey>,
 }
 
 impl Table {
+    /// Everything that leads from here to rows of other tables, whether the database knows about it or not.
+    pub fn relations(&self) -> impl Iterator<Item = &ForeignKey> {
+        self.foreign_keys.iter().chain(&self.virtual_keys)
+    }
+
     /// Whether this is another name for the number that SQLite gives each row.
     pub(crate) fn is_row_id(&self, engine: Engine, column: &ColumnInfo) -> bool {
         let is_only_key = self.columns.iter().filter(|column| column.primary_key).count() == 1;
@@ -101,13 +109,27 @@ pub struct Index {
     pub columns: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ForeignKey {
     pub name: String,
     pub columns: Vec<String>,
     pub target_schema: String,
     pub target_table: String,
     pub target_columns: Vec<String>,
+}
+
+impl ForeignKey {
+    /// Whether both lead from the same columns to the same rows, whatever they are called.
+    pub fn is_like(&self, other: &ForeignKey) -> bool {
+        let same =
+            |a: &[String], b: &[String]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.eq_ignore_ascii_case(b));
+        // SQLite does not say which columns `REFERENCES customers` means.
+        let is_open = self.target_columns.is_empty() || other.target_columns.is_empty();
+        same(&self.columns, &other.columns)
+            && self.target_schema.eq_ignore_ascii_case(&other.target_schema)
+            && self.target_table.eq_ignore_ascii_case(&other.target_table)
+            && (is_open || same(&self.target_columns, &other.target_columns))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,6 +173,33 @@ impl Catalog {
                 .or_else(|| self.schemas.iter().find(find)),
         }?;
         schema.tables.iter().find(|t| t.name.eq_ignore_ascii_case(name)).map(|t| (schema, t))
+    }
+
+    /// Puts in the foreign keys that only the user knows, instead of the ones before.
+    ///
+    /// One stays out while a table or column of it is missing, or if the database has the same one by now. So those
+    /// who read them need not check that.
+    pub fn set_virtual_keys(&mut self, keys: &VirtualKeys) {
+        let has = |table: &Table, columns: &[String]| {
+            columns.iter().all(|name| table.columns.iter().any(|column| column.name == *name))
+        };
+        let has_target = |key: &ForeignKey| {
+            let schema = self.schemas.iter().find(|schema| schema.name == key.target_schema);
+            let table = schema.and_then(|schema| schema.tables.iter().find(|table| table.name == key.target_table));
+            table.is_some_and(|table| has(table, &key.target_columns))
+        };
+        let of_table = |schema: &Schema, table: &Table| -> Vec<ForeignKey> {
+            let known = keys.get(&schema.name).and_then(|tables| tables.get(&table.name));
+            let fits = |key: &&ForeignKey| {
+                has(table, &key.columns) && has_target(key) && !table.foreign_keys.iter().any(|own| own.is_like(key))
+            };
+            known.into_iter().flatten().filter(fits).cloned().collect()
+        };
+        let tables = self.schemas.iter().flat_map(|schema| schema.tables.iter().map(move |table| (schema, table)));
+        let found: Vec<_> = tables.map(|(schema, table)| of_table(schema, table)).collect();
+        for (table, keys) in self.schemas.iter_mut().flat_map(|schema| &mut schema.tables).zip(found) {
+            table.virtual_keys = keys;
+        }
     }
 }
 
@@ -225,6 +274,7 @@ impl Assembler {
                 columns: Vec::new(),
                 indexes: Vec::new(),
                 foreign_keys: Vec::new(),
+                virtual_keys: Vec::new(),
             });
         }
     }

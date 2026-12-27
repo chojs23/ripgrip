@@ -384,7 +384,7 @@ impl DiagramTab {
             let is_marked = |link: &&diagram::Link| selected.is_some_and(|at| link.from.0 == at || link.to.0 == at);
             let lines = |marked: bool| {
                 let links = diagram.links.iter().filter(move |link| is_marked(link) == marked);
-                links.map(|link| diagram.line(link)).collect::<Vec<_>>()
+                links.map(|link| (diagram.line(link), link.is_virtual)).collect::<Vec<_>>()
             };
             // The marked ones last, so that no other line is drawn over them.
             paint_lines(&lines(false), origin, zoom, 1.2, colors.text_faint, bounds, window);
@@ -415,9 +415,9 @@ impl DiagramTab {
     }
 }
 
-/// Draws all lines of one colour at once, which is much faster than one by one.
+/// Draws all lines of one colour at once, which is much faster than one by one. Those of virtual keys are dashed.
 fn paint_lines(
-    lines: &[Line],
+    lines: &[(Line, bool)],
     origin: Point<f32>,
     zoom: f32,
     width: f32,
@@ -426,7 +426,7 @@ fn paint_lines(
     window: &mut Window,
 ) {
     let place = |point: diagram::Point| Point { x: px(origin.x + point.x * zoom), y: px(origin.y + point.y * zoom) };
-    let is_visible = |line: &&Line| {
+    let is_visible = |(line, _): &&(Line, bool)| {
         let points = || line.points.iter().map(|point| place(*point));
         // Some of the curves reach further out than their points.
         let reach = px(60. + 400. * zoom);
@@ -435,13 +435,15 @@ fn paint_lines(
             && points().any(|point| point.y > view.top() - reach)
             && points().any(|point| point.y < view.bottom() + reach)
     };
-    let mut curves = PathBuilder::stroke(px((width * zoom.sqrt()).max(0.7)));
+    let stroke = || PathBuilder::stroke(px((width * zoom.sqrt()).max(0.7)));
+    let (mut solid, mut dashed) = (stroke(), stroke().dash_array(&[px(5. * zoom), px(4. * zoom)]));
     // With the other rule, two arrows at the same column would leave a hole.
     let fill = FillOptions { fill_rule: FillRule::NonZero };
     let mut ends = PathBuilder::fill().with_style(PathStyle::Fill(fill));
     let mut count = 0;
-    for line in lines.iter().filter(is_visible) {
+    for (line, is_virtual) in lines.iter().filter(is_visible) {
         count += 1;
+        let curves = if *is_virtual { &mut dashed } else { &mut solid };
         curves.move_to(place(line.points[0]));
         for [a, b, to] in line.curves() {
             curves.cubic_bezier_to(place(to), place(a), place(b));
@@ -456,7 +458,7 @@ fn paint_lines(
     if count == 0 {
         return;
     }
-    for path in [curves.build(), ends.build()].into_iter().flatten() {
+    for path in [solid.build(), dashed.build(), ends.build()].into_iter().flatten() {
         window.paint_path(path, color);
     }
 }

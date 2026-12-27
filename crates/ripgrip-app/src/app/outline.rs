@@ -24,7 +24,7 @@ use crate::{
     action::Action,
     app::tab::Tab,
     editor::Finding,
-    explorer::{column_look, foreign_key_detail, index_detail},
+    explorer::{column_look, foreign_key_detail, foreign_key_icon, index_detail},
     keys::bind,
     language::tr,
     panel::{panel_bar, title},
@@ -216,10 +216,10 @@ fn of_table(table: &Table, colors: &Palette) -> Vec<Line> {
         let (icon, tint, detail) = column_look(column, colors);
         line(icon, tint, &column.name, detail, &column.name)
     });
-    let keys = table
-        .foreign_keys
-        .iter()
-        .map(|key| line(IconName::Link, colors.link, &key.name, foreign_key_detail(key), &first(&key.columns)));
+    let keys = table.relations().map(|key| {
+        let icon = foreign_key_icon(table, key);
+        line(icon, colors.link, &key.name, foreign_key_detail(key), &first(&key.columns))
+    });
     let indexes = table
         .indexes
         .iter()

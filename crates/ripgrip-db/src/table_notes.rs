@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 use crate::{
-    DataSource, Result, Store,
+    DataSource, ForeignKey, Result, Store,
     history::may_be_kept,
     store::{read_optional, write_private},
 };
@@ -70,14 +70,31 @@ impl UsedFilters {
     }
 }
 
-/// By the id of the database, the schema and the table.
-type Notes<T> = BTreeMap<Uuid, BTreeMap<String, BTreeMap<String, T>>>;
+/// The foreign keys that only the user knows, with the table that has their columns.
+impl TableNote for Vec<ForeignKey> {
+    const FOLDER: &'static str = "keys";
+}
+
+/// Those of a database.
+pub type VirtualKeys = TableNotes<Vec<ForeignKey>>;
+
+/// By the schema and the table.
+pub type TableNotes<T> = BTreeMap<String, BTreeMap<String, T>>;
+
+/// By the id of the database.
+type Notes<T> = BTreeMap<Uuid, TableNotes<T>>;
 
 impl Store {
     /// A note that cannot be read is worth nothing, so it counts as missing.
     pub fn table_note<T: TableNote>(&self, source: &DataSource, schema: &str, table: &str) -> T {
-        let note = |mut notes: Notes<T>| notes.get_mut(&source.id)?.get_mut(schema)?.remove(table);
-        self.table_notes(source.root()).ok().and_then(note).unwrap_or_default()
+        let note = |mut notes: TableNotes<T>| notes.get_mut(schema)?.remove(table);
+        self.notes_of(source).ok().and_then(note).unwrap_or_default()
+    }
+
+    /// Those of all tables.
+    pub fn notes_of<T: TableNote>(&self, source: &DataSource) -> Result<TableNotes<T>> {
+        let mut notes: Notes<T> = self.table_notes(source.root())?;
+        Ok(notes.remove(&source.id).unwrap_or_default())
     }
 
     pub fn save_table_note<T: TableNote>(
@@ -102,7 +119,7 @@ impl Store {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),
         };
-        forget(ColumnLayout::FOLDER).and(forget(UsedFilters::FOLDER))
+        forget(ColumnLayout::FOLDER).and(forget(UsedFilters::FOLDER)).and(forget(Vec::<ForeignKey>::FOLDER))
     }
 
     fn table_notes<T: TableNote>(&self, root: Uuid) -> Result<Notes<T>> {

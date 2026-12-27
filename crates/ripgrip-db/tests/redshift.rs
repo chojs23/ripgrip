@@ -19,6 +19,7 @@ fn table(columns: Vec<ColumnInfo>) -> Table {
         columns,
         indexes: Vec::new(),
         foreign_keys: Vec::new(),
+        virtual_keys: Vec::new(),
     }
 }
 
