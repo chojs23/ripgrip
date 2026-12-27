@@ -79,14 +79,23 @@ pub(super) fn is_personal(table: &str, column: &str) -> bool {
         "lastname",
         "fullname",
     ];
+    let column = plain(column);
+    let is_name = matches!(column.as_str(), "name" | "nickname" | "username" | "displayname" | "realname");
+    ALWAYS.iter().any(|part| column.contains(part)) || is_name && is_about_people(table)
+}
+
+/// Guesses by its name whether each row of a table is a person.
+pub(crate) fn is_about_people(table: &str) -> bool {
     const PEOPLE: [&str; 11] = [
         "user", "customer", "member", "person", "people", "employee", "contact", "patient", "student", "client",
         "guest",
     ];
-    let plain = |name: &str| name.to_lowercase().replace(['_', '-', ' '], "");
-    let (table, column) = (plain(table), plain(column));
-    let is_name = matches!(column.as_str(), "name" | "nickname" | "username" | "displayname" | "realname");
-    ALWAYS.iter().any(|part| column.contains(part)) || is_name && PEOPLE.iter().any(|part| table.contains(part))
+    let table = plain(table);
+    PEOPLE.iter().any(|part| table.contains(part))
+}
+
+fn plain(name: &str) -> String {
+    name.to_lowercase().replace(['_', '-', ' '], "")
 }
 
 #[cfg(test)]

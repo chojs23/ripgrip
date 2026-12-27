@@ -559,6 +559,9 @@ fn change_menu(
             && table.kind == ObjectKind::Table(TableKind::Table)
         {
             entries.push((tr!("Import File…"), Action::Import { source, table: table.clone() }));
+            if engine.has_structure() {
+                entries.push((tr!("Generate Test Data…"), Action::GenerateData { source, table: table.clone() }));
+            }
             entries.push((tr!("Truncate…"), Action::Truncate { source, table: table.clone() }));
         }
         if change::drop(engine, &item, false).is_some() {

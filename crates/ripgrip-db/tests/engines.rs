@@ -12,8 +12,8 @@ use std::{
 
 use ripgrip_db::{
     Catalog, Charset, Collector, Column, ColumnInfo, Credentials, CsvStyle, DataSource, DbObject, Engine, ErrorKind,
-    Finish, ForeignKey, Index, LineBreak, ObjectKind, Outcome, Reader, ResultSet, RoutineKind, Session, SqlLog, Ssh,
-    Store, TableKind, TlsFiles, TlsMode, Tunnels, Value, ValueKind, Window,
+    Finish, ForeignKey, Index, Language, LineBreak, ObjectKind, Outcome, Reader, ResultSet, RoutineKind, Session,
+    SqlLog, Ssh, Store, TableKind, TlsFiles, TlsMode, Tunnels, Value, ValueKind, Window,
     change::{self, Item, PartKind},
     checkup::{self, Check, Finding},
     compare::{Change, Comparison},
@@ -26,6 +26,7 @@ use ripgrip_db::{
     dump::Dump,
     edit::{self, EditTarget, NewValue, RowChange, RowKey},
     export::{self, Exporter, FileExporter, FileFormat, Format},
+    generate::Generation,
     grants::{Grantee, Grants, Right, Securable, Through, Wishes},
     guess::guess,
     import::Import,
@@ -1616,6 +1617,69 @@ async fn dumps_a_schema_and_restores_it(server: Server) {
 }
 
 /// Teams and staff refer to each other, and staff also to itself.
+async fn fills_tables_with_made_up_rows(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.session().await;
+    let key = numbered_key(engine);
+    let flag = if engine == Engine::SqlServer { "BIT" } else { "BOOLEAN" };
+    let moment = if engine == Engine::SqlServer { "DATETIME" } else { "TIMESTAMP" };
+    for sql in [
+        format!(
+            "CREATE TABLE members (id {key}, name VARCHAR(30) NOT NULL, email VARCHAR(40) NOT NULL, phone VARCHAR(20),
+                 birthday DATE, is_active {flag} NOT NULL, joined_at {moment} NOT NULL,
+                 CONSTRAINT one_address UNIQUE (email))"
+        ),
+        "CREATE TABLE profiles (member_id INT PRIMARY KEY, bio VARCHAR(100), CONSTRAINT of_member FOREIGN KEY
+             (member_id) REFERENCES members (id))"
+            .to_owned(),
+        "CREATE TABLE products (code CHAR(7) PRIMARY KEY, price DECIMAL(8, 2) NOT NULL, stars SMALLINT NOT NULL,
+             CONSTRAINT not_free CHECK (price > 0), CONSTRAINT few_stars CHECK (stars BETWEEN 1 AND 5))"
+            .to_owned(),
+        "CREATE TABLE visits (member_id INT NOT NULL, product CHAR(7) NOT NULL, state VARCHAR(10) NOT NULL,
+             PRIMARY KEY (member_id, product),
+             CONSTRAINT by_member FOREIGN KEY (member_id) REFERENCES members (id),
+             CONSTRAINT to_product FOREIGN KEY (product) REFERENCES products (code),
+             CONSTRAINT known_state CHECK (state IN ('seen', 'liked')))"
+            .to_owned(),
+        // Two foreign keys share columns, and nobody can be a boss yet.
+        "CREATE TABLE guides (member_id INT NOT NULL, product CHAR(7) NOT NULL, place INT NOT NULL, boss INT,
+             PRIMARY KEY (member_id, product, place),
+             CONSTRAINT of_visit FOREIGN KEY (member_id, product) REFERENCES visits (member_id, product),
+             CONSTRAINT to_boss FOREIGN KEY (member_id, product, boss)
+                 REFERENCES guides (member_id, product, place))"
+            .to_owned(),
+    ] {
+        run(&mut session, &sql).await;
+    }
+    let schema = fixture.schema.as_str();
+    let fill = async |session: &mut Session, table: &str, rows: usize| {
+        let model = session.learn(schema, table).await.unwrap();
+        let generation = Generation { rows, ..Generation::new(model, Language::Korean) };
+        let first = generation.preview(1).unwrap().remove(0);
+        assert_eq!(session.generate(&generation, |_| true).await.unwrap().count, rows, "{table}");
+        first
+    };
+    let first = fill(&mut session, "members", 700).await;
+    // It goes on with other addresses.
+    fill(&mut session, "members", 700).await;
+    fill(&mut session, "profiles", 1400).await;
+    fill(&mut session, "products", 50).await;
+    fill(&mut session, "visits", 900).await;
+    fill(&mut session, "guides", 300).await;
+
+    let (name, email) = (first[1].as_deref().unwrap(), first[2].as_deref().unwrap());
+    let shown = format!("SELECT count(*) FROM members WHERE name = {} AND email = '{email}'", {
+        let prefix = if engine == Engine::SqlServer { "N" } else { "" };
+        format!("{prefix}'{name}'")
+    });
+    assert_eq!(rows(&mut session, &shown).await, [[Some("1".into())]], "{name}");
+    let counts = "SELECT (SELECT count(*) FROM members WHERE email LIKE '%@example.com' AND birthday < '2012-01-01'),
+             (SELECT count(*) FROM profiles), (SELECT count(*) FROM products), (SELECT count(*) FROM visits)";
+    let counts = rows(&mut session, counts).await.remove(0);
+    assert_eq!(counts, ["1400", "1400", "50", "900"].map(|count| Some(count.to_owned())));
+}
+
 async fn rows_bring_along_what_belongs_to_them(server: Server) {
     let engine = server.engine();
     let (full, other) = (Fixture::new(server).await, Fixture::new(server).await);
@@ -2473,6 +2537,7 @@ for_each_engine!(
     copies_a_result_to_another_database,
     dumps_a_schema_and_restores_it,
     rows_bring_along_what_belongs_to_them,
+    fills_tables_with_made_up_rows,
     makes_a_schema_like_another,
     makes_the_rows_of_a_table_like_another,
     shows_how_to_create_a_table,

@@ -225,6 +225,11 @@ pub enum Action {
         source: Uuid,
         table: DbObject,
     },
+    /// Asks how to fill the columns of a table with made-up rows.
+    GenerateData {
+        source: Uuid,
+        table: DbObject,
+    },
     /// Asks for a file, and makes a table of its records.
     ImportNew {
         source: Uuid,

@@ -34,6 +34,7 @@ use ripgrip_db::{
     documents::{self, DocumentImport},
     dump::Dump,
     export::{FileExporter, FileFormat},
+    generate::{Generation, Model},
     grants::{Grantee, Grants, Securable},
     guess::{self, FieldGuess},
     import::Import,
@@ -495,6 +496,8 @@ pub enum Command {
     MeasureKeys(Box<KeyMemory>, u64),
     /// Finds the rows of other tables that belong to these. It stops when the handle is dropped.
     FindRelated(Box<ChosenRows>),
+    /// Finds out what fits into a table. It stops when the handle is dropped.
+    Learn(DbObject),
     /// Listens to channels of Redis. The session does nothing else until its handle is dropped, or
     /// until [`Event::ListeningEnded`].
     Listen(Vec<Vec<u8>>),
@@ -591,6 +594,7 @@ pub enum Rows {
 pub enum Work {
     Import(Import),
     ImportDocuments(DocumentImport),
+    Generate(Generation),
     Copy {
         copy: TableCopy,
         /// The data source of the old table, if the session cannot read it.
@@ -642,6 +646,7 @@ pub enum Event {
     Folders(Result<(Folder, Option<Vec<u8>>)>),
     KeysMeasured(Result<Box<KeyMemory>>),
     RelatedFound(Result<Box<Related>>),
+    Learned(Result<Box<Model>>),
     Heard(Vec<Heard>),
     ListeningEnded(DbError),
     Channels(Result<ResultSet>),
@@ -826,6 +831,14 @@ impl Actor {
                     // It has settings now that only fit such a search.
                     self.session = None;
                     self.emit(Event::RelatedFound(result));
+                }
+                Command::Learn(table) => {
+                    let result = match self.session().await {
+                        Ok(session) => session.learn(&table.schema, &table.name).await.map(Box::new),
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::Learned(result));
                 }
                 Command::Listen(names) => self.listen(&names).await,
                 Command::ReadChannels => {
@@ -1110,6 +1123,7 @@ impl Actor {
         match work {
             Work::Import(import) => self.session().await?.import(import, progress).await,
             Work::ImportDocuments(import) => self.session().await?.import_documents(import, progress).await,
+            Work::Generate(generation) => self.session().await?.generate(generation, progress).await,
             Work::Copy { copy, from } => {
                 let reader = self.reader(from.as_deref()).await?;
                 self.session().await?.copy_table(copy, reader, progress).await

@@ -37,6 +37,7 @@ mod explorer;
 mod files;
 mod files_panel;
 mod filter_dialog;
+mod generate_dialog;
 mod go_to;
 mod grants_dialog;
 mod grid;

@@ -13,6 +13,7 @@ mod debugger;
 mod editor;
 mod explorer;
 mod files;
+mod generate;
 mod help;
 mod joined;
 mod language;

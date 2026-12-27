@@ -10,6 +10,7 @@
 //! - [`cloud`]: finds the databases of an AWS account
 //! - [`map`]: rows as points, lines and areas
 //! - [`joined`]: one query over the tables of several data sources
+//! - [`generate`]: fills a table with made-up rows
 //! - [`related`]: rows together with those of other tables that belong to them
 //! - [`summary`]: what the values of a column are like
 //! - [`undo`]: keeps the rows that statements change, and puts them back
@@ -57,6 +58,7 @@ mod excel;
 pub mod export;
 pub mod find;
 mod folders;
+pub mod generate;
 pub mod grants;
 pub mod guess;
 mod history;

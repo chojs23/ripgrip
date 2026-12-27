@@ -50,7 +50,7 @@ pub use commands::{Explain, FindInData, NewConsole, OpenCsvFormats, OpenMcpServe
 pub use windows::Windows;
 
 use crate::{
-    action::{Action, CopiedResult, Status},
+    action::{Action, CopiedResult, Status, grouped},
     app::bookmarks::{BookmarkList, Bookmarks},
     app::{
         commands::{
@@ -83,6 +83,7 @@ use crate::{
     explorer::{self, Explorer, emit_from, new_source_menu},
     files::{SqlFile, choose_file, choose_new_file},
     files_panel::{self, FilesPanel},
+    generate_dialog::GenerateForm,
     go_to::{self, Scope},
     grants_dialog::GrantsForm,
     grid,
@@ -808,6 +809,7 @@ impl MainWindow {
                     });
                 }
             }
+            Action::GenerateData { source, table } => self.generate_data(*source, table, window, cx),
             Action::ImportNew { source, schema } => {
                 let (source, schema) = (*source, schema.clone());
                 if self.writable(source, cx).is_some() {
@@ -986,6 +988,20 @@ impl MainWindow {
             });
         };
         ImportForm::open(path, to, source, &workspace, on_done, window, cx);
+    }
+
+    fn generate_data(&mut self, id: Uuid, table: &DbObject, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(source) = self.writable(id, cx) else { return };
+        let (app, object) = (cx.weak_entity(), table.clone());
+        let on_done = move |done: Done, window: &mut Window, cx: &mut App| {
+            let _ = app.update(cx, |app, cx| {
+                let rows = counted(grouped(done.outcome.count as u64), "row");
+                let text = tr!("{rows} added to {name}", rows, name = object.name);
+                app.say_outcome(text, done.outcome, cx);
+                app.rows_changed(id, &object, window, cx);
+            });
+        };
+        GenerateForm::open(table.clone(), source, &self.workspace, on_done, window, cx);
     }
 
     /// Makes a table of the records of a file, and shows it.

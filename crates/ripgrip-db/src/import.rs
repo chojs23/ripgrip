@@ -92,7 +92,7 @@ pub(crate) fn is_flag(engine: Engine, type_name: &str) -> bool {
 
 /// The database turns text into the type of the column. It only needs help where files
 /// write a value in another way.
-fn value(engine: Engine, column: &ColumnInfo, text: &str) -> String {
+pub(crate) fn value(engine: Engine, column: &ColumnInfo, text: &str) -> String {
     let type_name = column.type_name.to_ascii_lowercase();
     let is_binary = ["blob", "binary", "bytea", "varbyte", "image"].iter().any(|name| type_name.contains(name));
     if let Some(bytes) = text.strip_prefix("0x").filter(|_| is_binary).and_then(unhex) {

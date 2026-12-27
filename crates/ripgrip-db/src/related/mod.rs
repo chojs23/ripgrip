@@ -8,7 +8,7 @@
 //! the file has exactly the rows that the user has seen the numbers of.
 
 mod find;
-mod mask;
+pub(crate) mod mask;
 mod order;
 mod write;
 

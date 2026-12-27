@@ -476,6 +476,7 @@ impl TableTab {
             | Event::Folders(_)
             | Event::KeysMeasured(_)
             | Event::RelatedFound(_)
+            | Event::Learned(_)
             | Event::Heard(_)
             | Event::ListeningEnded(_)
             | Event::Channels(_)
