@@ -32,7 +32,7 @@ use gpui_kit::{
     TitlebarOptions, WeakEntity, WeakFocusHandle, Window, WindowBounds, WindowDecorations, WindowOptions,
     assets::IconName,
     component::{
-        ActiveTheme as _, GlobalState, TitleBar, WindowExt as _, button::Button, dialog::DialogId, h_flex,
+        ActiveTheme as _, GlobalState, TitleBar, WindowExt as _, button::Button, dialog::DialogId, h_flex, input::Redo,
         menu::AppMenuBar, v_flex,
     },
     div, point,
@@ -145,6 +145,9 @@ pub fn init(cx: &mut App) {
     files_panel::bind_keys(cx);
     panels::bind_keys(cx);
     bind("secondary-q", Quit, None, cx);
+    // The library only has Ctrl+Y for this outside of macOS, and that deletes a line in the keymap
+    // of DataGrip.
+    bind("secondary-shift-z", Redo, Some("Input"), cx);
     if cfg!(target_os = "macos") {
         bind("cmd-h", Hide, None, cx);
         bind("cmd-alt-h", HideOthers, None, cx);
