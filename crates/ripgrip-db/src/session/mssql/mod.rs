@@ -153,6 +153,12 @@ impl Connection {
         std::mem::take(&mut self.state.notices)
     }
 
+    /// The session is where the user wants it to start. Returns the name of this database.
+    pub fn make_home(&mut self) -> String {
+        self.home.clone_from(&self.state.database);
+        self.home.clone()
+    }
+
     /// Whether the session still is in the database that it was made for, which the loaded structure is about.
     pub fn is_home(&self) -> bool {
         self.state.database == self.home

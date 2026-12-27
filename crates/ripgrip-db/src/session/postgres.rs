@@ -189,12 +189,17 @@ impl Connection {
             }
         }
         let canceller = Canceller { token: client.cancel_token(), tls, give_up, arrival: Arc::default() };
-        let home = match source.engine {
-            Engine::Cockroach => Some(current_database(&client).await?),
-            _ => None,
-        };
         let has_cursors = source.engine == Engine::Postgres;
-        Ok(Self { client, canceller, notices, has_cursors, is_redshift, home, has_moved: false })
+        Ok(Self { client, canceller, notices, has_cursors, is_redshift, home: None, has_moved: false })
+    }
+
+    /// The session is where the user wants it to start.
+    pub async fn make_home(&mut self, engine: Engine) -> Result<()> {
+        self.has_moved = false;
+        if engine == Engine::Cockroach {
+            self.home = Some(current_database(&self.client).await?);
+        }
+        Ok(())
     }
 
     /// Whether the names of schemas still stand for those of the data source, also after a `USE`.

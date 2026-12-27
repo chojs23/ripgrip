@@ -271,6 +271,7 @@ impl Session {
             session.start_with(&source.startup).await?;
             // The next session starts with the same.
             session.has_traces = false;
+            session.make_home().await?;
         }
         Ok(session)
     }
@@ -735,6 +736,16 @@ impl Session {
             log.add(&all, started, applied.as_ref().map(|()| Answer::Done));
         }
         applied
+    }
+
+    /// The loaded structure is about the database in which a session starts, and the startup SQL can choose one.
+    async fn make_home(&mut self) -> Result<()> {
+        match &mut self.driver {
+            Driver::SqlServer(connection) => self.database = connection.make_home(),
+            Driver::Postgres(connection) => connection.make_home(self.engine).await?,
+            _ => {}
+        }
+        Ok(())
     }
 
     /// Whether a name without a database still stands for a table of the data source. A `USE` of the user changes that.

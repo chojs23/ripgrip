@@ -3260,3 +3260,20 @@ async fn a_result_of_another_table_with_the_same_name_cannot_be_edited() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "needs the servers of compose.yaml"]
+async fn edits_go_to_the_database_that_the_startup_sql_chooses() {
+    for server in [Server::Mssql, Server::Cockroach] {
+        let (home, other) = (Fixture::new(server).await, Fixture::new(server).await);
+        other.shop().await;
+        let startup = format!("USE {}", other.source.database);
+        let source = DataSource { database: home.source.database.clone(), startup, ..other.source.clone() };
+        let mut session = connect(&source).await;
+        let catalog = session.introspect().await.unwrap();
+        let sql = format!("SELECT * FROM {}.customers", other.schema);
+        let (results, _) = session.query(&sql, Window::ALL).await.unwrap();
+        assert!(edit::query_target(&sql, &results[0], server.engine(), &catalog).is_some(), "{server:?}");
+        session.apply(&[format!("UPDATE {}.customers SET notes = 'edited' WHERE id = 1", other.schema)]).await.unwrap();
+    }
+}
