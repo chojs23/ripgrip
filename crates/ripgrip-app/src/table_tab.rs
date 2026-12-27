@@ -57,8 +57,8 @@ pub struct TableTab {
     /// The page that was asked for last, and the one in the grid.
     requested: Page,
     shown: Option<Page>,
-    /// Set by clicking a header. Typing an ORDER BY by hand clears it.
-    sort: Option<(String, bool)>,
+    /// Set by clicking headers, the most important column first. Typing an ORDER BY by hand clears it.
+    sort: Vec<(String, bool)>,
     total: Option<String>,
     /// What the session works on.
     task: Option<Entity<LongTask>>,
@@ -122,7 +122,7 @@ impl TableTab {
         });
         let subscriptions = [
             cx.subscribe_in(&data, window, |tab, _, event: &DataEvent, window, cx| match event {
-                DataEvent::Sort { column } => tab.sort_by(*column, window, cx),
+                DataEvent::Sort { column, adds } => tab.sort_by(*column, *adds, window, cx),
                 DataEvent::Submit(_) if tab.is_busy() => {}
                 DataEvent::Submit(statements) => {
                     let keeper = tab.workspace.read(cx).keeper(&tab.source, cx);
@@ -163,7 +163,7 @@ impl TableTab {
                 FieldEvent::Failed(error) => cx.emit(Action::error(error.clone())),
             }),
             cx.subscribe_in(&order, window, |tab, _, event: &FieldEvent, window, cx| match event {
-                FieldEvent::Changed => tab.sort = None,
+                FieldEvent::Changed => tab.sort.clear(),
                 FieldEvent::Applied => tab.request(tab.page(0, cx), window, cx),
                 FieldEvent::Failed(_) => {}
             }),
@@ -185,7 +185,7 @@ impl TableTab {
             known: page.filter.clone(),
             requested: Page::default(),
             shown: None,
-            sort: None,
+            sort: Vec::new(),
             total: None,
             task: None,
             error: None,
@@ -439,7 +439,7 @@ impl TableTab {
             Event::Finished(execution) => match execution.result {
                 Ok((results, _)) => {
                     let Some(result) = results.into_iter().next() else { return };
-                    let mut data = TableData::of_table(result, &self.info, self.target(), self.sort.as_ref());
+                    let mut data = TableData::of_table(result, &self.info, self.target(), &self.sort);
                     data.filtered_by = Some(self.engine());
                     data.home = self.home();
                     let old = self.data(cx);
@@ -516,24 +516,27 @@ impl TableTab {
     }
 
     /// Sorts in the database, as the loaded page is only a part of the table.
-    fn sort_by(&mut self, column: usize, window: &mut Window, cx: &mut Context<Self>) {
+    fn sort_by(&mut self, column: usize, adds: bool, window: &mut Window, cx: &mut Context<Self>) {
         // DynamoDB only sorts by the key, and only within one partition.
         if !self.engine().can_sort() {
-            return self.data.update(cx, |data, cx| data.arrange(cx, move |rows| next_sort(rows, column)));
+            return self.data.update(cx, |data, cx| data.sort(column, adds, cx));
         }
-        let data = self.data(cx);
-        let name = data.result.columns[column].name.clone();
-        self.sort = match data.sorted(column) {
-            None => Some((name, true)),
-            Some(true) => Some((name, false)),
-            Some(false) => None,
-        };
-        let order = self
-            .sort
-            .as_ref()
-            .map_or_else(String::new, |(name, ascending)| edit::order_by(self.engine(), name, *ascending));
-        self.order.update(cx, |field, cx| field.set_text(order, window, cx));
-        self.request(self.page(0, cx), window, cx);
+        let name = self.data(cx).result.columns[column].name.clone();
+        let tab = cx.weak_entity();
+        self.data.update(cx, |data, cx| {
+            data.before_loading(window, cx, move |window, cx| {
+                let _ = tab.update(cx, |tab, cx| {
+                    // The arrows have to fit the rows that are on their way.
+                    if tab.is_busy() {
+                        return;
+                    }
+                    next_sort(&mut tab.sort, name.clone(), adds);
+                    let order = edit::order_by(tab.engine(), &tab.sort);
+                    tab.order.update(cx, |field, cx| field.set_text(order, window, cx));
+                    tab.load(tab.page(0, cx), cx);
+                });
+            });
+        });
     }
 
     fn count(&mut self, cx: &mut Context<Self>) {

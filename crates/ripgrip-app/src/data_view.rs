@@ -50,7 +50,7 @@ use crate::{
     results::copied_as,
     settings::settings,
     summary_dialog::{Summarized, SummaryDialog},
-    table_data::{Arrangement, Condition, TableData},
+    table_data::{Arrangement, Condition, TableData, next_sort},
     theme::{SMALL_TEXT, TEXT, code_font, code_text, dp, palette},
     widgets::{
         Question, ask, ask_showing, dialog_footer, icon_button, opens_menu, plain, small_text, spoken, text_button,
@@ -112,9 +112,8 @@ pub struct Look {
 
 /// What the owner of the view has to do.
 pub enum DataEvent {
-    Sort {
-        column: usize,
-    },
+    /// Sort by the column. The others that the rows are sorted by only stay if it `adds` to them.
+    Sort { column: usize, adds: bool },
     /// Run these statements as one transaction.
     Submit(Vec<String>),
     /// The changes cannot be submitted, for this reason.
@@ -122,19 +121,13 @@ pub enum DataEvent {
     /// The changes are gone, and with them the reason for an error.
     Reverted,
     /// Show the rows of another table that match the filter.
-    Follow {
-        schema: String,
-        table: String,
-        filter: String,
-    },
+    Follow { schema: String, table: String, filter: String },
     /// Write these rows into a file, with those of other tables that belong to them.
     ExportRelated(ChosenRows),
     /// Look for the rows that also match this condition.
     Filter(String),
     /// Tell what the values of the column are like in all rows, and not only in the loaded ones.
-    Summarize {
-        column: usize,
-    },
+    Summarize { column: usize },
     /// Open a [`ChoiceList`](crate::choice_list::ChoiceList) that looks for this text.
     Choose(String),
     /// Load the same rows again, unless something is in the way.
@@ -263,6 +256,11 @@ impl DataView {
         });
     }
 
+    /// Sorts the loaded rows, for owners that do not ask the database for that.
+    pub fn sort(&mut self, column: usize, adds: bool, cx: &mut Context<Self>) {
+        self.arrange(cx, move |arrangement| next_sort(&mut arrangement.sort, column, adds));
+    }
+
     /// Shows nothing but the text of a single value, without a grid.
     pub fn show_alone(&mut self, is_alone: bool, cx: &mut Context<Self>) {
         self.value.update(cx, |value, _| value.is_alone = is_alone);
@@ -374,7 +372,7 @@ impl DataView {
                     cx.emit(DataEvent::ExportRelated(rows));
                 }
             }
-            GridEvent::Sort { column } => cx.emit(DataEvent::Sort { column: *column }),
+            &GridEvent::Sort { column, adds } => cx.emit(DataEvent::Sort { column, adds }),
             GridEvent::Filter { column } => self.ask_for_filter(*column, window, cx),
             GridEvent::ClearFilter { column } => self.filter_column(*column, None, cx),
             GridEvent::FilterBy(index) => {

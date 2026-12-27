@@ -463,9 +463,10 @@ async fn a_read_only_source_changes_nothing() {
 #[tokio::test]
 #[ignore = "needs docker compose up"]
 async fn sorts_like_the_heads_of_the_columns() {
-    let mut session = with_documents("sorted", "{_id: 1, 'a b': 2}, {_id: 2, 'a b': 1}").await;
-    for (ascending, first) in [(true, "2"), (false, "1")] {
-        let order = order_by(Engine::MongoDb, "a b", ascending);
+    let mut session = with_documents("sorted", "{_id: 1, 'a b': 2}, {_id: 2, 'a b': 1}, {_id: 3, 'a b': 2}").await;
+    let (field, id) = (|ascending| ("a b".to_owned(), ascending), ("_id".to_owned(), false));
+    for (columns, first) in [(vec![field(true)], "2"), (vec![field(false), id], "3")] {
+        let order = order_by(Engine::MongoDb, &columns);
         let sql = table_query(Engine::MongoDb, "sorted", "orders", "", &order);
         assert_eq!(rows(&mut session, &sql, Window::ALL).await.rows[0][0].display().unwrap(), first);
     }

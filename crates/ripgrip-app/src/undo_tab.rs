@@ -30,7 +30,7 @@ use crate::{
     data_view::{DataEvent, DataView, notes, panel_toggles, review_buttons, totals, view_options},
     language::{self, counted, tr},
     statement_list::ago,
-    table_data::{TableData, next_sort},
+    table_data::TableData,
     table_tab::read_only_mark,
     tasks::{LongTask, Origin},
     theme::{SMALL_TEXT, code_font, dp, palette},
@@ -88,10 +88,7 @@ impl UndoTab {
         data.update(cx, |data, _| data.set_source(workspace, source.id));
         let subscriptions = [
             cx.subscribe_in(&data, window, |tab, _, event: &DataEvent, window, cx| match event {
-                DataEvent::Sort { column } => {
-                    let column = *column;
-                    tab.data.update(cx, |data, cx| data.arrange(cx, move |rows| next_sort(rows, column)));
-                }
+                &DataEvent::Sort { column, adds } => tab.data.update(cx, |data, cx| data.sort(column, adds, cx)),
                 DataEvent::Submit(statements) => tab.apply(statements.clone(), window, cx),
                 DataEvent::Tell(status) => cx.emit(Action::Status(status.clone())),
                 DataEvent::Choose(search) => {

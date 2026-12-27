@@ -42,7 +42,7 @@ use crate::{
     language::{self, counted, tr},
     search_list::{self, Key, search_row},
     settings,
-    table_data::{Arrangement, TableData, next_sort},
+    table_data::{Arrangement, TableData},
     tasks::{LongTask, Origin},
     theme::{SMALL_TEXT, TEXT, dp, palette},
     widgets::{
@@ -197,10 +197,7 @@ impl DataSearchTab {
 
     fn on_data(&mut self, event: &DataEvent, cx: &mut Context<Self>) {
         match event {
-            DataEvent::Sort { column } => {
-                let column = *column;
-                self.data.update(cx, |data, cx| data.arrange(cx, move |rows| next_sort(rows, column)));
-            }
+            &DataEvent::Sort { column, adds } => self.data.update(cx, |data, cx| data.sort(column, adds, cx)),
             DataEvent::Follow { schema, table, filter } => {
                 let (source, filter) = (self.source.id, Some(filter.clone()));
                 cx.emit(Action::OpenTable { source, schema: schema.clone(), table: table.clone(), filter });

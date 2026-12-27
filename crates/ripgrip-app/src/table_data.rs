@@ -51,7 +51,8 @@ pub type Sort = (usize, bool);
 /// query: a table is sorted and filtered by the database.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Arrangement {
-    pub sort: Option<Sort>,
+    /// The most important one comes first.
+    pub sort: Vec<Sort>,
     pub filter: String,
     /// The values that are shown, for each column that hides some.
     pub columns: BTreeMap<usize, HashSet<Value>>,
@@ -73,13 +74,17 @@ pub enum Condition {
     IsNot(usize, Value),
 }
 
-/// Sorts by a column: up, then down, then not at all.
-pub fn next_sort(arrangement: &mut Arrangement, column: usize) {
-    arrangement.sort = match arrangement.sort {
-        Some((sorted, true)) if sorted == column => Some((column, false)),
-        Some((sorted, false)) if sorted == column => None,
-        _ => Some((column, true)),
-    };
+/// Sorts by a column, which has a place or a name: up, then down, then not at all. The other
+/// columns only stay if it `adds` to them.
+pub fn next_sort<C: PartialEq>(sort: &mut Vec<(C, bool)>, column: C, adds: bool) {
+    if !adds {
+        sort.retain(|(sorted, _)| *sorted == column);
+    }
+    match sort.iter_mut().find(|(sorted, _)| *sorted == column) {
+        None => sort.push((column, true)),
+        Some((_, ascending)) if *ascending => *ascending = false,
+        Some(_) => sort.retain(|(sorted, _)| *sorted != column),
+    }
 }
 
 #[derive(Default)]
@@ -90,8 +95,8 @@ pub struct TableData {
     rows: EditRows,
     /// Positions in `rows`, in display order.
     visible: Vec<usize>,
-    /// The order in which the database sent the rows. It only needs its mark.
-    sorted: Option<Sort>,
+    /// The order in which the database sent the rows. It only needs its marks.
+    sorted: Vec<Sort>,
     arrangement: Arrangement,
     /// Where edits go. Without it nothing can be changed.
     pub target: Option<Destination>,
@@ -135,8 +140,8 @@ impl GridModel for TableData {
         }
         self.row(row).loaded.map_or_else(|| "*".into(), |loaded| (self.result.offset + loaded + 1).to_string())
     }
-    fn sorted(&self, column: usize) -> Option<bool> {
-        self.arrangement.sort.or(self.sorted).filter(|(sorted, _)| *sorted == column).map(|(_, ascending)| ascending)
+    fn sorted(&self) -> &[Sort] {
+        if self.arrangement.sort.is_empty() { &self.sorted } else { &self.arrangement.sort }
     }
     fn is_filtered(&self, column: usize) -> bool {
         self.arrangement.columns.contains_key(&column)
@@ -240,13 +245,8 @@ impl GridModel for TableData {
 }
 
 impl TableData {
-    /// `sort` names the column that the database has sorted by.
-    pub fn of_table(
-        result: ResultSet,
-        table: &Table,
-        target: Option<EditTarget>,
-        sort: Option<&(String, bool)>,
-    ) -> Self {
+    /// `sort` names the columns that the database has sorted by.
+    pub fn of_table(result: ResultSet, table: &Table, target: Option<EditTarget>, sort: &[(String, bool)]) -> Self {
         let target = target.map(Destination::Table);
         let info = |column: &Column| {
             // A column added since the last refresh is not in the catalog yet.
@@ -257,9 +257,10 @@ impl TableData {
             })
         };
         let info = result.columns.iter().map(|column| Some(info(column))).collect();
-        let sorted = sort.and_then(|(name, ascending)| {
+        let sorted = sort.iter().filter_map(|(name, ascending)| {
             result.columns.iter().position(|column| column.name == *name).map(|column| (column, *ascending))
         });
+        let sorted = sorted.collect();
         Self { result, info, sorted, target, ..Self::default() }.loaded()
     }
 
@@ -457,12 +458,16 @@ impl TableData {
         let is_found = |row: &EditRow| filter.is_empty() || row.values.iter().any(matches);
         let shows = |row: &EditRow| row.is_new() || !row.is_gone() && is_found(row) && is_wanted(row);
         self.visible = (0..self.rows.len()).filter(|&row| shows(&self.rows[row])).collect();
-        if let Some((column, ascending)) = *sort {
+        if !sort.is_empty() {
             self.visible.sort_by(|&a, &b| {
                 let (a, b) = (&self.rows[a], &self.rows[b]);
-                let order = compare(&a.values[column], &b.values[column]);
+                let mut orders = sort.iter().map(|&(column, ascending)| {
+                    let order = compare(&a.values[column], &b.values[column]);
+                    if ascending { order } else { order.reverse() }
+                });
                 // New rows stay at the end, where they were added.
-                a.is_new().cmp(&b.is_new()).then(if ascending { order } else { order.reverse() })
+                let order = a.is_new().cmp(&b.is_new());
+                order.then_with(|| orders.find(|order| order.is_ne()).unwrap_or(Ordering::Equal))
             });
         }
     }

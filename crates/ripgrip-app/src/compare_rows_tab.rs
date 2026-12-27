@@ -38,7 +38,7 @@ use crate::{
     editor::{ClauseField, FieldEvent},
     language::{self, counted, tr},
     place::{Place, place_picker},
-    table_data::{TableData, next_sort},
+    table_data::TableData,
     table_tab::read_only_mark,
     tasks::{LongTask, Origin},
     theme::{TEXT, code_font, dp, palette},
@@ -141,10 +141,7 @@ impl CompareRowsTab {
         let filter = cx.new(|cx| ClauseField::new(Clause::Filter, "", hint, place, workspace, window, cx));
         let subscriptions = [
             cx.subscribe_in(&data, window, |tab, _, event: &DataEvent, window, cx| match event {
-                DataEvent::Sort { column } => {
-                    let column = *column;
-                    tab.data.update(cx, |data, cx| data.arrange(cx, move |rows| next_sort(rows, column)));
-                }
+                &DataEvent::Sort { column, adds } => tab.data.update(cx, |data, cx| data.sort(column, adds, cx)),
                 DataEvent::Submit(statements) => tab.apply(statements.clone(), window, cx),
                 DataEvent::Tell(status) => cx.emit(Action::Status(status.clone())),
                 DataEvent::Choose(search) => {

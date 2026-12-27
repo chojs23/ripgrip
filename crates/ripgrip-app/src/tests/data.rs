@@ -9,6 +9,14 @@ impl Driver {
         self.choose_in_cell(column, row, menu);
         self.click_role(Role::MenuItem, item);
     }
+
+    /// Clicks on the header of a column while these keys are down, and waits for the rows.
+    #[track_caller]
+    fn sort_by(&mut self, column: &str, keys: Modifiers) {
+        let header = self.until_role(Role::ColumnHeader, column).path().last().expect("an ID").clone();
+        self.act(|window, cx| window.click_with_modifiers(header, keys, cx));
+        self.until("the rows", |window| window.find_all_by_label("Cancel").is_empty().then_some(()));
+    }
 }
 
 #[test]
@@ -21,6 +29,34 @@ fn rows_of_a_table_are_filtered_by_the_value_of_a_cell() {
     app.until_label("1-400 of 400");
     app.choose_below_cell("total", 1, "Filter by", "\"total\" <= 5");
     app.until_label("1-2 of 2");
+}
+
+#[test]
+fn a_table_is_sorted_by_several_columns() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("orders");
+    app.until_label("1-500 of 500+");
+    app.sort_by("status", Modifiers::none());
+    app.sort_by("total", Modifiers::shift());
+    app.sort_by("total", Modifiers::shift());
+    app.screenshot("sorted by two columns");
+    assert_eq!([app.copy_cell("id", 0), app.copy_cell("id", 1)], ["1199", "1196"]);
+    app.click_field("ORDER BY");
+    assert_eq!(app.copy_all(), "\"status\", \"total\" DESC");
+}
+
+#[test]
+fn a_result_is_sorted_by_several_columns() {
+    let mut app = Driver::open_editor("SELECT id, status FROM orders WHERE id < 7 ORDER BY id|");
+    app.key("secondary-enter");
+    app.until_label("1-6 of 6");
+    app.sort_by("status", Modifiers::none());
+    app.choose_in_header("id", "Add to Sort");
+    app.sort_by("id", Modifiers::shift());
+    app.click_cell("id", 0, 1);
+    app.screenshot("result sorted by two columns");
+    assert_eq!(app.copy_all(), "5\tdone\n2\tdone\n6\tnew\n3\tnew\n4\tpaid\n1\tpaid");
 }
 
 #[test]

@@ -61,8 +61,10 @@ pub enum KeyAction {
 /// owner does the work.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GridEvent {
+    /// Sort by the column. The others that the rows are sorted by only stay if it `adds` to them.
     Sort {
         column: usize,
+        adds: bool,
     },
     /// Ask which values of the column to show.
     Filter {

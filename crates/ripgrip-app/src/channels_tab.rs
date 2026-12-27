@@ -30,7 +30,7 @@ use crate::{
     language::{self, counted, tr},
     results::ResultView,
     settings,
-    table_data::{TableData, next_sort},
+    table_data::TableData,
     table_tab::read_only_mark,
     theme::{dp, palette},
     widgets::{
@@ -111,9 +111,7 @@ impl ChannelsTab {
             }),
             cx.subscribe(&list, |_, _, action: &Action, cx| cx.emit(action.clone())),
             cx.subscribe(&channels, |_, view, event: &DataEvent, cx| match event {
-                &DataEvent::Sort { column } => {
-                    view.update(cx, |data, cx| data.arrange(cx, move |rows| next_sort(rows, column)));
-                }
+                &DataEvent::Sort { column, adds } => view.update(cx, |data, cx| data.sort(column, adds, cx)),
                 DataEvent::Tell(status) => cx.emit(Action::Status(status.clone())),
                 // Nothing else can be done with these rows.
                 _ => {}

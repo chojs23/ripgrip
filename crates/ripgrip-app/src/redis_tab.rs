@@ -33,7 +33,7 @@ use crate::{
     language::{self, counted, tr},
     results::{PageMove, Target, copy_as, export_menus, exported, page_label, pager},
     settings::{self, settings},
-    table_data::{TableData, next_sort},
+    table_data::TableData,
     table_tab::read_only_mark,
     theme::{dp, palette},
     widgets::{
@@ -469,9 +469,7 @@ impl Pane {
         data.update(cx, |data, _| data.set_source(workspace, source.id));
         let subscriptions = [
             cx.subscribe(&data, |pane, _, event: &DataEvent, cx| match event {
-                &DataEvent::Sort { column } => {
-                    pane.data.update(cx, |data, cx| data.arrange(cx, move |rows| next_sort(rows, column)));
-                }
+                &DataEvent::Sort { column, adds } => pane.data.update(cx, |data, cx| data.sort(column, adds, cx)),
                 DataEvent::Submit(_) if pane.busy => {}
                 DataEvent::Submit(_) => {
                     if let Some(edit) = pane.data.read(cx).data(cx).key_edit() {

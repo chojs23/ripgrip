@@ -302,15 +302,18 @@ impl<M: GridModel> Cells<M> {
             type_name => format!("{}: {type_name}", info.name),
         };
         let selected = self.selected_columns().is_some_and(|columns| columns.contains(&position));
-        let arrow = self.model.sorted(column).map(|ascending| {
+        let sorted = self.model.sorted();
+        let arrow = sorted.iter().position(|(sorted, _)| *sorted == column).map(|place| {
             // When the rows stand next to each other, they are sorted from left to right.
-            let icon = match (ascending, self.turned.is_some()) {
+            let icon = match (sorted[place].1, self.turned.is_some()) {
                 (true, false) => IconName::ChevronUp,
                 (false, false) => IconName::ChevronDown,
                 (true, true) => IconName::ChevronLeft,
                 (false, true) => IconName::ChevronRight,
             };
-            Icon::new(icon).size(dp(13.)).text_color(colors.link)
+            let number = (sorted.len() > 1).then(|| div().text_size(dp(10.)).child((place + 1).to_string()));
+            let arrow = Icon::new(icon).size(dp(13.));
+            h_flex().flex_none().text_color(colors.link).child(arrow).children(number)
         });
         let filter = self
             .model
@@ -337,8 +340,9 @@ impl<M: GridModel> Cells<M> {
             .children(filter)
             .children(arrow)
             .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
-            .on_click(move |_, _, cx| {
-                let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::Sort { column }));
+            .on_click(move |event, _, cx| {
+                let adds = event.modifiers().shift;
+                let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::Sort { column, adds }));
             })
             .context_menu(self.header_menu(position))
     }

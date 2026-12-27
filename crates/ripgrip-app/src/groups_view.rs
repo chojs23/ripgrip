@@ -29,7 +29,7 @@ use crate::{
     key_dialogs::place,
     language::{counted, tr},
     source_dialog::row,
-    table_data::{Arrangement, TableData, next_sort},
+    table_data::{Arrangement, TableData},
     theme::{dp, palette},
     widgets::{choice, error_bar, icon_button, small_text, spinner, spoken, tab, toolbar, toolbar_separator},
     workspace::Workspace,
@@ -70,9 +70,7 @@ impl GroupsView {
         let [groups, pending, consumers] = ["groups", "pending", "consumers"]
             .map(|name| cx.new(|cx| DataView::new(TableData::default(), Engine::Redis, name, window, cx)));
         let on_event = |_: &mut Self, view: Entity<DataView>, event: &DataEvent, cx: &mut Context<Self>| match event {
-            &DataEvent::Sort { column } => {
-                view.update(cx, |data, cx| data.arrange(cx, move |rows| next_sort(rows, column)));
-            }
+            &DataEvent::Sort { column, adds } => view.update(cx, |data, cx| data.sort(column, adds, cx)),
             DataEvent::Tell(status) => cx.emit(Action::Status(status.clone())),
             // Nothing else can be done with these rows.
             _ => {}

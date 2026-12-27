@@ -32,7 +32,7 @@ use crate::{
     files::choose_new_file,
     language::{self, counted, tr},
     settings::{self, settings},
-    table_data::{Arrangement, TableData, next_sort},
+    table_data::{Arrangement, TableData},
     theme::{dp, palette},
     widgets::{error_bar, icon_button, opens_menu, small_text, toolbar, toolbar_separator},
 };
@@ -136,7 +136,7 @@ impl ResultView {
         settings::hint(&filter, || tr!("Filter loaded rows"), window, cx);
         let subscriptions = [
             cx.subscribe(&data, |view, _, event: &DataEvent, cx| match event {
-                DataEvent::Sort { column } => view.sort(*column, cx),
+                &DataEvent::Sort { column, adds } => view.data.update(cx, |data, cx| data.sort(column, adds, cx)),
                 DataEvent::Submit(_) if view.busy => {}
                 DataEvent::Submit(statements) => cx.emit(ResultRequest::Submit(statements.clone())),
                 DataEvent::Refused(problem) => {
@@ -277,10 +277,6 @@ impl ResultView {
 
     pub fn offset(&self, cx: &App) -> usize {
         self.result(cx).offset
-    }
-
-    fn sort(&mut self, column: usize, cx: &mut Context<Self>) {
-        self.data.update(cx, |data, cx| data.arrange(cx, move |rows| next_sort(rows, column)));
     }
 
     fn load(&mut self, movement: PageMove, window: &mut Window, cx: &mut Context<Self>) {

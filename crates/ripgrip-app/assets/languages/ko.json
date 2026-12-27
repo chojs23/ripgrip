@@ -1029,6 +1029,7 @@
     "Filter {column}": "{column} 거르기",
     "Filter…": "거르기…",
     "Clear Filter": "거르기 해제",
+    "Add to Sort": "정렬에 추가",
     "Clear Filters": "거르기 모두 해제",
     "Select Column": "컬럼 선택",
     "Hide Other Columns": "다른 컬럼 숨기기",

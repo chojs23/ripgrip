@@ -562,13 +562,19 @@ pub fn table_query(engine: Engine, schema: &str, table: &str, filter: &str, orde
     sql
 }
 
-/// What to type into the field for the order to sort by one column.
-pub fn order_by(engine: Engine, column: &str, ascending: bool) -> String {
-    if engine == Engine::MongoDb {
-        let direction = Node::Number(if ascending { "1" } else { "-1" }.into());
-        return Node::Map(vec![(column.into(), direction)]).to_shell();
+/// What to type into the field for the order to sort by these columns, the most important one
+/// first. `true` is ascending.
+pub fn order_by(engine: Engine, columns: &[(String, bool)]) -> String {
+    if engine == Engine::MongoDb && !columns.is_empty() {
+        let direction = |ascending| Node::Number(if ascending { "1" } else { "-1" }.into());
+        let fields = columns.iter().map(|(name, ascending)| (name.clone(), direction(*ascending)));
+        return Node::Map(fields.collect()).to_shell();
     }
-    format!("{}{}", quote(engine, column), if ascending { "" } else { " DESC" })
+    let parts = columns.iter().map(|(name, ascending)| {
+        let direction = if *ascending { "" } else { " DESC" };
+        format!("{}{direction}", quote(engine, name))
+    });
+    parts.collect::<Vec<_>>().join(", ")
 }
 
 pub fn count_query(engine: Engine, schema: &str, table: &str, filter: &str) -> String {

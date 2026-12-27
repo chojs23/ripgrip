@@ -16,8 +16,8 @@ pub trait GridModel: 'static {
     fn value(&self, row: usize, column: usize) -> &Value;
     /// The number in front of a row, or a sign for rows that are not saved yet.
     fn row_label(&self, row: usize) -> String;
-    /// `Some(true)` for ascending, `Some(false)` for descending.
-    fn sorted(&self, column: usize) -> Option<bool>;
+    /// The columns that the rows are sorted by, the most important one first. `true` is ascending.
+    fn sorted(&self) -> &[(usize, bool)];
 
     /// Whether some of the rows are hidden because of their value in this column.
     fn is_filtered(&self, _column: usize) -> bool {

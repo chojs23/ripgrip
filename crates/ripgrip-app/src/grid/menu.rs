@@ -28,6 +28,8 @@ impl<M: GridModel> Cells<M> {
         let (grid, pinned) = (self.grid.clone(), position < self.pinned);
         let column = self.shown[position];
         let (name, is_filtered) = (self.model.columns()[column].name.clone(), self.model.is_filtered(column));
+        let sorted = self.model.sorted();
+        let can_add = !sorted.is_empty() && sorted.iter().all(|(sorted, _)| *sorted != column);
         let (can_hide, has_hidden) = (self.shown.len() > 1, self.hidden() > 0);
         let is_arranged = self.current_layout() != ColumnLayout::default();
         move |menu, _, _| {
@@ -50,6 +52,7 @@ impl<M: GridModel> Cells<M> {
             });
             menu.item(emit(tr!("Filter…"), GridEvent::Filter { column }))
                 .when(is_filtered, |menu| menu.item(emit(tr!("Clear Filter"), GridEvent::ClearFilter { column })))
+                .when(can_add, |menu| menu.item(emit(tr!("Add to Sort"), GridEvent::Sort { column, adds: true })))
                 .item(emit(tr!("Column Summary…"), GridEvent::Summarize { column }))
                 .separator()
                 .item(copy)

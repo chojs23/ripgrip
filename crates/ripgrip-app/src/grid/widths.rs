@@ -36,9 +36,9 @@ impl Scale {
     }
 }
 
-/// The header also holds the sort arrow and, for keys, an icon.
+/// The header also holds the sort arrow with its number and, for keys, an icon.
 pub(super) fn name_length(column: &Column) -> usize {
-    column.name.width() + 4
+    column.name.width() + 5
 }
 
 /// Picks column widths from the header and the first rows.
