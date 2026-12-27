@@ -10,6 +10,7 @@ use std::{
 
 use gpui_kit::{
     App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Pixels, SharedString, Subscription, Task, Window,
+    actions,
     assets::IconName,
     component::{
         Selectable as _, WindowExt as _,
@@ -44,6 +45,7 @@ use crate::{
     files::{choose_file, choose_new_file, file_name},
     filter_dialog::{Choice, FilterDialog},
     grid::{Block, Grid, GridEvent, GridModel as _, Heat, Transpose},
+    keys::bind,
     language::{self, counted, tr},
     map::{MapView, ShownMap},
     record_panel::RecordPanel,
@@ -58,6 +60,15 @@ use crate::{
     },
     workspace::Workspace,
 };
+
+/// The context of the value panel.
+const VALUE: &str = "ValuePanel";
+
+actions!(data_view, [LeaveValue]);
+
+pub fn bind_keys(cx: &mut App) {
+    bind("escape", LeaveValue, Some("ValuePanel > Input"), cx);
+}
 
 /// A larger one makes a statement that hardly any server takes.
 const MAX_FILE: u64 = 32 * 1024 * 1024;
@@ -340,6 +351,19 @@ impl DataView {
             GridEvent::EditSql(cells, sql) => self.step(cx, |data| {
                 cells.iter().for_each(|&(row, column)| data.enter_sql(row, column, sql));
             }),
+            GridEvent::EditLines => {
+                self.show_value = true;
+                self.follow(window, cx);
+                let text = self.value.read(cx).text.clone();
+                // It is not on the screen before the next frame.
+                window.defer(cx, move |window, cx| {
+                    text.update(cx, |text, cx| {
+                        let end = text.value().len();
+                        text.set_selected_range(end..end, cx);
+                        text.focus(window, cx);
+                    });
+                });
+            }
             GridEvent::Choose(search) => cx.emit(DataEvent::Choose(search.clone())),
             GridEvent::Paste { row, columns, block } => self.paste(*row, columns, block.clone(), cx),
             GridEvent::CopyRows(format) => self.copy_rows(format.clone(), cx),
@@ -1012,6 +1036,9 @@ impl Render for DataView {
         // split while nothing is open. That is why the width is kept here.
         let side = resizable_panel().size(self.side_width).size_range(px(160.)..px(900.)).fixed().child(side);
         let view = cx.weak_entity();
+        let leave = |view: &mut Self, _: &LeaveValue, window: &mut Window, cx: &mut Context<Self>| {
+            view.grid.focus_handle(cx).focus(window, cx);
+        };
         let panels = h_resizable("side-panel")
             .on_resize(move |state, _, cx| {
                 if let Some(width) = state.read(cx).sizes().get(1).copied() {
@@ -1020,7 +1047,7 @@ impl Render for DataView {
             })
             .child(resizable_panel().child(self.grid.clone()))
             .child(side);
-        div().size_full().child(panels)
+        div().size_full().on_action(cx.listener(leave)).child(panels)
     }
 }
 
@@ -1127,7 +1154,8 @@ impl Render for ValuePanel {
             let text = text.h(relative(1.)).text_size(code_text(cx));
             return div().size_full().font_family(code_font(cx)).child(text);
         }
-        let panel = v_flex().size_full().p(dp(8.)).gap(dp(6.)).border_l_1().border_color(colors.border);
+        let panel = v_flex().key_context(VALUE).size_full().p(dp(8.)).gap(dp(6.));
+        let panel = panel.border_l_1().border_color(colors.border);
         let Some(title) = self.title.clone() else {
             return panel.child(small_text(tr!("Select a cell to see its value"), colors.text_faint));
         };

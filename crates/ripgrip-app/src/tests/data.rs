@@ -258,6 +258,34 @@ fn what_the_user_types_goes_into_all_selected_cells() {
 }
 
 #[test]
+fn a_value_with_several_lines_is_edited_in_the_value_panel() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_label("1-6 of 6");
+    app.click_cell("city", 0, 1);
+    app.key("shift-f2");
+    app.key("secondary-a");
+    app.type_text("'two' || char(10) || 'lines'");
+    app.key("enter");
+    app.click("Submit");
+    app.until_scalar("SELECT city FROM customers WHERE id = 1", "two\nlines");
+    app.until_role(Role::Cell, "two↵lines");
+
+    app.click_cell("city", 0, 2);
+    app.until_role(Role::MultilineTextInput, "Value");
+    app.type_text(" more");
+    app.screenshot("editing lines");
+    app.key("escape");
+    app.key("down");
+    app.key("down");
+    app.key("secondary-c");
+    assert_eq!(app.clipboard(), "Lyon");
+    app.click("Submit");
+    app.until_scalar("SELECT city FROM customers WHERE id = 1", "two\nlines more");
+}
+
+#[test]
 fn a_cell_takes_sql_instead_of_a_value() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

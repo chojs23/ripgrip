@@ -79,6 +79,7 @@ use crate::{
     copy_dialog::CopyForm,
     csv_styles_dialog::CsvStylesDialog,
     data_search_tab::{DataSearchTab, SearchScope},
+    data_view,
     debug_tab::{Debug, DebugTab},
     diff_dialog,
     dump_dialog::{DumpForm, ScriptForm, file_name},
@@ -136,6 +137,7 @@ pub fn init(cx: &mut App) {
     gpui_kit::init(cx);
     theme::install(cx);
     grid::bind_keys(cx);
+    data_view::bind_keys(cx);
     editor::bind_keys(cx);
     explorer::bind_keys(cx);
     key_folders::bind_keys(cx);

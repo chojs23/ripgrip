@@ -9,6 +9,10 @@ use super::{
     cells::{Editing, Editor},
 };
 
+fn has_lines(text: &str) -> bool {
+    text.contains(['\r', '\n'])
+}
+
 impl<M: GridModel> Grid<M> {
     pub fn is_editing(&self, cx: &App) -> bool {
         self.cells(cx).editing.is_some()
@@ -47,13 +51,20 @@ impl<M: GridModel> Grid<M> {
     pub(super) fn edit_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let can_edit = !self.is_editing(cx) && self.can_edit(cx) && self.model(cx).takes_sql();
         let Some((row, column)) = self.current(cx).filter(|_| can_edit) else { return };
-        // The field has one line, and would put the words of two lines together.
-        let sql = self.model(cx).to_sql(row, column).replace(['\r', '\n'], " ");
+        let sql = self.model(cx).to_sql(row, column);
+        if has_lines(&sql) && !self.model(cx).is_sql(row, column) {
+            // The value panel only knows from the cell that its text is SQL.
+            cx.emit(GridEvent::EditSql(vec![(row, column)], sql.clone()));
+        }
         self.open_editor(Editor::Sql, sql, window, cx);
     }
 
     fn open_editor(&mut self, kind: Editor, text: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some((_, cell)) = self.cells(cx).selection else { return };
+        // The field has one line and would drop the breaks, even if the user changes nothing.
+        if has_lines(&text) {
+            return cx.emit(GridEvent::EditLines);
+        }
         self.opened_with.clone_from(&text);
         self.editor.update(cx, |editor, cx| {
             let end = text.len();

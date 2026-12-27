@@ -83,6 +83,8 @@ pub enum GridEvent {
     Edit(Vec<(Vec<(usize, usize)>, String)>),
     /// Put SQL into all of these cells of the model.
     EditSql(Vec<(usize, usize)>, String),
+    /// Let the user edit the current cell where its text has room for all of its lines.
+    EditLines,
     /// Open the list of what can stand in the current cell, and look for this text in it.
     Choose(String),
     /// Put these cells into the rows from this one on, and into these columns.
