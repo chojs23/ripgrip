@@ -4,7 +4,7 @@
 //! query of a view calls, or an operator, cannot be seen from here.
 
 use ripgrip_sql::{
-    Effect, StatementKind, TYPES, Token, functions,
+    Effect, StatementKind, TYPES, Token, TokenKind, functions,
     outline::{Outline, Role},
     redis_command, split, statement_kind, tokenize, tsql,
 };
@@ -78,11 +78,13 @@ impl<'a> Words<'a> {
         match &*self.word(0).to_ascii_uppercase() {
             // `BEGIN NOT ATOMIC` starts a block of MariaDB, with other statements in it.
             "BEGIN" => !self.is(2, &["ATOMIC"]),
-            "ABORT" | "COMMIT" | "END" | "RELEASE" | "ROLLBACK" | "SAVEPOINT" | "USE" => true,
+            "ABORT" | "END" | "RELEASE" | "SAVEPOINT" | "USE" => true,
+            // This ends the transaction of another session.
+            "COMMIT" | "ROLLBACK" => !self.is(1, &["PREPARED"]),
             // A replica starts like this too.
             "START" => self.is(1, &["TRANSACTION"]),
-            // What is prepared only runs with `EXECUTE`.
-            "DEALLOCATE" | "PREPARE" => true,
+            // What is prepared only runs with `EXECUTE`. A prepared transaction keeps its locks without a session.
+            "DEALLOCATE" | "PREPARE" => !self.is(1, &["TRANSACTION"]),
             "SET" => {
                 !self.is(1, &["CLUSTER", "DEFAULT", "PASSWORD", "STATEMENT"])
                     && !self.has(&["GLOBAL", "@GLOBAL", "PERSIST", "@PERSIST", "PERSIST_ONLY", "@PERSIST_ONLY"])
@@ -158,14 +160,17 @@ fn calls_unknown(sql: &str, engine: Engine) -> bool {
     let (all, dialect) = (0..sql.len(), engine.dialect());
     let outline = Outline::new(sql, all.clone(), dialect).or_else(|| Outline::of_expression(sql, all, dialect));
     let Some(outline) = outline else { return true };
+    let is_syntax = |index: usize| SYNTAX.split_whitespace().any(|word| outline.is(index, word));
     let is_unknown = |index: usize| {
         let before = index.wrapping_sub(1);
-        let is_call = outline.is_name(index)
+        let is_of_user = outline.is(before, ".") && !outline.is(before.wrapping_sub(1), "pg_catalog");
+        // Most keywords can be the name of a routine as well.
+        let is_keyword = outline.tokens[index].kind == TokenKind::Keyword;
+        let is_call = (outline.is_name(index) || is_keyword && (is_of_user || !is_syntax(index)))
             && outline.is(index + 1, "(")
             && outline.role(index) == Role::Used
             // A type follows, as in `total::numeric(8, 2)`, or another name.
             && !outline.is_any(before, &["::", ":::", "AS"]);
-        let is_of_user = outline.is(before, ".") && !outline.is(before.wrapping_sub(1), "pg_catalog");
         is_call && (is_of_user || !only_computes(&outline.name(index).to_lowercase(), engine))
     };
     (0..outline.tokens.len()).any(is_unknown)
@@ -184,12 +189,20 @@ fn only_computes(name: &str, engine: Engine) -> bool {
             || functions(engine.dialect()).any(|function| function.name == name))
 }
 
+/// The keywords that can be in front of a parenthesis without a call.
+const SYNTAX: &str = "
+    ALL AND ANY AS BETWEEN BY CASE CAST COLLATE DISTINCT ELSE ESCAPE EXCEPT EXISTS FETCH FILTER FOR FROM GROUP
+    HAVING ILIKE IN INDEX INTERSECT INTERVAL JOIN KEY LATERAL LIKE LIMIT MATERIALIZED NOT OFFSET ON OR OVER
+    PARTITION ROW SELECT TABLE THEN UNION USING VALUES WHEN WHERE WITH
+";
+
 /// What PostgreSQL and MySQL have besides the [`functions`] of everyday queries. Some are only words in front of a
 /// parenthesis.
 const BOTH: &str = "
-    acos any_value ascii asin atan atan2 bit_and bit_count bit_length bit_or bit_xor ceiling character_length cos
-    cot degrees grouping localtime localtimestamp log octet_length pi pow radians regexp_count regexp_instr rollup
-    session_user sin some stddev stddev_pop stddev_samp substr tan var_pop var_samp variance version
+    acos any_value ascii asin atan atan2 bit_and bit_count bit_length bit_or bit_xor ceiling character_length
+    cos cot current_time current_timestamp degrees grouping localtime localtimestamp log octet_length pi pow
+    radians regexp_count regexp_instr rollup session_user sin some stddev stddev_pop stddev_samp substr tan
+    var_pop var_samp variance version
 ";
 
 /// Those of PostGIS and MySQL that work with shapes, without the `st_` in front.
@@ -252,11 +265,11 @@ const POSTGRES: &str = "
 ";
 
 const MYSQL: &str = "
-    adddate addtime aes_decrypt aes_encrypt against benchmark bin charset collation columns compress conv convert
-    crc32 dayofmonth div export_set format_bytes from_base64 from_days get_format inet6_aton inet6_ntoa is_uuid
-    json_contains_path json_depth json_insert json_merge_patch json_merge_preserve json_overlaps json_pretty
-    json_quote json_replace json_table json_type json_value lcase log10 log2 make_set makedate maketime match
-    microsecond mid oct ord period_diff position quote random_bytes regexp rlike sha1 soundex space std strcmp
-    subdate subtime sysdate system_user time_format to_base64 to_seconds ucase uncompress user utc_date utc_time
-    uuid_short weekofyear weight_string xor
+    adddate addtime aes_decrypt aes_encrypt against benchmark bin charset collation columns compress conv
+    convert crc32 current_date current_user dayofmonth default div export_set format_bytes from_base64 from_days
+    get_format inet6_aton inet6_ntoa is_uuid json_contains_path json_depth json_insert json_merge_patch
+    json_merge_preserve json_overlaps json_pretty json_quote json_replace json_table json_type json_value lcase
+    log10 log2 make_set makedate maketime match microsecond mid oct ord period_diff position quote random_bytes
+    regexp rlike schema sha1 soundex space std strcmp subdate subtime sysdate system_user time_format to_base64
+    to_seconds ucase uncompress user utc_date utc_time uuid_short weekofyear weight_string xor
 ";

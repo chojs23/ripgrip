@@ -48,6 +48,9 @@ fn changes_are_told_from_statements_that_only_read_or_steer_the_session() {
             "SELECT close_month(2026)",
             "SELECT st_close_orders()",
             "SELECT * FROM billing.lower('A')",
+            "SELECT shop.refresh()",
+            "SELECT refresh('totals')",
+            "SELECT comment (5) FROM orders",
             "SELECT nextval('order_ids')",
             "SELECT pg_terminate_backend(7)",
             "SELECT * FROM orders FOR UPDATE",
@@ -60,12 +63,21 @@ fn changes_are_told_from_statements_that_only_read_or_steer_the_session() {
             "REFRESH MATERIALIZED VIEW totals",
             "VACUUM orders",
             "NOTIFY jobs",
+            "COMMIT PREPARED 'a'",
+            "ROLLBACK PREPARED 'a'",
+            "PREPARE TRANSACTION 'a'",
         ],
         &[
             "TABLE orders",
             "SELECT date_trunc('day', at), sum(total::numeric(8, 2)) FROM orders GROUP BY 1",
             "SELECT pg_catalog.pg_size_pretty(pg_total_relation_size('orders'))",
             "SELECT id, row_number() OVER (PARTITION BY customer) FROM orders AS o (id, customer)",
+            "SELECT DISTINCT ON (id) CAST(id AS varchar(8)), left(note, 1), replace(note, 'a', ''), INTERVAL '1 day'
+             FROM orders JOIN LATERAL (SELECT 1) AS a ON (true) LEFT JOIN (VALUES (1)) AS b (id) USING (id)
+             WHERE NOT (id = ANY (ARRAY[1]) OR EXISTS (SELECT 1)) AND (id) IN (1) AND note LIKE ('a') AND id BETWEEN (1) AND (2)
+             GROUP BY GROUPING SETS ((id), ()) HAVING (count(*) FILTER (WHERE (true)) > ALL (SELECT 1))
+             ORDER BY (CASE WHEN (true) THEN (1) ELSE (2) END), ROW (1, 2) LIMIT (1) OFFSET (2)",
+            "(SELECT 1) UNION ALL (SELECT 2) INTERSECT (SELECT 3) EXCEPT (SELECT 4)",
             "EXPLAIN DELETE FROM orders",
             "EXPLAIN ANALYZE SELECT count(*) FROM orders",
             "SHOW search_path",
@@ -98,6 +110,7 @@ fn changes_are_told_from_statements_that_only_read_or_steer_the_session() {
             "SELECT * FROM orders INTO OUTFILE '/tmp/orders'",
             "SELECT close_month(2026)",
             "SET @done = close_month(2026)",
+            "SELECT shop.refresh()",
             "SET GLOBAL max_connections = 10",
             "SET @@global.max_connections = 10",
             "SET PERSIST max_connections = 10",
@@ -124,6 +137,8 @@ fn changes_are_told_from_statements_that_only_read_or_steer_the_session() {
             "EXPLAIN ANALYZE SELECT * FROM orders",
             "START TRANSACTION",
             "BEGIN",
+            "SELECT IF(id > 1, REPEAT(note, 2), INTERVAL(id, 1, 5)), CONVERT(id, CHAR(8)) FROM orders",
+            "SELECT IF(IS_UUID(note), RIGHT(note, 1), LEFT(note, 1)) FROM orders PARTITION (p0) USE INDEX (by_id)",
         ],
     );
     assert_told_apart(
@@ -138,6 +153,8 @@ fn changes_are_told_from_statements_that_only_read_or_steer_the_session() {
             "SELECT * FROM OPENQUERY(other, 'DELETE FROM orders')",
             "EXEC close_month 2026",
             "close_month 2026",
+            "[dbo].[close_month] 2026",
+            "\"dbo\".close_month 2026",
             "WAITFOR (RECEIVE * FROM jobs)",
         ],
         &[

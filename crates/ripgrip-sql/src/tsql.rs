@@ -620,7 +620,9 @@ pub fn change(sql: &str) -> Option<Range<usize>> {
     ];
     let tokens: Vec<Token> = tokenize(sql, Dialect::TSql).into_iter().filter(|token| !token.is_trivia()).collect();
     let word = |index: usize| tokens.get(index).map(|token| &sql[token.range()]).unwrap_or_default();
-    let is_word = |index: usize| matches!(tokens[index].kind, TokenKind::Keyword | TokenKind::Ident);
+    let is_name = |index: usize| matches!(tokens[index].kind, TokenKind::Ident | TokenKind::QuotedIdent);
+    // Behind the first word, a name in quotes is one of a table or a column.
+    let is_word = |index: usize| matches!(tokens[index].kind, TokenKind::Keyword | TokenKind::Ident) || index == 0;
     for index in (0..tokens.len()).filter(|index| is_word(*index)) {
         // `t.enable` is a column.
         if index > 0 && word(index - 1) == "." {
@@ -632,7 +634,7 @@ pub fn change(sql: &str) -> Option<Range<usize>> {
         let is_call = is(&["EXEC", "EXECUTE"]);
         let name = match index {
             _ if is_call => Some(index + 1),
-            0 if tokens[0].kind == TokenKind::Ident && word(1) != ":" => Some(0),
+            0 if is_name(0) && word(1) != ":" => Some(0),
             _ => None,
         };
         let is_change = match name {
