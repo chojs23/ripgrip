@@ -112,7 +112,8 @@ pub struct TableData {
     pub colors: Option<Vec<(usize, RowColor)>>,
     /// Cells with what the user has looked for, as positions in `result`.
     pub found: HashSet<(usize, usize)>,
-    /// The data source has other settings since the rows were read, so it may be about another database now.
+    /// The rows are no longer those of the database. The data source can be about another one since they were read, or
+    /// the database has made up values for submitted edits that are not loaded yet.
     pub is_outdated: bool,
     /// The rows are what differs from another table, and not the content of one.
     is_comparison: bool,
@@ -513,7 +514,13 @@ impl TableData {
     /// The database has the edits now, so they are no longer pending.
     pub fn accept(&mut self) {
         let kept = self.rows.iter().filter(|row| !row.deleted);
-        // Only the database knows what has become of SQL.
+        // Only the database knows what has become of SQL and of defaults, which can be keys.
+        let is_made_up = |row: &EditRow| {
+            row.edits
+                .iter()
+                .any(|edit| matches!(edit, Edit::Sql | Edit::Default) || row.is_new() && *edit == Edit::None)
+        };
+        self.is_outdated |= kept.clone().any(is_made_up);
         let value = |(value, edit): (&Value, &Edit)| if *edit == Edit::Sql { Value::Null } else { value.clone() };
         self.result.rows = kept.map(|row| row.values.iter().zip(&row.edits).map(value).collect()).collect();
         self.start();
@@ -750,7 +757,7 @@ impl TableData {
     /// For a value of Redis, these are the commands to show. [`Self::key_edit`] is what saves it.
     pub fn statements(&self) -> Result<Vec<String>, String> {
         if self.is_outdated && self.change_count() > 0 {
-            return Err(tr!("The data source has changed since these rows were read. Reload them first.").into());
+            return Err(tr!("These rows are out of date. Reload them first.").into());
         }
         if !self.has_types()
             && let Some(problem) = self.misfit()

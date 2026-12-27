@@ -190,7 +190,7 @@ impl ResultView {
                 DataEvent::Refresh if view.busy || view.error.is_some() => {}
                 DataEvent::Refresh if view.asks_again(cx).is_some() => {
                     view.data.update(cx, |data, cx| data.set_refresh(None, cx));
-                    view.error = Some(tr!("Not refreshed, as this may change something each time").into());
+                    view.error = Some(not_refreshed());
                     cx.notify();
                 }
                 DataEvent::Refresh => cx.emit(ResultRequest::Refresh),
@@ -310,7 +310,11 @@ impl ResultView {
         }
         cx.emit(Action::info(tr!("Changes to {name} submitted", name = self.title)));
         self.data.update(cx, |view, cx| view.change(cx, TableData::accept));
-        self.asks_again(cx).is_none().then(|| self.page(self.offset(cx), false, cx))
+        if self.asks_again(cx).is_some() {
+            self.set_error(Some(not_refreshed()), cx);
+            return None;
+        }
+        Some(self.page(self.offset(cx), false, cx))
     }
 
     pub fn set_error(&mut self, error: Option<String>, cx: &mut Context<Self>) {
@@ -566,6 +570,10 @@ pub fn page_label(result: &ResultSet, total: Option<&str>) -> String {
         None => (offset + rows).to_string(),
     };
     tr!("{first}-{last} of {all}", first = offset + 1, last = offset + rows, all = of)
+}
+
+fn not_refreshed() -> String {
+    tr!("Not refreshed, as this may change something each time").into()
 }
 
 /// "6 rows", or which ones if there are more.

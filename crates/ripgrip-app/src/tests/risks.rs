@@ -141,3 +141,42 @@ fn a_call_that_may_change_something_asks_each_time_it_runs() {
     app.click("Run");
     app.until_label("1-1 of 1");
 }
+
+#[test]
+#[ignore = "needs the servers of compose.yaml"]
+fn values_that_the_database_makes_up_are_loaded_before_the_next_edit() {
+    let mut app = Driver::open_postgres();
+    app.key("secondary-shift-l");
+    app.until_label("SQL");
+    app.type_text(
+        "CREATE TABLE IF NOT EXISTS risky_prices (id int PRIMARY KEY, price int);
+        INSERT INTO risky_prices VALUES (1, 100) ON CONFLICT DO NOTHING; SELECT 1 AS ready",
+    );
+    app.key("secondary-a");
+    app.key("secondary-enter");
+    app.until_role(Role::ColumnHeader, "ready");
+    app.until_role(Role::TreeItem, "risky_prices");
+    ask_before_changes(&mut app, "server");
+
+    app.click_role(Role::MultilineTextInput, "SQL");
+    app.key("secondary-a");
+    app.type_text("SELECT * FROM risky_prices FOR UPDATE");
+    app.key("secondary-enter");
+    app.click("Run");
+    app.until_label("1-1 of 1");
+    app.choose_in_cell("price", 0, "Edit as SQL");
+    app.type_text(" * 2");
+    app.key("enter");
+    app.click("Submit");
+    app.until_label("Submit to server?");
+    // The result is drawn after the question, so its button comes last.
+    let agree = app.until("the button", |window| window.find_all_by_label("Submit").into_iter().next());
+    app.click_element(&agree, 1);
+    app.until_label("Not refreshed, as this may change something each time");
+    app.screenshot("submitted without a reload");
+    app.click_cell("price", 0, 1);
+    app.type_text("7");
+    app.key("enter");
+    app.click("Submit");
+    app.until_label("These rows are out of date. Reload them first.");
+}

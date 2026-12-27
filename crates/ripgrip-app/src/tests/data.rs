@@ -662,7 +662,7 @@ fn rows_are_read_again_after_the_data_source_has_changed() {
     app.type_text(&path);
     app.click("OK");
     app.click("Submit");
-    app.until_label("The data source has changed since these rows were read. Reload them first.");
+    app.until_label("These rows are out of date. Reload them first.");
     app.screenshot("rows of another database");
     app.click("Reload Page");
     app.click("Discard");
