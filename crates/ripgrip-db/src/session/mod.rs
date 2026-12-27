@@ -10,6 +10,7 @@ mod once;
 mod postgres;
 mod reader;
 mod redis;
+mod sizes;
 mod sqlite;
 mod status;
 mod traces;

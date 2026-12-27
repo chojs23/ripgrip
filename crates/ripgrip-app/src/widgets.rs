@@ -453,6 +453,18 @@ pub fn ask(
     on_yes: impl Fn(&mut Window, &mut App) + 'static,
 ) -> DialogId {
     let Question { title, message, button } = question;
+    ask_showing(title, button, move |_| spoken(message.clone()).text_size(TEXT), window, cx, on_yes)
+}
+
+/// The same, with more than a text.
+pub fn ask_showing<E: IntoElement>(
+    title: &'static str,
+    button: &'static str,
+    content: impl Fn(&App) -> E + 'static,
+    window: &mut Window,
+    cx: &mut App,
+    on_yes: impl Fn(&mut Window, &mut App) + 'static,
+) -> DialogId {
     let on_yes = Rc::new(on_yes);
     window.open_dialog(cx, move |dialog, _, cx| {
         let (enter, click) = (on_yes.clone(), on_yes.clone());
@@ -462,7 +474,7 @@ pub fn ask(
         });
         plain(dialog, dp(400.), cx)
             .title(title)
-            .child(spoken(message.clone()).text_size(TEXT))
+            .child(content(cx))
             .on_ok(move |_, window, cx| {
                 enter(window, cx);
                 true

@@ -440,6 +440,7 @@ impl TableTab {
             | Event::Groups(_)
             | Event::Status(_)
             | Event::CheckedUp(_)
+            | Event::Weighed(_)
             | Event::Stopped { .. } => {}
         }
     }

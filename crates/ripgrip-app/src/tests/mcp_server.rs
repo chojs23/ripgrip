@@ -116,6 +116,12 @@ fn an_ai_tool_changes_what_the_user_allows() {
     assert!(allowed.join().unwrap().contains(r#"{\"changed_rows\":1}"#));
     assert_eq!(app.scalar(name), "Ada Lovelace");
 
+    let refused = execute("DROP TABLE customers");
+    app.until_label("Drops customers with all its rows.");
+    app.screenshot("mcp server warning");
+    app.key("enter");
+    assert!(refused.join().unwrap().contains("The user has refused this statement"));
+
     app.choose_in_menu(Role::TreeItem, "shop", "Undo Executed Changes…");
     app.until_label("Undo Executed Changes of shop");
     app.key("enter");

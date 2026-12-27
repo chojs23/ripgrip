@@ -77,6 +77,7 @@ mod proxy;
 mod rebuild;
 pub mod records;
 mod redshift;
+pub mod risks;
 pub mod roles;
 pub mod script;
 mod secrets;

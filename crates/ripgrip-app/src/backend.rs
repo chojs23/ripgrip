@@ -41,6 +41,7 @@ use ripgrip_db::{
     key_folders::Folder,
     keys::{Browse, KeyFacts, KeyKind},
     records::{Layout, Preview},
+    risks::{Sizes, TableName},
     roles::{Holding, Roles},
     script::Script,
     status::{ListedSession, ServerStatus, Stop},
@@ -505,6 +506,8 @@ pub enum Command {
     ReadStatus,
     /// Looks for what is wrong with these tables.
     CheckUp(Arc<Catalog>),
+    /// Asks how large these tables are.
+    Weigh(Vec<TableName>),
     /// Stops sessions of that server, or only what they run.
     Stop {
         sessions: Vec<ListedSession>,
@@ -636,6 +639,7 @@ pub enum Event {
     Groups(Result<StreamGroups>),
     Status(Result<ServerStatus>),
     CheckedUp(Result<Checkup>),
+    Weighed(Result<Sizes>),
     Stopped {
         stop: Stop,
         result: Result<Outcome>,
@@ -829,6 +833,15 @@ impl Actor {
                     };
                     self.drop_broken(&result);
                     self.emit(Event::CheckedUp(result));
+                }
+                Command::Weigh(tables) => {
+                    let times = self.source.times;
+                    let result = match self.session().await {
+                        Ok(session) => times.limit(session.canceller(), session.table_sizes(&tables)).await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::Weighed(result));
                 }
                 Command::Stop { sessions, stop } => {
                     let result = match self.session().await {

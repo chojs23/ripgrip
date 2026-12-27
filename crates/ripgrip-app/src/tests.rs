@@ -25,6 +25,7 @@ mod navigation;
 mod network;
 mod panels;
 mod rights;
+mod risks;
 mod sources;
 mod splits;
 mod tasks;

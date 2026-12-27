@@ -22,16 +22,17 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
 };
 use ripgrip_db::{
-    Charset, Console, DataSource, DbError, DbObject, Ended, Engine, Finish, RunScope, TabContent, TextFormat,
-    Window as RowWindow, shell::collection_of,
+    Charset, Console, DataSource, DbError, DbObject, Ended, Engine, ErrorKind, Finish, RunScope, TabContent,
+    TextFormat, Window as RowWindow, risks::Sizes, shell::collection_of,
 };
-use ripgrip_sql::{Bound, StatementKind, completion_context, inspect, mongo, statement_kind, title_before, tokenize};
+use ripgrip_sql::{Bound, StatementKind, completion_context, mongo, statement_kind, title_before, tokenize};
 use uuid::Uuid;
 
 use crate::{
     action::Action,
     app::Explain,
     backend::{Command, Event, Execution, Rows},
+    concerns::{Concerns, list},
     console_session::{ConsoleSession, User},
     data_view::Look,
     editor::{Changed, PlaceId, SqlEditor},
@@ -51,8 +52,8 @@ use crate::{
     tasks::{LongTask, Origin},
     theme::palette,
     widgets::{
-        Question, ask, icon_button, long_menu, opens_menu, small_text, spinner, tinted_icon_button, toggle_button,
-        toolbar, toolbar_separator,
+        Question, ask, ask_showing, icon_button, long_menu, opens_menu, small_text, spinner, tinted_icon_button,
+        toggle_button, toolbar, toolbar_separator,
     },
     workspace::Workspace,
 };
@@ -123,6 +124,11 @@ enum RunKind {
     Refresh(Entity<ResultView>),
     /// Edits in the rows of a result.
     Submit(Entity<ResultView>),
+    /// Statements that may do harm wait for the sizes of their tables.
+    Weigh {
+        parts: Vec<Part>,
+        concerns: Concerns,
+    },
     Export,
 }
 
@@ -637,24 +643,69 @@ impl ConsoleTab {
         });
     }
 
-    /// Runs the SQL, after a question if that writes to every row of a table.
+    /// Runs the SQL, after a question if that loses data or makes others wait.
     fn check_and_run(&mut self, parts: Vec<Part>, window: &mut Window, cx: &mut Context<Self>) {
-        let dialect = self.source.engine.dialect();
-        let warnings = parts.iter().flat_map(|part| inspect(&part.sql, dialect));
-        let risks: Vec<String> = warnings
-            .filter(|warning| warning.is_risky)
-            .map(|warning| language::message(&warning.message).into_owned())
-            .collect();
-        if risks.is_empty() {
+        let catalog = self.workspace.read(cx).shared_catalog(self.source.id);
+        let statements = parts.iter().map(|part| part.sql.as_str());
+        let mut concerns = Concerns::new(statements, &self.source, catalog.as_deref());
+        if !settings(cx).asks_before_risks {
+            concerns.risks.clear();
+        }
+        let tables = concerns.tables();
+        if tables.is_empty() {
+            return self.ask_and_run(parts, &concerns, &Sizes::default(), window, cx);
+        }
+        if !self.is_blocked(cx) {
+            self.start(RunKind::Weigh { parts, concerns }, Command::Weigh(tables), cx);
+        }
+    }
+
+    /// Goes on once the sizes of the tables are known. Most changes of a small table are no reason to ask.
+    fn weighed(&mut self, result: ripgrip_db::Result<Sizes>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Run { kind: RunKind::Weigh { parts, concerns }, .. }) = &self.run else { return };
+        let (parts, concerns) = (parts.clone(), concerns.clone());
+        let sizes = match result {
+            Ok(sizes) => sizes,
+            Err(error) if error.kind == ErrorKind::Query => Sizes::default(),
+            // The statement would not get any further.
+            Err(error) => {
+                self.show_output(cx);
+                self.failed(0, &error, cx);
+                return self.stop(window, cx);
+            }
+        };
+        self.stop(window, cx);
+        self.ask_and_run(parts, &concerns, &sizes, window, cx);
+    }
+
+    fn ask_and_run(
+        &mut self,
+        parts: Vec<Part>,
+        concerns: &Concerns,
+        sizes: &Sizes,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let lines = concerns.lines(sizes);
+        if lines.is_empty() {
             return self.run_parts(parts, window, cx);
         }
-        let is_sql = self.source.engine.dialect().is_sql();
-        let title = if is_sql { tr!("Run Without WHERE?") } else { tr!("Run This Command?") };
-        let question = Question { title, message: risks.join("\n"), button: tr!("Run") };
+        let title = match () {
+            () if !self.source.engine.dialect().is_sql() => tr!("Run This Command?"),
+            () if lines.len() == concerns.commands.len() => tr!("Run Without WHERE?"),
+            () => tr!("Run This SQL?"),
+        };
         let tab = cx.weak_entity();
-        ask(question, window, cx, move |window, cx| {
-            let _ = tab.update(cx, |tab, cx| tab.run_parts(parts.clone(), window, cx));
-        });
+        ask_showing(
+            title,
+            tr!("Run"),
+            move |cx| list(&lines, cx),
+            window,
+            cx,
+            move |window, cx| {
+                let _ = tab.update(cx, |tab, cx| tab.run_parts(parts.clone(), window, cx));
+            },
+        );
     }
 
     fn run_parts(&mut self, parts: Vec<Part>, window: &mut Window, cx: &mut Context<Self>) {
@@ -891,6 +942,7 @@ impl ConsoleTab {
                 cx.emit(exported(result));
             }
             Event::Applied(result) => self.submitted(result, window, cx),
+            Event::Weighed(result) => self.weighed(result, window, cx),
             Event::Loading { table, rows } => {
                 if let Some(run) = &self.run {
                     let progress = tr!("{table}: {rows}", table, rows = counted(rows, "row"));

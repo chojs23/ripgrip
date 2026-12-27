@@ -31,6 +31,7 @@ use ripgrip_db::{
     import::Import,
     navigate, one_statement,
     records::{Layout, Preview},
+    risks::{lines, risks},
     roles::{Flag, Holding, Passwords, Role, RoleDraft},
     script::Script,
     sheet::SheetFormat,
@@ -756,6 +757,49 @@ async fn finds_missing_and_needless_indexes(server: Server) {
     for check in [Check::ForeignKeys, Check::DuplicateIndexes] {
         assert_eq!(names(&lists, check), Some(Vec::new()));
     }
+}
+
+async fn warns_about_changes_of_large_tables(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.shop().await;
+    allow_deep_recursion(&mut session, server).await;
+    run(&mut session, "CREATE TABLE numbers (i INT)").await;
+    run(&mut session, &format!("INSERT INTO numbers {NUMBERS}")).await;
+    // The others let everybody go on while they build an index.
+    let doublings = if matches!(engine, Engine::Postgres | Engine::SqlServer) { 7 } else { 0 };
+    for _ in 0..doublings {
+        run(&mut session, "INSERT INTO numbers SELECT i FROM numbers").await;
+    }
+    let said = async |session: &mut Session, sql: &str| {
+        let catalog = session.introspect().await.unwrap();
+        let risks = risks([sql], engine, Some(&catalog));
+        let tables: Vec<_> = risks.iter().filter_map(|risk| risk.table.clone()).collect();
+        let sizes = session.table_sizes(&tables).await.unwrap();
+        let lines = lines(&risks, &sizes);
+        lines.into_iter().map(|line| (line.message, line.rows)).collect::<Vec<_>>()
+    };
+
+    let index = "CREATE INDEX by_number ON numbers (i)";
+    let found = said(&mut session, index).await;
+    match engine {
+        Engine::Postgres | Engine::SqlServer => {
+            assert_eq!(found.len(), 1, "{found:?}");
+            assert_eq!(found[0].0, "Nobody can write to numbers while the index is built.");
+        }
+        _ => assert_eq!(found, []),
+    }
+    // The index is there at once.
+    assert_eq!(said(&mut session, &index.replace("numbers", "customers")).await, []);
+
+    let found = said(&mut session, "DROP TABLE customers").await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "Drops customers with all its rows.");
+    // There is nothing to lose. CockroachDB does not tell.
+    if engine != Engine::Cockroach {
+        assert_eq!(said(&mut session, "DROP TABLE orders").await, []);
+    }
+    assert_eq!(said(&mut session, "DROP TABLE IF EXISTS missing").await, []);
 }
 
 async fn renames_and_drops_what_is_in_a_database(server: Server) {
@@ -2201,6 +2245,7 @@ for_each_engine!(
     finds_the_rows_that_belong_to_a_row,
     renames_and_drops_what_is_in_a_database,
     finds_missing_and_needless_indexes,
+    warns_about_changes_of_large_tables,
     creates_and_changes_a_table,
     copies_a_table_to_another_database,
     copies_a_result_to_another_database,

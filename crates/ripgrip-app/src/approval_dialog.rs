@@ -12,11 +12,14 @@ use gpui_kit::{
     div,
     prelude::*,
 };
+use ripgrip_db::risks::{RiskLine, Sizes};
 use ripgrip_mcp::{Approval, Wish};
 use tokio::sync::oneshot;
 
 use crate::{
     app::Windows,
+    backend::{Command, Event, SessionHandle},
+    concerns::{Concerns, list},
     editor::SqlEditor,
     language::tr,
     logos::logo,
@@ -39,6 +42,11 @@ struct ApprovalDialog {
     wish: Wish,
     preview: Entity<SqlEditor>,
     lines: usize,
+    concerns: Concerns,
+    /// What the statement does to its tables. `None` while their sizes are unknown.
+    warnings: Option<Vec<RiskLine>>,
+    /// Asks for the sizes.
+    _session: Option<SessionHandle>,
     workspace: Entity<Workspace>,
     /// Gone after the answer. Without an answer, as when the window closes, nothing runs.
     decide: Option<oneshot::Sender<bool>>,
@@ -127,19 +135,42 @@ impl ApprovalDialog {
         let reading = cx.spawn(async move |dialog, cx| {
             cx.background_executor().timer(READING).await;
             let _ = dialog.update(cx, |dialog, cx| {
+                // Nobody may allow this before the warnings are there. A slow server is no reason to leave them out.
+                if dialog.warnings.is_none() {
+                    dialog.warnings = Some(dialog.concerns.lines(&Sizes::default()));
+                }
                 dialog.can_run = true;
                 cx.notify();
             });
         });
+        let catalog = workspace.read(cx).shared_catalog(wish.source.id);
+        let concerns = Concerns::new([wish.sql.as_str()].into_iter(), &wish.source, catalog.as_deref());
+        let tables = concerns.tables();
+        let session = (!tables.is_empty()).then(|| {
+            let backend = workspace.read(cx).backend.clone();
+            let session = backend.session(&wish.source, window, cx, Self::on_event);
+            session.send(Command::Weigh(tables));
+            session
+        });
         Self {
             preview,
             lines: wish.sql.lines().count(),
+            warnings: session.is_none().then(|| concerns.lines(&Sizes::default())),
+            concerns,
+            _session: session,
             workspace: workspace.clone(),
             wish,
             decide: Some(decide),
             can_run: false,
             refuse: cx.focus_handle(),
             _reading: reading,
+        }
+    }
+
+    fn on_event(&mut self, event: Event, _: &mut Window, cx: &mut Context<Self>) {
+        if let Event::Weighed(sizes) = event {
+            self.warnings = Some(self.concerns.lines(&sizes.unwrap_or_default()));
+            cx.notify();
         }
     }
 
@@ -184,6 +215,7 @@ impl Render for ApprovalDialog {
             .children(count);
         let height = dp(20. * self.lines.clamp(4, MOST_LINES) as f32 + 24.);
         let preview = div().h(height).rounded(dp(6.)).overflow_hidden().bg(colors.island).child(self.preview.clone());
-        v_flex().text_size(TEXT).gap(dp(12.)).child(place).child(preview)
+        let warnings = self.warnings.as_ref().filter(|lines| !lines.is_empty()).map(|lines| list(lines, cx));
+        v_flex().text_size(TEXT).gap(dp(12.)).child(place).child(preview).children(warnings)
     }
 }

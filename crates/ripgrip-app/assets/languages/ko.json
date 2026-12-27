@@ -1467,7 +1467,12 @@
     "Takes longer. If it fails, an invalid index stays, which has to be dropped.": "더 오래 걸립니다. 실패하면 사용할 수 없는 인덱스가 남으니 삭제해야 합니다.",
     "Foreign keys without an index. Deleting a row in the other table has to read this whole table.": "인덱스가 없는 외래 키입니다. 참조하는 테이블의 행을 지울 때마다 이 테이블 전체를 읽습니다.",
     "Tables in which nothing tells two rows apart": "두 행을 구분할 방법이 없는 테이블입니다",
-    "Since {day}": "{day}부터"
+    "Since {day}": "{day}부터",
+    "Run This SQL?": "이 SQL을 실행할까요?",
+    "{rows} (estimated)": "{rows} (추정)",
+    "Ask before risky schema changes": "위험한 구조 변경은 실행 전에 확인",
+    "warn confirm drop truncate alter table lock danger": "경고 확인 삭제 비우기 변경 잠금 위험",
+    "Changes that lose data, or keep others waiting on a large table": "데이터가 사라지거나, 큰 테이블에서 다른 사용자를 기다리게 하는 변경"
   },
   "messages": {
     "another part of it writes too": "다른 부분에서도 데이터를 씁니다",
@@ -1976,6 +1981,31 @@
     "This server does not count how often it uses an index": "이 서버는 인덱스 사용 횟수를 세지 않습니다",
     "Missing Indexes": "빠진 인덱스",
     "No Primary Key": "기본 키 없음",
-    "Duplicates": "중복 인덱스"
+    "Duplicates": "중복 인덱스",
+    "Drops {table} with all its rows.": "{table} 테이블이 모든 행과 함께 삭제됩니다.",
+    "Removes all rows from {table}.": "{table}의 모든 행이 삭제됩니다.",
+    "All values of column {column} of {table} are lost.": "{table}의 {column} 컬럼 값이 모두 사라집니다.",
+    "All rows of partition {partition} of {table} are lost.": "{table}의 {partition} 파티션에 있는 모든 행이 사라집니다.",
+    "Drops everything in schema {schema}.": "{schema} 스키마 안의 모든 것이 삭제됩니다.",
+    "Drops everything in database {database}.": "{database} 데이터베이스 안의 모든 것이 삭제됩니다.",
+    "each table": "각 테이블",
+    "Nobody can write to {table} while the index is built.": "인덱스를 만드는 동안 아무도 {table}에 쓸 수 없습니다.",
+    "Nobody can write to {table} while its rows are checked.": "행을 검사하는 동안 아무도 {table}에 쓸 수 없습니다.",
+    "Nobody can write to {table} while all its rows are written again.": "모든 행을 다시 쓰는 동안 아무도 {table}에 쓸 수 없습니다.",
+    "Nobody can read or write {table} while the index is built.": "인덱스를 만드는 동안 아무도 {table}에서 읽거나 쓸 수 없습니다.",
+    "Nobody can read or write {table} while its rows are checked.": "행을 검사하는 동안 아무도 {table}에서 읽거나 쓸 수 없습니다.",
+    "Nobody can read or write {table} while all its rows are written again.": "모든 행을 다시 쓰는 동안 아무도 {table}에서 읽거나 쓸 수 없습니다.",
+    "Undo Executed Changes cannot bring this back.": "실행한 변경 되돌리기로도 복구할 수 없습니다.",
+    "CREATE INDEX CONCURRENTLY lets others write.": "CREATE INDEX CONCURRENTLY로 만들면 그동안에도 쓸 수 있습니다.",
+    "REINDEX TABLE CONCURRENTLY lets others go on.": "REINDEX TABLE CONCURRENTLY로 실행하면 그동안에도 읽고 쓸 수 있습니다.",
+    "Add CHECK (… IS NOT NULL) NOT VALID and validate it first. Then this checks nothing.": "먼저 CHECK (… IS NOT NULL) NOT VALID를 추가하고 VALIDATE CONSTRAINT를 실행하면, 이 문장은 행을 검사하지 않습니다.",
+    "Add it with NOT VALID, and run VALIDATE CONSTRAINT later.": "NOT VALID로 추가하고, 나중에 VALIDATE CONSTRAINT를 실행하세요.",
+    "Create a unique index CONCURRENTLY, and add the constraint with USING INDEX.": "CONCURRENTLY로 고유 인덱스를 먼저 만들고, USING INDEX로 제약 조건을 추가하세요.",
+    "Add the column without a default, and fill it in parts.": "기본값 없이 컬럼을 추가하고, 값은 나눠서 채우세요.",
+    "With SET foreign_key_checks = 0 before it, MySQL adds the key without a check.": "먼저 SET foreign_key_checks = 0을 실행하면 MySQL이 행을 검사하지 않고 외래 키를 추가합니다.",
+    "WITH NOCHECK skips the rows that are there. Queries then cannot rely on it.": "WITH NOCHECK를 쓰면 기존 행은 검사하지 않습니다. 대신 쿼리 최적화에 쓰이지 않습니다.",
+    "Add a new column, fill it in parts, and then give it the name of the old one.": "새 컬럼을 추가해 값을 나눠서 채운 뒤, 이름을 바꾸세요.",
+    "WITH (ONLINE = ON) lets others go on, in the Enterprise edition and in Azure.": "Enterprise 에디션과 Azure에서는 WITH (ONLINE = ON)을 쓰면 그동안에도 읽고 쓸 수 있습니다.",
+    "Tools such as gh-ost and pt-online-schema-change do this while others write.": "gh-ost나 pt-online-schema-change 같은 도구를 쓰면 그동안에도 쓸 수 있습니다."
   }
 }

@@ -45,6 +45,8 @@ pub struct Settings {
     pub results_in_editor: bool,
     /// Whether the rows that a statement changes are kept on this computer, to undo it.
     pub keeps_old_rows: bool,
+    /// Whether a console asks before a change of the structure that loses data or makes others wait.
+    pub asks_before_risks: bool,
     pub parameters: Parameters,
     /// How the editor formats SQL.
     pub format: Style,
@@ -256,6 +258,7 @@ impl Default for Settings {
             run_scope: RunScope::default(),
             results_in_editor: false,
             keeps_old_rows: true,
+            asks_before_risks: true,
             parameters: Parameters::default(),
             preview_tabs: false,
             tab_limit: None,

@@ -54,6 +54,7 @@ impl Item {
     pub fn help(&self) -> Option<&'static str> {
         Some(match self.id {
             "keeps-old-rows" => tr!("Rows changed by UPDATE and DELETE are kept on this computer for 7 days"),
+            "asks-before-risks" => tr!("Changes that lose data, or keep others waiting on a large table"),
             "digits" | "dates" => tr!("For display only. Editing and copying use the original value."),
             "tell-after" => tr!("Shown while you are in another app"),
             _ => return None,
@@ -90,7 +91,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(format::ITEMS).chain(checks).chain(colors).collect()
 });
 
-const OTHERS: [Item; 31] = [
+const OTHERS: [Item; 32] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -266,6 +267,19 @@ const OTHERS: [Item; 31] = [
         words: "output inline notebook in the editor",
         control: |_, label, cx| {
             check(label, settings(cx).results_in_editor, |settings, on| settings.results_in_editor = on, cx)
+        },
+    },
+    Item {
+        id: "asks-before-risks",
+        page: Page::Editor,
+        label: "Ask before risky schema changes",
+        words: "warn confirm drop truncate alter table lock danger",
+        control: |_, label, cx| {
+            let change = cx.listener(|form: &mut SettingsDialog, on: &bool, _, cx| {
+                form.change(|settings| settings.asks_before_risks = *on, cx);
+            });
+            let is_on = settings(cx).asks_before_risks;
+            Checkbox::new(label).accessibility_label(label).checked(is_on).on_change(change).into_any_element()
         },
     },
     Item {
