@@ -51,6 +51,10 @@ impl Canceller {
         let running = self.running.lock().unwrap().clone();
         Box::pin(async move { running.cancel().await })
     }
+
+    pub fn give_up(&self) {
+        self.running.lock().unwrap().give_up();
+    }
 }
 
 impl Connection {

@@ -25,7 +25,7 @@ use tokio::{
 use tokio_rustls::TlsConnector;
 
 use self::protocol::Reply;
-use super::{Finish, Sink, connection_error};
+use super::{Finish, Sink, connection_error, patience};
 use crate::{
     Catalog, DataSource, DbError, ErrorKind, Flow, Result, TlsMode, Window,
     sql_log::{self, Answer, SessionLog},
@@ -266,6 +266,7 @@ impl Server {
         let socket = TcpStream::connect((self.host.as_str(), self.port)).await.map_err(connection_error)?;
         // A command is one small packet that must not wait for another.
         socket.set_nodelay(true).map_err(connection_error)?;
+        patience::watch(&socket);
         let wire: Box<dyn Wire> = match &self.tls {
             Some((connector, name)) => {
                 Box::new(connector.connect(name.clone(), socket).await.map_err(connection_error)?)

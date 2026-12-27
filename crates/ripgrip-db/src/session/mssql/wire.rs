@@ -22,7 +22,10 @@ use tokio::{
 };
 use tokio_rustls::TlsConnector;
 
-use crate::{Result, session::connection_error};
+use crate::{
+    Result,
+    session::{connection_error, patience},
+};
 
 const HEADER: usize = 8;
 /// The end of a message is here, and not only that of a packet.
@@ -78,6 +81,7 @@ impl Wire {
     ) -> Result<(Self, Encryption)> {
         let mut stream = TcpStream::connect(address).await.map_err(connection_error)?;
         let _ = stream.set_nodelay(true);
+        patience::watch(&stream);
         let wanted = if tls.is_some() { Encryption::On } else { Encryption::NotSupported };
         stream.write_all(&packets(Message::Prelogin, &prelogin(wanted), FIRST_PACKET_SIZE)).await.map_err(lost)?;
 

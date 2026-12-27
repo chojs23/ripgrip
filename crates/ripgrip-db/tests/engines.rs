@@ -415,7 +415,31 @@ async fn cancels_a_running_statement(server: Server) {
     let error = session.query(slow_query(engine), Window::ALL).await.unwrap_err();
     assert_eq!(error.kind, ErrorKind::Cancelled, "{error}");
     assert!(started.elapsed() < Duration::from_secs(10));
-    assert_eq!(rows(&mut session, "SELECT 1").await, [[Some("1".into())]]);
+    for _ in 0..5 {
+        assert_eq!(rows(&mut session, "SELECT 1").await, [[Some("1".into())]]);
+        // This is too late, and must not stop the next one.
+        session.canceller().cancel().await.unwrap();
+    }
+}
+
+async fn gives_up_a_server_that_does_not_answer(server: Server) {
+    // Nothing is between the app and SQLite.
+    if server == Server::Sqlite {
+        return;
+    }
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.session().await;
+    allow_deep_recursion(&mut session, server).await;
+    let canceller = session.canceller();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        canceller.give_up();
+    });
+    let started = Instant::now();
+    let error = session.query(slow_query(server.engine()), Window::ALL).await.unwrap_err();
+    assert_eq!(error.message, "Stopped by closing the connection, as the server did not answer");
+    assert_eq!(error.kind, ErrorKind::Connection);
+    assert!(started.elapsed() < Duration::from_secs(10));
 }
 
 async fn finds_a_value_in_every_table(server: Server) {
@@ -2647,6 +2671,7 @@ for_each_engine!(
     explains_a_statement,
     keeps_edits_in_a_manual_transaction,
     cancels_a_running_statement,
+    gives_up_a_server_that_does_not_answer,
     finds_a_value_in_every_table,
     exports_every_row,
     exports_to_excel,

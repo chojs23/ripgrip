@@ -151,6 +151,22 @@ fn a_query_ends_at_the_time_limit_of_its_data_source() {
 }
 
 #[test]
+fn a_login_without_an_answer_can_be_stopped() {
+    // The system accepts the connection, and nobody says anything.
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut app = restart_with(Driver::open_postgres(), |source| {
+        (source.host, source.port) = ("127.0.0.1".into(), silent.local_addr().unwrap().port());
+    });
+    app.choose_in_menu(Role::TreeItem, "server", "New Query Console");
+    app.until_role(Role::Tab, "console");
+    app.type_text("SELECT 1");
+    app.key("secondary-enter");
+    app.until("the login", |_| silent.accept().ok());
+    app.click_role(Role::Button, "Cancel Running Statement");
+    until_told(&mut app, "Cancelled");
+}
+
+#[test]
 #[ignore = "needs docker compose up"]
 fn an_unused_connection_is_closed_if_nothing_is_lost_with_it() {
     let mut app = restart_with(Driver::open_postgres(), |source| source.times.idle = Some(1));

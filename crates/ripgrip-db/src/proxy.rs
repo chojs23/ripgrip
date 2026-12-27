@@ -20,7 +20,7 @@ use tokio::{
 };
 use uuid::Uuid;
 
-use crate::{DataSource, DbError, Engine, ErrorKind, Result};
+use crate::{DataSource, DbError, Engine, ErrorKind, Result, session::patience};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 /// Bytes of the answer of an HTTP proxy, which only has a few headers.
@@ -131,6 +131,7 @@ impl ProxyLogin {
         let connect = async {
             let stream = TcpStream::connect((proxy.as_str(), *proxy_port)).await.map_err(lost)?;
             let _ = stream.set_nodelay(true);
+            patience::watch(&stream);
             let mut talk = Talk(stream);
             match kind {
                 ProxyKind::Socks5 => self.ask_socks(&mut talk, host, port).await?,

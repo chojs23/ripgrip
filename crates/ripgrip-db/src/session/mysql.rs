@@ -1,7 +1,7 @@
 use std::{
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -14,7 +14,10 @@ use mysql_async::{
 use ripgrip_sql::{Dialect, StatementKind, TokenKind, statement_kind, tokenize};
 use tokio::{sync::Notify, time::timeout};
 
-use super::connection_error;
+use super::{
+    connection_error,
+    patience::{ANSWER_TIME, SILENCE},
+};
 use crate::{
     Column, DataSource, DbError, ErrorKind, Finish, Flow, Origin, Result, Sink, TlsMode, Value, ValueKind, Window,
     tls::Tls,
@@ -55,23 +58,35 @@ type Server = (Option<String>, u64, u64);
 struct Running {
     /// Changes whenever a statement starts or ends.
     statement: AtomicU64,
+    /// Only counts for a statement that runs.
     given_up: Notify,
+    /// The address leads to other servers than the one with the statement.
+    is_elsewhere: AtomicBool,
 }
 
 impl Canceller {
     pub async fn cancel(&self) -> Result<()> {
         let statement = self.running.statement.load(Ordering::Relaxed);
-        for search in 0..SEARCHES {
-            if search > 0 {
-                tokio::time::sleep(Duration::from_secs(1)).await;
+        let search = async {
+            for search in 0..SEARCHES {
+                if search > 0 {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                }
+                if self.running.statement.load(Ordering::Relaxed) != statement || self.kill().await.unwrap_or(false) {
+                    return true;
+                }
             }
-            if self.running.statement.load(Ordering::Relaxed) != statement || self.kill().await.unwrap_or(false) {
-                return Ok(());
-            }
+            false
+        };
+        if !timeout(ANSWER_TIME, search).await.unwrap_or(false) {
+            self.give_up();
         }
-        // Without its client, the statement ends as soon as it has a row to send.
-        self.running.given_up.notify_waiters();
         Ok(())
+    }
+
+    /// Without its client, the statement ends as soon as it has a row to send.
+    pub fn give_up(&self) {
+        self.running.given_up.notify_waiters();
     }
 
     /// Returns `false` if the new connection leads to another server, as with the address for all
@@ -79,6 +94,7 @@ impl Canceller {
     async fn kill(&self) -> Result<bool> {
         let mut conn = Conn::new(self.opts.clone()).await.map_err(error)?;
         let is_here = identify(&mut conn).await?.1 == self.server;
+        self.running.is_elsewhere.store(!is_here, Ordering::Relaxed);
         if is_here {
             conn.query_drop(format!("KILL QUERY {}", self.connection_id)).await.map_err(error)?;
         }
@@ -106,6 +122,7 @@ impl Connection {
                 .pass(password)
                 .db_name(Some(&source.database).filter(|d| !d.is_empty()))
                 .prefer_socket(false)
+                .tcp_keepalive(Some(SILENCE))
                 // Report rows that an UPDATE matched, not only those whose values
                 // differ. Otherwise saving an unchanged value looks like a lost row.
                 .client_found_rows(true)
@@ -113,18 +130,16 @@ impl Connection {
                 .into()
         };
         let connect = async |opts: Opts| {
-            timeout(Duration::from_secs(10), Conn::new(opts))
-                .await
-                .map_err(|_| connection_error("Connection timed out after 10 seconds"))?
-                .map_err(error)
+            let late = |_| connection_error("Connection timed out after 10 seconds");
+            timeout(ANSWER_TIME, Conn::new(opts)).await.map_err(late).map(|conn| conn.map_err(error))
         };
 
         let wants_tls = source.tls != TlsMode::Disable;
-        let (mut conn, opts) = match connect(opts(wants_tls)).await {
+        let (mut conn, opts) = match connect(opts(wants_tls)).await? {
             Ok(conn) => (conn, opts(wants_tls)),
             // `Prefer` falls back to plain text, but not when the login was refused.
             Err(error) if source.tls == TlsMode::Prefer && error.kind == ErrorKind::Connection => {
-                (connect(opts(false)).await?, opts(false))
+                (connect(opts(false)).await??, opts(false))
             }
             Err(error) => return Err(error),
         };
@@ -198,10 +213,13 @@ impl Connection {
                     // dropped, which closes it at once.
                     let _ = timeout(Duration::from_millis(100), conn.disconnect()).await;
                 }
-                Err(connection_error(
-                    "Stopped by closing the connection, as its address leads to several servers and the one that \
-                     runs the statement was not found again",
-                ))
+                Err(connection_error(match running.is_elsewhere.load(Ordering::Relaxed) {
+                    true => {
+                        "Stopped by closing the connection, as its address leads to several servers and the one that \
+                         runs the statement was not found again"
+                    }
+                    false => "Stopped by closing the connection, as the server did not answer",
+                }))
             }
         };
         running.statement.fetch_add(1, Ordering::Relaxed);

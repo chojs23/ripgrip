@@ -66,6 +66,8 @@ serde = { version = "1", features = ["derive"] }
 # The settings of other programs go through it, whose numbers must not change on the way.
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 similar = "2"
+# What the system does with a silent connection. Tokio does not offer it.
+socket2 = "0.6"
 sys-locale = "0.3"
 stringprep = "0.1"
 syn = { version = "2", default-features = false, features = ["parsing"] }

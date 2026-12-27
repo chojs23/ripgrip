@@ -55,7 +55,7 @@ use ripgrip_db::{
 };
 use tokio::{
     runtime::Runtime,
-    sync::{mpsc, oneshot, watch},
+    sync::{Notify, mpsc, oneshot, watch},
 };
 use uuid::Uuid;
 
@@ -378,16 +378,17 @@ impl Backend {
     ) -> (SessionHandle, mpsc::UnboundedReceiver<Event>) {
         let (commands, inbox) = mpsc::unbounded_channel();
         let (sender, events) = mpsc::unbounded_channel();
-        let stopper = Stopper { canceller: Arc::default(), runtime: self.runtime.handle().clone() };
+        let runtime = self.runtime.handle().clone();
+        let stopper = Stopper { running: Arc::default(), connecting: Arc::default(), runtime };
         let actor = Actor {
             source: source.clone(),
             access: self.access.clone(),
             session: None,
             loss: None,
             manual: false,
-            canceller: stopper.canceller.clone(),
             events: sender,
             writer: journal.read(cx).writer(source, stopper.clone()),
+            stopper: stopper.clone(),
         };
         self.runtime.spawn(actor.run(inbox));
         (SessionHandle { commands, stopper, journal, _events: Task::ready(()) }, events)
@@ -746,15 +747,48 @@ impl SessionHandle {
 /// Stops whatever a session runs at the time.
 #[derive(Clone)]
 pub struct Stopper {
-    canceller: Arc<Mutex<Option<Canceller>>>,
+    running: Arc<Mutex<Running>>,
+    /// Ends the wait for a connection.
+    connecting: Arc<Notify>,
     runtime: tokio::runtime::Handle,
 }
 
+#[derive(Default)]
+struct Running {
+    /// `None` without a connection.
+    canceller: Option<Canceller>,
+    is_busy: bool,
+    /// When the user wanted to stop what runs now.
+    stopped: Option<Instant>,
+}
+
+/// Another click after this time means that the first one did not help.
+const SECOND_THOUGHT: Duration = Duration::from_secs(2);
+
 impl Stopper {
+    /// The second time closes the connection. The server may not answer any more, but it may also just
+    /// undo a large change, so only the user can tell.
     pub fn cancel(&self) {
-        if let Some(canceller) = self.canceller.lock().unwrap().clone() {
-            self.runtime.spawn(async move { canceller.cancel().await });
+        let mut running = self.running.lock().unwrap();
+        let Some(canceller) = running.canceller.clone() else { return self.connecting.notify_waiters() };
+        match running.stopped {
+            Some(at) if at.elapsed() >= SECOND_THOUGHT => canceller.give_up(),
+            Some(_) => {}
+            None => {
+                running.stopped = running.is_busy.then(Instant::now);
+                self.runtime.spawn(async move { canceller.cancel().await });
+            }
         }
+    }
+
+    fn is_stopped(&self) -> bool {
+        self.running.lock().unwrap().stopped.is_some()
+    }
+
+    /// Something new begins to run, or nothing does.
+    fn set_busy(&self, is_busy: bool) {
+        let mut running = self.running.lock().unwrap();
+        (running.is_busy, running.stopped) = (is_busy, None);
     }
 }
 
@@ -770,7 +804,7 @@ struct Actor {
     /// so, as it could otherwise run in another database than the user thinks.
     loss: Option<DbError>,
     manual: bool,
-    canceller: Arc<Mutex<Option<Canceller>>>,
+    stopper: Stopper,
     events: mpsc::UnboundedSender<Event>,
     writer: Writer,
 }
@@ -778,6 +812,7 @@ struct Actor {
 impl Actor {
     async fn run(mut self, mut inbox: mpsc::UnboundedReceiver<Command>) {
         while let Some(command) = self.next(&mut inbox).await {
+            self.stopper.set_busy(true);
             match command {
                 Command::Run { statements, window, afresh, keeper } => {
                     // Without a new place for its rows, there is no session either.
@@ -1001,6 +1036,7 @@ impl Actor {
 
     /// Waits for the next command, and looks after the connection until then.
     async fn next(&mut self, inbox: &mut mpsc::UnboundedReceiver<Command>) -> Option<Command> {
+        self.stopper.set_busy(false);
         let rested = Instant::now();
         let mut asked = rested;
         loop {
@@ -1167,7 +1203,10 @@ impl Actor {
         let times = self.source.times;
         for (index, sql) in statements.into_iter().enumerate() {
             let started = Instant::now();
+            // The one before can end right when somebody wants to stop it.
+            let is_stopped = self.stopper.is_stopped();
             let result = match (self.session().await, &keeper) {
+                _ if is_stopped => Err(DbError::new(ErrorKind::Cancelled, "Cancelled")),
                 (Ok(session), Some(keeper)) => {
                     times.limit(session.canceller(), session.query_keeping(&sql, window, keeper)).await
                 }
@@ -1245,7 +1284,7 @@ impl Actor {
 
     fn forget_session(&mut self) {
         self.session = None;
-        *self.canceller.lock().unwrap() = None;
+        self.stopper.running.lock().unwrap().canceller = None;
     }
 
     async fn count(&mut self, sql: &str) -> Result<String> {
@@ -1273,9 +1312,14 @@ impl Actor {
         }
         if self.session.is_none() {
             let started = Instant::now();
+            // That of the last session would be taken for this one.
+            self.stopper.running.lock().unwrap().canceller = None;
             let session = match self.source.joins {
                 true => reach::join(&self.access, Some(self.events.clone())),
-                false => connect(&self.source, &self.access).await,
+                false => tokio::select! {
+                    session = connect(&self.source, &self.access) => session,
+                    () = self.stopper.connecting.notified() => Err(DbError::new(ErrorKind::Cancelled, "Cancelled")),
+                },
             };
             self.writer.write(match &session {
                 Ok(_) => Note::Connected(started.elapsed()),
@@ -1286,7 +1330,7 @@ impl Actor {
             if self.manual {
                 session.set_manual(true).await?;
             }
-            *self.canceller.lock().unwrap() = Some(session.canceller());
+            self.stopper.running.lock().unwrap().canceller = Some(session.canceller());
             self.session = Some(session);
         }
         Ok(self.session.as_mut().expect("connected above"))

@@ -7,6 +7,7 @@ pub(crate) mod mongodb;
 mod mssql;
 mod mysql;
 mod once;
+pub(crate) mod patience;
 mod postgres;
 mod reader;
 mod redis;
@@ -25,10 +26,13 @@ use std::{
 };
 
 use ripgrip_sql::{StatementKind, TokenKind, split, statement_kind, tokenize};
+use tokio::{sync::oneshot, time::timeout};
 
 pub use once::one_statement;
 pub(crate) use postgres::Notices;
 pub use reader::Reader;
+
+use self::patience::STOP_TIME;
 
 use crate::{
     Catalog, Collector, Column, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Plan, Result, ResultSet,
@@ -118,7 +122,7 @@ pub struct Session {
 }
 
 enum Driver {
-    Postgres(postgres::Connection),
+    Postgres(Box<postgres::Connection>),
     Mysql(Box<mysql::Connection>),
     Sqlite(sqlite::Connection),
     Joined(Box<joined::Connection>),
@@ -167,6 +171,18 @@ impl Canceller {
         }
     }
 
+    /// Closes the connection under the running work, for a server that does not answer. The others do so by
+    /// themselves when they are cancelled.
+    pub fn give_up(&self) {
+        match self {
+            Canceller::Postgres(canceller) => canceller.give_up.now(),
+            Canceller::Mysql(canceller) => canceller.give_up(),
+            Canceller::SqlServer(canceller) => canceller.give_up(),
+            Canceller::Joined(canceller) => canceller.give_up(),
+            Canceller::Sqlite(_) | Canceller::Redis(_) | Canceller::DynamoDb(_) | Canceller::MongoDb(_) => {}
+        }
+    }
+
     /// Waits for this work of the session. If it takes longer than this, it is stopped and fails with
     /// the message.
     pub async fn within<T>(self, time: Duration, message: String, work: impl Future<Output = Result<T>>) -> Result<T> {
@@ -174,11 +190,15 @@ impl Canceller {
         // could hit the next one.
         let is_over = Arc::new(AtomicBool::new(false));
         let over = is_over.clone();
+        let (at_work, ended) = oneshot::channel::<()>();
         // SQLite does not return while it works, so this needs a task of its own.
         let timer = tokio::spawn(async move {
             tokio::time::sleep(time).await;
             if !over.swap(true, Ordering::Relaxed) {
                 let _ = self.cancel().await;
+                if timeout(STOP_TIME, ended).await.is_err() {
+                    self.give_up();
+                }
             }
         });
         let result = work.await;
@@ -186,6 +206,7 @@ impl Canceller {
             timer.abort();
             return result;
         }
+        drop(at_work);
         let _ = timer.await;
         result.map_err(|error| match error.kind {
             ErrorKind::Cancelled => DbError::new(ErrorKind::Cancelled, message),
@@ -216,7 +237,7 @@ impl Session {
         let port = tunnel.as_ref().map(|tunnel| tunnel.port);
         let driver = match source.engine {
             Engine::Postgres | Engine::Cockroach | Engine::Redshift => {
-                postgres::Connection::open(source, password, port).await.map(Driver::Postgres)
+                postgres::Connection::open(source, password, port).await.map(Box::new).map(Driver::Postgres)
             }
             Engine::Mysql => mysql::Connection::open(source, password, port).await.map(Box::new).map(Driver::Mysql),
             Engine::Sqlite => sqlite::Connection::open(source).map(Driver::Sqlite),
@@ -1387,5 +1408,8 @@ pub(crate) fn not_relational(engine: Engine) -> DbError {
 }
 
 pub(crate) fn connection_error(error: impl std::fmt::Display) -> DbError {
-    DbError::new(ErrorKind::Connection, error.to_string())
+    let text = error.to_string();
+    // The TLS library explains at length that the other side has gone without a goodbye.
+    let text = if text.contains("close_notify") { "The server closed the connection".into() } else { text };
+    DbError::new(ErrorKind::Connection, text)
 }

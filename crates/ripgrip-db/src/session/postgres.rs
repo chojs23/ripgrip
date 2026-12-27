@@ -4,7 +4,7 @@ use std::{
     net::Ipv4Addr,
     pin::pin,
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use futures_util::{SinkExt, StreamExt, future::poll_fn};
@@ -17,7 +17,10 @@ use tokio_postgres::{
 };
 use tokio_postgres_rustls::MakeRustlsConnect;
 
-use super::connection_error;
+use super::{
+    connection_error,
+    patience::{self, ANSWER_TIME, GiveUp},
+};
 use crate::{
     Column, DataSource, DbError, Engine, ErrorKind, Finish, Flow, Origin, Result, Sink, TlsMode, Value, ValueKind,
     Window, redshift, tls::Tls,
@@ -28,7 +31,7 @@ const BATCH: usize = 2000;
 
 pub struct Connection {
     client: Client,
-    tls: MakeRustlsConnect,
+    canceller: Canceller,
     notices: Arc<Notices>,
     /// CockroachDB has them too, but nobody can cancel a query that runs inside of one. Those of Redshift
     /// keep the whole result on the leader node.
@@ -77,23 +80,50 @@ impl Notices {
 pub struct Canceller {
     token: CancelToken,
     tls: MakeRustlsConnect,
+    pub give_up: Arc<GiveUp>,
+    arrival: Arc<tokio::sync::Mutex<Option<Instant>>>,
 }
+
+/// How long the server takes to pass a wish to cancel on to the process of the session, or longer.
+const DELIVERY_TIME: Duration = Duration::from_millis(50);
 
 impl Canceller {
     pub async fn cancel(&self) -> Result<()> {
-        self.token.cancel_query(self.tls.clone()).await.map_err(error)
+        // The next statement waits for this.
+        let mut arrival = self.arrival.lock().await;
+        let started = Instant::now();
+        // This takes a connection of its own.
+        self.give_up.unless(self.token.cancel_query(self.tls.clone())).await;
+        // It is only on its way now, and that is no longer than the way for all of this.
+        *arrival = Some(Instant::now() + started.elapsed().max(DELIVERY_TIME));
+        Ok(())
+    }
+
+    /// The server does not know which statement somebody wants to stop. If that one has ended meanwhile, the
+    /// wish would stop the next one. Without any, the server forgets it.
+    async fn let_arrive(&self) {
+        if let Some(arrival) = self.arrival.lock().await.take() {
+            tokio::time::sleep_until(arrival.into()).await;
+        }
     }
 }
 
 impl Connection {
     /// `tunnel` is the local port that leads to the server, if there is one.
     pub async fn open(source: &DataSource, password: Option<&str>, tunnel: Option<u16>) -> Result<Self> {
+        patience::log_in(Self::log_in(source, password, tunnel)).await
+    }
+
+    async fn log_in(source: &DataSource, password: Option<&str>, tunnel: Option<u16>) -> Result<Self> {
         let mut config = Config::new();
         config
             .host(&source.host)
             .port(tunnel.unwrap_or(source.port))
             .application_name("ripgrip")
-            .connect_timeout(Duration::from_secs(10))
+            .connect_timeout(ANSWER_TIME)
+            .keepalives_idle(patience::SILENCE)
+            .keepalives_interval(patience::BETWEEN_QUESTIONS)
+            .keepalives_retries(patience::QUESTIONS)
             .ssl_mode(match source.tls {
                 TlsMode::Disable => SslMode::Disable,
                 TlsMode::Prefer => SslMode::Prefer,
@@ -121,11 +151,19 @@ impl Connection {
         // dropped. Connection errors also reach the statement that is waiting.
         let notices = Arc::new(Notices::default());
         let sink = notices.clone();
-        tokio::spawn(async move {
+        let give_up = Arc::new(GiveUp::default());
+        let given_up = give_up.clone();
+        let work = async move {
             while let Some(Ok(message)) = poll_fn(|cx| connection.poll_message(cx)).await {
                 if let AsyncMessage::Notice(notice) = message {
                     sink.add(format!("{}: {}", notice.severity(), notice.message()));
                 }
+            }
+        };
+        tokio::spawn(async move {
+            tokio::select! {
+                () = work => {}
+                () = given_up.wanted() => {}
             }
         });
 
@@ -144,11 +182,12 @@ impl Connection {
                 let _ = client.prepare(sql).await;
             }
         }
-        Ok(Self { client, tls, notices, has_cursors: source.engine == Engine::Postgres, is_redshift })
+        let canceller = Canceller { token: client.cancel_token(), tls, give_up, arrival: Arc::default() };
+        Ok(Self { client, canceller, notices, has_cursors: source.engine == Engine::Postgres, is_redshift })
     }
 
     pub fn canceller(&self) -> Canceller {
-        Canceller { token: self.client.cancel_token(), tls: self.tls.clone() }
+        self.canceller.clone()
     }
 
     /// An empty statement also works after an error in a transaction.
@@ -166,6 +205,22 @@ impl Connection {
 
     /// `with_origins` costs one more round trip.
     pub async fn fetch(
+        &mut self,
+        sql: &str,
+        with_cursor: bool,
+        with_origins: bool,
+        in_transaction: bool,
+        window: Window,
+        sink: &mut dyn Sink,
+    ) -> Result<Finish> {
+        self.canceller.let_arrive().await;
+        self.canceller.give_up.next_statement();
+        let done = self.read(sql, with_cursor, with_origins, in_transaction, window, sink).await;
+        self.canceller.give_up.next_statement();
+        done.map_err(|error| self.canceller.give_up.explain(error))
+    }
+
+    async fn read(
         &mut self,
         sql: &str,
         with_cursor: bool,

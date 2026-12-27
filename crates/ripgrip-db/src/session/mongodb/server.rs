@@ -20,7 +20,7 @@ use tokio::{
 };
 use tokio_rustls::TlsConnector;
 
-use super::super::connection_error;
+use super::super::{connection_error, patience};
 use crate::{DataSource, DbError, ErrorKind, Result, TlsMode, tls::Tls};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -136,6 +136,7 @@ impl Server {
             }
         })?;
         socket.set_nodelay(true).map_err(connection_error)?;
+        patience::watch(&socket);
         let wire: Box<dyn Wire> = match tls {
             Some(connector) => {
                 let host = name;

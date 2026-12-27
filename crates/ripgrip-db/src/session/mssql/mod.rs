@@ -56,6 +56,7 @@ struct State {
 #[derive(Clone, Default)]
 pub struct Canceller {
     stop: Arc<Notify>,
+    given_up: Arc<Notify>,
     is_running: Arc<AtomicBool>,
 }
 
@@ -64,6 +65,10 @@ impl Canceller {
         if self.is_running.load(Ordering::Relaxed) {
             self.stop.notify_one();
         }
+    }
+
+    pub fn give_up(&self) {
+        self.given_up.notify_waiters();
     }
 }
 
@@ -188,7 +193,12 @@ impl Connection {
             wire.send(Message::Batch, &batch(sql, self.state.transaction)).await?;
             read(&mut wire, &mut self.state, origins, sink).await
         };
-        let answer = answer.await;
+        let answer = tokio::select! {
+            answer = answer => answer,
+            () = self.canceller.given_up.notified() => {
+                Err(connection_error("Stopped by closing the connection, as the server did not answer"))
+            }
+        };
         self.canceller.is_running.store(false, Ordering::Relaxed);
         let answer = answer?;
         self.wire = Some(wire);
