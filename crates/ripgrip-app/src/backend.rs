@@ -121,7 +121,8 @@ pub struct Tested {
 
 impl Backend {
     pub fn new(saved: Arc<dyn SecretStore>) -> std::io::Result<Self> {
-        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build()?;
+        let mut runtime = tokio::runtime::Builder::new_multi_thread();
+        let runtime = runtime.worker_threads(4).thread_stack_size(WORKER_STACK).enable_all().build()?;
         let access = Arc::new(Access {
             memory: MemorySecrets::default(),
             saved,
@@ -692,6 +693,10 @@ pub struct Execution {
     pub notices: Vec<String>,
     pub elapsed: Duration,
 }
+
+/// A query over several data sources runs sessions inside of a session. Without optimization that needs more than
+/// the usual 2 MB on Linux. The system only takes the memory that is really used.
+const WORKER_STACK: usize = 8 * 1024 * 1024;
 
 /// Often enough for a number that counts up. The work can do hundreds of steps a second,
 /// and each event draws the window again.
