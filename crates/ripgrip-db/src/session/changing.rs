@@ -176,9 +176,9 @@ fn only_computes(name: &str, engine: Engine) -> bool {
     let mut computing = BOTH.split_whitespace().chain(more.split_whitespace());
     // No transaction gives back the number of a sequence.
     !matches!(name, "nextval" | "setval")
-        // The reader has already looked at those of PostgreSQL. The others are for maps.
+        // The reader has already looked at those of PostgreSQL.
         && (engine.is_postgres_like() && name.starts_with("pg_")
-            || name.starts_with("st_")
+            || name.strip_prefix("st_").is_some_and(|name| MAPS.split_whitespace().any(|known| known == name))
             || TYPES.contains(&name)
             || computing.any(|known| known == name)
             || functions(engine.dialect()).any(|function| function.name == name))
@@ -190,6 +190,41 @@ const BOTH: &str = "
     acos any_value ascii asin atan atan2 bit_and bit_count bit_length bit_or bit_xor ceiling character_length cos
     cot degrees grouping localtime localtimestamp log octet_length pi pow radians regexp_count regexp_instr rollup
     session_user sin some stddev stddev_pop stddev_samp substr tan var_pop var_samp variance version
+";
+
+/// Those of PostGIS and MySQL that work with shapes, without the `st_` in front.
+const MAPS: &str = "
+    3dclosestpoint 3ddistance 3ddwithin 3dextent 3dintersects 3dlength 3dmakebox 3dperimeter addpoint affine
+    angle area asbinary asencodedpolyline asewkb asewkt asgeobuf asgeojson asgml ashexewkb askml
+    aslatlontext asmvt asmvtgeom assvg astext astwkb aswkb aswkt asx3d azimuth boundary boundingdiagonal
+    buffer buffer_strategy buildarea centroid chaikinsmoothing cleancoords closestpoint clusterdbscan
+    clusterintersecting clusterkmeans clusterwithin collect collectionextract collectionhomogenize
+    concavehull contains containsproperly convexhull coorddim coveredby covers crosses curvetoline
+    delaunaytriangles difference dimension disjoint distance distance_sphere distancesphere distancespheroid
+    dump dumppoints dumprings dumpsegments dwithin endpoint envelope equals expand extent exteriorring
+    filterbym flipcoordinates force2d force3d force3dm force3dz force4d forcecollection forcecurve
+    forcepolygonccw forcepolygoncw forcerhr frechetdistance generatepoints geogfromtext geogfromwkb
+    geographyfromtext geohash geomcollfromtext geomcollfromwkb geometricmedian geometrycollectionfromtext
+    geometryfromtext geometryn geometrytype geomfromewkb geomfromewkt geomfromgeohash geomfromgeojson
+    geomfromgml geomfromkml geomfromtext geomfromtwkb geomfromwkb hasarc hausdorffdistance hexagon
+    hexagongrid interiorringn interpolatepoint intersection intersects isclosed iscollection isempty
+    ispolygonccw ispolygoncw isring issimple isvalid isvaliddetail isvalidreason latfromgeohash latitude
+    length length2d lengthspheroid linecrossingdirection linefromencodedpolyline linefrommultipoint
+    linefromtext linefromwkb lineinterpolatepoint lineinterpolatepoints linelocatepoint linemerge
+    linestringfromtext linestringfromwkb linesubstring linetocurve locatealong locatebetween longestline
+    longfromgeohash longitude m makebox2d makeenvelope makeline makepoint makepointm makepolygon makevalid
+    maxdistance memsize memunion minimumboundingcircle minimumboundingradius minimumclearance mlinefromtext
+    mlinefromwkb mpointfromtext mpointfromwkb mpolyfromtext mpolyfromwkb multi multilinestringfromtext
+    multipointfromtext multipolygonfromtext ndims node normalize npoints nrings numgeometries
+    numinteriorring numinteriorrings numpoints offsetcurve orderingequals orientedenvelope overlaps
+    perimeter perimeter2d point pointatdistance pointfromgeohash pointfromtext pointfromwkb pointn
+    pointonsurface points pointz polyfromtext polyfromwkb polygon polygonfromtext polygonfromwkb polygonize
+    project quantizecoordinates reduceprecision relate relatematch removepoint removerepeatedpoints reverse
+    rotate rotatex rotatey rotatez scale segmentize seteffectivearea setpoint setsrid sharedpaths
+    shiftlongitude shortestline simplify simplifypreservetopology simplifyvw snap snaptogrid split square
+    squaregrid srid startpoint subdivide summary swapordinates swapxy symdifference tileenvelope touches
+    transform translate transscale triangulatepolygon unaryunion union validate voronoilines voronoipolygons
+    within wrapx x xmax xmin y ymax ymin z zmax zmflag zmin
 ";
 
 const POSTGRES: &str = "

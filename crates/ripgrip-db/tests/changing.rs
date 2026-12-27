@@ -46,6 +46,7 @@ fn changes_are_told_from_statements_that_only_read_or_steer_the_session() {
             "WITH gone AS (DELETE FROM orders RETURNING id) SELECT * FROM gone",
             "SELECT * INTO copied FROM orders",
             "SELECT close_month(2026)",
+            "SELECT st_close_orders()",
             "SELECT * FROM billing.lower('A')",
             "SELECT nextval('order_ids')",
             "SELECT pg_terminate_backend(7)",
