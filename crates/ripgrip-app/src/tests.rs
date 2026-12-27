@@ -30,6 +30,7 @@ mod peek;
 mod related;
 mod rights;
 mod risks;
+mod row_colors;
 mod sources;
 mod splits;
 mod summary;

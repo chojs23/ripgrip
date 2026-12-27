@@ -21,7 +21,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px, size,
 };
-use ripgrip_db::{Column, ColumnLayout, Display, Engine, Value, ValueKind};
+use ripgrip_db::{Column, ColumnLayout, Display, Engine, SourceColor, Value, ValueKind};
 use unicode_width::UnicodeWidthStr as _;
 
 use super::{
@@ -94,6 +94,8 @@ pub struct Cells<M: GridModel> {
     /// The rows stand next to each other, and each column is a line.
     pub(super) turned: Option<Turned>,
     pub(super) heats: Heats,
+    /// One per row. The first cell that is drawn after a change finds them out.
+    pub(super) row_colors: Option<Vec<Option<SourceColor>>>,
     /// Where the selection started, and the cell that moves with the arrow keys.
     pub(super) selection: Option<(Cell, Cell)>,
     pub(super) editing: Option<Editing>,
@@ -122,6 +124,17 @@ impl<M: GridModel> Cells<M> {
     pub(super) fn set_turned(&mut self, turned: bool) {
         let width = || fit_rows(&self.model, &self.shown, self.scale);
         self.turned = turned.then(|| Turned { width: width(), resized: BTreeMap::new() });
+    }
+
+    /// Has to follow every change of the model.
+    pub(super) fn forget_colors(&mut self) {
+        self.heats.forget();
+        self.row_colors = None;
+    }
+
+    fn row_color(&mut self, row: usize) -> Option<SourceColor> {
+        let find = || (0..self.model.row_count()).map(|row| self.model.row_color(row)).collect();
+        self.row_colors.get_or_insert_with(find)[row]
     }
 
     pub(super) fn selected_rows(&self) -> Option<RangeInclusive<usize>> {
@@ -596,7 +609,11 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             RowState::Unchanged if self.model.is_found(row, column) => Some(colors.found()),
             RowState::Unchanged => {
                 let stripe = (self.scale.display.stripes && line % 2 == 1).then_some(colors.stripe);
-                self.heats.color(&self.model, row, column, &colors).or(stripe)
+                let heat = self.heats.color(&self.model, row, column, &colors);
+                match self.row_color(row).map(|color| colors.row(color)) {
+                    Some(tone) => Some(heat.map_or(tone, |heat| tone.blend(heat))),
+                    None => heat.or(stripe),
+                }
             }
         };
         let current = self.selection.is_some_and(|(_, lead)| lead == cell);

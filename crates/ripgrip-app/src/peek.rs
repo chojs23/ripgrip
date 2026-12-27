@@ -127,6 +127,7 @@ impl Peek {
         let backend = workspace.read(cx).backend.clone();
         let peek = cx.new(|cx| {
             let data = cx.new(|cx| DataView::new(TableData::default(), source.engine, "", window, cx));
+            data.update(cx, |data, cx| data.keep_colors(workspace, source.id, cx));
             let (shown, focus) = (data.read(cx).grid.clone(), cx.focus_handle());
             let subscriptions = [
                 cx.subscribe_in(&data, window, Self::on_data),

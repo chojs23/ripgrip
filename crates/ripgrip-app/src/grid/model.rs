@@ -1,6 +1,6 @@
 //! What the grid needs to know about its rows.
 
-use ripgrip_db::{Column, Value, status::Stop};
+use ripgrip_db::{Column, SourceColor, Value, status::Stop};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowState {
@@ -40,6 +40,14 @@ pub trait GridModel: 'static {
     /// Whether the cell has what the user has looked for.
     fn is_found(&self, _row: usize, _column: usize) -> bool {
         false
+    }
+    /// What the user has chosen for rows like this one.
+    fn row_color(&self, _row: usize) -> Option<SourceColor> {
+        None
+    }
+    /// The color for all rows with the value of this cell, or that there is none yet. `None` if they cannot have any.
+    fn color_by(&self, _row: usize, _column: usize) -> Option<Option<SourceColor>> {
+        None
     }
     /// Whether a cell can be without a value.
     fn takes_null(&self) -> bool {

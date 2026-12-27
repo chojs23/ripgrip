@@ -28,7 +28,8 @@ use gpui_kit::{
     px, relative,
 };
 use ripgrip_db::{
-    Column, DataSource, Engine, ResultSet, Value, ValueKind, cell_file, condition,
+    Column, DataSource, Engine, ResultSet, RowColor, RowColors, SourceColor, TableNotes, Value, ValueKind, cell_file,
+    condition,
     document::{Node, Spacing, is_json, is_json_document},
     export::Format,
     related::ChosenRows,
@@ -100,6 +101,8 @@ pub struct DataView {
     engine: Engine,
     /// Where the rows come from, if it can be asked for others or told about changes.
     source: Option<(Entity<Workspace>, Uuid)>,
+    /// Who keeps the colors of the rows. All views of the same rows follow it.
+    colors: Option<(Entity<Workspace>, Uuid, Subscription)>,
     /// The table of the rows, or what stands for one in other formats.
     pub table: String,
     /// About the selected cells, if there are several.
@@ -212,6 +215,7 @@ impl DataView {
             next_refresh: None,
             engine,
             source: None,
+            colors: None,
             table: table.into(),
             totals: None,
             _subscriptions: subscriptions,
@@ -225,6 +229,48 @@ impl DataView {
     /// Changes go to this data source, which can ask before them.
     pub fn set_source(&mut self, workspace: &Entity<Workspace>, id: Uuid) {
         self.source = Some((workspace.clone(), id));
+    }
+
+    /// Shows the colors that the user has given to the rows of this data source, and lets them change these. Not for
+    /// rows whose colors already tell something else.
+    pub fn keep_colors(&mut self, workspace: &Entity<Workspace>, id: Uuid, cx: &mut Context<Self>) {
+        let changed = cx.observe(workspace, |view, _, cx| view.follow_colors(cx));
+        self.colors = Some((workspace.clone(), id, changed));
+        self.follow_colors(cx);
+    }
+
+    fn follow_colors(&self, cx: &mut Context<Self>) {
+        let colors = self.colors_of(self.data(cx), cx);
+        if self.data(cx).colors != colors {
+            self.change(cx, |data| data.colors = colors);
+        }
+    }
+
+    fn colors_of(&self, data: &TableData, cx: &App) -> Option<Vec<(usize, RowColor)>> {
+        let (workspace, id, _) = self.colors.as_ref()?;
+        let state = workspace.read(cx).state(*id);
+        Some(state.map(|state| RowColors::of_result(data.columns(), &state.row_colors)).unwrap_or_default())
+    }
+
+    fn color_rows(&self, color: Option<SourceColor>, cx: &mut Context<Self>) {
+        let (Some((workspace, id, _)), Some((row, column))) = (&self.colors, self.grid.read(cx).current(cx)) else {
+            return;
+        };
+        let (data, workspace, id) = (self.data(cx), workspace.clone(), *id);
+        let Some(origin) = data.columns()[column].origin.clone() else { return };
+        let value = data.value(row, column).clone();
+        let saved = workspace.update(cx, |workspace, cx| {
+            let change = |tables: &mut TableNotes<RowColors>| {
+                let table = tables.entry(origin.schema).or_default().entry(origin.table).or_default();
+                table.set(origin.column, value, color);
+            };
+            workspace.change_row_colors(id, change, cx)
+        });
+        if let Err(error) = saved {
+            let error = language::message(&error.message);
+            let text = tr!("The color could not be saved: {error}", error);
+            cx.emit(DataEvent::Tell(Status { text, is_error: true }));
+        }
     }
 
     pub fn data<'a>(&self, cx: &'a App) -> &'a TableData {
@@ -247,7 +293,8 @@ impl DataView {
     }
 
     /// Shows other rows. `keep_place` is for a reload.
-    pub fn replace(&self, data: TableData, keep_place: bool, cx: &mut Context<Self>) {
+    pub fn replace(&self, mut data: TableData, keep_place: bool, cx: &mut Context<Self>) {
+        data.colors = self.colors_of(&data, cx);
         self.grid.update(cx, |grid, cx| grid.replace(data, keep_place, cx));
     }
 
@@ -426,6 +473,7 @@ impl DataView {
                     None => {}
                 }
             }
+            GridEvent::ColorRows(color) => self.color_rows(*color, cx),
             GridEvent::Summarize { column } => self.summarize(*column, window, cx),
             GridEvent::Arranged => cx.emit(DataEvent::Arranged),
             // The Redis tab and the status tab hear these by themselves. Nobody else has such rows.

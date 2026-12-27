@@ -149,7 +149,10 @@ impl DataSearchTab {
         let field = cx.new(|cx| InputState::new(window, cx));
         settings::hint(&field, || tr!("Text to find in the rows"), window, cx);
         let data = cx.new(|cx| DataView::new(TableData::default(), source.engine, "", window, cx));
-        data.update(cx, |data, _| data.set_source(workspace, source.id));
+        data.update(cx, |data, cx| {
+            data.set_source(workspace, source.id);
+            data.keep_colors(workspace, source.id, cx);
+        });
         let subscriptions = [
             cx.subscribe_in(&field, window, |tab, _, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::PressEnter { .. }) {

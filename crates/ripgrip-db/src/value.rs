@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{Flow, Result, Sink};
 
 /// A cell.
@@ -5,7 +7,8 @@ use crate::{Flow, Result, Sink};
 /// Servers send values as text, and they stay text here. Turning them into native
 /// types would lose detail (numeric scale, time zones, types we do not know) that
 /// the user expects to see, and to write back, unchanged.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Value {
     Null,
     Number(String),

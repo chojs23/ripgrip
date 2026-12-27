@@ -236,7 +236,7 @@ pub struct TlsFiles {
     pub key: String,
 }
 
-/// Marks a data source in the tree and tabs, so production stands out.
+/// Marks a data source in the tree and tabs, so production stands out. Rows can have them, too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SourceColor {

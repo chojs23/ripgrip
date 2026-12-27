@@ -63,7 +63,10 @@ impl ResultTab {
         result.update(cx, |result, cx| {
             result.belong_to(owner);
             result.set_busy(false, cx);
-            result.data.update(cx, |data, _| data.set_source(workspace, source.id));
+            result.data.update(cx, |data, cx| {
+                data.set_source(workspace, source.id);
+                data.keep_colors(workspace, source.id, cx);
+            });
         });
         let workspace_changed = cx.observe_in(workspace, window, |tab, workspace, window, cx| {
             if let Some(source) = workspace.read(cx).source(tab.source.id).filter(|source| **source != tab.source) {

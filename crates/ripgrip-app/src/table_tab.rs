@@ -96,7 +96,10 @@ impl TableTab {
         let data = cx.new(|cx| {
             DataView::new(TableData::default(), source.engine, info.name.clone(), window, cx).refreshable(true)
         });
-        data.update(cx, |data, _| data.set_source(workspace, source.id));
+        data.update(cx, |data, cx| {
+            data.set_source(workspace, source.id);
+            data.keep_colors(workspace, source.id, cx);
+        });
         let layout = workspace.read(cx).store.table_note(&source, &schema, &info.name);
         data.read(cx).grid.clone().update(cx, |grid, cx| grid.keep_layout(layout, cx));
         // Only an exact key saves DynamoDB from reading the whole table.
@@ -392,9 +395,15 @@ impl TableTab {
         for field in [&self.filter, &self.order] {
             field.read(cx).move_to(&schema, &table);
         }
-        (self.schema, self.table) = (schema, table);
+        let before = std::mem::replace(&mut self.schema, schema);
+        let before = (before, std::mem::replace(&mut self.table, table));
         let target = self.target();
-        self.data.update(cx, |view, cx| view.change(cx, |data| data.target = target.map(Destination::Table)));
+        self.data.update(cx, |view, cx| {
+            view.change(cx, |data| {
+                data.target = target.map(Destination::Table);
+                data.follow_rename((&before.0, &before.1), (&self.schema, &self.table));
+            })
+        });
         self.save_layout(cx);
         self.filter.update(cx, |field, cx| field.keep_used(cx));
         cx.notify();

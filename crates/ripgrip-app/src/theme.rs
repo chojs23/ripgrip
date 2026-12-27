@@ -104,6 +104,11 @@ pub struct Palette {
 }
 
 impl Palette {
+    /// Behind a row that the user has given this color. Nothing shines through, so that it can have another one on top.
+    pub fn row(&self, color: SourceColor) -> Hsla {
+        self.island.blend(source_color(color).opacity(0.16))
+    }
+
     /// Behind a text that the user has looked for.
     pub fn found(&self) -> Hsla {
         self.warning.opacity(0.35)

@@ -44,7 +44,7 @@ use gpui_kit::{
 use ripgrip_db::{
     Console, DataSource, DbError, DbObject, Ended, Engine, ErrorKind, ForeignKey, Look, ObjectKind, Outcome, Panel,
     PanelLayout, RunScope, SavedTab, SecretStore, Settings, Store, TabContent, TableKind, WindowState, change::Item,
-    related::ChosenRows, source_folders,
+    related::ChosenRows, rename_notes, source_folders,
 };
 use uuid::Uuid;
 
@@ -975,6 +975,10 @@ impl MainWindow {
         self.in_all_windows(window, cx, move |app, _, cx| app.follow_rename(source, &renamed, &new_name, cx));
         let text = if item.name() == name { tr!("{name} changed", name) } else { tr!("Renamed to {name}", name) };
         self.say(Status { text, is_error: false }, cx);
+        let kept = self.workspace.update(cx, |workspace, cx| {
+            workspace.change_row_colors(source, |colors| rename_notes(colors, item, name), cx)
+        });
+        self.show(kept, cx);
         let object = match item {
             Item::Object(object) => Some(DbObject { name: name.to_owned(), ..object.clone() }),
             Item::Part { table, .. } => Some(table.clone()),

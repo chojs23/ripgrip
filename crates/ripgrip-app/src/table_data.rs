@@ -7,7 +7,7 @@ use std::{
 };
 
 use ripgrip_db::{
-    Column, ColumnInfo, DbError, Engine, ResultSet, Table, Value, cell_file,
+    Column, ColumnInfo, DbError, Engine, ResultSet, RowColor, RowColors, SourceColor, Table, Value, cell_file,
     choices::ChoicesFrom,
     compare_rows::{RowDifference, RowDifferences},
     complete::identifier,
@@ -106,6 +106,9 @@ pub struct TableData {
     pub filtered_by: Option<Engine>,
     /// Lead from the rows to those of other tables.
     pub links: Vec<Link>,
+    /// Which rows have a color, with the column that has the value for it. The first one that fits counts. `None` if
+    /// nobody keeps them.
+    pub colors: Option<Vec<(usize, RowColor)>>,
     /// Cells with what the user has looked for, as positions in `result`.
     pub found: HashSet<(usize, usize)>,
     /// The rows are what differs from another table, and not the content of one.
@@ -172,6 +175,16 @@ impl GridModel for TableData {
     }
     fn is_found(&self, row: usize, column: usize) -> bool {
         self.row(row).loaded.is_some_and(|loaded| self.found.contains(&(loaded, column)))
+    }
+    fn row_color(&self, row: usize) -> Option<SourceColor> {
+        let fits = |(column, color): &&(usize, RowColor)| self.settled_value(row, *column) == Some(&color.value);
+        self.colors.iter().flatten().find(fits).map(|(_, color)| color.color)
+    }
+    fn color_by(&self, row: usize, column: usize) -> Option<Option<SourceColor>> {
+        let (colors, _) = self.colors.as_ref().zip(self.result.columns[column].origin.as_ref())?;
+        let value = self.settled_value(row, column).filter(|value| RowColors::takes(value))?;
+        let known = colors.iter().find(|(place, color)| *place == column && color.value == *value);
+        Some(known.map(|(_, color)| color.color))
     }
     fn takes_null(&self) -> bool {
         !matches!(self.target, Some(Destination::Key(..)))
@@ -417,6 +430,20 @@ impl TableData {
         match self.is_sql(row, column) {
             true => self.loaded_value(self.row(row), column).unwrap_or(&Value::Null),
             false => self.value(row, column),
+        }
+    }
+
+    /// The value of a cell, unless only the database can tell what it will be.
+    fn settled_value(&self, row: usize, column: usize) -> Option<&Value> {
+        let is_open = self.is_sql(row, column) || self.is_default(row, column);
+        (!is_open).then(|| self.value(row, column))
+    }
+
+    /// The table that has the rows is somewhere else now, or has another name.
+    pub fn follow_rename(&mut self, old: (&str, &str), (schema, table): (&str, &str)) {
+        let origins = self.result.columns.iter_mut().filter_map(|column| column.origin.as_mut());
+        for origin in origins.filter(|origin| (&*origin.schema, &*origin.table) == old) {
+            (origin.schema, origin.table) = (schema.to_owned(), table.to_owned());
         }
     }
 

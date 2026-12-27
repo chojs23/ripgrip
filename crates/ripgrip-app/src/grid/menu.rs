@@ -2,20 +2,28 @@
 
 use gpui_kit::{
     Action, Context, Focusable as _, Window,
+    assets::IconName,
     component::{
+        Icon,
         input::{Copy, Paste},
         menu::{PopupMenu, PopupMenuItem},
         table::TableState,
     },
-    prelude::FluentBuilder as _,
+    prelude::{FluentBuilder as _, Styled as _},
 };
-use ripgrip_db::{ColumnLayout, condition, export::Format, status::Stop};
+use ripgrip_db::{ColumnLayout, SourceColor, condition, export::Format, status::Stop};
 
 use super::{
     ChooseValue, CloneRow, CompareCells, DeleteRows, Edit, EditSql, FollowLink, GenerateUuid, Grid, GridEvent,
     GridModel, KeyAction, LoadFile, PeekLink, SaveFile, SetDefault, SetNull, cells::Cells,
 };
-use crate::{clips, language::tr, settings::settings};
+use crate::{
+    clips,
+    language::tr,
+    settings::settings,
+    source_dialog::color_name,
+    theme::{dp, source_color},
+};
 
 /// With more links than this, the menu scrolls.
 const MAX_LINKS: usize = 5;
@@ -148,6 +156,7 @@ impl<M: GridModel> Cells<M> {
             .item(with_key(tr!("Delete Rows"), &DeleteRows, |_, _, cx| cx.emit(GridEvent::DeleteRows)))
             .item(item(tr!("Revert Rows"), |_, _, cx| cx.emit(GridEvent::RevertRows)))
         };
+        let row_color = self.model.color_by(row, column).map(|now| self.color_menu(now, window, cx));
         let (grid, conditions) = (self.grid.clone(), self.model.conditions(row, column));
         let filter_by = |menu: PopupMenu| {
             let conditions = PopupMenu::build(window, cx, move |menu, _, _| {
@@ -193,6 +202,7 @@ impl<M: GridModel> Cells<M> {
             Stop::Session => menu.item(item(tr!("Disconnect…"), |_, _, cx| cx.emit(GridEvent::Stop(Stop::Session)))),
         };
         menu.map(filter_by)
+            .when_some(row_color, PopupMenu::item)
             .when(self.model.has_editable_rows(), edit)
             .when(self.model.has_keys(), keys)
             .when(!stops.is_empty(), |menu| stops.iter().fold(menu.separator(), stop))
@@ -203,6 +213,32 @@ impl<M: GridModel> Cells<M> {
                 menu.separator()
                     .item(item(tr!("Export with Related Rows…"), |_, _, cx| cx.emit(GridEvent::ExportRelated)))
             })
+    }
+
+    /// The colors for all rows with the value of the current cell. They have this one now.
+    fn color_menu(
+        &self,
+        now: Option<SourceColor>,
+        window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> PopupMenuItem {
+        let grid = self.grid.clone();
+        let colors = PopupMenu::build(window, cx, move |menu, _, _| {
+            let none = now.map(|_| None);
+            SourceColor::ALL.map(Some).into_iter().chain(none).fold(menu, |menu, color| {
+                let (grid, is_on) = (grid.clone(), color.is_some() && color == now);
+                let item = PopupMenuItem::new(color_name(color)).checked(is_on).on_click(move |_, _, cx| {
+                    let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::ColorRows(color)));
+                });
+                // An icon takes the place of the check mark.
+                let icon = if is_on { IconName::SquareCheck } else { IconName::Square };
+                menu.item(match color {
+                    Some(color) => item.icon(Icon::new(icon).size(dp(14.)).text_color(source_color(color))),
+                    None => item,
+                })
+            })
+        });
+        PopupMenuItem::submenu(tr!("Row Color"), colors)
     }
 }
 

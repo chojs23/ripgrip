@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 use crate::{
-    DataSource, ForeignKey, Result, Store,
+    Column, DataSource, ForeignKey, ObjectKind, Result, SourceColor, Store, Value,
+    change::Item,
+    copy::size,
     history::may_be_kept,
     store::{read_optional, write_private},
 };
@@ -78,11 +80,76 @@ impl TableNote for Vec<ForeignKey> {
 /// Those of a database.
 pub type VirtualKeys = TableNotes<Vec<ForeignKey>>;
 
+/// Colors for the rows that have this value in the column.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RowColor {
+    pub column: String,
+    pub value: Value,
+    pub color: SourceColor,
+}
+
+/// Those of a table. The first one that fits a row counts, and that is the last one that the user has made.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RowColors(Vec<RowColor>);
+
+impl TableNote for RowColors {
+    const FOLDER: &'static str = "colors";
+}
+
+impl RowColors {
+    /// Hardly any other row has the same long text, and the file would grow with it.
+    const MAX_VALUE: usize = 1000;
+
+    pub fn takes(value: &Value) -> bool {
+        size(std::slice::from_ref(value)) <= Self::MAX_VALUE
+    }
+
+    pub fn set(&mut self, column: String, value: Value, color: Option<SourceColor>) {
+        self.0.retain(|known| known.column != column || known.value != value);
+        if let Some(color) = color {
+            self.0.insert(0, RowColor { column, value, color });
+        }
+    }
+
+    /// Those for the rows of a result, with the places of their columns. A result can have the columns of several
+    /// tables.
+    pub fn of_result(columns: &[Column], tables: &TableNotes<Self>) -> Vec<(usize, RowColor)> {
+        let of_column = |(place, column): (usize, &Column)| {
+            let origin = column.origin.as_ref()?;
+            let Self(colors) = tables.get(&origin.schema)?.get(&origin.table)?;
+            let colors = colors.iter().enumerate().filter(|(_, color)| color.column == origin.column);
+            Some(colors.map(|(rank, color)| (rank, (place, color.clone()))).collect::<Vec<_>>())
+        };
+        let mut found: Vec<_> = columns.iter().enumerate().filter_map(of_column).flatten().collect();
+        found.sort_by_key(|(rank, _)| *rank);
+        found.into_iter().map(|(_, color)| color).collect()
+    }
+}
+
 /// By the schema and the table.
 pub type TableNotes<T> = BTreeMap<String, BTreeMap<String, T>>;
 
 /// By the id of the database.
 type Notes<T> = BTreeMap<Uuid, TableNotes<T>>;
+
+/// Takes the notes along to the new name of a schema or a table.
+pub fn rename_notes<T>(notes: &mut TableNotes<T>, item: &Item, name: &str) {
+    match item {
+        Item::Schema(old) => {
+            if let Some(tables) = notes.remove(old) {
+                notes.insert(name.to_owned(), tables);
+            }
+        }
+        Item::Object(old) if matches!(old.kind, ObjectKind::Table(_)) => {
+            if let Some(tables) = notes.get_mut(&old.schema)
+                && let Some(note) = tables.remove(&old.name)
+            {
+                tables.insert(name.to_owned(), note);
+            }
+        }
+        _ => {}
+    }
+}
 
 impl Store {
     /// A note that cannot be read is worth nothing, so it counts as missing.
@@ -114,12 +181,33 @@ impl Store {
         write_private(&self.notes_path(T::FOLDER, source.root()), &serde_json::to_string_pretty(&notes)?)
     }
 
+    /// Changes those of any table, and returns all of them. Nobody could write them again from memory, so a file that
+    /// cannot be read stays as it is.
+    pub fn change_notes<T: TableNote>(
+        &self,
+        source: &DataSource,
+        change: impl FnOnce(&mut TableNotes<T>),
+    ) -> Result<TableNotes<T>> {
+        let mut notes: Notes<T> = self.table_notes(source.root())?;
+        let own = notes.entry(source.id).or_default();
+        let before = own.clone();
+        change(own);
+        own.values_mut().for_each(|tables| tables.retain(|_, note| *note != T::default()));
+        let own = own.clone();
+        if own != before {
+            write_private(&self.notes_path(T::FOLDER, source.root()), &serde_json::to_string_pretty(&notes)?)?;
+        }
+        Ok(own)
+    }
+
     pub fn forget_table_notes(&self, root: Uuid) -> Result<()> {
         let forget = |folder| match fs::remove_file(self.notes_path(folder, root)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),
         };
-        forget(ColumnLayout::FOLDER).and(forget(UsedFilters::FOLDER)).and(forget(Vec::<ForeignKey>::FOLDER))
+        let folders =
+            [ColumnLayout::FOLDER, UsedFilters::FOLDER, Vec::<ForeignKey>::FOLDER, RowColors::FOLDER].map(forget);
+        folders.into_iter().collect()
     }
 
     fn table_notes<T: TableNote>(&self, root: Uuid) -> Result<Notes<T>> {

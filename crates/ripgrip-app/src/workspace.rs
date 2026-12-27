@@ -8,7 +8,7 @@ use std::{
 use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use ripgrip_db::{
     Catalog, Console, Credentials, DataSource, DbError, DbObject, Engine, ForeignKey, HiddenSchemas, ObjectKind,
-    Result, Schema, Settings, Store, Table, VirtualKeys,
+    Result, RowColors, Schema, Settings, Store, Table, TableNotes, VirtualKeys,
     complete::object_name,
     joined,
     portable::{Imported, Portable},
@@ -45,6 +45,7 @@ pub struct SourceState {
     pub consoles: Vec<Console>,
     /// The other databases on the server.
     pub databases: Vec<DataSource>,
+    pub row_colors: TableNotes<RowColors>,
     /// Dropping this stops waiting, so a newer refresh replaces an older one.
     loading: Option<(Task<()>, Entity<LongTask>)>,
 }
@@ -238,15 +239,27 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Result<()> {
         let Some(source) = self.source(source).cloned() else { return Ok(()) };
-        // Nobody could write the keys again from memory, so a file that cannot be read has to stay as it is.
-        let mut all: VirtualKeys = self.store.notes_of(&source)?;
-        let keys = all.entry(table.schema.clone()).or_default().entry(table.name.clone()).or_default();
-        change(keys);
-        self.store.save_table_note(&source, &table.schema, &table.name, keys)?;
+        let all = self.store.change_notes(&source, |all: &mut VirtualKeys| {
+            change(all.entry(table.schema.clone()).or_default().entry(table.name.clone()).or_default());
+        })?;
         if let Some(catalog) = self.states.get_mut(&source.id).and_then(|state| state.catalog.as_mut()) {
             Arc::make_mut(catalog).set_virtual_keys(&all);
         }
         self.sources_changed();
+        cx.notify();
+        Ok(())
+    }
+
+    /// Changes the colors that rows have because of their values. All grids with such rows follow.
+    pub fn change_row_colors(
+        &mut self,
+        source: Uuid,
+        change: impl FnOnce(&mut TableNotes<RowColors>),
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        let Some(known) = self.source(source) else { return Ok(()) };
+        let row_colors = self.store.change_notes(known, change)?;
+        self.states.entry(source).or_default().row_colors = row_colors;
         cx.notify();
         Ok(())
     }
@@ -357,6 +370,7 @@ impl Workspace {
             return cx.notify();
         }
         let job = self.backend.introspect(source);
+        let row_colors = self.store.notes_of(source).unwrap_or_default();
         let workspace = cx.weak_entity();
         let stop = move |cx: &mut App| {
             let _ = workspace.update(cx, |workspace, cx| workspace.stop_loading(id, cx));
@@ -364,7 +378,7 @@ impl Workspace {
         let title = tr!("Loading the structure of {name}", name = source.title());
         let task = LongTask::start(title, Origin::App, stop, cx);
         let state = self.states.entry(id).or_default();
-        state.error = None;
+        (state.error, state.row_colors) = (None, row_colors);
         let loading = cx.spawn(async move |workspace, cx| {
             if let Ok(result) = job.await {
                 let _ = workspace.update(cx, |workspace, cx| workspace.loaded(id, result, cx));

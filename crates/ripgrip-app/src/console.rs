@@ -1218,6 +1218,7 @@ impl ConsoleTab {
         let data = view.read(cx).data.clone();
         data.update(cx, |data, cx| {
             data.set_source(&self.workspace, self.source.id);
+            data.keep_colors(&self.workspace, self.source.id, cx);
             self.looks.iter().for_each(|look| data.go_on_with(look, cx));
         });
         if let Some(below) = self.run.as_mut().and_then(|run| run.below.as_mut()) {

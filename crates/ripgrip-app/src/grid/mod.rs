@@ -23,7 +23,7 @@ use gpui_kit::{
     prelude::*,
     px, size,
 };
-use ripgrip_db::{ColumnLayout, Engine, Value, export::Format, status::Stop};
+use ripgrip_db::{ColumnLayout, Engine, SourceColor, Value, export::Format, status::Stop};
 
 use cells::{Cell, Cells, Dragging};
 use heat::Heats;
@@ -75,6 +75,9 @@ pub enum GridEvent {
     },
     /// Show the rows that match this one of [`GridModel::conditions`].
     FilterBy(usize),
+    /// Give this color to all rows with the value of the current cell, or none. Only if [`GridModel::color_by`]
+    /// tells one.
+    ColorRows(Option<SourceColor>),
     /// Tell what the values of the column are like.
     Summarize {
         column: usize,
@@ -255,6 +258,7 @@ impl<M: GridModel> Grid<M> {
             layout: None,
             turned: None,
             heats: Heats::default(),
+            row_colors: None,
             model,
             selection: None,
             editing: None,
@@ -308,7 +312,7 @@ impl<M: GridModel> Grid<M> {
     pub fn change<R>(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut M) -> R) -> R {
         self.update_cells(cx, |cells| {
             let result = change(&mut cells.model);
-            cells.heats.forget();
+            cells.forget_colors();
             cells.clamp_selection();
             result
         })
@@ -319,7 +323,7 @@ impl<M: GridModel> Grid<M> {
         self.update_cells(cx, |cells| {
             let layout = cells.current_layout();
             let result = change(&mut cells.model);
-            cells.heats.forget();
+            cells.forget_colors();
             cells.use_layout(&layout);
             cells.clamp_selection();
             result
@@ -332,7 +336,7 @@ impl<M: GridModel> Grid<M> {
         self.update_cells(cx, |cells| {
             let same = cells.model.columns() == model.columns();
             cells.model = model;
-            cells.heats.forget();
+            cells.forget_colors();
             if !same {
                 cells.use_layout(&cells.layout.clone().unwrap_or_default());
             }
