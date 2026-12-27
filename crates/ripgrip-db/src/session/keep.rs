@@ -83,6 +83,11 @@ impl Session {
             Some(Ok(rows)) => rows,
         };
         self.begin_if_manual().await?;
+        let can_begin = self.quietly(async |session| session.look_for_transaction().await).await?;
+        if !can_begin {
+            let reason = "autocommit is off, or a procedure has left a transaction open";
+            return work(self).await.map(|(done, _)| (done, Some(Kept::Nothing(reason.into()))));
+        }
         // It ends right after the statement.
         let own = (!self.in_transaction).then(|| {
             let [begin, accept, undo] = self.step_of_user();
@@ -90,21 +95,22 @@ impl Session {
             [if self.engine == Engine::Sqlite { "BEGIN IMMEDIATE".into() } else { begin }, accept, undo]
         });
         if let Some([begin, ..]) = &own {
-            let begun = self.quietly(async |session| session.begin_own(begin).await).await;
-            match begun {
+            match self.quietly(async |session| session.exec(begin).await).await {
                 Ok(()) => self.in_transaction = true,
                 Err(error) if error.kind != ErrorKind::Query => return Err(error),
-                Err(error) => return work(self).await.map(|(done, _)| (done, Some(Kept::Nothing(error.message)))),
+                Err(error) => {
+                    return work(self).await.map(|(done, _)| (done, Some(Kept::Nothing(unreadable(&error)))));
+                }
             }
         }
         let undo = own.as_ref().map(|[.., undo]| undo.as_str());
 
         let is_alone = own.is_some();
         let before = self.quietly(async |session| match is_alone {
-            true => session.read_before(&rows, keeper).await,
+            true => Ok(session.read_before(&rows, keeper).await),
             false => session.in_step(by_app, async |session| session.read_before(&rows, keeper).await).await,
         });
-        let before = match before.await {
+        let before = match before.await? {
             Ok(Ok(before)) => before,
             // Somebody has pressed Stop, or the server is gone.
             Err(error) if error.kind != ErrorKind::Query => {
@@ -132,7 +138,13 @@ impl Session {
 
         // An error here must not end the transaction, as the change of the user would go with it.
         let reading = async |session: &mut Session| session.read_after(before, count, &statements.join(";\n")).await;
-        let after = self.quietly(async |session| session.in_step(true, reading).await).await;
+        let after = match self.quietly(async |session| session.in_step(true, reading).await).await {
+            Ok(after) => after,
+            Err(error) => {
+                self.end_own(undo).await;
+                return Err(error);
+            }
+        };
         let (kept, id) = match after {
             Err(error) if is_alone && error.kind != ErrorKind::Query => {
                 self.end_own(undo).await;
@@ -167,16 +179,21 @@ impl Session {
         Ok((done, kept))
     }
 
-    /// Fails if the user has a transaction that the session does not know about: this would commit it.
-    async fn begin_own(&mut self, begin: &str) -> Result<()> {
-        let is_free = match &mut self.driver {
-            Driver::Mysql(connection) => connection.is_free().await?,
-            Driver::SqlServer(_) => self.number("SELECT @@OPTIONS & 2").await? == "0",
-            _ => true,
-        };
-        match is_free {
-            true => self.exec(begin).await,
-            false => Err(DbError::query("autocommit is off, or a procedure has left a transaction open")),
+    /// Asks the server what is open, where the session can be wrong about it. `false` if this transaction is
+    /// not to be touched: starting another one would commit it.
+    async fn look_for_transaction(&mut self) -> Result<bool> {
+        match &mut self.driver {
+            Driver::Mysql(connection) => {
+                let is_free = connection.is_free().await?;
+                // A change of the structure has committed what the user had started.
+                if is_free && self.in_transaction {
+                    self.in_transaction = false;
+                    self.transaction_over(false);
+                }
+                Ok(is_free || self.in_transaction)
+            }
+            Driver::SqlServer(_) if !self.in_transaction => Ok(self.number("SELECT @@OPTIONS & 2").await? == "0"),
+            _ => Ok(true),
         }
     }
 
@@ -198,17 +215,31 @@ impl Session {
         done
     }
 
-    /// An error of `work` leaves the open transaction as it was.
-    async fn in_step<T>(&mut self, by_app: bool, work: impl AsyncFnOnce(&mut Session) -> Result<T>) -> Result<T> {
+    /// The error of `work` leaves the open transaction as it was. The outer error means that the transaction is
+    /// gone, as after a deadlock, so nothing may run as if it were still there.
+    async fn in_step<T>(
+        &mut self,
+        by_app: bool,
+        work: impl AsyncFnOnce(&mut Session) -> Result<T>,
+    ) -> Result<Result<T>> {
         let [begin, accept, undo] = if by_app { self.step() } else { self.step_of_user() };
         self.exec(&begin).await?;
-        match work(self).await {
-            Ok(done) => self.exec(&accept).await.map(|()| done),
-            Err(error) => {
-                self.exec(&undo).await?;
-                Err(error)
-            }
+        let was_open = self.in_transaction;
+        let error = match work(self).await {
+            Ok(done) => return self.exec(&accept).await.map(|()| Ok(done)),
+            Err(error) => error,
+        };
+        let is_undone = self.exec(&undo).await.is_ok();
+        // It does not fail to undo a step of a transaction that is gone.
+        let is_open = self.engine != Engine::SqlServer
+            || self.number("SELECT XACT_STATE()").await.is_ok_and(|state| state == "1");
+        if is_undone && is_open {
+            return Ok(Err(error));
         }
+        if was_open && !self.in_transaction {
+            self.transaction_over(true);
+        }
+        Err(error)
     }
 
     /// `None` if there are no rows to keep, or why they cannot be kept.

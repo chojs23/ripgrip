@@ -136,6 +136,8 @@ impl RowsBefore {
             sql += &format!("\nLIMIT {most}");
         }
         match self.dialect {
+            // An `UPDATE` does not hold up others that only refer to the row either.
+            Dialect::Postgres if !self.deletes => sql += &format!("\nFOR NO KEY UPDATE OF {label}"),
             Dialect::Postgres => sql += &format!("\nFOR UPDATE OF {label}"),
             Dialect::Mysql => sql += "\nFOR UPDATE",
             // SQL Server has it next to the table, and SQLite locks the whole file.
@@ -341,12 +343,12 @@ mod tests {
         let postgres = [
             (
                 "UPDATE shop.orders SET total = 0, note = 'x' WHERE id = 7;",
-                "SELECT orders.* FROM shop.orders WHERE id = 7 LIMIT 9 FOR UPDATE OF orders",
+                "SELECT orders.* FROM shop.orders WHERE id = 7 LIMIT 9 FOR NO KEY UPDATE OF orders",
             ),
             ("delete from only \"Old\" o -- all", "SELECT o.* FROM ONLY \"Old\" o LIMIT 9 FOR UPDATE OF o"),
             (
                 "UPDATE orders AS o SET total = c.total FROM customers c WHERE c.id = o.customer_id RETURNING o.id",
-                "SELECT o.* FROM orders AS o, customers c WHERE c.id = o.customer_id LIMIT 9 FOR UPDATE OF o",
+                "SELECT o.* FROM orders AS o, customers c WHERE c.id = o.customer_id LIMIT 9 FOR NO KEY UPDATE OF o",
             ),
             (
                 "DELETE FROM orders USING customers c WHERE c.id = customer_id",
