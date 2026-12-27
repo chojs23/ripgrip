@@ -72,6 +72,73 @@ fn cells_of_a_spreadsheet_are_pasted_into_a_table() {
 }
 
 #[test]
+fn changes_of_rows_are_taken_back_and_done_again() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_label("1-6 of 6");
+    app.click_cell("city", 1, 1);
+    app.paste("Porto\r\nOslo");
+    app.until_label("2 cells pasted");
+    app.click_cell("name", 5, 1);
+    app.click("Delete Rows");
+    app.click("Add Row");
+    app.type_text("Finn Berg");
+    app.key("enter");
+
+    app.key("secondary-z");
+    app.key("secondary-z");
+    assert_eq!(app.copy_all().lines().count(), 6);
+    app.key("secondary-z");
+    app.screenshot("undone delete");
+    app.key("secondary-c");
+    assert_eq!(app.clipboard(), "6\tTest User\ttest@example.com\t\t0");
+    app.click("Preview Pending Changes");
+    let sql = app.until_role(Role::MultilineTextInput, "Pending Changes").value().unwrap_or_default().to_owned();
+    let updates = ["'Porto' WHERE \"id\" = 2;", "'Oslo' WHERE \"id\" = 3;"];
+    assert_eq!(sql, updates.map(|end| format!(r#"UPDATE "main"."customers" SET "city" = {end}"#)).join("\n"));
+    app.key("escape");
+    app.until("no dialog", |window| window.try_find_by_label("Pending Changes").is_none().then_some(()));
+    app.key("secondary-z");
+    app.key("secondary-c");
+    assert_eq!(app.clipboard(), "\nLyon");
+
+    app.key("secondary-shift-z");
+    app.key("secondary-c");
+    assert_eq!(app.clipboard(), "Porto\nOslo");
+    (0..3).for_each(|_| app.key("secondary-shift-z"));
+    app.screenshot("done again");
+    app.key("secondary-enter");
+    let rows = "SELECT group_concat(name || ' ' || ifnull(city, '-'), ', ') FROM customers WHERE id NOT IN (1, 4, 5)";
+    app.until_scalar(rows, "Ben Ortiz Porto, Chloe Roux Oslo, Finn Berg -");
+}
+
+#[test]
+fn typing_in_the_value_panel_is_taken_back_at_once() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_label("1-6 of 6");
+    app.click_cell("city", 0, 1);
+    app.click("Show Value Panel");
+    for text in ["Busan", "Daegu"] {
+        app.click_role(Role::MultilineTextInput, "Value");
+        app.key("secondary-a");
+        app.type_text(text);
+        app.click_cell("name", 3, 1);
+        app.click_cell("city", 0, 1);
+    }
+    app.click_cell("name", 3, 1);
+    app.key("secondary-z");
+    app.screenshot("undone typing");
+    app.key("secondary-c");
+    assert_eq!(app.clipboard(), "Busan");
+    app.key("secondary-z");
+    app.key("secondary-c");
+    assert_eq!(app.clipboard(), "Seoul");
+}
+
+#[test]
 fn what_the_user_types_goes_into_all_selected_cells() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

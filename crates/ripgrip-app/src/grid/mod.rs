@@ -15,7 +15,7 @@ use gpui_kit::{
     MouseDownEvent, MouseMoveEvent, SharedString, Subscription, Window, actions, canvas,
     component::{
         FocusableExt as _, Sizable as _, Size, Theme,
-        input::{Copy, InputEvent, InputState, Paste, SelectAll},
+        input::{Copy, InputEvent, InputState, Paste, Redo, SelectAll, Undo},
         menu::ShowContextMenu,
         table::{DataTable, TableEvent, TableState},
     },
@@ -90,6 +90,9 @@ pub enum GridEvent {
     },
     /// Put the selected rows on the clipboard.
     CopyRows(Format),
+    /// Take back what the user has changed last.
+    Undo,
+    Redo,
     SetNull,
     SetDefault,
     SetUuid,
@@ -182,6 +185,11 @@ pub fn bind_keys(cx: &mut App) {
     bind("secondary-v", Paste, Some(CONTEXT), cx);
     bind("secondary-a", SelectAll, Some(CONTEXT), cx);
     bind("secondary-b", FollowLink, Some(CONTEXT), cx);
+    bind("secondary-z", Undo, Some(CONTEXT), cx);
+    bind("secondary-shift-z", Redo, Some(CONTEXT), cx);
+    if cfg!(not(target_os = "macos")) {
+        bind("ctrl-y", Redo, Some(CONTEXT), cx);
+    }
 }
 
 pub fn commands() -> Vec<Command> {
@@ -680,11 +688,28 @@ impl<M: GridModel> Grid<M> {
         });
     }
 
+    /// Selects the cells of the model from the first to the last of these, and scrolls to them.
+    pub fn select_cells(&mut self, cells: &[(usize, usize)], cx: &mut Context<Self>) {
+        let position = |column: usize| self.shown_columns(cx).iter().position(|shown| *shown == column);
+        let cells: Vec<Cell> = cells.iter().filter_map(|&(row, column)| Some((row, position(column)?))).collect();
+        let ends = |part: fn(&Cell) -> usize| cells.iter().map(part).min().zip(cells.iter().map(part).max());
+        let (Some((top, bottom)), Some((left, right))) = (ends(|cell| cell.0), ends(|cell| cell.1)) else { return };
+        self.update_cells(cx, |cells| cells.selection = Some(((bottom, right), (top, left))));
+        self.reveal((top, left), cx);
+    }
+
     /// Changes which columns are shown, and where.
     fn arrange_columns(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Cells<M>)) {
         self.commit(cx);
         self.update_cells(cx, |cells| cells.arrange(change));
         self.arranged(cx);
+    }
+
+    /// A cell editor passes these on if its text has no way back.
+    fn replay(&mut self, event: GridEvent, cx: &mut Context<Self>) {
+        if !self.is_editing(cx) && self.model(cx).has_editable_rows() {
+            cx.emit(event);
+        }
     }
 
     fn emit_if_editable(&mut self, event: GridEvent, cx: &mut Context<Self>) {
@@ -727,6 +752,8 @@ impl<M: GridModel> Render for Grid<M> {
             .on_action(cx.listener(|grid, _: &Copy, _, cx| grid.copy(cx)))
             .on_action(cx.listener(|grid, _: &Paste, _, cx| grid.paste(cx)))
             .on_action(cx.listener(|grid, _: &SelectAll, _, cx| grid.select_all(cx)))
+            .on_action(cx.listener(|grid, _: &Undo, _, cx| grid.replay(GridEvent::Undo, cx)))
+            .on_action(cx.listener(|grid, _: &Redo, _, cx| grid.replay(GridEvent::Redo, cx)))
             .on_action(cx.listener(|grid, _: &SetNull, _, cx| grid.emit_if_editable(GridEvent::SetNull, cx)))
             .on_action(cx.listener(|grid, _: &SetDefault, _, cx| grid.emit_if_editable(GridEvent::SetDefault, cx)))
             .on_action(cx.listener(|grid, _: &GenerateUuid, _, cx| grid.emit_if_editable(GridEvent::SetUuid, cx)))

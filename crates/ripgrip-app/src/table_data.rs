@@ -2,7 +2,7 @@
 
 use std::{
     cmp::Ordering,
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     ops::RangeInclusive,
 };
 
@@ -23,32 +23,10 @@ use ripgrip_db::{
 
 use uuid::Uuid;
 
-use crate::grid::{Block, GridModel, RowState};
-
-struct EditRow {
-    /// Position in the loaded page. `None` for a new row.
-    loaded: Option<usize>,
-    values: Vec<Value>,
-    edits: Vec<Edit>,
-    deleted: bool,
-}
-
-impl EditRow {
-    fn unchanged(loaded: usize, values: &[Value]) -> Self {
-        let edits = vec![Edit::None; values.len()];
-        Self { loaded: Some(loaded), values: values.to_vec(), edits, deleted: false }
-    }
-}
-
-/// What the user has done to a cell.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Edit {
-    /// In a new row, the database fills in the default.
-    None,
-    Value,
-    /// Brings a saved row back to the default, or takes a field away from a document.
-    Default,
-}
+use crate::{
+    edit_rows::{Edit, EditRow, EditRows},
+    grid::{Block, GridModel, RowState},
+};
 
 /// Where edits go.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -107,7 +85,7 @@ pub struct TableData {
     pub result: ResultSet,
     /// The table column behind each column of the result, if there is one.
     info: Vec<Option<ColumnInfo>>,
-    rows: Vec<EditRow>,
+    rows: EditRows,
     /// Positions in `rows`, in display order.
     visible: Vec<usize>,
     /// The order in which the database sent the rows. It only needs its mark.
@@ -148,7 +126,7 @@ impl GridModel for TableData {
             let sign = match self.row_state(row) {
                 RowState::Inserted => "+",
                 RowState::Deleted => "−",
-                RowState::Unchanged if is_changed(self.row(row)) => "~",
+                RowState::Unchanged if self.row(row).is_changed() => "~",
                 RowState::Unchanged => "",
             };
             return sign.into();
@@ -299,6 +277,7 @@ impl TableData {
         let target = target.map(Destination::Table);
         let mut data = Self { result, info, target, is_comparison: true, ..Self::default() };
         let unchanged = vec![Edit::None; found.columns.len()];
+        let mut rows = Vec::new();
         for difference in &found.rows {
             let mut row = EditRow { loaded: None, values: Vec::new(), edits: unchanged.clone(), deleted: false };
             match difference {
@@ -322,15 +301,23 @@ impl TableData {
                 row.loaded = Some(data.result.rows.len());
                 data.result.rows.push(values.clone());
             }
-            data.rows.push(row);
+            rows.push(row);
         }
+        data.rows = EditRows::new(rows);
         data.refresh();
         data
     }
 
     fn loaded(mut self) -> Self {
-        self.revert();
+        self.start();
         self
+    }
+
+    /// Takes the rows as they are in the result. There is no way back to what was before.
+    fn start(&mut self) {
+        let rows = self.result.rows.iter().enumerate();
+        self.rows = EditRows::new(rows.map(|(index, values)| EditRow::unchanged(index, values)).collect());
+        self.refresh();
     }
 
     /// Sets which table has the rows, and its column behind each result column.
@@ -381,7 +368,8 @@ impl TableData {
     /// The different values in a column of the loaded rows, sorted, and how many rows have each.
     pub fn values_of(&self, column: usize) -> Vec<(Value, usize)> {
         let mut counts: HashMap<&Value, usize> = HashMap::new();
-        self.rows.iter().for_each(|row| *counts.entry(&row.values[column]).or_default() += 1);
+        let rows = self.rows.iter().filter(|row| !row.is_gone());
+        rows.for_each(|row| *counts.entry(&row.values[column]).or_default() += 1);
         let mut values: Vec<_> = counts.into_iter().map(|(value, count)| (value.clone(), count)).collect();
         values.sort_by(|(a, _), (b, _)| compare(a, b));
         values
@@ -410,18 +398,17 @@ impl TableData {
     fn refresh(&mut self) {
         let Arrangement { sort, filter, columns } = &self.arrangement;
         let filter = filter.to_lowercase();
-        let is_new = |row: &EditRow| row.loaded.is_none();
         let matches = |value: &Value| value.display().is_some_and(|text| text.to_lowercase().contains(&filter));
         let is_wanted = |row: &EditRow| columns.iter().all(|(column, values)| values.contains(&row.values[*column]));
         let is_found = |row: &EditRow| filter.is_empty() || row.values.iter().any(matches);
-        let shows = |row: &EditRow| is_new(row) || is_found(row) && is_wanted(row);
+        let shows = |row: &EditRow| row.is_new() || !row.is_gone() && is_found(row) && is_wanted(row);
         self.visible = (0..self.rows.len()).filter(|&row| shows(&self.rows[row])).collect();
         if let Some((column, ascending)) = *sort {
             self.visible.sort_by(|&a, &b| {
                 let (a, b) = (&self.rows[a], &self.rows[b]);
                 let order = compare(&a.values[column], &b.values[column]);
                 // New rows stay at the end, where they were added.
-                is_new(a).cmp(&is_new(b)).then(if ascending { order } else { order.reverse() })
+                a.is_new().cmp(&b.is_new()).then(if ascending { order } else { order.reverse() })
             });
         }
     }
@@ -437,16 +424,50 @@ impl TableData {
 
     /// The database has the edits now, so they are no longer pending.
     pub fn accept(&mut self) {
-        self.rows.retain(|row| !row.deleted);
-        self.result.rows = self.rows.iter().map(|row| row.values.clone()).collect();
-        self.revert();
+        let kept = self.rows.iter().filter(|row| !row.deleted);
+        self.result.rows = kept.map(|row| row.values.clone()).collect();
+        self.start();
     }
 
     /// Shows the rows as they were loaded.
     pub fn revert(&mut self) {
-        let rows = self.result.rows.iter().enumerate();
-        self.rows = rows.map(|(index, values)| EditRow::unchanged(index, values)).collect();
+        (0..self.rows.len()).for_each(|index| self.revert_row(index));
         self.refresh();
+    }
+
+    /// What changes from now on is another step to undo.
+    pub fn end_step(&mut self) {
+        self.rows.end_step();
+    }
+
+    /// Takes back the last step, if there is one. Returns the cells in the grid that have changed.
+    pub fn undo(&mut self) -> Option<Vec<(usize, usize)>> {
+        let changed = self.rows.undo()?;
+        Some(self.show_changed(&changed))
+    }
+
+    /// Does the step again that was taken back last.
+    pub fn redo(&mut self) -> Option<Vec<(usize, usize)>> {
+        let changed = self.rows.redo()?;
+        Some(self.show_changed(&changed))
+    }
+
+    /// Only new rows come and go with a step. All others stay where they are, or hidden.
+    fn show_changed(&mut self, changed: &[(usize, usize)]) -> Vec<(usize, usize)> {
+        self.hide_gone();
+        let shown: HashSet<usize> = self.visible.iter().copied().collect();
+        let is_back = |index: &usize| self.rows[*index].is_new() && !shown.contains(index);
+        let back: BTreeSet<usize> = changed.iter().map(|(index, _)| *index).filter(is_back).collect();
+        for index in back {
+            let before = self.visible.iter().rposition(|other| *other < index);
+            self.visible.insert(before.map_or(0, |before| before + 1), index);
+        }
+        let places: HashMap<usize, usize> = self.visible.iter().enumerate().map(|(row, index)| (*index, row)).collect();
+        changed.iter().filter_map(|(index, column)| Some((*places.get(index)?, *column))).collect()
+    }
+
+    fn hide_gone(&mut self) {
+        self.visible.retain(|index| !self.rows[*index].is_gone());
     }
 
     /// Takes over what the user typed into a cell.
@@ -517,9 +538,9 @@ impl TableData {
     }
 
     pub fn set(&mut self, row: usize, column: usize, value: Value) {
-        let edited = &mut self.rows[self.visible[row]];
         // Typing the old value back removes the mark.
-        let is_old = edited.loaded.is_some_and(|loaded| self.result.rows[loaded][column] == value);
+        let is_old = self.loaded_value(self.row(row), column) == Some(&value);
+        let edited = self.rows.change(self.visible[row]);
         edited.edits[column] = if is_old { Edit::None } else { Edit::Value };
         edited.values[column] = value;
     }
@@ -534,7 +555,7 @@ impl TableData {
         if !self.has_defaults() && !self.is_field(column) {
             return;
         }
-        let edited = &mut self.rows[self.visible[row]];
+        let edited = self.rows.change(self.visible[row]);
         edited.edits[column] = if edited.loaded.is_some() { Edit::Default } else { Edit::None };
         edited.values[column] = Value::Null;
     }
@@ -557,10 +578,7 @@ impl TableData {
         self.result.columns.push(column(name, type_name));
         self.info.push(Some(ColumnInfo { name: name.into(), type_name: type_name.into(), ..ColumnInfo::default() }));
         self.result.rows.iter_mut().for_each(|row| row.push(Value::Null));
-        for row in &mut self.rows {
-            row.values.push(Value::Null);
-            row.edits.push(Edit::None);
-        }
+        self.rows.add_column();
         self.result.columns.len() - 1
     }
 
@@ -593,46 +611,41 @@ impl TableData {
         self.visible.len() - 1
     }
 
-    /// Marks saved rows as deleted, and removes new ones right away.
+    /// Marks saved rows as deleted. New ones go away.
     pub fn delete(&mut self, rows: RangeInclusive<usize>) {
-        for row in rows.rev() {
-            let index = self.visible[row];
-            match self.rows[index].loaded {
-                Some(_) => self.rows[index].deleted = true,
-                None => self.remove(row),
-            }
-        }
+        rows.for_each(|row| self.rows.change(self.visible[row]).deleted = true);
+        self.hide_gone();
     }
 
     /// Takes back what was done to these rows. New ones go away.
     pub fn revert_rows(&mut self, rows: RangeInclusive<usize>) {
-        for row in rows.rev() {
-            let index = self.visible[row];
-            match self.rows[index].loaded {
-                Some(loaded) => self.rows[index] = EditRow::unchanged(loaded, &self.result.rows[loaded]),
-                None => self.remove(row),
-            }
-        }
+        rows.for_each(|row| self.revert_row(self.visible[row]));
+        self.hide_gone();
     }
 
-    fn remove(&mut self, row: usize) {
-        let index = self.visible.remove(row);
-        self.rows.remove(index);
-        self.visible.iter_mut().filter(|other| **other > index).for_each(|other| *other -= 1);
+    fn revert_row(&mut self, index: usize) {
+        if !self.rows[index].is_changed() {
+            return;
+        }
+        let row = self.rows.change(index);
+        match row.loaded {
+            Some(loaded) => *row = EditRow::unchanged(loaded, &self.result.rows[loaded]),
+            None => row.deleted = true,
+        }
     }
 
     /// The number of rows, also of those that the filter hides.
     pub fn row_total(&self) -> usize {
-        self.rows.len()
+        self.rows.iter().filter(|row| !row.is_gone()).count()
     }
 
     pub fn has_changes(&self) -> bool {
-        self.rows.iter().any(is_changed)
+        self.rows.iter().any(EditRow::is_changed)
     }
 
     /// The number of changed rows.
     pub fn change_count(&self) -> usize {
-        self.rows.iter().filter(|row| is_changed(row)).count()
+        self.rows.iter().filter(|row| row.is_changed()).count()
     }
 
     /// The SQL that writes the edits. Deletes come first and inserts last, so that a
@@ -670,7 +683,7 @@ impl TableData {
             cells.any(|(info, edit)| info.identity && *edit == Edit::Value)
         };
         let (mut deletes, mut updates, mut inserts) = (Vec::new(), Vec::new(), Vec::new());
-        for row in self.rows.iter().filter(|row| is_changed(row)) {
+        for row in self.rows.iter().filter(|row| row.is_changed()) {
             match key(row) {
                 Some(key) if row.deleted => deletes.push(RowChange::Delete { key }),
                 Some(key) => updates.push(RowChange::Update { key, set: cells(row) }),
@@ -683,7 +696,7 @@ impl TableData {
     /// The edits of a value of Redis.
     pub fn key_edit(&self) -> Option<KeyEdit> {
         let Some(Destination::Key(key, kind)) = &self.target else { return None };
-        let changes = self.rows.iter().filter(|row| is_changed(row)).map(|row| KeyChange {
+        let changes = self.rows.iter().filter(|row| row.is_changed()).map(|row| KeyChange {
             old: row.loaded.map(|loaded| self.result.rows[loaded].clone()),
             new: (!row.deleted).then(|| row.values.clone()),
         });
@@ -697,10 +710,6 @@ impl TableData {
             cells.find_map(|(index, column)| edit::misfit(column, self.loaded_value(row, index), &row.values[index]))
         })
     }
-}
-
-fn is_changed(row: &EditRow) -> bool {
-    row.loaded.is_none() || row.deleted || row.edits.iter().any(|edit| *edit != Edit::None)
 }
 
 fn compare(a: &Value, b: &Value) -> Ordering {

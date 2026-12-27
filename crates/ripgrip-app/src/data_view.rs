@@ -168,10 +168,15 @@ impl DataView {
                 view.follow(window, cx);
                 cx.notify();
             }),
-            cx.subscribe(&value, |view, _, ValueEdited(text), cx| {
-                if let Some((row, column)) = view.value.read(cx).cell {
-                    view.edit(&[(row, column)], text, cx);
-                }
+            cx.subscribe(&value, |view, value, ValueEdited { text, is_first }, cx| {
+                let Some((row, column)) = value.read(cx).cell else { return };
+                view.change(cx, |data| {
+                    // All letters that the user types into one cell are one step.
+                    if *is_first {
+                        data.end_step();
+                    }
+                    data.enter(row, column, text);
+                });
             }),
             cx.subscribe(&chart, |_, _, status: &Status, cx| cx.emit(DataEvent::Tell(status.clone()))),
         ];
@@ -207,6 +212,16 @@ impl DataView {
     /// Changes the rows, and redraws everything that depends on them.
     pub fn change<R>(&self, cx: &mut Context<Self>, change: impl FnOnce(&mut TableData) -> R) -> R {
         self.grid.update(cx, |grid, cx| grid.change(cx, change))
+    }
+
+    /// The same for something that the user does. One undo takes it back.
+    fn step<R>(&self, cx: &mut Context<Self>, change: impl FnOnce(&mut TableData) -> R) -> R {
+        self.change(cx, |data| {
+            data.end_step();
+            let result = change(data);
+            data.end_step();
+            result
+        })
     }
 
     /// Shows other rows. `keep_place` is for a reload.
@@ -311,6 +326,8 @@ impl DataView {
             GridEvent::Edit { cells, text } => self.edit(cells, text, cx),
             GridEvent::Paste { row, columns, block } => self.paste(*row, columns, block.clone(), cx),
             GridEvent::CopyRows(format) => self.copy_rows(format.clone(), cx),
+            GridEvent::Undo => self.show_step(self.change(cx, TableData::undo), cx),
+            GridEvent::Redo => self.show_step(self.change(cx, TableData::redo), cx),
             GridEvent::SetNull => self.change_cells(cx, TableData::set_null),
             GridEvent::SetDefault => self.change_cells(cx, TableData::set_default),
             GridEvent::SetUuid => self.change_cells(cx, TableData::set_uuid),
@@ -319,7 +336,7 @@ impl DataView {
             GridEvent::Compare => self.compare_cells(window, cx),
             GridEvent::CloneRow => {
                 let Some((row, _)) = self.grid.read(cx).current(cx) else { return };
-                let (row, column) = self.change(cx, |data| (data.clone_row(row), data.first_value_column()));
+                let (row, column) = self.step(cx, |data| (data.clone_row(row), data.first_value_column()));
                 self.grid.update(cx, |grid, cx| grid.select(row, column, window, cx));
             }
             GridEvent::DeleteRows => self.delete_rows(cx),
@@ -437,7 +454,7 @@ impl DataView {
                 let data = view.data(cx);
                 let row = data.shown_rows().position(|values| values == row);
                 let problem = match read {
-                    Ok(Some(bytes)) => match row.map(|row| view.change(cx, |data| data.load(row, column, bytes))) {
+                    Ok(Some(bytes)) => match row.map(|row| view.step(cx, |data| data.load(row, column, bytes))) {
                         Some(Ok(())) => return,
                         Some(Err(error)) => language::message(&error.message).into_owned(),
                         None => tr!("The row is no longer here").into(),
@@ -490,17 +507,17 @@ impl DataView {
 
     fn change_cells(&self, cx: &mut Context<Self>, change: fn(&mut TableData, usize, usize)) {
         let cells = self.grid.read(cx).editable_cells(cx);
-        self.change(cx, |data| cells.into_iter().for_each(|(row, column)| change(data, row, column)));
+        self.step(cx, |data| cells.into_iter().for_each(|(row, column)| change(data, row, column)));
     }
 
     fn edit(&mut self, cells: &[(usize, usize)], text: &str, cx: &mut Context<Self>) {
-        self.change(cx, |data| cells.iter().for_each(|&(row, column)| data.enter(row, column, text)));
+        self.step(cx, |data| cells.iter().for_each(|&(row, column)| data.enter(row, column, text)));
     }
 
     fn paste(&mut self, row: usize, columns: &[usize], block: Block, cx: &mut Context<Self>) {
         let Some(&column) = columns.first() else { return };
         let (rows, width) = (block.len(), block.iter().map(Vec::len).max().unwrap_or(0));
-        let (done, left) = self.change(cx, |data| data.paste(row, columns, block));
+        let (done, left) = self.step(cx, |data| data.paste(row, columns, block));
         self.grid.update(cx, |grid, cx| grid.select_block((row, column), rows, width, cx));
         let cells = counted(done, "cell");
         let text = match left {
@@ -530,7 +547,7 @@ impl DataView {
     }
 
     fn add_row(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (row, column) = self.change(cx, |data| (data.add_row(), data.first_value_column()));
+        let (row, column) = self.step(cx, |data| (data.add_row(), data.first_value_column()));
         self.grid.update(cx, |grid, cx| grid.select(row, column, window, cx));
     }
 
@@ -552,20 +569,29 @@ impl DataView {
 
     fn delete_rows(&mut self, cx: &mut Context<Self>) {
         if let Some(rows) = self.grid.read(cx).selected_rows(cx) {
-            self.change(cx, |data| data.delete(rows));
+            self.step(cx, |data| data.delete(rows));
         }
     }
 
     fn revert_rows(&mut self, cx: &mut Context<Self>) {
         if let Some(rows) = self.grid.read(cx).selected_rows(cx) {
-            self.change(cx, |data| data.revert_rows(rows));
+            self.step(cx, |data| data.revert_rows(rows));
         }
     }
 
     fn revert(&mut self, cx: &mut Context<Self>) {
-        self.change(cx, TableData::revert);
+        self.step(cx, TableData::revert);
         cx.emit(DataEvent::Reverted);
         self.grid.update(cx, |grid, cx| grid.clear_selection(cx));
+    }
+
+    /// Shows the cells of a step that was taken back or done again.
+    fn show_step(&mut self, changed: Option<Vec<(usize, usize)>>, cx: &mut Context<Self>) {
+        let Some(cells) = changed else { return };
+        self.grid.update(cx, |grid, cx| grid.select_cells(&cells, cx));
+        if !self.data(cx).has_changes() {
+            cx.emit(DataEvent::Reverted);
+        }
     }
 
     pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -961,13 +987,19 @@ struct ValuePanel {
     cell: Option<(usize, usize)>,
     /// How the value is laid out, if it is JSON that has a line for each part in here.
     spacing: Option<Spacing>,
+    /// The user has changed the cell since the panel shows it.
+    is_typing: bool,
     /// There is no grid next to it.
     is_alone: bool,
     _changed: Subscription,
 }
 
 /// The value was changed by the user.
-struct ValueEdited(String);
+struct ValueEdited {
+    text: String,
+    /// The first change since the panel shows the cell.
+    is_first: bool,
+}
 
 impl EventEmitter<ValueEdited> for ValuePanel {}
 
@@ -976,10 +1008,11 @@ impl ValuePanel {
         let text = cx.new(|cx| TextareaState::new(window, cx));
         let changed = cx.subscribe(&text, |panel, text, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
-                cx.emit(ValueEdited(panel.value_of(&text.read(cx).value())));
+                let is_first = !std::mem::replace(&mut panel.is_typing, true);
+                cx.emit(ValueEdited { text: panel.value_of(&text.read(cx).value()), is_first });
             }
         });
-        Self { title: None, text, cell: None, spacing: None, is_alone: false, _changed: changed }
+        Self { title: None, text, cell: None, spacing: None, is_typing: false, is_alone: false, _changed: changed }
     }
 
     /// The value that a text in the panel stands for. Lines are only there for the user, so
@@ -1001,6 +1034,7 @@ impl ValuePanel {
         cx.notify();
         let was_here = self.cell == cell;
         self.cell = cell;
+        self.is_typing &= was_here;
         let Some((row, index)) = cell else {
             self.title = None;
             return;

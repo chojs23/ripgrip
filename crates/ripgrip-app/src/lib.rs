@@ -33,6 +33,7 @@ mod diagram_tab;
 mod diff_dialog;
 mod diff_view;
 mod dump_dialog;
+mod edit_rows;
 mod editor;
 mod explorer;
 mod files;
