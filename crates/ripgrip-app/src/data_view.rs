@@ -405,12 +405,10 @@ impl DataView {
                 self.show_value = true;
                 self.follow(window, cx);
                 let text = self.value.read(cx).text.clone();
-                window.defer(cx, move |window, cx| {
-                    text.update(cx, |text, cx| {
-                        let end = text.value().len();
-                        text.set_selected_range(end..end, cx);
-                        text.focus(window, cx);
-                    });
+                text.update(cx, |text, cx| {
+                    let end = text.value().len();
+                    text.set_selected_range(end..end, cx);
+                    text.focus(window, cx);
                 });
             }
             GridEvent::Choose(search) => cx.emit(DataEvent::Choose(search.clone())),
