@@ -152,6 +152,15 @@ impl SourcesDialog {
         self.focus_field(window, cx);
     }
 
+    /// Goes to the one for the same file, if the user opens it a second time.
+    pub fn go_to_file(&mut self, wanted: &DataSource, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let settings = |entry: &Entry| Some(entry.form()?.read(cx).settings(cx));
+        let is_it = |entry: &&Entry| settings(entry).is_some_and(|source| source.is_same_database(wanted));
+        let Some(id) = self.entries.iter().find(is_it).map(|entry| entry.id) else { return false };
+        self.select(id, window, cx);
+        true
+    }
+
     fn new_form(
         &self,
         source: DataSource,

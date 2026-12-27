@@ -26,6 +26,8 @@ use crate::{DataSource, DbError, ErrorKind, PanelLayout, Result};
 /// filters/<data source id>.json
 /// versions.db
 /// changes.db
+/// handover
+/// handover.lock
 /// ```
 ///
 /// Consoles are plain `.sql` files, so they can be searched, backed up or opened

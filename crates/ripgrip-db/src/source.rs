@@ -422,7 +422,8 @@ impl DataSource {
     /// Whether a connection to one also reaches the tables of the other.
     pub fn is_same_database(&self, other: &DataSource) -> bool {
         let file = |source: &DataSource| std::fs::canonicalize(&source.database).ok();
-        self.id == other.id || self.engine.is_file() && other.engine.is_file() && file(self) == file(other)
+        let is_same_file = || file(self).is_some_and(|path| file(other) == Some(path));
+        self.id == other.id || self.engine.is_file() && other.engine.is_file() && is_same_file()
     }
 
     /// Whether a session of one does for the other, as they only differ in what a session can follow

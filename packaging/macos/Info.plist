@@ -13,5 +13,28 @@
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>LSMinimumSystemVersion</key><string>@MINIMUM@</string>
   <key>NSHighResolutionCapable</key><true/>
+  <!-- The app is one of those in "Open With", but does not take these files away from another one. -->
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>SQL Script</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>CFBundleTypeExtensions</key><array><string>sql</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>SQLite Database</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>db</string>
+        <string>db3</string>
+        <string>sqlite</string>
+        <string>sqlite3</string>
+        <string>s3db</string>
+      </array>
+    </dict>
+  </array>
 </dict>
 </plist>

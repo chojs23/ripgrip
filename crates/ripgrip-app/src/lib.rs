@@ -99,6 +99,6 @@ mod widgets;
 mod work_dialog;
 mod workspace;
 
-pub use app::{MainWindow, init, open_window};
+pub use app::{MainWindow, files_in_arguments, files_in_urls, init, open_files, open_window};
 pub use backend::Backend;
 pub use diagnostics::start_log;

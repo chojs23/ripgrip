@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use gpui_kit::{ClipboardItem, ExternalPaths, FileDropEvent, point};
+use gpui_kit::{ClipboardItem, ExternalPaths, FileDropEvent, http_client::Url, point};
 
 use super::*;
 
@@ -74,6 +74,38 @@ fn a_dropped_folder_stays_in_view_with_its_files() {
     app.key("enter");
     app.until_role(Role::Tab, "cities.sql");
     assert!(folder.join("old/cities.sql").exists());
+}
+
+#[test]
+fn files_from_the_file_manager_open_in_the_window() {
+    let mut app = Driver::open_files(&[("shop", SHOP), ("empty", "")]);
+    let folder = app.folder.path().canonicalize().unwrap();
+    let (script, new) = (folder.join("매출 100%.sql"), folder.join("new shop.sqlite"));
+    std::fs::write(&script, "SELECT 1").unwrap();
+    std::fs::write(&new, "").unwrap();
+    // This is how macOS names them.
+    let files = [&script, &folder.join("shop.db"), &new];
+    let paths = crate::files_in_urls(&files.map(|file| Url::from_file_path(file).unwrap().to_string()));
+    // Users click again if nothing happens at once.
+    for _ in 0..2 {
+        let main = app.main.clone();
+        app.act(|window, cx| main.update(cx, |main, cx| main.open_paths(&paths, window, cx)));
+    }
+    app.until_role(Role::Tab, "매출 100%.sql");
+    // The new one waits for the user, and the known one is opened behind the dialog.
+    app.until("the form", |window| {
+        window.find_all_by_label("File").into_iter().find(|field| field.value() == new.to_str())
+    });
+    app.screenshot("opened files");
+    let names = app.act(|window, _| window.find_all_by_label("new shop.sqlite"));
+    assert_eq!(names.len(), 1);
+    app.key("escape");
+    app.until("the known database", |window| {
+        let mut items = window.find_all_by_role(Role::TreeItem).into_iter();
+        items.find(|item| item.selected() == Some(true) && item.label() == Some("shop"))
+    });
+    app.until_role(Role::TreeItem, "orders");
+    app.screenshot("opened database");
 }
 
 #[test]

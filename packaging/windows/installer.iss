@@ -32,6 +32,8 @@ UninstallDisplayName={#App}
 WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
+; Tells the Explorer about the files in [Registry].
+ChangesAssociations=yes
 OutputDir=..\..\target\packages
 OutputBaseFilename={#App}-{#Version}-windows-x64-setup
 
@@ -55,6 +57,19 @@ Source: "..\..\crates\ripgrip-app\assets\logos\*-LICENSE.txt"; DestDir: "{app}\l
 ; buttons on the taskbar.
 Name: "{autoprograms}\{#App}"; Filename: "{app}\ripgrip.exe"; AppUserModelID: "io.github.chojs23.ripgrip"
 Name: "{autodesktop}\{#App}"; Filename: "{app}\ripgrip.exe"; AppUserModelID: "io.github.chojs23.ripgrip"; Tasks: desktopicon
+
+[Registry]
+; The app is one of those in "Open with", but does not take these files away from another one.
+Root: HKA; Subkey: "Software\Classes\ripgrip.script"; ValueType: string; ValueData: "SQL Script"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\ripgrip.script\shell\open\command"; ValueType: string; ValueData: """{app}\ripgrip.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\ripgrip.database"; ValueType: string; ValueData: "SQLite Database"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\ripgrip.database\shell\open\command"; ValueType: string; ValueData: """{app}\ripgrip.exe"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\.sql\OpenWithProgids"; ValueType: string; ValueName: "ripgrip.script"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.db\OpenWithProgids"; ValueType: string; ValueName: "ripgrip.database"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.db3\OpenWithProgids"; ValueType: string; ValueName: "ripgrip.database"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.sqlite\OpenWithProgids"; ValueType: string; ValueName: "ripgrip.database"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.sqlite3\OpenWithProgids"; ValueType: string; ValueName: "ripgrip.database"; Flags: uninsdeletevalue
+Root: HKA; Subkey: "Software\Classes\.s3db\OpenWithProgids"; ValueType: string; ValueName: "ripgrip.database"; Flags: uninsdeletevalue
 
 [Run]
 Filename: "{app}\ripgrip.exe"; Description: "{cm:LaunchProgram,{#App}}"; Flags: nowait postinstall skipifsilent
