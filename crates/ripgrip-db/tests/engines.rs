@@ -1456,24 +1456,23 @@ async fn shows_who_is_in_the_way(server: Server) {
     if server != Server::Cockroach {
         statements.push(format!("ALTER TABLE customers ADD COLUMN b{mark} INT"));
     }
+    let wanted = format!("b{mark}");
+    let deadline = Instant::now() + Duration::from_secs(20);
     let mut waiting = Vec::new();
+    let (mut locks, mut found) = (ResultSet::default(), Vec::new());
     for sql in &statements {
         let (mut other, sql) = (fixture.session().await, in_dialect(server.engine(), sql));
         waiting.push(tokio::spawn(async move { other.query(&sql, Window::ALL).await.map(|_| ()) }));
-    }
-
-    let wanted = format!("b{mark}");
-    let deadline = Instant::now() + Duration::from_secs(20);
-    let (locks, found) = loop {
-        let locks = own.status().await.unwrap().lists.remove(1).rows.unwrap();
-        let query = locks.columns.iter().position(|column| column.name == "query").unwrap();
-        let is_wanted = |row: &&Vec<Value>| row[query].display().is_some_and(|query| query.contains(&wanted));
-        let found: Vec<_> = locks.rows.iter().filter(is_wanted).cloned().collect();
-        if found.len() == statements.len() {
-            break (locks, found);
+        // The next one comes when this one waits. The other way round, the change of the structure would be in
+        // the way of the update.
+        while found.len() < waiting.len() {
+            assert!(Instant::now() < deadline, "{locks:?}");
+            locks = own.status().await.unwrap().lists.remove(1).rows.unwrap();
+            let query = locks.columns.iter().position(|column| column.name == "query").unwrap();
+            let is_wanted = |row: &&Vec<Value>| row[query].display().is_some_and(|query| query.contains(&wanted));
+            found = locks.rows.iter().filter(is_wanted).cloned().collect();
         }
-        assert!(Instant::now() < deadline, "{locks:?}");
-    };
+    }
     let update =
         found.iter().find(|row| row.iter().any(|value| value.display().unwrap_or_default().contains("UPDATE")));
     let [_, blocked_by, _, table, ..] = &update.unwrap()[..] else { unreachable!() };
