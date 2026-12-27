@@ -235,6 +235,13 @@ impl DataView {
         self.source.as_ref().and_then(|(workspace, id)| workspace.read(cx).source(*id))
     }
 
+    /// The data source of the rows has other settings now.
+    pub fn follow_source(&mut self, old: &DataSource, new: &DataSource, cx: &mut Context<Self>) {
+        if !old.reads_like(new) {
+            self.change(cx, |data| data.is_outdated = true);
+        }
+    }
+
     /// Shows the colors that the user has given to the rows of this data source, and lets them change these. Not for
     /// rows whose colors already tell something else.
     pub fn keep_colors(&mut self, workspace: &Entity<Workspace>, id: Uuid, cx: &mut Context<Self>) {

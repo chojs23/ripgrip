@@ -625,7 +625,11 @@ impl ConsoleTab {
                     }
                 }
             }
-            self.source = source;
+            let old = std::mem::replace(&mut self.source, source);
+            for result in self.results(cx) {
+                let data = result.read(cx).data.clone();
+                data.update(cx, |data, cx| data.follow_source(&old, &self.source, cx));
+            }
             self.find_targets(cx);
             cx.notify();
         }

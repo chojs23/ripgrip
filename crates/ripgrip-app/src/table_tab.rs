@@ -280,9 +280,12 @@ impl TableTab {
         if let Some(source) = self.next_source.take() {
             let backend = self.workspace.read(cx).backend.clone();
             self.session = backend.session_in(self.journal(), &source, window, cx, Self::on_event);
-            self.source = source;
+            let old = std::mem::replace(&mut self.source, source);
             let target = self.target();
-            self.data.update(cx, |view, cx| view.change(cx, |data| data.target = target.map(Destination::Table)));
+            self.data.update(cx, |view, cx| {
+                view.follow_source(&old, &self.source, cx);
+                view.change(cx, |data| data.target = target.map(Destination::Table));
+            });
             cx.notify();
         }
     }

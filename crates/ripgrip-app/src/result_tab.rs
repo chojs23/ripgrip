@@ -141,7 +141,9 @@ impl ResultTab {
         if let Some(source) = self.next_source.take() {
             let backend = self.workspace.read(cx).backend.clone();
             self.session = backend.session_in(self.journal(), &source, window, cx, Self::on_event);
-            self.source = source;
+            let old = std::mem::replace(&mut self.source, source);
+            let data = self.result.read(cx).data.clone();
+            data.update(cx, |data, cx| data.follow_source(&old, &self.source, cx));
             self.find_target(cx);
             cx.notify();
         }

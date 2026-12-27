@@ -639,3 +639,38 @@ fn a_database_is_backed_up_with_pg_dump() {
     assert!(written.starts_with("postgres at 127.0.0.1:55432, ripgrip: --no-password --file="), "{written}");
     assert!(written.trim_end().ends_with("--no-privileges --exclude-table=old *"), "{written}");
 }
+
+#[test]
+fn rows_are_read_again_after_the_data_source_has_changed() {
+    let staging = format!("{SHOP} UPDATE customers SET city = 'Busan' WHERE id = 1;");
+    let mut app = Driver::open_files(&[("shop", SHOP), ("staging", &staging)]);
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    app.key("secondary-shift-l");
+    app.until_label("SQL");
+    app.type_text("SELECT * FROM customers");
+    app.key("secondary-enter");
+    app.until_label("1-6 of 6");
+    app.click_cell("city", 0, 1);
+    app.type_text("Porto");
+    app.key("enter");
+
+    let path = app.folder.path().join("staging.db").to_string_lossy().into_owned();
+    app.choose_in_menu(Role::TreeItem, "shop", "Properties…");
+    app.click_field("File");
+    app.key("secondary-a");
+    app.type_text(&path);
+    app.click("OK");
+    app.click("Submit");
+    app.until_label("The data source has changed since these rows were read. Reload them first.");
+    app.screenshot("rows of another database");
+    app.click("Reload Page");
+    app.click("Discard");
+    app.until_cell("city", 0, "Busan");
+    app.click_cell("city", 0, 1);
+    app.type_text("Porto");
+    app.key("enter");
+    app.click("Submit");
+    app.until_label("Changes to customers submitted");
+    assert_eq!(app.scalar("SELECT city FROM customers WHERE id = 1"), "Seoul");
+}

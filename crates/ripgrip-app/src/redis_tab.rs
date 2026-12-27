@@ -544,7 +544,8 @@ impl Pane {
     ) {
         let backend = workspace.read(cx).backend.clone();
         self.session = backend.session_in(self.session.journal.clone(), source, window, cx, Self::on_event);
-        self.source = source.clone();
+        let old = std::mem::replace(&mut self.source, source.clone());
+        self.data.update(cx, |data, cx| data.follow_source(&old, source, cx));
         (self.busy, self.groups) = (false, None);
         if self.data.read(cx).unsaved(cx) == 0 {
             return self.reload(cx);

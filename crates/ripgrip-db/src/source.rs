@@ -443,6 +443,11 @@ impl DataSource {
         settings(self) == settings(other)
     }
 
+    /// Whether rows that were read with one of them can be changed with the other.
+    pub fn reads_like(&self, other: &DataSource) -> bool {
+        DataSource { read_only: other.read_only, ..self.clone() }.connects_like(other)
+    }
+
     pub fn title(&self) -> String {
         match self.parent {
             Some(_) => format!("{} / {}", self.name, self.database),

@@ -28,6 +28,7 @@ use uuid::Uuid;
 use crate::{
     edit_rows::{Edit, EditRow, EditRows},
     grid::{Block, GridModel, RowState},
+    language::tr,
 };
 
 /// Where edits go.
@@ -111,6 +112,8 @@ pub struct TableData {
     pub colors: Option<Vec<(usize, RowColor)>>,
     /// Cells with what the user has looked for, as positions in `result`.
     pub found: HashSet<(usize, usize)>,
+    /// The data source has other settings since the rows were read, so it may be about another database now.
+    pub is_outdated: bool,
     /// The rows are what differs from another table, and not the content of one.
     is_comparison: bool,
     /// The rows are keys of Redis, which the user may delete.
@@ -746,6 +749,9 @@ impl TableData {
     ///
     /// For a value of Redis, these are the commands to show. [`Self::key_edit`] is what saves it.
     pub fn statements(&self) -> Result<Vec<String>, String> {
+        if self.is_outdated && self.change_count() > 0 {
+            return Err(tr!("The data source has changed since these rows were read. Reload them first.").into());
+        }
         if !self.has_types()
             && let Some(problem) = self.misfit()
         {
