@@ -125,7 +125,8 @@ fn type_name(from: Engine, to: Engine, result: &ResultSet, index: usize, catalog
         return convert(from, to, info, false, false).type_name;
     }
     // MySQL leaves out what its types need, such as the length of a text. PostgreSQL does not need it.
-    if from.is_postgres_like() && to.is_postgres_like() {
+    // In Redshift, though, it has only 256 bytes then.
+    if from.is_postgres_like() && to.is_postgres_like() && (from == to || to != Engine::Redshift) {
         return column.type_name.clone();
     }
     family(from, column, result.rows.iter().map(|row| &row[index])).name(to, false)

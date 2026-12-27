@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{Dialect, mongo, partiql, redis, tsql, words};
+use crate::{Dialect, mongo, partiql, redis, redshift, tsql, words};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenKind {
@@ -74,7 +74,9 @@ impl Lexer<'_> {
         let byte = self.bytes[pos];
         let peek = self.bytes.get(pos + 1).copied().unwrap_or(0);
         let mysql = self.dialect == Dialect::Mysql;
-        let postgres = self.dialect == Dialect::Postgres;
+        let postgres = self.dialect.is_postgres_like();
+        // PostgreSQL has given this up since the version that Redshift comes from.
+        let has_escapes = mysql || self.dialect == Dialect::Redshift;
         let tsql = self.dialect == Dialect::TSql;
 
         match byte {
@@ -86,12 +88,11 @@ impl Lexer<'_> {
             b'#' if mysql => (Comment, self.line_end(pos)),
             b'/' if peek == b'*' => (Comment, self.block_comment(pos)),
 
-            b'\'' => (String, self.quoted(pos, b'\'', mysql)),
+            b'\'' => (String, self.quoted(pos, b'\'', has_escapes)),
             b'"' if mysql => (String, self.quoted(pos, b'"', true)),
             b'"' => (QuotedIdent, self.quoted(pos, b'"', false)),
             b'`' if !postgres && !tsql => (QuotedIdent, self.quoted(pos, b'`', false)),
             b'[' if tsql || self.dialect == Dialect::Sqlite => (QuotedIdent, self.quoted(pos, b']', false)),
-            // Postgres E'..' strings are the only ones there with backslash escapes.
             b'e' | b'E' if postgres && peek == b'\'' => (String, self.quoted(pos + 1, b'\'', true)),
             // Without the N, letters that the code page does not have get lost.
             b'n' | b'N' if tsql && peek == b'\'' => (String, self.quoted(pos + 1, b'\'', false)),
@@ -130,6 +131,7 @@ impl Lexer<'_> {
                 let keyword = match self.dialect {
                     Dialect::PartiQl => partiql::KEYWORDS.iter().any(|keyword| keyword.eq_ignore_ascii_case(word)),
                     Dialect::TSql => tsql::is_keyword(word),
+                    Dialect::Redshift => redshift::is_keyword(word),
                     _ => words::is_keyword(word),
                 };
                 (if keyword { Keyword } else { Ident }, end)
@@ -152,7 +154,7 @@ impl Lexer<'_> {
         let mut pos = start;
         while pos < self.bytes.len() {
             match &self.bytes[pos..self.bytes.len().min(pos + 2)] {
-                b"/*" if depth == 0 || matches!(self.dialect, Dialect::Postgres | Dialect::TSql) => {
+                b"/*" if depth == 0 || self.dialect.is_postgres_like() || self.dialect == Dialect::TSql => {
                     depth += 1;
                     pos += 2;
                 }

@@ -52,7 +52,11 @@ impl Answer {
         if quote == '$' {
             return self.text.clone();
         }
-        let has_escapes = engine == Engine::Mysql && matches!(quote, '\'' | '"');
+        let has_escapes = match engine {
+            Engine::Mysql => matches!(quote, '\'' | '"'),
+            Engine::Redshift => quote == '\'',
+            _ => false,
+        };
         let text = if has_escapes { self.text.replace('\\', "\\\\") } else { self.text.clone() };
         text.replace(quote, &format!("{quote}{quote}"))
     }

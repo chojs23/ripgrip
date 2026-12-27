@@ -12,7 +12,7 @@ use std::{collections::HashSet, ops::Range};
 
 use ripgrip_sql::{
     CompletionContext, Expected, Function, KEYWORDS, REDIS_COMMANDS, TokenKind, completion_context, functions,
-    is_keyword, partiql, statement_at, tokenize, tsql, unquote,
+    is_keyword, partiql, redshift, statement_at, tokenize, tsql, unquote,
 };
 
 pub use templates::Template;
@@ -549,6 +549,7 @@ fn words(keywords: &[&str], case: Case) -> impl Iterator<Item = Candidate> {
 fn keywords(engine: Engine, case: Case) -> Vec<Candidate> {
     match engine {
         Engine::SqlServer => words(&tsql::keywords().collect::<Vec<_>>(), case).collect(),
+        Engine::Redshift => words(KEYWORDS, case).chain(words(redshift::KEYWORDS, case)).collect(),
         _ => words(KEYWORDS, case).collect(),
     }
 }
@@ -564,6 +565,7 @@ pub fn identifier(engine: Engine, name: &str) -> String {
         && (!engine.is_postgres_like() || !name.bytes().any(|b| b.is_ascii_uppercase()))
         && match engine {
             Engine::SqlServer => !tsql::needs_brackets(name),
+            Engine::Redshift => !redshift::needs_quotes(name),
             _ => !is_keyword(name),
         };
     if plain { name.to_owned() } else { quote(engine, name) }

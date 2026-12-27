@@ -670,7 +670,10 @@ impl Pair<'_> {
             }
             match engine {
                 // This gets a new table.
-                Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {}
+                Engine::Sqlite => {}
+                Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+                    unreachable!("their schemas cannot be compared")
+                }
                 Engine::SqlServer => {
                     steps.retyped.insert(self.now.name.clone());
                     if is_computed(&part.name) {

@@ -43,6 +43,7 @@ impl Session {
             (Engine::Postgres | Engine::Cockroach, ObjectKind::Routine { arguments, .. }) => {
                 self.postgres_routine(object, arguments).await?
             }
+            (Engine::Redshift, _) => self.redshift_object(object).await?,
             (Engine::Mysql, kind) => self.mysql_object(object, kind).await?,
             (Engine::Sqlite, _) => self.sqlite_table(object).await?,
             (Engine::SqlServer, kind) => self.mssql_object(object, kind).await?,

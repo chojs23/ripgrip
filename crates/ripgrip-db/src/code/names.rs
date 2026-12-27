@@ -364,6 +364,8 @@ impl<'a> Names<'a> {
             let sees_aliases = match self.engine {
                 Engine::Sqlite => true,
                 Engine::SqlServer => clause == Some(ClauseKind::Order),
+                // A column of the result can use those before it.
+                Engine::Redshift => clause != Some(ClauseKind::Where),
                 _ => matches!(clause, Some(ClauseKind::Group | ClauseKind::Having | ClauseKind::Order)),
             };
             if sees_aliases && let Some(field) = by_alias() {

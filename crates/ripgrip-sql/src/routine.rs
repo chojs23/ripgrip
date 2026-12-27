@@ -469,7 +469,7 @@ impl<'a> Reader<'a> {
             _ => {}
         }
         let body = match self.dialect {
-            Dialect::Postgres => self.quoted_body(index)?,
+            Dialect::Postgres | Dialect::Redshift => self.quoted_body(index)?,
             _ => self.open_body(kind, index)?,
         };
         let is_plain_sql = body.is_plain_sql;
@@ -481,7 +481,7 @@ impl<'a> Reader<'a> {
             self.given(kind, returns == Returns::Row, table.as_ref(), &body.range);
         }
         if let Some(name) = &name
-            && self.dialect == Dialect::Postgres
+            && self.dialect.is_postgres_like()
         {
             self.give(name, VariableKind::Label, &body.range);
         }
@@ -588,7 +588,7 @@ impl<'a> Reader<'a> {
             let Range { mut start, end } = part;
             let mut mode = self.is_any(start, MODES).then_some(start);
             start += usize::from(mode.is_some());
-            let is_named = self.dialect != Dialect::Postgres || self.is_named(start..end);
+            let is_named = !self.dialect.is_postgres_like() || self.is_named(start..end);
             if !is_named || !self.is_word(start) {
                 continue;
             }
@@ -600,7 +600,7 @@ impl<'a> Reader<'a> {
                 start += 1;
             }
             let is_output = mode.is_some_and(|mode| self.is_any(mode, &["OUT", "INOUT"]));
-            let kind = if is_output && self.dialect == Dialect::Postgres { VariableKind::Output } else { usual };
+            let kind = if is_output && self.dialect.is_postgres_like() { VariableKind::Output } else { usual };
             let default = (start..end).find(|i| self.is_any(*i, &["DEFAULT", "="])).unwrap_or(end);
             self.declare(at, kind, start..default, 0..0);
         }
@@ -672,7 +672,7 @@ impl<'a> Reader<'a> {
                 }
             }
         }
-        if self.dialect != Dialect::Postgres {
+        if !self.dialect.is_postgres_like() {
             return;
         }
         for name in ["FOUND", "SQLSTATE", "SQLERRM"] {
@@ -774,7 +774,7 @@ impl<'a> Reader<'a> {
     fn step(&mut self, start: usize) -> (Step, usize) {
         let mut index = start;
         let mut label = None;
-        if self.dialect == Dialect::Postgres && self.is(index, "<") && self.is(index + 1, "<") {
+        if self.dialect.is_postgres_like() && self.is(index, "<") && self.is(index + 1, "<") {
             label = self.is_name(index + 2).then(|| self.name(index + 2));
             index += 5;
         } else if self.dialect == Dialect::Mysql && self.is(index + 1, ":") && self.is_name(index) {
@@ -828,7 +828,7 @@ impl<'a> Reader<'a> {
             _ if self.is_any(index, QUERIES) => self.query(index),
             _ => {
                 let end = self.find(index, &[]);
-                if self.dialect == Dialect::Postgres && self.is_assignment(index, end) {
+                if self.dialect.is_postgres_like() && self.is_assignment(index, end) {
                     self.assignment(index..end);
                 }
                 (StepKind::Other, Vec::new(), end)
@@ -1094,7 +1094,7 @@ impl<'a> Reader<'a> {
 
     fn value(&mut self, start: usize) -> (StepKind, Vec<Vec<Step>>, usize) {
         let end = self.find(start, &[]);
-        if self.dialect == Dialect::Postgres && self.is_any(start + 1, &["NEXT", "QUERY"]) && start + 2 <= end {
+        if self.dialect.is_postgres_like() && self.is_any(start + 1, &["NEXT", "QUERY"]) && start + 2 <= end {
             match () {
                 () if self.is(start + 1, "NEXT") => self.expression(start + 2..end),
                 () if self.is(start + 2, "EXECUTE") => self.dynamic(start + 2, end),

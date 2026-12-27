@@ -46,6 +46,8 @@ const AGGREGATES: &[&str] = &[
     "stdevp",
     "var",
     "varp",
+    "listagg",
+    "median",
 ];
 
 impl Checker<'_, '_> {
@@ -75,7 +77,7 @@ impl Checker<'_, '_> {
         };
         let has_to_differ = match self.engine {
             Engine::Mysql | Engine::SqlServer => is_made || is_read(),
-            Engine::Postgres | Engine::Cockroach => is_made,
+            engine if engine.is_postgres_like() => is_made,
             _ => false,
         };
         let mut seen: Vec<String> = Vec::new();
@@ -142,7 +144,8 @@ impl Checker<'_, '_> {
     pub(super) fn is_aggregate(&self, index: usize) -> bool {
         let outline = self.outline;
         let close = outline.close(index + 1);
-        let is_known = AGGREGATES.iter().any(|name| outline.is(index, name));
+        // As in `percentile_cont(0.5) WITHIN GROUP (ORDER BY price)`.
+        let is_known = AGGREGATES.iter().any(|name| outline.is(index, name)) || outline.is(close + 1, "WITHIN");
         // With two values these are the smaller and the larger one of them in SQLite.
         let is_scalar = outline.is_any(index, &["min", "max"]) && outline.list(index + 2..close).len() > 1;
         is_known && !is_scalar && !outline.is(close + 1, "OVER")
@@ -154,7 +157,7 @@ impl Checker<'_, '_> {
         let own = &outline.queries[query];
         // SQLite takes any row. MySQL also knows what follows from the conditions of a join.
         let is_strict = match self.engine {
-            Engine::Postgres | Engine::Cockroach | Engine::SqlServer => true,
+            Engine::Postgres | Engine::Cockroach | Engine::Redshift | Engine::SqlServer => true,
             Engine::Mysql => own.sources.len() == 1,
             _ => false,
         };
@@ -196,6 +199,9 @@ impl Checker<'_, '_> {
             while index < item.value.end {
                 if outline.is_name(index) && outline.is(index + 1, "(") && self.is_aggregate(index) {
                     index = outline.close(index + 1) + 1;
+                    if outline.is(index, "WITHIN") {
+                        index = outline.close(index + 2) + 1;
+                    }
                     if outline.is(index, "FILTER") {
                         index = outline.close(index + 1) + 1;
                     }

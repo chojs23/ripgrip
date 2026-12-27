@@ -94,7 +94,7 @@ pub(crate) fn is_flag(engine: Engine, type_name: &str) -> bool {
 /// write a value in another way.
 fn value(engine: Engine, column: &ColumnInfo, text: &str) -> String {
     let type_name = column.type_name.to_ascii_lowercase();
-    let is_binary = ["blob", "binary", "bytea", "image"].iter().any(|name| type_name.contains(name));
+    let is_binary = ["blob", "binary", "bytea", "varbyte", "image"].iter().any(|name| type_name.contains(name));
     if let Some(bytes) = text.strip_prefix("0x").filter(|_| is_binary).and_then(unhex) {
         return edit::literal(engine, &Value::Bytes(bytes));
     }
@@ -104,6 +104,9 @@ fn value(engine: Engine, column: &ColumnInfo, text: &str) -> String {
         "false" if is_flag => "0".into(),
         _ if engine == Engine::SqlServer && Family::of(engine, &type_name).is_time() => {
             edit::literal(engine, &Value::Text(mssql_time(text, is_datetime(&type_name))))
+        }
+        _ if engine == Engine::Redshift => {
+            edit::literal(engine, &edit::super_value(&type_name, Value::Text(text.to_owned())))
         }
         _ => edit::literal(engine, &Value::Text(text.to_owned())),
     }

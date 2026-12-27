@@ -40,8 +40,9 @@ impl Tool {
         match engine {
             Engine::Postgres => Some(Self::PgDump),
             Engine::Mysql => Some(Self::MysqlDump),
-            // `pg_dump` asks for things that CockroachDB does not have.
+            // `pg_dump` asks for things that these do not have.
             Engine::Cockroach
+            | Engine::Redshift
             | Engine::SqlServer
             | Engine::Sqlite
             | Engine::Redis
@@ -57,6 +58,7 @@ impl Tool {
             Engine::Postgres => Some(Self::Psql),
             Engine::Mysql => Some(Self::Mysql),
             Engine::Cockroach
+            | Engine::Redshift
             | Engine::SqlServer
             | Engine::Sqlite
             | Engine::Redis

@@ -172,7 +172,7 @@ fn usual_parameters(sql: &str, dialect: Dialect, tokens: &[Token]) -> impl Itera
                 // A variable of the session in MySQL, and an operator in Postgres.
                 b'@' => dialect == Dialect::Sqlite,
                 // Postgres has ranges such as `list[1:2]` and `list[a:b]`.
-                b':' if dialect == Dialect::Postgres => {
+                b':' if dialect.is_postgres_like() => {
                     !name.as_bytes()[1].is_ascii_digit()
                         && before.is_none_or(|t| !matches!(t.kind, TokenKind::Ident | TokenKind::Number))
                 }

@@ -788,6 +788,7 @@ fn host_hint(engine: Engine) -> &'static str {
 fn startup_hint(engine: Engine) -> &'static str {
     match engine {
         Engine::Postgres | Engine::Cockroach => tr!("Runs in every new session, such as SET ROLE reader"),
+        Engine::Redshift => tr!("Runs in every new session, such as SET query_group TO reports"),
         Engine::Mysql => tr!("Runs in every new session, such as SET ROLE ALL"),
         Engine::SqlServer => tr!("Runs in every new session, such as SET LOCK_TIMEOUT 5000"),
         _ => tr!("Runs in every new session, such as PRAGMA foreign_keys = ON"),

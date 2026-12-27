@@ -367,6 +367,13 @@ impl<'a> Caret<'a, '_> {
                 found.extend(words(&next.iter().copied().filter(|word| is_tsql(word)).collect::<Vec<_>>(), self.case));
                 found.extend(words(mssql_words(clause), self.case));
             }
+            Engine::Redshift => {
+                let is_there = |word: &&str| !matches!(*word, "RETURNING" | "ON CONFLICT");
+                found.extend(words(&next.iter().copied().filter(is_there).collect::<Vec<_>>(), self.case));
+                if matches!(clause, Some(ClauseKind::From | ClauseKind::Where | ClauseKind::Group)) {
+                    found.extend(words(&["QUALIFY"], self.case));
+                }
+            }
             _ => found.extend(words(next, self.case)),
         }
         if clause != Some(ClauseKind::Where) {

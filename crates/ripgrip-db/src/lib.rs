@@ -73,6 +73,7 @@ pub mod portable;
 mod proxy;
 mod rebuild;
 pub mod records;
+mod redshift;
 pub mod roles;
 pub mod script;
 mod secrets;

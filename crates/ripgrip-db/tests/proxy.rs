@@ -16,7 +16,7 @@ fn source(engine: Engine) -> DataSource {
         Engine::Redis => ("redis", ""),
         Engine::MongoDb => ("mongo", "root"),
         Engine::DynamoDb => ("http://dynamodb:8000", "proxytest"),
-        Engine::Cockroach | Engine::Sqlite | Engine::SqlServer => unreachable!("is not among them"),
+        Engine::Cockroach | Engine::Redshift | Engine::Sqlite | Engine::SqlServer => unreachable!("is not among them"),
     };
     let database = if engine == Engine::DynamoDb { "eu-west-1" } else { "" };
     let (host, user, database) = (host.into(), user.into(), database.into());

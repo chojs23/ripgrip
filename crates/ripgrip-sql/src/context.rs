@@ -95,7 +95,9 @@ pub fn single_table(sql: &str, dialect: Dialect) -> Option<Relation> {
             // The second one can belong to `IS DISTINCT FROM`. Then it is not clear
             // which of them names the table.
             "FROM" if depth == 0 && from.replace(index).is_some() => return None,
-            "JOIN" | "STRAIGHT_JOIN" | "UNION" | "INTERSECT" | "EXCEPT" | "GROUP" if depth == 0 => return None,
+            "JOIN" | "STRAIGHT_JOIN" | "UNION" | "INTERSECT" | "EXCEPT" | "MINUS" | "GROUP" if depth == 0 => {
+                return None;
+            }
             _ => {}
         }
     }

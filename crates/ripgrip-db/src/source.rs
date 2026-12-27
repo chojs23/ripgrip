@@ -12,6 +12,9 @@ pub enum Engine {
     Postgres,
     /// Speaks the language of PostgreSQL, but keeps its data in another way.
     Cockroach,
+    /// Also speaks that language, as far as PostgreSQL 8.0 knew it. It has no indexes, and does not check
+    /// its keys.
+    Redshift,
     Mysql,
     Sqlite,
     /// Has keys in place of tables, and no SQL.
@@ -25,12 +28,13 @@ pub enum Engine {
 }
 
 impl Engine {
-    pub const ALL: [Engine; 8] = [
+    pub const ALL: [Engine; 9] = [
         Engine::Postgres,
         Engine::Mysql,
         Engine::SqlServer,
         Engine::Sqlite,
         Engine::Cockroach,
+        Engine::Redshift,
         Engine::MongoDb,
         Engine::Redis,
         Engine::DynamoDb,
@@ -40,6 +44,7 @@ impl Engine {
         match self {
             Engine::Postgres => "PostgreSQL",
             Engine::Cockroach => "CockroachDB",
+            Engine::Redshift => "Amazon Redshift",
             Engine::Mysql => "MySQL / MariaDB",
             Engine::Sqlite => "SQLite",
             Engine::Redis => "Redis",
@@ -53,6 +58,7 @@ impl Engine {
         match self {
             Engine::Postgres => 5432,
             Engine::Cockroach => 26257,
+            Engine::Redshift => 5439,
             Engine::Mysql => 3306,
             Engine::Sqlite | Engine::DynamoDb => 0,
             Engine::Redis => 6379,
@@ -64,6 +70,7 @@ impl Engine {
     pub fn dialect(self) -> Dialect {
         match self {
             Engine::Postgres | Engine::Cockroach => Dialect::Postgres,
+            Engine::Redshift => Dialect::Redshift,
             Engine::Mysql => Dialect::Mysql,
             Engine::Sqlite => Dialect::Sqlite,
             Engine::Redis => Dialect::Redis,
@@ -75,12 +82,22 @@ impl Engine {
 
     /// Whether it has the protocol, the SQL and the system tables of PostgreSQL.
     pub fn is_postgres_like(self) -> bool {
-        matches!(self, Engine::Postgres | Engine::Cockroach)
+        matches!(self, Engine::Postgres | Engine::Cockroach | Engine::Redshift)
     }
 
     /// Whether a change of the structure commits the open transaction and is then on its own.
     pub fn commits_changes_of_structure(self) -> bool {
         matches!(self, Engine::Mysql | Engine::Cockroach)
+    }
+
+    /// Whether [`Session::structure`](crate::Session::structure) can read a whole schema, to compare it or
+    /// to write it into a file.
+    pub fn has_structure(self) -> bool {
+        self.is_relational() && self != Engine::Redshift
+    }
+
+    pub fn has_indexes(self) -> bool {
+        self != Engine::Redshift
     }
 
     pub fn has_tables(self) -> bool {
@@ -122,8 +139,10 @@ impl Engine {
     }
 
     /// Whether it has users that get rights with SQL.
+    ///
+    /// Those of Redshift are left out: its roles are not in the tables where PostgreSQL has them.
     pub fn has_users(self) -> bool {
-        self.is_postgres_like() || matches!(self, Engine::Mysql | Engine::SqlServer)
+        matches!(self, Engine::Postgres | Engine::Cockroach | Engine::Mysql | Engine::SqlServer)
     }
 
     /// SQLite is a file: it has no host, user or password.

@@ -211,6 +211,24 @@ fn stock() -> Catalog {
     catalog
 }
 
+#[test]
+fn knows_the_words_of_redshift() {
+    let problems = |text| problems(Engine::Redshift, text);
+    let queries = [
+        "SELECT TOP 10 c.name, getdate() FROM customers c",
+        "SELECT name FROM customers QUALIFY row_number() OVER (PARTITION BY city ORDER BY id) = 1",
+        "SELECT name FROM customers MINUS SELECT city FROM customers",
+        "SELECT id * 2 AS twice, twice + 1 AS more FROM customers",
+        r"UNLOAD ('SELECT * FROM customers WHERE city = \'Oslo\'') TO 's3://bucket/customers_' PARQUET; SELECT 1",
+        "CREATE TABLE sums DISTSTYLE KEY DISTKEY (city) SORTKEY (city) AS SELECT city, count(*) AS n FROM customers GROUP BY city",
+        "SELECT datediff(day, min(c.id), max(c.id)), listagg(c.name, ', ') WITHIN GROUP (ORDER BY c.name) FROM customers c",
+    ];
+    for query in queries {
+        assert_eq!(problems(query), [] as [&str; 0], "{query}");
+    }
+    assert_eq!(problems("SELECT nme FROM customers QUALIFY 1 = 1"), ["nme: There is no column nme."]);
+}
+
 fn problems_of_stock(engine: Engine, text: &str) -> Vec<String> {
     let found = check(Some(&stock()), engine, text, false);
     found.into_iter().map(|problem| format!("{}: {}", &text[problem.range], problem.message)).collect()
@@ -282,9 +300,9 @@ fn finds_mistakes_with_calls() {
     assert_eq!(postgres("select nullif(price) from stock"), ["nullif(price): nullif takes 2 arguments, not 1."]);
     assert_eq!(
         postgres(
-            "select round(price, 1, 2), substring(code from 1 for 2), rank(5) within group (order by price) from stock"
+            "select round(max(price), 1, 2), substring('ab' from 1 for 2), rank(5) within group (order by price) from stock"
         ),
-        ["round(price, 1, 2): round takes 1 to 2 arguments, not 3."]
+        ["round(max(price), 1, 2): round takes 1 to 2 arguments, not 3."]
     );
     assert_eq!(postgres("insert into stock (code) values (array_to_string(array['a', 'b'], ','))"), [""; 0]);
     assert_eq!(postgres("select tax(1, 2, 3)"), ["tax(1, 2, 3): tax takes at most 2 arguments, not 3."]);

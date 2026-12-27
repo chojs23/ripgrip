@@ -376,7 +376,8 @@ impl<'a> Outline<'a> {
         }
         let mut sides = Vec::new();
         for index in self.top_level(start..span.end).collect::<Vec<_>>() {
-            if self.is_any(index, &["UNION", "INTERSECT", "EXCEPT"]) {
+            let is_minus = self.dialect == Dialect::Redshift && self.is(index, "MINUS");
+            if is_minus || self.is_any(index, &["UNION", "INTERSECT", "EXCEPT"]) {
                 sides.push(start..index);
                 start = index + 1 + usize::from(self.is_any(index + 1, &["ALL", "DISTINCT"]));
             }
@@ -551,7 +552,7 @@ impl<'a> Outline<'a> {
             while self.is_any(index + length, &["ALL", "DISTINCT", "SQL_CALC_FOUND_ROWS", "STRAIGHT_JOIN"]) {
                 length += 1;
             }
-            if self.dialect == Dialect::TSql && self.is(index + length, "TOP") {
+            if matches!(self.dialect, Dialect::TSql | Dialect::Redshift) && self.is(index + length, "TOP") {
                 length = self.top_end(index + length) - index;
             }
             // `DISTINCT ON (a, b)` in PostgreSQL
@@ -593,6 +594,8 @@ impl<'a> Outline<'a> {
                 Some((Group, 1 + usize::from(self.is(index + 1, "BY"))))
             }
             () if is("HAVING") => Some((Having, 1)),
+            // The same for the results of window functions.
+            () if self.dialect == Dialect::Redshift && is("QUALIFY") => Some((Having, 1)),
             () if is("WINDOW") => Some((Window, 1)),
             () if is("ORDER") => Some((Order, 1 + usize::from(self.is(index + 1, "BY")))),
             () if is("LIMIT") || is("FETCH") || is("OFFSET") => Some((Limit, 1)),

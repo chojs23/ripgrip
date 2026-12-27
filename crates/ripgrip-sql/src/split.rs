@@ -84,7 +84,7 @@ impl Splitter {
 
             // These lines are for the client, the server never sees them.
             let is_delimiter = self.is_delimiter_command(word);
-            let is_command = self.dialect == Dialect::Postgres && word == "\\";
+            let is_command = self.dialect.is_postgres_like() && word == "\\";
             if builder.range.is_none() && (is_delimiter || is_command) {
                 let line_break = text[token.end..].find('\n').map(|n| token.end + n);
                 let end = line_break.unwrap_or(text.len());

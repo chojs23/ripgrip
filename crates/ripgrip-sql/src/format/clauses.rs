@@ -150,7 +150,7 @@ fn clause_head(nodes: &[Node], index: usize) -> Option<(ClauseKind, usize)> {
         "GROUP" | "ORDER" if is(1, &["BY"]) => list(2),
         // `DO UPDATE SET` and `THEN UPDATE SET` read better on one line.
         "SET" if !before(&["UPDATE"]) => list(1),
-        "WHERE" | "HAVING" => Some((ClauseKind::Condition, 1)),
+        "WHERE" | "HAVING" | "QUALIFY" => Some((ClauseKind::Condition, 1)),
         "LIMIT" => Some((ClauseKind::Limit, 1)),
         "OFFSET" | "FETCH" => plain(1),
         "INSERT" if !before(&["THEN"]) => plain(1),
@@ -163,7 +163,7 @@ fn clause_head(nodes: &[Node], index: usize) -> Option<(ClauseKind, usize)> {
             let columns = matches!(nodes.get(index + length + 1), Some(Node::Group { .. }));
             is(length + 1 + usize::from(columns), &["AS"]).then_some((ClauseKind::With, length))
         }
-        "UNION" | "INTERSECT" | "EXCEPT" => {
+        "UNION" | "INTERSECT" | "EXCEPT" | "MINUS" => {
             Some((ClauseKind::SetOperator, if is(1, &["ALL", "DISTINCT"]) { 2 } else { 1 }))
         }
         "ON" if is(1, &["CONFLICT"]) => plain(2),

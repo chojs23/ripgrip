@@ -64,6 +64,27 @@ SELECT 'live nodes', count(*) FROM crdb_internal.gossip_nodes WHERE is_live
 UNION ALL
 SELECT 'nodes', count(*) FROM crdb_internal.gossip_nodes";
 
+/// Without the session that asks, which has to be put in: `pg_backend_pid` is a function of the leader node,
+/// and these tables are on all of them.
+const REDSHIFT_SESSIONS: &str = "\
+SELECT s.process AS pid, trim(s.user_name) AS \"user\", trim(s.db_name) AS \"database\",
+       CASE WHEN r.pid IS NULL THEN 'idle' ELSE 'active' END AS state,
+       datediff(second, r.starttime, getdate()) AS seconds, trim(r.query) AS query, s.starttime AS since
+FROM stv_sessions s LEFT JOIN stv_recents r ON r.pid = s.process AND trim(r.status) = 'Running'
+WHERE s.process <> {own}
+ORDER BY 4, 5 DESC, 7";
+
+/// The same for Redshift Serverless, which does not have those tables.
+const REDSHIFT_SERVERLESS_SESSIONS: &str = "\
+SELECT s.session_id AS pid, trim(s.user_id) AS \"user id\", trim(s.database_name) AS \"database\",
+       CASE WHEN q.session_id IS NULL THEN 'idle' ELSE 'active' END AS state,
+       datediff(second, q.start_time, getdate()) AS seconds, trim(q.query_text) AS query, s.start_time AS since
+FROM sys_session_history s
+LEFT JOIN sys_query_history q
+    ON q.session_id = s.session_id AND trim(q.status) IN ('planning', 'queued', 'running', 'returning')
+WHERE trim(s.status) = 'active' AND s.session_id <> {own}
+ORDER BY 4, 5 DESC, 7";
+
 const MYSQL_SESSIONS: &str = "\
 SELECT ID AS id, USER AS `user`, DB AS `database`, COMMAND AS command, TIME AS seconds, INFO AS query,
        STATE AS state, HOST AS client
@@ -122,6 +143,7 @@ impl Session {
             Driver::DynamoDb(connection) => return Ok(format!("DynamoDB {}", connection.place().await)),
             // The other way, it tells which version of PostgreSQL it is like.
             Driver::Postgres(_) if self.engine == Engine::Cockroach => self.cockroach_version().await?,
+            Driver::Postgres(_) if self.engine == Engine::Redshift => self.redshift_version().await?,
             Driver::Postgres(_) => self.first_row("SHOW server_version").await?.text(0),
             Driver::Mysql(_) => self.first_row("SELECT version()").await?.text(0),
             Driver::Sqlite(_) | Driver::Joined(_) => self.first_row("SELECT sqlite_version()").await?.text(0),
@@ -149,6 +171,7 @@ impl Session {
         match self.engine {
             Engine::Postgres => self.postgres_status().await,
             Engine::Cockroach => self.cockroach_status().await,
+            Engine::Redshift => self.redshift_status().await,
             Engine::Mysql => self.mysql_status().await,
             Engine::Sqlite => self.sqlite_status().await,
             Engine::SqlServer => self.mssql_status().await,
@@ -196,6 +219,7 @@ impl Session {
             Driver::Redis(connection) => connection.clients().await?,
             Driver::MongoDb(connection) => connection.operations().await?,
             Driver::Postgres(_) if self.engine == Engine::Cockroach => self.table(COCKROACH_SESSIONS).await?,
+            Driver::Postgres(_) if self.engine == Engine::Redshift => self.redshift_sessions().await?,
             Driver::Postgres(_) => self.table(POSTGRES_SESSIONS).await?,
             Driver::Mysql(_) => self.table(MYSQL_SESSIONS).await?,
             Driver::SqlServer(_) => self.table(MSSQL_SESSIONS).await?,
@@ -217,6 +241,8 @@ impl Session {
                 let finish = self.fetch(&command, Window::ALL, &mut Ignore, false).await?;
                 Ok(matches!(finish, Finish::Affected(count) if count > 0))
             }
+            // The documentation knows no answer to it, only errors.
+            Driver::Postgres(_) if self.engine == Engine::Redshift => self.first_row(&command).await.map(|_| true),
             _ => Ok(self.first_row(&command).await?.text(0).starts_with('t')),
         }
     }
@@ -326,6 +352,55 @@ impl Session {
                    FROM crdb_internal.statement_statistics
                    WHERE aggregated_ts > now() - INTERVAL '2 hours' AND app_name NOT LIKE '$ internal%') statements
              GROUP BY query, database ORDER BY sum(seconds) DESC LIMIT {MAX_STATEMENTS}"
+        ))
+        .await
+    }
+
+    /// Such as `1.0.12103`, out of `PostgreSQL 8.0.2 on i686-pc-linux-gnu, …, Redshift 1.0.12103`.
+    async fn redshift_version(&mut self) -> Result<String> {
+        let version = self.first_row("SELECT version()").await?.text(0);
+        let own = version.split_once("Redshift ").map(|(_, own)| own.split([' ', ',']).next().unwrap_or_default());
+        Ok(own.unwrap_or(&version).to_owned())
+    }
+
+    async fn redshift_status(&mut self) -> Result<ServerStatus> {
+        let mut facts = vec![fact("Version", Measure::Text(self.redshift_version().await?))];
+        let sessions = self.redshift_sessions().await;
+        if let Ok(sessions) = &sessions {
+            let is_active = |row: &&Vec<Value>| row[3].display().as_deref() == Some("active");
+            let active = sessions.rows.iter().filter(is_active).count();
+            facts.push(fact("Connections", Measure::Count(sessions.rows.len() as u64 + 1)));
+            facts.push(fact("Active Sessions", Measure::Count(active as u64)));
+        }
+        // Only for superusers, and not there at all in Redshift Serverless.
+        let storage =
+            "SELECT sum(used)::bigint * 1048576, sum(capacity)::bigint * 1048576 FROM stv_node_storage_capacity";
+        if let Some(storage) = self.rows(storage).await.ok().and_then(|rows| rows.into_iter().next()).map(Row) {
+            facts.push(fact("Storage", Measure::BytesOf(storage.number(0), storage.number(1))));
+        }
+        let sessions = StatusList { name: "Sessions", rows: sessions, stops: STOPS };
+        let statements = StatusList { name: "Top Statements", rows: self.redshift_statements().await, stops: &[] };
+        Ok(ServerStatus { facts, lists: vec![sessions, statements] })
+    }
+
+    async fn redshift_sessions(&mut self) -> Result<ResultSet> {
+        let own = self.first_row("SELECT pg_backend_pid()").await?.number(0).to_string();
+        match self.table(&REDSHIFT_SESSIONS.replace("{own}", &own)).await {
+            Err(error) if error.kind == ErrorKind::Query => {
+                self.table(&REDSHIFT_SERVERLESS_SESSIONS.replace("{own}", &own)).await
+            }
+            sessions => sessions,
+        }
+    }
+
+    /// The server keeps every single run for days, so these are only the last two hours.
+    async fn redshift_statements(&mut self) -> Result<ResultSet> {
+        self.table(&format!(
+            "SELECT count(*) AS calls, (sum(elapsed_time) / 1000.0 / count(*))::numeric(18, 2) AS \"mean ms\",
+                    (sum(elapsed_time) / 1000.0)::bigint AS \"total ms\", max(trim(query_text)) AS query,
+                    sum(returned_rows) AS rows, max(trim(database_name)) AS \"database\"
+             FROM sys_query_history WHERE start_time > dateadd(hour, -2, getdate())
+             GROUP BY generic_query_hash ORDER BY 3 DESC LIMIT {MAX_STATEMENTS}"
         ))
         .await
     }

@@ -182,10 +182,14 @@ fn cockroach_fact(step: &mut Step, name: &str, value: &str) {
         | "original sql" => format!("{}{}: {value}", name[..1].to_uppercase(), &name[1..]),
         _ => return,
     };
+    add_detail(step, &detail);
+}
+
+fn add_detail(step: &mut Step, detail: &str) {
     if !step.details.is_empty() {
         step.details.push_str("  ");
     }
-    step.details.push_str(&detail);
+    step.details.push_str(detail);
 }
 
 const NOT_MEASURED: Actual = Actual { rows: None, loops: None, milliseconds: 0. };
@@ -210,6 +214,56 @@ fn milliseconds(text: &str) -> f64 {
         left = rest;
     }
     sum
+}
+
+// ----------------------------------------------------------------------------
+// Redshift: the text of PostgreSQL, where an arrow is in front of each step
+// ----------------------------------------------------------------------------
+
+pub(crate) fn redshift(text: String) -> Plan {
+    let mut steps: Vec<Step> = Vec::new();
+    // How far the steps above the current one are from the edge.
+    let mut above: Vec<usize> = Vec::new();
+    for line in text.lines() {
+        let fact = line.trim();
+        let arrow = fact.strip_prefix("->");
+        if arrow.is_none() && !steps.is_empty() {
+            // What follows the plan are hints about missing statistics, between rows of dashes.
+            let is_hint = fact.is_empty() || fact.starts_with("---");
+            steps.last_mut().filter(|_| !is_hint).into_iter().for_each(|step| add_detail(step, fact));
+            continue;
+        }
+        let distance = line.len() - line.trim_start().len();
+        above.retain(|other| *other < distance);
+        steps.push(redshift_step(above.len(), arrow.unwrap_or(fact).trim_start()));
+        above.push(distance);
+    }
+    Plan { steps, text }
+}
+
+/// Such as `XN Hash Join DS_BCAST_INNER  (cost=0.14..6600286.07 rows=8712 width=84)`.
+fn redshift_step(depth: usize, line: &str) -> Step {
+    let (name, estimate) = line.split_once("  (cost=").unwrap_or((line, ""));
+    // This tells where the step runs: on the nodes with the data, or on the leader.
+    let name = ["XN ", "LD ", "DN "].iter().find_map(|place| name.strip_prefix(place)).unwrap_or(name);
+    let number = |text: &str| text.split([' ', ')']).next()?.parse::<f64>().ok();
+    let mut step = Step {
+        depth,
+        cost: estimate.split_once("..").and_then(|(_, total)| number(total)),
+        rows: estimate.split_once("rows=").and_then(|(_, rows)| number(rows)),
+        ..Step::default()
+    };
+    let (operation, table) = name.split_once(" on ").unwrap_or((name, ""));
+    // How the rows of a join get to each other is what most often makes it slow.
+    let (operation, distribution) = operation.split_once(" DS_").unwrap_or((operation, ""));
+    step.operation = operation.trim().to_owned();
+    if !table.is_empty() {
+        add_detail(&mut step, &format!("on {}", table.trim()));
+    }
+    if !distribution.is_empty() {
+        add_detail(&mut step, &format!("DS_{}", distribution.trim()));
+    }
+    step
 }
 
 // ----------------------------------------------------------------------------
@@ -638,5 +692,30 @@ mod tests {
             ["Query #1", "-Table scan on c", "-Index lookup on o  using by_customer"]
         );
         assert_eq!(plan.shares(), [0., 0.25, 0.75]);
+    }
+
+    #[test]
+    fn the_plan_of_redshift_shows_how_rows_travel() {
+        let text = "XN Hash Join DS_BCAST_INNER  (cost=0.14..6600286.07 rows=8712 width=84)
+  Hash Cond: (\"outer\".customer = \"inner\".id)
+  ->  XN Seq Scan on orders o  (cost=0.00..87.98 rows=8798 width=57)
+        Filter: (total > 3::numeric)
+  ->  XN Hash  (cost=0.11..0.11 rows=11 width=31)
+        ->  XN Seq Scan on customers  (cost=0.00..0.11 rows=11 width=31)
+ ----- Tables missing statistics: orders -----
+ ----- Update statistics by running the ANALYZE command on these tables -----";
+        let plan = redshift(text.into());
+        let steps =
+            plan.steps.iter().map(|step| format!("{}{}: {}", "-".repeat(step.depth), step.operation, step.details));
+        assert_eq!(
+            steps.collect::<Vec<_>>(),
+            [
+                "Hash Join: DS_BCAST_INNER  Hash Cond: (\"outer\".customer = \"inner\".id)",
+                "-Seq Scan: on orders o  Filter: (total > 3::numeric)",
+                "-Hash: ",
+                "--Seq Scan: on customers"
+            ]
+        );
+        assert_eq!((plan.steps[0].cost, plan.steps[1].rows), (Some(6600286.07), Some(8798.)));
     }
 }

@@ -26,7 +26,7 @@ use crate::{
     Secret, Value, Window,
     catalog::{self, Assembler, CatalogQueries, text},
     channels::Heard,
-    cluster,
+    cluster, design,
     documents::DocumentImport,
     edit,
     import::{self, BATCH_BYTES, BATCH_ROWS, Import},
@@ -200,7 +200,7 @@ impl Session {
         let password = credentials.get(Secret::Password);
         let port = tunnel.as_ref().map(|tunnel| tunnel.port);
         let driver = match source.engine {
-            Engine::Postgres | Engine::Cockroach => {
+            Engine::Postgres | Engine::Cockroach | Engine::Redshift => {
                 postgres::Connection::open(source, password, port).await.map(Driver::Postgres)
             }
             Engine::Mysql => mysql::Connection::open(source, password, port).await.map(Box::new).map(Driver::Mysql),
@@ -308,10 +308,16 @@ impl Session {
         let text = edit::literal(self.engine, &Value::Text(zone.to_owned()));
         let sql = match self.engine {
             // By itself, `+09:00` would be west of Greenwich there, which only POSIX agrees with.
+            // It does not know intervals such as `+09:00`.
+            Engine::Redshift if zone.starts_with(['+', '-']) => {
+                let (hours, minutes) = zone.split_once(':').unwrap_or((zone, "0"));
+                let difference = Value::Text(format!("{hours} hours {}{minutes} minutes", &hours[..1]));
+                format!("SET TIME ZONE INTERVAL {}", edit::literal(self.engine, &difference))
+            }
             Engine::Postgres | Engine::Cockroach if zone.starts_with(['+', '-']) => {
                 format!("SET TIME ZONE INTERVAL {text} HOUR TO MINUTE")
             }
-            Engine::Postgres | Engine::Cockroach => format!("SET TIME ZONE {text}"),
+            engine if engine.is_postgres_like() => format!("SET TIME ZONE {text}"),
             _ => format!("SET SESSION time_zone = {text}"),
         };
         self.exec(&sql).await.map_err(|error| match error.kind {
@@ -679,6 +685,9 @@ impl Session {
             let result = self.run_each(statements, false).await;
             return result.and(self.follow_transaction().await);
         }
+        if self.engine == Engine::Redshift {
+            return self.execute_in_redshift(statements).await;
+        }
         if self.engine == Engine::MongoDb {
             for (index, statement) in statements.iter().enumerate() {
                 self.query(statement, Window::first(1)).await.map_err(|error| mongodb::after(index, error))?;
@@ -691,6 +700,20 @@ impl Session {
             return self.execute_without_keys(rest).await;
         }
         self.run_together(statements, false).await
+    }
+
+    /// Redshift refuses to change the size of a column in a transaction, so this comes first and is on its
+    /// own. An error after it leaves the new size.
+    async fn execute_in_redshift(&mut self, statements: &[String]) -> Result<()> {
+        let (alone, together) = statements.split_at(statements.iter().take_while(|sql| design::is_resize(sql)).count());
+        self.run_each(alone, false).await?;
+        if !together.is_empty() {
+            self.run_together(together, false).await?;
+        }
+        if together.iter().any(|sql| transaction_control(sql, self.engine) == Some(false)) {
+            self.in_transaction = false;
+        }
+        Ok(())
     }
 
     /// Runs statements of SQLite that put a new table in the place of an old one. Meanwhile it does not
@@ -732,16 +755,23 @@ impl Session {
         self.begin_if_manual().await?;
         let [begin, accept, undo] = self.step();
         self.exec(&begin).await?;
-        let result = self.run_each(statements, one_row_each).await;
+        match self.run_each(statements, one_row_each).await {
+            Ok(()) => self.exec(&accept).await,
+            Err(error) => Err(self.undo_step(&undo, error).await),
+        }
+    }
+
+    /// Undoes a [step](Self::step) because of an error, and returns what the user has to know.
+    pub(crate) async fn undo_step(&mut self, undo: &str, error: DbError) -> DbError {
         // The first error explains the problem. A failing rollback after it only
         // means that the connection, and with it the transaction, is gone.
-        match result {
-            Ok(()) => self.exec(&accept).await,
-            Err(error) => {
-                let _ = self.exec(&undo).await;
-                Err(error)
-            }
+        let _ = self.exec(undo).await;
+        if self.engine != Engine::Redshift || !self.in_transaction {
+            return error;
         }
+        self.in_transaction = false;
+        let message = "Amazon Redshift cannot undo a part of a transaction, so all of it was rolled back.";
+        DbError { message: format!("{}\n{message}", error.message), ..error }
     }
 
     /// Puts every record of a file into a table, or none if one does not fit.
@@ -821,8 +851,9 @@ impl Session {
         if error.kind != ErrorKind::Query {
             return Err(error);
         }
-        // The database does not say which row it was. One by one, they tell.
-        if self.exec(&undo).await.is_err() {
+        // The database does not say which row it was. One by one, they tell. After an error, Redshift takes
+        // nothing more in this transaction.
+        if self.engine == Engine::Redshift || self.exec(&undo).await.is_err() {
             return Err(error);
         }
         // A value that does not fit its type makes SQL Server undo everything, maybe also the table.
@@ -847,7 +878,8 @@ impl Session {
     /// change the sequence. Then it returns the reason.
     pub(crate) async fn pass_numbers(&mut self, table: &str, columns: &[&str]) -> Result<Option<String>> {
         self.take_numbers(table, columns, false).await?;
-        if !self.engine.is_postgres_like() {
+        // Redshift has no sequences, and takes care of its numbers itself.
+        if !self.engine.is_postgres_like() || self.engine == Engine::Redshift {
             return Ok(None);
         }
         self.exec("SAVEPOINT ripgrip_numbers").await?;
@@ -894,7 +926,7 @@ impl Session {
     }
 
     /// The commands that start, keep and undo a step. In an open transaction the step is
-    /// only a part of it.
+    /// only a part of it, except in Redshift. Use [`Self::undo_step`] to undo it.
     pub(crate) fn step(&self) -> [String; 3] {
         let mut step = match self.engine {
             _ if self.in_transaction => self.savepoint("ripgrip_step"),
@@ -921,6 +953,7 @@ impl Session {
                 let undo = format!("IF XACT_STATE() = 1 ROLLBACK TRANSACTION {name}");
                 [format!("SAVE TRANSACTION {name}"), String::new(), undo]
             }
+            Engine::Redshift => [String::new(), String::new(), "ROLLBACK".to_owned()],
             _ => ["SAVEPOINT", "RELEASE SAVEPOINT", "ROLLBACK TO SAVEPOINT"].map(|word| format!("{word} {name}")),
         }
     }
@@ -932,6 +965,10 @@ impl Session {
     pub async fn explain(&mut self, sql: &str, analyze: bool) -> Result<Plan> {
         if matches!(self.driver, Driver::Joined(_)) {
             return Err(DbError::query("There are no plans for queries over several data sources"));
+        }
+        if self.engine == Engine::Redshift {
+            // It never runs the statement, and there would be no way to protect an open transaction.
+            return self.read_plan(sql, analyze).await;
         }
         // Also without `analyze`: in Postgres, a mistake in the SQL would otherwise
         // break the open transaction.
@@ -959,15 +996,26 @@ impl Session {
             let lines = self.rows(&format!("{command}{sql}")).await.map_err(|error| behind(command, error))?;
             return Ok(plan::cockroach(lines.iter().map(|row| text(row, 0)).collect::<Vec<_>>().join("\n")));
         }
+        if self.engine == Engine::Redshift {
+            let command = "EXPLAIN ";
+            let lines = self.rows(&format!("{command}{sql}")).await.map_err(|error| behind(command, error))?;
+            return Ok(plan::redshift(lines.iter().map(|row| text(row, 0)).collect::<Vec<_>>().join("\n")));
+        }
         let command = match (self.engine, analyze) {
             (Engine::Postgres, false) => "EXPLAIN (FORMAT JSON) ",
             (Engine::Postgres, true) => "EXPLAIN (ANALYZE, FORMAT JSON) ",
             (Engine::Mysql, false) => "EXPLAIN FORMAT=TREE ",
             (Engine::Mysql, true) => "EXPLAIN ANALYZE ",
             (Engine::Sqlite, _) => "EXPLAIN QUERY PLAN ",
-            (Engine::Cockroach | Engine::SqlServer | Engine::Redis | Engine::DynamoDb | Engine::MongoDb, _) => {
-                return Err(not_relational(self.engine));
-            }
+            (
+                Engine::Cockroach
+                | Engine::Redshift
+                | Engine::SqlServer
+                | Engine::Redis
+                | Engine::DynamoDb
+                | Engine::MongoDb,
+                _,
+            ) => return Err(not_relational(self.engine)),
         };
         let rows = self.rows(&format!("{command}{sql}")).await;
         // Older servers have no trees.
@@ -980,9 +1028,12 @@ impl Session {
         match self.engine {
             Engine::Postgres => plan::postgres(cell),
             Engine::Sqlite => Ok(plan::sqlite(&rows)),
-            Engine::Cockroach | Engine::SqlServer | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
-                Err(not_relational(self.engine))
-            }
+            Engine::Cockroach
+            | Engine::Redshift
+            | Engine::SqlServer
+            | Engine::Redis
+            | Engine::DynamoDb
+            | Engine::MongoDb => Err(not_relational(self.engine)),
             Engine::Mysql => match plan::mysql_tree(cell) {
                 Some(plan) => Ok(plan),
                 None if analyze => {
@@ -1068,6 +1119,9 @@ impl Session {
             columns => columns?,
         };
         assembler.columns(&columns);
+        if self.engine == Engine::Redshift {
+            self.add_redshift_extras(&mut assembler).await?;
+        }
         assembler.indexes(&self.rows(&queries.indexes).await?);
         assembler.foreign_keys(&self.rows(&queries.foreign_keys).await?);
         if let Some(routines) = &queries.routines {
@@ -1265,6 +1319,8 @@ fn transaction_control(sql: &str, engine: Engine) -> Option<bool> {
         // Rolling back to a savepoint keeps the transaction open.
         ["ROLLBACK", "TO", ..] | ["ROLLBACK", _, "TO"] => Some(true),
         ["COMMIT" | "ROLLBACK" | "END" | "ABORT", ..] => Some(false),
+        // There it commits what is open, and itself.
+        ["TRUNCATE", ..] if engine == Engine::Redshift => Some(false),
         _ => None,
     }
 }

@@ -65,7 +65,9 @@ pub(crate) fn path(engine: Engine, schema: &str, name: &str) -> String {
 fn keyword(engine: Engine, kind: &ObjectKind) -> &'static str {
     match kind {
         ObjectKind::Table(TableKind::MaterializedView) => "MATERIALIZED VIEW",
-        ObjectKind::Table(TableKind::ForeignTable) if engine.is_postgres_like() => "FOREIGN TABLE",
+        ObjectKind::Table(TableKind::ForeignTable) if matches!(engine, Engine::Postgres | Engine::Cockroach) => {
+            "FOREIGN TABLE"
+        }
         ObjectKind::Table(TableKind::View) => "VIEW",
         ObjectKind::Table(_) => "TABLE",
         ObjectKind::Routine { kind: RoutineKind::Function, .. } => "FUNCTION",
@@ -91,7 +93,7 @@ pub fn rename(engine: Engine, item: &Item, name: &str) -> Option<String> {
     let to = identifier(engine, name);
     Some(match (engine, item) {
         (Engine::Redis | Engine::DynamoDb | Engine::MongoDb, _) => return None,
-        (Engine::Postgres | Engine::Cockroach, Item::Schema(old)) => {
+        (Engine::Postgres | Engine::Cockroach | Engine::Redshift, Item::Schema(old)) => {
             format!("ALTER SCHEMA {} RENAME TO {to}", identifier(engine, old))
         }
         (_, Item::Schema(_)) => return None,
@@ -100,6 +102,14 @@ pub fn rename(engine: Engine, item: &Item, name: &str) -> Option<String> {
         (Engine::Postgres | Engine::Cockroach, Item::Object(object)) => {
             format!("ALTER {} {} RENAME TO {to}", keyword(engine, &object.kind), signature(engine, object))
         }
+        (Engine::Redshift, Item::Object(object)) => match object.kind {
+            ObjectKind::Table(TableKind::MaterializedView | TableKind::ForeignTable) => return None,
+            // This is for views too.
+            ObjectKind::Table(_) => format!("ALTER TABLE {} RENAME TO {to}", signature(engine, object)),
+            ObjectKind::Routine { .. } => {
+                format!("ALTER {} {} RENAME TO {to}", keyword(engine, &object.kind), signature(engine, object))
+            }
+        },
         (_, Item::Object(DbObject { kind: ObjectKind::Routine { .. }, .. })) => return None,
         (Engine::Mysql, Item::Object(object)) => {
             format!("RENAME TABLE {} TO {}", signature(engine, object), path(engine, &object.schema, name))
@@ -246,6 +256,11 @@ pub fn can_cascade(engine: Engine) -> bool {
     engine.is_postgres_like()
 }
 
+/// Whether [`truncate`] can empty the tables that refer to this one.
+pub fn can_empty_others(engine: Engine) -> bool {
+    can_cascade(engine) && engine != Engine::Redshift
+}
+
 /// `None` if the engine has no statement for this.
 pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
     if engine == Engine::MongoDb {
@@ -260,6 +275,7 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
             let quoted = identifier(engine, name);
             match (engine, kind) {
                 (Engine::Redis | Engine::DynamoDb | Engine::MongoDb, _) => return None,
+                (Engine::Redshift, PartKind::Index) => return None,
                 (_, PartKind::Column) => format!("{alter} COLUMN {quoted}"),
                 (Engine::Sqlite, PartKind::Constraint | PartKind::ForeignKey) => return None,
                 // Two tables can have indexes with the same name. A constraint is an index with the promise that
@@ -274,7 +290,7 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
                     format!("DROP INDEX {}", path(engine, &table.schema, name))
                 }
                 (
-                    Engine::Postgres | Engine::Cockroach | Engine::SqlServer,
+                    Engine::Postgres | Engine::Cockroach | Engine::Redshift | Engine::SqlServer,
                     PartKind::Constraint | PartKind::ForeignKey,
                 ) => {
                     format!("{alter} CONSTRAINT {quoted}")
@@ -285,7 +301,10 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
             }
         }
     };
-    Some(if cascade && can_cascade(engine) { sql + " CASCADE" } else { sql })
+    let is_procedure =
+        matches!(item, Item::Object(DbObject { kind: ObjectKind::Routine { kind: RoutineKind::Procedure, .. }, .. }));
+    let can_cascade = can_cascade(engine) && !(engine == Engine::Redshift && is_procedure);
+    Some(if cascade && can_cascade { sql + " CASCADE" } else { sql })
 }
 
 /// Drops each of them before what it depends on, as far as the structure tells. `None` if the
@@ -336,7 +355,7 @@ pub fn truncate(engine: Engine, table: &DbObject, cascade: bool) -> String {
     match engine {
         Engine::Sqlite => format!("DELETE FROM {path}"),
         Engine::MongoDb => format!("{}.deleteMany({{}})", collection_path(&table.schema, &table.name)),
-        _ if cascade && can_cascade(engine) => format!("TRUNCATE TABLE {path} CASCADE"),
+        _ if cascade && can_empty_others(engine) => format!("TRUNCATE TABLE {path} CASCADE"),
         _ => format!("TRUNCATE TABLE {path}"),
     }
 }

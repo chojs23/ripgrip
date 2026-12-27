@@ -22,6 +22,7 @@ mod parameters;
 pub mod partiql;
 mod redis;
 mod redis_commands;
+pub mod redshift;
 pub mod routine;
 mod split;
 pub mod tsql;
@@ -49,6 +50,8 @@ pub use words::{KEYWORDS, TYPES, is_keyword};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Dialect {
     Postgres,
+    /// An older PostgreSQL with words of its own, see [`redshift`].
+    Redshift,
     Mysql,
     Sqlite,
     /// One command per line, and no SQL.
@@ -65,6 +68,10 @@ impl Dialect {
     /// Whether statements have clauses, keywords and names as in SQL.
     pub fn is_sql(self) -> bool {
         !matches!(self, Dialect::Redis | Dialect::Mongo)
+    }
+
+    pub fn is_postgres_like(self) -> bool {
+        matches!(self, Dialect::Postgres | Dialect::Redshift)
     }
 }
 

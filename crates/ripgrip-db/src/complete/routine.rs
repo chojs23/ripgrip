@@ -195,6 +195,7 @@ impl Caret<'_> {
     fn steps(&self, own: &[Template]) -> Vec<Candidate> {
         let (shapes, starts): (&[(&str, &str)], &[&str]) = match self.engine.dialect() {
             Dialect::Postgres => (POSTGRES, &["PERFORM", "EXECUTE", "RETURN QUERY", "RETURN NEXT", "EXIT", "CONTINUE"]),
+            Dialect::Redshift => (POSTGRES, &["EXECUTE", "CALL", "EXIT", "CONTINUE"]),
             Dialect::Mysql => (MYSQL, &["SET", "CALL", "DECLARE", "LEAVE", "ITERATE", "OPEN", "FETCH", "CLOSE"]),
             _ => (&[], &[]),
         };

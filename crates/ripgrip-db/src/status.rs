@@ -55,6 +55,8 @@ pub struct ListedSession {
     pub(crate) id: String,
     pub user: Option<String>,
     pub client: Option<String>,
+    /// When it began, if the server does not know the client.
+    pub(crate) since: Option<String>,
     /// What it runs now, or has run last.
     pub query: Option<String>,
     pub is_running: bool,
@@ -90,6 +92,7 @@ impl ListedSession {
                 ("id", "last command", false)
             }
             Engine::SqlServer => ("id", "query", text("state").is_some_and(|state| state != "sleeping")),
+            Engine::Redshift => ("pid", "query", text("state").as_deref() == Some("active")),
             Engine::MongoDb => ("id", "query", text("state").as_deref() == Some("active")),
             Engine::Sqlite | Engine::DynamoDb => return None,
         };
@@ -98,7 +101,7 @@ impl ListedSession {
             return None;
         }
         let id = text(id).filter(|id| !id.is_empty() && id.chars().all(|digit| digit.is_ascii_hexdigit()))?;
-        Some(Self { engine, id, user, client: text("client"), query: text(query), is_running })
+        Some(Self { engine, id, user, client: text("client"), since: text("since"), query: text(query), is_running })
     }
 
     /// The statement that stops it.
@@ -125,7 +128,8 @@ impl ListedSession {
     /// Whether both are the same connection. The number alone does not tell: it can be used again,
     /// and each server of a cluster has its own. The client has its port with it.
     pub(crate) fn is_same(&self, other: &Self) -> bool {
-        (&self.id, &self.user, &self.client) == (&other.id, &other.user, &other.client)
+        let own = (&self.id, &self.user, &self.client, &self.since);
+        own == (&other.id, &other.user, &other.client, &other.since)
     }
 }
 

@@ -4,6 +4,7 @@ use crate::{
     ColumnInfo, DbObject, Engine, ForeignKey, Index, ObjectKind, Table, TableKind, Value,
     change::{self, Item, PartKind, mssql_comment, path},
     complete::identifier,
+    copy::Family,
     edit::literal,
     rebuild::default_value,
 };
@@ -30,7 +31,7 @@ pub struct DesignedColumn {
 /// The type of a number that the database hands out.
 pub fn key_type(engine: Engine) -> &'static str {
     match engine {
-        Engine::Postgres | Engine::Cockroach => "integer",
+        Engine::Postgres | Engine::Cockroach | Engine::Redshift => "integer",
         Engine::Mysql | Engine::SqlServer => "int",
         Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => "INTEGER",
     }
@@ -122,7 +123,8 @@ impl Design {
         }
 
         let mut statements = vec![sql];
-        statements.extend(self.indexes.iter().map(|index| self.create_index(engine, &self.name, index)));
+        let indexes = self.indexes.iter().filter(|_| engine.has_indexes());
+        statements.extend(indexes.map(|index| self.create_index(engine, &self.name, index)));
         if engine.is_postgres_like() {
             let comments = infos.iter().filter_map(|info| Some((info, info.comment.as_deref()?)));
             let table_comment = Some(self.comment.as_str()).filter(|comment| !comment.is_empty());
@@ -183,7 +185,9 @@ impl Design {
         }
         if self.comment != before.comment {
             statements.extend(match engine {
-                Engine::Postgres | Engine::Cockroach => Some(comment_on_table(&table, &self.comment)),
+                Engine::Postgres | Engine::Cockroach | Engine::Redshift => {
+                    Some(comment_on_table(&table, &self.comment))
+                }
                 Engine::Mysql => Some(format!("ALTER TABLE {table} COMMENT = {}", text(engine, &self.comment))),
                 Engine::SqlServer => {
                     mssql_comment(&self.schema, &old.name, None, &before.comment, &self.comment, false)
@@ -204,6 +208,8 @@ impl Design {
         let (mut renames, mut clauses, mut comments) = (Vec::new(), Vec::new(), Vec::new());
         // What waits for the new key in CockroachDB, where the change of a key is one step.
         let (mut old_name, mut dropped) = (None, Vec::new());
+        // What comes before all others in Redshift.
+        let mut resizes = Vec::new();
 
         let (old_key, key) = (primary_key(&old.columns), primary_key(&infos));
         let origins = self.columns.iter().filter(|column| column.info.primary_key).map(|c| c.origin.as_deref());
@@ -214,7 +220,7 @@ impl Design {
                     return Err("CockroachDB only gives up a primary key for another one".into());
                 }
                 (Engine::Cockroach, Some(index)) => old_name = Some(identifier(engine, &index.name)),
-                (Engine::Postgres | Engine::SqlServer, Some(index)) => {
+                (Engine::Postgres | Engine::Redshift | Engine::SqlServer, Some(index)) => {
                     clauses.push(format!("DROP CONSTRAINT {}", identifier(engine, &index.name)));
                 }
                 _ => clauses.push("DROP PRIMARY KEY".into()),
@@ -254,6 +260,9 @@ impl Design {
             if before.generated && (changed || comment(before) != comment(info)) {
                 return Err(format!("{} is computed, so only its name can change here", before.name));
             }
+            if engine == Engine::Redshift && changed {
+                resizes.push(format!("ALTER TABLE {table} {}", redshift_resize(before, info)?));
+            }
             match engine {
                 Engine::Mysql if changed || comment(before) != comment(info) => {
                     let definition = definition(engine, &keep_attributes(before, info));
@@ -288,7 +297,9 @@ impl Design {
                 _ => {}
             }
             if engine.is_postgres_like() {
-                clauses.extend(postgres_changes(before, &keep_attributes(before, info)));
+                if engine != Engine::Redshift {
+                    clauses.extend(postgres_changes(before, &keep_attributes(before, info)));
+                }
                 if comment(before) != comment(info) {
                     comments.push(comment_on_column(table, &info.name, &comment(info)));
                 }
@@ -300,7 +311,8 @@ impl Design {
         }
         clauses.append(&mut dropped);
 
-        let mut statements = renames;
+        let mut statements = resizes;
+        statements.append(&mut renames);
         statements.extend(alter_table(engine, table, &clauses));
         if engine.is_postgres_like() || engine == Engine::SqlServer {
             statements.extend(comments);
@@ -334,7 +346,7 @@ pub(crate) fn alter_table(engine: Engine, table: &str, clauses: &[String]) -> Ve
     match (engine, clauses) {
         (_, []) => Vec::new(),
         // These take one change per statement. CockroachDB takes several, but not every change can be among them.
-        (Engine::Sqlite | Engine::SqlServer | Engine::Cockroach, clauses) => {
+        (Engine::Sqlite | Engine::SqlServer | Engine::Cockroach | Engine::Redshift, clauses) => {
             clauses.iter().map(|clause| format!("ALTER TABLE {table} {clause}")).collect()
         }
         (_, [clause]) => vec![format!("ALTER TABLE {table} {clause}")],
@@ -373,6 +385,7 @@ pub(crate) fn definition(engine: Engine, info: &ColumnInfo) -> String {
     }
     match engine {
         Engine::Postgres | Engine::Cockroach if info.identity => sql += " GENERATED BY DEFAULT AS IDENTITY",
+        Engine::Redshift if info.identity => sql += " GENERATED BY DEFAULT AS IDENTITY(1, 1)",
         Engine::SqlServer if info.identity => sql += " IDENTITY(1,1)",
         _ => {}
     }
@@ -436,6 +449,26 @@ fn keep_attributes(before: &ColumnInfo, info: &ColumnInfo) -> ColumnInfo {
     };
     let attributes = before.attributes.clone().filter(|_| family(before) == family(info));
     ColumnInfo { attributes, ..info.clone() }
+}
+
+/// The only thing that Redshift can change about a column besides its name.
+fn redshift_resize(before: &ColumnInfo, info: &ColumnInfo) -> Result<String, String> {
+    let engine = Engine::Redshift;
+    let is_text = |info: &ColumnInfo| matches!(Family::of(engine, &info.type_name), Family::Varchar(_));
+    let resized = ColumnInfo { type_name: info.type_name.clone(), name: info.name.clone(), ..before.clone() };
+    let is_only_size = ColumnInfo { comment: info.comment.clone(), ..resized } == *info;
+    if is_only_size && is_text(before) && is_text(info) {
+        return Ok(format!("ALTER COLUMN {} TYPE {}", identifier(engine, &before.name), info.type_name));
+    }
+    Err(format!(
+        "Amazon Redshift cannot change the column {} like this, only its name, or the length of a varchar",
+        identifier(engine, &before.name)
+    ))
+}
+
+/// Whether [`redshift_resize`] has made this statement.
+pub(crate) fn is_resize(sql: &str) -> bool {
+    sql.starts_with("ALTER TABLE ") && sql.contains(" ALTER COLUMN ") && sql.contains(" TYPE ")
 }
 
 /// What differs, as parts of an `ALTER TABLE`.

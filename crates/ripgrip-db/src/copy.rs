@@ -10,7 +10,7 @@ use crate::{
     Canceller, Collector, Column, ColumnInfo, DbError, Engine, ErrorKind, Finish, Flow, Outcome, Result, Session, Sink,
     Table, Value, Window,
     design::Design,
-    edit::{EditTarget, literal, overriding, qualified, quote},
+    edit::{self, EditTarget, literal, overriding, qualified, quote},
     import::{BATCH_BYTES, BATCH_ROWS, is_flag},
 };
 
@@ -51,6 +51,9 @@ impl TableCopy {
         // MySQL it has to differ from those of other tables.
         let same_names = (from.engine, &from.table) == (to.engine, &to.table) && from.schema != to.schema;
         let infos: Vec<ColumnInfo> = design.columns.iter().map(|column| column.info.clone()).collect();
+        if !to.engine.has_indexes() {
+            design.indexes.clear();
+        }
         design.indexes.retain_mut(|index| {
             if !same_names {
                 index.name.clear();
@@ -152,7 +155,7 @@ impl Session {
         let result = match filled {
             Ok(outcome) => self.exec(&accept).await.map(|()| outcome),
             Err(error) => {
-                let _ = self.exec(&undo).await;
+                let error = self.undo_step(&undo, error).await;
                 if self.engine() == Engine::SqlServer {
                     // Undoing does not turn this off again.
                     let _ = self.exec(&format!("SET IDENTITY_INSERT {table} OFF")).await;
@@ -422,6 +425,7 @@ impl Fit {
             Value::Number(text) if self.to == Engine::SqlServer && !self.is_flag && !self.family.is_number() => {
                 Value::Text(text)
             }
+            value if self.to == Engine::Redshift && self.family == Family::Json => edit::super_value("super", value),
             // PostgreSQL takes a text for any type, but not a number for a text or a boolean.
             Value::Number(text) if is_postgres && !self.family.is_number() => Value::Text(text),
             // The others store UTC when they get a time from PostgreSQL, so this is the way back.
@@ -539,6 +543,9 @@ impl Family {
                 _ => {}
             }
         }
+        if engine == Engine::Redshift && matches!(base.trim(), "super" | "hllsketch") {
+            return Family::Json;
+        }
         let is_unsigned = name.contains("unsigned");
         match base.trim().trim_end_matches(" unsigned") {
             "boolean" | "bool" => Family::Bool,
@@ -562,7 +569,8 @@ impl Family {
             "character" | "char" => Family::Char(length.unwrap_or(1)),
             "character varying" | "varchar" => length.map_or(Family::Text, Family::Varchar),
             "bit" if engine == Engine::Mysql => Family::Bytes,
-            "bytea" | "binary" | "varbinary" | "tinyblob" | "blob" | "mediumblob" | "longblob" => Family::Bytes,
+            "bytea" | "varbyte" | "binary varying" | "binary" | "varbinary" | "tinyblob" | "blob" | "mediumblob"
+            | "longblob" => Family::Bytes,
             "date" => Family::Date,
             "time" | "time without time zone" => Family::Time,
             "timestamp with time zone" => Family::Moment,
@@ -619,6 +627,19 @@ impl Family {
                 Family::Moment => "timestamp with time zone".into(),
                 Family::Json => "jsonb".into(),
                 Family::Uuid => "uuid".into(),
+            },
+            (Engine::Redshift, family) => match family {
+                Family::Json => "super".into(),
+                Family::Bytes => "varbyte(1024000)".into(),
+                Family::Uuid => "character varying(36)".into(),
+                // Without digits, it would keep none after the point.
+                Family::Decimal(digits) => with("numeric", &digits.clone().or(Some("38,10".into()))),
+                // It counts bytes and not letters, and `text` only has 256 of them.
+                Family::Char(length) | Family::Varchar(length) if *length <= 65_535 / 4 => {
+                    format!("character varying({})", length * 4)
+                }
+                Family::Char(_) | Family::Varchar(_) | Family::Text => "character varying(65535)".into(),
+                family => family.name(Engine::Postgres, is_indexed),
             },
             (Engine::Mysql, family) => match family {
                 Family::Bool => "tinyint(1)".into(),
@@ -740,12 +761,14 @@ fn convert_default(from: Engine, to: Engine, sql: &str, family: &Family) -> Opti
     let first = words.first()?.to_ascii_lowercase();
     let is_now = match from {
         Engine::SqlServer => matches!(first.as_str(), "getdate" | "sysdatetime" | "sysdatetimeoffset"),
+        Engine::Redshift => matches!(first.as_str(), "getdate" | "sysdate" | "now"),
         _ => first == "now",
     };
     if is_now || first == "current_timestamp" {
         return match (to, family) {
             (Engine::Mysql, Family::Timestamp | Family::Moment) => Some("CURRENT_TIMESTAMP(6)".into()),
             (Engine::SqlServer, Family::Moment) => Some("SYSDATETIMEOFFSET()".into()),
+            (Engine::Redshift, Family::Timestamp | Family::Moment) => Some("GETDATE()".into()),
             (_, Family::Timestamp | Family::Moment) => Some("CURRENT_TIMESTAMP".into()),
             _ => None,
         };
@@ -755,8 +778,8 @@ fn convert_default(from: Engine, to: Engine, sql: &str, family: &Family) -> Opti
     let plain = word.trim_matches('\'');
     if *family == Family::Bool {
         return match (plain.to_ascii_lowercase().as_str(), to) {
-            ("true" | "1" | "t", Engine::Postgres | Engine::Cockroach) => Some("true".into()),
-            ("false" | "0" | "f", Engine::Postgres | Engine::Cockroach) => Some("false".into()),
+            ("true" | "1" | "t", to) if to.is_postgres_like() => Some("true".into()),
+            ("false" | "0" | "f", to) if to.is_postgres_like() => Some("false".into()),
             ("true" | "1" | "t", _) => Some("1".into()),
             ("false" | "0" | "f", _) => Some("0".into()),
             _ => None,
@@ -774,7 +797,7 @@ pub(crate) fn string_value(engine: Engine, sql: &str) -> Option<String> {
     let sql = if engine == Engine::SqlServer { sql.strip_prefix(['N', 'n']).unwrap_or(sql) } else { sql };
     // As in e'it\'s', which is how CockroachDB writes a quote.
     let escaped = if engine.is_postgres_like() { sql.strip_prefix(['E', 'e']) } else { None };
-    let has_escapes = engine == Engine::Mysql || escaped.is_some();
+    let has_escapes = matches!(engine, Engine::Mysql | Engine::Redshift) || escaped.is_some();
     let sql = escaped.unwrap_or(sql);
     let mut left = sql.strip_prefix('\'')?.strip_suffix('\'')?.chars();
     let mut text = String::new();

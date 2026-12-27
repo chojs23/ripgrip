@@ -550,6 +550,20 @@ fn common_types(engine: Engine) -> Vec<SharedString> {
             "jsonb",
             "bytea",
         ],
+        Engine::Redshift => &[
+            "bigint",
+            "integer",
+            "varchar(255)",
+            "varchar(max)",
+            "boolean",
+            "numeric(10,2)",
+            "double precision",
+            "date",
+            "timestamp",
+            "timestamptz",
+            "super",
+            "varbyte(1024)",
+        ],
         Engine::Mysql => &[
             "int",
             "bigint",
@@ -616,6 +630,8 @@ impl Render for TableForm {
             (Section::Indexes, tr!("Indexes"), IconName::List, self.indexes.len()),
             (Section::ForeignKeys, tr!("Foreign Keys"), IconName::Link, self.keys.len()),
         ];
+        let is_offered = |section| section != Section::Indexes || self.engine.has_indexes();
+        let sections = sections.into_iter().filter(|(section, ..)| is_offered(*section));
         let tabs = sections.map(|(section, title, icon, count)| {
             let title = if count == 0 { title.to_owned() } else { format!("{title} {count}") };
             tab(title.clone().into(), icon, colors.text_muted, title.into(), self.section == section, cx).on_click(

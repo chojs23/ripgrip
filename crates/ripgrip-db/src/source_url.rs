@@ -28,6 +28,7 @@ impl DataSource {
         };
         match self.engine {
             Engine::Postgres | Engine::Cockroach => place("postgresql"),
+            Engine::Redshift => place("redshift"),
             Engine::Mysql => place("mysql"),
             Engine::Redis => place(if self.tls.insists() { "rediss" } else { "redis" }),
             Engine::MongoDb => place(if self.is_cluster { "mongodb+srv" } else { "mongodb" }),
@@ -62,6 +63,7 @@ impl DataSource {
         let engine = match scheme.split('+').next().unwrap_or_default() {
             "postgres" | "postgresql" => self.engine_behind(rest),
             "cockroachdb" | "cockroach" => Engine::Cockroach,
+            "redshift" => Engine::Redshift,
             "mysql" | "mariadb" => Engine::Mysql,
             "sqlite" | "sqlite3" => Engine::Sqlite,
             "redis" | "rediss" => Engine::Redis,
@@ -101,6 +103,9 @@ impl DataSource {
         let (host, port) = host_and_port(server.rsplit_once('@').map_or(server, |(_, server)| server));
         if port == Some("26257") || host.ends_with(".cockroachlabs.cloud") {
             return Engine::Cockroach;
+        }
+        if port == Some("5439") || [".redshift.", ".redshift-serverless."].iter().any(|part| host.contains(part)) {
+            return Engine::Redshift;
         }
         if self.engine.is_postgres_like() { self.engine } else { Engine::Postgres }
     }
@@ -155,7 +160,7 @@ impl DataSource {
 /// Whether [`tls_mode`] reads this option. The name is in lower case.
 fn says_tls(engine: Engine, option: &str) -> bool {
     match engine {
-        Engine::Postgres | Engine::Cockroach => matches!(option, "sslmode" | "ssl"),
+        engine if engine.is_postgres_like() => matches!(option, "sslmode" | "ssl"),
         Engine::Mysql => matches!(option, "ssl-mode" | "sslmode" | "usessl" | "requiressl" | "verifyservercertificate"),
         Engine::SqlServer => matches!(option, "encrypt" | "trustservercertificate"),
         Engine::MongoDb => {
@@ -186,7 +191,7 @@ fn tls_mode(engine: Engine, options: &[(&str, String)]) -> Option<TlsMode> {
     }
     let encrypts = |is_on: bool, checks: TlsMode| if is_on { checks } else { TlsMode::Disable };
     match engine {
-        Engine::Postgres | Engine::Cockroach => Some(encrypts(is_on("ssl")?, TlsMode::VerifyFull)),
+        engine if engine.is_postgres_like() => Some(encrypts(is_on("ssl")?, TlsMode::VerifyFull)),
         Engine::Mysql => match (is_on("useSSL"), is_on("requireSSL"), is_on("verifyServerCertificate")) {
             (Some(false), ..) => Some(TlsMode::Disable),
             (_, _, Some(true)) => Some(TlsMode::VerifyCa),
@@ -284,6 +289,12 @@ mod tests {
             "application_name",
         );
         same("postgresql+psycopg2://[::1]:5433/shop", "Postgres   ::1:5433 shop", TlsMode::Prefer, "");
+        same(
+            "jdbc:redshift://shop.abc.eu-west-1.redshift.amazonaws.com:5440/dev?ssl=true",
+            "Redshift   shop.abc.eu-west-1.redshift.amazonaws.com:5440 dev",
+            TlsMode::VerifyFull,
+            "",
+        );
         same("jdbc:mysql://db:3307/shop?user=neo&password=a%26b", "Mysql neo a&b db:3307 shop", TlsMode::Prefer, "");
         same("jdbc:aws-wrapper:mysql://db/shop?useSSL=false", "Mysql   db:3306 shop", TlsMode::Disable, "");
         same("mariadb://neo:a@b@db", "Mysql neo a@b db:3306 ", TlsMode::Prefer, "");
@@ -315,6 +326,7 @@ mod tests {
         for url in [
             "postgresql://neo%40work@db.example.com:5432/my%20shop",
             "postgresql://neo@db.example.com:26257/shop",
+            "redshift://neo@db.example.com:5439/dev",
             "mysql://[::1]:3307",
             "redis://cache:6379/2",
             "mongodb://db:27017/가게",

@@ -222,12 +222,14 @@ impl FieldGuess {
         // An empty text is no number.
         let kind = self.kind.filter(|_| empty_is_null || !self.has_empty).unwrap_or(Kind::Text);
         let (whole, fraction) = self.digits;
-        let most = if engine == Engine::SqlServer { 38 } else { 65 };
+        let most = if engine == Engine::Mysql { 65 } else { 38 };
         let family = match kind {
             Kind::Bool => Family::Bool,
             Kind::Integer(bytes) => Family::Integer(bytes),
             // These have to know the digits, and have a limit for them.
-            Kind::Decimal if !matches!(engine, Engine::Mysql | Engine::SqlServer) => Family::Decimal(None),
+            Kind::Decimal if !matches!(engine, Engine::Mysql | Engine::SqlServer | Engine::Redshift) => {
+                Family::Decimal(None)
+            }
             Kind::Decimal if whole + fraction <= most && fraction <= 30 => {
                 Family::Decimal(Some(format!("{},{fraction}", (whole + fraction).max(10 + fraction).min(most))))
             }

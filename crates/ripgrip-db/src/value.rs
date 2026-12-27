@@ -14,7 +14,7 @@ pub enum Value {
     /// `true`, a list, a map, a set or a type of MongoDB, written as in [`crate::document`].
     ///
     /// Only DynamoDB and MongoDB have them. There the types belong to the values and not to the columns, and
-    /// a text can look the same.
+    /// a text can look the same. For Redshift, it is JSON on its way into a `SUPER`.
     Document(String),
 }
 

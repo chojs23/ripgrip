@@ -110,6 +110,7 @@ impl Fixture {
                 }
                 source.database = std::mem::replace(&mut schema, "dbo".into());
             }
+            Engine::Redshift => unreachable!("there is no server of it to test with"),
             Engine::Redis | Engine::DynamoDb | Engine::MongoDb => unreachable!("they have tests of their own"),
         }
         if engine == Engine::Mysql {
@@ -141,6 +142,7 @@ impl Fixture {
             Engine::Mysql => "INT AUTO_INCREMENT PRIMARY KEY",
             Engine::Sqlite => "INTEGER PRIMARY KEY",
             Engine::SqlServer => "INT IDENTITY PRIMARY KEY",
+            Engine::Redshift => unreachable!("there is no server of it to test with"),
             Engine::Redis | Engine::DynamoDb | Engine::MongoDb => unreachable!("they have tests of their own"),
         };
         run(&mut session, &format!("CREATE TABLE customers (id {key}, email VARCHAR(100) NOT NULL, notes TEXT)")).await;
@@ -888,6 +890,7 @@ async fn copies_a_table_to_another_database(server: Server) {
         Engine::Mysql => ("INT AUTO_INCREMENT PRIMARY KEY", "DATETIME", "BLOB"),
         Engine::Sqlite => ("INTEGER PRIMARY KEY", "TIMESTAMP", "BLOB"),
         Engine::SqlServer => ("INT IDENTITY PRIMARY KEY", "DATETIME2", "VARBINARY(MAX)"),
+        Engine::Redshift => unreachable!("there is no server of it to test with"),
         Engine::Redis | Engine::DynamoDb | Engine::MongoDb => unreachable!("they have tests of their own"),
     };
     let create = format!(
@@ -1004,6 +1007,7 @@ async fn makes_the_rows_of_a_table_like_another(server: Server) {
         Engine::Mysql => ("INT AUTO_INCREMENT PRIMARY KEY", "DATETIME(3)", "JSON"),
         Engine::Sqlite => ("INTEGER PRIMARY KEY", "TIMESTAMP", "JSON"),
         Engine::SqlServer => ("INT IDENTITY PRIMARY KEY", "DATETIME2(3)", "NVARCHAR(MAX)"),
+        Engine::Redshift => unreachable!("there is no server of it to test with"),
         Engine::Redis | Engine::DynamoDb | Engine::MongoDb => unreachable!("they have tests of their own"),
     };
     let create = format!(

@@ -169,7 +169,7 @@ pub(crate) fn name_inside(engine: Engine, schema: &str, name: &str) -> String {
 pub fn enter(engine: Engine, schema: &str) -> Option<String> {
     let name = identifier(engine, schema);
     match engine {
-        Engine::Postgres | Engine::Cockroach => Some(format!("SET search_path = {name}")),
+        Engine::Postgres | Engine::Cockroach | Engine::Redshift => Some(format!("SET search_path = {name}")),
         Engine::Mysql => Some(format!("USE {name}")),
         Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => None,
     }
@@ -190,7 +190,9 @@ impl Session {
             Engine::Mysql => self.mysql_structure(&mut structure).await?,
             Engine::Sqlite => self.sqlite_structure(&mut structure).await?,
             Engine::SqlServer => self.mssql_structure(&mut structure).await?,
-            engine @ (Engine::Redis | Engine::DynamoDb | Engine::MongoDb) => return Err(not_relational(engine)),
+            engine @ (Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb) => {
+                return Err(not_relational(engine));
+            }
         }
         structure.objects = in_order(structure.objects, self.engine().dialect());
         Ok(structure)

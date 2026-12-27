@@ -20,7 +20,7 @@ use tokio_postgres_rustls::MakeRustlsConnect;
 use super::connection_error;
 use crate::{
     Column, DataSource, DbError, Engine, ErrorKind, Finish, Flow, Origin, Result, Sink, TlsMode, Value, ValueKind,
-    Window, tls::Tls,
+    Window, redshift, tls::Tls,
 };
 
 /// Rows per round trip when there is no limit.
@@ -30,8 +30,10 @@ pub struct Connection {
     client: Client,
     tls: MakeRustlsConnect,
     notices: Arc<Notices>,
-    /// CockroachDB has them too, but nobody can cancel a query that runs inside of one.
+    /// CockroachDB has them too, but nobody can cancel a query that runs inside of one. Those of Redshift
+    /// keep the whole result on the leader node.
     has_cursors: bool,
+    is_redshift: bool,
 }
 
 /// What the server says while a statement runs.
@@ -112,7 +114,8 @@ impl Connection {
         config.password(password.unwrap_or_default());
 
         let tls = MakeRustlsConnect::new(Tls::load(source).await?.config()?);
-        let (client, mut connection) = config.connect(tls.clone()).await.map_err(error)?;
+        let connected = config.connect(tls.clone()).await.map_err(error).map_err(redshift::explain_login);
+        let (client, mut connection) = connected?;
 
         // The connection future does the socket work and ends when `client` is
         // dropped. Connection errors also reach the statement that is waiting.
@@ -127,9 +130,21 @@ impl Connection {
         });
 
         if source.read_only {
-            client.batch_execute("SET default_transaction_read_only = on").await.map_err(error)?;
+            let read_only = match source.engine {
+                Engine::Redshift => "SET readonly = 1",
+                _ => "SET default_transaction_read_only = on",
+            };
+            client.batch_execute(read_only).await.map_err(error)?;
         }
-        Ok(Self { client, tls, notices, has_cursors: source.engine == Engine::Postgres })
+        let is_redshift = source.engine == Engine::Redshift;
+        if is_redshift {
+            // The driver asks the server about types that it does not know, first in a way that only newer
+            // servers understand. Such an error would break an open transaction, so it has to happen now.
+            for sql in ["SELECT NULL::pg_catalog.tinterval", "SELECT JSON_PARSE('null')"] {
+                let _ = client.prepare(sql).await;
+            }
+        }
+        Ok(Self { client, tls, notices, has_cursors: source.engine == Engine::Postgres, is_redshift })
     }
 
     pub fn canceller(&self) -> Canceller {
@@ -179,7 +194,9 @@ impl Connection {
             self.fetch_cursor(sql, columns, in_transaction, window, sink).await?;
             return Ok(Finish::Rows);
         }
-        let page = if with_cursor { page_of(sql, window) } else { None };
+        let dialect = if self.is_redshift { Dialect::Redshift } else { Dialect::Postgres };
+        // Without columns it is a `SELECT INTO`, which has to take all rows.
+        let page = if with_cursor && !columns.is_empty() { page_of(sql, dialect, window) } else { None };
         // A query with a limit of its own is read from the start.
         let mut skipped = if with_cursor && page.is_none() { window.offset } else { 0 };
 
@@ -195,7 +212,9 @@ impl Connection {
         while let Some(message) = stream.next().await {
             match message.map_err(|e| error_in(e, sql))? {
                 SimpleQueryMessage::Row(_) if skipped > 0 => skipped -= 1,
-                SimpleQueryMessage::Row(row) if flow == Flow::Continue => flow = sink.row(values(&row, &kinds)?)?,
+                SimpleQueryMessage::Row(row) if flow == Flow::Continue => {
+                    flow = sink.row(values(&row, &kinds, self.is_redshift)?)?;
+                }
                 SimpleQueryMessage::CommandComplete(count) => affected = count,
                 _ => {}
             }
@@ -285,7 +304,7 @@ impl Connection {
             for message in self.client.simple_query(&fetch).await.map_err(error)? {
                 if let SimpleQueryMessage::Row(row) = message {
                     count += 1;
-                    if sink.row(values(&row, &kinds)?)? == Flow::Stop {
+                    if sink.row(values(&row, &kinds, false)?)? == Flow::Stop {
                         return Ok(());
                     }
                 }
@@ -299,10 +318,10 @@ impl Connection {
 
 /// The query with the limits of a page, and one more row to tell whether there is another page. `None` if
 /// it has limits of its own, or locks what it reads.
-fn page_of(sql: &str, window: Window) -> Option<String> {
+fn page_of(sql: &str, dialect: Dialect, window: Window) -> Option<String> {
     let limit = window.limit?;
     let (mut depth, mut end) = (0, 0);
-    for token in tokenize(sql, Dialect::Postgres).into_iter().filter(|token| !token.is_trivia()) {
+    for token in tokenize(sql, dialect).into_iter().filter(|token| !token.is_trivia()) {
         let text = &sql[token.range()];
         match text {
             "(" => depth += 1,
@@ -312,7 +331,9 @@ fn page_of(sql: &str, window: Window) -> Option<String> {
         }
         let is_word = matches!(token.kind, TokenKind::Keyword | TokenKind::Ident);
         let ends_query = ["LIMIT", "OFFSET", "FETCH", "FOR"].iter().any(|word| text.eq_ignore_ascii_case(word));
-        if depth == 0 && is_word && ends_query {
+        // As in `SELECT TOP 10`. For PostgreSQL, this is a name.
+        let is_top = token.kind == TokenKind::Keyword && text.eq_ignore_ascii_case("TOP");
+        if depth == 0 && is_word && (ends_query || is_top) {
             return None;
         }
         end = token.end;
@@ -327,7 +348,8 @@ fn origin_id(column: &tokio_postgres::Column) -> Option<OriginId> {
     Some((column.table_oid()?.to_string(), column.column_id()?.to_string()))
 }
 
-fn values(row: &SimpleQueryRow, kinds: &[ValueKind]) -> Result<Vec<Value>> {
+/// Redshift writes bytes as hexadecimal digits, and nothing in front of them.
+fn values(row: &SimpleQueryRow, kinds: &[ValueKind], has_bare_bytes: bool) -> Result<Vec<Value>> {
     kinds
         .iter()
         .enumerate()
@@ -338,6 +360,7 @@ fn values(row: &SimpleQueryRow, kinds: &[ValueKind]) -> Result<Vec<Value>> {
                 ValueKind::Bool => Value::Text(if text == "t" { "true" } else { "false" }.to_owned()),
                 ValueKind::Binary => text
                     .strip_prefix("\\x")
+                    .or_else(|| has_bare_bytes.then_some(text))
                     .and_then(crate::value::unhex)
                     .map_or_else(|| Value::Text(text.to_owned()), Value::Bytes),
                 _ => Value::Text(text.to_owned()),
@@ -355,8 +378,8 @@ fn value_kind(type_name: &str) -> ValueKind {
     match type_name {
         "int2" | "int4" | "int8" | "float4" | "float8" | "numeric" | "oid" => ValueKind::Number,
         "bool" => ValueKind::Bool,
-        "json" | "jsonb" => ValueKind::Json,
-        "bytea" => ValueKind::Binary,
+        "json" | "jsonb" | "super" => ValueKind::Json,
+        "bytea" | "varbyte" => ValueKind::Binary,
         "date" | "time" | "timetz" | "timestamp" | "timestamptz" | "interval" => ValueKind::DateTime,
         "text" | "varchar" | "bpchar" | "char" | "name" | "citext" => ValueKind::Text,
         _ => ValueKind::Other,

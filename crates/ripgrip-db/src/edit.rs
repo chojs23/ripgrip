@@ -97,6 +97,16 @@ impl RowKey {
                 let (name, literal) = (quote(engine, name), literal(engine, value));
                 match (value, engine) {
                     (Value::Null, _) => format!("{name} IS NULL"),
+                    (_, Engine::Redshift) => match type_name.as_str() {
+                        "super" => format!("JSON_SERIALIZE({name}) = {literal}"),
+                        "geometry" => format!("ST_AsHexEWKB({name}) = {literal}"),
+                        // Not every type becomes a text there. But a text without a type becomes whatever it is
+                        // compared with, and a number would have to be exactly the same.
+                        _ if self.whole_row && !matches!(value, Value::Bytes(_)) => {
+                            format!("{name} = {}", text_literal(engine, value))
+                        }
+                        _ => format!("{name} = {literal}"),
+                    },
                     // Types like json have no equality operator there.
                     (_, Engine::Postgres | Engine::Cockroach) if self.whole_row => {
                         format!("{name}::text = {literal_text}", literal_text = text_literal(engine, value))
@@ -259,7 +269,16 @@ fn family(type_name: &str) -> &str {
 pub fn exact(engine: Engine, column: &Column, old: Option<&Value>, value: &Value) -> Value {
     match engine {
         Engine::MongoDb => shell::exact(exact_type(column, old), value).into(),
+        Engine::Redshift => super_value(&column.type_name, value.clone()),
         _ => value.clone(),
+    }
+}
+
+/// A type `SUPER` takes a text as it is, and not as the JSON that is in it.
+pub(crate) fn super_value(type_name: &str, value: Value) -> Value {
+    match value {
+        Value::Text(json) if type_name.eq_ignore_ascii_case("super") => Value::Document(json),
+        value => value,
     }
 }
 
@@ -344,7 +363,7 @@ pub fn quote(engine: Engine, name: &str) -> String {
     match engine {
         Engine::Mysql => format!("`{}`", name.replace('`', "``")),
         Engine::SqlServer => format!("[{}]", name.replace(']', "]]")),
-        Engine::Postgres | Engine::Cockroach | Engine::Sqlite | Engine::Redis | Engine::DynamoDb => {
+        Engine::Postgres | Engine::Cockroach | Engine::Redshift | Engine::Sqlite | Engine::Redis | Engine::DynamoDb => {
             format!("\"{}\"", name.replace('"', "\"\""))
         }
         Engine::MongoDb => Node::String(name.into()).to_shell(),
@@ -382,6 +401,8 @@ pub fn literal(engine: Engine, value: &Value) -> String {
         Value::Number(text) if engine == Engine::Sqlite && text == "inf" => "9e999".into(),
         Value::Number(text) if engine == Engine::Sqlite && text == "-inf" => "-9e999".into(),
         Value::Bytes(bytes) if engine == Engine::SqlServer => format!("0x{}", hex(bytes)),
+        Value::Bytes(bytes) if engine == Engine::Redshift => format!("TO_VARBYTE('{}', 'hex')", hex(bytes)),
+        Value::Document(_) if engine == Engine::Redshift => format!("JSON_PARSE({})", text_literal(engine, value)),
         Value::Bytes(bytes) if !engine.is_postgres_like() => format!("X'{}'", hex(bytes)),
         _ => text_literal(engine, value),
     }
@@ -393,9 +414,10 @@ fn text_literal(engine: Engine, value: &Value) -> String {
         Value::Number(text) | Value::Text(text) | Value::Document(text) => text.replace('\'', "''"),
         Value::Bytes(bytes) => format!("\\x{}", hex(bytes)),
     };
-    // Sessions never turn on NO_BACKSLASH_ESCAPES, so MySQL always reads `\` as an escape.
+    // Sessions never turn on NO_BACKSLASH_ESCAPES, so MySQL always reads `\` as an escape. Redshift has kept
+    // this from the old PostgreSQL.
     match engine {
-        Engine::Mysql => format!("'{}'", text.replace('\\', "\\\\")),
+        Engine::Mysql | Engine::Redshift => format!("'{}'", text.replace('\\', "\\\\")),
         // Without the N, letters that the code page of the server does not have get lost.
         Engine::SqlServer => format!("N'{text}'"),
         _ => format!("'{text}'"),

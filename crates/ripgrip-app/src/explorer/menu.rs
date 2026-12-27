@@ -348,12 +348,12 @@ fn open_menu(
             .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
             .when(engine.is_relational(), |menu| {
                 let schema = name.clone();
-                menu.item(item(
-                    tr!("Show Diagram"),
-                    Action::ShowDiagram { source, schema: schema.clone(), table: None },
-                ))
-                .item(item(tr!("Compare Structure…"), Action::CompareStructure { source, schema: schema.clone() }))
-                .item(item(tr!("Dump to SQL File…"), Action::Dump { source, schema, table: None }))
+                menu.item(item(tr!("Show Diagram"), Action::ShowDiagram { source, schema, table: None }))
+            })
+            .when(engine.has_structure(), |menu| {
+                let schema = name.clone();
+                menu.item(item(tr!("Compare Structure…"), Action::CompareStructure { source, schema: schema.clone() }))
+                    .item(item(tr!("Dump to SQL File…"), Action::Dump { source, schema, table: None }))
             })
             .item(item(tr!("Hide Schema"), Action::HideSchema { source, schema: name.clone() }))
             .separator()
@@ -381,7 +381,9 @@ fn open_menu(
                     let diagram = Action::ShowDiagram { source, schema: schema.clone(), table: table.clone() };
                     menu.item(item(tr!("Show Diagram"), diagram))
                         .item(item(tr!("Compare Data…"), Action::CompareRows { source, table: object.clone() }))
-                        .item(item(tr!("Dump to SQL File…"), Action::Dump { source, schema, table }))
+                        .when(engine.has_structure(), |menu| {
+                            menu.item(item(tr!("Dump to SQL File…"), Action::Dump { source, schema, table }))
+                        })
                 })
                 .separator()
                 .item(item(tr!("Copy Name"), Action::Copy(object.name.clone())))

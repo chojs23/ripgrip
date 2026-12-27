@@ -1,8 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, btree_map::Entry};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{DbError, Engine, ErrorKind, Result, Value};
+use crate::{DbError, Engine, ErrorKind, Result, Value, redshift};
 
 /// The structure of a database, loaded once per connection and on refresh.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -166,6 +166,7 @@ impl CatalogQueries {
     pub fn new(engine: Engine, schemas: &[String], database: &str) -> Self {
         match engine {
             Engine::Postgres | Engine::Cockroach => postgres(engine),
+            Engine::Redshift => redshift::catalog(),
             Engine::Mysql => mysql(database),
             Engine::Sqlite => sqlite(schemas),
             Engine::SqlServer => mssql(),
@@ -192,7 +193,8 @@ impl Assembler {
         for row in rows {
             let Some(schema) = self.schemas.iter().position(|s| s.name == text(row, 0)) else { continue };
             let tables = &mut self.schemas[schema].tables;
-            self.tables.insert((text(row, 0), text(row, 1)), (schema, tables.len()));
+            let Entry::Vacant(place) = self.tables.entry((text(row, 0), text(row, 1))) else { continue };
+            place.insert((schema, tables.len()));
             tables.push(Table {
                 name: text(row, 1),
                 kind: match text(row, 2).as_str() {
@@ -226,6 +228,16 @@ impl Assembler {
                 default_is_named: flag(row, 12),
             });
         }
+    }
+
+    /// Adds the columns of tables that have none yet.
+    pub fn more_columns(&mut self, rows: &[Row]) {
+        let is_empty = |row: &&Row| {
+            let place = self.tables.get(&(text(row, 0), text(row, 1)));
+            place.is_some_and(|&(schema, table)| self.schemas[schema].tables[table].columns.is_empty())
+        };
+        let rows: Vec<Row> = rows.iter().filter(is_empty).cloned().collect();
+        self.columns(&rows);
     }
 
     pub fn indexes(&mut self, rows: &[Row]) {

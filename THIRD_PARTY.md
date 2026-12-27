@@ -19,7 +19,7 @@ of the app contains it, together with this file.
 | System libraries of Ubuntu, such as OpenSSL and libxkbcommon | Only in the AppImage | Texts in its folder `usr/share/doc` |
 | [openidea](https://github.com/l0ng-ai/openidea) | Colour values and sizes of the Islands themes, in `theme.rs` | Apache-2.0 |
 
-The names and logos of PostgreSQL, CockroachDB, MySQL, MariaDB, SQLite, Redis, Amazon DynamoDB,
+The names and logos of PostgreSQL, CockroachDB, Amazon Redshift, MySQL, MariaDB, SQLite, Redis, Amazon DynamoDB,
 Microsoft SQL Server and MongoDB are trademarks of their owners. They only say which database a data source is.
 None of the owners has a part in this app or recommends it.
 

@@ -238,7 +238,11 @@ impl Render for RemoveForm {
                 (tr!("All rows of the table are deleted."), tr!("Empty the tables that refer to it too"))
             }
         };
-        let cascade = change::can_cascade(self.engine).then(|| {
+        let can_cascade = match self.removal {
+            Removal::Drop(_) => change::can_cascade(self.engine),
+            Removal::Truncate(_) => change::can_empty_others(self.engine),
+        };
+        let cascade = can_cascade.then(|| {
             Checkbox::new("cascade").label(others).checked(self.cascade).on_change(cx.listener(|form, on, _, cx| {
                 form.cascade = *on;
                 cx.notify();
