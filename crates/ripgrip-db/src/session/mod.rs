@@ -1,3 +1,4 @@
+mod checkup;
 mod dynamodb;
 mod items;
 mod keep;
@@ -31,6 +32,7 @@ use crate::{
     Catalog, Collector, Column, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Plan, Result, ResultSet,
     Secret, Value, Window,
     catalog::{self, Assembler, CatalogQueries, text},
+    change,
     channels::Heard,
     cluster, design,
     documents::DocumentImport,
@@ -717,6 +719,10 @@ impl Session {
             && first == rebuild::KEYS_OFF
         {
             return self.execute_without_keys(rest).await;
+        }
+        // Such a statement of PostgreSQL cannot be in a transaction.
+        if change::commits_each(self.engine, statements) && self.engine == Engine::Postgres {
+            return self.run_each(statements, false).await;
         }
         self.run_together(statements, false).await
     }

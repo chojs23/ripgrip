@@ -439,6 +439,7 @@ impl TableTab {
             | Event::Published(_)
             | Event::Groups(_)
             | Event::Status(_)
+            | Event::CheckedUp(_)
             | Event::Stopped { .. } => {}
         }
     }

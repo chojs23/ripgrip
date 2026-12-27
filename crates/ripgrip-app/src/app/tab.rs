@@ -9,6 +9,7 @@ use ripgrip_db::{DataSource, SavedTab, TabContent, diagram::Scope};
 use crate::{
     app::waiting::WaitingTab,
     channels_tab::ChannelsTab,
+    checkup_tab::CheckupTab,
     compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
     console::ConsoleTab,
@@ -42,6 +43,7 @@ pub enum Tab {
     Channels(Entity<ChannelsTab>),
     Debug(Entity<DebugTab>),
     Status(Entity<StatusTab>),
+    Checkup(Entity<CheckupTab>),
     /// Becomes one of the others when the user looks at it.
     Waiting(Entity<WaitingTab>),
 }
@@ -62,6 +64,7 @@ macro_rules! with_view {
             Tab::Channels($view) => $result,
             Tab::Debug($view) => $result,
             Tab::Status($view) => $result,
+            Tab::Checkup($view) => $result,
             Tab::Waiting($view) => $result,
         }
     };
@@ -98,6 +101,7 @@ impl Tab {
             Tab::Channels(tab) => &tab.read(cx).source,
             Tab::Debug(tab) => &tab.read(cx).source,
             Tab::Status(tab) => &tab.read(cx).source,
+            Tab::Checkup(tab) => &tab.read(cx).source,
             Tab::Waiting(tab) => tab.read(cx).source(),
         }
     }
@@ -119,6 +123,7 @@ impl Tab {
             | Tab::Channels(_)
             | Tab::Debug(_)
             | Tab::Status(_)
+            | Tab::Checkup(_)
             | Tab::Waiting(_) => None,
         }
     }
@@ -150,6 +155,7 @@ impl Tab {
             Tab::Redis(_) => TabContent::Keys,
             Tab::Channels(_) => TabContent::Channels,
             Tab::Status(_) => TabContent::Status,
+            Tab::Checkup(_) => TabContent::Checkup,
             Tab::Waiting(tab) => return Some(tab.read(cx).saved.clone()),
             Tab::Compare(_) | Tab::CompareRows(_) | Tab::Undo(_) | Tab::Search(_) | Tab::Debug(_) => return None,
         };
@@ -209,6 +215,7 @@ impl Tab {
             Tab::Redis(tab) => Some(tab.read(cx).journal()),
             Tab::Channels(tab) => Some(tab.read(cx).journal()),
             Tab::Status(tab) => Some(tab.read(cx).journal()),
+            Tab::Checkup(tab) => Some(tab.read(cx).journal()),
             Tab::Search(tab) => tab.read(cx).journal.clone(),
             Tab::Debug(tab) => Some(tab.read(cx).journal.clone()),
             Tab::Ddl(_) | Tab::Compare(_) | Tab::CompareRows(_) | Tab::Undo(_) | Tab::Diagram(_) | Tab::Waiting(_) => {
@@ -252,6 +259,7 @@ pub fn icon(content: &TabContent) -> IconName {
         TabContent::Keys => IconName::KeyRound,
         TabContent::Channels => IconName::Radio,
         TabContent::Status => IconName::Activity,
+        TabContent::Checkup => IconName::ListChecks,
     }
 }
 
@@ -280,6 +288,7 @@ pub fn names(content: &TabContent, source: &DataSource) -> [String; 4] {
         TabContent::Keys => with_source(format!("db{}", source.database_number()), source),
         TabContent::Channels => with_source(tr!("{name} Channels", name = source.title()), source),
         TabContent::Status => with_source(tr!("{name} Status", name = source.title()), source),
+        TabContent::Checkup => with_source(tr!("{name} Check", name = source.title()), source),
     }
 }
 

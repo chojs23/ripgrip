@@ -540,14 +540,14 @@ fn waiting_fact(locks: &StatusList) -> Option<Fact> {
     Some(fact("Waiting for Locks", Measure::Count(waiting(locks))))
 }
 
-struct Row(Vec<Value>);
+pub(super) struct Row(pub Vec<Value>);
 
 impl Row {
-    fn text(&self, column: usize) -> String {
+    pub fn text(&self, column: usize) -> String {
         self.0.get(column).and_then(Value::display).unwrap_or_default()
     }
 
-    fn number(&self, column: usize) -> u64 {
+    pub fn number(&self, column: usize) -> u64 {
         self.text(column).parse().unwrap_or_default()
     }
 }

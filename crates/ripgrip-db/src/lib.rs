@@ -27,6 +27,7 @@ pub mod cell_file;
 pub mod change;
 pub mod channels;
 pub mod chart;
+pub mod checkup;
 pub mod client_tools;
 pub mod cloud;
 mod cluster;

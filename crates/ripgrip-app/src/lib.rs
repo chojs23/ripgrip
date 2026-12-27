@@ -13,6 +13,7 @@ mod backend;
 mod change_dialog;
 mod channels_tab;
 mod chart;
+mod checkup_tab;
 mod clips;
 mod cloud_dialog;
 mod compare_rows_tab;

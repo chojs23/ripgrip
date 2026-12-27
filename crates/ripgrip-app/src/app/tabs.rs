@@ -17,6 +17,7 @@ use crate::{
         windows::{self, Windows},
     },
     channels_tab::ChannelsTab,
+    checkup_tab::CheckupTab,
     console::{ConsoleTab, Document, Edited},
     ddl_tab::DdlTab,
     diagram_tab::DiagramTab,
@@ -44,6 +45,7 @@ impl MainWindow {
             }
             Action::OpenKeys(source) => (source, TabContent::Keys),
             Action::ShowStatus(source) => (source, TabContent::Status),
+            Action::CheckUp(source) => (source, TabContent::Checkup),
             Action::ShowChannels(source) => (source, TabContent::Channels),
             Action::ShowDdl { source, object, .. } => (source, TabContent::Ddl(object)),
             Action::ShowDiagram { source, schema, table: Some(table) } => {
@@ -171,6 +173,10 @@ impl MainWindow {
             TabContent::Status => {
                 let tab = cx.new(|cx| StatusTab::new(&workspace, source, window, cx));
                 Tab::Status(self.follow(tab, window, cx))
+            }
+            TabContent::Checkup => {
+                let tab = cx.new(|cx| CheckupTab::new(&workspace, source, window, cx));
+                Tab::Checkup(self.follow(tab, window, cx))
             }
         };
         Ok(tab)

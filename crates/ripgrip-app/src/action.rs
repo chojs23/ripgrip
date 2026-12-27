@@ -92,6 +92,8 @@ pub enum Action {
     OpenKeys(Uuid),
     /// Shows how the server is doing.
     ShowStatus(Uuid),
+    /// Looks for missing and needless indexes.
+    CheckUp(Uuid),
     /// Shows the messages that go through channels of Redis.
     ShowChannels(Uuid),
     ShowDdl {

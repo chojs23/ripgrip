@@ -587,6 +587,7 @@ impl MainWindow {
             | Action::OpenTable { .. }
             | Action::OpenKeys(_)
             | Action::ShowStatus(_)
+            | Action::CheckUp(_)
             | Action::ShowChannels(_)
             | Action::ShowDiagram { .. } => {
                 if let Some(wanted) = self.wanted(action, cx) {
@@ -1580,7 +1581,10 @@ impl MainWindow {
             Some(Tab::Search(tab)) => tab.update(cx, |tab, cx| tab.find(window, cx)),
             Some(Tab::Channels(tab)) => tab.update(cx, |tab, cx| tab.listen(window, cx)),
             Some(Tab::Debug(tab)) => tab.update(cx, |tab, cx| tab.debug(Debug::Resume, window, cx)),
-            Some(Tab::Ddl(_) | Tab::Compare(_) | Tab::Diagram(_) | Tab::Status(_) | Tab::Waiting(_)) | None => {}
+            Some(
+                Tab::Ddl(_) | Tab::Compare(_) | Tab::Diagram(_) | Tab::Status(_) | Tab::Checkup(_) | Tab::Waiting(_),
+            )
+            | None => {}
         }
     }
 
@@ -1649,6 +1653,7 @@ impl MainWindow {
             Some(Tab::Diagram(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
             Some(Tab::Redis(tab)) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
             Some(Tab::Status(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
+            Some(Tab::Checkup(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
             Some(Tab::Channels(tab)) => tab.update(cx, |tab, cx| tab.reload(cx)),
             Some(Tab::Debug(tab)) => tab.update(cx, |tab, cx| tab.load(window, cx)),
             Some(Tab::Console(_) | Tab::Waiting(_)) | None => {}

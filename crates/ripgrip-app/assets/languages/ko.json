@@ -1455,7 +1455,19 @@
     "{program} also runs commands for this computer that are in a file": "{program}은(는) 파일에 든 이 컴퓨터용 명령도 실행합니다",
     "Rows changed by UPDATE and DELETE are kept on this computer for 7 days": "UPDATE와 DELETE로 바뀐 행을 이 컴퓨터에 7일 동안 저장합니다",
     "Example": "예시",
-    "Not used for localhost and SSH (see ~/.ssh/config). DynamoDB needs an HTTP proxy.": "localhost와 SSH(~/.ssh/config 참고)에는 쓰지 않습니다. DynamoDB에는 HTTP 프록시가 필요합니다."
+    "Not used for localhost and SSH (see ~/.ssh/config). DynamoDB needs an HTTP proxy.": "localhost와 SSH(~/.ssh/config 참고)에는 쓰지 않습니다. DynamoDB에는 HTTP 프록시가 필요합니다.",
+    "Check Database": "데이터베이스 점검",
+    "{name} Check": "{name} 점검",
+    "Create Index": "인덱스 만들기",
+    "Create Index…": "인덱스 만들기…",
+    "Drop Index…": "인덱스 삭제…",
+    "They slow down writing. A replica counts its own use, so look there as well.": "쓰기를 느리게 합니다. 복제 서버의 사용 횟수는 따로 세므로 그쪽도 확인하세요.",
+    "Another index starts with the same columns and can do the same": "다른 인덱스가 같은 컬럼으로 시작해서 같은 일을 할 수 있습니다",
+    "Do not block writing": "쓰기를 막지 않기",
+    "Takes longer. If it fails, an invalid index stays, which has to be dropped.": "더 오래 걸립니다. 실패하면 사용할 수 없는 인덱스가 남으니 삭제해야 합니다.",
+    "Foreign keys without an index. Deleting a row in the other table has to read this whole table.": "인덱스가 없는 외래 키입니다. 참조하는 테이블의 행을 지울 때마다 이 테이블 전체를 읽습니다.",
+    "Tables in which nothing tells two rows apart": "두 행을 구분할 방법이 없는 테이블입니다",
+    "Since {day}": "{day}부터"
   },
   "messages": {
     "another part of it writes too": "다른 부분에서도 데이터를 씁니다",
@@ -1959,6 +1971,11 @@
     "Only one statement at a time runs here": "여기서는 한 번에 한 문만 실행됩니다",
     "{word} can do more than read, so it does not run here": "{word}: 읽기 외의 일도 할 수 있어서 여기서는 실행하지 않습니다",
     "KEYS holds up the server while it goes through all keys. Use SCAN instead": "KEYS는 모든 키를 확인하는 동안 서버를 멈추게 합니다. 대신 SCAN을 쓰세요",
-    "{name} can show passwords, so it does not run here": "{name}: 비밀번호가 보일 수 있어서 여기서는 실행하지 않습니다"
+    "{name} can show passwords, so it does not run here": "{name}: 비밀번호가 보일 수 있어서 여기서는 실행하지 않습니다",
+    "Unused Indexes": "안 쓰는 인덱스",
+    "This server does not count how often it uses an index": "이 서버는 인덱스 사용 횟수를 세지 않습니다",
+    "Missing Indexes": "빠진 인덱스",
+    "No Primary Key": "기본 키 없음",
+    "Duplicates": "중복 인덱스"
   }
 }

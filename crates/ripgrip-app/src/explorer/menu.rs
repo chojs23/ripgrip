@@ -316,6 +316,9 @@ fn open_menu(
             .when(!joins, |menu| menu.item(item(tr!("Refresh"), Action::Refresh(source))))
             .when(has_schemas, |menu| menu.item(item(tr!("Choose Schemas…"), Action::ChooseSchemas(source))))
             .when(!joins, |menu| menu.item(item(tr!("Show Status"), Action::ShowStatus(source))))
+            .when(!joins && engine.can_check_up(), |menu| {
+                menu.item(item(tr!("Check Database"), Action::CheckUp(source)))
+            })
             .when(!joins && engine.can_undo(), |menu| {
                 menu.item(item(tr!("Undo Executed Changes…"), Action::ShowChanges(source)))
             })
@@ -337,6 +340,7 @@ fn open_menu(
             .item(item(tr!("Refresh"), Action::Refresh(source)))
             .when(has_schemas, |menu| menu.item(item(tr!("Choose Schemas…"), Action::ChooseSchemas(source))))
             .item(item(tr!("Show Status"), Action::ShowStatus(source)))
+            .when(engine.can_check_up(), |menu| menu.item(item(tr!("Check Database"), Action::CheckUp(source))))
             .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))
             .separator()
             .item(item(tr!("Copy Name"), Action::Copy(node.label.to_string()))),

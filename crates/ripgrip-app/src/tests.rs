@@ -3,6 +3,7 @@
 //! Set `RIPGRIP_SCREENSHOTS` to a folder to get a picture of each step.
 
 mod chart;
+mod checkup;
 mod clause_fields;
 mod cloud;
 mod cockroach;

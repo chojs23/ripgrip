@@ -14,7 +14,7 @@ use gpui_kit::{
     div,
     prelude::*,
 };
-use ripgrip_db::{DataSource, Engine, as_script};
+use ripgrip_db::{DataSource, Engine, as_script, change::commits_each};
 
 use crate::{
     backend::{Command, Event, SessionHandle},
@@ -188,7 +188,7 @@ impl<F: ChangeForm> ChangeDialog<F> {
                 let on_done = self.on_done.clone();
                 window.defer(cx, move |window, cx| on_done(window, cx));
             }
-            Err(error) if self.source.engine.commits_changes_of_structure() && self.statements.len() > 1 => {
+            Err(error) if self.statements.len() > 1 && commits_each(self.source.engine, &self.statements) => {
                 let note = tr!("The statements before this one have taken effect.");
                 self.error = Some(format!("{}\n{note}", error.message).into());
                 let id = self.source.id;

@@ -4,6 +4,7 @@
 //! `cargo test -p ripgrip-db -- --include-ignored`.
 
 use std::{
+    collections::HashSet,
     path::Path,
     sync::Arc,
     time::{Duration, Instant},
@@ -14,6 +15,7 @@ use ripgrip_db::{
     Finish, ForeignKey, Index, LineBreak, ObjectKind, Outcome, Reader, ResultSet, RoutineKind, Session, SqlLog, Ssh,
     Store, TableKind, TlsFiles, TlsMode, Tunnels, Value, ValueKind, Window,
     change::{self, Item, PartKind},
+    checkup::{self, Check, Finding},
     compare::{Change, Comparison},
     compare_rows::{RowChanges, RowComparison, RowDifference, RowDifferences, compare_rows},
     complete,
@@ -698,6 +700,62 @@ async fn finds_the_rows_that_belong_to_a_row(server: Server) {
         format!("{} WHERE {condition}", link.table)
     });
     assert_eq!(found.collect::<Vec<_>>(), ["customers WHERE id = 2", "orders WHERE customer_id = 2"]);
+}
+
+async fn finds_missing_and_needless_indexes(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.shop().await;
+    for sql in [
+        "CREATE TABLE visits (day INT)",
+        "CREATE INDEX orders_total ON orders (total)",
+        "CREATE INDEX orders_total_customer ON orders (total, customer_id)",
+    ] {
+        run(&mut session, sql).await;
+    }
+    let found = async |session: &mut Session| {
+        let catalog = session.introspect().await.unwrap();
+        let checkup = session.checkup(&catalog).await.unwrap();
+        let own = |finding: &Finding| finding.schema == fixture.schema;
+        let lists = checkup
+            .lists
+            .into_iter()
+            .map(|list| (list.check, list.findings.unwrap().into_iter().filter(own).collect::<Vec<_>>()));
+        lists.collect::<Vec<_>>()
+    };
+    let names = |lists: &[(Check, Vec<Finding>)], check| {
+        let list = lists.iter().find(|(other, _)| *other == check);
+        let name = |finding: &Finding| [&finding.table, &finding.name, &finding.other].map(String::clone).join(" ");
+        list.map(|(_, findings)| findings.iter().map(name).collect::<Vec<_>>())
+    };
+
+    let lists = found(&mut session).await;
+    let keys = &lists.iter().find(|(check, _)| *check == Check::ForeignKeys).unwrap().1;
+    // MySQL makes such an index by itself.
+    let expected = if engine == Engine::Mysql { 0 } else { 1 };
+    assert_eq!(keys.len(), expected, "{keys:?}");
+    assert!(keys.iter().all(|key| key.columns == ["customer_id"] && key.other == "customers"), "{keys:?}");
+    let duplicates = names(&lists, Check::DuplicateIndexes).unwrap();
+    assert_eq!(duplicates, ["orders orders_total orders_total_customer"]);
+    assert_eq!(names(&lists, Check::PrimaryKeys).unwrap(), ["visits  "]);
+    let unused = names(&lists, Check::UnusedIndexes);
+    match engine {
+        // It does not count.
+        Engine::Sqlite => assert_eq!(unused, None),
+        _ => assert_eq!(
+            unused.map(HashSet::from_iter),
+            Some(HashSet::from(["orders orders_total ".to_owned(), "orders orders_total_customer ".to_owned()]))
+        ),
+    }
+
+    let mut statements = checkup::create_indexes(engine, keys, engine == Engine::Postgres);
+    let duplicates = &lists.iter().find(|(check, _)| *check == Check::DuplicateIndexes).unwrap().1;
+    statements.extend(duplicates.iter().map(|finding| change::drop(engine, &finding.index(), false).unwrap()));
+    session.execute(&statements).await.unwrap();
+    let lists = found(&mut session).await;
+    for check in [Check::ForeignKeys, Check::DuplicateIndexes] {
+        assert_eq!(names(&lists, check), Some(Vec::new()));
+    }
 }
 
 async fn renames_and_drops_what_is_in_a_database(server: Server) {
@@ -2142,6 +2200,7 @@ for_each_engine!(
     sessions_start_with_the_sql_of_their_data_source,
     finds_the_rows_that_belong_to_a_row,
     renames_and_drops_what_is_in_a_database,
+    finds_missing_and_needless_indexes,
     creates_and_changes_a_table,
     copies_a_table_to_another_database,
     copies_a_result_to_another_database,

@@ -321,7 +321,7 @@ impl Design {
     }
 
     pub(crate) fn create_index(&self, engine: Engine, table: &str, index: &Index) -> String {
-        let unique = if index.unique { "UNIQUE " } else { "" };
+        let kind = if index.unique { "UNIQUE INDEX" } else { "INDEX" };
         // A name gets quotes if it needs them. Anything else is SQL, such as `lower(email)`.
         let find = |text: &str| self.columns.iter().find(|column| column.info.name.eq_ignore_ascii_case(text));
         let (mut columns, mut name) = (Vec::new(), table.to_owned());
@@ -333,13 +333,25 @@ impl Design {
             }
         }
         let name = if index.name.is_empty() { name + "_idx" } else { index.name.clone() };
-        let (name, table) = match engine {
-            // Here the schema belongs to the index.
-            Engine::Sqlite => (path(engine, &self.schema, &name), identifier(engine, table)),
-            _ => (identifier(engine, &name), path(engine, &self.schema, table)),
-        };
-        format!("CREATE {unique}INDEX {name} ON {table} ({})", columns.join(", "))
+        index_sql(engine, kind, &name, &self.schema, table, &columns)
     }
+}
+
+/// The columns are SQL.
+pub(crate) fn index_sql(
+    engine: Engine,
+    kind: &str,
+    name: &str,
+    schema: &str,
+    table: &str,
+    columns: &[String],
+) -> String {
+    let (name, table) = match engine {
+        // Here the schema belongs to the index.
+        Engine::Sqlite => (path(engine, schema, name), identifier(engine, table)),
+        _ => (identifier(engine, name), path(engine, schema, table)),
+    };
+    format!("CREATE {kind} {name} ON {table} ({})", columns.join(", "))
 }
 
 pub(crate) fn alter_table(engine: Engine, table: &str, clauses: &[String]) -> Vec<String> {

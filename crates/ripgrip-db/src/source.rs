@@ -116,6 +116,11 @@ impl Engine {
         self.is_relational() && self != Engine::Redshift
     }
 
+    /// Whether a [checkup](crate::Session::checkup) can find something.
+    pub fn can_check_up(self) -> bool {
+        self.is_relational() && self.has_indexes()
+    }
+
     /// Whether its tables can be sorted and counted by the server.
     pub fn can_sort(self) -> bool {
         self.is_relational() || self == Engine::MongoDb

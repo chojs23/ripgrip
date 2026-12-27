@@ -25,6 +25,7 @@ use ripgrip_db::{
     Tunnels, Window,
     change::ModuleText,
     channels::Heard,
+    checkup::Checkup,
     client_tools::{self, Installed, Tool, ToolRun},
     cloud::{self, Found},
     compare_rows::{RowChanges, RowComparison, RowDifferences, compare_rows},
@@ -502,6 +503,8 @@ pub enum Command {
     },
     /// Asks the server how it is doing.
     ReadStatus,
+    /// Looks for what is wrong with these tables.
+    CheckUp(Arc<Catalog>),
     /// Stops sessions of that server, or only what they run.
     Stop {
         sessions: Vec<ListedSession>,
@@ -632,6 +635,7 @@ pub enum Event {
     Published(Result<u64>),
     Groups(Result<StreamGroups>),
     Status(Result<ServerStatus>),
+    CheckedUp(Result<Checkup>),
     Stopped {
         stop: Stop,
         result: Result<Outcome>,
@@ -817,6 +821,14 @@ impl Actor {
                     };
                     self.drop_broken(&result);
                     self.emit(Event::Status(result));
+                }
+                Command::CheckUp(catalog) => {
+                    let result = match self.session().await {
+                        Ok(session) => session.checkup(&catalog).await,
+                        Err(error) => Err(error),
+                    };
+                    self.drop_broken(&result);
+                    self.emit(Event::CheckedUp(result));
                 }
                 Command::Stop { sessions, stop } => {
                     let result = match self.session().await {

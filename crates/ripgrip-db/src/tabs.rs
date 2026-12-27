@@ -110,6 +110,7 @@ pub enum TabContent {
     /// The channels of a Redis server.
     Channels,
     Status,
+    Checkup,
 }
 
 impl SavedTab {

@@ -261,6 +261,12 @@ pub fn can_empty_others(engine: Engine) -> bool {
     can_cascade(engine) && engine != Engine::Redshift
 }
 
+/// Whether each of these counts at once, so that an error leaves the ones before it.
+pub fn commits_each(engine: Engine, statements: &[String]) -> bool {
+    let is_alone = |sql: &String| engine == Engine::Postgres && sql.starts_with("CREATE INDEX CONCURRENTLY ");
+    engine.commits_changes_of_structure() || statements.iter().any(is_alone)
+}
+
 /// `None` if the engine has no statement for this.
 pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
     if engine == Engine::MongoDb {
