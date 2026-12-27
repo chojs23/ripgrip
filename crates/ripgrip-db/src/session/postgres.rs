@@ -193,6 +193,14 @@ impl Connection {
         Ok(Self { client, canceller, notices, has_cursors, is_redshift, home: None, has_moved: false })
     }
 
+    /// Whether the startup SQL has chosen another database than that of the data source.
+    pub async fn has_left(&self, source: &DataSource) -> Result<bool> {
+        match source.engine {
+            Engine::Cockroach => Ok(current_database(&self.client).await? != source.database),
+            _ => Ok(self.has_moved),
+        }
+    }
+
     /// The session is where the user wants it to start.
     pub async fn make_home(&mut self, engine: Engine) -> Result<()> {
         self.has_moved = false;

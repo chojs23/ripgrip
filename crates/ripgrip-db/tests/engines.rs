@@ -3275,5 +3275,10 @@ async fn edits_go_to_the_database_that_the_startup_sql_chooses() {
         let (results, _) = session.query(&sql, Window::ALL).await.unwrap();
         assert!(edit::query_target(&sql, &results[0], server.engine(), &catalog).is_some(), "{server:?}");
         session.apply(&[format!("UPDATE {}.customers SET notes = 'edited' WHERE id = 1", other.schema)]).await.unwrap();
+
+        // The other databases of the server have the same startup SQL, but the user has chosen each of them.
+        let mut session = connect(&source.for_database(&home.source.database)).await;
+        let current = if server == Server::Mssql { "SELECT DB_NAME()" } else { "SELECT current_database()" };
+        assert_eq!(rows(&mut session, current).await, [[Some(home.source.database.clone())]]);
     }
 }

@@ -271,7 +271,7 @@ impl Session {
             session.start_with(&source.startup).await?;
             // The next session starts with the same.
             session.has_traces = false;
-            session.make_home().await?;
+            session.make_home(source).await?;
         }
         Ok(session)
     }
@@ -738,8 +738,17 @@ impl Session {
         applied
     }
 
-    /// The loaded structure is about the database in which a session starts, and the startup SQL can choose one.
-    async fn make_home(&mut self) -> Result<()> {
+    /// The loaded structure is about the database in which a session starts, and the startup SQL can choose one. All
+    /// databases of a server have the same startup SQL, so for the others it is the user who has chosen.
+    async fn make_home(&mut self, source: &DataSource) -> Result<()> {
+        let has_left = match &mut self.driver {
+            Driver::SqlServer(connection) => !connection.is_home(),
+            Driver::Postgres(connection) => connection.has_left(source).await?,
+            _ => false,
+        };
+        if has_left && source.parent.is_some() {
+            self.exec(&format!("USE {}", edit::quote(self.engine, &source.database))).await?;
+        }
         match &mut self.driver {
             Driver::SqlServer(connection) => self.database = connection.make_home(),
             Driver::Postgres(connection) => connection.make_home(self.engine).await?,
