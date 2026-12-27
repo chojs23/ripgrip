@@ -26,8 +26,9 @@ use gpui_kit::{
     px, relative,
 };
 use ripgrip_db::{
-    Column, Engine, Value, ValueKind, cell_file,
+    Column, Engine, ResultSet, Value, ValueKind, cell_file,
     document::{Node, Spacing, is_json, is_json_document},
+    export::Format,
     related::ChosenRows,
     summary::Summary,
     totals::{Numbers, Totals},
@@ -37,13 +38,15 @@ use crate::{
     action::{Status, size_text},
     attribute_dialog::ask_for_attribute,
     chart::{ChartView, ShownChart},
+    clips,
     diff_dialog::compare_two,
     files::{choose_file, choose_new_file, file_name},
     filter_dialog::{Choice, FilterDialog},
-    grid::{Grid, GridEvent, GridModel as _, Heat, Transpose},
+    grid::{Block, Grid, GridEvent, GridModel as _, Heat, Transpose},
     language::{self, counted, tr},
     map::{MapView, ShownMap},
     record_panel::RecordPanel,
+    results::copied_as,
     settings::settings,
     summary_dialog::{Summarized, SummaryDialog},
     table_data::{Arrangement, Condition, TableData},
@@ -78,6 +81,9 @@ pub struct DataView {
     /// Load them again and again, with this time in between.
     refresh: Option<Duration>,
     next_refresh: Option<Task<()>>,
+    engine: Engine,
+    /// The table of the rows, or what stands for one in other formats.
+    pub table: String,
     /// About the selected cells, if there are several.
     totals: Option<SharedString>,
     _subscriptions: [Subscription; 4],
@@ -142,8 +148,14 @@ impl Focusable for DataView {
 }
 
 impl DataView {
-    pub fn new(data: TableData, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let grid = cx.new(|cx| Grid::new(data, window, cx));
+    pub fn new(
+        data: TableData,
+        engine: Engine,
+        table: impl Into<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let grid = cx.new(|cx| Grid::new(data, engine, window, cx));
         let value = cx.new(|cx| ValuePanel::new(window, cx));
         let record = cx.new(|_| RecordPanel::new(grid.clone()));
         let chart = cx.new(|_| ChartView::new(grid.clone()));
@@ -158,7 +170,7 @@ impl DataView {
             }),
             cx.subscribe(&value, |view, _, ValueEdited(text), cx| {
                 if let Some((row, column)) = view.value.read(cx).cell {
-                    view.edit(row, column, text, cx);
+                    view.edit(&[(row, column)], text, cx);
                 }
             }),
             cx.subscribe(&chart, |_, _, status: &Status, cx| cx.emit(DataEvent::Tell(status.clone()))),
@@ -177,6 +189,8 @@ impl DataView {
             can_refresh: false,
             refresh: None,
             next_refresh: None,
+            engine,
+            table: table.into(),
             totals: None,
             _subscriptions: subscriptions,
         }
@@ -294,7 +308,9 @@ impl DataView {
 
     fn on_grid(&mut self, event: &GridEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
-            GridEvent::Edit { row, column, text } => self.edit(*row, *column, text, cx),
+            GridEvent::Edit { cells, text } => self.edit(cells, text, cx),
+            GridEvent::Paste { row, columns, block } => self.paste(*row, columns, block.clone(), cx),
+            GridEvent::CopyRows(format) => self.copy_rows(format.clone(), cx),
             GridEvent::SetNull => self.change_cells(cx, TableData::set_null),
             GridEvent::SetDefault => self.change_cells(cx, TableData::set_default),
             GridEvent::SetUuid => self.change_cells(cx, TableData::set_uuid),
@@ -477,8 +493,40 @@ impl DataView {
         self.change(cx, |data| cells.into_iter().for_each(|(row, column)| change(data, row, column)));
     }
 
-    fn edit(&mut self, row: usize, column: usize, text: &str, cx: &mut Context<Self>) {
-        self.change(cx, |data| data.enter(row, column, text));
+    fn edit(&mut self, cells: &[(usize, usize)], text: &str, cx: &mut Context<Self>) {
+        self.change(cx, |data| cells.iter().for_each(|&(row, column)| data.enter(row, column, text)));
+    }
+
+    fn paste(&mut self, row: usize, columns: &[usize], block: Block, cx: &mut Context<Self>) {
+        let Some(&column) = columns.first() else { return };
+        let (rows, width) = (block.len(), block.iter().map(Vec::len).max().unwrap_or(0));
+        let (done, left) = self.change(cx, |data| data.paste(row, columns, block));
+        self.grid.update(cx, |grid, cx| grid.select_block((row, column), rows, width, cx));
+        let cells = counted(done, "cell");
+        let text = match left {
+            0 => tr!("{cells} pasted", cells),
+            left => tr!("{cells} pasted, {left} left out", cells, left),
+        };
+        cx.emit(DataEvent::Tell(Status { text, is_error: false }));
+    }
+
+    /// Copies the selected rows with all columns that the user sees, and with the changes that are not
+    /// submitted yet.
+    fn copy_rows(&mut self, format: Format, cx: &mut Context<Self>) {
+        let grid = self.grid.read(cx);
+        let (data, shown) = (grid.model(cx), grid.shown_columns(cx));
+        let Some(rows) = grid.selected_rows(cx) else { return };
+        let columns = shown.iter().map(|&column| data.columns()[column].clone()).collect();
+        let rows = rows.map(|row| shown.iter().map(|&column| data.value(row, column).clone()).collect());
+        let chosen = ResultSet { columns, rows: rows.collect(), ..ResultSet::default() };
+        let status = match copied_as(&chosen, format, self.engine, &self.table) {
+            Ok((text, status)) => {
+                clips::copy(text, cx);
+                status
+            }
+            Err(status) => status,
+        };
+        cx.emit(DataEvent::Tell(status));
     }
 
     fn add_row(&mut self, window: &mut Window, cx: &mut Context<Self>) {

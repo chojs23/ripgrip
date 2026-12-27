@@ -15,7 +15,7 @@ use gpui_kit::{
     px,
 };
 use ripgrip_db::{
-    DataSource, ResultSet, Value,
+    DataSource, Engine, ResultSet, Value,
     stream_groups::{self, Start, StreamGroups},
 };
 
@@ -67,8 +67,8 @@ impl GroupsView {
         cx: &mut Context<Self>,
     ) -> Self {
         let backend = workspace.read(cx).backend.clone();
-        let [groups, pending, consumers] =
-            [(); 3].map(|()| cx.new(|cx| DataView::new(TableData::default(), window, cx)));
+        let [groups, pending, consumers] = ["groups", "pending", "consumers"]
+            .map(|name| cx.new(|cx| DataView::new(TableData::default(), Engine::Redis, name, window, cx)));
         let on_event = |_: &mut Self, view: Entity<DataView>, event: &DataEvent, cx: &mut Context<Self>| match event {
             &DataEvent::Sort { column } => {
                 view.update(cx, |data, cx| data.arrange(cx, move |rows| next_sort(rows, column)));

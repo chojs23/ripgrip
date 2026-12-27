@@ -46,6 +46,81 @@ fn a_column_shows_only_the_values_that_the_user_has_chosen() {
 }
 
 #[test]
+fn cells_of_a_spreadsheet_are_pasted_into_a_table() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_label("1-6 of 6");
+    app.click_cell("name", 5, 1);
+    app.paste("Finn Berg\tfinn@example.com\t\"Bergen,\n\"\"west\"\"\"\r\nGio Neri\tgio@example.com\tBari\r\n");
+    app.until_label("6 cells pasted");
+    app.screenshot("pasted cells");
+    app.click("Submit");
+    let last = "SELECT group_concat(id || name || email || city, ';') FROM customers WHERE id > 5";
+    app.until_scalar(last, "6Finn Bergfinn@example.comBergen,\n\"west\";7Gio Nerigio@example.comBari");
+    app.until_label("1-7 of 7");
+
+    // A NULL stays one on the way to other cells, and fills what is selected.
+    app.click_cell("city", 1, 1);
+    app.key("secondary-c");
+    app.click_cell("email", 0, 1);
+    app.key("shift-down");
+    app.key("secondary-v");
+    app.until_label("2 cells pasted");
+    app.click("Submit");
+    app.until_scalar("SELECT group_concat(id) FROM customers WHERE email IS NULL", "1,2,4");
+}
+
+#[test]
+fn what_the_user_types_goes_into_all_selected_cells() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_label("1-6 of 6");
+    app.click_cell("city", 1, 1);
+    app.key("shift-down");
+    app.key("shift-down");
+    app.type_text("Paris");
+    app.screenshot("typing into several cells");
+    app.key("enter");
+    app.key("secondary-c");
+    assert_eq!(app.clipboard(), "Paris\nParis\nParis");
+}
+
+#[test]
+fn selected_rows_are_copied_as_insert_statements() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_label("1-6 of 6");
+    let number = app.until_role(Role::Cell, "2").bounds().center();
+    app.act(|window, cx| press_at(window, MouseButton::Left, number, 1, cx));
+    app.key("shift-down");
+    app.screenshot("whole rows");
+    app.choose_below_cell("name", 2, "Copy Rows As", "SQL Inserts");
+    app.until_label("2 rows copied as SQL Inserts");
+    let sql = app.clipboard();
+    assert_eq!(sql.lines().count(), 2, "{sql}");
+    assert!(
+        sql.starts_with(r#"INSERT INTO customers ("id", "name", "email", "city", "vip") VALUES (2, 'Ben Ortiz'"#),
+        "{sql}"
+    );
+}
+
+#[test]
+fn a_double_click_on_its_edge_fits_a_column_to_its_text() {
+    let mut app = Driver::open_editor("SELECT 1 AS id, printf('%.80c', 'x') AS note|");
+    app.key("secondary-enter");
+    app.until_label("1-1 of 1");
+    let before = app.until_role(Role::ColumnHeader, "note").bounds();
+    let edge = gpui_kit::point(before.right() - px(1.), before.center().y);
+    app.act(|window, cx| press_at(window, MouseButton::Left, edge, 2, cx));
+    let after = app.until_role(Role::ColumnHeader, "note").bounds();
+    assert!(after.size.width > before.size.width * 1.5, "{before:?} {after:?}");
+    app.screenshot("fitted column");
+}
+
+#[test]
 fn rows_and_columns_change_places() {
     let mut app = Driver::open_editor("SELECT * FROM customers WHERE id < 4|");
     app.key("secondary-enter");

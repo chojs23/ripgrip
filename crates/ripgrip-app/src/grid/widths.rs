@@ -29,6 +29,16 @@ impl Scale {
     pub fn pixels(self, length: f32) -> Pixels {
         px(length * self.zoom)
     }
+
+    /// What a cell with this many letters takes.
+    pub fn of_text(self, letters: usize) -> Pixels {
+        self.glyph * letters as f32 + self.pixels(2. * PADDING + 2.)
+    }
+}
+
+/// The header also holds the sort arrow and, for keys, an icon.
+pub(super) fn name_length(column: &Column) -> usize {
+    column.name.width() + 4
 }
 
 /// Picks column widths from the header and the first rows.
@@ -43,10 +53,7 @@ pub(super) fn fit_widths(model: &impl GridModel, scale: Scale) -> Vec<Pixels> {
             text_length(model.value(row, index)) + replaced
         };
         let cells = (0..model.row_count().min(100)).map(length).max().unwrap_or(0);
-        // The header also holds the sort arrow and, for keys, an icon.
-        let header = column.name.width() + 4;
-        let width = scale.glyph * cells.max(header) as f32 + scale.pixels(2. * PADDING + 2.);
-        width.clamp(scale.pixels(60.), scale.pixels(MAX_AUTO_WIDTH))
+        scale.of_text(cells.max(name_length(column))).clamp(scale.pixels(60.), scale.pixels(MAX_AUTO_WIDTH))
     };
     columns.map(width).collect()
 }
@@ -58,16 +65,13 @@ pub(super) fn fit_rows(model: &impl GridModel, columns: &[usize], scale: Scale) 
         shown(model, value, column, scale.display).map_or_else(|| text_length(value), |text| text.width())
     };
     let cells = (0..model.row_count().min(100)).flat_map(|row| columns.iter().map(move |column| (row, *column)));
-    let width = scale.glyph * cells.map(length).max().unwrap_or(0) as f32 + scale.pixels(2. * PADDING + 2.);
-    width.clamp(scale.pixels(60.), scale.pixels(MAX_AUTO_WIDTH))
+    scale.of_text(cells.map(length).max().unwrap_or(0)).clamp(scale.pixels(60.), scale.pixels(MAX_AUTO_WIDTH))
 }
 
 /// Fits the names of the columns, when these stand in front of the lines.
 pub(super) fn fit_names(model: &impl GridModel, columns: &[usize], scale: Scale) -> Pixels {
-    // As in a header, with room for the sort arrow and an icon.
-    let length = columns.iter().map(|column| model.columns()[*column].name.width() + 4).max().unwrap_or(0);
-    let width = scale.glyph * length as f32 + scale.pixels(2. * PADDING + 2.);
-    width.clamp(scale.pixels(60.), scale.pixels(MAX_AUTO_WIDTH))
+    let length = columns.iter().map(|column| name_length(&model.columns()[*column])).max().unwrap_or(0);
+    scale.of_text(length).clamp(scale.pixels(60.), scale.pixels(MAX_AUTO_WIDTH))
 }
 
 /// In columns of the code font. A letter of Korean, Chinese or Japanese takes two.

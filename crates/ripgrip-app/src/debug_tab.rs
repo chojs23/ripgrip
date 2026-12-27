@@ -125,7 +125,8 @@ impl DebugTab {
         let call = template::call(engine, &object).unwrap_or_default();
         let call = cx.new(|cx| SqlEditor::new(call, source.id, engine, workspace, window, cx));
         let code = cx.new(|cx| SqlEditor::viewer(source.id, engine, workspace, window, cx));
-        let [variables, frames] = [(); 2].map(|()| cx.new(|cx| DataView::new(TableData::default(), window, cx)));
+        let [variables, frames] = ["variables", "frames"]
+            .map(|name| cx.new(|cx| DataView::new(TableData::default(), engine, name, window, cx)));
         let value = cx.new(|cx| InputState::new(window, cx));
         settings::hint(&value, || tr!("New value, as SQL"), window, cx);
         let _subscriptions = vec![

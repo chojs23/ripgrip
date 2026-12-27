@@ -21,7 +21,7 @@ impl Driver {
         app
     }
 
-    fn paste(&mut self, text: &str) {
+    pub fn paste(&mut self, text: &str) {
         self.cx.update(|cx| cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text.to_owned())));
         self.key("secondary-v");
     }

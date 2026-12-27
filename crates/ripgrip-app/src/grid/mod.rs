@@ -1,5 +1,6 @@
 //! The data grid: a table of cells with a movable selection and in-place editing.
 
+mod block;
 mod cells;
 mod editing;
 mod heat;
@@ -14,7 +15,7 @@ use gpui_kit::{
     MouseDownEvent, MouseMoveEvent, SharedString, Subscription, Window, actions, canvas,
     component::{
         FocusableExt as _, Sizable as _, Size, Theme,
-        input::{Copy, InputEvent, InputState, SelectAll},
+        input::{Copy, InputEvent, InputState, Paste, SelectAll},
         menu::ShowContextMenu,
         table::{DataTable, TableEvent, TableState},
     },
@@ -22,9 +23,9 @@ use gpui_kit::{
     prelude::*,
     px,
 };
-use ripgrip_db::{ColumnLayout, Value, status::Stop};
+use ripgrip_db::{ColumnLayout, Engine, Value, export::Format, status::Stop};
 
-use cells::{Cell, Cells};
+use cells::{Cell, Cells, Dragging};
 use heat::Heats;
 use widths::{Scale, fit_widths};
 
@@ -37,6 +38,7 @@ use crate::{
     widgets::MenuKey,
 };
 
+pub use block::{Block, read as read_block, write as write_block};
 pub use cells::text_of;
 pub use heat::Heat;
 pub use model::{GridModel, RowState};
@@ -75,11 +77,19 @@ pub enum GridEvent {
     Summarize {
         column: usize,
     },
+    /// Put the same text into all of these cells of the model.
     Edit {
-        row: usize,
-        column: usize,
+        cells: Vec<(usize, usize)>,
         text: String,
     },
+    /// Put these cells into the rows from this one on, and into these columns.
+    Paste {
+        row: usize,
+        columns: Vec<usize>,
+        block: Block,
+    },
+    /// Put the selected rows on the clipboard.
+    CopyRows(Format),
     SetNull,
     SetDefault,
     SetUuid,
@@ -169,6 +179,7 @@ pub fn bind_keys(cx: &mut App) {
     bind("tab", EditNext, Some("Grid > Input"), cx);
     bind("escape", CancelEdit, Some("Grid > Input"), cx);
     bind("secondary-c", Copy, Some(CONTEXT), cx);
+    bind("secondary-v", Paste, Some(CONTEXT), cx);
     bind("secondary-a", SelectAll, Some(CONTEXT), cx);
     bind("secondary-b", FollowLink, Some(CONTEXT), cx);
 }
@@ -194,6 +205,8 @@ pub fn commands() -> Vec<Command> {
 pub struct Grid<M: GridModel> {
     table: Entity<TableState<Cells<M>>>,
     pub editor: Entity<InputState>,
+    /// What was in the cell editor at first.
+    opened_with: String,
     focus: FocusHandle,
     _subscriptions: [Subscription; 3],
 }
@@ -207,7 +220,8 @@ impl<M: GridModel> Focusable for Grid<M> {
 }
 
 impl<M: GridModel> Grid<M> {
-    pub fn new(model: M, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    /// The engine is the one that the rows come from.
+    pub fn new(model: M, engine: Engine, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let editor = cx.new(|cx| InputState::new(window, cx));
         let cells = Cells {
             scale: Scale::now(cx),
@@ -221,7 +235,8 @@ impl<M: GridModel> Grid<M> {
             model,
             selection: None,
             editing: None,
-            dragging: false,
+            dragging: None,
+            engine,
             menu_key: MenuKey::default(),
             editor: editor.clone(),
             grid: cx.weak_entity(),
@@ -253,7 +268,8 @@ impl<M: GridModel> Grid<M> {
                 grid.update_cells(cx, |cells| cells.use_scale(scale));
             }
         });
-        Self { table, editor, focus: cx.focus_handle(), _subscriptions: [arranged, left, settings] }
+        let subscriptions = [arranged, left, settings];
+        Self { table, editor, opened_with: String::new(), focus: cx.focus_handle(), _subscriptions: subscriptions }
     }
 
     fn cells<'a>(&self, cx: &'a App) -> &'a Cells<M> {
@@ -581,22 +597,38 @@ impl<M: GridModel> Grid<M> {
         }
         self.move_to(cell, event.modifiers.shift, window, cx);
         if event.button == MouseButton::Left {
-            self.table.update(cx, |table, _| table.delegate_mut().dragging = true);
+            self.table.update(cx, |table, _| table.delegate_mut().dragging = Some(Dragging::Cells));
             if event.click_count == 2 {
                 self.edit(true, window, cx);
             }
         }
     }
 
-    fn on_mouse_move(&mut self, cell: Cell, event: &MouseMoveEvent, cx: &mut Context<Self>) {
-        let cells = self.cells(cx);
-        if !cells.dragging || cells.editing.is_some() {
+    /// The number of a row stands for all of its cells.
+    fn on_row_mouse_down(&mut self, row: usize, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        window.prevent_default();
+        self.focus.focus(window, cx);
+        let Some(last) = self.cells(cx).shown.len().checked_sub(1) else { return };
+        let is_left = event.button == MouseButton::Left;
+        if !is_left && self.cells(cx).contains((row, 0)) && self.cells(cx).contains((row, last)) {
             return;
         }
+        self.commit(cx);
+        self.update_cells(cx, |cells| {
+            let from = cells.selection.filter(|_| event.modifiers.shift).map_or(row, |(anchor, _)| anchor.0);
+            cells.selection = Some(((from, last), (row, 0)));
+            cells.dragging = is_left.then_some(Dragging::Rows);
+        });
+    }
+
+    fn on_mouse_move(&mut self, cell: Cell, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let cells = self.cells(cx);
+        let Some(dragging) = cells.dragging.filter(|_| cells.editing.is_none()) else { return };
+        let cell = if dragging == Dragging::Rows { (cell.0, 0) } else { cell };
         let held = event.pressed_button == Some(MouseButton::Left);
         if !held || cells.selection.is_some_and(|(_, lead)| lead != cell) {
             self.update_cells(cx, |cells| {
-                cells.dragging = held;
+                cells.dragging = held.then_some(dragging);
                 if let Some((_, lead)) = cells.selection.as_mut().filter(|_| held) {
                     *lead = cell;
                 }
@@ -604,18 +636,48 @@ impl<M: GridModel> Grid<M> {
         }
     }
 
-    /// Copies the selected cells, with tabs and newlines between them, as
-    /// spreadsheets expect.
+    /// Copies the selected cells as they are on the screen.
     fn copy(&mut self, cx: &mut Context<Self>) {
         let cells = self.cells(cx);
         let (Some(rows), Some(columns)) = (cells.selected_rows(), cells.selected_columns()) else { return };
         let text = |line, place| {
             let (row, position) = cells.turn((line, place));
-            cells.model.value(row, cells.shown[position]).display().unwrap_or_default()
+            cells.model.value(row, cells.shown[position]).display()
         };
         let (lines, places) = if cells.turned.is_some() { (columns, rows) } else { (rows, columns) };
-        let line = |line| places.clone().map(|place| text(line, place)).collect::<Vec<_>>().join("\t");
-        clips::copy(lines.map(line).collect::<Vec<_>>().join("\n"), cx);
+        let block = lines.map(|line| places.clone().map(|place| text(line, place)).collect()).collect();
+        clips::copy_block(block, cx);
+    }
+
+    /// Puts the cells of the clipboard where the selection starts. If they fit into the selection
+    /// several times, they fill it. Without a selection they come behind the last row.
+    fn paste(&mut self, cx: &mut Context<Self>) {
+        let cells = self.cells(cx);
+        let (rows, columns) = (cells.selected_rows(), cells.selected_columns());
+        let (turned, last) = (cells.turned.is_some(), cells.model.row_count());
+        let (row, column) =
+            (rows.as_ref().map_or(last, |rows| *rows.start()), columns.as_ref().map_or(0, |all| *all.start()));
+        let columns_there = cells.shown[column..].to_vec();
+        if self.is_editing(cx) || !cells.model.has_editable_rows() {
+            return;
+        }
+        let block = clips::block(cx);
+        let block = if turned { block::turn(&block) } else { block };
+        let count = |range: Option<RangeInclusive<usize>>| range.map_or(0, Iterator::count);
+        let block = block::fill(block, count(rows), count(columns));
+        if !block.is_empty() {
+            cx.emit(GridEvent::Paste { row, columns: columns_there, block });
+        }
+    }
+
+    /// Selects this many rows and columns from a cell of the model on.
+    pub fn select_block(&mut self, (row, column): (usize, usize), rows: usize, columns: usize, cx: &mut Context<Self>) {
+        self.update_cells(cx, |cells| {
+            let first = cells.shown.iter().position(|shown| *shown == column).unwrap_or(0);
+            let last = (row + rows.saturating_sub(1), first + columns.saturating_sub(1));
+            cells.selection = Some((last, (row, first)));
+            cells.clamp_selection();
+        });
     }
 
     /// Changes which columns are shown, and where.
@@ -663,6 +725,7 @@ impl<M: GridModel> Render for Grid<M> {
             .on_action(cx.listener(Self::on_cancel_edit))
             .capture_action(cx.listener(Self::on_show_menu))
             .on_action(cx.listener(|grid, _: &Copy, _, cx| grid.copy(cx)))
+            .on_action(cx.listener(|grid, _: &Paste, _, cx| grid.paste(cx)))
             .on_action(cx.listener(|grid, _: &SelectAll, _, cx| grid.select_all(cx)))
             .on_action(cx.listener(|grid, _: &SetNull, _, cx| grid.emit_if_editable(GridEvent::SetNull, cx)))
             .on_action(cx.listener(|grid, _: &SetDefault, _, cx| grid.emit_if_editable(GridEvent::SetDefault, cx)))

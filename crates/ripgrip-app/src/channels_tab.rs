@@ -92,7 +92,7 @@ impl ChannelsTab {
         settings::hint(&channel, || tr!("Channel"), window, cx);
         settings::hint(&text, || tr!("Message"), window, cx);
         let list = cx.new(|cx| ResultView::of_list("messages", source.engine, window, cx));
-        let channels = cx.new(|cx| DataView::new(TableData::default(), window, cx));
+        let channels = cx.new(|cx| DataView::new(TableData::default(), source.engine, "channels", window, cx));
         let _subscriptions = [
             cx.subscribe_in(&names, window, |tab, _, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::PressEnter { .. }) {

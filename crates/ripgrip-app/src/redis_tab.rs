@@ -16,7 +16,7 @@ use gpui_kit::{
     px,
 };
 use ripgrip_db::{
-    DataSource, ResultSet, Value, Window as RowWindow,
+    DataSource, Engine, ResultSet, Value, Window as RowWindow,
     keys::{Browse, KeyFacts, KeyKind, is_pattern},
 };
 
@@ -464,7 +464,8 @@ impl Pane {
         cx: &mut Context<Self>,
     ) -> Self {
         let backend = workspace.read(cx).backend.clone();
-        let data = cx.new(|cx| DataView::new(TableData::default(), window, cx).refreshable(true));
+        let data =
+            cx.new(|cx| DataView::new(TableData::default(), Engine::Redis, "keys", window, cx).refreshable(true));
         let subscriptions = [
             cx.subscribe(&data, |pane, _, event: &DataEvent, cx| match event {
                 &DataEvent::Sort { column } => {

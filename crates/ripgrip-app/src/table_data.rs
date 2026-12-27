@@ -23,7 +23,7 @@ use ripgrip_db::{
 
 use uuid::Uuid;
 
-use crate::grid::{GridModel, RowState};
+use crate::grid::{Block, GridModel, RowState};
 
 struct EditRow {
     /// Position in the loaded page. `None` for a new row.
@@ -461,6 +461,28 @@ impl TableData {
             Some(_) => edit::read_cell(text, info, old),
         };
         self.set(row, column, value);
+    }
+
+    /// Puts cells into the rows from this one on, and into these columns. Rows that are missing are
+    /// added. Returns how many cells found a place, and how many did not.
+    pub fn paste(&mut self, first: usize, columns: &[usize], block: Block) -> (usize, usize) {
+        let (mut done, all) = (0, block.iter().map(Vec::len).sum::<usize>());
+        for (row, cells) in (first..).zip(block) {
+            if row == self.visible.len() {
+                self.add_row();
+            }
+            for (&column, cell) in columns.iter().zip(cells) {
+                if !self.can_edit(row, column) || cell.is_none() && !self.takes_null() {
+                    continue;
+                }
+                match cell {
+                    Some(text) => self.enter(row, column, &text),
+                    None => self.set_null(row, column),
+                }
+                done += 1;
+            }
+        }
+        (done, all - done)
     }
 
     pub fn values(&self, row: usize) -> &[Value] {

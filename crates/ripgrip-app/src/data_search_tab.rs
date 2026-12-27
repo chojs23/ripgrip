@@ -148,7 +148,7 @@ impl DataSearchTab {
     ) -> Self {
         let field = cx.new(|cx| InputState::new(window, cx));
         settings::hint(&field, || tr!("Text to find in the rows"), window, cx);
-        let data = cx.new(|cx| DataView::new(TableData::default(), window, cx));
+        let data = cx.new(|cx| DataView::new(TableData::default(), source.engine, "", window, cx));
         let subscriptions = [
             cx.subscribe_in(&field, window, |tab, _, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::PressEnter { .. }) {
@@ -338,6 +338,7 @@ impl DataSearchTab {
     fn select(&mut self, selected: Option<usize>, cx: &mut Context<Self>) {
         self.selected = selected;
         let chosen = selected.map(|index| &self.tables[index]);
+        let name = chosen.map(|chosen| chosen.table.name.clone()).unwrap_or_default();
         let mut data = TableData::default();
         let mut first = None;
         if let (Some(Searched { table, found: Some(Ok(rows)), .. }), Some(search)) = (chosen, &self.search) {
@@ -354,6 +355,7 @@ impl DataSearchTab {
             data.found = found.into_iter().collect();
         }
         self.data.update(cx, |view, cx| {
+            view.table = name;
             view.replace(data, false, cx);
             // A table can have a hundred columns, and the text can be in the last one.
             if let Some((row, column)) = first {

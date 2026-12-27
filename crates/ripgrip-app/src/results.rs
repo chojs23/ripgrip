@@ -26,7 +26,7 @@ use ripgrip_db::{
 use uuid::Uuid;
 
 use crate::{
-    action::{Action, CopiedResult},
+    action::{Action, CopiedResult, Status},
     app::OpenCsvFormats,
     data_view::{DataEvent, DataView, edit_buttons, notes, panel_toggles, picture_toggles, totals, view_options},
     files::choose_new_file,
@@ -129,7 +129,7 @@ impl ResultView {
         cx: &mut Context<Self>,
     ) -> Self {
         let data = TableData::of_query(result, Arrangement::default());
-        let data = cx.new(|cx| DataView::new(data, window, cx).refreshable(repeatable));
+        let data = cx.new(|cx| DataView::new(data, engine, title.clone(), window, cx).refreshable(repeatable));
         let filter = cx.new(|cx| InputState::new(window, cx).clean_on_escape());
         settings::hint(&filter, || tr!("Filter loaded rows"), window, cx);
         let subscriptions = [
@@ -459,12 +459,20 @@ pub fn exported(result: ripgrip_db::Result<(PathBuf, Outcome)>) -> Action {
 }
 
 pub fn copy_as(result: &ResultSet, format: Format, engine: Engine, table: &str) -> Vec<Action> {
+    match copied_as(result, format, engine, table) {
+        Ok((text, status)) => vec![Action::Copy(text), Action::Status(status)],
+        Err(status) => vec![Action::Status(status)],
+    }
+}
+
+/// The rows as a text for the clipboard, and what to tell the user about it.
+pub fn copied_as(result: &ResultSet, format: Format, engine: Engine, table: &str) -> Result<(String, Status), Status> {
     let name = format.label().to_owned();
     match export::to_string(result, format, engine, table) {
         Ok(text) => {
             let done = tr!("{rows} copied as {format}", rows = counted(result.rows.len(), "row"), format = name);
-            vec![Action::Copy(text), Action::info(done)]
+            Ok((text, Status { text: done, is_error: false }))
         }
-        Err(error) => vec![Action::error(error.message)],
+        Err(error) => Err(Status { text: error.message, is_error: true }),
     }
 }

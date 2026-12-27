@@ -6,7 +6,7 @@ use std::{
 };
 
 use gpui_kit::{
-    App, Context, Entity, MouseButton, Pixels, SharedString, WeakEntity, Window,
+    App, Context, Div, Entity, MouseButton, Pixels, SharedString, WeakEntity, Window,
     assets::IconName,
     component::{
         Icon, h_flex,
@@ -19,12 +19,13 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
     px,
 };
-use ripgrip_db::{Column, ColumnLayout, Display, Value, ValueKind};
+use ripgrip_db::{Column, ColumnLayout, Display, Engine, Value, ValueKind};
+use unicode_width::UnicodeWidthStr as _;
 
 use super::{
     Grid, GridEvent, GridModel, PADDING, RowState,
     heat::Heats,
-    widths::{Scale, fit_names, fit_rows, fit_widths},
+    widths::{Scale, fit_names, fit_rows, fit_widths, name_length},
 };
 use crate::{
     action::size_text,
@@ -34,12 +35,22 @@ use crate::{
 };
 
 const MIN_WIDTH: f32 = 40.;
+/// Nobody wants to scroll for minutes because of one long text.
+const MAX_FITTED_WIDTH: f32 = 1000.;
 /// Longer values are cut for display. The value panel shows them in full.
 const MAX_CHARS: usize = 300;
 
 /// Row and column, as they are on the screen. Everyone else counts the columns of the
 /// model, which [`Cells::shown`] translates to.
 pub(super) type Cell = (usize, usize);
+
+/// What the pointer selects while it is down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Dragging {
+    Cells,
+    /// It went down on the number of a row.
+    Rows,
+}
 
 /// The state that a cell needs to draw itself. The table owns it.
 pub struct Cells<M: GridModel> {
@@ -63,8 +74,9 @@ pub struct Cells<M: GridModel> {
     /// Where the selection started, and the cell that moves with the arrow keys.
     pub(super) selection: Option<(Cell, Cell)>,
     pub(super) editing: Option<Cell>,
-    /// The pointer went down on a cell and is still down.
-    pub(super) dragging: bool,
+    pub(super) dragging: Option<Dragging>,
+    /// The one that the rows come from. It has its own SQL.
+    pub(super) engine: Engine,
     pub(super) menu_key: MenuKey,
     pub(super) editor: Entity<InputState>,
     pub(super) grid: WeakEntity<Grid<M>>,
@@ -240,7 +252,7 @@ impl<M: GridModel> Cells<M> {
     pub(super) fn gutter_cell(&self, row: usize, cx: &App) -> impl IntoElement + use<M> {
         let colors = palette(cx);
         let selected = self.selected_rows().is_some_and(|rows| rows.contains(&row));
-        h_flex()
+        self.selecting_row(row, h_flex())
             .size_full()
             .justify_end()
             .px(dp(PADDING))
@@ -307,7 +319,7 @@ impl<M: GridModel> Cells<M> {
     fn row_header(&self, row: usize, cx: &App) -> impl IntoElement + use<M> {
         let colors = palette(cx);
         let selected = self.selected_rows().is_some_and(|rows| rows.contains(&row));
-        h_flex()
+        self.selecting_row(row, h_flex())
             .size_full()
             .px(dp(PADDING))
             .border_r_1()
@@ -317,6 +329,22 @@ impl<M: GridModel> Cells<M> {
             .text_color(colors.text_faint)
             .when(selected, |cell| cell.bg(colors.selected_inactive))
             .child(self.model.row_label(row))
+    }
+
+    /// Selects a whole row with a click on its number, and several with a drag.
+    fn selecting_row(&self, row: usize, number: Div) -> Div {
+        let press = |button| {
+            let grid = self.grid.clone();
+            move |number: Div| {
+                number.on_mouse_down(button, move |event, window, cx| {
+                    let _ = grid.update(cx, |grid, cx| grid.on_row_mouse_down(row, event, window, cx));
+                })
+            }
+        };
+        let grid = self.grid.clone();
+        number.map(press(MouseButton::Left)).map(press(MouseButton::Right)).on_mouse_move(move |event, _, cx| {
+            let _ = grid.update(cx, |grid, cx| grid.on_mouse_move((row, 0), event, cx));
+        })
     }
 
     /// As in [`Grid::text`].
@@ -393,6 +421,25 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             .width(self.widths[column])
             .min_width(self.scale.pixels(MIN_WIDTH));
         if position < self.pinned { shown.p_0().fixed_left() } else { shown.p_0() }
+    }
+
+    /// A double click on the edge of a column makes room for all of its text, also where it is longer
+    /// than what a column gets by itself.
+    fn fit_column(&mut self, index: usize, _: &mut Window, _: &mut Context<TableState<Self>>) -> Option<Pixels> {
+        let position = index.checked_sub(1)?;
+        let length = |(row, column): (usize, usize)| {
+            let old = self.model.replaced(row, column).map_or(0, |old| self.describe(old, column).0.width() + 1);
+            self.cell_text(row, column).0.width() + old
+        };
+        let longest = match self.turned {
+            Some(_) => self.shown.iter().map(|column| length((position, *column))).max(),
+            None => {
+                let column = self.shown[position];
+                let cells = (0..self.model.row_count()).map(|row| length((row, column)));
+                cells.chain([name_length(&self.model.columns()[column])]).max()
+            }
+        };
+        Some(self.scale.of_text(longest?).min(self.scale.pixels(MAX_FITTED_WIDTH)))
     }
 
     fn move_column(&mut self, from: usize, to: usize, _: &mut Window, _: &mut Context<TableState<Self>>) {

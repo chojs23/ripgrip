@@ -3,19 +3,19 @@
 use gpui_kit::{
     Action, Context, Focusable as _, Window,
     component::{
-        input::Copy,
+        input::{Copy, Paste},
         menu::{PopupMenu, PopupMenuItem},
         table::TableState,
     },
     prelude::FluentBuilder as _,
 };
-use ripgrip_db::{ColumnLayout, status::Stop};
+use ripgrip_db::{ColumnLayout, export::Format, status::Stop};
 
 use super::{
     CloneRow, CompareCells, DeleteRows, Edit, FollowLink, GenerateUuid, Grid, GridEvent, GridModel, KeyAction,
     LoadFile, SaveFile, SetDefault, SetNull, cells::Cells,
 };
-use crate::{clips, language::tr};
+use crate::{clips, language::tr, settings::settings};
 
 /// With more links than this, the menu scrolls.
 const MAX_LINKS: usize = 5;
@@ -87,7 +87,23 @@ impl<M: GridModel> Cells<M> {
             None => menu,
         };
         let is_range = self.selection.is_some_and(|(first, last)| first != last);
-        let menu = menu.item(with_key(tr!("Copy"), &Copy, |grid, _, cx| grid.copy(cx))).map(|menu| match is_range {
+        let (grid, formats) = (self.grid.clone(), Format::all_for(self.engine, &settings(cx).csv_styles));
+        // The table lends its own context, which the submenu of a menu does not take.
+        let formats = PopupMenu::build(window, cx, move |menu, _, _| {
+            formats.iter().fold(menu, |menu, format| {
+                let (grid, format) = (grid.clone(), format.clone());
+                menu.item(PopupMenuItem::new(format.label().to_owned()).on_click(move |_, _, cx| {
+                    let _ = grid.update(cx, |_, cx| cx.emit(GridEvent::CopyRows(format.clone())));
+                }))
+            })
+        });
+        let menu = menu
+            .item(with_key(tr!("Copy"), &Copy, |grid, _, cx| grid.copy(cx)))
+            .when(self.model.has_editable_rows(), |menu| {
+                menu.item(with_key(tr!("Paste"), &Paste, |grid, _, cx| grid.paste(cx)))
+            })
+            .item(PopupMenuItem::submenu(tr!("Copy Rows As"), formats));
+        let menu = menu.map(|menu| match is_range {
             true => menu.item(with_key(tr!("Compare Cells"), &CompareCells, |_, _, cx| cx.emit(GridEvent::Compare))),
             false => menu.item(with_key(tr!("Save to File…"), &SaveFile, |_, _, cx| cx.emit(GridEvent::SaveFile))),
         });
@@ -123,7 +139,6 @@ impl<M: GridModel> Cells<M> {
         };
         let (grid, conditions) = (self.grid.clone(), self.model.conditions(row, column));
         let filter_by = |menu: PopupMenu| {
-            // The table lends its own context, which the submenu of a menu does not take.
             let conditions = PopupMenu::build(window, cx, move |menu, _, _| {
                 conditions.iter().enumerate().fold(menu, |menu, (index, condition)| {
                     let grid = grid.clone();

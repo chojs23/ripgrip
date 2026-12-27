@@ -5,9 +5,10 @@
 
 use std::collections::VecDeque;
 
-use gpui_kit::{App, ClipboardItem, Global, Window, component::input::Paste};
+use gpui_kit::{App, ClipboardEntry, ClipboardItem, Global, Window, component::input::Paste};
 
 use crate::{
+    grid::{Block, read_block, write_block},
     language::{counted, tr},
     pick_dialog::{PickRow, one_line, pick},
 };
@@ -26,6 +27,35 @@ impl Global for Clips {}
 pub fn copy(text: String, cx: &mut App) {
     cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
     remember(text, cx);
+}
+
+/// The cells that the app has copied last, with the text that stands for them. The text alone does not
+/// tell a NULL from an empty cell, nor a line break in a cell from the next row.
+struct Cells(String, Block);
+
+impl Global for Cells {}
+
+/// Puts cells on the clipboard.
+pub fn copy_block(block: Block, cx: &mut App) {
+    let text = write_block(&block);
+    cx.set_global(Cells(text.clone(), block));
+    copy(text, cx);
+}
+
+/// The cells on the clipboard, wherever they come from.
+pub fn block(cx: &App) -> Block {
+    let item = cx.read_from_clipboard();
+    // An empty text, as of a single NULL, comes back as no text.
+    let is_text = |entry: &ClipboardEntry| matches!(entry, ClipboardEntry::String(_));
+    let has_others = item.as_ref().is_some_and(|item| !item.entries().iter().all(is_text));
+    let text = item.and_then(|item| item.text()).unwrap_or_default();
+    if text.is_empty() && has_others {
+        return Block::new();
+    }
+    match cx.try_global::<Cells>() {
+        Some(Cells(copied, block)) if *copied == text => block.clone(),
+        _ => read_block(&text),
+    }
 }
 
 /// Remembers what the clipboard holds. Only for when this app has just put it there.

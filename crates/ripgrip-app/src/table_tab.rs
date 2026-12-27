@@ -89,7 +89,9 @@ impl TableTab {
         cx: &mut Context<Self>,
     ) -> Self {
         let backend = workspace.read(cx).backend.clone();
-        let data = cx.new(|cx| DataView::new(TableData::default(), window, cx).refreshable(true));
+        let data = cx.new(|cx| {
+            DataView::new(TableData::default(), source.engine, info.name.clone(), window, cx).refreshable(true)
+        });
         let layout = workspace.read(cx).store.column_layout(&source, &schema, &info.name);
         data.read(cx).grid.clone().update(cx, |grid, cx| grid.keep_layout(layout, cx));
         // Only an exact key saves DynamoDB from reading the whole table.

@@ -26,27 +26,32 @@ impl<M: GridModel> Grid<M> {
         let cells = self.cells(cx);
         let Some((_, cell)) = cells.selection else { return };
         let text = cells.model.value(cell.0, cells.shown[cell.1]).display().filter(|_| keep).unwrap_or_default();
+        self.opened_with.clone_from(&text);
         self.editor.update(cx, |editor, cx| {
             let end = text.len();
             editor.set_value(text, window, cx);
             editor.set_selected_range(end..end, cx);
             editor.focus(window, cx);
         });
-        self.update_cells(cx, |cells| {
-            cells.selection = Some((cell, cell));
-            cells.editing = Some(cell);
-        });
+        self.update_cells(cx, |cells| cells.editing = Some(cell));
     }
 
-    /// The text in the cell editor, if it is open and differs from the cell, with the
-    /// row and column of the model.
-    pub(super) fn typed(&self, cx: &App) -> Option<((usize, usize), String)> {
+    /// The text in the cell editor goes to all selected cells.
+    fn fills_selection(&self, cx: &App) -> bool {
+        let cells = self.cells(cx);
+        cells.selection.is_some_and(|(first, lead)| first != lead && Some(lead) == cells.editing)
+    }
+
+    /// The text in the cell editor, if it is open and there is something new in it.
+    pub(super) fn typed(&self, cx: &App) -> Option<String> {
         let cells = self.cells(cx);
         let (row, column) = cells.editing.map(|(row, column)| (row, cells.shown[column]))?;
         let text = self.editor.read(cx).value().to_string();
         // Leaving a cell unchanged must not turn NULL into an empty string.
         let before = self.model(cx).value(row, column).display().unwrap_or_default();
-        (before != text).then_some(((row, column), text))
+        // What this cell has already can be new for the others.
+        let is_new = before != text || self.fills_selection(cx) && self.opened_with != text;
+        is_new.then_some(text)
     }
 
     /// There is text in the cell editor that the model does not have yet.
@@ -56,11 +61,13 @@ impl<M: GridModel> Grid<M> {
 
     /// Closes the cell editor and reports its text.
     pub fn commit(&mut self, cx: &mut Context<Self>) {
-        let typed = self.typed(cx);
-        self.close_editor(cx);
-        if let Some(((row, column), text)) = typed {
-            cx.emit(GridEvent::Edit { row, column, text });
+        let cells = self.cells(cx);
+        if let Some(text) = self.typed(cx) {
+            let cell = cells.editing.map(|(row, column)| (row, cells.shown[column]));
+            let cells = if self.fills_selection(cx) { self.editable_cells(cx) } else { cell.into_iter().collect() };
+            cx.emit(GridEvent::Edit { cells, text });
         }
+        self.close_editor(cx);
     }
 
     pub(super) fn close_editor(&mut self, cx: &mut Context<Self>) {
