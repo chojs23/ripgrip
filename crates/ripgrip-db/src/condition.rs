@@ -18,10 +18,10 @@ pub fn conditions(engine: Engine, column: &Column, value: &Value) -> Vec<String>
     if *value == Value::Null || column.kind == ValueKind::Json {
         return null.into();
     }
-    let literal = edit::literal(engine, value);
     let has_order = matches!(column.kind, ValueKind::Number | ValueKind::DateTime);
     let operators: &[&str] = if has_order { &["=", "<>", ">=", "<="] } else { &["=", "<>"] };
-    operators.iter().map(|operator| format!("{name} {operator} {literal}")).chain(null).collect()
+    let test = |operator: &&str| edit::compare(engine, &column.name, &column.type_name, operator, value);
+    operators.iter().map(test).chain(null).collect()
 }
 
 /// The same for MongoDB. There `null` also finds documents without the field.

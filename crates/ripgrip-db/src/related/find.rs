@@ -10,6 +10,7 @@ use crate::{
     dump::settings_to_read,
     edit::{literal, qualified, quote},
     error::Result,
+    floats::{Floats, exactly},
     value::pack,
 };
 
@@ -260,7 +261,7 @@ impl Finder {
 
     fn query(&self, table: usize, condition: &str, limit: Option<usize>) -> String {
         let RelatedTable { schema, info, .. } = &self.tables[table];
-        let columns: Vec<_> = info.columns.iter().map(|column| quote(self.engine, &column.name)).collect();
+        let columns: Vec<_> = info.columns.iter().map(|column| exactly(self.engine, column)).collect();
         let (columns, name) = (columns.join(", "), qualified(self.engine, schema, &info.name));
         match limit {
             None => format!("SELECT {columns} FROM {name} WHERE {condition}"),
@@ -339,7 +340,9 @@ impl Finder {
         }
         found.columns = result.columns;
         let mut places = Vec::new();
-        for values in result.rows {
+        let floats = Floats::of(self.engine, found.info.columns.iter());
+        for mut values in result.rows {
+            floats.shorten(&mut values);
             let name = pack(&key.iter().map(|&column| values[column].clone()).collect::<Vec<_>>());
             let next = found.rows.len();
             let row = *self.known[table].entry(name).or_insert(next);

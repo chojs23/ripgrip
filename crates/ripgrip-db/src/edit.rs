@@ -4,6 +4,7 @@ use ripgrip_sql::mongo::{DATABASE_METHODS, is_plain_name};
 
 use crate::{
     Catalog, Column, ColumnInfo, Engine, Origin, ResultSet, Value, ValueKind,
+    copy::Family,
     document::{Node, is_json_document, json_problem},
     shell,
     value::{hex, unhex},
@@ -94,30 +95,22 @@ impl RowKey {
             .columns
             .iter()
             .map(|KeyColumn { name, type_name, value }| {
-                let (name, literal) = (quote(engine, name), literal(engine, value));
+                let is_loose = self.whole_row && matches!(engine, Engine::Postgres | Engine::Cockroach);
                 match (value, engine) {
-                    (Value::Null, _) => format!("{name} IS NULL"),
-                    (_, Engine::Redshift) => match type_name.as_str() {
-                        "super" => format!("JSON_SERIALIZE({name}) = {literal}"),
-                        "geometry" => format!("ST_AsHexEWKB({name}) = {literal}"),
-                        // Not every type becomes a text there. But a text without a type becomes whatever it is
-                        // compared with, and a number would have to be exactly the same.
-                        _ if self.whole_row && !matches!(value, Value::Bytes(_)) => {
-                            format!("{name} = {}", text_literal(engine, value))
-                        }
-                        _ => format!("{name} = {literal}"),
-                    },
-                    // Types like json have no equality operator there.
-                    (_, Engine::Postgres | Engine::Cockroach) if self.whole_row => {
-                        format!("{name}::text = {literal_text}", literal_text = text_literal(engine, value))
+                    (Value::Null, _) => format!("{} IS NULL", quote(engine, name)),
+                    // Not every type becomes a text there. But a text without a type becomes whatever it is
+                    // compared with, and a number would have to be exactly the same.
+                    (Value::Number(_) | Value::Text(_), Engine::Redshift)
+                        if self.whole_row && !matches!(type_name.as_str(), "super" | "geometry") =>
+                    {
+                        format!("{} = {}", quote(engine, name), text_literal(engine, value))
                     }
-                    // These cannot be compared as they are.
-                    (_, Engine::SqlServer) => match type_name.as_str() {
-                        "xml" | "text" | "ntext" => format!("CAST({name} AS nvarchar(max)) = {literal}"),
-                        "image" | "geography" | "geometry" => format!("CAST({name} AS varbinary(max)) = {literal}"),
-                        _ => format!("{name} = {literal}"),
-                    },
-                    _ => format!("{name} = {literal}"),
+                    // Any type can be without an equality operator there. As a text, these two are not what the
+                    // cell shows: one loses its spaces, the other one gets a netmask.
+                    _ if is_loose && !is_padded(type_name) && type_name != "inet" => {
+                        format!("{}::text = {}", quote(engine, name), text_literal(engine, value))
+                    }
+                    _ => compare(engine, name, type_name, "=", value),
                 }
             })
             .collect();
@@ -287,6 +280,20 @@ pub fn holds_bytes(column: &Column, old: Option<&Value>) -> bool {
     column.kind == ValueKind::Binary || matches!(old, Some(Value::Bytes(_))) || type_to_keep(column, old) == "binary"
 }
 
+/// Reads what the user typed into a cell of a table whose columns have types.
+pub fn read_typed_cell(engine: Engine, text: &str, column: &Column, old: Option<&Value>) -> Value {
+    // In SQLite, each value has its own type. A column without one would take the new number for a text.
+    let kind = match old {
+        Some(Value::Number(_)) if engine == Engine::Sqlite => ValueKind::Number,
+        Some(Value::Bytes(_)) if engine == Engine::Sqlite => ValueKind::Binary,
+        _ => column.kind,
+    };
+    if engine == Engine::Sqlite && kind == ValueKind::Number && matches!(text, "inf" | "-inf") {
+        return Value::Number(text.to_owned());
+    }
+    Value::parse(text, kind)
+}
+
 /// Reads what the user typed into a cell. If it does not fit the type, it stays a text, which
 /// [`misfit`] finds later. So nothing that was typed gets lost.
 pub fn read_cell(text: &str, column: &Column, old: Option<&Value>) -> Value {
@@ -396,10 +403,16 @@ pub fn literal(engine: Engine, value: &Value) -> String {
         _ if engine == Engine::DynamoDb => Node::from(value).to_partiql(),
         _ if engine == Engine::MongoDb => Node::from(value).to_shell(),
         Value::Null => "NULL".into(),
+        // There, `-0` is a whole number, and those have no such zero.
+        Value::Number(text) if text == "-0" && engine.is_postgres_like() => text_literal(engine, value),
         Value::Number(text) if crate::value::is_plain_number(text) => text.clone(),
         // SQLite has no name for infinity, but reads a number that is too large as one.
         Value::Number(text) if engine == Engine::Sqlite && text == "inf" => "9e999".into(),
         Value::Number(text) if engine == Engine::Sqlite && text == "-inf" => "-9e999".into(),
+        // For it, a statement ends at such a character.
+        Value::Text(text) if engine == Engine::Sqlite && text.contains('\0') => {
+            format!("CAST(X'{}' AS TEXT)", hex(text.as_bytes()))
+        }
         Value::Bytes(bytes) if engine == Engine::SqlServer => format!("0x{}", hex(bytes)),
         Value::Bytes(bytes) if engine == Engine::Redshift => format!("TO_VARBYTE('{}', 'hex')", hex(bytes)),
         Value::Document(_) if engine == Engine::Redshift => format!("JSON_PARSE({})", text_literal(engine, value)),
@@ -422,6 +435,52 @@ fn text_literal(engine: Engine, value: &Value) -> String {
         Engine::SqlServer => format!("N'{text}'"),
         _ => format!("'{text}'"),
     }
+}
+
+/// Compares a column with a value as its cell shows it, and not as `=` alone would: some types cannot be
+/// compared, and a `real` is not the number that is written for it. `type_name` can be the one of a result.
+pub(crate) fn compare(engine: Engine, name: &str, type_name: &str, operator: &str, value: &Value) -> String {
+    let (name, text) = (quote(engine, name), || text_literal(engine, value));
+    let cast = |to: &str| format!("CAST({name} AS {to})");
+    let base = type_name.split('(').next().unwrap_or_default().trim_end();
+    let is_equality = matches!(operator, "=" | "<>");
+    let (left, right) = match (engine, base) {
+        (Engine::Postgres | Engine::Cockroach, "real" | "float4") => (name, text()),
+        (Engine::Postgres | Engine::Cockroach, base) if has_no_equality(base) => (format!("{name}::text"), text()),
+        // A row as a value, as in `(1,"a,b")`. Without its type, the server does not know what that is.
+        (Engine::Postgres | Engine::Cockroach, _) if is_composite(type_name, value) => {
+            (name, format!("{}::{type_name}", text()))
+        }
+        (Engine::Mysql, base) if base.starts_with("float") && is_equality => (cast("CHAR"), text()),
+        (Engine::Mysql, "json") => (name, format!("CAST({} AS JSON)", text())),
+        (Engine::Redshift, "super") => (format!("JSON_SERIALIZE({name})"), literal(engine, value)),
+        (Engine::Redshift, "geometry") => (format!("ST_AsHexEWKB({name})"), literal(engine, value)),
+        (Engine::SqlServer, "real") => (name, format!("CAST({} AS real)", literal(engine, value))),
+        (Engine::SqlServer, "xml" | "text" | "ntext") => (cast("nvarchar(max)"), literal(engine, value)),
+        (Engine::SqlServer, "image" | "geography" | "geometry") => (cast("varbinary(max)"), literal(engine, value)),
+        _ => (name, literal(engine, value)),
+    };
+    format!("{left} {operator} {right}")
+}
+
+/// Types of PostgreSQL without `=`, or where it asks for something else, such as the area of a `box`.
+fn has_no_equality(type_name: &str) -> bool {
+    let shapes = ["point", "line", "lseg", "box", "path", "polygon", "circle"];
+    let others = ["xml", "json", "jsonpath", "pg_snapshot", "txid_snapshot"];
+    shapes.contains(&type_name) || others.contains(&type_name) || type_name.starts_with("reg")
+}
+
+fn is_composite(type_name: &str, value: &Value) -> bool {
+    let is_text = |name: &str| ["text", "char", "name", "json", "string"].iter().any(|part| name.contains(part));
+    matches!(value, Value::Text(text) if text.starts_with('('))
+        && Family::of(Engine::Postgres, type_name) == Family::Text
+        && !type_name.ends_with(']')
+        && !is_text(type_name)
+}
+
+/// `char(5)` of PostgreSQL, which fills its values with spaces.
+fn is_padded(type_name: &str) -> bool {
+    !type_name.ends_with(']') && (type_name == "bpchar" || type_name.starts_with("character("))
 }
 
 /// Finds the table behind the result of a query, if its rows can be edited, and

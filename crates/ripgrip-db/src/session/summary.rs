@@ -209,6 +209,8 @@ impl Questions<'_> {
         match self.engine {
             Engine::Redshift if column.type_name == "super" => format!("JSON_SERIALIZE({name})"),
             Engine::Postgres | Engine::Cockroach | Engine::Redshift if is_loose => as_type("text"),
+            // A text with a collation has no functions there.
+            Engine::Cockroach if column.kind == ValueKind::Text => as_type("text"),
             Engine::Mysql if is_loose => as_type("char"),
             Engine::SqlServer => match (column.kind, column.type_name.as_str()) {
                 (_, "uniqueidentifier" | "sql_variant") => name,

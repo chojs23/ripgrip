@@ -87,16 +87,31 @@ pub(crate) fn sequences(table: &str, columns: &[&str]) -> String {
 /// Columns that hold yes or no as a number.
 pub(crate) fn is_flag(engine: Engine, type_name: &str) -> bool {
     let name = type_name.to_ascii_lowercase();
-    !engine.is_postgres_like() && (name.starts_with("bool") || name == "tinyint(1)")
+    !engine.is_postgres_like() && (name.starts_with("bool") || name == "tinyint(1)" || name == "bit(1)")
 }
 
 /// The database turns text into the type of the column. It only needs help where files
 /// write a value in another way.
 pub(crate) fn value(engine: Engine, column: &ColumnInfo, text: &str) -> String {
     let type_name = column.type_name.to_ascii_lowercase();
-    let is_binary = ["blob", "binary", "bytea", "varbyte", "image"].iter().any(|name| type_name.contains(name));
+    let shapes: &[&str] = match engine {
+        Engine::Mysql => &["point", "line", "polygon", "vector", "bit", "geom"],
+        Engine::SqlServer => &["geometry", "geography", "hierarchyid"],
+        _ => &[],
+    };
+    let binary = ["blob", "binary", "bytea", "varbyte", "image"];
+    // An `enum` can have such a word among its values.
+    let base = type_name.split('(').next().unwrap_or_default();
+    let is_binary = binary.iter().chain(shapes).any(|name| base.contains(name));
     if let Some(bytes) = text.strip_prefix("0x").filter(|_| is_binary).and_then(unhex) {
         return edit::literal(engine, &Value::Bytes(bytes));
+    }
+    // As a text, it would be the bits of the letters.
+    if engine == Engine::Mysql && base == "bit" && text.parse::<u64>().is_ok() {
+        return text.to_owned();
+    }
+    if engine == Engine::Sqlite && matches!(text, "inf" | "-inf") && Family::of(engine, &type_name).is_number() {
+        return edit::literal(engine, &Value::Number(text.to_owned()));
     }
     let is_flag = is_flag(engine, &type_name);
     match text.to_ascii_lowercase().as_str() {

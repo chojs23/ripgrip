@@ -15,6 +15,7 @@ use crate::{
     calendar::{date, days},
     copy::{Family, Fit, PATIENCE, Reader, TableCopy},
     edit::{EditTarget, push_clauses, qualified, quote},
+    floats::{Floats, exactly},
     value::{pack, push, unpack},
 };
 
@@ -121,7 +122,7 @@ impl RowComparison {
 
     fn queries(&self) -> [String; 2] {
         let TableCopy { from, to, columns, .. } = &self.copy;
-        let target: Vec<String> = columns.iter().map(|(_, column)| quote(to.engine, &column.name)).collect();
+        let target: Vec<String> = columns.iter().map(|(_, column)| exactly(to.engine, column)).collect();
         let target = format!("SELECT {} FROM {}", target.join(", "), qualified(to.engine, &to.schema, &to.table));
         let order = |engine: Engine, names: fn(&(ColumnInfo, ColumnInfo)) -> &ColumnInfo| {
             let names = self.key.iter().map(|&index| quote(engine, &names(&columns[index]).name));
@@ -248,6 +249,8 @@ impl Session {
 struct Matcher<'a> {
     comparison: &'a RowComparison,
     fits: Vec<Fit>,
+    /// Those of the target.
+    floats: Floats,
     readings: Vec<Reading>,
     is_ignored: Vec<bool>,
     /// Rows without a partner so far, packed, by their key.
@@ -267,6 +270,7 @@ impl<'a> Matcher<'a> {
         Self {
             comparison,
             fits: comparison.copy.fits(),
+            floats: Floats::of(to.engine, columns.iter().map(|(_, column)| column)),
             readings: columns.iter().map(reading).collect(),
             is_ignored: columns.iter().map(|(_, column)| comparison.ignored.contains(&column.name)).collect(),
             waiting: [HashMap::new(), HashMap::new()],
@@ -279,6 +283,8 @@ impl<'a> Matcher<'a> {
     fn add(&mut self, side: usize, mut row: Vec<Value>) -> Result<()> {
         if side == MODEL {
             row = row.into_iter().zip(&self.fits).map(|(value, fit)| fit.apply(value)).collect();
+        } else {
+            self.floats.shorten(&mut row);
         }
         let mut key = Vec::new();
         for &index in &self.comparison.key {
@@ -428,7 +434,6 @@ impl Reading {
     fn read(self, value: &Value) -> Option<Cow<'_, [u8]>> {
         let text = match value {
             Value::Null => return None,
-            // As MySQL returns `BIT(1)`.
             Value::Bytes(bytes) if self == Reading::Flag => {
                 let is_on = bytes.iter().any(|byte| *byte != 0);
                 return Some(Cow::Borrowed(if is_on { b"1" } else { b"0" }));

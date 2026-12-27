@@ -224,7 +224,10 @@ fn number(text: &str) -> Option<f64> {
 
 /// Reads a date, a time, or both, into days and the code of a format.
 ///
-/// Excel knows no zones, so the format shows the one of the value as a fixed text.
+/// Excel knows no zones, so the format shows the one of the value as a fixed text. Without a date, though, a time
+/// with a zone would be the wrong one.
+///
+/// It has milliseconds only. The rest is cut, as the last moment of a day would be the next day otherwise.
 fn time(text: &str) -> Option<(f64, String)> {
     let is_date = |text: &str| text.as_bytes()[4] == b'-';
     let (date, clock) = match text.split_at_checked(10).filter(|(date, _)| is_date(date)) {
@@ -245,9 +248,12 @@ fn time(text: &str) -> Option<(f64, String)> {
         let mut parts = clock.trim_end().split(':');
         let (hours, minutes) = (parts.next()?.parse::<u32>().ok()?, parts.next()?.parse::<u32>().ok()?);
         let seconds: f64 = parts.next().unwrap_or("0").parse().ok()?;
-        if parts.next().is_some() || !zone.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'Z' | b'+' | b'-' | b':')) {
+        let is_zone = zone.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'Z' | b'+' | b'-' | b':'));
+        if parts.next().is_some() || !is_zone || date.is_none() && !zone.is_empty() {
             return None;
         }
+        // Without the small number, some would lose one more, as they are not exact.
+        let seconds = (seconds * 1000.0 + 1e-6).floor() / 1000.0;
         days += (f64::from(hours * 3600 + minutes * 60) + seconds) / 86_400.0;
         // In brackets, the hours go on after 23. MySQL has such times.
         code += if date.is_some() { " hh:mm:ss" } else { "[hh]:mm:ss" };

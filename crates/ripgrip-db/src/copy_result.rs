@@ -127,7 +127,8 @@ fn type_name(from: Engine, to: Engine, result: &ResultSet, index: usize, catalog
     // MySQL leaves out what its types need, such as the length of a text. PostgreSQL does not need it.
     // In Redshift, though, it has only 256 bytes then.
     if from.is_postgres_like() && to.is_postgres_like() && (from == to || to != Engine::Redshift) {
-        return column.type_name.clone();
+        // Without a length, there is only one.
+        return if column.type_name == "bit" { "varbit".into() } else { column.type_name.clone() };
     }
     family(from, column, result.rows.iter().map(|row| &row[index])).name(to, false)
 }
@@ -136,8 +137,12 @@ fn type_name(from: Engine, to: Engine, result: &ResultSet, index: usize, catalog
 fn family<'a>(engine: Engine, column: &Column, values: impl Iterator<Item = &'a Value> + Clone) -> Family {
     if engine.is_relational() && !column.type_name.is_empty() {
         let family = Family::of(engine, &column.type_name);
-        let is_binary = family == Family::Text && column.kind == ValueKind::Binary;
-        return if is_binary { Family::Bytes } else { family };
+        return match family {
+            Family::Text if column.kind == ValueKind::Binary => Family::Bytes,
+            // MySQL does not tell the length.
+            Family::Char(_) if !column.type_name.contains('(') => Family::Text,
+            family => family,
+        };
     }
     let mut known = values.filter(|value| **value != Value::Null).peekable();
     if known.peek().is_none() {

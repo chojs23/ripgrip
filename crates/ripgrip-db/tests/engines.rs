@@ -18,7 +18,7 @@ use ripgrip_db::{
     checkup::{self, Check, Finding},
     compare::{Change, Comparison},
     compare_rows::{RowChanges, RowComparison, RowDifference, RowDifferences, compare_rows},
-    complete,
+    complete, condition,
     copy::TableCopy,
     copy_result::{CopiedRows, ResultCopy},
     data_search::{DataSearch, Match, SearchedColumns},
@@ -1245,7 +1245,7 @@ fn changes_for(found: &RowDifferences, columns: &[ColumnInfo], target: &EditTarg
         },
         RowDifference::Missing(row) => RowChange::Insert {
             values: row.iter().enumerate().map(|(index, v)| (name(index), NewValue::Value(v.clone()))).collect(),
-            sets_identity: true,
+            sets_identity: columns.iter().any(|column| column.identity),
         },
     };
     RowChanges {
@@ -1867,7 +1867,9 @@ async fn shows_who_is_in_the_way(server: Server) {
     let first = locks.rows.iter().position(|row| row[0].display() == blocked_by.display()).unwrap();
     // MariaDB does not tell who is in the way of a change of the structure.
     let count = if server == Server::Mariadb { 1 } else { statements.len() };
-    assert_eq!((&locks.rows[first][1], &locks.rows[first][2]), (&Value::Null, &Value::Number(count.to_string())));
+    // `CREATE INDEX CONCURRENTLY` of another test can wait for its transaction too.
+    let waits = locks.rows[first][2].display().unwrap().parse::<usize>().unwrap();
+    assert!(locks.rows[first][1] == Value::Null && waits >= count, "{:?}", locks.rows[first]);
     assert!(locks.rows.iter().position(|row| row == &found[0]) > Some(first));
 
     let session = ListedSession::read(server.engine(), &locks.columns, |column| &locks.rows[first][column]).unwrap();
@@ -2517,6 +2519,106 @@ macro_rules! for_each_engine {
     };
 }
 
+/// Values that a server shows in one way and wants in another one. A cell of each finds its row again, and its
+/// value is still the same after a trip through a file, into another table, and back from a change.
+async fn keeps_values_that_are_easy_to_lose(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.session().await;
+    let values: &[(&str, &str)] = match server {
+        Server::Sqlite => &[("TEXT", "CAST(X'610062' AS TEXT)"), ("REAL", "-9e999"), ("", "7")],
+        Server::Postgres => &[
+            ("REAL", "0.1"),
+            ("CHAR(5)", "'ab'"),
+            ("INET", "'10.0.0.1'"),
+            ("JSON", "'{\"a\": [1, 2]}'"),
+            ("POINT", "'(1,2)'"),
+            ("DOUBLE PRECISION", "'-0'"),
+        ],
+        Server::Cockroach => &[("REAL", "0.1"), ("STRING(5)", "'abcde'"), ("INET", "'10.0.0.1'"), ("FLOAT8", "'-0'")],
+        Server::Mysql | Server::Mariadb => &[
+            ("BIT(1)", "1"),
+            ("BIT(64)", "18446744073709551615"),
+            ("FLOAT", "123456.79"),
+            ("DATE", "'0000-00-00'"),
+            ("POINT", "ST_GeomFromText('POINT(1 2)')"),
+        ],
+        Server::Mssql => &[
+            ("XML", "'<a b=\"1\"/>'"),
+            ("REAL", "123456.79"),
+            ("IMAGE", "0x00FF41"),
+            ("NTEXT COLLATE Latin1_General_CI_AS", "N'한'"),
+            ("GEOMETRY", "geometry::Point(1, 2, 0)"),
+            ("DATETIME", "'2024-02-29T23:59:59.997'"),
+            ("MONEY", "-0.0001"),
+        ],
+    };
+    if engine == Engine::Mysql {
+        // The older servers, which still have such dates, were not strict.
+        run(&mut session, "SET SESSION sql_mode = ''").await;
+    }
+    let columns: Vec<String> = values.iter().enumerate().map(|(n, (kind, _))| format!("c{n} {kind} NULL")).collect();
+    for table in ["odd", "from_file"] {
+        run(&mut session, &format!("CREATE TABLE {table} ({})", columns.join(", "))).await;
+    }
+    let literals: Vec<&str> = values.iter().map(|(_, literal)| *literal).collect();
+    run(&mut session, &format!("INSERT INTO odd VALUES ({})", literals.join(", "))).await;
+    run(&mut session, "INSERT INTO odd (c0) VALUES (NULL)").await;
+
+    let catalog = session.introspect().await.unwrap();
+    let find = |name: &str| catalog.table(Some(&fixture.schema), name).unwrap().1.clone();
+    let place = |table: &str| EditTarget { engine, schema: fixture.schema.clone(), table: table.into() };
+    let all = |table: &str| edit::table_query(engine, &fixture.schema, table, "c0 IS NOT NULL", "");
+    let shown = session.query(&all("odd"), Window::ALL).await.unwrap().0.remove(0);
+    for (index, (column, value)) in shown.columns.iter().zip(&shown.rows[0]).enumerate() {
+        if column.kind == ValueKind::Json {
+            // Its menu only offers NULL.
+            continue;
+        }
+        let condition = &condition::conditions(engine, column, value)[0];
+        let found = session.query(&edit::table_query(engine, &fixture.schema, "odd", condition, ""), Window::ALL).await;
+        assert_eq!(found.unwrap().0[0].rows, shown.rows, "{condition}");
+        if matches!(values[index].0, "DATETIME" | "MONEY" | "REAL" | "BIT(64)") {
+            let text = value.display().unwrap();
+            let search = DataSearch { text: text.clone(), ..DataSearch::default() };
+            let query = search.statement(engine, &fixture.schema, &find("odd"), 9).unwrap();
+            assert_eq!(session.query(&query, Window::ALL).await.unwrap().0[0].rows, shown.rows, "{text}");
+        }
+    }
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("odd.csv");
+    let mut exporter = FileExporter::create(&path, FileFormat::Text(Format::Csv), engine, "odd").unwrap();
+    session.run(&all("odd"), Window::ALL, &mut exporter).await.unwrap();
+    exporter.finish().unwrap();
+    let import = Import {
+        layout: Preview::read(&path, None).unwrap().layout,
+        path,
+        schema: fixture.schema.clone(),
+        table: "from_file".into(),
+        create: Vec::new(),
+        columns: find("from_file").columns.into_iter().enumerate().map(|(field, column)| (column, field)).collect(),
+        empty_is_null: true,
+    };
+    session.import(&import, |_| true).await.unwrap();
+    let copy = TableCopy::into_new(place("odd"), &find("odd"), place("copied"), true).unwrap();
+    session.copy_table(&copy, None, |_| true).await.unwrap();
+    for table in ["from_file", "copied"] {
+        let texts = |rows: &[Vec<Value>]| rows[0].iter().map(Value::display).collect::<Vec<_>>();
+        let rows = session.query(&all(table), Window::ALL).await.unwrap().0.remove(0).rows;
+        assert_eq!(texts(&rows), texts(&shown.rows), "{table}");
+    }
+    if engine == Engine::Mysql {
+        // A cell shows six digits, and the others must still be there.
+        assert_eq!(rows(&mut session, "SELECT c2 > 123456.78 FROM copied WHERE c0 = 1").await, [[Some("1".into())]]);
+    }
+
+    let table = find("odd");
+    let key = RowKey::new(table.columns.iter().zip(&shown.rows[0]));
+    session.apply(&[RowChange::Delete { key }.to_sql(&place("odd"))]).await.unwrap();
+    assert_eq!(session.query(&all("odd"), Window::ALL).await.unwrap().0[0].rows, Vec::<Vec<Value>>::new());
+}
+
 for_each_engine!(
     introspects_the_structure,
     pages_through_a_query,
@@ -2524,6 +2626,7 @@ for_each_engine!(
     rolls_back_a_manual_transaction,
     finds_the_table_behind_a_query,
     imports_a_file,
+    keeps_values_that_are_easy_to_lose,
     imports_a_file_into_a_new_table,
     imports_a_sheet_of_excel,
     sessions_start_with_the_sql_of_their_data_source,

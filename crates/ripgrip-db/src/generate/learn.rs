@@ -75,7 +75,9 @@ impl Session {
             match Family::of(engine, &info.type_name) {
                 Family::Bytes | Family::Json => None,
                 Family::Text | Family::Varchar(_) | Family::Char(_) if is_text(engine, &info.type_name) => {
-                    Some((index, format!("SUBSTRING({column}, 1, {})", MOST_LETTERS + 1)))
+                    // It has no functions for a text with a collation.
+                    let cast = if engine == Engine::Cockroach { "::text" } else { "" };
+                    Some((index, format!("SUBSTRING({column}{cast}, 1, {})", MOST_LETTERS + 1)))
                 }
                 Family::Text | Family::Varchar(_) | Family::Char(_) => None,
                 _ => Some((index, column)),

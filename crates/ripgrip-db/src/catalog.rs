@@ -404,7 +404,9 @@ fn postgres_columns(visible: &str) -> String {
 /// takes half a minute for a thousand of them, and half a second with the hints.
 fn cockroach_columns(visible: &str) -> String {
     format!(
-        "SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod),
+        "SELECT n.nspname, c.relname, a.attname,
+                CASE WHEN a.atttypid = 'text'::regtype AND a.atttypmod > 4 THEN 'string(' || a.atttypmod - 4 || ')'
+                    ELSE format_type(a.atttypid, a.atttypmod) END,
                 a.attnotnull::int, (k.indrelid IS NOT NULL)::int, (a.attgenerated <> '')::int,
                 CASE a.attidentity WHEN '' THEN pg_get_expr(d.adbin, d.adrelid) END, o.description,
                 (a.attidentity <> '')::int, 'COLLATE ' || quote_ident(l.collname)

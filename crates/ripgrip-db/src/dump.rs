@@ -16,6 +16,7 @@ use crate::{
     catalog::text,
     complete::identifier,
     edit::{literal, overriding},
+    floats::{Floats, exactly},
     import::{BATCH_BYTES, BATCH_ROWS},
     structure::{Kind, Object, PartKind, Structure, name_inside, needs},
     unfinished::Unfinished,
@@ -94,14 +95,24 @@ impl Session {
         }
 
         script.set_strict(false)?;
-        let mut rows =
-            Rows { out: &mut script.out, progress, engine, head: String::new(), batch: 0, size: 0, count: 0 };
+        let mut rows = Rows {
+            out: &mut script.out,
+            progress,
+            engine,
+            head: String::new(),
+            batch: 0,
+            size: 0,
+            count: 0,
+            variants: Vec::new(),
+            floats: Floats::default(),
+        };
         if dump.with_rows {
             let names: HashSet<&str> =
                 objects.iter().filter(|object| object.kind == Kind::Table).map(|object| object.name.as_str()).collect();
             for table in parents_first(&structure.schema.tables, &names) {
-                let columns = table.columns.iter().filter(|column| !column.generated);
-                let columns: Vec<String> = columns.map(|column| identifier(engine, &column.name)).collect();
+                let written = table.columns.iter().filter(|column| !column.generated);
+                let read: Vec<String> = written.clone().map(|column| exactly(engine, column)).collect();
+                let columns: Vec<String> = written.map(|column| identifier(engine, &column.name)).collect();
                 if columns.is_empty() {
                     continue;
                 }
@@ -109,6 +120,7 @@ impl Session {
                 // A table has the rows of its partitions and heirs too, and they are dumped
                 // by themselves. Numbers have to be accepted where the server gives them.
                 let only = if engine == Engine::Postgres { "ONLY " } else { "" };
+                rows.floats = Floats::of(engine, table.columns.iter().filter(|column| !column.generated));
                 rows.head = format!("INSERT INTO {name} ({columns}){} VALUES", overriding(engine));
                 let is_numbered = engine == Engine::SqlServer && table.columns.iter().any(|column| column.identity);
                 if is_numbered {
@@ -122,7 +134,8 @@ impl Session {
                 if let Some(sql) = numbers("BY DEFAULT") {
                     writeln!(rows.out, "{sql}")?;
                 }
-                self.fetch(&format!("SELECT {columns} FROM {only}{name}"), Window::ALL, &mut rows, false).await?;
+                self.fetch(&format!("SELECT {} FROM {only}{name}", read.join(", ")), Window::ALL, &mut rows, false)
+                    .await?;
                 rows.end_statement()?;
                 if is_numbered {
                     writeln!(rows.out, "SET IDENTITY_INSERT {name} OFF\nGO\n")?;
@@ -367,6 +380,9 @@ struct Rows<W, P> {
     batch: usize,
     size: usize,
     count: usize,
+    /// Which columns are a `sql_variant`. The rows of a statement would all have to have the same type in one.
+    variants: Vec<bool>,
+    floats: Floats,
 }
 
 impl<W: Write, P: FnMut(usize) -> bool> Rows<W, P> {
@@ -383,12 +399,18 @@ impl<W: Write, P: FnMut(usize) -> bool> Rows<W, P> {
 }
 
 impl<W: Write + Send, P: FnMut(usize) -> bool + Send> Sink for Rows<W, P> {
-    fn begin(&mut self, _: Vec<Column>) -> Result<()> {
+    fn begin(&mut self, columns: Vec<Column>) -> Result<()> {
+        self.variants = columns.iter().map(|column| column.type_name == "sql_variant").collect();
         Ok(())
     }
 
-    fn row(&mut self, row: Vec<Value>) -> Result<Flow> {
-        let values: Vec<String> = row.iter().map(|value| literal(self.engine, value)).collect();
+    fn row(&mut self, mut row: Vec<Value>) -> Result<Flow> {
+        self.floats.shorten(&mut row);
+        let values = row.iter().zip(&self.variants).map(|(value, is_variant)| {
+            let literal = literal(self.engine, value);
+            if *is_variant { format!("CAST({literal} AS sql_variant)") } else { literal }
+        });
+        let values: Vec<String> = values.collect();
         let values = values.join(", ");
         match self.batch {
             0 => write!(self.out, "{}\n({values})", self.head)?,

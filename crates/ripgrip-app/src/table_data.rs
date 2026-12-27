@@ -452,9 +452,13 @@ impl TableData {
     /// Takes over what the user typed into a cell.
     pub fn enter(&mut self, row: usize, column: usize, text: &str) {
         let info = &self.result.columns[column];
-        let value = match self.has_types() {
-            true => Value::parse(text, info.kind),
-            false => edit::read_cell(text, info, self.loaded_value(self.row(row), column)),
+        let old = self.loaded_value(self.row(row), column);
+        let value = match &self.target {
+            Some(Destination::Table(to)) if to.engine.is_relational() => {
+                edit::read_typed_cell(to.engine, text, info, old)
+            }
+            None => Value::parse(text, info.kind),
+            Some(_) => edit::read_cell(text, info, old),
         };
         self.set(row, column, value);
     }

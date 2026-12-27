@@ -234,7 +234,7 @@ impl Connection {
             }
 
             finish = Some(Finish::Rows);
-            let kinds: Vec<ValueKind> = columns.iter().map(|c| c.kind).collect();
+            let kinds: Vec<(ValueKind, bool)> = columns.iter().map(|c| (c.kind, c.type_name == "bit")).collect();
             sink.begin(columns)?;
             let mut skip = window.offset;
             while let Some(row) = result.next().await.map_err(error)? {
@@ -269,12 +269,17 @@ fn selects_into(sql: &str) -> bool {
     statement_kind(sql, Dialect::Mysql) == StatementKind::Query && words.any(|word| word.eq_ignore_ascii_case("INTO"))
 }
 
-fn values(row: Row, kinds: &[ValueKind]) -> Vec<Value> {
+/// `kinds` also says which columns are a `BIT`.
+fn values(row: Row, kinds: &[(ValueKind, bool)]) -> Vec<Value> {
     row.unwrap()
         .into_iter()
         .zip(kinds)
-        .map(|(value, kind)| match value {
+        .map(|(value, (kind, is_bit))| match value {
             mysql_async::Value::NULL => Value::Null,
+            // It has up to 64 of them, which only make sense as a number.
+            mysql_async::Value::Bytes(bytes) if *is_bit => {
+                Value::Number(bytes.iter().fold(0, |number: u64, byte| number << 8 | u64::from(*byte)).to_string())
+            }
             mysql_async::Value::Bytes(bytes) if *kind == ValueKind::Binary => Value::Bytes(bytes),
             mysql_async::Value::Bytes(bytes) => match String::from_utf8(bytes) {
                 Ok(text) if *kind == ValueKind::Number => Value::Number(text),
@@ -305,7 +310,7 @@ fn column(column: &mysql_async::Column) -> Column {
         MYSQL_TYPE_DATETIME | MYSQL_TYPE_DATETIME2 => ("datetime", ValueKind::DateTime),
         MYSQL_TYPE_TIMESTAMP | MYSQL_TYPE_TIMESTAMP2 => ("timestamp", ValueKind::DateTime),
         MYSQL_TYPE_JSON => ("json", ValueKind::Json),
-        MYSQL_TYPE_BIT => ("bit", ValueKind::Binary),
+        MYSQL_TYPE_BIT => ("bit", ValueKind::Number),
         MYSQL_TYPE_GEOMETRY => ("geometry", ValueKind::Binary),
         _ if column.flags().contains(ColumnFlags::ENUM_FLAG) => ("enum", ValueKind::Text),
         _ if column.flags().contains(ColumnFlags::SET_FLAG) => ("set", ValueKind::Text),

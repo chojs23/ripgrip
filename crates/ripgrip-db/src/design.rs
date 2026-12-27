@@ -408,6 +408,9 @@ pub(crate) fn definition(engine: Engine, info: &ColumnInfo) -> String {
     } else if engine == Engine::Mysql && info.type_name.to_ascii_lowercase().starts_with("timestamp") {
         // Older servers take it for NOT NULL otherwise.
         sql += " NULL";
+    } else if engine == Engine::SqlServer && info.type_name.eq_ignore_ascii_case("sysname") && !implied {
+        // This one is NOT NULL by itself.
+        sql += " NULL";
     }
     if let Some(default) = &info.default {
         let default = if engine == Engine::Sqlite { default_value(default) } else { default.clone() };

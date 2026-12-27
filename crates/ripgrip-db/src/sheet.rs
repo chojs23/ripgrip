@@ -116,15 +116,20 @@ impl Shape {
     }
 }
 
-/// Excel shows no more than 15 digits. The others are the errors of its calculations, as in
-/// `0.30000000000000004`.
+/// Excel shows no more than 15 digits. If hardly any are left without the others, those are the errors of its
+/// calculations, as in `0.30000000000000004`. Otherwise the number is one with that many digits.
 fn digits(number: f64) -> String {
-    format!("{number:.14e}").parse::<f64>().unwrap_or(number).to_string()
+    // The largest ones become infinite.
+    let short = format!("{number:.14e}").parse().ok().filter(|short: &f64| short.is_finite()).unwrap_or(number);
+    let count = |number: f64| format!("{number:e}").split('e').next().map_or(0, str::len);
+    if count(short) + 4 < count(number) { short.to_string() } else { number.to_string() }
 }
 
 /// `30:15:00`, which can be longer than a day.
 fn span(time: &ExcelDateTime) -> String {
-    let seconds = (time.as_f64() * 86_400.).round();
-    let (sign, seconds) = (if seconds < 0. { "-" } else { "" }, seconds.abs() as u64);
-    format!("{sign}{:02}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60)
+    let millis = (time.as_f64() * 86_400_000.).round();
+    let (sign, millis) = (if millis < 0. { "-" } else { "" }, millis.abs() as u64);
+    let (seconds, millis) = (millis / 1000, millis % 1000);
+    let fraction = if millis > 0 { format!(".{millis:03}") } else { String::new() };
+    format!("{sign}{:02}:{:02}:{:02}{fraction}", seconds / 3600, seconds / 60 % 60, seconds % 60)
 }

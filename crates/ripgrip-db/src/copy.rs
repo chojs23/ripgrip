@@ -11,6 +11,7 @@ use crate::{
     Table, Value, Window,
     design::Design,
     edit::{self, EditTarget, literal, overriding, qualified, quote},
+    floats::{self, exactly, is_cut},
     import::{BATCH_BYTES, BATCH_ROWS, is_flag},
 };
 
@@ -91,7 +92,7 @@ impl TableCopy {
     pub(crate) fn select(&self) -> String {
         let engine = self.from.engine;
         let columns = self.columns.iter().map(|(column, _)| {
-            let name = quote(engine, &column.name);
+            let name = exactly(engine, column);
             // MySQL has no type for a time with its zone, so it gets the time in UTC.
             let has_zone = Family::of(engine, &column.type_name) == Family::Moment;
             if has_zone && self.to.engine == Engine::Mysql { format!("{name} AT TIME ZONE 'UTC'") } else { name }
@@ -101,7 +102,10 @@ impl TableCopy {
     }
 
     pub(crate) fn fits(&self) -> Vec<Fit> {
-        self.columns.iter().map(|(_, column)| Fit::new(self.from.engine, self.to.engine, column)).collect()
+        let (from, to) = (self.from.engine, self.to.engine);
+        let fit =
+            |(old, new): &(ColumnInfo, ColumnInfo)| Fit { is_float: is_cut(from, old), ..Fit::new(from, to, new) };
+        self.columns.iter().map(fit).collect()
     }
 }
 
@@ -251,10 +255,14 @@ impl Session {
         self.exec(&format!("{head} VALUES {}", rows.join(", "))).await
     }
 
-    /// MySQL takes the number 0 as a wish for the next free one otherwise.
+    /// MySQL takes the number 0 as a wish for the next free one otherwise. And its older servers have left dates
+    /// such as 0000-00-00 in many tables, which are refused now.
     pub(crate) async fn keep_zeros(&mut self) -> Result<()> {
         match self.engine() {
-            Engine::Mysql => self.exec("SET SESSION sql_mode = CONCAT(@@sql_mode, ',NO_AUTO_VALUE_ON_ZERO')").await,
+            Engine::Mysql => {
+                let mode = "REPLACE(REPLACE(@@sql_mode, 'NO_ZERO_IN_DATE', ''), 'NO_ZERO_DATE', '')";
+                self.exec(&format!("SET SESSION sql_mode = CONCAT({mode}, ',NO_AUTO_VALUE_ON_ZERO')")).await
+            }
             _ => Ok(()),
         }
     }
@@ -398,28 +406,39 @@ pub(crate) struct Fit {
     family: Family,
     is_flag: bool,
     is_datetime: bool,
+    /// It comes with the digits of a `double`.
+    is_float: bool,
 }
 
 impl Fit {
     pub fn new(from: Engine, to: Engine, column: &ColumnInfo) -> Self {
         let family = Family::of(to, &column.type_name);
         let is_flag = family == Family::Bool || is_flag(to, &column.type_name);
-        Self { from, to, family, is_flag, is_datetime: is_datetime(&column.type_name) }
+        Self { from, to, family, is_flag, is_datetime: is_datetime(&column.type_name), is_float: false }
     }
 
-    pub fn apply(&self, value: Value) -> Value {
+    pub fn apply(&self, mut value: Value) -> Value {
+        if self.is_float {
+            floats::shorten(&mut value);
+        }
         let is_postgres = self.to.is_postgres_like();
         let yes_or_no = |yes: bool| match is_postgres {
             true => Value::Text(yes.to_string()),
             false => Value::Number(u8::from(yes).to_string()),
+        };
+        let is_foreign = self.from == Engine::SqlServer && (is_postgres || self.to == Engine::Mysql);
+        let value = match value {
+            Value::Text(text) if is_foreign && self.family.is_time() => Value::Text(time_of_mssql(&text)),
+            value => value,
         };
         match value {
             Value::Text(text) if self.is_flag && (text == "true" || text == "false") => yes_or_no(text == "true"),
             Value::Number(text) if self.is_flag && is_postgres && (text == "0" || text == "1") => {
                 yes_or_no(text == "1")
             }
-            // As MySQL returns `BIT(1)`.
-            Value::Bytes(bytes) if self.is_flag => yes_or_no(bytes.iter().any(|byte| *byte != 0)),
+            Value::Bytes(bytes) if self.is_flag && self.from != self.to => {
+                yes_or_no(bytes.iter().any(|byte| *byte != 0))
+            }
             // It takes all rows of a statement together, and one number in a column of texts would make
             // it look for numbers in all of them.
             Value::Number(text) if self.to == Engine::SqlServer && !self.is_flag && !self.family.is_number() => {
@@ -450,6 +469,22 @@ impl Fit {
     }
 }
 
+/// A time of SQL Server for the others. They have six digits behind the point, and round. So
+/// `9999-12-31 23:59:59.9999999`, which says that something never ends, would be in a year that they do not have.
+/// And there may be no space before the zone.
+fn time_of_mssql(text: &str) -> String {
+    let mut time = text.replace(" +", "+").replace(" -", "-");
+    cut_fraction(&mut time, 6);
+    time
+}
+
+fn cut_fraction(time: &mut String, digits: usize) {
+    if let Some(point) = time.find('.') {
+        let end = time[point + 1..].find(|letter: char| !letter.is_ascii_digit()).map_or(time.len(), |n| point + 1 + n);
+        time.replace_range((point + 1 + digits).min(end)..end, "");
+    }
+}
+
 /// The old type of SQL Server for a time, which only has milliseconds.
 pub(crate) fn is_datetime(type_name: &str) -> bool {
     type_name.eq_ignore_ascii_case("datetime")
@@ -470,9 +505,8 @@ pub(crate) fn mssql_time(text: &str, is_datetime: bool) -> String {
         Some((zone, 5)) => time.insert(zone + 3, ':'),
         _ => {}
     }
-    if is_datetime && let Some(point) = time.find('.') {
-        let end = time[point + 1..].find(|letter: char| !letter.is_ascii_digit()).map_or(time.len(), |n| point + 1 + n);
-        time.replace_range((point + 4).min(end)..end, "");
+    if is_datetime {
+        cut_fraction(&mut time, 3);
     }
     time
 }
@@ -519,7 +553,14 @@ impl Family {
         let (base, rest) = name.split_once('(').unwrap_or((&name, ""));
         let (arguments, tail) = rest.split_once(')').unwrap_or(("", ""));
         let length = arguments.parse::<u32>().ok();
-        let digits = (!arguments.is_empty()).then(|| arguments.to_owned());
+        let digits = (!arguments.is_empty()).then(|| match arguments.split_once(",-") {
+            // As in `numeric(5,-2)`, which has seven digits and two of them are always zero.
+            Some((all, zeros)) => {
+                let [all, zeros] = [all, zeros].map(|number| number.trim().parse().unwrap_or(0));
+                format!("{},0", u32::saturating_add(all, zeros))
+            }
+            None => arguments.to_owned(),
+        });
         if name.ends_with("[]") {
             return Family::Text;
         }
@@ -567,8 +608,9 @@ impl Family {
             "real" | "float" => Family::Float,
             "double" | "double precision" => Family::Double,
             "character" | "char" => Family::Char(length.unwrap_or(1)),
-            "character varying" | "varchar" => length.map_or(Family::Text, Family::Varchar),
-            "bit" if engine == Engine::Mysql => Family::Bytes,
+            "character varying" | "varchar" | "string" => length.map_or(Family::Text, Family::Varchar),
+            "bit" if engine == Engine::Mysql && length.is_some_and(|bits| bits < 64) => Family::Integer(8),
+            "bit" if engine == Engine::Mysql => Family::Decimal(Some("20,0".into())),
             "bytea" | "varbyte" | "binary varying" | "binary" | "varbinary" | "tinyblob" | "blob" | "mediumblob"
             | "longblob" => Family::Bytes,
             "date" => Family::Date,

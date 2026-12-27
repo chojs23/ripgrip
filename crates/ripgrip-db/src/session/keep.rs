@@ -7,7 +7,8 @@ use ripgrip_sql::RowsBefore;
 use super::{Driver, Finish, Flow, Session, Sink, first_word};
 use crate::{
     Catalog, Column, ColumnInfo, DbError, Engine, ErrorKind, Result, ResultSet, Table, Value, Window,
-    edit::{EditTarget, RowKey, qualified, quote},
+    edit::{EditTarget, RowKey, qualified},
+    floats::{Floats, exactly},
     undo::{Keeper, Kept, KeptRow, MOST_BYTES, MOST_ROWS, NewChange, key_of},
 };
 
@@ -326,6 +327,11 @@ impl Session {
         let mut seen = HashSet::new();
         found.rows.retain(|row| seen.insert(key_of(&columns, row)));
         let target = EditTarget { engine: self.engine, schema: schema.to_owned(), table: table.name.clone() };
+        if !Floats::of(self.engine, columns.iter()).is_empty() {
+            let mut exact = self.rows_by_key(&target, &columns, found.rows.iter().map(|row| &row[..])).await?;
+            found.rows.iter_mut().for_each(|row| *row = exact.rows.remove(&key_of(&columns, row)).unwrap_or_default());
+            found.rows.retain(|row| !row.is_empty());
+        }
         Ok(Ok(Before { target, columns, rows: found.rows, deletes: rows.deletes }))
     }
 
@@ -360,15 +366,17 @@ impl Session {
         columns: &[ColumnInfo],
         rows: impl Iterator<Item = &[Value]>,
     ) -> Result<Now> {
-        let names: Vec<String> = columns.iter().map(|column| quote(target.engine, &column.name)).collect();
+        let names: Vec<String> = columns.iter().map(|column| exactly(target.engine, column)).collect();
         let table = qualified(target.engine, &target.schema, &target.table);
         let conditions = rows.map(|row| format!("({})", RowKey::new(columns.iter().zip(row)).condition(target.engine)));
         let conditions: Vec<String> = conditions.collect();
+        let floats = Floats::of(target.engine, columns.iter());
         let mut now = Now { columns: Vec::new(), rows: HashMap::new() };
         for conditions in conditions.chunks(BATCH) {
             let sql = format!("SELECT {} FROM {table}\nWHERE {}", names.join(", "), conditions.join("\nOR "));
             let mut found = Few::default();
             self.fetch(&sql, Window::ALL, &mut found, false).await?;
+            found.rows.iter_mut().for_each(|row| floats.shorten(row));
             now.rows.extend(found.rows.into_iter().map(|row| (key_of(columns, &row), row)));
             now.columns = found.columns;
         }

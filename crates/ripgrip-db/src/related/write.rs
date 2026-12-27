@@ -10,6 +10,7 @@ use super::{Choice, Masking, Place, Related, RelatedTable, mask::Mask, order::Or
 use crate::{
     Engine, Outcome, Value,
     complete::identifier,
+    document::is_json_document,
     dump::Modes,
     edit::{RowKey, literal, overriding, qualified, quote},
     error::Result,
@@ -180,6 +181,10 @@ impl Writer<'_> {
                 continue;
             }
             *value = match (related.masking(table, column), &value) {
+                // With other letters, it would be no JSON any more, and some servers check that.
+                (Some(Masking::Scramble), Value::Text(text)) if is_json_document(text) => {
+                    Value::Text(if text.trim_start().starts_with('[') { "[]" } else { "{}" }.into())
+                }
                 (Some(Masking::Scramble), Value::Text(text)) => {
                     Value::Text(self.mask.hide(text, length(&found.info.columns[column].type_name)))
                 }

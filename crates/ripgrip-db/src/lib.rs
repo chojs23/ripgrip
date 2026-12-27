@@ -57,6 +57,7 @@ mod error;
 mod excel;
 pub mod export;
 pub mod find;
+mod floats;
 mod folders;
 pub mod generate;
 pub mod grants;

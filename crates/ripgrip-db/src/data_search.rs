@@ -94,6 +94,18 @@ impl DataSearch {
     }
 
     fn test(&self, engine: Engine, column: &ColumnInfo, family: &Family) -> String {
+        let like = self.like(engine, column, family);
+        // As a text, a server can write one of these with other digits than its cell has.
+        let is_float =
+            matches!(family, Family::Float | Family::Double) || engine == Engine::Sqlite && family.is_number();
+        if !is_float || self.how == Match::Pattern || !is_plain_number(&self.text) {
+            return like;
+        }
+        let number = Value::Number(self.text.clone());
+        format!("({like} OR {})", edit::compare(engine, &column.name, &column.type_name, "=", &number))
+    }
+
+    fn like(&self, engine: Engine, column: &ColumnInfo, family: &Family) -> String {
         let name = edit::quote(engine, &column.name);
         let literal = |text: String| edit::literal(engine, &Value::Text(text));
         // As a number, 12.5 is also 12.50, and an index can help. The others are not exact.
@@ -109,12 +121,26 @@ impl DataSearch {
             // There a pattern can also have a choice of letters, as in `[a-f]`.
             let pattern = literal(to_like(&parts).replace('[', "!["));
             let case = if self.match_case { "CS" } else { "CI" };
-            return format!(
-                "CAST({name} AS nvarchar(max)) COLLATE Latin1_General_100_{case}_AS_SC LIKE {pattern} ESCAPE '!'"
-            );
+            let base = column.type_name.split('(').next().unwrap_or_default();
+            // Otherwise it writes `Feb 29 2024 11:59PM`, two digits of four, a 1, and the spaces that fill a column.
+            let text = match base.to_ascii_lowercase().as_str() {
+                "datetime" => format!("CONVERT(nvarchar(max), {name}, 121)"),
+                "smalldatetime" => format!("CONVERT(nvarchar(max), {name}, 120)"),
+                "money" | "smallmoney" => format!("CONVERT(nvarchar(max), {name}, 2)"),
+                "bit" => format!("CASE {name} WHEN 1 THEN 'true' WHEN 0 THEN 'false' END"),
+                "char" | "nchar" => format!("RTRIM({name})"),
+                _ => format!("CAST({name} AS nvarchar(max))"),
+            };
+            return format!("{text} COLLATE Latin1_General_100_{case}_AS_SC LIKE {pattern} ESCAPE '!'");
         }
+        // As a text, an address gets a netmask.
+        let is_address = engine.is_postgres_like() && column.type_name == "inet";
+        let name = if is_address { format!("abbrev({name})") } else { name };
         match engine {
             Engine::Mysql => {
+                // As a text, its bits would be letters.
+                let is_bits = column.type_name.starts_with("bit");
+                let name = if is_bits { format!("({name} + 0)") } else { name };
                 // Without its case, MySQL takes every emoji for the same letter.
                 let is_exact = self.match_case || self.text.chars().any(|letter| letter > '\u{ffff}');
                 let collation = if is_exact { "utf8mb4_bin" } else { "utf8mb4_general_ci" };
@@ -174,9 +200,8 @@ fn has_text(engine: Engine, column: &ColumnInfo, family: &Family) -> bool {
     const SHAPES: [&str; 5] = ["geom", "point", "linestring", "polygon", "vector"];
     let name = column.type_name.to_ascii_lowercase();
     let is_shape = engine == Engine::Mysql && SHAPES.iter().any(|shape| name.contains(shape));
-    let is_bits = engine == Engine::Mysql && name.starts_with("bit");
     // An enum of MySQL has its values in the name of the type.
-    *family != Family::Bytes && !is_bits && (!is_shape || name.contains('\''))
+    *family != Family::Bytes && (!is_shape || name.contains('\''))
 }
 
 fn to_like(parts: &[Part]) -> String {
