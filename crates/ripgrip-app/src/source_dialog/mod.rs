@@ -332,7 +332,7 @@ impl SourcesDialog {
         if !dialog.read(cx).entries.iter().any(is_changed) {
             return true;
         }
-        let message = tr!("What you have changed in the data sources is not saved.").into();
+        let message = tr!("Your changes are not saved.").into();
         let question = Question { title: tr!("Discard Changes"), message, button: tr!("Discard") };
         ask(question, window, cx, |window, cx| window.close_dialog(cx));
         false

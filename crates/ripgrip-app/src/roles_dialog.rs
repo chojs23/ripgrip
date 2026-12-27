@@ -29,7 +29,7 @@ use crate::{
     search_list::search_row,
     source_dialog::row,
     theme::{dp, palette},
-    widgets::{icon_button, icon_label, small_text, spinner, spoken},
+    widgets::{help, icon_button, icon_label, small_text, spinner, spoken},
     workspace::Workspace,
 };
 
@@ -233,18 +233,12 @@ impl RolesForm {
         let is_always_open = engine == Engine::SqlServer && entrance == Some(&Entrance::Itself);
         let login_hint = match entrance {
             _ if engine != Engine::SqlServer => None,
-            None => self.logins().filter(|logins| !logins.is_empty()).map(|logins| {
-                tr!(
-                    "Without a password, it uses the login with its name. Free logins: {names}",
-                    names = logins.join(", ")
-                )
-            }),
-            Some(Entrance::Login(login)) if draft.is_dropped => {
-                Some(tr!("The login {name} stays, as other databases may use it", name = login))
-            }
-            Some(Entrance::Login(login)) => {
-                Some(tr!("The password and this belong to the login {name}, in all databases", name = login))
-            }
+            None => self
+                .logins()
+                .filter(|logins| !logins.is_empty())
+                .map(|logins| tr!("Free logins: {names}", names = logins.join(", "))),
+            Some(Entrance::Login(login)) if draft.is_dropped => Some(tr!("The login {name} stays", name = login)),
+            Some(Entrance::Login(login)) => Some(tr!("Applies to the login {name} in all databases", name = login)),
             Some(_) => None,
         };
 
@@ -281,9 +275,9 @@ impl RolesForm {
                 .gap_x(dp(16.))
                 .gap_y(dp(4.))
                 .children(others);
-            let hint = tr!("MySQL uses the rights of a role after SET ROLE, which can stand in the startup SQL");
-            let hint = (engine == Engine::Mysql).then(|| small_text(hint, colors.text_muted));
-            row(tr!("Member of"), v_flex().gap(dp(4.)).child(list).children(hint)).items_start()
+            let hint = tr!("The rights of a role apply after SET ROLE, for example in the startup SQL");
+            let hint = (engine == Engine::Mysql).then(|| help(hint, cx));
+            row(tr!("Member of"), h_flex().gap(dp(6.)).child(list).children(hint)).items_start()
         });
 
         let holdings = match (&self._reading, draft.is_new) {
@@ -386,19 +380,17 @@ impl ChangeForm for RolesForm {
         };
         if let Some(draft) = self.drafts.iter().find(is_open) {
             let name = draft.grantee.label();
-            return Err(tr!("Type a password for {name}. Without one, anybody could log in", name).into());
+            return Err(tr!("{name} needs a password", name).into());
         }
         let has_login = |name: &str| self.logins().is_some_and(|logins| logins.iter().any(|login| login == name));
         for draft in self.drafts.iter().filter(|draft| engine == Engine::SqlServer && draft.is_new) {
             let name = draft.grantee.label();
             match (draft.flags.contains(&Flag::Login), draft.password.is_empty(), has_login(&name)) {
                 (true, true, false) => {
-                    return Err(tr!("Type a password for {name}, or the name of a login that is there", name).into());
+                    return Err(tr!("{name} needs a password or the name of an existing login", name).into());
                 }
                 (true, false, true) => {
-                    return Err(
-                        tr!("The login {name} is there already. Leave the password empty to use it", name).into()
-                    );
+                    return Err(tr!("The login {name} exists. Leave the password empty to use it", name).into());
                 }
                 _ => {}
             }

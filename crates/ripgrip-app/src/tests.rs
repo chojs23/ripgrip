@@ -1308,7 +1308,7 @@ fn a_table_is_created_and_changed() {
     app.key("secondary-a");
     app.type_text("VARCHAR(80)");
     app.click_role(Role::CheckBox, "Not Null 2");
-    app.until_label("SQLite has to copy all rows into a new table for this.");
+    app.until_label("All rows are copied into a new table.");
     app.screenshot("modify-table anew");
     app.key("enter");
     app.until_scalar(
@@ -1726,7 +1726,7 @@ fn a_dump_is_run_in_another_data_source() {
     app.act(|window, cx| {
         main.update(cx, |main, cx| main.run_file(path, sources[0].id, Some("main".into()), window, cx));
     });
-    app.until_label("Go on after a statement that fails");
+    app.until_label("Continue after errors");
     app.screenshot("run file");
     app.click("Run");
     app.until_label("11 statements of shop.sql run");
@@ -2272,5 +2272,5 @@ fn messages_of_channels_are_shown_and_sent() {
         std::thread::sleep(Duration::from_millis(10));
     }
     app.click("Send");
-    app.until_label("Sent, but nobody listens to this channel now");
+    app.until_label("Sent. Nobody is listening");
 }

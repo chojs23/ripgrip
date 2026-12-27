@@ -366,8 +366,7 @@ impl FindDialog {
     fn ask_to_replace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let places = self.found.iter().flat_map(|file| &file.lines).map(|line| line.count).sum::<usize>();
         let (places, files) = (counted(places, "place"), counted(self.found.len(), "file"));
-        let message =
-            tr!("{places} in {files} change. Files that are not open in a tab are saved at once.", places, files);
+        let message = tr!("{places} in {files}. Files that are not open are saved at once.", places, files);
         let question = Question { title: tr!("Replace All?"), message, button: tr!("Replace All") };
         let dialog = cx.weak_entity();
         ask(question, window, cx, move |window, cx| {

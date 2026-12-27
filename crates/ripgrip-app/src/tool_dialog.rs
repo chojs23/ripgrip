@@ -28,7 +28,7 @@ use crate::{
     settings::{self, settings},
     source_dialog::row,
     theme::{code_font, dp, palette},
-    widgets::{choice, dialog_button, icon_label, small_text, spinner, spoken},
+    widgets::{choice, dialog_button, icon_label, small_text, spinner, spoken, with_help},
     work_dialog::{Done, Words, WorkDialog, WorkForm},
     workspace::Workspace,
 };
@@ -218,12 +218,12 @@ impl ToolForm {
                             *is_archive = on;
                         }
                     };
-                    options.push(self.check(tr!("An archive for pg_restore, smaller than SQL"), *is_archive, set, cx));
+                    options.push(self.check(tr!("Archive for pg_restore"), *is_archive, set, cx));
                     options.push(self.owners(cx));
                 }
                 if !is_archive && *content != Content::Rows {
                     let set = |form: &mut Self, on| form.replaces = on;
-                    options.push(self.check(tr!("The file first drops what is there"), self.replaces, set, cx));
+                    options.push(self.check(tr!("Drop existing objects first"), self.replaces, set, cx));
                 }
                 if !is_archive && *content != Content::Structure {
                     let set = |form: &mut Self, on: bool| {
@@ -231,7 +231,7 @@ impl ToolForm {
                             *with_inserts = on;
                         }
                     };
-                    options.push(self.check(tr!("An INSERT with column names for each row"), *with_inserts, set, cx));
+                    options.push(self.check(tr!("INSERT statements with column names"), *with_inserts, set, cx));
                 }
                 if !is_postgres && table.is_none() && *content != Content::Rows {
                     let set = |form: &mut Self, on: bool| {
@@ -248,7 +248,7 @@ impl ToolForm {
                         *is_together = on;
                     }
                 };
-                options.push(self.check(tr!("Undo everything if something fails"), *is_together, set, cx));
+                options.push(self.check(tr!("Roll back if something fails"), *is_together, set, cx));
                 if self.tool == Tool::PgRestore {
                     let set = |form: &mut Self, on| form.replaces = on;
                     options.push(self.check(tr!("First drop what is there"), self.replaces, set, cx));
@@ -272,7 +272,7 @@ impl ToolForm {
         let shown = match &self.programs {
             None => spinner(cx).into_any_element(),
             Some(programs) if programs.is_empty() => {
-                let text = tr!("{program} is not installed, or in an unusual place", program = self.tool.name());
+                let text = tr!("{program} was not found", program = self.tool.name());
                 small_text(text, palette(cx).danger).into_any_element()
             }
             Some(programs) => {
@@ -347,11 +347,10 @@ impl Render for ToolForm {
         });
         // Both have commands for that, and run them wherever they stand in a file.
         let warning = matches!(self.tool, Tool::Psql | Tool::Mysql).then(|| {
-            let text = tr!(
-                "Only restore files that you trust: {program} also runs commands for this computer that are in them.",
-                program = self.tool.name()
-            );
-            small_text(text, colors.text_muted).whitespace_normal()
+            let text =
+                tr!("{program} also runs commands for this computer that are in a file", program = self.tool.name());
+            let warning = small_text(tr!("Only restore files that you trust"), colors.text_muted);
+            with_help(warning, text, cx)
         });
         let problem = self.problem.clone().map(|text| icon_label(IconName::CircleAlert, text, colors.danger));
         v_flex()

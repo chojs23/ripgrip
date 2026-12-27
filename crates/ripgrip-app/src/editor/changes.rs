@@ -156,7 +156,7 @@ impl SqlEditor {
         }
         let actions = self.language.offer(text, found);
         if actions.is_empty() {
-            return cx.emit(Action::info(tr!("There is nothing to change at the caret")));
+            return cx.emit(Action::info(tr!("Nothing to change at the caret")));
         }
         let items = actions.into_iter().map(|action| CodeActionItem { provider_id: PROVIDER.into(), action });
         self.state.update(cx, |state, cx| state.present_code_actions(items.collect(), cx));

@@ -39,7 +39,7 @@ impl MainWindow {
                 });
             });
         };
-        let note = tr!("Passwords are not in the file. The app asks for them on the other computer.");
+        let note = tr!("Passwords are not included.");
         PortableDialog::open(tr!("Export Settings"), tr!("Export"), note, &portable, on_ok, window, cx);
     }
 
@@ -66,7 +66,7 @@ impl MainWindow {
             Ok(portable) => portable,
             Err(error) => return self.show(Err(error), cx),
         };
-        let note = tr!("Your settings are replaced. Data sources and consoles that are here already stay as they are.");
+        let note = tr!("Settings are replaced. Existing data sources and consoles stay.");
         let title = tr!("Import from {file}", file = file_name(path));
         let app = cx.entity();
         // The dialog only shows it, and the import uses it up.

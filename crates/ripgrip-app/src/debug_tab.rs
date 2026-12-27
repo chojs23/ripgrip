@@ -291,7 +291,7 @@ impl DebugTab {
         let statements = split(&text, self.source.engine.dialect()).into_iter();
         let statements: Vec<String> = statements.map(|statement| text[statement.range].to_owned()).collect();
         if statements.is_empty() {
-            self.error = Some(tr!("Write the SQL that gets to the routine").into());
+            self.error = Some(tr!("Write the SQL that calls the routine").into());
             return cx.notify();
         }
         let tab = cx.weak_entity();
@@ -482,7 +482,7 @@ impl DebugTab {
                 }
                 (LogKind::Error, error.message)
             }
-            Ok(_) if !ending.is_reached => (LogKind::Error, tr!("The SQL has not got to the routine").to_owned()),
+            Ok(_) if !ending.is_reached => (LogKind::Error, tr!("The SQL did not call the routine").to_owned()),
             Ok(None) => (LogKind::Info, tr!("The routine has ended").to_owned()),
             Ok(Some(result)) => {
                 let count = counted(result.rows.len(), "row");
@@ -590,7 +590,7 @@ impl DebugTab {
         if self.run.is_some() {
             return side.child(panels);
         }
-        let hint = tr!("Variables appear here while the routine waits. Click beside a line to make it wait there.");
+        let hint = tr!("Click beside a line to set a breakpoint");
         let hint = div()
             .max_w(dp(240.))
             .text_center()
@@ -610,8 +610,8 @@ impl Render for DebugTab {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
         let hint = match self.subject.as_ref().is_some_and(|subject| subject.is_for_trigger) {
-            true => tr!("Only a trigger runs this routine. Write SQL that sets it off, such as an INSERT."),
-            false => tr!("The SQL that gets to the routine"),
+            true => tr!("SQL that fires the trigger"),
+            false => tr!("SQL that calls the routine"),
         };
         let call = v_flex()
             .flex_none()

@@ -37,7 +37,7 @@ fn row(label: &'static str, field: impl IntoElement) -> Div {
 
 /// The names of the keys are only in the commands, so these need more space if there are many.
 fn no_time() -> &'static str {
-    tr!("Type a time from now, such as 90s, 15m, 2h, 7d or 1d 12h")
+    tr!("Type a time such as 90s, 15m, 2h or 1d 12h")
 }
 
 fn preview_height(keys: &[Vec<u8>]) -> Rems {
@@ -299,7 +299,7 @@ impl ChangeForm for DeleteForm {
 
 impl Render for DeleteForm {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        spoken(tr!("The keys and everything in them are lost. This cannot be undone."))
+        spoken(tr!("This cannot be undone."))
     }
 }
 

@@ -90,13 +90,11 @@ impl CloudDialog {
 
     fn new(account: DataSource, workspace: &Entity<Workspace>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let profile = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder(tr!("One of ~/.aws/config, or the default if empty"))
-                .default_value(account.aws_profile.clone())
+            InputState::new(window, cx).placeholder(tr!("Default profile")).default_value(account.aws_profile.clone())
         });
         let regions = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder(tr!("eu-west-1, us-east-1, or that of the profile if empty"))
+                .placeholder(tr!("Region of the profile, or eu-west-1, us-east-1"))
                 .default_value(account.database.clone())
         });
         let reading = if cfg!(test) {
@@ -275,10 +273,7 @@ impl Render for CloudDialog {
                 let waiting = small_text(tr!("Asking AWS…"), colors.text_muted);
                 return body.child(h_flex().gap(dp(8.)).child(spinner(cx)).child(waiting));
             }
-            None => {
-                let hint = tr!("Lists the databases of RDS, Aurora, ElastiCache and DynamoDB. Nothing is changed.");
-                return body.child(spoken(hint).text_color(colors.text_muted));
-            }
+            None => return body,
             Some(Err(error)) => return body.child(error_bar(error.clone(), cx)),
             Some(Ok(found)) => found,
         };

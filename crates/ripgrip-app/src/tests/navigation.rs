@@ -187,9 +187,12 @@ fn unused_tabs_make_room_and_the_one_used_last_comes_back() {
 #[test]
 fn a_screen_reader_gets_the_texts_and_the_name_of_the_cell_in_edit() {
     let mut app = Driver::open();
+    app.click("Settings");
+    app.click_role(Role::ListItem, "Notifications");
+    let help = "Shown while you are in another app";
+    assert_eq!(app.until_role(Role::Label, help).value(), Some(help));
+    app.key("escape");
     app.open_tree_item("shop");
-    let hint = "Double-click a table to see its data";
-    assert_eq!(app.until_role(Role::Label, hint).value(), Some(hint));
     app.open_tree_item("customers");
     app.click_cell("name", 0, 2);
     app.until_role(Role::TextInput, "name");

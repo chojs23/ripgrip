@@ -16,8 +16,8 @@ use ripgrip_db::{Engine, document::ATTRIBUTE_TYPES, shell::FIELD_TYPES};
 use crate::{
     language::tr,
     source_dialog::row,
-    theme::{TEXT, dp, palette},
-    widgets::{choice, dialog_footer, plain, small_text},
+    theme::{TEXT, dp},
+    widgets::{choice, dialog_footer, plain, with_help},
 };
 
 struct AttributeForm {
@@ -44,12 +44,12 @@ impl Render for AttributeForm {
             _ => tr!("Only items with a value in this column get the attribute."),
         };
         let types = types(self.engine).iter().copied();
+        let kind = choice(tr!("Type"), types, self.type_name, |name| name.into(), choose);
         v_flex()
             .text_size(TEXT)
             .gap(dp(10.))
             .child(row(tr!("Name"), Input::new(&self.name).aria_label(tr!("Name"))))
-            .child(row(tr!("Type"), choice(tr!("Type"), types, self.type_name, |name| name.into(), choose)))
-            .child(small_text(hint, palette(cx).text_muted).whitespace_normal())
+            .child(row(tr!("Type"), with_help(kind, hint, cx)))
     }
 }
 

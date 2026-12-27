@@ -132,7 +132,7 @@ impl StatementList {
             }
         };
         let title = tr!("Undo Executed Changes of {source}", source = source.name);
-        let empty = tr!("No UPDATE or DELETE of the last 7 days can be undone");
+        let empty = tr!("Nothing to undo");
         let words = Words { title, button: tr!("Show Rows"), empty };
         Self::open(words, changes.iter().map(statement).collect(), workspace, on_choose, window, cx);
     }

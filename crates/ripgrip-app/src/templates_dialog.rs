@@ -25,7 +25,7 @@ use crate::{
     search_list::{self, Key, search_row},
     settings::{self, settings},
     theme::{SMALL_TEXT, TEXT, code_font, dp, palette},
-    widgets::{Question, ask, dialog_footer, icon_button, icon_label, plain, spoken},
+    widgets::{Question, ask, dialog_footer, icon_button, icon_label, plain, with_help},
     workspace::Workspace,
 };
 
@@ -126,7 +126,7 @@ impl TemplatesDialog {
         if dialog.read(cx).own() == settings(cx).templates {
             return true;
         }
-        let message = tr!("What you have changed in the templates is not saved.").into();
+        let message = tr!("Your changes are not saved.").into();
         let question = Question { title: tr!("Discard Changes"), message, button: tr!("Discard") };
         ask(question, window, cx, |window, cx| window.close_dialog(cx));
         false
@@ -258,6 +258,7 @@ impl Render for TemplatesDialog {
         let name = div()
             .key_context(search_list::CONTEXT)
             .on_action(cx.listener(Self::on_key))
+            .flex_1()
             .child(Input::new(&self.name).aria_label(tr!("Name")).disabled(is_built_in));
         let editor = div()
             .flex_1()
@@ -274,15 +275,11 @@ impl Render for TemplatesDialog {
             .gap(dp(4.))
             .child(h_flex().gap(dp(4.)).child(add).child(remove))
             .child(list);
-        let right = v_flex().flex_1().min_w_0().h_full().gap(dp(8.)).child(name).child(editor).child(
-            spoken(tr!(
-                "Tab goes through the places written as ${}. A place can start with a text, as in ${orders}, and \
-                    those with the same text are filled in together. Surround With puts the selected SQL into \
-                    ${selected}."
-            ))
-            .text_size(SMALL_TEXT)
-            .text_color(colors.text_muted),
+        let explained = tr!(
+            "Tab goes through the places written as ${}. ${orders} starts with that text, and places with the same text change together. Surround With puts the selected SQL into ${selected}."
         );
+        let right =
+            v_flex().flex_1().min_w_0().h_full().gap(dp(8.)).child(with_help(name, explained, cx)).child(editor);
         let message = match (&self.error, self.problem()) {
             (Some(error), _) => Some(icon_label(IconName::CircleAlert, error.clone(), colors.danger)),
             (None, problem) => problem.map(|problem| icon_label(IconName::Info, problem, colors.text_muted)),

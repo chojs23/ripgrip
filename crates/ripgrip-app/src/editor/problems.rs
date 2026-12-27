@@ -173,7 +173,7 @@ impl SqlEditor {
         });
         let check = language::text(check.title());
         cx.emit(match saved {
-            Ok(()) => Action::info(tr!("“{check}” is off now. SQL Checks in the settings has all of them.", check)),
+            Ok(()) => Action::info(tr!("“{check}” is off", check)),
             Err(error) => Action::error(language::message(&error.message)),
         });
     }

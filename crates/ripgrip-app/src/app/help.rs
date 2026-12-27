@@ -46,8 +46,7 @@ impl MainWindow {
             Ok(std::fs::write(path, report)?)
         });
         if written.is_ok() {
-            let text =
-                tr!("The report is saved. It names your data sources and servers, so read it before you send it.");
+            let text = tr!("Report saved. It contains the names of your data sources and servers.");
             self.say(Status { text: text.into(), is_error: false }, cx);
         }
         self.show(written, cx);

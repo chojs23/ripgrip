@@ -13,9 +13,9 @@ use crate::{
     keys::{self, Area, Command},
     language::tr,
     settings::settings,
-    settings_dialog::{SettingsDialog, heading, note, row},
+    settings_dialog::{SettingsDialog, heading, row},
     theme::{dp, palette},
-    widgets::{icon_button, small_text},
+    widgets::{help, icon_button, small_text},
 };
 
 /// The next key press is for this.
@@ -110,14 +110,13 @@ impl SettingsDialog {
             });
             let commands: Vec<_> = commands.map(|command| self.shortcut(command, cx)).collect();
             if !commands.is_empty() {
-                lines.push(heading(area.title()));
+                let hint = lines.is_empty().then(|| {
+                    let hint = tr!("Click a shortcut and press the new key. Backspace removes it, Escape keeps it.");
+                    help(hint, cx).into_any_element()
+                });
+                lines.push(heading(area.title(), hint));
                 lines.extend(commands);
             }
-        }
-        if !lines.is_empty() {
-            let hint =
-                tr!("Click a shortcut and press the new key. Backspace takes it away, and Escape keeps the old one.");
-            lines.insert(0, note(hint, cx));
         }
         lines
     }

@@ -156,7 +156,7 @@ impl GoTo {
         let commands = commands(window, cx);
         let from = window.focused(cx);
         let list = cx.new(|cx| {
-            let hint = tr!("Name of a table, column, console, file, command or setting");
+            let hint = tr!("Table, column, console, file, command or setting");
             let search = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
             let subscriptions = [
                 cx.subscribe(&search, |list: &mut Self, _, event, cx| {
@@ -471,7 +471,7 @@ impl GoTo {
         let sources = workspace.sources().iter();
         let unknown = sources.filter(|source| workspace.catalog(source.id).is_none());
         let names = unknown.map(|source| source.name.as_str()).collect::<Vec<_>>().join(", ");
-        (!names.is_empty()).then(|| tr!("Not connected yet, so without tables: {names}", names).into())
+        (!names.is_empty()).then(|| tr!("Not connected: {names}", names).into())
     }
 }
 

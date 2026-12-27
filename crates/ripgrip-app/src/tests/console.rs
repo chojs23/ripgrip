@@ -58,7 +58,7 @@ fn the_rows_of_a_query_become_a_table_of_another_data_source() {
     app.until_label("1-500 of 500+");
     app.click("Export All Rows");
     app.click_role(Role::MenuItem, "Table of a Data Source…");
-    app.until_label("All rows of the query. Only 500 rows loaded");
+    app.until_label("All rows of the query, not only the 500 rows here");
     app.click("Target data source");
     app.click_role(Role::MenuItem, "archive");
     app.screenshot("copy rows");

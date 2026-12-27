@@ -655,7 +655,7 @@ impl Render for TableForm {
         let add = Button::new("add").label(add).icon(IconName::Plus);
         let note = self
             .is_rebuilt(&self.design(cx))
-            .then(|| small_text(tr!("SQLite has to copy all rows into a new table for this."), colors.text_muted));
+            .then(|| small_text(tr!("All rows are copied into a new table."), colors.text_muted));
 
         let list = v_flex()
             .id("rows")

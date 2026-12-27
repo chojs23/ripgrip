@@ -50,6 +50,16 @@ impl Item {
         language::text(self.label)
     }
 
+    /// What the name does not say.
+    pub fn help(&self) -> Option<&'static str> {
+        Some(match self.id {
+            "keeps-old-rows" => tr!("Rows changed by UPDATE and DELETE are kept on this computer for 7 days"),
+            "digits" | "dates" => tr!("For display only. Editing and copying use the original value."),
+            "tell-after" => tr!("Shown while you are in another app"),
+            _ => return None,
+        })
+    }
+
     /// All that the search looks at. The English words help those who know them from elsewhere.
     pub fn text(&self) -> String {
         let (name, words) = (self.name(), language::text(self.words));
@@ -89,7 +99,7 @@ const OTHERS: [Item; 31] = [
         control: |_, label, cx| {
             // Everyone finds their own language, whatever the current one is.
             let name = |language| match language {
-                Language::System => tr!("The same as the system").into(),
+                Language::System => tr!("Same as the system").into(),
                 Language::English => "English".into(),
                 Language::Korean => "한국어".into(),
             };
@@ -183,7 +193,7 @@ const OTHERS: [Item; 31] = [
     Item {
         id: "column-names",
         page: Page::Editor,
-        label: "Column names in front of inserted values",
+        label: "Column names in INSERT values",
         words: "hints inlay insert",
         control: |_, label, cx| check(label, settings(cx).column_names, |settings, on| settings.column_names = on, cx),
     },
@@ -208,7 +218,7 @@ const OTHERS: [Item; 31] = [
     Item {
         id: "indent-guides",
         page: Page::Editor,
-        label: "Lines that show the indentation",
+        label: "Indent guides",
         words: "guides vertical",
         control: |_, label, cx| {
             check(label, settings(cx).editor.indent_guides, |settings, on| settings.editor.indent_guides = on, cx)
@@ -217,7 +227,7 @@ const OTHERS: [Item; 31] = [
     Item {
         id: "pinned-lines",
         page: Page::Editor,
-        label: "First line of a statement stays in view",
+        label: "Sticky lines",
         words: "sticky scroll header",
         control: |_, label, cx| {
             check(label, settings(cx).editor.pinned_lines, |settings, on| settings.editor.pinned_lines = on, cx)
@@ -226,7 +236,7 @@ const OTHERS: [Item; 31] = [
     Item {
         id: "wheel-zoom",
         page: Page::Editor,
-        label: "Ctrl or Cmd with the wheel changes the font size",
+        label: "Font size with Ctrl/Cmd + wheel",
         words: "mouse zoom scroll",
         control: |_, label, cx| {
             check(label, settings(cx).editor.wheel_zoom, |settings, on| settings.editor.wheel_zoom = on, cx)
@@ -261,7 +271,7 @@ const OTHERS: [Item; 31] = [
     Item {
         id: "keeps-old-rows",
         page: Page::Editor,
-        label: "Keep the old rows of UPDATE and DELETE for 7 days, to undo them",
+        label: "Keep old rows for undo",
         words: "undo rollback restore history backup changes",
         control: |_, label, cx| {
             let change = cx.listener(|form: &mut SettingsDialog, on: &bool, _, cx| form.keep_old_rows(*on, cx));
@@ -288,7 +298,7 @@ const OTHERS: [Item; 31] = [
             let name = if now.is_empty() { tr!("None").to_owned() } else { now.clone() };
             let edit = cx.listener(move |_, _, window, cx| {
                 let form = cx.weak_entity();
-                let hint = tr!("Examples with a parameter called name, such as ${name} {{name}} %(name)s");
+                let hint = tr!("Such as ${name} {{name}} %(name)s");
                 let texts = (tr!("Other Forms of Parameters"), tr!("Examples"), Some(hint.to_owned()));
                 ask_with_hint(texts, now.clone(), window, cx, move |styles, _, cx| {
                     let styles = styles.trim().to_owned();
@@ -421,7 +431,7 @@ const OTHERS: [Item; 31] = [
     Item {
         id: "tell-after",
         page: Page::Notifications,
-        label: "Tell me about the end of work that took",
+        label: "Notify about work longer than",
         words: "system notification background task long query finished",
         control: |_, label, cx| {
             let limits = [None, Some(5), Some(10), Some(30), Some(60), Some(300)];

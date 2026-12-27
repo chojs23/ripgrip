@@ -17,6 +17,7 @@ use gpui_kit::{
         h_flex,
         menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
         spinner::Spinner,
+        tooltip::Tooltip,
         v_flex,
     },
     div, point,
@@ -424,6 +425,18 @@ fn tab_button<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
 /// Text in the size that status lines and hints use.
 pub fn small_text(text: impl Into<SharedString>, color: Hsla) -> impl Control {
     spoken(text).text_size(SMALL_TEXT).text_color(color).whitespace_nowrap()
+}
+
+/// A round question mark. Those who want to know more get the text by pointing at it.
+pub fn help<T: Into<SharedString>>(text: T, cx: &App) -> impl Control + use<T> {
+    let text: SharedString = text.into();
+    let icon = Icon::new(IconName::CircleQuestionMark).size(dp(14.)).text_color(palette(cx).text_faint);
+    let help = speaks(div().id(text.clone()), text.clone()).test_support().flex_none().child(icon);
+    help.tooltip(move |window, cx| Tooltip::new(text.clone()).max_w(dp(340.)).build(window, cx))
+}
+
+pub fn with_help(content: impl IntoElement, text: impl Into<SharedString>, cx: &App) -> Div {
+    h_flex().gap(dp(6.)).child(content).child(help(text, cx))
 }
 
 /// A question to answer before something is lost.

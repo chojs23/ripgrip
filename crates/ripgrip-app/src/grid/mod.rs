@@ -488,7 +488,7 @@ impl<M: GridModel> Grid<M> {
         let label = |row| cells.model.row_label(row);
         let Some(last) = cells.model.row_count().checked_sub(1) else { return };
         let now = cells.selection.map(|(_, (row, column))| format!("{}:{}", label(row), column + 1));
-        let hint = tr!("Row or row:column. Rows {first}–{last} are here", first = label(0), last = label(last));
+        let hint = tr!("Row or row:column ({first}–{last})", first = label(0), last = label(last));
         let grid = cx.weak_entity();
         // The dialog gives the focus back to this grid, which it cannot do in the middle of this.
         window.defer(cx, move |window, cx| {

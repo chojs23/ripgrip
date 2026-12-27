@@ -117,7 +117,7 @@ impl MapView {
 
         let mut notes = Vec::new();
         if let Some(Ground::Plane { srid: Some(srid), .. }) = map.as_ref().map(|map| map.ground) {
-            notes.push(tr!("Where the coordinate system {srid} is in the world is not known here", srid));
+            notes.push(tr!("Unknown coordinate system {srid}", srid));
         }
         if let Some(left_out) = map.as_ref().map(|map| map.left_out).filter(|count| *count > 0) {
             notes.push(tr!("{rows} without a place", rows = counted(left_out, "row")));

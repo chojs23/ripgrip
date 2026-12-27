@@ -187,7 +187,7 @@ impl CopyForm {
         let (work, create, columns) = match &self.copied {
             Copied::Table { schema, table } => {
                 if (target.id, &to.schema, &to.table) == (self.source.id, schema, &table.name) {
-                    return Err(tr!("Type another name, or choose another schema").into());
+                    return Err(tr!("Choose another name or schema").into());
                 }
                 let old = EditTarget { engine, schema: schema.clone(), table: table.name.clone() };
                 let copy = match existing {
@@ -221,11 +221,9 @@ impl CopyForm {
             Ok(Ready { target, create, columns, .. }) => {
                 self.preview.update(cx, |preview, cx| preview.set_source(&target, cx));
                 match create.is_empty() {
-                    true => format!(
-                        "-- {}\n-- {}",
-                        tr!("The table is already there. It gets the rows of these columns:"),
-                        columns.join(", ")
-                    ),
+                    true => {
+                        format!("-- {}\n-- {}", tr!("Adds rows to the existing table. Columns:"), columns.join(", "))
+                    }
                     false => create.iter().map(|sql| format!("{sql};")).collect::<Vec<_>>().join("\n\n"),
                 }
             }
@@ -268,7 +266,7 @@ impl Render for CopyForm {
             }
             Copied::Result(result) => {
                 let loaded = counted(result.loaded.rows.len(), "row");
-                result.has_more().then(|| tr!("All rows of the query. Only {loaded} loaded", loaded))
+                result.has_more().then(|| tr!("All rows of the query, not only the {loaded} here", loaded))
             }
         };
         let rows = rows.map(|label| {

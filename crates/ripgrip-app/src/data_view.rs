@@ -275,10 +275,7 @@ impl DataView {
             }
             let question = Question {
                 title: tr!("Discard Changes?"),
-                message: tr!(
-                    "{changes} not submitted. Loading new data discards all changes.",
-                    changes = counted(count, "change")
-                ),
+                message: tr!("{changes} not submitted.", changes = counted(count, "change")),
                 button: tr!("Discard"),
             };
             ask(question, window, cx, load);

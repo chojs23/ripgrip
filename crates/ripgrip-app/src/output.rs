@@ -151,7 +151,7 @@ impl Output {
         }
         let question = Question {
             title: tr!("Discard Changes?"),
-            message: tr!("{changes} not submitted. Closing loses them.", changes = counted(count, "change")),
+            message: tr!("{changes} not submitted.", changes = counted(count, "change")),
             button: tr!("Discard"),
         };
         let output = cx.weak_entity();

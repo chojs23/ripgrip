@@ -32,7 +32,7 @@ use crate::{
     line_dialog::ask_for_text,
     panel::panel_bar,
     theme::{TEXT, dp, palette},
-    widgets::{MenuKey, Question, TreeRow, ask, icon_button, show_start, spoken, tree_list, tree_row},
+    widgets::{MenuKey, Question, TreeRow, ask, icon_button, show_start, tree_list, tree_row},
 };
 
 const CONTEXT: &str = "Files";
@@ -312,7 +312,7 @@ impl FilesPanel {
                 let question = Question {
                     title: if is_folder { tr!("Delete Folder?") } else { tr!("Delete File?") },
                     message: match is_folder {
-                        true => tr!("The folder {name} is deleted for good. That only works if it is empty.", name),
+                        true => tr!("The folder {name} is deleted for good if it is empty.", name),
                         false => tr!("The file {name} is deleted for good.", name),
                     },
                     button: tr!("Delete"),
@@ -505,11 +505,9 @@ impl Render for FilesPanel {
         let bar = panel_bar(Panel::Files, [attach.into_any_element(), refresh.into_any_element()], cx);
         let panel = v_flex().size_full().text_size(TEXT).child(bar);
         if self.folders.is_empty() {
-            let hint = tr!("Attach a folder with SQL files, or drop one here.");
-            let hint = spoken(hint).text_color(palette(cx).text_faint);
             let add = Button::new("first-folder").label(tr!("Attach Folder…"));
             let add = add.on_click(cx.listener(|panel, _, window, cx| panel.choose_folder(window, cx)));
-            return panel.child(v_flex().items_center().p(dp(28.)).gap(dp(10.)).child(hint).child(add));
+            return panel.child(v_flex().items_center().p(dp(28.)).child(add));
         }
         let rows = cx.processor(|panel, range: Range<usize>, window, cx| {
             let focused = panel.focus.is_focused(window);

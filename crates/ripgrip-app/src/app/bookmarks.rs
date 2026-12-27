@@ -241,7 +241,7 @@ impl Render for BookmarkList {
             let focused = list.focus.is_focused(window);
             range.filter_map(|index| list.row(index, focused, cx)).collect::<Vec<_>>()
         });
-        let empty = tr!("No bookmarks yet. Toggle Bookmark in the Navigate menu adds one.");
+        let empty = tr!("No bookmarks");
         let empty = div().p(dp(12.)).text_color(palette(cx).text_faint).child(empty);
         let list = uniform_list("lines", count, rows);
         let lines = Bookmarks::all(cx).iter().map(|bookmark| {

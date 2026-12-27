@@ -51,10 +51,11 @@ pub fn ask_to_stop(
         Stop::Session => (tr!("Disconnect Session from {source}", source = source.title()), tr!("Disconnect")),
     };
     let effect = match stop {
-        Stop::Query if many => tr!("The programs that run them get an error, but stay connected."),
-        Stop::Query => tr!("The program that runs it gets an error, but stays connected."),
-        Stop::Session if source.engine == Engine::Redis => tr!("Most programs connect again by themselves."),
-        Stop::Session => tr!("An open transaction is undone. Most programs connect again by themselves."),
+        Stop::Query if many => Some(tr!("The sessions stay connected.")),
+        Stop::Query => Some(tr!("The session stays connected.")),
+        // It has no transactions that stay open between two commands of a program.
+        Stop::Session if source.engine == Engine::Redis => None,
+        Stop::Session => Some(tr!("An open transaction is rolled back.")),
     };
     let end = if source.engine == Engine::Redis { "" } else { ";" };
     let commands: Vec<_> = sessions.iter().map(|session| format!("{}{end}", session.command(stop))).collect();
@@ -89,7 +90,7 @@ pub fn ask_to_stop(
             .gap(dp(12.))
             .children(sessions.iter().take(MAX_SHOWN).map(session))
             .when(hidden > 0, |body| body.child(small_text(tr!("and {count} more", count = hidden), colors.text_muted)))
-            .child(small_text(effect, colors.text_muted))
+            .children(effect.map(|effect| small_text(effect, colors.text_muted)))
             .child(div().h(height).rounded(dp(6.)).overflow_hidden().bg(colors.island).child(preview.clone()));
         let (enter, click) = (on_yes.clone(), on_yes.clone());
         let cancel = Button::new("cancel").label(tr!("Cancel")).track_focus(&focus);

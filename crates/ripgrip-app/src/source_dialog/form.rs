@@ -24,7 +24,7 @@ use crate::{
     files::choose_file,
     language::{self, time_span, tr},
     theme::{self, SMALL_TEXT, TEXT, code_font, dp, palette},
-    widgets::{choice, dialog_button, icon_label, spoken, tab},
+    widgets::{choice, dialog_button, icon_label, spoken, tab, with_help},
 };
 
 /// Parts of the form, as all of it together would be longer than the window.
@@ -124,12 +124,12 @@ impl SourceForm {
             ssh_password: field(""),
         };
         for (field, hint) in [
-            (&fields.aws_profile, tr!("One of ~/.aws/config, or the default if empty")),
-            (&fields.time_zone, tr!("Empty for that of the server, or Asia/Seoul, +09:00")),
-            (&fields.tls_ca, tr!("Empty for those of the system")),
-            (&fields.tls_certificate, tr!("If the server asks for one")),
-            (&fields.ssh_server, tr!("user@host, if the database is behind one")),
-            (&fields.ssh_key, tr!("If it is not one of the usual keys")),
+            (&fields.aws_profile, tr!("Default profile")),
+            (&fields.time_zone, tr!("Time zone of the server")),
+            (&fields.tls_ca, tr!("Certificates of the system")),
+            (&fields.tls_certificate, tr!("Optional")),
+            (&fields.ssh_server, "user@host"),
+            (&fields.ssh_key, tr!("Default keys")),
         ] {
             field.update(cx, |field, cx| field.set_placeholder(hint, window, cx));
         }
@@ -172,8 +172,8 @@ impl SourceForm {
         });
         let url = cx.new(|cx| InputState::new(window, cx).placeholder("mysql://user@host:3306/shop"));
         let comment = {
-            let (text, hint) = (source.comment.clone(), tr!("What you want to remember about it"));
-            cx.new(|cx| TextareaState::new(window, cx).default_value(text).placeholder(hint))
+            let text = source.comment.clone();
+            cx.new(|cx| TextareaState::new(window, cx).default_value(text))
         };
         let url_typed = cx.subscribe_in(&url, window, |form, _, event: &InputEvent, window, cx| match event {
             InputEvent::Change => form.url_typed(window, cx),
@@ -449,19 +449,14 @@ impl SourceForm {
         let comment = row(tr!("Comment"), comment);
         let rows = v_flex().gap(dp(8.)).child(row(tr!("Name"), name));
         if self.source.joins {
-            let muted = palette(cx).text_muted;
-            let explained =
-                tr!("Queries here can join the tables of all other data sources. The name of the data source goes in \
-                 front of the table:");
-            let example = "SELECT … FROM shop.orders o\nJOIN crm.customers c ON c.id = o.customer_id";
-            let place = tr!("What a query needs is read into a temporary database on this computer.");
-            let texts = v_flex()
-                .gap(dp(8.))
-                .text_color(muted)
-                .child(spoken(explained))
-                .child(div().font_family(code_font(cx)).child(spoken(example)))
-                .child(spoken(place));
-            return rows.child(comment).child(texts);
+            let example = "SELECT … FROM shop.orders o
+JOIN crm.customers c ON c.id = o.customer_id";
+            let example = spoken(example).font_family(code_font(cx)).text_color(palette(cx).text_muted);
+            let explained = tr!(
+                "The name of the data source goes in front of the table. Rows are read into a temporary database on \
+                 this computer."
+            );
+            return rows.child(comment).child(row(tr!("Example"), with_help(example, explained, cx)));
         }
         let engine = choice(tr!("Database type"), Engine::ALL, self.source.engine, |engine| engine.label().into(), {
             let form = cx.weak_entity();
@@ -512,8 +507,8 @@ impl SourceForm {
         rows.child(comment)
     }
 
-    fn url_row(&self, cx: &App) -> [Div; 2] {
-        let colors = palette(cx);
+    fn url_row(&self, cx: &App) -> Vec<Div> {
+        let (colors, url) = (palette(cx), input("URL", &self.url));
         let note = match &self.url_note {
             Some(UrlNote::Problem(problem)) => {
                 icon_label(IconName::CircleAlert, problem.clone(), colors.danger).into_any_element()
@@ -522,11 +517,9 @@ impl SourceForm {
                 let text = tr!("Not used: {options}", options = options.join(", "));
                 spoken(text).text_color(colors.text_muted).into_any_element()
             }
-            None => spoken(tr!("Paste an address here to fill in the fields above"))
-                .text_color(colors.text_faint)
-                .into_any_element(),
+            None => return vec![url],
         };
-        [input("URL", &self.url), row("", div().text_size(SMALL_TEXT).child(note))]
+        vec![url, row("", div().text_size(SMALL_TEXT).child(note))]
     }
 
     /// The ways to a server that is not open to everybody.
@@ -581,7 +574,6 @@ impl SourceForm {
         };
         let label = |manual| if manual { tr!("Tx: Manual").into() } else { tr!("Tx: Auto").into() };
         let mode = choice(tr!("Transactions"), [false, true], self.source.manual_commit, label, set_mode);
-        let hint = |text: &'static str| row("", spoken(text).text_size(SMALL_TEXT).text_color(palette(cx).text_muted));
         let limit = Self::time_choice(
             tr!("Time limit"),
             &[10, 30, 60, 300, 600, 1800, 3600],
@@ -615,15 +607,14 @@ impl SourceForm {
             .gap(dp(8.))
             .child(row("", read_only))
             .when(engine.is_relational(), |rows| {
-                let explained = tr!("How consoles start. With Tx: Manual, changes only stay after a commit.");
-                rows.child(row(tr!("Transactions"), mode)).child(hint(explained))
+                let explained = tr!("With Tx: Manual, changes only stay after a commit");
+                rows.child(row(tr!("Transactions"), with_help(mode, explained, cx)))
             })
-            .child(row(tr!("Time limit"), limit))
-            .child(hint(tr!("For queries of consoles and tables, not for exports and imports.")))
+            .child(row(tr!("Time limit"), with_help(limit, tr!("Not for exports and imports"), cx)))
             .when(engine.stays_connected(), |rows| {
-                let explained = tr!("Never with an open transaction, temporary tables or changed settings.");
+                let explained = tr!("Not while there is an open transaction, a temporary table or a changed setting");
                 let rows = rows.child(row(tr!("Keep alive"), keep_alive));
-                rows.child(row(tr!("Auto-disconnect"), disconnect)).child(hint(explained))
+                rows.child(row(tr!("Auto-disconnect"), with_help(disconnect, explained, cx)))
             })
             .when(engine.has_time_zones(), |rows| rows.child(input(tr!("Time zone"), &fields.time_zone)))
             .when(engine.is_relational(), |rows| rows.child(input(tr!("Startup SQL"), &fields.startup)))
@@ -779,32 +770,32 @@ pub fn keychain_checkbox(checked: bool) -> Checkbox {
 
 fn host_hint(engine: Engine) -> &'static str {
     match engine {
-        Engine::DynamoDb => tr!("http://localhost:8000, or AWS if empty"),
-        Engine::SqlServer => tr!("localhost, or localhost\\SQLEXPRESS"),
+        Engine::DynamoDb => tr!("AWS, or http://localhost:8000"),
+        Engine::SqlServer => "localhost\\SQLEXPRESS",
         _ => "",
     }
 }
 
 fn startup_hint(engine: Engine) -> &'static str {
     match engine {
-        Engine::Postgres | Engine::Cockroach => tr!("Runs in every new session, such as SET ROLE reader"),
-        Engine::Redshift => tr!("Runs in every new session, such as SET query_group TO reports"),
-        Engine::Mysql => tr!("Runs in every new session, such as SET ROLE ALL"),
-        Engine::SqlServer => tr!("Runs in every new session, such as SET LOCK_TIMEOUT 5000"),
-        _ => tr!("Runs in every new session, such as PRAGMA foreign_keys = ON"),
+        Engine::Postgres | Engine::Cockroach => "SET ROLE reader",
+        Engine::Redshift => "SET query_group TO reports",
+        Engine::Mysql => "SET ROLE ALL",
+        Engine::SqlServer => "SET LOCK_TIMEOUT 5000",
+        _ => "PRAGMA foreign_keys = ON",
     }
 }
 
 fn user_hint(engine: Engine) -> &'static str {
-    if engine == Engine::DynamoDb { tr!("In place of a profile") } else { "" }
+    if engine == Engine::DynamoDb { tr!("Instead of a profile") } else { "" }
 }
 
 fn database_hint(engine: Engine) -> &'static str {
     match engine {
-        Engine::Redis => tr!("A number, 0 if empty"),
-        Engine::DynamoDb => tr!("eu-west-1, or that of the profile if empty"),
-        Engine::SqlServer => tr!("That of the user if empty"),
-        Engine::MongoDb => tr!("All databases if empty"),
+        Engine::Redis => "0",
+        Engine::DynamoDb => tr!("Region of the profile"),
+        Engine::SqlServer => tr!("Default of the user"),
+        Engine::MongoDb => tr!("All databases"),
         _ => "",
     }
 }

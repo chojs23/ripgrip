@@ -7,7 +7,6 @@ use gpui_kit::{
         input::{Input, InputEvent, InputState},
         v_flex,
     },
-    div,
     prelude::{FluentBuilder as _, *},
 };
 use ripgrip_db::{Proxy, ProxyKind};
@@ -17,8 +16,8 @@ use crate::{
     settings::settings,
     settings_dialog::SettingsDialog,
     source_dialog::row,
-    theme::{SMALL_TEXT, TEXT, dp, palette},
-    widgets::{choice, dialog_footer, plain, spoken},
+    theme::{TEXT, dp},
+    widgets::{choice, dialog_footer, plain, with_help},
 };
 
 pub struct ProxyDialog {
@@ -59,7 +58,7 @@ impl ProxyDialog {
             cx.new(|cx| InputState::new(window, cx).default_value(text).placeholder(hint))
         };
         let (host, port) = (field(proxy.host, "proxy.example.com"), field(port, &usual_port(proxy.kind).to_string()));
-        let (user, password) = (field(proxy.user, tr!("If it asks for one")), field(String::new(), hint));
+        let (user, password) = (field(proxy.user, tr!("Optional")), field(String::new(), hint));
         let except = field(proxy.except, "example.com, 10.*");
         password.update(cx, |field, cx| field.set_masked(true, window, cx));
         let typed = [&host, &port, &user, &password, &except].map(|field| {
@@ -126,17 +125,11 @@ impl Render for ProxyDialog {
                 window.close_dialog(cx);
             }
         });
-        let notes = [
-            tr!("Open connections stay as they are. This computer itself is always reached directly."),
-            tr!("With SSH, the settings of ~/.ssh/config count instead."),
-            tr!("DynamoDB needs an HTTP proxy."),
-        ];
-        let notes =
-            v_flex().gap(dp(4.)).text_size(SMALL_TEXT).text_color(palette(cx).text_muted).children(notes.map(spoken));
+        let explained = tr!("Not used for localhost and SSH (see ~/.ssh/config). DynamoDB needs an HTTP proxy.");
         v_flex()
             .text_size(TEXT)
             .gap(dp(8.))
-            .child(row(tr!("Type"), div().flex().child(kind)))
+            .child(row(tr!("Type"), with_help(kind, explained, cx)))
             .when(self.kind.is_some(), |rows| {
                 rows.child(input(tr!("Host"), &self.host))
                     .child(input(tr!("Port"), &self.port))
@@ -145,7 +138,6 @@ impl Render for ProxyDialog {
                         rows.child(input(tr!("Password"), &self.password))
                     })
                     .child(input(tr!("Not for"), &self.except))
-                    .child(notes)
             })
             .child(buttons.pt(dp(4.)))
     }

@@ -21,7 +21,7 @@ use crate::{
     settings::{self, settings},
     source_dialog::row,
     theme::{TEXT, code_font, dp, palette},
-    widgets::{Question, ask, choice, dialog_footer, icon_button, icon_label, plain, small_text, spoken},
+    widgets::{Question, ask, choice, dialog_footer, icon_button, icon_label, plain, spoken, with_help},
     workspace::Workspace,
 };
 
@@ -91,7 +91,7 @@ impl CsvStylesDialog {
         if dialog.read(cx).styles == settings(cx).csv_styles {
             return true;
         }
-        let message = tr!("What you have changed in the formats is not saved.").into();
+        let message = tr!("Your changes are not saved.").into();
         let question = Question { title: tr!("Discard Changes"), message, button: tr!("Discard") };
         ask(question, window, cx, |window, cx| window.close_dialog(cx));
         false
@@ -136,7 +136,7 @@ impl CsvStylesDialog {
     /// Why this cannot be saved.
     fn problem(&self) -> Option<String> {
         if self.has_no_delimiter {
-            return Some(tr!("The delimiter has to be a single character, such as ; or ^. A tab is \\t").into());
+            return Some(tr!("The delimiter has to be one character. A tab is \\t").into());
         }
         self.styles.iter().enumerate().find_map(|(index, CsvStyle { name, .. })| {
             if name.is_empty() {
@@ -231,9 +231,7 @@ impl CsvStylesDialog {
         let short = |field: AnyElement| div().w(dp(120.)).child(field).into_any_element();
         let delimiter = Input::new(&self.delimiter).aria_label(tr!("Delimiter")).into_any_element();
         let null = Input::new(&self.null).aria_label(tr!("Text for NULL")).into_any_element();
-        let beside = |field: AnyElement, hint: &'static str| {
-            h_flex().gap(dp(10.)).child(short(field)).child(small_text(hint, colors.text_muted))
-        };
+        let beside = |field: AnyElement, hint: &'static str| with_help(short(field), hint, cx);
         // The arrow keys in the field of the name move through the list.
         let name = div()
             .key_context(search_list::CONTEXT)
@@ -250,9 +248,9 @@ impl CsvStylesDialog {
         v_flex()
             .gap(dp(8.))
             .child(row(tr!("Name"), name))
-            .child(row(tr!("Delimiter"), beside(delimiter, tr!("\\t is a tab, and \\x1f a character by its number"))))
+            .child(row(tr!("Delimiter"), beside(delimiter, tr!("\\t is a tab, \\x1f a character by its code"))))
             .child(row(tr!("Quotes"), h_flex().gap(dp(12.)).child(quote).child(quote_all)))
-            .child(row(tr!("Text for NULL"), beside(null, tr!("Can be empty. MySQL has \\N"))))
+            .child(row(tr!("Text for NULL"), beside(null, tr!("MySQL uses \\N"))))
             .child(row(tr!("End of a line"), line_break))
             .child(row(tr!("Encoding"), charset))
             .child(row("", header))
@@ -290,12 +288,7 @@ impl Render for CsvStylesDialog {
             .child(list);
         let form = match self.styles.get(self.selected).cloned() {
             Some(style) => self.form(&style, cx),
-            None => spoken(tr!(
-                "Your own formats appear next to CSV and TSV when you export or copy rows, and among the delimiters \
-                    when you import a file. Add one with +."
-            ))
-            .text_color(colors.text_muted)
-            .into_any_element(),
+            None => spoken(tr!("No formats")).text_color(colors.text_muted).into_any_element(),
         };
         let message = match (&self.error, self.problem()) {
             (Some(error), _) => Some(icon_label(IconName::CircleAlert, error.clone(), colors.danger)),

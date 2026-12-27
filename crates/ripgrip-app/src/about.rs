@@ -20,7 +20,7 @@ use crate::{
     app::NAME,
     clips,
     language::tr,
-    theme::{SMALL_TEXT, TEXT, dp, palette},
+    theme::{SMALL_TEXT, dp, palette},
     widgets::{dialog_button, plain, small_text, spoken},
 };
 
@@ -106,18 +106,9 @@ pub fn open(settings: &Path, window: &mut Window, cx: &mut App) {
             small_text(format!("{name}: {value}"), colors.text)
         });
         let title = div().text_size(dp(22.)).font_weight(FontWeight::SEMIBOLD).child(NAME);
-        let about = v_flex()
-            .min_w_0()
-            .gap(dp(6.))
-            .child(title)
-            .child(spoken(tr!("A free tool for databases")).text_size(TEXT))
-            .child(v_flex().py(dp(6.)).gap(dp(4.)).children(lines))
-            .child(
-                spoken(tr!(
-                    "ripgrip is open source under the Apache License 2.0. It is made of the work of many others."
-                ))
-                .text_size(SMALL_TEXT)
-                .text_color(colors.text_muted),
+        let about =
+            v_flex().min_w_0().gap(dp(6.)).child(title).child(v_flex().py(dp(6.)).gap(dp(4.)).children(lines)).child(
+                spoken(tr!("Open source, Apache License 2.0")).text_size(SMALL_TEXT).text_color(colors.text_muted),
             );
         let folder = settings.clone();
         let folder = dialog_button(Button::new("folder").label(tr!("Settings Folder")), move |_, cx| {

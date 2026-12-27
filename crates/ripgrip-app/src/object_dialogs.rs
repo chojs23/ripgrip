@@ -168,7 +168,7 @@ impl Render for MigrationForm {
         let color = palette(cx).warning;
         match &self.warning {
             Some(warning) => icon_label(IconName::TriangleAlert, warning.clone(), color),
-            None => div().child(spoken(tr!("These statements are run in this order."))),
+            None => div(),
         }
     }
 }

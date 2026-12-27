@@ -15,7 +15,7 @@ use crate::{
     editor::SqlEditor,
     language::tr,
     theme::{dp, palette},
-    widgets::small_text,
+    widgets::with_help,
     work_dialog::{Done, Words, WorkDialog, WorkForm},
     workspace::Workspace,
 };
@@ -56,7 +56,6 @@ impl WorkForm for DumpForm {
 
 impl Render for DumpForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let muted = palette(cx).text_muted;
         let check = |id: &'static str, label: &'static str, on: bool, set: fn(&mut Dump, bool)| {
             Checkbox::new(id).label(label).checked(on).on_change(cx.listener(move |form, on: &bool, _, cx| {
                 set(&mut form.dump, *on);
@@ -68,9 +67,8 @@ impl Render for DumpForm {
         let rows = check("rows", tr!("Rows"), self.dump.with_rows, |dump, on| dump.with_rows = on);
         v_flex()
             .gap(dp(10.))
-            .child(structure)
+            .child(with_help(structure, tr!("The file names no schema, so it can be run in another one."), cx))
             .child(rows)
-            .child(small_text(tr!("The file names no schema, so it can be run in another one."), muted))
     }
 }
 
@@ -124,7 +122,7 @@ impl WorkForm for ScriptForm {
 impl Render for ScriptForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let keep_going = Checkbox::new("keep-going")
-            .label(tr!("Go on after a statement that fails"))
+            .label(tr!("Continue after errors"))
             .checked(self.script.keep_going)
             .on_change(cx.listener(|form, on, _, cx| {
                 form.script.keep_going = *on;

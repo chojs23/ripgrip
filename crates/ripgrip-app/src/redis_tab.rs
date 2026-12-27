@@ -181,8 +181,7 @@ impl RedisTab {
             pane.before_loading(window, cx, move |pane, cx| match &browse {
                 Some(browse) => pane.show(name.clone(), browse.clone(), cx),
                 None => {
-                    let message =
-                        tr!("There is no view for the type {type}. A console can still read it.", type = type_name);
+                    let message = tr!("The type {type} cannot be shown", type = type_name);
                     pane.show_message(name.clone(), message, cx);
                 }
             });
@@ -675,7 +674,7 @@ impl Pane {
             && result.rows.is_empty()
             && !is_pattern(pattern)
         {
-            self.notice = Some(tr!("No key has this name. A * stands for any text, as in user:*").into());
+            self.notice = Some(tr!("No key found. * stands for any text").into());
         }
         let reloaded = self.shown == self.page;
         let same_columns = self.data.read(cx).data(cx).result.columns == result.columns;

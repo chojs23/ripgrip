@@ -16,7 +16,7 @@ use crate::{
     clips,
     language::tr,
     theme::{ROW_HEIGHT, SMALL_TEXT, code_font, code_row_height, code_text, dp, palette},
-    widgets::{icon_button, small_text, toolbar},
+    widgets::{icon_button, small_text, toolbar, with_help},
 };
 
 const INDENT: f32 = 18.;
@@ -134,14 +134,18 @@ impl Render for PlanView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
         let summary = match self.plan.steps.first().and_then(|step| step.actual) {
-            Some(actual) => tr!("Measured: {time} ms. Changes were undone.", time = short(actual.milliseconds)),
-            None => tr!("Estimated. The statement did not run.").into(),
+            Some(actual) => tr!("Measured: {time} ms", time = short(actual.milliseconds)),
+            None => tr!("Estimated").into(),
         };
         let copy = icon_button(IconName::Copy, tr!("Copy Plan"), true, cx).on_click(cx.listener(|view, _, _, cx| {
             clips::copy(view.plan.text.clone(), cx);
         }));
-        let bar =
-            toolbar(cx).pl(dp(12.)).child(small_text(summary, colors.text_muted)).child(div().flex_1()).child(copy);
+        let summary = small_text(summary, colors.text_muted);
+        let summary = match self.plan.steps.first().is_some_and(|step| step.actual.is_some()) {
+            true => with_help(summary, tr!("Changes were rolled back"), cx),
+            false => div().child(summary),
+        };
+        let bar = toolbar(cx).pl(dp(12.)).child(summary).child(div().flex_1()).child(copy);
         let steps = cx.processor(|view, range: std::ops::Range<usize>, _, cx| {
             range.map(|index| view.step(index, cx)).collect::<Vec<_>>()
         });

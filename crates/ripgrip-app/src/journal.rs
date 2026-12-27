@@ -173,7 +173,7 @@ fn taken(time: Duration) -> String {
 fn about_kept(kept: &Kept) -> String {
     match kept {
         Kept::Rows { count, missed } => {
-            let text = tr!("{rows} can be put back with Undo Executed Changes", rows = counted(*count, "row"));
+            let text = tr!("{rows} kept for undo", rows = counted(*count, "row"));
             match missed {
                 0 => text,
                 _ => format!("{text}. {}", tr!("{rows} more changed at the same time", rows = counted(*missed, "row"))),

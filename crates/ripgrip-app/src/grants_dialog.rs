@@ -324,9 +324,9 @@ impl Render for GrantsForm {
                 let is_owner = matches!(grantee, Grantee::Role(name) if grants.owners.contains(name));
                 let note = match () {
                     () if grants.through(grantee, "").any(|through| *through == Through::Superuser) => {
-                        Some(tr!("A superuser may do everything, whatever stands here"))
+                        Some(tr!("Superusers have all rights"))
                     }
-                    () if is_owner => Some(tr!("The owner. May always change these rights")),
+                    () if is_owner => Some(tr!("Owner")),
                     () => None,
                 };
                 let all = text_button("all", tr!("All"), colors.accent)

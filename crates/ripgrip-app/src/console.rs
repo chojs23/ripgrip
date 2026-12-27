@@ -255,11 +255,8 @@ impl ConsoleTab {
         let session = self.session.read(cx);
         if session.in_transaction {
             return Some(match session.users().len() {
-                0 | 1 => tr!("{name} has an open transaction. Closing it rolls the transaction back.", name),
-                _ => tr!(
-                    "{name} shares a session with an open transaction. Closing the last console of the session rolls the transaction back.",
-                    name
-                ),
+                0 | 1 => tr!("Closing {name} rolls back its open transaction.", name),
+                _ => tr!("Closing {name} rolls back the open transaction of its session.", name),
             });
         }
         let count = self.unsaved_edits(cx);
@@ -380,7 +377,7 @@ impl ConsoleTab {
         }
         let question = Question {
             title: tr!("Overwrite the File?"),
-            message: tr!("Another program has changed {name} since it was opened.", name = file.name()),
+            message: tr!("{name} has changed on disk.", name = file.name()),
             button: tr!("Overwrite"),
         };
         let tab = cx.weak_entity();
@@ -482,10 +479,7 @@ impl ConsoleTab {
             tab.next_source = tab.workspace.read(cx).source(id).cloned();
             tab.use_next_source(window, cx);
             if let Some(source) = &tab.next_source {
-                let text = tr!(
-                    "Switches to {source} when the statement and its transaction have ended",
-                    source = source.title()
-                );
+                let text = tr!("Switches to {source} after this transaction", source = source.title());
                 cx.emit(Action::info(text));
             }
             tab.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(id, cx));
@@ -634,10 +628,7 @@ impl ConsoleTab {
         }
         let question = Question {
             title: tr!("Discard Changes?"),
-            message: tr!(
-                "{changes} not submitted. New results replace the current ones.",
-                changes = counted(count, "change")
-            ),
+            message: tr!("{changes} not submitted.", changes = counted(count, "change")),
             button: tr!("Discard"),
         };
         let tab = cx.weak_entity();

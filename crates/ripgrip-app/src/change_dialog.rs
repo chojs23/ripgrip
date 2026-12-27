@@ -189,10 +189,7 @@ impl<F: ChangeForm> ChangeDialog<F> {
                 window.defer(cx, move |window, cx| on_done(window, cx));
             }
             Err(error) if self.source.engine.commits_changes_of_structure() && self.statements.len() > 1 => {
-                let note = tr!(
-                    "{engine} commits each statement, so those before this one have taken effect.",
-                    engine = self.source.engine.label()
-                );
+                let note = tr!("The statements before this one have taken effect.");
                 self.error = Some(format!("{}\n{note}", error.message).into());
                 let id = self.source.id;
                 self.workspace.update(cx, |workspace, cx| workspace.refresh(id, cx));

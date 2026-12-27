@@ -92,7 +92,7 @@ fn a_kind_of_problem_is_fixed_everywhere_and_turned_off() {
     app.key("up");
     app.screenshot("turn off");
     app.key("enter");
-    app.until_label("“ASC, which is the usual order” is off now. SQL Checks in the settings has all of them.");
+    app.until_label("“ASC, which is the usual order” is off");
     app.key("f2");
     app.until_label("No problems found");
 

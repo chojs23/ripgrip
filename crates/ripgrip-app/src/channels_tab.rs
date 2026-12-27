@@ -240,7 +240,7 @@ impl ChannelsTab {
                 }
             }
             Event::Published(Ok(0)) => {
-                cx.emit(Action::info(tr!("Sent, but nobody listens to this channel now")));
+                cx.emit(Action::info(tr!("Sent. Nobody is listening")));
             }
             Event::Published(Ok(count)) => {
                 cx.emit(Action::info(tr!("Sent to {listeners}", listeners = counted(count, "listener"))));
@@ -348,8 +348,7 @@ impl Render for ChannelsTab {
 
         let messages = match self.messages.is_empty() {
             true => {
-                let hint = tr!("Messages appear here while you listen. Redis does not keep them.");
-                let hint = div().max_w(dp(420.)).text_center().child(small_text(hint, colors.text_faint));
+                let hint = small_text(tr!("No messages"), colors.text_faint);
                 h_flex().size_full().justify_center().child(hint).into_any_element()
             }
             false => self.list.clone().into_any_element(),

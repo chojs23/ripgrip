@@ -223,7 +223,7 @@ impl StatusTab {
         if sessions.is_empty() {
             let reason = match stop {
                 Stop::Query => tr!("This session runs nothing now"),
-                Stop::Session => tr!("This belongs to the server itself, and is not stopped from here"),
+                Stop::Session => tr!("Sessions of the server cannot be stopped"),
             };
             return cx.emit(Action::info(reason));
         }

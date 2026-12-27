@@ -29,7 +29,7 @@ fn the_rows_that_a_statement_has_changed_are_put_back() {
     app.type_text("oslo");
     app.key("enter");
     app.until_label("2 changed");
-    app.click("1 row changed again since then. Put them back too");
+    app.click("Also undo 1 row changed since then");
     app.until_label("3 changed");
     app.screenshot("undo rows");
     app.click("Submit");

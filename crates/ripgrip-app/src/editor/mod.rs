@@ -704,7 +704,7 @@ impl SqlEditor {
         }
         let (text, caret) = (self.text(cx), self.state.read(cx).cursor());
         let Some(Usages { mut places, is_local }) = self.usages(&text, caret, true, cx) else {
-            return cx.emit(Action::info(tr!("There is no name at the caret that could be changed")));
+            return cx.emit(Action::info(tr!("No name at the caret")));
         };
         let current = places.iter().position(|place| place.start <= caret && caret <= place.end).unwrap_or(0);
         let name = text[places[current].clone()].to_owned();
@@ -716,7 +716,7 @@ impl SqlEditor {
             state.set_selections(selections, cx);
         });
         if !is_local {
-            cx.emit(Action::info(tr!("Typing changes {name} in this text only, not in the database", name)));
+            cx.emit(Action::info(tr!("{name} changes only in this text", name)));
         }
     }
 
@@ -768,7 +768,7 @@ impl SqlEditor {
         let editor = cx.weak_entity();
         // The dialog gives the focus back to this editor, which it cannot do in the middle of this.
         window.defer(cx, move |window, cx| {
-            let hint = tr!("Line or line:column. The last line is {last}", last);
+            let hint = tr!("Line or line:column (1–{last})", last);
             ask_for_line(tr!("Go to Line"), now, hint, window, cx, move |(line, column), _, cx| {
                 let _ = editor.update(cx, |editor, cx| {
                     let offset = offset_of(&editor.text(cx), line, column.unwrap_or(1));

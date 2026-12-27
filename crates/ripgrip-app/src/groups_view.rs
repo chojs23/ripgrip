@@ -211,9 +211,7 @@ impl GroupsView {
     fn delete_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(group) = &self.group else { return };
         let commands = vec![stream_groups::delete(&self.key, group)];
-        let effect = tr!(
-            "The entries stay in the stream. But nobody knows any more which of them this group has read, and which are pending."
-        );
+        let effect = tr!("Its position and its pending entries are lost.");
         let (name, place) = (self.group_name(), place(&self.source));
         let (title, done) = (tr!("Delete Group {name} in {place}", name, place), tr!("Group {name} deleted", name));
         self.change(title, tr!("Delete"), done, cx.new(|_| Confirm { commands, effect }), window, cx);
@@ -223,9 +221,7 @@ impl GroupsView {
         let names: Vec<Vec<u8>> = self.selected(&self.consumers, cx).into_iter().map(Value::into_bytes).collect();
         let Some(group) = self.group.as_ref().filter(|_| !names.is_empty()) else { return };
         let commands = stream_groups::delete_consumers(&self.key, group, &names);
-        let effect = tr!(
-            "What is still pending for a deleted consumer is lost for the group. Give these entries to another consumer first."
-        );
+        let effect = tr!("Their pending entries are lost for the group.");
         let (what, place) = (counted(names.len(), "consumer"), place(&self.source));
         let (title, done) = (tr!("Delete Consumers in {place}", place), tr!("{what} deleted", what));
         self.change(title, tr!("Delete"), done, cx.new(|_| Confirm { commands, effect }), window, cx);
@@ -239,7 +235,7 @@ impl GroupsView {
         let ids = self.ids(cx);
         let Some(group) = self.group.as_ref().filter(|_| !ids.is_empty()) else { return };
         let commands = stream_groups::acknowledge(&self.key, group, &ids);
-        let effect = tr!("The group counts these entries as done, and no consumer gets them again.");
+        let effect = tr!("No consumer gets these entries again.");
         let (what, place) = (entries(ids.len() as u64), place(&self.source));
         let (title, done) = (tr!("Acknowledge Entries in {place}", place), tr!("{what} acknowledged", what));
         self.change(title, tr!("Acknowledge"), done, cx.new(|_| Confirm { commands, effect }), window, cx);

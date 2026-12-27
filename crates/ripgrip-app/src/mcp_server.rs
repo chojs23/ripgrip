@@ -31,6 +31,7 @@ use crate::{
     theme::{TEXT, dp, palette, source_color},
     widgets::{
         Question, ask, choice_from, dialog_button, icon_button, icon_label, opens_menu, plain, small_text, spoken,
+        with_help,
     },
     workspace::Workspace,
 };
@@ -270,7 +271,7 @@ impl McpDialog {
     fn ask_for_new_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let question = Question {
             title: tr!("Make New Key"),
-            message: tr!("Connected tools lose access until they get the new key.").into(),
+            message: tr!("Connected tools lose access.").into(),
             button: tr!("Make New Key"),
         };
         let dialog = cx.entity();
@@ -415,8 +416,9 @@ impl Render for McpDialog {
             .child(h_flex().justify_between().child(switch).children(address))
             .children(error)
             .when(!sources.is_empty(), |form| {
-                let note = small_text(tr!("Query results are sent to the AI service"), colors.text_muted);
-                form.child(v_flex().gap(dp(6.)).child(spoken(tr!("Data sources"))).child(list).child(note))
+                let title = spoken(tr!("Data sources"));
+                let title = with_help(title, tr!("Query results are sent to the AI service"), cx);
+                form.child(v_flex().gap(dp(6.)).child(title).child(list))
             })
             .child(v_flex().child(spoken(tr!("Clients"))).children(clients))
             .child(h_flex().child(new_key))

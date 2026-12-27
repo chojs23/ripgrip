@@ -108,7 +108,7 @@ use crate::{
     theme::{self, ISLAND_GAP, SMALL_TEXT, TEXT, TITLE_BAR_HEIGHT, dp, palette},
     tool_dialog::ToolForm,
     undo_tab::UndoTab,
-    widgets::{Question, ask, icon_button, opens_menu, spoken, tell, text_button},
+    widgets::{Question, ask, icon_button, opens_menu, tell, text_button},
     work_dialog::Done,
     workspace::Workspace,
 };
@@ -521,8 +521,7 @@ impl MainWindow {
                     [name] => (
                         tr!("Remove Data Source?"),
                         tr!(
-                            "{name}, its passwords and its query history are removed from this app, and its tabs are \
-                             closed. The database does not change. Its consoles stay on disk.{unsaved}",
+                            "{name} is removed with its passwords and query history. The database does not change.{unsaved}",
                             name,
                             unsaved
                         ),
@@ -530,9 +529,7 @@ impl MainWindow {
                     names => (
                         tr!("Remove Data Sources?"),
                         tr!(
-                            "These data sources, their passwords and their query history are removed from this app, and \
-                             their tabs are closed. The databases do not change. The consoles stay on disk.\n\n\
-                             {names}{unsaved}",
+                            "Their passwords and query history are removed too. The databases do not change.\n\n{names}{unsaved}",
                             names = names.join("\n"),
                             unsaved
                         ),
@@ -1293,7 +1290,7 @@ impl MainWindow {
         let source = self.current_source(cx).and_then(|id| self.workspace.read(cx).source(id));
         let wanted = source.map(|source| SavedTab::new(source, TabContent::File(path)));
         if wanted.is_none() {
-            self.show(Err(DbError::query(tr!("Add a data source first, so that the file can run on it"))), cx);
+            self.show(Err(DbError::query(tr!("Add a data source first"))), cx);
         }
         wanted
     }
@@ -1713,7 +1710,7 @@ impl MainWindow {
             let explorer = self.explorer.downgrade();
             let add = Button::new("welcome-source").label(tr!("New Data Source"));
             let add = opens_menu(add, move |menu, _, cx| new_source_menu(menu, emit_from(explorer.clone()), cx));
-            return lines.child(spoken(tr!("Add a data source to start"))).child(add);
+            return lines.child(add);
         }
         let with_key = |link: AnyElement, command| {
             let key = settings::shortcut(command, cx).map(|key| div().text_size(SMALL_TEXT).child(key));
@@ -1729,7 +1726,6 @@ impl MainWindow {
             .child(with_key(console.into_any_element(), "console.new"))
             .child(with_key(go_to.into_any_element(), "go-to"))
             .child(with_key(open.into_any_element(), "file.open"))
-            .child(spoken(tr!("Double-click a table to see its data")))
     }
 }
 

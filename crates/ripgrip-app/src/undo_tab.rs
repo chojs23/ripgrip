@@ -308,7 +308,7 @@ impl UndoTab {
         let colors = palette(cx);
         let newer = (undo.newer > 0).then(|| {
             let rows = counted(undo.newer, "row");
-            let text = tr!("{rows} changed again since then. Put them back too", rows);
+            let text = tr!("Also undo {rows} changed since then", rows);
             let choose = cx.listener(|tab, on: &bool, window, cx| {
                 tab.with_newer = *on;
                 tab.load(window, cx);
@@ -318,7 +318,7 @@ impl UndoTab {
         });
         let missed = (self.change.missed > 0).then(|| {
             let rows = counted(self.change.missed, "row");
-            small_text(tr!("{rows} more changed at that time, but the old values are not known", rows), colors.warning)
+            small_text(tr!("{rows} more changed, old values unknown", rows), colors.warning)
         });
         // Whether the database deletes them too is up to the foreign key, which is not known here.
         let catalog = self.workspace.read(cx).catalog(self.source.id).filter(|_| undo.found.missing > 0);
@@ -330,7 +330,7 @@ impl UndoTab {
         };
         let names: Vec<&str> = tables.filter(refers).map(|table| table.name.as_str()).collect();
         let others = (!names.is_empty()).then(|| {
-            let text = tr!("Rows that were deleted along with these are not kept: {names}", names = names.join(", "));
+            let text = tr!("Not kept: rows deleted with these in {names}", names = names.join(", "));
             small_text(text, colors.text_muted).truncate()
         });
         let has_any = newer.is_some() || missed.is_some() || others.is_some();

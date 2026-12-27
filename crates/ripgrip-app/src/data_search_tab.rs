@@ -658,13 +658,7 @@ impl Render for DataSearchTab {
                     )
                     .into_any_element()
             }
-            false => {
-                let hint = self.search.is_none().then(|| {
-                    tr!("Finds the rows that have a text or a number, whichever table and column they are in. The tables are read one after the other.")
-                });
-                let hint = hint.map(|hint| div().max_w(dp(460.)).text_center().child(spoken(hint)));
-                h_flex().size_full().justify_center().text_color(colors.text_muted).children(hint).into_any_element()
-            }
+            false => div().size_full().into_any_element(),
         };
         v_flex()
             .size_full()

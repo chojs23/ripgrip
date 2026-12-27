@@ -33,7 +33,7 @@ use crate::{
     search_list::{self, Key, search_row},
     settings,
     theme::{SMALL_TEXT, TEXT, dp, palette, pixels},
-    widgets::{dialog_button, icon_label, plain, spoken},
+    widgets::{dialog_button, help, icon_label, plain, spoken},
     workspace::Workspace,
 };
 
@@ -215,7 +215,9 @@ impl SettingsDialog {
     fn item(&self, item: &Item, cx: &mut Context<Self>) -> AnyElement {
         let is_marked = self.marked == Some(item.id);
         let control = item.draw(self, cx);
-        row(item.name()).when(is_marked, |row| row.bg(palette(cx).selected_inactive)).child(control).into_any_element()
+        let help = item.help().map(|text| help(text, cx));
+        let row = explained_row(item.name(), help);
+        row.when(is_marked, |row| row.bg(palette(cx).selected_inactive)).child(control).into_any_element()
     }
 
     fn page(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -223,23 +225,10 @@ impl SettingsDialog {
         let mut lines: Vec<_> = items.map(|item| self.item(item, cx)).collect();
         if self.page == Page::Colors {
             let what = match cx.theme().is_dark() {
-                true => tr!("These are for the dark theme. The other one has its own."),
-                false => tr!("These are for the light theme. The other one has its own."),
+                true => tr!("Dark theme"),
+                false => tr!("Light theme"),
             };
-            lines.insert(0, note(what, cx));
-        }
-        if self.page == Page::Checks {
-            let what = tr!("The editor underlines these while you type. Turn off what you do not want to see.");
-            lines.insert(0, note(what, cx));
-        }
-        if self.page == Page::Data {
-            let what =
-                tr!("Numbers and dates only look different. Editing and copying use what the database has sent.");
-            lines.push(note(what, cx));
-        }
-        if self.page == Page::Notifications {
-            let what = tr!("The system shows these while you are in another app. It may ask you first if it should.");
-            lines.push(note(what, cx));
+            lines.insert(0, heading(what, None));
         }
         if self.page == Page::Shortcuts {
             lines.extend(self.shortcuts(&|_, _| true, cx));
@@ -262,7 +251,7 @@ impl SettingsDialog {
             let items = ITEMS.iter().filter(|item| item.page == page);
             let items: Vec<_> = items.filter(|item| fits(&item.text())).map(|item| self.item(item, cx)).collect();
             if !items.is_empty() {
-                lines.push(heading(page.title()));
+                lines.push(heading(page.title(), None));
                 lines.extend(items);
             }
         }
@@ -278,7 +267,12 @@ impl SettingsDialog {
 
 /// A line of the form, with the name at the left.
 fn row(name: impl Into<SharedString>) -> Div {
-    let name = div().flex_1().min_w_0().truncate().child(name.into());
+    explained_row(name, None::<Div>)
+}
+
+fn explained_row(name: impl Into<SharedString>, help: Option<impl IntoElement>) -> Div {
+    let name = div().min_w_0().truncate().child(name.into());
+    let name = h_flex().flex_1().min_w_0().gap(dp(6.)).child(name).children(help);
     h_flex().min_h(dp(32.)).flex_none().px(dp(8.)).gap(dp(8.)).rounded(dp(5.)).child(name)
 }
 
@@ -287,8 +281,9 @@ fn note(text: impl Into<SharedString>, cx: &App) -> AnyElement {
     note.into_any_element()
 }
 
-fn heading(text: &'static str) -> AnyElement {
-    spoken(text).pt(dp(8.)).px(dp(8.)).font_weight(FontWeight::SEMIBOLD).into_any_element()
+fn heading(text: &'static str, help: Option<AnyElement>) -> AnyElement {
+    let text = spoken(text).font_weight(FontWeight::SEMIBOLD);
+    h_flex().flex_none().pt(dp(8.)).px(dp(8.)).gap(dp(6.)).child(text).children(help).into_any_element()
 }
 
 impl Render for SettingsDialog {
