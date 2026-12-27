@@ -77,3 +77,34 @@ fn a_data_source_can_ask_before_each_change() {
     app.click("Submit");
     app.until_scalar(city, "Lagos");
 }
+
+fn ask_before_changes(app: &mut Driver, source: &str) {
+    app.choose_in_menu(Role::TreeItem, source, "Properties…");
+    app.click_role(Role::Tab, "Options");
+    app.click_role(Role::CheckBox, "Ask before changes");
+    app.click("OK");
+}
+
+#[test]
+fn a_comparison_asks_for_the_data_source_that_it_changes() {
+    let mut app = Driver::open_files(&[
+        ("shop", SHOP),
+        ("staging", &format!("{SHOP} UPDATE customers SET city = 'Busan' WHERE id = 1;")),
+    ]);
+    ask_before_changes(&mut app, "staging");
+    app.open_tree_item("shop");
+    app.choose_in_menu(Role::TreeItem, "customers", "Compare Data…");
+    app.click("Data source to match");
+    app.click_role(Role::MenuItem, "staging");
+    app.click("Swap");
+    app.click("Compare");
+    app.until_label("1 changed");
+    app.click("Submit");
+    app.until_label("Submit to staging?");
+    app.click("Cancel");
+    app.click("Swap");
+    app.click("Compare");
+    app.until_label("1 changed");
+    app.click("Submit");
+    app.until_scalar("SELECT city FROM customers WHERE id = 1", "Busan");
+}
