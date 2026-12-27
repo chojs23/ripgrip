@@ -17,6 +17,7 @@ use ripgrip_db::{
     Collector, Credentials, DataSource, DbObject, Engine, ErrorKind, Finish, ObjectKind, Reader, ResultSet, Session,
     TableKind, Tunnels, Value, Window,
     complete::complete,
+    condition::conditions,
     edit::{EditTarget, NewValue, RowChange, RowKey, read_cell, table_query},
     export::{FileExporter, FileFormat, Format},
     status::Measure,
@@ -178,6 +179,15 @@ async fn saves_edited_items_together() {
             "Dan | 2020 | 0x00ff | (nil) | (nil) | (nil)",
         ]
     );
+
+    // What the menu of a cell offers finds the row, also for bytes and for more than fits into a statement.
+    for column in [2, 4] {
+        let row = saved.rows.iter().find(|row| row[column] != Value::Null).unwrap();
+        let condition = &conditions(Engine::DynamoDb, &saved.columns[column], &row[column])[0];
+        let sql = table_query(Engine::DynamoDb, "", "music-shop", condition, "");
+        let found = rows(&mut session, &sql, Window::ALL).await;
+        assert_eq!((found.rows.len(), &found.rows[0][0]), (1, &row[0]));
+    }
 
     // Cleo is gone now, so none of this may be saved.
     statements = [("Ada", "blues"), ("Cleo", "blues")]

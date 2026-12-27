@@ -278,6 +278,55 @@ async fn imports_the_records_of_files_as_documents() {
     assert_eq!(text(&rows(&mut session, types, Window::ALL).await), ["_id string | n int", "objectId | 2500"]);
 }
 
+/// Values that neither JSON nor the usual filters and cells know.
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn keeps_values_that_are_easy_to_lose() {
+    let values = [
+        "ISODate(\"9999-12-31T23:59:59.999Z\")",
+        "ISODate(8640000000000000)",
+        "Infinity",
+        "NumberDecimal(\"1.50\")",
+        "RegExp(\"^a/b\", \"i\")",
+        "UUID(\"80e65132-a3a0-493a-8976-730cd0711494\")",
+        "Timestamp(4294967295, 1)",
+        "HexData(0, \"00ff\")",
+        "Code(\"x\")",
+        "MinKey()",
+        "NumberLong(\"9007199254740993\")",
+    ];
+    let documents = values.iter().enumerate().map(|(id, value)| format!("{{_id: {id}, v: {value}, list: [{value}]}}"));
+    let mut session = with_documents("unusual", &documents.collect::<Vec<_>>().join(",")).await;
+    let all = rows(&mut session, "db.orders.find()", Window::ALL).await;
+    let column = &all.columns[1];
+    let catalog = session.introspect().await.unwrap();
+    let info = &catalog.table(Some("unusual"), "orders").unwrap().1.columns;
+    let target = EditTarget { engine: Engine::MongoDb, schema: "unusual".into(), table: "orders".into() };
+    for row in &all.rows {
+        let (id, value) = (row[0].display().unwrap(), &row[1]);
+        let [same, others, ..] = &conditions(Engine::MongoDb, column, value)[..] else { panic!("no filter for {id}") };
+        let found = rows(&mut session, &format!("db.orders.find({same})"), Window::ALL).await;
+        assert_eq!(found.rows.iter().map(|row| &row[0]).collect::<Vec<_>>(), [&row[0]], "{same}");
+        let found = rows(&mut session, &format!("db.orders.find({others})"), Window::ALL).await;
+        assert_eq!(found.rows.len(), values.len() - 1, "{others}");
+
+        // Typed again just as the cell shows it
+        let typed = read_cell(&value.display().unwrap(), column, Some(value));
+        let set = vec![("v".into(), NewValue::Value(exact(Engine::MongoDb, column, Some(value), &typed)))];
+        let key = RowKey::new(info.iter().zip([&row[0]]));
+        session.apply(&[RowChange::Update { key, set }.to_sql(&target)]).await.unwrap();
+    }
+    assert_eq!(text(&rows(&mut session, "db.orders.find()", Window::ALL).await), text(&all));
+
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("orders.json");
+    let mut exporter = FileExporter::create(&path, FileFormat::Text(Format::Json), Engine::MongoDb, "orders").unwrap();
+    session.run("db.orders.find()", Window::ALL, &mut exporter).await.unwrap();
+    exporter.finish().unwrap();
+    import(&mut session, "unusual", &std::fs::read_to_string(path).unwrap()).await.unwrap();
+    assert_eq!(text(&rows(&mut session, "db.people.find()", Window::ALL).await), text(&all));
+}
+
 #[tokio::test]
 #[ignore = "needs docker compose up"]
 async fn a_failed_import_leaves_the_collection_as_it_was() {

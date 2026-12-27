@@ -15,8 +15,8 @@ use aws_sdk_dynamodb::{
     error::{ProvideErrorMetadata, SdkError},
     operation::execute_statement::{ExecuteStatementOutput, builders::ExecuteStatementFluentBuilder},
     types::{
-        AttributeDefinition, KeySchemaElement, KeyType, Projection, ProjectionType, ReturnConsumedCapacity,
-        ScalarAttributeType, TableDescription,
+        AttributeDefinition, AttributeValue, KeySchemaElement, KeyType, Projection, ProjectionType,
+        ReturnConsumedCapacity, ScalarAttributeType, TableDescription,
     },
 };
 use futures_util::{StreamExt as _, stream};
@@ -24,7 +24,7 @@ use ripgrip_sql::{Dialect, StatementKind, partiql, statement_kind};
 use serde_json::{Map, json};
 use tokio::sync::Notify;
 
-use self::attributes::cells;
+use self::{attributes::cells, changes::with_parameters};
 use super::{
     Finish, Sink,
     items::{Cell, DYNAMODB, Items},
@@ -66,6 +66,8 @@ pub struct Connection {
 /// go on from there: to find a place by its number, everything before it is read and paid again.
 struct Reader {
     statement: String,
+    /// What is sent for it.
+    request: (String, Option<Vec<AttributeValue>>),
     /// How many items DynamoDB looks at in one step. `None` for as many as it can.
     step: Option<i32>,
     /// Reads what was written last, for twice the price.
@@ -152,7 +154,8 @@ impl Connection {
         }
         self.reader = None;
         self.has_written = true;
-        let output = self.execute(self.client.execute_statement().statement(statement)).await?;
+        let (sql, values) = with_parameters(statement)?;
+        let output = self.execute(self.client.execute_statement().statement(sql).set_parameters(values)).await?;
         // `RETURNING` shows the item.
         let Some(found) = output.items.filter(|found| !found.is_empty()) else { return Ok(Finish::Done) };
         let mut items = Items::in_memory(DYNAMODB);
@@ -165,8 +168,10 @@ impl Connection {
         let reading = partiql::reading(statement);
         let left_here =
             |reader: &Reader| reader.statement == statement && reader.position == window.offset && !reader.is_done();
+        let request = with_parameters(statement)?;
         let mut reader = self.reader.take().filter(left_here).unwrap_or_else(|| Reader {
             statement: statement.to_owned(),
+            request,
             // With a condition, most of what it looks at may not fit. Otherwise more than the
             // page would only cost. One more tells whether there is another page.
             step: window
@@ -213,7 +218,8 @@ impl Connection {
             Next::Token(token) => Some(token),
             Next::End => return Ok(()),
         };
-        let request = self.client.execute_statement().statement(&reader.statement).set_limit(reader.step);
+        let (sql, values) = reader.request.clone();
+        let request = self.client.execute_statement().statement(sql).set_parameters(values).set_limit(reader.step);
         let consistent = reader.is_consistent.then_some(true);
         let output = self.execute(request.set_next_token(token).set_consistent_read(consistent)).await?;
         reader.next = output.next_token.map_or(Next::End, Next::Token);

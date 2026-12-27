@@ -1,5 +1,7 @@
 //! Values as they travel, and as the app has them.
 
+use std::ops::RangeInclusive;
+
 use base64::prelude::{BASE64_STANDARD, Engine as _};
 use bson::{
     Binary, Bson, DateTime, Document, JavaScriptCodeWithScope, Regex, Timestamp, Uuid, oid::ObjectId,
@@ -8,11 +10,15 @@ use bson::{
 
 use super::super::items::Cell;
 use crate::{
-    DbError, Result,
+    Column, DbError, Engine, Result, Value,
     document::Node,
+    edit,
     shell::{self, call, is_whole},
     value::unhex,
 };
+
+/// From 0000-01-01 to 9999-12-31, in milliseconds. Others would be shown as the last of them.
+const YEARS_WITH_FOUR_DIGITS: RangeInclusive<i64> = -62_167_219_200_000..=253_402_300_799_999;
 
 pub fn cells(document: Document) -> Vec<Cell> {
     document.into_iter().map(|(name, value)| Cell { name, node: node(value) }).collect()
@@ -38,9 +44,8 @@ pub fn node(value: Bson) -> Node {
         Bson::Document(document) => Node::Map(document.into_iter().map(|(name, value)| (name, node(value))).collect()),
         Bson::ObjectId(id) => call("ObjectId", id.to_hex()),
         Bson::DateTime(time) => match time.try_to_rfc3339_string() {
-            Ok(shown) => call("ISODate", shown),
-            // Before the year 0 or after 9999
-            Err(_) => made("ISODate", vec![Node::Number(time.timestamp_millis().to_string())]),
+            Ok(shown) if YEARS_WITH_FOUR_DIGITS.contains(&time.timestamp_millis()) => call("ISODate", shown),
+            _ => made("ISODate", vec![Node::Number(time.timestamp_millis().to_string())]),
         },
         Bson::Binary(Binary { subtype: BinarySubtype::Generic, bytes }) => Node::Bytes(bytes),
         Bson::Binary(binary) => match binary.to_uuid() {
@@ -64,6 +69,27 @@ pub fn node(value: Bson) -> Node {
         Bson::MaxKey => made("MaxKey", Vec::new()),
         // Nobody has used this type since version 1 of MongoDB.
         Bson::DbPointer(pointer) => text(format!("{pointer:?}")),
+    }
+}
+
+/// How `mongoexport` writes a cell: with its type, wherever JSON has no such value. An import can read it.
+pub fn to_json(column: &Column, value: &Value) -> Option<String> {
+    let value = edit::exact(Engine::MongoDb, column, Some(value), value);
+    bson(Node::from(&value)).ok().map(|value| extended_json(&value))
+}
+
+fn extended_json(value: &Bson) -> String {
+    let text = |text: &str| serde_json::Value::from(text).to_string();
+    match value {
+        Bson::Document(document) => {
+            let parts = document.iter().map(|(name, value)| format!("{}:{}", text(name), extended_json(value)));
+            format!("{{{}}}", parts.collect::<Vec<_>>().join(","))
+        }
+        Bson::Array(parts) => format!("[{}]", parts.iter().map(extended_json).collect::<Vec<_>>().join(",")),
+        Bson::DateTime(time) if !YEARS_WITH_FOUR_DIGITS.contains(&time.timestamp_millis()) => {
+            format!(r#"{{"$date":{{"$numberLong":"{}"}}}}"#, time.timestamp_millis())
+        }
+        value => value.clone().into_relaxed_extjson().to_string(),
     }
 }
 

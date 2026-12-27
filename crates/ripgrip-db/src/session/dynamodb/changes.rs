@@ -25,7 +25,7 @@ impl Connection {
         match changes.as_slice() {
             // A transaction costs twice as much, and one change is never saved in part.
             [(sql, values)] => {
-                let request = self.client.execute_statement().statement(sql).set_parameters(Some(values.clone()));
+                let request = self.client.execute_statement().statement(sql).set_parameters(values.clone());
                 request.send().await.map_err(|error| {
                     let known = error.as_service_error().and_then(|e| Some(reason(e.code()?, e.message())));
                     known.map_or_else(|| refused(error), |reason| not_saved(&reason, &statements[0]))
@@ -38,8 +38,8 @@ impl Connection {
                 )));
             }
             changes => {
-                let statement = |(sql, values): &(String, Vec<AttributeValue>)| {
-                    ParameterizedStatement::builder().statement(sql).set_parameters(Some(values.clone())).build()
+                let statement = |(sql, values): &(String, Option<Vec<AttributeValue>>)| {
+                    ParameterizedStatement::builder().statement(sql).set_parameters(values.clone()).build()
                 };
                 let changes = changes.iter().map(statement).collect::<std::result::Result<Vec<_>, _>>();
                 let changes = changes.map_err(|error| DbError::query(error.to_string()))?;
@@ -81,7 +81,7 @@ fn reason(code: &str, message: Option<&str>) -> String {
 ///
 /// DynamoDB reads no more than 8 KB of a statement, but a value next to it can have any size
 /// that an item can have. It also has no way to write bytes into a statement.
-fn with_parameters(sql: &str) -> Result<(String, Vec<AttributeValue>)> {
+pub(super) fn with_parameters(sql: &str) -> Result<(String, Option<Vec<AttributeValue>>)> {
     let (mut out, mut values, mut end) = (String::new(), Vec::new(), 0);
     for token in tokenize(sql, Dialect::PartiQl) {
         // This is part of a value that is out already.
@@ -92,7 +92,9 @@ fn with_parameters(sql: &str) -> Result<(String, Vec<AttributeValue>)> {
         out.push_str(text);
         end = token.end;
         let is_insert = token.kind == TokenKind::Keyword && text == "VALUE";
-        if !is_insert && text != "=" {
+        // Each sign is a token of its own. After two of the same, a set begins or ends.
+        let is_comparison = matches!(text, "=" | "<" | ">") && !out.ends_with("<<") && !out.ends_with(">>");
+        if !is_insert && !is_comparison {
             continue;
         }
         let Some((node, length)) = Node::parse_start(&sql[end..]) else { continue };
@@ -114,5 +116,6 @@ fn with_parameters(sql: &str) -> Result<(String, Vec<AttributeValue>)> {
             }
         }
     }
-    Ok((out, values))
+    // DynamoDB does not take a list without any.
+    Ok((out, Some(values).filter(|values| !values.is_empty())))
 }

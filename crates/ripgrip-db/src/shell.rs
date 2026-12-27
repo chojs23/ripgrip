@@ -4,7 +4,7 @@
 
 use std::ops::Range;
 
-use jiff::{Timestamp, civil, tz::TimeZone};
+use jiff::{Timestamp, civil};
 use ripgrip_sql::{Dialect, Token, TokenKind, tokenize};
 
 use crate::{
@@ -158,11 +158,13 @@ pub(crate) fn is_whole(text: &str) -> bool {
 /// Reads a date, since 1970. Without a zone it is in UTC, as the shell does it.
 pub(crate) fn milliseconds(text: &str) -> Option<i64> {
     let text = text.trim();
-    let time = text.parse::<Timestamp>().ok().or_else(|| {
-        let local = text.parse::<civil::DateTime>().ok()?;
-        TimeZone::UTC.to_timestamp(local).ok()
-    });
-    time.map(|time| time.as_millisecond())
+    if let Ok(time) = text.parse::<Timestamp>() {
+        return Some(time.as_millisecond());
+    }
+    // A timestamp ends a day before 9999-12-31, which many use for what never ends.
+    let local: civil::DateTime = text.strip_suffix(['Z', 'z']).unwrap_or(text).parse().ok()?;
+    let since = local.duration_since(civil::date(1970, 1, 1).at(0, 0, 0, 0));
+    i64::try_from(since.as_millis()).ok()
 }
 
 // ----------------------------------------------------------------------------

@@ -14,6 +14,7 @@ use crate::{
     edit,
     excel::ExcelWriter,
     markup,
+    session::mongodb::types::to_json,
     text_file::{Charset, LineBreak, TextFormat},
     unfinished::Unfinished,
 };
@@ -204,13 +205,19 @@ impl<W: Write> Exporter<W> {
             Format::Csv | Format::Tsv | Format::Own(_) => {}
             Format::Json => {
                 self.out.write_all(if self.rows == 0 { b"[\n  {" } else { b",\n  {" })?;
-                for (index, (column, value)) in self.columns.iter().zip(row).enumerate() {
+                let is_mongo = self.engine == Engine::MongoDb;
+                // Most documents do not have all fields, and would get them on their way back.
+                let cells = self.columns.iter().zip(row).filter(|(_, value)| !is_mongo || **value != Value::Null);
+                for (index, (column, value)) in cells.enumerate() {
                     if index > 0 {
                         self.out.write_all(b",")?;
                     }
                     serde_json::to_writer(&mut self.out, &column.name)?;
                     self.out.write_all(b":")?;
-                    write_json(&mut self.out, column.kind, value)?;
+                    match is_mongo.then(|| to_json(column, value)).flatten() {
+                        Some(json) => self.out.write_all(json.as_bytes())?,
+                        None => write_json(&mut self.out, column.kind, value)?,
+                    }
                 }
                 self.out.write_all(b"}")?;
             }

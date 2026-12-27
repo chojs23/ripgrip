@@ -37,6 +37,13 @@ fn filters(column: &Column, value: &Value) -> Vec<String> {
     let value = Node::from(&edit::exact(Engine::MongoDb, column, Some(value), value));
     let has_order = matches!(column.kind, ValueKind::Number | ValueKind::DateTime);
     let operators: &[&str] = if has_order { &["", "$ne", "$gte", "$lte"] } else { &["", "$ne"] };
+    if let Node::Call { name, .. } = &value
+        && name == "RegExp"
+    {
+        // By itself, it would look for texts like this. And `$ne` does not take one.
+        let same = Node::Map(vec![("$eq".into(), value)]);
+        return [filter("", same.clone()), filter("$not", same)].into_iter().chain(null).collect();
+    }
     operators.iter().map(|operator| filter(operator, value.clone())).chain(null).collect()
 }
 

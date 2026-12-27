@@ -297,9 +297,23 @@ pub fn read_typed_cell(engine: Engine, text: &str, column: &Column, old: Option<
 /// Reads what the user typed into a cell. If it does not fit the type, it stays a text, which
 /// [`misfit`] finds later. So nothing that was typed gets lost.
 pub fn read_cell(text: &str, column: &Column, old: Option<&Value>) -> Value {
+    if let Some(old) = old.filter(|old| old.display().as_deref() == Some(text)) {
+        return old.clone();
+    }
     let kept = || Value::Text(text.to_owned());
     match type_to_keep(column, old) {
-        "number" => Value::parse(text, ValueKind::Number),
+        // DynamoDB has no such numbers.
+        "number" if matches!(text, "NaN" | "Infinity" | "-Infinity") => match exact_type(column, old) {
+            "double" | "decimal" => Value::Number(text.to_owned()),
+            _ => kept(),
+        },
+        // One can ask for a type, as in `NumberLong("5")`.
+        "number" => match Node::parse(text) {
+            Some(node @ Node::Call { .. }) if family(node.type_name()) == "number" => {
+                shell::cell(node, &column.type_name)
+            }
+            _ => Value::parse(text, ValueKind::Number),
+        },
         "binary" => text.strip_prefix("0x").and_then(unhex).map_or_else(kept, Value::Bytes),
         "boolean" | "list" | "map" | "set" if text.trim().is_empty() => Value::Null,
         "boolean" | "list" | "map" | "set" => match Node::parse(text) {
