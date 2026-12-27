@@ -60,7 +60,7 @@ impl Session {
         Ok(())
     }
 
-    async fn postgres_types(&mut self, own: &str, structure: &mut Structure) -> Result<()> {
+    pub(super) async fn postgres_types(&mut self, own: &str, structure: &mut Structure) -> Result<()> {
         let types = format!(
             "SELECT t.typname, CASE t.typtype
                  WHEN 'e' THEN format('CREATE TYPE %I AS ENUM (%s)', t.typname, (
@@ -85,7 +85,7 @@ impl Session {
     }
 
     /// Those of identity columns belong to their table.
-    async fn postgres_sequences(&mut self, own: &str, structure: &mut Structure) -> Result<()> {
+    pub(super) async fn postgres_sequences(&mut self, own: &str, structure: &mut Structure) -> Result<()> {
         let sequences = format!(
             "SELECT c.relname, quote_ident(c.relname),
                     format('AS %s INCREMENT BY %s MINVALUE %s MAXVALUE %s START WITH %s CACHE %s %s',

@@ -125,7 +125,7 @@ fn type_name(from: Engine, to: Engine, result: &ResultSet, index: usize, catalog
         return convert(from, to, info, false, false).type_name;
     }
     // MySQL leaves out what its types need, such as the length of a text. PostgreSQL does not need it.
-    if (from, to) == (Engine::Postgres, Engine::Postgres) {
+    if from.is_postgres_like() && to.is_postgres_like() {
         return column.type_name.clone();
     }
     family(from, column, result.rows.iter().map(|row| &row[index])).name(to, false)

@@ -63,7 +63,7 @@ pub fn call(engine: Engine, object: &DbObject) -> Option<String> {
         (RoutineKind::Procedure, Engine::SqlServer) => format!("EXEC {routine} {values}").trim_end().to_owned(),
         (RoutineKind::Procedure, _) => format!("CALL {routine}({values})"),
         // This also shows the columns of a function that returns rows.
-        (RoutineKind::Function, Engine::Postgres) => format!("SELECT * FROM {routine}({values})"),
+        (RoutineKind::Function, Engine::Postgres | Engine::Cockroach) => format!("SELECT * FROM {routine}({values})"),
         (RoutineKind::Function, _) => format!("SELECT {routine}({values})"),
     };
     let after = if after.is_empty() { String::new() } else { format!("\nSELECT {};", after.join(", ")) };

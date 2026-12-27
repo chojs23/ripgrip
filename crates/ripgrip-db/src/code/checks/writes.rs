@@ -36,7 +36,7 @@ impl Checker<'_, '_> {
         };
         let Some(columns) = columns else { return };
         // PostgreSQL fills in what is missing at the end.
-        let can_be_short = own.columns.is_empty() && self.engine == Engine::Postgres;
+        let can_be_short = own.columns.is_empty() && self.engine.is_postgres_like();
         let fits = |count: usize| count == columns.len() || can_be_short && count < columns.len();
         let count = |count: usize, what: &str| format!("{count} {what}{}", if count == 1 { "" } else { "s" });
         let expected = count(columns.len(), "column");

@@ -561,7 +561,7 @@ pub fn identifier(engine: Engine, name: &str) -> String {
         // It has hundreds of reserved words, such as `name` and `status`.
         && engine != Engine::DynamoDb
         // Postgres folds unquoted names to lower case.
-        && (engine != Engine::Postgres || !name.bytes().any(|b| b.is_ascii_uppercase()))
+        && (!engine.is_postgres_like() || !name.bytes().any(|b| b.is_ascii_uppercase()))
         && match engine {
             Engine::SqlServer => !tsql::needs_brackets(name),
             _ => !is_keyword(name),

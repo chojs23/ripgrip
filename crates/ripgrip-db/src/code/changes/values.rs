@@ -156,7 +156,7 @@ impl Writer<'_, '_> {
     /// `CAST(a AS integer)` and `a::integer` in PostgreSQL.
     pub(super) fn cast(&self) -> Option<Change> {
         let outline = self.outline;
-        if self.engine != Engine::Postgres {
+        if !self.engine.is_postgres_like() {
             return None;
         }
         let is_around = |cast: &usize| {

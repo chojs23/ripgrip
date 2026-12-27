@@ -10,6 +10,8 @@ use crate::{Canceller, ColumnInfo, DbError, ErrorKind, Result, Ssh};
 #[serde(rename_all = "lowercase")]
 pub enum Engine {
     Postgres,
+    /// Speaks the language of PostgreSQL, but keeps its data in another way.
+    Cockroach,
     Mysql,
     Sqlite,
     /// Has keys in place of tables, and no SQL.
@@ -23,11 +25,12 @@ pub enum Engine {
 }
 
 impl Engine {
-    pub const ALL: [Engine; 7] = [
+    pub const ALL: [Engine; 8] = [
         Engine::Postgres,
         Engine::Mysql,
         Engine::SqlServer,
         Engine::Sqlite,
+        Engine::Cockroach,
         Engine::MongoDb,
         Engine::Redis,
         Engine::DynamoDb,
@@ -36,6 +39,7 @@ impl Engine {
     pub fn label(self) -> &'static str {
         match self {
             Engine::Postgres => "PostgreSQL",
+            Engine::Cockroach => "CockroachDB",
             Engine::Mysql => "MySQL / MariaDB",
             Engine::Sqlite => "SQLite",
             Engine::Redis => "Redis",
@@ -48,6 +52,7 @@ impl Engine {
     pub fn default_port(self) -> u16 {
         match self {
             Engine::Postgres => 5432,
+            Engine::Cockroach => 26257,
             Engine::Mysql => 3306,
             Engine::Sqlite | Engine::DynamoDb => 0,
             Engine::Redis => 6379,
@@ -58,7 +63,7 @@ impl Engine {
 
     pub fn dialect(self) -> Dialect {
         match self {
-            Engine::Postgres => Dialect::Postgres,
+            Engine::Postgres | Engine::Cockroach => Dialect::Postgres,
             Engine::Mysql => Dialect::Mysql,
             Engine::Sqlite => Dialect::Sqlite,
             Engine::Redis => Dialect::Redis,
@@ -66,6 +71,16 @@ impl Engine {
             Engine::SqlServer => Dialect::TSql,
             Engine::MongoDb => Dialect::Mongo,
         }
+    }
+
+    /// Whether it has the protocol, the SQL and the system tables of PostgreSQL.
+    pub fn is_postgres_like(self) -> bool {
+        matches!(self, Engine::Postgres | Engine::Cockroach)
+    }
+
+    /// Whether a change of the structure commits the open transaction and is then on its own.
+    pub fn commits_changes_of_structure(self) -> bool {
+        matches!(self, Engine::Mysql | Engine::Cockroach)
     }
 
     pub fn has_tables(self) -> bool {
@@ -85,7 +100,7 @@ impl Engine {
 
     /// Whether a plan can hold measured times.
     pub fn can_analyze(self) -> bool {
-        matches!(self, Engine::Postgres | Engine::Mysql | Engine::SqlServer)
+        matches!(self, Engine::Postgres | Engine::Cockroach | Engine::Mysql | Engine::SqlServer)
     }
 
     /// What the server puts into a column of a new row by itself, so that an `INSERT` without a list of
@@ -103,12 +118,12 @@ impl Engine {
 
     /// Whether each connection is for one database, and the server has others.
     pub fn has_databases(self) -> bool {
-        matches!(self, Engine::Postgres | Engine::SqlServer)
+        self.is_postgres_like() || self == Engine::SqlServer
     }
 
     /// Whether it has users that get rights with SQL.
     pub fn has_users(self) -> bool {
-        matches!(self, Engine::Postgres | Engine::Mysql | Engine::SqlServer)
+        self.is_postgres_like() || matches!(self, Engine::Mysql | Engine::SqlServer)
     }
 
     /// SQLite is a file: it has no host, user or password.
@@ -123,7 +138,7 @@ impl Engine {
 
     /// Whether the times that a session shows depend on its time zone.
     pub fn has_time_zones(self) -> bool {
-        matches!(self, Engine::Postgres | Engine::Mysql)
+        self.is_postgres_like() || self == Engine::Mysql
     }
 
     /// What can be chosen for the encryption. Redis cannot say whether it wants any, so there

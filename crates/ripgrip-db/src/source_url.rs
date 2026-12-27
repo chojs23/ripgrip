@@ -27,7 +27,7 @@ impl DataSource {
             format!("{scheme}://{user}{host}{port}{}", encode(&database, "/"))
         };
         match self.engine {
-            Engine::Postgres => place("postgresql"),
+            Engine::Postgres | Engine::Cockroach => place("postgresql"),
             Engine::Mysql => place("mysql"),
             Engine::Redis => place(if self.tls.insists() { "rediss" } else { "redis" }),
             Engine::MongoDb => place(if self.is_cluster { "mongodb+srv" } else { "mongodb" }),
@@ -60,7 +60,8 @@ impl DataSource {
         let scheme = scheme.to_ascii_lowercase();
         // SQLAlchemy names the driver as well, as in `postgresql+psycopg2`.
         let engine = match scheme.split('+').next().unwrap_or_default() {
-            "postgres" | "postgresql" => Engine::Postgres,
+            "postgres" | "postgresql" => self.engine_behind(rest),
+            "cockroachdb" | "cockroach" => Engine::Cockroach,
             "mysql" | "mariadb" => Engine::Mysql,
             "sqlite" | "sqlite3" => Engine::Sqlite,
             "redis" | "rediss" => Engine::Redis,
@@ -92,6 +93,16 @@ impl DataSource {
         }
         *self = read;
         Ok(extras)
+    }
+
+    /// Others share the scheme of PostgreSQL, and only the place can tell.
+    fn engine_behind(&self, place: &str) -> Engine {
+        let server = place.trim_start_matches('/').split(['/', '?']).next().unwrap_or_default();
+        let (host, port) = host_and_port(server.rsplit_once('@').map_or(server, |(_, server)| server));
+        if port == Some("26257") || host.ends_with(".cockroachlabs.cloud") {
+            return Engine::Cockroach;
+        }
+        if self.engine.is_postgres_like() { self.engine } else { Engine::Postgres }
     }
 
     /// Reads `user:password@host:port/database?option=value`, or the options of SQL Server, which
@@ -144,7 +155,7 @@ impl DataSource {
 /// Whether [`tls_mode`] reads this option. The name is in lower case.
 fn says_tls(engine: Engine, option: &str) -> bool {
     match engine {
-        Engine::Postgres => matches!(option, "sslmode" | "ssl"),
+        Engine::Postgres | Engine::Cockroach => matches!(option, "sslmode" | "ssl"),
         Engine::Mysql => matches!(option, "ssl-mode" | "sslmode" | "usessl" | "requiressl" | "verifyservercertificate"),
         Engine::SqlServer => matches!(option, "encrypt" | "trustservercertificate"),
         Engine::MongoDb => {
@@ -161,7 +172,7 @@ fn tls_mode(engine: Engine, options: &[(&str, String)]) -> Option<TlsMode> {
         found.map(|(_, value)| value.to_ascii_lowercase())
     };
     let is_on = |name: &str| option(name).map(|value| matches!(value.as_str(), "" | "true" | "yes" | "1"));
-    if matches!(engine, Engine::Postgres | Engine::Mysql)
+    if (engine.is_postgres_like() || engine == Engine::Mysql)
         && let Some(mode) = option("sslmode").or_else(|| option("ssl-mode"))
     {
         return match mode.replace('_', "-").as_str() {
@@ -175,7 +186,7 @@ fn tls_mode(engine: Engine, options: &[(&str, String)]) -> Option<TlsMode> {
     }
     let encrypts = |is_on: bool, checks: TlsMode| if is_on { checks } else { TlsMode::Disable };
     match engine {
-        Engine::Postgres => Some(encrypts(is_on("ssl")?, TlsMode::VerifyFull)),
+        Engine::Postgres | Engine::Cockroach => Some(encrypts(is_on("ssl")?, TlsMode::VerifyFull)),
         Engine::Mysql => match (is_on("useSSL"), is_on("requireSSL"), is_on("verifyServerCertificate")) {
             (Some(false), ..) => Some(TlsMode::Disable),
             (_, _, Some(true)) => Some(TlsMode::VerifyCa),
@@ -303,6 +314,7 @@ mod tests {
     fn the_url_of_a_data_source_leads_back_to_it() {
         for url in [
             "postgresql://neo%40work@db.example.com:5432/my%20shop",
+            "postgresql://neo@db.example.com:26257/shop",
             "mysql://[::1]:3307",
             "redis://cache:6379/2",
             "mongodb://db:27017/가게",

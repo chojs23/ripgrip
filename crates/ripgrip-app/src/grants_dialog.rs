@@ -15,7 +15,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
 };
 use ripgrip_db::{
-    DataSource, Engine,
+    DataSource,
     grants::{Grantee, Grants, Right, Securable, Through, Wishes},
 };
 
@@ -99,7 +99,7 @@ impl GrantsForm {
         cx: &mut Context<Self>,
     ) -> Self {
         let tables = match &on {
-            Securable::Schema(schema) if source.engine == Engine::Postgres => Some(Securable::TablesOf(schema.clone())),
+            Securable::Schema(schema) if source.engine.is_postgres_like() => Some(Securable::TablesOf(schema.clone())),
             _ => None,
         };
         let places: Vec<Place> = [Some(on), tables]

@@ -165,7 +165,7 @@ impl CatalogQueries {
     /// own system table. `database` narrows MySQL down to one schema.
     pub fn new(engine: Engine, schemas: &[String], database: &str) -> Self {
         match engine {
-            Engine::Postgres => postgres(),
+            Engine::Postgres | Engine::Cockroach => postgres(engine),
             Engine::Mysql => mysql(database),
             Engine::Sqlite => sqlite(schemas),
             Engine::SqlServer => mssql(),
@@ -296,12 +296,18 @@ fn flag(row: &Row, index: usize) -> bool {
     text(row, index) == "1"
 }
 
-fn postgres() -> CatalogQueries {
+fn postgres(engine: Engine) -> CatalogQueries {
     const VISIBLE: &str = "n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'";
+    // CockroachDB adds a column to a table without a primary key, and to some indexes. It has two more
+    // schemas of its own.
+    let (visible, shown) = match engine {
+        Engine::Cockroach => (format!("{VISIBLE} AND n.nspname <> 'crdb_internal'"), " AND a.attishidden IS NOT TRUE"),
+        _ => (VISIBLE.to_owned(), ""),
+    };
     CatalogQueries {
         schemas: format!(
             "SELECT n.nspname FROM pg_namespace n
-             WHERE {VISIBLE} AND has_schema_privilege(n.oid, 'USAGE') ORDER BY 1"
+             WHERE {visible} AND has_schema_privilege(n.oid, 'USAGE') ORDER BY 1"
         ),
         default_schema: "SELECT current_schema()".into(),
         tables: format!(
@@ -309,29 +315,10 @@ fn postgres() -> CatalogQueries {
                     CASE c.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'matview' WHEN 'f' THEN 'foreign' ELSE 'table' END,
                     obj_description(c.oid, 'pg_class')
              FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-             WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND {VISIBLE}
+             WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND {visible}
              ORDER BY 1, 2"
         ),
-        // This runs for every column. A join in the subquery for the collation would read all
-        // schemas each time, which takes seconds where every customer has a schema.
-        columns: format!(
-            "SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod),
-                    a.attnotnull::int,
-                    EXISTS (SELECT 1 FROM pg_index i
-                            WHERE i.indrelid = c.oid AND i.indisprimary AND a.attnum = ANY (i.indkey))::int,
-                    (to_jsonb(a) ->> 'attgenerated' <> '')::int,
-                    pg_get_expr(d.adbin, d.adrelid), col_description(c.oid, a.attnum),
-                    (to_jsonb(a) ->> 'attidentity' <> '')::int,
-                    (SELECT format('COLLATE %s.%I', l.collnamespace::regnamespace, l.collname)
-                     FROM pg_collation l WHERE l.oid = a.attcollation AND a.attcollation <> t.typcollation)
-             FROM pg_attribute a
-             JOIN pg_type t ON t.oid = a.atttypid
-             JOIN pg_class c ON c.oid = a.attrelid
-             JOIN pg_namespace n ON n.oid = c.relnamespace
-             LEFT JOIN pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum
-             WHERE a.attnum > 0 AND NOT a.attisdropped AND c.relkind IN ('r', 'p', 'v', 'm', 'f') AND {VISIBLE}
-             ORDER BY c.oid, a.attnum"
-        ),
+        columns: if engine == Engine::Cockroach { cockroach_columns(&visible) } else { postgres_columns(&visible) },
         indexes: format!(
             "SELECT n.nspname, c.relname, ic.relname, i.indisunique::int, a.attname,
                     EXISTS (SELECT 1 FROM pg_constraint p
@@ -343,7 +330,7 @@ fn postgres() -> CatalogQueries {
              JOIN pg_namespace n ON n.oid = c.relnamespace
              CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY k (attnum, position)
              LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum AND k.attnum > 0
-             WHERE {VISIBLE}
+             WHERE {visible}{shown}
              ORDER BY 1, 2, 3, k.position"
         ),
         foreign_keys: format!(
@@ -356,14 +343,14 @@ fn postgres() -> CatalogQueries {
              CROSS JOIN LATERAL unnest(f.conkey, f.confkey) WITH ORDINALITY k (source, target, position)
              JOIN pg_attribute a ON a.attrelid = f.conrelid AND a.attnum = k.source
              JOIN pg_attribute ta ON ta.attrelid = f.confrelid AND ta.attnum = k.target
-             WHERE f.contype = 'f' AND {VISIBLE}
+             WHERE f.contype = 'f' AND {visible}
              ORDER BY 1, 2, 3, k.position"
         ),
         // Routines of extensions would bury the user's own: PostGIS alone adds hundreds.
         routines: Some(format!(
             "SELECT n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), (p.prokind = 'p')::int
              FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-             WHERE {VISIBLE} AND NOT EXISTS (
+             WHERE {visible} AND NOT EXISTS (
                  SELECT 1 FROM pg_depend d
                  WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
              ORDER BY 1, 2, 3"
@@ -376,6 +363,52 @@ fn postgres() -> CatalogQueries {
                 .into(),
         ),
     }
+}
+
+/// This runs for every column. A join in the subquery for the collation would read all
+/// schemas each time, which takes seconds where every customer has a schema.
+fn postgres_columns(visible: &str) -> String {
+    format!(
+        "SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod),
+                a.attnotnull::int,
+                EXISTS (SELECT 1 FROM pg_index i
+                        WHERE i.indrelid = c.oid AND i.indisprimary AND a.attnum = ANY (i.indkey))::int,
+                (to_jsonb(a) ->> 'attgenerated' <> '')::int,
+                pg_get_expr(d.adbin, d.adrelid), col_description(c.oid, a.attnum),
+                (to_jsonb(a) ->> 'attidentity' <> '')::int,
+                (SELECT format('COLLATE %s.%I', l.collnamespace::regnamespace, l.collname)
+                 FROM pg_collation l WHERE l.oid = a.attcollation AND a.attcollation <> t.typcollation)
+         FROM pg_attribute a
+         JOIN pg_type t ON t.oid = a.atttypid
+         JOIN pg_class c ON c.oid = a.attrelid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         LEFT JOIN pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum
+         WHERE a.attnum > 0 AND NOT a.attisdropped AND c.relkind IN ('r', 'p', 'v', 'm', 'f') AND {visible}
+         ORDER BY c.oid, a.attnum"
+    )
+}
+
+/// CockroachDB computes these tables for each query. Without the hints it does so for every column, which
+/// takes half a minute for a thousand of them, and half a second with the hints.
+fn cockroach_columns(visible: &str) -> String {
+    format!(
+        "SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod),
+                a.attnotnull::int, (k.indrelid IS NOT NULL)::int, (a.attgenerated <> '')::int,
+                CASE a.attidentity WHEN '' THEN pg_get_expr(d.adbin, d.adrelid) END, o.description,
+                (a.attidentity <> '')::int, 'COLLATE ' || quote_ident(l.collname)
+         FROM pg_attribute a
+         INNER HASH JOIN pg_type t ON t.oid = a.atttypid
+         INNER HASH JOIN pg_class c ON c.oid = a.attrelid
+         INNER HASH JOIN pg_namespace n ON n.oid = c.relnamespace
+         LEFT HASH JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+         LEFT HASH JOIN (SELECT indrelid, unnest(indkey) AS attnum FROM pg_index WHERE indisprimary) k
+             ON k.indrelid = a.attrelid AND k.attnum = a.attnum
+         LEFT HASH JOIN pg_description o ON o.objoid = a.attrelid AND o.objsubid = a.attnum
+         LEFT HASH JOIN pg_collation l ON l.oid = a.attcollation AND a.attcollation <> t.typcollation
+         WHERE a.attnum > 0 AND NOT a.attisdropped AND a.attishidden IS NOT TRUE
+           AND c.relkind IN ('r', 'p', 'v', 'm', 'f') AND {visible}
+         ORDER BY c.oid, a.attnum"
+    )
 }
 
 /// MySQL keeps plain values without quotes. Expressions have no parentheses, which they

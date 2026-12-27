@@ -30,7 +30,7 @@ pub struct DesignedColumn {
 /// The type of a number that the database hands out.
 pub fn key_type(engine: Engine) -> &'static str {
     match engine {
-        Engine::Postgres => "integer",
+        Engine::Postgres | Engine::Cockroach => "integer",
         Engine::Mysql | Engine::SqlServer => "int",
         Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => "INTEGER",
     }
@@ -123,7 +123,7 @@ impl Design {
 
         let mut statements = vec![sql];
         statements.extend(self.indexes.iter().map(|index| self.create_index(engine, &self.name, index)));
-        if engine == Engine::Postgres {
+        if engine.is_postgres_like() {
             let comments = infos.iter().filter_map(|info| Some((info, info.comment.as_deref()?)));
             let table_comment = Some(self.comment.as_str()).filter(|comment| !comment.is_empty());
             statements.extend(table_comment.map(|comment| comment_on_table(&table, comment)));
@@ -158,7 +158,9 @@ impl Design {
         let table = path(engine, &self.schema, &old.name);
         let part = |name: &str, kind| Item::Part { table: object.clone(), name: name.to_owned(), kind };
         let drop = |name: &str, kind| {
-            change::drop(engine, &part(name, kind), false)
+            // The statement is shown before it runs, and there is no other one.
+            let cascade = engine == Engine::Cockroach && kind == PartKind::Constraint;
+            change::drop(engine, &part(name, kind), cascade)
                 .ok_or_else(|| format!("{} cannot drop {name} from an existing table", engine.label()))
         };
 
@@ -181,7 +183,7 @@ impl Design {
         }
         if self.comment != before.comment {
             statements.extend(match engine {
-                Engine::Postgres => Some(comment_on_table(&table, &self.comment)),
+                Engine::Postgres | Engine::Cockroach => Some(comment_on_table(&table, &self.comment)),
                 Engine::Mysql => Some(format!("ALTER TABLE {table} COMMENT = {}", text(engine, &self.comment))),
                 Engine::SqlServer => {
                     mssql_comment(&self.schema, &old.name, None, &before.comment, &self.comment, false)
@@ -200,27 +202,37 @@ impl Design {
         let find = |origin: &str| old.columns.iter().find(|column| column.name == origin);
         let infos = self.infos();
         let (mut renames, mut clauses, mut comments) = (Vec::new(), Vec::new(), Vec::new());
+        // What waits for the new key in CockroachDB, where the change of a key is one step.
+        let (mut old_name, mut dropped) = (None, Vec::new());
 
         let (old_key, key) = (primary_key(&old.columns), primary_key(&infos));
         let origins = self.columns.iter().filter(|column| column.info.primary_key).map(|c| c.origin.as_deref());
         let key_changed = !origins.eq(old_key.iter().map(|name| Some(*name)));
         if key_changed && !old_key.is_empty() {
-            clauses.push(match (engine, primary_index(old)) {
-                (Engine::Postgres | Engine::SqlServer, Some(index)) => {
-                    format!("DROP CONSTRAINT {}", identifier(engine, &index.name))
+            match (engine, primary_index(old)) {
+                (Engine::Cockroach, Some(_)) if key.is_empty() => {
+                    return Err("CockroachDB only gives up a primary key for another one".into());
                 }
-                _ => "DROP PRIMARY KEY".into(),
-            });
+                (Engine::Cockroach, Some(index)) => old_name = Some(identifier(engine, &index.name)),
+                (Engine::Postgres | Engine::SqlServer, Some(index)) => {
+                    clauses.push(format!("DROP CONSTRAINT {}", identifier(engine, &index.name)));
+                }
+                _ => clauses.push("DROP PRIMARY KEY".into()),
+            }
         }
         for column in &old.columns {
             if !self.columns.iter().any(|kept| kept.origin.as_ref() == Some(&column.name)) {
                 let default = column.default_name.as_ref().filter(|_| engine == Engine::SqlServer);
                 let default = default.map(|name| format!("CONSTRAINT {}, ", identifier(engine, name)));
                 let default = default.unwrap_or_default();
-                clauses.push(format!("DROP {default}COLUMN {}", identifier(engine, &column.name)));
+                let clause = format!("DROP {default}COLUMN {}", identifier(engine, &column.name));
+                if engine == Engine::Cockroach { &mut dropped } else { &mut clauses }.push(clause);
             }
         }
         for DesignedColumn { origin, info } in &self.columns {
+            // There, a key does not make its columns `NOT NULL` by itself.
+            let needs_value = engine == Engine::Cockroach && info.primary_key;
+            let info = &ColumnInfo { not_null: info.not_null || needs_value, ..info.clone() };
             let name = identifier(engine, &info.name);
             let Some(before) = origin.as_deref().and_then(find) else {
                 let column = if engine == Engine::SqlServer { "" } else { "COLUMN " };
@@ -275,7 +287,7 @@ impl Design {
                 _ if renamed => renames.push(format!("ALTER TABLE {table} RENAME COLUMN {old_name} TO {name}")),
                 _ => {}
             }
-            if engine == Engine::Postgres {
+            if engine.is_postgres_like() {
                 clauses.extend(postgres_changes(before, &keep_attributes(before, info)));
                 if comment(before) != comment(info) {
                     comments.push(comment_on_column(table, &info.name, &comment(info)));
@@ -283,20 +295,14 @@ impl Design {
             }
         }
         if key_changed && !key.is_empty() {
-            clauses.push(format!("ADD PRIMARY KEY ({})", names(engine, &key)));
+            let drop = old_name.map(|name| format!("DROP CONSTRAINT {name}, ")).unwrap_or_default();
+            clauses.push(format!("{drop}ADD PRIMARY KEY ({})", names(engine, &key)));
         }
+        clauses.append(&mut dropped);
 
         let mut statements = renames;
-        match (engine, clauses.as_slice()) {
-            (_, []) => {}
-            // These take one change per statement.
-            (Engine::Sqlite | Engine::SqlServer, clauses) => {
-                statements.extend(clauses.iter().map(|clause| format!("ALTER TABLE {table} {clause}")));
-            }
-            (_, [clause]) => statements.push(format!("ALTER TABLE {table} {clause}")),
-            (_, clauses) => statements.push(format!("ALTER TABLE {table}\n    {}", clauses.join(",\n    "))),
-        }
-        if matches!(engine, Engine::Postgres | Engine::SqlServer) {
+        statements.extend(alter_table(engine, table, &clauses));
+        if engine.is_postgres_like() || engine == Engine::SqlServer {
             statements.extend(comments);
         }
         Ok(statements)
@@ -321,6 +327,18 @@ impl Design {
             _ => (identifier(engine, &name), path(engine, &self.schema, table)),
         };
         format!("CREATE {unique}INDEX {name} ON {table} ({})", columns.join(", "))
+    }
+}
+
+pub(crate) fn alter_table(engine: Engine, table: &str, clauses: &[String]) -> Vec<String> {
+    match (engine, clauses) {
+        (_, []) => Vec::new(),
+        // These take one change per statement. CockroachDB takes several, but not every change can be among them.
+        (Engine::Sqlite | Engine::SqlServer | Engine::Cockroach, clauses) => {
+            clauses.iter().map(|clause| format!("ALTER TABLE {table} {clause}")).collect()
+        }
+        (_, [clause]) => vec![format!("ALTER TABLE {table} {clause}")],
+        (_, clauses) => vec![format!("ALTER TABLE {table}\n    {}", clauses.join(",\n    "))],
     }
 }
 
@@ -354,12 +372,12 @@ pub(crate) fn definition(engine: Engine, info: &ColumnInfo) -> String {
         sql += &format!(" {attributes}");
     }
     match engine {
-        Engine::Postgres if info.identity => sql += " GENERATED BY DEFAULT AS IDENTITY",
+        Engine::Postgres | Engine::Cockroach if info.identity => sql += " GENERATED BY DEFAULT AS IDENTITY",
         Engine::SqlServer if info.identity => sql += " IDENTITY(1,1)",
         _ => {}
     }
     // In the standard, a primary key says this already.
-    let implied = info.primary_key && engine != Engine::Sqlite;
+    let implied = info.primary_key && !matches!(engine, Engine::Sqlite | Engine::Cockroach);
     if info.not_null && !implied {
         sql += " NOT NULL";
     } else if engine == Engine::Mysql && info.type_name.to_ascii_lowercase().starts_with("timestamp") {

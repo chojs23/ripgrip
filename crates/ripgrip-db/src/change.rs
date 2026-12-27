@@ -65,7 +65,7 @@ pub(crate) fn path(engine: Engine, schema: &str, name: &str) -> String {
 fn keyword(engine: Engine, kind: &ObjectKind) -> &'static str {
     match kind {
         ObjectKind::Table(TableKind::MaterializedView) => "MATERIALIZED VIEW",
-        ObjectKind::Table(TableKind::ForeignTable) if engine == Engine::Postgres => "FOREIGN TABLE",
+        ObjectKind::Table(TableKind::ForeignTable) if engine.is_postgres_like() => "FOREIGN TABLE",
         ObjectKind::Table(TableKind::View) => "VIEW",
         ObjectKind::Table(_) => "TABLE",
         ObjectKind::Routine { kind: RoutineKind::Function, .. } => "FUNCTION",
@@ -78,7 +78,7 @@ fn keyword(engine: Engine, kind: &ObjectKind) -> &'static str {
 pub(crate) fn signature(engine: Engine, object: &DbObject) -> String {
     let path = path(engine, &object.schema, &object.name);
     match &object.kind {
-        ObjectKind::Routine { arguments, .. } if engine == Engine::Postgres => format!("{path}({arguments})"),
+        ObjectKind::Routine { arguments, .. } if engine.is_postgres_like() => format!("{path}({arguments})"),
         _ => path,
     }
 }
@@ -91,11 +91,13 @@ pub fn rename(engine: Engine, item: &Item, name: &str) -> Option<String> {
     let to = identifier(engine, name);
     Some(match (engine, item) {
         (Engine::Redis | Engine::DynamoDb | Engine::MongoDb, _) => return None,
-        (Engine::Postgres, Item::Schema(old)) => format!("ALTER SCHEMA {} RENAME TO {to}", identifier(engine, old)),
+        (Engine::Postgres | Engine::Cockroach, Item::Schema(old)) => {
+            format!("ALTER SCHEMA {} RENAME TO {to}", identifier(engine, old))
+        }
         (_, Item::Schema(_)) => return None,
         (Engine::SqlServer, item) => return mssql_rename(item, name),
 
-        (Engine::Postgres, Item::Object(object)) => {
+        (Engine::Postgres | Engine::Cockroach, Item::Object(object)) => {
             format!("ALTER {} {} RENAME TO {to}", keyword(engine, &object.kind), signature(engine, object))
         }
         (_, Item::Object(DbObject { kind: ObjectKind::Routine { .. }, .. })) => return None,
@@ -111,10 +113,11 @@ pub fn rename(engine: Engine, item: &Item, name: &str) -> Option<String> {
             let (old_name, table_path) = (identifier(engine, old), signature(engine, table));
             match (engine, kind) {
                 (_, PartKind::Column) => format!("ALTER TABLE {table_path} RENAME COLUMN {old_name} TO {to}"),
+                (Engine::Cockroach, PartKind::Index) => format!("ALTER INDEX {table_path}@{old_name} RENAME TO {to}"),
                 (Engine::Postgres, PartKind::Index) => {
                     format!("ALTER INDEX {} RENAME TO {to}", path(engine, &table.schema, old))
                 }
-                (Engine::Postgres, PartKind::Constraint | PartKind::ForeignKey) => {
+                (Engine::Postgres | Engine::Cockroach, PartKind::Constraint | PartKind::ForeignKey) => {
                     format!("ALTER TABLE {table_path} RENAME CONSTRAINT {old_name} TO {to}")
                 }
                 (Engine::Mysql, PartKind::Index) => {
@@ -238,9 +241,9 @@ pub(crate) fn mssql_comment(
     ))
 }
 
-/// Only PostgreSQL drops what depends on an object along with it.
+/// Whether it drops what depends on an object along with it.
 pub fn can_cascade(engine: Engine) -> bool {
-    engine == Engine::Postgres
+    engine.is_postgres_like()
 }
 
 /// `None` if the engine has no statement for this.
@@ -259,13 +262,21 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
                 (Engine::Redis | Engine::DynamoDb | Engine::MongoDb, _) => return None,
                 (_, PartKind::Column) => format!("{alter} COLUMN {quoted}"),
                 (Engine::Sqlite, PartKind::Constraint | PartKind::ForeignKey) => return None,
+                // Two tables can have indexes with the same name. A constraint is an index with the promise that
+                // its values are unique, and only goes with `CASCADE`.
+                (Engine::Cockroach, PartKind::Index | PartKind::Constraint) => {
+                    format!("DROP INDEX {}@{quoted}", signature(engine, table))
+                }
                 (Engine::Mysql, PartKind::Index) => format!("{alter} INDEX {quoted}"),
                 (Engine::Mysql, PartKind::Constraint) => format!("{alter} PRIMARY KEY"),
                 (Engine::Mysql, PartKind::ForeignKey) => format!("{alter} FOREIGN KEY {quoted}"),
                 (Engine::Postgres | Engine::Sqlite, PartKind::Index) => {
                     format!("DROP INDEX {}", path(engine, &table.schema, name))
                 }
-                (Engine::Postgres | Engine::SqlServer, PartKind::Constraint | PartKind::ForeignKey) => {
+                (
+                    Engine::Postgres | Engine::Cockroach | Engine::SqlServer,
+                    PartKind::Constraint | PartKind::ForeignKey,
+                ) => {
                     format!("{alter} CONSTRAINT {quoted}")
                 }
                 (Engine::SqlServer, PartKind::Index) => {

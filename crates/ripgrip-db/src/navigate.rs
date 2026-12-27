@@ -44,7 +44,7 @@ impl Link {
 ///
 /// They go by the table column behind each result column, so they also work for joins.
 pub fn links(result: &ResultSet, engine: Engine, catalog: &Catalog) -> Vec<Link> {
-    let same = |a: &str, b: &str| if engine == Engine::Postgres { a == b } else { a.eq_ignore_ascii_case(b) };
+    let same = |a: &str, b: &str| if engine.is_postgres_like() { a == b } else { a.eq_ignore_ascii_case(b) };
     // Where a result shows the columns of a table.
     let places = |schema: &str, table: &str, columns: &[String]| -> Option<Vec<usize>> {
         let place = |column: &String| {

@@ -49,6 +49,24 @@ services:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
       interval: 1s
       retries: 90
+  cockroach:
+    image: cockroachdb/cockroach:latest-v25.4
+    command: ["start-single-node", "--store=type=mem,size=1GiB", "--cache=128MiB", "--max-sql-memory=256MiB"]
+    environment:
+      COCKROACH_DATABASE: ripgrip
+      COCKROACH_USER: tester
+      COCKROACH_PASSWORD: ripgrip
+    ports: ["127.0.0.1:56257:26257"]
+    healthcheck:
+      # The user comes after the server has started, and gets its rights last.
+      test:
+        - CMD
+        - ./cockroach
+        - sql
+        - --url=postgresql://root@127.0.0.1:26257/?sslrootcert=certs/ca.crt&sslcert=certs/client.root.crt&sslkey=certs/client.root.key&sslmode=verify-ca
+        - --execute=SELECT 1 / count(*) FROM system.role_members WHERE member = 'tester'
+      interval: 2s
+      retries: 60
   mysql:
     image: mysql:8.4
     # Lets the tests read the certificates that it makes for itself.

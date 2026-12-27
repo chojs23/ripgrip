@@ -43,6 +43,8 @@ impl Checker<'_, '_> {
         let is_insert = |query: usize| outline.is_any(outline.queries[query].span.start, &["INSERT", "REPLACE"]);
         let message = match self.engine {
             Engine::Postgres if routine.is_plain_sql => return,
+            // It takes the column, also outside of a query's own clauses.
+            Engine::Cockroach => return,
             // The name of a result column is fine there.
             Engine::Postgres if clause == Some(ClauseKind::Order) => return,
             Engine::Postgres => format!("{name} is a column and a variable here, and PostgreSQL refuses that."),
@@ -260,7 +262,9 @@ impl RoutineChecker<'_> {
         let has_result = is_query || self.engine == Engine::Postgres && answers(ClauseKind::Returning);
         // Somebody can be about to write the name behind it.
         let is_open = is_query && (0..outline.tokens.len()).any(|index| outline.is(index, "INTO"));
-        if has_result && into.is_empty() && !can_answer && !is_open {
+        // CockroachDB runs such a query, and has no `PERFORM`.
+        let is_refused = self.engine != Engine::Cockroach;
+        if has_result && into.is_empty() && !can_answer && !is_open && is_refused {
             let is_select = sql[..first.len()].eq_ignore_ascii_case("select");
             if !is_select && self.engine == Engine::Mysql {
                 return;

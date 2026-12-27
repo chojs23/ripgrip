@@ -8,6 +8,7 @@ use std::{
 };
 
 use futures_util::{SinkExt, StreamExt, future::poll_fn};
+use ripgrip_sql::{Dialect, TokenKind, tokenize};
 use tokio::sync::Notify;
 use tokio_postgres::{
     AsyncMessage, CancelToken, Client, Config, SimpleQueryMessage, SimpleQueryRow,
@@ -18,8 +19,8 @@ use tokio_postgres_rustls::MakeRustlsConnect;
 
 use super::connection_error;
 use crate::{
-    Column, DataSource, DbError, ErrorKind, Finish, Flow, Origin, Result, Sink, TlsMode, Value, ValueKind, Window,
-    tls::Tls,
+    Column, DataSource, DbError, Engine, ErrorKind, Finish, Flow, Origin, Result, Sink, TlsMode, Value, ValueKind,
+    Window, tls::Tls,
 };
 
 /// Rows per round trip when there is no limit.
@@ -29,6 +30,8 @@ pub struct Connection {
     client: Client,
     tls: MakeRustlsConnect,
     notices: Arc<Notices>,
+    /// CockroachDB has them too, but nobody can cancel a query that runs inside of one.
+    has_cursors: bool,
 }
 
 /// What the server says while a statement runs.
@@ -126,7 +129,7 @@ impl Connection {
         if source.read_only {
             client.batch_execute("SET default_transaction_read_only = on").await.map_err(error)?;
         }
-        Ok(Self { client, tls, notices })
+        Ok(Self { client, tls, notices, has_cursors: source.engine == Engine::Postgres })
     }
 
     pub fn canceller(&self) -> Canceller {
@@ -172,21 +175,26 @@ impl Connection {
             })
             .collect();
 
-        if with_cursor && !columns.is_empty() {
+        if with_cursor && !columns.is_empty() && self.has_cursors {
             self.fetch_cursor(sql, columns, in_transaction, window, sink).await?;
             return Ok(Finish::Rows);
         }
+        let page = if with_cursor { page_of(sql, window) } else { None };
+        // A query with a limit of its own is read from the start.
+        let mut skipped = if with_cursor && page.is_none() { window.offset } else { 0 };
 
         let kinds: Vec<ValueKind> = columns.iter().map(|c| c.kind).collect();
         let has_rows = !columns.is_empty();
         if has_rows {
             sink.begin(columns)?;
         }
-        let mut stream = pin!(self.client.simple_query_raw(sql).await.map_err(|e| error_in(e, sql))?);
+        let run = page.as_deref().unwrap_or(sql);
+        let mut stream = pin!(self.client.simple_query_raw(run).await.map_err(|e| error_in(e, sql))?);
         let mut affected = 0;
         let mut flow = Flow::Continue;
         while let Some(message) = stream.next().await {
             match message.map_err(|e| error_in(e, sql))? {
+                SimpleQueryMessage::Row(_) if skipped > 0 => skipped -= 1,
                 SimpleQueryMessage::Row(row) if flow == Flow::Continue => flow = sink.row(values(&row, &kinds)?)?,
                 SimpleQueryMessage::CommandComplete(count) => affected = count,
                 _ => {}
@@ -287,6 +295,29 @@ impl Connection {
             }
         }
     }
+}
+
+/// The query with the limits of a page, and one more row to tell whether there is another page. `None` if
+/// it has limits of its own, or locks what it reads.
+fn page_of(sql: &str, window: Window) -> Option<String> {
+    let limit = window.limit?;
+    let (mut depth, mut end) = (0, 0);
+    for token in tokenize(sql, Dialect::Postgres).into_iter().filter(|token| !token.is_trivia()) {
+        let text = &sql[token.range()];
+        match text {
+            "(" => depth += 1,
+            ")" => depth -= 1,
+            ";" => continue,
+            _ => {}
+        }
+        let is_word = matches!(token.kind, TokenKind::Keyword | TokenKind::Ident);
+        let ends_query = ["LIMIT", "OFFSET", "FETCH", "FOR"].iter().any(|word| text.eq_ignore_ascii_case(word));
+        if depth == 0 && is_word && ends_query {
+            return None;
+        }
+        end = token.end;
+    }
+    Some(format!("{} LIMIT {} OFFSET {}", &sql[..end], limit + 1, window.offset))
 }
 
 /// The numbers of a table and one of its columns, as text.

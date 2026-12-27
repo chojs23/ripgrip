@@ -39,7 +39,8 @@ impl Session {
         }
         let statements = match (self.engine(), &object.kind) {
             (Engine::Postgres, ObjectKind::Table(kind)) => self.postgres_table(object, *kind).await?,
-            (Engine::Postgres, ObjectKind::Routine { arguments, .. }) => {
+            (Engine::Cockroach, ObjectKind::Table(kind)) => self.cockroach_relation(object, *kind).await?,
+            (Engine::Postgres | Engine::Cockroach, ObjectKind::Routine { arguments, .. }) => {
                 self.postgres_routine(object, arguments).await?
             }
             (Engine::Mysql, kind) => self.mysql_object(object, kind).await?,

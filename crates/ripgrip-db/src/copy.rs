@@ -10,7 +10,7 @@ use crate::{
     Canceller, Collector, Column, ColumnInfo, DbError, Engine, ErrorKind, Finish, Flow, Outcome, Result, Session, Sink,
     Table, Value, Window,
     design::Design,
-    edit::{EditTarget, literal, qualified, quote},
+    edit::{EditTarget, literal, overriding, qualified, quote},
     import::{BATCH_BYTES, BATCH_ROWS, is_flag},
 };
 
@@ -130,8 +130,8 @@ impl Session {
         table: &str,
         fill: impl AsyncFnOnce(&mut Session) -> Result<Outcome>,
     ) -> Result<Outcome> {
-        // Creating a table ends a transaction in MySQL, so it has to come first.
-        let comes_first = self.engine() == Engine::Mysql && !create.is_empty();
+        // Where that ends the transaction, creating a table has to come first.
+        let comes_first = self.engine().commits_changes_of_structure() && !create.is_empty();
         if comes_first {
             self.execute(create).await?;
         }
@@ -384,8 +384,7 @@ pub(crate) fn target(to: &EditTarget) -> String {
 /// The start of an `INSERT`, up to the rows or the query that returns them.
 pub(crate) fn insert_into(to: &EditTarget, columns: &[&str]) -> String {
     let names: Vec<String> = columns.iter().map(|name| quote(to.engine, name)).collect();
-    // Otherwise PostgreSQL refuses numbers for a column that is always numbered by itself.
-    let overriding = if to.engine == Engine::Postgres { " OVERRIDING SYSTEM VALUE" } else { "" };
+    let overriding = overriding(to.engine);
     format!("INSERT INTO {} ({}){overriding}", target(to), names.join(", "))
 }
 
@@ -406,7 +405,7 @@ impl Fit {
     }
 
     pub fn apply(&self, value: Value) -> Value {
-        let is_postgres = self.to == Engine::Postgres;
+        let is_postgres = self.to.is_postgres_like();
         let yes_or_no = |yes: bool| match is_postgres {
             true => Value::Text(yes.to_string()),
             false => Value::Number(u8::from(yes).to_string()),
@@ -602,7 +601,7 @@ impl Family {
             None => name.to_owned(),
         };
         match (engine, self) {
-            (Engine::Postgres, family) => match family {
+            (Engine::Postgres | Engine::Cockroach, family) => match family {
                 Family::Bool => "boolean".into(),
                 Family::Integer(2) => "smallint".into(),
                 Family::Integer(4) => "integer".into(),
@@ -756,8 +755,8 @@ fn convert_default(from: Engine, to: Engine, sql: &str, family: &Family) -> Opti
     let plain = word.trim_matches('\'');
     if *family == Family::Bool {
         return match (plain.to_ascii_lowercase().as_str(), to) {
-            ("true" | "1" | "t", Engine::Postgres) => Some("true".into()),
-            ("false" | "0" | "f", Engine::Postgres) => Some("false".into()),
+            ("true" | "1" | "t", Engine::Postgres | Engine::Cockroach) => Some("true".into()),
+            ("false" | "0" | "f", Engine::Postgres | Engine::Cockroach) => Some("false".into()),
             ("true" | "1" | "t", _) => Some("1".into()),
             ("false" | "0" | "f", _) => Some("0".into()),
             _ => None,
@@ -773,15 +772,21 @@ fn convert_default(from: Engine, to: Engine, sql: &str, family: &Family) -> Opti
 /// The text behind a literal such as `'it''s'`.
 pub(crate) fn string_value(engine: Engine, sql: &str) -> Option<String> {
     let sql = if engine == Engine::SqlServer { sql.strip_prefix(['N', 'n']).unwrap_or(sql) } else { sql };
+    // As in e'it\'s', which is how CockroachDB writes a quote.
+    let escaped = if engine.is_postgres_like() { sql.strip_prefix(['E', 'e']) } else { None };
+    let has_escapes = engine == Engine::Mysql || escaped.is_some();
+    let sql = escaped.unwrap_or(sql);
     let mut left = sql.strip_prefix('\'')?.strip_suffix('\'')?.chars();
     let mut text = String::new();
     while let Some(character) = left.next() {
         match character {
             '\'' => text.extend(left.next()),
-            '\\' if engine == Engine::Mysql => match left.next()? {
+            '\\' if has_escapes => match left.next()? {
                 'n' => text.push('\n'),
                 'r' => text.push('\r'),
                 't' => text.push('\t'),
+                // The number of a character.
+                'x' | 'u' | 'U' | '0'..='7' if engine != Engine::Mysql => return None,
                 other => text.push(other),
             },
             _ => text.push(character),

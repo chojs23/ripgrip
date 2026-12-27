@@ -5,6 +5,7 @@
 mod chart;
 mod clause_fields;
 mod cloud;
+mod cockroach;
 mod console;
 mod data;
 mod debugger;

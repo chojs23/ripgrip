@@ -5,7 +5,7 @@ use std::{collections::VecDeque, fs::File, io::Read, path::PathBuf};
 use encoding_rs_io::DecodeReaderBytesBuilder;
 use ripgrip_sql::{Dialect, Splitter, tokenize};
 
-use crate::{Column, DbError, Engine, ErrorKind, Flow, Outcome, Result, Session, Sink, Value, structure::enter};
+use crate::{Column, DbError, ErrorKind, Flow, Outcome, Result, Session, Sink, Value, structure::enter};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Script {
@@ -105,7 +105,7 @@ impl Session {
         if sql.starts_with('\\') {
             return Err(DbError::query("Commands of psql, such as \\connect, cannot be run"));
         }
-        if self.engine() == Engine::Postgres && reads_data(sql) {
+        if self.engine().is_postgres_like() && reads_data(sql) {
             let data = || match progress(reader.line) {
                 true => reader.data(),
                 false => Err(DbError::new(ErrorKind::Cancelled, "Stopped.")),

@@ -131,6 +131,88 @@ fn postgres_step(node: &Map<String, Json>, depth: usize, steps: &mut Vec<Step>) 
 }
 
 // ----------------------------------------------------------------------------
+// CockroachDB: a drawing of a tree, with facts below the name of each step
+// ----------------------------------------------------------------------------
+
+pub(crate) fn cockroach(text: String) -> Plan {
+    let mut steps: Vec<Step> = Vec::new();
+    for line in text.lines() {
+        if let Some((branches, operation)) = line.split_once("• ") {
+            // Each level is four signs wide, such as `├── `.
+            let depth = branches.chars().count() / 4;
+            steps.push(Step { depth, operation: operation.trim().to_owned(), ..Step::default() });
+            continue;
+        }
+        let fact = line.trim_start_matches(['│', ' ']);
+        // What stands below the tree has no line of it, and starts at the edge.
+        let is_below = !line.starts_with([' ', '│']);
+        if let (Some(step), Some((name, value)), false) = (steps.last_mut(), fact.split_once(": "), is_below) {
+            cockroach_fact(step, name, value);
+        }
+    }
+    // Each step only has the time of its own.
+    for index in (0..steps.len()).rev() {
+        let below = steps[index + 1..].iter().take_while(|other| other.depth > steps[index].depth);
+        let below = below.filter(|other| other.depth == steps[index].depth + 1).filter_map(|other| other.actual);
+        let below: f64 = below.map(|actual| actual.milliseconds).sum();
+        if let Some(actual) = &mut steps[index].actual {
+            actual.milliseconds += below;
+        } else if below > 0. {
+            steps[index].actual = Some(Actual { rows: None, loops: None, milliseconds: below });
+        }
+    }
+    Plan { steps, text }
+}
+
+fn cockroach_fact(step: &mut Step, name: &str, value: &str) {
+    // Such as `3,000 (100% of the table; stats collected 2 hours ago)`.
+    let number = || value.split(' ').next()?.replace(',', "").parse::<f64>().ok();
+    let detail = match name {
+        "estimated row count" => return step.rows = number(),
+        "actual row count" => return step.actual.get_or_insert(NOT_MEASURED).rows = number(),
+        "execution time" | "KV time" => {
+            return step.actual.get_or_insert(NOT_MEASURED).milliseconds += milliseconds(value);
+        }
+        "table" => match value.split_once('@') {
+            Some((table, index)) => format!("on {table}  using {index}"),
+            None => format!("on {value}"),
+        },
+        "filter" | "pred" => format!("Filter: {value}"),
+        "equality" | "spans" | "order" | "group by" | "lookup condition" | "key columns" | "into" | "set"
+        | "original sql" => format!("{}{}: {value}", name[..1].to_uppercase(), &name[1..]),
+        _ => return,
+    };
+    if !step.details.is_empty() {
+        step.details.push_str("  ");
+    }
+    step.details.push_str(&detail);
+}
+
+const NOT_MEASURED: Actual = Actual { rows: None, loops: None, milliseconds: 0. };
+
+/// Reads a time such as `1m2.5s` or `161µs`.
+fn milliseconds(text: &str) -> f64 {
+    let (mut sum, mut left) = (0., text.trim());
+    while let Some(end) = left.find(|letter: char| !letter.is_ascii_digit() && letter != '.') {
+        let (number, rest) = left.split_at(end);
+        let unit_end = rest.find(|letter: char| letter.is_ascii_digit()).unwrap_or(rest.len());
+        let (unit, rest) = rest.split_at(unit_end);
+        let factor = match unit {
+            "h" => 3_600_000.,
+            "m" => 60_000.,
+            "s" => 1000.,
+            "ms" => 1.,
+            "ns" => 1e-6,
+            // There are two signs that look like this letter.
+            _ => 1e-3,
+        };
+        sum += number.parse::<f64>().unwrap_or_default() * factor;
+        left = rest;
+    }
+    sum
+}
+
+// ----------------------------------------------------------------------------
 // SQL Server: XML
 // ----------------------------------------------------------------------------
 

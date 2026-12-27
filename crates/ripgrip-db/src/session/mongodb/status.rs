@@ -171,8 +171,8 @@ impl Connection {
     }
 
     /// Stops one operation. The server also says yes if there is no such one any more.
-    pub async fn stop(&mut self, id: u64) -> Result<bool> {
-        let id = i64::try_from(id).unwrap_or_default();
+    pub async fn stop(&mut self, id: &str) -> Result<bool> {
+        let Ok(id) = id.parse::<i64>() else { return Ok(false) };
         self.command("admin", doc! { "killOp": 1, "op": id }).await.map(|_| true)
     }
 }

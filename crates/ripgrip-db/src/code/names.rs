@@ -289,7 +289,7 @@ impl<'a> Names<'a> {
     /// Whether a variable is meant wherever both are possible. PostgreSQL refuses such a name, or
     /// takes the column if the body is only SQL.
     pub fn prefers_variables(&self) -> bool {
-        self.engine != Engine::Postgres
+        !self.engine.is_postgres_like()
     }
 
     /// What is meant by a name in an expression.

@@ -15,7 +15,7 @@ use crate::{
     Column, DbError, Engine, ErrorKind, Flow, Outcome, Result, Session, Sink, Table, TableKind, Value, Window,
     catalog::text,
     complete::identifier,
-    edit::literal,
+    edit::{literal, overriding},
     import::{BATCH_BYTES, BATCH_ROWS},
     structure::{Kind, Object, PartKind, Structure, name_inside, needs},
     unfinished::Unfinished,
@@ -29,6 +29,13 @@ pub struct Dump {
     pub with_structure: bool,
     pub with_rows: bool,
     pub path: PathBuf,
+}
+
+/// The column of the table that only takes numbers from the server, as SQL.
+fn always_numbered<'a>(objects: &[&'a Object], table: &str) -> Option<&'a str> {
+    let object = objects.iter().find(|object| object.kind == Kind::Table && object.name == table)?;
+    let column = object.parts(PartKind::Column).find(|part| part.sql.contains("GENERATED ALWAYS AS IDENTITY"))?;
+    column.sql.split(" INT").next()
 }
 
 /// What a table gets once its rows are there: that is faster, and the tables that a
@@ -101,19 +108,27 @@ impl Session {
                 let (columns, name) = (columns.join(", "), name_inside(engine, &dump.schema, &table.name));
                 // A table has the rows of its partitions and heirs too, and they are dumped
                 // by themselves. Numbers have to be accepted where the server gives them.
-                let (only, overriding) = match engine {
-                    Engine::Postgres => ("ONLY ", " OVERRIDING SYSTEM VALUE"),
-                    _ => ("", ""),
-                };
-                rows.head = format!("INSERT INTO {name} ({columns}){overriding} VALUES");
+                let only = if engine == Engine::Postgres { "ONLY " } else { "" };
+                rows.head = format!("INSERT INTO {name} ({columns}){} VALUES", overriding(engine));
                 let is_numbered = engine == Engine::SqlServer && table.columns.iter().any(|column| column.identity);
                 if is_numbered {
                     writeln!(rows.out, "SET IDENTITY_INSERT {name} ON\nGO\n")?;
+                }
+                // The others have a word for this in the `INSERT`.
+                let numbered = if engine == Engine::Cockroach { always_numbered(&objects, &table.name) } else { None };
+                let numbers = |how: &str| {
+                    numbered.map(|column| format!("ALTER TABLE {name} ALTER COLUMN {column} SET GENERATED {how};\n"))
+                };
+                if let Some(sql) = numbers("BY DEFAULT") {
+                    writeln!(rows.out, "{sql}")?;
                 }
                 self.fetch(&format!("SELECT {columns} FROM {only}{name}"), Window::ALL, &mut rows, false).await?;
                 rows.end_statement()?;
                 if is_numbered {
                     writeln!(rows.out, "SET IDENTITY_INSERT {name} OFF\nGO\n")?;
+                }
+                if let Some(sql) = numbers("ALWAYS") {
+                    writeln!(rows.out, "{sql}")?;
                 }
             }
         }
@@ -142,8 +157,7 @@ impl Session {
                 script.statement(&sql, false)?;
             }
         }
-        // MySQL commits by itself around each change of the structure.
-        if engine != Engine::Mysql {
+        if !engine.commits_changes_of_structure() {
             writeln!(script.out, "COMMIT;")?;
         }
         script.out.into_inner().map_err(|error| error.into_error())?.sync_all()?;
@@ -164,7 +178,7 @@ impl Session {
                 None => true,
             };
             notes.extend(structure.left_out.iter().filter(is_of_table).map(|left| format!("Left out: {left}")));
-            if engine == Engine::Postgres {
+            if engine.is_postgres_like() {
                 let extensions = "SELECT extname FROM pg_extension WHERE extname <> 'plpgsql' ORDER BY 1";
                 let extensions = self.rows(extensions).await?;
                 notes.extend(extensions.iter().map(|row| format!("May need the extension {}", text(row, 0))));
@@ -186,6 +200,8 @@ impl Session {
 /// Starts the snapshot, and asks for values in a form that every server reads the same way.
 fn settings_to_read(engine: Engine) -> &'static [&'static str] {
     match engine {
+        // Its values have one form only.
+        Engine::Cockroach => &["BEGIN TRANSACTION READ ONLY"],
         Engine::Postgres => &[
             "BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY",
             "SET LOCAL datestyle = 'ISO'",
@@ -215,6 +231,7 @@ fn settings_to_read(engine: Engine) -> &'static [&'static str] {
 
 fn settings_to_run(engine: Engine) -> &'static [&'static str] {
     match engine {
+        Engine::Cockroach => &["SET client_encoding = 'UTF8'", "SET check_function_bodies = off"],
         Engine::Postgres => &[
             "BEGIN",
             "SET LOCAL client_encoding = 'UTF8'",

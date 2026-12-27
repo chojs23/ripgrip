@@ -246,7 +246,7 @@ impl Writer<'_, '_> {
         }
         // Many words, such as `FIRST` in `NULLS FIRST`, only look like names.
         self.names.thing(self.index)?;
-        let name = if self.engine == Engine::Postgres { name.to_lowercase() } else { name };
+        let name = if self.engine.is_postgres_like() { name.to_lowercase() } else { name };
         Some(Change::new("Put the name in quotes", vec![self.replace(span, quote(self.engine, &name))]))
     }
 }

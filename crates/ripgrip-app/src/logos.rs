@@ -8,6 +8,7 @@ use ripgrip_db::Engine;
 pub fn logo(engine: Engine, is_mariadb: bool, is_dark: bool) -> (Icon, Hsla) {
     let (picture, light, dark): (&[u8], _, _) = match engine {
         Engine::Postgres => (include_bytes!("../assets/logos/postgresql.svg"), 0x336791, 0x6fa3d4),
+        Engine::Cockroach => (include_bytes!("../assets/logos/cockroachdb.svg"), 0x6933ff, 0xa58bff),
         Engine::Mysql if is_mariadb => (include_bytes!("../assets/logos/mariadb.svg"), 0x003545, 0xa8c3cc),
         Engine::Mysql => (include_bytes!("../assets/logos/mysql.svg"), 0x00618a, 0x4aa8d8),
         Engine::Sqlite => (include_bytes!("../assets/logos/sqlite.svg"), 0x0f80cc, 0x5cb4ec),

@@ -106,6 +106,7 @@ const WORDS: &[&str] = &[
 fn is_hidden_column(engine: Engine, name: &str) -> bool {
     let hidden: &[&str] = match engine {
         Engine::Postgres => &["ctid", "xmin", "xmax", "cmin", "cmax", "tableoid", "oid"],
+        Engine::Cockroach => &["rowid", "tableoid", "crdb_internal_mvcc_timestamp", "crdb_internal_origin_timestamp"],
         Engine::Sqlite => &["rowid", "oid", "_rowid_", "rank"],
         _ => &[],
     };
@@ -161,7 +162,7 @@ impl Checker<'_, '_> {
     fn spelling(&mut self, token: usize, name: &str, what: &str) {
         let typed = self.outline.str(token);
         let is_plain = self.outline.tokens[token].kind == TokenKind::Ident;
-        if self.engine != Engine::Postgres
+        if !self.engine.is_postgres_like()
             || typed.to_lowercase() == name
             || !is_plain && self.outline.name(token) == name
         {
@@ -172,7 +173,7 @@ impl Checker<'_, '_> {
         self.add(
             Check::Spelling,
             &(token..token + 1),
-            format!("PostgreSQL only finds this {what} as {quoted}."),
+            format!("{} only finds this {what} as {quoted}.", self.engine.label()),
             fixes,
         );
     }

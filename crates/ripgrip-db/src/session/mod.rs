@@ -200,7 +200,9 @@ impl Session {
         let password = credentials.get(Secret::Password);
         let port = tunnel.as_ref().map(|tunnel| tunnel.port);
         let driver = match source.engine {
-            Engine::Postgres => postgres::Connection::open(source, password, port).await.map(Driver::Postgres),
+            Engine::Postgres | Engine::Cockroach => {
+                postgres::Connection::open(source, password, port).await.map(Driver::Postgres)
+            }
             Engine::Mysql => mysql::Connection::open(source, password, port).await.map(Box::new).map(Driver::Mysql),
             Engine::Sqlite => sqlite::Connection::open(source).map(Driver::Sqlite),
             Engine::Redis => redis::Connection::open(source, password, port).await.map(Box::new).map(Driver::Redis),
@@ -306,10 +308,10 @@ impl Session {
         let text = edit::literal(self.engine, &Value::Text(zone.to_owned()));
         let sql = match self.engine {
             // By itself, `+09:00` would be west of Greenwich there, which only POSIX agrees with.
-            Engine::Postgres if zone.starts_with(['+', '-']) => {
+            Engine::Postgres | Engine::Cockroach if zone.starts_with(['+', '-']) => {
                 format!("SET TIME ZONE INTERVAL {text} HOUR TO MINUTE")
             }
-            Engine::Postgres => format!("SET TIME ZONE {text}"),
+            Engine::Postgres | Engine::Cockroach => format!("SET TIME ZONE {text}"),
             _ => format!("SET SESSION time_zone = {text}"),
         };
         self.exec(&sql).await.map_err(|error| match error.kind {
@@ -485,6 +487,15 @@ impl Session {
         Ok(())
     }
 
+    /// A change of the structure of CockroachDB commits what is open, even if the change itself fails. This
+    /// asks whether that has happened. MySQL does the same, but there the mode of the session stays.
+    async fn follow_transaction(&mut self) -> Result<()> {
+        if self.engine == Engine::Cockroach && self.in_transaction {
+            self.in_transaction = self.number("SHOW TRANSACTION STATUS").await? != "NoTxn";
+        }
+        Ok(())
+    }
+
     /// Lets a query over several data sources read all its rows again.
     pub fn forget_rows(&mut self) -> Result<()> {
         match &mut self.driver {
@@ -507,7 +518,13 @@ impl Session {
         {
             self.begin_if_manual().await?;
         }
-        let finish = self.fetch(sql, window, sink, true).await?;
+        let finish = self.fetch(sql, window, sink, true).await;
+        let mut followed = Ok(());
+        if control.is_none() && statement_kind(sql, self.engine.dialect()) == StatementKind::Other {
+            followed = self.follow_transaction().await;
+        }
+        let finish = finish?;
+        followed?;
         if let Some(open) = control {
             self.in_transaction = open;
         }
@@ -652,11 +669,15 @@ impl Session {
 
     /// Runs statements that change the structure: either all of them, or none.
     ///
-    /// MySQL commits each of these by itself, so there the ones before an error stay.
+    /// MySQL and CockroachDB commit each of these by itself, so there the ones before an error stay.
     /// Neither do Redis and MongoDB undo anything.
     pub async fn execute(&mut self, statements: &[String]) -> Result<()> {
         if let Driver::Redis(connection) = &mut self.driver {
             return connection.execute(statements).await;
+        }
+        if self.engine == Engine::Cockroach {
+            let result = self.run_each(statements, false).await;
+            return result.and(self.follow_transaction().await);
         }
         if self.engine == Engine::MongoDb {
             for (index, statement) in statements.iter().enumerate() {
@@ -801,7 +822,9 @@ impl Session {
             return Err(error);
         }
         // The database does not say which row it was. One by one, they tell.
-        self.exec(&undo).await?;
+        if self.exec(&undo).await.is_err() {
+            return Err(error);
+        }
         // A value that does not fit its type makes SQL Server undo everything, maybe also the table.
         let is_undone = self.engine == Engine::SqlServer && !self.in_transaction;
         let head = if is_undone { import.head_of_trial() } else { head.to_owned() };
@@ -824,7 +847,7 @@ impl Session {
     /// change the sequence. Then it returns the reason.
     pub(crate) async fn pass_numbers(&mut self, table: &str, columns: &[&str]) -> Result<Option<String>> {
         self.take_numbers(table, columns, false).await?;
-        if self.engine != Engine::Postgres {
+        if !self.engine.is_postgres_like() {
             return Ok(None);
         }
         self.exec("SAVEPOINT ripgrip_numbers").await?;
@@ -877,6 +900,9 @@ impl Session {
             _ if self.in_transaction => self.savepoint("ripgrip_step"),
             // Some errors undo the transaction by themselves.
             Engine::SqlServer => ["BEGIN TRANSACTION", "COMMIT", "IF @@TRANCOUNT > 0 ROLLBACK"].map(str::to_owned),
+            // In its usual mode, it can ask to start all over because of what others do at the same time. The
+            // other databases do not use such a mode either, unless they are told to.
+            Engine::Cockroach => ["BEGIN ISOLATION LEVEL READ COMMITTED", "COMMIT", "ROLLBACK"].map(str::to_owned),
             _ => ["BEGIN", "COMMIT", "ROLLBACK"].map(str::to_owned),
         };
         if let Some(format) = &self.date_format {
@@ -928,13 +954,18 @@ impl Session {
         if self.engine == Engine::SqlServer {
             return self.read_mssql_plan(sql, analyze).await;
         }
+        if self.engine == Engine::Cockroach {
+            let command = if analyze { "EXPLAIN ANALYZE " } else { "EXPLAIN " };
+            let lines = self.rows(&format!("{command}{sql}")).await.map_err(|error| behind(command, error))?;
+            return Ok(plan::cockroach(lines.iter().map(|row| text(row, 0)).collect::<Vec<_>>().join("\n")));
+        }
         let command = match (self.engine, analyze) {
             (Engine::Postgres, false) => "EXPLAIN (FORMAT JSON) ",
             (Engine::Postgres, true) => "EXPLAIN (ANALYZE, FORMAT JSON) ",
             (Engine::Mysql, false) => "EXPLAIN FORMAT=TREE ",
             (Engine::Mysql, true) => "EXPLAIN ANALYZE ",
             (Engine::Sqlite, _) => "EXPLAIN QUERY PLAN ",
-            (Engine::SqlServer | Engine::Redis | Engine::DynamoDb | Engine::MongoDb, _) => {
+            (Engine::Cockroach | Engine::SqlServer | Engine::Redis | Engine::DynamoDb | Engine::MongoDb, _) => {
                 return Err(not_relational(self.engine));
             }
         };
@@ -944,15 +975,14 @@ impl Session {
         if no_tree && !analyze {
             return self.read_plan_table(sql).await;
         }
-        let rows = rows.map_err(|error| DbError {
-            position: error.position.and_then(|position| position.checked_sub(command.len())),
-            ..error
-        })?;
+        let rows = rows.map_err(|error| behind(command, error))?;
         let cell = rows.first().map(|row| text(row, 0)).unwrap_or_default();
         match self.engine {
             Engine::Postgres => plan::postgres(cell),
             Engine::Sqlite => Ok(plan::sqlite(&rows)),
-            Engine::SqlServer | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => Err(not_relational(self.engine)),
+            Engine::Cockroach | Engine::SqlServer | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => {
+                Err(not_relational(self.engine))
+            }
             Engine::Mysql => match plan::mysql_tree(cell) {
                 Some(plan) => Ok(plan),
                 None if analyze => {
@@ -1075,8 +1105,12 @@ impl Session {
     /// Runs a statement of a script. Its rows are not wanted.
     pub(crate) async fn run_quietly(&mut self, sql: &str) -> Result<()> {
         self.fetch(sql, Window::ALL, &mut Ignore, false).await?;
-        if let Some(open) = transaction_control(sql, self.engine) {
-            self.in_transaction = open;
+        match transaction_control(sql, self.engine) {
+            Some(open) => self.in_transaction = open,
+            None if statement_kind(sql, self.engine.dialect()) == StatementKind::Other => {
+                self.follow_transaction().await?;
+            }
+            None => {}
         }
         Ok(())
     }
@@ -1204,6 +1238,11 @@ fn controls_transaction(sql: &str) -> bool {
 fn is_setting(sql: &str, engine: Engine) -> bool {
     let first = || tokenize(sql, engine.dialect()).into_iter().find(|token| !token.is_trivia());
     engine == Engine::Sqlite && first().is_some_and(|token| sql[token.range()].eq_ignore_ascii_case("pragma"))
+}
+
+/// The place of an error in the statement of the user, which the server has got behind this command.
+fn behind(command: &str, error: DbError) -> DbError {
+    DbError { position: error.position.and_then(|position| position.checked_sub(command.len())), ..error }
 }
 
 /// Whether a transaction is open after this statement. `None` if the statement

@@ -1,10 +1,10 @@
 //! Who may do what: reads the rights on something in a database, and writes the SQL that
 //! changes them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::{
-    DbError, DbObject, Engine, ObjectKind, Result, Session, Value,
+    DbError, DbObject, Engine, ObjectKind, Result, RoutineKind, Session, Value,
     catalog::{Row, text},
     change,
     complete::identifier,
@@ -183,12 +183,17 @@ const MYSQL_TABLE: [&str; 13] = [
     GRANT_OPTION,
 ];
 
+const COCKROACH_DATABASE: [&str; 6] = ["CONNECT", "CREATE", "DROP", "BACKUP", "RESTORE", "ZONECONFIG"];
+const COCKROACH_SCHEMA: [&str; 2] = ["USAGE", "CREATE"];
+const COCKROACH_TABLE: [&str; 9] =
+    ["SELECT", "INSERT", "UPDATE", "DELETE", "CREATE", "DROP", "BACKUP", "CHANGEFEED", "ZONECONFIG"];
+
 const MYSQL_ROUTINE: [&str; 3] = ["EXECUTE", "ALTER ROUTINE", GRANT_OPTION];
 
 impl Grants {
     /// Whether a right can come with that of giving it to others.
     pub fn can_pass_on(engine: Engine) -> bool {
-        matches!(engine, Engine::Postgres | Engine::SqlServer)
+        engine.is_postgres_like() || engine == Engine::SqlServer
     }
 
     /// Whether a right can be denied, which is more than not to give it.
@@ -295,6 +300,7 @@ impl Session {
     pub async fn grants(&mut self, on: &Securable) -> Result<Grants> {
         let mut grants = match self.engine() {
             Engine::Postgres => self.postgres_grants(on).await?,
+            Engine::Cockroach => self.cockroach_grants(on).await?,
             Engine::Mysql => self.mysql_grants(on).await?,
             Engine::SqlServer => self.mssql_grants(on).await?,
             engine => return Err(DbError::query(format!("{} has no users", engine.label()))),
@@ -429,6 +435,144 @@ impl Session {
             };
             let grantee = Grantee::Role(text(&row, 0));
             grants.wider.push(Wider { grantee, privilege: Some(text(&row, 1)), through });
+        }
+        Ok(grants)
+    }
+
+    /// It has the lists of PostgreSQL, but nothing in them. `SHOW GRANTS` tells instead, only not who gave a
+    /// right.
+    async fn cockroach_grants(&mut self, on: &Securable) -> Result<Grants> {
+        let engine = Engine::Cockroach;
+        let owners =
+            |of: &str, filter: String| format!("SELECT DISTINCT pg_get_userbyid({of}) FROM {filter} ORDER BY 1");
+        let relation = |filter: String| {
+            owners("relowner", format!("pg_class JOIN pg_namespace n ON n.oid = relnamespace WHERE {filter}"))
+        };
+        let mut tables = 1;
+        let mut place_of_all = None;
+        let (known, place, owners): (&[&str], _, _) = match on {
+            Securable::Server => return Err(DbError::query("CockroachDB has no rights on a whole server")),
+            Securable::Database(name) => (
+                &COCKROACH_DATABASE,
+                format!("DATABASE {}", identifier(engine, name)),
+                owners("datdba", format!("pg_database WHERE datname = {}", text_of(name))),
+            ),
+            Securable::Schema(name) => (
+                &COCKROACH_SCHEMA,
+                format!("SCHEMA {}", identifier(engine, name)),
+                owners("nspowner", format!("pg_namespace WHERE nspname = {}", text_of(name))),
+            ),
+            Securable::TablesOf(schema) => {
+                let is_table = format!("nspname = {} AND relkind IN ('r', 'v', 'm')", text_of(schema));
+                let names = format!(
+                    "SELECT quote_ident(relname) FROM pg_class JOIN pg_namespace n ON n.oid = relnamespace
+                     WHERE {is_table}"
+                );
+                let schema = identifier(engine, schema);
+                let names = self.rows(&names).await?;
+                let names: Vec<String> = names.iter().map(|row| format!("{schema}.{}", text(row, 0))).collect();
+                tables = names.len();
+                place_of_all = Some(format!("ALL TABLES IN SCHEMA {schema}"));
+                (&COCKROACH_TABLE, format!("TABLE {}", names.join(", ")), relation(is_table))
+            }
+            Securable::Object(object) => {
+                let (schema, name) = (text_of(&object.schema), text_of(&object.name));
+                let path = change::signature(engine, object);
+                match &object.kind {
+                    ObjectKind::Table(_) => (
+                        &COCKROACH_TABLE,
+                        format!("TABLE {path}"),
+                        relation(format!("nspname = {schema} AND relname = {name}")),
+                    ),
+                    ObjectKind::Routine { kind, arguments } => (
+                        &["EXECUTE"],
+                        format!("{} {path}", if *kind == RoutineKind::Function { "FUNCTION" } else { "PROCEDURE" }),
+                        owners(
+                            "proowner",
+                            format!(
+                                "pg_proc JOIN pg_namespace n ON n.oid = pronamespace
+                                 WHERE nspname = {schema} AND proname = {name}
+                                   AND pg_get_function_identity_arguments(pg_proc.oid) = {}",
+                                text_of(arguments)
+                            ),
+                        ),
+                    ),
+                }
+            }
+        };
+
+        // Some versions have more rights than others.
+        let mut privileges: Vec<String> = known.iter().map(|&name| name.to_owned()).collect();
+        // How many of the tables somebody has a right on, and may give to others.
+        let mut held: BTreeMap<(String, String), (usize, usize)> = BTreeMap::new();
+        if tables > 0 {
+            let rights = format!("SELECT grantee, privilege_type, is_grantable::int FROM [SHOW GRANTS ON {place}]");
+            let rows = self.rows(&rights).await?;
+            let named = rows.iter().map(|row| text(row, 1)).filter(|name| name != "ALL");
+            let more: BTreeSet<String> = named.filter(|name| !privileges.contains(name)).collect();
+            privileges.extend(more);
+            for row in &rows {
+                let (grantee, privilege, passes_on) = (text(row, 0), text(row, 1), text(row, 2) == "1");
+                let all = privileges.iter().filter(|name| privilege == "ALL" || **name == privilege);
+                for privilege in all {
+                    let (count, with_option) = held.entry((grantee.clone(), privilege.clone())).or_default();
+                    *count += 1;
+                    *with_option += usize::from(passes_on);
+                }
+            }
+        }
+        let place = place_of_all.unwrap_or(place);
+        let mut grants = Grants { place, privileges, ..Grants::default() };
+        grants.owners = self.rows(&owners).await?.iter().map(|row| text(row, 0)).collect();
+
+        // The members of each role, also through others.
+        let members = "SELECT pg_get_userbyid(roleid), pg_get_userbyid(member) FROM pg_auth_members";
+        let mut members_of: HashMap<String, Vec<String>> = HashMap::new();
+        for row in self.rows(members).await? {
+            members_of.entry(text(&row, 0)).or_default().push(text(&row, 1));
+        }
+        let roles =
+            "SELECT rolname, rolsuper::int FROM pg_roles WHERE rolname <> 'node' ORDER BY rolcanlogin DESC, rolname";
+        let roles = self.rows(roles).await?;
+        let is_super = |name: &str| roles.iter().any(|row| text(row, 0) == name && text(row, 1) == "1");
+        grants.grantees.push(Grantee::Everyone);
+        for row in &roles {
+            let (name, is_super) = (text(row, 0), text(row, 1) == "1");
+            let grantee = Grantee::Role(name);
+            if is_super {
+                let through = Through::Superuser;
+                grants.wider.push(Wider { grantee: grantee.clone(), privilege: None, through });
+            }
+            grants.grantees.push(grantee);
+        }
+        for ((name, privilege), (count, with_option)) in held {
+            let right = match tables {
+                _ if with_option == tables => Right::WithGrant,
+                _ if count == tables => Right::Yes,
+                _ => Right::Partly,
+            };
+            let (heirs, through) = if name == "public" {
+                (roles.iter().map(|row| text(row, 0)).collect(), Through::Everyone)
+            } else {
+                let mut heirs: Vec<String> = Vec::new();
+                let mut open = vec![name.clone()];
+                while let Some(role) = open.pop() {
+                    for member in members_of.get(&role).into_iter().flatten().filter(|member| **member != name) {
+                        if !heirs.contains(member) {
+                            heirs.push(member.clone());
+                            open.push(member.clone());
+                        }
+                    }
+                }
+                (heirs, Through::Role(name.clone()))
+            };
+            // Only a right on all of the tables is one that can be relied on.
+            for heir in heirs.into_iter().filter(|heir| count == tables && !is_super(heir)) {
+                let (grantee, through) = (Grantee::Role(heir), through.clone());
+                grants.wider.push(Wider { grantee, privilege: Some(privilege.clone()), through });
+            }
+            let grantee = if name == "public" { Grantee::Everyone } else { Grantee::Role(name) };
+            grants.held.push(Held { grantee, privilege, right, place: grants.place.clone() });
         }
         Ok(grants)
     }

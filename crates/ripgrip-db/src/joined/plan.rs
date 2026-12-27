@@ -312,7 +312,7 @@ impl<'a> Reading<'a> {
         // PostgreSQL turns names without quotes into lower case.
         let folded = |token: usize, name: &str| {
             let is_plain = self.outline.tokens[token].kind != TokenKind::QuotedIdent;
-            if engine == Engine::Postgres && is_plain { name.to_lowercase() } else { name.to_owned() }
+            if engine.is_postgres_like() && is_plain { name.to_lowercase() } else { name.to_owned() }
         };
         let last = table.span.end - 1;
         let name = folded(last, &table.table);

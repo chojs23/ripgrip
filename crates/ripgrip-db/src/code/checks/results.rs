@@ -75,7 +75,7 @@ impl Checker<'_, '_> {
         };
         let has_to_differ = match self.engine {
             Engine::Mysql | Engine::SqlServer => is_made || is_read(),
-            Engine::Postgres => is_made,
+            Engine::Postgres | Engine::Cockroach => is_made,
             _ => false,
         };
         let mut seen: Vec<String> = Vec::new();
@@ -154,7 +154,7 @@ impl Checker<'_, '_> {
         let own = &outline.queries[query];
         // SQLite takes any row. MySQL also knows what follows from the conditions of a join.
         let is_strict = match self.engine {
-            Engine::Postgres | Engine::SqlServer => true,
+            Engine::Postgres | Engine::Cockroach | Engine::SqlServer => true,
             Engine::Mysql => own.sources.len() == 1,
             _ => false,
         };

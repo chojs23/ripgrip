@@ -97,8 +97,8 @@ impl RowKey {
                 let (name, literal) = (quote(engine, name), literal(engine, value));
                 match (value, engine) {
                     (Value::Null, _) => format!("{name} IS NULL"),
-                    // Types like json have no equality operator in Postgres.
-                    (_, Engine::Postgres) if self.whole_row => {
+                    // Types like json have no equality operator there.
+                    (_, Engine::Postgres | Engine::Cockroach) if self.whole_row => {
                         format!("{name}::text = {literal_text}", literal_text = text_literal(engine, value))
                     }
                     // These cannot be compared as they are.
@@ -324,10 +324,15 @@ pub(crate) fn insert<'a>(
     sets_identity: bool,
 ) -> String {
     let (names, values): (Vec<_>, Vec<_>) = values.map(|(name, value)| (quote(engine, name), value)).unzip();
-    // Otherwise PostgreSQL refuses numbers for a column that is always numbered by itself.
-    let overriding = if sets_identity && engine == Engine::Postgres { " OVERRIDING SYSTEM VALUE" } else { "" };
+    let overriding = if sets_identity { overriding(engine) } else { "" };
     let insert = format!("INSERT INTO {table} ({}){overriding} VALUES ({})", names.join(", "), values.join(", "));
     if sets_identity && engine == Engine::SqlServer { with_identity(table, &insert) } else { insert }
+}
+
+/// Without this, PostgreSQL refuses numbers for a column that is always numbered by itself. CockroachDB does
+/// not know it, and has no other way either.
+pub(crate) fn overriding(engine: Engine) -> &'static str {
+    if engine == Engine::Postgres { " OVERRIDING SYSTEM VALUE" } else { "" }
 }
 
 /// SQL Server only takes numbers for such a column while this is on, and only for one table at a time.
@@ -339,7 +344,7 @@ pub fn quote(engine: Engine, name: &str) -> String {
     match engine {
         Engine::Mysql => format!("`{}`", name.replace('`', "``")),
         Engine::SqlServer => format!("[{}]", name.replace(']', "]]")),
-        Engine::Postgres | Engine::Sqlite | Engine::Redis | Engine::DynamoDb => {
+        Engine::Postgres | Engine::Cockroach | Engine::Sqlite | Engine::Redis | Engine::DynamoDb => {
             format!("\"{}\"", name.replace('"', "\"\""))
         }
         Engine::MongoDb => Node::String(name.into()).to_shell(),
@@ -377,7 +382,7 @@ pub fn literal(engine: Engine, value: &Value) -> String {
         Value::Number(text) if engine == Engine::Sqlite && text == "inf" => "9e999".into(),
         Value::Number(text) if engine == Engine::Sqlite && text == "-inf" => "-9e999".into(),
         Value::Bytes(bytes) if engine == Engine::SqlServer => format!("0x{}", hex(bytes)),
-        Value::Bytes(bytes) if engine != Engine::Postgres => format!("X'{}'", hex(bytes)),
+        Value::Bytes(bytes) if !engine.is_postgres_like() => format!("X'{}'", hex(bytes)),
         _ => text_literal(engine, value),
     }
 }

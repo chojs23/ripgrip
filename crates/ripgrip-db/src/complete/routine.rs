@@ -155,7 +155,7 @@ impl Caret<'_> {
     /// The start of a step, or how one goes on that is no SQL.
     fn next_words(&self, own: &[Template]) -> Vec<Candidate> {
         let is_mysql = self.engine == Engine::Mysql;
-        let is_postgres = self.engine == Engine::Postgres;
+        let is_postgres = self.engine.is_postgres_like();
         let next: &[&str] = match () {
             () if self.starts_step() => return self.steps(own),
             () if self.is_last(&["END"]) && is_mysql => &["IF", "LOOP", "CASE", "WHILE", "REPEAT"],

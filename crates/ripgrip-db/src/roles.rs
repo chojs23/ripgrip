@@ -38,6 +38,8 @@ impl Flag {
     pub fn all(engine: Engine) -> &'static [Self] {
         match engine {
             Engine::Postgres => &Self::POSTGRES,
+            // Who may do everything is a member of `admin` there.
+            Engine::Cockroach => &[Self::Login, Self::CreateDatabases, Self::CreateRoles, Self::BypassRowSecurity],
             // The others are rights there.
             Engine::Mysql | Engine::SqlServer => &[Self::Login],
             Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
@@ -160,7 +162,7 @@ impl Passwords {
             Self::Hidden => "********".to_owned(),
             // The server would keep nothing else either. This way, neither its log nor
             // `pg_stat_statements` can ever get to see the password.
-            Self::Real if engine == Engine::Postgres => scram_sha_256(password.as_bytes()),
+            Self::Real if engine.is_postgres_like() => scram_sha_256(password.as_bytes()),
             Self::Real => password.to_owned(),
         };
         literal(engine, &Value::Text(text))
@@ -246,7 +248,7 @@ fn statements(engine: Engine, roles: &[Role], drafts: &[RoleDraft], passwords: P
     for draft in drafts.iter().filter(|draft| !draft.is_dropped) {
         match (engine, before(draft)) {
             (_, None) => statements.push(create(engine, draft, passwords)),
-            (Engine::Postgres, Some(role)) => {
+            (Engine::Postgres | Engine::Cockroach, Some(role)) => {
                 let mut changes: Vec<String> = Flag::POSTGRES
                     .into_iter()
                     .filter(|flag| role.flags.contains(flag) != draft.flags.contains(flag))
@@ -300,7 +302,7 @@ fn option(flag: Flag, flags: &BTreeSet<Flag>) -> String {
 fn create(engine: Engine, draft: &RoleDraft, passwords: Passwords) -> String {
     let name = draft.grantee.sql(engine);
     let can_login = draft.flags.contains(&Flag::Login);
-    if engine != Engine::Postgres {
+    if !engine.is_postgres_like() {
         return match can_login {
             true if draft.password.is_empty() => format!("CREATE USER {name}"),
             true => format!("CREATE USER {name} IDENTIFIED BY {}", passwords.literal(engine, &draft.password)),
@@ -338,7 +340,7 @@ fn flags(row: &Row, first: usize) -> BTreeSet<Flag> {
 impl Session {
     pub async fn roles(&mut self) -> Result<Roles> {
         match self.engine() {
-            Engine::Postgres => self.postgres_roles().await,
+            Engine::Postgres | Engine::Cockroach => self.postgres_roles().await,
             Engine::Mysql => self.mysql_roles().await,
             Engine::SqlServer => self.mssql_roles().await,
             engine => Err(DbError::query(format!("{} has no users", engine.label()))),
@@ -346,11 +348,17 @@ impl Session {
     }
 
     async fn postgres_roles(&mut self) -> Result<Roles> {
-        let roles = "SELECT rolname, (rolname ~ '^pg_')::int, rolcanlogin::int, rolcreatedb::int, rolcreaterole::int,
-                            rolsuper::int, rolreplication::int, rolbypassrls::int, rolinherit::int
-                     FROM pg_roles ORDER BY rolname ~ '^pg_', rolcanlogin DESC, rolname";
+        let is_builtin = match self.engine() {
+            Engine::Cockroach => "rolname IN ('admin', 'root', 'node')",
+            _ => "rolname ~ '^pg_'",
+        };
+        let roles = format!(
+            "SELECT rolname, ({is_builtin})::int, rolcanlogin::int, rolcreatedb::int, rolcreaterole::int,
+                    rolsuper::int, rolreplication::int, rolbypassrls::int, rolinherit::int
+             FROM pg_roles ORDER BY {is_builtin}, rolcanlogin DESC, rolname"
+        );
         let mut roles: Vec<Role> = self
-            .rows(roles)
+            .rows(&roles)
             .await?
             .iter()
             .map(|row| Role {
@@ -488,6 +496,9 @@ impl Session {
         if engine == Engine::SqlServer {
             return self.mssql_holdings(&name, &role).await;
         }
+        if engine == Engine::Cockroach {
+            return self.cockroach_holdings(&name, &role).await;
+        }
         let sql = format!(
             "WITH me AS (SELECT oid FROM pg_roles WHERE rolname = {name}), things (kind, name, owner, acl) AS (
                  SELECT 1, 'DATABASE ' || quote_ident(datname), datdba, coalesce(datacl, acldefault('d', datdba))
@@ -528,6 +539,45 @@ impl Session {
 }
 
 impl Session {
+    /// In this database. What everybody may do is in the answer of the server too, and left out here.
+    async fn cockroach_holdings(&mut self, name: &str, role: &str) -> Result<Vec<Holding>> {
+        let owned = format!(
+            "WITH me AS (SELECT oid FROM pg_roles WHERE rolname = {name}), things (kind, name, owner) AS (
+                 SELECT 1, 'DATABASE ' || quote_ident(datname), datdba FROM pg_database
+                 UNION ALL
+                 SELECT 2, 'SCHEMA ' || quote_ident(nspname), nspowner FROM pg_namespace
+                 UNION ALL
+                 SELECT CASE relkind WHEN 'S' THEN 4 ELSE 3 END,
+                        CASE relkind WHEN 'S' THEN 'SEQUENCE ' ELSE 'TABLE ' END || format('%I.%I', nspname, relname),
+                        relowner
+                 FROM pg_class JOIN pg_namespace n ON n.oid = relnamespace WHERE relkind IN ('r', 'v', 'm', 'S')
+                 UNION ALL
+                 SELECT 5, 'ROUTINE ' || format('%I.%I(%s)', nspname, proname, pg_get_function_identity_arguments(p.oid)),
+                        proowner
+                 FROM pg_proc p JOIN pg_namespace n ON n.oid = pronamespace)
+             SELECT kind, name FROM things, me WHERE owner = me.oid ORDER BY 1, 2 LIMIT {MAX_HOLDINGS}"
+        );
+        let mut holdings: Vec<Holding> =
+            self.rows(&owned).await?.iter().map(|row| Holding::Owner(text(row, 1))).collect();
+        let granted = format!(
+            "SELECT upper(object_type)
+                    || ' ' || CASE object_type
+                        WHEN 'database' THEN quote_ident(database_name)
+                        WHEN 'schema' THEN quote_ident(schema_name)
+                        WHEN 'routine' THEN quote_ident(schema_name) || '.' || object_name
+                        ELSE COALESCE(quote_ident(schema_name) || '.', '') || quote_ident(object_name) END,
+                    string_agg(privilege_type, ', ' ORDER BY privilege_type), is_grantable::int
+             FROM [SHOW GRANTS FOR {role}] WHERE grantee = {name}
+             GROUP BY database_name, schema_name, object_name, object_type, is_grantable
+             ORDER BY 1 LIMIT {MAX_HOLDINGS}"
+        );
+        holdings.extend(self.rows(&granted).await?.iter().map(|row| {
+            let option = if text(row, 2) == "1" { " WITH GRANT OPTION" } else { "" };
+            Holding::Grant(format!("GRANT {} ON {} TO {role}{option}", text(row, 1), text(row, 0)))
+        }));
+        Ok(holdings)
+    }
+
     async fn mssql_holdings(&mut self, name: &str, role: &str) -> Result<Vec<Holding>> {
         let sql = format!(
             "SELECT TOP {MAX_HOLDINGS} * FROM (

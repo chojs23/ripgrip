@@ -13,6 +13,7 @@ A fast, native database tool in the style of DataGrip, written in Rust with
 ## Databases
 
 - PostgreSQL
+- CockroachDB
 - MySQL and MariaDB
 - SQLite
 - SQL Server

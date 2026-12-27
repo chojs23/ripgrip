@@ -40,7 +40,13 @@ impl Tool {
         match engine {
             Engine::Postgres => Some(Self::PgDump),
             Engine::Mysql => Some(Self::MysqlDump),
-            Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => None,
+            // `pg_dump` asks for things that CockroachDB does not have.
+            Engine::Cockroach
+            | Engine::SqlServer
+            | Engine::Sqlite
+            | Engine::Redis
+            | Engine::DynamoDb
+            | Engine::MongoDb => None,
         }
     }
 
@@ -50,7 +56,12 @@ impl Tool {
             Engine::Postgres if is_archive(path)? => Some(Self::PgRestore),
             Engine::Postgres => Some(Self::Psql),
             Engine::Mysql => Some(Self::Mysql),
-            Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => None,
+            Engine::Cockroach
+            | Engine::SqlServer
+            | Engine::Sqlite
+            | Engine::Redis
+            | Engine::DynamoDb
+            | Engine::MongoDb => None,
         })
     }
 

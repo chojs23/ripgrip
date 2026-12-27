@@ -3,6 +3,7 @@
 //! The SQL is written as from inside the schema, so the same text works in another one.
 //! [`enter`] goes inside. Owners and rights are left out: they belong to one server.
 
+mod cockroach;
 mod mssql;
 mod mysql;
 mod postgres;
@@ -168,7 +169,7 @@ pub(crate) fn name_inside(engine: Engine, schema: &str, name: &str) -> String {
 pub fn enter(engine: Engine, schema: &str) -> Option<String> {
     let name = identifier(engine, schema);
     match engine {
-        Engine::Postgres => Some(format!("SET search_path = {name}")),
+        Engine::Postgres | Engine::Cockroach => Some(format!("SET search_path = {name}")),
         Engine::Mysql => Some(format!("USE {name}")),
         Engine::SqlServer | Engine::Sqlite | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => None,
     }
@@ -185,6 +186,7 @@ impl Session {
         let mut structure = Structure { engine: self.engine(), schema, objects: Vec::new(), left_out: Vec::new() };
         match self.engine() {
             Engine::Postgres => self.postgres_structure(&mut structure).await?,
+            Engine::Cockroach => self.cockroach_structure(&mut structure).await?,
             Engine::Mysql => self.mysql_structure(&mut structure).await?,
             Engine::Sqlite => self.sqlite_structure(&mut structure).await?,
             Engine::SqlServer => self.mssql_structure(&mut structure).await?,

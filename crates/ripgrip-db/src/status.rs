@@ -50,7 +50,9 @@ pub enum Stop {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListedSession {
     engine: Engine,
-    pub(crate) id: u64,
+    /// A number, or a longer one of CockroachDB in hexadecimal digits. A command has it as it is, so
+    /// nothing else may be in it.
+    pub(crate) id: String,
     pub user: Option<String>,
     pub client: Option<String>,
     /// What it runs now, or has run last.
@@ -67,6 +69,7 @@ impl ListedSession {
             cell(column).display()
         };
         let (id, query, is_running) = match engine {
+            Engine::Cockroach => ("id", "query", text("state").as_deref() == Some("active")),
             Engine::Postgres => {
                 if text("query").is_some_and(|query| query.starts_with("START_REPLICATION")) {
                     return None;
@@ -94,13 +97,20 @@ impl ListedSession {
         if engine == Engine::Mysql && matches!(user.as_deref(), Some("system user" | "event_scheduler")) {
             return None;
         }
-        Some(Self { engine, id: text(id)?.parse().ok()?, user, client: text("client"), query: text(query), is_running })
+        let id = text(id).filter(|id| !id.is_empty() && id.chars().all(|digit| digit.is_ascii_hexdigit()))?;
+        Some(Self { engine, id, user, client: text("client"), query: text(query), is_running })
     }
 
     /// The statement that stops it.
     pub fn command(&self, stop: Stop) -> String {
-        let id = self.id;
+        let id = &self.id;
         match (self.engine, stop) {
+            (Engine::Cockroach, Stop::Query) => {
+                format!(
+                    "CANCEL QUERIES IF EXISTS (SELECT query_id FROM [SHOW CLUSTER STATEMENTS] WHERE session_id = '{id}')"
+                )
+            }
+            (Engine::Cockroach, Stop::Session) => format!("CANCEL SESSION IF EXISTS '{id}'"),
             (Engine::Mysql, Stop::Query) => format!("KILL QUERY {id}"),
             (Engine::Mysql, Stop::Session) => format!("KILL CONNECTION {id}"),
             (Engine::Redis, _) => format!("CLIENT KILL ID {id}"),
@@ -115,7 +125,7 @@ impl ListedSession {
     /// Whether both are the same connection. The number alone does not tell: it can be used again,
     /// and each server of a cluster has its own. The client has its port with it.
     pub(crate) fn is_same(&self, other: &Self) -> bool {
-        (self.id, &self.user, &self.client) == (other.id, &other.user, &other.client)
+        (&self.id, &self.user, &self.client) == (&other.id, &other.user, &other.client)
     }
 }
 

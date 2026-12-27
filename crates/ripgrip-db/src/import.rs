@@ -87,7 +87,7 @@ pub(crate) fn sequences(table: &str, columns: &[&str]) -> String {
 /// Columns that hold yes or no as a number.
 pub(crate) fn is_flag(engine: Engine, type_name: &str) -> bool {
     let name = type_name.to_ascii_lowercase();
-    engine != Engine::Postgres && (name.starts_with("bool") || name == "tinyint(1)")
+    !engine.is_postgres_like() && (name.starts_with("bool") || name == "tinyint(1)")
 }
 
 /// The database turns text into the type of the column. It only needs help where files

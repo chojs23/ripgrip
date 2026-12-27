@@ -9,7 +9,7 @@ use crate::{
     change::mssql_comment,
     complete::identifier,
     ddl::as_script,
-    design::{mssql_changes, postgres_changes},
+    design::{alter_table, mssql_changes, postgres_changes},
     edit::literal,
     rebuild,
     structure::{Kind, Object, Part, PartKind, Place, Structure, enter, name_inside, names, needs, same_sql, words},
@@ -78,7 +78,7 @@ impl Site<'_> {
         match object.kind {
             // PostgreSQL drops a sequence together with the table that owns it.
             Kind::Sequence => format!("DROP SEQUENCE IF EXISTS {name}"),
-            Kind::Function | Kind::Procedure if self.engine == Engine::Postgres => {
+            Kind::Function | Kind::Procedure if self.engine.is_postgres_like() => {
                 format!("DROP {} {name}({})", object.kind.label().to_uppercase(), object.arguments)
             }
             Kind::Type if object.sql.starts_with("CREATE DOMAIN") => format!("DROP DOMAIN {name}"),
@@ -217,7 +217,7 @@ impl Comparison {
     /// The same as a script. Afterwards, the session looks into the usual schemas again.
     pub fn script(&self, is_chosen: impl Fn(usize) -> bool) -> String {
         let mut statements = self.migration(is_chosen);
-        if self.model.engine == Engine::Postgres {
+        if self.model.engine.is_postgres_like() {
             let set = |sql: &String| Some(format!("RESET {}", sql.strip_prefix("SET ")?.split(' ').next()?));
             let reset: Vec<String> = statements.iter().filter_map(set).collect();
             statements.extend(reset);
@@ -232,7 +232,7 @@ impl Comparison {
     /// would not let such a change pass.
     fn readers(&self, retyped: &HashSet<String>) -> Vec<&Object> {
         let engine = self.target.engine;
-        if !matches!(engine, Engine::Postgres | Engine::SqlServer) || retyped.is_empty() {
+        if !(engine.is_postgres_like() || engine == Engine::SqlServer) || retyped.is_empty() {
             return Vec::new();
         }
         let objects = &self.target.objects;
@@ -363,8 +363,7 @@ impl Steps {
             return statements;
         }
         // A routine may name a table that comes later.
-        let checks =
-            (makes_routine && engine == Engine::Postgres).then(|| "SET check_function_bodies = off".to_owned());
+        let checks = (makes_routine && engine.is_postgres_like()).then(|| "SET check_function_bodies = off".to_owned());
         let [off, on] = [rebuild::KEYS_OFF, rebuild::KEYS_ON].map(|sql| replaces_table.then(|| sql.to_owned()));
         enter(engine, schema).into_iter().chain(checks).chain(off).chain(statements).chain(on).collect()
     }
@@ -425,7 +424,7 @@ impl Pair<'_> {
                 // PostgreSQL can replace the body, but not the names of the arguments and what
                 // comes back.
                 let head = |sql: &str| sql.lines().take(2).map(str::to_owned).collect::<Vec<_>>();
-                if engine != Engine::Postgres || head(&wanted.sql) != head(&now.sql) {
+                if !engine.is_postgres_like() || head(&wanted.sql) != head(&now.sql) {
                     steps.build.push(site.drop(now));
                 }
                 steps.create(site, wanted);
@@ -487,7 +486,6 @@ impl Pair<'_> {
 
     fn compare_table(&self, steps: &mut Steps) {
         let engine = self.site.engine;
-        let table = format!("ALTER TABLE {}", self.site.name(&self.wanted.name));
         let moved = self.moved_columns();
         let mut clauses = Vec::new();
         self.compare_keys(steps, &mut clauses, &moved);
@@ -497,7 +495,11 @@ impl Pair<'_> {
         for part in self.wanted.parts.iter().filter(inside) {
             let stays = |now: &Part| self.same(&part.sql, &now.sql) && !self.uses(now, &moved);
             if !self.find(part, self.now).is_some_and(stays) && engine != Engine::Sqlite {
-                clauses.push(format!("ADD {}", part.sql));
+                // In CockroachDB, both have to be one step.
+                let old = self.now.parts(PartKind::Key).find(|old| is_primary(old) && is_primary(part));
+                let old = old.filter(|_| engine == Engine::Cockroach);
+                let drop = old.map(|old| format!("DROP CONSTRAINT {}, ", identifier(engine, old.known_as())));
+                clauses.push(format!("{}ADD {}", drop.unwrap_or_default(), part.sql));
             }
         }
         self.compare_options(steps, &mut clauses);
@@ -506,15 +508,8 @@ impl Pair<'_> {
             clauses.clear();
             self.replace_table(steps);
         }
-        match (engine, clauses.as_slice()) {
-            (_, []) => {}
-            (Engine::Sqlite | Engine::SqlServer, clauses) => {
-                steps.build.extend(clauses.iter().map(|clause| format!("{table} {clause}")))
-            }
-            (_, [clause]) => steps.build.push(format!("{table} {clause}")),
-            // All at once, as a numbered column and its key need each other in MySQL.
-            (_, clauses) => steps.build.push(format!("{table}\n    {}", clauses.join(",\n    "))),
-        }
+        // All at once where that is possible, as a numbered column and its key need each other in MySQL.
+        steps.build.extend(alter_table(engine, &self.site.name(&self.wanted.name), &clauses));
         self.compare_parts_apart(steps, is_replaced, &moved);
     }
 
@@ -588,6 +583,12 @@ impl Pair<'_> {
             clauses.extend(match (engine, part.kind) {
                 (Engine::Sqlite, _) => None,
                 (Engine::Mysql, PartKind::Key) => Some("DROP PRIMARY KEY".into()),
+                (Engine::Cockroach, _) if is_primary(part) => {
+                    if !self.wanted.parts(PartKind::Key).any(is_primary) {
+                        steps.no_statement(engine, part.known_as());
+                    }
+                    None
+                }
                 (Engine::Mysql, PartKind::Index) => Some(format!("DROP INDEX {name}")),
                 _ => Some(format!("DROP CONSTRAINT {name}")),
             });
@@ -631,6 +632,12 @@ impl Pair<'_> {
             if self.find(part, self.wanted).is_none() {
                 steps.detail(Change::Drop, Some(part.kind), describe(part));
                 steps.retyped.insert(self.now.name.clone());
+                if engine == Engine::Cockroach {
+                    // The key can only let go of it when there is another one.
+                    let table = self.site.name(&self.now.name);
+                    steps.clean.extend(alter_table(engine, &table, &[drop_column(&part.name)]));
+                    continue;
+                }
                 if is_computed(&part.name) { &mut first } else { &mut *clauses }.push(drop_column(&part.name));
             }
         }
@@ -646,7 +653,7 @@ impl Pair<'_> {
                     continue;
                 }
                 let place = match (index.checked_sub(1), engine) {
-                    (_, Engine::Postgres | Engine::Sqlite) => String::new(),
+                    (_, Engine::Postgres | Engine::Cockroach | Engine::Sqlite) => String::new(),
                     (None, _) => " FIRST".into(),
                     (Some(_), _) if index == columns.len() - 1 => String::new(),
                     (Some(before), _) => format!(" AFTER {}", identifier(engine, &columns[before].name)),
@@ -681,7 +688,7 @@ impl Pair<'_> {
                     }
                 }
                 Engine::Mysql => clauses.push(format!("MODIFY COLUMN {}", part.sql)),
-                Engine::Postgres => {
+                Engine::Postgres | Engine::Cockroach => {
                     if let Some((wanted, before)) = self.infos(&part.name) {
                         if before.type_name != wanted.type_name || before.generated || wanted.generated {
                             steps.retyped.insert(self.now.name.clone());
@@ -765,8 +772,10 @@ impl Pair<'_> {
                     }
                     format!("DROP INDEX {name} ON {object}")
                 }
+                // It can stand for a constraint, which only goes this way.
+                PartKind::Index if engine == Engine::Cockroach => format!("DROP INDEX {object}@{name} CASCADE"),
                 PartKind::Index => format!("DROP INDEX {name}"),
-                PartKind::Trigger if engine == Engine::Postgres => format!("DROP TRIGGER {name} ON {object}"),
+                PartKind::Trigger if engine.is_postgres_like() => format!("DROP TRIGGER {name} ON {object}"),
                 PartKind::Trigger => format!("DROP TRIGGER {}", site.name(&part.name)),
                 PartKind::Comment if engine == Engine::SqlServer => {
                     let column = (!part.name.is_empty()).then_some(part.name.as_str());
@@ -816,6 +825,10 @@ impl Steps {
     fn detail(&mut self, change: Change, part: Option<PartKind>, text: impl Into<String>) {
         self.details.push(Detail { change, part, text: text.into() });
     }
+}
+
+fn is_primary(part: &Part) -> bool {
+    part.sql.contains("PRIMARY KEY")
 }
 
 /// As in "index orders_by_status: CREATE INDEX …", or "column note text".

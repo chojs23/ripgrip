@@ -115,6 +115,8 @@ impl Lexer<'_> {
             b'?' if self.dialect == Dialect::Sqlite => (Param, self.scan(pos + 1, |c| c.is_ascii_digit())),
             b'$' if self.dialect == Dialect::Sqlite => (Param, self.scan(pos + 1, is_word_byte)),
             b'?' if !postgres => (Param, pos + 1),
+            // CockroachDB writes the type of a value like this, as in `'sad':::mood`.
+            b':' if postgres && self.text[pos..].starts_with(":::") => (Operator, pos + 3),
             // `::` is a Postgres cast. A single colon starts a named parameter.
             b':' if peek == b':' => (Operator, pos + 2),
             // PartiQL has it between the names and values of a map, as in `{'a':true}`.

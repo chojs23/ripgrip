@@ -8,8 +8,9 @@ use std::collections::HashMap;
 
 use super::{Driver, Outcome, Session};
 use crate::{
-    DbError, Engine, ErrorKind, Result, ResultSet, Value, Window,
+    DbError, Engine, ErrorKind, Finish, Result, ResultSet, Value, Window,
     edit::quote,
+    script::Ignore,
     status::{ListedSession, Measure, ServerStatus, StatusList, Stop, fact, share},
 };
 
@@ -39,6 +40,29 @@ SELECT pid, usename AS \"user\", datname AS \"database\", state,
        application_name AS application, host(client_addr) || ':' || client_port AS client
 FROM pg_stat_activity WHERE datname IS NOT NULL AND pid <> pg_backend_pid()
 ORDER BY state = 'active' DESC NULLS LAST, state LIKE 'idle in%' DESC NULLS LAST, seconds DESC NULLS LAST";
+
+/// Those of the whole cluster. While nothing runs, only a transaction can hold others up.
+const COCKROACH_SESSIONS: &str = "\
+SELECT session_id AS id, user_name AS \"user\",
+       CASE WHEN active_queries <> '' THEN 'active' WHEN kv_txn IS NOT NULL THEN 'idle in transaction'
+            ELSE 'idle' END AS state,
+       CASE WHEN active_queries <> ''
+            THEN round(extract(epoch FROM clock_timestamp() - active_query_start::timestamptz)::numeric, 1) END
+           AS seconds,
+       CASE WHEN active_queries <> '' THEN active_queries ELSE last_active_query END AS query,
+       application_name AS application, client_address AS client, node_id AS node
+FROM crdb_internal.cluster_sessions
+WHERE session_id <> current_setting('session_id') AND session_end IS NULL
+ORDER BY active_queries <> '' DESC, kv_txn IS NOT NULL DESC, active_query_start, session_start";
+
+/// Of the node that this session is connected to. Not every user may see them.
+const COCKROACH_COUNTERS: &str = "\
+SELECT name, value::bigint FROM crdb_internal.node_metrics
+WHERE name IN ('sys.uptime', 'sql.query.count', 'capacity', 'capacity.used', 'sql.failure.count')
+UNION ALL
+SELECT 'live nodes', count(*) FROM crdb_internal.gossip_nodes WHERE is_live
+UNION ALL
+SELECT 'nodes', count(*) FROM crdb_internal.gossip_nodes";
 
 const MYSQL_SESSIONS: &str = "\
 SELECT ID AS id, USER AS `user`, DB AS `database`, COMMAND AS command, TIME AS seconds, INFO AS query,
@@ -96,6 +120,8 @@ impl Session {
             Driver::Redis(connection) => connection.version().await?,
             Driver::MongoDb(connection) => connection.version().await?,
             Driver::DynamoDb(connection) => return Ok(format!("DynamoDB {}", connection.place().await)),
+            // The other way, it tells which version of PostgreSQL it is like.
+            Driver::Postgres(_) if self.engine == Engine::Cockroach => self.cockroach_version().await?,
             Driver::Postgres(_) => self.first_row("SHOW server_version").await?.text(0),
             Driver::Mysql(_) => self.first_row("SELECT version()").await?.text(0),
             Driver::Sqlite(_) | Driver::Joined(_) => self.first_row("SELECT sqlite_version()").await?.text(0),
@@ -122,6 +148,7 @@ impl Session {
         }
         match self.engine {
             Engine::Postgres => self.postgres_status().await,
+            Engine::Cockroach => self.cockroach_status().await,
             Engine::Mysql => self.mysql_status().await,
             Engine::Sqlite => self.sqlite_status().await,
             Engine::SqlServer => self.mssql_status().await,
@@ -168,6 +195,7 @@ impl Session {
         let list = match &mut self.driver {
             Driver::Redis(connection) => connection.clients().await?,
             Driver::MongoDb(connection) => connection.operations().await?,
+            Driver::Postgres(_) if self.engine == Engine::Cockroach => self.table(COCKROACH_SESSIONS).await?,
             Driver::Postgres(_) => self.table(POSTGRES_SESSIONS).await?,
             Driver::Mysql(_) => self.table(MYSQL_SESSIONS).await?,
             Driver::SqlServer(_) => self.table(MSSQL_SESSIONS).await?,
@@ -182,9 +210,13 @@ impl Session {
         let command = session.command(stop);
         match &mut self.driver {
             Driver::Redis(connection) => connection.kill(&command).await,
-            Driver::MongoDb(connection) => connection.stop(session.id).await,
+            Driver::MongoDb(connection) => connection.stop(&session.id).await,
             Driver::Mysql(connection) => connection.kill(&command).await,
             Driver::SqlServer(connection) => connection.kill(&command).await,
+            Driver::Postgres(_) if self.engine == Engine::Cockroach => {
+                let finish = self.fetch(&command, Window::ALL, &mut Ignore, false).await?;
+                Ok(matches!(finish, Finish::Affected(count) if count > 0))
+            }
             _ => Ok(self.first_row(&command).await?.text(0).starts_with('t')),
         }
     }
@@ -241,6 +273,59 @@ impl Session {
                     round({time}::numeric) AS \"total ms\", query, rows
              FROM {view} WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
              ORDER BY {time} DESC LIMIT {MAX_STATEMENTS}"
+        ))
+        .await
+    }
+
+    /// Such as `v25.4.24`, out of `CockroachDB CCL v25.4.24 (aarch64-unknown-linux-gnu, …)`.
+    async fn cockroach_version(&mut self) -> Result<String> {
+        let version = self.first_row("SELECT version()").await?.text(0);
+        let version = version.split(' ').find(|word| word.starts_with('v') && word.contains('.'));
+        Ok(version.unwrap_or_default().trim_start_matches('v').to_owned())
+    }
+
+    async fn cockroach_status(&mut self) -> Result<ServerStatus> {
+        let mut facts = vec![fact("Version", Measure::Text(self.cockroach_version().await?))];
+        let sessions = self.table(COCKROACH_SESSIONS).await;
+        if let Ok(sessions) = &sessions {
+            let is_active = |row: &&Vec<Value>| row[2].display().as_deref() == Some("active");
+            let active = sessions.rows.iter().filter(is_active).count();
+            facts.push(fact("Connections", Measure::Count(sessions.rows.len() as u64 + 1)));
+            facts.push(fact("Active Sessions", Measure::Count(active as u64)));
+        }
+        if let Ok(counters) = self.rows(COCKROACH_COUNTERS).await {
+            let counters: HashMap<String, u64> =
+                counters.into_iter().map(Row).map(|row| (row.text(0), row.number(1))).collect();
+            let count = |name: &str| counters.get(name).copied().unwrap_or_default();
+            facts.insert(1, fact("Running for", Measure::Seconds(count("sys.uptime"))));
+            facts.insert(2, fact("Live Nodes", Measure::CountOf(count("live nodes"), count("nodes"))));
+            facts.extend([
+                fact("Queries per Second", Measure::Total(count("sql.query.count"))),
+                fact("Failed Statements", Measure::Count(count("sql.failure.count"))),
+                fact("Storage", Measure::BytesOf(count("capacity.used"), count("capacity"))),
+            ]);
+        }
+        let sessions = StatusList { name: "Sessions", rows: sessions, stops: STOPS };
+        let statements = StatusList { name: "Top Statements", rows: self.cockroach_statements().await, stops: &[] };
+        Ok(ServerStatus { facts, lists: vec![sessions, statements] })
+    }
+
+    /// The server keeps the numbers of each hour for days. To read them all would be too much work for a
+    /// list that comes again and again, so these are only those of the last one or two hours.
+    async fn cockroach_statements(&mut self) -> Result<ResultSet> {
+        self.table(&format!(
+            "SELECT sum(calls)::int AS calls, round((sum(seconds) / sum(calls) * 1000)::numeric, 2) AS \"mean ms\",
+                    round((sum(seconds) * 1000)::numeric) AS \"total ms\", query,
+                    round(sum(read)::numeric) AS \"rows read\", database
+             FROM (SELECT (statistics->'statistics'->>'cnt')::float AS calls,
+                          (statistics->'statistics'->>'cnt')::float
+                              * (statistics->'statistics'->'svcLat'->>'mean')::float AS seconds,
+                          (statistics->'statistics'->>'cnt')::float
+                              * (statistics->'statistics'->'rowsRead'->>'mean')::float AS read,
+                          metadata->>'query' AS query, metadata->>'db' AS database
+                   FROM crdb_internal.statement_statistics
+                   WHERE aggregated_ts > now() - INTERVAL '2 hours' AND app_name NOT LIKE '$ internal%') statements
+             GROUP BY query, database ORDER BY sum(seconds) DESC LIMIT {MAX_STATEMENTS}"
         ))
         .await
     }
