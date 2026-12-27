@@ -180,10 +180,7 @@ impl Tab {
     /// Why taking this tab to another window would lose something. Text goes along, and so do the edits of a result.
     pub fn lost_by_moving(&self, cx: &App) -> Option<String> {
         match self {
-            Tab::Result(tab) => {
-                let tab = tab.read(cx);
-                tab.is_busy().then(|| tr!("{name} is still running.", name = tab.title()))
-            }
+            Tab::Result(_) => None,
             Tab::Console(tab) if tab.read(cx).console.read(cx).loses_only_text(cx) => None,
             _ => self.unsaved(cx),
         }

@@ -279,6 +279,12 @@ impl MainWindow {
 
     fn send_tab(&mut self, tab: EntityId, goal: Goal, window: &mut Window, cx: &mut Context<Self>) {
         let Some(view) = self.tabs.tab_mut(tab).map(|tab| tab.view.clone()) else { return };
+        // Its edits go along. If they are on their way to the database, it would get them once more.
+        if let Tab::Result(tab) = &view
+            && tab.read(cx).is_busy()
+        {
+            return self.note(tr!("{name} is still running.", name = tab.read(cx).title()), cx);
+        }
         match view.lost_by_moving(cx) {
             None => self.leave_with(&view, &goal, window, cx),
             Some(message) => {
