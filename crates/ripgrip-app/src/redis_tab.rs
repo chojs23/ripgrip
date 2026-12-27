@@ -623,14 +623,22 @@ impl Pane {
 
     fn send(&mut self, command: Command, cx: &mut Context<Self>) {
         (self.busy, self.error, self.notice) = (true, None, None);
+        if matches!(command, Command::Browse { .. } | Command::ChangeKey(_)) {
+            self.data.update(cx, |view, cx| view.lock(true, cx));
+        }
         self.session.send(command);
         cx.notify();
+    }
+
+    fn done(&mut self, cx: &mut Context<Self>) {
+        self.busy = false;
+        self.data.update(cx, |view, cx| view.lock(false, cx));
     }
 
     fn on_event(&mut self, event: Event, _: &mut Window, cx: &mut Context<Self>) {
         match event {
             Event::Browsed { result, notices } => {
-                self.busy = false;
+                self.done(cx);
                 // The user is already somewhere else.
                 if let Some(next) = self.next.take() {
                     return self.load(next, cx);
@@ -647,14 +655,14 @@ impl Pane {
                 }
             }
             Event::Exported(result) => {
-                self.busy = false;
+                self.done(cx);
                 cx.emit(exported(result));
                 if let Some(next) = self.next.take() {
                     self.load(next, cx);
                 }
             }
             Event::Applied(result) => {
-                self.busy = false;
+                self.done(cx);
                 let problem = result.err().map(|error| error.message);
                 if problem.is_none() {
                     cx.emit(Action::info(tr!("Changes to {name} submitted", name = self.saved_name(cx))));

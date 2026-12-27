@@ -330,6 +330,9 @@ impl TableTab {
         let title = format!("{} [{}]", self.table, self.source.title());
         self.task = Some(LongTask::start(title, Origin::Tab(cx.entity_id()), stop, cx));
         self.error = None;
+        if matches!(command, Command::Run { .. } | Command::Apply { .. }) {
+            self.data.update(cx, |view, cx| view.lock(true, cx));
+        }
         self.session.send(command);
         cx.notify();
     }
@@ -342,6 +345,7 @@ impl TableTab {
         if let Some(task) = self.task.take() {
             LongTask::end(&task, error.as_deref(), cx);
         }
+        self.data.update(cx, |view, cx| view.lock(false, cx));
     }
 
     fn done(&mut self, error: Option<String>, window: &Window, cx: &mut Context<Self>) {

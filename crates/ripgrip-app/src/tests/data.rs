@@ -674,3 +674,34 @@ fn rows_are_read_again_after_the_data_source_has_changed() {
     app.until_label("Changes to customers submitted");
     assert_eq!(app.scalar("SELECT city FROM customers WHERE id = 1"), "Seoul");
 }
+
+#[test]
+fn cells_wait_while_a_submit_runs() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_label("1-6 of 6");
+    app.click_cell("city", 0, 1);
+    app.type_text("Porto");
+    app.key("enter");
+
+    // The database takes nothing until the other program is done.
+    let other = rusqlite::Connection::open(app.folder.path().join("shop.db")).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    app.click("Submit");
+    app.until_label("Cancel");
+    app.click_cell("city", 2, 1);
+    app.type_text("Lisbon");
+    app.key("enter");
+    assert_eq!(app.copy_cell("city", 2), "Lyon");
+    app.screenshot("cells wait for the submit");
+    other.execute_batch("COMMIT").unwrap();
+
+    app.until_label("Changes to customers submitted");
+    app.until("the rows", |window| window.find_all_by_label("Cancel").is_empty().then_some(()));
+    app.click_cell("city", 2, 1);
+    app.type_text("Lisbon");
+    app.key("enter");
+    app.click("Submit");
+    app.until_scalar("SELECT city FROM customers WHERE id = 3", "Lisbon");
+}

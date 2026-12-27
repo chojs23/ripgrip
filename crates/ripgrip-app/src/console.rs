@@ -145,6 +145,16 @@ enum RunKind {
     Export,
 }
 
+impl RunKind {
+    /// The result that gets other rows, or has its edits submitted.
+    fn result(&self) -> Option<&Entity<ResultView>> {
+        match self {
+            Self::Page(view) | Self::Refresh(view) | Self::Submit(view) => Some(view),
+            Self::Script(_) | Self::Weigh { .. } | Self::Export => None,
+        }
+    }
+}
+
 /// SQL of the editor that the user wants to run.
 #[derive(Clone)]
 struct Part {
@@ -955,6 +965,9 @@ impl ConsoleTab {
         let task = LongTask::start(title, Origin::Tab(cx.entity_id()), stop, cx);
         // One run can follow another at once, such as a reload after a submit.
         self.end_run(cx);
+        if let Some(view) = kind.result() {
+            view.update(cx, |view, cx| view.lock(true, cx));
+        }
         let (started, editor) = (Instant::now(), self.editor.clone());
         self.run = Some(Run { started, kind, editor, task, error: None, below: None, _ticker: ticker });
         let user = User { console: cx.weak_entity(), window: self.window };
@@ -970,6 +983,9 @@ impl ConsoleTab {
 
     fn end_run(&mut self, cx: &mut Context<Self>) {
         if let Some(run) = self.run.take() {
+            if let Some(view) = run.kind.result() {
+                view.update(cx, |view, cx| view.lock(false, cx));
+            }
             LongTask::end(&run.task, run.error.as_deref(), cx);
             self.session.update(cx, |session, cx| session.finish(cx));
             run.editor.update(cx, |editor, cx| editor.stop_waiting(cx));
@@ -1025,10 +1041,7 @@ impl ConsoleTab {
     /// Leaves a result to another owner. That is not possible while the session works for it, and
     /// then this returns `false`.
     pub fn give_away(&mut self, result: &Entity<ResultView>, cx: &mut Context<Self>) -> bool {
-        if let Some(RunKind::Page(view) | RunKind::Refresh(view) | RunKind::Submit(view)) =
-            self.run.as_ref().map(|run| &run.kind)
-            && view == result
-        {
+        if self.run.as_ref().and_then(|run| run.kind.result()) == Some(result) {
             return false;
         }
         let below = self.editors.iter().flat_map(|other| other.editor.read(cx).outputs(None, cx));

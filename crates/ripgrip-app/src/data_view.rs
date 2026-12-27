@@ -186,7 +186,7 @@ impl DataView {
             }),
             cx.subscribe(&value, |view, value, ValueEdited { text, is_first }, cx| {
                 let Some((row, column)) = value.read(cx).cell else { return };
-                view.change(cx, |data| {
+                view.edit_rows(cx, |data| {
                     // All letters that the user types into one cell are one step.
                     if *is_first {
                         data.end_step();
@@ -293,9 +293,21 @@ impl DataView {
         self.grid.update(cx, |grid, cx| grid.change(cx, change))
     }
 
-    /// The same for something that the user does. One undo takes it back.
-    fn step<R>(&self, cx: &mut Context<Self>, change: impl FnOnce(&mut TableData) -> R) -> R {
-        self.change(cx, |data| {
+    /// The same for something that the user does. Nothing happens while other rows are on their way.
+    fn edit_rows<R>(&self, cx: &mut Context<Self>, change: impl FnOnce(&mut TableData) -> R) -> Option<R> {
+        (!self.data(cx).is_locked).then(|| self.change(cx, change))
+    }
+
+    /// The owner loads other rows or submits the edits, or it is done with that.
+    pub fn lock(&self, is_locked: bool, cx: &mut Context<Self>) {
+        if self.data(cx).is_locked != is_locked {
+            self.change(cx, |data| data.is_locked = is_locked);
+        }
+    }
+
+    /// An edit that one undo takes back.
+    fn step<R>(&self, cx: &mut Context<Self>, change: impl FnOnce(&mut TableData) -> R) -> Option<R> {
+        self.edit_rows(cx, |data| {
             data.end_step();
             let result = change(data);
             data.end_step();
@@ -409,9 +421,11 @@ impl DataView {
     fn on_grid(&mut self, event: &GridEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             GridEvent::Edit(parts) => self.edit(parts, cx),
-            GridEvent::EditSql(cells, sql) => self.step(cx, |data| {
-                cells.iter().for_each(|&(row, column)| data.enter_sql(row, column, sql));
-            }),
+            GridEvent::EditSql(cells, sql) => {
+                self.step(cx, |data| {
+                    cells.iter().for_each(|&(row, column)| data.enter_sql(row, column, sql));
+                });
+            }
             GridEvent::EditLines => {
                 self.show_value = true;
                 self.follow(window, cx);
@@ -426,8 +440,8 @@ impl DataView {
             GridEvent::Paste { row, columns, block } => self.paste(*row, columns, block.clone(), cx),
             GridEvent::CopyRows(format) => self.copy_rows(format.clone(), cx),
             GridEvent::CopyList => self.copy_list(cx),
-            GridEvent::Undo => self.show_step(self.change(cx, TableData::undo), cx),
-            GridEvent::Redo => self.show_step(self.change(cx, TableData::redo), cx),
+            GridEvent::Undo => self.show_step(self.edit_rows(cx, TableData::undo).flatten(), cx),
+            GridEvent::Redo => self.show_step(self.edit_rows(cx, TableData::redo).flatten(), cx),
             GridEvent::SetNull => self.change_cells(cx, TableData::set_null),
             GridEvent::SetDefault => self.change_cells(cx, TableData::set_default),
             GridEvent::SetUuid => self.change_cells(cx, TableData::set_uuid),
@@ -436,8 +450,10 @@ impl DataView {
             GridEvent::Compare => self.compare_cells(window, cx),
             GridEvent::CloneRow => {
                 let Some((row, _)) = self.grid.read(cx).current(cx) else { return };
-                let (row, column) = self.step(cx, |data| (data.clone_row(row), data.first_value_column()));
-                self.grid.update(cx, |grid, cx| grid.select(row, column, window, cx));
+                let cloned = self.step(cx, |data| (data.clone_row(row), data.first_value_column()));
+                if let Some((row, column)) = cloned {
+                    self.grid.update(cx, |grid, cx| grid.select(row, column, window, cx));
+                }
             }
             GridEvent::DeleteRows => self.delete_rows(cx),
             GridEvent::RevertRows => self.revert_rows(cx),
@@ -560,7 +576,7 @@ impl DataView {
                 let data = view.data(cx);
                 let row = data.shown_rows().position(|values| values == row);
                 let problem = match read {
-                    Ok(Some(bytes)) => match row.map(|row| view.step(cx, |data| data.load(row, column, bytes))) {
+                    Ok(Some(bytes)) => match row.and_then(|row| view.step(cx, |data| data.load(row, column, bytes))) {
                         Some(Ok(())) => return,
                         Some(Err(error)) => language::message(&error.message).into_owned(),
                         None => tr!("The row is no longer here").into(),
@@ -627,7 +643,7 @@ impl DataView {
     fn paste(&mut self, row: usize, columns: &[usize], block: Block, cx: &mut Context<Self>) {
         let Some(&column) = columns.first() else { return };
         let (rows, width) = (block.len(), block.iter().map(Vec::len).max().unwrap_or(0));
-        let (done, left) = self.step(cx, |data| data.paste(row, columns, block));
+        let Some((done, left)) = self.step(cx, |data| data.paste(row, columns, block)) else { return };
         self.grid.update(cx, |grid, cx| grid.select_block((row, column), rows, width, cx));
         let cells = counted(done, "cell");
         let text = match left {
@@ -685,8 +701,9 @@ impl DataView {
     }
 
     fn add_row(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (row, column) = self.step(cx, |data| (data.add_row(), data.first_value_column()));
-        self.grid.update(cx, |grid, cx| grid.select(row, column, window, cx));
+        if let Some((row, column)) = self.step(cx, |data| (data.add_row(), data.first_value_column())) {
+            self.grid.update(cx, |grid, cx| grid.select(row, column, window, cx));
+        }
     }
 
     fn add_attribute(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -696,6 +713,9 @@ impl DataView {
         let Some(engine) = self.data(cx).has_attributes() else { return };
         ask_for_attribute(engine, window, cx, move |name, type_name, window, cx| {
             let _ = grid.update(cx, |grid, cx| {
+                if grid.model(cx).is_locked {
+                    return;
+                }
                 let column = grid.change_columns(cx, |data| data.add_attribute(name, type_name));
                 let row = grid.current(cx).map_or(0, |(row, _)| row);
                 if grid.model(cx).row_count() > 0 {

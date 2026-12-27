@@ -115,6 +115,8 @@ pub struct TableData {
     /// The rows are no longer those of the database. The data source can be about another one since they were read, or
     /// the database has made up values for submitted edits that are not loaded yet.
     pub is_outdated: bool,
+    /// Other rows are about to take the place of these, and what the user changed until then would be lost.
+    pub is_locked: bool,
     /// The rows are what differs from another table, and not the content of one.
     is_comparison: bool,
     /// The rows are keys of Redis, which the user may delete.
@@ -232,7 +234,8 @@ impl GridModel for TableData {
         // An entry of a stream never changes.
         let is_fixed = matches!(self.target, Some(Destination::Key(_, KeyKind::Stream)));
         let state = self.row_state(row);
-        self.is_editable(column) && state != RowState::Deleted && !(is_fixed && state == RowState::Unchanged)
+        let is_open = state != RowState::Deleted && !(is_fixed && state == RowState::Unchanged);
+        self.is_editable(column) && is_open && !self.is_locked
     }
     fn has_choices(&self, row: usize, column: usize) -> bool {
         self.can_edit(row, column) && self.choices(column).is_some()

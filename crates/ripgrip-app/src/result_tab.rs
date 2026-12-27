@@ -176,6 +176,7 @@ impl ResultTab {
         self.result.update(cx, |result, cx| {
             result.set_error(None, cx);
             result.set_busy(true, cx);
+            result.lock(matches!(command, Command::Run { .. } | Command::Apply { .. }), cx);
         });
         self.session.send(command);
         cx.notify();
@@ -186,7 +187,10 @@ impl ResultTab {
             let error = self.result.read(cx).error().map(str::to_owned);
             LongTask::end(&task, error.as_deref(), cx);
         }
-        self.result.update(cx, |result, cx| result.set_busy(false, cx));
+        self.result.update(cx, |result, cx| {
+            result.set_busy(false, cx);
+            result.lock(false, cx);
+        });
         self.use_next_source(window, cx);
         cx.notify();
     }

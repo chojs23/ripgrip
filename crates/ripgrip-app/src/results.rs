@@ -369,6 +369,11 @@ impl ResultView {
         Command::Run { statements: vec![self.sql.clone()], window, afresh, keeper: None }
     }
 
+    /// The session loads other rows for this result or submits its edits, or it is done with that.
+    pub fn lock(&self, is_locked: bool, cx: &mut Context<Self>) {
+        self.data.update(cx, |view, cx| view.lock(is_locked, cx));
+    }
+
     fn load(&mut self, movement: PageMove, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.weak_entity();
         self.data.update(cx, |data, cx| {
