@@ -7,25 +7,26 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
 };
 
 use futures_util::FutureExt as _;
 use ripgrip_sql::{Dialect, tokenize};
 use rustls::ClientConfig;
-use tokio::{sync::Notify, time::timeout};
+use tokio::sync::Notify;
 
 use self::{
     values::Field,
     wire::{Encryption, Login, Message, Wire, batch, not_tds, port_of},
 };
-use super::connection_error;
+use super::{
+    connection_error,
+    patience::{self, ANSWER_TIME},
+};
 use crate::{
     Collector, Column, DataSource, DbError, Engine, ErrorKind, Finish, Flow, Origin, Result, Sink, TlsMode, Value,
     Window, edit, tls::Tls,
 };
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const LOGIN_FAILED: i32 = 18456;
 const CANNOT_OPEN_DATABASE: i32 = 4060;
 /// From here on, the server ends the session after the error.
@@ -99,7 +100,7 @@ impl Connection {
     /// `tunnel` is the local port that leads to the server, if there is one.
     pub async fn open(source: &DataSource, password: Option<&str>, tunnel: Option<u16>) -> Result<Self> {
         let open = Self::open_within(source, password.unwrap_or_default(), tunnel);
-        timeout(CONNECT_TIMEOUT, open).await.map_err(|_| connection_error("Connection timed out after 10 seconds"))?
+        patience::log_in(source.times.to_connect(ANSWER_TIME), open).await
     }
 
     async fn open_within(source: &DataSource, password: &str, tunnel: Option<u16>) -> Result<Self> {

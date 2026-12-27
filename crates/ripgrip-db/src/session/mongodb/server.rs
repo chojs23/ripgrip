@@ -23,7 +23,6 @@ use tokio_rustls::TlsConnector;
 use super::super::{connection_error, patience};
 use crate::{DataSource, DbError, ErrorKind, Result, TlsMode, tls::Tls};
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// The number of the only kind of message that is left.
 const OP_MSG: i32 = 2013;
 const HEADER: usize = 16;
@@ -43,6 +42,7 @@ pub struct Server {
     database: String,
     /// Whether other servers can be reached by the names that they have for each other.
     follows: bool,
+    time_to_connect: Duration,
 }
 
 /// A server that somebody is logged in to.
@@ -79,6 +79,7 @@ impl Server {
             password: password.unwrap_or_default().to_owned(),
             database: source.database.clone(),
             follows: tunnel.is_none(),
+            time_to_connect: source.times.to_connect(patience::ANSWER_TIME),
         })
     }
 
@@ -112,7 +113,7 @@ impl Server {
             });
             Ok((stream, primary))
         };
-        timeout(CONNECT_TIMEOUT, connecting)
+        timeout(self.time_to_connect, connecting)
             .await
             .unwrap_or_else(|_| Err(connection_error(format!("{name}:{port} does not answer"))))
     }

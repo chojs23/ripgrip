@@ -24,11 +24,13 @@ use tokio::{
 use crate::{
     Credentials, DataSource, DbError, Engine, ErrorKind, ProxyLogin, Result, Secret,
     askpass::{Answers, Purpose},
+    proxy,
+    session::patience::ANSWER_TIME,
     source::expand,
 };
 
-/// Includes the time for a touch on a security key.
-const TIMEOUT: Duration = Duration::from_secs(30);
+/// For a touch on a security key, after the server was reached.
+const TOUCH: Duration = Duration::from_secs(20);
 const READY: &str = "ready";
 /// `CREATE_NO_WINDOW`: an app without a console would open one for `ssh`.
 #[cfg(windows)]
@@ -166,7 +168,7 @@ impl Tunnels {
         {
             return Err(failure.error.clone());
         }
-        match self.log_in(ssh, host, port, password).await {
+        match self.log_in(ssh, host, port, password, source.times.to_connect(ANSWER_TIME)).await {
             Ok(tunnel) => {
                 let tunnel = Arc::new(tunnel);
                 *last = Attempt { tunnel: Arc::downgrade(&tunnel), failure: None };
@@ -180,7 +182,7 @@ impl Tunnels {
         }
     }
 
-    async fn log_in(&self, ssh: &Ssh, host: &str, port: u16, password: Option<&str>) -> Result<Tunnel> {
+    async fn log_in(&self, ssh: &Ssh, host: &str, port: u16, password: Option<&str>, time: Duration) -> Result<Tunnel> {
         // `ssh` cannot choose a free port and tell which one. If another program takes
         // this one in the meantime, `ssh` fails because of `ExitOnForwardFailure`.
         let local = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?.local_addr()?.port();
@@ -190,7 +192,7 @@ impl Tunnels {
         command.args(["-N", "-T", "-L", &format!("127.0.0.1:{local}:{host}:{port}")]);
         for option in [
             "ExitOnForwardFailure=yes",
-            "ConnectTimeout=10",
+            &format!("ConnectTimeout={}", time.as_secs()),
             "ServerAliveInterval=30",
             // A shared connection would not end with this process.
             "ControlMaster=no",
@@ -232,7 +234,7 @@ impl Tunnels {
             }
         });
         let mut output = BufReader::new(process.stdout.take().expect("is piped")).lines();
-        match tokio::time::timeout(TIMEOUT, output.next_line()).await {
+        match tokio::time::timeout(time + TOUCH, output.next_line()).await {
             Ok(Ok(Some(line))) if line.trim() == READY => Ok(Tunnel {
                 port: local,
                 worker: reader,
@@ -247,7 +249,7 @@ impl Tunnels {
                 let message = message.lock().unwrap().clone();
                 Err(ssh.problem(if message.is_empty() { "the program ended without a message" } else { &message }))
             }
-            Err(_) => Err(ssh.problem(&format!("no login after {} seconds", TIMEOUT.as_secs()))),
+            Err(_) => Err(ssh.problem(&format!("no login after {} s", (time + TOUCH).as_secs()))),
         }
     }
 
@@ -304,8 +306,8 @@ impl Drop for Tunnel {
 impl Tunnel {
     async fn through(proxy: &ProxyLogin, source: &DataSource) -> Result<Self> {
         let message = Arc::<Mutex<String>>::default();
-        let (port, work) =
-            proxy.clone().listen(source.host_behind_tunnel()?.to_owned(), source.port, message.clone()).await?;
+        let (host, time) = (source.host_behind_tunnel()?.to_owned(), source.times.to_connect(proxy::TIMEOUT));
+        let (port, work) = proxy.clone().listen(host, source.port, time, message.clone()).await?;
         Ok(Self {
             port,
             worker: tokio::spawn(work),

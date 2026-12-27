@@ -28,6 +28,7 @@ use self::{attributes::cells, changes::with_parameters};
 use super::{
     Finish, Sink,
     items::{Cell, DYNAMODB, Items},
+    patience,
 };
 use crate::{
     Catalog, ColumnInfo, DataSource, DbError, ErrorKind, Index, ProxyLogin, Result, Schema, Table, TableKind, Window,
@@ -106,7 +107,8 @@ impl Connection {
         let region = settings.region().map(ToString::to_string).unwrap_or_default();
         let client = Client::new(&settings);
         // This is the first time that DynamoDB sees the key.
-        if let Err(error) = client.list_tables().limit(1).send().await {
+        let time = source.times.to_connect(patience::LOGIN_TIME);
+        if let Err(error) = patience::log_in(time, async { Ok(client.list_tables().limit(1).send().await) }).await? {
             let error = failed(SERVICE, &error, source);
             // To read a table, nobody has to know what else there is.
             if !error.message.starts_with("AccessDenied") {

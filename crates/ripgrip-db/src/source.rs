@@ -325,6 +325,9 @@ pub struct DataSource {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Times {
+    /// Gives up connecting to a server that has not let the user in by then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub connect: Option<u32>,
     /// Stops a query that takes longer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub query: Option<u32>,
@@ -339,6 +342,11 @@ pub struct Times {
 impl Times {
     fn is_default(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// How long to wait for a connection, where this much is enough without a wish of the user.
+    pub(crate) fn to_connect(self, usual: Duration) -> Duration {
+        self.connect.map_or(usual, |seconds| Duration::from_secs(seconds.into()))
     }
 
     /// Waits for a query of the session with this canceller, for as long as a query may take.

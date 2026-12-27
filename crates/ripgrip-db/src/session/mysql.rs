@@ -16,7 +16,7 @@ use tokio::{sync::Notify, time::timeout};
 
 use super::{
     connection_error,
-    patience::{ANSWER_TIME, SILENCE},
+    patience::{self, ANSWER_TIME, SILENCE},
 };
 use crate::{
     Column, DataSource, DbError, ErrorKind, Finish, Flow, Origin, Result, Sink, TlsMode, Value, ValueKind, Window,
@@ -130,8 +130,8 @@ impl Connection {
                 .into()
         };
         let connect = async |opts: Opts| {
-            let late = |_| connection_error("Connection timed out after 10 seconds");
-            timeout(ANSWER_TIME, Conn::new(opts)).await.map_err(late).map(|conn| conn.map_err(error))
+            let login = async { Ok(Conn::new(opts).await.map_err(error)) };
+            patience::log_in(source.times.to_connect(ANSWER_TIME), login).await
         };
 
         let wants_tls = source.tls != TlsMode::Disable;

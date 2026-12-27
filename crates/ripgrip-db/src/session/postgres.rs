@@ -111,7 +111,8 @@ impl Canceller {
 impl Connection {
     /// `tunnel` is the local port that leads to the server, if there is one.
     pub async fn open(source: &DataSource, password: Option<&str>, tunnel: Option<u16>) -> Result<Self> {
-        patience::log_in(Self::log_in(source, password, tunnel)).await
+        let time = source.times.to_connect(patience::LOGIN_TIME);
+        patience::log_in(time, Self::log_in(source, password, tunnel)).await
     }
 
     async fn log_in(source: &DataSource, password: Option<&str>, tunnel: Option<u16>) -> Result<Self> {
@@ -120,7 +121,7 @@ impl Connection {
             .host(&source.host)
             .port(tunnel.unwrap_or(source.port))
             .application_name("ripgrip")
-            .connect_timeout(ANSWER_TIME)
+            .connect_timeout(source.times.to_connect(ANSWER_TIME))
             .keepalives_idle(patience::SILENCE)
             .keepalives_interval(patience::BETWEEN_QUESTIONS)
             .keepalives_retries(patience::QUESTIONS)

@@ -236,6 +236,9 @@ impl SourceForm {
         if source.engine.is_relational() {
             source.startup = text(&self.fields.startup).trim().to_owned();
         }
+        if source.engine.is_file() {
+            source.times.connect = None;
+        }
         if !source.engine.stays_connected() {
             (source.times.keep_alive, source.times.idle) = (None, None);
         }
@@ -574,6 +577,14 @@ JOIN crm.customers c ON c.id = o.customer_id";
         };
         let label = |manual| if manual { tr!("Tx: Manual").into() } else { tr!("Tx: Auto").into() };
         let mode = choice(tr!("Transactions"), [false, true], self.source.manual_commit, label, set_mode);
+        let connect = Self::time_choice(
+            tr!("Connect timeout"),
+            &[5, 10, 20, 30, 60, 120, 300],
+            self.source.times.connect,
+            |time| time.map_or_else(|| tr!("Default").into(), time_span),
+            |times| &mut times.connect,
+            cx,
+        );
         let limit = Self::time_choice(
             tr!("Time limit"),
             &[10, 30, 60, 300, 600, 1800, 3600],
@@ -609,6 +620,11 @@ JOIN crm.customers c ON c.id = o.customer_id";
             .when(engine.is_relational(), |rows| {
                 let explained = tr!("With Tx: Manual, changes only stay after a commit");
                 rows.child(row(tr!("Transactions"), with_help(mode, explained, cx)))
+            })
+            .when(!engine.is_file(), |rows| {
+                let explained =
+                    tr!("By default 10 s to reach the server. PostgreSQL and DynamoDB have 30 s for the login.");
+                rows.child(row(tr!("Connect timeout"), with_help(connect, explained, cx)))
             })
             .child(row(tr!("Time limit"), with_help(limit, tr!("Not for exports and imports"), cx)))
             .when(engine.stays_connected(), |rows| {

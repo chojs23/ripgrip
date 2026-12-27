@@ -1,12 +1,13 @@
 //! Logs in to AWS: for DynamoDB, and to find the databases of an account.
 
-use std::error::Error;
+use std::{error::Error, time::Duration};
 
 use aws_config::{
     BehaviorVersion, Region, SdkConfig,
     meta::region::ProvideRegion as _,
     profile::{ProfileFileCredentialsProvider, ProfileFileRegionProvider},
     provider_config::ProviderConfig,
+    timeout::TimeoutConfig,
 };
 use aws_credential_types::{
     Credentials,
@@ -34,6 +35,10 @@ pub(crate) async fn log_in(source: &DataSource, secret: Option<&str>, proxy: Opt
         connector.build()
     });
     let mut settings = aws_config::defaults(BehaviorVersion::latest()).http_client(http.clone());
+    if let Some(seconds) = source.times.connect {
+        let time = Duration::from_secs(seconds.into());
+        settings = settings.timeout_config(TimeoutConfig::builder().connect_timeout(time).build());
+    }
     let mut region = Some(source.database.clone()).filter(|name| !name.is_empty()).map(Region::new);
     if !source.host.is_empty() {
         settings = settings.endpoint_url(&source.host);

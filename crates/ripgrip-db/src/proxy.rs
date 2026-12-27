@@ -22,7 +22,7 @@ use uuid::Uuid;
 
 use crate::{DataSource, DbError, Engine, ErrorKind, Result, session::patience};
 
-const TIMEOUT: Duration = Duration::from_secs(20);
+pub(crate) const TIMEOUT: Duration = Duration::from_secs(20);
 /// Bytes of the answer of an HTTP proxy, which only has a few headers.
 const MAX_ANSWER: usize = 64 << 10;
 
@@ -126,7 +126,7 @@ impl ProxyLogin {
         })
     }
 
-    async fn connect(&self, host: &str, port: u16) -> Result<TcpStream> {
+    async fn connect(&self, host: &str, port: u16, time: Duration) -> Result<TcpStream> {
         let Proxy { kind, host: proxy, port: proxy_port, .. } = &self.proxy;
         let connect = async {
             let stream = TcpStream::connect((proxy.as_str(), *proxy_port)).await.map_err(lost)?;
@@ -139,7 +139,7 @@ impl ProxyLogin {
             }
             Ok(talk.0)
         };
-        timeout(TIMEOUT, connect).await.map_err(|_| problem("it does not answer"))?
+        timeout(time, connect).await.map_err(|_| problem("it does not answer"))?
     }
 
     /// RFC 1928, and RFC 1929 for the password.
@@ -233,10 +233,11 @@ impl ProxyLogin {
         self,
         host: String,
         port: u16,
+        time: Duration,
         message: Arc<Mutex<String>>,
     ) -> Result<(u16, impl Future<Output = ()> + Send + 'static)> {
         // Right away, as a driver would only see that the connection was closed.
-        let mut first = Some(self.connect(&host, port).await?);
+        let mut first = Some(self.connect(&host, port, time).await?);
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let local = listener.local_addr()?.port();
         let work = async move {
@@ -246,7 +247,7 @@ impl ProxyLogin {
                 connections.spawn(async move {
                     let there = match first {
                         Some(stream) => Ok(stream),
-                        None => login.connect(&host, port).await,
+                        None => login.connect(&host, port, time).await,
                     };
                     match there {
                         Ok(mut there) => drop(copy_bidirectional(&mut here, &mut there).await),

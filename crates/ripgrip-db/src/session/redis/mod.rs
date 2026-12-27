@@ -32,8 +32,6 @@ use crate::{
     tls::Tls,
 };
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-
 pub struct Connection {
     server: Server,
     /// `None` after a command was cancelled, as its reply may still come.
@@ -54,6 +52,7 @@ struct Server {
     password: String,
     database: String,
     read_only: bool,
+    time_to_connect: Duration,
 }
 
 struct Stream {
@@ -97,6 +96,7 @@ impl Connection {
             password: password.unwrap_or_default().to_owned(),
             database: source.database_number().to_owned(),
             read_only: source.read_only,
+            time_to_connect: source.times.to_connect(patience::ANSWER_TIME),
         };
         let stream = Some(server.connect().await?);
         Ok(Self { server, stream, cancelled: Arc::default(), reader: None, notices: Vec::new(), log: None })
@@ -257,7 +257,7 @@ impl Server {
             let is_modern = self.log_in(&mut wire).await?;
             Ok(Stream { wire, is_modern })
         };
-        timeout(CONNECT_TIMEOUT, connecting)
+        timeout(self.time_to_connect, connecting)
             .await
             .unwrap_or_else(|_| Err(connection_error(format!("{}:{} does not answer", self.host, self.port))))
     }

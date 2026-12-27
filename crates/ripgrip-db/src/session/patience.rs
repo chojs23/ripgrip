@@ -37,9 +37,9 @@ pub fn watch(stream: &TcpStream) {
     let _ = SockRef::from(stream).set_tcp_keepalive(&questions);
 }
 
-pub async fn log_in<T>(login: impl Future<Output = Result<T>>) -> Result<T> {
-    let late = |_| connection_error(format!("No login after {} seconds", LOGIN_TIME.as_secs()));
-    timeout(LOGIN_TIME, login).await.map_err(late)?
+pub async fn log_in<T>(time: Duration, login: impl Future<Output = Result<T>>) -> Result<T> {
+    let late = |_| connection_error(format!("No login after {} s", time.as_secs()));
+    timeout(time, login).await.map_err(late)?
 }
 
 /// Ends what waits for an answer, and the connection with it.
