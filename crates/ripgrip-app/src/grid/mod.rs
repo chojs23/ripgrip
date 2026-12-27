@@ -95,6 +95,8 @@ pub enum GridEvent {
     },
     /// Put the selected rows on the clipboard.
     CopyRows(Format),
+    /// Put the values of the selected cells on the clipboard, as a list for `IN`.
+    CopyList,
     /// Take back what the user has changed last.
     Undo,
     Redo,
@@ -462,6 +464,12 @@ impl<M: GridModel> Grid<M> {
 
     pub fn selected_rows(&self, cx: &App) -> Option<RangeInclusive<usize>> {
         self.cells(cx).selected_rows()
+    }
+
+    /// The columns of the model that have the selected cells, in the order on the screen.
+    pub fn selected_columns<'a>(&self, cx: &'a App) -> Option<&'a [usize]> {
+        let cells = self.cells(cx);
+        Some(&cells.shown[cells.selected_columns()?])
     }
 
     /// The columns of the model in the order on the screen, without the hidden ones.

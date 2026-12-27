@@ -471,11 +471,17 @@ fn text_literal(engine: Engine, value: &Value) -> String {
 /// Compares a column with a value as its cell shows it, and not as `=` alone would: some types cannot be
 /// compared, and a `real` is not the number that is written for it. `type_name` can be the one of a result.
 pub(crate) fn compare(engine: Engine, name: &str, type_name: &str, operator: &str, value: &Value) -> String {
+    let (left, right) = sides(engine, name, type_name, operator, value);
+    format!("{left} {operator} {right}")
+}
+
+/// What stands on both sides of the operator in [`compare`].
+pub(crate) fn sides(engine: Engine, name: &str, type_name: &str, operator: &str, value: &Value) -> (String, String) {
     let (name, text) = (quote(engine, name), || text_literal(engine, value));
     let cast = |to: &str| format!("CAST({name} AS {to})");
     let base = type_name.split('(').next().unwrap_or_default().trim_end();
     let is_equality = matches!(operator, "=" | "<>");
-    let (left, right) = match (engine, base) {
+    match (engine, base) {
         (Engine::Postgres | Engine::Cockroach, "real" | "float4") => (name, text()),
         (Engine::Postgres | Engine::Cockroach, base) if has_no_equality(base) => (format!("{name}::text"), text()),
         // A row as a value, as in `(1,"a,b")`. Without its type, the server does not know what that is.
@@ -490,8 +496,7 @@ pub(crate) fn compare(engine: Engine, name: &str, type_name: &str, operator: &st
         (Engine::SqlServer, "xml" | "text" | "ntext") => (cast("nvarchar(max)"), literal(engine, value)),
         (Engine::SqlServer, "image" | "geography" | "geometry") => (cast("varbinary(max)"), literal(engine, value)),
         _ => (name, literal(engine, value)),
-    };
-    format!("{left} {operator} {right}")
+    }
 }
 
 /// Types of PostgreSQL without `=`, or where it asks for something else, such as the area of a `box`.

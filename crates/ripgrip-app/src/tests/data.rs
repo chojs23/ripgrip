@@ -365,6 +365,27 @@ fn selected_rows_are_copied_as_insert_statements() {
 }
 
 #[test]
+fn the_values_of_cells_are_copied_as_a_list_for_in() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_label("1-6 of 6");
+    app.click_cell("city", 3, 1);
+    app.type_text("Seoul");
+    app.key("enter");
+    app.click_cell("city", 0, 1);
+    (0..5).for_each(|_| app.key("shift-down"));
+    let cell = app.cell("city", 2);
+    app.act(|window, cx| press_at(window, MouseButton::Right, cell, 1, cx));
+    app.until_role(Role::MenuItem, "Copy for IN");
+    app.screenshot("copy for in");
+    app.click_role(Role::MenuItem, "Copy for IN");
+    app.until_label("3 values copied for IN");
+    app.screenshot("copied for in");
+    assert_eq!(app.clipboard(), "('Seoul', 'Lyon', 'Osaka')");
+}
+
+#[test]
 fn a_double_click_on_its_edge_fits_a_column_to_its_text() {
     let mut app = Driver::open_editor("SELECT 1 AS id, printf('%.80c', 'x') AS note|");
     app.key("secondary-enter");

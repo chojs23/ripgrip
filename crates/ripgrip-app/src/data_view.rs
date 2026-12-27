@@ -27,7 +27,7 @@ use gpui_kit::{
     px, relative,
 };
 use ripgrip_db::{
-    Column, DataSource, Engine, ResultSet, Value, ValueKind, cell_file,
+    Column, DataSource, Engine, ResultSet, Value, ValueKind, cell_file, condition,
     document::{Node, Spacing, is_json, is_json_document},
     export::Format,
     related::ChosenRows,
@@ -367,6 +367,7 @@ impl DataView {
             GridEvent::Choose(search) => cx.emit(DataEvent::Choose(search.clone())),
             GridEvent::Paste { row, columns, block } => self.paste(*row, columns, block.clone(), cx),
             GridEvent::CopyRows(format) => self.copy_rows(format.clone(), cx),
+            GridEvent::CopyList => self.copy_list(cx),
             GridEvent::Undo => self.show_step(self.change(cx, TableData::undo), cx),
             GridEvent::Redo => self.show_step(self.change(cx, TableData::redo), cx),
             GridEvent::SetNull => self.change_cells(cx, TableData::set_null),
@@ -596,6 +597,25 @@ impl DataView {
                 status
             }
             Err(status) => status,
+        };
+        cx.emit(DataEvent::Tell(status));
+    }
+
+    /// Copies the values of the selected cells as a list for `IN`. SQL that has not run yet has no value.
+    fn copy_list(&mut self, cx: &mut Context<Self>) {
+        let grid = self.grid.read(cx);
+        let (Some(rows), Some(selected)) = (grid.selected_rows(cx), grid.selected_columns(cx)) else { return };
+        let data = grid.model(cx);
+        let columns: Vec<&Column> = selected.iter().map(|&column| &data.columns()[column]).collect();
+        let rows = rows.filter(|&row| !selected.iter().any(|&column| data.is_sql(row, column)));
+        let rows = rows.map(|row| selected.iter().map(|&column| data.value(row, column)).collect());
+        let (text, count) = condition::list(self.engine, &columns, rows);
+        let status = if count == 0 {
+            Status { text: tr!("Nothing to copy").into(), is_error: true }
+        } else {
+            let values = if columns.len() == 1 { counted(count, "value") } else { counted(count, "row") };
+            clips::copy(text, cx);
+            Status { text: tr!("{values} copied for IN", values), is_error: false }
         };
         cx.emit(DataEvent::Tell(status));
     }

@@ -9,7 +9,7 @@ use gpui_kit::{
     },
     prelude::FluentBuilder as _,
 };
-use ripgrip_db::{ColumnLayout, export::Format, status::Stop};
+use ripgrip_db::{ColumnLayout, condition, export::Format, status::Stop};
 
 use super::{
     ChooseValue, CloneRow, CompareCells, DeleteRows, Edit, EditSql, FollowLink, GenerateUuid, Grid, GridEvent,
@@ -100,11 +100,13 @@ impl<M: GridModel> Cells<M> {
                 }))
             })
         });
+        let has_list = self.selected_columns().is_some_and(|all| condition::has_list(self.engine, all.count()));
         let menu = menu
             .item(with_key(tr!("Copy"), &Copy, |grid, _, cx| grid.copy(cx)))
             .when(self.model.has_editable_rows(), |menu| {
                 menu.item(with_key(tr!("Paste"), &Paste, |grid, _, cx| grid.paste(cx)))
             })
+            .when(has_list, |menu| menu.item(item(tr!("Copy for IN"), |_, _, cx| cx.emit(GridEvent::CopyList))))
             .item(PopupMenuItem::submenu(tr!("Copy Rows As"), formats));
         let menu = menu.map(|menu| match is_range {
             true => menu.item(with_key(tr!("Compare Cells"), &CompareCells, |_, _, cx| cx.emit(GridEvent::Compare))),

@@ -1,5 +1,7 @@
 //! Conditions that find rows by the value of one of their cells.
 
+use std::collections::HashSet;
+
 use crate::{Column, Engine, Value, ValueKind, document::Node, edit, shell};
 
 /// What the user may want of the other rows, as SQL for a `WHERE`.
@@ -45,6 +47,33 @@ fn filters(column: &Column, value: &Value) -> Vec<String> {
         return [filter("", same.clone()), filter("$not", same)].into_iter().chain(null).collect();
     }
     operators.iter().map(|operator| filter(operator, value.clone())).chain(null).collect()
+}
+
+/// Whether [`list`] can write the values of this many columns.
+pub fn has_list(engine: Engine, columns: usize) -> bool {
+    match engine {
+        Engine::Redis => false,
+        // These only look for one value at a time.
+        Engine::SqlServer | Engine::DynamoDb | Engine::MongoDb => columns == 1,
+        _ => true,
+    }
+}
+
+/// What comes behind `IN`, or behind `$in` in MongoDB, to find these rows of values, and how many of them are in it.
+/// Each one is only there once, and none has a NULL, as `IN` never finds that.
+pub fn list<'a>(engine: Engine, columns: &[&Column], rows: impl Iterator<Item = Vec<&'a Value>>) -> (String, usize) {
+    let item = |(column, value): (&&Column, &Value)| {
+        let value = edit::exact(engine, column, Some(value), value);
+        edit::sides(engine, &column.name, &column.type_name, "=", &value).1
+    };
+    let mut known = HashSet::new();
+    let rows = rows.filter(|values| !values.contains(&&Value::Null)).map(|values| {
+        let items: Vec<String> = columns.iter().zip(values).map(item).collect();
+        if let [item] = items.as_slice() { item.clone() } else { format!("({})", items.join(", ")) }
+    });
+    let items: Vec<String> = rows.filter(|item| known.insert(item.clone())).collect();
+    let (start, end) = if matches!(engine, Engine::DynamoDb | Engine::MongoDb) { ('[', ']') } else { ('(', ')') };
+    (format!("{start}{}{end}", items.join(", ")), items.len())
 }
 
 /// Rows have to match both. The first one is what the user has typed so far.
@@ -96,5 +125,39 @@ mod tests {
         assert_eq!(both(Engine::Mysql, " ", "b = 2"), "b = 2");
         assert_eq!(both(Engine::Mysql, "a = 1", "b = 2"), "a = 1 AND b = 2");
         assert_eq!(both(Engine::Mysql, "a = 1 or c = 3", "b = 2"), "(a = 1 or c = 3) AND b = 2");
+    }
+
+    #[test]
+    fn writes_values_as_a_list_for_in() {
+        let column = |type_name: &str| Column {
+            name: "status".into(),
+            type_name: type_name.into(),
+            kind: ValueKind::Text,
+            origin: None,
+        };
+        let text = |text: &str| Value::Text(text.into());
+        let number = |number: &str| Value::Number(number.into());
+        let texts = [text("paid"), Value::Null, text("it's"), text("paid")];
+        let ids = [text("65a1b2c3d4e5f60718293a4b")];
+        for (engine, type_name, values, expected) in [
+            (Engine::Postgres, "text", &texts[..], "('paid', 'it''s')"),
+            (Engine::Postgres, "real", &[number("0.1")], "('0.1')"),
+            (Engine::Mysql, "bigint", &[number("2"), number("1")], "(2, 1)"),
+            (Engine::SqlServer, "nvarchar(20)", &texts, "(N'paid', N'it''s')"),
+            (Engine::DynamoDb, "S", &texts, "['paid', 'it''s']"),
+            (Engine::MongoDb, "string", &texts, r#"["paid", "it's"]"#),
+            (Engine::MongoDb, "objectId", &ids, r#"[ObjectId("65a1b2c3d4e5f60718293a4b")]"#),
+        ] {
+            let (found, _) = list(engine, &[&column(type_name)], values.iter().map(|value| vec![value]));
+            assert_eq!(found, expected, "{engine:?} {type_name}");
+        }
+
+        let rows = [[number("1"), text("a")], [number("2"), Value::Null], [number("3"), text("b")]];
+        let columns = [&column("bigint"), &column("text")];
+        for engine in [Engine::Postgres, Engine::Cockroach, Engine::Redshift, Engine::Mysql, Engine::Sqlite] {
+            assert!(has_list(engine, 2));
+            let found = list(engine, &columns, rows.iter().map(|row| row.iter().collect()));
+            assert_eq!(found, ("((1, 'a'), (3, 'b'))".into(), 2), "{engine:?}");
+        }
     }
 }
