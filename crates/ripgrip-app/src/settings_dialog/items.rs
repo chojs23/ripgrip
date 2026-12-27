@@ -20,6 +20,7 @@ use gpui_kit::{
 use ripgrip_db::{AfterClosing, Dates, Digits, Keymap, Language, Look, Nulls, RunScope, Settings, code::Check};
 
 use crate::{
+    ai_tools::AiToolsDialog,
     app::ZOOMS,
     csv_styles_dialog::CsvStylesDialog,
     language::{self, tr},
@@ -79,7 +80,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(format::ITEMS).chain(checks).chain(colors).collect()
 });
 
-const OTHERS: [Item; 30] = [
+const OTHERS: [Item; 31] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -402,6 +403,19 @@ const OTHERS: [Item; 30] = [
             let now = now.map_or(tr!("None").into(), |proxy| format!("{}:{}", proxy.host, proxy.port));
             let edit = cx.listener(|_, _, window, cx| ProxyDialog::open(cx.weak_entity(), window, cx));
             Button::new("proxy").label(now).accessibility_label(label).on_click(edit).into_any_element()
+        },
+    },
+    Item {
+        id: "ai-tools",
+        page: Page::Network,
+        label: "AI tools",
+        words: "mcp claude agent assistant server share",
+        control: |_, _, cx| {
+            let edit = cx.listener(|form: &mut SettingsDialog, _, window, cx| {
+                AiToolsDialog::open(&form.workspace, window, cx);
+            });
+            let button = Button::new("ai-tools").label(tr!("Edit…")).accessibility_label(tr!("Edit AI Tools"));
+            button.on_click(edit).into_any_element()
         },
     },
     Item {

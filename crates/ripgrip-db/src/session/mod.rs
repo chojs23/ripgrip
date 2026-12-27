@@ -6,6 +6,7 @@ pub(crate) mod mongodb;
 mod mssql;
 mod mysql;
 mod postgres;
+mod reader;
 mod redis;
 mod sqlite;
 mod status;
@@ -22,6 +23,7 @@ use std::{
 use ripgrip_sql::{StatementKind, TokenKind, split, statement_kind, tokenize};
 
 pub(crate) use postgres::Notices;
+pub use reader::Reader;
 
 use crate::{
     Catalog, Collector, Column, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Plan, Result, ResultSet,

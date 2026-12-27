@@ -309,6 +309,13 @@ fn as_document(value: &Value) -> Option<Node> {
     if let Value::Document(text) = value { Node::parse(text) } else { None }
 }
 
+/// A cell as JSON.
+pub fn as_json(kind: ValueKind, value: &Value) -> String {
+    let mut out = Vec::new();
+    write_json(&mut out, kind, value).expect("nothing goes wrong in memory");
+    String::from_utf8(out).expect("JSON is UTF-8")
+}
+
 /// Numbers and JSON documents keep the exact text of the database. Parsing them
 /// first would round long decimals and turn `12.50` into `12.5`.
 fn write_json(out: &mut impl Write, kind: ValueKind, value: &Value) -> io::Result<()> {

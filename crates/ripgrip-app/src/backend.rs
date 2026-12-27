@@ -5,6 +5,7 @@
 //! runs while the app is idle, except for what the [`Times`] of a data source ask for.
 
 mod debug;
+mod lend;
 mod reach;
 
 use std::{
@@ -52,7 +53,11 @@ use tokio::{
 };
 use uuid::Uuid;
 
-pub use self::debug::{DebugHandle, Order, Report};
+use self::lend::Lending;
+pub use self::{
+    debug::{DebugHandle, Order, Report},
+    lend::can_be_lent,
+};
 
 use crate::journal::{Journal, Note, Writer};
 
@@ -64,6 +69,8 @@ pub type Job<T> = oneshot::Receiver<T>;
 pub struct Backend {
     runtime: Arc<Threads>,
     access: Arc<Access>,
+    /// Not a part of the access, as the server has that itself.
+    lending: Arc<Lending>,
 }
 
 struct Threads(Option<Runtime>);
@@ -122,7 +129,7 @@ impl Backend {
             log: SqlLog::default(),
             debuggers: watch::Sender::default(),
         });
-        Ok(Self { runtime: Arc::new(Threads(Some(runtime))), access })
+        Ok(Self { runtime: Arc::new(Threads(Some(runtime))), access, lending: Arc::default() })
     }
 
     /// What the app has run since it was started, the newest first.

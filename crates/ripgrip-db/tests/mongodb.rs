@@ -6,8 +6,8 @@
 use std::time::{Duration, Instant};
 
 use ripgrip_db::{
-    Credentials, DataSource, DbObject, Engine, ErrorKind, ObjectKind, ResultSet, Session, TableKind, Tunnels, Value,
-    Window, change,
+    Collector, Credentials, DataSource, DbObject, Engine, ErrorKind, ObjectKind, Reader, ResultSet, Session, TableKind,
+    Tunnels, Value, Window, change,
     complete::complete,
     condition::{both, conditions},
     documents::{Content, DocumentImport, Empty, Field, json_documents},
@@ -406,4 +406,33 @@ async fn asks_again_for_a_wrong_password() {
     let credentials = Credentials { password: Some("wrong".into()), ..Credentials::default() };
     let error = Session::connect(&source(""), &credentials, &Tunnels::default()).await.err().unwrap();
     assert_eq!(error.kind, ErrorKind::Auth);
+}
+
+async fn read(reader: &mut Reader, sql: &str, limit: usize, time: Duration) -> ripgrip_db::Result<Vec<ResultSet>> {
+    let mut rows = Collector::new(Window::first(limit));
+    reader.read(sql, limit, &mut rows, time).await?;
+    Ok(rows.results)
+}
+
+/// What an AI tool may do.
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_reader_reads_and_changes_nothing() {
+    let time = Duration::from_secs(20);
+    let mut own = with_documents("robot", r#"{_id: 1, status: "new"}, {_id: 2, status: "paid"}"#).await;
+    let source = DataSource { read_only: true, ..source("robot") };
+    let mut reader = Reader::new(connect(&source).await).unwrap();
+    let found = read(&mut reader, r#"db.orders.find({status: "new"})"#, 100, time).await.unwrap().remove(0);
+    assert_eq!(found.rows.len(), 1);
+    let refused = [
+        "db.orders.deleteMany({})",
+        r#"db.orders.aggregate([{$out: "copied"}])"#,
+        "db.dropDatabase()",
+        "use other",
+        r#"db.runCommand({delete: "orders", deletes: [{q: {}, limit: 0}]})"#,
+    ];
+    for command in refused {
+        read(&mut reader, command, 100, time).await.expect_err(command);
+    }
+    assert_eq!(rows(&mut own, "db.orders.find()", Window::ALL).await.rows.len(), 2);
 }

@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    Console, CsvStyle, DataSource, DbError, ErrorKind, HiddenSchemas, Result, Settings, Store, complete::Template,
-    store::write_atomic,
+    AiAccess, Console, CsvStyle, DataSource, DbError, ErrorKind, HiddenSchemas, Result, Settings, Store,
+    complete::Template, store::write_atomic,
 };
 
 /// Goes up when an older app would misunderstand the file.
@@ -83,8 +83,13 @@ impl Portable {
         }
         Ok(Self {
             ripgrip: FORMAT,
-            // Another computer has its programs in other places.
-            settings: Some(Settings { templates: Vec::new(), programs: BTreeMap::new(), ..settings.clone() }),
+            // Another computer has its programs in other places. What AI tools may read there is a new decision.
+            settings: Some(Settings {
+                templates: Vec::new(),
+                programs: BTreeMap::new(),
+                ai: AiAccess::default(),
+                ..settings.clone()
+            }),
             templates: settings.templates.clone(),
             sources: sources.to_vec(),
             hidden_schemas: hidden_schemas.clone(),
@@ -171,6 +176,7 @@ impl Portable {
             let kept: Vec<CsvStyle> = old.csv_styles.into_iter().filter(is_new).collect();
             settings.csv_styles.extend(kept);
             settings.programs = old.programs;
+            settings.ai = old.ai;
         }
         added.templates = self.templates.len();
         for template in self.templates {

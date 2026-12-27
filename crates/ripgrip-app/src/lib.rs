@@ -6,6 +6,7 @@
 
 mod about;
 mod action;
+mod ai_tools;
 mod app;
 mod attribute_dialog;
 mod backend;

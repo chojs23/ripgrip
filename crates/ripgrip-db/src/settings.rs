@@ -10,7 +10,7 @@ use ripgrip_sql::{ParameterStyles, Style};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CsvStyle, Display, Proxy, Result, Store,
+    AiAccess, CsvStyle, Display, Proxy, Result, Store,
     complete::Template,
     store::{read_optional, write_atomic},
 };
@@ -55,6 +55,7 @@ pub struct Settings {
     pub csv_styles: Vec<CsvStyle>,
     /// Where the user has found programs such as `pg_dump`, by their names.
     pub programs: BTreeMap<String, PathBuf>,
+    pub ai: AiAccess,
     /// Whether one click on a table in the explorer shows it, in a tab that the next one takes
     /// over. Each click runs a query, so this is off at first.
     pub preview_tabs: bool,
@@ -264,6 +265,7 @@ impl Default for Settings {
             templates: Vec::new(),
             csv_styles: Vec::new(),
             programs: BTreeMap::new(),
+            ai: AiAccess::default(),
             proxy: None,
             tell_after: Some(10),
             explorer: ExplorerLook::default(),

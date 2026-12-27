@@ -3,6 +3,8 @@
 //! The server tests need `docker compose up -d --wait` and run with
 //! `cargo test -p ripgrip-db -- --include-ignored`.
 
+use std::time::Duration;
+
 use aws_sdk_dynamodb::{
     Client,
     config::{BehaviorVersion, Credentials as Key, Region},
@@ -12,8 +14,8 @@ use aws_sdk_dynamodb::{
     },
 };
 use ripgrip_db::{
-    Credentials, DataSource, DbObject, Engine, ErrorKind, Finish, ObjectKind, ResultSet, Session, TableKind, Tunnels,
-    Value, Window,
+    Collector, Credentials, DataSource, DbObject, Engine, ErrorKind, Finish, ObjectKind, Reader, ResultSet, Session,
+    TableKind, Tunnels, Value, Window,
     complete::complete,
     edit::{EditTarget, NewValue, RowChange, RowKey, read_cell, table_query},
     export::{FileExporter, FileFormat, Format},
@@ -293,4 +295,26 @@ async fn a_read_only_source_changes_nothing() {
 async fn asks_for_the_secret_of_an_access_key() {
     let error = Session::connect(&source("x"), &Credentials::default(), &Tunnels::default()).await.err().unwrap();
     assert_eq!(error.kind, ErrorKind::Auth);
+}
+
+async fn read(reader: &mut Reader, sql: &str, limit: usize, time: Duration) -> ripgrip_db::Result<Vec<ResultSet>> {
+    let mut rows = Collector::new(Window::first(limit));
+    reader.read(sql, limit, &mut rows, time).await?;
+    Ok(rows.results)
+}
+
+/// What an AI tool may do.
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_reader_reads_and_changes_nothing() {
+    let time = Duration::from_secs(20);
+    let mut own = with_table("robot").await;
+    run(&mut own, r#"INSERT INTO "music-shop" VALUE {'Artist': 'Ada', 'Year': 1}"#).await;
+    let source = DataSource { read_only: true, ..source("robot") };
+    let mut reader = Reader::new(connect(&source).await).unwrap();
+    let sql = r#"SELECT * FROM "music-shop""#;
+    assert_eq!(read(&mut reader, sql, 100, time).await.unwrap()[0].rows.len(), 1);
+    let refused = r#"DELETE FROM "music-shop" WHERE Artist = 'Ada' AND "Year" = 1"#;
+    read(&mut reader, refused, 100, time).await.unwrap_err();
+    assert_eq!(rows(&mut own, sql, Window::ALL).await.rows.len(), 1);
 }

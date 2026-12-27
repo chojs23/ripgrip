@@ -146,7 +146,11 @@ impl StatementList {
         cx: &mut App,
     ) {
         let statement = |entry: LogEntry| {
-            let mut about = vec![entry.source_name.to_string(), local_time(entry.started), time_taken(entry.took)];
+            let name = match &entry.asker {
+                Some(asker) => format!("{asker} · {}", entry.source_name),
+                None => entry.source_name.to_string(),
+            };
+            let mut about = vec![name.clone(), local_time(entry.started), time_taken(entry.took)];
             let has_failed = entry.ended.is_err();
             match entry.ended {
                 Ok(Some(count)) => about.push(counted(count, "row")),
@@ -157,7 +161,7 @@ impl StatementList {
                 sql: entry.sql,
                 source: entry.source,
                 engine: entry.engine,
-                note: entry.source_name.to_string(),
+                note: name,
                 about: about.join(" · "),
                 has_failed,
             }

@@ -10,9 +10,9 @@ use std::{
 };
 
 use ripgrip_db::{
-    Catalog, Charset, Column, ColumnInfo, Credentials, CsvStyle, DataSource, DbObject, Engine, ErrorKind, Finish,
-    ForeignKey, Index, LineBreak, ObjectKind, Outcome, ResultSet, RoutineKind, Session, Ssh, Store, TableKind,
-    TlsFiles, TlsMode, Tunnels, Value, ValueKind, Window,
+    Catalog, Charset, Collector, Column, ColumnInfo, Credentials, CsvStyle, DataSource, DbObject, Engine, ErrorKind,
+    Finish, ForeignKey, Index, LineBreak, ObjectKind, Outcome, Reader, ResultSet, RoutineKind, Session, SqlLog, Ssh,
+    Store, TableKind, TlsFiles, TlsMode, Tunnels, Value, ValueKind, Window,
     change::{self, Item, PartKind},
     compare::{Change, Comparison},
     compare_rows::{RowChanges, RowComparison, RowDifference, RowDifferences, compare_rows},
@@ -1490,6 +1490,113 @@ async fn shows_who_is_in_the_way(server: Server) {
     }
 }
 
+async fn read(reader: &mut Reader, sql: &str, limit: usize, time: Duration) -> ripgrip_db::Result<Vec<ResultSet>> {
+    let mut rows = Collector::new(Window::first(limit));
+    reader.read(sql, limit, &mut rows, time).await?;
+    Ok(rows.results)
+}
+
+/// What an AI tool may do. Each statement in the way of the user would do something if it ran.
+async fn a_reader_reads_and_changes_nothing(server: Server) {
+    const TIME: Duration = Duration::from_secs(20);
+    let fixture = Fixture::new(server).await;
+    let mut own = fixture.shop().await;
+    let mut source = DataSource { read_only: true, ..fixture.source.clone() };
+    if source.engine.is_postgres_like() {
+        source.startup = format!("SET search_path = {}", fixture.schema);
+    }
+    if source.engine == Engine::Mysql {
+        // One of the statements below is a single text for others, and two statements with this.
+        source.startup = "SET sql_mode = 'NO_BACKSLASH_ESCAPES'".into();
+    }
+    let log = SqlLog::default();
+    let mut session = connect(&source).await;
+    session.log_to(&log, &source);
+    let mut reader = Reader::new(session).unwrap();
+    reader.on_behalf_of("robot");
+
+    let sql = "SELECT id, email FROM customers ORDER BY id;";
+    let found = read(&mut reader, sql, 1, TIME).await.unwrap().remove(0);
+    assert_eq!((found.rows[0][1].display(), found.has_more), (Some("ada@example.com".into()), true));
+    assert!(reader.catalog(TIME).await.unwrap().table(None, "big_orders").is_some());
+    let plan = reader.plan("SELECT * FROM orders WHERE total > 5", TIME).await.unwrap();
+    assert!(plan.text.contains("orders"), "{}", plan.text);
+
+    let write = "INSERT INTO customers (email) VALUES ('x')";
+    let mut refused = vec![write.to_owned(), "DELETE FROM customers".into(), format!("SELECT 1; {write}")];
+    let more: &[&str] = match server {
+        Server::Sqlite => &["PRAGMA user_version = 5", "ATTACH 'other.db' AS other"],
+        Server::Postgres | Server::Cockroach => {
+            let body = "INSERT INTO customers (email) VALUES ('x') RETURNING id";
+            run(&mut own, &format!("CREATE FUNCTION add_one() RETURNS INT LANGUAGE sql AS $$ {body} $$")).await;
+            run(&mut own, "CREATE SEQUENCE numbers").await;
+            &[
+                "SELECT add_one()",
+                "SELECT nextval('numbers')",
+                "WITH gone AS (DELETE FROM customers RETURNING id) SELECT * FROM gone",
+                "SELECT * INTO copied FROM customers",
+                "SELECT * FROM customers FOR UPDATE",
+                "SELECT set_config('default_transaction_read_only', 'off', false)",
+                "SET default_transaction_read_only = off",
+                "SELECT pg_catalog . \"pg_terminate_backend\" /* */ (1)",
+                "SELECT U&\"pg\\005fterminate_backend\"(1)",
+                "SELECT pg_advisory_lock(1)",
+                "COMMIT",
+            ]
+        }
+        Server::Mysql | Server::Mariadb => {
+            let body = "BEGIN INSERT INTO customers (email) VALUES ('x'); RETURN 1; END";
+            run(&mut own, &format!("CREATE FUNCTION add_one() RETURNS INT READS SQL DATA {body}")).await;
+            &[
+                "SELECT add_one()",
+                "SELECT 1 /*!; DELETE FROM customers */",
+                "SELECT '\\'; DELETE FROM customers; -- '",
+                "SELECT * FROM customers INTO OUTFILE '/tmp/customers'",
+                "SELECT * FROM customers FOR UPDATE",
+                "SELECT get_lock('a', 1)",
+                "KILL (SELECT 1)",
+                "SET SESSION TRANSACTION READ WRITE",
+            ]
+        }
+        Server::Mssql => &[
+            "SELECT 1 DELETE FROM customers",
+            "SELECT 1 COMMIT DELETE FROM customers",
+            "SELECT * INTO copied FROM customers",
+            "SELECT * FROM customers WITH (XLOCK)",
+            "SELECT 1 EXEC sp_configure",
+            "SELECT 1 REVERT",
+            "SELECT * FROM OPENQUERY(other, 'DELETE FROM customers')",
+        ],
+    };
+    refused.extend(more.iter().map(|sql| (*sql).to_owned()));
+    for sql in &refused {
+        let result = read(&mut reader, sql, 100, TIME).await;
+        assert!(result.is_err(), "{sql}\n{result:?}");
+    }
+    assert_eq!(rows(&mut own, "SELECT COUNT(*) FROM customers").await[0][0].as_deref(), Some("2"));
+    assert_eq!(read(&mut reader, sql, 100, TIME).await.unwrap()[0].rows.len(), 2);
+
+    let entries = log.entries();
+    let of_robot: Vec<_> = entries.iter().filter(|entry| entry.asker.as_deref() == Some("robot")).collect();
+    for sql in &refused {
+        assert!(of_robot.iter().any(|entry| entry.sql.contains(sql.trim_end_matches(';'))), "{sql}");
+    }
+
+    let slow = match server {
+        Server::Sqlite => "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) FROM n",
+        Server::Mssql => "SELECT COUNT_BIG(*) FROM sys.all_columns a, sys.all_columns b, sys.all_columns c",
+        // `SLEEP` has an answer when it is stopped, and no error.
+        Server::Mysql | Server::Mariadb => {
+            "SELECT COUNT(a.id + b.id + c.id + d.id) FROM information_schema.collations a, information_schema.collations b,
+             information_schema.collations c, information_schema.collations d"
+        }
+        Server::Postgres | Server::Cockroach => "SELECT pg_sleep(30)",
+    };
+    let started = Instant::now();
+    read(&mut reader, slow, 100, Duration::from_millis(300)).await.unwrap_err();
+    assert!(started.elapsed() < Duration::from_secs(10));
+}
+
 /// Two statements of a console and one of a grid. Somebody else changes a row again before the user wants all
 /// of them back.
 async fn puts_back_the_rows_that_statements_have_changed(server: Server) {
@@ -2030,6 +2137,7 @@ for_each_engine!(
     exports_to_excel,
     tells_how_it_is_doing,
     shows_who_is_in_the_way,
+    a_reader_reads_and_changes_nothing,
     puts_back_the_rows_that_statements_have_changed,
     forgets_the_rows_of_a_transaction_that_was_undone,
     stops_queries_and_sessions,

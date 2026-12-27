@@ -26,6 +26,8 @@ pub struct LogEntry {
     pub took: Duration,
     pub source: Uuid,
     pub source_name: Arc<str>,
+    /// The AI tool that has asked for it. `None` for the user and for the app itself.
+    pub asker: Option<Arc<str>>,
     pub engine: Engine,
     pub sql: String,
     /// The number of rows if there is one, or what went wrong.
@@ -99,12 +101,14 @@ pub(crate) struct SessionLog {
     source: Uuid,
     source_name: Arc<str>,
     engine: Engine,
+    pub asker: Option<Arc<str>>,
     pub on_step: Option<OnStep>,
 }
 
 impl SessionLog {
     pub fn new(log: SqlLog, source: &DataSource) -> Self {
-        Self { log, source: source.id, source_name: source.title().into(), engine: source.engine, on_step: None }
+        let (source, source_name, engine) = (source.id, source.title().into(), source.engine);
+        Self { log, source, source_name, engine, asker: None, on_step: None }
     }
 
     /// Tells that a statement runs. [`Self::add`] has to follow.
@@ -137,6 +141,7 @@ impl SessionLog {
             took,
             source: self.source,
             source_name: self.source_name.clone(),
+            asker: self.asker.clone(),
             engine: self.engine,
             sql: sql.into_owned(),
             ended: ended.map(|answer| answer.count()).map_err(|error| error.message.clone()),

@@ -161,6 +161,13 @@ impl Connection {
         Ok(status.is_some_and(is_free))
     }
 
+    /// Fails if this is not exactly one statement that the server understands. It does not run.
+    pub async fn prepare(&mut self, sql: &str) -> Result<()> {
+        let Some(conn) = &mut self.conn else { return Err(connection_error("The connection was closed")) };
+        let statement = conn.prep(sql).await.map_err(error)?;
+        conn.close(statement).await.map_err(error)
+    }
+
     /// Runs a `KILL` for another session. Returns `false` if there is no such session any more.
     pub async fn kill(&mut self, command: &str) -> Result<bool> {
         let Some(conn) = &mut self.conn else { return Err(connection_error("The connection was closed")) };

@@ -18,6 +18,7 @@
 //! - [`svg`]: what the pictures of diagrams and charts share
 //! - [`keys`]: what there is in Redis, which has none of the above
 
+mod ai;
 mod askpass;
 mod aws;
 mod bookmarks;
@@ -104,6 +105,7 @@ mod unfinished;
 mod value;
 mod versions;
 
+pub use ai::AiAccess;
 pub use askpass::answer_ssh;
 pub use bookmarks::{Bookmark, MarkedLine, sort_bookmarks};
 pub use catalog::{Catalog, ColumnInfo, ForeignKey, Index, Routine, RoutineKind, Schema, Table, TableKind};
@@ -118,7 +120,7 @@ pub use panels::{Panel, PanelLayout, Side};
 pub use plan::{Actual, Plan, Step};
 pub use proxy::{Proxy, ProxyKind, ProxyLogin};
 pub use secrets::{Credentials, KeychainSecrets, MemorySecrets, Secret, SecretStore};
-pub use session::{Canceller, Finish, Flow, Outcome, Session, Sink};
+pub use session::{Canceller, Finish, Flow, Outcome, Reader, Session, Sink};
 pub use settings::{
     AfterClosing, CODE_SIZES, Colors, EditorLook, ExplorerLook, Keymap, Keys, Language, Look, Parameters, RunScope,
     Settings,

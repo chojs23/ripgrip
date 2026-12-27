@@ -2,6 +2,7 @@
 //!
 //! Set `RIPGRIP_SCREENSHOTS` to a folder to get a picture of each step.
 
+mod ai_tools;
 mod chart;
 mod clause_fields;
 mod cloud;

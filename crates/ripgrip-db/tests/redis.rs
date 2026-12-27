@@ -6,7 +6,8 @@
 use std::{collections::BTreeSet, time::Duration};
 
 use ripgrip_db::{
-    Credentials, DataSource, Engine, ErrorKind, Finish, ResultSet, Session, TlsFiles, TlsMode, Tunnels, Value, Window,
+    Collector, Credentials, DataSource, Engine, ErrorKind, Finish, Reader, ResultSet, Session, TlsFiles, TlsMode,
+    Tunnels, Value, Window,
     channels::{self, Heard},
     complete::complete,
     export::{FileExporter, FileFormat, Format},
@@ -491,4 +492,26 @@ async fn listens_to_channels() {
     let mut session = connect(&DataSource { read_only: true, ..source(27) }).await;
     let error = session.publish(b"my news", "hello").await.unwrap_err();
     assert!(error.message.ends_with("this data source is read-only"), "{error}");
+}
+
+async fn read(reader: &mut Reader, sql: &str, limit: usize, time: Duration) -> ripgrip_db::Result<Vec<ResultSet>> {
+    let mut rows = Collector::new(Window::first(limit));
+    reader.read(sql, limit, &mut rows, time).await?;
+    Ok(rows.results)
+}
+
+/// What an AI tool may do.
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_reader_reads_and_changes_nothing() {
+    let time = Duration::from_secs(20);
+    let mut own = with_keys(30, &["SET a 1", "RPUSH list x y"]).await;
+    let source = DataSource { read_only: true, ..source(30) };
+    let mut reader = Reader::new(connect(&source).await).unwrap();
+    assert_eq!(read(&mut reader, "LRANGE list 0 -1", 1, time).await.unwrap()[0].rows.len(), 1);
+    let refused = ["SET a 2", "DEL a", "KEYS *", "CONFIG GET *", "EVAL_RO 'return 1' 0", "SELECT 0", "GET a\nDEL a"];
+    for command in refused {
+        read(&mut reader, command, 100, time).await.expect_err(command);
+    }
+    assert_eq!(run(&mut own, "GET a").await[1], "1");
 }
