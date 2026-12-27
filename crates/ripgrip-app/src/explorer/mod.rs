@@ -40,7 +40,9 @@ use crate::{
     panel::panel_bar,
     settings::{self, settings},
     theme::{TEXT, dp, palette},
-    widgets::{MenuKey, TreeRow, dragged_label, icon_button, opens_menu, show_start, spoken, tree_list, tree_row},
+    widgets::{
+        MenuKey, TreeRow, dragged_label, icon_button, opens_menu, show_start, spoken, tall_menu, tree_list, tree_row,
+    },
     workspace::{FirstLoaded, Workspace},
 };
 
@@ -600,7 +602,8 @@ impl Explorer {
                     true => &chosen[..],
                     false => std::slice::from_ref(&menu_node),
                 };
-                context_menu(menu.action_context(focus.clone()), nodes, &workspace, emit, window, cx)
+                let menu = tall_menu(menu.action_context(focus.clone()), window);
+                context_menu(menu, nodes, &workspace, emit, window, cx)
             })
     }
 }

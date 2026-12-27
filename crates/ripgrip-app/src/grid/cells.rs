@@ -31,7 +31,7 @@ use crate::{
     action::size_text,
     language::{counted, tr},
     theme::{SMALL_TEXT, code_font, code_row_height, code_text, dp, palette, text_font},
-    widgets::{MenuKey, icon_button},
+    widgets::{MenuKey, icon_button, tall_menu},
 };
 
 const MIN_WIDTH: f32 = 40.;
@@ -597,7 +597,7 @@ impl<M: GridModel> TableDelegate for Cells<M> {
         // selection already shows what the menu acts on.
         let table = cx.entity();
         cx.defer(move |cx| table.update(cx, |table, cx| table.set_right_clicked_row(None, cx)));
-        self.cell_menu(menu, window, cx)
+        self.cell_menu(tall_menu(menu, window), window, cx)
     }
 
     fn render_empty(&mut self, _: &mut Window, _: &mut Context<TableState<Self>>) -> impl IntoElement {

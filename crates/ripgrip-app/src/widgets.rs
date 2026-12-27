@@ -222,6 +222,12 @@ pub fn dragged_label(label: SharedString, cx: &App) -> Div {
         .child(label)
 }
 
+/// Lets a long menu have the whole height of the window. Otherwise it would end at half of it, and
+/// hide its last entries.
+pub fn tall_menu(menu: PopupMenu, window: &Window) -> PopupMenu {
+    menu.max_h(window.viewport_size().height - px(24.))
+}
+
 /// Makes a button open a menu.
 pub fn opens_menu(
     button: Button,
