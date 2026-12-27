@@ -3,10 +3,11 @@
 use std::time::{Duration, SystemTime};
 
 use gpui_kit::{
-    App, Context, EventEmitter, FocusHandle, Focusable, IntoElement, Render, Role, SharedString, Task, Window,
+    App, ClickEvent, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, Hsla, IntoElement, Render, Role,
+    SharedString, Subscription, Task, Window,
     assets::IconName,
     base::TestSupportExt as _,
-    component::{Icon, h_flex, v_flex},
+    component::{Disableable as _, Icon, Sizable as _, button::Button, h_flex, v_flex},
     div,
     prelude::{FluentBuilder as _, *},
 };
@@ -14,11 +15,13 @@ use ripgrip_db::Panel;
 
 use crate::{
     action::{Action, Status},
-    language::tr,
+    backend::Command,
+    console_session::{ConsoleSession, Sessions},
+    language::{time_span, tr},
     panel::panel_bar,
     statement_list::ago,
     theme::{SMALL_TEXT, TEXT, dp, palette},
-    widgets::{icon_button, spoken},
+    widgets::{Control, icon_button, small_text, spoken},
 };
 
 const MAX_NOTICES: usize = 200;
@@ -37,6 +40,7 @@ pub struct Notifications {
     unread: usize,
     focus: FocusHandle,
     _ticker: Task<()>,
+    _sessions_changed: Subscription,
 }
 
 impl EventEmitter<Action> for Notifications {}
@@ -57,7 +61,9 @@ impl Notifications {
                 }
             }
         });
-        Self { list: Vec::new(), unread: 0, focus: cx.focus_handle(), _ticker: ticker }
+        let sessions_changed = cx.observe_global::<Sessions>(|_, cx| cx.notify());
+        let (list, focus) = (Vec::new(), cx.focus_handle());
+        Self { list, unread: 0, focus, _ticker: ticker, _sessions_changed: sessions_changed }
     }
 
     pub fn add(&mut self, status: Status, cx: &mut Context<Self>) {
@@ -73,6 +79,44 @@ impl Notifications {
         (!new.is_empty()).then(|| new.iter().any(|notice| notice.status.is_error))
     }
 
+    /// Is there for as long as the transaction, so it is not in the list.
+    fn open_transaction(session: &Entity<ConsoleSession>, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = palette(cx);
+        let open = session.read(cx);
+        let title = SharedString::from(open.transaction_title(cx));
+        let (time, is_busy, origin) = (time_span(open.open_for(cx).unwrap_or_default()), open.is_busy, open.origin());
+        let show = || {
+            cx.listener(move |_, _: &ClickEvent, _, cx| {
+                if let Some(origin) = origin {
+                    cx.emit(Action::GoTo(origin));
+                }
+            })
+        };
+        let end = |label: &'static str, command: fn() -> Command| {
+            // A button must not keep the transaction of a closed console.
+            let session = session.downgrade();
+            Button::new(label).label(label).small().disabled(is_busy).on_click(move |_, _, cx| {
+                let _ = session.update(cx, |session, _| session.end_transaction(command()));
+            })
+        };
+        let buttons = h_flex()
+            .flex_wrap()
+            .gap(dp(6.))
+            .mt(dp(4.))
+            .child(end(tr!("Commit"), || Command::Commit))
+            .child(end(tr!("Roll Back"), || Command::Rollback))
+            .child(Button::new("show").label(tr!("Show")).small().on_click(show()));
+        let texts = v_flex()
+            .id("texts")
+            .gap(dp(2.))
+            .cursor_pointer()
+            .on_click(show())
+            .child(title.clone())
+            .child(small_text(tr!("Open for {time}", time), colors.text_faint));
+        line(("transaction", session.entity_id()).into(), title, IconName::TriangleAlert, colors.warning, cx)
+            .child(v_flex().flex_1().min_w_0().child(texts).child(buttons))
+    }
+
     fn notice(&self, index: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = palette(cx);
         let Notice { status, at } = &self.list[index];
@@ -85,19 +129,8 @@ impl Notifications {
         let copy = icon_button(IconName::Copy, tr!("Copy"), true, cx)
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(Action::Copy(copied.clone()))));
         let seconds = at.elapsed().map_or(0, |time| time.as_secs());
-        h_flex()
-            .id(index)
-            .role(Role::ListItem)
-            .aria_label(text.clone())
-            .test_support()
+        line(index.into(), text.clone(), icon, tint, cx)
             .group("notice")
-            .items_start()
-            .gap(dp(8.))
-            .px(dp(12.))
-            .py(dp(8.))
-            .border_b_1()
-            .border_color(colors.border)
-            .child(Icon::new(icon).size(dp(15.)).mt(dp(2.)).flex_none().text_color(tint))
             .child(
                 v_flex()
                     .flex_1()
@@ -110,6 +143,22 @@ impl Notifications {
     }
 }
 
+/// A line of the list, with nothing but its icon yet.
+fn line(id: ElementId, label: SharedString, icon: IconName, tint: Hsla, cx: &App) -> impl Control + use<> {
+    h_flex()
+        .id(id)
+        .role(Role::ListItem)
+        .aria_label(label)
+        .test_support()
+        .items_start()
+        .gap(dp(8.))
+        .px(dp(12.))
+        .py(dp(8.))
+        .border_b_1()
+        .border_color(palette(cx).border)
+        .child(Icon::new(icon).size(dp(15.)).mt(dp(2.)).flex_none().text_color(tint))
+}
+
 impl Render for Notifications {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.unread = 0;
@@ -120,7 +169,10 @@ impl Render for Notifications {
                 cx.notify();
             },
         ));
-        let rows: Vec<_> = (0..self.list.len()).map(|index| self.notice(index, cx)).collect();
+        let open = ConsoleSession::forgotten(cx);
+        let open = open.iter().map(|session| Self::open_transaction(session, cx).into_any_element());
+        let mut rows: Vec<_> = open.collect();
+        rows.extend((0..self.list.len()).map(|index| self.notice(index, cx).into_any_element()));
         let empty = spoken(tr!("No messages yet")).p(dp(12.)).text_color(colors.text_faint);
         v_flex()
             .id("notifications")

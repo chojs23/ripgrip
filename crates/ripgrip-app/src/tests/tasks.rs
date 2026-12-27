@@ -4,7 +4,7 @@ use gpui_kit::SystemNotificationResponse;
 use ripgrip_db::Settings;
 
 use super::*;
-use crate::{app::answer, tasks::Origin};
+use crate::{app::answer, console_session::ConsoleSession, tasks::Origin};
 
 #[test]
 fn work_goes_on_without_its_dialog_until_it_is_stopped() {
@@ -49,6 +49,25 @@ fn a_notification_of_the_system_leads_to_the_tab() {
     let response = SystemNotificationResponse { tag: Origin::Tab(tab).tag(), action_id: None };
     app.act(|_, cx| answer(&response, cx));
     app.until_role(Role::ColumnHeader, "total");
+}
+
+#[test]
+fn the_system_tells_about_a_transaction_that_was_left_open() {
+    let mut app = Driver::start_behind(Driver::folder_with(&[("shop", SHOP)]), MemorySecrets::default());
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    app.key("secondary-shift-l");
+    app.until_label("SQL");
+    app.type_text("BEGIN");
+    app.key("secondary-enter");
+    app.until_ready("Commit");
+    app.open_tree_item("orders");
+    app.until_role(Role::ColumnHeader, "total");
+    app.cx.advance_clock(Duration::from_secs(300));
+    let origin = app.act(|_, cx| ConsoleSession::forgotten(cx)[0].read(cx).origin()).unwrap();
+    let response = SystemNotificationResponse { tag: origin.tag(), action_id: None };
+    app.act(|_, cx| answer(&response, cx));
+    app.until_label("Tx: Auto");
 }
 
 #[test]

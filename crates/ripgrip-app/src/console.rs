@@ -11,11 +11,13 @@ use gpui_kit::{
     AnyElement, AnyWindowHandle, App, Context, Div, Entity, EntityId, EventEmitter, SharedString, Subscription, Task,
     Window,
     assets::IconName,
+    base::TestSupportExt as _,
     component::{
         Sizable as _, Size,
         button::{Button, ButtonVariants as _},
         input::Rope,
         menu::PopupMenuItem,
+        tooltip::Tooltip,
     },
     div,
     prelude::{FluentBuilder as _, *},
@@ -38,7 +40,7 @@ use crate::{
     editor::{Changed, PlaceId, SqlEditor},
     files::SqlFile,
     journal::Journal,
-    language::{self, counted, tr},
+    language::{self, counted, time_span, tr},
     log_lines::LogKind,
     output::{Output, Pane},
     parameters::{Answers, ParameterDialog},
@@ -50,10 +52,10 @@ use crate::{
     statement_output::{OutputRequest, StatementOutput},
     table_tab::read_only_mark,
     tasks::{LongTask, Origin},
-    theme::{dp, palette},
+    theme::{SMALL_TEXT, dp, palette},
     widgets::{
-        Question, ask, ask_showing, icon_button, long_menu, opens_menu, small_text, spinner, tinted_icon_button,
-        toggle_button, toolbar, toolbar_separator,
+        Question, ask, ask_showing, icon_button, long_menu, opens_menu, small_text, speaks, spinner,
+        tinted_icon_button, toggle_button, toolbar, toolbar_separator,
     },
     workspace::Workspace,
 };
@@ -362,7 +364,7 @@ impl ConsoleTab {
     pub fn unsaved(&self, cx: &App) -> Option<String> {
         let name = self.name();
         let session = self.session.read(cx);
-        if session.in_transaction {
+        if session.in_transaction() {
             return Some(match session.users().len() {
                 0 | 1 => tr!("Closing {name} rolls back its open transaction.", name),
                 _ => tr!("Closing {name} rolls back the open transaction of its session.", name),
@@ -381,7 +383,7 @@ impl ConsoleTab {
 
     /// Whether the text of a file is all that closing this tab would lose.
     pub fn loses_only_text(&self, cx: &App) -> bool {
-        self.is_unsaved_file() && !self.session.read(cx).in_transaction && self.unsaved_edits(cx) == 0
+        self.is_unsaved_file() && !self.session.read(cx).in_transaction() && self.unsaved_edits(cx) == 0
     }
 
     /// Goes on with text that is not in the file yet.
@@ -597,7 +599,7 @@ impl ConsoleTab {
     /// is open.
     fn use_next_source(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let session = self.session.read(cx);
-        if self.run.is_some() || session.is_busy || session.in_transaction {
+        if self.run.is_some() || session.is_busy || session.in_transaction() {
             return;
         }
         if let Some(source) = self.next_source.take() {
@@ -916,7 +918,7 @@ impl ConsoleTab {
         }
     }
 
-    fn name(&self) -> String {
+    pub fn name(&self) -> String {
         match &self.document {
             Document::Console(console) => console.name.clone(),
             Document::File(file) => file.name(),
@@ -1280,7 +1282,7 @@ impl ConsoleTab {
         let colors = palette(cx);
         let (running, busy) = (self.is_running(), self.session.read(cx).is_busy);
         let session = self.session.read(cx);
-        let pending = session.in_transaction && !session.is_busy;
+        let pending = session.in_transaction() && !session.is_busy;
         let (is_relational, has_plans) = (self.source.engine.is_relational(), self.has_plans());
         let execute = tinted_icon_button(IconName::Play, tr!("Execute"), !busy, colors.success, cx);
         let cancel = tinted_icon_button(IconName::Square, tr!("Cancel Running Statement"), running, colors.danger, cx);
@@ -1298,6 +1300,18 @@ impl ConsoleTab {
             }));
         let commit = icon_button(IconName::Check, tr!("Commit"), pending, cx);
         let roll_back = icon_button(IconName::Undo2, tr!("Roll Back"), pending, cx);
+        let limit = settings(cx).tell_transaction_after;
+        let age = session.open_for(cx).filter(|seconds| *seconds > 0).map(|seconds| {
+            let is_long = limit.is_some_and(|limit| seconds >= limit.into());
+            let time = time_span(seconds);
+            let label = tr!("Open for {time}", time);
+            speaks(div().id("transaction-age"), label.clone())
+                .test_support()
+                .text_size(SMALL_TEXT)
+                .text_color(if is_long { colors.warning } else { colors.text_muted })
+                .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+                .child(time)
+        });
         let elapsed = self.run.as_ref().map(|run| format!("{:.1} s", run.started.elapsed().as_secs_f32()));
         toolbar(cx)
             .child(execute.on_click(cx.listener(|tab, _, window, cx| tab.execute(settings(cx).run_scope, window, cx))))
@@ -1318,10 +1332,10 @@ impl ConsoleTab {
                     .child(self.transaction_menu(cx))
                     .child(commit.on_click(cx.listener(|tab, _, _, cx| tab.tell(Command::Commit, cx))))
                     .child(roll_back.on_click(cx.listener(|tab, _, _, cx| tab.tell(Command::Rollback, cx))))
+                    .children(age)
             })
             .when_some(elapsed, |bar, elapsed| {
-                bar.child(spinner(cx))
-                    .child(div().text_size(crate::theme::SMALL_TEXT).text_color(colors.text_muted).child(elapsed))
+                bar.child(spinner(cx)).child(div().text_size(SMALL_TEXT).text_color(colors.text_muted).child(elapsed))
             })
             .child(div().flex_1())
             .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
@@ -1448,7 +1462,7 @@ impl ConsoleTab {
 
     fn choose_session(&mut self, session: Option<Entity<ConsoleSession>>, window: &mut Window, cx: &mut Context<Self>) {
         let old = self.session.read(cx);
-        if old.in_transaction && old.users().len() == 1 {
+        if old.in_transaction() && old.users().len() == 1 {
             return cx.emit(Action::error(tr!("Commit or roll back the open transaction first")));
         }
         let session = session

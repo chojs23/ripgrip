@@ -70,6 +70,9 @@ pub struct Settings {
     /// The system tells about the end of work that took this many seconds, while the user is in
     /// another app. `None` for never.
     pub tell_after: Option<u32>,
+    /// The user hears about a transaction of a console that nobody has used for this many seconds.
+    /// `None` for never.
+    pub tell_transaction_after: Option<u32>,
     pub explorer: ExplorerLook,
     /// Whether the folders of the keys are shown next to them, for Redis.
     pub key_folders: bool,
@@ -271,6 +274,7 @@ impl Default for Settings {
             mcp: McpAccess::default(),
             proxy: None,
             tell_after: Some(10),
+            tell_transaction_after: Some(300),
             explorer: ExplorerLook::default(),
             key_folders: false,
             keymap: Keymap::default(),

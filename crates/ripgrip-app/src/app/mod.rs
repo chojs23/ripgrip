@@ -76,6 +76,7 @@ use crate::{
     compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
     console::ConsoleTab,
+    console_session::Sessions,
     copy_dialog::CopyForm,
     csv_styles_dialog::CsvStylesDialog,
     data_search_tab::{DataSearchTab, SearchScope},
@@ -376,6 +377,7 @@ impl MainWindow {
                 app.save_bounds(window.window_bounds().get_bounds(), cx);
             }),
             cx.observe_global::<Tasks>(|_, cx| cx.notify()),
+            cx.observe_global::<Sessions>(|_, cx| cx.notify()),
             cx.observe_global::<McpServer>(|_, cx| cx.notify()),
             cx.observe_global::<Bookmarks>(|app, cx| app.mark_lines(cx)),
             cx.on_app_quit(|app, cx| {
@@ -558,6 +560,7 @@ impl MainWindow {
                     ids.iter().for_each(|id| app.remove_source(*id, window, cx));
                 });
             }
+            Action::GoTo(origin) => Self::go_to_origin(*origin, cx),
             Action::ShowSource(id) => {
                 self.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(*id, cx));
                 self.show_panel(Panel::Explorer, true, window, cx);

@@ -1,19 +1,27 @@
 //! The session that a console runs its SQL in. Several consoles can share one, and then all of
 //! them see its open transaction and its temporary tables.
 
-use gpui_kit::{AnyWindowHandle, App, Context, Entity, EntityId, Global, WeakEntity, prelude::*};
+use std::time::{Duration, Instant};
+
+use gpui_kit::{AnyWindowHandle, App, Context, Entity, EntityId, Global, Subscription, Task, WeakEntity, prelude::*};
 use ripgrip_db::DataSource;
 
 use crate::{
     backend::{Command, Event, SessionHandle},
     console::ConsoleTab,
     journal::Journal,
+    language::{time_span, tr},
+    settings::{self, settings},
+    tasks::{Origin, Tasks},
     workspace::Workspace,
 };
 
-/// All sessions of consoles, in every window.
+const MINUTE: Duration = Duration::from_secs(60);
+
+/// All sessions of consoles, in every window. Those who watch this hear when a transaction begins,
+/// ends or was left open for long.
 #[derive(Default)]
-struct Sessions(Vec<WeakEntity<ConsoleSession>>);
+pub struct Sessions(Vec<WeakEntity<ConsoleSession>>);
 
 impl Global for Sessions {}
 
@@ -29,7 +37,7 @@ pub struct ConsoleSession {
     workspace: Entity<Workspace>,
     handle: SessionHandle,
     pub manual: bool,
-    pub in_transaction: bool,
+    transaction: Option<OpenTransaction>,
     /// A statement changed the structure, so the explorer has to load it again.
     pub schema_changed: bool,
     /// Works for one of the users. Until that is done, the others have to wait.
@@ -37,6 +45,16 @@ pub struct ConsoleSession {
     users: Vec<User>,
     /// Who hears what comes of the last command.
     asker: Option<User>,
+    _settings_changed: Subscription,
+}
+
+struct OpenTransaction {
+    since: Instant,
+    /// Runs out when nobody has used the transaction for long. `None` after that, as the user is
+    /// only told once.
+    reminder: Option<Task<()>>,
+    /// Draws the age again each minute.
+    _clock: Task<()>,
 }
 
 impl ConsoleSession {
@@ -47,12 +65,14 @@ impl ConsoleSession {
             workspace: workspace.clone(),
             handle: backend.session_of(cx.new(Journal::new), source, cx, Self::on_event),
             manual,
-            in_transaction: false,
+            transaction: None,
             schema_changed: false,
             is_busy: false,
             users: Vec::new(),
             asker: None,
+            _settings_changed: settings::observe(cx, Self::remind_later),
         });
+        session.update(cx, |_, cx| cx.on_release(|_, cx| _ = cx.default_global::<Sessions>()).detach());
         session.read(cx).handle.send(Command::SetManual(manual));
         let sessions = &mut cx.default_global::<Sessions>().0;
         sessions.retain(|session| session.upgrade().is_some());
@@ -63,10 +83,21 @@ impl ConsoleSession {
     /// The other sessions of this data source, each with the consoles that use it.
     pub fn others(session: &Entity<Self>, cx: &App) -> Vec<(Entity<Self>, Vec<Entity<ConsoleTab>>)> {
         let source = session.read(cx).source.id;
-        let all = cx.try_global::<Sessions>().into_iter().flat_map(|sessions| &sessions.0);
-        let others = all.filter_map(WeakEntity::upgrade).filter(|other| other != session);
+        let others = Self::all(cx).filter(|other| other != session);
         let others = others.filter(|other| other.read(cx).source.id == source);
         others.map(|other| (other.clone(), other.read(cx).users())).filter(|(_, users)| !users.is_empty()).collect()
+    }
+
+    /// Those with a transaction that was left open for long.
+    pub fn forgotten(cx: &App) -> Vec<Entity<Self>> {
+        let is_wanted = settings(cx).tell_transaction_after.is_some();
+        let is_told = |open: &OpenTransaction| open.reminder.is_none();
+        let told = Self::all(cx).filter(|session| session.read(cx).transaction.as_ref().is_some_and(is_told));
+        told.filter(|_| is_wanted).collect()
+    }
+
+    fn all(cx: &App) -> impl Iterator<Item = Entity<Self>> {
+        cx.try_global::<Sessions>().into_iter().flat_map(|sessions| &sessions.0).filter_map(WeakEntity::upgrade)
     }
 
     /// The open consoles that use it.
@@ -92,7 +123,7 @@ impl ConsoleSession {
         let old = std::mem::replace(&mut self.source, source.clone());
         let connects_anew = !old.connects_like(source);
         // Going back to automatic commits would commit what is open, and nobody has asked for that.
-        let has_other_mode = old.manual_commit != source.manual_commit && (connects_anew || !self.in_transaction);
+        let has_other_mode = old.manual_commit != source.manual_commit && (connects_anew || !self.in_transaction());
         if has_other_mode {
             self.manual = source.manual_commit;
         }
@@ -118,6 +149,7 @@ impl ConsoleSession {
 
     pub fn finish(&mut self, cx: &mut Context<Self>) {
         self.is_busy = false;
+        self.remind_later(cx);
         cx.notify();
     }
 
@@ -134,9 +166,79 @@ impl ConsoleSession {
         self.handle.cancel();
     }
 
+    // ------------------------------------------------------------------------
+    // The open transaction
+    // ------------------------------------------------------------------------
+
+    pub fn in_transaction(&self) -> bool {
+        self.transaction.is_some()
+    }
+
+    /// For how many seconds the transaction is open, without those of a minute that is not over.
+    pub fn open_for(&self, cx: &App) -> Option<u64> {
+        let age = cx.background_executor().now().saturating_duration_since(self.transaction.as_ref()?.since);
+        Some(age.as_secs() / 60 * 60)
+    }
+
+    /// Says where a transaction is open. Several consoles are one data source.
+    pub fn transaction_title(&self, cx: &App) -> String {
+        let name = match self.users().as_slice() {
+            [console] => console.read(cx).name(),
+            _ => self.source.title(),
+        };
+        tr!("Open transaction in {name}", name)
+    }
+
+    /// The console that has used it last, or another one if that is closed.
+    fn last_user(&self) -> Option<User> {
+        let asker = self.asker.as_ref().map(|user| user.console.entity_id());
+        let users = self.users.iter().filter(|user| user.console.upgrade().is_some());
+        users.max_by_key(|user| Some(user.console.entity_id()) == asker).cloned()
+    }
+
+    /// The tab to go to for what is open here.
+    pub fn origin(&self) -> Option<Origin> {
+        self.last_user().map(|user| Origin::Tab(user.console.entity_id()))
+    }
+
+    /// Commits or rolls back for somebody who is not in a console.
+    pub fn end_transaction(&mut self, command: Command) {
+        if let Some(user) = self.last_user() {
+            self.tell(command, user);
+        }
+    }
+
+    /// Starts to wait anew, as the transaction was just used.
+    fn remind_later(&mut self, cx: &mut Context<Self>) {
+        let Some(reminder) = self.transaction.as_mut().and_then(|open| open.reminder.as_mut()) else { return };
+        *reminder = match settings(cx).tell_transaction_after {
+            Some(seconds) => cx.spawn(async move |session, cx| {
+                cx.background_executor().timer(Duration::from_secs(seconds.into())).await;
+                let _ = session.update(cx, Self::remind);
+            }),
+            None => Task::ready(()),
+        };
+    }
+
+    fn remind(&mut self, cx: &mut Context<Self>) {
+        // The end of the statement starts the wait again.
+        let Some(open) = self.transaction.as_mut().filter(|_| !self.is_busy) else { return };
+        open.reminder = None;
+        cx.default_global::<Sessions>();
+        let is_away = settings(cx).tell_after.is_some() && cx.active_window().is_none();
+        if let Some((origin, seconds)) = self.origin().zip(self.open_for(cx)).filter(|_| is_away) {
+            let body = tr!("Open for {time}", time = time_span(seconds));
+            Tasks::tell(self.transaction_title(cx).into(), body.into(), origin, cx);
+        }
+    }
+
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
         if let Event::Transaction { open, .. } = &event {
-            self.in_transaction = *open;
+            if *open != self.in_transaction() {
+                self.transaction = open.then(|| OpenTransaction::begin(cx));
+                self.remind_later(cx);
+                cx.default_global::<Sessions>();
+            }
             // Other sessions only see the new structure after the commit.
             if !open && std::mem::take(&mut self.schema_changed) {
                 let id = self.source.id;
@@ -158,5 +260,19 @@ impl ConsoleSession {
                 console.update(cx, |console, cx| console.on_event(event, window, cx));
             });
         });
+    }
+}
+
+impl OpenTransaction {
+    fn begin(cx: &mut Context<ConsoleSession>) -> Self {
+        let clock = cx.spawn(async move |session, cx| {
+            loop {
+                cx.background_executor().timer(MINUTE).await;
+                if session.update(cx, |_, cx| cx.notify()).is_err() {
+                    return;
+                }
+            }
+        });
+        Self { since: cx.background_executor().now(), reminder: Some(Task::ready(())), _clock: clock }
     }
 }

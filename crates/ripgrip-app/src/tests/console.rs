@@ -76,12 +76,7 @@ fn consoles_share_a_session_and_its_transaction() {
     app.click("Tx: Auto");
     app.click_role(Role::MenuItem, "Tx: Manual");
     app.key("secondary-enter");
-    app.until("the button to commit", |window| {
-        window
-            .find_all_by_label("Commit")
-            .into_iter()
-            .find(|button| button.visible() && button.disabled() != Some(true))
-    });
+    app.until_ready("Commit");
     app.choose_in_menu(Role::TreeItem, "shop", "New Query Console");
     app.type_text("SELECT answer FROM mine");
     app.click("Own Session");
@@ -97,6 +92,30 @@ fn consoles_share_a_session_and_its_transaction() {
     app.click("Session of console_1");
     app.click_role(Role::MenuItem, "A Session of Its Own");
     app.until_label("Own Session");
+}
+
+#[test]
+fn a_transaction_that_was_left_open_is_rolled_back_from_its_notification() {
+    let mut app = Driver::open_editor("UPDATE customers SET city = 'Porto' WHERE id = 1|");
+    app.click("Tx: Auto");
+    app.click_role(Role::MenuItem, "Tx: Manual");
+    app.key("secondary-enter");
+    app.until_ready("Commit");
+    app.cx.advance_clock(Duration::from_secs(60));
+    app.until_label("Open for 1 min");
+    app.screenshot("open transaction");
+    app.open_tree_item("orders");
+    app.until_role(Role::ColumnHeader, "total");
+    app.cx.advance_clock(Duration::from_secs(240));
+    app.click_role(Role::Button, "Open transaction in console");
+    app.until_role(Role::ListItem, "Open transaction in console");
+    app.screenshot("transaction left open");
+    app.click("Show");
+    app.until_label("Tx: Manual");
+    app.screenshot("console of the transaction");
+    app.click("Roll Back");
+    app.until("no notification", |window| window.find_all_by_role(Role::ListItem).is_empty().then_some(()));
+    assert_eq!(app.scalar("SELECT city FROM customers WHERE id = 1"), "Seoul");
 }
 
 #[test]

@@ -96,9 +96,7 @@ fn consoles_start_with_the_transactions_of_their_data_source() {
     app.until_role(Role::Tab, "console_1");
     app.type_text("DELETE FROM orders WHERE id = 1");
     app.key("secondary-enter");
-    app.until("Commit", |window| {
-        window.find_all_by_label("Commit").into_iter().find(|e| e.visible() && e.disabled() != Some(true))
-    });
+    app.until_ready("Commit");
 
     // What is not committed yet stays the decision of the user.
     app.choose_in_menu(Role::TreeItem, "shop", "Properties…");

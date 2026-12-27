@@ -20,6 +20,7 @@ use ripgrip_db::{Charset, Engine, LineBreak, Panel, SavedTab, TabContent, TextFo
 
 use crate::{
     app::{MainWindow, OpenMcpServer, STATUS_BAR_HEIGHT},
+    console_session::ConsoleSession,
     editor::ToggleColumns,
     explorer::Spot,
     language::{counted, tr},
@@ -61,6 +62,7 @@ impl MainWindow {
             .children(self.path(cx))
             .child(text)
             .children(tasks(cx))
+            .children(open_transactions(cx))
             .children(mcp_server(cx))
             .children(self.column_mode(cx))
             .children(self.caret_place(cx))
@@ -182,6 +184,18 @@ fn mcp_server(cx: &mut Context<MainWindow>) -> Option<impl IntoElement + use<>> 
     };
     let label = text_button("mcp-server", text, color).text_size(SMALL_TEXT).flex_none();
     Some(label.on_click(|_, window, cx: &mut App| window.dispatch_action(Box::new(OpenMcpServer), cx)))
+}
+
+/// They keep their locks, wherever the user is now.
+fn open_transactions(cx: &mut Context<MainWindow>) -> Option<impl IntoElement + use<>> {
+    let text = match ConsoleSession::forgotten(cx).as_slice() {
+        [] => return None,
+        [session] => session.read(cx).transaction_title(cx),
+        several => counted(several.len(), "open transaction"),
+    };
+    let label = text_button("open-transactions", text, palette(cx).warning).text_size(SMALL_TEXT);
+    let show = cx.listener(|app, _, _, cx| app.go_to_panel(Panel::Notifications, None, cx));
+    Some(label.max_w(dp(300.)).truncate().on_click(show))
 }
 
 /// What runs for a while already. A click lists it, with a way to stop each.

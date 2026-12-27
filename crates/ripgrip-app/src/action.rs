@@ -7,7 +7,7 @@ use ripgrip_db::{
 };
 use uuid::Uuid;
 
-use crate::{data_search_tab::SearchScope, place::Place};
+use crate::{data_search_tab::SearchScope, place::Place, tasks::Origin};
 
 /// Something a panel asks the app to do.
 ///
@@ -46,6 +46,8 @@ pub enum Action {
     RenameSourceFolder(String),
     /// Brings everything in the folder one level up.
     DissolveSourceFolder(String),
+    /// Goes to the tab or window where something has come from.
+    GoTo(Origin),
     /// Goes to it in the explorer, and loads its structure if that is not there yet.
     ShowSource(Uuid),
     /// Connects and loads the structure again.

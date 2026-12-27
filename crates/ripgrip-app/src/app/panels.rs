@@ -24,6 +24,7 @@ use crate::{
         outline::Outline,
         tab::{self, Tab},
     },
+    console_session::ConsoleSession,
     keys::bind,
     language::tr,
     output_panel::Entry,
@@ -299,10 +300,11 @@ impl MainWindow {
                     Some(true) => None,
                 }
             }),
-            Panel::Notifications => {
-                let has_error = self.notifications.read(cx).unread();
-                has_error.map(|has_error| if has_error { colors.danger } else { colors.accent })
-            }
+            Panel::Notifications => match self.notifications.read(cx).unread() {
+                Some(true) => Some(colors.danger),
+                _ if !ConsoleSession::forgotten(cx).is_empty() => Some(colors.warning),
+                new => new.map(|_| colors.accent),
+            },
         };
         let mark = mark.map(|color| div().absolute().top(dp(3.)).right(dp(3.)).size(dp(6.)).rounded_full().bg(color));
         let (app, side) = (cx.weak_entity(), self.panels.side(panel));

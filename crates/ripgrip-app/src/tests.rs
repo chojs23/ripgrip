@@ -289,9 +289,14 @@ impl Driver {
     /// is behind it.
     #[track_caller]
     fn click(&mut self, label: &str) {
-        let is_ready = |e: &ElementSnapshot| e.visible() && e.disabled() != Some(true);
-        let element = self.until(label, |window| window.find_all_by_label(label).into_iter().rfind(is_ready));
+        let element = self.until_ready(label);
         self.click_element(&element, 1);
+    }
+
+    #[track_caller]
+    fn until_ready(&mut self, label: &str) -> ElementSnapshot {
+        let is_ready = |e: &ElementSnapshot| e.visible() && e.disabled() != Some(true);
+        self.until(label, |window| window.find_all_by_label(label).into_iter().rfind(is_ready))
     }
 
     #[track_caller]

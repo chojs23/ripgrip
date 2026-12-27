@@ -22,7 +22,7 @@ use ripgrip_db::{AfterClosing, Dates, Digits, Keymap, Language, Look, Nulls, Run
 use crate::{
     app::ZOOMS,
     csv_styles_dialog::CsvStylesDialog,
-    language::{self, tr},
+    language::{self, time_span, tr},
     line_dialog::ask_with_hint,
     mcp_server::McpDialog,
     settings::settings,
@@ -91,7 +91,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(format::ITEMS).chain(checks).chain(colors).collect()
 });
 
-const OTHERS: [Item; 32] = [
+const OTHERS: [Item; 33] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -455,6 +455,21 @@ const OTHERS: [Item; 32] = [
                 Some(seconds) => tr!("{minutes} min or longer", minutes = seconds / 60).into(),
             };
             pick(label, limits, settings(cx).tell_after, name, |settings, limit| settings.tell_after = limit, cx)
+        },
+    },
+    Item {
+        id: "tell-transaction-after",
+        page: Page::Notifications,
+        label: "Notify about open transactions",
+        words: "idle forgotten commit rollback locks",
+        control: |_, label, cx| {
+            let limits = [None, Some(60), Some(300), Some(600), Some(1800), Some(3600)];
+            let name = |limit: Option<u32>| match limit {
+                None => tr!("Never").into(),
+                Some(seconds) => tr!("After {time} without use", time = time_span(seconds.into())).into(),
+            };
+            let set = |settings: &mut Settings, limit| settings.tell_transaction_after = limit;
+            pick(label, limits, settings(cx).tell_transaction_after, name, set, cx)
         },
     },
 ];
