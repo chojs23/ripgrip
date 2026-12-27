@@ -228,11 +228,14 @@ impl MainWindow {
                 None if app.tabs.group_of(dragged.id).is_some_and(|from| from.id == group) => {}
                 None => app.move_tab(dragged.id, group, usize::MAX, window, cx),
             });
-            place(zone)
-                .id(name)
-                .group(name)
-                .on_drop(drop)
-                .child(place(taken).id("taken").group_drag_over::<DraggedTab>(name, move |style| style.bg(light)))
+            place(zone).id(name).group(name).on_drop(drop).child(
+                // GPUI only looks at the group of an element that takes part in the hit test itself,
+                // which `drag_over` makes it do.
+                place(taken)
+                    .id("taken")
+                    .drag_over::<DraggedTab>(|style, _, _, _| style)
+                    .group_drag_over::<DraggedTab>(name, move |style| style.bg(light)),
+            )
         });
         div().absolute().inset_0().top(TAB_BAR_HEIGHT).children(zones)
     }
