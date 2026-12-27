@@ -23,7 +23,7 @@ use crate::{
         MainWindow, TAB_BAR_HEIGHT,
         commands::{
             ChangeWindow, CloseAllTabs, CloseOtherTabs, CloseTab, CopyPath, MoveToNextSplit, PinTab, ReopenTab,
-            SelectInExplorer, ShowInFileManager, SplitDown, SplitRight,
+            SelectInExplorer, ShowInFileManager, SplitAndMoveDown, SplitAndMoveRight, SplitDown, SplitRight,
         },
         groups::{Group, GroupId, Layout, OpenTab, Split, Which},
         tab::{Tab, titles},
@@ -294,10 +294,16 @@ fn tab_menu(menu: PopupMenu, tab: EntityId, app: &WeakEntity<MainWindow>, cx: &A
     .separator()
     .item(item(pin, Box::new(PinTab), true, |app, tab, _, _, cx| app.toggle_pin(tab, cx)))
     .separator()
-    .item(item(tr!("Split and Move Right"), Box::new(SplitRight), has_others, |app, tab, group, window, cx| {
+    .item(item(tr!("Split Right"), Box::new(SplitRight), can_be_opened_again, |app, tab, _, window, cx| {
+        app.split_same(tab, Axis::Horizontal, window, cx);
+    }))
+    .item(item(tr!("Split Down"), Box::new(SplitDown), can_be_opened_again, |app, tab, _, window, cx| {
+        app.split_same(tab, Axis::Vertical, window, cx);
+    }))
+    .item(item(tr!("Split and Move Right"), Box::new(SplitAndMoveRight), has_others, |app, tab, group, window, cx| {
         app.split_off(tab, group, Axis::Horizontal, false, window, cx);
     }))
-    .item(item(tr!("Split and Move Down"), Box::new(SplitDown), has_others, |app, tab, group, window, cx| {
+    .item(item(tr!("Split and Move Down"), Box::new(SplitAndMoveDown), has_others, |app, tab, group, window, cx| {
         app.split_off(tab, group, Axis::Vertical, false, window, cx);
     }))
     .item(item(tr!("Move to Opposite Group"), Box::new(MoveToNextSplit), is_split, |app, tab, _, window, cx| {

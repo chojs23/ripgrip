@@ -112,7 +112,7 @@ impl MainWindow {
 
     pub(super) fn edited(&mut self, tab: EntityId, cx: &App) {
         // Others change by themselves, such as a file that another app has written.
-        if self.tabs.active_id() == Some(tab) {
+        if self.tabs.active().is_some_and(|open| open.is_about(tab, cx)) {
             self.places.last_edit = self.place(cx);
         }
     }
@@ -168,7 +168,7 @@ impl MainWindow {
             Spot::Object(DbObject { schema: schema.to_owned(), name: name.to_owned(), kind })
         };
         let named = match tab {
-            Tab::Console(tab) if at_caret => tab.read(cx).object_at_caret(cx).map(Spot::Object),
+            Tab::Console(tab) if at_caret => tab.read(cx).editor.read(cx).object_at_caret(cx).map(Spot::Object),
             _ => None,
         };
         let spot = named.unwrap_or_else(|| match tab.saved(cx).map(|saved| saved.content) {

@@ -13,6 +13,7 @@ use crate::{
     compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
     console::ConsoleTab,
+    console_view::ConsoleView,
     data_search_tab::DataSearchTab,
     ddl_tab::DdlTab,
     debug_tab::DebugTab,
@@ -32,7 +33,7 @@ use crate::{
 
 #[derive(Clone)]
 pub enum Tab {
-    Console(Entity<ConsoleTab>),
+    Console(Entity<ConsoleView>),
     Table(Entity<TableTab>),
     Ddl(Entity<DdlTab>),
     Compare(Entity<CompareTab>),
@@ -78,11 +79,27 @@ impl Tab {
         with_view!(self, view => view.entity_id())
     }
 
+    /// The console or the file that it shows, which another tab can show as well.
+    pub fn console(&self, cx: &App) -> Option<Entity<ConsoleTab>> {
+        match self {
+            Tab::Console(tab) => Some(tab.read(cx).console.clone()),
+            _ => None,
+        }
+    }
+
+    /// Whether this is the tab with that id, or shows the console with it.
+    pub fn is_about(&self, id: EntityId, cx: &App) -> bool {
+        self.id() == id || self.console(cx).is_some_and(|console| console.entity_id() == id)
+    }
+
     pub fn view(&self) -> AnyElement {
         with_view!(self, view => view.clone().into_any_element())
     }
 
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        if let Tab::Console(tab) = self {
+            tab.clone().update(cx, |tab, cx| tab.enter(cx));
+        }
         with_view!(self, view => view.focus_handle(cx)).focus(window, cx);
     }
 
@@ -92,7 +109,7 @@ impl Tab {
 
     pub fn source<'a>(&self, cx: &'a App) -> &'a DataSource {
         match self {
-            Tab::Console(tab) => tab.read(cx).source(),
+            Tab::Console(tab) => tab.read(cx).console.read(cx).source(),
             Tab::Table(tab) => &tab.read(cx).source,
             Tab::Ddl(tab) => &tab.read(cx).source,
             Tab::Compare(tab) => &tab.read(cx).source,
@@ -113,7 +130,7 @@ impl Tab {
     /// Why closing this tab would lose something.
     pub fn unsaved(&self, cx: &App) -> Option<String> {
         match self {
-            Tab::Console(tab) => tab.read(cx).unsaved(cx),
+            Tab::Console(tab) => tab.read(cx).console.read(cx).unsaved(cx),
             Tab::Table(tab) => tab.read(cx).unsaved(cx),
             Tab::Redis(tab) => tab.read(cx).unsaved(cx),
             // Differences and rows can be found again at any time, and a routine can be started
@@ -136,7 +153,7 @@ impl Tab {
     /// Whether it waits for a query that is not done yet.
     pub fn is_busy(&self, cx: &App) -> bool {
         match self {
-            Tab::Console(tab) => tab.read(cx).is_running(),
+            Tab::Console(tab) => tab.read(cx).console.read(cx).is_running(),
             Tab::Debug(tab) => tab.read(cx).is_running(),
             _ => false,
         }
@@ -145,7 +162,7 @@ impl Tab {
     /// Why taking this tab to another window would lose something. Text goes along.
     pub fn lost_by_moving(&self, cx: &App) -> Option<String> {
         match self {
-            Tab::Console(tab) if tab.read(cx).loses_only_text(cx) => None,
+            Tab::Console(tab) if tab.read(cx).console.read(cx).loses_only_text(cx) => None,
             _ => self.unsaved(cx),
         }
     }
@@ -153,7 +170,7 @@ impl Tab {
     /// What it takes to open the tab again. `None` for those that start with a choice.
     pub fn saved(&self, cx: &App) -> Option<SavedTab> {
         let content = match self {
-            Tab::Console(tab) => tab.read(cx).content(),
+            Tab::Console(tab) => return Some(tab.read(cx).console.read(cx).to_save()),
             Tab::Table(tab) => tab.read(cx).content(),
             Tab::Ddl(tab) => TabContent::Ddl(tab.read(cx).object.clone()),
             Tab::Diagram(tab) => TabContent::Diagram(tab.read(cx).scope.clone()),
@@ -186,7 +203,7 @@ impl Tab {
     }
 
     pub fn is_unsaved_file(&self, cx: &App) -> bool {
-        matches!(self, Tab::Console(tab) if tab.read(cx).is_unsaved_file())
+        self.console(cx).is_some_and(|console| console.read(cx).is_unsaved_file())
     }
 
     pub fn icon(&self, cx: &App) -> IconName {
@@ -210,7 +227,7 @@ impl Tab {
     /// What it has in the output panel besides its journal.
     pub fn output(&self, cx: &App) -> Option<Entity<Output>> {
         match self {
-            Tab::Console(tab) => Some(tab.read(cx).output.clone()),
+            Tab::Console(tab) => Some(tab.read(cx).console.read(cx).output.clone()),
             Tab::Debug(tab) => Some(tab.read(cx).output.clone()),
             _ => None,
         }
@@ -219,7 +236,7 @@ impl Tab {
     /// What its session has done, if it has one of its own.
     pub fn journal(&self, cx: &App) -> Option<Entity<Journal>> {
         match self {
-            Tab::Console(tab) => Some(tab.read(cx).journal(cx)),
+            Tab::Console(tab) => Some(tab.read(cx).console.read(cx).journal(cx)),
             Tab::Table(tab) => Some(tab.read(cx).journal()),
             Tab::Redis(tab) => Some(tab.read(cx).journal()),
             Tab::Channels(tab) => Some(tab.read(cx).journal()),
@@ -307,12 +324,13 @@ fn with_source(name: String, source: &DataSource) -> [String; 4] {
     [name, long.clone(), long.clone(), long]
 }
 
-/// The title for each of the tabs: short, but not the same twice.
+/// The title for each of the tabs: short, but not the same for two things.
 pub fn titles(tabs: &[&Tab], cx: &App) -> Vec<SharedString> {
     let names: Vec<[String; 4]> = tabs.iter().map(|tab| tab.names(cx)).collect();
     let unique = |own: usize, length: usize| {
         let mut others = names.iter().enumerate().filter(|(index, _)| *index != own);
-        others.all(|(_, other)| other[length] != names[own][length])
+        // Both sides of a split can show the same.
+        others.all(|(_, other)| other[length] != names[own][length] || other[3] == names[own][3])
     };
     let shortest = |own: usize| (0..3).find(|length| unique(own, *length)).unwrap_or(3);
     (0..names.len()).map(|own| names[own][shortest(own)].clone().into()).collect()

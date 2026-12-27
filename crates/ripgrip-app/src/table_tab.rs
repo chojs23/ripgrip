@@ -442,6 +442,7 @@ impl TableTab {
             Event::RunDone => self.done(None, window, cx),
             Event::Applied(Ok(())) => {
                 cx.emit(Action::info(tr!("Changes to {name} submitted", name = self.table)));
+                cx.emit(Action::DataSaved);
                 self.total = None;
                 self.data.update(cx, |view, cx| view.change(cx, TableData::accept));
                 self.end_task(None, cx);

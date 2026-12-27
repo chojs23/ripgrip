@@ -230,17 +230,20 @@ impl MainWindow {
 
     fn leave_with(&mut self, view: &Tab, window: &mut Window, cx: &mut Context<Self>) {
         // The text of a console goes through its file.
-        if let Tab::Console(tab) = view
-            && let Err(error) = tab.update(cx, |tab, cx| tab.save_console(cx))
+        let console = view.console(cx);
+        if let Some(console) = &console
+            && let Err(error) = console.update(cx, |console, cx| console.save_console(cx))
         {
             return self.show(Err(error), cx);
         }
-        let text = match view {
-            Tab::Console(tab) if tab.read(cx).is_unsaved_file() => Some(tab.read(cx).text(cx)),
-            _ => None,
-        };
+        let unsaved = console.as_ref().filter(|console| console.read(cx).is_unsaved_file());
+        let text = unsaved.map(|console| console.read(cx).text(cx));
         let Some(saved) = view.saved(cx) else { return };
         self.tabs.take(view.id());
+        // Two windows cannot share an editor, so the console leaves as a whole.
+        while let Some(other) = self.tabs.find(|tab| console.is_some() && tab.console(cx) == console) {
+            self.tabs.take(other);
+        }
         self.show_tabs(true, window, cx);
         if self.is_main {
             let group = SavedGroup { tabs: vec![saved], active: 0, focused: true };
@@ -258,7 +261,7 @@ impl MainWindow {
     }
 
     fn put_text(&mut self, text: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
-        if let (Some(text), Some(Tab::Console(tab))) = (text, self.tabs.active()) {
+        if let Some((text, tab)) = text.zip(self.active_console(cx)) {
             tab.update(cx, |tab, cx| tab.put_text(text, window, cx));
         }
     }
@@ -286,7 +289,8 @@ impl MainWindow {
             .save_consoles(cx)
             .into_iter()
             .map(|e| tr!("A console could not be saved: {error}", error = language::message(&e.message)));
-        failed.chain(self.tabs.iter().filter_map(|tab| tab.unsaved(cx))).collect()
+        let tabs: Vec<Tab> = self.tabs.iter().cloned().collect();
+        failed.chain(self.lost_by_closing(&tabs, cx)).collect()
     }
 
     /// The app ends with its main window. Another window leaves its tabs to the main one, where
@@ -325,7 +329,10 @@ impl MainWindow {
             for other in windows {
                 update(&other, cx, |app, window, cx| {
                     let tab = match origin {
-                        Origin::Tab(tab) => app.tabs.iter().any(|open| open.id() == tab).then_some(tab),
+                        Origin::Tab(tab) => {
+                            let mut tabs = app.tabs.active().into_iter().chain(app.tabs.iter());
+                            tabs.find(|open| open.is_about(tab, cx)).map(Tab::id)
+                        }
                         Origin::Dialog(_) | Origin::App => None,
                     };
                     if let Some(tab) = tab {

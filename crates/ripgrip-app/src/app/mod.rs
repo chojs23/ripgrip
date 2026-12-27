@@ -27,9 +27,9 @@ mod windows;
 use std::{collections::BTreeSet, mem, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, App, Axis, Bounds, Context, Div, Entity, FocusHandle, FontWeight, Menu, MouseButton,
-    NavigationDirection, Pixels, QuitMode, Rems, Subscription, SystemNotificationResponse, Task, TitlebarOptions,
-    WeakEntity, WeakFocusHandle, Window, WindowBounds, WindowDecorations, WindowOptions,
+    AnyElement, AnyWindowHandle, App, Axis, Bounds, Context, Div, Entity, EntityId, FocusHandle, FontWeight, Menu,
+    MouseButton, NavigationDirection, Pixels, QuitMode, Rems, Subscription, SystemNotificationResponse, Task,
+    TitlebarOptions, WeakEntity, WeakFocusHandle, Window, WindowBounds, WindowDecorations, WindowOptions,
     assets::IconName,
     component::{
         ActiveTheme as _, GlobalState, TitleBar, WindowExt as _, button::Button, dialog::DialogId, h_flex,
@@ -57,8 +57,9 @@ use crate::{
             Back, ChangeWindow, ChooseRun, CloseAllTabs, CloseOtherTabs, CloseTab, CompareWith, FindCommand, Forward,
             GoToName, Hide, HideOthers, LastEdit, MENUS_IN_WINDOW, Minimize, MoveToNextSplit, NextSplit, NextTab,
             OpenFile, OpenSettings, OpenTemplates, PasteEarlier, PinTab, PreviousSplit, PreviousTab, Quit, ReopenTab,
-            ResultsInEditor, Run, Save, SaveAs, SelectInExplorer, ShowHistory, ShowRecent, ShowVersions, SplitDown,
-            SplitRight, SwitchTab, TurnSplit, UndoChanges, Unsplit, UnsplitAll, Zoom, commands, menus,
+            ResultsInEditor, Run, Save, SaveAs, SelectInExplorer, ShowHistory, ShowRecent, ShowVersions,
+            SplitAndMoveDown, SplitAndMoveRight, SplitDown, SplitRight, SwitchTab, TurnSplit, UndoChanges, Unsplit,
+            UnsplitAll, Zoom, commands, menus,
         },
         find_in_files::Within,
         groups::{Tabs, Which},
@@ -73,6 +74,7 @@ use crate::{
     cloud_dialog::CloudDialog,
     compare_rows_tab::CompareRowsTab,
     compare_tab::CompareTab,
+    console::ConsoleTab,
     copy_dialog::CopyForm,
     csv_styles_dialog::CsvStylesDialog,
     data_search_tab::{DataSearchTab, SearchScope},
@@ -746,6 +748,8 @@ impl MainWindow {
                 let tab = Tab::Memory(self.follow(tab, window, cx));
                 self.add_tab(tab, window, cx);
             }
+            // Is about the tab that says it, so `follow` has to take care of it.
+            Action::DataSaved => {}
             Action::RowsChanged { source, table } => self.rows_changed(*source, table, window, cx),
             Action::Migrate { source: id, schema, statements, warning } => {
                 let Some(source) = self.writable(*id, cx) else { return };
@@ -1244,6 +1248,22 @@ impl MainWindow {
         });
     }
 
+    /// Loads the same data again in other tabs. Who has edits there decides about that later.
+    fn data_saved(&mut self, by: EntityId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(saved) = self.tabs.iter().find(|tab| tab.id() == by).and_then(|tab| tab.saved(cx)) else { return };
+        self.in_all_windows(window, cx, move |app, window, cx| {
+            let others = app.tabs.iter().filter(|tab| tab.id() != by && tab.unsaved(cx).is_none());
+            let others = others.filter(|tab| tab.saved(cx).is_some_and(|other| other.is_same_as(&saved)));
+            for tab in others.cloned().collect::<Vec<_>>() {
+                match tab {
+                    Tab::Table(tab) => tab.update(cx, |tab, cx| tab.rows_changed(window, cx)),
+                    Tab::Redis(tab) => tab.update(cx, |tab, cx| tab.reload(window, cx)),
+                    _ => {}
+                }
+            }
+        });
+    }
+
     /// Loads the structure again, which table tabs follow, and the SQL of the objects.
     fn structure_changed(&mut self, source: Uuid, objects: &[&DbObject], window: &mut Window, cx: &mut Context<Self>) {
         self.workspace.update(cx, |workspace, cx| workspace.refresh(source, cx));
@@ -1351,10 +1371,8 @@ impl MainWindow {
 
     /// Shows what other programs have written to the open files.
     fn follow_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        for tab in self.tabs.iter() {
-            if let Tab::Console(tab) = tab {
-                tab.update(cx, |tab, cx| tab.follow_file(window, cx));
-            }
+        for console in self.tabs.consoles(cx) {
+            console.update(cx, |console, cx| console.follow_file(window, cx));
         }
     }
 
@@ -1363,10 +1381,7 @@ impl MainWindow {
     // ------------------------------------------------------------------------
 
     fn save_consoles(&mut self, cx: &mut Context<Self>) -> Vec<DbError> {
-        let consoles = self.tabs.iter().filter_map(|tab| match tab {
-            Tab::Console(tab) => Some(tab.clone()),
-            _ => None,
-        });
+        let consoles = self.tabs.consoles(cx).into_iter();
         consoles.filter_map(|tab| tab.update(cx, |tab, cx| tab.save_console(cx)).err()).collect()
     }
 
@@ -1464,10 +1479,22 @@ impl MainWindow {
     }
 
     fn on_split_right(&mut self, _: &SplitRight, window: &mut Window, cx: &mut Context<Self>) {
-        self.split_active(Axis::Horizontal, window, cx);
+        if let Some(tab) = self.tabs.active_id() {
+            self.split_same(tab, Axis::Horizontal, window, cx);
+        }
     }
 
     fn on_split_down(&mut self, _: &SplitDown, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.tabs.active_id() {
+            self.split_same(tab, Axis::Vertical, window, cx);
+        }
+    }
+
+    fn on_split_and_move_right(&mut self, _: &SplitAndMoveRight, window: &mut Window, cx: &mut Context<Self>) {
+        self.split_active(Axis::Horizontal, window, cx);
+    }
+
+    fn on_split_and_move_down(&mut self, _: &SplitAndMoveDown, window: &mut Window, cx: &mut Context<Self>) {
         self.split_active(Axis::Vertical, window, cx);
     }
 
@@ -1516,14 +1543,14 @@ impl MainWindow {
     }
 
     fn on_save(&mut self, _: &Save, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Tab::Console(tab)) = self.tabs.active() {
+        if let Some(tab) = self.active_console(cx) {
             tab.update(cx, |tab, cx| tab.save(window, cx));
         }
     }
 
     fn on_save_as(&mut self, _: &SaveAs, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(active @ Tab::Console(tab)) = self.tabs.active() else { return };
-        let ([name, ..], tab) = (active.names(cx), tab.clone());
+        let Some((active, tab)) = self.tabs.active().zip(self.active_console(cx)) else { return };
+        let [name, ..] = active.names(cx);
         let name = match tab.read(cx).path().and_then(|path| path.file_name()) {
             Some(name) => name.to_string_lossy().into_owned(),
             None => format!("{name}.sql"),
@@ -1625,8 +1652,10 @@ impl MainWindow {
     }
 
     fn on_run(&mut self, _: &Run, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.active_console(cx) {
+            return tab.update(cx, |tab, cx| tab.execute_or_submit(window, cx));
+        }
         match self.tabs.active() {
-            Some(Tab::Console(tab)) => tab.update(cx, |tab, cx| tab.execute_or_submit(window, cx)),
             Some(Tab::Table(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::CompareRows(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
             Some(Tab::Undo(tab)) => tab.update(cx, |tab, cx| tab.submit(window, cx)),
@@ -1641,10 +1670,15 @@ impl MainWindow {
                 | Tab::Status(_)
                 | Tab::Checkup(_)
                 | Tab::Memory(_)
+                | Tab::Console(_)
                 | Tab::Waiting(_),
             )
             | None => {}
         }
+    }
+
+    fn active_console(&self, cx: &App) -> Option<Entity<ConsoleTab>> {
+        self.tabs.active()?.console(cx)
     }
 
     fn on_debug(&mut self, command: &Debug, window: &mut Window, cx: &mut Context<Self>) {
@@ -1654,7 +1688,7 @@ impl MainWindow {
     }
 
     fn on_choose_run(&mut self, _: &ChooseRun, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Tab::Console(tab)) = self.tabs.active() {
+        if let Some(tab) = self.active_console(cx) {
             tab.update(cx, |tab, cx| tab.execute(RunScope::Ask, window, cx));
         }
     }
@@ -1666,7 +1700,7 @@ impl MainWindow {
     }
 
     fn on_explain(&mut self, _: &Explain, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Tab::Console(tab)) = self.tabs.active() {
+        if let Some(tab) = self.active_console(cx) {
             tab.update(cx, |tab, cx| tab.explain(false, window, cx));
         }
     }
@@ -1696,7 +1730,7 @@ impl MainWindow {
     }
 
     fn on_show_history(&mut self, _: &ShowHistory, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Tab::Console(tab)) = self.tabs.active() {
+        if let Some(tab) = self.active_console(cx) {
             tab.update(cx, |tab, cx| tab.show_history(window, cx));
         }
     }
@@ -1825,6 +1859,8 @@ impl Render for MainWindow {
             .on_action(cx.listener(Self::on_previous_tab))
             .on_action(cx.listener(Self::on_split_right))
             .on_action(cx.listener(Self::on_split_down))
+            .on_action(cx.listener(Self::on_split_and_move_right))
+            .on_action(cx.listener(Self::on_split_and_move_down))
             .on_action(cx.listener(Self::on_move_to_next_split))
             .on_action(cx.listener(Self::on_next_split))
             .on_action(cx.listener(Self::on_previous_split))

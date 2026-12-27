@@ -19,7 +19,7 @@ use gpui_kit::{
 use ripgrip_db::{Charset, Engine, LineBreak, Panel, SavedTab, TabContent, TextFormat, diagram::Scope};
 
 use crate::{
-    app::{MainWindow, OpenMcpServer, STATUS_BAR_HEIGHT, tab::Tab},
+    app::{MainWindow, OpenMcpServer, STATUS_BAR_HEIGHT},
     editor::ToggleColumns,
     explorer::Spot,
     language::{counted, tr},
@@ -131,7 +131,7 @@ impl MainWindow {
 
     /// The line breaks and the encoding of a file, with other ones to choose from.
     fn text_format(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let Tab::Console(tab) = self.tabs.active()? else { return None };
+        let tab = self.active_console(cx)?;
         let format = tab.read(cx).format()?;
         let is_unsaved = tab.read(cx).is_unsaved_file();
         let button = |name: &'static str, text: String| {

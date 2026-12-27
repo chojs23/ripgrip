@@ -11,7 +11,7 @@ use crate::{
     action::Action,
     app::{
         MainWindow,
-        groups::{GroupId, OpenTab, Tabs, Which},
+        groups::{Group, GroupId, OpenTab, Tabs, Which},
         tab::Tab,
         waiting::{TryAgain, WaitingTab},
         windows::{self, Windows},
@@ -19,6 +19,7 @@ use crate::{
     channels_tab::ChannelsTab,
     checkup_tab::CheckupTab,
     console::{ConsoleTab, Document, Edited},
+    console_view::ConsoleView,
     ddl_tab::DdlTab,
     diagram_tab::DiagramTab,
     files::SqlFile,
@@ -94,20 +95,45 @@ impl MainWindow {
         false
     }
 
+    /// The tab that shows this. If there are two, the user means the one in the group they are in.
     pub(super) fn find_open(&self, wanted: &SavedTab, cx: &App) -> Option<Tab> {
-        self.tabs.iter().find(|tab| tab.saved(cx).is_some_and(|open| open.is_same_as(wanted))).cloned()
+        self.find_in(self.tabs.current(), wanted, cx).or_else(|| {
+            let mut groups = self.tabs.groups().into_iter();
+            groups.find_map(|group| self.find_in(group, wanted, cx))
+        })
     }
 
-    /// Opens this in the group on the right, or takes the tab there that shows it already.
+    fn find_in(&self, group: &Group, wanted: &SavedTab, cx: &App) -> Option<Tab> {
+        let mut tabs = group.list.iter().map(|tab| &tab.view);
+        tabs.find(|tab| tab.saved(cx).is_some_and(|open| open.is_same_as(wanted))).cloned()
+    }
+
+    /// Opens this in the group on the right. A tab for it in another group stays there.
     pub(super) fn open_beside(&mut self, wanted: SavedTab, window: &mut Window, cx: &mut Context<Self>) {
         let current = self.tabs.current().id;
         let right = self.tabs.group_on_the_right();
         let right = right.unwrap_or_else(|| self.tabs.split(current, Axis::Horizontal, false));
-        match self.find_open(&wanted, cx) {
-            Some(tab) => self.move_tab(tab.id(), right, usize::MAX, window, cx),
-            None => {
-                self.tabs.enter(right);
-                self.open(wanted, window, cx);
+        let there = self.tabs.group(right).and_then(|group| self.find_in(group, &wanted, cx));
+        if there.is_none() && self.find_open(&wanted, cx).is_some() {
+            return self.open_again(&wanted, right, window, cx);
+        }
+        self.tabs.enter(right);
+        self.open(wanted, window, cx);
+        self.show_tabs(true, window, cx);
+    }
+
+    /// Opens one more tab for something that is open already.
+    fn open_again(&mut self, saved: &SavedTab, group: GroupId, window: &mut Window, cx: &mut Context<Self>) {
+        match self.build(saved, window, cx) {
+            Ok(view) => {
+                let id = view.id();
+                if let Some(group) = self.tabs.group_mut(group) {
+                    group.insert(group.active + 1, OpenTab::new(view));
+                }
+                self.activate(id, window, cx);
+            }
+            Err(error) => {
+                self.show(Err(error), cx);
                 self.show_tabs(true, window, cx);
             }
         }
@@ -115,6 +141,13 @@ impl MainWindow {
 
     /// Opens what is saved. It waits if its table is not known yet.
     fn build(&mut self, saved: &SavedTab, window: &mut Window, cx: &mut Context<Self>) -> Result<Tab> {
+        // Two texts for the same file would overwrite each other.
+        let mut consoles = self.tabs.consoles(cx).into_iter();
+        if let Some(open) = consoles.find(|console| console.read(cx).to_save().is_same_as(saved)) {
+            let tab = Tab::Console(cx.new(|cx| ConsoleView::again(open, window, cx)));
+            Self::mark_lines_in(&tab, cx);
+            return Ok(tab);
+        }
         let mut database = saved.database.as_deref();
         let workspace = self.workspace.clone();
         let store = workspace.read(cx).store.clone();
@@ -189,7 +222,11 @@ impl MainWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<T> {
-        cx.subscribe_in(&tab, window, |app, _, action: &Action, window, cx| app.handle(action, window, cx)).detach();
+        cx.subscribe_in(&tab, window, |app, tab, action: &Action, window, cx| match action {
+            Action::DataSaved => app.data_saved(tab.entity_id(), window, cx),
+            action => app.handle(action, window, cx),
+        })
+        .detach();
         cx.observe(&tab, |app, _, cx| app.save_tabs(cx)).detach();
         tab
     }
@@ -208,12 +245,13 @@ impl MainWindow {
         cx.observe(&tab, |_, _, cx| cx.notify()).detach();
         cx.subscribe(&tab, |app, tab, _: &Edited, cx| {
             app.edited(tab.entity_id(), cx);
-            app.follow_lines(tab.entity_id(), cx);
+            app.follow_lines(&tab, cx);
         })
         .detach();
         // Completion needs the structure, so load it along with the text.
         workspace.update(cx, |workspace, cx| workspace.ensure_loaded(id, cx));
-        let tab = Tab::Console(self.follow(tab, window, cx));
+        let tab = self.follow(tab, window, cx);
+        let tab = Tab::Console(cx.new(|cx| ConsoleView::new(tab, cx)));
         Self::mark_lines_in(&tab, cx);
         tab
     }
@@ -259,6 +297,7 @@ impl MainWindow {
     /// Shows what is in front after tabs have come, gone or moved.
     pub(super) fn show_tabs(&mut self, takes_focus: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.tabs.settle();
+        self.close_doubles(cx);
         if let Some(limit) = settings(cx).tab_limit {
             let too_many = self.tabs.current().too_many(limit, cx);
             self.remove_tabs(&too_many, cx);
@@ -325,13 +364,55 @@ impl MainWindow {
     pub(super) fn request_close(&mut self, which: Which, tab: EntityId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(group) = self.tabs.group_of(tab) else { return };
         let tabs = group.to_close(which, tab, cx);
-        let unsaved: Vec<String> = tabs.iter().filter_map(|tab| tab.unsaved(cx)).collect();
+        let unsaved = self.lost_by_closing(&tabs, cx);
         if unsaved.is_empty() {
             return self.close(&tabs, window, cx);
         }
         let title = if tabs.len() == 1 { tr!("Close Tab?") } else { tr!("Close Tabs?") };
         let question = Question { title, message: unsaved.join("\n"), button: tr!("Close") };
         self.confirm(question, window, cx, move |app, window, cx| app.close(&tabs, window, cx));
+    }
+
+    /// What the user would lose with these tabs. A console stays while another tab shows it.
+    pub(super) fn lost_by_closing(&self, tabs: &[Tab], cx: &App) -> Vec<String> {
+        let mut lost = Vec::new();
+        for tab in tabs {
+            let is_double =
+                |other: &Tab| !tabs.iter().any(|tab| tab.id() == other.id()) && other.console(cx) == tab.console(cx);
+            let message = match tab {
+                Tab::Console(view) if self.tabs.iter().any(is_double) => view.read(cx).unsaved_below(cx),
+                _ => tab.unsaved(cx),
+            };
+            lost.extend(message.filter(|message| !lost.contains(message)));
+        }
+        lost
+    }
+
+    /// Two tabs for the same thing are of use in two groups, but not in one. What is pinned stays,
+    /// or else what is in front.
+    fn close_doubles(&mut self, cx: &mut Context<Self>) {
+        let group = self.tabs.current();
+        let in_front = group.active().map(Tab::id);
+        let mut tabs: Vec<&OpenTab> = group.list.iter().collect();
+        tabs.sort_by_key(|tab| (!tab.pinned, Some(tab.view.id()) != in_front));
+        let mut kept: Vec<(SavedTab, EntityId)> = Vec::new();
+        let mut doubles = Vec::new();
+        for tab in tabs {
+            let Some(saved) = tab.saved(cx) else { continue };
+            let id = tab.view.id();
+            match kept.iter().find(|(other, _)| other.is_same_as(&saved)) {
+                Some((_, stays)) if self.lost_by_closing(std::slice::from_ref(&tab.view), cx).is_empty() => {
+                    doubles.push((id, *stays));
+                }
+                _ => kept.push((saved, id)),
+            }
+        }
+        for (double, stays) in doubles {
+            self.tabs.take(double);
+            if Some(double) == in_front {
+                self.tabs.current_mut().show(stays);
+            }
+        }
     }
 
     fn close(&mut self, tabs: &[Tab], window: &mut Window, cx: &mut Context<Self>) {
@@ -341,8 +422,8 @@ impl MainWindow {
 
     fn remove_tabs(&mut self, tabs: &[Tab], cx: &mut Context<Self>) {
         for tab in tabs {
-            if let Tab::Console(tab) = tab
-                && let Err(error) = tab.update(cx, |tab, cx| tab.save_console(cx))
+            if let Some(console) = tab.console(cx)
+                && let Err(error) = console.update(cx, |console, cx| console.save_console(cx))
             {
                 // The text is only in this tab, so a failed save has to keep it open.
                 self.show(Err(error), cx);
@@ -356,7 +437,8 @@ impl MainWindow {
     pub(super) fn reopen_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         while let Some((group, index, saved)) = self.tabs.last_closed() {
             // What it has shown can be gone by now, or be open again.
-            let is_open = self.find_open(&saved, cx).is_some();
+            let place = self.tabs.group(group).unwrap_or_else(|| self.tabs.current());
+            let is_open = self.find_in(place, &saved, cx).is_some();
             let Some(view) = self.place_for(&saved, window, cx).filter(|_| !is_open) else { continue };
             let id = view.id();
             if self.tabs.group(group).is_some() {
@@ -414,6 +496,16 @@ impl MainWindow {
     // ------------------------------------------------------------------------
     // Splits
     // ------------------------------------------------------------------------
+
+    /// Opens a tab a second time in a new group next to its own one.
+    pub(super) fn split_same(&mut self, tab: EntityId, axis: Axis, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(group) = self.tabs.group_of(tab).map(|group| group.id) else { return };
+        let Some(open) = self.tabs.tab_mut(tab) else { return };
+        open.preview = false;
+        let Some(saved) = open.view.clone().saved(cx) else { return };
+        let new = self.tabs.split(group, axis, false);
+        self.open_again(&saved, new, window, cx);
+    }
 
     /// Takes a tab to a new group next to this one. It has to leave another tab behind, or the
     /// new group would only take the place of the old one.

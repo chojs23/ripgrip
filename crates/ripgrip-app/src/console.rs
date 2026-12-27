@@ -1,4 +1,4 @@
-//! A query console: an SQL editor and its session. The results are shown below it.
+//! A query console: SQL and its session. The results are shown below it.
 
 use std::{
     ops::Range,
@@ -8,21 +8,20 @@ use std::{
 };
 
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, SharedString,
-    Subscription, Task, Window,
+    AnyElement, AnyWindowHandle, App, Context, Div, Entity, EntityId, EventEmitter, SharedString, Subscription, Task,
+    Window,
     assets::IconName,
     component::{
         Sizable as _, Size,
         button::{Button, ButtonVariants as _},
         input::Rope,
         menu::PopupMenuItem,
-        v_flex,
     },
     div,
     prelude::{FluentBuilder as _, *},
 };
 use ripgrip_db::{
-    Charset, Console, DataSource, DbError, DbObject, Ended, Engine, ErrorKind, Finish, RunScope, TabContent,
+    Charset, Console, DataSource, DbError, Ended, Engine, ErrorKind, Finish, RunScope, SavedTab, TabContent,
     TextFormat, Window as RowWindow, risks::Sizes, shell::collection_of,
 };
 use ripgrip_sql::{Bound, StatementKind, completion_context, mongo, statement_kind, title_before, tokenize};
@@ -76,7 +75,12 @@ pub struct ConsoleTab {
     pub output: Entity<Output>,
     workspace: Entity<Workspace>,
     source: DataSource,
+    /// The one that the user works in.
     pub editor: Entity<SqlEditor>,
+    /// One for each tab that shows this console. All have the same text.
+    editors: Vec<TextEditor>,
+    /// The editor that Undo works in. What another one takes back is one more edit for the rest.
+    keeper_of_edits: EntityId,
     session: Entity<ConsoleSession>,
     window: AnyWindowHandle,
     run: Option<Run>,
@@ -91,13 +95,20 @@ pub struct ConsoleTab {
     looks: Vec<Look>,
     autosave: Task<()>,
     _session_changed: Subscription,
-    _subscriptions: [Subscription; 3],
+    _workspace_changed: Subscription,
+}
+
+struct TextEditor {
+    editor: Entity<SqlEditor>,
+    _subscriptions: [Subscription; 2],
 }
 
 /// What the session is working on.
 struct Run {
     started: Instant,
     kind: RunKind,
+    /// Has the statements, and shows what is said about them.
+    editor: Entity<SqlEditor>,
     task: Entity<LongTask>,
     /// The last error, if there was one.
     error: Option<String>,
@@ -160,12 +171,6 @@ pub struct Edited;
 impl EventEmitter<Action> for ConsoleTab {}
 impl EventEmitter<Edited> for ConsoleTab {}
 
-impl Focusable for ConsoleTab {
-    fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.editor.focus_handle(cx)
-    }
-}
-
 impl ConsoleTab {
     pub fn new(
         workspace: &Entity<Workspace>,
@@ -178,19 +183,15 @@ impl ConsoleTab {
         let session = ConsoleSession::open(&source, source.manual_commit, workspace, cx);
         let editor = cx.new(|cx| SqlEditor::new(text, source.id, source.engine, workspace, window, cx));
         let saved = editor.read(cx).rope(cx);
-        let subscriptions = [
-            cx.subscribe(&editor, |tab, _, _: &Changed, cx| tab.text_changed(cx)),
-            cx.subscribe(&editor, |_, _, action: &Action, cx| cx.emit(action.clone())),
-            cx.observe_in(workspace, window, |tab, workspace, window, cx| {
-                if let Some(source) = workspace.read(cx).source(tab.source.id).filter(|s| **s != tab.source) {
-                    tab.next_source = Some(source.clone());
-                    tab.use_next_source(window, cx);
-                }
-                tab.find_targets(cx);
-                // A server that is known now can have databases that the text names.
-                tab.load_named(cx);
-            }),
-        ];
+        let workspace_changed = cx.observe_in(workspace, window, |tab, workspace, window, cx| {
+            if let Some(source) = workspace.read(cx).source(tab.source.id).filter(|s| **s != tab.source) {
+                tab.next_source = Some(source.clone());
+                tab.use_next_source(window, cx);
+            }
+            tab.find_targets(cx);
+            // A server that is known now can have databases that the text names.
+            tab.load_named(cx);
+        });
         let tab = Self {
             document,
             output: cx.new(|_| Output::default()),
@@ -199,6 +200,8 @@ impl ConsoleTab {
             window: window.window_handle(),
             workspace: workspace.clone(),
             source,
+            editors: vec![Self::follow_editor(&editor, window, cx)],
+            keeper_of_edits: editor.entity_id(),
             editor,
             run: None,
             next_source: None,
@@ -207,11 +210,109 @@ impl ConsoleTab {
             answers: Answers::new(),
             looks: Vec::new(),
             autosave: Task::ready(()),
-            _subscriptions: subscriptions,
+            _workspace_changed: workspace_changed,
         };
         tab.load_named(cx);
         tab
     }
+
+    // ------------------------------------------------------------------------
+    // Several editors
+    // ------------------------------------------------------------------------
+
+    fn follow_editor(editor: &Entity<SqlEditor>, window: &mut Window, cx: &mut Context<Self>) -> TextEditor {
+        let subscriptions = [
+            cx.subscribe_in(editor, window, |tab, editor, _: &Changed, window, cx| {
+                tab.copy_text(editor, window, cx);
+                tab.text_changed(cx);
+            }),
+            cx.subscribe(editor, |_, _, action: &Action, cx| cx.emit(action.clone())),
+        ];
+        TextEditor { editor: editor.clone(), _subscriptions: subscriptions }
+    }
+
+    /// Makes one more editor for the text. It starts at the same place.
+    pub fn add_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<SqlEditor> {
+        let (text, source, engine) = (self.text(cx), self.source.id, self.source.engine);
+        let (workspace, current) = (self.workspace.clone(), self.editor.clone());
+        let editor = cx.new(|cx| {
+            let mut editor = SqlEditor::new(text, source, engine, &workspace, window, cx);
+            editor.start_like(&current, cx);
+            editor
+        });
+        self.editors.push(Self::follow_editor(&editor, window, cx));
+        editor
+    }
+
+    /// The user goes on in this editor.
+    pub fn enter_editor(&mut self, editor: Entity<SqlEditor>, cx: &mut Context<Self>) {
+        if self.editor != editor {
+            editor.update(cx, SqlEditor::come_back);
+            self.editor = editor;
+            cx.notify();
+        }
+    }
+
+    pub fn close_editor(&mut self, editor: EntityId, cx: &mut Context<Self>) {
+        self.editors.retain(|other| other.editor.entity_id() != editor);
+        let Some(next) = self.editors.first().map(|other| other.editor.clone()) else { return };
+        if self.keeper_of_edits == editor {
+            self.keeper_of_edits = next.entity_id();
+        }
+        if self.editor.entity_id() == editor {
+            self.enter_editor(next, cx);
+        }
+    }
+
+    /// Brings the edit of one editor to the others.
+    fn copy_text(&self, from: &Entity<SqlEditor>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editors.len() < 2 {
+            return;
+        }
+        let (text, selected) = (from.read(cx).text(cx), from.read(cx).selected_range(cx));
+        for TextEditor { editor, .. } in self.editors.iter().filter(|other| other.editor != *from) {
+            // Another editor has only taken something back for the one that the user is in, who
+            // wants to see it.
+            let place = (*editor == self.editor).then(|| selected.clone());
+            editor.update(cx, |editor, cx| editor.follow_text(&text, place, window, cx));
+        }
+    }
+
+    /// The editor that has to undo in the place of this one.
+    pub fn keeper_of_edits(&self, asked: EntityId) -> Option<Entity<SqlEditor>> {
+        let mut others = self.editors.iter().map(|other| &other.editor).filter(|other| other.entity_id() != asked);
+        others.find(|other| other.entity_id() == self.keeper_of_edits).cloned()
+    }
+
+    pub fn keeps_edits(&mut self, editor: EntityId) {
+        self.keeper_of_edits = editor;
+    }
+
+    fn in_editors(&self, cx: &mut Context<Self>, mut act: impl FnMut(&mut SqlEditor, &mut Context<SqlEditor>)) {
+        for TextEditor { editor, .. } in &self.editors {
+            editor.update(cx, &mut act);
+        }
+    }
+
+    /// Replaces the text without a way back through Undo.
+    fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.in_editors(cx, |editor, cx| editor.set_text(text.to_owned(), window, cx));
+    }
+
+    /// Edits in results below the statements of this editor, which close with it.
+    pub fn unsaved_below(&self, editor: &Entity<SqlEditor>, cx: &App) -> Option<String> {
+        let outputs = editor.read(cx).outputs(None, cx);
+        let count: usize = outputs.iter().map(|output| output.read(cx).unsaved(cx)).sum();
+        (count > 0).then(|| self.unsaved_results(count))
+    }
+
+    fn unsaved_results(&self, count: usize) -> String {
+        tr!("{name}: {changes} to its results not submitted.", name = self.name(), changes = counted(count, "change"))
+    }
+
+    // ------------------------------------------------------------------------
+    // The document
+    // ------------------------------------------------------------------------
 
     /// Completion and the checks need the structure of the data sources that a query joins.
     fn load_named(&self, cx: &mut Context<Self>) {
@@ -231,15 +332,16 @@ impl ConsoleTab {
         &self.source
     }
 
-    pub fn object_at_caret(&self, cx: &App) -> Option<DbObject> {
-        self.editor.read(cx).object_at_caret(cx)
-    }
-
     pub fn content(&self) -> TabContent {
         match &self.document {
             Document::Console(console) => TabContent::Console(console.name.clone()),
             Document::File(file) => TabContent::File(file.path.clone()),
         }
+    }
+
+    /// What it takes to open the same tab again.
+    pub fn to_save(&self) -> SavedTab {
+        SavedTab::new(&self.source, self.content())
     }
 
     /// Whether a file has changes that are not on the disk. Consoles are saved by themselves.
@@ -267,11 +369,7 @@ impl ConsoleTab {
         }
         let count = self.unsaved_edits(cx);
         if count > 0 {
-            return Some(tr!(
-                "{name}: {changes} to its results not submitted.",
-                name,
-                changes = counted(count, "change")
-            ));
+            return Some(self.unsaved_results(count));
         }
         self.is_unsaved_file().then(|| tr!("{name} has changes that are not saved.", name))
     }
@@ -287,7 +385,7 @@ impl ConsoleTab {
 
     /// Goes on with text that is not in the file yet.
     pub fn put_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.editor.update(cx, |editor, cx| editor.set_text(text, window, cx));
+        self.set_text(&text, window, cx);
         self.unsaved_text = true;
         cx.notify();
     }
@@ -303,10 +401,12 @@ impl ConsoleTab {
         results
     }
 
-    /// The results below all statements in the editor, or below some of them.
+    /// The results below all statements, or below some of those in the editor that the user is in.
     fn results_below(&self, statements: Option<&[Range<usize>]>, cx: &App) -> Vec<Entity<ResultView>> {
-        let outputs = self.editor.read(cx).outputs(statements, cx);
-        outputs.iter().flat_map(|output| output.read(cx).results().to_vec()).collect()
+        let editors = self.editors.iter().map(|other| &other.editor);
+        let editors = editors.filter(|editor| statements.is_none() || **editor == self.editor);
+        let outputs = editors.flat_map(|editor| editor.read(cx).outputs(statements, cx));
+        outputs.flat_map(|output| output.read(cx).results().to_vec()).collect()
     }
 
     /// Finds out again which results can be edited.
@@ -444,7 +544,7 @@ impl ConsoleTab {
     fn show_text(&mut self, text: ripgrip_db::Result<String>, window: &mut Window, cx: &mut Context<Self>) {
         match text {
             Ok(text) => {
-                self.editor.update(cx, |editor, cx| editor.set_text(text, window, cx));
+                self.set_text(&text, window, cx);
                 self.saved = self.editor.read(cx).rope(cx);
                 cx.notify();
             }
@@ -508,11 +608,11 @@ impl ConsoleTab {
                 let session = ConsoleSession::open(&source, source.manual_commit || is_chosen, &self.workspace, cx);
                 self.use_session(session, window, cx);
             }
-            self.editor.update(cx, |editor, cx| editor.set_source(&source, cx));
+            self.in_editors(cx, |editor, cx| editor.set_source(&source, cx));
             // The rows of another database cannot be edited or paged here.
             if source.id != self.source.id {
                 self.output.update(cx, |output, cx| output.leave(&self.source, cx));
-                self.editor.update(cx, |editor, cx| editor.close_outputs(cx));
+                self.in_editors(cx, SqlEditor::close_outputs);
                 cx.emit(Action::info(tr!("Runs on {source} now", source = source.title())));
                 if let Document::Console(console) = &mut self.document {
                     console.database = source.parent.map(|_| source.database.clone());
@@ -720,7 +820,7 @@ impl ConsoleTab {
             }
             if !in_editor {
                 tab.output.update(cx, |output, cx| output.clear(cx));
-                tab.editor.update(cx, |editor, cx| editor.close_outputs(cx));
+                tab.in_editors(cx, SqlEditor::close_outputs);
                 tab.show_output(cx);
             }
             let keeper = tab.workspace.read(cx).keeper(&tab.source, cx);
@@ -780,7 +880,7 @@ impl ConsoleTab {
         if self.is_blocked(cx) {
             return;
         }
-        self.editor.update(cx, |editor, cx| editor.clear_error(cx));
+        self.in_editors(cx, SqlEditor::clear_error);
         let statements: Vec<String> = parts.iter().map(|part| part.sql.clone()).collect();
         let original = statements.clone();
         let tab = cx.weak_entity();
@@ -830,7 +930,8 @@ impl ConsoleTab {
         let task = LongTask::start(title, Origin::Tab(cx.entity_id()), stop, cx);
         // One run can follow another at once, such as a reload after a submit.
         self.end_run(cx);
-        self.run = Some(Run { started: Instant::now(), kind, task, error: None, below: None, _ticker: ticker });
+        let (started, editor) = (Instant::now(), self.editor.clone());
+        self.run = Some(Run { started, kind, editor, task, error: None, below: None, _ticker: ticker });
         let user = User { console: cx.weak_entity(), window: self.window };
         self.session.update(cx, |session, cx| session.start(command, user, cx));
         self.busy_changed(cx);
@@ -846,7 +947,7 @@ impl ConsoleTab {
         if let Some(run) = self.run.take() {
             LongTask::end(&run.task, run.error.as_deref(), cx);
             self.session.update(cx, |session, cx| session.finish(cx));
-            self.editor.update(cx, |editor, cx| editor.stop_waiting(cx));
+            run.editor.update(cx, |editor, cx| editor.stop_waiting(cx));
         }
     }
 
@@ -1024,12 +1125,13 @@ impl ConsoleTab {
 
     /// Puts what has come of a statement below it, if that is where the user wants it.
     fn show_below(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(below) = self.run.as_mut().and_then(|run| run.below.as_mut()) else { return };
+        let Some(Run { below: Some(below), editor, .. }) = &mut self.run else { return };
         let Some(&place) = below.places.get(index) else { return };
+        let editor = editor.clone();
         let (notes, results) = (std::mem::take(&mut below.notes), std::mem::take(&mut below.results));
         let output = cx.new(|_| StatementOutput::new(notes, results.clone()));
         cx.subscribe_in(&output, window, Self::on_output_request).detach();
-        if !self.editor.update(cx, |editor, cx| editor.show_below(place, output, cx)) {
+        if !editor.update(cx, |editor, cx| editor.show_below(place, output, cx)) {
             for result in results {
                 self.output.update(cx, |output, cx| output.add(Pane::Result(result), None, cx));
                 self.show_output(cx);
@@ -1048,7 +1150,7 @@ impl ConsoleTab {
             OutputRequest::ToPanel(result) => {
                 output.update(cx, |output, cx| output.remove(result, cx));
                 if output.read(cx).results().is_empty() {
-                    self.editor.update(cx, |editor, cx| editor.close_output(output, cx));
+                    self.in_editors(cx, |editor, cx| editor.close_output(output, cx));
                 }
                 self.output.update(cx, |output, cx| output.add(Pane::Result(result.clone()), None, cx));
                 self.show_output(cx);
@@ -1057,7 +1159,7 @@ impl ConsoleTab {
             OutputRequest::Close => {
                 let (count, output) = (output.read(cx).unsaved(cx), output.clone());
                 self.replace_results(count, window, cx, move |tab, _, cx| {
-                    tab.editor.update(cx, |editor, cx| editor.close_output(&output, cx));
+                    tab.in_editors(cx, |editor, cx| editor.close_output(&output, cx));
                 });
             }
         }
@@ -1065,11 +1167,11 @@ impl ConsoleTab {
 
     /// Lets the user see the error, and marks its place in the text.
     fn failed(&mut self, index: usize, error: &DbError, cx: &mut Context<Self>) {
-        if let Some(Run { kind: RunKind::Script(script), .. }) = &self.run
+        if let Some(Run { kind: RunKind::Script(script), editor, .. }) = &self.run
             && let (Some(step), Some(position)) = (script.get(index), error.position)
         {
             let offset = step.part.start + step.bound.original_offset(position);
-            self.editor.update(cx, |editor, cx| editor.show_error(offset, &error.message, cx));
+            editor.clone().update(cx, |editor, cx| editor.show_error(offset, &error.message, cx));
         }
         if let Some(secret) = error.missing_secret() {
             cx.emit(Action::AskPassword(self.source.id, secret));
@@ -1147,7 +1249,7 @@ impl ConsoleTab {
         context.relations.into_iter().next().map_or_else(|| tr!("result").into(), |r| r.name)
     }
 
-    fn controls(&self, cx: &mut Context<Self>) -> Div {
+    pub fn controls(&self, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
         let (running, busy) = (self.is_running(), self.session.read(cx).is_busy);
         let session = self.session.read(cx);
@@ -1325,13 +1427,6 @@ impl ConsoleTab {
         let session = session
             .unwrap_or_else(|| ConsoleSession::open(&self.source, self.source.manual_commit, &self.workspace, cx));
         self.use_session(session, window, cx);
-    }
-}
-
-impl Render for ConsoleTab {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let editor = div().flex_1().min_h_0().child(self.editor.clone());
-        v_flex().size_full().child(self.controls(cx)).child(editor)
     }
 }
 

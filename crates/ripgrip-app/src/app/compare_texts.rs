@@ -103,7 +103,7 @@ impl MainWindow {
 
     pub(super) fn on_show_versions(&mut self, _: &ShowVersions, window: &mut Window, cx: &mut Context<Self>) {
         let Some((own, tab)) = self.own_text(cx).zip(self.tabs.active().cloned()) else { return };
-        let (Some(path), Tab::Console(view)) = (self.path_of(&tab, cx), tab) else { return };
+        let (Some(path), Some(view)) = (self.path_of(&tab, cx), tab.console(cx)) else { return };
         let store = self.workspace.read(cx).store.clone();
         let versions = match store.versions(&path) {
             Ok(versions) => versions,

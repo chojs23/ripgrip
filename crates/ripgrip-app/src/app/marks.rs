@@ -1,6 +1,6 @@
 //! Puts bookmarks on what is open, and goes from one to the next.
 
-use gpui_kit::{Context, EntityId, Window};
+use gpui_kit::{Context, Entity, Window};
 use ripgrip_db::{Bookmark, Panel, SavedTab};
 
 use crate::{
@@ -11,6 +11,7 @@ use crate::{
         commands::{NextBookmark, PreviousBookmark, ShowBookmarks, ToggleBookmark},
         tab::Tab,
     },
+    console::ConsoleTab,
     editor::SqlEditor,
     language::tr,
 };
@@ -103,13 +104,10 @@ impl MainWindow {
     }
 
     /// Remembers where the marked lines are after an edit.
-    pub(super) fn follow_lines(&self, tab: EntityId, cx: &mut Context<Self>) {
-        let tab = self.tabs.iter().find(|open| open.id() == tab);
-        if let Some((Tab::Console(view), Some(saved))) = tab.map(|tab| (tab, tab.saved(cx))) {
-            let lines = view.read(cx).editor.read(cx).marked_lines(cx);
-            if !lines.is_empty() {
-                Bookmarks::moved(&saved, lines, cx);
-            }
+    pub(super) fn follow_lines(&self, console: &Entity<ConsoleTab>, cx: &mut Context<Self>) {
+        let lines = console.read(cx).editor.read(cx).marked_lines(cx);
+        if !lines.is_empty() {
+            Bookmarks::moved(&console.read(cx).to_save(), lines, cx);
         }
     }
 

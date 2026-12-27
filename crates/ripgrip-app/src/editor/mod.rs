@@ -207,6 +207,8 @@ pub struct SqlEditor {
     is_template: bool,
     /// It is too small for scrolling sideways, whatever the user has set.
     is_small: bool,
+    /// Where the user has left the caret, while edits from another editor move it.
+    left_at: Option<Range<usize>>,
     /// What `state` was told last.
     look: Option<EditorLook>,
     _subscriptions: [Subscription; 4],
@@ -321,6 +323,7 @@ impl SqlEditor {
             read_only: false,
             is_template: false,
             is_small: false,
+            left_at: None,
             look: None,
             _subscriptions: [changed, moved, loaded, set],
         };
@@ -366,6 +369,7 @@ impl SqlEditor {
     /// Replaces everything, without a way back through Undo.
     pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         // These belong to the old text.
+        self.left_at = None;
         self.folds.take();
         self.version += 1;
         let marked = self.marked_lines(cx);
@@ -449,6 +453,55 @@ impl SqlEditor {
                 .unwrap_or(end),
         };
         self.apply(edit, caret..caret, window, cx);
+    }
+
+    /// Shows the same place as another editor with the same text.
+    pub fn start_like(&mut self, other: &Entity<Self>, cx: &mut Context<Self>) {
+        let other = other.read(cx);
+        let (selected, scrolled) = (other.selected_range(cx), other.state.read(cx).scroll_offset());
+        self.state.update(cx, |state, cx| {
+            state.set_selected_range(selected, cx);
+            state.set_scroll_offset(scrolled, cx);
+        });
+    }
+
+    /// Takes over an edit that was made to the same text in another editor. `place` is what to
+    /// select, if the user should see the edit.
+    pub fn follow_text(
+        &mut self,
+        text: &str,
+        place: Option<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(edit) = Edit::between(&self.text(cx), text) else { return };
+        let left = self.left_at.take().unwrap_or_else(|| self.selected_range(cx));
+        if place.is_none() {
+            self.left_at = Some(edit.moved(left.start)..edit.moved(left.end));
+        }
+        self.state.update(cx, |state, cx| {
+            let scrolled = state.scroll_offset();
+            let [start, end] = [edit.range.start, edit.range.end].map(|at| state.text().offset_to_position(at));
+            let edit = lsp_types::TextEdit { range: lsp_types::Range { start, end }, new_text: edit.text };
+            // Unlike `replace`, this lets a word that was typed be one step for Undo.
+            state.apply_lsp_edits(&vec![edit], window, cx);
+            match place {
+                Some(place) => state.set_selected_range(place, cx),
+                None => state.set_scroll_offset(scrolled, cx),
+            }
+        });
+    }
+
+    /// The user comes back from another editor with the same text. Until now the caret was where
+    /// the last edit was made there, as moving it would have ended a step of Undo.
+    pub fn come_back(&mut self, cx: &mut Context<Self>) {
+        if let Some(place) = self.left_at.take() {
+            self.state.update(cx, |state, cx| {
+                let scrolled = state.scroll_offset();
+                state.set_selected_range(place, cx);
+                state.set_scroll_offset(scrolled, cx);
+            });
+        }
     }
 
     pub fn is_read_only(&self) -> bool {

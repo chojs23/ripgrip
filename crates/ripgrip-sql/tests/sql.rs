@@ -1,7 +1,7 @@
 use ripgrip_sql::{
-    Bound, Dialect, Expected, Letters, LineChange, Lines, LiveScript, Meaning, ParameterStyles, Place, Splitter, Style,
-    TokenKind, completion_context, delete_lines, duplicate, folds, format, inspect, join_lines, meaning_at, move_lines,
-    parameters, partiql, redis_arguments, reverse_lines, single_table, sort_lines, split, statement_at,
+    Bound, Dialect, Edit, Expected, Letters, LineChange, Lines, LiveScript, Meaning, ParameterStyles, Place, Splitter,
+    Style, TokenKind, completion_context, delete_lines, duplicate, folds, format, inspect, join_lines, meaning_at,
+    move_lines, parameters, partiql, redis_arguments, reverse_lines, single_table, sort_lines, split, statement_at,
     toggle_block_comment, toggle_case, toggle_comment, tokenize,
 };
 
@@ -548,4 +548,17 @@ fn comments_a_part_out_and_in_again() {
     let toggled = |text: &str| changed(text, |text, selection| toggle_block_comment(text, selection, Dialect::Sqlite));
     assert_eq!(toggled("SELECT a[, b\n, c] FROM t"), "SELECT a/* [, b\n, c] */ FROM t");
     assert_eq!(toggled("SELECT a/* , [b]\n, c */ FROM t"), "SELECT a, [b]\n, c FROM t");
+}
+
+#[test]
+fn finds_the_edit_between_two_texts() {
+    let edit = |old: &str, new: &str| Edit::between(old, new).map(|edit| (edit.range, edit.text));
+    assert_eq!(edit("SELECT a", "SELECT a"), None);
+    assert_eq!(edit("SELECT a FROM t", "SELECT a, b FROM t"), Some((8..8, ", b".into())));
+    assert_eq!(edit("aaa", "aa"), Some((2..3, String::new())));
+    // These letters differ only in their last byte, and those only in their first one.
+    assert_eq!(edit("'가'", "'각'"), Some((1..4, "각".into())));
+    assert_eq!(edit("'é'", "'ĩ'"), Some((1..3, "ĩ".into())));
+    let edit = Edit::between("a b c", "a long c").unwrap();
+    assert_eq!([0, 2, 3, 5].map(|at| edit.moved(at)), [0, 2, 6, 8]);
 }

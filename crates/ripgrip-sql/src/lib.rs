@@ -84,6 +84,37 @@ pub struct Edit {
     pub text: String,
 }
 
+impl Edit {
+    /// The smallest change that makes one text out of the other. `None` if they are the same.
+    pub fn between(old: &str, new: &str) -> Option<Self> {
+        let same = |pairs: &mut dyn Iterator<Item = (&u8, &u8)>| pairs.take_while(|(old, new)| old == new).count();
+        let mut start = same(&mut old.as_bytes().iter().zip(new.as_bytes()));
+        if start == old.len() && start == new.len() {
+            return None;
+        }
+        // Two letters can start with the same bytes, or end with them.
+        while !old.is_char_boundary(start) {
+            start -= 1;
+        }
+        let (old_rest, new_rest) = (&old[start..], &new[start..]);
+        let mut end = same(&mut old_rest.as_bytes().iter().rev().zip(new_rest.as_bytes().iter().rev()));
+        while !old_rest.is_char_boundary(old_rest.len() - end) {
+            end -= 1;
+        }
+        let text = new_rest[..new_rest.len() - end].to_owned();
+        Some(Self { range: start..old.len() - end, text })
+    }
+
+    /// Where a place is after the change. Inside of what was replaced there is only its end.
+    pub fn moved(&self, at: usize) -> usize {
+        match at {
+            at if at <= self.range.start => at,
+            at if at >= self.range.end => at - self.range.end + self.range.start + self.text.len(),
+            _ => self.range.start + self.text.len(),
+        }
+    }
+}
+
 /// What a statement does, judged by its leading keyword.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatementKind {

@@ -3,8 +3,9 @@
 use std::path::PathBuf;
 
 use gpui_kit::{
-    App, Context, Div, Entity, EventEmitter, SharedString, Subscription, Window,
+    App, Bounds, Context, Div, Entity, EventEmitter, Pixels, SharedString, Subscription, Window,
     assets::IconName,
+    canvas,
     component::{
         Sizable as _, Size, h_flex,
         input::{Input, InputEvent, InputState},
@@ -74,6 +75,8 @@ pub struct ResultView {
     error: Option<String>,
     pub data: Entity<DataView>,
     filter: Entity<InputState>,
+    /// A narrow toolbar has more than one row.
+    toolbar_height: Option<Pixels>,
     _subscriptions: [Subscription; 3],
 }
 
@@ -109,6 +112,11 @@ impl EventEmitter<Action> for ResultView {}
 impl ResultView {
     pub fn has_error(&self) -> bool {
         self.error.is_some()
+    }
+
+    /// `None` before it has been drawn.
+    pub fn toolbar_height(&self) -> Option<Pixels> {
+        self.toolbar_height
     }
 
     pub fn new(
@@ -164,6 +172,7 @@ impl ResultView {
             engine,
             busy: false,
             error: None,
+            toolbar_height: None,
             data,
             filter,
             _subscriptions: subscriptions,
@@ -337,9 +346,24 @@ impl Render for ResultView {
             .child(picture_toggles(&self.data, window, cx))
             .child(panel_toggles(&self.data, window, cx));
         let error = self.error.clone().map(|error| error_bar(error, cx));
+        let view = cx.weak_entity();
+        let known = self.toolbar_height;
+        let measure = move |bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App| {
+            let height = Some(bounds.size.height);
+            if height != known {
+                // A view cannot ask for the next frame while this one is drawn.
+                window.defer(cx, move |_, cx| {
+                    let _ = view.update(cx, |view, cx| {
+                        view.toolbar_height = height;
+                        cx.notify();
+                    });
+                });
+            }
+        };
+        let measure = canvas(measure, |_, _, _, _| ()).absolute().size_full();
         v_flex()
             .size_full()
-            .child(bar)
+            .child(div().relative().flex_none().w_full().child(bar).child(measure))
             .children(error)
             .child(div().flex_1().min_h_0().w_full().child(self.data.clone()))
     }

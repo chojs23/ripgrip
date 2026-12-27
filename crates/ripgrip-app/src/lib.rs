@@ -21,6 +21,7 @@ mod compare_tab;
 mod concerns;
 mod console;
 mod console_session;
+mod console_view;
 mod copy_dialog;
 mod csv_styles_dialog;
 mod data_search_tab;

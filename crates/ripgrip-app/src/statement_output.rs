@@ -69,7 +69,8 @@ impl StatementOutput {
         let rows = result.data.read(cx).rows_to_show(cx).clamp(1, MOST_ROWS);
         // With the header, and room for a scrollbar.
         let grid = code_row_height(cx) * (rows + 1) as f32 + pixels(dp(18.), cx);
-        notes + tabs + pixels(TOOLBAR_HEIGHT, cx) + error + grid
+        let toolbar = result.toolbar_height().unwrap_or(pixels(TOOLBAR_HEIGHT, cx));
+        notes + tabs + toolbar + error + grid
     }
 }
 

@@ -2,10 +2,10 @@
 
 use std::{mem, time::Instant};
 
-use gpui_kit::{App, Axis, EntityId, ScrollHandle};
+use gpui_kit::{App, Axis, Entity, EntityId, ScrollHandle};
 use ripgrip_db::{AfterClosing, SavedGroup, SavedLayout, SavedSplit, SavedTab};
 
-use crate::{app::tab::Tab, language::tr, settings::settings};
+use crate::{app::tab::Tab, console::ConsoleTab, language::tr, settings::settings};
 
 /// Which tabs to close, as seen from one of them. Pinned ones are only closed one by one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -284,6 +284,17 @@ impl Tabs {
 
     pub fn iter(&self) -> impl Iterator<Item = &Tab> {
         self.groups().into_iter().flat_map(|group| &group.list).map(|tab| &tab.view)
+    }
+
+    /// The open consoles and files. More than one tab can show the same one.
+    pub fn consoles(&self, cx: &App) -> Vec<Entity<ConsoleTab>> {
+        let mut consoles = Vec::new();
+        for console in self.iter().filter_map(|tab| tab.console(cx)) {
+            if !consoles.contains(&console) {
+                consoles.push(console);
+            }
+        }
+        consoles
     }
 
     pub fn list_mut(&mut self) -> impl Iterator<Item = &mut OpenTab> {

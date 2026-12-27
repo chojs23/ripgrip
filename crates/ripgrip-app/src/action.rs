@@ -157,6 +157,8 @@ pub enum Action {
         source: Uuid,
         scope: SearchScope,
     },
+    /// The tab has changed its data in the database.
+    DataSaved,
     /// Tabs that show the table have to load it again.
     RowsChanged {
         source: Uuid,

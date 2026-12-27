@@ -177,12 +177,12 @@ impl MainWindow {
         let open = self.open_texts(cx);
         let in_tabs = replacement.clone();
         self.in_all_windows(window, cx, move |app, window, cx| {
-            for tab in app.tabs.iter() {
-                if let (Tab::Console(view), Some(path)) = (tab, app.path_of(tab, cx))
+            for console in app.tabs.consoles(cx) {
+                if let Some(path) = app.path_of_text(&console.read(cx).to_save(), cx)
                     && let Some(only) = in_tabs.files.get(&path)
                 {
-                    view.update(cx, |tab, cx| tab.keep_version(Ended::Replaced, cx));
-                    view.read(cx).editor.clone().update(cx, |editor, cx| {
+                    console.update(cx, |console, cx| console.keep_version(Ended::Replaced, cx));
+                    console.read(cx).editor.clone().update(cx, |editor, cx| {
                         editor.replace_found(&in_tabs.search, &in_tabs.with, only.as_ref(), window, cx);
                     });
                 }

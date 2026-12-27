@@ -250,6 +250,7 @@ impl RedisTab {
                 let on_done = move |_: &mut Window, cx: &mut App| {
                     let _ = tab.update(cx, |tab, cx| {
                         cx.emit(Action::info(message.clone()));
+                        cx.emit(Action::DataSaved);
                         tab.keys.update(cx, Pane::reload);
                         tab.value.read(cx).describe();
                     });
@@ -330,6 +331,7 @@ impl RedisTab {
         });
         let root = self.source.root();
         self.workspace.update(cx, |workspace, cx| workspace.refresh(root, cx));
+        cx.emit(Action::DataSaved);
         cx.notify();
     }
 
@@ -654,6 +656,7 @@ impl Pane {
                 let problem = result.err().map(|error| error.message);
                 if problem.is_none() {
                     cx.emit(Action::info(tr!("Changes to {name} submitted", name = self.saved_name(cx))));
+                    cx.emit(Action::DataSaved);
                     self.data.update(cx, |view, cx| view.change(cx, TableData::accept));
                 }
                 match (self.next.take(), problem) {

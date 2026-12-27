@@ -266,7 +266,14 @@ impl MainWindow {
             let (icon, is_in_front) = (tab.icon(cx), Some(tab.id()) == in_front);
             Some(Entry { tab: tab.id(), title, icon, journal, output, is_in_front })
         };
-        let entries = tabs.iter().zip(tab::titles(&tabs, cx)).filter_map(entry).collect();
+        let mut entries: Vec<Entry> = Vec::new();
+        for entry in tabs.iter().zip(tab::titles(&tabs, cx)).filter_map(entry) {
+            // Both sides of a split can show the same console, which has one output.
+            match entries.iter_mut().find(|other| entry.output.is_some() && other.output == entry.output) {
+                Some(other) => other.is_in_front |= entry.is_in_front,
+                None => entries.push(entry),
+            }
+        }
         self.output.update(cx, |output, cx| output.follow(entries, cx));
     }
 

@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{App, Context, ExternalPaths, MouseButton, MouseMoveEvent, PlatformInput, Window, div, prelude::*};
-use ripgrip_db::{DataSource, Engine, Panel, TabContent};
+use ripgrip_db::{DataSource, Engine, Panel, SavedTab, TabContent};
 
 use crate::{
     app::{
@@ -75,12 +75,15 @@ impl MainWindow {
 
     /// Where the text of a tab is on disk.
     pub(super) fn path_of(&self, tab: &Tab, cx: &App) -> Option<PathBuf> {
-        let saved = tab.saved(cx)?;
-        match saved.content {
-            TabContent::File(path) => Some(path),
+        self.path_of_text(&tab.saved(cx)?, cx)
+    }
+
+    pub(super) fn path_of_text(&self, saved: &SavedTab, cx: &App) -> Option<PathBuf> {
+        match &saved.content {
+            TabContent::File(path) => Some(path.clone()),
             TabContent::Console(name) => {
                 let workspace = self.workspace.read(cx);
-                Some(workspace.store.console_path(workspace.console(saved.source, &name)?))
+                Some(workspace.store.console_path(workspace.console(saved.source, name)?))
             }
             _ => None,
         }
@@ -133,21 +136,22 @@ impl MainWindow {
         self.show(kept, cx);
         Windows::change_recent(cx, |tab| change(&mut tab.content));
         self.in_all_windows(window, cx, move |app, _, cx| {
+            for console in app.tabs.consoles(cx) {
+                console.update(cx, |console, cx| {
+                    if let Some(to) = console.path().and_then(&moved) {
+                        console.follow_path(to, cx);
+                    }
+                });
+            }
             for tab in app.tabs.iter() {
-                match tab {
-                    Tab::Console(tab) => tab.update(cx, |tab, cx| {
-                        if let Some(to) = tab.path().and_then(&moved) {
-                            tab.follow_path(to, cx);
-                        }
-                    }),
-                    Tab::Waiting(tab) => tab.update(cx, |tab, _| {
+                if let Tab::Waiting(tab) = tab {
+                    tab.update(cx, |tab, _| {
                         if let TabContent::File(path) = &mut tab.saved.content
                             && let Some(to) = moved(path)
                         {
                             *path = to;
                         }
-                    }),
-                    _ => {}
+                    });
                 }
             }
         });
