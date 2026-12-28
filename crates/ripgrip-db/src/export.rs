@@ -228,7 +228,7 @@ impl<W: Write> Exporter<W> {
             Format::SqlInserts => {
                 let values = row.iter().enumerate().map(|(column, value)| match value {
                     Value::Text(sql) if self.sql.contains(&(self.rows, column)) => format!("({sql})"),
-                    value => edit::literal(self.engine, value),
+                    value => edit::literal_of(self.engine, &self.columns[column].type_name, value),
                 });
                 let values = self.columns.iter().map(|c| c.name.as_str()).zip(values);
                 let table = identifier(self.engine, &self.table);

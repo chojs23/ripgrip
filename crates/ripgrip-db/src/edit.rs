@@ -456,7 +456,8 @@ pub fn literal(engine: Engine, value: &Value) -> String {
 /// A column of SQL Server in which each value has its own type.
 pub(crate) const VARIANT: &str = "sql_variant";
 
-/// A literal for a statement with many rows. SQL Server looks for one type that fits all values of a column.
+/// A literal for a column of this type. In a statement with many rows, SQL Server looks for one type that fits all
+/// values of a column.
 pub(crate) fn literal_of(engine: Engine, type_name: &str, value: &Value) -> String {
     if let Value::Number(text) = value
         && let Some(text) = written_out(engine, type_name, text)
@@ -464,7 +465,12 @@ pub(crate) fn literal_of(engine: Engine, type_name: &str, value: &Value) -> Stri
         return text;
     }
     let literal = literal(engine, value);
-    if type_name == VARIANT { format!("CAST({literal} AS sql_variant)") } else { literal }
+    match (engine, type_name) {
+        (Engine::SqlServer, VARIANT) => format!("CAST({literal} AS sql_variant)"),
+        // Without the `T`, the language of the login can swap day and month.
+        (Engine::SqlServer, "datetime" | "smalldatetime") => literal.replacen(' ', "T", 1),
+        _ => literal,
+    }
 }
 
 fn text_literal(engine: Engine, value: &Value) -> String {
@@ -510,8 +516,7 @@ pub(crate) fn sides(engine: Engine, name: &str, type_name: &str, operator: &str,
         (Engine::Redshift, "super") => (format!("JSON_SERIALIZE({name})"), literal(engine, value)),
         (Engine::Redshift, "geometry") => (format!("ST_AsHexEWKB({name})"), literal(engine, value)),
         (Engine::SqlServer, "real") => (name, format!("CAST({} AS real)", literal(engine, value))),
-        // Without the `T`, the language of the login can swap day and month.
-        (Engine::SqlServer, "datetime" | "smalldatetime") => (name, literal(engine, value).replacen(' ', "T", 1)),
+        (Engine::SqlServer, "datetime" | "smalldatetime") => (name, literal_of(engine, base, value)),
         (Engine::SqlServer, "xml" | "text" | "ntext") => (cast("nvarchar(max)"), literal(engine, value)),
         (Engine::SqlServer, "image" | "geography" | "geometry") => (cast("varbinary(max)"), literal(engine, value)),
         _ => (name, literal(engine, value)),

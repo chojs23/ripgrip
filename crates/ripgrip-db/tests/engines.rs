@@ -3853,3 +3853,18 @@ async fn edits_are_saved_as_typed_under_the_settings_of_the_user() {
         assert_eq!(rows(&mut session, own).await, [[Some(answer.to_owned())]], "{server:?}");
     }
 }
+
+#[tokio::test]
+#[ignore = "needs the servers of compose.yaml"]
+async fn copied_inserts_keep_their_dates_for_a_british_login() {
+    let fixture = Fixture::new(Server::Mssql).await;
+    let mut session = fixture.session().await;
+    run(&mut session, "SET LANGUAGE British").await;
+    run(&mut session, "CREATE TABLE a (v datetime, w smalldatetime)").await;
+    run(&mut session, "INSERT INTO a VALUES ('2024-02-03T10:00:00', '2024-02-03T10:00:00')").await;
+    let shown = session.query("SELECT * FROM a", Window::ALL).await.unwrap().0.remove(0);
+    let inserts = export::to_string(&shown, Format::SqlInserts, Engine::SqlServer, "a").unwrap();
+    run(&mut session, "DELETE FROM a").await;
+    run(&mut session, &inserts).await;
+    assert_eq!(session.query("SELECT * FROM a", Window::ALL).await.unwrap().0[0].rows, shown.rows, "{inserts}");
+}
