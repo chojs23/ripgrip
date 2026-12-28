@@ -60,7 +60,7 @@ pub fn reading(sql: &str) -> Option<Reading> {
         return None;
     }
     let from = (1..tokens.len()).find(|&index| is_word(index, "FROM"))?;
-    let (relation, next) = relation(sql, &tokens, from + 1)?;
+    let (relation, next) = relation(sql, &tokens, from + 1, Dialect::PartiQl)?;
     let names = tokens[1..from].iter().filter(|token| matches!(token.kind, TokenKind::Ident | TokenKind::QuotedIdent));
     // In `"table"."index"` the table is where others have the schema.
     let (table, index) = match relation.schema {

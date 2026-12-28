@@ -56,6 +56,11 @@ fn finds_every_usage_of_a_name() {
         marked("select c|.name from customers c where exists (select 1 from orders c where c.id = 1) and c.city = 'x'"),
         "select [c].name from customers [c] where exists (select 1 from orders c where c.id = 1) and [c].city = 'x'"
     );
+    // Two names can differ in nothing but their letter case, and one without quotes is a small one.
+    assert_eq!(
+        marked("select C.id, c|.name, \"C\".id from customers c join orders \"C\" on true"),
+        "select [C].id, [c].name, \"C\".id from customers [c] join orders \"C\" on true"
+    );
     // The name of a CTE ends with its statement.
     assert_eq!(
         marked(
@@ -816,6 +821,8 @@ fn offers_joins_with_their_conditions() {
     assert_eq!(offered("SELECT * FROM customers c JOIN |")[0], "orders o ON o.customer_id = c.id");
     assert_eq!(offered("select * from orders join |")[0], "customers on customers.id = orders.customer_id");
     assert_eq!(offered("SELECT * FROM customers c JOIN orders o |")[0], "ON o.customer_id = c.id");
+    // In quotes, a capital would be a part of the name.
+    assert_eq!(offered("SELECT * FROM customers C JOIN orders O |")[0], "ON o.customer_id = c.id");
     assert_eq!(offered("SELECT * FROM customers c JOIN orders o ON | WHERE c.id = 1")[0], "o.customer_id = c.id");
 }
 

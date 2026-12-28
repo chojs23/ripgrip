@@ -7,7 +7,7 @@
 
 use std::ops::Range;
 
-use crate::{Dialect, Token, TokenKind, context::is_name, context::significant, lexer::token, unquote};
+use crate::{Dialect, Token, TokenKind, context::is_name, context::significant, lexer::token, name_of, unquote};
 
 #[derive(Debug, Clone)]
 pub struct Routine {
@@ -330,7 +330,7 @@ impl<'a> Reader<'a> {
     }
 
     fn name(&self, index: usize) -> String {
-        unquote(self.str(index))
+        name_of(self.str(index), self.dialect)
     }
 
     fn end(&self) -> usize {

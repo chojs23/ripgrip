@@ -5,7 +5,7 @@
 
 use std::ops::Range;
 
-use crate::{Dialect, Token, TokenKind, context::is_name, context::significant, unquote};
+use crate::{Dialect, Token, TokenKind, context::is_name, context::significant, name_of};
 
 /// Positions in [`Outline::tokens`].
 pub type Span = Range<usize>;
@@ -266,7 +266,7 @@ impl<'a> Outline<'a> {
     pub fn name(&self, index: usize) -> String {
         let text = self.str(index);
         let in_quotes = text.strip_prefix('\'').and_then(|text| text.strip_suffix('\''));
-        in_quotes.map_or_else(|| unquote(text), |text| text.replace("''", "'"))
+        in_quotes.map_or_else(|| name_of(text, self.dialect), |text| text.replace("''", "'"))
     }
 
     pub fn role(&self, index: usize) -> Role {
@@ -354,11 +354,10 @@ impl<'a> Outline<'a> {
 
     /// The CTE that this name stands for at a token.
     pub fn cte(&self, name: &str, index: usize) -> Option<usize> {
-        let fits = |cte: &usize| {
-            let cte = &self.ctes[*cte];
-            cte.scope.contains(&index) && self.name(cte.name).eq_ignore_ascii_case(name)
-        };
-        (0..self.ctes.len()).filter(fits).min_by_key(|cte| self.ctes[*cte].scope.len())
+        let own = |cte: usize| self.name(self.ctes[cte].name);
+        let fits = |cte: &usize| self.ctes[*cte].scope.contains(&index) && own(*cte).eq_ignore_ascii_case(name);
+        let all = (0..self.ctes.len()).filter(fits);
+        all.min_by_key(|cte| (own(*cte) != name, self.ctes[*cte].scope.len()))
     }
 
     /// The name that others use for a source. A subquery can be without one.

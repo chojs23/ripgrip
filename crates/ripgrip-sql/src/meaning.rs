@@ -5,7 +5,7 @@ use std::ops::Range;
 use crate::{
     Dialect, Relation, TokenKind,
     context::{is_name, relation_places, significant},
-    statement_at, unquote,
+    name_of, statement_at,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,7 +41,7 @@ pub fn meaning_at(text: &str, offset: usize, dialect: Dialect) -> Option<(Range<
     let index = tokens.iter().position(|token| is_name(token) && token.start <= offset && offset <= token.end)?;
 
     let is = |index: usize, text: &str| tokens.get(index).is_some_and(|token| sql[token.range()] == *text);
-    let name_of = |index: usize| unquote(&sql[tokens[index].range()]);
+    let name_of = |index: usize| name_of(&sql[tokens[index].range()], dialect);
     let place = |index: usize| statement.start + tokens[index].start..statement.start + tokens[index].end;
     let name = name_of(index);
     let qualifier = index.checked_sub(2).filter(|&before| is(index - 1, ".") && is_name(&tokens[before])).map(name_of);
@@ -61,7 +61,7 @@ pub fn meaning_at(text: &str, offset: usize, dialect: Dialect) -> Option<(Range<
         None => Some(Meaning::Relation { schema, name }),
     };
 
-    let relations = relation_places(sql, &tokens);
+    let relations = relation_places(sql, &tokens, dialect);
     let meaning = if let Some((relation, at)) = relations.iter().find(|(_, at)| at.contains(&index)) {
         if relation.alias.is_some() && index + 1 == at.end {
             named(relation.schema.clone(), relation.name.clone())?

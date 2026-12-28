@@ -8,7 +8,7 @@ use std::{
 
 use ripgrip_sql::{
     TokenKind,
-    outline::{ClauseKind, Origin, Outline, Role, Source},
+    outline::{ClauseKind, Origin, Outline, Query, Role, Source},
     routine::{Routine, VariableKind},
 };
 
@@ -51,6 +51,19 @@ impl Field<'_> {
     pub fn is(&self, name: &str) -> bool {
         self.name.as_ref().is_some_and(|own| own.eq_ignore_ascii_case(name))
     }
+}
+
+/// The position of a name. The letter case only counts if several differ in nothing else.
+fn position(names: impl Iterator<Item = Option<String>>, name: &str) -> Option<usize> {
+    let like = names.enumerate().filter_map(|(position, own)| Some((position, own?)));
+    let like = like.filter(|(_, own)| own.eq_ignore_ascii_case(name));
+    like.min_by_key(|(_, own)| own != name).map(|(position, _)| position)
+}
+
+/// The one of several columns with this name.
+fn field<'f, 'a>(fields: &'f [Field<'a>], name: &str) -> Option<&'f Field<'a>> {
+    let like = || fields.iter().filter(|field| field.is(name));
+    like().find(|field| field.name.as_deref() == Some(name)).or_else(|| like().next())
 }
 
 pub(crate) type Fields<'a> = Rc<Vec<Field<'a>>>;
@@ -343,8 +356,8 @@ impl<'a> Names<'a> {
                 continue;
             }
             let by_alias = || {
-                let mut items = own.items.iter().filter_map(|item| item.alias);
-                let alias = items.find(|alias| *alias != index && outline.name(*alias).eq_ignore_ascii_case(&name))?;
+                let aliases = || own.items.iter().filter_map(|item| item.alias).filter(|alias| *alias != index);
+                let alias = aliases().nth(position(aliases().map(|alias| Some(outline.name(alias))), &name)?)?;
                 Some(Field { name: Some(name.clone()), thing: Some(Thing::Named(alias)), info: None })
             };
             // Only `ORDER BY` looks at the names of the result before those of the tables.
@@ -416,7 +429,7 @@ impl<'a> Names<'a> {
     /// The `ORDER BY` behind a `UNION` only sees the names of its result.
     fn in_result(&self, query: usize, name: &str) -> Found<'a> {
         let Some(fields) = self.result(query) else { return Found::Unclear };
-        match fields.iter().find(|field| field.is(name)) {
+        match field(&fields, name) {
             Some(field) => Found::Field(field.clone()),
             // SQLite also looks at those of the other sides.
             None if self.engine == Engine::Sqlite => Found::Unclear,
@@ -433,7 +446,7 @@ impl<'a> Names<'a> {
                 }
                 _ => Found::Unclear,
             },
-            Some(fields) => match fields.iter().find(|field| field.is(name)) {
+            Some(fields) => match field(&fields, name) {
                 Some(field) => Found::Field(field.clone()),
                 None => Found::Missing,
             },
@@ -453,8 +466,8 @@ impl<'a> Names<'a> {
         let mut next = outline.query_at(index);
         while let Some(query) = next {
             let own = &outline.queries[query];
-            let fits = |source: &Source| outline.label(source).is_some_and(|own| own.eq_ignore_ascii_case(label));
-            if let Some(source) = own.sources.iter().position(fits) {
+            let find = |query: &Query| position(query.sources.iter().map(|source| outline.label(source)), label);
+            if let Some(source) = find(own) {
                 return Some((query, source));
             }
             // The row that an `INSERT` could not add.
@@ -464,7 +477,7 @@ impl<'a> Names<'a> {
                 return Some((query, target));
             }
             if let Some(select) = self.select_of_conflict(query, index)
-                && let Some(source) = outline.queries[select].sources.iter().position(fits)
+                && let Some(source) = find(&outline.queries[select])
             {
                 return Some((select, source));
             }
@@ -517,7 +530,7 @@ impl<'a> Names<'a> {
     /// The column of a source with this name. If the table is not known, it is taken for granted.
     fn column_of(&self, query: usize, source: usize, name: &str) -> Option<Thing> {
         if let Some(fields) = self.fields(query, source) {
-            return fields.iter().find(|field| field.is(name))?.thing.clone();
+            return field(&fields, name)?.thing.clone();
         }
         match self.table_thing(&self.outline.queries[query].sources[source])? {
             Thing::Table { schema, name: table } => Some(Thing::Column { schema, table, name: lower(name) }),

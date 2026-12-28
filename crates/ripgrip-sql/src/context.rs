@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{Dialect, Token, TokenKind, named::read_names, statement_at, tokenize, unquote};
+use crate::{Dialect, Token, TokenKind, name_of, named::read_names, statement_at, tokenize, unquote};
 
 /// A table, view or CTE named in the statement.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,8 +70,8 @@ pub fn completion_context(text: &str, offset: usize, dialect: Dialect) -> Comple
     CompletionContext {
         prefix,
         expected,
-        relations: relations(body, &statement_tokens),
-        ctes: ctes(body, &statement_tokens),
+        relations: relations(body, &statement_tokens, dialect),
+        ctes: ctes(body, &statement_tokens, dialect),
     }
 }
 
@@ -101,7 +101,7 @@ pub fn single_table(sql: &str, dialect: Dialect) -> Option<Relation> {
             _ => {}
         }
     }
-    let (relation, next) = relation(sql, &tokens, from? + 1)?;
+    let (relation, next) = relation(sql, &tokens, from? + 1, dialect)?;
     // A comma goes on to a second table. A parenthesis makes it a function call.
     let alone = tokens.get(next).is_none_or(|t| !matches!(&sql[t.range()], "," | "("));
     alone.then_some(relation)
@@ -160,12 +160,12 @@ fn expected(text: &str, preceding: &[Token]) -> Expected {
     }
 }
 
-fn relations(text: &str, tokens: &[Token]) -> Vec<Relation> {
-    relation_places(text, tokens).into_iter().map(|(relation, _)| relation).collect()
+fn relations(text: &str, tokens: &[Token], dialect: Dialect) -> Vec<Relation> {
+    relation_places(text, tokens, dialect).into_iter().map(|(relation, _)| relation).collect()
 }
 
 /// The relations with the tokens that name them, from the schema to the alias.
-pub(crate) fn relation_places(text: &str, tokens: &[Token]) -> Vec<(Relation, Range<usize>)> {
+pub(crate) fn relation_places(text: &str, tokens: &[Token], dialect: Dialect) -> Vec<(Relation, Range<usize>)> {
     let mut found = Vec::new();
     let mut index = 0;
     while index < tokens.len() {
@@ -176,7 +176,7 @@ pub(crate) fn relation_places(text: &str, tokens: &[Token]) -> Vec<(Relation, Ra
             continue;
         }
         // Only FROM takes a comma separated list. `INSERT INTO t (a, b)` does not.
-        while let Some((relation, next)) = relation(text, tokens, index) {
+        while let Some((relation, next)) = relation(text, tokens, index, dialect) {
             found.push((relation, index..next));
             index = next;
             let comma = tokens.get(index).is_some_and(|t| &text[t.range()] == ",");
@@ -190,8 +190,8 @@ pub(crate) fn relation_places(text: &str, tokens: &[Token]) -> Vec<(Relation, Ra
 }
 
 /// Reads `[schema.]name [[AS] alias]` and returns the index after it.
-pub(crate) fn relation(text: &str, tokens: &[Token], start: usize) -> Option<(Relation, usize)> {
-    let name_at = |i: usize| tokens.get(i).filter(|t| is_name(t)).map(|t| unquote(&text[t.range()]));
+pub(crate) fn relation(text: &str, tokens: &[Token], start: usize, dialect: Dialect) -> Option<(Relation, usize)> {
+    let name_at = |i: usize| tokens.get(i).filter(|t| is_name(t)).map(|t| name_of(&text[t.range()], dialect));
     let is = |i: usize, s: &str| tokens.get(i).is_some_and(|t| text[t.range()].eq_ignore_ascii_case(s));
 
     let mut name = name_at(start)?;
@@ -210,7 +210,7 @@ pub(crate) fn relation(text: &str, tokens: &[Token], start: usize) -> Option<(Re
     Some((Relation { schema, name, alias }, index))
 }
 
-fn ctes(text: &str, tokens: &[Token]) -> Vec<String> {
+fn ctes(text: &str, tokens: &[Token], dialect: Dialect) -> Vec<String> {
     let starts_with = tokens.first().is_some_and(|t| text[t.range()].eq_ignore_ascii_case("WITH"));
     if !starts_with {
         return Vec::new();
@@ -218,6 +218,6 @@ fn ctes(text: &str, tokens: &[Token]) -> Vec<String> {
     tokens
         .windows(3)
         .filter(|w| is_name(&w[0]) && text[w[1].range()].eq_ignore_ascii_case("AS") && &text[w[2].range()] == "(")
-        .map(|w| unquote(&text[w[0].range()]))
+        .map(|w| name_of(&text[w[0].range()], dialect))
         .collect()
 }

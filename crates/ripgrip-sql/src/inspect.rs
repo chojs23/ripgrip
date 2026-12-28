@@ -99,7 +99,7 @@ fn writes_to_every_row(sql: &str, tokens: &[Token], dialect: Dialect) -> Vec<War
         while tokens.get(name).is_some_and(|token| token.kind == TokenKind::Keyword || is_modifier(name)) {
             name += 1;
         }
-        let Some((table, next)) = relation(sql, tokens, name) else { continue };
+        let Some((table, next)) = relation(sql, tokens, name, dialect) else { continue };
 
         let (mut depth, mut picks_rows) = (0_usize, false);
         // A half typed UPDATE does nothing yet.

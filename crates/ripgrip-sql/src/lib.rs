@@ -180,3 +180,9 @@ pub fn unquote(ident: &str) -> String {
         _ => ident.to_owned(),
     }
 }
+
+/// The name that a server finds behind this. PostgreSQL reads one without quotes in small letters.
+pub fn name_of(ident: &str, dialect: Dialect) -> String {
+    let is_folded = dialect.is_postgres_like() && !ident.starts_with('"');
+    if is_folded { ident.to_ascii_lowercase() } else { unquote(ident) }
+}
