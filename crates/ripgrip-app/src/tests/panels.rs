@@ -70,6 +70,14 @@ fn the_structure_of_a_tab_leads_to_its_parts() {
     app.screenshot("structure of a table");
     app.key("secondary-c");
     assert_eq!(app.clipboard(), "paid");
+
+    // The columns of a table without rows can be gone to as well.
+    app.click_field("WHERE");
+    app.type_text("id < 0");
+    app.key("enter");
+    app.until_label("0 rows");
+    app.open_tree_item("note");
+    app.until_role(Role::ColumnHeader, "note");
 }
 
 #[test]

@@ -150,6 +150,13 @@ impl<M: GridModel> Cells<M> {
             && self.selected_columns().is_some_and(|c| c.contains(&column))
     }
 
+    /// Selects the cells between these two, as far as there are any. A table can be empty, and a click can still be for
+    /// rows that are gone by now.
+    pub(super) fn select(&mut self, anchor: Cell, lead: Cell) {
+        self.selection = Some((anchor, lead));
+        self.clamp_selection();
+    }
+
     pub(super) fn clamp_selection(&mut self) {
         let (rows, columns) = (self.model.row_count(), self.shown.len());
         if rows == 0 || columns == 0 {

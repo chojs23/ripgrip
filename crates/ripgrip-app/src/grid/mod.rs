@@ -462,7 +462,7 @@ impl<M: GridModel> Grid<M> {
     pub fn show(&mut self, row: usize, column: usize, cx: &mut Context<Self>) {
         let shown = self.cells(cx).shown.iter().position(|shown| *shown == column);
         let cell = (row, shown.unwrap_or(0));
-        self.update_cells(cx, |cells| cells.selection = Some((cell, cell)));
+        self.update_cells(cx, |cells| cells.select(cell, cell));
         self.reveal(cell, cx);
     }
 
@@ -528,7 +528,7 @@ impl<M: GridModel> Grid<M> {
         self.commit(cx);
         self.update_cells(cx, |cells| {
             let anchor = cells.selection.filter(|_| extend).map_or(cell, |(anchor, _)| anchor);
-            cells.selection = Some((anchor, cell));
+            cells.select(anchor, cell);
         });
         self.reveal(cell, cx);
         self.focus.focus(window, cx);
@@ -620,7 +620,7 @@ impl<M: GridModel> Grid<M> {
     fn select_column(&mut self, position: usize, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(last) = self.model(cx).row_count().checked_sub(1) {
             self.commit(cx);
-            self.update_cells(cx, |cells| cells.selection = Some(((last, position), (0, position))));
+            self.update_cells(cx, |cells| cells.select((last, position), (0, position)));
             self.focus.focus(window, cx);
         }
     }
@@ -630,7 +630,7 @@ impl<M: GridModel> Grid<M> {
             if let (Some(row), Some(column)) =
                 (cells.model.row_count().checked_sub(1), cells.shown.len().checked_sub(1))
             {
-                cells.selection = Some(((0, 0), (row, column)));
+                cells.select((0, 0), (row, column));
             }
         });
     }
@@ -667,7 +667,7 @@ impl<M: GridModel> Grid<M> {
         self.commit(cx);
         self.update_cells(cx, |cells| {
             let from = cells.selection.filter(|_| event.modifiers.shift).map_or(row, |(anchor, _)| anchor.0);
-            cells.selection = Some(((from, last), (row, 0)));
+            cells.select((from, last), (row, 0));
             cells.dragging = is_left.then_some(Dragging::Rows);
         });
     }
@@ -680,8 +680,8 @@ impl<M: GridModel> Grid<M> {
         if !held || cells.selection.is_some_and(|(_, lead)| lead != cell) {
             self.update_cells(cx, |cells| {
                 cells.dragging = held.then_some(dragging);
-                if let Some((_, lead)) = cells.selection.as_mut().filter(|_| held) {
-                    *lead = cell;
+                if let Some((anchor, _)) = cells.selection.filter(|_| held) {
+                    cells.select(anchor, cell);
                 }
             });
         }
@@ -726,8 +726,7 @@ impl<M: GridModel> Grid<M> {
         self.update_cells(cx, |cells| {
             let first = cells.shown.iter().position(|shown| *shown == column).unwrap_or(0);
             let last = (row + rows.saturating_sub(1), first + columns.saturating_sub(1));
-            cells.selection = Some((last, (row, first)));
-            cells.clamp_selection();
+            cells.select(last, (row, first));
         });
     }
 
@@ -737,7 +736,7 @@ impl<M: GridModel> Grid<M> {
         let cells: Vec<Cell> = cells.iter().filter_map(|&(row, column)| Some((row, position(column)?))).collect();
         let ends = |part: fn(&Cell) -> usize| cells.iter().map(part).min().zip(cells.iter().map(part).max());
         let (Some((top, bottom)), Some((left, right))) = (ends(|cell| cell.0), ends(|cell| cell.1)) else { return };
-        self.update_cells(cx, |cells| cells.selection = Some(((bottom, right), (top, left))));
+        self.update_cells(cx, |cells| cells.select((bottom, right), (top, left)));
         self.reveal((top, left), cx);
     }
 
