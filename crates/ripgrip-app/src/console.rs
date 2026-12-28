@@ -195,6 +195,10 @@ impl ConsoleTab {
     ) -> Self {
         let session = ConsoleSession::open(&source, source.manual_commit, workspace, cx);
         let editor = cx.new(|cx| SqlEditor::new(text, source.id, source.engine, workspace, window, cx));
+        // A console goes on at its end, but a file is read from its start.
+        if let Document::File(_) = &document {
+            editor.update(cx, |editor, cx| editor.set_caret(0, cx));
+        }
         let saved = editor.read(cx).rope(cx);
         let workspace_changed = cx.observe_in(workspace, window, |tab, workspace, window, cx| {
             if let Some(source) = workspace.read(cx).source(tab.source.id).filter(|s| **s != tab.source) {
