@@ -602,7 +602,8 @@ impl MainWindow {
         self.tabs.iter().filter(|tab| tab.source(cx).id == source).cloned().collect()
     }
 
-    /// Closes the tabs of something that is gone. Nothing of them is saved.
+    /// Closes the tabs of something that is gone. Nothing of them is saved. Who works in the explorer
+    /// stays there, as the next key is not meant for a tab.
     pub(super) fn drop_tabs(
         &mut self,
         window: &mut Window,
@@ -612,7 +613,8 @@ impl MainWindow {
         while let Some(tab) = self.tabs.find(|tab| which(tab, cx)) {
             self.tabs.take(tab);
         }
-        self.show_tabs(true, window, cx);
+        let is_in_explorer = self.explorer.read(cx).contains_focus(window, cx);
+        self.show_tabs(!is_in_explorer, window, cx);
     }
 
     pub(super) fn follow_rename(&self, source: Uuid, item: &Item, name: &str, cx: &mut Context<Self>) {
