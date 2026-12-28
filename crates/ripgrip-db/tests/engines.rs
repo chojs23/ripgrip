@@ -2908,11 +2908,13 @@ async fn a_measured_change_is_undone_when_it_is_stopped_at_the_end() {
     let canceller = session.canceller();
     tokio::spawn(async move {
         // The server has the answer by now, and the change waits to be undone.
-        tokio::time::sleep(Duration::from_millis(2450)).await;
+        tokio::time::sleep(Duration::from_millis(2200)).await;
         canceller.cancel().await.unwrap();
     });
     let customers = format!("{}.customers", fixture.schema);
     let _ = session.explain(&format!("DELETE FROM {customers}"), true).await;
+    // The wish to stop has passed by then.
+    tokio::time::sleep(Duration::from_secs(1)).await;
     rows(&mut session, "SELECT 1").await;
     assert_eq!(rows(&mut near, "SELECT email FROM customers").await.len(), 2);
 }
