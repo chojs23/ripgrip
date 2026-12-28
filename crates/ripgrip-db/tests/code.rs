@@ -905,6 +905,16 @@ fn offers_the_routines_of_a_schema_behind_its_name() {
 }
 
 #[test]
+fn offers_the_function_of_the_default_schema_first() {
+    let mut catalog = stock();
+    let archive = Schema { name: "archive".into(), tables: Vec::new(), routines: catalog.schemas[0].routines.clone() };
+    catalog.schemas.insert(0, archive);
+    let offered = complete(Some(&catalog), &[], Engine::Postgres, "select tax", 10).candidates;
+    let inserts: Vec<&str> = offered.iter().map(|candidate| &*candidate.insert).take(2).collect();
+    assert_eq!(inserts, ["tax()", "archive.tax()"]);
+}
+
+#[test]
 fn offers_the_next_words_and_whole_statements() {
     assert_eq!(offered("SELECT * |")[0], "FROM");
     assert_eq!(offered("select * from orders wh|")[0], "where");

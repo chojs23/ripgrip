@@ -501,8 +501,11 @@ fn is_call(engine: Engine, before: &str) -> bool {
 /// The functions or the procedures of the catalog.
 fn called(catalog: Option<&Catalog>, engine: Engine, kind: RoutineKind, text: &str, end: usize) -> Vec<Candidate> {
     let mut found = Vec::new();
-    for schema in catalog.into_iter().flat_map(|catalog| &catalog.schemas) {
-        let is_default = catalog.is_some_and(|catalog| catalog.default_schema.as_ref() == Some(&schema.name));
+    let is_own = |schema: &Schema| catalog.is_some_and(|own| own.default_schema.as_ref() == Some(&schema.name));
+    let (own, others): (Vec<_>, Vec<_>) =
+        catalog.into_iter().flat_map(|catalog| &catalog.schemas).partition(|schema| is_own(schema));
+    for schema in own.into_iter().chain(others) {
+        let is_default = is_own(schema);
         // SQL Server only finds its own functions without a schema.
         let is_short = is_default && engine != Engine::SqlServer;
         let before = if is_short { String::new() } else { format!("{}.", identifier(engine, &schema.name)) };
