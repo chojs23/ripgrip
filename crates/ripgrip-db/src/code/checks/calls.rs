@@ -57,11 +57,14 @@ const LOOSE: &[&str] = &[
     "length",
     "lpad",
     "max",
+    "md5",
     "min",
     "now",
     "random",
     "rpad",
+    "to_char",
     "trim",
+    "unnest",
     "utc_timestamp",
 ];
 

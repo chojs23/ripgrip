@@ -176,6 +176,18 @@ fn knows_the_ways_of_sql_server_to_read_and_write_tables() {
 }
 
 #[test]
+fn knows_words_that_are_no_columns() {
+    for (engine, sql) in [
+        (Engine::Postgres, "select id between symmetric 7 and 3, name is not nfc normalized from customers"),
+        (Engine::Postgres, "select u.a, u.b from unnest(array[1], array['x']) u (a, b)"),
+        (Engine::SqlServer, "select datediff(ms, placed, placed), round(total, 1, 1), next value for n from orders"),
+        (Engine::Mysql, "select distinctrow timestampdiff(minute, placed, placed) from orders"),
+    ] {
+        assert_eq!(problems(engine, sql), [""; 0]);
+    }
+}
+
+#[test]
 fn finds_mistakes_with_rows() {
     let problems = |text| problems(Engine::Postgres, text);
     assert_eq!(

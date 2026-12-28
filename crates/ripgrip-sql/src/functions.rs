@@ -102,7 +102,7 @@ const COMMON: &[Function] = &[
 ];
 
 /// Of the common ones. It has other names for most of them.
-const NOT_IN_TSQL: &[&str] = &["ceil", "length", "ln", "mod", "nth_value"];
+const NOT_IN_TSQL: &[&str] = &["ceil", "length", "ln", "mod", "nth_value", "round"];
 
 const TSQL: &[Function] = &[
     f("approx_count_distinct", "expression"),
@@ -147,7 +147,7 @@ const TSQL: &[Function] = &[
     f("len", "text"),
     f("log", "number [, base]"),
     f("log10", "number"),
-    f("ltrim", "text"),
+    f("ltrim", "text [, characters]"),
     f("month", "date"),
     f("nchar", "code"),
     f("newid", ""),
@@ -165,7 +165,8 @@ const TSQL: &[Function] = &[
     f("replicate", "text, times"),
     f("reverse", "text"),
     f("right", "text, length"),
-    f("rtrim", "text"),
+    f("round", "number, digits [, cut]"),
+    f("rtrim", "text [, characters]"),
     f("schema_name", "[id]"),
     f("scope_identity", ""),
     f("space", "count"),

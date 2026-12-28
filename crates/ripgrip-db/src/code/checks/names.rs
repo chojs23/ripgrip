@@ -17,6 +17,7 @@ const WORDS: &[&str] = &[
     "against",
     "any",
     "array",
+    "asymmetric",
     "at",
     "binary",
     "boolean",
@@ -31,6 +32,7 @@ const WORDS: &[&str] = &[
     "days",
     "decade",
     "div",
+    "document",
     "dow",
     "doy",
     "epoch",
@@ -60,6 +62,7 @@ const WORDS: &[&str] = &[
     "mode",
     "month",
     "months",
+    "normalized",
     "nowait",
     "of",
     "ordinality",
@@ -81,7 +84,9 @@ const WORDS: &[&str] = &[
     "similar",
     "some",
     "sounds",
+    "symmetric",
     "sysdate",
+    "system_user",
     "ties",
     "timezone",
     "trailing",
@@ -102,12 +107,26 @@ const WORDS: &[&str] = &[
     "zone",
 ];
 
+/// Their first argument is a unit, such as `ms`.
+const OF_DATES: &[&str] = &[
+    "DATE_BUCKET",
+    "DATEADD",
+    "DATEDIFF",
+    "DATEDIFF_BIG",
+    "DATENAME",
+    "DATEPART",
+    "DATETRUNC",
+    "TIMESTAMPADD",
+    "TIMESTAMPDIFF",
+];
+
 /// Columns that every table has without showing them.
 fn is_hidden_column(engine: Engine, name: &str) -> bool {
     let hidden: &[&str] = match engine {
         Engine::Postgres => &["ctid", "xmin", "xmax", "cmin", "cmax", "tableoid", "oid"],
         Engine::Cockroach => &["rowid", "tableoid", "crdb_internal_mvcc_timestamp", "crdb_internal_origin_timestamp"],
         Engine::Sqlite => &["rowid", "oid", "_rowid_", "rank"],
+        Engine::SqlServer => &["$identity", "$rowguid"],
         _ => &[],
     };
     hidden.iter().any(|hidden| name.eq_ignore_ascii_case(hidden))
@@ -324,11 +343,15 @@ impl Checker<'_, '_> {
             let is_value = matches!(kind(before), Some(TokenKind::Number | TokenKind::String | TokenKind::Param));
             let words =
                 ["::", ")", "AS", "COLLATE", "OVER", "USING", "IS", "INTERVAL", "NULLS", "WITH", "CONSTRAINT", "SET"];
-            if is_value || is_used_name(before) || outline.is_any(before, &words) {
+            // `NEXT VALUE FOR a_sequence`
+            let is_sequence = outline.is(before, "FOR") && before > 0 && outline.is(before - 1, "VALUE");
+            if is_value || is_sequence || is_used_name(before) || outline.is_any(before, &words) {
                 return false;
             }
             if outline.is(before, "(") && before > 0 {
-                let is_unit = outline.is(index + 1, "FROM") && outline.is_name(before - 1);
+                let is_unit = outline.is(index + 1, "FROM") && outline.is_name(before - 1)
+                    || outline.is(index + 1, ",") && outline.is_any(before - 1, OF_DATES)
+                    || outline.is(before - 1, "RAISE");
                 if is_unit || outline.is_any(before - 1, &["OVER", "INDEX", "KEY", "PARTITION"]) {
                     return false;
                 }
