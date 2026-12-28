@@ -131,15 +131,24 @@ impl KeyEdit {
         // A transaction of Redis goes on after a command that fails, so nothing wrong may get there.
         let last = String::from_utf8_lossy(cells.last().map_or(&[], Vec::as_slice));
         match self.kind {
-            KeyKind::SortedSet if last.parse::<f64>().map_or(true, f64::is_nan) => {
-                Err(format!("The score has to be a number, and not: {last}"))
-            }
+            KeyKind::SortedSet if !is_score(&last) => Err(format!("The score has to be a number, and not: {last}")),
             KeyKind::Json => match json_problem(&last) {
                 Some(problem) => Err(format!("The value is no valid JSON: {problem}")),
                 None => Ok(cells),
             },
             _ => Ok(cells),
         }
+    }
+}
+
+/// Redis also refuses numbers that are too large or too close to zero for it, while Rust reads them as `inf` and `0`.
+fn is_score(text: &str) -> bool {
+    let digits = text.split(['e', 'E']).next().unwrap_or_default();
+    match text.parse::<f64>() {
+        Ok(f64::INFINITY | f64::NEG_INFINITY) => !digits.contains(|c: char| c.is_ascii_digit()),
+        Ok(0.) => !digits.contains(|c| matches!(c, '1'..='9')),
+        Ok(score) => !score.is_nan(),
+        Err(_) => false,
     }
 }
 

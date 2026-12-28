@@ -452,6 +452,17 @@ async fn checks_certificates_of_the_user() {
     assert_eq!(run(&mut connect(&source).await, "PING").await, ["value", "PONG"]);
 }
 
+/// The server only finds out after it has saved what comes before.
+#[test]
+fn only_sends_scores_that_the_server_can_keep() {
+    let edit = |score: &str| {
+        let changes = vec![change(KeyKind::SortedSet, "low|1", &format!("low|{score}"))];
+        KeyEdit { key: b"sorted".into(), kind: KeyKind::SortedSet, changes }.to_text().is_ok()
+    };
+    let scores = ["1e300", "-inf", "0", "0.0e5", "1e400", "1e-400", "nan", "one"];
+    assert_eq!(scores.map(edit), [true, true, true, true, false, false, false, false]);
+}
+
 #[test]
 fn completes_commands_with_their_second_word() {
     let labels = |text: &str| {
