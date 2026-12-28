@@ -6,12 +6,15 @@
 use std::time::{Duration, Instant};
 
 use ripgrip_db::{
-    Collector, Credentials, DataSource, DbObject, Engine, ErrorKind, Finish, ObjectKind, Reader, ResultSet, Session,
-    TableKind, TlsMode, Tunnels, Value, Window, change,
+    Collector, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, ObjectKind, Reader, ResultSet,
+    Session, Submitted, TableKind, TlsMode, Tunnels, Value, Window, change,
     complete::complete,
     condition::{both, conditions},
     documents::{Content, DocumentImport, Empty, Field, json_documents},
-    edit::{EditTarget, NewValue, RowChange, RowKey, count_query, exact, order_by, read_cell, table_query},
+    edit::{
+        EditTarget, Edits, LoadedCell, LoadedCells, LoadedRow, NewValue, OutdatedCell, RowChange, RowKey, count_query,
+        exact, order_by, read_cell, table_query,
+    },
     export::{FileExporter, FileFormat, Format},
     guess,
     records::Preview,
@@ -48,6 +51,11 @@ async fn run(session: &mut Session, text: &str) -> Vec<ResultSet> {
 async fn rows(session: &mut Session, text: &str, window: Window) -> ResultSet {
     let (results, _) = session.query(text, window).await.unwrap_or_else(|error| panic!("{error}\n{text}"));
     results.into_iter().next().expect("a result")
+}
+
+/// Submits statements that write over nothing that was loaded.
+async fn apply(session: &mut Session, statements: &[String]) -> Result<Submitted, DbError> {
+    session.submit(&Edits { statements: statements.to_vec(), over: None }, None).await
 }
 
 /// A line per row, with the names and types of the columns first.
@@ -142,7 +150,7 @@ async fn saves_edited_documents_with_their_types() {
         RowChange::Insert { values: vec![value(0, 1, "3"), value(0, 3, "4")], sets_identity: false },
     ];
     let statements: Vec<String> = changes.iter().map(|change| change.to_sql(&target)).collect();
-    session.apply(&statements).await.unwrap();
+    apply(&mut session, &statements).await.unwrap();
     let types = "db.orders.aggregate([{$sort: {_id: 1}}, {$project: {_id: {$type: '$_id'}, total: {$type: '$total'}, \
                  at: {$type: '$at'}, n: {$type: '$n'}, code: {$type: {$first: '$info.codes'}}}}])";
     let saved = text(&rows(&mut session, &sql, Window::ALL).await);
@@ -172,7 +180,7 @@ async fn saves_edited_documents_with_their_types() {
         RowChange::Update { key: key(2), set: vec![gone(1), ("a.b".into(), NewValue::Default(None))] },
     ];
     let statements: Vec<String> = changes.iter().map(|change| change.to_sql(&target)).collect();
-    session.apply(&statements).await.unwrap();
+    apply(&mut session, &statements).await.unwrap();
     let left = "db.orders.aggregate([{$sort: {_id: 1}}, {$limit: 2}, {$project: {_id: 0, left: {$reduce: {input: \
                 {$objectToArray: '$$ROOT'}, initialValue: '', in: {$concat: ['$$value', '$$this.k', ' ']}}}}}])";
     assert_eq!(text(&rows(&mut session, left, Window::ALL).await)[1..], ["_id total at n ", "_id at n info "]);
@@ -180,9 +188,51 @@ async fn saves_edited_documents_with_their_types() {
 
     // The third document is gone now, so nothing of this may be saved.
     let changes = [1, 3].map(|row| RowChange::Update { key: key(row), set: vec![value(row, 3, "0")] }.to_sql(&target));
-    let error = session.apply(&changes).await.unwrap_err();
+    let error = apply(&mut session, &changes).await.unwrap_err();
     assert_eq!(error.message, format!("Nothing was saved: This document does not exist any more\n{}", changes[1]));
     assert_eq!(text(&rows(&mut session, &sql, Window::ALL).await), saved);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn tells_which_fields_others_have_changed() {
+    let documents = r#"
+        {_id: ObjectId("65a1b2c3d4e5f60718293a4b"), total: NumberDecimal("1.5"), at: ISODate("2026-01-02T03:04:05.678Z"),
+         n: NumberLong(1), d: 2.0, mixed: NumberLong(7), any: 1, info: {b: "me", a: [NumberLong(1), 2.5]}, note: "x", bin: BinData(0, "AAE=")},
+        {_id: ObjectId("65a1b2c3d4e5f60718293a4c"), total: NumberDecimal("2.50"), at: ISODate("2026-01-03T00:00:00Z"),
+         n: NumberLong(2), d: 1.5, mixed: 3.0, any: "text", info: null, note: "y"},
+        {_id: ObjectId("65a1b2c3d4e5f60718293a4d"), n: NumberLong(3), mixed: 4, any: ObjectId("65a1b2c3d4e5f60718293a4d")}"#;
+    let mut session = with_documents("outdated", documents).await;
+    let sql = table_query(Engine::MongoDb, "outdated", "orders", "", "_id: 1");
+    let loaded = rows(&mut session, &sql, Window::ALL).await;
+    let catalog = session.introspect().await.unwrap();
+    let info = &catalog.table(Some("outdated"), "orders").unwrap().1.columns;
+    let row = |(row, values): (usize, &Vec<Value>)| {
+        let cells = loaded.columns.iter().zip(values).enumerate().skip(1).map(|(place, (column, value))| LoadedCell {
+            place: (row, place),
+            name: column.name.clone(),
+            column: column.clone(),
+            value: value.clone(),
+            new: Some(Value::Text("mine".into())),
+        });
+        LoadedRow {
+            key: {
+                let id = exact(Engine::MongoDb, &loaded.columns[0], Some(&values[0]), &values[0]);
+                RowKey::new(info.iter().zip([&id]))
+            },
+            cells: cells.collect(),
+        }
+    };
+    let rows = loaded.rows.iter().enumerate().map(row).collect();
+    let target = EditTarget { engine: Engine::MongoDb, schema: "outdated".into(), table: "orders".into() };
+    let edits = Edits { statements: Vec::new(), over: Some(LoadedCells { target, rows }) };
+    assert_eq!(session.submit(&edits, None).await.unwrap(), Submitted::Saved(None));
+
+    run(&mut session, "db.orders.updateOne({n: NumberLong(2)}, {$set: {n: NumberLong(5)}, $unset: {note: ''}})").await;
+    let place = |name: &str| (1, loaded.columns.iter().position(|column| column.name == name).unwrap());
+    let changed = [("n", Value::Number("5".into())), ("note", Value::Null)];
+    let changed = changed.map(|(name, now)| OutdatedCell { place: place(name), now });
+    assert_eq!(session.submit(&edits, None).await.unwrap(), Submitted::Outdated(changed.into()));
 }
 
 #[tokio::test]
@@ -206,7 +256,7 @@ async fn deletes_the_chosen_document_of_a_time_series() {
         .collect();
     let key = RowKey::new(cells.iter().map(|(info, value)| (*info, value)));
     let target = EditTarget { engine: Engine::MongoDb, schema: "measured".into(), table: "heat".into() };
-    session.apply(&[RowChange::Delete { key }.to_sql(&target)]).await.unwrap();
+    apply(&mut session, &[RowChange::Delete { key }.to_sql(&target)]).await.unwrap();
     let left = text(&rows(&mut session, sql, Window::ALL).await);
     assert_eq!(left[1..], ["1 | 2026-01-01T00:00:00Z | a", "1 | 2026-01-01T00:00:00Z | b"]);
 }
@@ -343,7 +393,7 @@ async fn keeps_values_that_are_easy_to_lose() {
         let typed = read_cell(&value.display().unwrap(), column, Some(value));
         let set = vec![("v".into(), NewValue::Value(exact(Engine::MongoDb, column, Some(value), &typed)))];
         let key = RowKey::new(info.iter().zip([&row[0]]));
-        session.apply(&[RowChange::Update { key, set }.to_sql(&target)]).await.unwrap();
+        apply(&mut session, &[RowChange::Update { key, set }.to_sql(&target)]).await.unwrap();
     }
     assert_eq!(text(&rows(&mut session, "db.orders.find()", Window::ALL).await), text(&all));
 
@@ -696,7 +746,7 @@ async fn a_submit_without_an_answer_says_that_it_may_be_saved() {
     for (command, inserts) in [("insert\0", vec![insert(1)]), ("commitTransaction\0", vec![insert(2), insert(3)])] {
         let port = port_that_loses_the_answer_to(command).await;
         let mut session = connect(&DataSource { port, tls: TlsMode::Disable, ..source("lost_answer") }).await;
-        let error = session.apply(&inserts).await.unwrap_err();
+        let error = apply(&mut session, &inserts).await.unwrap_err();
         assert_eq!(error.kind, ErrorKind::Connection);
         let hint = "The changes may already be saved. Reload before you try again.";
         assert!(error.message.ends_with(hint), "{command}: {error}");

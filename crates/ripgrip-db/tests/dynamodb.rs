@@ -14,11 +14,14 @@ use aws_sdk_dynamodb::{
     },
 };
 use ripgrip_db::{
-    Collector, Credentials, DataSource, DbObject, Engine, ErrorKind, Finish, ObjectKind, Reader, ResultSet, Session,
-    TableKind, Tunnels, Value, Window,
+    Collector, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, ObjectKind, Reader, ResultSet,
+    Session, Submitted, TableKind, Tunnels, Value, Window,
     complete::complete,
     condition::conditions,
-    edit::{EditTarget, NewValue, RowChange, RowKey, read_cell, table_query},
+    edit::{
+        EditTarget, Edits, LoadedCell, LoadedCells, LoadedRow, NewValue, OutdatedCell, RowChange, RowKey, read_cell,
+        table_query,
+    },
     export::{FileExporter, FileFormat, Format},
     status::Measure,
     template::{Statement, statement},
@@ -83,6 +86,11 @@ async fn run(session: &mut Session, sql: &str) -> Finish {
 async fn rows(session: &mut Session, sql: &str, window: Window) -> ResultSet {
     let (results, _) = session.query(sql, window).await.unwrap_or_else(|error| panic!("{error}\n{sql}"));
     results.into_iter().next().expect("a result")
+}
+
+/// Submits statements that write over nothing that was loaded.
+async fn apply(session: &mut Session, statements: &[String]) -> Result<Submitted, DbError> {
+    session.submit(&Edits { statements: statements.to_vec(), over: None }, None).await
 }
 
 /// A line per row, with the names and types of the columns first.
@@ -171,7 +179,7 @@ async fn saves_edited_items_together() {
         },
     ];
     let mut statements: Vec<String> = changes.iter().map(|change| change.to_sql(&target)).collect();
-    session.apply(&statements).await.unwrap();
+    apply(&mut session, &statements).await.unwrap();
     let saved = rows(&mut session, &sql, Window::ALL).await;
     let mut shown = text(&saved).into_iter().map(|row| row.replace(&long, "<long>")).collect::<Vec<_>>();
     shown[1..].sort();
@@ -198,9 +206,52 @@ async fn saves_edited_items_together() {
     statements = [("Ada", "blues"), ("Cleo", "blues")]
         .map(|(artist, genre)| RowChange::Update { key: key(artist), set: vec![new(2, artist, genre)] }.to_sql(&target))
         .to_vec();
-    let error = session.apply(&statements).await.unwrap_err();
+    let error = apply(&mut session, &statements).await.unwrap_err();
     assert_eq!(error.message, format!("Nothing was saved: this item does not exist any more\n{}", statements[1]));
     assert_eq!(rows(&mut session, &sql, Window::ALL).await.rows, saved.rows);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn tells_which_attributes_others_have_changed() {
+    let mut session = with_table("outdated").await;
+    let items = [
+        "{'Artist': 'Ada', 'Year': 1, 'sold': 1.50, 'info': {'z': 1, 'b': [true, null], 'a': <<'x', 'y'>>}, 'note': 'x'}",
+        "{'Artist': 'Ben', 'Year': 2, 'sold': 'many', 'live': true, 'note': 'y'}",
+    ];
+    for item in items {
+        run(&mut session, &format!("INSERT INTO \"music-shop\" VALUE {item}")).await;
+    }
+    let loaded = rows(&mut session, "SELECT * FROM \"music-shop\"", Window::ALL).await;
+    let info = session.introspect().await.unwrap().schemas[0].tables[0].columns.clone();
+    let row = |(row, values): (usize, &Vec<Value>)| {
+        let cells = loaded.columns.iter().zip(values).enumerate().skip(2).map(|(place, (column, value))| LoadedCell {
+            place: (row, place),
+            name: column.name.clone(),
+            column: column.clone(),
+            value: value.clone(),
+            new: Some(Value::Text("mine".into())),
+        });
+        LoadedRow { key: RowKey::new(info.iter().zip(values)), cells: cells.collect() }
+    };
+    let rows = loaded.rows.iter().enumerate().map(row).collect();
+    let target = EditTarget { engine: Engine::DynamoDb, schema: "eu-west-1".into(), table: "music-shop".into() };
+    let edits = Edits { statements: Vec::new(), over: Some(LoadedCells { target, rows }) };
+    let find = async |session: &mut Session| match session.submit(&edits, None).await {
+        Ok(Submitted::Outdated(cells)) => cells,
+        // There is nothing to save.
+        _ => Vec::new(),
+    };
+    assert_eq!(find(&mut session).await, []);
+
+    let change = "UPDATE \"music-shop\" SET sold = 2 REMOVE note WHERE Artist = 'Ben' AND \"Year\" = 2";
+    run(&mut session, change).await;
+    let ben = loaded.rows.iter().position(|row| row[0] == Value::Text("Ben".into())).unwrap();
+    let place = |name: &str| (ben, loaded.columns.iter().position(|column| column.name == name).unwrap());
+    let mut changed = find(&mut session).await;
+    changed.sort_by_key(|cell| cell.now == Value::Null);
+    let expected = [("sold", Value::Number("2".into())), ("note", Value::Null)];
+    assert_eq!(changed, expected.map(|(name, now)| OutdatedCell { place: place(name), now }));
 }
 
 /// Stands in front of the server, and hangs up in place of the answer to each `UPDATE`.
@@ -237,7 +288,7 @@ async fn a_change_counts_once_when_its_answer_gets_lost() {
     let mut far = connect(&DataSource { host, ..source("lost") }).await;
     let change = "UPDATE \"music-shop\" SET sold = sold + 1 WHERE Artist = 'Ada' AND \"Year\" = 1";
     let of_console = far.query(change, Window::ALL).await.unwrap_err();
-    let of_submit = far.apply(&[change.to_owned()]).await.unwrap_err();
+    let of_submit = apply(&mut far, &[change.to_owned()]).await.unwrap_err();
     for error in [of_console, of_submit] {
         assert_eq!(error.kind, ErrorKind::Connection);
         assert!(error.message.contains("may already be saved"), "{error}");

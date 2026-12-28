@@ -12,10 +12,10 @@ use std::{
 };
 
 use ripgrip_db::{
-    Catalog, Charset, Collector, Column, ColumnInfo, Console, Credentials, CsvStyle, DataSource, DbObject, Engine,
-    ErrorKind, Finish, ForeignKey, Index, Language, LineBreak, ObjectKind, Outcome, Reader, ResultSet, RoutineKind,
-    Session, Settings, SqlLog, Ssh, Store, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind,
-    VirtualKeys, Window,
+    Catalog, Charset, Collector, Column, ColumnInfo, Console, Credentials, CsvStyle, DataSource, DbError, DbObject,
+    Engine, ErrorKind, Finish, ForeignKey, Index, Language, LineBreak, ObjectKind, Outcome, Reader, ResultSet,
+    RoutineKind, Session, Settings, SqlLog, Ssh, Store, Submitted, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels,
+    Value, ValueKind, VirtualKeys, Window,
     change::{self, Item, PartKind},
     checkup::{self, Check, Finding},
     choices::ChoicesFrom,
@@ -28,7 +28,7 @@ use ripgrip_db::{
     data_search::{DataSearch, Match, SearchedColumns},
     design::{Design, DesignedColumn, key_type},
     dump::Dump,
-    edit::{self, EditTarget, NewValue, RowChange, RowKey},
+    edit::{self, EditTarget, Edits, LoadedCell, LoadedCells, LoadedRow, NewValue, OutdatedCell, RowChange, RowKey},
     export::{self, Exporter, FileExporter, FileFormat, Format},
     generate::Generation,
     grants::{Grantee, Grants, Right, Securable, Through, Wishes},
@@ -300,6 +300,11 @@ async fn pages_through_a_query(server: Server) {
     assert_eq!(rows(&mut session, "SELECT 1").await, [[Some("1".into())]]);
 }
 
+/// Submits statements that write over nothing that was loaded.
+async fn apply(session: &mut Session, statements: &[String]) -> Result<Submitted, DbError> {
+    session.submit(&Edits { statements: statements.to_vec(), over: None }, None).await
+}
+
 async fn saves_grid_edits(server: Server) {
     let engine = server.engine();
     let fixture = Fixture::new(server).await;
@@ -321,16 +326,61 @@ async fn saves_grid_edits(server: Server) {
     ];
     let target = EditTarget { engine, schema: fixture.schema.clone(), table: "customers".into() };
     let statements: Vec<String> = changes.iter().map(|c| c.to_sql(&target)).collect();
-    session.apply(&statements).await.unwrap();
+    apply(&mut session, &statements).await.unwrap();
 
     run(&mut session, "UPDATE customers SET level = 1").await;
     let default = table.columns.iter().find(|column| column.name == "level").unwrap().default.clone();
     let change = RowChange::Update { key: key(0), set: vec![("level".into(), NewValue::Default(default))] };
-    session.apply(&[change.to_sql(&target)]).await.unwrap();
+    apply(&mut session, &[change.to_sql(&target)]).await.unwrap();
     assert_eq!(rows(&mut session, "SELECT level FROM customers ORDER BY id").await[0], [Some("3".into())]);
 
     let saved = rows(&mut session, "SELECT email, notes FROM customers ORDER BY id").await;
     assert_eq!(saved, [[Some("ada@example.com".into()), Some(tricky.into())], [Some("eve@example.com".into()), None]]);
+}
+
+async fn tells_which_cells_others_have_changed(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let (mut session, mut other) = (fixture.shop().await, fixture.session().await);
+    let catalog = Arc::new(session.introspect().await.unwrap());
+    let (_, table) = catalog.table(None, "customers").unwrap();
+    let loaded = session.query("SELECT * FROM customers ORDER BY id", Window::ALL).await.unwrap().0.remove(0);
+    run(&mut other, "UPDATE customers SET notes = 'theirs' WHERE id = 1").await;
+    run(&mut other, "UPDATE customers SET email = 'theirs' WHERE id = 2").await;
+
+    let target = EditTarget { engine, schema: fixture.schema.clone(), table: "customers".into() };
+    let notes = loaded.columns.iter().position(|column| column.name == "notes").unwrap();
+    let new = Value::Text("mine".into());
+    let edits = |rows: &[Vec<Value>]| {
+        let key = |row: usize| RowKey::new(table.columns.iter().zip(&rows[row]));
+        let update =
+            |row| RowChange::Update { key: key(row), set: vec![("notes".into(), NewValue::Value(new.clone()))] };
+        let cell = |row: usize| LoadedCell {
+            place: (row, notes),
+            name: "notes".into(),
+            column: loaded.columns[notes].clone(),
+            value: rows[row][notes].clone(),
+            new: Some(new.clone()),
+        };
+        let rows = [0, 1].map(|row| LoadedRow { key: key(row), cells: vec![cell(row)] }).into();
+        let statements = [0, 1].map(|row| update(row).to_sql(&target)).into();
+        Edits { statements, over: Some(LoadedCells { target: target.clone(), rows }) }
+    };
+    let now = Value::Text("theirs".into());
+    let submitted = session.submit(&edits(&loaded.rows), None).await.unwrap();
+    assert_eq!(submitted, Submitted::Outdated(vec![OutdatedCell { place: (0, notes), now: now.clone() }]));
+    let count = "SELECT COUNT(*) FROM customers WHERE notes = 'mine'";
+    assert_eq!(rows(&mut other, count).await, [[Some("0".into())]]);
+
+    // Whoever knows the other value may write over it.
+    let mut known = loaded.rows.clone();
+    known[0][notes] = now;
+    let directory = tempfile::tempdir().unwrap();
+    let keeper = Keeper::new(Store::new(directory.path()), fixture.source.clone(), Some(catalog.clone()));
+    let submitted = session.submit(&edits(&known), Some(&keeper)).await.unwrap();
+    assert_eq!(submitted, Submitted::Saved(Some(Kept::Rows { count: 2, missed: 0 })));
+    let count = "SELECT COUNT(*) FROM customers WHERE notes = 'mine' AND (id = 1 OR email = 'theirs')";
+    assert_eq!(rows(&mut other, count).await, [[Some("2".into())]]);
 }
 
 /// The server computes the cells, and their results are what the way back starts from.
@@ -357,8 +407,9 @@ async fn saves_cells_with_sql(server: Server) {
             sets_identity: false,
         },
     ];
-    let kept = session.apply_keeping(&edits.map(|edit| edit.to_sql(&target)), &keeper).await.unwrap();
-    assert_eq!(kept, Some(Kept::Rows { count: 1, missed: 0 }));
+    let edits = Edits { statements: edits.map(|edit| edit.to_sql(&target)).into(), over: None };
+    let submitted = session.submit(&edits, Some(&keeper)).await.unwrap();
+    assert_eq!(submitted, Submitted::Saved(Some(Kept::Rows { count: 1, missed: 0 })));
     let computed = "SELECT COUNT(*) FROM orders WHERE customer_id = 2 AND total = 15 OR customer_id = 1 AND total = 5";
     assert_eq!(rows(&mut session, computed).await, [[Some("2".into())]]);
 
@@ -515,7 +566,7 @@ async fn keeps_edits_in_a_manual_transaction(server: Server) {
     let mut session = fixture.shop().await;
     session.set_manual(true).await.unwrap();
     let edit = "UPDATE customers SET notes = 'edited' WHERE id = 1".to_owned();
-    session.apply(&[edit]).await.unwrap();
+    apply(&mut session, &[edit]).await.unwrap();
     let notes = "SELECT notes FROM customers WHERE id = 1";
     assert_eq!(rows(&mut session, notes).await, [[Some("edited".into())]]);
     session.rollback().await.unwrap();
@@ -2853,8 +2904,8 @@ async fn puts_back_the_rows_that_statements_have_changed(server: Server) {
         RowChange::Update { key: key("6"), set: vec![name.clone()] },
         RowChange::Insert { values: vec![name], sets_identity: false },
     ];
-    let edits = edits.map(|edit| edit.to_sql(&target));
-    assert_eq!(own.apply_keeping(&edits, &keeper).await.unwrap(), kept(2));
+    let edits = Edits { statements: edits.map(|edit| edit.to_sql(&target)).into(), over: None };
+    assert_eq!(own.submit(&edits, Some(&keeper)).await.unwrap(), Submitted::Saved(kept(2)));
     run(&mut session, "UPDATE things SET price = 100 WHERE id = 1").await;
     run(&mut session, "DELETE FROM things WHERE name = 'new' AND price IS NULL").await;
 
@@ -3530,7 +3581,7 @@ async fn keeps_values_that_are_easy_to_lose(server: Server) {
 
     let table = find("odd");
     let key = RowKey::new(table.columns.iter().zip(&shown.rows[0]));
-    session.apply(&[RowChange::Delete { key }.to_sql(&place("odd"))]).await.unwrap();
+    apply(&mut session, &[RowChange::Delete { key }.to_sql(&place("odd"))]).await.unwrap();
     assert_eq!(session.query(&all("odd"), Window::ALL).await.unwrap().0[0].rows, Vec::<Vec<Value>>::new());
 }
 
@@ -3539,6 +3590,7 @@ for_each_engine!(
     completes_names_that_are_words_of_the_language,
     pages_through_a_query,
     saves_grid_edits,
+    tells_which_cells_others_have_changed,
     saves_cells_with_sql,
     rolls_back_a_manual_transaction,
     finds_the_table_behind_a_query,
@@ -3683,7 +3735,7 @@ async fn changes_are_saved_after_sqlite_has_refused_a_submit_at_its_end() {
     let refers = "INTEGER REFERENCES customers DEFERRABLE INITIALLY DEFERRED";
     run(&mut session, &format!("CREATE TABLE visits (id INTEGER PRIMARY KEY, customer_id {refers})")).await;
     run(&mut session, "INSERT INTO visits VALUES (1, 1)").await;
-    session.apply(&["DELETE FROM customers WHERE id = 1".into()]).await.unwrap_err();
+    apply(&mut session, &["DELETE FROM customers WHERE id = 1".into()]).await.unwrap_err();
     run(&mut session, "DELETE FROM customers WHERE id = 2").await;
     let emails = rows(&mut connect(&fixture.source).await, "SELECT email FROM customers").await;
     assert_eq!(emails, [[Some("ada@example.com".into())]]);
@@ -4325,7 +4377,7 @@ async fn a_submit_without_an_answer_says_that_it_may_be_saved() {
     let port = address_that_is_lost_at_the_commit(fixture.source.port).await;
     let mut session = connect(&DataSource { port, tls: TlsMode::Disable, ..fixture.source.clone() }).await;
     let insert = format!("INSERT INTO {}.a VALUES ('new')", fixture.schema);
-    let error = session.apply(&[insert]).await.unwrap_err();
+    let error = apply(&mut session, &[insert]).await.unwrap_err();
     assert_eq!(error.kind, ErrorKind::Connection);
     let hint = "The changes may already be saved. Reload before you try again.";
     assert_eq!(error.message.lines().last(), Some(hint));
@@ -4384,7 +4436,7 @@ async fn a_result_of_another_table_with_the_same_name_cannot_be_edited() {
         run(&mut session, &format!("USE {}", other.source.database)).await;
         assert!(!is_home(&mut session).await);
         if matches!(server, Server::Mssql | Server::Cockroach) {
-            let error = session.apply(&edited(&format!("{}.customers", home.schema))).await.unwrap_err();
+            let error = apply(&mut session, &edited(&format!("{}.customers", home.schema))).await.unwrap_err();
             assert_eq!(error.message, "The session is in another database now, so nothing was changed");
         }
         run(&mut session, &format!("USE {}", home.source.database)).await;
@@ -4394,7 +4446,7 @@ async fn a_result_of_another_table_with_the_same_name_cannot_be_edited() {
                 .await;
             assert!(!is_home(&mut session).await);
             // Rows that were read before could still be on the screen.
-            let error = session.apply(&edited(&format!("`{}`.`customers`", home.schema))).await.unwrap_err();
+            let error = apply(&mut session, &edited(&format!("`{}`.`customers`", home.schema))).await.unwrap_err();
             assert_eq!(error.message, "A temporary table hides customers here, so nothing was changed");
         }
     }
@@ -4413,7 +4465,9 @@ async fn edits_go_to_the_database_that_the_startup_sql_chooses() {
         let sql = format!("SELECT * FROM {}.customers", other.schema);
         let (results, _) = session.query(&sql, Window::ALL).await.unwrap();
         assert!(edit::query_target(&sql, &results[0], server.engine(), &catalog).is_some(), "{server:?}");
-        session.apply(&[format!("UPDATE {}.customers SET notes = 'edited' WHERE id = 1", other.schema)]).await.unwrap();
+        apply(&mut session, &[format!("UPDATE {}.customers SET notes = 'edited' WHERE id = 1", other.schema)])
+            .await
+            .unwrap();
 
         // The other databases of the server have the same startup SQL, but the user has chosen each of them.
         let mut session = connect(&source.for_database(&home.source.database)).await;
@@ -4446,7 +4500,7 @@ async fn edits_are_saved_as_typed_under_the_settings_of_the_user() {
         let insert = RowChange::Insert { values: values.clone(), sets_identity: false };
         // Without a key, the values find the row.
         let update = RowChange::Update { key: RowKey::new(columns.iter().zip([&value])), set: values };
-        session.apply(&[insert.to_sql(&target), update.to_sql(&target)]).await.unwrap();
+        apply(&mut session, &[insert.to_sql(&target), update.to_sql(&target)]).await.unwrap();
         assert_eq!(rows(&mut session, "SELECT v FROM a").await, [[Some(typed.to_owned())]], "{server:?}");
         assert_eq!(rows(&mut session, own).await, [[Some(answer.to_owned())]], "{server:?}");
     }
@@ -4497,7 +4551,8 @@ async fn an_error_tells_that_it_has_undone_the_open_transaction() {
     // The server stops the one that has changed less.
     run(&mut other, "UPDATE a SET n = 2 WHERE id > 1").await;
     let update = async |session: &mut Session, id| {
-        session.apply_keeping(&[format!("UPDATE a SET n = 3 WHERE id = {id}")], &keeper).await
+        let statements = vec![format!("UPDATE a SET n = 3 WHERE id = {id}")];
+        session.submit(&Edits { statements, over: None }, Some(&keeper)).await
     };
     let (stopped, done) = tokio::join!(update(&mut session, 2), update(&mut other, 1));
     let error = stopped.unwrap_err();

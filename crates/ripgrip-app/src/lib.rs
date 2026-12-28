@@ -63,6 +63,7 @@ mod mcp_server;
 mod memory_tab;
 mod notifications;
 mod object_dialogs;
+mod outdated_dialog;
 mod output;
 mod output_panel;
 mod panel;

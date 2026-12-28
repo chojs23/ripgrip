@@ -128,9 +128,9 @@ impl TableTab {
             cx.subscribe_in(&data, window, |tab, _, event: &DataEvent, window, cx| match event {
                 DataEvent::Sort { column, adds } => tab.sort_by(*column, *adds, window, cx),
                 DataEvent::Submit(_) if tab.is_busy() => {}
-                DataEvent::Submit(statements) => {
+                DataEvent::Submit(edits) => {
                     let keeper = tab.workspace.read(cx).keeper(&tab.source, cx);
-                    tab.send(Command::Apply { statements: statements.clone(), keeper }, cx);
+                    tab.send(Command::Apply { edits: edits.clone(), keeper }, cx);
                 }
                 DataEvent::Refused(problem) => {
                     tab.error = Some(problem.clone());
@@ -551,6 +551,10 @@ impl TableTab {
                 self.refresh(self.requested.clone(), window, cx);
             }
             Event::Applied(Err(error)) => self.done(Some(error.message), window, cx),
+            Event::Outdated(cells) => {
+                self.done(None, window, cx);
+                self.data.update(cx, |view, cx| view.ask_about(cells, window, cx));
+            }
             Event::Counted(result) => {
                 let error = match result {
                     Ok(total) => {

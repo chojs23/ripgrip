@@ -8,6 +8,7 @@ pub(crate) mod mongodb;
 mod mssql;
 mod mysql;
 mod once;
+mod outdated;
 pub(crate) mod patience;
 mod postgres;
 mod reader;
@@ -31,6 +32,7 @@ use tokio::{sync::oneshot, time::timeout};
 
 pub use changing::may_change;
 pub use once::one_statement;
+pub use outdated::Submitted;
 pub(crate) use postgres::Notices;
 pub use reader::Reader;
 
@@ -44,7 +46,7 @@ use crate::{
     channels::Heard,
     cluster, design,
     documents::DocumentImport,
-    edit,
+    edit::{self, Edits, OutdatedCell},
     import::{self, BATCH_BYTES, BATCH_ROWS, Import},
     joined::{self, Reach},
     key_edit::KeyEdit,
@@ -744,13 +746,8 @@ impl Session {
         }
     }
 
-    /// Submits grid edits: either all of them, or none.
-    ///
-    /// They become part of an open transaction, and commit by themselves if there is
-    /// none. Each statement is meant for exactly one row. If one changes none (someone
-    /// else edited the row) or several (a table without a primary key holds
-    /// duplicates), everything is undone.
-    pub async fn apply(&mut self, statements: &[String]) -> Result<()> {
+    /// Writes the edits of a grid, or finds the cells that are not as they were loaded. See [`Self::submit`].
+    async fn write(&mut self, Edits { statements, over }: &Edits) -> Result<Vec<OutdatedCell>> {
         // They name tables of the loaded structure, and none of them says in which database that is.
         if !self.is_home().await? {
             return Err(DbError::query("The session is in another database now, so nothing was changed"));
@@ -760,8 +757,18 @@ impl Session {
         {
             return Err(DbError::query(format!("A temporary table hides {name} here, so nothing was changed")));
         }
+        let over = over.as_ref().filter(|over| !over.rows.is_empty());
         if !matches!(self.driver, Driver::DynamoDb(_) | Driver::MongoDb(_)) {
-            return self.run_together(statements, true).await;
+            return match over {
+                Some(over) => self.write_over(statements, over).await,
+                None => self.run_together(statements, true).await.map(|()| Vec::new()),
+            };
+        }
+        if let Some(over) = over {
+            let outdated = self.quietly(async |session| session.outdated_items(over).await).await?;
+            if !outdated.is_empty() {
+                return Ok(outdated);
+            }
         }
         let (all, started) = (statements.join(";\n"), Instant::now());
         if let Some(log) = &self.log {
@@ -775,7 +782,7 @@ impl Session {
         if let Some(log) = &self.log {
             log.add(&all, started, applied.as_ref().map(|()| Answer::Done));
         }
-        applied
+        applied.map(|()| Vec::new())
     }
 
     /// The loaded structure is about the database in which a session starts, and the startup SQL can choose one. All
@@ -1275,9 +1282,7 @@ impl Session {
                 && one_row_each
                 && count != 1
             {
-                return Err(DbError::query(format!(
-                    "Nothing was saved: a change matched {count} rows instead of 1.\n{sql}"
-                )));
+                return Err(not_one_row(count, sql));
             }
         }
         Ok(())
@@ -1534,6 +1539,10 @@ fn behind(command: &str, error: DbError) -> DbError {
 fn first_word(sql: &str, engine: Engine) -> String {
     let first = tokenize(sql, engine.dialect()).into_iter().find(|token| !token.is_trivia());
     first.map(|token| sql[token.range()].to_ascii_uppercase()).unwrap_or_default()
+}
+
+fn not_one_row(count: u64, sql: &str) -> DbError {
+    DbError::query(format!("Nothing was saved: a change matched {count} rows instead of 1.\n{sql}"))
 }
 
 /// What the user has to know if an error has ended the transaction, as a deadlock does.

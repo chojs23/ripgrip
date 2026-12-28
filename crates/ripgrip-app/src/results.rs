@@ -19,7 +19,7 @@ use gpui_kit::{
 use ripgrip_db::{
     Catalog, DataSource, Engine, Outcome, ResultSet, Window as RowWindow,
     compare_results::LoadedRows,
-    edit,
+    edit::{self, Edits, OutdatedCell},
     export::{self, FileFormat, Format},
     navigate,
     related::ChosenRows,
@@ -104,7 +104,7 @@ pub enum ResultRequest {
     /// owner.
     Copy(Option<Uuid>, CopiedResult),
     /// Runs the statements as one transaction.
-    Submit(Vec<String>),
+    Submit(Edits),
     /// Opens another table with the rows that match the filter.
     Follow {
         schema: String,
@@ -173,7 +173,7 @@ impl ResultView {
             cx.subscribe(&data, |view, _, event: &DataEvent, cx| match event {
                 &DataEvent::Sort { column, adds } => view.data.update(cx, |data, cx| data.sort(column, adds, cx)),
                 DataEvent::Submit(_) if view.busy => {}
-                DataEvent::Submit(statements) => cx.emit(ResultRequest::Submit(statements.clone())),
+                DataEvent::Submit(edits) => cx.emit(ResultRequest::Submit(edits.clone())),
                 DataEvent::Refused(problem) => {
                     view.error = Some(problem.clone());
                     cx.notify();
@@ -316,6 +316,11 @@ impl ResultView {
         Some(self.page(self.offset(cx), false, cx))
     }
 
+    /// Asks what becomes of edits that were not submitted, as somebody else has changed these cells.
+    pub fn ask_about(&self, cells: Vec<OutdatedCell>, window: &mut Window, cx: &mut Context<Self>) {
+        self.data.update(cx, |view, cx| view.ask_about(cells, window, cx));
+    }
+
     pub fn set_error(&mut self, error: Option<String>, cx: &mut Context<Self>) {
         self.error = error;
         cx.notify();
@@ -450,9 +455,9 @@ pub fn answer<T: EventEmitter<Action>>(
             let (rows, table) = (Rows::OfQuery(result.sql.clone()), result.title.clone());
             return Some(Command::Export { rows, table, format, path });
         }
-        ResultRequest::Submit(statements) => {
+        ResultRequest::Submit(edits) => {
             let keeper = workspace.read(cx).keeper(source, cx);
-            return Some(Command::Apply { statements, keeper });
+            return Some(Command::Apply { edits, keeper });
         }
         ResultRequest::Follow { schema, table, filter } => {
             cx.emit(Action::OpenTable { source: source.id, schema, table, filter: Some(filter) });

@@ -24,7 +24,7 @@ use gpui_kit::{App, AppContext as _, Context, Entity, Task, Window as UiWindow};
 use ripgrip_db::{
     Canceller, Catalog, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, LogEntry, LogStep,
     MemorySecrets, Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Store,
-    Table, Times, Tunnels, VirtualKeys, Window,
+    Submitted, Table, Times, Tunnels, VirtualKeys, Window,
     change::ModuleText,
     channels::Heard,
     checkup::Checkup,
@@ -36,6 +36,7 @@ use ripgrip_db::{
     copy_result::ResultCopy,
     documents::{self, DocumentImport},
     dump::Dump,
+    edit::{Edits, OutdatedCell},
     export::{FileExporter, FileFormat},
     generate::{Generation, Model},
     grants::{Grantee, Grants, Securable},
@@ -508,9 +509,9 @@ pub enum Command {
         statements: Vec<String>,
         analyze: bool,
     },
-    /// Submits grid edits: either all of them, or none.
+    /// Submits grid edits: either all of them, or none. This ends with [`Event::Applied`] or [`Event::Outdated`].
     Apply {
-        statements: Vec<String>,
+        edits: Edits,
         keeper: Option<Keeper>,
     },
     /// Submits the edits of a value of Redis. This also ends with [`Event::Applied`].
@@ -669,6 +670,8 @@ pub enum Event {
     /// All statements are done, or one has failed.
     RunDone,
     Applied(Result<()>),
+    /// Nothing was submitted, as somebody else has changed these cells.
+    Outdated(Vec<OutdatedCell>),
     Counted(Result<String>),
     Browsed {
         result: Result<ResultSet>,
@@ -881,14 +884,22 @@ impl Actor {
                 self.search(statements, window, time, &stop).await;
             }
             Command::Explain { statements, analyze } => self.explain_all(statements, analyze).await,
-            Command::Apply { statements, keeper } => {
-                let result = match (self.session().await, keeper) {
-                    (Ok(session), Some(keeper)) => session.apply_keeping(&statements, &keeper).await,
-                    (Ok(session), None) => session.apply(&statements).await.map(|()| None),
-                    (Err(error), _) => Err(error),
+            Command::Apply { edits, keeper } => {
+                let result = match self.session().await {
+                    Ok(session) => session.submit(&edits, keeper.as_ref()).await,
+                    Err(error) => Err(error),
                 };
-                let result = result.map(|kept| self.tell_kept(kept));
-                self.applied(result);
+                match result {
+                    Ok(Submitted::Saved(kept)) => {
+                        self.tell_kept(kept);
+                        self.applied(Ok(()));
+                    }
+                    Ok(Submitted::Outdated(cells)) => {
+                        self.emit(Event::Outdated(cells));
+                        self.emit_transaction(Ok(()));
+                    }
+                    Err(error) => self.applied(Err(error)),
+                }
             }
             Command::ChangeKey(edit) => {
                 let result = match self.session().await {

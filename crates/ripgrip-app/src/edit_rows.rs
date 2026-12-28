@@ -109,6 +109,19 @@ impl EditRows {
         }
     }
 
+    /// The database has another value now. Wherever a row comes back with the cell as it was loaded, it has this one.
+    /// Where the user has already typed the same, that is no edit any more.
+    pub fn reload(&mut self, index: usize, column: usize, value: &Value) {
+        let steps = self.done.iter_mut().chain(&mut self.undone).chain([&mut self.open]);
+        for row in self.rows.get_mut(index).into_iter().chain(steps.filter_map(|step| step.get_mut(&index))) {
+            match row.edits[column] {
+                Edit::None => row.values[column] = value.clone(),
+                Edit::Value if row.values[column] == *value => row.edits[column] = Edit::None,
+                _ => {}
+            }
+        }
+    }
+
     /// What changes from now on is another step.
     pub fn end_step(&mut self) {
         let mut step = mem::take(&mut self.open);

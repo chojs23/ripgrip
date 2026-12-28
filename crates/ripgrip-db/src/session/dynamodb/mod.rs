@@ -178,6 +178,11 @@ impl Connection {
         result
     }
 
+    /// The next statement has to find what others have just written.
+    pub fn want_newest(&mut self) {
+        self.has_written = true;
+    }
+
     async fn write(&mut self, statement: &str, sink: &mut dyn Sink) -> Result<Finish> {
         if self.read_only {
             return Err(DbError::query("Only SELECT runs here, as this data source is read-only"));

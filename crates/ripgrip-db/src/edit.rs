@@ -7,6 +7,7 @@ use ripgrip_sql::{
 
 use crate::{
     Catalog, Column, ColumnInfo, Engine, Origin, ResultSet, Value, ValueKind,
+    compare_rows::Reading,
     copy::Family,
     document::{Node, is_json_document, json_problem},
     rounding::written_out,
@@ -72,13 +73,78 @@ impl NewValue {
     }
 }
 
+/// The edits of a grid, for [`crate::Session::submit`].
+#[derive(Debug, Clone, Default)]
+pub struct Edits {
+    pub statements: Vec<String>,
+    /// The cells that they write over. Without them, whatever is there now goes away.
+    pub over: Option<LoadedCells>,
+}
+
+/// Cells of a table as they were when they were loaded.
+#[derive(Debug, Clone)]
+pub struct LoadedCells {
+    pub target: EditTarget,
+    pub rows: Vec<LoadedRow>,
+}
+
+#[derive(Debug, Clone)]
+pub struct LoadedRow {
+    pub key: RowKey,
+    pub cells: Vec<LoadedCell>,
+}
+
+#[derive(Debug, Clone)]
+pub struct LoadedCell {
+    /// The row and the column by which the grid knows it.
+    pub place: (usize, usize),
+    /// Of the column in the table.
+    pub name: String,
+    pub column: Column,
+    pub value: Value,
+    /// `None` if only the server knows it.
+    pub new: Option<Value>,
+}
+
+/// A cell that somebody else has changed since it was loaded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutdatedCell {
+    pub place: (usize, usize),
+    pub now: Value,
+}
+
+impl LoadedCell {
+    /// Compares it with what is there now. It does not matter if others have made the same change as the user.
+    ///
+    /// `column` is the one of `now`. For a server without columns, its type depends on the other rows that were loaded
+    /// with it, and the way a cell shows a value depends on the type.
+    pub(crate) fn outdated(&self, engine: Engine, column: Option<&Column>, now: &Value) -> Option<OutdatedCell> {
+        let shown = |value: &Value| match engine {
+            Engine::MongoDb => shell::cell(Node::from(value), &self.column.type_name),
+            _ => value.clone(),
+        };
+        let [now, loaded] = [(column.unwrap_or(&self.column), now), (&self.column, &self.value)]
+            .map(|(column, value)| shown(&exact(engine, column, Some(value), value)));
+        // After a submit, the grid can still have a number as it was typed, such as `5` for `5.00`.
+        let is_now = |value: &Value| {
+            let are_numbers = matches!([value, &now], [Value::Number(_), Value::Number(_)]);
+            *value == now || are_numbers && Reading::Number.is_same(value, &now)
+        };
+        let is_mine = |new: Value| is_now(&new) || new.display() == now.display();
+        if is_now(&loaded) || self.new.as_ref().map(shown).is_some_and(is_mine) {
+            return None;
+        }
+        Some(OutdatedCell { place: self.place, now })
+    }
+}
+
 /// The column values that pick out exactly one row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RowKey {
     columns: Vec<KeyColumn>,
     /// No primary key: every column is compared, as text.
     ///
-    /// This can match duplicate rows. [`crate::Session::apply`] therefore undoes
+    /// This can match duplicate rows. [`crate::Session::submit`] therefore undoes
     /// the whole submit when a statement changes more or fewer rows than one.
     whole_row: bool,
 }
@@ -103,6 +169,24 @@ impl RowKey {
         } else {
             Self { columns: primary, whole_row: false }
         }
+    }
+
+    /// Whether these are the values of a primary key.
+    pub fn is_primary(&self) -> bool {
+        !self.whole_row
+    }
+
+    pub(crate) fn cells(&self) -> impl Iterator<Item = (&str, &Value)> {
+        self.columns.iter().map(|column| (column.name.as_str(), &column.value))
+    }
+
+    /// The condition as a query of this database has it.
+    pub(crate) fn filter(&self, engine: Engine) -> String {
+        if engine != Engine::MongoDb {
+            return self.condition(engine);
+        }
+        let columns = self.columns.iter().map(|column| (column.name.clone(), Node::from(&column.value)));
+        Node::Map(columns.collect()).to_shell()
     }
 
     pub(crate) fn condition(&self, engine: Engine) -> String {
@@ -192,10 +276,7 @@ impl RowChange {
             };
             values.iter().filter_map(value).collect()
         };
-        let filter = |key: &RowKey| {
-            let columns = key.columns.iter().map(|column| (column.name.clone(), Node::from(&column.value)));
-            Node::Map(columns.collect()).to_shell()
-        };
+        let filter = |key: &RowKey| key.filter(Engine::MongoDb);
         match self {
             RowChange::Insert { values, .. } => {
                 format!("{collection}.insertOne({})", Node::Map(fields(values)).to_shell())

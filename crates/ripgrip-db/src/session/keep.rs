@@ -54,13 +54,6 @@ impl Session {
         self.keeping(&[sql], false, keeper, work).await
     }
 
-    /// Like [`Self::apply`], also with the rows as they were.
-    pub async fn apply_keeping(&mut self, statements: &[String], keeper: &Keeper) -> Result<Option<Kept>> {
-        let all: Vec<&str> = statements.iter().map(String::as_str).collect();
-        let work = async |session: &mut Session| Ok((session.apply(statements).await?, None));
-        self.keeping(&all, true, keeper, work).await.map(|((), kept)| kept)
-    }
-
     /// Forgets the rows of a transaction that is over. If it was undone, there is nothing to put back.
     pub(super) fn transaction_over(&mut self, is_undone: bool) {
         for (store, change) in std::mem::take(&mut self.kept) {
@@ -71,7 +64,7 @@ impl Session {
     }
 
     /// `work` returns how many rows it has changed, if it knows.
-    async fn keeping<T>(
+    pub(super) async fn keeping<T>(
         &mut self,
         statements: &[&str],
         by_app: bool,

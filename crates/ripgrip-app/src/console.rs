@@ -1140,6 +1140,12 @@ impl ConsoleTab {
                 cx.emit(exported(result));
             }
             Event::Applied(result) => self.submitted(result, window, cx),
+            Event::Outdated(cells) => {
+                let Some(Run { kind: RunKind::Submit(view), .. }) = &self.run else { return };
+                let view = view.clone();
+                self.stop(window, cx);
+                view.update(cx, |view, cx| view.ask_about(cells, window, cx));
+            }
             Event::Weighed(result) => self.weighed(result, window, cx),
             Event::Loading { table, rows } => {
                 if let Some(run) = &self.run {

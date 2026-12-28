@@ -14,7 +14,7 @@ use ripgrip_db::{
     complete::identifier,
     condition,
     document::attribute,
-    edit::{self, EditTarget, NewValue, RowChange, RowKey},
+    edit::{self, EditTarget, LoadedCell, LoadedCells, LoadedRow, NewValue, OutdatedCell, RowChange, RowKey},
     key_edit::{KeyChange, KeyEdit},
     key_memory::SIZE_TYPE,
     keys::KeyKind,
@@ -477,6 +477,11 @@ impl TableData {
         (0..self.visible.len()).map(|row| self.row(row).values.as_slice())
     }
 
+    /// Another one as soon as the rows are loaded again.
+    pub fn page(&self) -> &Arc<()> {
+        self.rows.page()
+    }
+
     pub fn remember(&self, row: usize) -> RememberedRow {
         let edited = Some(self.row(row)).filter(|row| !row.is_changed());
         let loaded = edited.and_then(|row| row.loaded).map(|place| self.result.rows[place].clone());
@@ -827,6 +832,53 @@ impl TableData {
             }
         }
         Ok(deletes.into_iter().chain(updates).chain(inserts).map(|change| change.to_sql(target)).collect())
+    }
+
+    /// The cells that the edits write over. Without a primary key, a row that has changed cannot be found again.
+    pub fn loaded_cells(&self) -> Option<LoadedCells> {
+        let Some(Destination::Table(target)) = &self.target else { return None };
+        let exact = |column: usize, old: &Value, value: &Value| {
+            edit::exact(target.engine, &self.result.columns[column], Some(old), value)
+        };
+        let rows = self.rows.iter().enumerate().filter(|(_, row)| row.is_changed() && !row.deleted);
+        let rows = rows.filter_map(|(index, row)| {
+            let key = self.key_of(target.engine, row).filter(RowKey::is_primary)?;
+            let cells = row.edits.iter().enumerate().filter(|(_, edit)| **edit != Edit::None);
+            let cells = cells.filter_map(|(column, edit)| {
+                let value = self.loaded_value(row, column)?;
+                Some(LoadedCell {
+                    place: (index, column),
+                    name: self.info[column].as_ref()?.name.clone(),
+                    column: self.result.columns[column].clone(),
+                    value: value.clone(),
+                    new: (*edit == Edit::Value).then(|| exact(column, value, &row.values[column])),
+                })
+            });
+            Some(LoadedRow { key, cells: cells.collect() })
+        });
+        Some(LoadedCells { target: target.clone(), rows: rows.collect() })
+    }
+
+    /// The primary key of a row, and the edit of one of its cells. The place is one of [`Self::loaded_cells`].
+    pub fn edited(&self, (row, column): (usize, usize)) -> (Vec<(usize, &Value)>, Edit, &Value) {
+        let row = &self.rows[row];
+        let key = (0..self.info.len()).filter(|column| self.is_key(*column));
+        let key = key.filter_map(|column| Some((column, self.loaded_value(row, column)?)));
+        (key.collect(), row.edits[column], &row.values[column])
+    }
+
+    /// Goes on from the values that these cells have in the database now. The edits of the user stay or go away. The
+    /// cells have to be of this [page](Self::page).
+    pub fn settle(&mut self, cells: &[OutdatedCell], keeps_edits: bool) {
+        for OutdatedCell { place: (index, column), now } in cells {
+            let Some(loaded) = self.rows[*index].loaded else { continue };
+            self.result.rows[loaded][*column] = now.clone();
+            self.rows.reload(*index, *column, now);
+            if !keeps_edits {
+                let row = self.rows.change(*index);
+                (row.edits[*column], row.values[*column]) = (Edit::None, now.clone());
+            }
+        }
     }
 
     /// The edits of a value of Redis.

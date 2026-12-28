@@ -218,6 +218,10 @@ impl ResultTab {
                     self.start(command, cx);
                 }
             }
+            Event::Outdated(cells) => {
+                self.done(window, cx);
+                self.result.update(cx, |view, cx| view.ask_about(cells, window, cx));
+            }
             Event::Exported(result) => {
                 self.done(window, cx);
                 cx.emit(exported(result));

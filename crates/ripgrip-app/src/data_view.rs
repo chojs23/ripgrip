@@ -31,6 +31,7 @@ use ripgrip_db::{
     Column, DataSource, Engine, ResultSet, RowColor, RowColors, SourceColor, TableNotes, Value, ValueKind, cell_file,
     condition,
     document::{Node, Spacing, is_json, is_json_document},
+    edit::{Edits, OutdatedCell},
     export::Format,
     related::ChosenRows,
     summary::Summary,
@@ -45,12 +46,14 @@ use crate::{
     chart::{ChartView, ShownChart},
     clips,
     diff_dialog::compare_two,
+    edit_rows::Edit,
     files::{choose_file, choose_new_file, file_name},
     filter_dialog::{Choice, FilterDialog},
     grid::{Block, Grid, GridEvent, GridModel as _, Heat, Transpose},
     keys::bind,
     language::{self, counted, tr},
     map::{MapView, ShownMap},
+    outdated_dialog::{Clash, ask_whose},
     peek::Peek,
     record_panel::RecordPanel,
     results::copied_as,
@@ -131,8 +134,8 @@ pub struct Look {
 pub enum DataEvent {
     /// Sort by the column. The others that the rows are sorted by only stay if it `adds` to them.
     Sort { column: usize, adds: bool },
-    /// Run these statements as one transaction.
-    Submit(Vec<String>),
+    /// Write these edits in one transaction.
+    Submit(Edits),
     /// The changes cannot be submitted, for this reason.
     Refused(String),
     /// The changes are gone, and with them the reason for an error.
@@ -770,9 +773,50 @@ impl DataView {
     fn send(&mut self, cx: &mut Context<Self>) {
         match self.data(cx).statements() {
             Ok(statements) if statements.is_empty() => {}
-            Ok(statements) => cx.emit(DataEvent::Submit(statements)),
+            Ok(statements) => {
+                let over = self.data(cx).loaded_cells();
+                cx.emit(DataEvent::Submit(Edits { statements, over }));
+            }
             Err(problem) => cx.emit(DataEvent::Refused(problem)),
         }
+    }
+
+    /// Nothing was submitted, as somebody else has changed these cells. The user decides what becomes of them.
+    pub fn ask_about(&self, cells: Vec<OutdatedCell>, window: &mut Window, cx: &mut Context<Self>) {
+        let grid = self.grid.read(cx);
+        let clash = |cell: &OutdatedCell| {
+            let column = cell.place.1;
+            let (key, edit, value) = self.data(cx).edited(cell.place);
+            let key: Vec<_> = key.into_iter().map(|(column, value)| grid.describe(value, column, cx)).collect();
+            let mine = match edit {
+                Edit::Default if self.data(cx).is_field(column) => "<removed>".into(),
+                Edit::Default => "<default>".into(),
+                Edit::Sql => value.display().unwrap_or_default().into(),
+                Edit::None | Edit::Value => grid.describe(value, column, cx),
+            };
+            Clash {
+                key: key.join(", ").into(),
+                column: self.data(cx).columns()[column].name.clone().into(),
+                mine,
+                now: grid.describe(&cell.now, column, cx),
+            }
+        };
+        let (clashes, view) = (cells.iter().map(clash).collect(), cx.weak_entity());
+        let page = self.data(cx).page().clone();
+        ask_whose(&self.table, clashes, window, cx, move |keeps_edits, cx| {
+            let _ = view.update(cx, |view, cx| {
+                // Work in another window can load the rows again behind the question.
+                if !Arc::ptr_eq(&page, view.data(cx).page()) {
+                    return;
+                }
+                view.step(cx, |data| data.settle(&cells, keeps_edits));
+                match keeps_edits {
+                    true => view.send(cx),
+                    false if !view.data(cx).has_changes() => cx.emit(DataEvent::Reverted),
+                    false => {}
+                }
+            });
+        });
     }
 
     fn preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {

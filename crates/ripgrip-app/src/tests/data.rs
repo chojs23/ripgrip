@@ -54,6 +54,49 @@ fn a_filter_waits_for_enter_while_edits_are_submitted() {
 }
 
 #[test]
+fn an_edit_asks_before_it_replaces_what_somebody_else_has_written() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("orders");
+    app.until_label("1-500 of 500+");
+    let id = app.copy_cell("id", 0);
+    let note = format!("SELECT note FROM orders WHERE id = {id}");
+    let write = |app: &Driver, note: &str| {
+        let shop = rusqlite::Connection::open(app.folder.path().join("shop.db")).unwrap();
+        shop.execute("UPDATE orders SET note = ?1 WHERE id = ?2", [note, &id]).unwrap();
+    };
+    app.click_cell("note", 0, 1);
+    app.type_text("mine");
+    app.key("enter");
+    write(&app, "theirs");
+    app.click("Submit");
+    app.until_label("Newer Values in orders");
+    app.until_label("theirs");
+    app.screenshot("newer values");
+    app.key("enter");
+    assert_eq!(app.scalar(&note), "theirs");
+
+    app.click("Submit");
+    app.click("Save Anyway");
+    app.until_label("Changes to orders submitted");
+    assert_eq!(app.scalar(&note), "mine");
+
+    app.until_ready("Reload Page");
+    app.click_cell("note", 0, 1);
+    app.type_text("mine again");
+    app.key("enter");
+    write(&app, "theirs again");
+    app.click("Submit");
+    app.click("Load New Values");
+    assert_eq!(app.copy_cell("note", 0), "theirs again");
+    app.key("secondary-z");
+    assert_eq!(app.copy_cell("note", 0), "mine again");
+    app.key("secondary-shift-z");
+    assert_eq!(app.copy_cell("note", 0), "theirs again");
+    assert_eq!(app.scalar(&note), "theirs again");
+}
+
+#[test]
 fn a_table_is_sorted_by_several_columns() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

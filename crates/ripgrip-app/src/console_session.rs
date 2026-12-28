@@ -247,7 +247,10 @@ impl ConsoleSession {
         let Some(User { console, window }) = self.asker.clone() else { return };
         let Some(console) = console.upgrade() else {
             // Its console is closed, so nobody else would tell that the work is over.
-            if matches!(event, Event::RunDone | Event::Applied(_) | Event::Exported(_) | Event::Weighed(_)) {
+            if matches!(
+                event,
+                Event::RunDone | Event::Applied(_) | Event::Outdated(_) | Event::Exported(_) | Event::Weighed(_)
+            ) {
                 self.finish(cx);
             }
             return;
