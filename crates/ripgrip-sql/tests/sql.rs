@@ -55,6 +55,12 @@ fn keeps_mysql_procedure_bodies_together() {
 }
 
 #[test]
+fn takes_a_command_of_psql_as_one_line() {
+    let script = "\\restrict abc\n\\ echo 안녕 \nselect 1;";
+    assert_eq!(statements(script, Dialect::Postgres), ["\\ echo 안녕", "select 1"]);
+}
+
+#[test]
 fn honours_the_mysql_delimiter_command() {
     let script = "DELIMITER //\ncreate procedure p() begin select 1; end//\nDELIMITER ;\nselect 2;";
     assert_eq!(statements(script, Dialect::Mysql), ["create procedure p() begin select 1; end", "select 2"]);

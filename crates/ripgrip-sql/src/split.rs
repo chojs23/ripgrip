@@ -88,14 +88,15 @@ impl Splitter {
             if builder.range.is_none() && (is_delimiter || is_command) {
                 let line_break = text[token.end..].find('\n').map(|n| token.end + n);
                 let end = line_break.unwrap_or(text.len());
-                let line = text[token.end..end].trim();
+                let last = token.end + text[token.end..end].trim_end().len();
+                let line = text[token.end..last].trim_start();
                 if is_delimiter && !line.is_empty() && line_break.is_some() {
                     self.delimiter = line.into();
                 }
                 // `pg_dump` writes `\restrict` and `\unrestrict` around each file, as a
                 // protection that only matters to `psql`. Others must not be skipped.
                 let is_known = is_delimiter || line.starts_with("restrict") || line.starts_with("unrestrict");
-                let statement = (!is_known).then(|| token.start..token.end + line.len());
+                let statement = (!is_known).then_some(token.start..last);
                 return Cut::new(statement, end, line_break.is_none());
             }
 
