@@ -612,7 +612,7 @@ impl Session {
         if is_broken && finish.is_ok() {
             finish = Err(DbError::query(UNDONE));
         }
-        if was_open && !self.in_transaction {
+        if was_open && (!self.in_transaction || finish.is_ok() && begins_next(sql, self.engine)) {
             // An error of SQL Server can undo everything.
             self.transaction_over(undoes || finish.is_err());
         }
@@ -1479,6 +1479,9 @@ fn transaction_control(sql: &str, engine: Engine) -> Option<bool> {
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     match words.as_slice() {
         ["BEGIN", ..] | ["START", "TRANSACTION", ..] => Some(true),
+        ["COMMIT" | "ROLLBACK" | "END" | "ABORT", ..] if begins_next(sql, engine) => Some(true),
+        // It belongs to no session any more.
+        ["PREPARE", "TRANSACTION", ..] if engine.is_postgres_like() => Some(false),
         // Rolling back to a savepoint keeps the transaction open.
         ["ROLLBACK", "TO", ..] | ["ROLLBACK", _, "TO"] => Some(true),
         ["COMMIT" | "ROLLBACK" | "END" | "ABORT", ..] => Some(false),
@@ -1486,6 +1489,14 @@ fn transaction_control(sql: &str, engine: Engine) -> Option<bool> {
         ["TRUNCATE", ..] if engine == Engine::Redshift => Some(false),
         _ => None,
     }
+}
+
+/// Whether the next transaction begins right after the end of this one, as in `COMMIT AND CHAIN`.
+fn begins_next(sql: &str, engine: Engine) -> bool {
+    let tokens = tokenize(sql, engine.dialect()).into_iter().filter(|token| !token.is_trivia());
+    let words: Vec<String> = tokens.take(6).map(|token| sql[token.range()].to_ascii_uppercase()).collect();
+    matches!(words.first().map(String::as_str), Some("COMMIT" | "ROLLBACK" | "END" | "ABORT"))
+        && words.windows(2).any(|pair| pair == ["AND", "CHAIN"])
 }
 
 /// For what the app does not offer on Redis.

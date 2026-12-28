@@ -2947,6 +2947,20 @@ async fn a_change_waits_for_its_commit_after_postgres_has_refused_one() {
     assert_eq!(rows(&mut session, "SELECT email FROM customers").await.len(), 2);
 }
 
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_transaction_is_open_after_the_one_before_was_chained_to_it() {
+    for server in [Server::Postgres, Server::Mysql, Server::Mariadb] {
+        let fixture = Fixture::new(server).await;
+        let mut session = fixture.shop().await;
+        run(&mut session, "BEGIN").await;
+        run(&mut session, "COMMIT AND CHAIN").await;
+        assert!(session.in_transaction(), "{server:?}");
+        run(&mut session, "DELETE FROM customers").await;
+        session.rollback().await.unwrap();
+        assert_eq!(rows(&mut session, "SELECT email FROM customers").await.len(), 2, "{server:?}");
+    }
+}
 
 /// Copies the certificates of a server into files. `read` is the SQL for the content of `?`.
 async fn certificates(folder: &Path, read: &str, names: [&str; 3], session: &mut Session) -> TlsFiles {
