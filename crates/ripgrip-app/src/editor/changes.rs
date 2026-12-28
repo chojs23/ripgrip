@@ -14,7 +14,7 @@ use super::{
     SqlEditor, SurroundWith,
     language::SqlLanguage,
     problems::{TurnOff, Wanted},
-    replace,
+    undone::replace_in_step,
 };
 use crate::{action::Action, settings::settings};
 
@@ -112,7 +112,7 @@ impl CodeActionProvider for SqlLanguage {
         cx: &mut App,
     ) -> Task<Result<()>> {
         let (text, found) = self.offered.take();
-        let next_stops = self.stops.clone();
+        let (next_stops, steps) = (self.stops.clone(), self.steps.clone());
         let position = action.data.and_then(|data| data.as_u64()).and_then(|position| usize::try_from(position).ok());
         let Some(offer) = position.and_then(|position| found.into_iter().nth(position)) else {
             return Task::ready(Ok(()));
@@ -132,7 +132,8 @@ impl CodeActionProvider for SqlLanguage {
                 let carets = carets.map(|(range, is_reversed)| if is_reversed { range.start } else { range.end });
                 if let Some((edit, carets)) = merge(&text, edits, &carets.collect::<Vec<_>>()) {
                     next_stops.replace(stops);
-                    replace(state, edit, carets.into_iter().map(|caret| caret..caret).collect(), window, cx);
+                    let carets = carets.into_iter().map(|caret| caret..caret).collect();
+                    replace_in_step(&steps, state, edit, carets, window, cx);
                 }
             });
         });

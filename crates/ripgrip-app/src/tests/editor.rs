@@ -273,6 +273,10 @@ fn every_selected_place_is_surrounded() {
     app.key("secondary-alt-t");
     app.key("enter");
     assert_eq!(app.copy_all(), "SELECT (note) FROM a;\nSELECT (note) FROM b");
+
+    app.key("secondary-z");
+    app.type_text("id");
+    assert_eq!(app.copy_all(), "SELECT id FROM a;\nSELECT id FROM b");
 }
 
 #[test]

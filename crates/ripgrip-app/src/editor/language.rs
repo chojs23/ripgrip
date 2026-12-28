@@ -26,6 +26,7 @@ use uuid::Uuid;
 use super::{
     changes::Offer,
     highlight::{LONG_STATEMENT, Script},
+    undone::Steps,
 };
 use crate::{
     language::{self, tr},
@@ -55,6 +56,8 @@ pub struct SqlLanguage {
     pub offered: Rc<RefCell<(String, Vec<Offer>)>>,
     /// The places to fill in of the change that was picked last.
     pub stops: Rc<RefCell<Vec<Range<usize>>>>,
+    /// The commands that Undo can take back.
+    pub steps: Rc<RefCell<Steps>>,
     pub script: Script,
     /// Set if the text is only a part of the query of a table.
     pub part: Option<Part>,
@@ -111,6 +114,7 @@ impl SqlLanguage {
             templates: Rc::default(),
             offered: Rc::default(),
             stops: Rc::default(),
+            steps: Rc::default(),
             script: Script::default(),
             part: None,
         }

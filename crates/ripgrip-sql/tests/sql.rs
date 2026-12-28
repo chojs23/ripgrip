@@ -678,6 +678,7 @@ fn edits_lines_at_several_carets() {
     let copied = |text: &str| changed(text, duplicate);
     assert_eq!(copied("a[]\nb\n[]c"), "a\na[]\nb\nc\n[]c");
     assert_eq!(copied("[a] b[] c[]"), "a[a] b c\na b[] c[]");
+    assert_eq!(copied("a[] [b]"), "a b[b]\na[] b");
     let deleted = |text: &str| changed(text, delete_lines);
     assert_eq!(deleted("ab[]c\ndef\ng[]hi\n[]jkl\nmno"), "de[]f\nm[]no");
     assert_eq!(deleted("[]a\nb\n[]c"), "[]b");

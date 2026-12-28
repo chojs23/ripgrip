@@ -62,7 +62,10 @@ pub(crate) fn at_each(
     change: impl Fn(Range<usize>) -> Option<(Edit, Range<usize>)>,
 ) -> Option<Change> {
     let mut parts: Vec<Part> = Vec::new();
-    for (member, selection) in selections.iter().enumerate() {
+    // What is selected at the end of a line is repeated in this line, and not behind the copy that a caret makes of it.
+    let mut members: Vec<(usize, &Range<usize>)> = selections.iter().enumerate().collect();
+    members.sort_by_key(|(_, selection)| selection.is_empty());
+    for (member, selection) in members {
         let Some((edit, selected)) = change(selection.clone()) else { continue };
         match parts.iter_mut().find(|part| part.edit == edit) {
             Some(part) => part.selected.push((member, selected)),

@@ -25,8 +25,8 @@ use gpui_kit::{
     component::input::{
         Backspace, Copy, Cut, Delete, DeleteToNextWordEnd, DeleteToPreviousWordStart, Editor, EditorState, Enter,
         GoToDefinition, GutterDecorationCollection, InputEvent, MoveDown, MoveUp, RangeDecoration,
-        RangeDecorationCollection, RangeDecorationStyle, Rope, RopeExt as _, ShowCompletions, default_context_menu,
-        highlight_characters,
+        RangeDecorationCollection, RangeDecorationStyle, Redo, Rope, RopeExt as _, ShowCompletions, Undo,
+        default_context_menu, highlight_characters,
     },
     div,
     prelude::*,
@@ -52,7 +52,7 @@ use self::{
     language::{IN_DATABASE, SqlLanguage},
     problems::Problems,
     stops::Stops,
-    undone::Steps,
+    undone::replace_in_step,
 };
 pub use self::{
     below::PlaceId,
@@ -202,7 +202,6 @@ pub struct SqlEditor {
     folding: Option<Task<()>>,
     below: Below,
     stops: Stops,
-    steps: Steps,
     columns: Columns,
     /// Fills the places that Tab goes to later.
     later: RangeDecorationCollection,
@@ -278,7 +277,6 @@ impl SqlEditor {
         let changed = cx.subscribe(&state, |editor, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 editor.version += 1;
-                editor.follow_undo(cx);
                 editor.find_folds(cx);
                 editor.follow_stops(cx);
                 editor.follow_marks(cx);
@@ -326,7 +324,6 @@ impl SqlEditor {
             folding: None,
             below: Below::default(),
             stops: Stops::default(),
-            steps: Steps::default(),
             columns: Columns::default(),
             later,
             marks,
@@ -705,8 +702,8 @@ impl SqlEditor {
         if self.read_only {
             return;
         }
-        self.remember_carets(edit.range.clone(), cx);
-        self.state.update(cx, |state, cx| replace(state, edit, selected, window, cx));
+        let steps = &self.language.steps;
+        self.state.update(cx, |state, cx| replace_in_step(steps, state, edit, selected, window, cx));
     }
 
     /// Runs whenever the caret, the text or the popup changes.
@@ -1017,6 +1014,8 @@ impl Render for SqlEditor {
             .on_action(cx.listener(|editor, choice: &Choice, window, cx| {
                 step_through_list(&editor.state, *choice, window, cx);
             }))
+            .capture_action(cx.listener(|editor, _: &Undo, _, cx| editor.follow_replay(true, cx)))
+            .capture_action(cx.listener(|editor, _: &Redo, _, cx| editor.follow_replay(false, cx)))
             .capture_action(cx.listener(|editor, _: &Copy, _, cx| editor.remember_copy(cx)))
             .capture_action(cx.listener(|editor, _: &Cut, _, cx| editor.remember_copy(cx)))
             .capture_action(cx.listener(|editor, _: &Backspace, _, cx| editor.open_before_deleting(false, cx)))
