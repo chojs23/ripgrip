@@ -116,6 +116,9 @@ fn a_text_is_found_and_replaced_in_all_consoles_and_files() {
     let (sales, people) = (folder.join("sales.sql"), folder.join("people.sql"));
     std::fs::write(&sales, "SELECT id\r\nFROM orders\r\nWHERE total > 1").unwrap();
     std::fs::write(&people, "SELECT name FROM customers").unwrap();
+    // The same file under another name.
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&sales, folder.join("year.sql")).unwrap();
     app.drop_path(&folder);
 
     app.key("secondary-shift-f");

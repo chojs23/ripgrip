@@ -224,11 +224,12 @@ impl FindDialog {
             if waits {
                 cx.background_executor().timer(PAUSE).await;
             }
-            let work = dialog.update(cx, |dialog, cx| {
+            let texts = dialog.update(cx, |dialog, cx| {
                 let open = dialog.open_texts(cx);
-                Work::new(dialog.scripts(&open, cx), open, search)
+                (dialog.scripts(&open, cx), open)
             });
-            let Ok(mut work) = work else { return };
+            let Ok((scripts, open)) = texts else { return };
+            let mut work = cx.background_spawn(async move { Work::new(scripts, open, search) }).await;
             let mut is_first = true;
             loop {
                 let step = cx.background_spawn(async move {

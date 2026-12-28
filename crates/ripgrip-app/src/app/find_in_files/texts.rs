@@ -43,8 +43,10 @@ pub(super) struct Work {
     scripts: Box<dyn Iterator<Item = (Script, PathBuf)> + Send>,
     /// The texts of the tabs, which can be newer than those on disk.
     open: HashMap<PathBuf, Rope>,
+    /// The paths of the tabs by the real ones.
+    names: HashMap<PathBuf, PathBuf>,
     search: Arc<TextSearch>,
-    /// A folder can be in another one.
+    /// The real paths. A folder can be in another one, and a link next to its file.
     seen: HashSet<PathBuf>,
 }
 
@@ -54,15 +56,20 @@ impl Work {
         open: HashMap<PathBuf, Rope>,
         search: Arc<TextSearch>,
     ) -> Self {
-        Self { scripts, open, search, seen: HashSet::new() }
+        let names = open.keys().map(|path| (real(path), path.clone())).collect();
+        Self { scripts, open, names, search, seen: HashSet::new() }
     }
 
     /// Goes on for a moment. Also says whether there is more.
     pub fn step(&mut self) -> (Vec<FoundFile>, bool) {
         let (end, mut found) = (Instant::now() + STEP, Vec::new());
         while Instant::now() < end {
-            let Some((script, path)) = self.scripts.next() else { return (found, false) };
-            if !self.seen.insert(path.clone()) {
+            let Some((mut script, mut path)) = self.scripts.next() else { return (found, false) };
+            let real = real(&path);
+            if let (Script::File(file), Some(name)) = (&mut script, self.names.get(&real)) {
+                (*file, path) = (name.clone(), name.clone());
+            }
+            if !self.seen.insert(real) {
                 continue;
             }
             // Pictures and the like are no texts, and that is no error here.
@@ -75,6 +82,11 @@ impl Work {
         }
         (found, true)
     }
+}
+
+/// One file can have several paths. Replacing in each of them would change its text more than once.
+fn real(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_owned())
 }
 
 pub(super) fn read(path: &Path, open: Option<&Rope>) -> Option<String> {
