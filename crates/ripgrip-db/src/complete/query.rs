@@ -63,7 +63,7 @@ pub(super) fn candidates(
         }
         Role::Cte(_) | Role::ColumnAlias | Role::Hidden => false,
         _ if names.is_qualified(index) => {
-            caret.members(&mut found);
+            caret.members(&mut found, text, prefix);
             false
         }
         Role::SourceAlias(..) | Role::ItemAlias(..) if !caret.next_words(&mut found) => {
@@ -264,7 +264,7 @@ impl<'a> Caret<'a, '_> {
     }
 
     /// What comes after `name.`
-    fn members(&self, found: &mut Vec<Candidate>) {
+    fn members(&self, found: &mut Vec<Candidate>, text: &str, prefix: &Range<usize>) {
         let outline = self.outline;
         let label = outline.name(self.index - 2);
         if let Some((query, source)) = self.names.source(&label, self.index) {
@@ -273,9 +273,9 @@ impl<'a> Caret<'a, '_> {
             found.extend(fields.filter_map(|field| self.column(field, None, None)));
             return;
         }
-        if let Some((catalog, schema)) = self.catalog.and_then(|catalog| Some((catalog, catalog.schema(&label)?))) {
+        if let Some(schema) = self.catalog.and_then(|catalog| catalog.schema(&label)) {
             found.extend(schema.tables.iter().map(|own| table(self.engine, schema, own)));
-            found.extend(called_in(catalog, schema, self.engine, RoutineKind::Function));
+            found.extend(called_in(schema, "", self.engine, RoutineKind::Function, text, prefix.end));
             return;
         }
         // `total.cast` becomes `CAST(total AS …)`, and `o.total.cast` too.

@@ -285,9 +285,9 @@ fn by_context(
             found.extend(templates::for_statement(own, engine, case));
         }
         Expected::Member(ref qualifier) => {
-            if let Some((catalog, schema)) = catalog.and_then(|catalog| Some((catalog, catalog.schema(qualifier)?))) {
+            if let Some(schema) = catalog.and_then(|catalog| catalog.schema(qualifier)) {
                 for kind in [RoutineKind::Procedure, RoutineKind::Function] {
-                    found.extend(called_in(catalog, schema, engine, kind));
+                    found.extend(called_in(schema, "", engine, kind, text, context.prefix.end));
                 }
             }
         }
@@ -503,28 +503,29 @@ fn called(catalog: Option<&Catalog>, engine: Engine, kind: RoutineKind, text: &s
     let mut found = Vec::new();
     for schema in catalog.into_iter().flat_map(|catalog| &catalog.schemas) {
         let is_default = catalog.is_some_and(|catalog| catalog.default_schema.as_ref() == Some(&schema.name));
-        for routine in schema.routines.iter().filter(|routine| routine.kind == kind) {
-            let name = identifier(engine, &routine.name);
-            // SQL Server only finds its own functions without a schema.
-            let is_short = is_default && engine != Engine::SqlServer;
-            let insert = if is_short { name } else { format!("{}.{name}", identifier(engine, &schema.name)) };
-            // There a procedure gets its values without parentheses.
-            let is_open = engine == Engine::SqlServer && kind == RoutineKind::Procedure;
-            found.push(call(&routine.name, insert, &routine.arguments, is_open || text[end..].starts_with('(')));
-        }
+        // SQL Server only finds its own functions without a schema.
+        let is_short = is_default && engine != Engine::SqlServer;
+        let before = if is_short { String::new() } else { format!("{}.", identifier(engine, &schema.name)) };
+        found.extend(called_in(schema, &before, engine, kind, text, end));
     }
     found
 }
 
-/// The same behind the name of a schema and a dot.
-fn called_in(catalog: &Catalog, schema: &Schema, engine: Engine, kind: RoutineKind) -> Vec<Candidate> {
-    let own = format!("{}.", identifier(engine, &schema.name));
-    let cut = |routine: Candidate| {
-        let insert = routine.insert.strip_prefix(&own)?.to_owned();
-        let shift = |stop: Range<usize>| stop.start - own.len()..stop.end - own.len();
-        Some(Candidate { insert, stops: routine.stops.into_iter().map(shift).collect(), ..routine })
-    };
-    called(Some(catalog), engine, kind, "", 0).into_iter().filter_map(cut).collect()
+/// Those of one schema, with this in front of their names.
+fn called_in(
+    schema: &Schema,
+    before: &str,
+    engine: Engine,
+    kind: RoutineKind,
+    text: &str,
+    end: usize,
+) -> impl Iterator<Item = Candidate> {
+    // SQL Server gives a procedure its values without parentheses.
+    let is_open = engine == Engine::SqlServer && kind == RoutineKind::Procedure || text[end..].starts_with('(');
+    schema.routines.iter().filter(move |routine| routine.kind == kind).map(move |routine| {
+        let insert = format!("{before}{}", identifier(engine, &routine.name));
+        call(&routine.name, insert, &routine.arguments, is_open)
+    })
 }
 
 /// The functions of the database itself.

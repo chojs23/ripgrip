@@ -892,6 +892,19 @@ fn offers_names_that_run_as_they_are() {
 }
 
 #[test]
+fn offers_the_routines_of_a_schema_behind_its_name() {
+    let first = |engine: Engine, text: &str| {
+        let (text, offset) = at_caret(text);
+        complete(Some(&stock()), &[], engine, &text, offset).candidates[0].insert.clone()
+    };
+    for engine in [Engine::Postgres, Engine::SqlServer] {
+        assert_eq!(first(engine, "select public.ta|"), "tax()");
+        assert_eq!(first(engine, "select public.ta|(price, 1) from stock"), "tax");
+    }
+    assert_eq!(first(Engine::Postgres, "call public.re|"), "restock()");
+}
+
+#[test]
 fn offers_the_next_words_and_whole_statements() {
     assert_eq!(offered("SELECT * |")[0], "FROM");
     assert_eq!(offered("select * from orders wh|")[0], "where");
