@@ -51,15 +51,16 @@ LEFT JOIN pg_class c ON c.oid = w.relation
 LEFT JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE NOT w.granted";
 
-/// Locks on rows, since MySQL 8.
+/// Locks on rows, since MySQL 8. A transaction that waits for its second phase keeps the number of its thread, which
+/// can have ended.
 const MYSQL_ROWS: &str = "\
-SELECT DISTINCT r.PROCESSLIST_ID, b.PROCESSLIST_ID, CONCAT(l.OBJECT_SCHEMA, '.', l.OBJECT_NAME),
+SELECT DISTINCT r.PROCESSLIST_ID, IF(b.THREAD_ID IS NULL, 0, b.PROCESSLIST_ID), CONCAT(l.OBJECT_SCHEMA, '.', l.OBJECT_NAME),
        CONCAT(l.LOCK_MODE, ' (', LOWER(l.LOCK_TYPE), ')')
 FROM performance_schema.data_lock_waits w
 JOIN performance_schema.data_locks l
     ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID AND l.ENGINE = w.ENGINE
 JOIN performance_schema.threads r ON r.THREAD_ID = w.REQUESTING_THREAD_ID
-JOIN performance_schema.threads b ON b.THREAD_ID = w.BLOCKING_THREAD_ID";
+LEFT JOIN performance_schema.threads b ON b.THREAD_ID = w.BLOCKING_THREAD_ID";
 
 /// The same for MariaDB and older versions of MySQL. Without the cast, MariaDB cuts the text off.
 const MARIADB_ROWS: &str = "\
@@ -285,7 +286,7 @@ fn queue(sessions: &ResultSet, pairs: &[Vec<Value>]) -> ResultSet {
 fn name(blocker: &Value, is_session: bool) -> String {
     match blocker.display() {
         Some(id) if is_session => id,
-        // PostgreSQL has this number for a transaction that waits for its second phase, without a session.
+        // The servers have this number for a transaction that waits for its second phase, without a session.
         Some(id) if id == "0" => "prepared transaction".into(),
         _ => "unknown".into(),
     }

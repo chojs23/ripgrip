@@ -3630,6 +3630,48 @@ fn remembers_data_sources_and_consoles() {
     assert_eq!(store.consoles(source.id).unwrap(), [console, second]);
 }
 
+/// Runs a statement that has to wait, and returns what the list of locks tells about it: who is in the way, and
+/// the table.
+async fn waits_for(
+    own: &mut Session,
+    mut other: Session,
+    sql: String,
+) -> (tokio::task::JoinHandle<()>, [Option<String>; 2]) {
+    let waiting = tokio::spawn({
+        let sql = sql.clone();
+        async move { _ = run(&mut other, &sql).await }
+    });
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let locks = own.status().await.unwrap().lists.remove(1).rows.unwrap();
+        if let Some(row) = locks.rows.iter().find(|row| row.iter().any(|value| value.display() == Some(sql.clone()))) {
+            return (waiting, [row[1].display(), row[3].display()]);
+        }
+        assert!(Instant::now() < deadline, "{locks:?}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn mysql_lists_who_waits_for_a_prepared_transaction() {
+    for server in [Server::Mysql, Server::Mariadb] {
+        let fixture = Fixture::new(server).await;
+        let (mut own, mut first) = (fixture.shop().await, fixture.session().await);
+        let mark = fixture.mark();
+        for sql in ["XA START", "DELETE FROM customers", "XA END", "XA PREPARE"] {
+            let name = if sql.starts_with("XA") { format!(" '{mark}'") } else { String::new() };
+            run(&mut first, &format!("{sql}{name}")).await;
+        }
+        drop(first);
+        let update = "UPDATE customers SET notes = 'b' WHERE id = 1".to_owned();
+        let (waiting, [blocked_by, table]) = waits_for(&mut own, fixture.session().await, update).await;
+        assert_eq!(blocked_by.as_deref(), Some("prepared transaction"));
+        assert_eq!(table, Some(format!("{}.customers", fixture.schema)));
+        run(&mut own, &format!("XA ROLLBACK '{mark}'")).await;
+        waiting.await.unwrap();
+    }
+}
+
 #[tokio::test]
 #[ignore = "needs docker compose up"]
 async fn mysql_writes_all_rows_of_a_query_to_a_file() {
