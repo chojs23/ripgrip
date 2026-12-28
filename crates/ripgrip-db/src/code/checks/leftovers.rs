@@ -151,7 +151,8 @@ impl Checker<'_, '_> {
             let is_label = |index: usize| labels.iter().any(|label| label.eq_ignore_ascii_case(&outline.name(index)));
             let outside = |index: &usize| !place.contains(index) && outline.is_name(*index);
             let is_read = |index: &usize| match outline.role(*index) {
-                Role::Using(..) => true,
+                // SQL Server can write to a CTE.
+                Role::Using(..) | Role::TargetColumn(_) => true,
                 Role::Used if self.names.is_qualified(*index) => is_label(index - 2),
                 Role::Used => true,
                 _ => false,

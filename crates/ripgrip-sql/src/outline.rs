@@ -91,6 +91,8 @@ pub enum Origin {
     /// Position in [`Outline::queries`]. There is none if nothing is in the parentheses yet.
     Query(Option<usize>),
     Function,
+    /// The row that an `INSERT` of MySQL wants to add, as in `VALUES (1) AS new`.
+    NewRow,
 }
 
 /// A table, or what stands in the place of one.
@@ -121,7 +123,9 @@ pub struct Join {
 pub struct Cte {
     pub name: usize,
     pub columns: Vec<usize>,
-    /// From the name to the closing parenthesis.
+    /// Those that `SEARCH` and `CYCLE` add behind the ones of the query.
+    pub added: Vec<usize>,
+    /// From the name to the closing parenthesis, or to the end of what `SEARCH` and `CYCLE` say.
     pub span: Span,
     pub query: Option<usize>,
     /// Where the name can be used.
@@ -236,9 +240,11 @@ impl<'a> Outline<'a> {
         self.tokens.get(index).is_some_and(is_name)
     }
 
-    /// A name without its quotes.
+    /// A name without its quotes. The alias of a column can be a string, as in `id AS 'my id'`.
     pub fn name(&self, index: usize) -> String {
-        unquote(self.str(index))
+        let text = self.str(index);
+        let in_quotes = text.strip_prefix('\'').and_then(|text| text.strip_suffix('\''));
+        in_quotes.map_or_else(|| unquote(text), |text| text.replace("''", "'"))
     }
 
     pub fn role(&self, index: usize) -> Role {
@@ -337,7 +343,7 @@ impl<'a> Outline<'a> {
     pub fn label(&self, source: &Source) -> Option<String> {
         let table = match &source.origin {
             Origin::Table(names) => names.last().copied(),
-            Origin::Query(_) => None,
+            Origin::Query(_) | Origin::NewRow => None,
             // The name of the function, as in `FROM generate_series(1, 3)`.
             Origin::Function => self.top_level(source.span.clone()).take_while(|i| !self.is(*i, "(")).last(),
         };
@@ -445,17 +451,32 @@ impl<'a> Outline<'a> {
                 () => close,
             }..span.end;
             let cte = self.ctes.len();
-            self.ctes.push(Cte { name, columns, span: name..(close + 1).min(span.end), query: None, scope });
+            let (added, end) = self.read_search(close + 1, span.end);
+            self.ctes.push(Cte { name, columns, added, span: name..end.min(span.end), query: None, scope });
             if self.starts_query(index + 1) {
                 self.ctes[cte].query = self.read_query(index + 1..close, parent);
             }
-            index = close + 1;
+            index = end;
             if !self.is(index, ",") {
                 break;
             }
             index += 1;
         }
         index.min(span.end)
+    }
+
+    /// Reads `SEARCH DEPTH FIRST BY id SET position` and `CYCLE id SET is_cycle USING path` behind a
+    /// recursive query of PostgreSQL. Returns the new columns, and where the rest goes on.
+    fn read_search(&mut self, mut index: usize, end: usize) -> (Vec<usize>, usize) {
+        let mut added = Vec::new();
+        while self.dialect == Dialect::Postgres && self.is_any(index, &["SEARCH", "CYCLE"]) {
+            let last = if self.is(index, "SEARCH") { "SET" } else { "USING" };
+            let Some(stop) = (index..end).find(|i| self.is(*i, last)) else { break };
+            added.extend((index..stop + 1).filter(|i| self.is_any(*i, &["SET", "USING"])).map(|i| i + 1));
+            index = stop + 2;
+        }
+        added.iter().for_each(|column| self.roles[*column] = Role::ColumnAlias);
+        (added, index)
     }
 
     /// Reads one query without `WITH`. It can start in a clause whose words are not there.
@@ -511,8 +532,12 @@ impl<'a> Outline<'a> {
                 ClauseKind::Select | ClauseKind::Returning => self.read_items(body, query),
                 ClauseKind::From => self.read_sources(body, query),
                 ClauseKind::Target => self.read_target(body, query),
-                ClauseKind::Set => self.read_assignments(body, query),
+                ClauseKind::Set => {
+                    let end = self.read_new_row(body.clone(), query);
+                    self.read_assignments(body.start..end, query);
+                }
                 ClauseKind::Values => {
+                    let body = body.start..self.read_new_row(body.clone(), query);
                     let rows: Vec<Span> = self
                         .top_level(body.clone())
                         .filter(|index| self.is(*index, "("))
@@ -551,6 +576,18 @@ impl<'a> Outline<'a> {
         query
     }
 
+    /// Reads the name of the new row behind its values, and returns where those end.
+    fn read_new_row(&mut self, values: Span, query: usize) -> usize {
+        let is_as = |index: &usize| self.is(*index, "AS") && self.is_name(index + 1);
+        let found = self.top_level(values.clone()).find(is_as).filter(|_| self.dialect == Dialect::Mysql);
+        let Some(start) = found else { return values.end };
+        let place = start + 1..start + 2;
+        let mut row = Source { span: place, origin: Origin::NewRow, alias: None, columns: Vec::new(), join: None };
+        self.read_alias(start, values.end, &mut row, query);
+        self.queries[query].sources.push(row);
+        start
+    }
+
     fn is_conflict(&self, index: usize) -> bool {
         self.is(index, "ON") && self.is_any(index + 1, &["CONFLICT", "DUPLICATE"])
     }
@@ -569,7 +606,21 @@ impl<'a> Outline<'a> {
         let first = |word: &str| index == start && is(word);
         if first("SELECT") {
             let mut length = 1;
-            while self.is_any(index + length, &["ALL", "DISTINCT", "SQL_CALC_FOUND_ROWS", "STRAIGHT_JOIN"]) {
+            let of_mysql: &[&str] = match self.dialect {
+                Dialect::Mysql => &[
+                    "DISTINCTROW",
+                    "HIGH_PRIORITY",
+                    "SQL_BIG_RESULT",
+                    "SQL_BUFFER_RESULT",
+                    "SQL_CACHE",
+                    "SQL_NO_CACHE",
+                    "SQL_SMALL_RESULT",
+                ],
+                _ => &[],
+            };
+            while self.is_any(index + length, &["ALL", "DISTINCT", "SQL_CALC_FOUND_ROWS", "STRAIGHT_JOIN"])
+                || self.is_any(index + length, of_mysql)
+            {
                 length += 1;
             }
             if matches!(self.dialect, Dialect::TSql | Dialect::Redshift) && self.is(index + length, "TOP") {
@@ -631,6 +682,13 @@ impl<'a> Outline<'a> {
             () if is("VALUES") && (index == start || current == Some(Target)) => Some((Values, 1)),
             // What SQL Server returns of the changed rows, and what it is told about the way.
             () if self.dialect == Dialect::TSql && (is("OUTPUT") || is("OPTION")) => Some((Other, 1)),
+            // `WITH DATA` and `WITH CHECK OPTION` belong to the view around.
+            () if is("WITH")
+                && self.is(0, "CREATE")
+                && self.is_any(index + 1, &["DATA", "NO", "CHECK", "CASCADED", "LOCAL"]) =>
+            {
+                Some((Other, 1))
+            }
             () if self.is_conflict(index) => Some((Conflict, if self.is(index + 1, "CONFLICT") { 2 } else { 3 })),
             () if is("FOR") && current != Some(Select) || is("INTO") => Some((Other, 1)),
             () => None,
@@ -699,7 +757,12 @@ impl<'a> Outline<'a> {
             _ => self.is(before, ")"),
         };
         // Types of two words, and `INTERVAL 1 day`.
+        let is_test = |index: usize| {
+            self.is(index - 1, "IS") || index >= 2 && self.is(index - 1, "NOT") && self.is(index - 2, "IS")
+        };
+        // `a IS JSON OBJECT` and `a IS NFC NORMALIZED`
         let belongs_to_value = self.is_any(last, &["PRECISION", "VARYING", "ZONE"])
+            || before > part.start && is_test(before)
             || last >= part.start + 2 && self.is(last - 2, "INTERVAL");
         self.is_name(last) && ends_value && !belongs_to_value
     }
@@ -756,7 +819,11 @@ impl<'a> Outline<'a> {
             return Some(index..index + 1);
         }
         let is_word = |i: &usize| self.is_any(*i, &["NATURAL", "LEFT", "RIGHT", "FULL", "INNER", "CROSS", "OUTER"]);
-        let join = (index..).find(|i| !is_word(i))?;
+        let mut join = (index..).find(|i| !is_word(i))?;
+        // `INNER HASH JOIN` tells SQL Server how to do it.
+        let is_way =
+            |i: usize| i > index && self.is_any(i, &["HASH", "LOOP", "MERGE", "REMOTE"]) && self.is(i + 1, "JOIN");
+        join += usize::from(self.dialect == Dialect::TSql && is_way(join));
         let is_join = self.is(join, "JOIN") || self.dialect == Dialect::TSql && self.is(join, "APPLY");
         is_join.then_some(index..join + 1)
     }
@@ -781,12 +848,24 @@ impl<'a> Outline<'a> {
             }
             let start = index;
             let number = self.queries[query].sources.len();
-            let origin = if self.is(index, "(") {
+            let has_functions = self.is(index, "ROWS") && self.is(index + 1, "FROM") && self.is(index + 2, "(");
+            let origin = if has_functions {
+                index = self.close(index + 2).min(span.end) + 1;
+                Origin::Function
+            } else if self.is(index, "(") {
                 let close = self.close(index).min(span.end);
                 index = close + 1;
                 if !self.starts_query(start + 1) && close > start + 1 {
                     // Joins in parentheses. What belongs to them comes next.
                     self.read_sources(start + 1..close, query);
+                    // PostgreSQL can give all of it one name, as in `(a JOIN b ON …) AS c`.
+                    if self.is(index, "AS") && index < span.end {
+                        let place = start..index;
+                        let origin = Origin::Function;
+                        let mut all = Source { span: place, origin, alias: None, columns: Vec::new(), join: None };
+                        index = self.read_alias(index, span.end, &mut all, query);
+                        self.queries[query].sources.push(all);
+                    }
                     index = self.read_condition(index, span.end, None, query);
                     continue;
                 }

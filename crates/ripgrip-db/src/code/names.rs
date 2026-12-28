@@ -145,7 +145,8 @@ impl<'a> Names<'a> {
         let schema = names.iter().rev().nth(1).map(|schema| self.outline.name(*schema));
         let has_tables = |schema: String| catalog.schema(&schema).is_some_and(|schema| !schema.tables.is_empty());
         let is_known = schema.is_none_or(has_tables) && !catalog.schemas.is_empty();
-        let is_of_server = ["pg_", "sqlite_", "#"].iter().any(|start| name.starts_with(start)) || name == "dual";
+        let is_of_server =
+            ["pg_", "pragma_", "sqlite_", "#"].iter().any(|start| name.starts_with(start)) || name == "dual";
         is_known
             && !self.is_elsewhere(source)
             && !is_of_server
@@ -166,7 +167,9 @@ impl<'a> Names<'a> {
     /// What the name at a token stands for.
     pub fn thing(&self, index: usize) -> Option<Thing> {
         let outline = self.outline;
-        if !outline.is_name(index) {
+        // `id AS 'my id'`
+        let is_text = matches!(outline.role(index), Role::ItemAlias(..));
+        if !outline.is_name(index) && !is_text {
             return None;
         }
         if self.routine.is_some_and(|routine| routine.is_mention(outline.tokens[index].start)) {
@@ -185,6 +188,8 @@ impl<'a> Names<'a> {
             Role::Using(query, source) => self.column_of(query, source, &outline.name(index)),
             Role::Used if outline.is(index + 1, "(") => None,
             Role::Used if outline.is(index + 1, ".") => match self.source(&outline.name(index), index) {
+                // `excluded` is a word of its own, and no other name of the table.
+                Some((query, source)) if !self.is_label(query, source, index) => None,
                 Some((query, source)) => self.source_thing(query, source),
                 None => self.variable(index).map(Thing::Variable),
             },
@@ -202,6 +207,11 @@ impl<'a> Names<'a> {
                 _ => None,
             },
         }
+    }
+
+    fn is_label(&self, query: usize, source: usize, index: usize) -> bool {
+        let label = self.outline.label(&self.outline.queries[query].sources[source]);
+        label.is_some_and(|label| label.eq_ignore_ascii_case(&self.outline.name(index)))
     }
 
     /// A keyword in the case that the statement uses.
@@ -231,7 +241,7 @@ impl<'a> Names<'a> {
     pub fn target_column(&self, query: usize, index: usize) -> Found<'a> {
         let own = &self.outline.queries[query];
         // `UPDATE a JOIN b` in MySQL can write to both.
-        let is_any = self.engine == Engine::Mysql && own.sources.len() > 1;
+        let is_any = self.engine == Engine::Mysql && own.sources.len() > 1 && self.outline.is(own.span.start, "UPDATE");
         match own.target {
             Some(target) if !is_any && !self.is_qualified(index) => {
                 self.in_source(query, target, &self.outline.name(index))
@@ -343,8 +353,17 @@ impl<'a> Names<'a> {
             {
                 return Found::Field(field);
             }
+            // `VALUES(name)` in `ON DUPLICATE KEY UPDATE` is about the new row.
+            if clause == Some(ClauseKind::Conflict)
+                && let Some(target) = own.target
+                && outline.is(index - 1, "(")
+                && outline.is(index - 2, "VALUES")
+            {
+                return self.in_source(query, target, &name);
+            }
             let mut found = Vec::new();
-            let mut is_clear = true;
+            // The server names the columns of `VALUES` itself.
+            let mut is_clear = is_insert || own.rows.is_empty() || clause != Some(ClauseKind::Order);
             for source in 0..own.sources.len() {
                 match self.in_source(query, source, &name) {
                     // Of a table that nobody knows, it is only a guess that it has the column.
@@ -386,6 +405,9 @@ impl<'a> Names<'a> {
                 }
                 return Found::Unclear;
             }
+            if self.select_of_conflict(query, index).is_some() {
+                return Found::Unclear;
+            }
             next = own.parent;
         }
         variable.map_or(Found::Missing, Found::Variable)
@@ -418,6 +440,13 @@ impl<'a> Names<'a> {
         }
     }
 
+    /// `ON DUPLICATE KEY UPDATE` also sees the tables that the rows come from.
+    fn select_of_conflict(&self, query: usize, index: usize) -> Option<usize> {
+        let is_conflict =
+            || self.outline.clause_at(query, index).is_some_and(|clause| clause.kind == ClauseKind::Conflict);
+        self.outline.queries[query].select.filter(|_| self.engine == Engine::Mysql && is_conflict())
+    }
+
     /// The source with this name that can be seen from a token.
     pub fn source(&self, label: &str, index: usize) -> Option<(usize, usize)> {
         let outline = self.outline;
@@ -433,6 +462,11 @@ impl<'a> Names<'a> {
                 && let Some(target) = own.target
             {
                 return Some((query, target));
+            }
+            if let Some(select) = self.select_of_conflict(query, index)
+                && let Some(source) = outline.queries[select].sources.iter().position(fits)
+            {
+                return Some((select, source));
             }
             next = own.parent;
         }
@@ -498,7 +532,16 @@ impl<'a> Names<'a> {
             let fields = match (&own.origin, self.cte(own)) {
                 (_, Some(cte)) => {
                     let cte = &self.outline.ctes[cte];
-                    self.renamed(self.result(cte.query?)?, &cte.columns)
+                    let fields = self.renamed(self.result(cte.query?)?, &cte.columns);
+                    let named = |name: &usize| Field {
+                        name: Some(self.outline.name(*name)),
+                        thing: Some(Thing::Named(*name)),
+                        info: None,
+                    };
+                    match cte.added.is_empty() {
+                        true => fields,
+                        false => Rc::new(fields.iter().cloned().chain(cte.added.iter().map(named)).collect()),
+                    }
                 }
                 (Origin::Table(_), _) => {
                     let (schema, table) = self.table(own)?;
@@ -516,6 +559,18 @@ impl<'a> Names<'a> {
                 }
                 (Origin::Query(inner), _) => self.result((*inner)?)?,
                 (Origin::Function, _) => return None,
+                (Origin::NewRow, _) => {
+                    let target = self.fields(query, self.outline.queries[query].target?)?;
+                    let columns = &self.outline.queries[query].columns;
+                    let named = |column: &std::ops::Range<usize>| {
+                        let name = self.outline.name(column.end - 1);
+                        target.iter().find(|field| field.is(&name)).cloned()
+                    };
+                    match columns.is_empty() {
+                        true => target,
+                        false => Rc::new(columns.iter().map(named).collect::<Option<_>>()?),
+                    }
+                }
             };
             Some(self.renamed(fields, &own.columns))
         })

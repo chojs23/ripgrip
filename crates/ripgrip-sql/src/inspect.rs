@@ -133,6 +133,8 @@ fn comparisons_with_null(sql: &str, tokens: &[Token], is_expression: bool) -> Ve
             ")" => in_condition = outer.pop().unwrap_or_default(),
             "WHERE" | "ON" | "HAVING" | "WHEN" => in_condition = true,
             "SELECT" | "SET" | "UPDATE" | "THEN" | "VALUES" | "GROUP" | "ORDER" | "RETURNING" => in_condition = false,
+            // A procedure of SQL Server is one statement with all of its steps.
+            ";" | "DECLARE" | "EXEC" | "EXECUTE" | "BEGIN" => in_condition = false,
             "NULL" if in_condition => {
                 let operator = operator_before(tokens, index);
                 let instead = match &sql[operator.clone()] {

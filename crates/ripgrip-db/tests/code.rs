@@ -188,6 +188,29 @@ fn knows_words_that_are_no_columns() {
 }
 
 #[test]
+fn knows_the_row_that_an_insert_wants_to_add() {
+    let problems = |text| problems(Engine::Mysql, text);
+    let named =
+        "insert into customers (id, name) values (1, 'a') as new (i, n) on duplicate key update name = new.n, city = i";
+    assert_eq!(problems(named), [""; 0]);
+    let read = "insert into customers (id) select o.id from orders o on duplicate key update city = o.placed";
+    assert_eq!(problems(read), [""; 0]);
+    assert_eq!(
+        marked(
+            "insert into customers as c| (name) values ('a') on conflict (name) do update set city = excluded.city || c.city"
+        ),
+        "insert into customers as [c] (name) values ('a') on conflict (name) do update set city = excluded.city || [c].city"
+    );
+}
+
+#[test]
+fn knows_the_columns_that_a_recursive_query_adds() {
+    let sql = "with recursive t (n) as (select 1 union all select n + 1 from t) search depth first by n set place \
+               select n, place, nme from t";
+    assert_eq!(problems(Engine::Postgres, sql), ["nme: There is no column nme."]);
+}
+
+#[test]
 fn finds_mistakes_with_rows() {
     let problems = |text| problems(Engine::Postgres, text);
     assert_eq!(

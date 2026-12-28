@@ -2,7 +2,7 @@
 
 use ripgrip_sql::{
     Edit, TokenKind,
-    outline::{ClauseKind, Source},
+    outline::{ClauseKind, Origin, Source},
 };
 
 use super::{Change, Check, Checker};
@@ -13,12 +13,14 @@ use crate::{
 
 impl Checker<'_, '_> {
     pub(super) fn joins(&mut self, query: usize) {
-        let own = &self.outline.queries[query];
+        let (own, engine) = (&self.outline.queries[query], self.engine);
         let needs_condition = |source: &Source| {
             source.join.as_ref().is_some_and(|join| {
                 let is_free = join.is_natural
                     || self.outline.is_any(join.head.start, &["CROSS", "STRAIGHT_JOIN"])
                     || self.outline.is(join.head.end - 1, "APPLY")
+                    // `JOIN json_each(t.tags)` reads from the table before it.
+                    || matches!(engine, Engine::Sqlite | Engine::Mysql) && source.origin == Origin::Function
                     || join.on.is_some()
                     || join.using.is_some();
                 !is_free

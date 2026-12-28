@@ -156,9 +156,13 @@ fn changed_by(text: &str, statement: Range<usize>, engine: Engine, changed: &mut
     let words = Words::new(text, statement, engine);
     let (word, is) = (|index| words.str(index), |index, any: &[&str]| words.is_any(index, any));
     let tokens = &words.tokens;
-    let is_change = is(0, &["CREATE", "ALTER", "DROP"]);
+    let is_change = is(0, &["CREATE", "ALTER", "DROP", "RENAME"]);
+    // `ALTER TABLE a RENAME TO b`, and `RENAME TABLE a TO b, c TO d` in MySQL
+    let renames = is(0, &["ALTER", "RENAME"]) && (0..tokens.len()).any(|index| is(index, &["RENAME"]));
+    // `CREATE ALGORITHM = MERGE DEFINER = a@b SQL SECURITY INVOKER VIEW v`
+    let kind = (0..tokens.len().min(20)).find(|index| is(*index, &["TABLE", "VIEW", "SYNONYM"]));
     for index in 0..tokens.len() {
-        let names_table = is_change && index < 8 && is(index, &["TABLE", "VIEW"]);
+        let names_table = is_change && kind == Some(index) || renames && is(index, &["TO"]);
         // `SELECT … INTO new_table`
         if !names_table && !(is(0, &["SELECT", "WITH"]) && is(index, &["INTO"])) {
             continue;
