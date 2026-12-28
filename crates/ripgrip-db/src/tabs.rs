@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::{
     DataSource, DbObject, Result, Store,
     diagram::Scope,
-    store::{read_optional, write_atomic},
+    store::{read_optional, write_quickly},
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -145,6 +145,6 @@ impl Store {
     }
 
     pub fn save_tabs(&self, tabs: &SavedTabs) -> Result<()> {
-        write_atomic(&self.root.join("tabs.json"), &serde_json::to_string_pretty(tabs)?)
+        write_quickly(&self.root.join("tabs.json"), &serde_json::to_string_pretty(tabs)?)
     }
 }

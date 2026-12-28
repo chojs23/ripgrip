@@ -1,6 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs, io,
+    fs,
+    io::{self, Write as _},
     path::{Path, PathBuf},
 };
 
@@ -112,7 +113,7 @@ impl Store {
     }
 
     pub fn save_window(&self, state: &WindowState) -> Result<()> {
-        write_atomic(&self.root.join("window.json"), &serde_json::to_string_pretty(state)?)
+        write_quickly(&self.root.join("window.json"), &serde_json::to_string_pretty(state)?)
     }
 
     pub fn load_hidden_schemas(&self) -> Result<HiddenSchemas> {
@@ -248,11 +249,25 @@ pub(crate) fn read_optional(path: &Path) -> Result<Option<String>> {
 
 /// Writes to a temporary file and renames it, so a crash cannot leave half a file.
 pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<()> {
+    // The new name can reach the disk before the text does, and a power cut in between would leave an empty file.
+    replace(path, text, |file| file.sync_all())
+}
+
+/// The same without waiting for the disk, for what is saved with each click and is no loss after a power cut.
+pub(crate) fn write_quickly(path: &Path, text: &str) -> Result<()> {
+    replace(path, text, |_| Ok(()))
+}
+
+fn replace(path: &Path, text: &str, finish: impl FnOnce(&fs::File) -> io::Result<()>) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
     let temporary = path.with_extension("tmp");
-    fs::write(&temporary, text)?;
+    let mut file = fs::File::create(&temporary)?;
+    file.write_all(text.as_bytes())?;
+    finish(&file)?;
+    // Windows does not rename a file that is open.
+    drop(file);
     fs::rename(&temporary, path)?;
     Ok(())
 }
