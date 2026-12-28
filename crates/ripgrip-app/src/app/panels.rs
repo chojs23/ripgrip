@@ -163,7 +163,7 @@ impl MainWindow {
             .flex_1()
             .h_full()
             .min_w(dp(TAB_AREA))
-            .child(div().flex_1().min_h_0().child(tabs))
+            .child(div().flex_1().min_h(dp(TAB_AREA)).child(tabs))
             .children(self.panel_at(Side::Bottom, cx));
         let area = self
             .area_of_panels(cx)
@@ -190,7 +190,7 @@ impl MainWindow {
     /// For a window besides the main one. Its consoles need a place for their results, and the
     /// other panels are in the main window.
     pub(super) fn with_output(&self, tabs: AnyElement, cx: &mut Context<Self>) -> Div {
-        let area = self.area_of_panels(cx).flex_col().child(div().flex_1().min_h_0().child(tabs));
+        let area = self.area_of_panels(cx).flex_col().child(div().flex_1().min_h(dp(TAB_AREA)).child(tabs));
         div().flex().size_full().child(area.children(self.panel_at(Side::Bottom, cx)))
     }
 

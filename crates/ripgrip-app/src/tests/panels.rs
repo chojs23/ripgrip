@@ -198,6 +198,23 @@ fn the_tabs_can_have_all_the_room() {
     assert!(!app.act(|window, _| window.is_fullscreen()));
 }
 
+/// Zooming makes less of everything fit into the window, as a small window does.
+#[test]
+fn a_panel_leaves_room_for_the_tabs() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.key("secondary-shift-l");
+    app.type_text("SELECT 1");
+    app.key("secondary-enter");
+    app.until_role(Role::ColumnHeader, "1");
+    for _ in 0..10 {
+        app.run_command("Zoom In");
+    }
+    let editor = app.until_role(Role::MultilineTextInput, "SQL").bounds().size.height;
+    let zoom = app.act(|_, cx| crate::settings::settings(cx).zoom);
+    assert!(editor > px(100.) * (zoom as f32 / 100.), "{editor} at {zoom}%");
+}
+
 #[test]
 fn a_bookmark_leads_back_to_its_line() {
     let toggle = if cfg!(target_os = "macos") { "f3" } else { "ctrl-f2" };
