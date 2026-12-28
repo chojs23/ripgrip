@@ -1371,7 +1371,9 @@ impl MainWindow {
             let is_new = workspace.source(id).is_none();
             // Many can be changed at once. So only those that are in use connect again, and not
             // because of another name or colour.
-            let is_used = workspace.state(id).is_some_and(|state| state.catalog.is_some() || state.error.is_some());
+            let is_used = workspace
+                .state(id)
+                .is_some_and(|state| state.catalog.is_some() || state.error.is_some() || state.is_loading());
             let connects_anew = workspace.source(id).is_some_and(|old| is_used && !old.connects_like(source));
             let saved = app.workspace.update(cx, |workspace, cx| workspace.put(source.clone(), passwords, cx));
             app.show(saved, cx);

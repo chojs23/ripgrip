@@ -166,6 +166,29 @@ fn a_login_without_an_answer_can_be_stopped() {
 
 #[test]
 #[ignore = "needs docker compose up"]
+fn a_corrected_port_counts_before_the_old_one_has_answered() {
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let mut source = DataSource::new(Engine::Postgres);
+    (source.name, source.host, source.port) =
+        ("server".into(), "127.0.0.1".into(), silent.local_addr().unwrap().port());
+    (source.user, source.database) = ("postgres".into(), "ripgrip".into());
+    Store::new(folder.path()).save_sources(std::slice::from_ref(&source)).unwrap();
+    let secrets = MemorySecrets::default();
+    secrets.set(source.id, Secret::Password, "ripgrip").unwrap();
+    let mut app = Driver::start_with(folder, secrets);
+    app.open_tree_item("server");
+    let _unanswered = app.until("the login", |_| silent.accept().ok());
+    app.choose_in_menu(Role::TreeItem, "server", "Properties…");
+    app.click_field("Port");
+    app.key("secondary-a");
+    app.type_text("55432");
+    app.click("OK");
+    app.until_role(Role::TreeItem, "ripgrip");
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
 fn an_unused_connection_is_closed_if_nothing_is_lost_with_it() {
     let mut app = restart_with(Driver::open_postgres(), |source| source.times.idle = Some(1));
     app.open_server();
