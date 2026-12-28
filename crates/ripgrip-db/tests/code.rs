@@ -610,6 +610,18 @@ fn moves_queries_in_and_out_of_with() {
         rewritten("|select id from orders", "Wrap it in SELECT * FROM (…)"),
         "select * from (select id from orders) as t"
     );
+    // What belongs to the view stays outside.
+    assert_eq!(
+        rewritten("create view v as |select id from orders with check option", "Wrap it in SELECT * FROM (…)"),
+        "create view v as select * from (select id from orders) as t with check option"
+    );
+    assert_eq!(
+        rewritten(
+            "with a as (select 1) select * from (with a as (select 2) select * from a) x|",
+            "Move the subquery to WITH x"
+        ),
+        "with a as (select 1), x as (with a as (select 2) select * from a) select * from x"
+    );
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 use ripgrip_sql::{
     Edit,
-    outline::{ClauseKind, Origin},
+    outline::{ClauseKind, Origin, Query},
 };
 
 use super::{Change, Writer};
@@ -21,10 +21,12 @@ impl Writer<'_, '_> {
         });
         let source = inside.min_by_key(|source| source.span.len())?;
         // A lateral one needs what comes before it.
-        if source.span.start > 0 && outline.is(source.span.start - 1, "LATERAL") || !source.columns.is_empty() {
+        let is_lateral = source.span.start > 0 && outline.is_any(source.span.start - 1, &["LATERAL", "APPLY"]);
+        if is_lateral || !source.columns.is_empty() {
             return None;
         }
-        let root = outline.queries.iter().find(|query| query.parent.is_none())?;
+        // The queries of a `WITH` have no parent either.
+        let root = outline.queries.iter().filter(|query| query.parent.is_none()).max_by_key(|query| query.span.end)?;
         let first = if outline.ctes.is_empty() { root.span.start } else { self.with()? };
         // There it only works behind `INSERT INTO`.
         if self.engine == Engine::Mysql && outline.is_any(root.span.start, &["INSERT", "REPLACE"]) {
@@ -82,6 +84,12 @@ impl Writer<'_, '_> {
         // From behind the parenthesis after `AS` to the last one.
         let open = (cte.name..cte.span.end).find(|index| outline.is(*index, "("))?;
         let inner = outline.slice(&(open + 1..cte.span.end - 1));
+        // SQL Server can change the rows of a CTE, but not those of a subquery.
+        let is_target =
+            |query: &Query| query.target.is_some_and(|target| self.names.cte(&query.sources[target]) == Some(position));
+        if outline.queries.iter().any(is_target) {
+            return None;
+        }
         let sources = outline.queries.iter().flat_map(|query| &query.sources);
         let used: Vec<Edit> = sources
             .filter(|source| self.names.cte(source) == Some(position))
@@ -112,11 +120,39 @@ impl Writer<'_, '_> {
         if !is_there || !outline.ctes.is_empty() || outline.is(self.index + 1, "SQL_CALC_FOUND_ROWS") {
             return None;
         }
+        // `SELECT … INTO new_table`, and `FOR JSON` of SQL Server
+        let ends = if self.engine == Engine::SqlServer { &["INTO", "FOR"][..] } else { &["INTO"] };
+        if root.clauses.iter().any(|clause| outline.is_any(clause.head.start, ends)) || !self.has_columns(root) {
+            return None;
+        }
         let (select, from) = (self.word("SELECT"), self.word("FROM"));
+        // `WITH CHECK OPTION` belongs to the view.
+        let of_view = root.clauses.iter().find(|clause| outline.is(clause.head.start, "WITH"));
+        let end = of_view.map_or(root.span.end, |clause| clause.head.start);
         let edits = vec![
             self.insert(self.start(root.span.start), format!("{select} * {from} (")),
-            self.insert(outline.range(&root.span).end, format!(") {} t", self.word("AS"))),
+            self.insert(outline.range(&(root.span.start..end)).end, format!(") {} t", self.word("AS"))),
         ];
         Some(Change::new("Wrap it in SELECT * FROM (…)", edits))
+    }
+
+    /// Whether the columns of a query have the names that a table needs. The others need fewer.
+    fn has_columns(&self, query: &Query) -> bool {
+        let is_strict = self.engine == Engine::SqlServer;
+        if !is_strict && self.engine != Engine::Mysql {
+            return true;
+        }
+        // Nearly every two tables have an `id`.
+        if query.sources.len() > 1 && query.items.iter().any(|item| item.is_star) {
+            return false;
+        }
+        let items = || query.items.iter().filter(|item| !item.is_star);
+        let mut names: Vec<String> =
+            items().filter_map(|item| Some(self.outline.name(self.outline.item_name(item)?).to_lowercase())).collect();
+        let has_names = !is_strict || names.len() == items().count();
+        let all = names.len();
+        names.sort();
+        names.dedup();
+        has_names && names.len() == all
     }
 }

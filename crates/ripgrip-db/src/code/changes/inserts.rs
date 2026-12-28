@@ -57,7 +57,9 @@ impl Writer<'_, '_> {
         }
         let head = outline.slice(&(own.span.start..values.head.end));
         let first = outline.range(&own.rows[0][0]).start;
-        let after = outline.slice(&(values.body.end..own.span.end));
+        // `AS new` of MySQL belongs to each of them too.
+        let last = own.rows.last()?.last()?.end + 1;
+        let after = outline.slice(&(last..own.span.end));
         let after = if after.is_empty() { String::new() } else { format!(" {after}") };
         let row = |row: &Vec<Span>| outline.slice(&(row[0].start - 1..row[row.len() - 1].end + 1));
         let statements: Vec<String> = own.rows.iter().map(|own| format!("{head} {}{after}", row(own))).collect();
