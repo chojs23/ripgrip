@@ -1,45 +1,71 @@
 use std::ops::Range;
 
-use crate::{Dialect, Edit, TokenKind, lines::Change, lines::touched_lines, tokenize};
+use crate::{
+    Dialect, Edit, TokenKind,
+    lines::{Change, at_each, change_parts, touched_lines},
+    tokenize,
+};
 
-/// Puts a comment sign before the lines that the selection touches, or takes it away again when
-/// all of them have it. Blank lines stay as they are.
-pub fn toggle_comment(text: &str, selection: Range<usize>, dialect: Dialect) -> Edit {
+/// Puts a comment sign before the lines that the selections touch, or takes it away again when
+/// all of them have it. Blank lines stay as they are. Without a selection the caret goes to the next line, ready for
+/// the next press.
+pub fn toggle_comment(text: &str, selections: &[Range<usize>], dialect: Dialect) -> Option<Change> {
     let sign = match dialect {
         Dialect::Redis => "#",
         Dialect::Mongo => "//",
         _ => "--",
     };
-    let Range { start, end } = touched_lines(text, selection);
-    let lines: Vec<&str> = text[start..end].split('\n').collect();
-
-    let used = || lines.iter().filter(|line| !line.trim().is_empty());
+    let touched = |selection: &Range<usize>| touched_lines(text, selection.clone());
     let indent = |line: &str| line.len() - line.trim_start_matches([' ', '\t']).len();
-    let commented = used().next().is_some() && used().all(|line| line[indent(line)..].starts_with(sign));
-    let column = used().map(|line| indent(line)).min().unwrap_or(0);
-    let change = |line: &&str| {
-        if line.trim().is_empty() {
-            return (*line).to_owned();
-        }
-        let (before, rest) = line.split_at(if commented { indent(line) } else { column });
-        match rest.strip_prefix(sign).filter(|_| commented) {
-            Some(rest) => format!("{before}{}", rest.strip_prefix(' ').unwrap_or(rest)),
-            None => format!("{before}{sign} {rest}"),
-        }
-    };
-    Edit { range: start..end, text: lines.iter().map(change).collect::<Vec<_>>().join("\n") }
+    let is_used = |line: &&str| !line.trim().is_empty();
+    let mut used =
+        selections.iter().flat_map(|selection| text[touched(selection)].split('\n')).filter(is_used).peekable();
+    let commented = used.peek().is_some() && used.all(|line| line[indent(line)..].starts_with(sign));
+    let (edit, mut selected) = change_parts(text, selections, touched, |Range { start, end }| {
+        let lines: Vec<&str> = text[start..end].split('\n').collect();
+        let column = lines.iter().copied().filter(is_used).map(indent).min().unwrap_or(0);
+        let change = |line: &&str| {
+            if line.trim().is_empty() {
+                return (*line).to_owned();
+            }
+            let (before, rest) = line.split_at(if commented { indent(line) } else { column });
+            match rest.strip_prefix(sign).filter(|_| commented) {
+                Some(rest) => format!("{before}{}", rest.strip_prefix(' ').unwrap_or(rest)),
+                None => format!("{before}{sign} {rest}"),
+            }
+        };
+        let changed = lines.iter().map(change).collect::<Vec<_>>().join("\n");
+        let selected = start..start + changed.len();
+        Some((Edit { range: start..end, text: changed }, selected))
+    })?;
+    let length = text.len() - edit.range.len() + edit.text.len();
+    for (selected, _) in selected.iter_mut().zip(selections).filter(|(_, before)| before.is_empty()) {
+        let next = (selected.end + 1).min(length);
+        *selected = next..next;
+    }
+    Some((edit, selected))
 }
 
-/// Puts the selection between `/*` and `*/`, or takes these signs away from a comment that has
+/// Puts each selection between `/*` and `*/`, or takes these signs away from a comment that has
 /// them. `None` where that is not possible.
-pub fn toggle_block_comment(text: &str, selection: Range<usize>, dialect: Dialect) -> Option<Change> {
+pub fn toggle_block_comment(text: &str, selections: &[Range<usize>], dialect: Dialect) -> Option<Change> {
     if dialect == Dialect::Redis {
         return None;
     }
+    let comments = tokenize(text, dialect).into_iter().filter(|token| token.kind == TokenKind::Comment);
+    let comments: Vec<Range<usize>> = comments.map(|token| token.range()).collect();
+    at_each(text, selections, |selection| toggle_block(text, selection, &comments, dialect))
+}
+
+fn toggle_block(
+    text: &str,
+    selection: Range<usize>,
+    comments: &[Range<usize>],
+    dialect: Dialect,
+) -> Option<(Edit, Range<usize>)> {
     let is_around = |comment: &Range<usize>| comment.start <= selection.start && selection.end <= comment.end;
-    let mut comments = tokenize(text, dialect).into_iter().filter(|token| token.kind == TokenKind::Comment);
-    let comment = comments.find(|token| is_around(&token.range()) && text[token.range()].starts_with("/*"));
-    if let Some(range) = comment.map(|token| token.range()) {
+    let mut comments = comments.iter().cloned();
+    if let Some(range) = comments.find(|range| is_around(range) && text[range.clone()].starts_with("/*")) {
         let inside = text[range.clone()].strip_prefix("/*")?.strip_suffix("*/")?;
         let left = inside.strip_prefix(' ').unwrap_or(inside);
         let removed = inside.len() - left.len() + 2;

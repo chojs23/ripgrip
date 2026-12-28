@@ -128,9 +128,11 @@ impl CodeActionProvider for SqlLanguage {
                 if *state.text() != text {
                     return;
                 }
-                if let Some((edit, caret)) = merge(&text, edits, state.cursor()) {
+                let carets = state.selections().into_iter();
+                let carets = carets.map(|(range, is_reversed)| if is_reversed { range.start } else { range.end });
+                if let Some((edit, carets)) = merge(&text, edits, &carets.collect::<Vec<_>>()) {
                     next_stops.replace(stops);
-                    replace(state, edit, caret..caret, window, cx);
+                    replace(state, edit, carets.into_iter().map(|caret| caret..caret).collect(), window, cx);
                 }
             });
         });
@@ -145,8 +147,19 @@ impl SqlEditor {
     }
 
     pub(super) fn surround(&mut self, _: &SurroundWith, _: &mut Window, cx: &mut Context<Self>) {
-        let (text, selection) = (self.text(cx), self.state.read(cx).selected_range());
-        let found = surround(self.language.engine.get(), &text, selection, &settings(cx).templates);
+        let text = self.text(cx);
+        let around = |selection| surround(self.language.engine.get(), &text, selection, &settings(cx).templates);
+        let mut offers = self.selected(cx).into_iter().map(around);
+        let mut found = offers.next().unwrap_or_default();
+        // At several carets, only what is possible at all of them. Tab cannot go through the blanks of each.
+        for others in offers {
+            found.retain_mut(|change| {
+                let same = others.iter().find(|other| other.title == change.title);
+                change.edits.extend(same.iter().flat_map(|same| same.edits.clone()));
+                change.stops.clear();
+                same.is_some()
+            });
+        }
         self.present(&text, found.into_iter().map(Offer::Change).collect(), cx);
     }
 

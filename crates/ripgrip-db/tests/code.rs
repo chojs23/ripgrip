@@ -480,7 +480,7 @@ fn fixes_all_problems_of_a_kind_at_once() {
     let found = check(Some(&shop()), Engine::Postgres, text, false);
     let change = fix_all(&found, Check::NullComparison).expect("more than one");
     assert_eq!(change.title, "Fix all 3 of this kind");
-    let (edit, _) = merge(text, change.edits, 0).expect("a change");
+    let (edit, _) = merge(text, change.edits, &[]).expect("a change");
     assert_eq!(
         format!("{}{}{}", &text[..edit.range.start], edit.text, &text[edit.range.end..]),
         "select 1 from customers where city IS NULL;\nselect 1 from orders where placed IS NOT NULL and id IS NULL"
@@ -551,7 +551,7 @@ fn changed(engine: Engine, text: &str, title: &str) -> String {
     let titles: Vec<String> = found.iter().map(|change| change.title.clone()).collect();
     let change = found.into_iter().find(|change| change.title == title);
     let edits = change.unwrap_or_else(|| panic!("{title} is not one of {titles:?}")).edits;
-    let (edit, _) = merge(&text, edits, offset).expect("a change");
+    let (edit, _) = merge(&text, edits, &[]).expect("a change");
     format!("{}{}{}", &text[..edit.range.start], edit.text, &text[edit.range.end..])
 }
 

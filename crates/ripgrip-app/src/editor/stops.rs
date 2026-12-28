@@ -98,7 +98,7 @@ impl Stops {
             }
             !is_same
         });
-        let edit = merge(&self.text, edits, caret).map(|(edit, _)| edit);
+        let edit = merge(&self.text, edits, &[]).map(|(edit, _)| edit);
         if let Some(Edit { range, text }) = &edit {
             self.text.replace_range(range.clone(), text);
         }

@@ -213,12 +213,12 @@ impl Writer<'_, '_> {
     }
 }
 
-/// All edits of a change as one, and where an offset is after it.
-pub fn merge(text: &str, mut edits: Vec<Edit>, offset: usize) -> Option<(Edit, usize)> {
+/// All edits of a change as one, and where the offsets are after it.
+pub fn merge(text: &str, mut edits: Vec<Edit>, offsets: &[usize]) -> Option<(Edit, Vec<usize>)> {
     edits.sort_by_key(|edit| (edit.range.start, edit.range.end));
     let range = edits.first()?.range.start..edits.iter().map(|edit| edit.range.end).max()?;
     let (mut merged, mut at) = (String::new(), range.start);
-    let mut moved = offset;
+    let mut moved = offsets.to_vec();
     for edit in &edits {
         // Two parts that overlap cannot both be done.
         if edit.range.start < at {
@@ -228,10 +228,10 @@ pub fn merge(text: &str, mut edits: Vec<Edit>, offset: usize) -> Option<(Edit, u
         let start = range.start + merged.len();
         merged.push_str(&edit.text);
         at = edit.range.end;
-        if edit.range.end <= offset {
-            moved = start + edit.text.len() + (offset - edit.range.end);
-        } else if edit.range.contains(&offset) {
-            moved = start + edit.text.len();
+        for (moved, offset) in moved.iter_mut().zip(offsets) {
+            if edit.range.start <= *offset {
+                *moved = start + edit.text.len() + offset.saturating_sub(edit.range.end);
+            }
         }
     }
     merged.push_str(&text[at..range.end]);

@@ -409,11 +409,9 @@ WHERE x = 1";
 
 #[test]
 fn comments_lines_out_and_in_again() {
-    let text = "select a,\n  b\n\nfrom t";
-    let all = 0..text.len();
-    let commented = toggle_comment(text, all.clone(), Dialect::Postgres).text;
-    assert_eq!(commented, "-- select a,\n--   b\n\n-- from t");
-    assert_eq!(toggle_comment(&commented, 0..commented.len(), Dialect::Postgres).text, text);
+    let toggled = |text: &str| changed(text, |text, selections| toggle_comment(text, selections, Dialect::Postgres));
+    let (plain, commented) = ("[select a,\n  b\n\nfrom t]", "[-- select a,\n--   b\n\n-- from t]");
+    assert_eq!((toggled(plain), toggled(commented)), (commented.into(), plain.into()));
 }
 
 #[test]
@@ -500,7 +498,8 @@ fn a_line_is_a_redis_command() {
 
     let keywords = tokenize(script, Dialect::Redis).into_iter().filter(|token| token.kind == TokenKind::Keyword);
     assert_eq!(keywords.map(|token| &script[token.range()]).collect::<Vec<_>>(), ["GET", "EVAL", "config", "get"]);
-    assert_eq!(toggle_comment("GET a", 0..0, Dialect::Redis).text, "# GET a");
+    let commented = changed("[GET a]", |text, selections| toggle_comment(text, selections, Dialect::Redis));
+    assert_eq!(commented, "[# GET a]");
 }
 
 #[test]
@@ -626,25 +625,36 @@ fn formatting_puts_blank_lines_between_statements_without_an_end() {
     assert_eq!(edit.text, "SELECT 1 AS a\n\nSELECT 2 AS b");
 }
 
-/// The text after a change, with `[` and `]` around what is selected.
+/// The text after a change, with `[` and `]` around everything that is selected.
 #[track_caller]
-fn changed(marked: &str, change: impl Fn(&str, std::ops::Range<usize>) -> Option<LineChange>) -> String {
-    let start = marked.find('[').expect("start of the selection");
-    let end = marked.find(']').expect("end of the selection") - 1;
-    let text = marked.replace(['[', ']'], "");
-    let (edit, selected) = change(&text, start..end).expect("a change");
+fn changed(marked: &str, change: impl Fn(&str, &[std::ops::Range<usize>]) -> Option<LineChange>) -> String {
+    let (mut text, mut selections, mut start) = (String::new(), Vec::new(), 0);
+    for letter in marked.chars() {
+        match letter {
+            '[' => start = text.len(),
+            ']' => selections.push(start..text.len()),
+            letter => text.push(letter),
+        }
+    }
+    let (edit, mut selected) = change(&text, &selections).expect("a change");
+    assert_eq!(selected.len(), selections.len());
     let mut text = format!("{}{}{}", &text[..edit.range.start], edit.text, &text[edit.range.end..]);
-    text.insert(selected.end, ']');
-    text.insert(selected.start, '[');
+    // The editor makes one caret of those at the same place.
+    selected.sort_by_key(|range| std::cmp::Reverse(range.start));
+    selected.dedup();
+    for range in selected {
+        text.insert(range.end, ']');
+        text.insert(range.start, '[');
+    }
     text
 }
 
 #[test]
 fn edits_lines() {
-    let copied = |text: &str| changed(text, |text, selection| Some(duplicate(text, selection)));
+    let copied = |text: &str| changed(text, duplicate);
     assert_eq!(copied("a\nb[]c\nd"), "a\nbc\nb[]c\nd");
     assert_eq!(copied("a [b ]c"), "a b [b ]c");
-    let deleted = |text: &str| changed(text, |text, selection| Some(delete_lines(text, selection)));
+    let deleted = |text: &str| changed(text, delete_lines);
     assert_eq!(deleted("abc\nde[]f\nghi"), "abc\ngh[]i");
     assert_eq!(deleted("abc\n가나[]다"), "ab[]c");
     assert_eq!(deleted("a[bc\nd]ef"), "[]");
@@ -656,11 +666,35 @@ fn edits_lines() {
     assert_eq!(joined("[f(\n  a,\n  b -- why\n)]"), "f(a,[] b -- why\n)");
     let batches = |text: &str| changed(text, |text, selection| join_lines(text, selection, Dialect::TSql));
     assert_eq!(batches("[SELECT 1,\n  2\nGO\nSELECT 3]"), "SELECT 1,[] 2\nGO\nSELECT 3");
-    let cased = |text: &str| changed(text, |text, selection| Some(toggle_case(text, selection)));
+    let cased = |text: &str| changed(text, toggle_case);
     assert_eq!((cased("a fr[]om b"), cased("a [FROM B]")), ("a FR[]OM b".into(), "a [from b]".into()));
     assert_eq!(changed("SELECT\n  [b,\n  C,\n  a]\nFROM t", sort_lines), "SELECT\n[  a,\n  b,\n  C]\nFROM t");
     assert_eq!(changed("[1;\n2;\n3;]", reverse_lines), "[3;\n2;\n1;]");
     assert_eq!(changed("[b,\r\na]\r\n", sort_lines), "[a,\r\nb]\r\n");
+}
+
+#[test]
+fn edits_lines_at_several_carets() {
+    let copied = |text: &str| changed(text, duplicate);
+    assert_eq!(copied("a[]\nb\n[]c"), "a\na[]\nb\nc\n[]c");
+    assert_eq!(copied("[a] b[] c[]"), "a[a] b c\na b[] c[]");
+    let deleted = |text: &str| changed(text, delete_lines);
+    assert_eq!(deleted("ab[]c\ndef\ng[]hi\n[]jkl\nmno"), "de[]f\nm[]no");
+    assert_eq!(deleted("[]a\nb\n[]c"), "[]b");
+    let moved = |text: &str, down| changed(text, move |text, selections| move_lines(text, selections, down));
+    assert_eq!(moved("a[]\nb[]\nc\n[d]\ne", true), "c\na[]\nb[]\ne\n[d]");
+    assert_eq!(moved("a[]\nb\nc[]", false), "a[]\nc[]\nb");
+    let joined = |text: &str| changed(text, |text, selections| join_lines(text, selections, Dialect::Postgres));
+    assert_eq!(joined("a[]\nb[]\nc\nd[]\ne\nf"), "a b[] c\nd[] e\nf");
+    let cased = |text: &str| changed(text, toggle_case);
+    assert_eq!(cased("a[]b, [CD], E[]F[]"), "A[]B, [CD], E[]F[]");
+    assert_eq!(changed("[b\na]\n--\nx[]\n--\n[2\n1]", sort_lines), "[a\nb]\n--\nx[]\n--\n[1\n2]");
+    let commented = |text: &str| changed(text, |text, selections| toggle_comment(text, selections, Dialect::Sqlite));
+    assert_eq!(commented("a[]\nb\n-- c[]\nd"), "-- a\n[]b\n-- -- c\n[]d");
+    assert_eq!(commented("-- a[]\nx\n  -- [b\n-- c]"), "a\n[]x\n[  b\nc]");
+    let block = |text: &str| changed(text, |text, selections| toggle_block_comment(text, selections, Dialect::Sqlite));
+    assert_eq!(block("[a], b, [c]"), "/* [a] */, b, /* [c] */");
+    assert_eq!(block("/* a[] b[] */, c"), "a[] b[], c");
 }
 
 #[test]

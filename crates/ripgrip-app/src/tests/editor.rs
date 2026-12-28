@@ -165,6 +165,24 @@ fn equal_words_are_selected_one_by_one() {
 }
 
 #[test]
+fn a_command_changes_the_lines_of_all_carets() {
+    let mut app = Driver::open_editor("SELECT id|\nFROM orders;\nSELECT id\nFROM items;");
+    let next_occurrence = if cfg!(target_os = "macos") { "ctrl-g" } else { "alt-j" };
+    app.key(next_occurrence);
+    app.key(next_occurrence);
+    app.key("right");
+    app.key("secondary-d");
+    app.type_text("s");
+    assert_eq!(app.copy_all(), "SELECT id\nSELECT ids\nFROM orders;\nSELECT id\nSELECT ids\nFROM items;");
+
+    // Undo also brings the carets back.
+    app.key("secondary-z");
+    app.key("secondary-z");
+    app.type_text("x");
+    assert_eq!(app.copy_all(), "SELECT idx\nFROM orders;\nSELECT idx\nFROM items;");
+}
+
+#[test]
 fn a_statement_is_found_in_a_list() {
     let mut app = Driver::open_editor("SELECT 1;\n\nUPDATE orders\nSET total = 2;\nSELECT * FROM orders;|");
     app.key("secondary-f12");
@@ -244,6 +262,17 @@ fn a_part_of_a_statement_is_put_into_a_function() {
     app.key("enter");
     app.type_text("'none'");
     assert_eq!(app.copy_all(), "SELECT coalesce(note, 'none') FROM orders");
+}
+
+#[test]
+fn every_selected_place_is_surrounded() {
+    let mut app = Driver::open_editor("SELECT note| FROM a;\nSELECT note FROM b");
+    let next_occurrence = if cfg!(target_os = "macos") { "ctrl-g" } else { "alt-j" };
+    app.key(next_occurrence);
+    app.key(next_occurrence);
+    app.key("secondary-alt-t");
+    app.key("enter");
+    assert_eq!(app.copy_all(), "SELECT (note) FROM a;\nSELECT (note) FROM b");
 }
 
 #[test]

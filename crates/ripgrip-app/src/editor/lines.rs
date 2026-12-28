@@ -2,42 +2,42 @@
 
 use std::ops::Range;
 
-use gpui_kit::{Context, Window, component::input::RopeExt as _};
+use gpui_kit::{App, Context, Window, component::input::RopeExt as _};
 use ripgrip_sql::{
     LineChange, delete_lines, duplicate, join_lines, move_lines, reverse_lines, sort_lines, toggle_block_comment,
-    toggle_case,
+    toggle_case, toggle_comment,
 };
 
 use super::{
     DeleteLine, Duplicate, JoinLines, MoveLineDown, MoveLineUp, ReverseLines, SelectNextOccurrence, SortLines,
-    SqlEditor, ToggleBlockComment, ToggleCase,
+    SqlEditor, ToggleBlockComment, ToggleCase, ToggleComment,
 };
 use crate::{action::Action, language::tr};
 
 impl SqlEditor {
     pub(super) fn duplicate(&mut self, _: &Duplicate, window: &mut Window, cx: &mut Context<Self>) {
-        self.change_lines(|text, selection| Some(duplicate(text, selection)), window, cx);
+        self.change_lines(duplicate, window, cx);
     }
 
     pub(super) fn delete_line(&mut self, _: &DeleteLine, window: &mut Window, cx: &mut Context<Self>) {
-        self.change_lines(|text, selection| Some(delete_lines(text, selection)), window, cx);
+        self.change_lines(delete_lines, window, cx);
     }
 
     pub(super) fn move_line_up(&mut self, _: &MoveLineUp, window: &mut Window, cx: &mut Context<Self>) {
-        self.change_lines(|text, selection| move_lines(text, selection, false), window, cx);
+        self.change_lines(|text, selections| move_lines(text, selections, false), window, cx);
     }
 
     pub(super) fn move_line_down(&mut self, _: &MoveLineDown, window: &mut Window, cx: &mut Context<Self>) {
-        self.change_lines(|text, selection| move_lines(text, selection, true), window, cx);
+        self.change_lines(|text, selections| move_lines(text, selections, true), window, cx);
     }
 
     pub(super) fn join_lines(&mut self, _: &JoinLines, window: &mut Window, cx: &mut Context<Self>) {
         let dialect = self.dialect();
-        self.change_lines(|text, selection| join_lines(text, selection, dialect), window, cx);
+        self.change_lines(|text, selections| join_lines(text, selections, dialect), window, cx);
     }
 
     pub(super) fn toggle_case(&mut self, _: &ToggleCase, window: &mut Window, cx: &mut Context<Self>) {
-        self.change_lines(|text, selection| Some(toggle_case(text, selection)), window, cx);
+        self.change_lines(toggle_case, window, cx);
     }
 
     pub(super) fn sort_lines(&mut self, _: &SortLines, window: &mut Window, cx: &mut Context<Self>) {
@@ -50,11 +50,11 @@ impl SqlEditor {
 
     fn reorder_lines(
         &mut self,
-        order: fn(&str, Range<usize>) -> Option<LineChange>,
+        order: fn(&str, &[Range<usize>]) -> Option<LineChange>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if order(&self.text(cx), self.state.read(cx).selected_range()).is_none() {
+        if order(&self.text(cx), &self.selected(cx)).is_none() {
             return cx.emit(Action::info(tr!("Select the lines first")));
         }
         self.change_lines(order, window, cx);
@@ -62,16 +62,26 @@ impl SqlEditor {
 
     pub(super) fn toggle_block_comment(&mut self, _: &ToggleBlockComment, window: &mut Window, cx: &mut Context<Self>) {
         let dialect = self.dialect();
-        self.change_lines(|text, selection| toggle_block_comment(text, selection, dialect), window, cx);
+        self.change_lines(|text, selections| toggle_block_comment(text, selections, dialect), window, cx);
+    }
+
+    pub(super) fn toggle_comment(&mut self, _: &ToggleComment, window: &mut Window, cx: &mut Context<Self>) {
+        let dialect = self.dialect();
+        self.change_lines(|text, selections| toggle_comment(text, selections, dialect), window, cx);
+    }
+
+    /// The places of all carets, the one that the view follows first.
+    pub(super) fn selected(&self, cx: &App) -> Vec<Range<usize>> {
+        self.state.read(cx).selections().into_iter().map(|(range, _)| range).collect()
     }
 
     fn change_lines(
         &mut self,
-        change: impl FnOnce(&str, Range<usize>) -> Option<LineChange>,
+        change: impl FnOnce(&str, &[Range<usize>]) -> Option<LineChange>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some((edit, selected)) = change(&self.text(cx), self.state.read(cx).selected_range()) {
+        if let Some((edit, selected)) = change(&self.text(cx), &self.selected(cx)) {
             self.apply(edit, selected, window, cx);
         }
     }

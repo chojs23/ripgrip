@@ -167,7 +167,7 @@ impl ClauseField {
         let caret = self.state.read(cx).cursor();
         match self.stops.next(caret) {
             Some((Some(edit), place)) => {
-                self.state.update(cx, |state, cx| replace(state, edit, place, window, cx));
+                self.state.update(cx, |state, cx| replace(state, edit, vec![place], window, cx));
             }
             Some((None, place)) => self.state.update(cx, |state, cx| state.set_selected_range(place, cx)),
             None => window.focus_next(cx),

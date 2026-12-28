@@ -41,7 +41,8 @@ pub use functions::{Function, functions};
 pub use inspect::{Warning, inspect};
 pub use lexer::{Token, TokenKind, tokenize};
 pub use lines::{
-    Change as LineChange, delete_lines, duplicate, join_lines, move_lines, reverse_lines, sort_lines, toggle_case,
+    Change as LineChange, change_parts, delete_lines, duplicate, join_lines, move_lines, reverse_lines, sort_lines,
+    toggle_case,
 };
 pub use live::{Around, LiveScript};
 pub use meaning::{Meaning, meaning_at};

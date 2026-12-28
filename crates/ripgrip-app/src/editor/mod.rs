@@ -15,6 +15,7 @@ mod places;
 mod problems;
 mod statements;
 mod stops;
+mod undone;
 mod used;
 
 use std::{ops::Range, rc::Rc, sync::Arc};
@@ -39,7 +40,7 @@ use ripgrip_db::{
     text_search::{FoundLine, TextSearch},
 };
 use ripgrip_sql::{
-    Dialect, Edit, Token, format, queries_at, same_place, split, split_part, statement_at, toggle_comment, tokenize,
+    Dialect, Edit, Token, change_parts, format, queries_at, same_place, split, split_part, statement_at, tokenize,
     unquote,
 };
 use uuid::Uuid;
@@ -51,6 +52,7 @@ use self::{
     language::{IN_DATABASE, SqlLanguage},
     problems::Problems,
     stops::Stops,
+    undone::Steps,
 };
 pub use self::{
     below::PlaceId,
@@ -200,6 +202,7 @@ pub struct SqlEditor {
     folding: Option<Task<()>>,
     below: Below,
     stops: Stops,
+    steps: Steps,
     columns: Columns,
     /// Fills the places that Tab goes to later.
     later: RangeDecorationCollection,
@@ -275,6 +278,7 @@ impl SqlEditor {
         let changed = cx.subscribe(&state, |editor, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 editor.version += 1;
+                editor.follow_undo(cx);
                 editor.find_folds(cx);
                 editor.follow_stops(cx);
                 editor.follow_marks(cx);
@@ -322,6 +326,7 @@ impl SqlEditor {
             folding: None,
             below: Below::default(),
             stops: Stops::default(),
+            steps: Steps::default(),
             columns: Columns::default(),
             later,
             marks,
@@ -459,7 +464,8 @@ impl SqlEditor {
                 .find(|&at| edit.text.is_char_boundary(at - edit.range.start))
                 .unwrap_or(end),
         };
-        self.apply(edit, caret..caret, window, cx);
+        let selected = caret..caret;
+        self.apply(edit, vec![selected], window, cx);
     }
 
     /// Shows the same place as another editor with the same text.
@@ -636,46 +642,51 @@ impl SqlEditor {
         }
     }
 
-    fn on_toggle_comment(&mut self, _: &ToggleComment, window: &mut Window, cx: &mut Context<Self>) {
-        let (text, selection) = (self.text(cx), self.state.read(cx).selected_range());
-        let edit = toggle_comment(&text, selection.clone(), self.dialect());
-        let start = edit.range.start;
-        let changed = start..start + edit.text.len();
-        // Without a selection the caret goes to the next line, ready for the next press.
-        let next_line = changed.end + usize::from(edit.range.end < text.len());
-        self.apply(edit, if selection.is_empty() { next_line..next_line } else { changed }, window, cx);
-    }
-
     /// Formats the selected statements, or all of them.
     pub fn format(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let selection = self.state.read(cx).selected_range();
-        self.format_part(selection, window, cx);
+        let selected = self.selected(cx).into_iter().filter(|selection| !selection.is_empty()).collect();
+        self.format_parts(selected, window, cx);
     }
 
     pub fn format_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.format_part(0..0, window, cx);
+        self.format_parts(Vec::new(), window, cx);
     }
 
-    /// Without any length, the part stands for the whole text.
-    fn format_part(&mut self, part: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
-        let text = self.text(cx);
+    /// Without any part, this is about the whole text.
+    fn format_parts(&mut self, parts: Vec<Range<usize>>, window: &mut Window, cx: &mut Context<Self>) {
+        let (text, dialect) = (self.text(cx), self.dialect());
         let style = settings::settings(cx).format;
         let styles = settings::settings(cx).parameters.styles();
-        let hidden = styles.hide(&text, self.dialect());
-        let Some(mut edit) = format(&hidden.text, part.clone(), self.dialect(), style) else { return };
-        edit.text = hidden.restore(edit.range.clone(), &edit.text);
-        let Range { start, end } = edit.range;
-        let selected = if !part.is_empty() {
-            start..start + edit.text.len()
-        } else {
-            let caret = match self.state.read(cx).cursor() {
-                caret if caret < start => caret,
-                caret if caret > end => caret - end + start + edit.text.len(),
-                caret => start + same_place(&text[start..end], caret - start, &edit.text),
-            };
-            caret..caret
+        let hidden = styles.hide(&text, dialect);
+        let format_part = |part: Range<usize>| {
+            let mut edit = format(&hidden.text, part, dialect, style)?;
+            edit.text = hidden.restore(edit.range.clone(), &edit.text);
+            Some(edit)
         };
-        self.apply(edit, selected, window, cx);
+        let changed = if parts.is_empty() {
+            format_part(0..0).map(|edit| {
+                let Range { start, end } = edit.range;
+                let place = |caret: usize| match caret {
+                    caret if caret < start => caret,
+                    caret if caret > end => caret - end + start + edit.text.len(),
+                    caret => start + same_place(&text[start..end], caret - start, &edit.text),
+                };
+                let selections = self.state.read(cx).selections().into_iter();
+                let carets = selections.map(|(range, is_reversed)| if is_reversed { range.start } else { range.end });
+                let carets = carets.map(place).map(|caret| caret..caret).collect();
+                (edit, carets)
+            })
+        } else {
+            let statements = |part: &Range<usize>| format_part(part.clone()).map_or(part.clone(), |edit| edit.range);
+            change_parts(&text, &parts, statements, |part| {
+                let edit = format_part(part)?;
+                let selected = edit.range.start..edit.range.start + edit.text.len();
+                Some((edit, selected))
+            })
+        };
+        if let Some((edit, selected)) = changed {
+            self.apply(edit, selected, window, cx);
+        }
     }
 
     /// The library copies by itself, right after this.
@@ -690,10 +701,11 @@ impl SqlEditor {
         self.state.update(cx, |state, cx| state.replace(text.to_owned(), window, cx));
     }
 
-    fn apply(&mut self, edit: Edit, selected: Range<usize>, window: &mut Window, cx: &mut Context<Self>) {
+    fn apply(&mut self, edit: Edit, selected: Vec<Range<usize>>, window: &mut Window, cx: &mut Context<Self>) {
         if self.read_only {
             return;
         }
+        self.remember_carets(edit.range.clone(), cx);
         self.state.update(cx, |state, cx| replace(state, edit, selected, window, cx));
     }
 
@@ -902,7 +914,7 @@ impl SqlEditor {
         match self.stops.next(caret) {
             Some((edit, place)) => {
                 if let Some(edit) = edit {
-                    self.apply(edit, place.clone(), window, cx);
+                    self.apply(edit, vec![place.clone()], window, cx);
                 }
                 self.go_to_stop(Some(place), cx);
             }
@@ -958,7 +970,7 @@ fn placeholder() -> AnyElement {
 fn replace(
     state: &mut EditorState,
     edit: Edit,
-    selected: Range<usize>,
+    selected: Vec<Range<usize>>,
     window: &mut Window,
     cx: &mut Context<EditorState>,
 ) {
@@ -966,7 +978,7 @@ fn replace(
         state.set_selected_range(edit.range, cx);
         state.replace(edit.text, window, cx);
     }
-    state.set_selected_range(selected, cx);
+    state.set_selections(selected.into_iter().map(|range| (range, false)).collect(), cx);
 }
 
 /// Where a line and a column are in the text, which both start with 1. What comes after the end
@@ -1013,7 +1025,7 @@ impl Render for SqlEditor {
                 cx.listener(|editor, _: &DeleteToPreviousWordStart, _, cx| editor.open_before_deleting(false, cx)),
             )
             .capture_action(cx.listener(|editor, _: &DeleteToNextWordEnd, _, cx| editor.open_before_deleting(true, cx)))
-            .on_action(cx.listener(Self::on_toggle_comment))
+            .on_action(cx.listener(Self::toggle_comment))
             .on_action(cx.listener(|editor, _: &Format, window, cx| editor.format(window, cx)))
             .on_action(cx.listener(|editor, _: &OpenData, _, cx| editor.open_data(cx)))
             .on_action(cx.listener(|editor, _: &ShowChanges, _, cx| editor.show_changes(cx)))
