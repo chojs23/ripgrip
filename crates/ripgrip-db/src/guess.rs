@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::{
     Engine, Result,
     copy::Family,
+    excel,
     records::{Layout, Records},
 };
 
@@ -160,6 +161,8 @@ pub struct FieldGuess {
     length: usize,
     /// The largest number of digits before and after the point.
     digits: (usize, usize),
+    /// One of the numbers would lose digits as a `double`.
+    has_long_number: bool,
     /// The last value, as long as each one is larger than the one before.
     last: Option<i64>,
     is_unsorted: bool,
@@ -191,6 +194,7 @@ impl FieldGuess {
     }
 
     fn add_digits(&mut self, text: &str) {
+        self.has_long_number |= excel::number(text).is_none();
         let (whole, fraction) = text.trim_start_matches('-').split_once('.').unwrap_or((text, ""));
         self.digits = (self.digits.0.max(whole.len()), self.digits.1.max(fraction.len()));
     }
@@ -210,6 +214,7 @@ impl FieldGuess {
             // `mongoimport` does the same, and few programs expect a decimal. It is only for numbers
             // that would change.
             Kind::Decimal if self.digits.0 + self.digits.1 > 15 => "decimal",
+            Kind::Double if self.has_long_number => "decimal",
             Kind::Decimal | Kind::Double => "double",
             Kind::Date | Kind::Timestamp | Kind::Moment => "date",
             Kind::ObjectId => "objectId",
@@ -221,6 +226,9 @@ impl FieldGuess {
     pub fn type_name(&self, engine: Engine, empty_is_null: bool, is_key: bool) -> String {
         // An empty text is no number.
         let kind = self.kind.filter(|_| empty_is_null || !self.has_empty).unwrap_or(Kind::Text);
+        // SQLite makes a `double` of every number with a point.
+        let is_double = kind == Kind::Double || kind == Kind::Decimal && engine == Engine::Sqlite;
+        let kind = if is_double && self.has_long_number { Kind::Text } else { kind };
         let (whole, fraction) = self.digits;
         let most = if engine == Engine::Mysql { 65 } else { 38 };
         let family = match kind {
@@ -303,5 +311,16 @@ mod tests {
         );
         assert!(guesses[0].counts_up());
         assert!(!guesses[1].counts_up());
+    }
+
+    #[test]
+    fn numbers_keep_all_of_their_digits() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), "0.1234567890123456789,12345678901234567,0.1\n1.5,1e3,1e3\n").unwrap();
+        let layout = Layout::guess(file.path()).unwrap().with_header(false);
+        let guesses = guess(file.path(), &layout, || true).unwrap();
+        let types = |engine| guesses.iter().map(|guess| guess.type_name(engine, true, false)).collect::<Vec<_>>();
+        assert_eq!(types(Engine::Sqlite), ["TEXT", "TEXT", "REAL"]);
+        assert_eq!(types(Engine::Postgres), ["numeric", "text", "double precision"]);
     }
 }

@@ -212,7 +212,7 @@ impl Cell {
 
 /// Excel shows 15 digits and makes zeros of the others, which would change a long identifier
 /// or amount.
-fn number(text: &str) -> Option<f64> {
+pub(crate) fn number(text: &str) -> Option<f64> {
     let number: f64 = text.parse().ok().filter(|number: &f64| number.is_finite())?;
     let digits = text.split(['e', 'E']).next()?.trim_start_matches(['-', '0', '.']);
     let digits = if text.contains('.') { digits.trim_end_matches('0') } else { digits };
