@@ -6,8 +6,8 @@
 use std::time::{Duration, Instant};
 
 use ripgrip_db::{
-    Collector, Credentials, DataSource, DbObject, Engine, ErrorKind, ObjectKind, Reader, ResultSet, Session, TableKind,
-    Tunnels, Value, Window, change,
+    Collector, Credentials, DataSource, DbObject, Engine, ErrorKind, Finish, ObjectKind, Reader, ResultSet, Session,
+    TableKind, Tunnels, Value, Window, change,
     complete::complete,
     condition::{both, conditions},
     documents::{Content, DocumentImport, Empty, Field, json_documents},
@@ -411,6 +411,16 @@ async fn writes_statements_for_a_collection() {
     names.sort();
     let row = |id: &str, name: &str| (Some(id.to_owned()), Some(name.to_owned()));
     assert_eq!(names, [row("1", "b"), row("2", "")], "{insert}{update}");
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn takes_1_for_true_in_options() {
+    let mut session = with_documents("switched", "{_id: 1}, {_id: 2}, {_id: 3}").await;
+    for (change, expected) in [("update({}, {$set: {a: 1}}, {multi: 1})", 3), ("remove({}, {justOne: 1})", 1)] {
+        let (_, finish) = session.query(&format!("db.orders.{change}"), Window::ALL).await.unwrap();
+        assert_eq!(finish, Finish::Affected(expected), "{change}");
+    }
 }
 
 #[tokio::test]

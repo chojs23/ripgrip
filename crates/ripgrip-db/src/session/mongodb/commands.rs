@@ -101,6 +101,15 @@ pub fn whole(value: &Bson) -> Option<i64> {
     }
 }
 
+/// Whether an option is switched on. Many people write `{multi: 1}`, which is as good as `true` in the shell.
+fn is_on(option: &Bson) -> bool {
+    match option {
+        Bson::Boolean(is_on) => *is_on,
+        Bson::Null | Bson::Undefined => false,
+        other => whole(other) != Some(0),
+    }
+}
+
 /// The number type that the server has for this.
 fn count(number: usize) -> i64 {
     i64::try_from(number).unwrap_or(i64::MAX)
@@ -705,9 +714,7 @@ fn writing(collection: &str, arguments: &mut Arguments) -> Result<Option<Documen
             let filter = arguments.needed_document("a filter")?;
             let change = arguments.needed("an update")?;
             let mut options = arguments.document()?;
-            if let Some(Bson::Boolean(multi)) = options.remove("multi") {
-                is_for_all |= multi;
-            }
+            is_for_all |= options.remove("multi").is_some_and(|multi| is_on(&multi));
             check_update(arguments, &change, is_replacement)?;
             update(collection, filter, change, is_for_all, options)
         }
@@ -716,9 +723,8 @@ fn writing(collection: &str, arguments: &mut Arguments) -> Result<Option<Documen
         "remove" => {
             let filter = arguments.needed_document("a filter")?;
             let only_one = arguments.next()?.is_some_and(|only_one| match only_one {
-                Bson::Boolean(only_one) => only_one,
-                Bson::Document(options) => options.get_bool("justOne").unwrap_or_default(),
-                other => whole(&other) == Some(1),
+                Bson::Document(options) => options.get("justOne").is_some_and(is_on),
+                only_one => is_on(&only_one),
             });
             delete(collection, filter, i32::from(only_one), Document::new())
         }
@@ -781,7 +787,7 @@ fn find_and_modify(collection: &str, arguments: &mut Arguments) -> Result<Docume
     }
     let mut options = arguments.document()?;
     let after = options.remove("returnDocument").is_some_and(|which| which.as_str() == Some("after"));
-    let after = after | (options.remove("returnNewDocument") == Some(Bson::Boolean(true)));
+    let after = after | options.remove("returnNewDocument").is_some_and(|new| is_on(&new));
     if after {
         command.insert("new", true);
     }
