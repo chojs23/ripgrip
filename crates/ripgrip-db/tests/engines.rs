@@ -45,6 +45,7 @@ use ripgrip_db::{
     template::{self, Statement},
     undo::{self, Keeper, Kept},
 };
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use uuid::Uuid;
 
 #[cfg(unix)]
@@ -466,14 +467,18 @@ async fn gives_up_a_server_that_does_not_answer(server: Server) {
     }
     let fixture = Fixture::new(server).await;
     let mut session = fixture.session().await;
-    allow_deep_recursion(&mut session, server).await;
     let canceller = session.canceller();
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(300)).await;
         canceller.give_up();
     });
+    let query = match server.engine() {
+        // Unlike a query that works, this one ends with its connection, and does not keep the server busy.
+        Engine::Mysql => "SELECT SLEEP(30)",
+        engine => slow_query(engine),
+    };
     let started = Instant::now();
-    let error = session.query(slow_query(server.engine()), Window::ALL).await.unwrap_err();
+    let error = session.query(query, Window::ALL).await.unwrap_err();
     assert_eq!(error.message, "Stopped by closing the connection, as the server did not answer");
     assert_eq!(error.kind, ErrorKind::Connection);
     assert!(started.elapsed() < Duration::from_secs(10));
@@ -3215,6 +3220,64 @@ async fn works_behind_an_address_of_several_servers() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     canceller.cancel().await.unwrap();
     assert_eq!(running.await.unwrap().unwrap_err().kind, ErrorKind::Cancelled);
+}
+
+/// The address of a server that is far away, so each of its answers takes a while.
+async fn address_of_a_far_server(port: u16) -> u16 {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let far = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        loop {
+            let (client, _) = listener.accept().await.unwrap();
+            let server = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+            let ((mut asks, mut hears), (mut answers, mut takes)) = (client.into_split(), server.into_split());
+            tokio::spawn(async move { tokio::io::copy(&mut asks, &mut takes).await });
+            tokio::spawn(async move {
+                let mut answer = [0; 8192];
+                while let Ok(length @ 1..) = answers.read(&mut answer).await {
+                    tokio::time::sleep(Duration::from_millis(400)).await;
+                    hears.write_all(&answer[..length]).await.unwrap();
+                }
+            });
+        }
+    });
+    far
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_statement_stops_before_its_server_has_begun_to_run_it() {
+    let fixture = Fixture::new(Server::Postgres).await;
+    let port = address_of_a_far_server(fixture.source.port).await;
+    let mut session = connect(&DataSource { port, tls: TlsMode::Disable, ..fixture.source.clone() }).await;
+    let canceller = session.canceller();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        canceller.cancel().await.unwrap();
+    });
+    let started = Instant::now();
+    let error = session.query("SELECT pg_sleep(20)", Window::ALL).await.unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Cancelled, "{error}");
+    assert!(started.elapsed() < Duration::from_secs(10));
+    assert_eq!(rows(&mut session, "SELECT 1").await, [[Some("1".into())]]);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_transaction_goes_on_after_a_long_read_was_stopped() {
+    let fixture = Fixture::new(Server::Postgres).await;
+    let port = address_of_a_far_server(fixture.source.port).await;
+    let mut session = connect(&DataSource { port, tls: TlsMode::Disable, ..fixture.source.clone() }).await;
+    session.set_manual(true).await.unwrap();
+    run(&mut session, "CREATE TABLE kept (id int)").await;
+    let canceller = session.canceller();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(2700)).await;
+        canceller.cancel().await.unwrap();
+    });
+    let error = session.query("SELECT generate_series(1, 50000)", Window::ALL).await.unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Cancelled, "{error}");
+    assert_eq!(rows(&mut session, "SELECT count(*) FROM kept").await, [[Some("0".into())]]);
 }
 
 /// Another table can have the name of one in the loaded structure. Its rows are not those of that one, so an edit

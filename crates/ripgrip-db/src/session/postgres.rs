@@ -3,7 +3,10 @@ use std::{
     io::Cursor,
     net::Ipv4Addr,
     pin::pin,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -87,6 +90,8 @@ pub struct Canceller {
     tls: MakeRustlsConnect,
     pub give_up: Arc<GiveUp>,
     arrival: Arc<tokio::sync::Mutex<Option<Instant>>>,
+    /// Whether the current statement should stop.
+    is_wanted: Arc<AtomicBool>,
 }
 
 /// How long the server takes to pass a wish to cancel on to the process of the session, or longer.
@@ -96,6 +101,7 @@ impl Canceller {
     pub async fn cancel(&self) -> Result<()> {
         // The next statement waits for this.
         let mut arrival = self.arrival.lock().await;
+        self.is_wanted.store(true, Ordering::Relaxed);
         let started = Instant::now();
         // This takes a connection of its own.
         self.give_up.unless(self.token.cancel_query(self.tls.clone())).await;
@@ -109,6 +115,15 @@ impl Canceller {
     async fn let_arrive(&self) {
         if let Some(arrival) = self.arrival.lock().await.take() {
             tokio::time::sleep_until(arrival.into()).await;
+        }
+    }
+
+    /// A statement takes several steps, and between them the server has nothing to stop. So it forgets a wish that
+    /// comes then, and the next step must not begin.
+    fn next_step(&self) -> Result<()> {
+        match self.is_wanted.load(Ordering::Relaxed) {
+            true => Err(DbError::new(ErrorKind::Cancelled, "Cancelled")),
+            false => Ok(()),
         }
     }
 }
@@ -188,7 +203,13 @@ impl Connection {
                 let _ = client.prepare(sql).await;
             }
         }
-        let canceller = Canceller { token: client.cancel_token(), tls, give_up, arrival: Arc::default() };
+        let canceller = Canceller {
+            token: client.cancel_token(),
+            tls,
+            give_up,
+            arrival: Arc::default(),
+            is_wanted: Arc::default(),
+        };
         let has_cursors = source.engine == Engine::Postgres;
         Ok(Self { client, canceller, notices, has_cursors, is_redshift, home: None, has_moved: false })
     }
@@ -246,6 +267,7 @@ impl Connection {
         sink: &mut dyn Sink,
     ) -> Result<Finish> {
         self.canceller.let_arrive().await;
+        self.canceller.is_wanted.store(false, Ordering::Relaxed);
         self.canceller.give_up.next_statement();
         let done = self.read(sql, with_cursor, with_origins, in_transaction, window, sink).await;
         self.canceller.give_up.next_statement();
@@ -282,6 +304,7 @@ impl Connection {
                 origin: origin_id(c).and_then(|id| origins.get(&id).cloned()),
             })
             .collect();
+        self.canceller.next_step()?;
 
         if with_cursor && !columns.is_empty() && self.has_cursors {
             self.fetch_cursor(sql, columns, in_transaction, window, sink).await?;
@@ -366,25 +389,29 @@ impl Connection {
     ) -> Result<()> {
         // Cursors only live inside a transaction. Reuse the user's if there is one:
         // our COMMIT would otherwise end it.
-        if !in_transaction {
-            self.client.batch_execute("BEGIN").await.map_err(error)?;
+        let begin = if in_transaction { "" } else { "BEGIN; " };
+        let declare = format!("{begin}DECLARE ripgrip_cursor NO SCROLL CURSOR FOR {sql}");
+        let result = match self.client.batch_execute(&declare).await {
+            Ok(()) => self.read_cursor(columns, window, sink).await,
+            Err(refusal) => Err(error(refusal)),
+        };
+        if result.is_err() {
+            // A wish to stop must not hit the cleanup.
+            self.canceller.let_arrive().await;
         }
-        let result = self.read_cursor(sql, columns, window, sink).await;
         let cleanup = match (&result, in_transaction) {
             (Ok(()), false) => "COMMIT",
             (Err(_), false) => "ROLLBACK",
-            (Ok(()), true) => "CLOSE ripgrip_cursor",
-            // The transaction has failed and now waits for the user to roll it back.
-            (Err(_), true) => return result,
+            // If the server has refused something, this fails too, and the transaction waits for the user to roll it back.
+            (_, true) => "CLOSE ripgrip_cursor",
         };
         let cleaned = self.client.batch_execute(cleanup).await.map_err(error);
         result.and(cleaned)
     }
 
-    async fn read_cursor(&self, sql: &str, columns: Vec<Column>, window: Window, sink: &mut dyn Sink) -> Result<()> {
-        let declare = format!("DECLARE ripgrip_cursor NO SCROLL CURSOR FOR {sql}");
-        self.client.batch_execute(&declare).await.map_err(error)?;
+    async fn read_cursor(&self, columns: Vec<Column>, window: Window, sink: &mut dyn Sink) -> Result<()> {
         if window.offset > 0 {
+            self.canceller.next_step()?;
             let skip = format!("MOVE FORWARD {} IN ripgrip_cursor", window.offset);
             self.client.batch_execute(&skip).await.map_err(error)?;
         }
@@ -394,6 +421,7 @@ impl Connection {
         let batch = window.limit.map_or(BATCH, |limit| (limit + 1).min(BATCH));
         let fetch = format!("FETCH FORWARD {batch} FROM ripgrip_cursor");
         loop {
+            self.canceller.next_step()?;
             let mut count = 0;
             for message in self.client.simple_query(&fetch).await.map_err(error)? {
                 if let SimpleQueryMessage::Row(row) = message {
