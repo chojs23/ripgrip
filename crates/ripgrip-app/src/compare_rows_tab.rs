@@ -26,7 +26,7 @@ use ripgrip_db::{
     DataSource, DbError, DbObject, ErrorKind, ObjectKind, Outcome, Table,
     compare_rows::{RowChanges, RowComparison, RowDifferences},
     complete::Clause,
-    edit::EditTarget,
+    edit::{self, EditTarget},
 };
 use uuid::Uuid;
 
@@ -34,6 +34,7 @@ use crate::{
     action::Action,
     backend::{Command, Event, SessionHandle, Work},
     choice_list::ChoiceList,
+    concerns::agree,
     data_view::{DataEvent, DataView, notes, panel_toggles, review_buttons, totals, view_options},
     editor::{ClauseField, FieldEvent},
     language::{self, counted, tr},
@@ -262,6 +263,35 @@ impl CompareRowsTab {
     // ------------------------------------------------------------------------
 
     pub fn compare(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.comparison.is_err() || self.running.is_some() {
+            return;
+        }
+        let (filter, workspace) = (self.filter.read(cx).text(cx), self.workspace.read(cx));
+        let mut reads: Vec<(DataSource, Vec<String>)> = Vec::new();
+        for (source, table, _) in self.sides.iter().filter_map(|side| side.resolve(workspace)) {
+            let query = edit::table_query(source.engine, &table.schema, &table.table, &filter, "");
+            match reads.iter_mut().find(|(known, _)| known.id == source.id) {
+                Some((_, queries)) => queries.push(query),
+                None => reads.push((source, vec![query])),
+            }
+        }
+        self.agree_and_compare(reads, window, cx);
+    }
+
+    /// The filter runs on both sides, so each data source can ask.
+    fn agree_and_compare(
+        &mut self,
+        mut reads: Vec<(DataSource, Vec<String>)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((source, queries)) = reads.pop() else { return self.start_comparing(window, cx) };
+        agree(self, &queries, &source, window, cx, move |tab, window, cx| {
+            tab.agree_and_compare(reads.clone(), window, cx);
+        });
+    }
+
+    fn start_comparing(&mut self, window: &Window, cx: &mut Context<Self>) {
         let model = self.sides[MODEL].place.source.and_then(|id| self.workspace.read(cx).source(id)).cloned();
         let (Ok(comparison), Some(model), None) = (&self.comparison, model, self.running) else { return };
         let mut comparison = comparison.clone();

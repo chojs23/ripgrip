@@ -17,7 +17,7 @@ fn work_goes_on_without_its_dialog_until_it_is_stopped() {
     let source = Store::new(app.folder.path()).load_sources().unwrap()[0].id;
     let main = app.main.clone();
     app.act(|window, cx| main.update(cx, |main, cx| main.run_file(path, source, None, window, cx)));
-    app.click("Run");
+    app.agree_to_run();
     app.click("Run in Background");
     // The app can be used in the meantime.
     app.open_tree_item("orders");

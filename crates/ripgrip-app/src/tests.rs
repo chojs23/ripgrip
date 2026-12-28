@@ -242,7 +242,10 @@ impl Driver {
     fn until_scalar(&mut self, sql: &str, expected: &str) {
         let deadline = Instant::now() + Duration::from_secs(10);
         while self.scalar(sql) != expected {
-            assert!(Instant::now() < deadline, "timed out waiting for {expected} from {sql}");
+            if Instant::now() >= deadline {
+                self.screenshot("timeout scalar");
+                panic!("timed out waiting for {expected} from {sql}");
+            }
             self.act(|_, _| ());
             std::thread::sleep(Duration::from_millis(10));
         }
@@ -300,6 +303,13 @@ impl Driver {
     fn until_ready(&mut self, label: &str) -> ElementSnapshot {
         let is_ready = |e: &ElementSnapshot| e.visible() && e.disabled() != Some(true);
         self.until(label, |window| window.find_all_by_label(label).into_iter().rfind(is_ready))
+    }
+
+    /// Answers the question of a dialog. Before that is open, only the menu has this name.
+    #[track_caller]
+    fn agree_to_run(&mut self) {
+        self.until_label("Cancel");
+        self.click("Run");
     }
 
     #[track_caller]
@@ -655,7 +665,7 @@ fn a_delete_without_where_asks_first() {
     app.click("Cancel");
     assert_eq!(app.scalar("SELECT count(*) FROM orders"), "1200");
     app.key("secondary-enter");
-    app.click("Run");
+    app.agree_to_run();
     app.until_scalar("SELECT count(*) FROM orders", "0");
 }
 
@@ -1742,7 +1752,7 @@ fn a_dump_is_run_in_another_data_source() {
     });
     app.until_label("Continue after errors");
     app.screenshot("run file");
-    app.click("Run");
+    app.agree_to_run();
     app.until_label("11 statements of shop.sql run");
     let archive = rusqlite::Connection::open(app.folder.path().join("archive.db")).unwrap();
     let count = archive.query_row("SELECT count(*) FROM orders", [], |row| row.get::<_, i64>(0)).unwrap();

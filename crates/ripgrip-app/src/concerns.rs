@@ -1,7 +1,7 @@
 //! What a user should know before some SQL runs: what it does to the data, and whom it stops from working.
 
 use gpui_kit::{
-    App, Div, SharedString,
+    App, Context, Div, SharedString, Window,
     assets::IconName,
     component::{Icon, h_flex, v_flex},
     prelude::*,
@@ -17,7 +17,7 @@ use crate::{
     language::{self, counted, tr},
     pick_dialog::one_line,
     theme::{TEXT, code_font, dp, palette},
-    widgets::{help, small_text, spoken},
+    widgets::{ask_showing, help, small_text, spoken},
 };
 
 const MOST_LINES: usize = 8;
@@ -37,8 +37,7 @@ impl Concerns {
         source: &DataSource,
         catalog: Option<&Catalog>,
     ) -> Self {
-        let changes = statements.clone().filter(|sql| source.asks_first() && may_change(sql, source.engine));
-        let changes = changes.map(one_line).collect();
+        let changes = changing(statements.clone(), source);
         let warnings = statements.clone().flat_map(|sql| inspect(sql, source.engine.dialect()));
         let commands = warnings.filter(|warning| warning.is_risky).map(|warning| warning.message).collect();
         // A query over several data sources changes none of them.
@@ -61,6 +60,32 @@ impl Concerns {
         let line = |message: &String| RiskLine { message: message.clone(), rows: None, is_loss: true, help: None };
         self.commands.iter().map(line).chain(risks::lines(&self.risks, sizes)).collect()
     }
+}
+
+/// The start of each of these statements that the user has to agree to, as the data source asks before changes.
+pub fn changing<'a>(statements: impl IntoIterator<Item = &'a str>, source: &DataSource) -> Vec<SharedString> {
+    let changes = statements.into_iter().filter(|sql| source.asks_first() && may_change(sql, source.engine));
+    changes.map(one_line).collect()
+}
+
+/// Goes on with what runs these statements, after a question if the user has to agree to one of them.
+pub fn agree<T: 'static>(
+    view: &mut T,
+    statements: &[String],
+    source: &DataSource,
+    window: &mut Window,
+    cx: &mut Context<T>,
+    then: impl Fn(&mut T, &mut Window, &mut Context<T>) + 'static,
+) {
+    let found = changing(statements.iter().map(String::as_str), source);
+    if found.is_empty() {
+        return then(view, window, cx);
+    }
+    let (title, view) = (tr!("Run This on {source}?", source = source.title()), cx.weak_entity());
+    let content = move |cx: &App| changes(&found, &[], cx);
+    ask_showing(title, tr!("Run"), dp(560.), content, window, cx, move |window, cx| {
+        let _ = view.update(cx, |view, cx| then(view, window, cx));
+    });
 }
 
 /// What changes something, and below it what else to know about that.

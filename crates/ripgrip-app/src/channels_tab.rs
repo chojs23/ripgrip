@@ -24,6 +24,7 @@ use ripgrip_sql::redis_quote;
 use crate::{
     action::Action,
     backend::{Command, Event, SessionHandle},
+    concerns::agree,
     data_view::{DataEvent, DataView},
     grid::GridModel as _,
     journal::Journal,
@@ -104,9 +105,9 @@ impl ChannelsTab {
                     cx.notify();
                 }
             }),
-            cx.subscribe(&text, |tab, _, event: &InputEvent, cx| {
+            cx.subscribe_in(&text, window, |tab, _, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::PressEnter { .. }) {
-                    tab.publish(cx);
+                    tab.publish(window, cx);
                 }
             }),
             cx.subscribe(&list, |_, _, action: &Action, cx| cx.emit(action.clone())),
@@ -201,12 +202,16 @@ impl ChannelsTab {
         self.listen(window, cx);
     }
 
-    fn publish(&mut self, cx: &mut Context<Self>) {
+    fn publish(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let channel = self.channel.read(cx).value().trim().to_owned();
-        if !channel.is_empty() && !self.source.read_only {
-            let text = self.text.read(cx).value().to_string();
-            self.session.send(Command::Publish { channel: channel.into_bytes(), text });
+        if channel.is_empty() || self.source.read_only {
+            return;
         }
+        let (text, source) = (self.text.read(cx).value().to_string(), self.source.clone());
+        let [name, message] = [&channel, &text].map(|word| redis_quote(word.as_bytes()));
+        agree(self, &[format!("PUBLISH {name} {message}")], &source, window, cx, move |tab, _, _| {
+            tab.session.send(Command::Publish { channel: channel.clone().into_bytes(), text: text.clone() });
+        });
     }
 
     fn clear(&mut self, cx: &mut Context<Self>) {
@@ -360,7 +365,7 @@ impl Render for ChannelsTab {
             let channel = Input::new(&self.channel).aria_label(tr!("Channel")).with_size(Size::Small);
             let text = Input::new(&self.text).aria_label(tr!("Message")).with_size(Size::Small);
             let send = icon_button(IconName::Send, tr!("Send"), is_ready, cx)
-                .on_click(cx.listener(|tab, _, _, cx| tab.publish(cx)));
+                .on_click(cx.listener(|tab, _, window, cx| tab.publish(window, cx)));
             toolbar(cx)
                 .border_t_1()
                 .border_b_0()

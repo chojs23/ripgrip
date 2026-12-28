@@ -28,6 +28,7 @@ use ripgrip_sql::{Bound, split};
 use crate::{
     action::Action,
     backend::{DebugHandle, Order, Report},
+    concerns::agree,
     data_view::DataView,
     editor::{Places, SqlEditor},
     journal::Journal,
@@ -132,9 +133,9 @@ impl DebugTab {
         let _subscriptions = vec![
             cx.subscribe(&call, |_, _, action: &Action, cx| cx.emit(action.clone())),
             cx.subscribe(&code, |_, _, action: &Action, cx| cx.emit(action.clone())),
-            cx.subscribe_in(&value, window, |tab, _, event: &InputEvent, _, cx| {
+            cx.subscribe_in(&value, window, |tab, _, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::PressEnter { .. }) {
-                    tab.set_variable(cx);
+                    tab.set_variable(window, cx);
                 }
             }),
             cx.observe_in(&variables, window, |tab, _, window, cx| tab.follow_variable(window, cx)),
@@ -302,11 +303,24 @@ impl DebugTab {
             window.defer(cx, move |window, cx| {
                 let _ = tab.update(cx, |tab, cx| {
                     tab.answers.extend(answers);
-                    tab.launch(calls, window, cx);
+                    let run = calls.clone();
+                    tab.agree(&calls, window, cx, move |tab, window, cx| tab.launch(run.clone(), window, cx));
                 });
             });
         });
         ParameterDialog::open(statements, self.answers.clone(), &self.source, &self.workspace, on_bound, window, cx);
+    }
+
+    /// Goes on with what runs this SQL, after a question if its changes stay and the data source asks before them.
+    fn agree(
+        &mut self,
+        sql: &[String],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let source = self.source.clone();
+        agree(self, if self.rolls_back { &[] } else { sql }, &source, window, cx, then);
     }
 
     fn launch(&mut self, calls: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
@@ -391,11 +405,14 @@ impl DebugTab {
         }
     }
 
-    fn set_variable(&mut self, cx: &mut Context<Self>) {
+    fn set_variable(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let value = self.value.read(cx).value().trim().to_owned();
-        if let (Some(run), Some(variable), false) = (&self.run, self.selected.clone(), value.is_empty()) {
-            run.handle.send(Order::SetVariable(variable, value));
-        }
+        let Some(variable) = self.selected.clone().filter(|_| !value.is_empty()) else { return };
+        self.agree(&[format!("SELECT {value}")], window, cx, move |tab, _, _| {
+            if let Some(run) = &tab.run {
+                run.handle.send(Order::SetVariable(variable.clone(), value.clone()));
+            }
+        });
     }
 
     /// Shows the frame that was selected now.
@@ -575,7 +592,7 @@ impl DebugTab {
         let field = self.selected.as_ref().map(|variable| {
             let label = tr!("New value of {name}", name = variable.name);
             let set = icon_button(IconName::Check, tr!("Set Value"), true, cx)
-                .on_click(cx.listener(|tab, _, _, cx| tab.set_variable(cx)));
+                .on_click(cx.listener(|tab, _, window, cx| tab.set_variable(window, cx)));
             toolbar(cx)
                 .border_t_1()
                 .border_b_0()

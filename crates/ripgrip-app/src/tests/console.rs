@@ -261,7 +261,7 @@ fn parameters_can_have_the_form_that_templates_use() {
     app.click_field("{{city}}");
     app.type_text("Lyon");
     app.screenshot("values of parameters");
-    app.click("Run");
+    app.agree_to_run();
     assert_eq!(app.copy_cell("id", 0), "3");
 }
 

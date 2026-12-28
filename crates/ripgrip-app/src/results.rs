@@ -21,7 +21,7 @@ use ripgrip_db::{
     compare_results::LoadedRows,
     edit,
     export::{self, FileFormat, Format},
-    may_change, navigate,
+    navigate,
     related::ChosenRows,
     status::Stop,
 };
@@ -32,16 +32,15 @@ use crate::{
     app::OpenCsvFormats,
     backend::{Command, Rows},
     choice_list::ChoiceList,
-    concerns,
+    concerns::{agree, changing},
     data_view::{DataEvent, DataView, edit_buttons, notes, panel_toggles, picture_toggles, totals, view_options},
     files::choose_new_file,
     grid::GridModel as _,
     language::{self, counted, tr},
-    pick_dialog::one_line,
     settings::{self, settings},
     table_data::{Arrangement, TableData},
     theme::{dp, palette},
-    widgets::{ask_showing, error_bar, icon_button, opens_menu, small_text, toolbar, toolbar_separator},
+    widgets::{error_bar, icon_button, opens_menu, small_text, toolbar, toolbar_separator},
     workspace::Workspace,
 };
 
@@ -188,7 +187,7 @@ impl ResultView {
                 DataEvent::ExportRelated(rows) => cx.emit(ResultRequest::ExportRelated(rows.clone())),
                 DataEvent::Choose(search) => cx.emit(ResultRequest::Choose(search.clone())),
                 DataEvent::Refresh if view.busy || view.error.is_some() => {}
-                DataEvent::Refresh if view.asks_again(cx).is_some() => {
+                DataEvent::Refresh if view.asks_again(cx) => {
                     view.data.update(cx, |data, cx| data.set_refresh(None, cx));
                     view.error = Some(not_refreshed());
                     cx.notify();
@@ -310,7 +309,7 @@ impl ResultView {
         }
         cx.emit(Action::info(tr!("Changes to {name} submitted", name = self.title)));
         self.data.update(cx, |view, cx| view.change(cx, TableData::accept));
-        if self.asks_again(cx).is_some() {
+        if self.asks_again(cx) {
             self.set_error(Some(not_refreshed()), cx);
             return None;
         }
@@ -385,10 +384,9 @@ impl ResultView {
         });
     }
 
-    /// The data source, if the user has to agree each time that this query runs.
-    fn asks_again<'a>(&self, cx: &'a App) -> Option<&'a DataSource> {
-        let source = self.data.read(cx).source(cx).filter(|source| source.asks_first())?;
-        may_change(&self.sql, source.engine).then_some(source)
+    /// Whether the user has to agree each time that this query runs.
+    fn asks_again(&self, cx: &App) -> bool {
+        self.data.read(cx).source(cx).is_some_and(|source| !changing([&*self.sql], source).is_empty())
     }
 
     /// Does what runs the query once more, after a question if that can change something.
@@ -398,20 +396,9 @@ impl ResultView {
         cx: &mut Context<Self>,
         then: impl Fn(&mut Self, &mut Context<Self>) + 'static,
     ) {
-        let Some(source) = self.asks_again(cx) else { return then(self, cx) };
-        let title = tr!("Run This on {source}?", source = source.title());
-        let (view, sql) = (cx.weak_entity(), [one_line(&self.sql)]);
-        ask_showing(
-            title,
-            tr!("Run"),
-            dp(560.),
-            move |cx| concerns::changes(&sql, &[], cx),
-            window,
-            cx,
-            move |_, cx| {
-                let _ = view.update(cx, |view, cx| then(view, cx));
-            },
-        );
+        let Some(source) = self.data.read(cx).source(cx).cloned() else { return then(self, cx) };
+        let sql = self.sql.clone();
+        agree(self, &[sql], &source, window, cx, move |view, _, cx| then(view, cx));
     }
 
     fn copy(&mut self, cx: &mut Context<Self>) {
@@ -577,7 +564,7 @@ pub fn page_label(result: &ResultSet, total: Option<&str>) -> String {
     tr!("{first}-{last} of {all}", first = offset + 1, last = offset + rows, all = of)
 }
 
-fn not_refreshed() -> String {
+pub fn not_refreshed() -> String {
     tr!("Not refreshed, as this may change something each time").into()
 }
 

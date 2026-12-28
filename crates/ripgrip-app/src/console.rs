@@ -33,7 +33,7 @@ use crate::{
     action::Action,
     app::Explain,
     backend::{Command, Event, Execution},
-    concerns::{self, Concerns},
+    concerns::{self, Concerns, agree},
     console_session::{ConsoleSession, User},
     data_view::Look,
     editor::{Changed, PlaceId, SqlEditor},
@@ -894,12 +894,21 @@ impl ConsoleTab {
             scope => scope,
         };
         self.choose_parts(scope, window, cx, move |tab, parts, window, cx| {
-            tab.with_values(parts, window, cx, move |tab, script, _, cx| {
-                tab.remember(&script, cx);
-                let statements = script.iter().map(|step| step.bound.sql.clone()).collect();
-                tab.output.update(cx, |output, cx| output.clear_plans(cx));
-                tab.show_output(cx);
-                tab.start(RunKind::Script(script), Command::Explain { statements, analyze }, cx);
+            tab.with_values(parts, window, cx, move |tab, script, window, cx| {
+                let statements: Vec<String> = script.iter().map(|step| step.bound.sql.clone()).collect();
+                let source = tab.workspace.read(cx).source(tab.source.id).unwrap_or(&tab.source).clone();
+                // Without measuring, nothing runs.
+                let running = if analyze { statements.clone() } else { Vec::new() };
+                agree(tab, &running, &source, window, cx, move |tab, _, cx| {
+                    if tab.is_blocked(cx) {
+                        return;
+                    }
+                    tab.remember(&script, cx);
+                    tab.output.update(cx, |output, cx| output.clear_plans(cx));
+                    tab.show_output(cx);
+                    let command = Command::Explain { statements: statements.clone(), analyze };
+                    tab.start(RunKind::Script(script.clone()), command, cx);
+                });
             });
         });
     }

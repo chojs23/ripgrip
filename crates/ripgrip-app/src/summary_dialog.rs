@@ -12,13 +12,14 @@ use gpui_kit::{
     relative,
 };
 use ripgrip_db::{
-    Column, DataSource, Value,
+    Column, DataSource, Value, edit,
     summary::{Bar, Details, MOST_ROWS, Subject, Summary},
 };
 
 use crate::{
     action::grouped,
     backend::{Backend, Command, Event, SessionHandle},
+    concerns::agree,
     grid,
     language::{self, counted, tr},
     settings::settings,
@@ -48,6 +49,7 @@ pub struct SummaryDialog {
 }
 
 struct Asked {
+    source: DataSource,
     subject: Subject,
     session: SessionHandle,
 }
@@ -79,7 +81,8 @@ impl SummaryDialog {
     ) {
         let dialog = cx.new(|cx| {
             let session = backend.session(source, window, cx, Self::on_event);
-            let mut dialog = Self { of, asked: Some(Asked { subject, session }), summary: None, is_page: false };
+            let asked = Asked { source: source.clone(), subject, session };
+            let mut dialog = Self { of, asked: Some(asked), summary: None, is_page: false };
             dialog.ask(cx);
             dialog
         });
@@ -98,11 +101,24 @@ impl SummaryDialog {
     }
 
     fn ask(&mut self, cx: &mut Context<Self>) {
-        if let Some(Asked { subject, session }) = &self.asked {
+        if let Some(Asked { subject, session, .. }) = &self.asked {
             session.send(Command::Summarize(subject.clone()));
             self.summary = None;
             cx.notify();
         }
+    }
+
+    /// The first rows were not enough. This runs the filter of the table once more.
+    fn read_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Asked { source, subject, .. }) = &self.asked else { return };
+        let query = edit::table_query(source.engine, &subject.schema, &subject.table, &subject.filter, "");
+        let source = source.clone();
+        agree(self, &[query], &source, window, cx, |dialog, _, cx| {
+            if let Some(asked) = &mut dialog.asked {
+                asked.subject.reads_all = true;
+            }
+            dialog.ask(cx);
+        });
     }
 
     fn on_event(&mut self, event: Event, _: &mut Window, cx: &mut Context<Self>) {
@@ -121,16 +137,9 @@ impl SummaryDialog {
         };
         let reader = dialog.clone();
         let read_all = is_part.then(|| {
-            text_button("read-all", tr!("Read All Rows"), colors.link).text_size(SMALL_TEXT).on_click(
-                move |_, _, cx| {
-                    reader.update(cx, |dialog, cx| {
-                        if let Some(asked) = &mut dialog.asked {
-                            asked.subject.reads_all = true;
-                        }
-                        dialog.ask(cx);
-                    });
-                },
-            )
+            text_button("read-all", tr!("Read All Rows"), colors.link)
+                .text_size(SMALL_TEXT)
+                .on_click(move |_, window, cx| reader.update(cx, |dialog, cx| dialog.read_all(window, cx)))
         });
         let close = dialog_button(Button::new("close").label(tr!("Close")), |window, cx| window.close_dialog(cx));
         h_flex()

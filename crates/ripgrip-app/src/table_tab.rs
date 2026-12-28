@@ -22,13 +22,14 @@ use crate::{
     action::{Action, CopiedResult},
     backend::{Command, Event, Rows, SessionHandle},
     choice_list::ChoiceList,
+    concerns::{agree, changing},
     data_view::{DataEvent, DataView, edit_buttons, notes, panel_toggles, picture_toggles, totals, view_options},
     editor::{ClauseField, FieldEvent},
     files::choose_new_file,
     grid::GridModel as _,
     journal::Journal,
     language::{self, counted, tr},
-    results::{Target, copy_as, export_menus, exported, page_label, pager},
+    results::{Target, copy_as, export_menus, exported, not_refreshed, page_label, pager},
     settings::settings,
     summary_dialog::{Summarized, SummaryDialog},
     table_data::{Destination, TableData, next_sort},
@@ -147,7 +148,7 @@ impl TableTab {
                     cx.emit(Action::ExportRelated { source: tab.source.id, rows: rows.clone() });
                 }
                 // The user may be typing another filter, which has to wait for Enter.
-                DataEvent::Refresh if tab.error.is_none() => tab.load(tab.requested.clone(), cx),
+                DataEvent::Refresh if tab.error.is_none() => tab.refresh(tab.requested.clone(), window, cx),
                 DataEvent::Refresh => {}
                 DataEvent::Filter(condition) => {
                     let typed = tab.filter.read(cx).text(cx);
@@ -194,7 +195,7 @@ impl TableTab {
             error: None,
             _subscriptions: subscriptions,
         };
-        tab.load(page, cx);
+        tab.refresh(page, window, cx);
         tab
     }
 
@@ -269,7 +270,7 @@ impl TableTab {
         self.find_links(cx);
         // Edits are worth more than the new columns. The next reload shows those.
         if has_new_columns && self.data.read(cx).unsaved(cx) == 0 {
-            self.reload(window, cx);
+            self.catch_up(window, cx);
         }
     }
 
@@ -299,14 +300,68 @@ impl TableTab {
         Page { offset, filter: self.filter.read(cx).text(cx), order: self.order.read(cx).text(cx) }
     }
 
+    /// What reads the rows of a page.
+    fn query(&self, page: &Page) -> String {
+        edit::table_query(self.engine(), &self.schema, &self.table, &page.filter, &page.order)
+    }
+
+    /// Goes on with what runs a query of this table, after a question if the filter or the order can change something.
+    fn agree(
+        &mut self,
+        query: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let source = self.source.clone();
+        agree(self, &[query], &source, window, cx, then);
+    }
+
+    fn must_agree(&self, page: &Page) -> bool {
+        !changing([&*self.query(page)], &self.source).is_empty()
+    }
+
     /// Loads a page, after asking if that would throw away edits.
     fn request(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         let tab = cx.weak_entity();
         self.data.update(cx, |data, cx| {
-            data.before_loading(window, cx, move |_, cx| {
-                let _ = tab.update(cx, |tab, cx| tab.load(page.clone(), cx));
+            data.before_loading(window, cx, move |window, cx| {
+                let _ = tab.update(cx, |tab, cx| {
+                    if !tab.is_busy() {
+                        let page = page.clone();
+                        tab.agree(tab.query(&page), window, cx, move |tab, _, cx| tab.load(page.clone(), cx));
+                    }
+                });
             });
         });
+    }
+
+    /// Loads a page that the user has not asked for. If they have to agree, it waits until they do.
+    fn refresh(&mut self, page: Page, window: &Window, cx: &mut Context<Self>) {
+        if self.is_busy() {
+            return;
+        }
+        if !self.must_agree(&page) {
+            return self.load(page, cx);
+        }
+        let problem = match self.shown {
+            Some(_) => not_refreshed(),
+            None => {
+                self.requested = page;
+                tr!("Not loaded, as this may change something each time").into()
+            }
+        };
+        self.data.update(cx, |data, cx| data.set_refresh(None, cx));
+        self.done(Some(problem), window, cx);
+    }
+
+    /// Loads the page again after a change that was not made here.
+    fn catch_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = self.page(self.offset(cx), cx);
+        match self.must_agree(&page) {
+            true => self.refresh(page, window, cx),
+            false => self.request(page, window, cx),
+        }
     }
 
     fn load(&mut self, page: Page, cx: &mut Context<Self>) {
@@ -316,7 +371,7 @@ impl TableTab {
         if self.requested.filter != page.filter {
             self.total = None;
         }
-        let sql = edit::table_query(self.engine(), &self.schema, &self.table, &page.filter, &page.order);
+        let sql = self.query(&page);
         let window = RowWindow { offset: page.offset, limit: Some(settings(cx).page_size) };
         self.requested = page;
         self.send(Command::Run { statements: vec![sql], window, afresh: true, keeper: None }, cx);
@@ -369,6 +424,11 @@ impl TableTab {
     }
 
     fn summarize(&mut self, column: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let query = self.shown.as_ref().map(|page| self.query(page)).unwrap_or_default();
+        self.agree(query, window, cx, move |tab, window, cx| tab.show_summary(column, window, cx));
+    }
+
+    fn show_summary(&mut self, column: usize, window: &mut Window, cx: &mut Context<Self>) {
         let data = self.data(cx);
         let info = data.columns()[column].clone();
         let (engine, tab, same) = (self.engine(), cx.weak_entity(), info.clone());
@@ -438,7 +498,7 @@ impl TableTab {
     /// Something else has added or deleted rows.
     pub fn rows_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.total = None;
-        self.reload(window, cx);
+        self.catch_up(window, cx);
     }
 
     pub fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -485,7 +545,7 @@ impl TableTab {
                 self.data.update(cx, |view, cx| view.change(cx, TableData::accept));
                 self.end_task(None, cx);
                 // Only the database knows defaults and what triggers have changed.
-                self.load(self.page(self.offset(cx), cx), cx);
+                self.refresh(self.page(self.offset(cx), cx), window, cx);
             }
             Event::Applied(Err(error)) => self.done(Some(error.message), window, cx),
             Event::Counted(result) => {
@@ -545,24 +605,32 @@ impl TableTab {
                     if tab.is_busy() {
                         return;
                     }
-                    next_sort(&mut tab.sort, name.clone(), adds);
-                    let order = edit::order_by(tab.engine(), &tab.sort);
-                    tab.order.update(cx, |field, cx| field.set_text(order, window, cx));
-                    tab.load(tab.page(0, cx), cx);
+                    let mut sort = tab.sort.clone();
+                    next_sort(&mut sort, name.clone(), adds);
+                    let page = Page { order: edit::order_by(tab.engine(), &sort), ..tab.page(0, cx) };
+                    tab.agree(tab.query(&page), window, cx, move |tab, window, cx| {
+                        tab.sort = sort.clone();
+                        tab.order.update(cx, |field, cx| field.set_text(page.order.clone(), window, cx));
+                        tab.load(page.clone(), cx);
+                    });
                 });
             });
         });
     }
 
-    fn count(&mut self, cx: &mut Context<Self>) {
+    fn count(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // DynamoDB would have to read the whole table for that, which can cost a lot.
         if !self.is_busy() && self.engine().can_sort() {
             let sql = edit::count_query(self.engine(), &self.schema, &self.table, &self.requested.filter);
-            self.send(Command::Count(sql), cx);
+            self.agree(sql.clone(), window, cx, move |tab, _, cx| {
+                if !tab.is_busy() {
+                    tab.send(Command::Count(sql.clone()), cx);
+                }
+            });
         }
     }
 
-    fn export(&mut self, target: Target, window: &Window, cx: &mut Context<Self>) {
+    fn export(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
         match target {
             Target::Clipboard(format) => {
                 for action in copy_as(&self.data(cx).result, format, self.engine(), &self.table) {
@@ -570,17 +638,21 @@ impl TableTab {
                 }
             }
             Target::Table => {
-                let Page { filter, order, .. } = &self.requested;
-                let sql = edit::table_query(self.engine(), &self.schema, &self.table, filter, order);
-                let result = CopiedResult::new(self.table.clone(), &self.data(cx).result, Some(sql), self.engine());
-                cx.emit(Action::CopyResult { source: self.source.id, result });
+                let sql = self.query(&self.requested);
+                self.agree(sql.clone(), window, cx, move |tab, _, cx| {
+                    let (table, sql) = (tab.table.clone(), Some(sql.clone()));
+                    let result = CopiedResult::new(table, &tab.data(cx).result, sql, tab.engine());
+                    cx.emit(Action::CopyResult { source: tab.source.id, result });
+                });
             }
             Target::File(format) => {
-                choose_new_file(&format.file_name(&self.table), window, cx, move |tab, path, _, cx| {
-                    let Page { filter, order, .. } = &tab.requested;
-                    let sql = edit::table_query(tab.engine(), &tab.schema, &tab.table, filter, order);
-                    let table = tab.table.clone();
-                    tab.send(Command::Export { rows: Rows::OfQuery(sql), table, format, path }, cx);
+                choose_new_file(&format.file_name(&self.table), window, cx, move |tab, path, window, cx| {
+                    let (sql, format) = (tab.query(&tab.requested), format.clone());
+                    tab.agree(sql.clone(), window, cx, move |tab, _, cx| {
+                        let (rows, table) = (Rows::OfQuery(sql.clone()), tab.table.clone());
+                        let (format, path) = (format.clone(), path.clone());
+                        tab.send(Command::Export { rows, table, format, path }, cx);
+                    });
                 })
             }
         }
@@ -599,7 +671,7 @@ impl TableTab {
             .when(self.engine().can_sort(), |label| {
                 label.tooltip(|window, cx| Tooltip::new(tr!("Count all rows")).build(window, cx))
             })
-            .on_click(cx.listener(|tab, _, _, cx| tab.count(cx)));
+            .on_click(cx.listener(|tab, _, window, cx| tab.count(window, cx)));
         let tab = cx.weak_entity();
         let pager = pager(label, &data.result, idle, cx, move |movement, window, cx| {
             let _ = tab.update(cx, |tab, cx| {
