@@ -388,6 +388,7 @@ impl MainWindow {
             cx.observe_global::<Bookmarks>(|app, cx| app.mark_lines(cx)),
             cx.on_app_quit(|app, cx| {
                 let _ = app.save_consoles(cx);
+                app.keep_unsaved_files(cx);
                 app.save_tabs(cx);
                 let _ = Bookmarks::save(cx);
                 app.workspace.read(cx).backend.end_debugging();
@@ -1446,6 +1447,15 @@ impl MainWindow {
     fn save_consoles(&mut self, cx: &mut Context<Self>) -> Vec<DbError> {
         let consoles = self.tabs.consoles(cx).into_iter();
         consoles.filter_map(|tab| tab.update(cx, |tab, cx| tab.save_console(cx)).err()).collect()
+    }
+
+    /// macOS ends the app without a question if the user logs out, or quits it in the Dock.
+    fn keep_unsaved_files(&mut self, cx: &mut Context<Self>) {
+        for console in self.tabs.consoles(cx) {
+            if console.read(cx).is_unsaved_file() {
+                console.update(cx, |console, cx| console.keep_version(Ended::Edited, cx));
+            }
+        }
     }
 
     /// Saves what can be saved, and asks about the rest.

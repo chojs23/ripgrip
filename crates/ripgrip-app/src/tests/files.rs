@@ -214,3 +214,22 @@ fn closing_a_file_tells_everything_that_would_be_lost() {
             .then_some(())
     });
 }
+
+/// This is how macOS ends the app when the user logs out, or quits it in the Dock.
+#[test]
+fn an_unsaved_file_can_come_back_after_the_app_was_ended() {
+    let mut app = Driver::open_editor("SELECT total FROM orders;|");
+    let path = app.folder.path().join("sales.sql");
+    std::fs::write(&path, "SELECT 1;").unwrap();
+    app.open_path(&path);
+    app.until_role(Role::Tab, "sales.sql");
+    app.key("secondary-a");
+    app.type_text("SELECT 'an hour of work';");
+    app.cx.update(|cx| cx.shutdown());
+
+    let mut app = Driver::start(app.folder);
+    app.until_role(Role::Tab, "sales.sql");
+    app.run_command("Earlier Versions");
+    app.click("Restore");
+    assert_eq!(app.copy_all(), "SELECT 'an hour of work';");
+}
