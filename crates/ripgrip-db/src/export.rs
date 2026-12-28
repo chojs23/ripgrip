@@ -124,7 +124,7 @@ enum Out {
 impl FileExporter {
     /// The name of the table is for `INSERT` statements and for the sheet.
     pub fn create(path: &Path, format: FileFormat, engine: Engine, table: &str) -> Result<Self> {
-        let file = Unfinished::new(path);
+        let file = Unfinished::new(path)?;
         let out = BufWriter::new(File::create(file.part())?);
         let out = match format {
             FileFormat::Text(format) => Out::Text(Exporter::new(out, format, engine, table).whole_file()),

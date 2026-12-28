@@ -22,7 +22,7 @@ use crate::{
 impl Related {
     /// Writes a file that adds the rows to another database, or changes nothing if one of them does not fit.
     pub fn write(&self, choice: &Choice, path: &Path) -> Result<Outcome> {
-        let file = Unfinished::new(path);
+        let file = Unfinished::new(path)?;
         let mut out = BufWriter::new(File::create(file.part())?);
         let count = self.write_rows(choice, &mut out)?;
         out.into_inner().map_err(|error| error.into_error())?.sync_all()?;

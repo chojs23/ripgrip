@@ -60,7 +60,7 @@ impl Session {
         for sql in settings_to_read(self.engine()) {
             self.exec(sql).await?;
         }
-        let file = Unfinished::new(&dump.path);
+        let file = Unfinished::new(&dump.path)?;
         let written = self.write_dump(dump, file.part(), progress).await;
         let _ = self.exec("ROLLBACK").await;
         let count = written?;

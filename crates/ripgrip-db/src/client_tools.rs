@@ -376,7 +376,7 @@ impl ToolRun {
         };
 
         let restores = matches!(self.job, Job::Restore { .. });
-        let file = (!restores).then(|| Unfinished::new(&self.path));
+        let file = (!restores).then(|| Unfinished::new(&self.path)).transpose()?;
         if let Some(file) = &file {
             // Windows would change the ends of the lines that a program prints.
             let mut argument = OsString::from(if self.tool.is_postgres() { "--file=" } else { "--result-file=" });
