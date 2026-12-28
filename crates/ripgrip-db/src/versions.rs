@@ -131,7 +131,6 @@ impl Store {
 
     fn versions_database(&self) -> Result<Connection> {
         // Scripts can have values and passwords in them.
-        let database = Connection::open(self.private_file("versions.db")?).map_err(problem)?;
         // A power cut may lose the last version, but typing never waits for the disk.
         let start = "PRAGMA journal_mode = WAL;
             PRAGMA synchronous = NORMAL;
@@ -140,8 +139,7 @@ impl Store {
             );
             CREATE INDEX IF NOT EXISTS versions_path ON versions (path, id);
             CREATE INDEX IF NOT EXISTS versions_at ON versions (at);";
-        database.execute_batch(start).map_err(problem)?;
-        Ok(database)
+        self.private_database("versions.db", start).map_err(problem)
     }
 }
 
@@ -175,5 +173,16 @@ mod tests {
         let texts = versions.iter().map(|version| store.version_text(version.id).unwrap()).collect::<Vec<_>>();
         assert_eq!(texts, ["SELECT 1;".to_owned(), long.repeat(3), long]);
         assert_eq!(versions[0].ended, Ended::Outside);
+    }
+
+    #[test]
+    fn a_broken_file_is_put_aside() {
+        let folder = tempfile::tempdir().unwrap();
+        let (store, path) = (Store::new(folder.path()), Path::new("/reports/sales.sql"));
+        std::fs::write(folder.path().join("versions.db"), "not a database".repeat(400)).unwrap();
+        store.keep_version(path, "SELECT 1;", Ended::Edited).unwrap();
+
+        assert_eq!(store.versions(path).unwrap().len(), 1);
+        assert!(folder.path().join("versions.unreadable.db").exists());
     }
 }

@@ -259,7 +259,6 @@ impl Store {
     }
 
     fn changes_database(&self) -> Result<Connection> {
-        let database = Connection::open(self.private_file("changes.db")?).map_err(problem)?;
         // Rows of customers should not stay in the free parts of the file.
         let start = "PRAGMA auto_vacuum = FULL;
             PRAGMA journal_mode = WAL;
@@ -277,8 +276,7 @@ impl Store {
                 old BLOB NOT NULL, new BLOB
             );
             CREATE INDEX IF NOT EXISTS old_rows_change ON old_rows (change);";
-        database.execute_batch(start).map_err(problem)?;
-        Ok(database)
+        self.private_database("changes.db", start).map_err(problem)
     }
 }
 

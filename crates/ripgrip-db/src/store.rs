@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
@@ -224,6 +225,32 @@ impl Store {
         let path = self.root.join(name);
         create_private(&path)?;
         Ok(path)
+    }
+
+    /// Opens a database of the app, which `start` prepares. One that cannot be read is put aside,
+    /// as it would keep its feature from working for good.
+    pub(crate) fn private_database(&self, name: &str, start: &str) -> rusqlite::Result<Connection> {
+        let open = || {
+            let path = self.private_file(name).map_err(|_| rusqlite::Error::InvalidPath(self.root.join(name)))?;
+            let database = Connection::open(path)?;
+            database.execute_batch(start)?;
+            Ok(database)
+        };
+        open().or_else(|error: rusqlite::Error| {
+            let is_broken = matches!(
+                error.sqlite_error_code(),
+                Some(rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt)
+            );
+            let path = self.root.join(name);
+            if !is_broken || fs::rename(&path, path.with_extension("unreadable.db")).is_err() {
+                return Err(error);
+            }
+            // What was not yet moved into the old file must not get into the new one.
+            for rest in ["-wal", "-shm"] {
+                let _ = fs::remove_file(self.root.join(format!("{name}{rest}")));
+            }
+            open()
+        })
     }
 }
 
