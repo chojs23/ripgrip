@@ -9,12 +9,15 @@ use crate::{
     edit::{collection_path, literal},
 };
 
-/// The parts between commas, except for commas in parentheses.
+/// The parts between commas, except for commas in parentheses and in quoted names.
 pub fn split_list(text: &str) -> Vec<&str> {
-    let mut depth = 0;
+    let (mut depth, mut is_quoted) = (0, false);
     let parts = text.split(|c| {
-        depth += i32::from(c == '(') - i32::from(c == ')');
-        c == ',' && depth == 0
+        is_quoted ^= c == '"';
+        if !is_quoted {
+            depth += i32::from(c == '(') - i32::from(c == ')');
+        }
+        c == ',' && depth == 0 && !is_quoted
     });
     parts.map(str::trim).filter(|part| !part.is_empty()).collect()
 }

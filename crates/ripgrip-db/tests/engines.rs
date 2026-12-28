@@ -3755,6 +3755,7 @@ async fn calls_routines() {
     let postgres = vec![
         "CREATE FUNCTION half(n int, OUT h int) LANGUAGE sql AS 'SELECT n / 2'",
         "CREATE PROCEDURE add_up(a int, INOUT b int) LANGUAGE plpgsql AS 'BEGIN b := a + b; END'",
+        "CREATE FUNCTION fifths(\"of, by\" int) RETURNS int LANGUAGE sql AS 'SELECT $1 / 5'",
     ];
     let mysql = vec![
         "CREATE FUNCTION half(n int) RETURNS int DETERMINISTIC RETURN n DIV 2",
@@ -3783,12 +3784,13 @@ async fn calls_routines() {
             let (name, expected) = match routine.name.as_str() {
                 "half" => ("half", "10"),
                 "thirds" => ("thirds", "6"),
+                "fifths" => ("fifths", "4"),
                 _ => ("add_up", "40"),
             };
             let kind = ObjectKind::Routine { kind: routine.kind, arguments: routine.arguments.clone() };
             let object = DbObject { schema: fixture.schema.clone(), name: name.into(), kind };
             let sql = template::call(engine, Some(&catalog), &object).unwrap();
-            let sql = sql.replace(":n", "20").replace(":a", "20").replace(":b", "20");
+            let sql = sql.replace(":n", "20").replace(":a", "20").replace(":b", "20").replace(":p1", "20");
             let mut statements: Vec<&str> =
                 ripgrip_sql::split(&sql, engine.dialect()).into_iter().map(|found| &sql[found.range]).collect();
             let last = statements.pop().unwrap();
