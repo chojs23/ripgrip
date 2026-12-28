@@ -10,7 +10,7 @@ mod reach;
 
 use std::{
     ops::Deref,
-    panic::AssertUnwindSafe,
+    panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -276,26 +276,17 @@ impl Backend {
 
     /// Reads the start of a file that is going to be imported.
     pub fn preview(&self, path: PathBuf, layout: Option<Layout>) -> Job<Result<Preview>> {
-        let (sender, receiver) = oneshot::channel();
-        self.runtime.spawn_blocking(move || sender.send(Preview::read(&path, layout)));
-        receiver
+        self.read(move |_| Preview::read(&path, layout))
     }
 
     /// The first documents of a file, if it has JSON.
     pub fn json_documents(&self, path: PathBuf) -> Job<Result<Option<Vec<String>>>> {
-        let (sender, receiver) = oneshot::channel();
-        self.runtime.spawn_blocking(move || sender.send(documents::json_documents(&path)));
-        receiver
+        self.read(move |_| documents::json_documents(&path))
     }
 
     /// Reads all of such a file. This stops when nobody waits for it any more.
     pub fn guess(&self, path: PathBuf, layout: Layout) -> Job<Result<Vec<FieldGuess>>> {
-        let (sender, receiver) = oneshot::channel();
-        self.runtime.spawn_blocking(move || {
-            let guesses = guess::guess(&path, &layout, || !sender.is_closed());
-            sender.send(guesses)
-        });
-        receiver
+        self.read(move |is_awaited| guess::guess(&path, &layout, is_awaited))
     }
 
     /// Tries a data source that is still being edited, so the typed passwords are not saved.
@@ -314,6 +305,19 @@ impl Backend {
 
     fn ask<T: Send + 'static>(&self, task: impl Future<Output = Result<T>> + Send + 'static) -> Job<Result<T>> {
         self.spawn(async move { caught(task).await? })
+    }
+
+    /// Reads a file. `work` can ask whether somebody still waits for the result.
+    fn read<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&dyn Fn() -> bool) -> Result<T> + Send + 'static,
+    ) -> Job<Result<T>> {
+        let (sender, receiver) = oneshot::channel();
+        self.runtime.spawn_blocking(move || {
+            let result = catch_unwind(AssertUnwindSafe(|| work(&|| !sender.is_closed())));
+            sender.send(result.unwrap_or_else(|_| Err(mistake())))
+        });
+        receiver
     }
 
     fn spawn<T: Send + 'static>(&self, task: impl Future<Output = T> + Send + 'static) -> Job<T> {
@@ -405,8 +409,12 @@ impl Backend {
 
 /// Makes an error of a mistake in this app. Otherwise the one who asked would wait for an answer forever.
 async fn caught<T>(work: impl Future<Output = T>) -> Result<T> {
-    let broken = "This stopped because of a mistake in ripgrip. The log file has more about it.";
-    AssertUnwindSafe(work).catch_unwind().await.map_err(|_| DbError::new(ErrorKind::Connection, broken))
+    AssertUnwindSafe(work).catch_unwind().await.map_err(|_| mistake())
+}
+
+fn mistake() -> DbError {
+    let message = "This stopped because of a mistake in ripgrip. The log file has more about it.";
+    DbError::new(ErrorKind::Connection, message)
 }
 
 async fn connect(source: &DataSource, access: &Arc<Access>) -> Result<Session> {
