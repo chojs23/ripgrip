@@ -58,8 +58,9 @@ fn an_ai_tool_reads_what_the_user_lends_it() {
     assert!(tool.query("DELETE FROM customers").unwrap().contains("Only statements that read run here"));
 
     app.click("shop");
+    // The server starts again for this, and nobody answers in between.
     app.until("the tool to lose the data source", |_| {
-        tool.query("SELECT 1").unwrap().contains("has not chosen any data source").then_some(())
+        tool.query("SELECT 1")?.contains("has not chosen any data source").then_some(())
     });
     app.click("Enable MCP server");
     app.until("the end of the server", |_| tool.query("SELECT 1").is_none().then_some(()));
