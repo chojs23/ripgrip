@@ -87,9 +87,12 @@ pub(crate) fn may_be_kept(sql: &str, dialect: Dialect) -> bool {
 /// `mysql` client leaves them out of its history too, and `redis-cli` those with `AUTH`.
 pub(crate) fn names_a_password(sql: &str, dialect: Dialect) -> bool {
     if dialect == Dialect::Redis {
-        let mut words = sql.split_ascii_whitespace().map(str::to_ascii_lowercase);
         // `ACL SETUSER ada on >secret` has no word that would tell.
-        return words.any(|word| ["auth", "setuser", "requirepass", "masterauth"].contains(&word.as_str()));
+        let telling = ["auth", "auth2", "auth-pass", "setuser", "requirepass", "masterauth"];
+        return sql.split_ascii_whitespace().any(|word| {
+            let word = word.trim_matches(['"', '\'']).to_ascii_lowercase();
+            telling.contains(&word.as_str()) || word.ends_with("key-file-pass")
+        });
     }
     if dialect == Dialect::Mongo {
         let about_users = ["pwd", "createUser", "updateUser", "changeUserPassword", "auth"];
@@ -99,8 +102,26 @@ pub(crate) fn names_a_password(sql: &str, dialect: Dialect) -> bool {
         });
     }
     tokenize(sql, dialect).into_iter().any(|token| {
-        let word = &sql[token.range()];
-        token.kind == TokenKind::Ident
-            && (word.eq_ignore_ascii_case("password") || word.eq_ignore_ascii_case("identified"))
+        let word = sql[token.range()].to_ascii_lowercase();
+        match token.kind {
+            // `SOURCE_PASSWORD` and `@rmtpassword` too, but not a table such as `password_resets`.
+            TokenKind::Ident | TokenKind::Param => {
+                word.ends_with("password") || ["identified", "secret", "secret_access_key"].contains(&word.as_str())
+            }
+            TokenKind::String => connects_with_a_password(&word),
+            _ => false,
+        }
     })
+}
+
+/// Such as `host=db password=…`, which PostgreSQL takes for a subscription, or `postgres://ada:…@db`.
+fn connects_with_a_password(text: &str) -> bool {
+    let is_set = |name: &str| {
+        text.match_indices(name).any(|(start, _)| text[start + name.len()..].trim_start().starts_with('='))
+    };
+    let has_login = |rest: &str| {
+        let server = rest.split('/').next().unwrap_or_default();
+        server.rsplit_once('@').is_some_and(|(login, _)| login.contains(':'))
+    };
+    ["password", "pwd", "secret_access_key"].into_iter().any(is_set) || text.split("://").skip(1).any(has_login)
 }

@@ -3144,7 +3144,8 @@ fn remembers_statements_that_were_run() {
     let directory = tempfile::tempdir().unwrap();
     let store = ripgrip_db::Store::new(directory.path());
     let (source, dialect) = (Uuid::new_v4(), ripgrip_sql::Dialect::Postgres);
-    for sql in ["select 1", "select\n2", "alter user a password 'secret'", "select 1"] {
+    let secrets = ["alter user a password 'secret'", "create subscription s connection 'host=b password=secret'"];
+    for sql in ["select 1", "select\n2", secrets[0], secrets[1], "select 1"] {
         store.add_history(source, &[sql.to_owned()], dialect).unwrap();
     }
     let history = store.history(source).unwrap();
