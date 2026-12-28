@@ -147,7 +147,6 @@ impl TableTab {
                 DataEvent::ExportRelated(rows) => {
                     cx.emit(Action::ExportRelated { source: tab.source.id, rows: rows.clone() });
                 }
-                // The user may be typing another filter, which has to wait for Enter.
                 DataEvent::Refresh if tab.error.is_none() => tab.refresh(tab.requested.clone(), window, cx),
                 DataEvent::Refresh => {}
                 DataEvent::Filter(condition) => {
@@ -295,9 +294,12 @@ impl TableTab {
     // Loading and submitting
     // ------------------------------------------------------------------------
 
-    /// The page at `offset`, with the filter and order that are in the fields now.
+    /// The page at `offset`, with the filter and order that are in the fields now. Another filter finds other rows, so
+    /// it starts with the first of them.
     fn page(&self, offset: usize, cx: &App) -> Page {
-        Page { offset, filter: self.filter.read(cx).text(cx), order: self.order.read(cx).text(cx) }
+        let filter = self.filter.read(cx).text(cx);
+        let offset = if filter == self.requested.filter { offset } else { 0 };
+        Page { offset, filter, order: self.order.read(cx).text(cx) }
     }
 
     /// What reads the rows of a page.
@@ -336,7 +338,8 @@ impl TableTab {
         });
     }
 
-    /// Loads a page that the user has not asked for. If they have to agree, it waits until they do.
+    /// Loads a page that the user has not asked for. If they have to agree, it waits until they do. They may be typing
+    /// another filter, which has to wait for Enter, so this is for the page that they have requested last.
     fn refresh(&mut self, page: Page, window: &Window, cx: &mut Context<Self>) {
         if self.is_busy() {
             return;
@@ -357,7 +360,7 @@ impl TableTab {
 
     /// Loads the page again after a change that was not made here.
     fn catch_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let page = self.page(self.offset(cx), cx);
+        let page = self.requested.clone();
         match self.must_agree(&page) {
             true => self.refresh(page, window, cx),
             false => self.request(page, window, cx),
@@ -545,7 +548,7 @@ impl TableTab {
                 self.data.update(cx, |view, cx| view.change(cx, TableData::accept));
                 self.end_task(None, cx);
                 // Only the database knows defaults and what triggers have changed.
-                self.refresh(self.page(self.offset(cx), cx), window, cx);
+                self.refresh(self.requested.clone(), window, cx);
             }
             Event::Applied(Err(error)) => self.done(Some(error.message), window, cx),
             Event::Counted(result) => {

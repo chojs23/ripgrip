@@ -32,6 +32,26 @@ fn rows_of_a_table_are_filtered_by_the_value_of_a_cell() {
 }
 
 #[test]
+fn a_filter_waits_for_enter_while_edits_are_submitted() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("orders");
+    app.until_label("1-500 of 500+");
+    app.click("Next Page");
+    app.until_label("501-1000 of 1000+");
+    app.click_cell("note", 0, 1);
+    app.type_text("late");
+    app.key("enter");
+    app.click_field("WHERE");
+    app.type_text("note = 'late'");
+    app.click("Submit");
+    app.until_label("Changes to orders submitted");
+    app.until_label("501-1000 of 1000+");
+    app.click("Reload Page");
+    app.until_label("1-1 of 1");
+}
+
+#[test]
 fn a_table_is_sorted_by_several_columns() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
