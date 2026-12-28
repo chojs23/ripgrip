@@ -370,12 +370,15 @@ impl MainWindow {
     pub(super) fn request_close(&mut self, which: Which, tab: EntityId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(group) = self.tabs.group_of(tab) else { return };
         let tabs = group.to_close(which, tab, cx);
-        let unsaved = self.lost_by_closing(&tabs, cx);
-        if unsaved.is_empty() {
+        let mut lost = self.lost_by_closing(&tabs, cx);
+        let consoles = tabs.iter().filter(|tab| !self.stays_open(tab, &tabs, cx)).filter_map(|tab| tab.console(cx));
+        let changing = consoles.filter(|console| console.read(cx).is_changing());
+        lost.extend(changing.map(|console| tr!("{name} is still running.", name = console.read(cx).name())));
+        if lost.is_empty() {
             return self.close(&tabs, window, cx);
         }
         let title = if tabs.len() == 1 { tr!("Close Tab?") } else { tr!("Close Tabs?") };
-        let question = Question { title, message: unsaved.join("\n"), button: tr!("Close") };
+        let question = Question { title, message: lost.join("\n"), button: tr!("Close") };
         self.confirm(question, window, cx, move |app, window, cx| app.close(&tabs, window, cx));
     }
 
@@ -383,15 +386,20 @@ impl MainWindow {
     pub(super) fn lost_by_closing(&self, tabs: &[Tab], cx: &App) -> Vec<String> {
         let mut lost = Vec::new();
         for tab in tabs {
-            let is_double =
-                |other: &Tab| !tabs.iter().any(|tab| tab.id() == other.id()) && other.console(cx) == tab.console(cx);
             let message = match tab {
-                Tab::Console(view) if self.tabs.iter().any(is_double) => view.read(cx).unsaved_below(cx),
+                Tab::Console(view) if self.stays_open(tab, tabs, cx) => view.read(cx).unsaved_below(cx),
                 _ => tab.unsaved(cx),
             };
             lost.extend(message.filter(|message| !lost.contains(message)));
         }
         lost
+    }
+
+    /// Whether a tab besides these shows the console of this one.
+    fn stays_open(&self, tab: &Tab, tabs: &[Tab], cx: &App) -> bool {
+        let is_double =
+            |other: &Tab| !tabs.iter().any(|tab| tab.id() == other.id()) && other.console(cx) == tab.console(cx);
+        tab.console(cx).is_some() && self.tabs.iter().any(is_double)
     }
 
     /// Two tabs for the same thing are of use in two groups, but not in one. What is pinned stays,

@@ -185,3 +185,32 @@ fn an_earlier_version_comes_back() {
     app.click("Restore");
     assert_eq!(app.copy_all(), "SELECT 1;\nSELECT 2;");
 }
+
+#[test]
+fn closing_a_file_tells_everything_that_would_be_lost() {
+    let mut app = Driver::open_editor("SELECT total FROM orders;|");
+    let path = app.folder.path().join("sales.sql");
+    std::fs::write(&path, "").unwrap();
+    app.open_path(&path);
+    app.until_role(Role::Tab, "sales.sql");
+    app.type_text("BEGIN;");
+    app.key("secondary-enter");
+    app.until_ready("Commit");
+    app.key("secondary-w");
+    app.until_label("Closing sales.sql rolls back its open transaction.\nsales.sql has changes that are not saved.");
+    app.click("Cancel");
+
+    app.key("secondary-a");
+    app.type_text("CREATE TABLE numbers AS WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) ");
+    app.type_text("SELECT i FROM n;");
+    app.key("secondary-enter");
+    app.key("secondary-w");
+    app.until("the running statement", |window| {
+        let texts = window.find_all_by_role(Role::Label);
+        texts
+            .iter()
+            .filter_map(|text| text.label())
+            .any(|text| text.ends_with("sales.sql is still running."))
+            .then_some(())
+    });
+}

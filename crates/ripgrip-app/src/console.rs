@@ -24,7 +24,7 @@ use gpui_kit::{
 };
 use ripgrip_db::{
     Charset, Console, DataSource, DbError, Ended, Engine, ErrorKind, Finish, RunScope, SavedTab, TabContent,
-    TextFormat, Window as RowWindow, risks::Sizes, shell::collection_of,
+    TextFormat, Window as RowWindow, may_change, risks::Sizes, shell::collection_of,
 };
 use ripgrip_sql::{Bound, StatementKind, completion_context, mongo, statement_kind, title_before, tokenize};
 use uuid::Uuid;
@@ -373,18 +373,31 @@ impl ConsoleTab {
     /// Why closing this tab would lose something.
     pub fn unsaved(&self, cx: &App) -> Option<String> {
         let name = self.name();
+        let mut lost = Vec::new();
         let session = self.session.read(cx);
         if session.in_transaction() {
-            return Some(match session.users().len() {
+            lost.push(match session.users().len() {
                 0 | 1 => tr!("Closing {name} rolls back its open transaction.", name),
                 _ => tr!("Closing {name} rolls back the open transaction of its session.", name),
             });
         }
         let count = self.unsaved_edits(cx);
         if count > 0 {
-            return Some(self.unsaved_results(count));
+            lost.push(self.unsaved_results(count));
         }
-        self.is_unsaved_file().then(|| tr!("{name} has changes that are not saved.", name))
+        if self.is_unsaved_file() {
+            lost.push(tr!("{name} has changes that are not saved.", name));
+        }
+        (!lost.is_empty()).then(|| lost.join("\n"))
+    }
+
+    /// Whether closing this tab would stop something that changes data. A query that only reads can run again.
+    pub fn is_changing(&self) -> bool {
+        match self.run.as_ref().map(|run| &run.kind) {
+            Some(RunKind::Script(steps)) => steps.iter().any(|step| may_change(&step.part.sql, self.source.engine)),
+            Some(RunKind::Submit(_)) => true,
+            _ => false,
+        }
     }
 
     pub fn is_running(&self) -> bool {
