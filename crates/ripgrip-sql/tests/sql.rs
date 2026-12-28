@@ -1,8 +1,8 @@
 use ripgrip_sql::{
     Bound, Dialect, Edit, Expected, Letters, LineChange, Lines, LiveScript, Meaning, ParameterStyles, Place, Splitter,
     Style, TokenKind, completion_context, delete_lines, duplicate, folds, format, inspect, join_lines, meaning_at,
-    move_lines, parameters, partiql, redis_arguments, reverse_lines, single_table, sort_lines, split, statement_at,
-    toggle_block_comment, toggle_case, toggle_comment, tokenize,
+    move_lines, parameters, partiql, redis_arguments, reverse_lines, single_table, sort_lines, split, split_part,
+    statement_at, toggle_block_comment, toggle_case, toggle_comment, tokenize,
 };
 
 fn statements(text: &str, dialect: Dialect) -> Vec<&str> {
@@ -76,6 +76,14 @@ fn keeps_the_commands_of_a_postgres_rule_together() {
 fn honours_the_mysql_delimiter_command() {
     let script = "DELIMITER //\ncreate procedure p() begin select 1; end//\nDELIMITER ;\nselect 2;";
     assert_eq!(statements(script, Dialect::Mysql), ["create procedure p() begin select 1; end", "select 2"]);
+}
+
+#[test]
+fn a_part_of_a_script_has_the_delimiter_from_above() {
+    let script = "DELIMITER //\ncreate procedure p() begin select 1; end//\nselect 2//\n";
+    let part = split_part(script, script.find("create").unwrap()..script.len(), Dialect::Mysql);
+    let texts: Vec<&str> = part.into_iter().map(|statement| &script[statement.range]).collect();
+    assert_eq!(texts, ["create procedure p() begin select 1; end", "select 2"]);
 }
 
 #[test]

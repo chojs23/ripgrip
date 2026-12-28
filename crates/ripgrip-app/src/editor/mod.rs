@@ -38,7 +38,8 @@ use ripgrip_db::{
     text_search::{FoundLine, TextSearch},
 };
 use ripgrip_sql::{
-    Dialect, Edit, Token, format, queries_at, same_place, split, statement_at, toggle_comment, tokenize, unquote,
+    Dialect, Edit, Token, format, queries_at, same_place, split, split_part, statement_at, toggle_comment, tokenize,
+    unquote,
 };
 use uuid::Uuid;
 
@@ -598,9 +599,8 @@ impl SqlEditor {
         let text = &*hidden.text;
         let (selection, caret) = (state.selected_range(), state.cursor());
         if !selection.is_empty() {
-            let statements = split(&text[selection.clone()], dialect);
-            let moved = |range: Range<usize>| range.start + selection.start..range.end + selection.start;
-            return vec![(scope, statements.into_iter().map(|statement| moved(statement.range)).collect())];
+            let statements = split_part(text, selection, dialect);
+            return vec![(scope, statements.into_iter().map(|statement| statement.range).collect())];
         }
         let Some(current) = statement_at(text, caret, dialect).map(|statement| statement.range) else {
             return Vec::new();

@@ -19,6 +19,18 @@ pub fn split(text: &str, dialect: Dialect) -> Vec<Statement> {
     Splitter::new(dialect).split(text, true).0
 }
 
+/// The statements in a part of a script. The part does not say itself what ends a statement if there is a `DELIMITER`
+/// above it.
+pub fn split_part(text: &str, part: Range<usize>, dialect: Dialect) -> Vec<Statement> {
+    let mut splitter = Splitter::new(dialect);
+    if dialect == Dialect::Mysql {
+        splitter.split(&text[..part.start], true);
+    }
+    let moved = |Range { start, end }: Range<usize>| Statement { range: start + part.start..end + part.start };
+    let (statements, _) = splitter.split(&text[part.clone()], true);
+    statements.into_iter().map(|statement| moved(statement.range)).collect()
+}
+
 /// Splits a script that comes in pieces, as a large file does.
 pub struct Splitter {
     dialect: Dialect,
