@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use gpui_kit::{App, ClipboardItem, Context, Window, component::input::RopeExt as _};
+use gpui_kit::{App, ClipboardItem, Context, Focusable as _, Window, component::input::RopeExt as _};
 use ripgrip_sql::{
     Edit, LineChange, change_parts, delete_lines, duplicate, join_lines, move_lines, reverse_lines, sort_lines,
     toggle_block_comment, toggle_case, toggle_comment,
@@ -78,6 +78,10 @@ impl SqlEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        // The fields for finding and replacing are in here as well.
+        if !self.focus_handle(cx).is_focused(window) {
+            return false;
+        }
         let Some(pasted) = item.text().filter(|text| text.contains("\r\n")) else { return false };
         let pasted = pasted.replace("\r\n", "\n");
         let carets = self.selected(cx).len();

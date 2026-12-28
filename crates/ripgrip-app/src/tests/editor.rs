@@ -175,7 +175,12 @@ fn a_command_changes_the_lines_of_all_carets() {
     app.type_text("s");
     assert_eq!(app.copy_all(), "SELECT id\nSELECT ids\nFROM orders;\nSELECT id\nSELECT ids\nFROM items;");
 
-    // Undo also brings the carets back.
+    // Undo and Redo also bring the carets back.
+    app.key("secondary-z");
+    app.key("secondary-z");
+    app.key(if cfg!(target_os = "macos") { "cmd-shift-z" } else { "ctrl-y" });
+    app.type_text("s");
+    assert_eq!(app.copy_all(), "SELECT id\nSELECT ids\nFROM orders;\nSELECT id\nSELECT ids\nFROM items;");
     app.key("secondary-z");
     app.key("secondary-z");
     app.type_text("x");
@@ -284,7 +289,14 @@ fn text_from_windows_is_pasted_with_the_ends_of_lines_of_the_editor() {
     let mut app = Driver::open_editor("SELECT |;");
     app.paste("'a\r\nb',\r\n1");
     app.type_text("0");
-    assert_eq!(app.copy_all(), "SELECT 'a\nb',\n10;");
+    let text = "SELECT 'a\nb',\n10;";
+    assert_eq!(app.copy_all(), text);
+
+    // The field for finding is a part of the editor, and gets what is pasted into it.
+    app.key("secondary-f");
+    app.paste("b',\r\n");
+    app.key("escape");
+    assert_eq!(app.copy_all(), text);
 }
 
 #[test]

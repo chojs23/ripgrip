@@ -278,6 +278,7 @@ impl SqlEditor {
         let changed = cx.subscribe(&state, |editor, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 editor.version += 1;
+                editor.language.steps.borrow_mut().follow(editor.state.read(cx).text());
                 editor.find_folds(cx);
                 editor.follow_stops(cx);
                 editor.follow_marks(cx);
