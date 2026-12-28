@@ -61,6 +61,14 @@ fn finds_every_usage_of_a_name() {
         marked("select C.id, c|.name, \"C\".id from customers c join orders \"C\" on true"),
         "select [C].id, [c].name, \"C\".id from customers [c] join orders \"C\" on true"
     );
+    assert_eq!(
+        marked("select s.day| from (values (1, 2)) s(day, n)"),
+        "select s.[day] from (values (1, 2)) s([day], n)"
+    );
+    assert_eq!(
+        marked("with recursive t(n) as (values (1) union all select n| + 1 from t where n < 3) select t.n from t"),
+        "with recursive t([n]) as (values (1) union all select [n] + 1 from t where [n] < 3) select t.[n] from t"
+    );
     // The name of a CTE ends with its statement.
     assert_eq!(
         marked(

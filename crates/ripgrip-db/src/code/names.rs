@@ -193,6 +193,7 @@ impl<'a> Names<'a> {
             Role::Table(query, source) => self.table_thing(&outline.queries[query].sources[source]),
             Role::Schema | Role::Hidden => None,
             Role::SourceAlias(query, source) => Some(Thing::Alias(query, source)),
+            Role::ColumnAlias if self.is_key(index) => None,
             Role::ColumnAlias | Role::ItemAlias(..) => Some(Thing::Named(index)),
             Role::TargetColumn(query) => match self.target_column(query, index) {
                 Found::Field(field) => field.thing,
@@ -437,8 +438,27 @@ impl<'a> Names<'a> {
         }
     }
 
+    /// The column in a list of names, as in `generate_series(1, 3) AS g(day)` and `WITH t(n) AS (…)`.
+    fn listed(&self, query: usize, source: usize, name: &str) -> Option<usize> {
+        let own = &self.outline.queries[query].sources[source];
+        let columns = match self.cte(own) {
+            Some(cte) if own.columns.is_empty() => &self.outline.ctes[cte].columns,
+            _ => &own.columns,
+        };
+        let names = columns.iter().map(|column| (!self.is_key(*column)).then(|| self.outline.name(*column)));
+        Some(columns[position(names, name)?])
+    }
+
+    /// Whether the name of a column chooses what it has, as in `json_to_recordset('…') AS x(id int)`.
+    fn is_key(&self, column: usize) -> bool {
+        !self.outline.is_any(column + 1, &[",", ")"])
+    }
+
     pub fn in_source(&self, query: usize, source: usize, name: &str) -> Found<'a> {
         match self.fields(query, source) {
+            None if let Some(column) = self.listed(query, source, name) => {
+                Found::Field(Field { name: Some(name.to_owned()), thing: Some(Thing::Named(column)), info: None })
+            }
             None => match self.column_of(query, source, name) {
                 // Several tables could have it, so it is up to the caller to believe this.
                 Some(thing) if self.outline.queries[query].sources.len() == 1 => {
@@ -531,6 +551,9 @@ impl<'a> Names<'a> {
     fn column_of(&self, query: usize, source: usize, name: &str) -> Option<Thing> {
         if let Some(fields) = self.fields(query, source) {
             return field(&fields, name)?.thing.clone();
+        }
+        if let Some(column) = self.listed(query, source, name) {
+            return Some(Thing::Named(column));
         }
         match self.table_thing(&self.outline.queries[query].sources[source])? {
             Thing::Table { schema, name: table } => Some(Thing::Column { schema, table, name: lower(name) }),
