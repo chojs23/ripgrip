@@ -4,7 +4,11 @@ use std::collections::HashSet;
 
 use ripgrip_sql::redis_quote;
 
-use crate::{Value, document::json_problem, keys::KeyKind};
+use crate::{
+    Value,
+    document::{Node, json_problem},
+    keys::KeyKind,
+};
 
 /// Takes the place of deleted parts of a list, until all of them go at once. Redis can only
 /// delete by value, and deleting one by one would move those that follow.
@@ -139,15 +143,18 @@ impl KeyEdit {
     }
 }
 
-/// The fields of an entry of a stream, from the JSON that stands for them.
+/// The fields of an entry of a stream, from the JSON that stands for them. Redis only has texts, so a number keeps all
+/// of its digits, and the same field can come twice.
 fn fields_of(json: &[u8]) -> Result<Vec<(String, String)>, String> {
-    let fields = serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(json);
-    let fields = fields.ok().filter(|fields| !fields.is_empty());
-    let fields = fields.ok_or(r#"The fields have to look like {"name": "Ada", "city": "Seoul"}"#)?;
+    let json = String::from_utf8_lossy(json);
+    let fields = match Node::parse(&json) {
+        Some(Node::Map(fields)) if !fields.is_empty() && json_problem(&json).is_none() => fields,
+        _ => return Err(r#"The fields have to look like {"name": "Ada", "city": "Seoul"}"#.into()),
+    };
     let text = |value| match value {
-        serde_json::Value::String(text) => text,
-        serde_json::Value::Null => String::new(),
-        other => other.to_string(),
+        Node::String(text) => text,
+        Node::Null => String::new(),
+        other => other.to_json(),
     };
     Ok(fields.into_iter().map(|(name, value)| (name, text(value))).collect())
 }

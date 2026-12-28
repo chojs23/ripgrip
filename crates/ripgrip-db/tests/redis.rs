@@ -344,13 +344,13 @@ async fn adds_and_deletes_entries_of_a_stream() {
     let entry = |id: Value, fields: &str| vec![id, Value::Text(fields.into())];
     let changes = vec![
         KeyChange { old: Some(entry(Value::Text("1-1".into()), "{\"kind\":\"login\"}")), new: None },
-        KeyChange { old: None, new: Some(entry(Value::Null, "{\"kind\": \"view\", \"page\": 3}")) },
+        KeyChange { old: None, new: Some(entry(Value::Null, "{\"kind\": \"view\", \"price\": 1.50}")) },
     ];
     session.change_key(&KeyEdit { key: b"events".into(), kind: KeyKind::Stream, changes }).await.unwrap();
     let shown = session.browse(&browse, Window::ALL).await.unwrap();
     // The newest comes first.
     let fields: Vec<_> = shown.rows.iter().map(|row| row[1].display().unwrap()).collect();
-    assert_eq!(fields, [r#"{"kind":"view","page":"3"}"#, r#"{"kind":"logout"}"#]);
+    assert_eq!(fields, [r#"{"kind":"view","price":"1.50"}"#, r#"{"kind":"logout"}"#]);
 }
 
 #[tokio::test]
