@@ -221,7 +221,7 @@ impl Comparison {
         let holds_table = |object: &Object| {
             let names = names(&object.sql, site.engine.dialect());
             let is_named = |other: &&Object| other.kind == Kind::Table && names.contains(&other.name.to_lowercase());
-            site.engine == Engine::Cockroach && object.kind.is_routine() && gone.iter().any(|other| is_named(other))
+            site.engine == Engine::Cockroach && object.kind.is_routine() && gone.iter().any(is_named)
         };
         for object in gone.iter().rev().filter(|object| object.kind != Kind::Table && !object.kind.is_view()) {
             if holds_table(object) { &mut steps.unlink } else { &mut steps.clean }.push(site.drop(object));
