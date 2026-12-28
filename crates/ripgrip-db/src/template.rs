@@ -166,10 +166,10 @@ pub fn statement(
                 others.clone_from(&keys);
             }
             let named = |column: &ColumnInfo| identifier(engine, &column.name);
-            let names = parameter_names(table);
-            let parameter = |before: &str, column: &ColumnInfo| {
+            let names = parameters(table);
+            let of = |column: &ColumnInfo| {
                 let place = table.columns.iter().position(|other| other.name == column.name).unwrap_or_default();
-                format!(":{before}{}", names[place])
+                &names[place]
             };
             match kind {
                 Statement::Select if table.columns.is_empty() => format!("SELECT *\nFROM {name};\n"),
@@ -185,17 +185,17 @@ pub fn statement(
                         false => format!(
                             "INSERT INTO {name} ({})\nVALUES ({});\n",
                             joined(given.iter().copied(), ", ", named),
-                            joined(given.iter().copied(), ", ", |column| parameter("", column)),
+                            joined(given.iter().copied(), ", ", |column| of(column).0.clone()),
                         ),
                     }
                 }
                 Statement::Update => {
                     let set = |column: &ColumnInfo| {
                         // The same parameter would write the value back that the row was found by.
-                        let before = if keys.contains(&column) { "new_" } else { "" };
-                        format!("{} = {}", named(column), parameter(before, column))
+                        let (own, new) = of(column);
+                        format!("{} = {}", named(column), if keys.contains(&column) { new } else { own })
                     };
-                    let key = |column: &ColumnInfo| format!("{} = {}", named(column), parameter("", column));
+                    let key = |column: &ColumnInfo| format!("{} = {}", named(column), of(column).0);
                     format!(
                         "UPDATE {name}\nSET {}\nWHERE {};\n",
                         joined(others.iter().copied(), ", ", set),
@@ -215,21 +215,23 @@ fn joined<'a>(
     columns.into_iter().map(write).collect::<Vec<_>>().join(between)
 }
 
-/// `order_id` for a column that is called `order id`. Each column has its own, as those with the same name would
-/// all get the same value.
-fn parameter_names(table: &Table) -> Vec<String> {
+/// `:order_id` for a column that is called `order id`, and `:new_order_id` for what it changes to. No two are the
+/// same, as they would get the same value.
+fn parameters(table: &Table) -> Vec<(String, String)> {
     let mut taken = HashSet::new();
-    let name = |column: &ColumnInfo| {
-        let mut name: String = column.name.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
-        if name.starts_with(|c: char| c.is_numeric()) {
-            name.insert(0, 'p');
-        }
+    let mut free = |mut name: String| {
         while !taken.insert(name.clone()) {
             name.push('_');
         }
         name
     };
-    table.columns.iter().map(name).collect()
+    let mut own = Vec::new();
+    for column in &table.columns {
+        let name: String = column.name.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
+        let before = if name.starts_with(|c: char| c.is_numeric()) { ":p" } else { ":" };
+        own.push(free(format!("{before}{name}")));
+    }
+    own.into_iter().map(|name| (name.clone(), free(name.replacen(':', ":new_", 1)))).collect()
 }
 
 fn in_shell(name: &str, table: &Table, keys: &[&ColumnInfo], others: &[&ColumnInfo], kind: Statement) -> String {

@@ -4,6 +4,7 @@ use ripgrip_db::{
     Catalog, ColumnInfo, Engine, ForeignKey, Index, Routine, RoutineKind, Schema, Table, TableKind,
     code::{Check, changes, check, describe, extend, fix_all, hints, merge, surround, usages},
     complete::{Clause, Template, complete, complete_clause},
+    template::{Statement, statement},
 };
 
 fn column(name: &str, type_name: &str) -> ColumnInfo {
@@ -681,6 +682,16 @@ fn writes_conditions_in_another_way() {
     assert_eq!(
         rewritten("select 1 from orders where not total| between 1 and 5", "Replace BETWEEN with two comparisons"),
         "select 1 from orders where not (total >= 1 and total <= 5)"
+    );
+}
+
+#[test]
+fn a_new_statement_asks_for_each_value_on_its_own() {
+    let key = |name| ColumnInfo { primary_key: true, ..column(name, "integer") };
+    let table = table("places", vec![key("1"), key("new_p1")], Vec::new());
+    assert_eq!(
+        statement(Engine::Postgres, None, "public", &table, Statement::Update).unwrap(),
+        "UPDATE public.places\nSET \"1\" = :new_p1_, new_p1 = :new_new_p1\nWHERE \"1\" = :p1 AND new_p1 = :new_p1;\n"
     );
 }
 
