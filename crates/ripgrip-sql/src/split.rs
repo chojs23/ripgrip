@@ -204,6 +204,8 @@ struct Builder {
     /// The statement is `CREATE ... TRIGGER/PROCEDURE/FUNCTION/EVENT`.
     creates: bool,
     routine: bool,
+    /// The statement is `CREATE RULE`, which can have several commands in parentheses.
+    rule: bool,
     depth: usize,
     /// The last word was an `END` that has closed a block.
     after_end: bool,
@@ -214,11 +216,23 @@ impl Builder {
         let first = self.range.is_none();
         self.range.get_or_insert(token.range()).end = token.end;
         let after_end = std::mem::take(&mut self.after_end);
-        if token.kind != TokenKind::Keyword || !first && !self.creates {
+        if !first && !self.creates {
             return;
         }
-        match text[token.range()].to_ascii_uppercase().as_str() {
+        let word = text[token.range()].to_ascii_uppercase();
+        if token.kind != TokenKind::Keyword {
+            match word.as_str() {
+                "RULE" if !self.routine => self.rule = true,
+                "(" if self.rule => self.depth += 1,
+                ")" if self.rule => self.depth = self.depth.saturating_sub(1),
+                _ => {}
+            }
+            return;
+        }
+        match word.as_str() {
             "CREATE" if first => self.creates = true,
+            // Their columns can have the names `event` and `begin`.
+            "TABLE" | "VIEW" | "INDEX" if !self.routine => self.creates = false,
             "TRIGGER" | "PROCEDURE" | "FUNCTION" | "EVENT" if self.creates => self.routine = true,
             "BEGIN" if self.routine => self.depth += 1,
             // `END IF`, `END LOOP`... close blocks that were never counted.

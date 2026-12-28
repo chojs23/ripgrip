@@ -61,6 +61,18 @@ fn takes_a_command_of_psql_as_one_line() {
 }
 
 #[test]
+fn ends_a_table_whose_columns_have_the_names_of_other_things() {
+    let script = "create table log (event int, begin int); drop table old;";
+    assert_eq!(statements(script, Dialect::Mysql).len(), 2);
+}
+
+#[test]
+fn keeps_the_commands_of_a_postgres_rule_together() {
+    let script = "create rule r as on insert to a do also (insert into b values (1); delete from c); select 1;";
+    assert_eq!(statements(script, Dialect::Postgres).len(), 2);
+}
+
+#[test]
 fn honours_the_mysql_delimiter_command() {
     let script = "DELIMITER //\ncreate procedure p() begin select 1; end//\nDELIMITER ;\nselect 2;";
     assert_eq!(statements(script, Dialect::Mysql), ["create procedure p() begin select 1; end", "select 2"]);
