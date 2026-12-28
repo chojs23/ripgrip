@@ -1954,6 +1954,32 @@ async fn fills_tables_with_made_up_rows(server: Server) {
     assert_eq!(counts, ["1400", "1400", "50", "900"].map(|count| Some(count.to_owned())));
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn a_shared_sequence_goes_on_behind_related_rows() {
+    let (full, other) = (Fixture::new(Server::Postgres).await, Fixture::new(Server::Postgres).await);
+    let (mut session, mut target) = (full.session().await, other.session().await);
+    for session in [&mut session, &mut target] {
+        run(session, "CREATE SEQUENCE numbers").await;
+        run(session, "CREATE TABLE notes (id INT PRIMARY KEY DEFAULT nextval('numbers'), note TEXT)").await;
+    }
+    run(&mut session, "INSERT INTO notes (note) VALUES ('a'), ('b'), ('c')").await;
+    let catalog = session.introspect().await.unwrap();
+    let (_, table) = catalog.table(Some(&full.schema), "notes").unwrap();
+    let all = session.query("SELECT * FROM notes", Window::ALL).await.unwrap().0.remove(0).rows;
+    let keys = all.iter().map(|row| RowKey::new(table.columns.iter().zip(row))).collect();
+    let place = EditTarget { engine: Engine::Postgres, schema: full.schema.clone(), table: "notes".into() };
+    let chosen = ChosenRows { target: place, keys };
+    let related = session.find_related(&chosen, &VirtualKeys::new(), |_| true).await.unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("notes.sql");
+    related.write(&Choice::default(), &path).unwrap();
+    let script = Script { path, schema: Some(other.schema.clone()), keep_going: false };
+    target.run_script(&script, |_| true).await.unwrap();
+    run(&mut target, "INSERT INTO notes (note) VALUES ('d')").await;
+    assert_eq!(rows(&mut target, "SELECT max(id) FROM notes").await, [[Some("4".to_owned())]]);
+}
+
 async fn rows_bring_along_what_belongs_to_them(server: Server) {
     let engine = server.engine();
     let (full, other) = (Fixture::new(server).await, Fixture::new(server).await);

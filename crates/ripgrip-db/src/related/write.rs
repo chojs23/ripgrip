@@ -238,7 +238,27 @@ impl Writer<'_> {
                 .filter(|column| column.identity || column.default.as_ref().is_some_and(is_numbered));
             for column in numbered {
                 let text = |text: &str| literal(self.engine(), &Value::Text(text.to_owned()));
+                let usual = format!("{}_{}_seq", found.info.name, column.name);
+                let is_shared = column.default.as_ref().is_some_and(|default| !default.contains(&usual));
                 let (table, name) = (&self.names[table], identifier(self.engine(), &column.name));
+                if is_shared && self.engine() == Engine::Postgres {
+                    // The sequence belongs to no column, and can be in another schema where the file is run.
+                    let columns = "SELECT attrelid, attnum FROM pg_attribute";
+                    let default = format!(
+                        "SELECT d.refobjid::regclass AS sequence FROM pg_attrdef f\n    \
+                         JOIN pg_depend d ON d.classid = 'pg_attrdef'::regclass AND d.objid = f.oid\n    \
+                         JOIN pg_sequence s ON d.refclassid = 'pg_class'::regclass AND s.seqrelid = d.refobjid\n    \
+                         WHERE (f.adrelid, f.adnum) IN ({columns} WHERE attrelid = {}::regclass AND attname = {})",
+                        text(table),
+                        text(&column.name)
+                    );
+                    writeln!(
+                        out,
+                        "SELECT setval(sequence, GREATEST(max({name}), nextval(sequence))) FROM {table}, (\n    \
+                         {default}\n) used GROUP BY sequence;"
+                    )?;
+                    continue;
+                }
                 let sequence = format!("pg_get_serial_sequence({}, {})", text(table), text(&column.name));
                 writeln!(out, "SELECT setval({sequence}, GREATEST(max({name}), nextval({sequence}))) FROM {table};")?;
             }
