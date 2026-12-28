@@ -9,6 +9,7 @@ use crate::{
     DbError, Result, Value,
     key_edit::{Arguments, KeyEdit, bytes},
     keys::KeyKind,
+    session::maybe_saved,
 };
 
 /// Something that has to be true to save the changes.
@@ -57,7 +58,7 @@ impl Connection {
     async fn transact(&mut self, mut packet: Vec<Arguments>) -> Result<Vec<Reply>> {
         packet.insert(0, vec![b"MULTI".to_vec()]);
         packet.push(vec![b"EXEC".to_vec()]);
-        let mut replies = self.send(&packet).await?;
+        let mut replies = self.send(&packet).await.map_err(maybe_saved)?;
         let results = replies.pop().unwrap_or(Reply::Nil);
         // One of these makes the server forget the whole transaction.
         for reply in replies {

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use ripgrip_db::{
     Collector, Credentials, DataSource, DbObject, Engine, ErrorKind, Finish, ObjectKind, Reader, ResultSet, Session,
-    TableKind, Tunnels, Value, Window, change,
+    TableKind, TlsMode, Tunnels, Value, Window, change,
     complete::complete,
     condition::{both, conditions},
     documents::{Content, DocumentImport, Empty, Field, json_documents},
@@ -19,6 +19,7 @@ use ripgrip_db::{
     summary::{Details, Subject},
     template::{Statement, statement},
 };
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 fn source(database: &str) -> DataSource {
     let (user, database) = ("root".into(), database.into());
@@ -605,4 +606,43 @@ async fn a_reader_reads_and_changes_nothing() {
         read(&mut reader, command, 100, time).await.expect_err(command);
     }
     assert_eq!(rows(&mut own, "db.orders.find()", Window::ALL).await.rows.len(), 2);
+}
+
+/// The connection to this port ends before the answer to a command with this name.
+async fn port_that_loses_the_answer_to(command: &'static str) -> u16 {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (client, _) = listener.accept().await.unwrap();
+        let server = tokio::net::TcpStream::connect(("127.0.0.1", 57017)).await.unwrap();
+        let ((mut asks, mut hears), (mut answers, mut takes)) = (client.into_split(), server.into_split());
+        let answering = tokio::spawn(async move { tokio::io::copy(&mut answers, &mut hears).await });
+        let mut question = [0; 8192];
+        while let Ok(length @ 1..) = asks.read(&mut question).await {
+            let is_it = question[..length].windows(command.len()).any(|part| part == command.as_bytes());
+            if is_it {
+                answering.abort();
+            }
+            takes.write_all(&question[..length]).await.unwrap();
+            if is_it {
+                return;
+            }
+        }
+    });
+    port
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_submit_without_an_answer_says_that_it_may_be_saved() {
+    with_documents("lost_answer", "").await;
+    let insert = |id: u32| format!("db.items.insertOne({{_id: {id}}})");
+    for (command, inserts) in [("insert\0", vec![insert(1)]), ("commitTransaction\0", vec![insert(2), insert(3)])] {
+        let port = port_that_loses_the_answer_to(command).await;
+        let mut session = connect(&DataSource { port, tls: TlsMode::Disable, ..source("lost_answer") }).await;
+        let error = session.apply(&inserts).await.unwrap_err();
+        assert_eq!(error.kind, ErrorKind::Connection);
+        let hint = "The changes may already be saved. Reload before you try again.";
+        assert!(error.message.ends_with(hint), "{command}: {error}");
+    }
 }

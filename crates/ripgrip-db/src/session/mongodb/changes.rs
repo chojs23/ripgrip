@@ -5,6 +5,7 @@ use bson::doc;
 use super::{Connection, commands::after};
 use crate::{
     DbError, Result,
+    session::maybe_saved,
     shell::{self, Statement},
 };
 
@@ -18,7 +19,7 @@ impl Connection {
         let has_transactions = self.stream.as_ref().is_some_and(|stream| stream.has_transactions);
         if statements.len() < 2 || !has_transactions {
             for (index, statement) in statements.iter().enumerate() {
-                self.apply_one(statement).await.map_err(|error| after(index, error))?;
+                self.apply_one(statement).await.map_err(|error| after(index, maybe_saved(error)))?;
             }
             return Ok(());
         }
@@ -39,7 +40,7 @@ impl Connection {
         self.transaction.clear();
         // The first error explains the problem. After it the server ends the transaction by itself.
         saved.map_err(|error| DbError { message: format!("Nothing was saved: {}", error.message), ..error })?;
-        ended.map(|_| ())
+        ended.map(|_| ()).map_err(maybe_saved)
     }
 
     async fn apply_one(&mut self, statement: &str) -> Result<()> {

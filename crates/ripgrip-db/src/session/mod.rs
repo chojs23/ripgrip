@@ -1543,7 +1543,7 @@ pub(crate) fn can_commit(sql: &str) -> bool {
 
 /// What the user has to know after a `COMMIT`. If the connection is gone, only the answer may be missing, and saving
 /// new rows again would make them twice.
-fn maybe_saved(error: DbError) -> DbError {
+pub(crate) fn maybe_saved(error: DbError) -> DbError {
     if error.kind != ErrorKind::Connection {
         return error;
     }
