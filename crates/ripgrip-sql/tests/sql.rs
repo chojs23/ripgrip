@@ -406,6 +406,10 @@ fn warns_about_writes_to_every_row() {
     assert_eq!(risky(script, Dialect::Postgres), ["DELETE FROM shop.b", "UPDATE c", "DELETE FROM d"]);
     let limited = "UPDATE a JOIN b ON a.id = b.id SET a.x = 1; DELETE FROM a ORDER BY id LIMIT 5";
     assert!(risky(limited, Dialect::Mysql).is_empty());
+    // `FROM` can be missing, or come after the name.
+    let short = "DELETE a; DELETE b WHERE id = 1; DELETE c FROM shop.b AS c; DELETE TOP (5) FROM d";
+    assert_eq!(risky(short, Dialect::TSql), ["DELETE a", "DELETE c"]);
+    assert_eq!(risky("DELETE QUICK FROM a; EXPLAIN ANALYZE UPDATE b SET x = 1", Dialect::Mysql).len(), 2);
 }
 
 #[test]

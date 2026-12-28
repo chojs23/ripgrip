@@ -74,16 +74,24 @@ fn writes_to_every_row(sql: &str, tokens: &[Token]) -> Vec<Warning> {
     for (index, token) in tokens.iter().enumerate() {
         // Other places of these words are no statements: `ON DELETE CASCADE`,
         // `FOR UPDATE`. A parenthesis comes before a write in or after a CTE.
-        if token.kind != TokenKind::Keyword || index > 0 && !matches!(word(index - 1).as_str(), "(" | ")") {
+        if token.kind != TokenKind::Keyword || index > 0 && !matches!(word(index - 1).as_str(), "(" | ")" | "ANALYZE") {
             continue;
         }
-        let (verb, mut name) = match (word(index).as_str(), word(index + 1).as_str()) {
-            ("UPDATE", _) => ("Changes", index + 1),
-            ("DELETE", "FROM") => ("Deletes", index + 2),
+        let verb = match word(index).as_str() {
+            "UPDATE" => "Changes",
+            "DELETE" => "Deletes",
             _ => continue,
         };
-        // `UPDATE ONLY t` in PostgreSQL, `UPDATE OR IGNORE t` in SQLite.
-        while tokens.get(name).is_some_and(|token| token.kind == TokenKind::Keyword) {
+        let mut name = index + 1;
+        // SQL Server can stop after some rows, as in `DELETE TOP (10) FROM t`.
+        if word(name) == "TOP" && tokens[name].kind == TokenKind::Keyword {
+            continue;
+        }
+        // `UPDATE ONLY t` in PostgreSQL, `UPDATE OR IGNORE t` in SQLite, and `DELETE QUICK FROM t` in
+        // MySQL. SQL Server needs no `FROM`, and `DELETE a FROM a JOIN b` names the table before it.
+        while tokens.get(name).is_some_and(|token| token.kind == TokenKind::Keyword)
+            || matches!(word(name).as_str(), "QUICK" | "LOW_PRIORITY")
+        {
             name += 1;
         }
         let Some((table, next)) = relation(sql, tokens, name) else { continue };
