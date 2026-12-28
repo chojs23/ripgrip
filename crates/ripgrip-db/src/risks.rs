@@ -355,7 +355,7 @@ impl Finder<'_> {
     }
 
     fn drop(&mut self, mut words: Words) {
-        if words.take("TABLE") {
+        if words.take("TABLE") || self.engine == Engine::Mysql && words.take("TABLES") {
             words.take("IF EXISTS");
             for table in words.tables() {
                 self.add(Some(&table), Kind::Table);
@@ -477,6 +477,15 @@ impl Finder<'_> {
         let is_online = self.is_online(&words);
         match self.engine {
             Engine::SqlServer => self.alter_in_mssql(&table, words),
+            Engine::Mysql if words.take("DROP PARTITION") || words.take("TRUNCATE PARTITION") => {
+                words.take("IF EXISTS");
+                if words.take("ALL") {
+                    self.add(Some(&table), Kind::Rows);
+                }
+                for TableName(partition) in words.tables() {
+                    self.add(Some(&table), Kind::Partition(partition.concat()));
+                }
+            }
             Engine::Mysql => {
                 // Without a new key, the server has to copy the table by itself.
                 let gets_key = words.has("PRIMARY KEY (");
@@ -546,11 +555,6 @@ impl Finder<'_> {
         if part.take("DROP") {
             if part.take("PRIMARY KEY") {
                 self.block(Some(table), Work::Rewrite, false, Some(ONLINE_TOOLS));
-            } else if part.take("PARTITION") {
-                part.take("IF EXISTS");
-                if let Some(partition) = part.name() {
-                    self.add(Some(table), Kind::Partition(partition));
-                }
             } else if !["INDEX", "KEY", "FOREIGN KEY", "CHECK", "CONSTRAINT", "SYSTEM", "PERIOD"]
                 .iter()
                 .any(|word| part.is_at(part.at, word))
@@ -601,10 +605,6 @@ impl Finder<'_> {
                 self.block(Some(table), Work::Check, false, Some(ONLINE_TOOLS));
             } else if ["STORED", "PERSISTENT", "AUTO_INCREMENT"].iter().any(|word| part.has(word)) {
                 self.block(Some(table), Work::Rewrite, false, Some(ONLINE_TOOLS));
-            }
-        } else if part.take("TRUNCATE PARTITION") {
-            if let Some(partition) = part.name() {
-                self.add(Some(table), Kind::Partition(partition));
             }
         } else if part.is_at(part.at, "CONVERT TO")
             || part.is_at(part.at, "PARTITION BY")

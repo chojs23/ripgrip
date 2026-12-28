@@ -71,7 +71,12 @@ fn knows_what_loses_data() {
         Engine::Mysql,
         &[
             ("ALTER TABLE orders DROP total, DROP INDEX i", &["All values of column total of orders are lost."]),
-            ("ALTER TABLE orders DROP PARTITION p1", &["All rows of partition p1 of orders are lost."]),
+            (
+                "ALTER TABLE orders DROP PARTITION p1, p2",
+                &["All rows of partition p1 of orders are lost.", "All rows of partition p2 of orders are lost."],
+            ),
+            ("ALTER TABLE orders TRUNCATE PARTITION ALL", &["Removes all rows from orders."]),
+            ("DROP TABLES orders", &["Drops orders with all its rows."]),
         ],
     );
     assert_said(
