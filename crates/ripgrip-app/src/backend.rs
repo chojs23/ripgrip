@@ -1289,6 +1289,13 @@ impl Actor {
             });
             let notices = self.session.as_mut().map(Session::take_notices).unwrap_or_default();
             let failed = result.is_err();
+            // The next command of the user must not run in another database without a word.
+            if result.as_ref().is_err_and(|error| error.kind == ErrorKind::Connection)
+                && let Some(loss) = self.session.as_ref().and_then(Session::loss)
+                && !self.source.engine.is_relational()
+            {
+                self.writer.write(Note::Lost(loss.into()));
+            }
             self.drop_broken(&result);
             self.emit(Event::Finished(Box::new(Execution { index, sql, window, result, notices, elapsed })));
             self.emit_transaction(Ok(()));

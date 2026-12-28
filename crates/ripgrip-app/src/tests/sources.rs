@@ -256,6 +256,26 @@ fn the_user_hears_about_a_lost_transaction_before_anything_else_runs() {
 
 #[test]
 #[ignore = "needs docker compose up"]
+fn the_user_hears_that_a_console_of_redis_is_in_its_first_database_again() {
+    let mut app = Driver::open_redis(29, &[]);
+    app.key("secondary-shift-l");
+    app.until_role(Role::Tab, "console");
+    app.type_text("CLIENT SETNAME lost\nSELECT 28");
+    app.key("secondary-a");
+    app.key("secondary-enter");
+    until_told(&mut app, "SELECT 28");
+    let clients = redis(29, "CLIENT LIST").into_iter().filter(|client| client.contains(" name=lost "));
+    let ids = clients.filter_map(|client| Some(client.split_once("id=")?.1.split_once(' ')?.0.to_owned()));
+    ids.for_each(|id| _ = redis(29, &format!("CLIENT KILL ID {id}")));
+    app.click_role(Role::Tab, "console");
+    app.key("secondary-a");
+    app.type_text("DBSIZE");
+    app.key("secondary-enter");
+    until_told(&mut app, "Commands run in the database of the data source again.");
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
 fn a_console_goes_on_after_a_commit_on_a_lost_connection() {
     let mut app = restart_with(Driver::open_postgres(), |source| {
         source.startup = "SET idle_in_transaction_session_timeout = '300ms'".into();

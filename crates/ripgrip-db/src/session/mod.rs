@@ -419,7 +419,11 @@ impl Session {
 
     /// What the user has lost if the connection is gone. `None` if a new one will do just as well.
     pub fn loss(&self) -> Option<&'static str> {
-        let lost = "The open transaction, temporary tables and settings of this session are gone.";
+        let lost = match self.engine.is_relational() {
+            true => "The open transaction, temporary tables and settings of this session are gone.",
+            // It may have been in another one since a `SELECT 3` of Redis or a `use shop` of MongoDB.
+            false => "Commands run in the database of the data source again. An open transaction is gone.",
+        };
         (!self.is_replaceable()).then_some(lost)
     }
 
