@@ -46,7 +46,8 @@ pub fn inspect(text: &str, dialect: Dialect) -> Vec<Warning> {
         }
         let sql = &text[range.clone()];
         let tokens = significant(sql, dialect);
-        let found = writes_to_every_row(sql, &tokens).into_iter().chain(comparisons_with_null(sql, &tokens, false));
+        let found =
+            writes_to_every_row(sql, &tokens, dialect).into_iter().chain(comparisons_with_null(sql, &tokens, false));
         warnings.extend(found.map(|warning| moved(warning, range.start)));
     }
     warnings.sort_by_key(|warning| warning.range.start);
@@ -64,7 +65,7 @@ fn upper(sql: &str, token: &Token) -> String {
 }
 
 /// `UPDATE` and `DELETE` without anything that picks rows.
-fn writes_to_every_row(sql: &str, tokens: &[Token]) -> Vec<Warning> {
+fn writes_to_every_row(sql: &str, tokens: &[Token], dialect: Dialect) -> Vec<Warning> {
     let word = |index: usize| tokens.get(index).map(|token| upper(sql, token)).unwrap_or_default();
     // The body of a routine or trigger is only stored here, and runs later.
     if word(0) == "CREATE" {
@@ -87,11 +88,18 @@ fn writes_to_every_row(sql: &str, tokens: &[Token]) -> Vec<Warning> {
         if word(name) == "TOP" && tokens[name].kind == TokenKind::Keyword {
             continue;
         }
-        // `UPDATE ONLY t` in PostgreSQL, `UPDATE OR IGNORE t` in SQLite, and `DELETE QUICK FROM t` in
-        // MySQL. SQL Server needs no `FROM`, and `DELETE a FROM a JOIN b` names the table before it.
-        while tokens.get(name).is_some_and(|token| token.kind == TokenKind::Keyword)
-            || matches!(word(name).as_str(), "QUICK" | "LOW_PRIORITY")
-        {
+        // `DELETE QUICK FROM t` in MySQL. Behind `FROM` or `UPDATE`, `quick` is a table there too.
+        let is_modifier = |index: usize| match word(index).as_str() {
+            "LOW_PRIORITY" => true,
+            "QUICK" => verb == "Deletes",
+            _ => false,
+        };
+        while dialect == Dialect::Mysql && is_modifier(name) {
+            name += 1;
+        }
+        // `UPDATE ONLY t` in PostgreSQL, `UPDATE OR IGNORE t` in SQLite. SQL Server needs no `FROM`, and
+        // `DELETE a FROM a JOIN b` names the table before it.
+        while tokens.get(name).is_some_and(|token| token.kind == TokenKind::Keyword) {
             name += 1;
         }
         let Some((table, next)) = relation(sql, tokens, name) else { continue };

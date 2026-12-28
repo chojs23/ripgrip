@@ -428,6 +428,11 @@ fn warns_about_writes_to_every_row() {
     let short = "DELETE a; DELETE b WHERE id = 1; DELETE c FROM shop.b AS c; DELETE TOP (5) FROM d";
     assert_eq!(risky(short, Dialect::TSql), ["DELETE a", "DELETE c"]);
     assert_eq!(risky("DELETE QUICK FROM a; EXPLAIN ANALYZE UPDATE b SET x = 1", Dialect::Mysql).len(), 2);
+    // A table can have the name of a word that MySQL knows in front of one.
+    let named = "DELETE FROM quick; UPDATE quick SET a = 1; DELETE FROM quick WHERE a = 1";
+    for dialect in [Dialect::Postgres, Dialect::Mysql] {
+        assert_eq!(risky(named, dialect), ["DELETE FROM quick", "UPDATE quick"]);
+    }
 }
 
 #[test]
