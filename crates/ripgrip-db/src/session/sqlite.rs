@@ -39,6 +39,10 @@ impl Connection {
         Canceller(self.interrupt.clone())
     }
 
+    pub fn in_transaction(&self) -> bool {
+        !self.conn.is_autocommit()
+    }
+
     /// SQLite works inside our process and blocks, so the runtime is told to move
     /// its other tasks to another thread meanwhile.
     pub fn fetch(&mut self, sql: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {

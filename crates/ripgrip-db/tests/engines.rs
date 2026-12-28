@@ -2869,6 +2869,21 @@ async fn keeping_rows_leaves_transactions_of_the_user_open() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_waits_for_its_commit_after_sqlite_has_ended_the_transaction() {
+    let fixture = Fixture::new(Server::Sqlite).await;
+    let mut session = fixture.shop().await;
+    session.set_manual(true).await.unwrap();
+    session
+        .query("INSERT OR ROLLBACK INTO customers (email) VALUES ('ada@example.com')", Window::ALL)
+        .await
+        .unwrap_err();
+    assert!(!session.in_transaction());
+    run(&mut session, "DELETE FROM customers").await;
+    session.rollback().await.unwrap();
+    assert_eq!(rows(&mut session, "SELECT email FROM customers").await.len(), 2);
+}
+
 /// Copies the certificates of a server into files. `read` is the SQL for the content of `?`.
 async fn certificates(folder: &Path, read: &str, names: [&str; 3], session: &mut Session) -> TlsFiles {
     let mut paths = Vec::new();

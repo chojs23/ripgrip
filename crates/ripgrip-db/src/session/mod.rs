@@ -1320,7 +1320,12 @@ impl Session {
         let finish = match &mut self.driver {
             Driver::Postgres(c) => c.fetch(sql, with_cursor, of_user, self.in_transaction, window, sink).await,
             Driver::Mysql(c) => c.fetch(sql, window, sink).await,
-            Driver::Sqlite(c) => c.fetch(sql, window, sink),
+            Driver::Sqlite(c) => {
+                let finish = c.fetch(sql, window, sink);
+                // Some errors end a transaction, and others keep it from ending.
+                self.in_transaction = c.in_transaction();
+                finish
+            }
             Driver::Joined(c) => c.fetch(sql, window, sink).await,
             Driver::Redis(c) => c.fetch(sql, window, sink).await,
             Driver::DynamoDb(c) => c.fetch(sql, window, sink).await,
