@@ -988,6 +988,35 @@ async fn foreign_keys_of_floats_and_times_lead_to_their_rows() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn a_virtual_foreign_key_leads_from_a_number_to_a_text() {
+    for server in [Server::Postgres, Server::Cockroach, Server::Mysql, Server::Mssql] {
+        let fixture = Fixture::new(server).await;
+        let mut session = fixture.session().await;
+        run(&mut session, "CREATE TABLE a (code varchar(9) NOT NULL PRIMARY KEY)").await;
+        run(&mut session, "CREATE TABLE b (v int)").await;
+        run(&mut session, "INSERT INTO a VALUES ('7'), ('07'), ('x')").await;
+        run(&mut session, "INSERT INTO b VALUES (7)").await;
+
+        let mut catalog = session.introspect().await.unwrap();
+        let schema = catalog.table(None, "b").unwrap().0.name.clone();
+        let key = ForeignKey {
+            name: "b_v_fk".into(),
+            columns: vec!["v".into()],
+            target_schema: schema.clone(),
+            target_table: "a".into(),
+            target_columns: vec!["code".into()],
+        };
+        catalog.set_virtual_keys(&VirtualKeys::from([(schema, [("b".to_owned(), vec![key])].into())]));
+        let result = session.query("SELECT v FROM b", Window::ALL).await.unwrap().0.remove(0);
+        let link = navigate::links(&result, server.engine(), &catalog).remove(0);
+        let condition = link.condition(|column| &result.rows[0][column]).unwrap();
+        let found = rows(&mut session, &format!("SELECT code FROM a WHERE {condition}")).await;
+        assert_eq!(found, [[Some("7".to_owned())]], "{server:?} {condition}");
+    }
+}
+
 async fn offers_what_can_stand_in_a_column(server: Server) {
     let engine = server.engine();
     let fixture = Fixture::new(server).await;

@@ -41,6 +41,14 @@ impl Link {
         let condition = |(column, other, type_name): &(usize, String, String)| match value(*column) {
             Value::Null => None,
             value => {
+                let is_text = ["char", "text", "string"].iter().any(|part| type_name.contains(part));
+                let text = match value {
+                    // Only a virtual key leads from a number to a text. Some servers do not compare these, and for
+                    // others a `07` is a 7, too. As a text, 7.00 would not be the 7 that it is for them.
+                    Value::Number(number) if is_text && !number.contains('.') => Some(Value::Text(number.clone())),
+                    _ => None,
+                };
+                let value = text.as_ref().unwrap_or(value);
                 let (left, right) = sides(self.engine, &identifier(self.engine, other), type_name, "=", value);
                 Some(format!("{left} = {right}"))
             }
