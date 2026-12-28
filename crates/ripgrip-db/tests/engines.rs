@@ -2839,6 +2839,36 @@ async fn a_role_of_mariadb_has_rights_on_the_whole_server() {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]
+async fn every_right_that_sql_server_offers_can_be_given() {
+    let fixture = Fixture::new(Server::Mssql).await;
+    let mut session = fixture.shop().await;
+    let name = format!("u{}", fixture.mark());
+    run(&mut session, &format!("CREATE USER {name} WITHOUT LOGIN")).await;
+    run(&mut session, "CREATE VIEW all_orders AS SELECT * FROM orders").await;
+    run(&mut session, "CREATE FUNCTION ids() RETURNS @ids TABLE (id int) AS BEGIN RETURN END").await;
+    let user = Grantee::Role(name);
+    let object =
+        |name: &str, kind| Securable::Object(DbObject { schema: fixture.schema.clone(), name: name.into(), kind });
+    let function = ObjectKind::Routine { kind: RoutineKind::Function, arguments: String::new() };
+    let places = [
+        Securable::Database(fixture.source.database.clone()),
+        Securable::Schema(fixture.schema.clone()),
+        object("orders", ObjectKind::Table(TableKind::Table)),
+        object("all_orders", ObjectKind::Table(TableKind::View)),
+        object("ids", function),
+    ];
+    for place in places {
+        let grants = session.grants(&place).await.unwrap();
+        let wishes = grants.privileges.iter().map(|name| ((user.clone(), name.clone()), Right::Yes));
+        let wishes: Wishes = wishes.collect();
+        session.execute(&grants.statements(Engine::SqlServer, &wishes)).await.unwrap();
+        let grants = session.grants(&place).await.unwrap();
+        assert!(wishes.keys().all(|(user, name)| grants.right(user, name) == Right::Yes), "{place:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
 async fn sql_server_refuses_with_a_notice() {
     let fixture = Fixture::new(Server::Mssql).await;
     let mut session = connect(&fixture.source).await;

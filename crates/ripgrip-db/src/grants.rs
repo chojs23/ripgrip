@@ -605,10 +605,20 @@ impl Session {
         grants.owners = facts.iter().map(|row| text(row, 1)).collect();
         // The server names all that there are for any object, but not which fit to a view, for example.
         let (scope, unfit) = match (class, kind.as_str()) {
-            (0, _) => ("DATABASE", ""),
+            (0, _) => (
+                "DATABASE",
+                "SELECT 'CREATE DATABASE' WHERE DB_NAME() <> 'master'
+                 UNION ALL
+                 SELECT name FROM (VALUES ('ADMINISTER DATABASE BULK OPERATIONS'), ('KILL DATABASE CONNECTION'),
+                                          ('ALTER ANY DATABASE EVENT SESSION')) azure (name)
+                 WHERE SERVERPROPERTY('EngineEdition') <> 5",
+            ),
             (3, _) => ("SCHEMA", ""),
-            (_, "U" | "V" | "S") => ("OBJECT", "'EXECUTE', 'RECEIVE'"),
-            (_, "IF" | "TF" | "FT") => ("OBJECT", "'EXECUTE', 'RECEIVE', 'VIEW CHANGE TRACKING'"),
+            (_, "U" | "S") => ("OBJECT", "'EXECUTE', 'RECEIVE'"),
+            (_, "V" | "IF") => ("OBJECT", "'EXECUTE', 'RECEIVE', 'UNMASK', 'VIEW CHANGE TRACKING'"),
+            (_, "TF" | "FT") => {
+                ("OBJECT", "'INSERT', 'UPDATE', 'DELETE', 'EXECUTE', 'RECEIVE', 'UNMASK', 'VIEW CHANGE TRACKING'")
+            }
             _ => ("OBJECT", "'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'RECEIVE', 'UNMASK', 'VIEW CHANGE TRACKING'"),
         };
         let unfit = if unfit.is_empty() { "''" } else { unfit };
