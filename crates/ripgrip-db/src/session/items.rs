@@ -143,7 +143,11 @@ impl Items {
                 let mut file = file.into_inner().map_err(std::io::IntoInnerError::into_error)?;
                 file.rewind()?;
                 for line in BufReader::new(file).lines() {
-                    if pass(serde_json::from_str(&line?)?)? == Flow::Stop {
+                    let line = line?;
+                    // A document can have 180 levels, and each of them takes several here.
+                    let mut item = serde_json::Deserializer::from_str(&line);
+                    item.disable_recursion_limit();
+                    if pass(Vec::deserialize(&mut item)?)? == Flow::Stop {
                         break;
                     }
                 }

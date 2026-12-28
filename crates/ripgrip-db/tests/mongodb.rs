@@ -415,6 +415,15 @@ async fn writes_statements_for_a_collection() {
 
 #[tokio::test]
 #[ignore = "needs docker compose up"]
+async fn reads_all_documents_with_many_levels() {
+    let document = format!("{}1{}", "{a: ".repeat(90), "}".repeat(90));
+    let mut session = with_documents("deep", &format!("{{_id: 1, deep: {document}}}")).await;
+    let found = rows(&mut session, "db.orders.find()", Window::ALL).await;
+    assert_eq!(found.rows[0][1].display().unwrap(), format!("{}1{}", "{\"a\":".repeat(90), "}".repeat(90)));
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
 async fn takes_1_for_true_in_options() {
     let mut session = with_documents("switched", "{_id: 1}, {_id: 2}, {_id: 3}").await;
     for (change, expected) in [("update({}, {$set: {a: 1}}, {multi: 1})", 3), ("remove({}, {justOne: 1})", 1)] {
