@@ -6,22 +6,81 @@ use ripgrip_sql::{
 };
 
 use super::{Change, Writer};
-use crate::complete::identifier;
+use crate::{Engine, complete::identifier};
 
 /// Operators of comparisons, with those that mean the same when both sides change places.
 const COMPARISONS: &[(&str, &str)] =
     &[("=", "="), ("<>", "<>"), ("!=", "!="), ("<", ">"), (">", "<"), ("<=", ">="), (">=", "<=")];
+
+/// Other operators with a sign that is also one of a comparison. The first that fits is meant.
+const LONGER: &[&str] =
+    &["<=>", "->>", "->", "<<", ">>", "||", "&&", ":=", "==", "<>", "!=", "<=", ">=", "!<", "!>", "=>", "@>", "<@"];
 
 impl Writer<'_, '_> {
     /// Whether a value goes on at this token, as with the plus in `a + 1`.
     fn goes_on(&self, index: usize) -> bool {
         let outline = self.outline;
         let Some(token) = outline.tokens.get(index) else { return false };
-        let is_calculation =
-            token.kind == TokenKind::Operator && !outline.is_any(index, &["(", ")", ",", "<", ">", "=", "!", ";"]);
+        let is_calculation = token.kind == TokenKind::Operator && !self.compares(index);
         // `a DIV b` and `a COLLATE b`. An alias comes after the value.
         let is_word = outline.is_name(index) && outline.role(index) == Role::Used;
         is_calculation || is_word || outline.is_any(index, &["COLLATE", "INTERVAL", "ESCAPE"])
+    }
+
+    /// The whole operator around a token of it. The lexer takes them apart.
+    fn sign(&self, index: usize) -> Option<Span> {
+        let outline = self.outline;
+        let is_part = |index: usize| {
+            outline.tokens.get(index).is_some_and(|token| token.kind == TokenKind::Operator)
+                && !outline.is_any(index, &["[", "]", "::", ":::"])
+        };
+        let joins = |index: usize| is_part(index) && outline.tokens[index - 1].end == outline.tokens[index].start;
+        if !is_part(index) {
+            return None;
+        }
+        let start = (0..=index).rev().find(|index| *index == 0 || !(joins(*index) && is_part(index - 1)))?;
+        let end = (index + 1..outline.tokens.len()).find(|index| !joins(*index)).unwrap_or(outline.tokens.len());
+        if self.engine.is_postgres_like() {
+            // Everybody can add operators there. One ends in a sign of a number only with one of these in it.
+            let is_own = outline.slice(&(start..end)).contains(['~', '!', '@', '#', '%', '^', '&', '|', '`', '?']);
+            let is_sign = |last: &usize| !is_own && *last > start + 1 && outline.is_any(last - 1, &["-", "+"]);
+            let end = std::iter::successors(Some(end), |end| Some(end - 1)).find(|end| !is_sign(end))?;
+            return Some(if index < end { start..end } else { index..index + 1 });
+        }
+        let mut at = start;
+        loop {
+            let rest = outline.slice(&(at..end));
+            let length = LONGER.iter().find(|sign| rest.starts_with(**sign)).map_or(1, |sign| sign.len());
+            if index < at + length {
+                return Some(at..at + length);
+            }
+            at += length;
+        }
+    }
+
+    /// Whether an operator only compares the values on both sides of it.
+    fn compares(&self, index: usize) -> bool {
+        self.sign(index).is_some_and(|sign| {
+            let sign = self.outline.slice(&sign);
+            matches!(sign, "==" | "<=>") || COMPARISONS.iter().any(|(own, _)| *own == sign)
+        })
+    }
+
+    /// Whether something next to a value takes it before `||` does.
+    pub(super) fn is_bound(&self, value: usize) -> bool {
+        let outline = self.outline;
+        let binds = |index: usize| {
+            let is_joint = self.sign(index).is_some_and(|sign| outline.slice(&sign) == "||");
+            let is_sign = outline.tokens.get(index).is_some_and(|token| token.kind == TokenKind::Operator);
+            let is_other = is_joint || self.compares(index) || outline.is_any(index, &["[", "]"]);
+            is_sign && !is_other || outline.is_any(index, &["COLLATE", "AT"])
+        };
+        value > 0 && binds(value - 1) || binds(value + 1)
+    }
+
+    /// Whether this is a token of `->` or `->>`.
+    pub(super) fn is_arrow(&self, index: usize) -> bool {
+        self.sign(index).is_some_and(|sign| matches!(self.outline.slice(&sign), "->" | "->>"))
     }
 
     /// Where the value that ends at this token starts: a name with its table, a call, or
@@ -40,13 +99,20 @@ impl Writer<'_, '_> {
             if start > 0 && outline.is_name(start - 1) {
                 start -= 1;
             }
-        } else if outline.tokens[last].kind == TokenKind::Operator {
+        } else if outline.tokens[last].kind == TokenKind::Operator || outline.is(last, "END") {
             return None;
         }
         while start >= 2 && outline.is(start - 1, ".") && outline.is_name(start - 2) {
             start -= 2;
         }
-        Some(start)
+        // `(row).name` in PostgreSQL, and `INTERVAL 1 DAY` or `DATE '2024-01-01'`
+        let is_part = |before: usize| {
+            let is_value = matches!(outline.tokens[before].kind, TokenKind::Number | TokenKind::String);
+            is_value
+                || outline.is_name(before) && outline.role(before) == Role::Used
+                || outline.is_any(before, &[".", ")"])
+        };
+        (start == 0 || !is_part(start - 1)).then_some(start)
     }
 
     /// The end of the value that starts at this token, in the same way.
@@ -77,15 +143,8 @@ impl Writer<'_, '_> {
 
     /// The operator of the comparison at a token, which can have more than one character.
     fn operator(&self, index: usize) -> Option<Span> {
-        let outline = self.outline;
-        let is_part = |index: usize| outline.is_any(index, &["<", ">", "=", "!"]);
-        let joins = |index: usize| is_part(index) && outline.tokens[index - 1].end == outline.tokens[index].start;
-        if !is_part(index) {
-            return None;
-        }
-        let start = (1..=index).rev().find(|index| !(joins(*index) && is_part(index - 1)))?;
-        let end = (index + 1..outline.tokens.len()).find(|index| !joins(*index)).unwrap_or(outline.tokens.len());
-        COMPARISONS.iter().any(|(operator, _)| outline.slice(&(start..end)) == *operator).then_some(start..end)
+        let sign = self.sign(index)?;
+        COMPARISONS.iter().any(|(operator, _)| self.outline.slice(&sign) == *operator).then_some(sign)
     }
 
     /// A comparison as its left side, its operator and its right side. It has to be all of `span`.
@@ -114,7 +173,10 @@ impl Writer<'_, '_> {
         around.extend(query.sources.iter().filter_map(|source| source.join.as_ref()?.on.clone()));
         let span = around.into_iter().filter(|span| span.contains(&self.index)).min_by_key(Span::len)?;
 
-        let other = if word == "OR" { "AND" } else { "OR" };
+        if word == "OR" {
+            return self.alternatives(span);
+        }
+        let other = "OR";
         let is_here = |parts: &[Span]| parts.iter().any(|part| part.contains(&self.index));
         let mut parts = Vec::new();
         let mut start = span.start;
@@ -140,6 +202,24 @@ impl Writer<'_, '_> {
         is_here(&parts).then_some(parts)
     }
 
+    /// The conditions around the caret between `OR`, without those that are more than one. `AND`
+    /// comes first in `a OR b AND c`.
+    fn alternatives(&self, span: Span) -> Option<Vec<Span>> {
+        let outline = self.outline;
+        let mut runs: Vec<Vec<Span>> = vec![Vec::new()];
+        let mut start = span.start;
+        let ends = outline.top_level(span.clone()).filter(|index| outline.is(*index, "OR")).chain([span.end]);
+        for end in ends {
+            if outline.top_level(start..end).any(|index| outline.is(index, "AND")) {
+                runs.push(Vec::new());
+            } else {
+                runs.last_mut()?.push(start..end);
+            }
+            start = end + 1;
+        }
+        runs.into_iter().find(|run| run.iter().any(|part| part.contains(&self.index)))
+    }
+
     pub(super) fn flip(&self) -> Option<Change> {
         let outline = self.outline;
         let near = [self.index, self.index + 1, self.index.wrapping_sub(1)];
@@ -160,6 +240,20 @@ impl Writer<'_, '_> {
         let end = self.value_after(operator.end)?;
         let (left, right) = (start..operator.start, operator.end..end);
         if outline.is(left.start, "NULL") || outline.is(right.start, "NULL") {
+            return None;
+        }
+        // SQL Server gives a value a name with `SELECT name = value`.
+        let is_item = outline.clause_at(query, start).is_some_and(|clause| {
+            clause.kind == ClauseKind::Select
+                && outline.list(clause.body.clone()).iter().any(|part| part.start == start)
+        });
+        if self.engine == Engine::SqlServer && is_item {
+            return None;
+        }
+        // In `a = b = c` and `a = b LIKE c` it only compares with a part of what is there.
+        let others = ["LIKE", "ILIKE", "IN", "BETWEEN", "IS", "SIMILAR", "REGEXP", "RLIKE", "GLOB", "MATCH", "NOT"];
+        let goes_further = |index: usize| self.compares(index) || outline.is_any(index, &others);
+        if start > 0 && goes_further(start - 1) && !outline.is(start - 1, "NOT") || goes_further(end) {
             return None;
         }
         let text = format!("{} {turned} {}", outline.slice(&right), outline.slice(&left));
@@ -190,6 +284,10 @@ impl Writer<'_, '_> {
             return None;
         }
         let left = self.value_before(word - 1 - usize::from(is_not))?..word - usize::from(is_not);
+        // `PIVOT (count(id) FOR city IN (…))`
+        if left.start > 0 && outline.is(left.start - 1, "FOR") {
+            return None;
+        }
         let (sign, joint) = if is_not { ("<>", "AND") } else { ("=", "OR") };
         let parts: Vec<String> =
             values.iter().map(|value| format!("{} {sign} {}", outline.slice(&left), outline.slice(value))).collect();
@@ -224,6 +322,9 @@ impl Writer<'_, '_> {
         let (value, low, high) =
             (outline.slice(&(start..word)), outline.slice(&(word + 1..and)), outline.slice(&(and + 1..end)));
         let text = format!("{value} >= {low} {} {value} <= {high}", self.word("AND"));
+        // `NOT` would take only the first one.
+        let is_inside = start > 0 && outline.is(start - 1, "NOT") || outline.is(end, "IS") || self.compares(end);
+        let text = if is_inside { format!("({text})") } else { text };
         Some(Change::new("Replace BETWEEN with two comparisons", vec![self.replace(start..end, text)]))
     }
 
@@ -254,10 +355,16 @@ impl Writer<'_, '_> {
 
     pub(super) fn on_to_using(&self) -> Option<Change> {
         let outline = self.outline;
+        if self.engine == Engine::SqlServer {
+            return None;
+        }
         let (query, position) = self.source()?;
         let own = &outline.queries[query];
         let on = own.sources[position].join.as_ref()?.on.clone()?;
         let label = outline.label(&own.sources[position])?;
+        if self.has_plain_star(query) {
+            return None;
+        }
         let mut columns = Vec::new();
         let mut start = on.start;
         let ends = outline.top_level(on.clone()).filter(|index| outline.is(*index, "AND")).chain([on.end]);
@@ -269,6 +376,14 @@ impl Writer<'_, '_> {
             if !same || !sides.any(|side| outline.name(side).eq_ignore_ascii_case(&label)) {
                 return None;
             }
+            // With more than one of them, it would not be clear which one is meant.
+            let has = |source: &usize| match self.names.fields(query, *source) {
+                Some(fields) => fields.iter().any(|field| field.is(&outline.name(left.end - 1))),
+                None => true,
+            };
+            if (0..position).filter(has).count() != 1 {
+                return None;
+            }
             columns.push(outline.str(left.end - 1));
             start = end + 1;
         }
@@ -276,11 +391,19 @@ impl Writer<'_, '_> {
         Some(Change::new("Replace ON with USING", vec![self.replace(on.start - 1..on.end, text)]))
     }
 
+    /// Whether the result has every column of the sources. `USING` makes one column out of two.
+    fn has_plain_star(&self, query: usize) -> bool {
+        self.outline.queries[query].items.iter().any(|item| item.is_star && item.value.len() == 1)
+    }
+
     pub(super) fn using_to_on(&self) -> Option<Change> {
         let outline = self.outline;
         let (query, position) = self.source()?;
         let own = &outline.queries[query];
         let columns = own.sources[position].join.as_ref()?.using.as_ref()?;
+        if self.has_plain_star(query) {
+            return None;
+        }
         let label = |source: usize| self.label(query, source);
         let joined = label(position)?;
         let mut parts = Vec::new();
@@ -302,8 +425,11 @@ impl Writer<'_, '_> {
                     && outline.query_at(*index) == Some(query)
                     && outline.name(*index).eq_ignore_ascii_case(&name)
             };
-            let free = own.span.clone().filter(is_free);
-            edits.extend(free.map(|index| self.insert(self.start(index), format!("{other}."))));
+            let free: Vec<usize> = own.span.clone().filter(is_free).collect();
+            if !free.is_empty() && self.is_merged(query, &name) {
+                return None;
+            }
+            edits.extend(free.into_iter().map(|index| self.insert(self.start(index), format!("{other}."))));
         }
         let word = columns.first()? - 2;
         let end = outline.close(word + 1) + 1;

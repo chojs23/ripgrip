@@ -1,6 +1,9 @@
 //! Other ways to write a value.
 
-use ripgrip_sql::{Edit, TokenKind, outline::Span};
+use ripgrip_sql::{
+    Edit, TokenKind,
+    outline::{Role, Span},
+};
 
 use super::{Change, Writer};
 use crate::Engine;
@@ -224,13 +227,19 @@ impl Writer<'_, '_> {
             Engine::SqlServer => (&["+"], "' + '"),
             _ => (&["|", "|"], "' || '"),
         };
+        // There, `||` is another word for `OR`.
+        let has_sign = self.engine != Engine::Mysql;
         let second = |first: usize| first + 1 + sign.len();
         let is_pair = |index: &usize| {
             let has_sign = || sign.iter().enumerate().all(|(place, sign)| outline.is(index + 1 + place, sign));
             is_text(*index) && has_sign() && is_text(second(*index))
         };
+        let is_free = |first: &usize| {
+            let end = second(*first) + 1;
+            !self.is_bound(*first) && !outline.is(end, "::") && !self.is_bound(end - 1)
+        };
         // Typing goes on at the end of the first one.
-        if let Some(first) = near.into_iter().find(is_pair) {
+        if let Some(first) = near.into_iter().find(is_pair).filter(|_| has_sign).filter(is_free) {
             let edit = Edit { range: self.end(first) - 1..self.start(second(first)) + 1, text: String::new() };
             return Some(Change::new("Join the two texts", vec![edit]));
         }
@@ -240,17 +249,23 @@ impl Writer<'_, '_> {
         let (start, end) = (self.start(self.index), self.end(self.index));
         let caret = self.caret.filter(|caret| start + 1 < *caret && *caret < end - 1)?;
         // In `DATE '2024-01-01'` it is a part of a value.
-        let is_typed = self.index > 0
-            && (outline.is_name(self.index - 1) || outline.is_any(self.index - 1, &["DATE", "TIME", "INTERVAL"]));
+        let is_typed = outline.role(self.index) != Role::Used
+            || self.index > 0
+                && (outline.is_name(self.index - 1) || outline.is_any(self.index - 1, &["DATE", "TIME", "INTERVAL"]));
         let before = &outline.text[start + 1..caret];
         // Dates and numbers are no texts in truth.
         let has_letters = outline.text[start..end].contains(char::is_alphabetic);
         let is_inside_sign = before.chars().rev().take_while(|c| matches!(c, '\'' | '\\')).count() % 2 == 1;
-        if !has_letters || is_typed || is_inside_sign || outline.is(self.index + 1, "::") {
+        // `data->'$.a'` of MySQL takes nothing else.
+        let is_path = self.engine == Engine::Mysql && self.index > 0 && self.is_arrow(self.index - 1);
+        if !has_letters || is_typed || is_inside_sign || is_path || outline.is(self.index + 1, "::") {
             return None;
         }
         let edits = match self.engine {
             Engine::Mysql => vec![self.insert(start, "concat("), self.insert(caret, "', '"), self.insert(end, ")")],
+            _ if self.is_bound(self.index) => {
+                vec![self.insert(start, "("), self.insert(caret, joined), self.insert(end, ")")]
+            }
             _ => vec![self.insert(caret, joined)],
         };
         Some(Change::new("Split the text here", edits))

@@ -639,6 +639,15 @@ fn writes_conditions_in_another_way() {
         ),
         "select coalesce(city, '-') from customers"
     );
+    // `AND` and `NOT` take only what is next to them.
+    assert_eq!(
+        rewritten("select 1 from orders where id = 1 or id |= 2 or id = 3 and total > 1", "Replace OR with IN"),
+        "select 1 from orders where id in (1, 2) or id = 3 and total > 1"
+    );
+    assert_eq!(
+        rewritten("select 1 from orders where not total| between 1 and 5", "Replace BETWEEN with two comparisons"),
+        "select 1 from orders where not (total >= 1 and total <= 5)"
+    );
 }
 
 #[test]
@@ -691,6 +700,10 @@ fn writes_values_in_another_way() {
     );
     assert_eq!(rewritten("select 'one |two'", "Split the text here"), "select 'one ' || 'two'");
     assert_eq!(rewritten("select 'on|e ' || 'two'", "Join the two texts"), "select 'one two'");
+    assert_eq!(
+        rewritten("select name ~ '^a|b' from customers", "Split the text here"),
+        "select name ~ ('^a' || 'b') from customers"
+    );
     assert_eq!(changed(Engine::Mysql, "select 'one |two'", "Split the text here"), "select concat('one ', 'two')");
 }
 
