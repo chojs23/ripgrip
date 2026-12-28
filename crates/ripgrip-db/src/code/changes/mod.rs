@@ -12,7 +12,7 @@ use std::ops::Range;
 
 use ripgrip_sql::{
     Edit,
-    outline::{ClauseKind, Outline, Span},
+    outline::{Clause, ClauseKind, Outline, Span},
     statement_at,
 };
 
@@ -61,17 +61,27 @@ fn affected_rows(engine: Engine, outline: &Outline) -> Option<String> {
     if !is_whole || !outline.is_any(own.span.start, &["UPDATE", "DELETE"]) {
         return None;
     }
-    let target = &own.clauses.iter().find(|clause| clause.kind == ClauseKind::Target)?.body;
+    let target = own.clauses.iter().find(|clause| clause.kind == ClauseKind::Target)?;
     let label = outline.label(&own.sources[own.target?])?;
     // What comes in front, such as `WITH`, stays.
     let with = outline.slice(&(0..own.span.start));
     let with = if with.is_empty() { String::new() } else { format!("{with} ") };
-    let mut sql = format!("{with}SELECT {}.* FROM {}", identifier(engine, &label), outline.slice(target));
+    let has = |word: &str| target.head.clone().find(|index| outline.is(*index, word));
+    let top = has("TOP").map(|top| format!("{} ", outline.slice(&(top..outline.top_end(top)))));
+    let only = if has("ONLY").is_some() { "ONLY " } else { "" };
+    let mut sql = format!("{with}SELECT {}{}.* FROM ", top.unwrap_or_default(), identifier(engine, &label));
+    // `UPDATE a SET … FROM orders a` names a table from there.
+    let place = own.sources[own.target?].span.start;
+    let is_from = |clause: &&Clause| clause.kind == ClauseKind::From && clause.body.contains(&place);
+    match own.clauses.iter().find(is_from) {
+        Some(from) => sql.push_str(outline.slice(&from.body)),
+        None => sql.push_str(&format!("{only}{}", outline.slice(&target.body))),
+    }
     for clause in &own.clauses {
         let body = outline.slice(&clause.body);
         match clause.kind {
             // The other tables of `UPDATE … FROM` and `DELETE … USING`.
-            ClauseKind::From => sql.push_str(&format!(", {body}")),
+            ClauseKind::From if !is_from(&clause) => sql.push_str(&format!(", {body}")),
             ClauseKind::Where | ClauseKind::Order | ClauseKind::Limit => {
                 sql.push_str(&format!(" {} {body}", outline.slice(&clause.head)));
             }
@@ -141,7 +151,16 @@ impl Writer<'_, '_> {
     }
 
     fn replace(&self, span: Span, text: impl Into<String>) -> Edit {
-        Edit { range: self.outline.range(&span), text: text.into() }
+        let (range, mut text) = (self.outline.range(&span), text.into());
+        // `SELECT*FROM t` needs no blanks, but words in the place of the star do.
+        let is_word = |letter: Option<char>| letter.is_some_and(|letter| letter.is_alphanumeric() || letter == '_');
+        if is_word(text.chars().next()) && is_word(self.outline.text[..range.start].chars().next_back()) {
+            text.insert(0, ' ');
+        }
+        if is_word(text.chars().next_back()) && is_word(self.outline.text[range.end..].chars().next()) {
+            text.push(' ');
+        }
+        Edit { range, text }
     }
 
     fn insert(&self, at: usize, text: impl Into<String>) -> Edit {

@@ -695,6 +695,16 @@ fn writes_results_and_rows_in_another_way() {
         rewritten(&update.replace("set", "set|"), "Write a SELECT for its rows"),
         format!("SELECT o.* FROM orders o, customers c where c.id = o.customer_id;\n{update}")
     );
+    let limited = "DELETE TOP (5) FROM orders WHERE id > 1";
+    assert_eq!(
+        changed(Engine::SqlServer, &limited.replace("DELETE", "DELETE|"), "Write a SELECT for its rows"),
+        format!("SELECT TOP (5) orders.* FROM orders WHERE id > 1;\n{limited}")
+    );
+    let joined = "update orders o join (select 1 as id) c on c.id = o.id set o.placed = null";
+    assert_eq!(
+        changed(Engine::Mysql, &joined.replace("set", "set|"), "Write a SELECT for its rows"),
+        format!("SELECT o.* FROM orders o join (select 1 as id) c on c.id = o.id;\n{joined}")
+    );
 }
 
 #[test]
