@@ -457,6 +457,23 @@ async fn a_definition_of_postgres_makes_the_same_object_again() {
     assert_eq!(rows(&mut session, indexes).await, [[Some("1".into())]]);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn a_definition_of_mysql_has_the_triggers_in_the_order_in_which_they_run() {
+    for server in [Server::Mysql, Server::Mariadb] {
+        let fixture = Fixture::new(server).await;
+        let mut session = connect(&fixture.source).await;
+        run(&mut session, "CREATE TABLE sums (total INT)").await;
+        for (name, sql) in [("set_it", "SET new.total = 1"), ("double_it", "SET new.total = new.total * 2")] {
+            run(&mut session, &format!("CREATE TRIGGER {name} BEFORE INSERT ON sums FOR EACH ROW {sql}")).await;
+        }
+        let object =
+            DbObject { schema: fixture.schema.clone(), name: "sums".into(), kind: ObjectKind::Table(TableKind::Table) };
+        let ddl = session.ddl(&object).await.unwrap();
+        assert!(ddl.find("set_it") < ddl.find("double_it"), "{ddl}");
+    }
+}
+
 async fn explains_a_statement(server: Server) {
     let engine = server.engine();
     let fixture = Fixture::new(server).await;

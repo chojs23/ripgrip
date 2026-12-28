@@ -222,7 +222,8 @@ impl Session {
             let quote = |text: &str| literal(engine, &Value::Text(text.to_owned()));
             let triggers = format!(
                 "SELECT TRIGGER_NAME FROM information_schema.TRIGGERS
-                 WHERE EVENT_OBJECT_SCHEMA = {} AND EVENT_OBJECT_TABLE = {} ORDER BY 1",
+                 WHERE EVENT_OBJECT_SCHEMA = {} AND EVENT_OBJECT_TABLE = {}
+                 ORDER BY ACTION_TIMING, EVENT_MANIPULATION, ACTION_ORDER",
                 quote(&object.schema),
                 quote(&object.name)
             );
