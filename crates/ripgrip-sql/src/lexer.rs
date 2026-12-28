@@ -94,6 +94,10 @@ impl Lexer<'_> {
             b'`' if !postgres && !tsql => (QuotedIdent, self.quoted(pos, b'`', false)),
             b'[' if tsql || self.dialect == Dialect::Sqlite => (QuotedIdent, self.quoted(pos, b']', false)),
             b'e' | b'E' if postgres && peek == b'\'' => (String, self.quoted(pos + 1, b'\'', true)),
+            // `U&'\0061'` in PostgreSQL
+            b'u' | b'U' if postgres && peek == b'&' && self.bytes.get(pos + 2) == Some(&b'\'') => {
+                (String, self.quoted(pos + 2, b'\'', false))
+            }
             // Without the N, letters that the code page does not have get lost.
             b'n' | b'N' if tsql && peek == b'\'' => (String, self.quoted(pos + 1, b'\'', false)),
             // `#name` is a table for this session, and `##name` one for all.
@@ -109,8 +113,13 @@ impl Lexer<'_> {
                 None => (Param, self.scan(pos + 1, |c| c.is_ascii_digit())),
             },
 
+            // MySQL has names such as `2fa_codes`.
+            b'0'..=b'9' if mysql && self.number(pos) < self.scan(pos, is_word_byte) => {
+                (Ident, self.scan(pos, is_word_byte))
+            }
             b'0'..=b'9' => (Number, self.number(pos)),
-            b'.' if peek.is_ascii_digit() => (Number, self.number(pos)),
+            // In `codes.2fa` it stands before a name.
+            b'.' if peek.is_ascii_digit() && !(mysql && self.is_glued(pos)) => (Number, self.number(pos)),
             b'(' | b')' | b',' | b';' | b'.' => (Punct, pos + 1),
             // SQLite also has `?1` and `$name`.
             b'?' if self.dialect == Dialect::Sqlite => (Param, self.scan(pos + 1, |c| c.is_ascii_digit())),
@@ -120,6 +129,14 @@ impl Lexer<'_> {
             b':' if postgres && self.text[pos..].starts_with(":::") => (Operator, pos + 3),
             // `::` is a Postgres cast. A single colon starts a named parameter.
             b':' if peek == b':' => (Operator, pos + 2),
+            // Variables of MySQL, as in `@shop.total` and `` @`a b` ``. In `'a'@'b'` it is about a user.
+            b'@' if mysql && matches!(peek, b'\'' | b'"' | b'`') && !self.is_glued(pos) => {
+                (Param, self.quoted(pos + 1, peek, false))
+            }
+            // The dot of `@@global.sort_buffer_size` stands between two names.
+            b'@' if mysql && is_word_byte(peek) && (pos == 0 || self.bytes[pos - 1] != b'@') => {
+                (Param, self.scan(pos + 1, |b| b == b'.' || is_word_byte(b)))
+            }
             // PartiQL has it between the names and values of a map, as in `{'a':true}`.
             b':' | b'@' if is_word_byte(peek) && self.dialect != Dialect::PartiQl => {
                 (Param, self.scan(pos + 1, is_word_byte))
@@ -142,6 +159,11 @@ impl Lexer<'_> {
 
     fn scan(&self, start: usize, accept: impl Fn(u8) -> bool) -> usize {
         self.bytes[start..].iter().position(|&b| !accept(b)).map_or(self.text.len(), |n| start + n)
+    }
+
+    /// Whether something stands right before this place.
+    fn is_glued(&self, pos: usize) -> bool {
+        pos > 0 && (is_word_byte(self.bytes[pos - 1]) || matches!(self.bytes[pos - 1], b'\'' | b'"' | b'`'))
     }
 
     fn line_end(&self, start: usize) -> usize {
@@ -205,7 +227,19 @@ impl Lexer<'_> {
         if self.bytes[start] == b'0' && matches!(self.bytes.get(start + 1), Some(b'x' | b'X')) {
             return self.scan(start + 2, |b| b.is_ascii_hexdigit());
         }
-        let mut end = self.scan(start, |b| b.is_ascii_digit() || b == b'.');
+        // `0b101`, and `0o17` in PostgreSQL
+        let letters: &[u8] = match self.dialect {
+            Dialect::Postgres => b"bBoO",
+            Dialect::Mysql => b"b",
+            _ => b"",
+        };
+        let is_letter = |letter: &u8| letters.contains(letter);
+        if self.bytes[start] == b'0' && self.bytes.get(start + 1).is_some_and(is_letter) {
+            return self.scan(start + 2, |b| b.is_ascii_digit() || b == b'_');
+        }
+        // `1_000`
+        let has_groups = matches!(self.dialect, Dialect::Postgres | Dialect::Sqlite);
+        let mut end = self.scan(start, |b| b.is_ascii_digit() || b == b'.' || b == b'_' && has_groups);
         if matches!(self.bytes.get(end), Some(b'e' | b'E')) {
             let sign = usize::from(matches!(self.bytes.get(end + 1), Some(b'+' | b'-')));
             if self.bytes.get(end + 1 + sign).is_some_and(u8::is_ascii_digit) {

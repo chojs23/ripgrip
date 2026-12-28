@@ -30,6 +30,24 @@ fn tokens_cover_the_whole_text() {
 }
 
 #[test]
+fn reads_names_and_numbers_as_each_server_does() {
+    let tokens = |text: &str, dialect| {
+        let all = tokenize(text, dialect).into_iter().filter(|token| !token.is_trivia());
+        all.map(|token| (token.kind, text[token.range()].to_owned())).collect::<Vec<_>>()
+    };
+    let token = |kind, text: &str| (kind, text.to_owned());
+    let (name, number, dot) = (TokenKind::Ident, TokenKind::Number, token(TokenKind::Punct, "."));
+    assert_eq!(
+        tokens("codes.2fa 1st", Dialect::Mysql),
+        [token(name, "codes"), dot, token(name, "2fa"), token(name, "1st")]
+    );
+    assert_eq!(tokens("1.5 .5 1e5 0x1F", Dialect::Mysql), ["1.5", ".5", "1e5", "0x1F"].map(|text| token(number, text)));
+    assert_eq!(tokens("@a.b @`c d`", Dialect::Mysql), ["@a.b", "@`c d`"].map(|text| token(TokenKind::Param, text)));
+    assert_eq!(tokens("1_000 0b101", Dialect::Postgres), ["1_000", "0b101"].map(|text| token(number, text)));
+    assert_eq!(tokens("U&'\\0061'", Dialect::Postgres), [token(TokenKind::String, "U&'\\0061'")]);
+}
+
+#[test]
 fn splits_a_script_around_literals_and_comments() {
     let script = "select ';' as a; -- not; here\nselect 2;\n\n/* ; */ select 3";
     assert_eq!(statements(script, Dialect::Postgres), ["select ';' as a", "select 2", "select 3"]);
