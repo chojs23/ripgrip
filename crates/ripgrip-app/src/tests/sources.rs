@@ -315,3 +315,22 @@ fn a_server_that_becomes_a_file_has_no_tunnel_and_no_passwords() {
     app.until_role(Role::TreeItem, "orders");
     assert!(Secret::ALL.into_iter().all(|secret| secrets.get(server.id, secret).unwrap().is_none()));
 }
+
+#[test]
+#[ignore = "needs docker compose up"]
+fn a_connection_is_tested_before_its_password_leaves_the_keychain() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut source = DataSource::new(Engine::Postgres);
+    (source.name, source.host, source.port) = ("server".into(), "127.0.0.1".into(), 55432);
+    (source.user, source.database) = ("postgres".into(), "ripgrip".into());
+    Store::new(folder.path()).save_sources(std::slice::from_ref(&source)).unwrap();
+    let secrets = SharedSecrets::default();
+    secrets.set(source.id, Secret::Password, "ripgrip").unwrap();
+    let mut app = Driver::start_with(folder, secrets.clone());
+    app.choose_in_menu(Role::TreeItem, "server", "Properties…");
+    app.click_role(Role::CheckBox, "Save passwords in the system keychain");
+    app.click("Test Connection");
+    app.until_label("Connection works");
+    app.click("OK");
+    assert_eq!(secrets.get(source.id, Secret::Password).unwrap(), None);
+}

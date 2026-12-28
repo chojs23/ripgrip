@@ -431,7 +431,9 @@ impl SourceForm {
     }
 
     fn run_test(&mut self, cx: &mut Context<Self>) {
-        let job = self.backend.test(&self.settings(cx), self.passwords(cx));
+        // The passwords only move with OK. Until then, they are where the saved settings say.
+        let source = DataSource { save_password: self.saved.save_password, ..self.settings(cx) };
+        let job = self.backend.test(&source, self.passwords(cx));
         self.test = Test::Running(cx.spawn(async move |form, cx| {
             if let Ok(result) = job.await {
                 let _ = form.update(cx, |form, cx| {
