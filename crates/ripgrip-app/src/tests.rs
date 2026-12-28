@@ -703,7 +703,8 @@ fn an_sql_file_is_opened_run_and_saved() {
     app.key("secondary-enter");
     app.until_role(Role::ColumnHeader, "name");
 
-    app.key("secondary-down");
+    app.key("down");
+    app.key("end");
     app.type_text(" AND id = 1");
     app.until_role(Role::Tab, "report.sql •");
     app.screenshot("file");
