@@ -932,7 +932,9 @@ impl<'a> Outline<'a> {
                     names.push(name);
                     index = name + 1;
                 }
-                let is_write = self.is_any(self.queries[query].span.start, &["INSERT", "REPLACE"]) && number == 0;
+                // MySQL gives a name to the new row before this.
+                let is_first = self.queries[query].sources.iter().all(|source| source.origin == Origin::NewRow);
+                let is_write = self.is_any(self.queries[query].span.start, &["INSERT", "REPLACE"]) && is_first;
                 if self.is(index, "(") && !is_write {
                     let close = self.close(index).min(span.end);
                     self.read_groups(index..close, query);

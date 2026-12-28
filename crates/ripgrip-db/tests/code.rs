@@ -207,6 +207,8 @@ fn knows_the_row_that_an_insert_wants_to_add() {
     let named =
         "insert into customers (id, name) values (1, 'a') as new (i, n) on duplicate key update name = new.n, city = i";
     assert_eq!(problems(named), [""; 0]);
+    let wrong = "insert into customers (id, nme) values (1, 'a') as new on duplicate key update name = new.name";
+    assert_eq!(problems(wrong), ["nme: customers has no column nme."]);
     let read = "insert into customers (id) select o.id from orders o on duplicate key update city = o.placed";
     assert_eq!(problems(read), [""; 0]);
     assert_eq!(
