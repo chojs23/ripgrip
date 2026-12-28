@@ -415,6 +415,20 @@ async fn writes_statements_for_a_collection() {
 
 #[tokio::test]
 #[ignore = "needs docker compose up"]
+async fn counts_with_the_options_of_the_call() {
+    let mut session = with_documents("counted", "{_id: 1}, {_id: 2}, {_id: 3}").await;
+    for (count, expected) in [
+        ("count({}, {limit: 2})", "2"),
+        ("count({_id: {$gt: 1}}, {skip: 1})", "1"),
+        ("estimatedDocumentCount({maxTimeMS: 5000})", "3"),
+    ] {
+        let found = rows(&mut session, &format!("db.orders.{count}"), Window::ALL).await;
+        assert_eq!(text(&found)[1..], [expected], "{count}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
 async fn tells_which_documents_are_saved_if_one_is_refused() {
     let mut session = with_documents("refused", "{_id: 1}").await;
     for (insert, saved) in [

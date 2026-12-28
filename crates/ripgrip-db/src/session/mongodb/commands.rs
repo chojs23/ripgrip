@@ -349,8 +349,12 @@ impl Connection {
                 self.show_all([doc! { "count": count }], window, sink)
             }
             "count" | "estimatedDocumentCount" => {
-                let command = doc! { "count": collection, "query": arguments.document()? };
-                let found = self.ask(asked, command).await?;
+                let mut command = doc! { "count": collection };
+                // The other one takes no filter.
+                if name == "count" {
+                    command.insert("query", arguments.document()?);
+                }
+                let found = self.ask(asked, with(command, arguments.document()?)).await?;
                 self.show_answer(asked, found, "count", sink)
             }
             "distinct" => {
