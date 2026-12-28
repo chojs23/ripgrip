@@ -70,6 +70,10 @@ impl Session {
                      SELECT string_agg(format('%I %s', attname, format_type(atttypid, atttypmod)), ', ' ORDER BY attnum)
                      FROM pg_attribute WHERE attrelid = t.typrelid AND attnum > 0 AND NOT attisdropped))
                  ELSE format('CREATE DOMAIN %I AS %s', t.typname, format_type(t.typbasetype, t.typtypmod))
+                     || COALESCE((
+                         SELECT format(' COLLATE %s.%I', l.collnamespace::regnamespace, l.collname)
+                         FROM pg_collation l JOIN pg_type b ON b.oid = t.typbasetype
+                         WHERE l.oid = t.typcollation AND l.oid <> b.typcollation), '')
                      || COALESCE(' DEFAULT ' || t.typdefault, '') || CASE WHEN t.typnotnull THEN ' NOT NULL' ELSE '' END
                      || COALESCE((
                          SELECT string_agg(format(' CONSTRAINT %I %s', conname, pg_get_constraintdef(k.oid, true)), ''

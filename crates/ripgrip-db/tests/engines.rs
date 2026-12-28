@@ -459,6 +459,20 @@ async fn a_definition_of_postgres_makes_the_same_object_again() {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]
+async fn a_domain_of_postgres_is_copied_with_its_collation() {
+    let (model, target) = (Fixture::new(Server::Postgres).await, Fixture::new(Server::Postgres).await);
+    let (mut from, mut to) = (model.session().await, target.session().await);
+    run(&mut from, "CREATE DOMAIN code AS text COLLATE \"C\" DEFAULT 'x' NOT NULL").await;
+    let wanted = from.structure(&model.schema).await.unwrap();
+    let comparison = Comparison::new(wanted, to.structure(&target.schema).await.unwrap());
+    to.execute(&comparison.migration(|_| true)).await.unwrap();
+    let collation = "SELECT l.collname FROM pg_type t JOIN pg_collation l ON l.oid = t.typcollation
+                     WHERE t.oid = 'code'::regtype";
+    assert_eq!(rows(&mut to, collation).await, [[Some("C".into())]]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
 async fn a_definition_of_mysql_has_the_triggers_in_the_order_in_which_they_run() {
     for server in [Server::Mysql, Server::Mariadb] {
         let fixture = Fixture::new(server).await;
