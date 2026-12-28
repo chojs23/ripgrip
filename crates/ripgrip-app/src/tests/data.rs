@@ -306,6 +306,21 @@ fn a_value_with_several_lines_is_edited_in_the_value_panel() {
 }
 
 #[test]
+fn a_tab_stays_in_a_text_that_is_edited() {
+    let notes = "CREATE TABLE notes (id INTEGER PRIMARY KEY, text TEXT);
+         INSERT INTO notes (text) VALUES ('one' || char(9) || 'two')";
+    let mut app = Driver::open_files(&[("shop", notes)]);
+    app.open_tree_item("shop");
+    app.open_tree_item("notes");
+    app.until_label("1-1 of 1");
+    app.click_cell("text", 0, 2);
+    app.until_role(Role::MultilineTextInput, "Value");
+    app.type_text(" three");
+    app.click("Submit");
+    app.until_scalar("SELECT text FROM notes", "one\ttwo three");
+}
+
+#[test]
 fn a_cell_takes_sql_instead_of_a_value() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

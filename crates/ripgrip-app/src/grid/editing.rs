@@ -9,8 +9,9 @@ use super::{
     cells::{Editing, Editor},
 };
 
-fn has_lines(text: &str) -> bool {
-    text.contains(['\r', '\n'])
+/// The field in a cell has one line. It would drop these, even if the user changes nothing.
+fn needs_panel(text: &str) -> bool {
+    text.contains(['\r', '\n', '\t'])
 }
 
 impl<M: GridModel> Grid<M> {
@@ -51,7 +52,7 @@ impl<M: GridModel> Grid<M> {
         let can_edit = !self.is_editing(cx) && self.can_edit(cx) && self.model(cx).takes_sql();
         let Some((row, column)) = self.current(cx).filter(|_| can_edit) else { return };
         let sql = self.model(cx).to_sql(row, column);
-        if has_lines(&sql) && !self.model(cx).is_sql(row, column) {
+        if needs_panel(&sql) && !self.model(cx).is_sql(row, column) {
             // The value panel only knows from the cell that its text is SQL.
             cx.emit(GridEvent::EditSql(vec![(row, column)], sql.clone()));
         }
@@ -60,8 +61,7 @@ impl<M: GridModel> Grid<M> {
 
     fn open_editor(&mut self, kind: Editor, text: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some((_, cell)) = self.cells(cx).selection else { return };
-        // The field has one line and would drop the breaks, even if the user changes nothing.
-        if has_lines(&text) {
+        if needs_panel(&text) {
             return cx.emit(GridEvent::EditLines);
         }
         self.opened_with.clone_from(&text);
