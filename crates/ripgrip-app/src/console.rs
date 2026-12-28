@@ -181,6 +181,20 @@ struct Step {
 /// The text has changed.
 pub struct Edited;
 
+/// The text of a console from before it was saved. Keeping it as an earlier version has to wait for the disk.
+struct Replaced {
+    store: Store,
+    path: PathBuf,
+    old: Rope,
+    new: Rope,
+}
+
+impl Replaced {
+    fn keep(self) -> ripgrip_db::Result<()> {
+        self.store.keep_before_edit(&self.path, &self.old.to_string(), &self.new.to_string())
+    }
+}
+
 impl EventEmitter<Action> for ConsoleTab {}
 impl EventEmitter<Edited> for ConsoleTab {}
 
@@ -473,10 +487,19 @@ impl ConsoleTab {
             let Ok(Some((store, console, text))) = tab.read_with(cx, |tab, cx| tab.unsaved_console(cx)) else { return };
             // The disk can be slow. If the user goes on typing until it is done, this starts all over.
             let written = cx.background_spawn(async move { store.write_console(&console, &text.to_string()) }).await;
-            let _ = tab.update(cx, |tab, cx| {
-                if let Err(error) = written.and_then(|written| tab.replace_console(written, cx)) {
-                    cx.emit(Action::error(error.message));
+            let _ = tab.update(cx, |tab, cx| match written.and_then(|written| tab.replace_console(written, cx)) {
+                Ok(None) => {}
+                Ok(Some(replaced)) => {
+                    let kept = cx.background_spawn(async move { replaced.keep() });
+                    // The next key must not end this one.
+                    cx.spawn(async move |tab, cx| {
+                        if let Err(error) = kept.await {
+                            let _ = tab.update(cx, |_, cx| cx.emit(Action::error(error.message)));
+                        }
+                    })
+                    .detach();
                 }
+                Err(error) => cx.emit(Action::error(error.message)),
             });
         });
     }
@@ -489,16 +512,17 @@ impl ConsoleTab {
 
     pub fn save_console(&mut self, cx: &App) -> ripgrip_db::Result<()> {
         let Some((store, console, text)) = self.unsaved_console(cx) else { return Ok(()) };
-        self.replace_console(store.write_console(&console, &text.to_string())?, cx)
+        let replaced = self.replace_console(store.write_console(&console, &text.to_string())?, cx)?;
+        replaced.map_or(Ok(()), Replaced::keep)
     }
 
-    fn replace_console(&mut self, written: Written, cx: &App) -> ripgrip_db::Result<()> {
+    fn replace_console(&mut self, written: Written, cx: &App) -> ripgrip_db::Result<Option<Replaced>> {
         // Somebody can have saved it in the meantime.
-        let Some((store, console, text)) = self.unsaved_console(cx) else { return Ok(()) };
+        let Some((store, console, new)) = self.unsaved_console(cx) else { return Ok(None) };
         written.accept()?;
         self.unsaved_text = false;
-        let before = std::mem::replace(&mut self.saved, text);
-        store.keep_before_edit(&store.console_path(&console), &before.to_string(), &self.saved.to_string())
+        let old = std::mem::replace(&mut self.saved, new.clone());
+        Ok(Some(Replaced { path: store.console_path(&console), store, old, new }))
     }
 
     /// Keeps the text as an earlier version, because something is about to replace much of it.

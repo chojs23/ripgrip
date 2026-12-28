@@ -6,7 +6,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use rusqlite::{Connection, OptionalExtension as _, params};
+use rusqlite::{Connection, OptionalExtension as _, TransactionBehavior, params};
 
 use crate::{DbError, ErrorKind, Result, Store};
 
@@ -68,7 +68,8 @@ impl Store {
         }
         let (name, now) = (path.to_string_lossy(), now());
         let mut database = self.versions_database()?;
-        let work = database.transaction().map_err(problem)?;
+        // Consoles save themselves at the same time as others. Who reads first and then wants to write does not wait.
+        let work = database.transaction_with_behavior(TransactionBehavior::Immediate).map_err(problem)?;
         let last = "SELECT at, text = ?2 FROM versions WHERE path = ?1 ORDER BY id DESC LIMIT 1";
         let last = work.query_row(last, params![name, text], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, bool>(1)?)));
         if let Some((at, is_same)) = last.optional().map_err(problem)?
@@ -114,7 +115,7 @@ impl Store {
     /// A file, or a folder with all that is in it, has another name now.
     pub fn move_versions(&self, moved: impl Fn(&Path) -> Option<PathBuf>) -> Result<()> {
         let mut database = self.versions_database()?;
-        let work = database.transaction().map_err(problem)?;
+        let work = database.transaction_with_behavior(TransactionBehavior::Immediate).map_err(problem)?;
         let paths: Vec<String> = {
             let mut query = work.prepare("SELECT DISTINCT path FROM versions").map_err(problem)?;
             let paths = query.query_map([], |row| row.get(0)).map_err(problem)?;
