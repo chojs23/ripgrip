@@ -3,7 +3,9 @@
 //! This only reads lists. Passwords are not in them, and the databases are often in a network
 //! that only an SSH server leads into, which AWS does not know either.
 
-use aws_config::{Region, SdkConfig};
+use std::time::Duration;
+
+use aws_config::{Region, SdkConfig, timeout::TimeoutConfig};
 use aws_sdk_elasticache::types::{CacheCluster, Endpoint, ReplicationGroup, ServerlessCache};
 use aws_sdk_rds::types::{DbCluster, DbInstance};
 use aws_types::os_shim_internal::{Env, Fs};
@@ -11,6 +13,8 @@ use futures_util::future::join_all;
 
 use crate::{DataSource, Engine, ProxyLogin, Result, TlsMode, aws};
 
+/// For one page of a list. By itself, the library waits forever for an answer.
+const PATIENCE: Duration = Duration::from_secs(20);
 /// Every PostgreSQL server of AWS has it.
 const POSTGRES_DATABASE: &str = "postgres";
 
@@ -88,7 +92,9 @@ pub async fn find(
 }
 
 async fn find_in(account: &DataSource, region: &str, settings: &SdkConfig) -> Found {
-    let settings = settings.to_builder().region(Region::new(region.to_owned())).build();
+    let times = settings.timeout_config().map_or_else(TimeoutConfig::builder, TimeoutConfig::to_builder);
+    let times = times.operation_timeout(PATIENCE).build();
+    let settings = settings.to_builder().region(Region::new(region.to_owned())).timeout_config(times).build();
     let (rds, cache) = (aws_sdk_rds::Client::new(&settings), aws_sdk_elasticache::Client::new(&settings));
     let dynamo = aws_sdk_dynamodb::Client::new(&settings);
 
