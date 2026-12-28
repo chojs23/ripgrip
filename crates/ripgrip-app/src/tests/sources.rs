@@ -271,3 +271,47 @@ fn a_data_source_needs_a_port_that_exists() {
     app.click("OK");
     assert_eq!(Store::new(app.folder.path()).load_sources().unwrap()[0].port, 33070);
 }
+
+/// Passwords that a test can look at.
+#[derive(Clone, Default)]
+struct SharedSecrets(Arc<MemorySecrets>);
+
+impl SecretStore for SharedSecrets {
+    fn get(&self, source: Uuid, secret: Secret) -> ripgrip_db::Result<Option<String>> {
+        self.0.get(source, secret)
+    }
+
+    fn set(&self, source: Uuid, secret: Secret, password: &str) -> ripgrip_db::Result<()> {
+        self.0.set(source, secret, password)
+    }
+
+    fn remove(&self, source: Uuid, secret: Secret) -> ripgrip_db::Result<()> {
+        self.0.remove(source, secret)
+    }
+}
+
+#[test]
+fn a_server_that_becomes_a_file_has_no_tunnel_and_no_passwords() {
+    let folder = Driver::folder_with(&[("shop", SHOP)]);
+    let store = Store::new(folder.path());
+    let file = store.load_sources().unwrap().remove(0).database;
+    let ssh = Some(ripgrip_db::Ssh { server: "bastion".into(), ..ripgrip_db::Ssh::default() });
+    let server = DataSource { name: "server".into(), ssh, ..DataSource::new(Engine::Postgres) };
+    store.save_sources(std::slice::from_ref(&server)).unwrap();
+    let secrets = SharedSecrets::default();
+    for secret in Secret::ALL {
+        secrets.set(server.id, secret, "secret").unwrap();
+    }
+    let mut app = Driver::start_with(folder, secrets.clone());
+    app.choose_in_menu(Role::TreeItem, "server", "Properties…");
+    app.click("Database type");
+    app.click_role(Role::MenuItem, "SQLite");
+    app.click_field("File");
+    app.type_text(&file);
+    app.click("Test Connection");
+    app.until_label("Connection works");
+    app.click("OK");
+    app.open_tree_item("server");
+    app.until_role(Role::TreeItem, "orders");
+    assert!(Secret::ALL.into_iter().all(|secret| secrets.get(server.id, secret).unwrap().is_none()));
+}

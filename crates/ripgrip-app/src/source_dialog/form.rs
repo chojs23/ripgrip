@@ -237,7 +237,8 @@ impl SourceForm {
             source.startup = text(&self.fields.startup).trim().to_owned();
         }
         if source.engine.is_file() {
-            source.times.connect = None;
+            // Also a tunnel, as the dialog does not show it for a file.
+            (source.times.connect, source.ssh) = (None, None);
         }
         if !source.engine.stays_connected() {
             (source.times.keep_alive, source.times.idle) = (None, None);

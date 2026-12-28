@@ -268,6 +268,7 @@ impl Workspace {
     pub fn put(&mut self, source: DataSource, passwords: &Credentials, cx: &mut Context<Self>) -> Result<()> {
         let old = self.sources.iter_mut().find(|s| s.id == source.id);
         let moved = old.as_ref().is_some_and(|old| old.save_password != source.save_password);
+        let had_passwords = old.as_ref().is_some_and(|old| !old.engine.is_file());
         match old {
             Some(old) => *old = source.clone(),
             None => self.sources.push(source.clone()),
@@ -279,7 +280,8 @@ impl Workspace {
         cx.notify();
         self.store.save_sources(&self.sources)?;
         if source.engine.is_file() {
-            return Ok(());
+            // Nobody would remove them later, as a file has none.
+            return if had_passwords { self.backend.forget_passwords(&source) } else { Ok(()) };
         }
         if moved {
             self.backend.move_passwords(&source)?;
