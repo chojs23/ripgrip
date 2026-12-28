@@ -421,6 +421,16 @@ async fn cancels_a_command_that_waits() {
 
 #[tokio::test]
 #[ignore = "needs docker compose up"]
+async fn logs_in_again_after_the_server_has_forgotten_it() {
+    let mut session = connect(&source(6)).await;
+    for command in ["QUIT", "RESET"] {
+        session.query(command, Window::ALL).await.unwrap();
+        assert_eq!(run(&mut session, "ECHO again").await, ["value", "again"]);
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
 async fn asks_for_a_missing_password() {
     let result = Session::connect(&source(0), &Credentials::default(), &Tunnels::default()).await;
     assert_eq!(result.err().unwrap().kind, ErrorKind::Auth);

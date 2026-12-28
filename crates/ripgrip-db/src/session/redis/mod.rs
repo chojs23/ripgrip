@@ -150,10 +150,18 @@ impl Connection {
     pub async fn fetch(&mut self, command: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {
         let arguments = self.read(command).await?;
         let reply = self.call(&arguments).await?;
+        let is = |name: &str| arguments.first().is_some_and(|word| word.eq_ignore_ascii_case(name.as_bytes()));
+        if is("RESET") || is("QUIT") {
+            // The server has forgotten who this is, so the next command has to log in again.
+            self.stream = None;
+        }
+        if is("RESET") {
+            self.server.database = "0".to_owned();
+        }
         if reply == Reply::Status("OK".into()) {
             // Stopping a command ends the connection. The next one has to go on in the same database.
-            if let [name, database] = &*arguments
-                && name.eq_ignore_ascii_case(b"SELECT")
+            if let [_, database] = &*arguments
+                && is("SELECT")
             {
                 self.server.database = String::from_utf8_lossy(database).into_owned();
             }
