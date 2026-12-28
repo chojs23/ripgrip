@@ -294,9 +294,10 @@ impl Writer {
             let mut before = Writer::new(self.style);
             before.inline(&item[..at]);
             let is_line = !self.wants_lines(&item[..at]) && !before.out.contains('\n') && !before.must_break;
-            // A comma in front stands to the left of where the items start.
+            // A comma in front stands to the left of where the items start. Behind it there may be nothing yet.
             let comma = if item[0].is(",") { 2 } else { 0 };
-            (is_line && before.column() <= self.style.width / 2).then(|| (at, before.column() - comma))
+            let is_near = before.column() <= self.style.width / 2;
+            (is_line && is_near).then(|| (at, before.column().saturating_sub(comma)))
         };
         let widths: Vec<_> = items.iter().map(width).collect();
         let widest = widths.iter().flatten().map(|(_, width)| *width).max().unwrap_or(0);

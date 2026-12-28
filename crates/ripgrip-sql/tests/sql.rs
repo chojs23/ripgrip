@@ -507,6 +507,9 @@ FROM a
 SELECT 1; -- @formatter:off
 select   2";
     assert_eq!(formatted(first), expected);
+    // The value of the second name is not there yet.
+    let half = format("select id as a, , as total from t", 0..0, Dialect::Postgres, style).unwrap().text;
+    assert_eq!(half, "SELECT id AS a,\n       ,\n       AS total\nFROM t");
 }
 
 /// The text after a change, with `[` and `]` around what is selected.
