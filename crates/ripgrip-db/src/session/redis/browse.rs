@@ -12,6 +12,7 @@ use super::{
 };
 use crate::{
     Column, DbError, Result, Sink, Value, ValueKind, Window,
+    document::Node,
     key_folders::Folder,
     keys::{Browse, KeyFacts, KeyKind, is_pattern},
 };
@@ -302,16 +303,14 @@ fn pairs(flat: Vec<Reply>) -> Vec<Vec<Value>> {
     std::iter::from_fn(|| Some(vec![cells.next()?, cells.next()?])).collect()
 }
 
-/// The id of an entry of a stream, and its fields as JSON.
+/// The id of an entry of a stream, and its fields as JSON. The same field can be there twice.
 pub fn entry(reply: Reply) -> (String, Value) {
     let mut parts = reply.into_list().into_iter();
     let id = parts.next().map(Reply::into_text).unwrap_or_default();
-    let mut fields = parts.next().map(Reply::into_list).unwrap_or_default().into_iter();
-    let mut object = serde_json::Map::new();
-    while let (Some(field), Some(value)) = (fields.next(), fields.next()) {
-        object.insert(field.into_text(), rows::json(value));
-    }
-    (id, Value::Text(serde_json::Value::Object(object).to_string()))
+    let texts = parts.next().map(Reply::into_list).unwrap_or_default().into_iter();
+    let mut texts = texts.map(|text| rows::cell(text).display().unwrap_or_default());
+    let fields = std::iter::from_fn(|| Some((texts.next()?, Node::String(texts.next()?))));
+    (id, Value::Text(Node::Map(fields.collect()).to_json()))
 }
 
 /// The largest id below this one. Redis 6.2 has a sign for that, but older servers do not.

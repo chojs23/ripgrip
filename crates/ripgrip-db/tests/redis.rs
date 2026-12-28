@@ -114,7 +114,7 @@ async fn shows_what_is_in_a_key() {
         "SADD set x",
         "ZADD sorted 1.5 low 20 high",
         "XADD stream 5-0 a 1",
-        "XADD stream 5-1 a 2 b 3",
+        "XADD stream 5-1 a 2 a 3",
         r#"JSON.SET json $ '{"a": [1, 2]}'"#,
     ];
     let mut session = with_keys(3, &commands).await;
@@ -129,7 +129,7 @@ async fn shows_what_is_in_a_key() {
     let second = Window { offset: 1, limit: Some(1) };
     assert_eq!(show("list", KeyKind::List, second).await, ["index | value", "1 | b"]);
     assert_eq!(show("sorted", KeyKind::SortedSet, second).await, ["member | score", "high | 20"]);
-    assert_eq!(show("stream", KeyKind::Stream, Window::first(1)).await, ["id | fields", r#"5-1 | {"a":"2","b":"3"}"#]);
+    assert_eq!(show("stream", KeyKind::Stream, Window::first(1)).await, ["id | fields", r#"5-1 | {"a":"2","a":"3"}"#]);
     assert_eq!(show("stream", KeyKind::Stream, second).await, ["id | fields", r#"5-0 | {"a":"1"}"#]);
 }
 
