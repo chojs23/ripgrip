@@ -97,7 +97,8 @@ impl Shape {
             Data::Bool(value) => value.to_string(),
             Data::DateTime(time) if time.is_duration() => span(time),
             Data::DateTime(time) => self.time(time),
-            Data::DateTimeIso(text) | Data::DurationIso(text) => text.clone(),
+            Data::DateTimeIso(text) => text.clone(),
+            Data::DurationIso(text) => clock(text).unwrap_or_else(|| text.clone()),
             // `#N/A` and the like, which Excel also writes into a CSV file.
             Data::Error(error) => error.to_string(),
         })
@@ -132,4 +133,30 @@ fn span(time: &ExcelDateTime) -> String {
     let (seconds, millis) = (millis / 1000, millis % 1000);
     let fraction = if millis > 0 { format!(".{millis:03}") } else { String::new() };
     format!("{sign}{:02}:{:02}:{:02}{fraction}", seconds / 3600, seconds / 60 % 60, seconds % 60)
+}
+
+/// LibreOffice writes a time as `PT12H34M56S`, which no database takes for one.
+fn clock(duration: &str) -> Option<String> {
+    let (sign, rest) = duration.strip_prefix('-').map_or(("", duration), |rest| ("-", rest));
+    let (hours, rest) = rest.strip_prefix("PT")?.split_once('H')?;
+    let (minutes, rest) = rest.split_once('M')?;
+    let (seconds, fraction) = rest.strip_suffix('S')?.split_once(['.', ',']).unwrap_or((rest.strip_suffix('S')?, ""));
+    let [hours, minutes, seconds] = [hours, minutes, seconds].map(|part| part.parse::<u64>().ok());
+    let fraction = fraction.trim_end_matches('0');
+    let point = if fraction.is_empty() { "" } else { "." };
+    Some(format!("{sign}{:02}:{:02}:{:02}{point}{fraction}", hours?, minutes?, seconds?))
+}
+
+#[cfg(test)]
+mod tests {
+    use calamine::Data;
+
+    use super::Shape;
+
+    #[test]
+    fn a_time_of_libreoffice_looks_like_one_of_excel() {
+        let text = |duration: &str| Shape::Both.text(&Data::DurationIso(duration.into())).unwrap();
+        assert_eq!(text("PT07H05M00S"), "07:05:00");
+        assert_eq!(text("-PT30H00M01.500S"), "-30:00:01.5");
+    }
 }
