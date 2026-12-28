@@ -53,7 +53,7 @@ impl Writer<'_, '_> {
             // The order of a `UNION` knows only the names of its result.
             let clause = outline.clause_at(query, index).map(|clause| clause.kind);
             let is_free = outline.role(index) == Role::Used
-                && !(outline.queries[query].set.is_some() && clause == Some(ClauseKind::Order))
+                && !(outline.queries[query].sorts.is_some() && clause == Some(ClauseKind::Order))
                 && !self.names.is_qualified(index)
                 && !outline.is_any(index + 1, &["(", "."])
                 && outline.query_at(index) == Some(query);

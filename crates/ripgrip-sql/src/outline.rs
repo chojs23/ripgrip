@@ -43,6 +43,8 @@ pub struct Query {
     pub select: Option<usize>,
     /// The first side of the `UNION` or the like that this is a side of.
     pub set: Option<usize>,
+    /// The query whose result its `ORDER BY` sorts, if that is not its own.
+    pub sorts: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -383,19 +385,26 @@ impl<'a> Outline<'a> {
             }
         }
         sides.push(start..span.end);
-        let in_set = sides.len() > 1;
-        let mut first = None;
-        for side in sides {
-            let is_inner = self.is(side.start, "(") && self.close(side.start) + 1 >= side.end;
-            let read = if is_inner && self.starts_query(side.start) {
-                let inner = side.start + 1..self.close(side.start).min(side.end);
-                self.read_query(inner, parent)
+        let (count, mut first) = (sides.len(), None);
+        for (position, side) in sides.into_iter().enumerate() {
+            let (read, tail) = if self.is(side.start, "(") && self.starts_query(side.start) {
+                let close = self.close(side.start).min(side.end);
+                let read = self.read_query(side.start + 1..close, parent);
+                // What follows in `(SELECT …) ORDER BY a LIMIT 1`
+                let tail = close + 1..side.end;
+                (read, if tail.is_empty() { None } else { Some(self.read_side(tail, parent, None)) })
             } else {
-                Some(self.read_side(side, parent, None))
+                let read = self.read_side(side, parent, None);
+                (Some(read), (count > 1 && position + 1 == count).then_some(read))
             };
             first = first.or(read);
-            if in_set && let Some(read) = read {
+            if count > 1
+                && let Some(read) = read
+            {
                 self.queries[read].set = first;
+            }
+            if let Some(tail) = tail {
+                self.queries[tail].sorts = first;
             }
         }
         first

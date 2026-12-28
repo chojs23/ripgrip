@@ -325,6 +325,9 @@ impl<'a> Names<'a> {
             // The values of a new row cannot look at the table.
             let is_insert = outline.is_any(own.span.start, &["INSERT", "REPLACE"]);
             let clause = outline.clause_at(query, index).map(|clause| clause.kind);
+            if let Some(sorted) = own.sorts.filter(|_| clause == Some(ClauseKind::Order)) {
+                return self.in_result(sorted, &name);
+            }
             if variable.is_some() && is_insert && matches!(clause, None | Some(ClauseKind::Values)) {
                 next = own.parent;
                 continue;
@@ -386,6 +389,17 @@ impl<'a> Names<'a> {
             next = own.parent;
         }
         variable.map_or(Found::Missing, Found::Variable)
+    }
+
+    /// The `ORDER BY` behind a `UNION` only sees the names of its result.
+    fn in_result(&self, query: usize, name: &str) -> Found<'a> {
+        let Some(fields) = self.result(query) else { return Found::Unclear };
+        match fields.iter().find(|field| field.is(name)) {
+            Some(field) => Found::Field(field.clone()),
+            // SQLite also looks at those of the other sides.
+            None if self.engine == Engine::Sqlite => Found::Unclear,
+            None => Found::Missing,
+        }
     }
 
     pub fn in_source(&self, query: usize, source: usize, name: &str) -> Found<'a> {

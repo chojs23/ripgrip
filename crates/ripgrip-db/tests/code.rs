@@ -147,6 +147,17 @@ fn knows_names_that_are_words_of_sql() {
 }
 
 #[test]
+fn sorts_a_union_by_the_names_of_its_result() {
+    let sql =
+        "select name as who from customers union (select placed from orders order by placed limit 1) order by who";
+    assert_eq!(problems(Engine::Postgres, sql), [""; 0]);
+    assert_eq!(
+        marked("(select id as nu|mber from customers) union all (select id from orders) order by number"),
+        "(select id as [number] from customers) union all (select id from orders) order by [number]"
+    );
+}
+
+#[test]
 fn finds_mistakes_with_rows() {
     let problems = |text| problems(Engine::Postgres, text);
     assert_eq!(
