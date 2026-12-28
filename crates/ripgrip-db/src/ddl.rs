@@ -100,7 +100,27 @@ impl Session {
                     (_, "u") => "UNLOGGED TABLE",
                     _ => "TABLE",
                 };
-                let mut lines: Vec<String> = columns.iter().map(postgres_column).collect();
+                // The sequence of such a column belongs to it, and only comes back with this word.
+                let serials = self
+                    .rows(&format!(
+                        "SELECT quote_ident(a.attname), CASE q.seqtypid WHEN 'int2'::regtype THEN 'smallserial'
+                                WHEN 'int4'::regtype THEN 'serial' ELSE 'bigserial' END
+                         FROM pg_depend o JOIN pg_sequence q ON q.seqrelid = o.objid
+                         JOIN pg_attribute a ON a.attrelid = o.refobjid AND a.attnum = o.refobjsubid
+                         JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+                         WHERE o.classid = 'pg_class'::regclass AND o.refclassid = 'pg_class'::regclass
+                             AND o.refobjid = {table} AND o.deptype = 'a' AND q.seqtypid = a.atttypid AND a.attnotnull
+                             AND (q.seqstart, q.seqincrement, q.seqmin, q.seqcache, q.seqcycle) = (1, 1, 1, 1, false)
+                             AND pg_get_expr(d.adbin, d.adrelid)
+                                 = format('nextval(%L::regclass)', o.objid::regclass)"
+                    ))
+                    .await?;
+                let serial = |row: &Vec<Value>| serials.iter().find(|serial| text(serial, 0) == text(row, 0));
+                let column = |row: &Vec<Value>| match serial(row) {
+                    Some(serial) => format!("{} {}", text(serial, 0), text(serial, 1)),
+                    None => postgres_column(row),
+                };
+                let mut lines: Vec<String> = columns.iter().map(column).collect();
                 // Since version 18 `NOT NULL` is a constraint too. It is already next to
                 // its column.
                 let constraints = self

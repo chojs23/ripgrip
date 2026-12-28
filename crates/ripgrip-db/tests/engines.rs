@@ -425,6 +425,7 @@ async fn a_definition_of_postgres_makes_the_same_object_again() {
     let fixture = Fixture::new(Server::Postgres).await;
     let mut session = fixture.session().await;
     for sql in [
+        "CREATE TABLE notes (id SERIAL PRIMARY KEY, \"Big one\" BIGSERIAL)",
         "CREATE TABLE logs (id INT, day DATE) PARTITION BY LIST (id)",
         "CREATE TABLE logs_1 PARTITION OF logs FOR VALUES IN (1)",
         "ALTER TABLE logs_1 ADD CONSTRAINT late CHECK (day > '2020-01-01')",
@@ -435,11 +436,16 @@ async fn a_definition_of_postgres_makes_the_same_object_again() {
     }
     let before = session.structure(&fixture.schema).await.unwrap();
     let mut definitions = Vec::new();
-    for (name, kind) in [("logs", TableKind::Table), ("logs_1", TableKind::Table), ("safe", TableKind::View)] {
+    for (name, kind) in [
+        ("notes", TableKind::Table),
+        ("logs", TableKind::Table),
+        ("logs_1", TableKind::Table),
+        ("safe", TableKind::View),
+    ] {
         let object = DbObject { schema: fixture.schema.clone(), name: name.into(), kind: ObjectKind::Table(kind) };
         definitions.push(session.ddl(&object).await.unwrap());
     }
-    run(&mut session, "DROP TABLE logs CASCADE").await;
+    run(&mut session, "DROP TABLE notes, logs CASCADE").await;
     for ddl in &definitions {
         for statement in ripgrip_sql::split(ddl, Engine::Postgres.dialect()) {
             run(&mut session, &ddl[statement.range]).await;
