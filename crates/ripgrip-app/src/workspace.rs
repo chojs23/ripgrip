@@ -282,14 +282,13 @@ impl Workspace {
         cx.notify();
         self.store.save_sources(&self.sources)?;
         // Otherwise, the next SSH server of this data source would get what was for the old one.
-        self.backend.forget_passwords(&source, unused)?;
+        let forgotten = self.backend.forget_passwords(&source, unused);
         if source.engine.is_file() {
-            return Ok(());
+            return forgotten;
         }
-        if moved {
-            self.backend.move_passwords(&source)?;
-        }
-        self.backend.set_passwords(&source, passwords)
+        let moved = if moved { self.backend.move_passwords(&source) } else { Ok(()) };
+        // What the user has typed works in this run, whatever the keychain has refused before.
+        self.backend.set_passwords(&source, passwords).and(moved).and(forgotten)
     }
 
     /// Changes what the explorer shows, such as folders and colours. Connections stay as they are.
