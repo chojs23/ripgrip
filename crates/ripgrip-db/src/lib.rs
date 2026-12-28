@@ -143,7 +143,7 @@ pub use settings::{
 pub use source::{DataSource, Engine, SourceColor, Times, TlsFiles, TlsMode};
 pub use source_url::UrlExtras;
 pub use sql_log::{Answer, LogEntry, LogStep, OnStep, SqlLog, exact_time, local_time, loggable};
-pub use store::{Console, HiddenSchemas, Store, WindowState};
+pub use store::{Console, HiddenSchemas, Store, WindowState, Written};
 pub use table_notes::{
     ColumnLayout, RowColor, RowColors, TableNote, TableNotes, UsedFilters, VirtualKeys, rename_notes,
 };

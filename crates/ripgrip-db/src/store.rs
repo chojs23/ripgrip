@@ -177,7 +177,15 @@ impl Store {
     }
 
     pub fn save_console(&self, console: &Console, text: &str) -> Result<()> {
-        write_atomic(&self.console_path(console), text)
+        self.write_console(console, text)?.accept()
+    }
+
+    /// The slow half of saving a console, which can run while the user types.
+    pub fn write_console(&self, console: &Console, text: &str) -> Result<Written> {
+        let path = self.console_path(console);
+        // The console can be saved in another way at the same time.
+        let temporary = path.with_extension(format!("{}.tmp", Uuid::new_v4().simple()));
+        write_beside(&path, temporary, text, |file| file.sync_all())
     }
 
     pub fn delete_console(&self, console: &Console) -> Result<()> {
@@ -286,17 +294,42 @@ pub(crate) fn write_quickly(path: &Path, text: &str) -> Result<()> {
 }
 
 fn replace(path: &Path, text: &str, finish: impl FnOnce(&fs::File) -> io::Result<()>) -> Result<()> {
+    write_beside(path, path.with_extension("tmp"), text, finish)?.accept()
+}
+
+fn write_beside(
+    path: &Path,
+    temporary: PathBuf,
+    text: &str,
+    finish: impl FnOnce(&fs::File) -> io::Result<()>,
+) -> Result<Written> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let temporary = path.with_extension("tmp");
-    let mut file = fs::File::create(&temporary)?;
+    let written = Written { temporary, path: path.to_owned() };
+    let mut file = fs::File::create(&written.temporary)?;
     file.write_all(text.as_bytes())?;
     finish(&file)?;
-    // Windows does not rename a file that is open.
-    drop(file);
-    fs::rename(&temporary, path)?;
-    Ok(())
+    Ok(written)
+}
+
+/// A new text beside the file that it is for. Without [`Self::accept`], it goes away again.
+#[must_use]
+pub struct Written {
+    temporary: PathBuf,
+    path: PathBuf,
+}
+
+impl Written {
+    pub fn accept(self) -> Result<()> {
+        Ok(fs::rename(&self.temporary, &self.path)?)
+    }
+}
+
+impl Drop for Written {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.temporary);
+    }
 }
 
 /// The same for a file that nobody else on this computer can read. It gets the rights of the

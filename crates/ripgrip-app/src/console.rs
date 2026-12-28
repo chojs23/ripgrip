@@ -23,8 +23,8 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
 };
 use ripgrip_db::{
-    Charset, Console, DataSource, DbError, Ended, Engine, ErrorKind, Finish, RunScope, SavedTab, TabContent,
-    TextFormat, Window as RowWindow, may_change, risks::Sizes, shell::collection_of,
+    Charset, Console, DataSource, DbError, Ended, Engine, ErrorKind, Finish, RunScope, SavedTab, Store, TabContent,
+    TextFormat, Window as RowWindow, Written, may_change, risks::Sizes, shell::collection_of,
 };
 use ripgrip_sql::{Bound, StatementKind, completion_context, mongo, statement_kind, title_before, tokenize};
 use uuid::Uuid;
@@ -470,26 +470,35 @@ impl ConsoleTab {
         }
         self.autosave = cx.spawn(async move |tab, cx| {
             cx.background_executor().timer(SAVE_DELAY).await;
+            let Ok(Some((store, console, text))) = tab.read_with(cx, |tab, cx| tab.unsaved_console(cx)) else { return };
+            // The disk can be slow. If the user goes on typing until it is done, this starts all over.
+            let written = cx.background_spawn(async move { store.write_console(&console, &text.to_string()) }).await;
             let _ = tab.update(cx, |tab, cx| {
-                if let Err(error) = tab.save_console(cx) {
+                if let Err(error) = written.and_then(|written| tab.replace_console(written, cx)) {
                     cx.emit(Action::error(error.message));
                 }
             });
         });
     }
 
+    fn unsaved_console(&self, cx: &App) -> Option<(Store, Console, Rope)> {
+        let Document::Console(console) = &self.document else { return None };
+        let store = &self.workspace.read(cx).store;
+        self.unsaved_text.then(|| (store.clone(), console.clone(), self.editor.read(cx).rope(cx)))
+    }
+
     pub fn save_console(&mut self, cx: &App) -> ripgrip_db::Result<()> {
-        if let Document::Console(console) = &self.document
-            && self.unsaved_text
-        {
-            let store = &self.workspace.read(cx).store;
-            let text = self.editor.read(cx).rope(cx);
-            store.save_console(console, &text.to_string())?;
-            self.unsaved_text = false;
-            let before = std::mem::replace(&mut self.saved, text);
-            store.keep_before_edit(&store.console_path(console), &before.to_string(), &self.saved.to_string())?;
-        }
-        Ok(())
+        let Some((store, console, text)) = self.unsaved_console(cx) else { return Ok(()) };
+        self.replace_console(store.write_console(&console, &text.to_string())?, cx)
+    }
+
+    fn replace_console(&mut self, written: Written, cx: &App) -> ripgrip_db::Result<()> {
+        // Somebody can have saved it in the meantime.
+        let Some((store, console, text)) = self.unsaved_console(cx) else { return Ok(()) };
+        written.accept()?;
+        self.unsaved_text = false;
+        let before = std::mem::replace(&mut self.saved, text);
+        store.keep_before_edit(&store.console_path(&console), &before.to_string(), &self.saved.to_string())
     }
 
     /// Keeps the text as an earlier version, because something is about to replace much of it.
