@@ -349,6 +349,23 @@ CREATE TABLE t (
 }
 
 #[test]
+fn formatting_keeps_the_letters_of_names_that_are_words_of_sql() {
+    let sql = "with temp as (select id, 1 as end from customers) select view.offset, offset from temp \
+               join view on temp.id = view.id order by offset limit 1";
+    let expected = "\
+WITH temp AS (
+    SELECT id, 1 AS end
+    FROM customers
+)
+SELECT view.offset, offset
+FROM temp
+    JOIN view ON temp.id = view.id
+ORDER BY offset
+LIMIT 1";
+    assert_eq!(formatted(sql, Dialect::Mysql), expected);
+}
+
+#[test]
 fn formatting_keeps_comments_in_their_place() {
     let sql = "select a, -- first\n b from t # the table\n/* only\n new */ where x=1; -- done";
     let expected = "\
