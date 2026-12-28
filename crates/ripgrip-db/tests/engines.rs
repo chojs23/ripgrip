@@ -754,6 +754,36 @@ async fn an_import_tells_which_rows_stay_in_a_table_without_transactions() {
     assert_eq!(rows(&mut session, "SELECT note FROM notes").await, [[Some("short".to_owned())]]);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn a_failed_script_tells_what_is_left_of_it() {
+    // One server undoes everything because of the error, and the other has ended the transaction before it.
+    let scripts = [
+        (
+            Server::Mssql,
+            "CREATE TABLE notes (id INT PRIMARY KEY)\nGO\nSET XACT_ABORT ON\nBEGIN TRANSACTION\nGO
+             INSERT INTO notes VALUES (1)\nGO\nINSERT INTO notes VALUES (1)\nGO\nCOMMIT\n",
+            ("The open transaction was undone.", "0"),
+        ),
+        (
+            Server::Mysql,
+            "CREATE TABLE notes (id INT PRIMARY KEY);\nBEGIN;\nINSERT INTO notes VALUES (1);\nCREATE TABLE notes (id INT);\n",
+            ("What the 3 statements before that did stays.", "1"),
+        ),
+    ];
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("notes.sql");
+    for (server, text, (left, count)) in scripts {
+        let fixture = Fixture::new(server).await;
+        let mut session = fixture.session().await;
+        std::fs::write(&path, text).unwrap();
+        let script = Script { path: path.clone(), schema: Some(fixture.schema.clone()), keep_going: false };
+        let error = session.run_script(&script, |_| true).await.unwrap_err();
+        assert!(error.message.ends_with(left), "{error}");
+        assert_eq!(rows(&mut session, "SELECT count(*) FROM notes").await, [[Some(count.to_owned())]]);
+    }
+}
+
 /// In a statement with many rows, they would all get the type of one of them.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]

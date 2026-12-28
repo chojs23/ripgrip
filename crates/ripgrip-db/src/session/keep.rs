@@ -182,7 +182,7 @@ impl Session {
 
     /// Asks the server what is open, where the session can be wrong about it. `false` if this transaction is
     /// not to be touched: starting another one would commit it.
-    async fn look_for_transaction(&mut self) -> Result<bool> {
+    pub(crate) async fn look_for_transaction(&mut self) -> Result<bool> {
         match &mut self.driver {
             Driver::Mysql(connection) => {
                 let is_free = connection.is_free().await?;

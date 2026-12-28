@@ -5,7 +5,7 @@ use std::{collections::VecDeque, fs::File, io::Read, path::PathBuf};
 use encoding_rs_io::DecodeReaderBytesBuilder;
 use ripgrip_sql::{Dialect, Splitter, tokenize};
 
-use crate::{Column, DbError, ErrorKind, Flow, Outcome, Result, Session, Sink, Value, structure::enter};
+use crate::{Column, DbError, Engine, ErrorKind, Flow, Outcome, Result, Session, Sink, Value, structure::enter};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Script {
@@ -30,6 +30,8 @@ impl Script {
 /// How many bytes are enough to recognize a file.
 const START: usize = 8 << 10;
 
+const DEADLOCK: &str = "[1213]";
+
 /// How many errors a script shows. The rest only counts.
 const SHOWN_ERRORS: usize = 5;
 
@@ -49,15 +51,18 @@ impl Session {
         }
         let mut reader = Reader::open(script, self.engine().dialect())?;
         let (mut count, mut errors) = (0, Vec::new());
+        let mut is_undone = false;
         let result = loop {
             let (line, sql) = match reader.next() {
                 Ok(Some(statement)) => statement,
                 Ok(None) => break Ok(()),
                 Err(error) => break Err(error),
             };
+            let was_open = self.in_transaction();
             match self.run_statement(&sql, &mut reader, &mut progress).await {
                 Ok(()) => count += 1,
                 Err(error) => {
+                    is_undone = was_open && self.has_undone_all(&sql, &error);
                     let line = line + error.position.map_or(0, |position| line_breaks(&sql[..position]));
                     let error = DbError { message: format!("Line {line}: {}", error.message), position: None, ..error };
                     if !script.keep_going || error.kind != ErrorKind::Query {
@@ -71,6 +76,8 @@ impl Session {
             }
         };
 
+        // MySQL ends a transaction before it changes the structure, also if that fails.
+        let _ = self.look_for_transaction().await;
         let was_open = self.in_transaction();
         let _ = self.rollback().await;
         match result {
@@ -86,13 +93,29 @@ impl Session {
                 Ok(Outcome { count, warning: (!warnings.is_empty()).then(|| warnings.join("\n")) })
             }
             Err(error) => {
-                let left = match (was_open, count) {
+                let left = match (was_open || is_undone, count) {
                     (true, _) => "The open transaction was undone.".to_owned(),
                     (false, 0) => "Nothing was run before that.".to_owned(),
                     (false, count) => format!("What the {count} statements before that did stays."),
                 };
                 Err(DbError { message: format!("{}\n{left}", error.message), ..error })
             }
+        }
+    }
+
+    /// Whether the server has undone the whole transaction because of this error.
+    fn has_undone_all(&self, sql: &str, error: &DbError) -> bool {
+        match self.engine() {
+            // With `XACT_ABORT`, any error does it. A `COMMIT` before the error would leave no transaction either.
+            Engine::SqlServer => {
+                let has_word = |word: &str| {
+                    let mut tokens = tokenize(sql, Dialect::TSql).into_iter();
+                    tokens.any(|token| sql[token.range()].eq_ignore_ascii_case(word))
+                };
+                !self.in_transaction() && !has_word("COMMIT")
+            }
+            Engine::Mysql => error.message.contains(DEADLOCK),
+            _ => false,
         }
     }
 
