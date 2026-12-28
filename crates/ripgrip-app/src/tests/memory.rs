@@ -7,7 +7,7 @@ use super::*;
 fn the_memory_of_keys_leads_to_the_keys() {
     let users = "EVAL \"for i = 1, 3000 do redis.call('SET', 'user:' .. i .. ':name', 'Ada', 'EX', 7200) end\" 0";
     let jobs = "EVAL \"for i = 1, 20000 do redis.call('RPUSH', 'jobs', 'a job with a name') end\" 0";
-    let mut app = Driver::open_redis(25, &[users, jobs]);
+    let mut app = Driver::open_redis(31, &[users, jobs]);
     app.choose_in_menu(Role::TreeItem, "cache", "Analyze Memory");
     app.until_label("3,001 keys");
     app.until_cell("key", 0, "jobs");

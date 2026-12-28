@@ -2306,8 +2306,8 @@ fn a_group_of_a_stream_hands_over_its_entries() {
 #[test]
 #[ignore = "needs docker compose up"]
 fn messages_of_channels_are_shown_and_sent() {
-    let mut app = Driver::open_redis(26, &[]);
-    app.until_role(Role::TreeItem, "db26");
+    let mut app = Driver::open_redis(27, &[]);
+    app.until_role(Role::TreeItem, "db27");
     app.choose_in_menu(Role::TreeItem, "cache", "Show Channels");
     app.click_field("Channels to listen to");
     app.type_text("app:news app:orders:*");
@@ -2324,7 +2324,7 @@ fn messages_of_channels_are_shown_and_sent() {
     app.key("enter");
     app.until_label("Sent to 1 listener");
     app.until_cell("number", 0, "1");
-    redis(26, "PUBLISH app:news hello");
+    redis(27, "PUBLISH app:news hello");
     app.until_cell("message", 0, "hello");
     assert_eq!(app.copy_cell("message", 1), r#"{"id": 7, "total": 9.5}"#);
     app.screenshot("channels");
@@ -2332,7 +2332,7 @@ fn messages_of_channels_are_shown_and_sent() {
     app.click("Stop Listening");
     app.until_label("Listen");
     // The server notices a little later that the connection is closed.
-    while !redis(26, "PUBSUB CHANNELS app:news").is_empty() {
+    while !redis(27, "PUBSUB CHANNELS app:news").is_empty() {
         std::thread::sleep(Duration::from_millis(10));
     }
     app.click("Send");
