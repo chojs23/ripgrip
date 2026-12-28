@@ -510,6 +510,28 @@ async fn stops_what_takes_too_long() {
 
 #[tokio::test]
 #[ignore = "needs docker compose up"]
+async fn a_user_of_one_database_sees_the_status_of_it() {
+    with_documents("status_of_one", "{_id: 1}, {_id: 2}").await;
+    let mut admin = connect(&source("admin")).await;
+    let _ = admin.query("db.runCommand({dropUser: 'reader_of_one'})", Window::ALL).await;
+    let user = "{createUser: 'reader_of_one', pwd: 'ripgrip', roles: [{role: 'read', db: 'status_of_one'}]}";
+    admin.query(&format!("db.runCommand({user})"), Window::ALL).await.unwrap();
+
+    let mut session = connect(&DataSource { user: "reader_of_one".into(), ..source("status_of_one") }).await;
+    let status = session.status().await.unwrap();
+    assert_eq!(status.facts[0].name, "Version");
+    let databases = status.lists[1].rows.as_ref().unwrap();
+    let documents = databases.columns.iter().position(|column| column.name == "documents").unwrap();
+    let [database] = &databases.rows[..] else { panic!("{databases:?}") };
+    assert_eq!(
+        [&database[0], &database[documents]].map(Value::display),
+        ["status_of_one", "2"].map(|text| Some(text.into()))
+    );
+    admin.query("db.runCommand({dropUser: 'reader_of_one'})", Window::ALL).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
 async fn a_read_only_source_changes_nothing() {
     with_documents("reader", "{_id: 1}").await;
     let mut session = connect(&DataSource { read_only: true, ..source("reader") }).await;

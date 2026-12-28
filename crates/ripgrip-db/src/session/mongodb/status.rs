@@ -4,8 +4,8 @@ use bson::{Bson, Document, doc};
 
 use super::{Connection, commands::whole, types};
 use crate::{
-    Column, Result, ResultSet, Value, ValueKind,
-    status::{Measure, ServerStatus, StatusList, Stop, fact, share},
+    Column, DbError, Result, ResultSet, Value, ValueKind,
+    status::{Fact, Measure, ServerStatus, StatusList, Stop, fact, share},
 };
 
 /// A part of a document, such as `connections.current`.
@@ -39,40 +39,11 @@ impl Connection {
     }
 
     pub async fn status(&mut self) -> Result<ServerStatus> {
-        let found = self.command("admin", doc! { "serverStatus": 1 }).await?;
-        let shown = |path: &str| text(&found, path).display().unwrap_or_default();
-        let is_primary = part(&found, "repl.isWritablePrimary").or_else(|| part(&found, "repl.ismaster"));
-        let role = match is_primary {
-            _ if shown("process") == "mongos" => "Router",
-            Some(Bson::Boolean(true)) => "Primary",
-            Some(_) => "Secondary",
-            None => "Alone",
+        let facts = match self.command("admin", doc! { "serverStatus": 1 }).await {
+            // Most users only have rights in their own databases, but there is something to tell them too.
+            Err(error) if is_refused(&error) => vec![fact("Version", Measure::Text(self.version().await?))],
+            found => facts(&found?),
         };
-        let connections = number(&found, "connections.current");
-        let operations: u64 = ["insert", "query", "update", "delete", "getmore", "command"]
-            .iter()
-            .map(|name| number(&found, &format!("opcounters.{name}")))
-            .sum();
-        let waiting = number(&found, "globalLock.currentQueue.total");
-        let mut facts = vec![
-            fact("Version", Measure::Text(shown("version"))),
-            fact("Running for", Measure::Seconds(number(&found, "uptime"))),
-            fact("Role", Measure::Text(role.into())),
-            fact("Connections", Measure::CountOf(connections, connections + number(&found, "connections.available"))),
-            fact("Active Sessions", Measure::Count(number(&found, "connections.active"))),
-            fact("Waiting for Locks", Measure::Count(waiting)),
-            fact("Operations per Second", Measure::Total(operations)),
-            fact("Memory", Measure::Bytes(number(&found, "mem.resident") << 20)),
-        ];
-        let cache = "wiredTiger.cache";
-        let most = number(&found, &format!("{cache}.maximum bytes configured"));
-        if most > 0 {
-            let used = number(&found, &format!("{cache}.bytes currently in the cache"));
-            facts.push(fact("Cache", Measure::BytesOf(used, most)));
-            let wanted = number(&found, &format!("{cache}.pages requested from the cache"));
-            let read = number(&found, &format!("{cache}.pages read into cache"));
-            facts.extend(share(wanted.saturating_sub(read), read).map(|hits| fact("Cache Hits", hits)));
-        }
         let lists = vec![
             StatusList { name: "Operations", rows: self.operations().await, stops: &[Stop::Query] },
             StatusList { name: "Databases", rows: self.sizes().await, stops: &[] },
@@ -90,7 +61,7 @@ impl Connection {
         let found = self.command("admin", doc! { "aggregate": 1, "pipeline": stages.to_vec(), "cursor": {} }).await;
         let found = match found {
             // Without the right to see all of them, everybody sees their own.
-            Err(error) if error.message.contains("not authorized") => {
+            Err(error) if is_refused(&error) => {
                 let own = doc! { "aggregate": 1, "pipeline": [{ "$currentOp": {} }], "cursor": {} };
                 self.command("admin", own).await?
             }
@@ -175,6 +146,47 @@ impl Connection {
         let Ok(id) = id.parse::<i64>() else { return Ok(false) };
         self.command("admin", doc! { "killOp": 1, "op": id }).await.map(|_| true)
     }
+}
+
+fn is_refused(error: &DbError) -> bool {
+    error.message.contains("not authorized")
+}
+
+fn facts(found: &Document) -> Vec<Fact> {
+    let shown = |path: &str| text(found, path).display().unwrap_or_default();
+    let is_primary = part(found, "repl.isWritablePrimary").or_else(|| part(found, "repl.ismaster"));
+    let role = match is_primary {
+        _ if shown("process") == "mongos" => "Router",
+        Some(Bson::Boolean(true)) => "Primary",
+        Some(_) => "Secondary",
+        None => "Alone",
+    };
+    let connections = number(found, "connections.current");
+    let operations: u64 = ["insert", "query", "update", "delete", "getmore", "command"]
+        .iter()
+        .map(|name| number(found, &format!("opcounters.{name}")))
+        .sum();
+    let waiting = number(found, "globalLock.currentQueue.total");
+    let mut facts = vec![
+        fact("Version", Measure::Text(shown("version"))),
+        fact("Running for", Measure::Seconds(number(found, "uptime"))),
+        fact("Role", Measure::Text(role.into())),
+        fact("Connections", Measure::CountOf(connections, connections + number(found, "connections.available"))),
+        fact("Active Sessions", Measure::Count(number(found, "connections.active"))),
+        fact("Waiting for Locks", Measure::Count(waiting)),
+        fact("Operations per Second", Measure::Total(operations)),
+        fact("Memory", Measure::Bytes(number(found, "mem.resident") << 20)),
+    ];
+    let cache = "wiredTiger.cache";
+    let most = number(found, &format!("{cache}.maximum bytes configured"));
+    if most > 0 {
+        let used = number(found, &format!("{cache}.bytes currently in the cache"));
+        facts.push(fact("Cache", Measure::BytesOf(used, most)));
+        let wanted = number(found, &format!("{cache}.pages requested from the cache"));
+        let read = number(found, &format!("{cache}.pages read into cache"));
+        facts.extend(share(wanted.saturating_sub(read), read).map(|hits| fact("Cache Hits", hits)));
+    }
+    facts
 }
 
 fn result(columns: &[(&str, ValueKind)], rows: Vec<Vec<Value>>) -> ResultSet {
