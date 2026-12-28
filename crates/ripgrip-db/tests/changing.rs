@@ -1,6 +1,6 @@
 //! Which statements the user has to agree to, if the data source asks before changes. None of this needs a server.
 
-use ripgrip_db::{Engine, may_change};
+use ripgrip_db::{Engine, as_script, may_change};
 
 #[track_caller]
 fn assert_told_apart(engines: &[Engine], changing: &[&str], harmless: &[&str]) {
@@ -261,4 +261,11 @@ fn changes_are_told_from_statements_that_only_read_or_steer_the_session() {
         ],
         &["SELECT * FROM \"orders\" WHERE begins_with(id, 'a')"],
     );
+}
+
+#[test]
+fn a_statement_of_a_script_ends_after_its_comment() {
+    let statements = ["CREATE VIEW a AS SELECT 1 -- one".to_owned(), "CREATE VIEW b AS SELECT 2".to_owned()];
+    let script = as_script(Engine::Sqlite, &statements);
+    assert_eq!(script, "CREATE VIEW a AS SELECT 1 -- one\n;\n\nCREATE VIEW b AS SELECT 2;\n");
 }

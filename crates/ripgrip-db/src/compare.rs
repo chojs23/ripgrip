@@ -8,7 +8,7 @@ use crate::{
     ColumnInfo, Engine, Schema, Table, Value,
     change::mssql_comment,
     complete::identifier,
-    ddl::as_script,
+    ddl::{as_script, ended},
     design::{alter_table, mssql_changes, postgres_changes},
     edit::literal,
     rebuild,
@@ -231,7 +231,7 @@ impl Comparison {
         if self.model.engine == Engine::SqlServer {
             return as_script(self.model.engine, &statements);
         }
-        statements.iter().map(|sql| format!("{sql};")).collect::<Vec<_>>().join("\n\n")
+        statements.iter().map(|sql| ended(self.model.engine, sql)).collect::<Vec<_>>().join("\n\n")
     }
 
     /// The views that look at a table or a view with other columns, or at one of these views. PostgreSQL

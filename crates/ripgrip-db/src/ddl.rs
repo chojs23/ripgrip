@@ -1,5 +1,6 @@
 //! The SQL that would create an object again.
 
+use ripgrip_sql::{TokenKind, tokenize};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -251,8 +252,15 @@ pub fn as_script(engine: Engine, statements: &[String]) -> String {
     if engine == Engine::SqlServer && statements.len() > 1 && statements.iter().any(is_module) {
         return statements.iter().map(|sql| format!("{}\nGO\n", sql.trim())).collect::<Vec<_>>().join("\n");
     }
-    let ended = statements.iter().map(|sql| format!("{};\n", sql.trim().trim_end_matches(';')));
+    let ended = statements.iter().map(|sql| ended(engine, sql.trim().trim_end_matches(';')) + "\n");
     ended.collect::<Vec<_>>().join("\n")
+}
+
+/// With a semicolon, that a comment at the end must not swallow.
+pub(crate) fn ended(engine: Engine, sql: &str) -> String {
+    let last = tokenize(sql, engine.dialect()).last().map(|last| (last.kind, &sql[last.range()]));
+    let is_open = matches!(last, Some((TokenKind::Comment, text)) if !text.ends_with("*/"));
+    format!("{sql}{};", if is_open { "\n" } else { "" })
 }
 
 /// The columns of tables. Names come last once more, those of the table and of the column
