@@ -763,6 +763,18 @@ async fn an_import_tells_which_rows_stay_in_a_table_without_transactions() {
     let error = session.import(&import, |_| true).await.unwrap_err();
     assert_eq!(error.kind, ErrorKind::Partial, "{error}");
     assert_eq!(rows(&mut session, "SELECT note FROM notes").await, [[Some("short".to_owned())]]);
+
+    std::fs::write(&import.path, "note\nfirst\n").unwrap();
+    let id = rows(&mut session, "SELECT CONNECTION_ID()").await[0][0].clone().unwrap();
+    let mut other = fixture.session().await;
+    let lose_connection = |_| {
+        let handle = tokio::runtime::Handle::current();
+        tokio::task::block_in_place(|| handle.block_on(run(&mut other, &format!("KILL {id}"))));
+        true
+    };
+    let error = session.import(&import, lose_connection).await.unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Partial, "{error}");
+    assert_eq!(rows(&mut other, "SELECT count(*) FROM notes").await, [[Some("2".to_owned())]]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

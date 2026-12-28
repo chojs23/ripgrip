@@ -140,6 +140,10 @@ pub fn match_names(names: &[&str], others: &[&str], is_loose: bool) -> Vec<Optio
 // Moving the rows
 // ----------------------------------------------------------------------------
 
+/// A server undoes only what is in a transaction once a connection has ended.
+const LOST: &str =
+    "The connection was lost, so a new table, or the rows of a table without transactions, may have stayed.";
+
 impl Session {
     /// Copies a table into this database: either everything, or nothing.
     ///
@@ -201,7 +205,16 @@ impl Session {
         if result.is_err() && comes_first {
             let _ = self.exec(&format!("DROP TABLE {table}")).await;
         }
-        result
+        let can_leave_parts = comes_first || self.engine() == Engine::Mysql;
+        match result {
+            // The error can also be of the server that the rows come from. Then all of this was undone.
+            Err(error)
+                if can_leave_parts && error.kind == ErrorKind::Connection && self.exec("SELECT 1").await.is_err() =>
+            {
+                Err(DbError::new(ErrorKind::Partial, format!("{}\n{LOST}", error.message)))
+            }
+            result => result,
+        }
     }
 
     async fn copy_rows(
