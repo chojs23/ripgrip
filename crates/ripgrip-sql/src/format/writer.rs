@@ -317,7 +317,9 @@ impl Writer {
             };
             self.inline(&item[..at]);
             let missing = (indent + width).saturating_sub(self.column());
-            self.out.push_str(&" ".repeat(missing));
+            // Nothing has to be between them in `1as total`, but here it starts a column.
+            let is_glued = matches!(&item[at], Node::Leaf(piece) if !piece.is(",") && !self.needs_space(piece));
+            self.out.push_str(&" ".repeat(missing + usize::from(is_glued)));
             self.expression(&item[at..]);
         }
     }

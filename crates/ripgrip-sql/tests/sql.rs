@@ -349,6 +349,13 @@ CREATE TABLE t (
 }
 
 #[test]
+fn formatting_aligns_an_alias_that_touches_its_value() {
+    let style = Style { align_aliases: true, lists: Lines::Always, ..Style::default() };
+    let edit = format("select 'one'as a, 22 as b", 0..0, Dialect::Postgres, style).unwrap();
+    assert_eq!(edit.text, "SELECT 'one' AS a,\n       22    AS b");
+}
+
+#[test]
 fn formatting_keeps_the_letters_of_names_that_are_words_of_sql() {
     let sql = "with temp as (select id, 1 as end from customers) select view.offset, offset from temp \
                join view on temp.id = view.id order by offset limit 1";
