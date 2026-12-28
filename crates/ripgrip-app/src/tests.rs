@@ -1207,7 +1207,9 @@ fn a_data_source_is_added_in_the_dialog() {
     app.click_field("File");
     app.type_text(&database.to_string_lossy());
     app.click_role(Role::Tab, "Options");
-    app.click_field("Startup SQL");
+    app.click_role(Role::MultilineTextInput, "Startup SQL");
+    app.type_text("-- For new sessions");
+    app.key("enter");
     app.type_text("PRAGMA foreign_keys = ON");
     app.click("Test Connection");
     app.until_label("Connection works");
@@ -1219,7 +1221,7 @@ fn a_data_source_is_added_in_the_dialog() {
     app.click("OK");
     app.until_role(Role::TreeItem, "orders");
     let source = &Store::new(app.folder.path()).load_sources().unwrap()[0];
-    assert_eq!((&*source.name, &*source.startup), ("shop.db", "PRAGMA foreign_keys = ON"));
+    assert_eq!((&*source.name, &*source.startup), ("shop.db", "-- For new sessions\nPRAGMA foreign_keys = ON"));
 }
 
 #[test]

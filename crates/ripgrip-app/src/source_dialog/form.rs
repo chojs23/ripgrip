@@ -52,6 +52,8 @@ pub struct SourceForm {
     pub page: Page,
     fields: Fields,
     comment: Entity<TextareaState>,
+    /// Several lines, as a comment in SQL ends with its line.
+    startup: Entity<TextareaState>,
     url: Entity<InputState>,
     /// How many letters the URL had before the last change.
     url_length: usize,
@@ -68,7 +70,6 @@ struct Fields {
     password: Entity<InputState>,
     aws_profile: Entity<InputState>,
     time_zone: Entity<InputState>,
-    startup: Entity<InputState>,
     /// The name of the database, or its file, number or region.
     database: Entity<InputState>,
     tls_ca: Entity<InputState>,
@@ -114,7 +115,6 @@ impl SourceForm {
             password: field(""),
             aws_profile: field(&source.aws_profile),
             time_zone: field(&source.time_zone),
-            startup: field(&source.startup),
             database: field(&source.database),
             tls_ca: field(&source.tls_files.ca),
             tls_certificate: field(&source.tls_files.certificate),
@@ -147,7 +147,6 @@ impl SourceForm {
             &fields.password,
             &fields.aws_profile,
             &fields.time_zone,
-            &fields.startup,
             &fields.database,
             &fields.tls_ca,
             &fields.tls_certificate,
@@ -171,10 +170,11 @@ impl SourceForm {
             })
         });
         let url = cx.new(|cx| InputState::new(window, cx).placeholder("mysql://user@host:3306/shop"));
-        let comment = {
-            let text = source.comment.clone();
+        let mut lines = |text: &str| {
+            let text = text.to_owned();
             cx.new(|cx| TextareaState::new(window, cx).default_value(text))
         };
+        let (comment, startup) = (lines(&source.comment), lines(&source.startup));
         let url_typed = cx.subscribe_in(&url, window, |form, _, event: &InputEvent, window, cx| match event {
             InputEvent::Change => form.url_typed(window, cx),
             // What cannot be read stays, so that the user can correct it.
@@ -184,6 +184,11 @@ impl SourceForm {
         let comment_typed = cx.subscribe(&comment, |_, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 cx.notify();
+            }
+        });
+        let startup_typed = cx.subscribe_in(&startup, window, |form, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::Change) {
+                form.changed(window, cx);
             }
         });
         let mut form = Self {
@@ -197,11 +202,12 @@ impl SourceForm {
             page: Page::General,
             fields,
             comment,
+            startup,
             url,
             url_length: 0,
             url_note: None,
             test: Test::None,
-            _subscriptions: typed.into_iter().chain([url_typed, comment_typed]).collect(),
+            _subscriptions: typed.into_iter().chain([url_typed, comment_typed, startup_typed]).collect(),
         };
         form.show_hints(window, cx);
         form.changed(window, cx);
@@ -234,7 +240,7 @@ impl SourceForm {
         source.database = text(&self.fields.database);
         source.comment = self.comment.read(cx).value().trim_end().to_owned();
         if source.engine.is_relational() {
-            source.startup = text(&self.fields.startup).trim().to_owned();
+            source.startup = self.startup.read(cx).value().trim().to_owned();
         }
         if source.engine.is_file() {
             // Also a tunnel, as the dialog does not show it for a file.
@@ -367,10 +373,10 @@ impl SourceForm {
             (&fields.host, host_hint(engine)),
             (&fields.user, user_hint(engine)),
             (&fields.database, database_hint(engine)),
-            (&fields.startup, startup_hint(engine)),
         ] {
             field.update(cx, |field, cx| field.set_placeholder(hint, window, cx));
         }
+        self.startup.update(cx, |field, cx| field.set_placeholder(startup_hint(engine), window, cx));
     }
 
     // ------------------------------------------------------------------------
@@ -457,8 +463,7 @@ impl SourceForm {
             .gap(dp(12.))
             .child(div().flex_1().child(Input::new(&fields.name).aria_label(tr!("Name"))))
             .child(h_flex().gap(dp(2.)).children(colors));
-        let comment = Textarea::new(&self.comment).aria_label(tr!("Comment")).h(dp(54.)).text_size(TEXT);
-        let comment = row(tr!("Comment"), comment);
+        let comment = lines(tr!("Comment"), &self.comment);
         let rows = v_flex().gap(dp(8.)).child(row(tr!("Name"), name));
         if self.source.joins {
             let example = "SELECT … FROM shop.orders o
@@ -652,7 +657,7 @@ JOIN crm.customers c ON c.id = o.customer_id";
                 rows.child(row(tr!("Auto-disconnect"), with_help(disconnect, explained, cx)))
             })
             .when(engine.has_time_zones(), |rows| rows.child(input(tr!("Time zone"), &fields.time_zone)))
-            .when(engine.is_relational(), |rows| rows.child(input(tr!("Startup SQL"), &fields.startup)))
+            .when(engine.is_relational(), |rows| rows.child(lines(tr!("Startup SQL"), &self.startup)))
     }
 
     /// One of the [`Times`]. `None` is always there.
@@ -797,6 +802,10 @@ impl Render for SourceForm {
 
 fn input(label: &'static str, field: &Entity<InputState>) -> Div {
     row(label, Input::new(field).aria_label(label))
+}
+
+fn lines(label: &'static str, field: &Entity<TextareaState>) -> Div {
+    row(label, Textarea::new(field).aria_label(label).h(dp(54.)).text_size(TEXT))
 }
 
 pub fn keychain_checkbox(checked: bool) -> Checkbox {
