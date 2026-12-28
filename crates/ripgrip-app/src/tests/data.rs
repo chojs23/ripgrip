@@ -454,11 +454,28 @@ fn a_cell_takes_its_value_from_a_file() {
         let data = main.read(cx).open_table_tab().unwrap().read(cx).data.clone();
         data.update(cx, |data, cx| {
             data.save_to(&data.data(cx).values(0)[1].clone(), &name, cx);
-            data.load_from((data.data(cx).values(1).to_vec(), 3), city, window, cx);
+            data.load_from((1, data.data(cx).values(1).to_vec()), 3, city, window, cx);
         });
     });
     app.until_role(Role::Cell, "Den Haag");
     assert_eq!(std::fs::read_to_string(&files[1]).unwrap(), "Ada Park");
+}
+
+#[test]
+fn a_file_goes_into_the_chosen_one_of_two_equal_rows() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_label("1-6 of 6");
+    (0..2).for_each(|_| app.click("Add Row"));
+    let file = app.folder.path().join("name.txt");
+    std::fs::write(&file, "Gio Neri").unwrap();
+    let main = app.main.clone();
+    app.act(|window, cx| {
+        let data = main.read(cx).open_table_tab().unwrap().read(cx).data.clone();
+        data.update(cx, |data, cx| data.load_from((7, data.data(cx).values(7).to_vec()), 1, file, window, cx));
+    });
+    app.until_cell("name", 7, "Gio Neri");
 }
 
 #[test]
@@ -492,7 +509,7 @@ fn the_value_panel_shows_pictures() {
     std::fs::write(&path, png).unwrap();
     app.act(|window, cx| {
         let data = main.read(cx).open_table_tab().unwrap().read(cx).data.clone();
-        data.update(cx, |data, cx| data.load_from((data.data(cx).values(2).to_vec(), 1), path, window, cx));
+        data.update(cx, |data, cx| data.load_from((2, data.data(cx).values(2).to_vec()), 1, path, window, cx));
     });
     app.until_label("PNG   40 × 30   121 B");
     app.key("secondary-z");

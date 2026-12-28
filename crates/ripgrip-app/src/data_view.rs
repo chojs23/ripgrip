@@ -552,15 +552,17 @@ impl DataView {
     fn load_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let grid = self.grid.read(cx);
         let Some((row, column)) = grid.current(cx).filter(|_| grid.can_edit(cx)) else { return };
-        let cell = (self.data(cx).values(row).to_vec(), column);
-        choose_file(window, cx, move |view, path, window, cx| view.load_from(cell, path, window, cx));
+        let values = self.data(cx).values(row).to_vec();
+        choose_file(window, cx, move |view, path, window, cx| {
+            view.load_from((row, values), column, path, window, cx);
+        });
     }
 
-    /// The rows can move or go away until there is a file, so the cell comes with the values of its
-    /// row.
+    /// The rows can move or go away until there is a file, so the row comes with its values. Others can have the same.
     pub fn load_from(
         &mut self,
-        (row, column): (Vec<Value>, usize),
+        (row, values): (usize, Vec<Value>),
+        column: usize,
         path: PathBuf,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -573,8 +575,7 @@ impl DataView {
         cx.spawn_in(window, async move |view, cx| {
             let read = read.await;
             let _ = view.update(cx, |view, cx| {
-                let data = view.data(cx);
-                let row = data.shown_rows().position(|values| values == row);
+                let row = view.data(cx).place_of(&values, row);
                 let problem = match read {
                     Ok(Some(bytes)) => match row.and_then(|row| view.step(cx, |data| data.load(row, column, bytes))) {
                         Some(Ok(())) => return,

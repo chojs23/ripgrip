@@ -468,6 +468,12 @@ impl TableData {
         (0..self.visible.len()).map(|row| self.row(row).values.as_slice())
     }
 
+    /// Where the row with these values is now. Others can have the same, so the place that it had counts first.
+    pub fn place_of(&self, values: &[Value], before: usize) -> Option<usize> {
+        let mut places = std::iter::once(before).chain(0..self.visible.len());
+        places.find(|place| self.visible.get(*place).is_some_and(|row| self.rows[*row].values == values))
+    }
+
     fn row(&self, row: usize) -> &EditRow {
         &self.rows[self.visible[row]]
     }
