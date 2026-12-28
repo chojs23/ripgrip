@@ -200,6 +200,18 @@ fn the_view_options_change_what_the_tree_shows() {
 }
 
 #[test]
+fn a_hidden_schema_comes_back_when_it_is_the_only_one() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.choose_in_menu(Role::TreeItem, "main", "Hide Schema");
+    app.choose_in_menu(Role::TreeItem, "shop", "Choose Schemas…");
+    let main = app.until_role(Role::CheckBox, "main");
+    app.click_element(&main, 1);
+    app.key("enter");
+    app.until_role(Role::TreeItem, "main");
+}
+
+#[test]
 fn saved_files_that_cannot_be_read_are_kept() {
     let folder = tempfile::tempdir().unwrap();
     let sources =

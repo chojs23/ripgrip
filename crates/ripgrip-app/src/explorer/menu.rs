@@ -289,7 +289,9 @@ fn open_menu(
     let joins = known.source(node.source).is_some_and(|source| source.joins);
     // With several databases, the schemas are under one of them.
     let has_schemas = known.catalog(node.source).is_some_and(|catalog| {
-        !joins && catalog.schemas.len() > 1 && (node.target == Target::Database || catalog.databases.is_empty())
+        // Also the only one can be hidden, and has to come back.
+        let is_choice = catalog.schemas.len() > 1 || known.shown_schemas(node.source).next().is_none();
+        !joins && is_choice && (node.target == Target::Database || catalog.databases.is_empty())
     });
     let arrangement = Arrangement::of(std::slice::from_ref(node), known);
     let item = |label: &'static str, action: Action| entry(label, action, emit.clone());
