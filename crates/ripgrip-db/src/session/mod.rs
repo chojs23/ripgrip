@@ -1331,6 +1331,8 @@ impl Session {
         let is_mariadb = self.engine == Engine::Mysql && self.is_mariadb().await?;
         if is_mariadb {
             assembler.checks(&self.rows(catalog::MARIADB_CHECKS).await.unwrap_or_default());
+        } else if self.engine == Engine::Mysql {
+            self.complete_binary_defaults(&mut assembler).await;
         }
         assembler.indexes(&self.rows(&queries.indexes).await?);
         assembler.foreign_keys(&self.rows(&queries.foreign_keys).await?);

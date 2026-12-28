@@ -1457,7 +1457,8 @@ async fn mariadb_keeps_the_check_of_a_column_that_changes() {
 async fn mysql_changes_the_comment_of_a_column_and_keeps_the_rest() {
     let fixture = Fixture::new(Server::Mysql).await;
     let mut session = connect(&fixture.source).await;
-    let create = "CREATE TABLE places (at point NOT NULL SRID 4326, SPATIAL INDEX (at))";
+    let create =
+        "CREATE TABLE places (at point NOT NULL SRID 4326, mark varbinary(4) DEFAULT 0x00FF, SPATIAL INDEX (at))";
     run(&mut session, create).await;
     let created = async |session: &mut Session| rows(session, "SHOW CREATE TABLE places").await[0][1].clone().unwrap();
     let before = created(&mut session).await;

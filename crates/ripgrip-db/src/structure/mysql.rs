@@ -2,8 +2,9 @@ use ripgrip_sql::{TokenKind, tokenize};
 
 use super::{Kind, Object, Part, PartKind, Place, Structure, clause, take_apart, words};
 use crate::{
-    Engine, Result, Session,
-    catalog::{optional, text},
+    Engine, Result, Session, TableKind,
+    catalog::{Assembler, optional, text},
+    change::path,
     complete::identifier,
     edit::quote,
 };
@@ -11,6 +12,26 @@ use crate::{
 const DIALECT: ripgrip_sql::Dialect = ripgrip_sql::Dialect::Mysql;
 
 impl Session {
+    /// The catalog cuts the default of a binary column at its first zero byte. Only the text of the table
+    /// has all of it.
+    pub(crate) async fn complete_binary_defaults(&mut self, assembler: &mut Assembler) {
+        let is_binary = |default: &Option<String>| default.as_ref().is_some_and(|sql| sql.starts_with("0x"));
+        for (schema, table) in assembler.all_tables() {
+            if table.kind != TableKind::Table || !table.columns.iter().any(|column| is_binary(&column.default)) {
+                continue;
+            }
+            let show = format!("SHOW CREATE TABLE {}", path(Engine::Mysql, schema, &table.name));
+            let created =
+                self.rows(&show).await.unwrap_or_default().first().map(|row| text(row, 1)).unwrap_or_default();
+            let clauses = take_apart(&created, DIALECT).map(|(clauses, _)| clauses).unwrap_or_default();
+            for column in table.columns.iter_mut().filter(|column| is_binary(&column.default)) {
+                let start = format!("{} ", quote(Engine::Mysql, &column.name));
+                let clause = clauses.iter().find(|clause| clause.starts_with(&start));
+                column.default = clause.and_then(|clause| default_of(clause)).or(column.default.take());
+            }
+        }
+    }
+
     pub(super) async fn mysql_structure(&mut self, structure: &mut Structure) -> Result<()> {
         let engine = Engine::Mysql;
         let tables = "SELECT TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES
@@ -65,6 +86,12 @@ impl Session {
         structure.left_out.extend(self.rows(events).await?.iter().map(|row| format!("event {}", text(row, 0))));
         Ok(())
     }
+}
+
+fn default_of(clause: &str) -> Option<String> {
+    let mut tokens = words(clause, DIALECT).into_iter();
+    tokens.find(|token| token.kind == TokenKind::Keyword && clause[token.range()].eq_ignore_ascii_case("default"))?;
+    tokens.next().map(|token| clause[token.range()].to_owned())
 }
 
 /// Foreign keys are taken out, as the other table may not be there yet.

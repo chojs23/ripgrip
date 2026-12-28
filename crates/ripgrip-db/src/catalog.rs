@@ -311,6 +311,12 @@ impl Assembler {
         }
     }
 
+    pub fn all_tables(&mut self) -> impl Iterator<Item = (&str, &mut Table)> {
+        self.schemas
+            .iter_mut()
+            .flat_map(|Schema { name, tables, .. }| tables.iter_mut().map(|table| (name.as_str(), table)))
+    }
+
     /// Adds the columns of tables that have none yet.
     pub fn more_columns(&mut self, rows: &[Row]) {
         let is_empty = |row: &&Row| {
@@ -514,7 +520,7 @@ const MYSQL_DEFAULT: &str = r"CASE
     WHEN COLUMN_DEFAULT LIKE 'CURRENT_TIMESTAMP%' AND DATETIME_PRECISION IS NOT NULL THEN COLUMN_DEFAULT
     WHEN EXTRA LIKE '%DEFAULT_GENERATED%' THEN CONCAT('(', REPLACE(REPLACE(REPLACE(
         COLUMN_DEFAULT, '\\\\', CHAR(1)), '\\''', ''''), CHAR(1), '\\'), ')')
-    WHEN NUMERIC_PRECISION IS NOT NULL OR COLUMN_DEFAULT LIKE '0x_%' AND DATA_TYPE LIKE '%binary' THEN COLUMN_DEFAULT
+    WHEN NUMERIC_PRECISION IS NOT NULL OR COLUMN_DEFAULT LIKE '0x%' AND DATA_TYPE LIKE '%binary' THEN COLUMN_DEFAULT
     ELSE QUOTE(COLUMN_DEFAULT) END";
 
 /// Joined to the columns, this would double the time for them. Servers before 10.5 do not have the level.
