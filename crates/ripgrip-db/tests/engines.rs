@@ -4472,6 +4472,17 @@ async fn an_error_tells_that_it_has_undone_the_open_transaction() {
     let error = stopped.unwrap_err();
     assert!(done.is_ok() && error.message.ends_with(ending), "{error}");
     assert!(!session.in_transaction());
+
+    // The app has a transaction of its own to read the old rows, which is none of the user.
+    let fixture = Fixture::new(Server::Mssql).await;
+    let mut session = fixture.session().await;
+    run(&mut session, "CREATE TABLE a (id INT PRIMARY KEY, n INT)").await;
+    run(&mut session, "INSERT INTO a VALUES (1, 0)").await;
+    let catalog = Arc::new(session.introspect().await.unwrap());
+    let keeper = Keeper::new(Store::new(directory.path()), fixture.source.clone(), Some(catalog));
+    let wrong = "UPDATE a SET n = 'x' WHERE id = 1";
+    let error = session.query_keeping(wrong, Window::ALL, &keeper).await.unwrap_err();
+    assert!(!error.message.contains(ending), "{error}");
 }
 
 #[tokio::test]

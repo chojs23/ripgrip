@@ -129,7 +129,10 @@ impl Session {
             }
         };
 
-        let (done, count) = match work(self).await {
+        self.in_own_step = is_alone;
+        let worked = work(self).await;
+        self.in_own_step = false;
+        let (done, count) = match worked {
             Ok(done) => done,
             Err(error) => {
                 self.end_own(undo).await;
