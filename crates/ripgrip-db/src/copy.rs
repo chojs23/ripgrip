@@ -639,6 +639,8 @@ impl Family {
             "bytea" | "varbyte" | "binary varying" | "binary" | "varbinary" | "tinyblob" | "blob" | "mediumblob"
             | "longblob" => Family::Bytes,
             "date" => Family::Date,
+            // No other database has a time of day with a zone, so it stays a text there.
+            "time" if tail.contains("with time zone") => Family::Text,
             "time" | "time without time zone" => Family::Time,
             "timestamp with time zone" => Family::Moment,
             "timestamp" if tail.contains("with time zone") => Family::Moment,
@@ -896,5 +898,11 @@ mod tests {
         assert_eq!(match_names(&columns, &fields, true), [4, 3, 1, 0, 2].map(Some));
         // Nothing of the other table is left for the second one.
         assert_eq!(match_names(&["a_b", "ab"], &["AB"], false), [None, Some(0)]);
+    }
+
+    #[test]
+    fn a_type_that_only_one_database_has_becomes_one_that_keeps_its_values() {
+        let name = |from, type_name, to| Family::of(from, type_name).name(to, false);
+        assert_eq!(name(Engine::Postgres, "time(3) with time zone", Engine::Cockroach), "text");
     }
 }

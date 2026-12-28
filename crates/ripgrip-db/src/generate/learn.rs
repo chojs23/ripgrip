@@ -185,6 +185,7 @@ impl Facts {
         let family = match info.type_name.as_str() {
             "money" if engine.is_postgres_like() => Family::Decimal(Some("19,2".into())),
             "time with time zone" => Family::Time,
+            name if name.starts_with("time(") => Family::Time,
             name => Family::of(engine, name),
         };
         Self { family, values: Vec::new(), range: None, from: None, to: None, last: None, nulls: 0 }
