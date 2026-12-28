@@ -6,7 +6,8 @@ use crate::{
     edit::literal,
 };
 
-/// Triggers that do not run as usual, and constraints whose own triggers do not.
+/// Triggers that do not run as usual, and constraints whose own triggers do not. A partition is only named if it
+/// differs from its parent.
 pub(super) fn states(schema: &str, table: Option<&str>) -> String {
     let quoted = |text: &str| literal(Engine::Postgres, &Value::Text(text.to_owned()));
     let of_table = table.map(|table| format!(" AND c.relname = {}", quoted(table))).unwrap_or_default();
@@ -15,7 +16,8 @@ pub(super) fn states(schema: &str, table: Option<&str>) -> String {
                 COALESCE('constraint ' || k.conname, 'trigger ' || t.tgname), c.relname)
          FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
          LEFT JOIN pg_constraint k ON k.oid = t.tgconstraint AND t.tgisinternal
-         WHERE t.tgenabled <> 'O' AND COALESCE(to_jsonb(t) ->> 'tgparentid', '0') = '0'
+         LEFT JOIN pg_trigger p ON p.oid = (to_jsonb(t) ->> 'tgparentid')::oid
+         WHERE t.tgenabled <> 'O' AND t.tgenabled IS DISTINCT FROM p.tgenabled
              AND n.nspname = {}{of_table} ORDER BY 1",
         quoted(schema)
     )

@@ -305,8 +305,11 @@ pub(crate) fn ended(engine: Engine, sql: &str) -> String {
 /// unusable.
 pub(crate) fn postgres_index(definition: &str) -> String {
     format!(
-        "CASE (SELECT relkind FROM pg_class WHERE oid = i.indexrelid)
-              WHEN 'I' THEN regexp_replace({definition}, ' ON ONLY ', ' ON ') ELSE {definition} END"
+        "(SELECT CASE own.relkind WHEN 'I' THEN overlay({definition} PLACING ''
+                      FROM strpos({definition}, own.head) + length(own.head) - length('ONLY ') FOR length('ONLY '))
+                  ELSE {definition} END
+          FROM (SELECT oid, relkind, format('INDEX %I ON ONLY ', relname) AS head FROM pg_class) own
+          WHERE own.oid = i.indexrelid)"
     )
 }
 

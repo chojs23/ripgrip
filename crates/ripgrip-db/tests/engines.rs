@@ -429,7 +429,7 @@ async fn a_definition_of_postgres_makes_the_same_object_again() {
         "CREATE TABLE logs (id INT, day DATE) PARTITION BY LIST (id)",
         "CREATE TABLE logs_1 PARTITION OF logs FOR VALUES IN (1)",
         "ALTER TABLE logs_1 ADD CONSTRAINT late CHECK (day > '2020-01-01')",
-        "CREATE INDEX logs_day ON logs (day)",
+        "CREATE INDEX \"logs ON ONLY day\" ON logs (day)",
         "CREATE INDEX logs_late ON logs_1 (day) WHERE id::text <> 'TURN ON ONLY NOW'",
         "CREATE VIEW safe WITH (security_invoker = true) AS SELECT * FROM logs WHERE id = 1 WITH CHECK OPTION",
     ] {
@@ -3588,6 +3588,10 @@ async fn a_definition_tells_what_it_leaves_out() {
         "CREATE FUNCTION stamp() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END'",
         "CREATE TRIGGER audit BEFORE UPDATE ON orders FOR EACH ROW EXECUTE FUNCTION stamp()",
         "ALTER TABLE orders DISABLE TRIGGER audit",
+        "CREATE TABLE logs (id INT) PARTITION BY LIST (id)",
+        "CREATE TABLE logs_1 PARTITION OF logs FOR VALUES IN (1)",
+        "CREATE TRIGGER note AFTER UPDATE ON logs FOR EACH ROW EXECUTE FUNCTION stamp()",
+        "ALTER TABLE logs_1 DISABLE TRIGGER note",
     ];
     let mssql: &[&str] = &[
         "CREATE TRIGGER audit ON orders AFTER UPDATE AS SET NOCOUNT ON",
@@ -3623,8 +3627,12 @@ async fn a_definition_tells_what_it_leaves_out() {
         }
         notes.sort_unstable();
         expected.sort_unstable();
+        assert_eq!(notes, expected);
+        // Only one of its partitions leaves the trigger out.
+        expected.extend((server == Server::Postgres).then_some("disabled state of trigger note on logs_1"));
+        expected.sort_unstable();
         left_out.sort_unstable();
-        assert_eq!((notes, left_out), (expected.clone(), expected.iter().map(|&text| text.to_owned()).collect()));
+        assert_eq!(left_out, expected);
     }
 }
 
