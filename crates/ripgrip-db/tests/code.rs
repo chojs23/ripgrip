@@ -752,6 +752,25 @@ fn offers_the_columns_of_every_source() {
     assert_eq!(offered("INSERT INTO customers (name, |) VALUES ('Ada')"), ["id", "city"]);
 }
 
+/// Each engine reserves words of its own, and only those need quotes.
+#[test]
+fn offers_names_that_run_as_they_are() {
+    let names = ["user", "rank", "convert", "raise", "note"];
+    let inserted = |engine: Engine| {
+        let mut catalog = shop();
+        catalog.schemas[0].tables = names.map(|name| table(name, Vec::new(), Vec::new())).into();
+        let found = |name: &str| {
+            let text = format!("SELECT * FROM {name}");
+            complete(Some(&catalog), &[], engine, &text, text.len()).candidates.remove(0).insert
+        };
+        names.map(found)
+    };
+    assert_eq!(inserted(Engine::Postgres), ["\"user\"", "rank", "convert", "raise", "note"]);
+    assert_eq!(inserted(Engine::Mysql), ["user", "`rank`", "`convert`", "raise", "note"]);
+    assert_eq!(inserted(Engine::Sqlite), ["user", "rank", "convert", "\"raise\"", "note"]);
+    assert_eq!(inserted(Engine::SqlServer), ["[user]", "rank", "[convert]", "raise", "note"]);
+}
+
 #[test]
 fn offers_the_next_words_and_whole_statements() {
     assert_eq!(offered("SELECT * |")[0], "FROM");
