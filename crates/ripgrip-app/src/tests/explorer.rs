@@ -363,6 +363,23 @@ fn names_are_dragged_into_the_editor() {
 }
 
 #[test]
+fn tabs_follow_when_a_truncate_takes_rows_of_other_tables() {
+    let tables = "CREATE TABLE albums (id INTEGER PRIMARY KEY); INSERT INTO albums VALUES (1);
+        CREATE TABLE songs (id INTEGER PRIMARY KEY, album INTEGER REFERENCES albums ON DELETE CASCADE);
+        INSERT INTO songs VALUES (7, 1)";
+    let mut app = Driver::open_files(&[("music", tables)]);
+    app.open_tree_item("music");
+    app.open_tree_item("songs");
+    app.until_role(Role::Cell, "7");
+    app.choose_in_menu(Role::TreeItem, "albums", "Truncate…");
+    app.click("Truncate");
+    app.until_label("albums is empty now");
+    app.until("the row to go", |window| {
+        window.find_all_by_role(Role::Cell).iter().all(|cell| cell.label() != Some("7")).then_some(())
+    });
+}
+
+#[test]
 fn a_table_is_dragged_to_another_data_source() {
     let mut app = Driver::open_files(&[("archive", "CREATE TABLE notes (id INTEGER)"), ("shop", SHOP)]);
     app.open_tree_item("shop");

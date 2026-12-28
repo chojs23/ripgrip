@@ -183,6 +183,22 @@ impl Catalog {
         named(&schema.tables, |table| &table.name, name).map(|table| (schema, table))
     }
 
+    /// Adds the tables with a foreign key to one of these, and those with one to them.
+    pub fn with_referring<'a>(&'a self, mut tables: Vec<(&'a Schema, &'a Table)>) -> Vec<(&'a Schema, &'a Table)> {
+        let is_same = |a: (&Schema, &Table), b: (&Schema, &Table)| a.0.name == b.0.name && a.1.name == b.1.name;
+        let mut next = 0;
+        while let Some((schema, table)) = tables.get(next).copied() {
+            next += 1;
+            for other in self.schemas.iter().flat_map(|schema| schema.tables.iter().map(move |table| (schema, table))) {
+                let refers = |key: &ForeignKey| key.target_schema == schema.name && key.target_table == table.name;
+                if other.1.foreign_keys.iter().any(refers) && !tables.iter().any(|known| is_same(*known, other)) {
+                    tables.push(other);
+                }
+            }
+        }
+        tables
+    }
+
     /// Puts in the foreign keys that only the user knows, instead of the ones before.
     ///
     /// One stays out while a table or column of it is missing, or if the database has the same one by now. So those

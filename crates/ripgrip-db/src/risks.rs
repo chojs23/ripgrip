@@ -17,7 +17,7 @@ use std::{
 use ripgrip_sql::{Token, TokenKind, split, tokenize, tsql::is_module, unquote};
 
 use self::types::keeps_rows;
-use crate::{Catalog, Engine, ForeignKey, Schema, Table};
+use crate::{Catalog, Engine};
 
 /// With fewer rows, all of this takes less than a second.
 const MANY_ROWS: u64 = 100_000;
@@ -711,24 +711,12 @@ impl Finder<'_> {
             let [.., schema, name] = &table.0[..] else { return catalog.table(None, table.0.last()?) };
             catalog.table(Some(schema), name)
         };
-        let is_same = |(schema, table): &(&Schema, &Table), other: (&Schema, &Table)| {
-            schema.name == other.0.name && table.name == other.1.name
-        };
-        let mut found: Vec<(&Schema, &Table)> = tables.iter().filter_map(place).collect();
-        let mut next = 0;
-        while let Some((schema, table)) = found.get(next).copied() {
-            next += 1;
-            for other in
-                catalog.schemas.iter().flat_map(|schema| schema.tables.iter().map(move |table| (schema, table)))
-            {
-                let refers = |key: &ForeignKey| key.target_schema == schema.name && key.target_table == table.name;
-                if other.1.foreign_keys.iter().any(refers) && !found.iter().any(|known| is_same(known, other)) {
-                    found.push(other);
-                    let (schema, name) = (other.0.name.clone(), other.1.name.clone());
-                    let is_default = catalog.default_schema.as_ref() == Some(&schema);
-                    tables.push(TableName(if is_default { vec![name] } else { vec![schema, name] }));
-                }
-            }
+        let known: Vec<_> = tables.iter().filter_map(place).collect();
+        let count = known.len();
+        for (schema, table) in catalog.with_referring(known).split_off(count) {
+            let (schema, name) = (schema.name.clone(), table.name.clone());
+            let is_default = catalog.default_schema.as_ref() == Some(&schema);
+            tables.push(TableName(if is_default { vec![name] } else { vec![schema, name] }));
         }
     }
 

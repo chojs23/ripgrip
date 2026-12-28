@@ -840,6 +840,14 @@ impl MainWindow {
                     let _ = app.update(cx, |app, cx| {
                         app.say(Status { text: tr!("{name} is empty now", name = old.name), is_error: false }, cx);
                         app.rows_changed(id, &old, window, cx);
+                        // Rows that refer to it can be gone as well.
+                        let Some(catalog) = app.workspace.read(cx).shared_catalog(id) else { return };
+                        let table = catalog.table(Some(&old.schema), &old.name);
+                        for (schema, table) in catalog.with_referring(Vec::from_iter(table)).into_iter().skip(1) {
+                            let (schema, name) = (schema.name.clone(), table.name.clone());
+                            let table = DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) };
+                            app.rows_changed(id, &table, window, cx);
+                        }
                     });
                 };
                 RemoveForm::open(Removal::Truncate(table.clone()), source, &workspace, on_done, window, cx);
