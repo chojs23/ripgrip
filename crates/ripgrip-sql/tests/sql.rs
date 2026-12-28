@@ -661,6 +661,8 @@ fn comments_a_part_out_and_in_again() {
     let toggled = |text: &str| changed(text, |text, selection| toggle_block_comment(text, selection, Dialect::Sqlite));
     assert_eq!(toggled("SELECT a[, b\n, c] FROM t"), "SELECT a/* [, b\n, c] */ FROM t");
     assert_eq!(toggled("SELECT a/* , [b]\n, c */ FROM t"), "SELECT a, [b]\n, c FROM t");
+    let nested = |text: &str| changed(text, |text, selection| toggle_block_comment(text, selection, Dialect::Postgres));
+    assert_eq!(nested("SELECT a[, b /* c */], '/*'"), "SELECT a/* [, b /* c */] */, '/*'");
 }
 
 #[test]

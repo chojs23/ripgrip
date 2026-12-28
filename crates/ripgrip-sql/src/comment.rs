@@ -49,13 +49,36 @@ pub fn toggle_block_comment(text: &str, selection: Range<usize>, dialect: Dialec
         return Some((Edit { range, text: left.to_owned() }, selected));
     }
     let inside = &text[selection.clone()];
-    // Only these know a comment inside of another one.
-    if inside.contains("*/") && !(dialect.is_postgres_like() || dialect == Dialect::TSql) {
+    // Only these know a comment inside of another one. Signs in a text count as well, so with `'/*'` the
+    // comment would go on to the end of the script.
+    let is_nested = dialect.is_postgres_like() || dialect == Dialect::TSql;
+    let ends_with_part = if is_nested { is_balanced(inside) } else { !inside.contains("*/") };
+    if !ends_with_part {
         return None;
     }
     let commented = format!("/* {inside} */");
     let selected = selection.start + 3..selection.start + 3 + inside.len();
     Some((Edit { range: selection, text: commented }, selected))
+}
+
+/// Whether every `/*` has a `*/` behind it.
+fn is_balanced(text: &str) -> bool {
+    let (mut rest, mut depth) = (text, 0_usize);
+    while let Some(at) = rest.find(['/', '*']) {
+        rest = &rest[at..];
+        let step = if rest.starts_with("/*") {
+            depth += 1;
+            2
+        } else if rest.starts_with("*/") {
+            let Some(left) = depth.checked_sub(1) else { return false };
+            depth = left;
+            2
+        } else {
+            1
+        };
+        rest = &rest[step..];
+    }
+    depth == 0
 }
 
 /// The comment in the line above a statement, or before it in the same line, if it is short enough
