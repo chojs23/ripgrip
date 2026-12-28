@@ -1353,7 +1353,9 @@ impl Actor {
         Ok(self.session.as_mut().expect("connected above"))
     }
 
-    fn emit_transaction(&self, result: Result<()>) {
+    /// With its connection, a transaction is gone too. Otherwise nobody could end it any more.
+    fn emit_transaction(&mut self, result: Result<()>) {
+        self.drop_broken(&result);
         let open = self.session.as_ref().is_some_and(Session::in_transaction);
         self.emit(Event::Transaction { open, result });
     }

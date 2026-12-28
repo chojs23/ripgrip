@@ -230,3 +230,26 @@ fn the_user_hears_about_a_lost_transaction_before_anything_else_runs() {
     app.key("secondary-enter");
     until_told(&mut app, "Nothing was run, as the connection was lost.");
 }
+
+#[test]
+#[ignore = "needs docker compose up"]
+fn a_console_goes_on_after_a_commit_on_a_lost_connection() {
+    let mut app = restart_with(Driver::open_postgres(), |source| {
+        source.startup = "SET idle_in_transaction_session_timeout = '300ms'".into();
+        source.manual_commit = true;
+    });
+    app.open_server();
+    app.choose_in_menu(Role::TreeItem, "server", "New Query Console");
+    app.until_role(Role::Tab, "console");
+    app.type_text("SELECT 'again' AS state");
+    app.key("secondary-enter");
+    app.until_ready("Commit");
+    std::thread::sleep(Duration::from_secs(1));
+    app.click("Commit");
+    app.until("the end of the transaction", |window| {
+        window.find_all_by_label("Commit").iter().all(|button| button.disabled() == Some(true)).then_some(())
+    });
+    app.click_role(Role::Tab, "console");
+    app.key("secondary-enter");
+    app.until_ready("Commit");
+}
