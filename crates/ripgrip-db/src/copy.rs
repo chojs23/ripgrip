@@ -157,7 +157,7 @@ impl Session {
             Err(error) => Err(error),
         };
         let result = match filled {
-            Ok(outcome) => self.exec(&accept).await.map(|()| outcome),
+            Ok(outcome) => self.accept_step(&accept, &undo).await.map(|()| outcome),
             Err(error) => {
                 let error = self.undo_step(&undo, error).await;
                 if self.engine() == Engine::SqlServer {

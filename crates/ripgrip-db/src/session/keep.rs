@@ -164,8 +164,8 @@ impl Session {
             },
         };
         match &own {
-            Some([_, accept, _]) => {
-                let ended = self.quietly(async |session| session.exec(accept).await).await;
+            Some([_, accept, undo]) => {
+                let ended = self.quietly(async |session| session.accept_step(accept, undo).await).await;
                 self.in_transaction = false;
                 if let Err(error) = ended {
                     // After a lost connection, nobody knows whether the server has kept the change.
@@ -227,7 +227,7 @@ impl Session {
         self.exec(&begin).await?;
         let was_open = self.in_transaction;
         let error = match work(self).await {
-            Ok(done) => return self.exec(&accept).await.map(|()| Ok(done)),
+            Ok(done) => return self.accept_step(&accept, &undo).await.map(|()| Ok(done)),
             Err(error) => error,
         };
         let is_undone = self.exec(&undo).await.is_ok();

@@ -863,9 +863,21 @@ impl Session {
         let [begin, accept, undo] = self.step();
         self.exec(&begin).await?;
         match self.run_each(statements, one_row_each).await {
-            Ok(()) => self.exec(&accept).await,
+            Ok(()) => self.accept_step(&accept, &undo).await,
             Err(error) => Err(self.undo_step(&undo, error).await),
         }
+    }
+
+    /// Keeps what a [step](Self::step) has done. If the server refuses that, the step is undone.
+    pub(crate) async fn accept_step(&mut self, accept: &str, undo: &str) -> Result<()> {
+        let Err(error) = self.exec(accept).await else { return Ok(()) };
+        // SQLite only looks at deferred foreign keys now, and leaves the transaction open if one is broken.
+        // PostgreSQL ends it all the same, and would warn that there is nothing to undo.
+        let is_over = accept == "COMMIT" && self.engine.is_postgres_like();
+        if self.in_transaction && !is_over {
+            return Err(self.undo_step(undo, error).await);
+        }
+        Err(error)
     }
 
     /// Undoes a [step](Self::step) because of an error, and returns what the user has to know.

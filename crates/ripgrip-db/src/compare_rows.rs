@@ -223,7 +223,7 @@ impl Session {
         let [begin, accept, undo] = self.step();
         self.exec(&begin).await?;
         match self.change_each(changes, &mut progress).await {
-            Ok(outcome) => self.exec(&accept).await.map(|()| outcome),
+            Ok(outcome) => self.accept_step(&accept, &undo).await.map(|()| outcome),
             Err(error) => Err(self.undo_step(&undo, error).await),
         }
     }

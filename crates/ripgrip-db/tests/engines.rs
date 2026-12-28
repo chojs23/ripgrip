@@ -2884,6 +2884,20 @@ async fn a_change_waits_for_its_commit_after_sqlite_has_ended_the_transaction() 
     assert_eq!(rows(&mut session, "SELECT email FROM customers").await.len(), 2);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn changes_are_saved_after_sqlite_has_refused_a_submit_at_its_end() {
+    let fixture = Fixture::new(Server::Sqlite).await;
+    let mut session = fixture.shop().await;
+    run(&mut session, "PRAGMA foreign_keys = ON").await;
+    let refers = "INTEGER REFERENCES customers DEFERRABLE INITIALLY DEFERRED";
+    run(&mut session, &format!("CREATE TABLE visits (id INTEGER PRIMARY KEY, customer_id {refers})")).await;
+    run(&mut session, "INSERT INTO visits VALUES (1, 1)").await;
+    session.apply(&["DELETE FROM customers WHERE id = 1".into()]).await.unwrap_err();
+    run(&mut session, "DELETE FROM customers WHERE id = 2").await;
+    let emails = rows(&mut connect(&fixture.source).await, "SELECT email FROM customers").await;
+    assert_eq!(emails, [[Some("ada@example.com".into())]]);
+}
+
 /// Copies the certificates of a server into files. `read` is the SQL for the content of `?`.
 async fn certificates(folder: &Path, read: &str, names: [&str; 3], session: &mut Session) -> TlsFiles {
     let mut paths = Vec::new();
