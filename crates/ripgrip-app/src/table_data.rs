@@ -4,6 +4,7 @@ use std::{
     cmp::Ordering,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     ops::RangeInclusive,
+    sync::Arc,
 };
 
 use ripgrip_db::{
@@ -90,8 +91,10 @@ pub fn next_sort<C: PartialEq>(sort: &mut Vec<(C, bool)>, column: C, adds: bool)
 
 /// A row to come back to later, as it can move or go away until then.
 pub struct RememberedRow {
+    page: Arc<()>,
     index: usize,
-    values: Vec<Value>,
+    /// What it has in the database. Later on, a changed row can have anything there.
+    loaded: Option<Vec<Value>>,
 }
 
 #[derive(Default, Clone)]
@@ -475,16 +478,20 @@ impl TableData {
     }
 
     pub fn remember(&self, row: usize) -> RememberedRow {
-        RememberedRow { index: self.visible[row], values: self.row(row).values.clone() }
+        let edited = Some(self.row(row)).filter(|row| !row.is_changed());
+        let loaded = edited.and_then(|row| row.loaded).map(|place| self.result.rows[place].clone());
+        RememberedRow { page: self.rows.page().clone(), index: self.visible[row], loaded }
     }
 
-    /// Where a row is now. If the page was loaded again since then, only one row may have its values.
+    /// Where a row is now. If the page was loaded again since then, only one row may have the values that it had in
+    /// the database.
     pub fn find(&self, row: &RememberedRow) -> Option<usize> {
-        let is_same = |other: &EditRow| other.values == row.values;
-        if self.rows.get(row.index).is_some_and(|other| other.is_gone() || is_same(other)) {
+        if Arc::ptr_eq(self.rows.page(), &row.page) {
             return self.visible.iter().position(|index| *index == row.index);
         }
-        let mut found = (0..self.visible.len()).filter(|place| is_same(self.row(*place)));
+        let loaded = row.loaded.as_ref()?;
+        let is_same = |place: &usize| self.row(*place).loaded.is_some_and(|other| self.result.rows[other] == *loaded);
+        let mut found = (0..self.visible.len()).filter(is_same);
         found.next().filter(|_| found.next().is_none())
     }
 

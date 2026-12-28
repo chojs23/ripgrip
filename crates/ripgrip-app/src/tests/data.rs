@@ -510,11 +510,15 @@ fn a_file_goes_into_the_chosen_one_of_several_equal_rows() {
         let data = main.read(cx).open_table_tab().unwrap().read(cx).data.clone();
         data.update(cx, |data, cx| {
             data.load_from(data.data(cx).remember(7), 1, file, window, cx);
-            // The one before it goes away while the file is read.
-            data.change(cx, |data| data.delete(6..=6));
+            // The one before it goes away while the file is read, and the user goes on with this one.
+            data.change(cx, |data| {
+                data.set(7, 3, ripgrip_db::Value::Text("Rome".into()));
+                data.delete(6..=6);
+            });
         });
     });
     app.until_cell("name", 6, "Gio Neri");
+    app.until_cell("city", 6, "Rome");
 }
 
 #[test]

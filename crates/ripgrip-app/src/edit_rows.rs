@@ -1,6 +1,6 @@
 //! The rows of a page with the edits of the user, and the way back to what they were before.
 
-use std::{collections::BTreeMap, mem, ops::Deref};
+use std::{collections::BTreeMap, mem, ops::Deref, sync::Arc};
 
 use ripgrip_db::Value;
 
@@ -62,6 +62,8 @@ type Step = BTreeMap<usize, EditRow>;
 /// A row keeps its place in here, as the steps know it by that.
 #[derive(Default, Clone)]
 pub struct EditRows {
+    /// Nobody else has the same one. The place of a row means nothing among other rows.
+    page: Arc<()>,
     rows: Vec<EditRow>,
     /// The step that goes on.
     open: Step,
@@ -80,6 +82,10 @@ impl Deref for EditRows {
 impl EditRows {
     pub fn new(rows: Vec<EditRow>) -> Self {
         Self { rows, ..Self::default() }
+    }
+
+    pub fn page(&self) -> &Arc<()> {
+        &self.page
     }
 
     /// The only way to change a row, so that a step cannot miss one.
