@@ -2,6 +2,8 @@
 
 use std::collections::HashSet;
 
+use ripgrip_sql::{TokenKind, tokenize};
+
 use crate::{Column, Engine, Value, ValueKind, document::Node, edit, shell};
 
 /// What the user may want of the other rows, as SQL for a `WHERE`.
@@ -92,13 +94,20 @@ pub fn both(engine: Engine, typed: &str, condition: &str) -> String {
             _ => format!("{{$and: [{typed}, {condition}]}}"),
         };
     }
+    // A comment at the end would take the condition along.
+    let last = tokenize(typed, engine.dialect()).pop().filter(|token| token.kind == TokenKind::Comment);
+    let (typed, comment) = typed.split_at(last.map_or(typed.len(), |token| token.start));
+    let typed = typed.trim_end();
     let mut words = typed.split(|letter: char| !letter.is_alphanumeric());
-    match typed {
+    // They bind less than the `AND` that is about to come. The last two are of MySQL.
+    let is_loose =
+        words.any(|word| ["or", "xor"].iter().any(|or| word.eq_ignore_ascii_case(or))) || typed.contains("||");
+    let all = match typed {
         "" => condition.to_owned(),
-        // `OR` binds less than the `AND` that is about to come.
-        _ if words.any(|word| word.eq_ignore_ascii_case("or")) => format!("({typed}) AND {condition}"),
+        _ if is_loose => format!("({typed}) AND {condition}"),
         _ => format!("{typed} AND {condition}"),
-    }
+    };
+    if comment.is_empty() { all } else { format!("{all} {comment}") }
 }
 
 #[cfg(test)]
@@ -129,6 +138,8 @@ mod tests {
         assert_eq!(both(Engine::Mysql, " ", "b = 2"), "b = 2");
         assert_eq!(both(Engine::Mysql, "a = 1", "b = 2"), "a = 1 AND b = 2");
         assert_eq!(both(Engine::Mysql, "a = 1 or c = 3", "b = 2"), "(a = 1 or c = 3) AND b = 2");
+        assert_eq!(both(Engine::Mysql, "a = 1 || c = 3", "b = 2"), "(a = 1 || c = 3) AND b = 2");
+        assert_eq!(both(Engine::Mysql, "a = 1 -- old", "b = 2"), "a = 1 AND b = 2 -- old");
     }
 
     #[test]
