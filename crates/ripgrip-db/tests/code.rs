@@ -844,6 +844,22 @@ fn offers_the_columns_of_every_source() {
     assert_eq!(offered("INSERT INTO customers (name, |) VALUES ('Ada')"), ["id", "city"]);
 }
 
+#[test]
+fn replaces_the_quotes_around_the_caret() {
+    let written = |engine: Engine, text: &str| {
+        let (text, offset) = at_caret(text);
+        let mut completion = complete(Some(&shop()), &[], engine, &text, offset);
+        let name = completion.candidates.remove(0).insert;
+        format!("{}{name}{}", &text[..completion.replace.start], &text[completion.replace.end..])
+    };
+    assert_eq!(
+        written(Engine::Postgres, "select id from \"cu|\" where id = 1"),
+        "select id from customers where id = 1"
+    );
+    assert_eq!(written(Engine::Mysql, "select `ci|` from customers"), "select city from customers");
+    assert_eq!(written(Engine::SqlServer, "select c.[|] from customers c"), "select c.id from customers c");
+}
+
 /// Each engine reserves words of its own, and only those need quotes.
 #[test]
 fn offers_names_that_run_as_they_are() {

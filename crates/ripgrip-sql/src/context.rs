@@ -61,7 +61,8 @@ pub fn completion_context(text: &str, offset: usize, dialect: Dialect) -> Comple
     });
 
     let prefix = match last {
-        Some(t) if matches!(t.kind, TokenKind::Ident | TokenKind::Keyword | TokenKind::QuotedIdent) => t.range(),
+        Some(t) if t.kind == TokenKind::QuotedIdent => t.start..end_of_quotes(text, t.start, offset),
+        Some(t) if matches!(t.kind, TokenKind::Ident | TokenKind::Keyword) => t.range(),
         _ => offset..offset,
     };
     let preceding: Vec<Token> = all.iter().filter(|t| !t.is_trivia() && t.end <= prefix.start).copied().collect();
@@ -73,6 +74,17 @@ pub fn completion_context(text: &str, offset: usize, dialect: Dialect) -> Comple
         relations: relations(body, &statement_tokens, dialect),
         ctes: ctes(body, &statement_tokens, dialect),
     }
+}
+
+/// Where a name in quotes ends that starts at `start` and goes up to the caret. The editor writes both
+/// quotes at once, so the second one is mostly there already.
+pub fn end_of_quotes(text: &str, start: usize, caret: usize) -> usize {
+    let mut typed = text[start..caret].chars();
+    let quote = typed.next().map(|first| if first == '[' { ']' } else { first });
+    // Two of them stand for one in the name.
+    let is_open = typed.filter(|c| Some(*c) == quote).count() % 2 == 0;
+    let is_closed_next = quote.is_some_and(|quote| text[caret..].starts_with(quote));
+    caret + usize::from(is_open && is_closed_next)
 }
 
 /// The table that a query reads row by row, as in `SELECT … FROM table WHERE …`.

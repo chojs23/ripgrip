@@ -33,7 +33,7 @@ mod words;
 
 pub use before::RowsBefore;
 pub use comment::{title_before, toggle_block_comment, toggle_comment};
-pub use context::{CompletionContext, Expected, Relation, completion_context, single_table};
+pub use context::{CompletionContext, Expected, Relation, completion_context, end_of_quotes, single_table};
 pub use expression::expression_problem;
 pub use folds::{Fold, folds};
 pub use format::{Letters, Lines, Style, format, same_place};

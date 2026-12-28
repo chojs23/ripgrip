@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use ripgrip_sql::{
-    Dialect, TYPES, TokenKind,
+    Dialect, TYPES, TokenKind, end_of_quotes,
     routine::{Routine, Variable, VariableKind},
     tokenize, unquote,
 };
@@ -32,7 +32,8 @@ pub(super) fn complete(
     let before: Vec<_> = tokenize(&text[body.start..offset], dialect);
     let last = before.last().map(|token| (token.kind, body.start + token.start..offset));
     let prefix = match last {
-        Some((TokenKind::Ident | TokenKind::Keyword | TokenKind::QuotedIdent, range)) => range,
+        Some((TokenKind::QuotedIdent, range)) => range.start..end_of_quotes(text, range.start, offset),
+        Some((TokenKind::Ident | TokenKind::Keyword, range)) => range,
         Some((TokenKind::Comment | TokenKind::Number, range)) => return Some(nothing(range.end)),
         Some((TokenKind::String, range)) if !text[..range.end].ends_with(['\'', '$']) || range.len() < 2 => {
             return Some(nothing(offset));
