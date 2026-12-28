@@ -175,13 +175,14 @@ impl Group {
         }
     }
 
-    fn list(&self, name: &str, found: &mut Vec<(String, Usage)>) {
+    /// `name` is `None` for the group of all, and can be empty for those below it, as in `:queue`.
+    fn list(&self, name: Option<&str>, found: &mut Vec<(String, Usage)>) {
         if self.own.keys > 0 {
-            found.push((name.to_owned(), self.own));
+            found.push((name.unwrap_or_default().to_owned(), self.own));
         }
         for (part, group) in &self.below {
-            let name = if name.is_empty() { part.clone() } else { format!("{name}:{part}") };
-            group.list(&name, found);
+            let name = name.map_or_else(|| part.clone(), |name| format!("{name}:{part}"));
+            group.list(Some(&name), found);
         }
     }
 }
@@ -280,7 +281,7 @@ impl MemoryList {
             }
             Self::Names => {
                 let mut names = Vec::new();
-                memory.names.list("", &mut names);
+                memory.names.list(None, &mut names);
                 let (columns, mut rows) = usages("name", names, memory.all.bytes);
                 rows.truncate(MOST_NAMES);
                 (columns, rows)
@@ -377,6 +378,7 @@ mod tests {
             memory.add(key(&format!("user:{name}:cart"), 10));
             memory.add(key(&format!("user:stats:{user}"), 1));
         }
-        assert_eq!(names(&memory), ["user:*:cart 500 5000", "user:stats:* 500 500"]);
+        memory.add(key("::user", 7));
+        assert_eq!(names(&memory), ["user:*:cart 500 5000", "user:stats:* 500 500", "::user 1 7"]);
     }
 }
