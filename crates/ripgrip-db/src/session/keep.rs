@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use ripgrip_sql::RowsBefore;
 
-use super::{Driver, Finish, Flow, Session, Sink, first_word};
+use super::{Driver, Finish, Flow, Session, Sink, all_undone, first_word};
 use crate::{
     Catalog, Column, ColumnInfo, DbError, Engine, ErrorKind, Result, ResultSet, Table, Value, Window,
     edit::{EditTarget, RowKey, qualified},
@@ -224,9 +224,13 @@ impl Session {
         work: impl AsyncFnOnce(&mut Session) -> Result<T>,
     ) -> Result<Result<T>> {
         let [begin, accept, undo] = if by_app { self.step().await? } else { self.step_of_user() };
+        let is_own = !self.in_transaction;
         self.exec(&begin).await?;
         let was_open = self.in_transaction;
-        let error = match work(self).await {
+        self.in_own_step = is_own;
+        let done = work(self).await;
+        self.in_own_step = false;
+        let error = match done {
             Ok(done) => return self.accept_step(&accept, &undo).await.map(|()| Ok(done)),
             Err(error) => error,
         };
@@ -237,6 +241,12 @@ impl Session {
         if is_undone && is_open {
             return Ok(Err(error));
         }
+        let error = if is_own {
+            error
+        } else {
+            self.in_transaction = false;
+            all_undone(error)
+        };
         if was_open && !self.in_transaction {
             self.transaction_over(true);
         }

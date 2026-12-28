@@ -5,7 +5,10 @@ use std::{collections::VecDeque, fs::File, io::Read, path::PathBuf};
 use encoding_rs_io::DecodeReaderBytesBuilder;
 use ripgrip_sql::{Dialect, Splitter, tokenize};
 
-use crate::{Column, DbError, Engine, ErrorKind, Flow, Outcome, Result, Session, Sink, Value, structure::enter};
+use crate::{
+    Column, DbError, Engine, ErrorKind, Flow, Outcome, Result, Session, Sink, Value, session::can_commit,
+    structure::enter,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Script {
@@ -107,13 +110,7 @@ impl Session {
     fn has_undone_all(&self, sql: &str, error: &DbError) -> bool {
         match self.engine() {
             // With `XACT_ABORT`, any error does it. A `COMMIT` before the error would leave no transaction either.
-            Engine::SqlServer => {
-                let has_word = |word: &str| {
-                    let mut tokens = tokenize(sql, Dialect::TSql).into_iter();
-                    tokens.any(|token| sql[token.range()].eq_ignore_ascii_case(word))
-                };
-                !self.in_transaction() && !has_word("COMMIT")
-            }
+            Engine::SqlServer => !self.in_transaction() && !can_commit(sql),
             Engine::Mysql => error.message.contains(DEADLOCK),
             _ => false,
         }

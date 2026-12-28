@@ -109,6 +109,8 @@ pub struct Session {
     manual: bool,
     /// A transaction is open, started by us in manual mode or by the user's SQL.
     in_transaction: bool,
+    /// It only belongs to one change, and the user does not know of it.
+    in_own_step: bool,
     /// A statement of the user may have left something here that a new session would not have.
     has_traces: bool,
     log: Option<SessionLog>,
@@ -316,6 +318,7 @@ impl Session {
             database: source.database.clone(),
             manual: false,
             in_transaction: false,
+            in_own_step: false,
             has_traces: false,
             log: None,
             told: Vec::new(),
@@ -605,8 +608,13 @@ impl Session {
         }
         if was_open && (!self.in_transaction || finish.is_ok() && begins_next(sql, self.engine)) {
             // An error of SQL Server or a deadlock in MySQL can undo everything.
-            let is_committed = is_other && self.engine.commits_changes_of_structure();
-            self.transaction_over(undoes || finish.is_err() && !is_committed);
+            let is_committed = is_other && self.engine.commits_changes_of_structure()
+                || self.engine == Engine::SqlServer && can_commit(sql);
+            let is_undone = finish.is_err() && !is_committed;
+            self.transaction_over(undoes || is_undone);
+            if is_undone && !undoes && !self.in_own_step {
+                finish = finish.map_err(all_undone);
+            }
         }
         let finish = finish?;
         followed?;
@@ -904,9 +912,15 @@ impl Session {
 
     /// Undoes a [step](Self::step) because of an error, and returns what the user has to know.
     pub(crate) async fn undo_step(&mut self, undo: &str, error: DbError) -> DbError {
+        let is_part = !undo.ends_with("ROLLBACK");
         // The first error explains the problem. A failing rollback after it only
-        // means that the connection, and with it the transaction, is gone.
-        let _ = self.exec(undo).await;
+        // means that the transaction is gone, or the connection with it.
+        let is_undone = self.exec(undo).await.is_ok();
+        if is_part && !(is_undone && self.in_transaction) {
+            self.in_transaction = false;
+            self.transaction_over(true);
+            return if self.in_own_step { error } else { all_undone(error) };
+        }
         if self.has_rows_left().await {
             let message = "The table has no transactions, so the rows before that have stayed.";
             return DbError::new(ErrorKind::Partial, format!("{}\n{message}", error.message));
@@ -1497,6 +1511,22 @@ fn behind(command: &str, error: DbError) -> DbError {
 fn first_word(sql: &str, engine: Engine) -> String {
     let first = tokenize(sql, engine.dialect()).into_iter().find(|token| !token.is_trivia());
     first.map(|token| sql[token.range()].to_ascii_uppercase()).unwrap_or_default()
+}
+
+/// What the user has to know if an error has ended the transaction, as a deadlock does.
+fn all_undone(error: DbError) -> DbError {
+    const MESSAGE: &str = "The open transaction was undone.";
+    // A lost connection tells enough, and after a `COMMIT` nobody knows.
+    if error.kind == ErrorKind::Connection || error.message.ends_with(MESSAGE) {
+        return error;
+    }
+    DbError { message: format!("{}\n{MESSAGE}", error.message), ..error }
+}
+
+/// Whether a batch for SQL Server may have committed something before its error.
+pub(crate) fn can_commit(sql: &str) -> bool {
+    let mut tokens = tokenize(sql, Engine::SqlServer.dialect()).into_iter();
+    tokens.any(|token| sql[token.range()].eq_ignore_ascii_case("COMMIT"))
 }
 
 /// What the user has to know after a `COMMIT`. If the connection is gone, only the answer may be missing, and saving

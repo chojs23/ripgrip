@@ -3868,3 +3868,41 @@ async fn copied_inserts_keep_their_dates_for_a_british_login() {
     run(&mut session, &inserts).await;
     assert_eq!(session.query("SELECT * FROM a", Window::ALL).await.unwrap().0[0].rows, shown.rows, "{inserts}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs the servers of compose.yaml"]
+async fn an_error_tells_that_it_has_undone_the_open_transaction() {
+    let ending = "\nThe open transaction was undone.";
+    let fixture = Fixture::new(Server::Sqlite).await;
+    let mut session = fixture.session().await;
+    run(&mut session, "CREATE TABLE a (n INT)").await;
+    run(
+        &mut session,
+        "CREATE TRIGGER t BEFORE INSERT ON a WHEN new.n < 0 BEGIN SELECT RAISE(ROLLBACK, 'too small'); END",
+    )
+    .await;
+    session.set_manual(true).await.unwrap();
+    run(&mut session, "INSERT INTO a VALUES (1)").await;
+    let error = session.query("INSERT INTO a VALUES (-1)", Window::ALL).await.unwrap_err();
+    assert_eq!((error.message, session.in_transaction()), (format!("too small{ending}"), false));
+
+    let fixture = Fixture::new(Server::Mysql).await;
+    let (mut session, mut other) = (fixture.session().await, fixture.session().await);
+    run(&mut session, "CREATE TABLE a (id INT PRIMARY KEY, n INT)").await;
+    run(&mut session, "INSERT INTO a VALUES (1, 0), (2, 0), (3, 0)").await;
+    let directory = tempfile::tempdir().unwrap();
+    let catalog = Arc::new(session.introspect().await.unwrap());
+    let keeper = Keeper::new(Store::new(directory.path()), fixture.source.clone(), Some(catalog));
+    session.set_manual(true).await.unwrap();
+    other.set_manual(true).await.unwrap();
+    run(&mut session, "UPDATE a SET n = 1 WHERE id = 1").await;
+    // The server stops the one that has changed less.
+    run(&mut other, "UPDATE a SET n = 2 WHERE id > 1").await;
+    let update = async |session: &mut Session, id| {
+        session.apply_keeping(&[format!("UPDATE a SET n = 3 WHERE id = {id}")], &keeper).await
+    };
+    let (stopped, done) = tokio::join!(update(&mut session, 2), update(&mut other, 1));
+    let error = stopped.unwrap_err();
+    assert!(done.is_ok() && error.message.ends_with(ending), "{error}");
+    assert!(!session.in_transaction());
+}
