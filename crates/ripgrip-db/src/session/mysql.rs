@@ -165,6 +165,18 @@ impl Connection {
         conn.ping().await.map_err(error)
     }
 
+    /// Whether a transaction is open. Many statements start or end one without saying so, such as those after
+    /// `SET autocommit = 0`, or a change of the structure.
+    pub async fn in_transaction(&mut self) -> Result<bool> {
+        let Some(conn) = &mut self.conn else { return Err(connection_error("The connection was closed")) };
+        if conn.last_ok_packet().is_none() {
+            // Only an error does not tell it.
+            conn.ping().await.map_err(error)?;
+        }
+        let answer = conn.last_ok_packet();
+        Ok(answer.is_some_and(|answer| answer.status_flags().contains(StatusFlags::SERVER_STATUS_IN_TRANS)))
+    }
+
     /// Whether no transaction is open and none starts by itself. Starting one would commit it.
     pub async fn is_free(&mut self) -> Result<bool> {
         let Some(conn) = &mut self.conn else { return Err(connection_error("The connection was closed")) };
@@ -179,12 +191,6 @@ impl Connection {
                 && !status.contains(StatusFlags::SERVER_STATUS_IN_TRANS)
         };
         Ok(status.is_some_and(is_free))
-    }
-
-    /// What the server has said about the transaction after the last statement.
-    pub fn has_transaction(&self) -> Option<bool> {
-        let answer = self.conn.as_ref()?.last_ok_packet()?;
-        Some(answer.status_flags().contains(StatusFlags::SERVER_STATUS_IN_TRANS))
     }
 
     /// Fails if this is not exactly one statement that the server understands. It does not run.

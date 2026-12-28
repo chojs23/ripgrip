@@ -555,15 +555,8 @@ impl Session {
     }
 
     /// A change of the structure of CockroachDB commits what is open, even if the change itself fails. This
-    /// asks whether that has happened. MySQL does the same, but in manual mode the next statement opens another
-    /// one anyway. Otherwise, a statement can have opened one there because of `SET autocommit = 0`.
+    /// asks whether that has happened. MySQL does the same, but tells it in each of its answers.
     async fn follow_transaction(&mut self) -> Result<()> {
-        if let Driver::Mysql(connection) = &self.driver
-            && !self.manual
-            && let Some(is_open) = connection.has_transaction()
-        {
-            self.in_transaction = is_open;
-        }
         if self.engine == Engine::Cockroach && self.in_transaction {
             self.in_transaction = self.number("SHOW TRANSACTION STATUS").await? != "NoTxn";
         }
@@ -599,9 +592,8 @@ impl Session {
         let is_broken = commits && self.is_broken().await;
         let mut finish = self.fetch(sql, window, sink, true).await;
         let mut followed = Ok(());
-        let can_open =
-            || self.engine == Engine::Mysql || statement_kind(sql, self.engine.dialect()) == StatementKind::Other;
-        if control.is_none() && can_open() {
+        let is_other = control.is_none() && statement_kind(sql, self.engine.dialect()) == StatementKind::Other;
+        if is_other {
             followed = self.follow_transaction().await;
         }
         if let Some(open) = control.filter(|_| finish.is_ok()) {
@@ -609,12 +601,18 @@ impl Session {
         } else if commits && self.has_ended_by_error().await {
             self.in_transaction = false;
         }
+        if let Driver::Mysql(connection) = &mut self.driver
+            && let Ok(open) = connection.in_transaction().await
+        {
+            self.in_transaction = open;
+        }
         if is_broken && finish.is_ok() {
             finish = Err(DbError::query(UNDONE));
         }
         if was_open && (!self.in_transaction || finish.is_ok() && begins_next(sql, self.engine)) {
-            // An error of SQL Server can undo everything.
-            self.transaction_over(undoes || finish.is_err());
+            // An error of SQL Server or a deadlock in MySQL can undo everything.
+            let is_committed = is_other && self.engine.commits_changes_of_structure();
+            self.transaction_over(undoes || finish.is_err() && !is_committed);
         }
         let finish = finish?;
         followed?;
