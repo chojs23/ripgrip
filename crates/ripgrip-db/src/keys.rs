@@ -102,3 +102,27 @@ pub struct KeyFacts {
 pub fn is_pattern(text: &str) -> bool {
     text.is_empty() || text.contains(['*', '?', '[', '\\'])
 }
+
+/// The pattern that only stands for this name, or this part of one.
+pub fn literal(name: &str) -> String {
+    let mut pattern = String::with_capacity(name.len());
+    for letter in name.chars() {
+        match letter {
+            '*' | '?' | '[' | ']' | '\\' => pattern.extend(['\\', letter]),
+            // The user sees the pattern in a field of one line, which cannot have a line break. This stands for every
+            // sign that is not visible.
+            _ if letter.is_ascii_control() => pattern += "[^ -~]",
+            _ => pattern.push(letter),
+        }
+    }
+    pattern
+}
+
+/// The same pattern as somebody has to type it, as spaces around it do not count there.
+pub fn typeable(pattern: &str) -> String {
+    let inner = pattern.trim();
+    let escaped = |spaces: &str| spaces.chars().flat_map(|space| ['\\', space]).collect::<String>();
+    let start = pattern.len() - pattern.trim_start().len();
+    let end = pattern.get(start + inner.len()..).unwrap_or_default();
+    escaped(&pattern[..start]) + inner + &escaped(end)
+}

@@ -10,7 +10,7 @@ use gpui_kit::{
 use ripgrip_db::{
     DataSource, ResultSet, Value,
     key_memory::{KeyMemory, MOST_KEYS, MemoryList},
-    keys::KeyKind,
+    keys::{KeyKind, literal},
 };
 
 use crate::{
@@ -157,7 +157,7 @@ impl MemoryTab {
         let (row, _) = view.grid.read(cx).current(cx)?;
         let Value::Text(name) = view.data(cx).value(row, 0).clone() else { return None };
         let (pattern, kind) = match list {
-            MemoryList::Largest => (ripgrip_db::key_memory::literal(&name), None),
+            MemoryList::Largest => (literal(&name), None),
             MemoryList::Names => (name, None),
             MemoryList::Types => (String::new(), Some(KeyKind::from_type_name(&name)?)),
             // Redis cannot look for these.

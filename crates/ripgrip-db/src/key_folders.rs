@@ -4,6 +4,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::keys::{literal, typeable};
+
 const SEPARATOR: char = ':';
 
 /// The keys whose names start in the same way.
@@ -57,14 +59,8 @@ fn parts(key: &[u8]) -> impl Iterator<Item = &str> {
 /// The pattern that finds the keys in a folder, such as `user:1:*`. `parent` is the pattern of the
 /// folder above, or empty.
 pub fn pattern(parent: &str, name: &str) -> String {
-    let mut pattern = parent.strip_suffix('*').unwrap_or(parent).to_owned();
-    for character in name.chars() {
-        if matches!(character, '*' | '?' | '[' | ']' | '\\') {
-            pattern.push('\\');
-        }
-        pattern.push(character);
-    }
-    pattern + ":*"
+    let start = parent.strip_suffix('*').unwrap_or(parent);
+    typeable(&format!("{start}{}:*", literal(name)))
 }
 
 #[cfg(test)]
@@ -85,5 +81,7 @@ mod tests {
         assert_eq!((all.keys, all.folders.len(), user.keys), (4, 1, 3));
         assert_eq!(user.folders.keys().collect::<Vec<_>>(), ["1", "3"]);
         assert_eq!(pattern(&pattern("", "user"), "a*"), r"user:a\*:*");
+        // A field for a pattern would drop both of these.
+        assert_eq!(pattern("", " a\nb"), r"\ a[^ -~]b:*");
     }
 }

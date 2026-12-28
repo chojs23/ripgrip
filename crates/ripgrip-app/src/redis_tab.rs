@@ -17,7 +17,7 @@ use gpui_kit::{
 };
 use ripgrip_db::{
     DataSource, Engine, ResultSet, Value, Window as RowWindow,
-    keys::{Browse, KeyFacts, KeyKind, is_pattern},
+    keys::{Browse, KeyFacts, KeyKind, is_pattern, typeable},
 };
 
 use crate::{
@@ -132,7 +132,7 @@ impl RedisTab {
 
     /// Shows these keys, as if the user had asked for them here.
     pub fn look_for(&mut self, pattern: &str, kind: Option<KeyKind>, window: &mut Window, cx: &mut Context<Self>) {
-        self.pattern.update(cx, |field, cx| field.set_value(pattern.to_owned(), window, cx));
+        self.pattern.update(cx, |field, cx| field.set_value(typeable(pattern), window, cx));
         self.kind = kind;
         self.find(cx);
     }

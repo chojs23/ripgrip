@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use crate::{Column, ResultSet, Value, ValueKind};
+use crate::{Column, ResultSet, Value, ValueKind, keys::literal};
 
 /// Nobody has asked to go through a huge database from start to end, so that takes another question. The server
 /// names keys in no order, so the first ones are a good sample.
@@ -194,15 +194,6 @@ fn general_parts(key: &[u8]) -> Vec<String> {
     }
 }
 
-/// The pattern that only finds this key.
-pub fn literal(name: &str) -> String {
-    name.chars().flat_map(|letter| [is_special(letter).then_some('\\'), Some(letter)]).flatten().collect()
-}
-
-fn is_special(letter: char) -> bool {
-    matches!(letter, '*' | '?' | '[' | ']' | '\\')
-}
-
 /// Puts a `*` in place of numbers, dates and ids.
 fn general(part: &str) -> String {
     let mut result = String::new();
@@ -215,11 +206,9 @@ fn general(part: &str) -> String {
             None => &rest[..rest.find(|letter: char| !letter.is_alphanumeric()).unwrap_or(rest.len())],
         };
         if word.is_empty() {
-            if is_special(first) {
-                result.push('\\');
-            }
-            result.push(first);
-            rest = &rest[first.len_utf8()..];
+            let (sign, after) = rest.split_at(first.len_utf8());
+            result += &literal(sign);
+            rest = after;
             continue;
         }
         if is_id(word) {
