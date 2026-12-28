@@ -257,8 +257,9 @@ pub(crate) fn alias(engine: Engine, table: &str, taken: &[String]) -> String {
     let mut is_start = true;
     let mut was_small = false;
     for letter in table.chars() {
-        if letter.is_alphabetic() && (is_start || was_small && letter.is_uppercase()) {
-            short.extend(letter.to_lowercase());
+        // Any other letter would need quotes.
+        if letter.is_ascii_alphabetic() && (is_start || was_small && letter.is_uppercase()) {
+            short.push(letter.to_ascii_lowercase());
         }
         is_start = !letter.is_alphanumeric();
         was_small = letter.is_lowercase();

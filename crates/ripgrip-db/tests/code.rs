@@ -459,6 +459,10 @@ fn writes_names_in_another_way() {
         "select id, name, city from customers"
     );
     assert_eq!(
+        rewritten("select 고|객이름.city from customers 고객이름", "Replace the alias 고객이름 with customers"),
+        "select customers.city from customers"
+    );
+    assert_eq!(
         rewritten("select o.*| from customers c join orders o on true", "Replace * with all columns"),
         "select o.id, o.customer_id, o.placed, o.total from customers c join orders o on true"
     );

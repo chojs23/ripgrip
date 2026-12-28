@@ -234,6 +234,9 @@ impl Writer<'_, '_> {
             let edit = Edit { range: self.end(first) - 1..self.start(second(first)) + 1, text: String::new() };
             return Some(Change::new("Join the two texts", vec![edit]));
         }
+        if !is_text(self.index) {
+            return None;
+        }
         let (start, end) = (self.start(self.index), self.end(self.index));
         let caret = self.caret.filter(|caret| start + 1 < *caret && *caret < end - 1)?;
         // In `DATE '2024-01-01'` it is a part of a value.
@@ -243,7 +246,7 @@ impl Writer<'_, '_> {
         // Dates and numbers are no texts in truth.
         let has_letters = outline.text[start..end].contains(char::is_alphabetic);
         let is_inside_sign = before.chars().rev().take_while(|c| matches!(c, '\'' | '\\')).count() % 2 == 1;
-        if !is_text(self.index) || !has_letters || is_typed || is_inside_sign || outline.is(self.index + 1, "::") {
+        if !has_letters || is_typed || is_inside_sign || outline.is(self.index + 1, "::") {
             return None;
         }
         let edits = match self.engine {
