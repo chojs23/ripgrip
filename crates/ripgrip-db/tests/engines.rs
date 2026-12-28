@@ -2820,6 +2820,25 @@ async fn sessions_start_with_the_sql_of_their_data_source(server: Server) {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]
+async fn a_role_of_mariadb_has_rights_on_the_whole_server() {
+    let fixture = Fixture::new(Server::Mariadb).await;
+    let mut session = connect(&fixture.source).await;
+    let name = format!("r{}", fixture.mark());
+    run(&mut session, &format!("CREATE ROLE {name}")).await;
+    let role = Grantee::Role(name.clone());
+    for right in [Right::Yes, Right::No] {
+        let wishes = ["SELECT", "BINLOG ADMIN", "GRANT OPTION"].map(|name| ((role.clone(), name.to_owned()), right));
+        let wishes = Wishes::from(wishes);
+        let statements = session.grants(&Securable::Server).await.unwrap().statements(Engine::Mysql, &wishes);
+        session.execute(&statements).await.unwrap();
+        let grants = session.grants(&Securable::Server).await.unwrap();
+        assert!(wishes.keys().all(|(role, name)| grants.right(role, name) == right), "{statements:?}");
+    }
+    run(&mut session, &format!("DROP ROLE {name}")).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
 async fn gives_and_takes_rights() {
     for server in [Server::Postgres, Server::Cockroach, Server::Mysql, Server::Mariadb, Server::Mssql] {
         let fixture = Fixture::new(server).await;

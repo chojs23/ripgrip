@@ -720,7 +720,8 @@ impl Session {
         let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
 
         // Rights on more than was asked for
-        let server = self.mysql_rights("USER_PRIVILEGES", "TRUE", "''").await?;
+        let mut server = self.mysql_rights("USER_PRIVILEGES", "TRUE", "''").await?;
+        server.extend(self.mariadb_role_rights(&grants.grantees).await?);
         let schema = match on {
             Securable::Server => None,
             Securable::Database(name) | Securable::Schema(name) | Securable::TablesOf(name) => Some(name),
@@ -813,6 +814,50 @@ impl Session {
             // It stands for no right at all.
             if privilege != "USAGE" {
                 add(privilege.to_uppercase());
+            }
+        }
+        Ok(rights)
+    }
+
+    /// The rights of the roles of MariaDB on the whole server, which `information_schema` leaves out.
+    async fn mariadb_role_rights(&mut self, grantees: &[Grantee]) -> Result<Vec<Held>> {
+        let roles: Vec<&String> = grantees
+            .iter()
+            .filter_map(|grantee| match grantee {
+                Grantee::Role(name) => Some(name),
+                _ => None,
+            })
+            .collect();
+        if roles.is_empty() || !self.is_mariadb().await? {
+            return Ok(Vec::new());
+        }
+        let mut rights = Vec::new();
+        for role in roles {
+            let name = quote(Engine::Mysql, role);
+            // The answer also has what the role gets from others.
+            let end = format!(" ON *.* TO {name}");
+            for row in self.rows(&format!("SHOW GRANTS FOR {name}")).await? {
+                let grant = text(&row, 0);
+                let (grant, can_pass_on) = match grant.strip_suffix(" WITH GRANT OPTION") {
+                    Some(grant) => (grant, true),
+                    None => (grant.as_str(), false),
+                };
+                let Some(names) = grant.strip_prefix("GRANT ").and_then(|grant| grant.strip_suffix(&end)) else {
+                    continue;
+                };
+                let mut names: Vec<String> = match names {
+                    "USAGE" => Vec::new(),
+                    "ALL PRIVILEGES" => self.mysql_privileges().await?,
+                    names => names.split(", ").map(str::to_owned).collect(),
+                };
+                names.retain(|name| name != GRANT_OPTION);
+                names.extend(can_pass_on.then(|| GRANT_OPTION.to_owned()));
+                rights.extend(names.into_iter().map(|privilege| Held {
+                    grantee: Grantee::Role(role.clone()),
+                    privilege,
+                    right: Right::Yes,
+                    place: String::new(),
+                }));
             }
         }
         Ok(rights)
