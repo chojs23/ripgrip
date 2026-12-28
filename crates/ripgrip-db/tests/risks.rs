@@ -3,7 +3,7 @@
 //! What blocks whom is as measured on PostgreSQL 18, MySQL 8.4 and SQL Server 2022.
 
 use ripgrip_db::{
-    Catalog, ColumnInfo, Engine, Schema, Table, TableKind,
+    Catalog, ColumnInfo, Engine, ForeignKey, Schema, Table, TableKind,
     risks::{Sizes, lines, risks},
 };
 
@@ -183,4 +183,24 @@ fn tells_tables_apart_by_the_case_of_their_letters() {
     };
     // Only one of the two has numbers that must be written again.
     assert_eq!((count("orders"), count("\"Orders\"")), (0, 1));
+}
+
+#[test]
+fn knows_what_a_truncate_empties_as_well() {
+    let mut catalog = catalog(Engine::Postgres);
+    let orders = catalog.schemas[0].tables[0].clone();
+    let table = |name: &str, target: &str| {
+        let key = ForeignKey {
+            name: String::new(),
+            columns: Vec::new(),
+            target_schema: "shop".into(),
+            target_table: target.into(),
+            target_columns: Vec::new(),
+        };
+        Table { name: name.into(), foreign_keys: vec![key], ..orders.clone() }
+    };
+    catalog.schemas[0].tables.extend([table("notes", "items"), table("items", "orders"), table("others", "others")]);
+    let found = risks(["TRUNCATE orders CASCADE"], Engine::Postgres, Some(&catalog));
+    let found: Vec<_> = lines(&found, &Sizes::default()).into_iter().map(|line| line.message).collect();
+    assert_eq!(found, ["orders", "items", "notes"].map(|name| format!("Removes all rows from {name}.")));
 }
