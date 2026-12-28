@@ -705,6 +705,14 @@ fn writes_results_and_rows_in_another_way() {
         changed(Engine::Mysql, &joined.replace("set", "set|"), "Write a SELECT for its rows"),
         format!("SELECT o.* FROM orders o join (select 1 as id) c on c.id = o.id;\n{joined}")
     );
+    // These two only have a meaning of their own in other engines.
+    for (engine, table) in [(Engine::Postgres, "ignore"), (Engine::Mysql, "only")] {
+        let update = format!("update {table} set a = 1 where id = 1");
+        assert_eq!(
+            changed(engine, &update.replace("set", "set|"), "Write a SELECT for its rows"),
+            format!("SELECT {table}.* FROM {table} where id = 1;\n{update}")
+        );
+    }
 }
 
 #[test]

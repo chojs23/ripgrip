@@ -670,7 +670,7 @@ impl<'a> Outline<'a> {
         }
         if first("UPDATE") {
             let mut length = 1;
-            while self.is_any(index + length, &["ONLY", "LOW_PRIORITY", "IGNORE"]) {
+            while self.is_any(index + length, self.dialect.before_tables()) {
                 length += 1;
             }
             if self.dialect == Dialect::TSql && self.is(index + 1, "TOP") {
@@ -684,7 +684,7 @@ impl<'a> Outline<'a> {
             return Some((Target, name + usize::from(self.is(name, "FROM")) - index));
         }
         if first("DELETE") {
-            let is_only = self.is(index + 2, "ONLY");
+            let is_only = self.dialect.is_postgres_like() && self.is(index + 2, "ONLY");
             return Some(if self.is(index + 1, "FROM") { (Target, 2 + usize::from(is_only)) } else { (Other, 1) });
         }
         match () {
@@ -870,7 +870,7 @@ impl<'a> Outline<'a> {
                 index += 1;
                 continue;
             }
-            while self.is_any(index, &["LATERAL", "ONLY"]) {
+            while self.is(index, "LATERAL") || self.dialect.is_postgres_like() && self.is(index, "ONLY") {
                 index += 1;
             }
             if index >= span.end {

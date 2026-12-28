@@ -78,6 +78,16 @@ impl Dialect {
     pub fn is_postgres_like(self) -> bool {
         matches!(self, Dialect::Postgres | Dialect::Redshift)
     }
+
+    /// Words between `UPDATE` or `DELETE` and the table. An engine that does not know them can have
+    /// tables with these names.
+    pub(crate) fn before_tables(self) -> &'static [&'static str] {
+        match self {
+            Dialect::Postgres | Dialect::Redshift => &["ONLY"],
+            Dialect::Mysql => &["LOW_PRIORITY", "IGNORE"],
+            _ => &[],
+        }
+    }
 }
 
 /// A change to a text: what `range` holds becomes `text`.

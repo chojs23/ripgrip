@@ -88,18 +88,15 @@ fn writes_to_every_row(sql: &str, tokens: &[Token], dialect: Dialect) -> Vec<War
         if word(name) == "TOP" && tokens[name].kind == TokenKind::Keyword {
             continue;
         }
-        // `DELETE QUICK FROM t` in MySQL. Behind `FROM` or `UPDATE`, `quick` is a table there too.
+        // Behind `FROM` or `UPDATE`, `quick` is a table in MySQL too.
         let is_modifier = |index: usize| match word(index).as_str() {
-            "LOW_PRIORITY" => true,
-            "QUICK" => verb == "Deletes",
-            _ => false,
+            "QUICK" => dialect == Dialect::Mysql && verb == "Deletes" && word(index - 1) != "FROM",
+            // `UPDATE OR IGNORE t`
+            _ if dialect == Dialect::Sqlite => word(index - 1) == "OR",
+            other => dialect.before_tables().contains(&other),
         };
-        while dialect == Dialect::Mysql && is_modifier(name) {
-            name += 1;
-        }
-        // `UPDATE ONLY t` in PostgreSQL, `UPDATE OR IGNORE t` in SQLite. SQL Server needs no `FROM`, and
-        // `DELETE a FROM a JOIN b` names the table before it.
-        while tokens.get(name).is_some_and(|token| token.kind == TokenKind::Keyword) {
+        // SQL Server needs no `FROM`, and `DELETE a FROM a JOIN b` names the table before it.
+        while tokens.get(name).is_some_and(|token| token.kind == TokenKind::Keyword || is_modifier(name)) {
             name += 1;
         }
         let Some((table, next)) = relation(sql, tokens, name) else { continue };

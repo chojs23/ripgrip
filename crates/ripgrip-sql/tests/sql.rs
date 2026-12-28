@@ -433,6 +433,18 @@ fn warns_about_writes_to_every_row() {
     for dialect in [Dialect::Postgres, Dialect::Mysql] {
         assert_eq!(risky(named, dialect), ["DELETE FROM quick", "UPDATE quick"]);
     }
+    assert_eq!(
+        risky("UPDATE ONLY a SET b = 1; DELETE FROM ONLY a", Dialect::Postgres),
+        ["UPDATE ONLY a", "DELETE FROM ONLY a"]
+    );
+    assert_eq!(
+        risky("UPDATE IGNORE a SET b = 1; DELETE IGNORE FROM a", Dialect::Mysql),
+        ["UPDATE IGNORE a", "DELETE IGNORE FROM a"]
+    );
+    assert_eq!(
+        risky("UPDATE OR IGNORE a SET b = 1; UPDATE ignore SET b = 1", Dialect::Sqlite),
+        ["UPDATE OR IGNORE a", "UPDATE ignore"]
+    );
 }
 
 #[test]
