@@ -415,6 +415,20 @@ async fn writes_statements_for_a_collection() {
 
 #[tokio::test]
 #[ignore = "needs docker compose up"]
+async fn explaining_leaves_everything_as_it_is() {
+    let mut session = with_documents("explained", "{_id: 1}").await;
+    for command in ["db.orders.explain().deleteMany({})", "db.orders.updateMany({}, {$set: {a: 1}}).explain()"] {
+        assert_eq!(rows(&mut session, command, Window::ALL).await.columns[0].name, "explainVersion");
+    }
+    for command in ["db.orders.explain().drop()", "db.orders.explain().bulkWrite([{deleteMany: {filter: {}}}])"] {
+        let error = session.query(command, Window::ALL).await.unwrap_err();
+        assert!(error.message.ends_with("has no plan to explain, so nothing was run"), "{error}");
+    }
+    assert_eq!(text(&rows(&mut session, "db.orders.find()", Window::ALL).await), ["_id int", "1"]);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
 async fn stops_what_takes_too_long() {
     let mut session = with_documents("slow", "{_id: 1}").await;
     let slow = "db.orders.find({$where: 'sleep(20000) || true'})";

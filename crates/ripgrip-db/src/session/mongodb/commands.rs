@@ -9,6 +9,28 @@ use crate::{
     shell::{Call, Chain},
 };
 
+/// The calls of collections that `explain` can go with.
+const HAVE_PLANS: &[&str] = &[
+    "find",
+    "findOne",
+    "aggregate",
+    "count",
+    "countDocuments",
+    "estimatedDocumentCount",
+    "distinct",
+    "findOneAndUpdate",
+    "findOneAndReplace",
+    "findOneAndDelete",
+    "findAndModify",
+    "updateOne",
+    "updateMany",
+    "update",
+    "replaceOne",
+    "deleteOne",
+    "deleteMany",
+    "remove",
+];
+
 /// The arguments of one call, in their order.
 struct Arguments {
     name: String,
@@ -117,6 +139,11 @@ impl Connection {
                 "pretty" | "toArray" => {}
                 _ => rest.push(call),
             }
+        }
+        if explained.is_some() && !HAVE_PLANS.contains(&first.name.as_str()) {
+            // All others would simply run, such as `db.orders.explain().drop()`.
+            let message = format!("{} has no plan to explain, so nothing was run", first.name);
+            return Err(DbError { position: Some(first.at), ..DbError::query(message) });
         }
         let mut asked = Asked { database, explained, window };
         match chain.collection {
