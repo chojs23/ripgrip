@@ -11,7 +11,7 @@ mod values;
 use std::ops::Range;
 
 use ripgrip_sql::{
-    Edit, TokenKind,
+    Edit, TokenKind, needs_quotes,
     outline::{Clause, ClauseKind, Outline, Span},
     statement_at,
 };
@@ -168,13 +168,31 @@ impl Writer<'_, '_> {
         let outline = self.outline;
         let is_same = |(a, b): (usize, usize)| match [a, b].map(|index| outline.tokens[index].kind) {
             [TokenKind::String, _] | [_, TokenKind::String] => outline.str(a) == outline.str(b),
-            [TokenKind::Ident | TokenKind::QuotedIdent, _] | [_, TokenKind::Ident | TokenKind::QuotedIdent] => {
+            [
+                a_kind @ (TokenKind::Ident | TokenKind::QuotedIdent),
+                b_kind @ (TokenKind::Ident | TokenKind::QuotedIdent),
+            ] => {
                 let [a, b] = [a, b].map(|index| outline.name(index));
-                a == b || !self.engine.is_postgres_like() && a.eq_ignore_ascii_case(&b)
+                // Without quotes, `user` is not the column `"user"`.
+                (a_kind == b_kind || !needs_quotes(&a, self.engine.dialect()))
+                    && (a == b || !self.engine.is_postgres_like() && a.eq_ignore_ascii_case(&b))
             }
             _ => outline.str(a).eq_ignore_ascii_case(outline.str(b)),
         };
         a.len() == b.len() && a.clone().zip(b.clone()).all(is_same)
+    }
+
+    /// Whether two parts can say the same, but need not. In PostgreSQL, `user` is never the column `"user"`, but `key`
+    /// is the column `"key"`.
+    fn is_unclear(&self, a: &Span, b: &Span) -> bool {
+        let is_quoted = |index: usize| self.outline.tokens[index].kind == TokenKind::QuotedIdent;
+        let is_unclear = |(a, b): (usize, usize)| {
+            let [first, second] = [a, b].map(|index| self.outline.name(index));
+            is_quoted(a) != is_quoted(b)
+                && first.eq_ignore_ascii_case(&second)
+                && needs_quotes(&first, self.engine.dialect())
+        };
+        a.len() == b.len() && a.clone().zip(b.clone()).any(is_unclear)
     }
 
     fn insert(&self, at: usize, text: impl Into<String>) -> Edit {

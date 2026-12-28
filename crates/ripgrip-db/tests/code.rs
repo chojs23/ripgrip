@@ -719,6 +719,11 @@ fn writes_results_and_rows_in_another_way() {
         rewritten("select \"A\" as foo, b as \"a\" from t order by \"A\"|", "Replace \"A\" with 1"),
         "select \"A\" as foo, b as \"a\" from t order by 1"
     );
+    // A column can also have the name `1`.
+    assert_eq!(
+        rewritten("select a + \"1\", a + 1 from t order by a + 1|", "Replace a + 1 with 2"),
+        "select a + \"1\", a + 1 from t order by 2"
+    );
     assert_eq!(
         rewritten("select lower(city) as city from customers group by 1|", "Replace 1 with lower(city)"),
         "select lower(city) as city from customers group by lower(city)"

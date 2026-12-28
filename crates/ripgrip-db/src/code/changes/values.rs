@@ -61,7 +61,7 @@ impl Writer<'_, '_> {
     pub(super) fn case_to_call(&self) -> Vec<Change> {
         let outline = self.outline;
         let Some(Case { span, parts, otherwise }) = self.case() else { return Vec::new() };
-        let is_same = |a: &Span, b: &Span| outline.slice(a).eq_ignore_ascii_case(outline.slice(b));
+        let is_same = |a: &Span, b: &Span| self.is_same(a, b);
         let is_null = |part: &Span| part.len() == 1 && outline.is(part.start, "NULL");
         // The value in `a IS NULL` or `a IS NOT NULL`.
         let tested = |condition: &Span, words: &[&str]| {

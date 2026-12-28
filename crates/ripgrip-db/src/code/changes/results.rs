@@ -50,6 +50,13 @@ impl Writer<'_, '_> {
         }
         let is_value = |item: &Item| self.is_same(&item.value, &value);
         let is_name = |item: &Item| outline.item_name(item).is_some_and(|name| self.is_same(&(name..name + 1), &value));
+        let is_unclear = |item: &Item| {
+            let name = outline.item_name(item).map(|name| name..name + 1);
+            [Some(item.value.clone()), name].iter().flatten().any(|part| self.is_unclear(part, &value))
+        };
+        if items.iter().any(is_unclear) {
+            return None;
+        }
         // `ORDER BY` looks for the name in the result first, and `GROUP BY` in the tables.
         let (by_name, by_value) = (items.iter().position(is_name), items.iter().position(is_value));
         let is_of_table = matches!(self.names.thing(value.start), Some(Thing::Column { .. }));
