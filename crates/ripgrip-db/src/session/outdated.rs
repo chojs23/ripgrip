@@ -27,14 +27,22 @@ impl Session {
     /// exactly one row. If one changes none (somebody else has deleted the row) or several (a table without a primary
     /// key holds duplicates), everything is undone. The keeper gets the rows as they were.
     pub async fn submit(&mut self, edits: &Edits, keeper: Option<&Keeper>) -> Result<Submitted> {
-        let write = async |session: &mut Session| session.write(edits).await;
-        let (outdated, kept) = match keeper {
+        let mut outdated = Vec::new();
+        let kept = match keeper {
             Some(keeper) => {
                 let statements: Vec<&str> = edits.statements.iter().map(String::as_str).collect();
-                let work = async |session: &mut Session| Ok((write(session).await?, None));
-                self.keeping(&statements, true, keeper, work).await?
+                // The keeper must not take what others have changed for a change of these statements.
+                let work = async |session: &mut Session| {
+                    outdated = session.write(edits).await?;
+                    if outdated.is_empty() { Ok(((), None)) } else { Err(DbError::query("Outdated")) }
+                };
+                let worked = self.keeping(&statements, true, keeper, work).await;
+                if outdated.is_empty() { worked?.1 } else { None }
             }
-            None => (write(self).await?, None),
+            None => {
+                outdated = self.write(edits).await?;
+                None
+            }
         };
         Ok(if outdated.is_empty() { Submitted::Saved(kept) } else { Submitted::Outdated(outdated) })
     }
@@ -51,8 +59,8 @@ impl Session {
             self.exec(if is_own { "BEGIN IMMEDIATE" } else { &begin }).await?;
             let found = self.quietly(async |session| session.outdated_cells(over, locks).await).await;
             let written = match found {
-                Ok(outdated) if outdated.is_empty() => self.run_each(statements, true).await.map(|()| outdated),
-                Ok(outdated) => {
+                Ok(Ok(outdated)) if outdated.is_empty() => self.run_each(statements, true).await.map(|()| outdated),
+                Ok(Ok(outdated)) => {
                     // To undo also gives up the locks. Redshift has none, and could only undo the whole transaction.
                     let end = if begin.is_empty() { &accept } else { &undo };
                     return self.exec(end).await.map(|()| outdated);
@@ -66,7 +74,7 @@ impl Session {
                     }
                     continue;
                 }
-                Err(error) => Err(error),
+                Ok(Err(error)) | Err(error) => Err(error),
             };
             return match written {
                 Ok(outdated) => self.accept_step(&accept, &undo).await.map(|()| outdated),
@@ -75,7 +83,9 @@ impl Session {
         }
     }
 
-    async fn outdated_cells(&mut self, over: &LoadedCells, locks: bool) -> Result<Vec<OutdatedCell>> {
+    /// The inner error is about a row that is gone. Another look without a lock could still find it, as MySQL shows a
+    /// transaction the rows as they were at its start.
+    async fn outdated_cells(&mut self, over: &LoadedCells, locks: bool) -> Result<Result<Vec<OutdatedCell>>> {
         let engine = self.engine;
         let table = qualified(engine, &over.target.schema, &over.target.table);
         let [hint, lock] = match engine {
@@ -111,7 +121,8 @@ impl Session {
                         let question = question(slice::from_ref(row));
                         alone = self.rows(&question).await?;
                         // Another row can get this key from the same edits, and would then be taken for this one.
-                        alone.first().ok_or_else(|| not_one_row(0, &question))?
+                        let Some(values) = alone.first() else { return Ok(Err(not_one_row(0, &question))) };
+                        values
                     }
                 };
                 let now = |name: &str| names.iter().position(|other| *other == name).map(|place| &values[place]);
@@ -119,7 +130,7 @@ impl Session {
                 outdated.extend(cells);
             }
         }
-        Ok(outdated)
+        Ok(Ok(outdated))
     }
 
     /// The same for items and documents, which have no columns. Nothing keeps others from changing them right after.
@@ -133,7 +144,7 @@ impl Session {
             let sql = table_query(engine, &over.target.schema, &over.target.table, &row.key.filter(engine), "");
             let (results, _) = self.query(&sql, Window::ALL).await?;
             let Some((found, values)) = results.first().and_then(|found| Some((found, found.rows.first()?))) else {
-                continue;
+                return Err(not_one_row(0, &sql));
             };
             let cells = row.cells.iter().filter_map(|cell| {
                 let place = found.columns.iter().position(|column| column.name == cell.name);
