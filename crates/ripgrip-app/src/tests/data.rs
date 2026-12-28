@@ -488,8 +488,8 @@ fn a_cell_takes_its_value_from_a_file() {
     app.act(|window, cx| {
         let data = main.read(cx).open_table_tab().unwrap().read(cx).data.clone();
         data.update(cx, |data, cx| {
-            data.save_to(&data.data(cx).values(0)[1].clone(), &name, cx);
-            data.load_from((1, data.data(cx).values(1).to_vec()), 3, city, window, cx);
+            data.save_to(&ripgrip_db::Value::Text("Ada Park".into()), &name, cx);
+            data.load_from(data.data(cx).remember(1), 3, city, window, cx);
         });
     });
     app.until_role(Role::Cell, "Den Haag");
@@ -497,20 +497,24 @@ fn a_cell_takes_its_value_from_a_file() {
 }
 
 #[test]
-fn a_file_goes_into_the_chosen_one_of_two_equal_rows() {
+fn a_file_goes_into_the_chosen_one_of_several_equal_rows() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
     app.open_tree_item("customers");
     app.until_label("1-6 of 6");
-    (0..2).for_each(|_| app.click("Add Row"));
+    (0..3).for_each(|_| app.click("Add Row"));
     let file = app.folder.path().join("name.txt");
     std::fs::write(&file, "Gio Neri").unwrap();
     let main = app.main.clone();
     app.act(|window, cx| {
         let data = main.read(cx).open_table_tab().unwrap().read(cx).data.clone();
-        data.update(cx, |data, cx| data.load_from((7, data.data(cx).values(7).to_vec()), 1, file, window, cx));
+        data.update(cx, |data, cx| {
+            data.load_from(data.data(cx).remember(7), 1, file, window, cx);
+            // The one before it goes away while the file is read.
+            data.change(cx, |data| data.delete(6..=6));
+        });
     });
-    app.until_cell("name", 7, "Gio Neri");
+    app.until_cell("name", 6, "Gio Neri");
 }
 
 #[test]
@@ -544,7 +548,7 @@ fn the_value_panel_shows_pictures() {
     std::fs::write(&path, png).unwrap();
     app.act(|window, cx| {
         let data = main.read(cx).open_table_tab().unwrap().read(cx).data.clone();
-        data.update(cx, |data, cx| data.load_from((2, data.data(cx).values(2).to_vec()), 1, path, window, cx));
+        data.update(cx, |data, cx| data.load_from(data.data(cx).remember(2), 1, path, window, cx));
     });
     app.until_label("PNG   40 × 30   121 B");
     app.key("secondary-z");

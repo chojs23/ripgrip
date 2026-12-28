@@ -56,7 +56,7 @@ use crate::{
     results::copied_as,
     settings::settings,
     summary_dialog::{Summarized, SummaryDialog},
-    table_data::{Arrangement, Condition, TableData, next_sort},
+    table_data::{Arrangement, Condition, RememberedRow, TableData, next_sort},
     theme::{SMALL_TEXT, TEXT, code_font, code_text, dp, palette},
     widgets::{
         Question, ask, ask_showing, dialog_footer, icon_button, opens_menu, plain, small_text, spoken, text_button,
@@ -552,16 +552,13 @@ impl DataView {
     fn load_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let grid = self.grid.read(cx);
         let Some((row, column)) = grid.current(cx).filter(|_| grid.can_edit(cx)) else { return };
-        let values = self.data(cx).values(row).to_vec();
-        choose_file(window, cx, move |view, path, window, cx| {
-            view.load_from((row, values), column, path, window, cx);
-        });
+        let row = self.data(cx).remember(row);
+        choose_file(window, cx, move |view, path, window, cx| view.load_from(row, column, path, window, cx));
     }
 
-    /// The rows can move or go away until there is a file, so the row comes with its values. Others can have the same.
     pub fn load_from(
         &mut self,
-        (row, values): (usize, Vec<Value>),
+        row: RememberedRow,
         column: usize,
         path: PathBuf,
         window: &mut Window,
@@ -575,7 +572,7 @@ impl DataView {
         cx.spawn_in(window, async move |view, cx| {
             let read = read.await;
             let _ = view.update(cx, |view, cx| {
-                let row = view.data(cx).place_of(&values, row);
+                let row = view.data(cx).find(&row);
                 let problem = match read {
                     Ok(Some(bytes)) => match row.and_then(|row| view.step(cx, |data| data.load(row, column, bytes))) {
                         Some(Ok(())) => return,

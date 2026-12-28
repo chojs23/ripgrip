@@ -88,6 +88,12 @@ pub fn next_sort<C: PartialEq>(sort: &mut Vec<(C, bool)>, column: C, adds: bool)
     }
 }
 
+/// A row to come back to later, as it can move or go away until then.
+pub struct RememberedRow {
+    index: usize,
+    values: Vec<Value>,
+}
+
 #[derive(Default, Clone)]
 pub struct TableData {
     pub result: ResultSet,
@@ -468,10 +474,18 @@ impl TableData {
         (0..self.visible.len()).map(|row| self.row(row).values.as_slice())
     }
 
-    /// Where the row with these values is now. Others can have the same, so the place that it had counts first.
-    pub fn place_of(&self, values: &[Value], before: usize) -> Option<usize> {
-        let mut places = std::iter::once(before).chain(0..self.visible.len());
-        places.find(|place| self.visible.get(*place).is_some_and(|row| self.rows[*row].values == values))
+    pub fn remember(&self, row: usize) -> RememberedRow {
+        RememberedRow { index: self.visible[row], values: self.row(row).values.clone() }
+    }
+
+    /// Where a row is now. If the page was loaded again since then, only one row may have its values.
+    pub fn find(&self, row: &RememberedRow) -> Option<usize> {
+        let is_same = |other: &EditRow| other.values == row.values;
+        if self.rows.get(row.index).is_some_and(|other| other.is_gone() || is_same(other)) {
+            return self.visible.iter().position(|index| *index == row.index);
+        }
+        let mut found = (0..self.visible.len()).filter(|place| is_same(self.row(*place)));
+        found.next().filter(|_| found.next().is_none())
     }
 
     fn row(&self, row: usize) -> &EditRow {
@@ -615,10 +629,6 @@ impl TableData {
             }
         }
         (done, all - done)
-    }
-
-    pub fn values(&self, row: usize) -> &[Value] {
-        &self.row(row).values
     }
 
     /// Takes over what was in a file.
