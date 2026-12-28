@@ -8,9 +8,9 @@ use crate::{
     Value, VirtualKeys, Window,
     catalog::text,
     dump::settings_to_read,
-    edit::{literal, qualified, quote},
+    edit::{literal, qualified, quote, sides_of_key},
     error::Result,
-    floats::{Floats, exactly},
+    floats::{Floats, as_double, exactly, is_cut},
     value::pack,
 };
 
@@ -282,15 +282,24 @@ impl Finder {
 
     /// Finds the rows with any of these values, as SQL.
     fn condition(&self, table: usize, columns: &[usize], values: &[Vec<Value>]) -> String {
-        let names: Vec<_> =
-            columns.iter().map(|&column| quote(self.engine, &self.tables[table].info.columns[column].name)).collect();
-        if let [name] = names.as_slice() {
-            let values: Vec<_> = values.iter().map(|values| literal(self.engine, &values[0])).collect();
+        let sides = |column: usize, value: &Value| {
+            let info = &self.tables[table].info.columns[column];
+            let name = quote(self.engine, &info.name);
+            match as_double(value).filter(|_| is_cut(self.engine, info)) {
+                Some(value) => (name, value),
+                None => sides_of_key(self.engine, &name, &info.type_name, value),
+            }
+        };
+        if let ([column], [first, ..]) = (columns, values) {
+            let name = sides(*column, &first[0]).0;
+            let values: Vec<_> = values.iter().map(|values| sides(*column, &values[0]).1).collect();
             return format!("{name} IN ({})", values.join(", "));
         }
         let one = |values: &Vec<Value>| {
-            let parts =
-                names.iter().zip(values).map(|(name, value)| format!("{name} = {}", literal(self.engine, value)));
+            let parts = columns.iter().zip(values).map(|(&column, value)| {
+                let (name, value) = sides(column, value);
+                format!("{name} = {value}")
+            });
             format!("({})", parts.collect::<Vec<_>>().join(" AND "))
         };
         values.iter().map(one).collect::<Vec<_>>().join(" OR ")

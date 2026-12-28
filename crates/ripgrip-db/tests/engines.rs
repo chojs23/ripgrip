@@ -984,8 +984,26 @@ async fn foreign_keys_of_floats_and_times_lead_to_their_rows() {
             let condition = link.condition(|column| &row[column]).unwrap();
             let found = rows(&mut session, &format!("SELECT v FROM a WHERE {condition}")).await;
             assert_eq!(found, [[row[0].display()]], "{server:?} {condition}");
+            assert_eq!(count_related(&mut session, &fixture, "a", row, &VirtualKeys::new()).await, 2, "{server:?}");
         }
     }
+}
+
+/// How many rows are exported if someone chooses this one.
+async fn count_related(
+    session: &mut Session,
+    fixture: &Fixture,
+    table: &str,
+    row: &[Value],
+    keys: &VirtualKeys,
+) -> usize {
+    let catalog = session.introspect().await.unwrap();
+    let (schema, info) = catalog.table(Some(&fixture.schema), table).unwrap();
+    let target = EditTarget { engine: fixture.source.engine, schema: schema.name.clone(), table: table.into() };
+    let chosen = ChosenRows { target, keys: vec![RowKey::new(info.columns.iter().zip(row))] };
+    let related = session.find_related(&chosen, keys, |_| true).await.unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    related.write(&Choice::default(), &directory.path().join("rows.sql")).unwrap().count
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1008,12 +1026,15 @@ async fn a_virtual_foreign_key_leads_from_a_number_to_a_text() {
             target_table: "a".into(),
             target_columns: vec!["code".into()],
         };
-        catalog.set_virtual_keys(&VirtualKeys::from([(schema, [("b".to_owned(), vec![key])].into())]));
+        let keys = VirtualKeys::from([(schema, [("b".to_owned(), vec![key])].into())]);
+        catalog.set_virtual_keys(&keys);
         let result = session.query("SELECT v FROM b", Window::ALL).await.unwrap().0.remove(0);
         let link = navigate::links(&result, server.engine(), &catalog).remove(0);
         let condition = link.condition(|column| &result.rows[0][column]).unwrap();
         let found = rows(&mut session, &format!("SELECT code FROM a WHERE {condition}")).await;
         assert_eq!(found, [[Some("7".to_owned())]], "{server:?} {condition}");
+        let row = [Value::Number("7".into())];
+        assert_eq!(count_related(&mut session, &fixture, "b", &row, &keys).await, 2, "{server:?}");
     }
 }
 

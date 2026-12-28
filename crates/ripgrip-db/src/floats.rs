@@ -13,6 +13,15 @@ pub(crate) fn is_cut(engine: Engine, info: &ColumnInfo) -> bool {
     engine == Engine::Mysql && info.type_name.to_ascii_lowercase().starts_with("float")
 }
 
+/// A value that was read [exactly], for a comparison with such a column. MySQL compares them as `double`, where the
+/// 0.1 of a `float` is a little more than 0.1.
+pub(crate) fn as_double(value: &Value) -> Option<String> {
+    match value {
+        Value::Number(text) => text.parse::<f32>().ok().map(|number| format!("{:e}", f64::from(number))),
+        _ => None,
+    }
+}
+
 /// Leaves only as many digits as tell the value from others: `0.1` and not `0.10000000149011612`.
 pub(crate) fn shorten(value: &mut Value) {
     if let Value::Number(text) = value

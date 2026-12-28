@@ -518,6 +518,18 @@ pub(crate) fn sides(engine: Engine, name: &str, type_name: &str, operator: &str,
     }
 }
 
+/// The same for `=` with a value from the other end of a foreign key, whose column can have another type.
+pub(crate) fn sides_of_key(engine: Engine, name: &str, type_name: &str, value: &Value) -> (String, String) {
+    let is_text = ["char", "text", "string"].iter().any(|part| type_name.contains(part));
+    let text = match value {
+        // Only a virtual key leads from a number to a text. Some servers do not compare these, and for others a `07`
+        // is a 7, too. As a text, 7.00 would not be the 7 that it is for them.
+        Value::Number(number) if is_text && !number.contains('.') => Some(Value::Text(number.clone())),
+        _ => None,
+    };
+    sides(engine, name, type_name, "=", text.as_ref().unwrap_or(value))
+}
+
 /// Types of PostgreSQL without `=`, or where it asks for something else, such as the area of a `box`.
 fn has_no_equality(type_name: &str) -> bool {
     let shapes = ["point", "line", "lseg", "box", "path", "polygon", "circle"];
