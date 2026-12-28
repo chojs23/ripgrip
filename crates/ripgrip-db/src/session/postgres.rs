@@ -286,6 +286,11 @@ impl Connection {
         if self.is_redshift {
             self.has_moved = moves(sql).unwrap_or(self.has_moved);
         }
+        if ends_step(sql) {
+            // Between two messages, a wish to stop would leave the transaction open, and the next statement would
+            // commit what should be undone.
+            return self.client.batch_execute(sql).await.map(|()| Finish::Done).map_err(|e| error_in(e, sql));
+        }
         // The simple query protocol returns every type as text, which is what we
         // want, but no column types. Preparing the statement first provides them,
         // and reports syntax errors with a position in the user's own SQL.
@@ -436,6 +441,16 @@ impl Connection {
             }
         }
     }
+}
+
+/// Whether this is a single statement that keeps or undoes what came before it.
+fn ends_step(sql: &str) -> bool {
+    if sql.contains(';') {
+        return false;
+    }
+    let first = tokenize(sql, Dialect::Postgres).into_iter().find(|token| !token.is_trivia());
+    let is = |word: &&str| first.is_some_and(|first| sql[first.range()].eq_ignore_ascii_case(word));
+    ["COMMIT", "END", "ROLLBACK", "ABORT", "RELEASE"].iter().any(is)
 }
 
 /// The query with the limits of a page, and one more row to tell whether there is another page. `None` if

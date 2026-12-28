@@ -2898,6 +2898,28 @@ async fn changes_are_saved_after_sqlite_has_refused_a_submit_at_its_end() {
     assert_eq!(emails, [[Some("ada@example.com".into())]]);
 }
 
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_measured_change_is_undone_when_it_is_stopped_at_the_end() {
+    let fixture = Fixture::new(Server::Postgres).await;
+    let mut near = fixture.shop().await;
+    let port = address_of_a_far_server(fixture.source.port).await;
+    let mut session = connect(&DataSource { port, tls: TlsMode::Disable, ..fixture.source.clone() }).await;
+    let canceller = session.canceller();
+    tokio::spawn(async move {
+        // The server has the answer by now, and the change waits to be undone.
+        tokio::time::sleep(Duration::from_millis(2450)).await;
+        canceller.cancel().await.unwrap();
+    });
+    let customers = format!("{}.customers", fixture.schema);
+    let _ = session.explain(&format!("DELETE FROM {customers}"), true).await;
+    rows(&mut session, "SELECT 1").await;
+    assert_eq!(rows(&mut near, "SELECT email FROM customers").await.len(), 2);
+}
+
+
+
+
 /// Copies the certificates of a server into files. `read` is the SQL for the content of `?`.
 async fn certificates(folder: &Path, read: &str, names: [&str; 3], session: &mut Session) -> TlsFiles {
     let mut paths = Vec::new();
