@@ -458,10 +458,12 @@ fn text_literal(engine: Engine, value: &Value) -> String {
         Value::Number(text) | Value::Text(text) | Value::Document(text) => text.replace('\'', "''"),
         Value::Bytes(bytes) => format!("\\x{}", hex(bytes)),
     };
-    // Sessions never turn on NO_BACKSLASH_ESCAPES, so MySQL always reads `\` as an escape. Redshift has kept
-    // this from the old PostgreSQL.
+    // MySQL reads `\` as an escape, and `Session::step` sees to it where a server is told not to. Redshift has
+    // kept this from the old PostgreSQL.
     match engine {
         Engine::Mysql | Engine::Redshift => format!("'{}'", text.replace('\\', "\\\\")),
+        // Without the E, `standard_conforming_strings` would decide what a `\` means.
+        Engine::Postgres if text.contains('\\') => format!("E'{}'", text.replace('\\', "\\\\")),
         // Without the N, letters that the code page of the server does not have get lost.
         Engine::SqlServer => format!("N'{text}'"),
         _ => format!("'{text}'"),

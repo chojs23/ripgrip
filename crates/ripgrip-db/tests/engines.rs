@@ -3464,3 +3464,33 @@ async fn edits_go_to_the_database_that_the_startup_sql_chooses() {
         assert_eq!(rows(&mut session, current).await, [[Some(home.source.database.clone())]]);
     }
 }
+
+#[tokio::test]
+#[ignore = "needs the servers of compose.yaml"]
+async fn edits_are_saved_as_typed_under_the_settings_of_the_user() {
+    let no_escapes = ("SET sql_mode = 'NO_BACKSLASH_ESCAPES'", "varchar(50)", r"C:\new", r"SELECT '\\'", r"\\");
+    let old_strings = ("SET standard_conforming_strings = off", "text", r"C:\new", r"SELECT '\\'", r"\");
+    let british = "SELECT CONVERT(varchar(10), CAST('03/02/2024' AS datetime), 120)";
+    for (server, (startup, type_name, typed, own, answer)) in [
+        (Server::Mysql, no_escapes),
+        (Server::Mariadb, no_escapes),
+        (Server::Postgres, old_strings),
+        (Server::Mssql, ("SET LANGUAGE British", "datetime", "2024-02-03 12:34:56.997", british, "2024-02-03")),
+    ] {
+        let fixture = Fixture::new(server).await;
+        let mut session = fixture.session().await;
+        run(&mut session, startup).await;
+        run(&mut session, &format!("CREATE TABLE a (v {type_name})")).await;
+        let catalog = session.introspect().await.unwrap();
+        let columns = &catalog.table(Some(&fixture.schema), "a").unwrap().1.columns;
+        let target = EditTarget { engine: server.engine(), schema: fixture.schema.clone(), table: "a".into() };
+        let value = Value::Text(typed.into());
+        let values = vec![("v".into(), NewValue::Value(value.clone()))];
+        let insert = RowChange::Insert { values: values.clone(), sets_identity: false };
+        // Without a key, the values find the row.
+        let update = RowChange::Update { key: RowKey::new(columns.iter().zip([&value])), set: values };
+        session.apply(&[insert.to_sql(&target), update.to_sql(&target)]).await.unwrap();
+        assert_eq!(rows(&mut session, "SELECT v FROM a").await, [[Some(typed.to_owned())]], "{server:?}");
+        assert_eq!(rows(&mut session, own).await, [[Some(answer.to_owned())]], "{server:?}");
+    }
+}

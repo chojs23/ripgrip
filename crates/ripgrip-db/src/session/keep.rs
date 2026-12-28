@@ -207,7 +207,7 @@ impl Session {
     }
 
     /// The output is for what the user has run. The log still has all of it.
-    async fn quietly<T>(&mut self, work: impl AsyncFnOnce(&mut Session) -> T) -> T {
+    pub(super) async fn quietly<T>(&mut self, work: impl AsyncFnOnce(&mut Session) -> T) -> T {
         let told = self.log.as_mut().and_then(|log| log.on_step.take());
         let done = work(self).await;
         if let Some(log) = &mut self.log {
@@ -223,7 +223,7 @@ impl Session {
         by_app: bool,
         work: impl AsyncFnOnce(&mut Session) -> Result<T>,
     ) -> Result<Result<T>> {
-        let [begin, accept, undo] = if by_app { self.step() } else { self.step_of_user() };
+        let [begin, accept, undo] = if by_app { self.step().await? } else { self.step_of_user() };
         self.exec(&begin).await?;
         let was_open = self.in_transaction;
         let error = match work(self).await {

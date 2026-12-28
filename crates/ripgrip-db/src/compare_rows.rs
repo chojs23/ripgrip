@@ -220,7 +220,7 @@ impl Session {
         mut progress: impl FnMut(usize) -> bool,
     ) -> Result<Outcome> {
         self.keep_zeros().await?;
-        let [begin, accept, undo] = self.step();
+        let [begin, accept, undo] = self.step().await?;
         self.exec(&begin).await?;
         match self.change_each(changes, &mut progress).await {
             Ok(outcome) => self.accept_step(&accept, &undo).await.map(|()| outcome),

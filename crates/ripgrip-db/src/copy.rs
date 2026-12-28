@@ -143,7 +143,7 @@ impl Session {
             self.execute(create).await?;
         }
         self.begin_if_manual().await?;
-        let [begin, accept, undo] = self.step();
+        let [begin, accept, undo] = self.step().await?;
         self.exec(&begin).await?;
         let mut created = Ok(());
         for sql in create.iter().filter(|_| !comes_first) {

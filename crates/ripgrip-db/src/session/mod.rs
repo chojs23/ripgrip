@@ -111,9 +111,6 @@ pub struct Session {
     in_transaction: bool,
     /// A statement of the user may have left something here that a new session would not have.
     has_traces: bool,
-    /// How SQL Server reads dates in this session, if it would swap day and month in those that the app
-    /// writes. That comes from the language of the login.
-    date_format: Option<String>,
     log: Option<SessionLog>,
     /// Notices that nobody has taken yet, but which were told while the statement ran.
     told: Vec<String>,
@@ -262,11 +259,6 @@ impl Session {
         if source.engine.has_time_zones() && !source.time_zone.is_empty() {
             session.use_time_zone(&source.time_zone).await?;
         }
-        if source.engine == Engine::SqlServer {
-            let format = "SELECT date_format FROM sys.dm_exec_sessions WHERE session_id = @@SPID";
-            let format = session.rows(format).await.unwrap_or_default().first().map(|row| text(row, 0));
-            session.date_format = format.filter(|format| !matches!(format.as_str(), "ymd" | "mdy" | "myd"));
-        }
         if source.engine.is_relational() {
             session.start_with(&source.startup).await?;
             // The next session starts with the same.
@@ -325,7 +317,6 @@ impl Session {
             manual: false,
             in_transaction: false,
             has_traces: false,
-            date_format: None,
             log: None,
             told: Vec::new(),
             kept: Vec::new(),
@@ -885,7 +876,7 @@ impl Session {
 
     async fn run_together(&mut self, statements: &[String], one_row_each: bool) -> Result<()> {
         self.begin_if_manual().await?;
-        let [begin, accept, undo] = self.step();
+        let [begin, accept, undo] = self.step().await?;
         self.exec(&begin).await?;
         match self.run_each(statements, one_row_each).await {
             Ok(()) => self.accept_step(&accept, &undo).await,
@@ -1071,18 +1062,43 @@ impl Session {
 
     /// The commands that start, keep and undo a step. In an open transaction the step is
     /// only a part of it, except in Redshift. Use [`Self::undo_step`] to undo it.
-    pub(crate) fn step(&self) -> [String; 3] {
-        let mut step = self.step_of_user();
-        if let Some(format) = &self.date_format {
-            let formats = ["ymd", format, format];
-            for (part, format) in step.iter_mut().zip(formats) {
-                *part = format!("SET DATEFORMAT {format}; {part}");
+    pub(crate) async fn step(&mut self) -> Result<[String; 3]> {
+        let [begin, accept, undo] = self.step_of_user();
+        Ok(match self.reading().await? {
+            Some([own, before]) => {
+                [format!("{own}; {begin}"), format!("{before}; {accept}"), format!("{before}; {undo}")]
             }
-        }
-        step
+            None => [begin, accept, undo],
+        })
     }
 
-    /// The same for statements that the user has written, whose dates are as this session reads them.
+    /// The setting with which the server reads values as the app writes them, and the one that it has now. `None` if
+    /// they already are the same.
+    ///
+    /// The server, the login, the startup SQL and each statement of the user can change it. The server would then
+    /// swap day and month, or keep another number of `\`, and nobody would notice. So this asks each time.
+    async fn reading(&mut self) -> Result<Option<[String; 2]>> {
+        let question = match self.engine {
+            Engine::SqlServer => "SELECT date_format FROM sys.dm_exec_sessions WHERE session_id = @@SPID",
+            Engine::Mysql => "SELECT @@sql_mode",
+            _ => return Ok(None),
+        };
+        let answer = self.quietly(async |session| session.rows(question).await).await?;
+        let now = answer.first().map(|row| text(row, 0)).unwrap_or_default();
+        Ok(match self.engine {
+            Engine::SqlServer if matches!(now.as_str(), "dmy" | "dym" | "ydm") => {
+                Some(["SET DATEFORMAT ymd".into(), format!("SET DATEFORMAT {now}")])
+            }
+            Engine::Mysql if now.contains("NO_BACKSLASH_ESCAPES") => {
+                let others =
+                    now.split(',').filter(|mode| *mode != "NO_BACKSLASH_ESCAPES").collect::<Vec<_>>().join(",");
+                Some([others, now].map(|mode| format!("SET SESSION sql_mode = '{mode}'")))
+            }
+            _ => None,
+        })
+    }
+
+    /// The same for statements that the user has written for the settings of this session.
     fn step_of_user(&self) -> [String; 3] {
         match self.engine {
             _ if self.in_transaction => self.savepoint("ripgrip_step"),
@@ -1121,7 +1137,7 @@ impl Session {
         }
         // Also without `analyze`: in Postgres, a mistake in the SQL would otherwise
         // break the open transaction.
-        let [begin, _, undo] = self.step();
+        let [begin, _, undo] = self.step_of_user();
         self.exec(&begin).await?;
         let plan = self.read_plan(sql, analyze).await;
         let undone = self.exec(&undo).await;
