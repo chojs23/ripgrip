@@ -717,12 +717,12 @@ impl TableData {
 
     /// Adds a copy of a row at the end. A copied key could never be saved, so the
     /// database makes a new one. Only a key of several columns is copied, as there the
-    /// user has to change one of them.
+    /// user has to change one of them. A column that numbers the rows goes on counting.
     pub fn clone_row(&mut self, row: usize) -> usize {
         let keys = self.info.iter().flatten().filter(|info| info.primary_key).count();
         let copies = |column: usize| {
             let info = self.info[column].as_ref();
-            info.is_some_and(|info| !info.generated && !(info.primary_key && keys == 1))
+            info.is_some_and(|info| !info.generated && !info.is_numbered() && !(info.primary_key && keys == 1))
                 && !self.is_default(row, column)
         };
         let cells = self.row(row).values.iter().enumerate().map(|(column, value)| match copies(column) {

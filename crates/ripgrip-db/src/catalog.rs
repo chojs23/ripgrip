@@ -104,6 +104,17 @@ pub struct ColumnInfo {
     pub default_is_named: bool,
 }
 
+impl ColumnInfo {
+    /// Whether each new row gets the next number here, from an identity or a sequence.
+    pub fn is_numbered(&self) -> bool {
+        let takes_next = |default: &String| {
+            let default = default.to_ascii_lowercase();
+            ["nextval(", "next value for ", "unique_rowid("].iter().any(|word| default.contains(word))
+        };
+        self.identity || self.default.as_ref().is_some_and(takes_next)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Index {
     pub name: String,

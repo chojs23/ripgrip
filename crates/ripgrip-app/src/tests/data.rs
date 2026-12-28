@@ -1,5 +1,7 @@
 //! The table of rows, in a table tab and in the results of a console.
 
+use ripgrip_db::{Credentials, Session, Tunnels, Window as Rows};
+
 use super::*;
 
 impl Driver {
@@ -791,4 +793,49 @@ fn a_value_is_corrected_below_a_long_error() {
     app.key("enter");
     app.click("Submit");
     app.until_scalar("SELECT city FROM customers WHERE id = 1", "Lisbon");
+}
+
+#[test]
+#[ignore = "needs docker compose up"]
+fn a_cloned_row_gets_its_own_numbers() {
+    let source = DataSource {
+        host: "127.0.0.1".into(),
+        port: 55432,
+        user: "postgres".into(),
+        database: "ripgrip".into(),
+        ..DataSource::new(Engine::Postgres)
+    };
+    // Returns the cells of the last result.
+    let run = |statements: &[&str]| -> Vec<String> {
+        let work = async {
+            let credentials = Credentials { password: Some("ripgrip".into()), ..Credentials::default() };
+            let mut session = Session::connect(&source, &credentials, &Tunnels::default()).await.unwrap();
+            let mut last = Vec::new();
+            for sql in statements {
+                last = session.query(sql, Rows::ALL).await.unwrap().0;
+            }
+            let cells = last.into_iter().flat_map(|result| result.rows).flatten();
+            cells.map(|cell| cell.display().unwrap_or_default()).collect()
+        };
+        tokio::runtime::Runtime::new().unwrap().block_on(work)
+    };
+    let table = format!("tickets_{}", uuid::Uuid::new_v4().simple());
+    run(&[
+        &format!(
+            "CREATE TABLE {table} (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, \
+             number int GENERATED ALWAYS AS IDENTITY (START WITH 100), place serial, title text)"
+        ),
+        &format!("INSERT INTO {table} (title) VALUES ('Ada')"),
+    ]);
+
+    let mut app = Driver::open_postgres();
+    app.open_tree_item(&table);
+    app.click_cell("title", 0, 1);
+    app.key("secondary-d");
+    app.screenshot("clone numbers");
+    app.key("secondary-enter");
+    app.until_label(&format!("Changes to {table} submitted"));
+    let cells = run(&[&format!("SELECT * FROM {table} ORDER BY id")]);
+    run(&[&format!("DROP TABLE {table}")]);
+    assert_eq!(cells, ["1", "100", "1", "Ada", "2", "101", "2", "Ada"]);
 }
