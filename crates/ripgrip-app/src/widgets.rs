@@ -5,8 +5,8 @@ use std::{cell::Cell, rc::Rc};
 use crate::language::{self, tr};
 use gpui_kit::{
     App, ClickEvent, Context, Div, ElementId, Hsla, ListHorizontalSizingBehavior, MouseButton, MouseDownEvent,
-    MouseUpEvent, Pixels, PlatformInput, Rems, Role, SharedString, TextRun, UniformList, UniformListScrollHandle,
-    Window,
+    MouseUpEvent, Pixels, PlatformInput, Rems, Role, SharedString, Stateful, TextRun, UniformList,
+    UniformListScrollHandle, Window,
     assets::IconName,
     base::{TestSupportExt as _, actions::Confirm},
     canvas,
@@ -312,11 +312,13 @@ pub fn icon_label(icon: IconName, text: impl Into<SharedString>, color: Hsla) ->
         .child(speaks(div().id("message"), text.clone()).test_support().flex_1().min_w_0().child(text))
 }
 
-/// Says above the content what went wrong.
-pub fn error_bar(error: impl Into<SharedString>, cx: &App) -> Div {
+/// Says above the content what went wrong. A long message scrolls, as some have a whole statement with its values
+/// in them, and the content below is where the user has to correct it.
+pub fn error_bar(error: impl Into<SharedString>, cx: &App) -> Stateful<Div> {
     let colors = palette(cx);
-    let message = icon_label(IconName::CircleAlert, error, colors.danger);
-    message.flex_none().px(dp(12.)).py(dp(6.)).border_b_1().border_color(colors.border)
+    let message = icon_label(IconName::CircleAlert, error, colors.danger).px(dp(12.)).py(dp(6.));
+    let bar = div().id("error").flex_none().max_h(dp(140.)).overflow_y_scroll();
+    bar.border_b_1().border_color(colors.border).child(message)
 }
 
 /// A hairline between toolbar groups.

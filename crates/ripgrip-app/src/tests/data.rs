@@ -757,3 +757,30 @@ fn cells_wait_while_a_submit_runs() {
     app.click("Submit");
     app.until_scalar("SELECT city FROM customers WHERE id = 3", "Lisbon");
 }
+
+#[test]
+fn a_value_is_corrected_below_a_long_error() {
+    let reason = "This city is not one of ours. ".repeat(300);
+    let rule = format!(
+        "{SHOP}; CREATE TRIGGER known BEFORE UPDATE ON customers WHEN NEW.city = 'Porto'
+         BEGIN SELECT RAISE(ABORT, '{reason}'); END"
+    );
+    let mut app = Driver::open_files(&[("shop", &rule)]);
+    app.open_tree_item("shop");
+    app.open_tree_item("customers");
+    app.until_label("1-6 of 6");
+    app.click_cell("city", 0, 1);
+    app.type_text("Porto");
+    app.key("enter");
+    app.click("Submit");
+    app.until("the error", |window| {
+        let labels = window.find_all_by_role(Role::Label);
+        labels.iter().any(|label| label.label().is_some_and(|text| text.contains("not one of ours"))).then_some(())
+    });
+    app.screenshot("long error");
+    app.click_cell("city", 0, 1);
+    app.type_text("Lisbon");
+    app.key("enter");
+    app.click("Submit");
+    app.until_scalar("SELECT city FROM customers WHERE id = 1", "Lisbon");
+}
