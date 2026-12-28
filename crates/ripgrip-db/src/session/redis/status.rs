@@ -99,7 +99,8 @@ impl Connection {
                 (None | Some(&""), _) => Value::Null,
                 (Some(text), ValueKind::Number) => Value::Number((*text).to_owned()),
                 // Commands of two words have this between them.
-                (Some(text), _) => Value::Text(text.replace('|', " ")),
+                (Some(text), _) if name == "cmd" => Value::Text(text.replace('|', " ")),
+                (Some(text), _) => Value::Text((*text).to_owned()),
             };
             Some(PARTS.map(cell).to_vec())
         };
