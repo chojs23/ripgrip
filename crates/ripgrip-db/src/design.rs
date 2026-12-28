@@ -459,13 +459,14 @@ pub(crate) fn mssql_changes(before: &ColumnInfo, info: &ColumnInfo) -> Vec<Strin
     clauses
 }
 
-/// A collation only fits to text, and `ON UPDATE` only to times. A column that becomes
-/// something else does without them.
+/// A collation only fits to text, `ON UPDATE` only to times, and `SRID` only to shapes. A column that
+/// becomes something else does without them.
 fn keep_attributes(before: &ColumnInfo, info: &ColumnInfo) -> ColumnInfo {
     let family = |info: &ColumnInfo| {
         let name = info.type_name.to_ascii_lowercase();
         let has = |words: &[&str]| words.iter().any(|word| name.contains(word));
-        (has(&["char", "text", "enum", "set"]), has(&["datetime", "timestamp"]))
+        let is_shape = has(&["point", "linestring", "polygon", "geometry", "geomcollection"]);
+        (has(&["char", "text", "enum", "set"]), has(&["datetime", "timestamp"]), is_shape)
     };
     let attributes = before.attributes.clone().filter(|_| family(before) == family(info));
     let check = before.check.as_ref().map(|sql| with_new_name(sql, &before.name, &info.name));

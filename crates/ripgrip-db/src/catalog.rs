@@ -90,7 +90,7 @@ pub struct ColumnInfo {
     /// The database numbers new rows with this column.
     pub identity: bool,
     /// What a statement that sets the type has to repeat, as SQL: a collation of its
-    /// own, and in MySQL also `ON UPDATE`. The column would lose it otherwise.
+    /// own, and in MySQL also `SRID` and `ON UPDATE`. The column would lose it otherwise.
     pub attributes: Option<String>,
     /// The condition of a `CHECK` that MariaDB keeps with the column, and that it would lose as well.
     pub check: Option<String>,
@@ -546,7 +546,7 @@ fn mysql(database: &str) -> CatalogQueries {
                     IF(COLUMN_KEY = 'PRI', 1, 0),
                     IF(EXTRA LIKE '%VIRTUAL GENERATED%' OR EXTRA LIKE '%STORED GENERATED%', 1, 0),
                     {MYSQL_DEFAULT}, COLUMN_COMMENT, IF(EXTRA LIKE '%auto_increment%', 1, 0),
-                    CONCAT_WS(' ',
+                    CONCAT_WS(' ', /*!80003 CONCAT('SRID ', SRS_ID), */
                         IF(COLLATION_NAME <> TABLE_COLLATION, CONCAT('COLLATE ', COLLATION_NAME), NULL),
                         IF(EXTRA LIKE '%on update %', CONCAT('ON UPDATE ',
                            SUBSTRING_INDEX(SUBSTRING(EXTRA, LOCATE('on update ', EXTRA) + 10), ' ', 1)), NULL),

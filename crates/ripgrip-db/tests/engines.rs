@@ -1452,6 +1452,24 @@ async fn mariadb_keeps_the_check_of_a_column_that_changes() {
     assert!(created.contains("COMMENT 'anything' CHECK (json_valid(`extra`))"), "{created}");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn mysql_changes_the_comment_of_a_column_and_keeps_the_rest() {
+    let fixture = Fixture::new(Server::Mysql).await;
+    let mut session = connect(&fixture.source).await;
+    let create = "CREATE TABLE places (at point NOT NULL SRID 4326, SPATIAL INDEX (at))";
+    run(&mut session, create).await;
+    let created = async |session: &mut Session| rows(session, "SHOW CREATE TABLE places").await[0][1].clone().unwrap();
+    let before = created(&mut session).await;
+
+    let catalog = session.introspect().await.unwrap();
+    let old = catalog.table(Some(&fixture.schema), "places").unwrap().1;
+    let mut design = Design::of(&fixture.schema, old);
+    design.columns.iter_mut().for_each(|column| column.info.comment = Some("new".into()));
+    session.execute(&design.alter(Engine::Mysql, old).unwrap()).await.unwrap();
+    assert_eq!(created(&mut session).await.replace(" COMMENT 'new'", ""), before);
+}
+
 /// The new table of SQLite is made from the text of the old one, as the catalog does not know all of it.
 #[tokio::test(flavor = "multi_thread")]
 async fn sqlite_changes_columns_and_keeps_the_rest_of_a_table() {
