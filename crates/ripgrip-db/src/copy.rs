@@ -73,11 +73,11 @@ impl TableCopy {
 
     /// Adds the rows to a table that is there. Columns with the same name belong together.
     pub fn into_existing(from: EditTarget, table: &Table, to: EditTarget, existing: &Table) -> Result<Self, String> {
-        let find = |column: &ColumnInfo| {
-            let same = |other: &&ColumnInfo| other.name.eq_ignore_ascii_case(&column.name) && !other.generated;
-            existing.columns.iter().find(same).map(|other| (column.clone(), other.clone()))
-        };
-        let columns: Vec<_> = table.columns.iter().filter_map(find).collect();
+        let free: Vec<&ColumnInfo> = existing.columns.iter().filter(|column| !column.generated).collect();
+        let found = match_names(&names(&table.columns), &names(free.iter().copied()), false);
+        let pairs = table.columns.iter().zip(found);
+        let columns: Vec<_> =
+            pairs.filter_map(|(column, place)| Some((column.clone(), free[place?].clone()))).collect();
         if columns.is_empty() {
             return Err(format!("{} has no column with the name of one in {}", to.table, from.table));
         }
@@ -107,6 +107,31 @@ impl TableCopy {
             |(old, new): &(ColumnInfo, ColumnInfo)| Fit { is_float: is_cut(from, old), ..Fit::new(from, to, new) };
         self.columns.iter().map(fit).collect()
     }
+}
+
+fn names<'a>(columns: impl IntoIterator<Item = &'a ColumnInfo>) -> Vec<&'a str> {
+    columns.into_iter().map(|column| column.name.as_str()).collect()
+}
+
+/// Finds for each name the place of the other one that belongs to it.
+///
+/// PostgreSQL can have `name` and `Name` in one table. So the same spelling comes first, and nothing is taken twice.
+/// `is_loose` also takes `User Id` for `user_id`, as the names in a file can be written for people.
+pub fn match_names(names: &[&str], others: &[&str], is_loose: bool) -> Vec<Option<usize>> {
+    let letters = |name: &str| name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
+    let spellings: [fn(&str) -> String; 3] = [str::to_owned, str::to_lowercase, letters];
+    let (mut found, mut free) = (vec![None; names.len()], vec![true; others.len()]);
+    for spelling in &spellings[..if is_loose { 3 } else { 2 }] {
+        let others: Vec<String> = others.iter().map(|other| spelling(other)).collect();
+        for (name, place) in names.iter().zip(&mut found).filter(|(_, place)| place.is_none()) {
+            let name = spelling(name);
+            *place = (0..others.len()).find(|&other| free[other] && !name.is_empty() && others[other] == name);
+            if let Some(place) = *place {
+                free[place] = false;
+            }
+        }
+    }
+    found
 }
 
 // ----------------------------------------------------------------------------
@@ -858,4 +883,18 @@ pub(crate) fn string_value(engine: Engine, sql: &str) -> Option<String> {
         }
     }
     Some(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_belongs_to_the_one_that_is_most_like_it() {
+        let columns = ["Name", "name", "q11", "q1_1", "user_id"];
+        let fields = ["q1_1", "q11", "User Id", "name", "Name"];
+        assert_eq!(match_names(&columns, &fields, true), [4, 3, 1, 0, 2].map(Some));
+        // Nothing of the other table is left for the second one.
+        assert_eq!(match_names(&["a_b", "ab"], &["AB"], false), [None, Some(0)]);
+    }
 }

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::{
     Catalog, Column, ColumnInfo, Engine, Outcome, Result, ResultSet, Session, Table, Value, ValueKind,
-    copy::{Family, Fit, convert, insert_into, size, stopped, target},
+    copy::{Family, Fit, convert, insert_into, match_names, size, stopped, target},
     design::{Design, DesignedColumn},
     edit::EditTarget,
     import::{BATCH_BYTES, BATCH_ROWS},
@@ -65,12 +65,11 @@ impl ResultCopy {
         to: EditTarget,
         existing: &Table,
     ) -> Result<Self, String> {
-        let mut free: Vec<&ColumnInfo> = existing.columns.iter().filter(|column| !column.generated).collect();
-        let columns = result.columns.iter().map(|column| {
-            let found = free.iter().position(|info| info.name.eq_ignore_ascii_case(&column.name));
-            found.map(|index| free.swap_remove(index).clone())
-        });
-        let columns: Vec<_> = columns.collect();
+        let free: Vec<&ColumnInfo> = existing.columns.iter().filter(|column| !column.generated).collect();
+        let names: Vec<&str> = result.columns.iter().map(|column| column.name.as_str()).collect();
+        let others: Vec<&str> = free.iter().map(|column| column.name.as_str()).collect();
+        let found = match_names(&names, &others, false).into_iter();
+        let columns: Vec<_> = found.map(|place| place.map(|place| free[place].clone())).collect();
         if columns.iter().all(Option::is_none) {
             return Err(format!("No column of {} has the name of one in the result", to.table));
         }

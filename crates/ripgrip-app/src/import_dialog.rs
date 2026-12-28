@@ -11,6 +11,7 @@ use gpui_kit::{
 };
 use ripgrip_db::{
     ColumnInfo, CsvStyle, DataSource, Table,
+    copy::match_names,
     csv::{CsvFormat, DELIMITERS, ENCODINGS},
     import::Import,
     records::{Layout, Preview},
@@ -104,17 +105,15 @@ impl ImportForm {
 
     fn show(&mut self, preview: Preview, is_guess: bool, cx: &mut Context<Self>) {
         self.error = None;
-        let same_name = |field: &String, column: &ColumnInfo| {
-            let letters =
-                |name: &str| name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
-            let [field, column]: [String; 2] = [letters(field), letters(&column.name)];
-            field == column
+        let found = if preview.layout.has_header() {
+            let names: Vec<&str> = self.columns.iter().map(|(column, _)| column.name.as_str()).collect();
+            let fields: Vec<&str> = preview.fields.iter().map(String::as_str).collect();
+            match_names(&names, &fields, true)
+        } else {
+            (0..self.columns.len()).map(|index| Some(index).filter(|index| *index < preview.fields.len())).collect()
         };
-        for (index, (column, field)) in self.columns.iter_mut().enumerate() {
-            *field = match preview.layout.has_header() {
-                true => preview.fields.iter().position(|field| same_name(field, column)),
-                false => Some(index).filter(|index| *index < preview.fields.len()),
-            };
+        for ((_, field), found) in self.columns.iter_mut().zip(found) {
+            *field = found;
         }
         let layout = preview.layout.clone();
         self.preview = Some(preview);
