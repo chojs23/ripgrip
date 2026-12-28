@@ -4,7 +4,7 @@
 //! `cargo test -p ripgrip-db -- --include-ignored`.
 
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, BTreeSet, HashSet},
     path::Path,
     slice,
     sync::Arc,
@@ -12,9 +12,10 @@ use std::{
 };
 
 use ripgrip_db::{
-    Catalog, Charset, Collector, Column, ColumnInfo, Credentials, CsvStyle, DataSource, DbObject, Engine, ErrorKind,
-    Finish, ForeignKey, Index, Language, LineBreak, ObjectKind, Outcome, Reader, ResultSet, RoutineKind, Session,
-    SqlLog, Ssh, Store, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind, VirtualKeys, Window,
+    Catalog, Charset, Collector, Column, ColumnInfo, Console, Credentials, CsvStyle, DataSource, DbObject, Engine,
+    ErrorKind, Finish, ForeignKey, Index, Language, LineBreak, ObjectKind, Outcome, Reader, ResultSet, RoutineKind,
+    Session, Settings, SqlLog, Ssh, Store, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind,
+    VirtualKeys, Window,
     change::{self, Item, PartKind},
     checkup::{self, Check, Finding},
     choices::ChoicesFrom,
@@ -34,6 +35,7 @@ use ripgrip_db::{
     guess::guess,
     import::Import,
     navigate, one_statement,
+    portable::Portable,
     records::{Layout, Preview},
     related::{Choice, ChosenRows, RelatedTable},
     risks::{lines, risks},
@@ -3528,6 +3530,27 @@ fn rows_in_a_format_of_the_user_come_back_as_they_were() {
     let rows: Vec<Vec<Option<String>>> =
         result.rows.iter().map(|row| row.iter().map(Value::display).collect()).collect();
     assert_eq!(preview.records, rows);
+}
+
+#[test]
+fn an_import_leaves_the_consoles_that_are_there() {
+    let source = DataSource::new(Engine::Sqlite);
+    let store_with = |name: &str, text: &str| {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::new(folder.path());
+        store.save_console(&Console { source: source.id, name: name.into(), database: None }, text).unwrap();
+        (folder, store)
+    };
+    // On macOS and Windows, both names lead to the same file.
+    let (_old, old) = store_with("Report", "SELECT 'old'");
+    let (_new, new) = store_with("report", "SELECT 'new'");
+    let mut sources = vec![source.clone()];
+    let (mut settings, mut hidden) = (Settings::default(), BTreeMap::new());
+    let portable = Portable::collect(&old, &settings, &sources, &hidden).unwrap();
+    let added = portable.add_to(&new, &mut settings, &mut sources, &mut hidden).unwrap();
+    let consoles = new.consoles(source.id).unwrap();
+    let texts: BTreeSet<_> = consoles.iter().map(|console| new.load_console(console).unwrap()).collect();
+    assert_eq!((added.consoles, texts.len()), (1, 2));
 }
 
 #[test]

@@ -212,18 +212,18 @@ impl PortableConsole {
             "" => "console",
             name => name,
         };
-        let taken = store.consoles(self.source)?;
         for name in std::iter::once(name.to_owned()).chain((1..).map(|number| format!("{name}_{number}"))) {
-            match taken.iter().find(|console| console.name == name) {
-                Some(same) if store.load_console(same)? == self.text => return Ok(false),
-                Some(_) => {}
-                None => {
-                    let console = Console { source: self.source, name, database: self.database };
-                    store.save_console(&console, &self.text)?;
-                    store.save_console_database(&console)?;
-                    return Ok(true);
+            let console = Console { source: self.source, name, database: self.database.clone() };
+            // Only the file system knows whether `Report` is the same file as `report`.
+            if store.console_path(&console).try_exists()? {
+                if store.load_console(&console)? == self.text {
+                    return Ok(false);
                 }
+                continue;
             }
+            store.save_console(&console, &self.text)?;
+            store.save_console_database(&console)?;
+            return Ok(true);
         }
         unreachable!("the names never end")
     }
