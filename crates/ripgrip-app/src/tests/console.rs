@@ -283,6 +283,20 @@ fn parameters_can_have_the_form_that_templates_use() {
 }
 
 #[test]
+fn a_phone_number_stays_whole_as_a_parameter() {
+    let mut app = Driver::open_editor("UPDATE customers SET city = :phone WHERE id = 1|");
+    app.key("secondary-enter");
+    app.until_role(Role::TextInput, ":phone");
+    app.type_text("01012345678");
+    app.agree_to_run();
+    app.until("the number of changed rows", |window| {
+        let mut texts = window.find_all_by_role(Role::Label).into_iter();
+        texts.find(|text| text.label().is_some_and(|label| label.starts_with("1 row affected")))
+    });
+    assert_eq!(app.scalar("SELECT city FROM customers WHERE id = 1"), "01012345678");
+}
+
+#[test]
 fn results_can_be_shown_below_their_statements() {
     let sql = "SELECT id, name FROM customers WHERE vip;\n\nUPDATE orders SET note = 'x' WHERE id < 4;\n\n\
                SELECT missing FROM orders;|";

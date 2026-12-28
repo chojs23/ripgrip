@@ -42,6 +42,8 @@ impl Answer {
         let is_word = words.iter().any(|word| word.eq_ignore_ascii_case(text));
         match self.is_sql || is_word {
             true => text.to_owned(),
+            // As a number, `010` and `+82` would lose what they start with.
+            false if starts_like_a_code(text) => edit::literal(engine, &Value::Text(self.text.clone())),
             false => edit::literal(engine, &Value::Number(self.text.clone())),
         }
     }
@@ -60,6 +62,11 @@ impl Answer {
         let text = if has_escapes { self.text.replace('\\', "\\\\") } else { self.text.clone() };
         text.replace(quote, &format!("{quote}{quote}"))
     }
+}
+
+fn starts_like_a_code(text: &str) -> bool {
+    let digits = text.strip_prefix('-').unwrap_or(text).as_bytes();
+    digits.starts_with(b"+") || digits.starts_with(b"0") && digits.get(1).is_some_and(u8::is_ascii_digit)
 }
 
 /// The last answers by the name of the parameter. They are only kept while the tab is
