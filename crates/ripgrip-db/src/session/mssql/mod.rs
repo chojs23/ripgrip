@@ -84,6 +84,8 @@ struct Answer {
     has_rows: bool,
     affected: Option<u64>,
     errors: Vec<ServerError>,
+    /// What the server said about the statement that it is still at.
+    last_notice: Option<ServerError>,
     /// Of the sink.
     failure: Option<DbError>,
     has_enough: bool,
@@ -374,6 +376,14 @@ async fn read(
                     let so_far = if kind == 0xFF { answer.affected } else { None };
                     answer.affected = Some(so_far.unwrap_or_default() + count);
                 }
+                // The server refuses a few statements with a mere notice, such as `GRANT CREATE DATABASE`.
+                if let Some(notice) = answer.last_notice.take()
+                    && is(0x02)
+                    && answer.errors.is_empty()
+                {
+                    state.notices.pop();
+                    answer.errors.push(notice);
+                }
                 answer.is_complete = !is(0x01) && !is(0x02);
             }
             kind @ (0xAA | 0xAB) => {
@@ -387,7 +397,8 @@ async fn read(
                 if kind == 0xAA {
                     answer.errors.push(ServerError { number, severity, message, line, in_procedure });
                 } else if !CHANGED_CONTEXT.contains(&number) {
-                    state.notices.push(message);
+                    state.notices.push(message.clone());
+                    answer.last_notice = Some(ServerError { number, severity, message, line, in_procedure });
                 }
             }
             0xE3 => {

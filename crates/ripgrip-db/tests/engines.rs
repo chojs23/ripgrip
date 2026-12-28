@@ -2839,6 +2839,15 @@ async fn a_role_of_mariadb_has_rights_on_the_whole_server() {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]
+async fn sql_server_refuses_with_a_notice() {
+    let fixture = Fixture::new(Server::Mssql).await;
+    let mut session = connect(&fixture.source).await;
+    let error = session.query("GRANT CREATE DATABASE TO public", Window::ALL).await.unwrap_err();
+    assert_eq!(error.message, "[4619] CREATE DATABASE permission can only be granted in the master database.");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
 async fn gives_and_takes_rights() {
     for server in [Server::Postgres, Server::Cockroach, Server::Mysql, Server::Mariadb, Server::Mssql] {
         let fixture = Fixture::new(server).await;
