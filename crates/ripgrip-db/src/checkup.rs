@@ -325,7 +325,9 @@ fn makes_needless(other: &IndexFacts, index: &IndexFacts) -> bool {
         return false;
     }
     if !same {
-        return other.signature.starts_with(&index.signature);
+        // An index of these kinds is only of use for all of its columns together. The last is of SQL Server.
+        let is_whole = |kind: &String| ["FULLTEXT ", "HASH ", "7 "].iter().any(|whole| kind.starts_with(whole));
+        return other.signature.starts_with(&index.signature) && !index.signature.first().is_some_and(is_whole);
     }
     // Of two that are the same, one has to stay.
     let can_go =

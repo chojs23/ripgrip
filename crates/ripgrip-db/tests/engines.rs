@@ -1187,6 +1187,37 @@ async fn indexes_for_foreign_keys_get_free_names() {
     assert_eq!(rows(&mut session, indexes).await, names);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn an_index_with_a_task_of_its_own_is_not_needless() {
+    let postgres = [
+        "CREATE TABLE people (id INT PRIMARY KEY, code INT, name TEXT)",
+        "CREATE UNIQUE INDEX for_replicas ON people (id)",
+        "ALTER TABLE people REPLICA IDENTITY USING INDEX for_replicas",
+        "CREATE UNIQUE INDEX codes ON people (code)",
+        "CREATE UNIQUE INDEX one_empty_code ON people (code) NULLS NOT DISTINCT",
+        "CREATE INDEX names ON people (name)",
+        "CREATE INDEX names_and_codes ON people (name, code)",
+    ];
+    let mysql = [
+        "CREATE TABLE people (id INT PRIMARY KEY, code INT, name TEXT, notes TEXT)",
+        "CREATE FULLTEXT INDEX in_names ON people (name)",
+        "CREATE FULLTEXT INDEX in_all ON people (name, notes)",
+        "CREATE INDEX names ON people (name(9))",
+        "CREATE INDEX names_and_codes ON people (name(9), code)",
+    ];
+    let cases = [
+        (Server::Postgres, &postgres[..], &["codes", "names"][..]),
+        (Server::Mysql, &mysql, &["names"]),
+        (Server::Mariadb, &mysql, &["names"]),
+    ];
+    for (server, sql, expected) in cases {
+        let (.., mut found) = checked(server, sql, Check::DuplicateIndexes).await;
+        found.sort_by(|a, b| a.name.cmp(&b.name));
+        assert_eq!(found.iter().map(|finding| finding.name.as_str()).collect::<Vec<_>>(), expected, "{server:?}");
+    }
+}
+
 async fn finds_missing_and_needless_indexes(server: Server) {
     let engine = server.engine();
     let fixture = Fixture::new(server).await;

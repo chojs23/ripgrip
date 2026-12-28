@@ -25,13 +25,15 @@ struct Questions {
 
 /// Also for CockroachDB, whose indexes are all of the kind `prefix`, apart from the inverted ones. One that
 /// could not be finished is not valid, and holds only some of the rows. A comparison is never true for
-/// NULL, so an index without these still finds everything.
+/// NULL, so an index without these still finds everything. An index that tells rows apart for a replica, or that
+/// takes NULL for a value, does more than others that look the same, and so has to stay.
 const POSTGRES_INDEXES: &str = "\
 SELECT n.nspname, t.relname, c.relname, a.attname,
        concat_ws(' ', am.amname, pg_get_indexdef(i.indexrelid, k.position, true), i.indoption[k.position - 1]::text,
                  i.indclass[k.position - 1]::text, i.indcollation[k.position - 1]::text),
        i.indisunique::int,
-       (c.relispartition OR EXISTS (SELECT 1 FROM pg_constraint p
+       (c.relispartition OR i.indisreplident OR pg_get_indexdef(i.indexrelid) LIKE '%) NULLS NOT DISTINCT%'
+        OR EXISTS (SELECT 1 FROM pg_constraint p
                                     WHERE p.conindid = i.indexrelid AND p.contype IN ('p', 'u', 'x')))::int,
        (i.indpred IS NOT NULL OR NOT i.indisvalid)::int,
        (am.amname IN ('btree', 'hash', 'prefix') AND i.indisvalid
