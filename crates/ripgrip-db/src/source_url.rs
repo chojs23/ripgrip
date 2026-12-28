@@ -35,6 +35,7 @@ impl DataSource {
             Engine::SqlServer => {
                 let option = |name: &str, value: &str| match value {
                     "" => String::new(),
+                    value if value.contains([';', '{', '}']) => format!(";{name}={{{}}}", value.replace('}', "}}")),
                     value => format!(";{name}={value}"),
                 };
                 let (database, user) = (option("databaseName", &self.database), option("user", &self.user));
@@ -52,7 +53,10 @@ impl DataSource {
 
     /// Takes over the place, the user and the encryption. The rest stays as it is.
     pub fn read_url(&mut self, url: &str) -> Result<UrlExtras> {
-        let url = url.trim().trim_matches(['"', '\'']);
+        let url = url.trim();
+        // A password at the end can have one of its own.
+        let unquoted = ['"', '\''].into_iter().find_map(|quote| url.strip_prefix(quote)?.strip_suffix(quote));
+        let url = unquoted.unwrap_or(url);
         let url = strip_start(url, "jdbc:");
         // The driver of Amazon puts itself in front of the real one.
         let url = strip_start(url, "aws-wrapper:");
@@ -115,9 +119,9 @@ impl DataSource {
     fn read_place(&mut self, place: &str) -> Result<UrlExtras> {
         let mut extras = UrlExtras::default();
         let has_end = |c: char| c == '?' || c == ';' && self.engine == Engine::SqlServer;
-        let (place, options) = match place.find(has_end) {
-            Some(end) => (&place[..end], &place[end + 1..]),
-            None => (place, ""),
+        let (place, options, is_own_form) = match place.find(has_end) {
+            Some(end) => (&place[..end], &place[end + 1..], place[end..].starts_with(';')),
+            None => (place, "", false),
         };
         let (server, database) = place.split_once('/').unwrap_or((place, ""));
         // A password should not have an `@` in here, but many do.
@@ -133,11 +137,14 @@ impl DataSource {
         };
         (self.host, self.user, self.database) = (decode(host), decode(user), decode(database));
 
-        let options = options.split(['&', ';']).filter(|option| !option.is_empty());
-        let options: Vec<(&str, String)> = options
-            .map(|option| option.split_once('=').unwrap_or((option, "")))
-            .map(|(name, value)| (name, decode(value)))
-            .collect();
+        let options: Vec<(&str, String)> = match is_own_form {
+            true => options_of_sql_server(options),
+            false => {
+                let options = options.split(['&', ';']).filter(|option| !option.is_empty());
+                let options = options.map(|option| option.split_once('=').unwrap_or((option, "")));
+                options.map(|(name, value)| (name, decode(value))).collect()
+            }
+        };
         for (name, value) in &options {
             match name.to_ascii_lowercase().as_str() {
                 "user" | "username" => self.user.clone_from(value),
@@ -155,6 +162,35 @@ impl DataSource {
         self.tls = tls_mode(self.engine, &options).unwrap_or(self.tls);
         Ok(extras)
     }
+}
+
+/// Reads `user=ada;password={a;b}`. Only braces protect a letter there, so a `%` or `&` is nothing
+/// special. In braces, `}}` stands for `}`.
+fn options_of_sql_server(text: &str) -> Vec<(&str, String)> {
+    let mut options = Vec::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        let mut is_open = false;
+        let mut last = ' ';
+        let end = rest.find(|c| {
+            is_open = match c {
+                '{' if last == '=' => true,
+                // The second one of `}}` opens it again.
+                '}' if is_open || last == '}' => !is_open,
+                _ => is_open,
+            };
+            last = c;
+            c == ';' && !is_open
+        });
+        let option = &rest[..end.unwrap_or(rest.len())];
+        rest = end.map_or("", |end| &rest[end + 1..]);
+        let (name, value) = option.split_once('=').unwrap_or((option, ""));
+        let in_braces = value.strip_prefix('{').and_then(|value| value.strip_suffix('}'));
+        if !name.trim().is_empty() {
+            options.push((name.trim(), in_braces.map_or_else(|| value.to_owned(), |value| value.replace("}}", "}"))));
+        }
+    }
+    options
 }
 
 /// Whether [`tls_mode`] reads this option. The name is in lower case.
@@ -332,6 +368,7 @@ mod tests {
             "mongodb://db:27017/가게",
             "mongodb+srv://neo@cluster0.abcde.mongodb.net/shop",
             "sqlserver://db:1433;databaseName=shop;user=sa",
+            "sqlserver://db:1433;databaseName=R&D 100%;user={a;b}}c}",
             "sqlite:///data/shop.db",
         ] {
             let mut source = DataSource::new(Engine::Postgres);
