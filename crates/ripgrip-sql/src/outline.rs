@@ -10,6 +10,10 @@ use crate::{Dialect, Token, TokenKind, context::is_name, context::significant, n
 /// Positions in [`Outline::tokens`].
 pub type Span = Range<usize>;
 
+/// Queries that are nested deeper than this are not read. The threads of macOS that check the SQL
+/// have a small stack, and running out of it would end the app.
+const MOST_NESTED: usize = 100;
+
 #[derive(Debug, Clone)]
 pub struct Outline<'a> {
     pub text: &'a str,
@@ -21,6 +25,9 @@ pub struct Outline<'a> {
     roles: Vec<Role>,
     /// The innermost query around each token.
     around: Vec<Option<usize>>,
+    /// How many queries are around the one that is being read.
+    depth: usize,
+    is_too_deep: bool,
 }
 
 /// One `SELECT`, or a statement that writes. The two sides of a `UNION` are two of them.
@@ -178,8 +185,8 @@ impl<'a> Outline<'a> {
             token.end += statement.start;
         }
         let roles = vec![Role::Used; tokens.len()];
-        let mut outline =
-            Self { text, tokens, queries: Vec::new(), ctes: Vec::new(), dialect, roles, around: Vec::new() };
+        let (queries, ctes, around) = (Vec::new(), Vec::new(), Vec::new());
+        let mut outline = Self { text, tokens, queries, ctes, dialect, roles, around, depth: 0, is_too_deep: false };
         if is_expression {
             outline.read_side(0..outline.tokens.len(), None, Some(ClauseKind::Select));
         } else {
@@ -196,7 +203,8 @@ impl<'a> Outline<'a> {
             outline.around[span.start.min(end)..end].fill(Some(query));
         }
         outline.hide_words();
-        (!outline.queries.is_empty()).then_some(outline)
+        // With only a part of the queries, names of the others would look unknown.
+        (!outline.is_too_deep && !outline.queries.is_empty()).then_some(outline)
     }
 
     /// Finds words next to a value that name nothing in the tables: the collation in
@@ -398,6 +406,17 @@ impl<'a> Outline<'a> {
 
     /// Reads a query with its `WITH` and all sides of a `UNION`. Returns the first side.
     fn read_query(&mut self, span: Span, parent: Option<usize>) -> Option<usize> {
+        if self.depth == MOST_NESTED {
+            self.is_too_deep = true;
+            return None;
+        }
+        self.depth += 1;
+        let first = self.read_sides(span, parent);
+        self.depth -= 1;
+        first
+    }
+
+    fn read_sides(&mut self, span: Span, parent: Option<usize>) -> Option<usize> {
         let mut start = span.start;
         if self.is(start, "WITH") {
             start = self.read_ctes(span.clone(), parent);

@@ -677,3 +677,13 @@ fn finds_the_edit_between_two_texts() {
     let edit = Edit::between("a b c", "a long c").unwrap();
     assert_eq!([0, 2, 3, 5].map(|at| edit.moved(at)), [0, 2, 6, 8]);
 }
+
+#[test]
+fn reads_on_after_queries_that_are_nested_very_deep() {
+    let nested = |depth: usize| format!("SELECT * FROM {}a{}", "(SELECT * FROM ".repeat(depth), ") b".repeat(depth));
+    let queries = |sql: &str| {
+        ripgrip_sql::outline::Outline::new(sql, 0..sql.len(), Dialect::Postgres).map(|outline| outline.queries.len())
+    };
+    assert_eq!(queries(&nested(50)), Some(51));
+    assert_eq!(queries(&nested(3_000)), None);
+}
