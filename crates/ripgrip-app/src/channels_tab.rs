@@ -17,7 +17,7 @@ use gpui_kit::{
 };
 use ripgrip_db::{
     Column, DataSource, DbError, ResultSet, Value, ValueKind,
-    channels::{Heard, Message, read_names},
+    channels::{Heard, Message, read_names, typed_name},
 };
 use ripgrip_sql::redis_quote;
 
@@ -192,11 +192,11 @@ impl ChannelsTab {
     /// Adds the selected channels to those that the tab listens to.
     fn listen_to_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let old = self.names.read(cx).value().trim().to_owned();
-        let known = read_names(&old).unwrap_or_default();
+        let known: Vec<_> = read_names(&old).unwrap_or_default().iter().map(|name| redis_quote(name)).collect();
         let view = self.channels.read(cx);
         let rows = view.grid.read(cx).selected_rows(cx).into_iter().flatten();
-        let chosen = rows.map(|row| view.data(cx).value(row, 0).clone().into_bytes());
-        let new = chosen.filter(|name| !known.contains(name)).map(|name| redis_quote(&name));
+        let chosen = rows.map(|row| typed_name(&view.data(cx).value(row, 0).clone().into_bytes()));
+        let new = chosen.filter(|name| !known.contains(name));
         let names = Some(old).filter(|old| !old.is_empty()).into_iter().chain(new).collect::<Vec<_>>().join(" ");
         self.names.update(cx, |field, cx| field.set_value(names, window, cx));
         self.listen(window, cx);

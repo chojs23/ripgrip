@@ -516,9 +516,10 @@ async fn shows_and_changes_the_groups_of_a_stream() {
 async fn listens_to_channels() {
     let mut listener = connect(&source(27)).await;
     let (sender, mut heard) = tokio::sync::mpsc::unbounded_channel();
-    let names = channels::read_names(r#""my news" test:orders:*"#).unwrap();
+    let chosen = channels::typed_name(b"test:user[1]");
+    let names = channels::read_names(&format!(r#""my news" test:orders:* {chosen}"#)).unwrap();
     let listening = tokio::spawn(async move { listener.listen(&names, |heard| _ = sender.send(heard)).await });
-    for _ in 0..2 {
+    for _ in 0..3 {
         assert_eq!(heard.recv().await, Some(Heard::Subscribed));
     }
 
@@ -526,7 +527,8 @@ async fn listens_to_channels() {
     assert!(text(&session.channels().await.unwrap()).contains(&"my news | 1".to_owned()));
     assert_eq!(session.publish(b"my news", "hello").await.unwrap(), 1);
     assert_eq!(session.publish(b"test:orders:new", "7").await.unwrap(), 1);
-    for (channel, text) in [("my news", "hello"), ("test:orders:new", "7")] {
+    assert_eq!(session.publish(b"test:user[1]", "hi").await.unwrap(), 1);
+    for (channel, text) in [("my news", "hello"), ("test:orders:new", "7"), ("test:user[1]", "hi")] {
         let Some(Heard::Message(message)) = heard.recv().await else { panic!("no message") };
         assert_eq!([message.channel, message.text], [channel, text].map(|text| Value::Text(text.into())));
     }
