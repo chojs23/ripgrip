@@ -266,6 +266,10 @@ impl Session {
 
     async fn postgres_status(&mut self) -> Result<ServerStatus> {
         let row = self.first_row(POSTGRES_FACTS).await?;
+        let sessions = self.table(POSTGRES_SESSIONS).await;
+        let locks = self.lock_list(&sessions, STOPS).await;
+        // What others wait for needs a right, but not who is in the queue.
+        let waits = locks.rows.as_ref().map_or(row.number(7), waiting);
         let mut facts = vec![
             fact("Version", Measure::Text(row.text(0))),
             fact("Running for", Measure::Seconds(row.number(1))),
@@ -273,13 +277,11 @@ impl Session {
             fact("Database Size", Measure::Bytes(row.number(3))),
             fact("Connections", Measure::CountOf(row.number(4), row.number(5))),
             fact("Active Sessions", Measure::Count(row.number(6))),
-            fact("Waiting for Locks", Measure::Count(row.number(7))),
+            fact("Waiting for Locks", Measure::Count(waits)),
             fact("Transactions per Second", Measure::Total(row.number(8))),
         ];
         facts.extend(share(row.number(9), row.number(10)).map(|hits| fact("Cache Hits", hits)));
         facts.push(fact("Deadlocks", Measure::Count(row.number(11))));
-        let sessions = self.table(POSTGRES_SESSIONS).await;
-        let locks = self.lock_list(&sessions, STOPS).await;
         let sessions = StatusList { name: "Sessions", rows: sessions, stops: STOPS };
         let statements = StatusList { name: "Top Statements", rows: self.postgres_statements().await, stops: &[] };
         Ok(ServerStatus { facts, lists: vec![sessions, locks, statements] })
@@ -486,23 +488,25 @@ impl Session {
             fact("Database Size", Measure::Bytes(row.number(2))),
             fact("Connections", Measure::CountOf(row.number(3), row.number(4))),
         ];
+        let sessions = self.table(MSSQL_SESSIONS).await;
+        let locks = self.lock_list(&sessions, &[Stop::Session]).await;
         if let Ok(counters) = self.rows(MSSQL_COUNTERS).await {
             let counters: HashMap<String, u64> =
                 counters.into_iter().map(Row).map(|row| (row.text(0), row.number(1))).collect();
             let count = |name: &str| counters.get(name).copied().unwrap_or_default();
+            // The counter comes some time after the list.
+            let waits = locks.rows.as_ref().map_or(count("Processes blocked"), waiting);
             facts.insert(2, fact("Running for", Measure::Seconds(count("uptime"))));
             let (hits, all) = (count("Buffer cache hit ratio"), count("Buffer cache hit ratio base"));
             facts.extend([
                 fact("Active Sessions", Measure::Count(count("active"))),
-                fact("Waiting for Locks", Measure::Count(count("Processes blocked"))),
+                fact("Waiting for Locks", Measure::Count(waits)),
                 fact("Queries per Second", Measure::Total(count("Batch Requests/sec"))),
                 fact("Memory", Measure::Bytes(count("Total Server Memory (KB)") * 1024)),
             ]);
             facts.extend(share(hits, all.saturating_sub(hits)).map(|hits| fact("Cache Hits", hits)));
             facts.push(fact("Deadlocks", Measure::Count(count("Number of Deadlocks/sec"))));
         }
-        let sessions = self.table(MSSQL_SESSIONS).await;
-        let locks = self.lock_list(&sessions, &[Stop::Session]).await;
         let sessions = StatusList { name: "Sessions", rows: sessions, stops: &[Stop::Session] };
         // The server forgets a statement when it needs the memory of its plan.
         let statements = format!(
