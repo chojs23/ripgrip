@@ -401,6 +401,9 @@ FROM t # the table
  new */
 WHERE x = 1";
     assert_eq!(formatted(sql, Dialect::Mysql), expected);
+    // The second comment belongs to what follows it, not to the end of the line before.
+    let expected = "SELECT a, -- first\n       /* second */ b\nFROM t";
+    assert_eq!(formatted("select a -- first\n, /* second */ b from t", Dialect::Mysql), expected);
 }
 
 #[test]

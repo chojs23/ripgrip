@@ -102,6 +102,12 @@ fn move_commas_up(pieces: &mut [Piece]) {
             let comments = pieces[..index].iter().rev().take_while(|piece| is_movable_comment(piece)).count();
             pieces[index].starts_line = comments == 0;
             pieces[index - comments..=index].rotate_right(1);
+            // What was behind the comma follows this comment now.
+            if pieces[index].is_line_comment()
+                && let Some(next) = pieces.get_mut(index + 1)
+            {
+                next.starts_line = true;
+            }
         }
     }
 }
