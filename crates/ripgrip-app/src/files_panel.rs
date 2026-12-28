@@ -295,9 +295,7 @@ impl FilesPanel {
                 let now = file_name(&path);
                 self.ask_for_name(tr!("Rename File"), now, window, cx, move |panel, name, cx| {
                     let to = path.with_file_name(name);
-                    // Some systems see no difference between capital and small letters.
-                    let is_same = to.to_string_lossy().to_lowercase() == path.to_string_lossy().to_lowercase();
-                    if to.exists() && !is_same {
+                    if to != path && is_taken(&to, &path) {
                         return Err(tr!("{file} exists already", file = to.display()));
                     }
                     fs::rename(&path, &to).map_err(|error| describe(&path, &error))?;
@@ -473,6 +471,18 @@ fn entries(folder: &Path) -> Result<Vec<Entry>, String> {
     Ok(entries)
 }
 
+/// Whether something else than `from` has this name.
+///
+/// Some systems see no difference between capital and small letters, so `to` can be `from` itself. Then its folder
+/// only has the old spelling.
+fn is_taken(to: &Path, from: &Path) -> bool {
+    let is_same = to.to_string_lossy().to_lowercase() == from.to_string_lossy().to_lowercase();
+    match to.parent().filter(|_| is_same).map(fs::read_dir) {
+        Some(Ok(entries)) => entries.flatten().any(|entry| Some(&*entry.file_name()) == to.file_name()),
+        _ => to.exists(),
+    }
+}
+
 fn file_name(path: &Path) -> String {
     path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
 }
@@ -539,5 +549,22 @@ impl Render for FilesPanel {
             .child(list)
             .scrollbar(&self.scroll, ScrollbarAxis::Both);
         panel.child(tree)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_is_free_if_only_its_spelling_changes() {
+        let folder = tempfile::tempdir().unwrap();
+        let [small, large] = ["a.sql", "A.sql"].map(|name| folder.path().join(name));
+        fs::write(&small, "SELECT 1").unwrap();
+        assert!(!is_taken(&large, &small));
+        // Where the letters make a difference, this is another file.
+        fs::write(&large, "SELECT 2").unwrap();
+        let is_other = fs::read_dir(folder.path()).unwrap().count() == 2;
+        assert_eq!(is_taken(&large, &small), is_other);
     }
 }
