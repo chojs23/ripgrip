@@ -1416,6 +1416,14 @@ impl Session {
         sink: &mut dyn Sink,
         of_user: bool,
     ) -> Result<Finish> {
+        if self.read_only
+            && let Some(error) = changing::refusal(sql, self.engine)
+        {
+            if let Some(log) = &mut self.log {
+                log.add(sql, Instant::now(), Err(&error));
+            }
+            return Err(error);
+        }
         let with_cursor = of_user && statement_kind(sql, self.engine.dialect()) == StatementKind::Query;
         let started = Instant::now();
         let sink = &mut Counting { sink, limit: window.limit, counts: Vec::new(), first_row: None };

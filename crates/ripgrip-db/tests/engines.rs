@@ -2606,6 +2606,40 @@ async fn read(reader: &mut Reader, sql: &str, limit: usize, time: Duration) -> r
     Ok(rows.results)
 }
 
+/// The servers count some of these as no change, such as the settings that all sessions share.
+async fn a_read_only_source_leaves_the_server_as_it_is(server: Server) {
+    let fixture = Fixture::new(server).await;
+    let mut own = fixture.shop().await;
+    let mut session = connect(&DataSource { read_only: true, ..fixture.source.clone() }).await;
+    let customers = match server {
+        Server::Sqlite | Server::Mysql | Server::Mariadb => "customers".to_owned(),
+        _ => format!("{}.customers", fixture.schema),
+    };
+    let more: &[&str] = match server {
+        Server::Sqlite => &["VACUUM"],
+        Server::Postgres => {
+            &["ALTER SYSTEM RESET work_mem", "VACUUM {}", "ANALYZE {}", "REINDEX TABLE {}", "CHECKPOINT"]
+        }
+        Server::Cockroach => &["SET CLUSTER SETTING sql.log.slow_query.latency_threshold = '1s'", "ANALYZE {}"],
+        Server::Mysql | Server::Mariadb => &[
+            "SET GLOBAL max_connections = 160",
+            "SET sql_mode = '', @@global.max_connections = 160",
+            "FLUSH STATUS",
+            "ANALYZE TABLE {}",
+            "KILL 1",
+            "STOP REPLICA",
+        ],
+        Server::Mssql => &["UPDATE STATISTICS {}", "KILL 1", "EXEC sp_configure 'show advanced options', 1"],
+    };
+    for sql in ["DELETE FROM {}", "ALTER TABLE {} ADD extra INT"].iter().chain(more) {
+        let error = session.query(&sql.replace("{}", &customers), Window::ALL).await.unwrap_err().message;
+        let error = error.to_lowercase().replace(['-', ' '], "");
+        assert!(error.contains("readonly"), "{sql}: {error}");
+    }
+    assert_eq!(rows(&mut session, &format!("SELECT COUNT(*) FROM {customers}")).await[0][0].as_deref(), Some("2"));
+    assert_eq!(rows(&mut own, "SELECT COUNT(*) FROM customers").await[0][0].as_deref(), Some("2"));
+}
+
 /// What an AI tool may do. Each statement in the way of the user would do something if it ran.
 async fn a_reader_reads_and_changes_nothing(server: Server) {
     const TIME: Duration = Duration::from_secs(20);
@@ -3498,6 +3532,7 @@ for_each_engine!(
     exports_to_excel,
     tells_how_it_is_doing,
     shows_who_is_in_the_way,
+    a_read_only_source_leaves_the_server_as_it_is,
     a_reader_reads_and_changes_nothing,
     an_allowed_statement_counts_at_once,
     puts_back_the_rows_that_statements_have_changed,

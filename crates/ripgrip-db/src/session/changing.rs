@@ -10,7 +10,72 @@ use ripgrip_sql::{
 };
 
 use super::{mongodb, reader::only_reading};
-use crate::Engine;
+use crate::{DbError, Engine};
+
+/// What a `SET` of MySQL changes for all sessions.
+const FOR_EVERYBODY: &[&str] = &["GLOBAL", "@GLOBAL", "PERSIST", "@PERSIST", "PERSIST_ONLY", "@PERSIST_ONLY"];
+
+/// Why a statement does not run on a read-only data source, if the server would let it through.
+///
+/// The servers refuse to change tables in such a session. But they do not count the settings of the server, the work
+/// of other sessions, replication and the care of tables as changes.
+pub(super) fn refusal(sql: &str, engine: Engine) -> Option<DbError> {
+    const POSTGRES: &[&str] = &[
+        "ALTER SYSTEM",
+        "ANALYSE",
+        "ANALYZE",
+        "CANCEL",
+        "CHECKPOINT",
+        "CLUSTER",
+        "CREATE SCHEDULE",
+        "CREATE STATISTICS",
+        "EXPORT",
+        "PAUSE",
+        "REINDEX",
+        "RESUME",
+        "UNLOAD",
+        "VACUUM",
+    ];
+    // `ANALYZE SELECT` only explains a query in MariaDB.
+    const MYSQL: &[&str] = &[
+        "ANALYZE LOCAL",
+        "ANALYZE NO_WRITE_TO_BINLOG",
+        "ANALYZE TABLE",
+        "BACKUP",
+        "BINLOG",
+        "CACHE INDEX",
+        "CHANGE",
+        "CLONE",
+        "FLUSH",
+        "KILL",
+        "LOCK INSTANCE",
+        "PURGE",
+        "RESET",
+        "RESTART",
+        "SET DEFAULT",
+        "SHUTDOWN",
+        "START GROUP_REPLICATION",
+        "START REPLICA",
+        "START SLAVE",
+        "STOP",
+    ];
+    let refused = match engine {
+        Engine::Postgres | Engine::Cockroach | Engine::Redshift => POSTGRES,
+        Engine::Mysql => MYSQL,
+        _ => return None,
+    };
+    let words = Words::new(sql, engine);
+    let starts_with = |refused: &str| refused.split(' ').enumerate().all(|(index, word)| words.is(index, &[word]));
+    let what = match refused.iter().find(|refused| starts_with(refused)) {
+        Some(refused) => refused,
+        None if engine == Engine::Mysql && words.is(0, &["SET"]) && words.has(FOR_EVERYBODY) => "SET GLOBAL",
+        None => return None,
+    };
+    Some(DbError {
+        position: words.tokens.first().map(|token| token.start),
+        ..DbError::query(format!("The data source is read-only, so {what} does not run"))
+    })
+}
 
 pub fn may_change(text: &str, engine: Engine) -> bool {
     split(text, engine.dialect()).into_iter().any(|statement| changes(&text[statement.range], engine))
@@ -87,7 +152,7 @@ impl<'a> Words<'a> {
             "DEALLOCATE" | "PREPARE" => !self.is(1, &["TRANSACTION"]),
             "SET" => {
                 !self.is(1, &["CLUSTER", "DEFAULT", "PASSWORD", "STATEMENT"])
-                    && !self.has(&["GLOBAL", "@GLOBAL", "PERSIST", "@PERSIST", "PERSIST_ONLY", "@PERSIST_ONLY"])
+                    && !self.has(FOR_EVERYBODY)
                     && !calls_unknown(self.sql, self.engine)
             }
             "RESET" => is_postgres_like && !self.is(1, &["CLUSTER"]),
