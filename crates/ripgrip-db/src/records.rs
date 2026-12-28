@@ -3,7 +3,7 @@
 use std::{fs::File, io::Read as _, path::Path};
 
 use crate::{
-    Result,
+    DbError, ErrorKind, Result,
     csv::{self, CsvFormat},
     sheet::{self, SheetFormat, SheetReader},
 };
@@ -71,6 +71,33 @@ impl Records {
         }
     }
 
+    /// Opens a file whose fields the user has already seen. Other programs can write it again in the meantime, and
+    /// each value would go where another field was.
+    pub(crate) fn open_again(path: &Path, layout: &Layout, fields: &[String]) -> Result<Self> {
+        let mut records = Self::open(path, layout)?;
+        let is_text = matches!(records, Records::Csv(_));
+        if is_text {
+            // Without names, only a record tells how many fields there are.
+            records.read()?;
+        }
+        if records.fields() != fields {
+            let message = "The fields of the file have changed since it was chosen. Choose it again";
+            return Err(DbError::new(ErrorKind::Io, message));
+        }
+        if is_text { Self::open(path, layout) } else { Ok(records) }
+    }
+
+    /// Names, or numbers if the file has no names.
+    fn fields(&self) -> Vec<String> {
+        let numbered = |index: usize| format!("Field {}", index + 1);
+        match self.header() {
+            Some(names) => {
+                names.iter().enumerate().map(|(i, name)| name.clone().unwrap_or_else(|| numbered(i))).collect()
+            }
+            None => (0..self.width()).map(numbered).collect(),
+        }
+    }
+
     /// The names, if the file has them.
     pub fn header(&self) -> Option<&Record> {
         match self {
@@ -121,13 +148,6 @@ impl Preview {
         {
             records.push(record);
         }
-        let numbered = |index: usize| format!("Field {}", index + 1);
-        let fields = match reader.header() {
-            Some(names) => {
-                names.iter().enumerate().map(|(i, name)| name.clone().unwrap_or_else(|| numbered(i))).collect()
-            }
-            None => (0..reader.width()).map(numbered).collect(),
-        };
-        Ok(Self { layout, sheets, fields, records })
+        Ok(Self { layout, sheets, fields: reader.fields(), records })
     }
 }

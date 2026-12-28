@@ -19,6 +19,8 @@ pub(crate) const BATCH_BYTES: usize = 256 << 10;
 pub struct Import {
     pub path: PathBuf,
     pub layout: Layout,
+    /// All fields of the file, as they were when the user chose from them.
+    pub fields: Vec<String>,
     pub schema: String,
     pub table: String,
     /// Makes the table. Empty if it is there.

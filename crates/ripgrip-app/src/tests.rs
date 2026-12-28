@@ -1441,6 +1441,17 @@ fn a_file_is_imported_into_a_table() {
 }
 
 #[test]
+fn an_import_notices_that_its_file_has_new_fields() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "customers");
+    app.import_customers("name,email\nZoe,zoe@example.com\n");
+    std::fs::write(app.folder.path().join("people.csv"), "email,name\nzoe@example.com,Zoe\n").unwrap();
+    app.click("Import");
+    app.until_label("Nothing was imported. The fields of the file have changed since it was chosen. Choose it again");
+}
+
+#[test]
 fn a_sheet_of_excel_is_imported_into_a_table() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

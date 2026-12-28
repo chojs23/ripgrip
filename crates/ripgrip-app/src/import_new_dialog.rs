@@ -263,6 +263,7 @@ impl ImportNewForm {
         Ok(Import {
             path: self.path.clone(),
             layout: preview.layout.clone(),
+            fields: preview.fields.clone(),
             schema: self.schema.clone(),
             table,
             create: design.create(self.source.engine)?,

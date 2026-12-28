@@ -36,6 +36,8 @@ pub enum Content {
     Json,
     Records {
         layout: Layout,
+        /// All fields of the file, as they were when the user chose from them.
+        names: Vec<String>,
         fields: Vec<Field>,
         empty: Empty,
     },
@@ -106,8 +108,8 @@ impl<'a> Documents<'a> {
     pub fn open(import: &'a DocumentImport) -> Result<Self> {
         Ok(match &import.content {
             Content::Json => Documents::Json(JsonReader::open(&import.path)?),
-            Content::Records { layout, fields, empty } => {
-                Documents::Records { records: Records::open(&import.path, layout)?, fields, empty: *empty }
+            Content::Records { layout, names, fields, empty } => {
+                Documents::Records { records: Records::open_again(&import.path, layout, names)?, fields, empty: *empty }
             }
         })
     }

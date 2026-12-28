@@ -593,6 +593,7 @@ async fn imports_a_file(server: Server) {
     let import = Import {
         path,
         layout: preview.layout,
+        fields: preview.fields.clone(),
         schema: fixture.schema.clone(),
         table: "customers".into(),
         create: Vec::new(),
@@ -640,6 +641,7 @@ async fn imports_a_file_into_a_new_table(server: Server) {
     let import = Import {
         path,
         layout: preview.layout,
+        fields: preview.fields,
         schema: fixture.schema.clone(),
         table: "visits".into(),
         create: design.create(engine).unwrap(),
@@ -696,6 +698,7 @@ async fn imports_a_sheet_of_excel(server: Server) {
     let import = Import {
         path,
         layout,
+        fields: preview.fields,
         schema: fixture.schema.clone(),
         table: "visits".into(),
         create: design.create(engine).unwrap(),
@@ -753,6 +756,7 @@ async fn an_import_tells_which_rows_stay_in_a_table_without_transactions() {
     std::fs::write(&path, "note\nshort\ntoo long\n").unwrap();
     let import = Import {
         layout: Layout::guess(&path).unwrap(),
+        fields: Preview::read(&path, None).unwrap().fields,
         path,
         schema: fixture.schema.clone(),
         table: "notes".into(),
@@ -875,6 +879,7 @@ async fn mysql_imports_a_zero_into_a_numbered_column() {
     std::fs::write(&path, "id,email\n0,nobody@example.com\n").unwrap();
     let import = Import {
         layout: Layout::guess(&path).unwrap(),
+        fields: Preview::read(&path, None).unwrap().fields,
         path,
         schema: fixture.schema.clone(),
         table: "customers".into(),
@@ -904,8 +909,10 @@ async fn new_rows_are_numbered_after_the_imported_ones() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("numbers.csv");
     std::fs::write(&path, "1,7,20,3\n4,6,10,2\n").unwrap();
+    let layout = Layout::guess(&path).unwrap().with_header(false);
     let import = Import {
-        layout: Layout::guess(&path).unwrap().with_header(false),
+        fields: Preview::read(&path, Some(layout.clone())).unwrap().fields,
+        layout,
         path,
         schema: fixture.schema.clone(),
         table: "numbers".into(),
@@ -2973,6 +2980,7 @@ async fn keeps_values_that_are_easy_to_lose(server: Server) {
     exporter.finish().unwrap();
     let import = Import {
         layout: Preview::read(&path, None).unwrap().layout,
+        fields: Preview::read(&path, None).unwrap().fields,
         path,
         schema: fixture.schema.clone(),
         table: "from_file".into(),

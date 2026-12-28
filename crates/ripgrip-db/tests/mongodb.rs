@@ -229,8 +229,9 @@ async fn import(session: &mut Session, database: &str, text: &str) -> Result<usi
                 type_name: guess.field_type().into(),
                 position,
             };
+            let names = fields.clone();
             let fields = fields.into_iter().zip(&types).enumerate().map(field).collect();
-            Content::Records { layout, fields, empty: Empty::LeftOut }
+            Content::Records { layout, names, fields, empty: Empty::LeftOut }
         }
     };
     let (path, database, collection) = (file.path().to_owned(), database.into(), "people".into());

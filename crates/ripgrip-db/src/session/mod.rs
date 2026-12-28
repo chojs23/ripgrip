@@ -959,7 +959,7 @@ impl Session {
     }
 
     async fn import_all(&mut self, import: &Import, progress: &mut impl FnMut(usize) -> bool) -> Result<usize> {
-        let mut reader = Records::open(&import.path, &import.layout)?;
+        let mut reader = Records::open_again(&import.path, &import.layout, &import.fields)?;
         let head = import.head(self.engine);
         let mut count = 0;
         loop {

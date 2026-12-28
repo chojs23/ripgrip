@@ -130,6 +130,7 @@ impl ImportForm {
         Some(Import {
             path: self.path.clone(),
             layout: preview.layout.clone(),
+            fields: preview.fields.clone(),
             schema: self.schema.clone(),
             table: self.table.clone(),
             create: Vec::new(),

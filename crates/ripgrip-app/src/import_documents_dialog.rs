@@ -223,7 +223,7 @@ impl ImportDocumentsForm {
         if fields.is_empty() || fields.iter().any(|field| field.name.is_empty()) {
             return Err(tr!("Every field needs a name").into());
         }
-        Ok(Content::Records { layout: preview.layout.clone(), fields, empty })
+        Ok(Content::Records { layout: preview.layout.clone(), names: preview.fields.clone(), fields, empty })
     }
 
     /// The first documents as the shell writes them, or what is wrong or missing.
