@@ -236,7 +236,7 @@ impl Session {
         let engine = Engine::Sqlite;
         // Indexes that SQLite made by itself, for a UNIQUE column, have no SQL.
         let sql = format!(
-            "SELECT sql FROM {} WHERE tbl_name = {} AND sql IS NOT NULL
+            "SELECT sql FROM {} WHERE tbl_name = {} COLLATE NOCASE AND sql IS NOT NULL
              ORDER BY type NOT IN ('table', 'view'), type, name",
             qualified(engine, &object.schema, "sqlite_master"),
             literal(engine, &Value::Text(object.name.clone()))

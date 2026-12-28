@@ -33,7 +33,9 @@ impl Session {
                 "index" => PartKind::Index,
                 _ => PartKind::Trigger,
             };
-            if let Some(object) = structure.objects.iter_mut().find(|object| object.name == table) {
+            // A trigger keeps the name of its table as somebody has typed it.
+            let is_table = |object: &&mut Object| object.name.eq_ignore_ascii_case(&table);
+            if let Some(object) = structure.objects.iter_mut().find(is_table) {
                 object.parts.push(Part::new(part, name, sql, Place::Apart));
             }
         }

@@ -1526,7 +1526,7 @@ async fn sqlite_changes_columns_and_keeps_the_rest_of_a_table() {
         "CREATE INDEX stock_amount ON stock (abs(amount)) WHERE amount > 0",
         "CREATE VIEW codes AS SELECT code, amount FROM stock",
         "CREATE TRIGGER sold AFTER INSERT ON sales BEGIN UPDATE stock SET amount = amount - 1 WHERE id = new.stock; END",
-        "CREATE TRIGGER named AFTER INSERT ON stock BEGIN UPDATE stock SET code = 'new' WHERE code IS NULL; END",
+        "CREATE TRIGGER named AFTER INSERT ON Stock BEGIN UPDATE stock SET code = 'new' WHERE code IS NULL; END",
         "INSERT INTO people VALUES (1)",
         "INSERT INTO stock (id, code, amount, seller) VALUES (1, 'a', '5', 1), (2, 'b', '6', NULL), (9, 'c', '7', NULL)",
         "DELETE FROM stock WHERE id = 9",
@@ -1563,7 +1563,7 @@ async fn sqlite_changes_columns_and_keeps_the_rest_of_a_table() {
     let found = rows(&mut session, "SELECT count(*) FROM codes JOIN sales ON true WHERE codes.pieces > 0").await;
     assert_eq!(found, [[Some("9".to_owned())]]);
     let names =
-        "SELECT group_concat(name) FROM (SELECT name FROM sqlite_master WHERE tbl_name = 'stock' ORDER BY name)";
+        "SELECT group_concat(name) FROM (SELECT name FROM sqlite_master WHERE lower(tbl_name) = 'stock' ORDER BY name)";
     let found = rows(&mut session, names).await;
     assert_eq!(found, [[Some("named,sqlite_autoindex_stock_1,stock,stock_amount".to_owned())]]);
 }
