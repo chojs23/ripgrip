@@ -431,6 +431,17 @@ async fn logs_in_again_after_the_server_has_forgotten_it() {
 
 #[tokio::test]
 #[ignore = "needs docker compose up"]
+async fn a_new_connection_goes_on_in_the_database_that_a_transaction_has_chosen() {
+    let mut session = connect(&source(6)).await;
+    for command in ["MULTI", "SELECT 7", "EXEC", "QUIT"] {
+        session.query(command, Window::ALL).await.unwrap();
+    }
+    let client = run(&mut session, "CLIENT INFO").await;
+    assert!(client[1].contains(" db=7 "), "{client:?}");
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
 async fn asks_for_a_missing_password() {
     let result = Session::connect(&source(0), &Credentials::default(), &Tunnels::default()).await;
     assert_eq!(result.err().unwrap().kind, ErrorKind::Auth);

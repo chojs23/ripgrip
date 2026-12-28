@@ -40,6 +40,8 @@ pub struct Connection {
     /// Where the last page ended.
     reader: Option<browse::Reader>,
     notices: Vec<String>,
+    /// For each command that waits in a transaction, the database that it chooses.
+    queued: Vec<Option<String>>,
     pub(super) log: Option<SessionLog>,
 }
 
@@ -99,7 +101,8 @@ impl Connection {
             time_to_connect: source.times.to_connect(patience::ANSWER_TIME),
         };
         let stream = Some(server.connect().await?);
-        Ok(Self { server, stream, cancelled: Arc::default(), reader: None, notices: Vec::new(), log: None })
+        let (reader, notices, queued) = (None, Vec::new(), Vec::new());
+        Ok(Self { server, stream, cancelled: Arc::default(), reader, notices, queued, log: None })
     }
 
     pub fn canceller(&self) -> Canceller {
@@ -158,14 +161,30 @@ impl Connection {
         if is("RESET") {
             self.server.database = "0".to_owned();
         }
-        if reply == Reply::Status("OK".into()) {
-            // Stopping a command ends the connection. The next one has to go on in the same database.
-            if let [_, database] = &*arguments
-                && is("SELECT")
-            {
-                self.server.database = String::from_utf8_lossy(database).into_owned();
+        // Stopping a command ends the connection. The next one has to go on in the same database.
+        let chosen = match &*arguments {
+            [_, database] if is("SELECT") => Some(String::from_utf8_lossy(database).into_owned()),
+            _ => None,
+        };
+        if is("MULTI") {
+            self.queued.clear();
+        }
+        match &reply {
+            Reply::Status(status) if status == "OK" => {
+                if let Some(database) = chosen {
+                    self.server.database = database;
+                }
+                return Ok(Finish::Done);
             }
-            return Ok(Finish::Done);
+            Reply::Status(status) if status == "QUEUED" => self.queued.push(chosen),
+            Reply::List(results) if is("EXEC") => {
+                let done =
+                    self.queued.drain(..).zip(results).filter(|(_, result)| **result == Reply::Status("OK".into()));
+                if let Some(database) = done.filter_map(|(chosen, _)| chosen).next_back() {
+                    self.server.database = database;
+                }
+            }
+            _ => {}
         }
         let (columns, rows) = rows::table(reply);
         sink.begin(columns)?;
