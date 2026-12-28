@@ -495,6 +495,8 @@ pub(crate) fn sides(engine: Engine, name: &str, type_name: &str, operator: &str,
         (Engine::Redshift, "super") => (format!("JSON_SERIALIZE({name})"), literal(engine, value)),
         (Engine::Redshift, "geometry") => (format!("ST_AsHexEWKB({name})"), literal(engine, value)),
         (Engine::SqlServer, "real") => (name, format!("CAST({} AS real)", literal(engine, value))),
+        // Without the `T`, the language of the login can swap day and month.
+        (Engine::SqlServer, "datetime" | "smalldatetime") => (name, literal(engine, value).replacen(' ', "T", 1)),
         (Engine::SqlServer, "xml" | "text" | "ntext") => (cast("nvarchar(max)"), literal(engine, value)),
         (Engine::SqlServer, "image" | "geography" | "geometry") => (cast("varbinary(max)"), literal(engine, value)),
         _ => (name, literal(engine, value)),

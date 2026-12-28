@@ -113,6 +113,10 @@ mod tests {
         assert_eq!(found, ["`status` = 'it''s'", "`status` <> 'it''s'", "`status` IS NULL", "`status` IS NOT NULL"]);
         let total = conditions(Engine::Postgres, &column("total", ValueKind::Number), &Value::Number("9.5".into()));
         assert_eq!(total[2..4], ["\"total\" >= 9.5", "\"total\" <= 9.5"]);
+        // Any language of a login reads this the same way.
+        let placed = Column { type_name: "datetime".into(), ..column("placed", ValueKind::DateTime) };
+        let found = conditions(Engine::SqlServer, &placed, &Value::Text("2024-02-03 12:34:56.997".into()));
+        assert_eq!(found[0], "[placed] = N'2024-02-03T12:34:56.997'");
         let missing = conditions(Engine::DynamoDb, &status, &Value::Null);
         assert_eq!(missing, ["\"status\" IS MISSING", "\"status\" IS NOT MISSING"]);
 
