@@ -250,7 +250,10 @@ impl SourceForm {
             (source.times.keep_alive, source.times.idle) = (None, None);
         }
         if !source.engine.is_file() {
-            source.host = text(&self.fields.host);
+            let host = text(&self.fields.host).trim().to_owned();
+            // The URL of an IPv6 address needs the brackets, but the name of a server has none.
+            let address = host.strip_prefix('[').and_then(|host| host.strip_suffix(']'));
+            source.host = address.map(str::to_owned).unwrap_or(host);
             source.port = text(&self.fields.port).trim().parse().unwrap_or(source.engine.default_port());
             source.user = text(&self.fields.user);
             source.aws_profile = text(&self.fields.aws_profile).trim().to_owned();

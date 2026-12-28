@@ -6,7 +6,7 @@
 
 use std::{
     collections::HashMap,
-    ffi::OsStr,
+    ffi::OsString,
     net::{Ipv4Addr, TcpListener},
     path::PathBuf,
     process::Stdio,
@@ -58,10 +58,14 @@ pub struct Ssh {
 
 impl Ssh {
     /// The server in the form that `ssh` takes.
-    fn destination(&self) -> Vec<&str> {
+    fn destination(&self) -> Vec<String> {
+        // The brackets of an IPv6 address are for the port behind it, and `ssh` takes none.
+        let host = |text: &str| text.replace(['[', ']'], "");
         match self.server.rsplit_once(':') {
-            Some((host, port)) if !host.contains(':') => vec!["-p", port, "--", host],
-            _ => vec!["--", &self.server],
+            Some((server, port)) if !server.contains(':') || server.ends_with(']') => {
+                vec!["-p".into(), port.into(), "--".into(), host(server)]
+            }
+            _ => vec!["--".into(), host(&self.server)],
         }
     }
 
@@ -279,9 +283,9 @@ impl Tunnels {
         names.map(|(_, name)| name.trim().to_owned()).collect()
     }
 
-    fn destination<'a>(&'a self, ssh: &'a Ssh) -> Vec<&'a OsStr> {
-        let config = self.config_file.iter().flat_map(|file| [OsStr::new("-F"), file.as_os_str()]);
-        config.chain(ssh.destination().into_iter().map(OsStr::new)).collect()
+    fn destination(&self, ssh: &Ssh) -> Vec<OsString> {
+        let config = self.config_file.iter().flat_map(|file| ["-F".into(), file.into()]);
+        config.chain(ssh.destination().into_iter().map(OsString::from)).collect()
     }
 }
 
@@ -363,4 +367,15 @@ fn job_of(process: &Child) -> Option<win32job::Job> {
     let job = win32job::Job::create_with_limit_info(&limits).ok()?;
     job.assign_process(process.raw_handle()? as isize).ok()?;
     Some(job)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_ssh_server_can_be_an_ipv6_address_with_a_port() {
+        let ssh = Ssh { server: "me@[fe80::1]:2222".into(), ..Ssh::default() };
+        assert_eq!(ssh.destination(), ["-p", "2222", "--", "me@fe80::1"]);
+    }
 }
