@@ -22,9 +22,10 @@ use std::{ops::Range, rc::Rc, sync::Arc};
 use gpui_kit::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Task, Window, actions,
     component::input::{
-        Copy, Cut, Editor, EditorState, Enter, GoToDefinition, GutterDecorationCollection, InputEvent, MoveDown,
-        MoveUp, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle, Rope, RopeExt as _, ShowCompletions,
-        default_context_menu, highlight_characters,
+        Backspace, Copy, Cut, Delete, DeleteToNextWordEnd, DeleteToPreviousWordStart, Editor, EditorState, Enter,
+        GoToDefinition, GutterDecorationCollection, InputEvent, MoveDown, MoveUp, RangeDecoration,
+        RangeDecorationCollection, RangeDecorationStyle, Rope, RopeExt as _, ShowCompletions, default_context_menu,
+        highlight_characters,
     },
     div,
     prelude::*,
@@ -1006,6 +1007,12 @@ impl Render for SqlEditor {
             }))
             .capture_action(cx.listener(|editor, _: &Copy, _, cx| editor.remember_copy(cx)))
             .capture_action(cx.listener(|editor, _: &Cut, _, cx| editor.remember_copy(cx)))
+            .capture_action(cx.listener(|editor, _: &Backspace, _, cx| editor.open_before_deleting(false, cx)))
+            .capture_action(cx.listener(|editor, _: &Delete, _, cx| editor.open_before_deleting(true, cx)))
+            .capture_action(
+                cx.listener(|editor, _: &DeleteToPreviousWordStart, _, cx| editor.open_before_deleting(false, cx)),
+            )
+            .capture_action(cx.listener(|editor, _: &DeleteToNextWordEnd, _, cx| editor.open_before_deleting(true, cx)))
             .on_action(cx.listener(Self::on_toggle_comment))
             .on_action(cx.listener(|editor, _: &Format, window, cx| editor.format(window, cx)))
             .on_action(cx.listener(|editor, _: &OpenData, _, cx| editor.open_data(cx)))

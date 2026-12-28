@@ -146,6 +146,14 @@ fn a_part_of_a_statement_is_folded_away() {
 }
 
 #[test]
+fn a_line_below_a_folded_part_is_joined_with_its_end() {
+    let mut app = Driver::open_editor("SELECT id\nFROM orders\nWHERE id = 1;\n|\nSELECT 2;");
+    app.key("secondary-alt--");
+    app.key("backspace");
+    assert_eq!(app.copy_all(), "SELECT id\nFROM orders\nWHERE id = 1;\nSELECT 2;");
+}
+
+#[test]
 fn equal_words_are_selected_one_by_one() {
     let mut app = Driver::open_editor("SELECT a, b| FROM t;\nSELECT b, bb");
     app.key("secondary-d");

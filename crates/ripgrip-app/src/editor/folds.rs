@@ -65,6 +65,21 @@ impl SqlEditor {
         });
     }
 
+    /// Opens what is folded right behind or in front of a caret. The library deletes up to the next
+    /// letter in view, and with it everything that is hidden in between.
+    pub(super) fn open_before_deleting(&mut self, forward: bool, cx: &mut Context<Self>) {
+        self.state.update(cx, |state, cx| {
+            let text = state.text().clone();
+            let carets = state.selections().into_iter().map(|(range, _)| range).filter(Range::is_empty);
+            let line_end = |caret: usize| if forward { Some(caret) } else { caret.checked_sub(1) };
+            let ends = carets.filter_map(|caret| line_end(caret.start));
+            for end in ends.filter(|end| *end < text.len() && text.byte(*end) == b'\n') {
+                let hidden = if forward { end + 1 } else { end };
+                state.unfold_at(text.offset_to_position(hidden), cx);
+            }
+        });
+    }
+
     /// Goes to another place for the user, who can go back from there.
     pub fn jump(&mut self, offset: usize, cx: &mut Context<Self>) {
         let text = self.state.read(cx).text();
