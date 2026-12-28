@@ -162,7 +162,7 @@ impl RoutineKind {
 
 impl Catalog {
     pub fn schema(&self, name: &str) -> Option<&Schema> {
-        self.schemas.iter().find(|s| s.name.eq_ignore_ascii_case(name))
+        named(&self.schemas, |schema| &schema.name, name)
     }
 
     /// Finds a table by name. Without a schema, the default schema wins.
@@ -177,7 +177,7 @@ impl Catalog {
                 .filter(|s| find(s))
                 .or_else(|| self.schemas.iter().find(find)),
         }?;
-        schema.tables.iter().find(|t| t.name.eq_ignore_ascii_case(name)).map(|t| (schema, t))
+        named(&schema.tables, |table| &table.name, name).map(|table| (schema, table))
     }
 
     /// Puts in the foreign keys that only the user knows, instead of the ones before.
@@ -206,6 +206,13 @@ impl Catalog {
             table.virtual_keys = keys;
         }
     }
+}
+
+/// Names can differ only in the case of their letters, as in `Orders` and `orders`. The one that is written like
+/// this comes first.
+fn named<'a, T>(all: &'a [T], name_of: impl Fn(&T) -> &String, name: &str) -> Option<&'a T> {
+    let exact = all.iter().find(|one| name_of(one) == name);
+    exact.or_else(|| all.iter().find(|one| name_of(one).eq_ignore_ascii_case(name)))
 }
 
 /// The introspection queries of one engine.

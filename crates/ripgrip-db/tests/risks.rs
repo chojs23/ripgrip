@@ -161,3 +161,18 @@ fn knows_what_keeps_others_waiting() {
         ],
     );
 }
+
+#[test]
+fn tells_tables_apart_by_the_case_of_their_letters() {
+    let mut catalog = catalog(Engine::Postgres);
+    let mut other = catalog.schemas[0].tables[0].clone();
+    other.name = "Orders".into();
+    other.columns[3].type_name = "integer".into();
+    catalog.schemas[0].tables.insert(0, other);
+    let count = |table: &str| {
+        let sql = format!("ALTER TABLE {table} ALTER COLUMN total TYPE numeric(10,2)");
+        lines(&risks([sql.as_str()], Engine::Postgres, Some(&catalog)), &Sizes::default()).len()
+    };
+    // Only one of the two has numbers that must be written again.
+    assert_eq!((count("orders"), count("\"Orders\"")), (0, 1));
+}
