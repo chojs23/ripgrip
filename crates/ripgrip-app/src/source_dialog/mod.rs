@@ -428,8 +428,8 @@ impl SourcesDialog {
             .on_click(cx.listener(|dialog, _, window, cx| dialog.remove(window, cx)));
         v_flex()
             .w(dp(250.))
+            .min_w_0()
             .h_full()
-            .flex_none()
             .gap(dp(4.))
             .child(h_flex().gap(dp(4.)).child(add).child(copy).child(remove))
             .child(
@@ -450,7 +450,8 @@ impl Render for SourcesDialog {
         let height = pixels(dp(HEIGHT), cx).min(window.viewport_size().height - pixels(dp(170.), cx));
         let form = self.current().and_then(Entry::form).cloned();
         let none = form.is_none().then(|| spoken(tr!("No data sources yet")).text_color(palette(cx).text_muted));
-        let right = v_flex().flex_1().min_w_0().h_full().children(form).children(none);
+        // In a small window, the list gives way to the fields.
+        let right = v_flex().flex_1().min_w(dp(390.)).h_full().children(form).children(none);
         let list = self.list(cx);
         h_flex().text_size(TEXT).items_stretch().h(height).gap(dp(16.)).child(list).child(right)
     }
