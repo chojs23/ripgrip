@@ -8,7 +8,7 @@ use aws_sdk_dynamodb::{
 use ripgrip_sql::{Dialect, TokenKind, tokenize};
 
 use super::{Connection, refused};
-use crate::{DbError, Result, document::Node};
+use crate::{DbError, Result, document::Node, session::maybe_saved};
 
 /// More does not fit into a transaction.
 const MAX_CHANGES: usize = 100;
@@ -28,7 +28,7 @@ impl Connection {
                 let request = self.writer.execute_statement().statement(sql).set_parameters(values.clone());
                 request.send().await.map_err(|error| {
                     let known = error.as_service_error().and_then(|e| Some(reason(e.code()?, e.message())));
-                    known.map_or_else(|| refused(error), |reason| not_saved(&reason, &statements[0]))
+                    known.map_or_else(|| maybe_saved(refused(error)), |reason| not_saved(&reason, &statements[0]))
                 })?;
             }
             changes if changes.len() > MAX_CHANGES => {
@@ -47,7 +47,7 @@ impl Connection {
                 let request = self.client.execute_transaction().set_transact_statements(Some(changes));
                 request.send().await.map_err(|error| {
                     let failed = error.as_service_error().and_then(|error| failed_change(error, statements));
-                    failed.unwrap_or_else(|| refused(error))
+                    failed.unwrap_or_else(|| maybe_saved(refused(error)))
                 })?;
             }
         }

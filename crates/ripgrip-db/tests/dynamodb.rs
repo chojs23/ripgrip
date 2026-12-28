@@ -236,9 +236,14 @@ async fn a_change_counts_once_when_its_answer_gets_lost() {
     let host = address_that_loses_answers().await;
     let mut far = connect(&DataSource { host, ..source("lost") }).await;
     let change = "UPDATE \"music-shop\" SET sold = sold + 1 WHERE Artist = 'Ada' AND \"Year\" = 1";
-    assert_eq!(far.query(change, Window::ALL).await.unwrap_err().kind, ErrorKind::Connection);
+    let of_console = far.query(change, Window::ALL).await.unwrap_err();
+    let of_submit = far.apply(&[change.to_owned()]).await.unwrap_err();
+    for error in [of_console, of_submit] {
+        assert_eq!(error.kind, ErrorKind::Connection);
+        assert!(error.message.contains("may already be saved"), "{error}");
+    }
     let sold = rows(&mut session, "SELECT sold FROM \"music-shop\"", Window::ALL).await;
-    assert_eq!(text(&sold), ["sold number", "2"]);
+    assert_eq!(text(&sold), ["sold number", "3"]);
 }
 
 #[tokio::test]

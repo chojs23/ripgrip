@@ -33,7 +33,7 @@ use self::{attributes::cells, changes::with_parameters};
 use super::{
     Finish, Sink,
     items::{Cell, DYNAMODB, Items},
-    patience,
+    maybe_saved, patience,
 };
 use crate::{
     Catalog, ColumnInfo, DataSource, DbError, ErrorKind, Index, ProxyLogin, Result, Schema, Table, TableKind, Window,
@@ -185,7 +185,8 @@ impl Connection {
         self.reader = None;
         self.has_written = true;
         let (sql, values) = with_parameters(statement)?;
-        let output = self.execute(self.writer.execute_statement().statement(sql).set_parameters(values)).await?;
+        let request = self.writer.execute_statement().statement(sql).set_parameters(values);
+        let output = self.execute(request).await.map_err(maybe_saved)?;
         // `RETURNING` shows the item.
         let Some(found) = output.items.filter(|found| !found.is_empty()) else { return Ok(Finish::Done) };
         let mut items = Items::in_memory(DYNAMODB);
