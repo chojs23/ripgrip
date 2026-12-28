@@ -224,7 +224,7 @@ impl Connection {
         let is_allowed = match redis_command(words.iter().copied()) {
             Some(command) => command.effect != Effect::Writes,
             // A command of a module, or a new one. The server knows what it does.
-            None => self.only_reads(&name).await?,
+            None => self.only_reads(&words).await?,
         };
         if is_allowed {
             return Ok(());
@@ -232,10 +232,12 @@ impl Connection {
         Err(DbError::query(format!("{name} can change data, and this data source is read-only")))
     }
 
-    async fn only_reads(&mut self, name: &str) -> Result<bool> {
-        let commands = self.call(&["COMMAND", "INFO", name]).await?.into_list();
-        let command = commands.into_iter().next().map(Reply::into_list).unwrap_or_default();
-        let flags = command.into_iter().nth(2).map(Reply::into_list).unwrap_or_default();
+    async fn only_reads(&mut self, words: &[&str]) -> Result<bool> {
+        // `FT.CONFIG` reads, but its `FT.CONFIG SET` does not. If there is no such subcommand, it is an argument.
+        let (command, subcommand) = (words.first().copied().unwrap_or_default(), words.join("|"));
+        let found = self.call(&["COMMAND", "INFO", command, &subcommand]).await?.into_list();
+        let command = found.into_iter().rfind(|command| *command != Reply::Nil).map(Reply::into_list);
+        let flags = command.unwrap_or_default().into_iter().nth(2).map(Reply::into_list).unwrap_or_default();
         Ok(flags.into_iter().any(|flag| flag.into_text() == "readonly"))
     }
 

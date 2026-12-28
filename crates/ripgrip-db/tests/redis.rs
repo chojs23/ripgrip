@@ -397,7 +397,9 @@ async fn a_read_only_source_changes_nothing() {
     for command in ["GET a", "CONFIG GET databases", "VCARD vectors"] {
         run(&mut session, command).await;
     }
-    for command in ["SET a 2", "config set maxmemory 0", "EVAL \"return 1\" 0", "VREM vectors item"] {
+    for command in
+        ["SET a 2", "config set maxmemory 0", "EVAL \"return 1\" 0", "VREM vectors item", "FT.CONFIG SET none 1"]
+    {
         let error = session.query(command, Window::ALL).await.unwrap_err();
         assert!(error.message.ends_with("this data source is read-only"), "{command}: {error}");
     }
