@@ -473,13 +473,13 @@ fn text_literal(engine: Engine, value: &Value) -> String {
 /// Compares a column with a value as its cell shows it, and not as `=` alone would: some types cannot be
 /// compared, and a `real` is not the number that is written for it. `type_name` can be the one of a result.
 pub(crate) fn compare(engine: Engine, name: &str, type_name: &str, operator: &str, value: &Value) -> String {
-    let (left, right) = sides(engine, name, type_name, operator, value);
+    let (left, right) = sides(engine, &quote(engine, name), type_name, operator, value);
     format!("{left} {operator} {right}")
 }
 
-/// What stands on both sides of the operator in [`compare`].
+/// What stands on both sides of the operator in [`compare`]. `name` is already the one for SQL.
 pub(crate) fn sides(engine: Engine, name: &str, type_name: &str, operator: &str, value: &Value) -> (String, String) {
-    let (name, text) = (quote(engine, name), || text_literal(engine, value));
+    let (name, text) = (name.to_owned(), || text_literal(engine, value));
     let cast = |to: &str| format!("CAST({name} AS {to})");
     let base = type_name.split('(').next().unwrap_or_default().trim_end();
     let is_equality = matches!(operator, "=" | "<>");

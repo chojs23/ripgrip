@@ -10,7 +10,7 @@ use crate::{
     choices::ChoicesFrom,
     code::{Thing, routine_at, unit_at},
     complete::identifier,
-    edit::literal,
+    edit::sides,
 };
 
 /// Leads from the rows of a result to the rows of another table that belong to them.
@@ -21,8 +21,8 @@ pub struct Link {
     /// The rows that the foreign key of the result can lead to. None if it is the other table that refers to the result.
     pub choices: Option<ChoicesFrom>,
     engine: Engine,
-    /// Columns of the result, and the columns of the other table with the same values.
-    columns: Vec<(usize, String)>,
+    /// Columns of the result, and the columns of the other table with the same values: their names and types.
+    columns: Vec<(usize, String, String)>,
 }
 
 impl Link {
@@ -32,15 +32,18 @@ impl Link {
 
     /// The columns of the result, in the order of the key.
     pub fn places(&self) -> impl Iterator<Item = usize> {
-        self.columns.iter().map(|(own, _)| *own)
+        self.columns.iter().map(|(own, ..)| *own)
     }
 
     /// Picks out the rows that belong to a row of the result, as SQL for `WHERE`.
     /// There are none if a part of the key is NULL.
     pub fn condition<'a>(&self, value: impl Fn(usize) -> &'a Value) -> Option<String> {
-        let condition = |(column, other): &(usize, String)| match value(*column) {
+        let condition = |(column, other, type_name): &(usize, String, String)| match value(*column) {
             Value::Null => None,
-            value => Some(format!("{} = {}", identifier(self.engine, other), literal(self.engine, value))),
+            value => {
+                let (left, right) = sides(self.engine, &identifier(self.engine, other), type_name, "=", value);
+                Some(format!("{left} = {right}"))
+            }
         };
         Some(self.columns.iter().map(condition).collect::<Option<Vec<_>>>()?.join(" AND "))
     }
@@ -73,20 +76,26 @@ pub fn links(result: &ResultSet, engine: Engine, catalog: &Catalog) -> Vec<Link>
                     Some((_, target)) if key.target_columns.is_empty() => primary_key(target),
                     _ => key.target_columns.clone(),
                 };
-                let link = |schema: &str, table: &str, places: Vec<usize>, columns: &[String], choices| Link {
-                    schema: schema.to_owned(),
-                    table: table.to_owned(),
-                    choices,
-                    engine,
-                    columns: places.into_iter().zip(columns.iter().cloned()).collect(),
+                let link = |schema: &str, table: &Table, places: Vec<usize>, columns: &[String], choices| {
+                    let column = |(place, name): (usize, &String)| {
+                        let info = table.columns.iter().find(|column| same(&column.name, name));
+                        (place, name.clone(), info.map(|column| column.type_name.clone()).unwrap_or_default())
+                    };
+                    Link {
+                        schema: schema.to_owned(),
+                        table: table.name.clone(),
+                        choices,
+                        engine,
+                        columns: places.into_iter().zip(columns).map(column).collect(),
+                    }
                 };
                 if let (Some(places), Some((schema, table))) = (places(&schema.name, &table.name, &key.columns), target)
                 {
                     let choices = ChoicesFrom::rows(engine, &schema.name, table, &targets);
-                    references.push(link(&schema.name, &table.name, places, &targets, choices));
+                    references.push(link(&schema.name, table, places, &targets, choices));
                 }
                 if let Some(places) = places(&key.target_schema, &key.target_table, &targets) {
-                    referring.push(link(&schema.name, &table.name, places, &key.columns, None));
+                    referring.push(link(&schema.name, table, places, &key.columns, None));
                 }
             }
         }

@@ -777,6 +777,34 @@ async fn finds_the_rows_that_belong_to_a_row(server: Server) {
     assert_eq!(found.collect::<Vec<_>>(), ["customers WHERE id = 2", "orders WHERE customer_id = 2"]);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn foreign_keys_of_floats_and_times_lead_to_their_rows() {
+    for (server, startup, type_name, keys) in [
+        (Server::Postgres, "SELECT 1", "real", "(0.1), (0.2)"),
+        (Server::Mysql, "SELECT 1", "float", "(0.1), (0.2)"),
+        (Server::Mssql, "SELECT 1", "real", "(1.1754944e-38), (0.2)"),
+        (Server::Mssql, "SET LANGUAGE British", "datetime", "('2024-02-03T10:00:00'), ('2024-03-02T10:00:00')"),
+    ] {
+        let fixture = Fixture::new(server).await;
+        let mut session = fixture.session().await;
+        run(&mut session, startup).await;
+        run(&mut session, &format!("CREATE TABLE a (v {type_name} NOT NULL PRIMARY KEY)")).await;
+        run(&mut session, &format!("CREATE TABLE b (v {type_name}, FOREIGN KEY (v) REFERENCES a (v))")).await;
+        run(&mut session, &format!("INSERT INTO a VALUES {keys}")).await;
+        run(&mut session, "INSERT INTO b SELECT v FROM a").await;
+
+        let catalog = session.introspect().await.unwrap();
+        let result = session.query("SELECT v FROM b", Window::ALL).await.unwrap().0.remove(0);
+        let link = navigate::links(&result, server.engine(), &catalog).remove(0);
+        for row in &result.rows {
+            let condition = link.condition(|column| &row[column]).unwrap();
+            let found = rows(&mut session, &format!("SELECT v FROM a WHERE {condition}")).await;
+            assert_eq!(found, [[row[0].display()]], "{server:?} {condition}");
+        }
+    }
+}
+
 async fn offers_what_can_stand_in_a_column(server: Server) {
     let engine = server.engine();
     let fixture = Fixture::new(server).await;
