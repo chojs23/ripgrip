@@ -63,10 +63,18 @@ pub fn expire(keys: &[Vec<u8>], seconds: Option<NonZeroU64>) -> Vec<String> {
     keys.iter().map(|key| command(redis_quote(key))).collect()
 }
 
+/// Redis counts milliseconds since 1970. It would refuse to let a new key expire later than it can count, but keep the
+/// key, which then stays forever.
+const LONGEST: u64 = i64::MAX.unsigned_abs() / 1000 - 10_000_000_000;
+
 const UNITS: [(char, u64); 5] = [('w', 7 * 86400), ('d', 86400), ('h', 3600), ('m', 60), ('s', 1)];
 
 /// Reads a time such as `1h 30m`. A number alone stands for seconds, as in the commands of Redis.
 pub fn parse_span(text: &str) -> Option<NonZeroU64> {
+    seconds_of(text).filter(|seconds| seconds.get() <= LONGEST)
+}
+
+fn seconds_of(text: &str) -> Option<NonZeroU64> {
     let mut rest = text.trim();
     if let Ok(seconds) = rest.parse() {
         return Some(seconds);
@@ -112,8 +120,8 @@ mod tests {
             assert_eq!(parse_span(text).map(NonZeroU64::get), Some(seconds), "{text}");
             assert_eq!(span_text(seconds), written);
         }
-        // Redis would delete a key that expires after 0 seconds.
-        for text in ["", "0", "0m", "5x", "h", "1h 30"] {
+        // Redis would delete a key that expires after 0 seconds, and does not know the last one.
+        for text in ["", "0", "0m", "5x", "h", "1h 30", "9223372036854775"] {
             assert_eq!(parse_span(text), None, "{text}");
         }
     }
