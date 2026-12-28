@@ -385,9 +385,13 @@ impl MainWindow {
     /// What the user would lose with these tabs. A console stays while another tab shows it.
     pub(super) fn lost_by_closing(&self, tabs: &[Tab], cx: &App) -> Vec<String> {
         let mut lost = Vec::new();
+        let stays = |console: Entity<ConsoleTab>| !tabs.iter().any(|tab| tab.console(cx) == Some(console.clone()));
         for tab in tabs {
             let message = match tab {
                 Tab::Console(view) if self.stays_open(tab, tabs, cx) => view.read(cx).unsaved_below(cx),
+                Tab::Console(view) if view.read(cx).console.read(cx).users_of_session(cx).into_iter().any(stays) => {
+                    view.read(cx).console.read(cx).unsaved_without_session(cx)
+                }
                 _ => tab.unsaved(cx),
             };
             lost.extend(message.filter(|message| !lost.contains(message)));

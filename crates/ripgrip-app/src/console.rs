@@ -373,22 +373,27 @@ impl ConsoleTab {
     /// Why closing this tab would lose something.
     pub fn unsaved(&self, cx: &App) -> Option<String> {
         let name = self.name();
-        let mut lost = Vec::new();
         let session = self.session.read(cx);
-        if session.in_transaction() {
-            lost.push(match session.users().len() {
-                0 | 1 => tr!("Closing {name} rolls back its open transaction.", name),
-                _ => tr!("Closing {name} rolls back the open transaction of its session.", name),
-            });
-        }
-        let count = self.unsaved_edits(cx);
-        if count > 0 {
-            lost.push(self.unsaved_results(count));
-        }
-        if self.is_unsaved_file() {
-            lost.push(tr!("{name} has changes that are not saved.", name));
-        }
+        let transaction = session.in_transaction().then(|| match session.users().len() {
+            0 | 1 => tr!("Closing {name} rolls back its open transaction.", name),
+            _ => tr!("Closing {name} rolls back the open transaction of its session.", name),
+        });
+        let lost: Vec<_> = transaction.into_iter().chain(self.unsaved_without_session(cx)).collect();
         (!lost.is_empty()).then(|| lost.join("\n"))
+    }
+
+    /// The same if its session goes on with another console.
+    pub fn unsaved_without_session(&self, cx: &App) -> Option<String> {
+        let count = self.unsaved_edits(cx);
+        let edits = (count > 0).then(|| self.unsaved_results(count));
+        let text = self.is_unsaved_file().then(|| tr!("{name} has changes that are not saved.", name = self.name()));
+        let lost: Vec<_> = edits.into_iter().chain(text).collect();
+        (!lost.is_empty()).then(|| lost.join("\n"))
+    }
+
+    /// All consoles that use its session, also this one.
+    pub fn users_of_session(&self, cx: &App) -> Vec<Entity<Self>> {
+        self.session.read(cx).users()
     }
 
     /// Whether closing this tab would stop something that changes data. A query that only reads can run again.

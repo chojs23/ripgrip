@@ -221,6 +221,23 @@ fn consoles_share_a_session_and_its_transaction() {
 }
 
 #[test]
+fn a_shared_transaction_stays_open_until_its_last_console_closes() {
+    let mut app = Driver::open_editor("DELETE FROM customers WHERE id = 6|");
+    app.click("Tx: Auto");
+    app.click_role(Role::MenuItem, "Tx: Manual");
+    app.key("secondary-enter");
+    app.until_ready("Commit");
+    app.choose_in_menu(Role::TreeItem, "shop", "New Query Console");
+    app.click("Own Session");
+    app.click_role(Role::MenuItem, "Session of console");
+    app.key("secondary-w");
+    app.until("one console", |window| (window.find_all_by_role(Role::Tab).len() == 2).then_some(()));
+    app.until_ready("Commit");
+    app.key("secondary-w");
+    app.until_label("Close Tab?");
+}
+
+#[test]
 fn a_transaction_that_was_left_open_is_rolled_back_from_its_notification() {
     let mut app = Driver::open_editor("UPDATE customers SET city = 'Porto' WHERE id = 1|");
     app.click("Tx: Auto");
