@@ -174,6 +174,13 @@ fn a_part_of_the_sql_can_be_picked_to_run() {
 }
 
 #[test]
+fn running_to_the_end_leaves_out_what_is_above_the_caret() {
+    let mut app = Driver::open_editor("SELECT 1 AS above;\n\n|\n\nSELECT 2 AS below;\nSELECT 3 AS last");
+    app.run_command("Choose What to Execute");
+    app.until_label("to the end: 2 statements");
+}
+
+#[test]
 fn the_rows_of_a_query_become_a_table_of_another_data_source() {
     let mut app = Driver::open_files(&[("archive", "CREATE TABLE notes (id INTEGER)"), ("shop", SHOP)]);
     app.open_tree_item("shop");

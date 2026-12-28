@@ -606,21 +606,25 @@ impl SqlEditor {
             return Vec::new();
         };
         let from = |start| split(text, dialect).into_iter().map(|s| s.range).filter(|s| s.start >= start).collect();
+        // On a line below the statement, it is not a part of the rest, and may have run already.
+        let is_below = text.get(current.end..caret).is_some_and(|between| between.contains('\n'));
+        let rest: Vec<_> = from(if is_below { caret } else { current.start });
+        let rest = if rest.is_empty() { vec![current.clone()] } else { rest };
         match scope {
             RunScope::Statement => vec![(scope, vec![current])],
             RunScope::Query => {
                 let query = queries_at(text, caret, dialect).into_iter().next();
                 vec![(scope, vec![query.unwrap_or(current)])]
             }
-            RunScope::Rest => vec![(scope, from(current.start))],
+            RunScope::Rest => vec![(scope, rest)],
             RunScope::Everything => vec![(scope, from(0))],
             RunScope::Ask => {
                 let queries = queries_at(text, caret, dialect).into_iter().map(|query| (RunScope::Query, vec![query]));
                 let mut choices: Vec<_> = queries.collect();
-                let (rest, all): (Vec<_>, Vec<_>) = (from(current.start), from(0));
-                let is_first = rest.len() == all.len();
+                let all: Vec<_> = from(0);
+                let is_more = rest.len() < all.len() && rest != [current.clone()];
                 choices.push((RunScope::Statement, vec![current]));
-                if rest.len() > 1 && !is_first {
+                if is_more {
                     choices.push((RunScope::Rest, rest));
                 }
                 if all.len() > 1 {
