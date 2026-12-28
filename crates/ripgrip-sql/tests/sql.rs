@@ -571,6 +571,12 @@ select   2";
 }
 
 #[test]
+fn formatting_keeps_the_end_of_a_statement_that_is_half_typed() {
+    let sql = "select id -- the key\n, ; select 1";
+    assert_eq!(formatted(sql, Dialect::Postgres), "select id -- the key\n, ; SELECT 1");
+}
+
+#[test]
 fn formatting_puts_blank_lines_between_statements_without_an_end() {
     let style = Style { blank_lines: Some(1), ..Style::default() };
     let edit = format("select 1 as a select 2 as b", 0..0, Dialect::TSql, style).unwrap();

@@ -197,7 +197,14 @@ fn format_statement(sql: &str, dialect: Dialect, style: Style) -> String {
         }
         Some(writer.finish())
     };
-    layout().filter(|formatted| same_tokens(sql, formatted, dialect)).unwrap_or_else(|| sql.to_owned())
+    // A comma goes in front of a comment. At the end of what is half typed, the comment would then
+    // swallow the `;` behind it.
+    let ends_with_comment =
+        |sql: &str| tokenize(sql, dialect).last().is_some_and(|token| token.kind == TokenKind::Comment);
+    let is_same = |formatted: &String| {
+        same_tokens(sql, formatted, dialect) && ends_with_comment(formatted) == ends_with_comment(sql)
+    };
+    layout().filter(is_same).unwrap_or_else(|| sql.to_owned())
 }
 
 fn same_tokens(a: &str, b: &str, dialect: Dialect) -> bool {
