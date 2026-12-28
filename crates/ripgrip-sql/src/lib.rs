@@ -48,7 +48,7 @@ pub use parameters::{Bound, Hidden, Parameter, ParameterStyles, Place, parameter
 pub use redis::{BadArgument, Effect, RedisCommand, redis_arguments, redis_command, redis_quote};
 pub use redis_commands::COMMANDS as REDIS_COMMANDS;
 pub use split::{Splitter, Statement, queries_at, split, split_part, statement_at};
-pub use words::{KEYWORDS, TYPES, is_keyword};
+pub use words::{KEYWORDS, TYPES, is_keyword, needs_quotes};
 
 /// The languages that differ in quoting, comments and compound statements.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

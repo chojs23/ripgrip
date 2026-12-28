@@ -263,6 +263,24 @@ async fn introspects_the_structure(server: Server) {
     assert_eq!(completion.candidates[0].label, "customer_id");
 }
 
+async fn completes_names_that_are_words_of_the_language(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.session().await;
+    let [user, rank] = ["user", "rank"].map(|name| edit::quote(engine, name));
+    run(&mut session, &format!("CREATE TABLE {user} ({rank} INT)")).await;
+    run(&mut session, &format!("INSERT INTO {user} VALUES (41)")).await;
+    let catalog = session.introspect().await.unwrap();
+
+    let insert = |text: &str, offset: usize, label: &str| {
+        let candidates = complete::complete(Some(&catalog), &[], engine, text, offset).candidates;
+        candidates.into_iter().find(|candidate| candidate.label == label).unwrap().insert
+    };
+    let table = insert("SELECT * FROM use", 17, "user");
+    let column = insert(&format!("SELECT ran FROM {user}"), 10, "rank");
+    assert_eq!(rows(&mut session, &format!("SELECT {column} FROM {table}")).await, [[Some("41".into())]]);
+}
+
 async fn pages_through_a_query(server: Server) {
     let fixture = Fixture::new(server).await;
     let mut session = fixture.session().await;
@@ -3032,6 +3050,7 @@ async fn keeps_values_that_are_easy_to_lose(server: Server) {
 
 for_each_engine!(
     introspects_the_structure,
+    completes_names_that_are_words_of_the_language,
     pages_through_a_query,
     saves_grid_edits,
     saves_cells_with_sql,

@@ -12,7 +12,7 @@ use std::{collections::HashSet, ops::Range};
 
 use ripgrip_sql::{
     CompletionContext, Expected, Function, KEYWORDS, REDIS_COMMANDS, TokenKind, completion_context, functions,
-    is_keyword, partiql, redshift, statement_at, tokenize, tsql, unquote,
+    needs_quotes, partiql, redshift, statement_at, tokenize, tsql, unquote,
 };
 
 pub use templates::Template;
@@ -577,7 +577,7 @@ pub fn identifier(engine: Engine, name: &str) -> String {
         && match engine {
             Engine::SqlServer => !tsql::needs_brackets(name),
             Engine::Redshift => !redshift::needs_quotes(name),
-            _ => !is_keyword(name),
+            _ => !needs_quotes(name, engine.dialect()),
         };
     if plain { name.to_owned() } else { quote(engine, name) }
 }
