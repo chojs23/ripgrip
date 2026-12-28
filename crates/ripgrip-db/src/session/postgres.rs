@@ -339,7 +339,8 @@ impl Connection {
         while let Some(message) = stream.next().await {
             match message.map_err(|e| error_in(e, sql))? {
                 SimpleQueryMessage::Row(_) if skipped > 0 => skipped -= 1,
-                SimpleQueryMessage::Row(row) if flow == Flow::Continue => {
+                // PostgreSQL also has rows without columns, as in `SELECT FROM customers`.
+                SimpleQueryMessage::Row(row) if has_rows && flow == Flow::Continue => {
                     flow = sink.row(values(&row, &kinds, self.is_redshift)?)?;
                 }
                 SimpleQueryMessage::CommandComplete(count) => affected = count,

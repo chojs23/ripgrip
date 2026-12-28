@@ -2962,6 +2962,15 @@ async fn a_transaction_is_open_after_the_one_before_was_chained_to_it() {
     }
 }
 
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_query_of_postgres_can_have_no_columns() {
+    let fixture = Fixture::new(Server::Postgres).await;
+    let mut session = fixture.shop().await;
+    let (results, _) = session.query("SELECT FROM customers", Window::ALL).await.unwrap();
+    assert!(results.is_empty());
+}
+
 /// Copies the certificates of a server into files. `read` is the SQL for the content of `?`.
 async fn certificates(folder: &Path, read: &str, names: [&str; 3], session: &mut Session) -> TlsFiles {
     let mut paths = Vec::new();
