@@ -14,7 +14,7 @@ use std::{
     fmt,
 };
 
-use ripgrip_sql::{Token, TokenKind, split, tokenize, unquote};
+use ripgrip_sql::{Token, TokenKind, split, tokenize, tsql::is_module, unquote};
 
 use self::types::keeps_rows;
 use crate::{Catalog, Engine};
@@ -168,7 +168,13 @@ pub fn risks<'a>(
         for statement in split(text, engine.dialect()) {
             let sql = &text[statement.range];
             let tokens = tokenize(sql, engine.dialect()).into_iter().filter(|token| !token.is_trivia()).collect();
-            finder.statement(Words { sql, tokens, at: 0, engine });
+            let words = Words { sql, tokens, at: 0, engine };
+            match engine {
+                Engine::SqlServer if !is_module(sql) => {
+                    words.statements().into_iter().for_each(|words| finder.statement(words));
+                }
+                _ => finder.statement(words),
+            }
         }
     }
     finder.risks
@@ -244,6 +250,36 @@ impl<'a> Words<'a> {
             self.take("ONLY");
         }
         tables
+    }
+
+    /// The statements of a batch that can be about a table. In SQL Server, nothing has to stand between two
+    /// statements, and one can be the body of an `IF`.
+    fn statements(self) -> Vec<Words<'a>> {
+        const STARTS: [&str; 12] = [
+            "DROP TABLE",
+            "DROP SCHEMA",
+            "DROP DATABASE",
+            "TRUNCATE TABLE",
+            "ALTER TABLE",
+            "ALTER INDEX",
+            "CREATE TABLE",
+            "CREATE INDEX",
+            "CREATE UNIQUE",
+            "CREATE CLUSTERED",
+            "CREATE NONCLUSTERED",
+            "CREATE COLUMNSTORE",
+        ];
+        // These also are the names of rights.
+        let gives = |index: usize| ["GRANT", "DENY", "REVOKE"].iter().any(|word| self.is_at(index, word));
+        if gives(0) {
+            return Vec::new();
+        }
+        let is_start = |index: &usize| STARTS.iter().any(|start| self.is_at(*index, start));
+        let mut starts: Vec<usize> = (1..self.tokens.len()).filter(is_start).collect();
+        starts.insert(0, 0);
+        starts.push(self.tokens.len());
+        let part = |pair: &[usize]| Words { tokens: self.tokens[pair[0]..pair[1]].to_vec(), at: 0, ..self.clone() };
+        starts.windows(2).map(part).collect()
     }
 
     /// The rest, taken apart at the commas that are not in parentheses.

@@ -82,6 +82,9 @@ fn knows_what_loses_data() {
                 &["All values of column total of orders are lost.", "All values of column state of orders are lost."],
             ),
             ("DROP TABLE #draft", &[]),
+            ("IF OBJECT_ID('orders') IS NOT NULL DROP TABLE orders", &["Drops orders with all its rows."]),
+            ("SET NOCOUNT ON\nTRUNCATE TABLE orders", &["Removes all rows from orders."]),
+            ("CREATE PROCEDURE clean AS DROP TABLE orders", &[]),
         ],
     );
 }
