@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use ripgrip_sql::{Dialect, TokenKind, tokenize, tsql};
+use ripgrip_sql::{Dialect, Token, TokenKind, tokenize, tsql};
 
 use crate::{
     ColumnInfo, Engine, Schema, Table, Value,
@@ -90,6 +90,16 @@ impl Site<'_> {
         let what = if self.engine == Engine::Mysql { "FOREIGN KEY" } else { "CONSTRAINT" };
         format!("ALTER TABLE {} DROP {what} {}", self.name(table), identifier(self.engine, key))
     }
+}
+
+/// A column of MySQL that is computed whenever somebody reads it.
+fn is_virtual(column: &Part) -> bool {
+    let tokens = words(&column.sql, Dialect::Mysql);
+    let is_word = |word: &str| {
+        let is_it = |token: &Token| column.sql[token.range()].eq_ignore_ascii_case(word);
+        tokens.iter().any(|token| token.kind != TokenKind::String && is_it(token))
+    };
+    is_word("generated") && !is_word("stored")
 }
 
 fn same_object(a: &Object, b: &Object) -> bool {
@@ -475,8 +485,14 @@ impl Pair<'_> {
         self.compare_parts_apart(steps, false, &HashSet::new());
     }
 
-    /// The columns that SQL Server only changes while nothing uses them, in small letters.
+    /// The columns that SQL Server only changes while nothing uses them, in small letters. In MySQL, those that
+    /// have to be made again, as a value that is computed cannot begin or stop to be stored.
     fn moved_columns(&self) -> HashSet<String> {
+        if self.site.engine == Engine::Mysql {
+            let is_moved =
+                |part: &&Part| self.find(part, self.wanted).is_some_and(|new| is_virtual(new) != is_virtual(part));
+            return self.now.parts(PartKind::Column).filter(is_moved).map(|part| part.name.to_lowercase()).collect();
+        }
         if self.site.engine != Engine::SqlServer {
             return HashSet::new();
         }
@@ -654,6 +670,12 @@ impl Pair<'_> {
             }
         }
         let columns: Vec<&Part> = self.wanted.parts(PartKind::Column).collect();
+        let place = |index: usize| match (index.checked_sub(1), engine) {
+            (_, Engine::Postgres | Engine::Cockroach | Engine::Sqlite) => String::new(),
+            (None, _) => " FIRST".into(),
+            (Some(_), _) if index == columns.len() - 1 => String::new(),
+            (Some(before), _) => format!(" AFTER {}", identifier(engine, &columns[before].name)),
+        };
         for (index, part) in columns.iter().enumerate() {
             let name = identifier(engine, &part.name);
             let Some(now) = self.find(part, self.now) else {
@@ -664,13 +686,7 @@ impl Pair<'_> {
                     if is_computed(&part.name) { &mut last } else { &mut *clauses }.push(format!("ADD {}", part.sql));
                     continue;
                 }
-                let place = match (index.checked_sub(1), engine) {
-                    (_, Engine::Postgres | Engine::Cockroach | Engine::Sqlite) => String::new(),
-                    (None, _) => " FIRST".into(),
-                    (Some(_), _) if index == columns.len() - 1 => String::new(),
-                    (Some(before), _) => format!(" AFTER {}", identifier(engine, &columns[before].name)),
-                };
-                clauses.push(format!("ADD COLUMN {}{place}", part.sql));
+                clauses.push(format!("ADD COLUMN {}{}", part.sql, place(index)));
                 continue;
             };
             let is_same = self.same(&part.sql, &now.sql);
@@ -701,6 +717,10 @@ impl Pair<'_> {
                     } else {
                         clauses.extend(changes);
                     }
+                }
+                Engine::Mysql if moved.contains(&part.name.to_lowercase()) => {
+                    clauses.push(drop_column(&part.name));
+                    clauses.push(format!("ADD COLUMN {}{}", part.sql, place(index)));
                 }
                 Engine::Mysql => clauses.push(format!("MODIFY COLUMN {}", part.sql)),
                 Engine::Postgres | Engine::Cockroach => {

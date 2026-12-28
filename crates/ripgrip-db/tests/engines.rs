@@ -1990,6 +1990,27 @@ async fn makes_a_schema_like_another(server: Server) {
     }
 }
 
+/// The server only takes this as a new column, together with the index on it.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn a_computed_column_of_mysql_is_stored_like_in_another_schema() {
+    for server in [Server::Mysql, Server::Mariadb] {
+        let (newer, older) = (Fixture::new(server).await, Fixture::new(server).await);
+        let (mut model, mut target) = (connect(&newer.source).await, connect(&older.source).await);
+        for (session, how) in [(&mut model, "STORED"), (&mut target, "VIRTUAL")] {
+            let create = format!("CREATE TABLE t (a INT, b INT AS (a * 2) {how} COMMENT 'not stored', INDEX by_b (b))");
+            run(session, &create).await;
+            run(session, "INSERT INTO t (a) VALUES (4)").await;
+        }
+        let wanted = model.structure(&newer.schema).await.unwrap();
+        let comparison = Comparison::new(wanted.clone(), target.structure(&older.schema).await.unwrap());
+        target.execute(&comparison.migration(|_| true)).await.unwrap();
+        let after = target.structure(&older.schema).await.unwrap();
+        assert_eq!(Comparison::new(wanted, after).differences, []);
+        assert_eq!(rows(&mut target, "SELECT b FROM t").await, [[Some("8".into())]]);
+    }
+}
+
 /// Everything here has a name with its schema in it, constraints without a name, and columns that keys,
 /// indexes and other tables hold on to.
 #[tokio::test(flavor = "multi_thread")]
