@@ -48,9 +48,8 @@ impl Writer<'_, '_> {
         if self.engine == Engine::SqlServer && clause.kind == ClauseKind::Group {
             return None;
         }
-        let is_value = |item: &Item| outline.slice(&item.value).eq_ignore_ascii_case(typed);
-        let is_name =
-            |item: &Item| outline.item_name(item).is_some_and(|name| outline.str(name).eq_ignore_ascii_case(typed));
+        let is_value = |item: &Item| self.is_same(&item.value, &value);
+        let is_name = |item: &Item| outline.item_name(item).is_some_and(|name| self.is_same(&(name..name + 1), &value));
         // `ORDER BY` looks for the name in the result first, and `GROUP BY` in the tables.
         let (by_name, by_value) = (items.iter().position(is_name), items.iter().position(is_value));
         let is_of_table = matches!(self.names.thing(value.start), Some(Thing::Column { .. }));
@@ -98,11 +97,7 @@ impl Writer<'_, '_> {
         let group = &own.clauses[position];
         let grouped = outline.list(group.body.clone());
         let is_same = own.items.len() == grouped.len()
-            && own
-                .items
-                .iter()
-                .zip(&grouped)
-                .all(|(item, part)| outline.slice(&item.value).eq_ignore_ascii_case(outline.slice(part)));
+            && own.items.iter().zip(&grouped).all(|(item, part)| self.is_same(&item.value, part));
         let select = own.clauses.iter().find(|clause| clause.kind == ClauseKind::Select)?;
         let has_having = own.clauses.iter().any(|clause| clause.kind == ClauseKind::Having);
         // `ORDER BY count(*)` needs the groups. MariaDB would make one row of all.

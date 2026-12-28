@@ -710,6 +710,11 @@ fn writes_results_and_rows_in_another_way() {
         rewritten("select name as raw, city as name from customers order by name|", "Replace name with 2"),
         "select name as raw, city as name from customers order by 2"
     );
+    // Names in quotes can differ in nothing but their letter case.
+    assert_eq!(
+        rewritten("select \"A\" as foo, b as \"a\" from t order by \"A\"|", "Replace \"A\" with 1"),
+        "select \"A\" as foo, b as \"a\" from t order by 1"
+    );
     assert_eq!(
         rewritten("select lower(city) as city from customers group by 1|", "Replace 1 with lower(city)"),
         "select lower(city) as city from customers group by lower(city)"

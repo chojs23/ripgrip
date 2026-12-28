@@ -11,7 +11,7 @@ mod values;
 use std::ops::Range;
 
 use ripgrip_sql::{
-    Edit,
+    Edit, TokenKind,
     outline::{Clause, ClauseKind, Outline, Span},
     statement_at,
 };
@@ -161,6 +161,20 @@ impl Writer<'_, '_> {
             text.push(' ');
         }
         Edit { range, text }
+    }
+
+    /// Whether two parts say the same. Their letter case counts in texts, and for the names of PostgreSQL in quotes.
+    fn is_same(&self, a: &Span, b: &Span) -> bool {
+        let outline = self.outline;
+        let is_same = |(a, b): (usize, usize)| match [a, b].map(|index| outline.tokens[index].kind) {
+            [TokenKind::String, _] | [_, TokenKind::String] => outline.str(a) == outline.str(b),
+            [TokenKind::Ident | TokenKind::QuotedIdent, _] | [_, TokenKind::Ident | TokenKind::QuotedIdent] => {
+                let [a, b] = [a, b].map(|index| outline.name(index));
+                a == b || !self.engine.is_postgres_like() && a.eq_ignore_ascii_case(&b)
+            }
+            _ => outline.str(a).eq_ignore_ascii_case(outline.str(b)),
+        };
+        a.len() == b.len() && a.clone().zip(b.clone()).all(is_same)
     }
 
     fn insert(&self, at: usize, text: impl Into<String>) -> Edit {
