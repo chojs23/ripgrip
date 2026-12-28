@@ -2917,7 +2917,35 @@ async fn a_measured_change_is_undone_when_it_is_stopped_at_the_end() {
     assert_eq!(rows(&mut near, "SELECT email FROM customers").await.len(), 2);
 }
 
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_commit_tells_that_an_error_has_undone_the_transaction() {
+    for server in [Server::Postgres, Server::Cockroach] {
+        let fixture = Fixture::new(server).await;
+        let mut session = fixture.shop().await;
+        session.set_manual(true).await.unwrap();
+        run(&mut session, "DELETE FROM customers").await;
+        session.query("SELECT 1 / 0", Window::ALL).await.unwrap_err();
+        let error = session.commit().await.unwrap_err();
+        assert_eq!(error.message, "There was an error in the transaction, so the server has undone it instead");
+        assert_eq!(rows(&mut session, "SELECT email FROM customers").await.len(), 2, "{server:?}");
+    }
+}
 
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_change_waits_for_its_commit_after_postgres_has_refused_one() {
+    let fixture = Fixture::new(Server::Postgres).await;
+    let mut session = fixture.shop().await;
+    let refers = "INT REFERENCES customers DEFERRABLE INITIALLY DEFERRED";
+    run(&mut session, &format!("CREATE TABLE visits (id INT PRIMARY KEY, customer_id {refers})")).await;
+    session.set_manual(true).await.unwrap();
+    run(&mut session, "INSERT INTO visits VALUES (1, 77)").await;
+    session.commit().await.unwrap_err();
+    run(&mut session, "DELETE FROM customers").await;
+    session.rollback().await.unwrap();
+    assert_eq!(rows(&mut session, "SELECT email FROM customers").await.len(), 2);
+}
 
 
 /// Copies the certificates of a server into files. `read` is the SQL for the content of `?`.

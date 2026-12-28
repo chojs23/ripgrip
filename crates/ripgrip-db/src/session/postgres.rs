@@ -248,6 +248,12 @@ impl Connection {
         self.client.batch_execute("").await.map_err(error)
     }
 
+    /// Whether the open transaction takes nothing more after an error.
+    pub async fn is_broken(&self) -> bool {
+        let answer = self.client.batch_execute("SELECT 1").await;
+        answer.is_err_and(|error| error.code() == Some(&SqlState::IN_FAILED_SQL_TRANSACTION))
+    }
+
     pub fn notices(&self) -> Arc<Notices> {
         self.notices.clone()
     }

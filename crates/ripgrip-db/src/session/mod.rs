@@ -495,11 +495,8 @@ impl Session {
         if self.engine == Engine::Mysql {
             self.exec(if manual { "SET autocommit = 0" } else { "SET autocommit = 1" }).await?;
         }
-        if !manual {
-            self.commit().await?;
-        }
         self.manual = manual;
-        Ok(())
+        if manual { Ok(()) } else { self.commit().await }
     }
 
     pub async fn commit(&mut self) -> Result<()> {
@@ -514,11 +511,33 @@ impl Session {
         if self.in_transaction {
             // There a `BEGIN` inside of a transaction only counts one up.
             let every = if self.engine == Engine::SqlServer { "WHILE @@TRANCOUNT > 0 " } else { "" };
-            self.exec(&format!("{every}{command}")).await?;
+            let is_broken = command == "COMMIT" && self.is_broken().await;
+            let ended = self.exec(&format!("{every}{command}")).await;
+            if ended.is_err() && !self.has_ended_by_error().await {
+                return ended;
+            }
             self.in_transaction = false;
-            self.transaction_over(command == "ROLLBACK");
+            self.transaction_over(is_broken || ended.is_err() || command == "ROLLBACK");
+            ended?;
+            if is_broken {
+                return Err(DbError::query(UNDONE));
+            }
         }
         Ok(())
+    }
+
+    /// Whether PostgreSQL only waits for the end of the transaction because of an error in it.
+    async fn is_broken(&mut self) -> bool {
+        match &self.driver {
+            Driver::Postgres(connection) if self.in_transaction => connection.is_broken().await,
+            _ => false,
+        }
+    }
+
+    /// Whether a refused `COMMIT` has ended the transaction. PostgreSQL then undoes it, for example because of a
+    /// deferred foreign key, but not if the mistake is in the command itself.
+    async fn has_ended_by_error(&mut self) -> bool {
+        self.engine.is_postgres_like() && !self.is_broken().await
     }
 
     /// In manual mode the first statement opens the transaction.
@@ -574,7 +593,11 @@ impl Session {
         {
             self.begin_if_manual().await?;
         }
-        let finish = self.fetch(sql, window, sink, true).await;
+        let word = first_word(sql, self.engine);
+        let undoes = matches!(&*word, "ROLLBACK" | "ABORT");
+        let commits = control.is_some() && !undoes && !matches!(&*word, "BEGIN" | "START");
+        let is_broken = commits && self.is_broken().await;
+        let mut finish = self.fetch(sql, window, sink, true).await;
         let mut followed = Ok(());
         let can_open =
             || self.engine == Engine::Mysql || statement_kind(sql, self.engine.dialect()) == StatementKind::Other;
@@ -583,11 +606,15 @@ impl Session {
         }
         if let Some(open) = control.filter(|_| finish.is_ok()) {
             self.in_transaction = open;
+        } else if commits && self.has_ended_by_error().await {
+            self.in_transaction = false;
+        }
+        if is_broken && finish.is_ok() {
+            finish = Err(DbError::query(UNDONE));
         }
         if was_open && !self.in_transaction {
             // An error of SQL Server can undo everything.
-            let is_undone = finish.is_err() || matches!(first_word(sql, self.engine).as_str(), "ROLLBACK" | "ABORT");
-            self.transaction_over(is_undone);
+            self.transaction_over(undoes || finish.is_err());
         }
         let finish = finish?;
         followed?;
@@ -1406,6 +1433,9 @@ impl Sink for Counting<'_> {
         self.sink.row(row)
     }
 }
+
+/// PostgreSQL does not call it an error when a `COMMIT` comes too late.
+const UNDONE: &str = "There was an error in the transaction, so the server has undone it instead";
 
 /// Whether a statement for SQL Server starts or ends a transaction by itself.
 fn controls_transaction(sql: &str) -> bool {
