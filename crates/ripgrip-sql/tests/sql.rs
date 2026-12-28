@@ -563,6 +563,13 @@ select   2";
     assert_eq!(half, "SELECT id AS a,\n       ,\n       AS total\nFROM t");
 }
 
+#[test]
+fn formatting_puts_blank_lines_between_statements_without_an_end() {
+    let style = Style { blank_lines: Some(1), ..Style::default() };
+    let edit = format("select 1 as a select 2 as b", 0..0, Dialect::TSql, style).unwrap();
+    assert_eq!(edit.text, "SELECT 1 AS a\n\nSELECT 2 AS b");
+}
+
 /// The text after a change, with `[` and `]` around what is selected.
 #[track_caller]
 fn changed(marked: &str, change: impl Fn(&str, std::ops::Range<usize>) -> Option<LineChange>) -> String {

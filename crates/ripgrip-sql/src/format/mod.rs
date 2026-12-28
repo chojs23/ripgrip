@@ -145,7 +145,16 @@ pub fn format(text: &str, selection: Range<usize>, dialect: Dialect, style: Styl
         let sql = &text[statement.clone()];
         match is_kept {
             true => formatted.push_str(sql),
-            false => formatted.push_str(&format_statement(sql, dialect, style)),
+            false => {
+                let new = format_statement(sql, dialect, style);
+                // SQL Server needs no `;` between statements. Several on one line are only known as
+                // such now that each has its own.
+                let can_grow = dialect == Dialect::TSql && style.blank_lines.is_some();
+                match can_grow && split(&new, dialect).len() > 1 {
+                    true => formatted.push_str(&format(&new, 0..0, dialect, style).map_or(new, |edit| edit.text)),
+                    false => formatted.push_str(&new),
+                }
+            }
         }
         done = statement.end;
     }
