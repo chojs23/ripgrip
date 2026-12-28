@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 use crate::{DataSource, DbError, ErrorKind, PanelLayout, Result};
@@ -13,7 +13,6 @@ use crate::{DataSource, DbError, ErrorKind, PanelLayout, Result};
 ///
 /// ```text
 /// data_sources.json
-/// data_sources.unreadable.json
 /// window.json
 /// settings.json
 /// hidden_schemas.json
@@ -31,6 +30,8 @@ use crate::{DataSource, DbError, ErrorKind, PanelLayout, Result};
 /// handover
 /// handover.lock
 /// ```
+///
+/// `settings.unreadable.json` is a copy of settings that could not be read.
 ///
 /// Consoles are plain `.sql` files, so they can be searched, backed up or opened
 /// in another editor.
@@ -81,16 +82,23 @@ impl Store {
     }
 
     /// A newer version of the app can have saved something that this one does not know, such as
-    /// another engine. The next save would then replace the whole list, so a copy of it stays.
-    pub fn load_sources(&self) -> Result<Vec<DataSource>> {
-        let path = self.root.join("data_sources.json");
-        let Some(text) = read_optional(&path)? else { return Ok(Vec::new()) };
-        serde_json::from_str(&text).or_else(|error| {
-            let copy = self.root.join("data_sources.unreadable.json");
+    /// another engine. The next save would then replace the whole file, so a copy of it stays.
+    pub(crate) fn load_or_keep<T: DeserializeOwned + Default>(&self, file: &str) -> Result<T> {
+        let path = self.root.join(file);
+        let read = read_optional(&path).and_then(|text| match text {
+            Some(text) => Ok(serde_json::from_str(&text)?),
+            None => Ok(T::default()),
+        });
+        read.or_else(|error| {
+            let copy = path.with_extension("unreadable.json");
             fs::copy(&path, &copy)?;
-            let copy = copy.display();
-            Err(DbError::new(ErrorKind::Io, format!("The data sources cannot be read. A copy is in {copy}: {error}")))
+            let (copy, error) = (copy.display(), error.message);
+            Err(DbError::new(ErrorKind::Io, format!("{file} cannot be read. A copy is in {copy}: {error}")))
         })
+    }
+
+    pub fn load_sources(&self) -> Result<Vec<DataSource>> {
+        self.load_or_keep("data_sources.json")
     }
 
     pub fn save_sources(&self, sources: &[DataSource]) -> Result<()> {
@@ -108,10 +116,7 @@ impl Store {
     }
 
     pub fn load_hidden_schemas(&self) -> Result<HiddenSchemas> {
-        match read_optional(&self.root.join("hidden_schemas.json"))? {
-            Some(text) => Ok(serde_json::from_str(&text)?),
-            None => Ok(HiddenSchemas::new()),
-        }
+        self.load_or_keep("hidden_schemas.json")
     }
 
     pub fn save_hidden_schemas(&self, hidden: &HiddenSchemas) -> Result<()> {

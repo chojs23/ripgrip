@@ -196,17 +196,24 @@ fn the_view_options_change_what_the_tree_shows() {
 }
 
 #[test]
-fn a_list_of_data_sources_that_cannot_be_read_is_kept() {
+fn saved_files_that_cannot_be_read_are_kept() {
     let folder = tempfile::tempdir().unwrap();
-    let newer =
+    let sources =
         r#"[{"id": "00000000-0000-0000-0000-000000000001", "name": "new", "engine": "tomorrow", "tls": "prefer"}]"#;
-    std::fs::write(folder.path().join("data_sources.json"), newer).unwrap();
+    let settings = r#"{"look": "tomorrow", "templates": [{"name": "mine", "text": "SELECT 42"}]}"#;
+    let files = [("data_sources", sources), ("settings", settings)];
+    for (name, text) in files {
+        std::fs::write(folder.path().join(format!("{name}.json")), text).unwrap();
+    }
     let mut app = Driver::start(folder);
     app.screenshot("unreadable data sources");
-    app.key("secondary-q");
+    app.click("Dark Theme");
     Store::new(app.folder.path()).save_sources(&[DataSource::new(Engine::Sqlite)]).unwrap();
-    let copy = std::fs::read_to_string(app.folder.path().join("data_sources.unreadable.json")).unwrap();
-    assert_eq!(copy, newer);
+    for (name, text) in files {
+        let read = |name: String| std::fs::read_to_string(app.folder.path().join(name)).unwrap();
+        assert_eq!(read(format!("{name}.unreadable.json")), text);
+        assert_ne!(read(format!("{name}.json")), text);
+    }
 }
 
 #[test]

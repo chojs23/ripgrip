@@ -2098,7 +2098,7 @@
     "Operations": "작업",
     "Operations per Second": "초당 작업",
     "Databases": "데이터베이스",
-    "The data sources cannot be read. A copy is in {path}: {error}": "데이터 소스 목록을 읽을 수 없습니다. 원본은 {path}에 복사해 두었습니다: {error}",
+    "{file} cannot be read. A copy is in {path}: {error}": "{file} 파일을 읽을 수 없습니다. 원본은 {path}에 복사해 두었습니다: {error}",
     "Only statements that read run here": "여기서는 읽는 문만 실행됩니다",
     "Only one statement at a time runs here": "여기서는 한 번에 한 문만 실행됩니다",
     "{word} can do more than read, so it does not run here": "{word}: 읽기 외의 일도 할 수 있어서 여기서는 실행하지 않습니다",

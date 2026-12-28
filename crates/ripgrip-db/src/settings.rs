@@ -9,11 +9,7 @@ use std::{
 use ripgrip_sql::{ParameterStyles, Style};
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    CsvStyle, Display, McpAccess, Proxy, Result, Store,
-    complete::Template,
-    store::{read_optional, write_atomic},
-};
+use crate::{CsvStyle, Display, McpAccess, Proxy, Result, Store, complete::Template, store::write_atomic};
 
 /// The text sizes of SQL and data, in pixels.
 pub const CODE_SIZES: RangeInclusive<u32> = 8..=40;
@@ -300,9 +296,7 @@ impl Settings {
 
 impl Store {
     pub fn load_settings(&self) -> Result<Settings> {
-        let text = read_optional(&self.root.join("settings.json"))?;
-        let settings: Settings = text.map(|text| serde_json::from_str(&text)).transpose()?.unwrap_or_default();
-        Ok(settings.checked())
+        Ok(self.load_or_keep::<Settings>("settings.json")?.checked())
     }
 
     pub fn save_settings(&self, settings: &Settings) -> Result<()> {

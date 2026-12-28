@@ -2,10 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    Result, SavedTab, Store,
-    store::{read_optional, write_atomic},
-};
+use crate::{Result, SavedTab, Store, store::write_atomic};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Bookmark {
@@ -66,10 +63,7 @@ pub fn sort_bookmarks(list: &mut Vec<Bookmark>) {
 
 impl Store {
     pub fn load_bookmarks(&self) -> Result<Vec<Bookmark>> {
-        match read_optional(&self.root.join("bookmarks.json"))? {
-            Some(text) => Ok(serde_json::from_str(&text)?),
-            None => Ok(Vec::new()),
-        }
+        self.load_or_keep("bookmarks.json")
     }
 
     pub fn save_bookmarks(&self, bookmarks: &[Bookmark]) -> Result<()> {
