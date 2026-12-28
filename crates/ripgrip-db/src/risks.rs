@@ -46,6 +46,8 @@ enum Kind {
     Partition(String),
     Schema(String),
     Database(String),
+    /// Everything of one role.
+    Owned(String),
     /// Others wait until the statement is done.
     Block {
         work: Work,
@@ -122,6 +124,7 @@ impl Risk {
             Kind::Partition(partition) => format!("All rows of partition {partition} of {table} are lost."),
             Kind::Schema(schema) => format!("Drops everything in schema {schema}."),
             Kind::Database(database) => format!("Drops everything in database {database}."),
+            Kind::Owned(role) => format!("Drops everything that role {role} owns."),
             Kind::Block { work, stops_reading, .. } => {
                 let who = if *stops_reading { "read or write" } else { "write to" };
                 let table = if table.is_empty() { "each table" } else { &table };
@@ -398,6 +401,10 @@ impl Finder<'_> {
                 let name = path.join(".");
                 self.add(None, if is_schema { Kind::Schema(name) } else { Kind::Database(name) });
             }
+        } else if words.take("OWNED BY") {
+            for TableName(path) in words.tables() {
+                self.add(None, Kind::Owned(path.join(".")));
+            }
         }
     }
 
@@ -603,6 +610,8 @@ impl Finder<'_> {
                     self.add(Some(table), Kind::Column(column));
                 }
             }
+        } else if part.take("DISCARD") {
+            self.add(Some(table), Kind::Rows);
         } else if part.is_at(part.at, "MODIFY") || part.is_at(part.at, "CHANGE") {
             let is_renamed = part.take("CHANGE");
             part.skip(&["MODIFY", "COLUMN", "IF EXISTS"]);

@@ -51,7 +51,7 @@ fn assert_said(engine: Engine, cases: &[(&str, &[&str])]) {
 
 #[test]
 fn knows_what_loses_data() {
-    let cases: [(&str, &[&str]); 8] = [
+    let cases: [(&str, &[&str]); 9] = [
         (
             "DROP TABLE IF EXISTS orders, shop.items",
             &["Drops orders with all its rows.", "Drops shop.items with all its rows."],
@@ -60,6 +60,7 @@ fn knows_what_loses_data() {
         ("ALTER TABLE orders DROP COLUMN total", &["All values of column total of orders are lost."]),
         ("DROP SCHEMA shop", &["Drops everything in schema shop."]),
         ("DROP DATABASE IF EXISTS shop", &["Drops everything in database shop."]),
+        ("DROP OWNED BY clerk", &["Drops everything that role clerk owns."]),
         (
             "ALTER TABLE orders RENAME TO old; ALTER TABLE draft RENAME TO orders; DROP TABLE old",
             &["Drops orders with all its rows."],
@@ -80,6 +81,7 @@ fn knows_what_loses_data() {
                 &["All rows of partition p1 of orders are lost.", "All rows of partition p2 of orders are lost."],
             ),
             ("ALTER TABLE orders TRUNCATE PARTITION ALL", &["Removes all rows from orders."]),
+            ("ALTER TABLE orders DISCARD TABLESPACE", &["Removes all rows from orders."]),
             ("DROP TABLES orders", &["Drops orders with all its rows."]),
         ],
     );
