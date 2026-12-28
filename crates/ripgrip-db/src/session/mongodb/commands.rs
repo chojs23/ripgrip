@@ -237,15 +237,17 @@ impl Connection {
 
         // Only what is about to be shown has to come over the network.
         let Window { offset, limit } = asked.window;
-        let number = |name: &str| command.get(name).and_then(whole).and_then(|n| usize::try_from(n.abs()).ok());
-        let (skipped, wanted) = (number("skip").unwrap_or_default(), number("limit").filter(|limit| *limit > 0));
+        let number = |name: &str| command.get(name).and_then(whole);
+        // A limit of -5 is one of 5, but there is no such skip, which the server has to tell.
+        let skipped = number("skip").unwrap_or_default();
+        let wanted = number("limit").and_then(|n| usize::try_from(n.abs()).ok()).filter(|limit| *limit > 0);
         // One more tells whether there is another page.
         let most = [wanted.map(|wanted| wanted.saturating_sub(offset)), limit.map(|limit| limit + 1)];
         if asked.explained.is_none() {
             if wanted.is_some_and(|wanted| wanted <= offset) && offset > 0 {
                 return self.show_all([], Window::ALL, sink);
             }
-            command.insert("skip", count(skipped + offset));
+            command.insert("skip", skipped.saturating_add(count(offset)));
             if let Some(most) = most.into_iter().flatten().min() {
                 command.insert("limit", count(most));
             }
