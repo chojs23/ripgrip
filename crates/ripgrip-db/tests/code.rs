@@ -842,6 +842,9 @@ fn offers_the_columns_of_every_source() {
     let both = offered("SELECT | FROM customers c JOIN orders o ON true");
     assert_eq!(both[..5], ["c.id", "name", "city", "o.id", "customer_id"]);
     assert_eq!(offered("INSERT INTO customers (name, |) VALUES ('Ada')"), ["id", "city"]);
+    // Behind a `UNION`, there is only its result.
+    let sorted = offered("select id as nr, name from customers union select id, city from customers order by |");
+    assert_eq!(sorted[..3], ["nr", "name", "abort"]);
 }
 
 #[test]

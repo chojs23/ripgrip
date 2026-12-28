@@ -292,7 +292,20 @@ impl<'a> Caret<'a, '_> {
     fn expressions(&self, found: &mut Vec<Candidate>, text: &str, prefix: &Range<usize>) {
         let own = &self.outline.queries[self.query];
         let clause = self.outline.clause_at(self.query, self.index).map(|clause| clause.kind);
-        if matches!(clause, Some(ClauseKind::Order | ClauseKind::Group | ClauseKind::Having)) {
+        // Behind a `UNION`, only its result can be sorted.
+        if let Some(sorted) = own.sorts.filter(|_| clause == Some(ClauseKind::Order)) {
+            let fields = self.names.result(sorted);
+            let fields = fields.iter().flat_map(|fields| fields.iter());
+            found.extend(fields.filter_map(|field| self.column(field, None, Some("of the result"))));
+            return found.extend(keywords(self.engine, self.case));
+        }
+        let sees_aliases = match clause {
+            Some(ClauseKind::Order) => true,
+            Some(ClauseKind::Group) => self.engine != Engine::SqlServer,
+            Some(ClauseKind::Having) => matches!(self.engine, Engine::Mysql | Engine::Sqlite | Engine::Redshift),
+            _ => false,
+        };
+        if sees_aliases {
             let aliases = own.items.iter().filter_map(|item| item.alias);
             found
                 .extend(aliases.map(|alias| {
