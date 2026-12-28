@@ -38,6 +38,16 @@ fn catalog(tables: Vec<Table>) -> Catalog {
     Catalog { schemas: vec![schema], ..Catalog::default() }
 }
 
+#[test]
+fn many_tables_that_refer_to_one_stay_close_to_it() {
+    let names: Vec<String> = (0..80).map(|index| format!("things_{index}")).collect();
+    let things = names.iter().map(|name| table(name, 5, &["users"]));
+    let tables = [table("users", 5, &[])].into_iter().chain(things).collect();
+    let diagram = Diagram::new(&catalog(tables), &Scope::Schema("shop".into()), false);
+    let (_, (width, height)) = diagram.extent();
+    assert!(height < width, "{width} x {height}");
+}
+
 /// There is a table that many others refer to, two that refer to each other, one that refers
 /// to itself, and some that stand alone.
 #[test]

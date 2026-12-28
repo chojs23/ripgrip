@@ -187,6 +187,13 @@ fn layered(group: &[usize], sizes: &[(f32, f32)], edges: &[Edge]) -> Block {
     for (index, spot) in spots.iter().enumerate() {
         layers[spot.layer].push(index);
     }
+    // The boxes that share a line gather around its lane. With the lane below them, each layer of tables
+    // that refer to the same one would hang lower than the last.
+    for layer in &mut layers {
+        let lanes = layer.iter().filter(|&&index| spots[index].is_lane).count();
+        let middle = (layer.len() - lanes) / 2;
+        layer[middle..].rotate_right(lanes);
+    }
     untangle(&mut layers, &spots);
     straighten(&layers, &mut spots);
 
