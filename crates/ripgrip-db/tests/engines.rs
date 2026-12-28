@@ -1546,6 +1546,30 @@ async fn mysql_changes_the_comment_of_a_column_and_keeps_the_rest() {
     assert_eq!(created(&mut session).await.replace(" COMMENT 'new'", ""), before);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn sql_server_goes_on_masking_a_column_that_changes() {
+    let fixture = Fixture::new(Server::Mssql).await;
+    let mut session = fixture.session().await;
+    let create = "CREATE TABLE people (id INT, phone VARCHAR(20) MASKED WITH (FUNCTION = 'partial(1, \"it''s\", 0)'),
+                      pin VARCHAR(4) MASKED WITH (FUNCTION = 'default()') NOT NULL DEFAULT '1')";
+    run(&mut session, create).await;
+    let object = DbObject { schema: "dbo".into(), name: "people".into(), kind: ObjectKind::Table(TableKind::Table) };
+    let ddl = session.ddl(&object).await.unwrap();
+    run(&mut session, "DROP TABLE people").await;
+    run(&mut session, &ddl).await;
+
+    let catalog = session.introspect().await.unwrap();
+    let old = catalog.table(Some("dbo"), "people").unwrap().1;
+    let mut design = Design::of("dbo", old);
+    design.columns[1].info.not_null = true;
+    design.columns[2].info.type_name = "int".into();
+    session.execute(&design.alter(Engine::SqlServer, old).unwrap()).await.unwrap();
+    let masks = "SELECT name, masking_function FROM sys.masked_columns ORDER BY 1";
+    let expected = [["phone", "partial(1, \"it''s\", 0)"], ["pin", "default()"]];
+    assert_eq!(rows(&mut session, masks).await, expected.map(|row| row.map(|text| Some(text.to_owned()))));
+}
+
 /// The new table of SQLite is made from the text of the old one, as the catalog does not know all of it.
 #[tokio::test(flavor = "multi_thread")]
 async fn sqlite_changes_columns_and_keeps_the_rest_of_a_table() {

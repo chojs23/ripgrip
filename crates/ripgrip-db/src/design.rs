@@ -460,7 +460,7 @@ pub(crate) fn mssql_changes(before: &ColumnInfo, info: &ColumnInfo) -> Vec<Strin
 }
 
 /// A collation only fits to text, `ON UPDATE` only to times, and `SRID` only to shapes. A column that
-/// becomes something else does without them.
+/// becomes something else does without them, but still hides itself or its values.
 fn keep_attributes(before: &ColumnInfo, info: &ColumnInfo) -> ColumnInfo {
     let family = |info: &ColumnInfo| {
         let name = info.type_name.to_ascii_lowercase();
@@ -468,7 +468,11 @@ fn keep_attributes(before: &ColumnInfo, info: &ColumnInfo) -> ColumnInfo {
         let is_shape = has(&["point", "linestring", "polygon", "geometry", "geomcollection"]);
         (has(&["char", "text", "enum", "set"]), has(&["datetime", "timestamp"]), is_shape)
     };
-    let attributes = before.attributes.clone().filter(|_| family(before) == family(info));
+    let always = |sql: &str| ["INVISIBLE", "MASKED WITH ("].iter().find_map(|word| Some(sql[sql.find(word)?..].into()));
+    let attributes = match family(before) == family(info) {
+        true => before.attributes.clone(),
+        false => before.attributes.as_deref().and_then(always),
+    };
     let check = before.check.as_ref().map(|sql| with_new_name(sql, &before.name, &info.name));
     ColumnInfo { attributes, check, ..info.clone() }
 }

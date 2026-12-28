@@ -90,7 +90,8 @@ pub struct ColumnInfo {
     /// The database numbers new rows with this column.
     pub identity: bool,
     /// What a statement that sets the type has to repeat, as SQL: a collation of its
-    /// own, and in MySQL also `SRID` and `ON UPDATE`. The column would lose it otherwise.
+    /// own, in SQL Server the rule that masks it, and in MySQL also `SRID` and `ON UPDATE`.
+    /// The column would lose it otherwise.
     pub attributes: Option<String>,
     /// The condition of a `CHECK` that MariaDB keeps with the column, and that it would lose as well.
     pub check: Option<String>,
@@ -307,6 +308,17 @@ impl Assembler {
             let column = self.table(row).and_then(|table| table.columns.iter_mut().find(|c| c.name == text(row, 2)));
             if let Some(column) = column {
                 column.check = optional(row, 3);
+            }
+        }
+    }
+
+    /// `schema, table, column, rule`
+    pub fn masks(&mut self, rows: &[Row]) {
+        for row in rows {
+            let column = self.table(row).and_then(|table| table.columns.iter_mut().find(|c| c.name == text(row, 2)));
+            if let Some(column) = column {
+                let collation = column.attributes.take().map(|sql| sql + " ").unwrap_or_default();
+                column.attributes = Some(collation + &text(row, 3));
             }
         }
     }

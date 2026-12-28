@@ -160,6 +160,16 @@ impl Session {
         Ok(())
     }
 
+    /// The rules that hide values from most users, as SQL after the schema, the table and the column. A change
+    /// of the column that does not repeat its rule would show them to everybody. The server keeps quotes in the
+    /// rule doubled. Servers before 2016 have no rules.
+    pub(crate) async fn mssql_masks(&mut self) -> Vec<Row> {
+        let masks = "SELECT OBJECT_SCHEMA_NAME(object_id), OBJECT_NAME(object_id), name,
+                            'MASKED WITH (FUNCTION = ''' + masking_function + ''')'
+                     FROM sys.masked_columns WHERE is_masked = 1";
+        self.rows(masks).await.unwrap_or_default()
+    }
+
     /// The tables of a schema, or only one of them.
     pub(crate) async fn mssql_tables(&mut self, schema: &str, table: Option<&str>) -> Result<Vec<Object>> {
         let of_table = table.map(|name| format!(" AND o.name = {}", quoted(name))).unwrap_or_default();
@@ -181,14 +191,17 @@ impl Session {
             default = mssql_plain("d.definition"),
             schema = quoted(schema)
         );
+        let masks = self.mssql_masks().await;
         let mut objects: Vec<Object> = Vec::new();
         for row in self.rows(&columns).await? {
             let table = text(&row, 0);
+            let is_here = |mask: &&Row| (&*text(mask, 0), &mask[1], &mask[2]) == (schema, &row[0], &row[1]);
+            let mask = masks.iter().find(is_here).map(|mask| text(mask, 3));
             if objects.last().is_none_or(|object| object.name != table) {
                 objects.push(Object::new(Kind::Table, table, String::new()));
             }
             let object = objects.last_mut().expect("just pushed");
-            object.parts.push(Part::new(PartKind::Column, text(&row, 1), column(&row), Place::Inside));
+            object.parts.push(Part::new(PartKind::Column, text(&row, 1), column(&row, mask), Place::Inside));
         }
         for object in &mut objects {
             object.parts.extend(self.mssql_parts(schema, &object.name).await?);
@@ -353,7 +366,7 @@ fn names_of(condition: &str, order: &str, with_direction: bool) -> String {
 }
 
 /// The row is one of [`Session::mssql_tables`].
-fn column(row: &Row) -> String {
+fn column(row: &Row, mask: Option<String>) -> String {
     let mut sql = identifier(ENGINE, &text(row, 1));
     if let Some(expression) = optional(row, 7) {
         sql += &format!(" AS {expression}{}", if is(row, 8) { " PERSISTED" } else { "" });
@@ -368,6 +381,9 @@ fn column(row: &Row) -> String {
     }
     if is(row, 12) {
         sql += " SPARSE";
+    }
+    if let Some(mask) = mask {
+        sql += &format!(" {mask}");
     }
     if let Some((seed, step)) = optional(row, 9).zip(optional(row, 10)) {
         sql += &format!(" IDENTITY({seed},{step})");
