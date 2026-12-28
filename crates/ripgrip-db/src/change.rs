@@ -343,7 +343,11 @@ pub fn drop_all(engine: Engine, items: &[Item], catalog: Option<&Catalog>, casca
         let next = left.iter().position(is_free).unwrap_or(0);
         let item = left.remove(next).0;
         let mut sql = drop(engine, item, cascade)?;
-        if let (true, Item::Object(object), Some(last)) = (engine.is_postgres_like(), item, statements.last_mut()) {
+        // Redshift drops one routine at a time, and has no `IF EXISTS` for them.
+        let is_alone = engine == Engine::Redshift
+            && matches!(item, Item::Object(DbObject { kind: ObjectKind::Routine { .. }, .. }));
+        let takes_several = engine.is_postgres_like() && !is_alone;
+        if let (true, Item::Object(object), Some(last)) = (takes_several, item, statements.last_mut()) {
             let start = format!("DROP {} ", keyword(engine, &object.kind));
             if let (true, Some(name)) = (last.starts_with(&start), sql.strip_prefix(&start)) {
                 *last = format!("{}, {name}", last.trim_end_matches(" CASCADE"));

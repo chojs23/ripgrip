@@ -1,7 +1,8 @@
 //! What Amazon Redshift gets to run. There is no server of it to test with, so this is about the SQL.
 
 use ripgrip_db::{
-    ColumnInfo, Engine, Table, TableKind, Value,
+    ColumnInfo, DbObject, Engine, ObjectKind, RoutineKind, Table, TableKind, Value,
+    change::{Item, drop_all},
     copy::TableCopy,
     design::{Design, DesignedColumn},
     edit::{EditTarget, NewValue, RowChange, RowKey},
@@ -47,6 +48,30 @@ fn a_table_is_made_and_changed() {
             "ALTER TABLE web.visits RENAME COLUMN page TO path",
             "ALTER TABLE web.visits ADD COLUMN day date",
             "ALTER TABLE web.visits ADD COLUMN \"tag\" date",
+        ]
+    );
+}
+
+#[test]
+fn routines_are_dropped_one_at_a_time() {
+    let item = |name: &str, kind| Item::Object(DbObject { schema: "web".into(), name: name.into(), kind });
+    let routine = |name, kind| item(name, ObjectKind::Routine { kind, arguments: "integer".into() });
+    let items = [
+        item("days", ObjectKind::Table(TableKind::View)),
+        item("weeks", ObjectKind::Table(TableKind::View)),
+        routine("half", RoutineKind::Function),
+        routine("twice", RoutineKind::Function),
+        routine("clean", RoutineKind::Procedure),
+        routine("fill", RoutineKind::Procedure),
+    ];
+    assert_eq!(
+        drop_all(Engine::Redshift, &items, None, true).unwrap(),
+        [
+            "DROP VIEW web.days, web.weeks CASCADE",
+            "DROP FUNCTION web.half(integer) CASCADE",
+            "DROP FUNCTION web.twice(integer) CASCADE",
+            "DROP PROCEDURE web.clean(integer)",
+            "DROP PROCEDURE web.fill(integer)",
         ]
     );
 }
