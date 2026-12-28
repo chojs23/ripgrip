@@ -183,6 +183,10 @@ impl Session {
         };
         let result = match filled {
             Ok(outcome) => self.accept_step(&accept, &undo).await.map(|()| outcome),
+            Err(error) if comes_first => {
+                let _ = self.exec(&undo).await;
+                Err(error)
+            }
             Err(error) => {
                 let error = self.undo_step(&undo, error).await;
                 if self.engine() == Engine::SqlServer {
@@ -288,7 +292,8 @@ impl Session {
         match self.engine() {
             Engine::Mysql => {
                 let mode = "REPLACE(REPLACE(@@sql_mode, 'NO_ZERO_IN_DATE', ''), 'NO_ZERO_DATE', '')";
-                self.exec(&format!("SET SESSION sql_mode = CONCAT({mode}, ',NO_AUTO_VALUE_ON_ZERO,STRICT_ALL_TABLES')")).await
+                self.exec(&format!("SET SESSION sql_mode = CONCAT({mode}, ',NO_AUTO_VALUE_ON_ZERO,STRICT_ALL_TABLES')"))
+                    .await
             }
             _ => Ok(()),
         }

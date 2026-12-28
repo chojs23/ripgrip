@@ -901,12 +901,24 @@ impl Session {
         // The first error explains the problem. A failing rollback after it only
         // means that the connection, and with it the transaction, is gone.
         let _ = self.exec(undo).await;
+        if self.has_rows_left().await {
+            let message = "The table has no transactions, so the rows before that have stayed.";
+            return DbError::new(ErrorKind::Partial, format!("{}\n{message}", error.message));
+        }
         if self.engine != Engine::Redshift || !self.in_transaction {
             return error;
         }
         self.in_transaction = false;
         let message = "Amazon Redshift cannot undo a part of a transaction, so all of it was rolled back.";
         DbError { message: format!("{}\n{message}", error.message), ..error }
+    }
+
+    /// Whether the last statement was to undo rows that are in the table for good. MySQL has such tables, for
+    /// example those of MyISAM, and only gives a warning.
+    async fn has_rows_left(&mut self) -> bool {
+        const NOT_UNDONE: &str = "1196";
+        self.engine == Engine::Mysql
+            && self.rows("SHOW WARNINGS").await.is_ok_and(|rows| rows.iter().any(|row| text(row, 1) == NOT_UNDONE))
     }
 
     /// Puts every record of a file into a table, or none if one does not fit.
@@ -991,6 +1003,10 @@ impl Session {
         // nothing more in this transaction.
         if self.engine == Engine::Redshift || self.exec(&undo).await.is_err() {
             return Err(error);
+        }
+        if self.has_rows_left().await {
+            // The first rows would get in twice.
+            return Err(DbError { message: format!("{} and after: {}", place(0), error.message), ..error });
         }
         // A value that does not fit its type makes SQL Server undo everything, maybe also the table.
         let is_undone = self.engine == Engine::SqlServer && !self.in_transaction;

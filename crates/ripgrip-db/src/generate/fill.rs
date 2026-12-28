@@ -41,7 +41,7 @@ impl Session {
                 session.exec(&format!("{head}{}", rows.join(", "))).await?;
                 count += batch;
                 if !progress(count) {
-                    return Err(DbError::new(ErrorKind::Cancelled, "Stopped."));
+                    return Err(DbError::new(ErrorKind::Cancelled, "Stopped"));
                 }
             }
             let warning = session.pass_numbers(&name, &columns).await?;

@@ -225,8 +225,10 @@ impl<F: WorkForm> WorkDialog<F> {
                     }
                     Err(error) => {
                         let text = match error.kind {
-                            _ if undone.is_empty() => language::message(&error.message).into_owned(),
-                            ErrorKind::Cancelled => tr!("Stopped. {result}", result = undone),
+                            ErrorKind::Cancelled if !undone.is_empty() => tr!("Stopped. {result}", result = undone),
+                            kind if kind == ErrorKind::Partial || undone.is_empty() => {
+                                language::message(&error.message).into_owned()
+                            }
                             _ => format!("{undone} {}", language::message(&error.message)),
                         };
                         if self.in_background {

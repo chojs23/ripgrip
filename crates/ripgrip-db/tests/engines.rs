@@ -729,6 +729,31 @@ async fn exports_to_excel(server: Server) {
     assert_eq!(sheet.rows().collect::<Vec<_>>(), expected);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn an_import_tells_which_rows_stay_in_a_table_without_transactions() {
+    let fixture = Fixture::new(Server::Mysql).await;
+    let mut session = fixture.session().await;
+    run(&mut session, "CREATE TABLE notes (note VARCHAR(5)) ENGINE = MyISAM").await;
+    let catalog = session.introspect().await.unwrap();
+    let (_, table) = catalog.table(Some(&fixture.schema), "notes").unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("notes.csv");
+    std::fs::write(&path, "note\nshort\ntoo long\n").unwrap();
+    let import = Import {
+        layout: Layout::guess(&path).unwrap(),
+        path,
+        schema: fixture.schema.clone(),
+        table: "notes".into(),
+        create: Vec::new(),
+        columns: vec![(table.columns[0].clone(), 0)],
+        empty_is_null: true,
+    };
+    let error = session.import(&import, |_| true).await.unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Partial, "{error}");
+    assert_eq!(rows(&mut session, "SELECT note FROM notes").await, [[Some("short".to_owned())]]);
+}
+
 /// MySQL has no type of its own for yes and no, so a column for them can hold any small number.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]

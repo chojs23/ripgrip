@@ -16,6 +16,8 @@ pub enum ErrorKind {
     Query,
     /// The user stopped the statement.
     Cancelled,
+    /// It failed or was stopped, and what it did before that could not be undone.
+    Partial,
     /// Reading or writing a local file failed.
     Io,
 }
