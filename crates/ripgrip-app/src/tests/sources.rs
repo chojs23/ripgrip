@@ -334,3 +334,24 @@ fn a_connection_is_tested_before_its_password_leaves_the_keychain() {
     app.click("OK");
     assert_eq!(secrets.get(source.id, Secret::Password).unwrap(), None);
 }
+
+#[test]
+fn the_password_of_an_ssh_server_goes_with_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let ssh = Some(ripgrip_db::Ssh { server: "bastion".into(), key_file: "/keys/bastion".into() });
+    let source = DataSource { name: "server".into(), ssh, ..DataSource::new(Engine::Postgres) };
+    Store::new(folder.path()).save_sources(std::slice::from_ref(&source)).unwrap();
+    let secrets = SharedSecrets::default();
+    for secret in Secret::ALL {
+        secrets.set(source.id, secret, "secret").unwrap();
+    }
+    let mut app = Driver::start_with(folder, secrets.clone());
+    app.choose_in_menu(Role::TreeItem, "server", "Properties…");
+    app.click("SSH/TLS");
+    app.click_field("SSH server");
+    app.key("secondary-a");
+    app.key("backspace");
+    app.click("OK");
+    let left = Secret::ALL.map(|secret| secrets.get(source.id, secret).unwrap().is_some());
+    assert_eq!(left, [true, false]);
+}

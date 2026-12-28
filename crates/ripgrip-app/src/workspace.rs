@@ -8,7 +8,7 @@ use std::{
 use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use ripgrip_db::{
     Catalog, Console, Credentials, DataSource, DbError, DbObject, Engine, ForeignKey, HiddenSchemas, ObjectKind,
-    Result, RowColors, Schema, Settings, Store, Table, TableNotes, VirtualKeys,
+    Result, RowColors, Schema, Secret, Settings, Store, Table, TableNotes, VirtualKeys,
     complete::object_name,
     joined,
     portable::{Imported, Portable},
@@ -268,7 +268,9 @@ impl Workspace {
     pub fn put(&mut self, source: DataSource, passwords: &Credentials, cx: &mut Context<Self>) -> Result<()> {
         let old = self.sources.iter_mut().find(|s| s.id == source.id);
         let moved = old.as_ref().is_some_and(|old| old.save_password != source.save_password);
-        let had_passwords = old.as_ref().is_some_and(|old| !old.engine.is_file());
+        let had = |secret: &Secret| old.as_ref().is_some_and(|old| takes(old, *secret));
+        let unused: Vec<Secret> =
+            Secret::ALL.into_iter().filter(|secret| had(secret) && !takes(&source, *secret)).collect();
         match old {
             Some(old) => *old = source.clone(),
             None => self.sources.push(source.clone()),
@@ -279,9 +281,10 @@ impl Workspace {
         self.sources_changed();
         cx.notify();
         self.store.save_sources(&self.sources)?;
+        // Otherwise, the next SSH server of this data source would get what was for the old one.
+        self.backend.forget_passwords(&source, unused)?;
         if source.engine.is_file() {
-            // Nobody would remove them later, as a file has none.
-            return if had_passwords { self.backend.forget_passwords(&source) } else { Ok(()) };
+            return Ok(());
         }
         if moved {
             self.backend.move_passwords(&source)?;
@@ -342,7 +345,7 @@ impl Workspace {
 
     pub fn remove(&mut self, id: Uuid, cx: &mut Context<Self>) -> Result<()> {
         let forgotten = match self.source(id).filter(|s| !s.engine.is_file()) {
-            Some(source) => self.backend.forget_passwords(source),
+            Some(source) => self.backend.forget_passwords(source, Secret::ALL),
             None => Ok(()),
         };
         let forgotten = self.store.forget_history(id).and(self.store.forget_table_notes(id)).and(forgotten);
@@ -490,4 +493,9 @@ impl Workspace {
         cx.notify();
         self.load_consoles(console.source).and(deleted)
     }
+}
+
+/// Whether this password can be of use for a data source.
+fn takes(source: &DataSource, secret: Secret) -> bool {
+    !source.engine.is_file() && (secret == Secret::Password || source.ssh.is_some())
 }

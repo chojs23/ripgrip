@@ -170,8 +170,8 @@ impl Backend {
         self.set_passwords(source, &known)
     }
 
-    pub fn forget_passwords(&self, source: &DataSource) -> Result<()> {
-        for secret in Secret::ALL {
+    pub fn forget_passwords(&self, source: &DataSource, secrets: impl IntoIterator<Item = Secret>) -> Result<()> {
+        for secret in secrets {
             self.access.memory.remove(source.root(), secret)?;
             self.access.saved.remove(source.root(), secret)?;
         }
