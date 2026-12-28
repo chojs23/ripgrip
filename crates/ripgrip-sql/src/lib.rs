@@ -19,6 +19,7 @@ mod lines;
 mod live;
 mod meaning;
 pub mod mongo;
+mod named;
 pub mod outline;
 mod parameters;
 pub mod partiql;

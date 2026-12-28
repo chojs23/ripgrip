@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{Dialect, Token, TokenKind, statement_at, tokenize, unquote};
+use crate::{Dialect, Token, TokenKind, named::read_names, statement_at, tokenize, unquote};
 
 /// A table, view or CTE named in the statement.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,8 +111,11 @@ fn is_closed(literal: &str) -> bool {
     literal.len() > 1 && matches!(literal.as_bytes().last(), Some(b'\'' | b'"' | b'$'))
 }
 
+/// The tokens of a statement without blanks and comments. A keyword that it uses as a name is one.
 pub(crate) fn significant(text: &str, dialect: Dialect) -> Vec<Token> {
-    tokenize(text, dialect).into_iter().filter(|t| !t.is_trivia()).collect()
+    let mut tokens: Vec<Token> = tokenize(text, dialect).into_iter().filter(|t| !t.is_trivia()).collect();
+    read_names(text, &mut tokens);
+    tokens
 }
 
 pub(crate) fn is_name(token: &Token) -> bool {

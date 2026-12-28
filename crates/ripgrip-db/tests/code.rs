@@ -136,6 +136,17 @@ fn finds_mistakes_with_names() {
 }
 
 #[test]
+fn knows_names_that_are_words_of_sql() {
+    let sql = "with view as (select id as event from orders) select temp.id, full.event from (select id from orders) temp \
+               join view full on full.event = temp.id";
+    assert_eq!(problems(Engine::Mysql, sql), [""; 0]);
+    assert_eq!(
+        marked("select te|mp.id from customers temp where temp.name = 'x'"),
+        "select [temp].id from customers [temp] where [temp].name = 'x'"
+    );
+}
+
+#[test]
 fn finds_mistakes_with_rows() {
     let problems = |text| problems(Engine::Postgres, text);
     assert_eq!(

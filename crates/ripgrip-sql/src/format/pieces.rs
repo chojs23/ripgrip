@@ -1,6 +1,10 @@
 //! Reads the tokens, and decides about the case of the words.
 
-use crate::{Dialect, TYPES, TokenKind, functions, tokenize};
+use crate::{
+    Dialect, TYPES, TokenKind, functions,
+    named::{Use, Words},
+    tokenize,
+};
 
 use super::{Letters, Style};
 
@@ -118,76 +122,19 @@ fn move_commas_down(pieces: &mut [Piece]) {
     }
 }
 
-/// They belong to statements without a layout, such as `SHOW`. In the others they are names.
-const OFTEN_NAMES: [&str; 24] = [
-    "ATTACH",
-    "BEGIN",
-    "CALL",
-    "COMMENT",
-    "DATABASE",
-    "DELIMITER",
-    "DETACH",
-    "EVENT",
-    "EXTENSION",
-    "FUNCTION",
-    "LOOP",
-    "PRAGMA",
-    "PROCEDURE",
-    "REFRESH",
-    "RENAME",
-    "RETURN",
-    "RETURNS",
-    "SAVEPOINT",
-    "SCHEMA",
-    "SEQUENCE",
-    "SHOW",
-    "TRANSACTION",
-    "TRIGGER",
-    "TRUNCATE",
-];
-
-/// Whether a keyword stands where the name of something has to be, and whether that is for sure.
-fn is_name(pieces: &[Piece], index: usize) -> (bool, bool) {
-    let (piece, after) = (&pieces[index], &pieces[index + 1..]);
-    let previous = pieces[..index].iter().rev().find(|p| p.kind != TokenKind::Comment);
-    let follows = |words: &[&str]| previous.is_some_and(|p| p.is_any(words));
-    let is_next = |at: usize, words: &[&str]| after.get(at).is_some_and(|p| p.is_any(words));
-    let after_columns = match is_next(0, &["("]) {
-        true => closing(pieces, index + 1).map_or(after.len(), |close| close - index),
-        false => 0,
-    };
-    let is_cte = follows(&["WITH", "RECURSIVE", ","])
-        && is_next(after_columns, &["AS"])
-        && is_next(after_columns + 1, &["(", "NOT", "MATERIALIZED"]);
-    let after_as = ["SELECT", "WITH", "VALUES", "TABLE", "EXECUTE", "NOT", "MATERIALIZED", "INTERVAL"];
-    let is_certain = follows(&["."]) || is_next(0, &["."]) || is_cte || follows(&["AS"]) && !piece.is_any(&after_as);
-    let creates = ["CREATE", "REPLACE", "TEMP", "TEMPORARY", "MATERIALIZED", "RECURSIVE"];
-    // No clause starts there.
-    let is_value = follows(&["SELECT", "DISTINCT", "BY", "WHERE", "HAVING", "AND", "OR", "NOT", "SET", ",", "("])
-        || previous.is_some_and(|p| p.kind == TokenKind::Operator && !p.is("]"));
-    let is_name = is_certain
-        || follows(&["FROM", "JOIN", "INTO", "TABLE"]) && !piece.is_any(&["SELECT", "LATERAL", "IF"])
-        || piece.is("KEY") && !follows(&["PRIMARY", "FOREIGN", "UNIQUE", "DUPLICATE", "NO"])
-        || piece.is_any(&["TEMP", "TEMPORARY", "VIEW"]) && !follows(&creates)
-        || piece.is("OFFSET") && is_value
-        || piece.is_any(&OFTEN_NAMES);
-    (is_name, is_certain)
-}
-
 /// Leaves a keyword alone where it could be the name of something. On some servers the case
 /// of a table name or an alias matters.
 fn set_keyword_case(pieces: &mut [Piece], keywords: Letters) {
-    let found: Vec<_> = (0..pieces.len())
-        .map(|index| if pieces[index].kind == TokenKind::Keyword { is_name(pieces, index) } else { (false, false) })
-        .collect();
+    let words: Vec<usize> = (0..pieces.len()).filter(|index| pieces[*index].kind != TokenKind::Comment).collect();
+    let texts = Words(words.iter().map(|index| (pieces[*index].kind, pieces[*index].text.as_str())).collect());
+    let uses: Vec<Use> = (0..words.len()).map(|word| texts.uses(word)).collect();
     // `orders full` could be a part of a join, but not if there is a `full.id`.
-    let certain = found.iter().zip(&*pieces).filter(|((_, is_certain), _)| *is_certain);
-    let names: Vec<String> = certain.map(|(_, piece)| piece.text.clone()).collect();
-    for index in 0..pieces.len() {
-        let (before, rest) = pieces.split_at_mut(index);
-        let piece = &mut rest[0];
-        let previous = before.iter().rev().find(|p| p.kind != TokenKind::Comment);
-        let follows = |words: &[&str]| previous.is_some_and(|p| p.is_any(words));
+    let certain = words.iter().zip(&uses).filter(|(_, own)| **own == Use::CertainName);
+    let names: Vec<String> = certain.map(|(index, _)| pieces[*index].text.clone()).collect();
+    for (word, &index) in words.iter().enumerate() {
+        let previous = word.checked_sub(1).map(|before| pieces[words[before]].text.to_ascii_uppercase());
+        let follows = |others: &[&str]| previous.as_deref().is_some_and(|own| others.contains(&own));
+        let piece = &mut pieces[index];
         // Too common as names to be keywords for the lexer.
         let completes_keyword = match piece.text.to_ascii_uppercase().as_str() {
             "FIRST" | "LAST" => follows(&["NULLS"]),
@@ -200,10 +147,10 @@ fn set_keyword_case(pieces: &mut [Piece], keywords: Letters) {
         if completes_keyword {
             piece.write(keywords);
         } else if piece.kind == TokenKind::Keyword {
-            match found[index].0 {
-                true => piece.kind = TokenKind::Ident,
-                false if names.iter().any(|name| piece.is(name)) => {}
-                false => piece.write(keywords),
+            match uses[word] {
+                Use::Name | Use::CertainName => piece.kind = TokenKind::Ident,
+                Use::Keyword if names.iter().any(|name| piece.is(name)) => {}
+                Use::Keyword => piece.write(keywords),
             }
         }
     }
