@@ -169,6 +169,8 @@ fn marks_the_axes_with_round_numbers_and_dates() {
     assert_eq!(labels(Axis::of_values(3., 87_000., true, 5)), ["0", "20K", "40K", "60K", "80K", "100K"]);
     assert_eq!(labels(Axis::of_values(-0.13, 0.31, true, 5)), ["-0.2", "-0.1", "0", "0.1", "0.2", "0.3", "0.4"]);
     assert_eq!(labels(Axis::of_values(998., 1003., false, 5)), ["998", "999", "1000", "1001", "1002", "1003"]);
+    // The distance between these two is the smallest number that there is.
+    assert_eq!(labels(Axis::of_values(0., 5e-324, false, 2)), ["-1", "0", "1"]);
     let times = |low: &str, high: &str, most| {
         let at = |text| ripgrip_db::chart::time::parse(text).unwrap();
         labels(Axis::of_places(Role::Time, at(low), at(high), most))

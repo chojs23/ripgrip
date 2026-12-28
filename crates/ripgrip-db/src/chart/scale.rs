@@ -42,12 +42,13 @@ impl Axis {
     }
 }
 
-/// A single value needs some room around it.
+/// A single value needs some room around it. So do values that are so close to each other that the
+/// distance between two marks would be zero.
 fn widen(low: f64, high: f64) -> (f64, f64) {
-    if low < high {
+    if low < high && (high - low).is_normal() {
         return (low, high);
     }
-    let room = if low == 0. { 1. } else { low.abs() / 2. };
+    let room = if low.is_normal() { low.abs() / 2. } else { 1. };
     (low - room, high + room)
 }
 

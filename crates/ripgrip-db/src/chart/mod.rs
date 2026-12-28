@@ -23,6 +23,8 @@ pub const MAX_SERIES: usize = 8;
 const MAX_POINT_SERIES: usize = 3;
 /// More bars than this next to each other are thinner than a pixel.
 const MAX_BARS: usize = 600;
+/// Sums of such numbers, and the distance between two of them, may not fit into a number any more.
+const TOO_LARGE: f64 = 1e300;
 /// Longer names do not fit next to a bar.
 const NAME_LENGTH: usize = 80;
 
@@ -121,7 +123,7 @@ impl Role {
 
 fn number_of(value: &Value) -> Option<f64> {
     let (Value::Number(text) | Value::Text(text)) = value else { return None };
-    text.parse().ok().filter(|number: &f64| number.is_finite())
+    text.parse().ok().filter(|number: &f64| number.abs() < TOO_LARGE)
 }
 
 /// Whether a text is a number to count with, and not a code such as `00420`.
@@ -405,7 +407,7 @@ impl<'a> Sheet<'a> {
         };
         let low = values.iter().copied().reduce(f64::min)?;
         let high = values.iter().copied().reduce(f64::max)?;
-        if low == high {
+        if !(high - low).is_normal() {
             return Some(1.);
         }
         // The rule of Sturges, but with a few more ranges.

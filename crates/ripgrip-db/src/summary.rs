@@ -211,7 +211,8 @@ impl Steps {
     fn of(details: &Details) -> Option<Self> {
         let (Details::Numbers { min, max, .. } | Details::Times { min, max }) = details else { return None };
         let (low, high) = (place(min)?, place(max)?);
-        if low >= high {
+        // Numbers can be so close together or so far apart that nothing fits between them.
+        if low >= high || !(high - low).is_normal() {
             return None;
         }
         let (edges, unit) = match min {
