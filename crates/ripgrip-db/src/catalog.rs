@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, btree_map::Entry};
+use std::{
+    collections::{BTreeMap, HashMap, btree_map::Entry},
+    mem,
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -379,6 +382,28 @@ impl Assembler {
             let key = table.foreign_keys.last_mut().expect("just pushed");
             key.columns.push(text(row, 3));
             key.target_columns.extend(optional(row, 6));
+        }
+    }
+
+    /// SQLite keeps what a foreign key refers to in the letter case of its text. Everyone who looks for the table
+    /// needs the name that it has.
+    pub fn spell_targets(&mut self) {
+        let places = self.tables.iter().map(|((schema, table), place)| ((schema, table.to_ascii_lowercase()), *place));
+        let places: HashMap<_, _> = places.collect();
+        for (schema, table) in self.tables.values().copied() {
+            let mut keys = mem::take(&mut self.schemas[schema].tables[table].foreign_keys);
+            for key in &mut keys {
+                let place = places.get(&(&key.target_schema, key.target_table.to_ascii_lowercase()));
+                let Some(&(schema, table)) = place else { continue };
+                let target = &self.schemas[schema].tables[table];
+                key.target_table.clone_from(&target.name);
+                for name in &mut key.target_columns {
+                    if let Some(column) = target.columns.iter().find(|column| column.name.eq_ignore_ascii_case(name)) {
+                        name.clone_from(&column.name);
+                    }
+                }
+            }
+            self.schemas[schema].tables[table].foreign_keys = keys;
         }
     }
 

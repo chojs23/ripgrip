@@ -1339,6 +1339,9 @@ impl Session {
         }
         assembler.indexes(&self.rows(&queries.indexes).await?);
         assembler.foreign_keys(&self.rows(&queries.foreign_keys).await?);
+        if self.engine == Engine::Sqlite {
+            assembler.spell_targets();
+        }
         if let Some(routines) = &queries.routines {
             assembler.routines(&self.rows(routines).await?);
         }

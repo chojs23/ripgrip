@@ -1723,6 +1723,18 @@ async fn sqlite_changes_columns_and_keeps_the_rest_of_a_table() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn foreign_keys_of_sqlite_lead_to_the_real_names() {
+    let fixture = Fixture::new(Server::Sqlite).await;
+    let mut session = fixture.session().await;
+    run(&mut session, "CREATE TABLE people (id INTEGER PRIMARY KEY, code TEXT UNIQUE)").await;
+    run(&mut session, "CREATE TABLE pets (id INTEGER PRIMARY KEY, owner TEXT REFERENCES People (Code))").await;
+    let catalog = session.introspect().await.unwrap();
+    let (_, pets) = catalog.table(None, "pets").unwrap();
+    let [key] = pets.foreign_keys.as_slice() else { panic!("{:?}", pets.foreign_keys) };
+    assert_eq!((key.target_table.as_str(), key.target_columns.as_slice()), ("people", ["code".to_owned()].as_slice()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn sqlite_lets_go_of_a_foreign_key_that_rows_break() {
     let fixture = Fixture::new(Server::Sqlite).await;
     let mut session = fixture.session().await;
