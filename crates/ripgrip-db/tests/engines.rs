@@ -1433,6 +1433,25 @@ async fn creates_and_changes_a_table(server: Server) {
     assert!(Design::of(&fixture.schema, &new).alter(engine, &new).is_err());
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn mariadb_keeps_the_check_of_a_column_that_changes() {
+    let fixture = Fixture::new(Server::Mariadb).await;
+    let mut session = connect(&fixture.source).await;
+    run(&mut session, "CREATE TABLE people (name varchar(20) CHECK (name <> 'name'), extra json)").await;
+    let catalog = session.introspect().await.unwrap();
+    let old = catalog.table(Some(&fixture.schema), "people").unwrap().1;
+    let mut design = Design::of(&fixture.schema, old);
+    let [name, extra] = &mut design.columns[..] else { panic!("{design:?}") };
+    (name.info.name, name.info.type_name) = ("full name".into(), "varchar(40)".into());
+    extra.info.comment = Some("anything".into());
+    session.execute(&design.alter(Engine::Mysql, old).unwrap()).await.unwrap();
+
+    let created = rows(&mut session, "SHOW CREATE TABLE people").await[0][1].clone().unwrap();
+    assert!(created.contains("varchar(40) DEFAULT NULL CHECK (`full name` <> 'name')"), "{created}");
+    assert!(created.contains("COMMENT 'anything' CHECK (json_valid(`extra`))"), "{created}");
+}
+
 /// The new table of SQLite is made from the text of the old one, as the catalog does not know all of it.
 #[tokio::test(flavor = "multi_thread")]
 async fn sqlite_changes_columns_and_keeps_the_rest_of_a_table() {

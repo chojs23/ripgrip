@@ -862,7 +862,7 @@ pub(crate) fn convert(from: Engine, to: Engine, info: &ColumnInfo, is_only_key: 
         new.identity &= is_only_key;
     }
     new.type_name = family.name(to, is_indexed || info.primary_key);
-    new.attributes = None;
+    (new.attributes, new.check) = (None, None);
     let default = info.default.as_ref().filter(|_| !new.identity && !info.generated);
     new.default = default.and_then(|sql| convert_default(from, to, sql, &family));
     if to == Engine::Mysql && is_long(&new.type_name) {

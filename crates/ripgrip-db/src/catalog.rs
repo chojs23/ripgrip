@@ -92,6 +92,8 @@ pub struct ColumnInfo {
     /// What a statement that sets the type has to repeat, as SQL: a collation of its
     /// own, and in MySQL also `ON UPDATE`. The column would lose it otherwise.
     pub attributes: Option<String>,
+    /// The condition of a `CHECK` that MariaDB keeps with the column, and that it would lose as well.
+    pub check: Option<String>,
     /// SQL Server gives each default a name, and only by this name can it go away.
     pub default_name: Option<String>,
     /// Somebody chose this name. The server makes up the others, and a new one each time.
@@ -292,9 +294,20 @@ impl Assembler {
                 comment: optional(row, 8),
                 identity: flag(row, 9),
                 attributes: optional(row, 10),
+                check: None,
                 default_name: optional(row, 11),
                 default_is_named: flag(row, 12),
             });
+        }
+    }
+
+    /// `schema, table, column, condition`
+    pub fn checks(&mut self, rows: &[Row]) {
+        for row in rows {
+            let column = self.table(row).and_then(|table| table.columns.iter_mut().find(|c| c.name == text(row, 2)));
+            if let Some(column) = column {
+                column.check = optional(row, 3);
+            }
         }
     }
 
@@ -503,6 +516,10 @@ const MYSQL_DEFAULT: &str = r"CASE
         COLUMN_DEFAULT, '\\\\', CHAR(1)), '\\''', ''''), CHAR(1), '\\'), ')')
     WHEN NUMERIC_PRECISION IS NOT NULL OR COLUMN_DEFAULT LIKE '0x_%' AND DATA_TYPE LIKE '%binary' THEN COLUMN_DEFAULT
     ELSE QUOTE(COLUMN_DEFAULT) END";
+
+/// Joined to the columns, this would double the time for them. Servers before 10.5 do not have the level.
+pub(crate) const MARIADB_CHECKS: &str = "SELECT CONSTRAINT_SCHEMA, TABLE_NAME, CONSTRAINT_NAME, CHECK_CLAUSE
+    FROM information_schema.CHECK_CONSTRAINTS WHERE LEVEL = 'Column'";
 
 fn mysql(database: &str) -> CatalogQueries {
     let visible = |column: &str| {

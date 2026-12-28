@@ -1,11 +1,13 @@
 //! A table as somebody wants it to be, and the SQL that gets it there.
 
+use ripgrip_sql::{Token, TokenKind, tokenize, unquote};
+
 use crate::{
     ColumnInfo, DbObject, Engine, ForeignKey, Index, ObjectKind, Table, TableKind, Value,
     change::{self, Item, PartKind, mssql_comment, path},
     complete::identifier,
     copy::Family,
-    edit::literal,
+    edit::{literal, quote},
     rebuild::default_value,
 };
 
@@ -423,6 +425,9 @@ pub(crate) fn definition(engine: Engine, info: &ColumnInfo) -> String {
         if let Some(comment) = info.comment.as_ref().filter(|comment| !comment.is_empty()) {
             sql += &format!(" COMMENT {}", text(engine, comment));
         }
+        if let Some(check) = &info.check {
+            sql += &format!(" CHECK ({check})");
+        }
     }
     sql
 }
@@ -463,7 +468,19 @@ fn keep_attributes(before: &ColumnInfo, info: &ColumnInfo) -> ColumnInfo {
         (has(&["char", "text", "enum", "set"]), has(&["datetime", "timestamp"]))
     };
     let attributes = before.attributes.clone().filter(|_| family(before) == family(info));
-    ColumnInfo { attributes, ..info.clone() }
+    let check = before.check.as_ref().map(|sql| with_new_name(sql, &before.name, &info.name));
+    ColumnInfo { attributes, check, ..info.clone() }
+}
+
+/// MariaDB quotes every name in a condition.
+fn with_new_name(sql: &str, old: &str, new: &str) -> String {
+    let word = |token: Token| match &sql[token.range()] {
+        text if token.kind == TokenKind::QuotedIdent && unquote(text).eq_ignore_ascii_case(old) => {
+            quote(Engine::Mysql, new)
+        }
+        text => text.to_owned(),
+    };
+    tokenize(sql, Engine::Mysql.dialect()).into_iter().map(word).collect()
 }
 
 /// The only thing that Redshift can change about a column besides its name.

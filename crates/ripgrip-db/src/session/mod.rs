@@ -1328,6 +1328,10 @@ impl Session {
         if self.engine == Engine::Redshift {
             self.add_redshift_extras(&mut assembler).await?;
         }
+        let is_mariadb = self.engine == Engine::Mysql && self.is_mariadb().await?;
+        if is_mariadb {
+            assembler.checks(&self.rows(catalog::MARIADB_CHECKS).await.unwrap_or_default());
+        }
         assembler.indexes(&self.rows(&queries.indexes).await?);
         assembler.foreign_keys(&self.rows(&queries.foreign_keys).await?);
         if let Some(routines) = &queries.routines {
@@ -1337,7 +1341,6 @@ impl Session {
             Some(databases) => self.rows(databases).await?.iter().map(|row| text(row, 0)).collect(),
             None => Vec::new(),
         };
-        let is_mariadb = self.engine == Engine::Mysql && self.is_mariadb().await?;
         let default = self.rows(&queries.default_schema).await?;
         let default = default.first().map(|row| text(row, 0)).filter(|name| !name.is_empty());
         Ok(Catalog { is_mariadb, ..assembler.finish(default, databases)? })
