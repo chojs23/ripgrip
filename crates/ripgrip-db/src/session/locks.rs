@@ -78,7 +78,7 @@ LEFT JOIN information_schema.INNODB_LOCKS l ON l.lock_id = w.requested_lock_id";
 const MYSQL_STRUCTURE: &str = "\
 SELECT DISTINCT r.PROCESSLIST_ID, b.PROCESSLIST_ID,
        COALESCE(NULLIF(CONCAT_WS('.', w.OBJECT_SCHEMA, w.OBJECT_NAME), ''), LOWER(w.OBJECT_TYPE)),
-       CONCAT(w.LOCK_TYPE, ' (structure)')
+       CONCAT(w.LOCK_TYPE, IF(w.OBJECT_TYPE = 'USER LEVEL LOCK', ' (named)', ' (structure)'))
 FROM performance_schema.metadata_locks w
 JOIN performance_schema.metadata_locks h
     ON h.OBJECT_TYPE = w.OBJECT_TYPE AND h.OBJECT_SCHEMA <=> w.OBJECT_SCHEMA AND h.OBJECT_NAME <=> w.OBJECT_NAME
@@ -153,7 +153,9 @@ impl Session {
             }
             pairs = self.rows(if has_old_tables { MARIADB_ROWS } else { MYSQL_ROWS }).await?;
         }
-        let waits_for_structure = |state: &str| state.starts_with("Waiting for") && state.ends_with("lock");
+        // The second one waits in `GET_LOCK`.
+        let waits_for_structure =
+            |state: &str| state.starts_with("Waiting for") && state.ends_with("lock") || state == "User lock";
         if has(sessions, "state", waits_for_structure) {
             // MariaDB only counts these if somebody has turned that on, so what is missing comes from the list.
             pairs.extend(self.rows(MYSQL_STRUCTURE).await.unwrap_or_default());

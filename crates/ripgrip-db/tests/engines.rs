@@ -3674,6 +3674,22 @@ async fn mysql_lists_who_waits_for_a_prepared_transaction() {
 
 #[tokio::test]
 #[ignore = "needs docker compose up"]
+async fn mysql_lists_who_waits_for_a_named_lock() {
+    for server in [Server::Mysql, Server::Mariadb] {
+        let fixture = Fixture::new(server).await;
+        let (mut own, mut first) = (fixture.session().await, fixture.session().await);
+        let lock = |seconds: u32| format!("SELECT GET_LOCK('{}', {seconds})", fixture.mark());
+        run(&mut first, &lock(1)).await;
+        let (waiting, [_, name]) = waits_for(&mut own, fixture.session().await, lock(10)).await;
+        // MariaDB only knows that it waits.
+        assert_eq!(name.as_deref(), (server == Server::Mysql).then_some(fixture.mark()));
+        drop(first);
+        waiting.await.unwrap();
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
 async fn mysql_writes_all_rows_of_a_query_to_a_file() {
     let fixture = Fixture::new(Server::Mariadb).await;
     let mut session = fixture.shop().await;
