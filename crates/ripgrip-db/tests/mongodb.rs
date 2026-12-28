@@ -187,6 +187,32 @@ async fn saves_edited_documents_with_their_types() {
 
 #[tokio::test]
 #[ignore = "needs docker compose up"]
+async fn deletes_the_chosen_document_of_a_time_series() {
+    let mut session = with_documents("measured", "").await;
+    run(&mut session, "db.createCollection('heat', {timeseries: {timeField: 'at', metaField: 'room'}})").await;
+    let documents = "{_id: 1, at: ISODate('2026-01-01'), room: 'a'}, {_id: 1, at: ISODate('2026-01-01'), room: 'b'}, \
+                     {_id: 1, at: ISODate('2026-01-02'), room: 'b'}";
+    run(&mut session, &format!("db.heat.insertMany([{documents}])")).await;
+    let sql = "db.heat.find({}, {_id: 1, at: 1, room: 1}).sort({at: 1, room: 1})";
+    let loaded = rows(&mut session, sql, Window::ALL).await;
+    let catalog = session.introspect().await.unwrap();
+    let info = &catalog.table(Some("measured"), "heat").unwrap().1.columns;
+    let cells = loaded.columns.iter().zip(&loaded.rows[2]);
+    let cells: Vec<_> = cells
+        .map(|(column, value)| {
+            let info = info.iter().find(|info| info.name == column.name).unwrap();
+            (info, exact(Engine::MongoDb, column, Some(value), value))
+        })
+        .collect();
+    let key = RowKey::new(cells.iter().map(|(info, value)| (*info, value)));
+    let target = EditTarget { engine: Engine::MongoDb, schema: "measured".into(), table: "heat".into() };
+    session.apply(&[RowChange::Delete { key }.to_sql(&target)]).await.unwrap();
+    let left = text(&rows(&mut session, sql, Window::ALL).await);
+    assert_eq!(left[1..], ["1 | 2026-01-01T00:00:00Z | a", "1 | 2026-01-01T00:00:00Z | b"]);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
 async fn goes_through_documents_page_by_page() {
     let mut session = with_documents("pages", "").await;
     let documents = (0..2500).map(|n| format!("{{_id: {n}, odd: {}}}", n % 2 == 1)).collect::<Vec<_>>().join(", ");

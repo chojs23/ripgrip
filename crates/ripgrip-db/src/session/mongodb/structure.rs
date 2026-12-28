@@ -26,6 +26,13 @@ impl Collection {
     fn table_kind(&self) -> TableKind {
         if self.kind == "view" { TableKind::View } else { TableKind::Table }
     }
+
+    /// Whether this field tells its documents apart. In a time series, several of them can have the same `_id`.
+    fn is_key(&self, field: &str) -> bool {
+        let series = self.options.get_document("timeseries");
+        let is_part = |part| series.as_ref().is_ok_and(|series| series.get_str(part).is_ok_and(|name| name == field));
+        self.table_kind() == TableKind::Table && (field == "_id" || is_part("timeField") || is_part("metaField"))
+    }
 }
 
 impl Connection {
@@ -177,7 +184,7 @@ impl Connection {
             }
         }
         let column = |(name, type_name): (String, &'static str)| ColumnInfo {
-            primary_key: name == "_id" && is_table,
+            primary_key: collection.is_key(&name),
             not_null: name == "_id",
             type_name: match type_name {
                 "null" if name == "_id" => "objectId".into(),
