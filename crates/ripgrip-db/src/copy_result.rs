@@ -177,7 +177,7 @@ impl Session {
         reader: Option<Session>,
         mut progress: impl FnMut(usize) -> bool,
     ) -> Result<Outcome> {
-        self.keep_zeros().await?;
+        self.keep_values().await?;
         let fill = async |session: &mut Session| session.fill_from_result(copy, reader, &mut progress).await;
         self.make_and_fill(&copy.create, &target(&copy.to), fill).await
     }

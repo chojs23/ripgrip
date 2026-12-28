@@ -150,7 +150,7 @@ impl Session {
         reader: Option<Session>,
         mut progress: impl FnMut(usize) -> bool,
     ) -> Result<Outcome> {
-        self.keep_zeros().await?;
+        self.keep_values().await?;
         let fill = async |session: &mut Session| session.copy_rows(copy, reader, &mut progress).await;
         self.make_and_fill(&copy.create, &target(&copy.to), fill).await
     }
@@ -282,11 +282,13 @@ impl Session {
 
     /// MySQL takes the number 0 as a wish for the next free one otherwise. And its older servers have left dates
     /// such as 0000-00-00 in many tables, which are refused now.
-    pub(crate) async fn keep_zeros(&mut self) -> Result<()> {
+    ///
+    /// Without `STRICT_ALL_TABLES`, it would also cut long texts in tables that have no transactions.
+    pub(crate) async fn keep_values(&mut self) -> Result<()> {
         match self.engine() {
             Engine::Mysql => {
                 let mode = "REPLACE(REPLACE(@@sql_mode, 'NO_ZERO_IN_DATE', ''), 'NO_ZERO_DATE', '')";
-                self.exec(&format!("SET SESSION sql_mode = CONCAT({mode}, ',NO_AUTO_VALUE_ON_ZERO')")).await
+                self.exec(&format!("SET SESSION sql_mode = CONCAT({mode}, ',NO_AUTO_VALUE_ON_ZERO,STRICT_ALL_TABLES')")).await
             }
             _ => Ok(()),
         }

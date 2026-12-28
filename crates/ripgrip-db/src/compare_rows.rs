@@ -219,7 +219,7 @@ impl Session {
         changes: &RowChanges,
         mut progress: impl FnMut(usize) -> bool,
     ) -> Result<Outcome> {
-        self.keep_zeros().await?;
+        self.keep_values().await?;
         let [begin, accept, undo] = self.step().await?;
         self.exec(&begin).await?;
         match self.change_each(changes, &mut progress).await {

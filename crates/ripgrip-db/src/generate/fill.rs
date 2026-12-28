@@ -47,6 +47,7 @@ impl Session {
             let warning = session.pass_numbers(&name, &columns).await?;
             Ok(Outcome { count, warning })
         };
+        self.keep_values().await?;
         self.make_and_fill(&[], &name, fill).await
     }
 

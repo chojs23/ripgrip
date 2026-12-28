@@ -915,7 +915,7 @@ impl Session {
     /// `false`.
     pub async fn import(&mut self, import: &Import, mut progress: impl FnMut(usize) -> bool) -> Result<Outcome> {
         let table = import.table_name(self.engine);
-        self.keep_zeros().await?;
+        self.keep_values().await?;
         let fill = async |session: &mut Session| {
             let columns: Vec<&str> = import.columns.iter().map(|(column, _)| column.name.as_str()).collect();
             session.take_numbers(&table, &columns, true).await?;
