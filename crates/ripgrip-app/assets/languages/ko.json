@@ -1784,6 +1784,8 @@
     "a quote is not closed": "따옴표가 닫히지 않았습니다",
     "the parentheses do not match": "괄호의 짝이 맞지 않습니다",
     "{name} is a {type} here, so it cannot be: {value}": "{name}: 이 항목의 타입은 {type}이라 다음 값을 넣을 수 없습니다: {value}",
+    "1 number was rounded, as the new column has fewer digits": "새 컬럼의 자릿수가 더 적어서 숫자 1개를 반올림했습니다",
+    "{count} numbers were rounded, as the new columns have fewer digits": "새 컬럼의 자릿수가 더 적어서 숫자 {count}개를 반올림했습니다",
     "1 cell was cut, as Excel only allows 32,767 characters": "Excel은 32,767자까지만 되므로 셀 1개를 잘랐습니다",
     "{count} cells were cut, as Excel only allows 32,767 characters": "Excel은 32,767자까지만 되므로 셀 {count}개를 잘랐습니다",
     "{name} is there twice": "{name}: 두 번 있습니다",

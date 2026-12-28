@@ -2852,6 +2852,25 @@ async fn a_copy_keeps_moments_in_another_time_zone() {
     assert_eq!(rows(&mut new, seconds).await, rows(&mut old, seconds).await);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn a_copy_tells_how_many_numbers_were_rounded() {
+    let (from, to) = (Fixture::new(Server::Postgres).await, Fixture::new(Server::Mssql).await);
+    let (mut old, mut new) = (from.session().await, to.session().await);
+    run(&mut old, "CREATE TABLE amounts (id INT PRIMARY KEY, amount NUMERIC)").await;
+    run(&mut old, "INSERT INTO amounts VALUES (1, 0.12345678901), (2, 0.1234567890), (3, 1e-20), (4, NULL)").await;
+    let target = |fixture: &Fixture| EditTarget {
+        engine: fixture.source.engine,
+        schema: fixture.schema.clone(),
+        table: "amounts".into(),
+    };
+    let amounts = old.introspect().await.unwrap().table(None, "amounts").unwrap().1.clone();
+    let copy = TableCopy::into_new(target(&from), &amounts, target(&to), true).unwrap();
+    let copied = new.copy_table(&copy, Some(from.session().await), |_| true).await.unwrap();
+    let warning = "2 numbers were rounded, as the new columns have fewer digits".to_owned();
+    assert_eq!(copied, Outcome { count: 4, warning: Some(warning) });
+}
+
 /// The statements that the user starts with run as soon as their parameters have values.
 async fn writes_statements_for_a_table(server: Server) {
     let engine = server.engine();

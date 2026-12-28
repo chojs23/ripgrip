@@ -13,6 +13,7 @@ use crate::{
     edit::{self, EditTarget, literal, literal_of, overriding, qualified, quote},
     floats::{self, exactly, is_cut},
     import::{BATCH_BYTES, BATCH_ROWS, is_flag},
+    rounding::{self, Room},
 };
 
 /// How often work that waits for rows looks whether it should stop.
@@ -228,16 +229,16 @@ impl Session {
         }
         let head = insert_into(&copy.to, &copy.filled());
         self.take_numbers(&target(&copy.to), &copy.filled(), true).await?;
-        let count = match reader {
+        let (count, rounded) = match reader {
             Some(mut reader) => {
                 reader.use_time_zone_of(self).await?;
                 let fits: Vec<_> = copy.fits().into_iter().map(Some).collect();
                 self.receive_rows(copy.select(), &head, &fits, reader, progress).await?
             }
-            None => self.insert_query(&head, &copy.select()).await?,
+            None => (self.insert_query(&head, &copy.select()).await?, 0),
         };
-        let warning = self.pass_numbers(&target(&copy.to), &copy.filled()).await?;
-        Ok(Outcome { count, warning })
+        let taken = self.pass_numbers(&target(&copy.to), &copy.filled()).await?;
+        Ok(Outcome { count, warning: warnings([rounding::warning(rounded), taken]) })
     }
 
     /// Lets the database itself write the rows of a query.
@@ -253,7 +254,8 @@ impl Session {
     }
 
     /// Reads the rows of a query and writes them at the same time, with only a few batches in
-    /// memory. `fits` has an entry for each column of the query, and `None` leaves it out.
+    /// memory. `fits` has an entry for each column of the query, and `None` leaves it out. Returns how many rows
+    /// there were, and how many numbers the server has rounded.
     pub(crate) async fn receive_rows(
         &mut self,
         query: String,
@@ -261,15 +263,16 @@ impl Session {
         fits: &[Option<Fit>],
         reader: Session,
         progress: &mut impl FnMut(usize) -> bool,
-    ) -> Result<usize> {
+    ) -> Result<(usize, usize)> {
         let mut reader = Reader::start(reader, query);
-        let mut count = 0;
+        let (mut count, mut rounded) = (0, 0);
         let written = loop {
             match tokio::time::timeout(PATIENCE, reader.batches.recv()).await {
-                Ok(None) => break Ok(count),
+                Ok(None) => break Ok((count, rounded)),
                 Ok(Some(batch)) => {
-                    if let Err(error) = self.insert_rows(head, fits, &batch).await {
-                        break Err(error);
+                    match self.insert_rows(head, fits, &batch).await {
+                        Ok(more) => rounded += more,
+                        Err(error) => break Err(error),
                     }
                     count += batch.len();
                 }
@@ -281,7 +284,7 @@ impl Session {
             }
         };
         match written {
-            Ok(count) => reader.finish().await.map(|_| count),
+            Ok(counts) => reader.finish().await.map(|_| counts),
             Err(error) => {
                 reader.stop().await;
                 Err(error)
@@ -289,15 +292,22 @@ impl Session {
         }
     }
 
-    pub(crate) async fn insert_rows(&mut self, head: &str, fits: &[Option<Fit>], rows: &[Vec<Value>]) -> Result<()> {
+    /// Returns how many numbers the server has rounded.
+    pub(crate) async fn insert_rows(&mut self, head: &str, fits: &[Option<Fit>], rows: &[Vec<Value>]) -> Result<usize> {
         let engine = self.engine();
-        let row = |row: &Vec<Value>| {
+        let mut rounded = 0;
+        let mut row = |row: &Vec<Value>| {
             let used = row.iter().zip(fits).filter_map(|(value, fit)| Some((value, fit.as_ref()?)));
-            let used = used.map(|(value, fit)| literal_of(engine, &fit.type_name, &fit.apply(value.clone())));
+            let used = used.map(|(value, fit)| {
+                let value = fit.apply(value.clone());
+                rounded += usize::from(fit.room.rounds(&value));
+                literal_of(engine, &fit.type_name, &value)
+            });
             format!("({})", used.collect::<Vec<_>>().join(", "))
         };
-        let rows: Vec<String> = rows.iter().map(row).collect();
-        self.exec(&format!("{head} VALUES {}", rows.join(", "))).await
+        let rows: Vec<String> = rows.iter().map(&mut row).collect();
+        self.exec(&format!("{head} VALUES {}", rows.join(", "))).await?;
+        Ok(rounded)
     }
 
     /// MySQL takes the number 0 as a wish for the next free one otherwise. And its older servers have left dates
@@ -432,6 +442,12 @@ pub(crate) fn size(row: &[Value]) -> usize {
     row.iter().map(size).sum()
 }
 
+/// Below each other, as each is translated on its own.
+pub(crate) fn warnings(all: [Option<String>; 2]) -> Option<String> {
+    let all: Vec<String> = all.into_iter().flatten().collect();
+    (!all.is_empty()).then(|| all.join("\n"))
+}
+
 pub(crate) fn stopped() -> DbError {
     DbError::new(ErrorKind::Cancelled, "The copy was stopped")
 }
@@ -457,6 +473,7 @@ pub(crate) struct Fit {
     is_datetime: bool,
     /// It comes with the digits of a `double`, or goes into a `float` of MySQL.
     is_float: bool,
+    room: Room,
 }
 
 impl Fit {
@@ -464,8 +481,8 @@ impl Fit {
         let family = Family::of(to, &column.type_name);
         let is_flag = family == Family::Bool || is_flag(to, &column.type_name);
         let is_datetime = is_datetime(&column.type_name);
-        let is_float = is_cut(to, column);
-        Self { from, to, type_name: column.type_name.clone(), family, is_flag, is_datetime, is_float }
+        let (is_float, room) = (is_cut(to, column), Room::of(to, &family));
+        Self { from, to, type_name: column.type_name.clone(), family, is_flag, is_datetime, is_float, room }
     }
 
     pub fn apply(&self, mut value: Value) -> Value {

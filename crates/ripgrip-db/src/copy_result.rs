@@ -4,10 +4,11 @@ use std::sync::Arc;
 
 use crate::{
     Catalog, Column, ColumnInfo, Engine, Outcome, Result, ResultSet, Session, Table, Value, ValueKind,
-    copy::{Family, Fit, convert, insert_into, match_names, size, stopped, target},
+    copy::{Family, Fit, convert, insert_into, match_names, size, stopped, target, warnings},
     design::{Design, DesignedColumn},
     edit::EditTarget,
     import::{BATCH_BYTES, BATCH_ROWS},
+    rounding,
 };
 
 /// MySQL has the shortest names: 64 letters. In PostgreSQL there can be 63 bytes. SQLite has no limit.
@@ -192,8 +193,8 @@ impl Session {
         self.take_numbers(&target(&copy.to), &copy.filled(), true).await?;
         let fit = |info: &ColumnInfo| Fit::new(copy.from, copy.to.engine, info);
         let fits: Vec<Option<Fit>> = copy.columns.iter().map(|info| info.as_ref().map(fit)).collect();
-        let count = match (&copy.rows, reader) {
-            (CopiedRows::OfQuery(sql), None) => self.insert_query(&head, &copy.select(sql)).await?,
+        let (count, rounded) = match (&copy.rows, reader) {
+            (CopiedRows::OfQuery(sql), None) => (self.insert_query(&head, &copy.select(sql)).await?, 0),
             (CopiedRows::OfQuery(sql), Some(mut reader)) => {
                 reader.use_time_zone_of(self).await?;
                 self.receive_rows(sql.clone(), &head, &fits, reader, progress).await?
@@ -206,8 +207,8 @@ impl Session {
                 self.insert_loaded(&head, &fits, &result.rows, progress).await?
             }
         };
-        let warning = self.pass_numbers(&target(&copy.to), &copy.filled()).await?;
-        Ok(Outcome { count, warning })
+        let taken = self.pass_numbers(&target(&copy.to), &copy.filled()).await?;
+        Ok(Outcome { count, warning: warnings([rounding::warning(rounded), taken]) })
     }
 
     async fn insert_loaded(
@@ -216,8 +217,8 @@ impl Session {
         fits: &[Option<Fit>],
         rows: &[Vec<Value>],
         progress: &mut impl FnMut(usize) -> bool,
-    ) -> Result<usize> {
-        let mut done = 0;
+    ) -> Result<(usize, usize)> {
+        let (mut done, mut rounded) = (0, 0);
         while done < rows.len() {
             let mut bytes = 0;
             let fitting = rows[done..].iter().take(BATCH_ROWS).take_while(|row| {
@@ -226,12 +227,12 @@ impl Session {
                 has_room
             });
             let end = done + fitting.count();
-            self.insert_rows(head, fits, &rows[done..end]).await?;
+            rounded += self.insert_rows(head, fits, &rows[done..end]).await?;
             done = end;
             if !progress(done) {
                 return Err(stopped());
             }
         }
-        Ok(done)
+        Ok((done, rounded))
     }
 }
