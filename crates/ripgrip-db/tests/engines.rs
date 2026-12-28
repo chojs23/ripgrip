@@ -1941,7 +1941,7 @@ async fn keys_of_cockroachdb_are_described_and_changed() {
     run(
         &mut model,
         "CREATE TABLE orders (id INT GENERATED ALWAYS AS IDENTITY, day DATE NOT NULL, person INT, how mood DEFAULT 'sad',
-             note TEXT, CONSTRAINT days PRIMARY KEY (day, id), CONSTRAINT owner FOREIGN KEY (person) REFERENCES people (id),
+             note TEXT, marks INT[] DEFAULT ARRAY[1, 2], CONSTRAINT days PRIMARY KEY (day, id), CONSTRAINT owner FOREIGN KEY (person) REFERENCES people (id),
              INDEX noted (note) STORING (how) WHERE note <> '', INDEX spread (person) USING HASH)",
     )
     .await;

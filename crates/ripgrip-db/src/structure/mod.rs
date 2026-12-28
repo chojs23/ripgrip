@@ -335,6 +335,14 @@ fn take_apart(sql: &str, dialect: Dialect) -> Option<(Vec<&str>, &str)> {
                 }
                 false
             }
+            "[" => {
+                depth += 1;
+                false
+            }
+            "]" => {
+                depth -= 1;
+                false
+            }
             _ => false,
         };
         if is_end {
