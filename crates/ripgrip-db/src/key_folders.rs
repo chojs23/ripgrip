@@ -8,6 +8,9 @@ use crate::keys::{literal, typeable};
 
 const SEPARATOR: char = ':';
 
+/// A name can be a whole document with thousands of colons. That many folders in each other would overflow the stack.
+const MAX_LEVELS: usize = 100;
+
 /// The keys whose names start in the same way.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Folder {
@@ -53,7 +56,7 @@ impl Folder {
 /// The folders that a key is in. A name that is no text is in none.
 fn parts(key: &[u8]) -> impl Iterator<Item = &str> {
     let folders = std::str::from_utf8(key).ok().and_then(|name| name.rsplit_once(SEPARATOR));
-    folders.into_iter().flat_map(|(folders, _)| folders.split(SEPARATOR))
+    folders.into_iter().flat_map(|(folders, _)| folders.split(SEPARATOR)).take(MAX_LEVELS)
 }
 
 /// The pattern that finds the keys in a folder, such as `user:1:*`. `parent` is the pattern of the
@@ -81,6 +84,10 @@ mod tests {
         assert_eq!((all.keys, all.folders.len(), user.keys), (4, 1, 3));
         assert_eq!(user.folders.keys().collect::<Vec<_>>(), ["1", "3"]);
         assert_eq!(pattern(&pattern("", "user"), "a*"), r"user:a\*:*");
+        // Keys whose names are documents.
+        let mut deep = Folder::default();
+        deep.add(":".repeat(100_000).as_bytes());
+        assert_eq!(deep.folders[""].keys, 1);
         // A field for a pattern would drop both of these.
         assert_eq!(pattern("", " a\nb"), r"\ a[^ -~]b:*");
     }
