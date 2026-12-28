@@ -1,8 +1,10 @@
 //! Turns the calls of the shell into commands of the server.
 
+use std::time::Duration;
+
 use bson::{Bson, Document, doc};
 
-use super::{Connection, Finish, Sink, types};
+use super::{Connection, Finish, Sink, server::accepted, types};
 use crate::{
     DbError, Result, Window,
     document::Node,
@@ -458,7 +460,14 @@ impl Connection {
     async fn write(&mut self, database: &str, command: Document) -> Result<Written> {
         let id = |document: &Bson| document.as_document()?.get("_id").cloned();
         let documents = command.get_array("documents").map(|documents| documents.iter().filter_map(id).collect());
-        let reply = self.command(database, command).await?;
+        let in_order = command.get_bool("ordered").unwrap_or(true);
+        let reply = self.send(database, command, Duration::ZERO).await?;
+        let saved = reply.get("n").and_then(whole).filter(|_| reply.contains_key("writeErrors")).unwrap_or_default();
+        let reply = accepted(reply).map_err(|error| match usize::try_from(saved).unwrap_or_default() {
+            saved if in_order => after(saved, error),
+            0 => error,
+            saved => DbError { message: format!("{}\nThe {saved} others are saved.", error.message), ..error },
+        })?;
         let number = |name: &str| reply.get(name).and_then(whole).and_then(|number| u64::try_from(number).ok());
         let upserted = reply.get_array("upserted").cloned().unwrap_or_default();
         let is_update = reply.contains_key("nModified");

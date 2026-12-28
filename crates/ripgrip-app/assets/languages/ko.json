@@ -2080,6 +2080,8 @@
     "This does not write to a collection": "컬렉션에 쓰는 명령이 아닙니다",
     "{name} cannot follow aggregate": "aggregate 뒤에는 {name}을(를) 쓸 수 없습니다",
     "{name} cannot follow find": "find 뒤에는 {name}을(를) 쓸 수 없습니다",
+    "The {count} before it are saved, and the ones after it are not.": "앞의 {count}개는 저장되었고, 뒤의 것은 저장되지 않았습니다.",
+    "The {count} others are saved.": "나머지 {count}개는 저장되었습니다.",
     "{name} has no plan to explain, so nothing was run": "{name}은(는) 설명할 실행 계획이 없어서 아무것도 실행하지 않았습니다",
     "{name} needs the field {field}": "{name}에는 {field} 필드가 필요합니다",
     "A call has to follow explain()": "explain() 뒤에는 호출이 와야 합니다",

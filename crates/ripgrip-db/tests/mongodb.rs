@@ -415,6 +415,21 @@ async fn writes_statements_for_a_collection() {
 
 #[tokio::test]
 #[ignore = "needs docker compose up"]
+async fn tells_which_documents_are_saved_if_one_is_refused() {
+    let mut session = with_documents("refused", "{_id: 1}").await;
+    for (insert, saved) in [
+        ("[{_id: 2}, {_id: 1}, {_id: 3}]", "The 1 before it are saved, and the ones after it are not."),
+        ("[{_id: 4}, {_id: 1}, {_id: 5}], {ordered: false}", "The 2 others are saved."),
+    ] {
+        let error = session.query(&format!("db.orders.insertMany({insert})"), Window::ALL).await.unwrap_err();
+        assert!(error.message.starts_with("E11000 duplicate key") && error.message.ends_with(saved), "{error}");
+    }
+    let found = rows(&mut session, "db.orders.find().sort({_id: 1})", Window::ALL).await;
+    assert_eq!(text(&found), ["_id int", "1", "2", "4", "5"]);
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
 async fn explaining_leaves_everything_as_it_is() {
     let mut session = with_documents("explained", "{_id: 1}").await;
     for command in ["db.orders.explain().deleteMany({})", "db.orders.updateMany({}, {$set: {a: 1}}).explain()"] {
