@@ -181,6 +181,12 @@ impl Connection {
         Ok(status.is_some_and(is_free))
     }
 
+    /// What the server has said about the transaction after the last statement.
+    pub fn has_transaction(&self) -> Option<bool> {
+        let answer = self.conn.as_ref()?.last_ok_packet()?;
+        Some(answer.status_flags().contains(StatusFlags::SERVER_STATUS_IN_TRANS))
+    }
+
     /// Fails if this is not exactly one statement that the server understands. It does not run.
     pub async fn prepare(&mut self, sql: &str) -> Result<()> {
         let Some(conn) = &mut self.conn else { return Err(connection_error("The connection was closed")) };

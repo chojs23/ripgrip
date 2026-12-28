@@ -536,8 +536,15 @@ impl Session {
     }
 
     /// A change of the structure of CockroachDB commits what is open, even if the change itself fails. This
-    /// asks whether that has happened. MySQL does the same, but there the mode of the session stays.
+    /// asks whether that has happened. MySQL does the same, but in manual mode the next statement opens another
+    /// one anyway. Otherwise, a statement can have opened one there because of `SET autocommit = 0`.
     async fn follow_transaction(&mut self) -> Result<()> {
+        if let Driver::Mysql(connection) = &self.driver
+            && !self.manual
+            && let Some(is_open) = connection.has_transaction()
+        {
+            self.in_transaction = is_open;
+        }
         if self.engine == Engine::Cockroach && self.in_transaction {
             self.in_transaction = self.number("SHOW TRANSACTION STATUS").await? != "NoTxn";
         }
@@ -569,7 +576,9 @@ impl Session {
         }
         let finish = self.fetch(sql, window, sink, true).await;
         let mut followed = Ok(());
-        if control.is_none() && statement_kind(sql, self.engine.dialect()) == StatementKind::Other {
+        let can_open =
+            || self.engine == Engine::Mysql || statement_kind(sql, self.engine.dialect()) == StatementKind::Other;
+        if control.is_none() && can_open() {
             followed = self.follow_transaction().await;
         }
         if let Some(open) = control.filter(|_| finish.is_ok()) {

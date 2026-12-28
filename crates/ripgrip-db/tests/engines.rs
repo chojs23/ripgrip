@@ -2831,6 +2831,20 @@ for_each_engine!(
     stops_queries_and_sessions,
 );
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn changes_without_autocommit_wait_for_a_commit() {
+    for server in [Server::Mysql, Server::Mariadb] {
+        let fixture = Fixture::new(server).await;
+        let mut session = fixture.shop().await;
+        run(&mut session, "SET autocommit = 0").await;
+        run(&mut session, "DELETE FROM customers").await;
+        assert!(session.in_transaction(), "{server:?}");
+        session.commit().await.unwrap();
+        assert!(!session.in_transaction(), "{server:?}");
+    }
+}
+
 /// There a statement can open a transaction that the app has not started. Starting another one would commit it.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]
