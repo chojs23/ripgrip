@@ -1568,6 +1568,27 @@ async fn sqlite_changes_columns_and_keeps_the_rest_of_a_table() {
     assert_eq!(found, [[Some("named,sqlite_autoindex_stock_1,stock,stock_amount".to_owned())]]);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn sqlite_lets_go_of_a_foreign_key_that_rows_break() {
+    let fixture = Fixture::new(Server::Sqlite).await;
+    let mut session = fixture.session().await;
+    for sql in [
+        "PRAGMA foreign_keys = OFF",
+        "CREATE TABLE people (id INTEGER PRIMARY KEY)",
+        "CREATE TABLE pets (id INTEGER PRIMARY KEY, owner INT REFERENCES people)",
+        "INSERT INTO pets VALUES (1, 7)",
+    ] {
+        run(&mut session, sql).await;
+    }
+    let structure = session.structure("main").await.unwrap();
+    let stored = structure.objects.iter().find(|object| object.name == "pets").unwrap();
+    let old = structure.schema.tables.iter().find(|table| table.name == "pets").unwrap();
+    let design = Design { foreign_keys: Vec::new(), ..Design::of("main", old) };
+    session.execute(&design.rebuild(old, stored).unwrap()).await.unwrap();
+    assert_eq!(rows(&mut session, "SELECT owner FROM pets").await, [[Some("7".into())]]);
+    assert_eq!(rows(&mut session, "SELECT * FROM pragma_foreign_key_list('pets')").await, [[None; 0]; 0]);
+}
+
 /// Goes to SQLite and back, so each database is both the old and the new place.
 async fn copies_a_table_to_another_database(server: Server) {
     let engine = server.engine();

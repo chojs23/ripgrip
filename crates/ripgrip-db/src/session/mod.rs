@@ -864,13 +864,14 @@ impl Session {
         }
         // Those that were broken before are not the fault of this change.
         let broken = "SELECT count(*) FROM pragma_foreign_key_check";
-        let before = self.number(broken).await.ok();
+        let count = |number: String| number.parse::<u64>().unwrap_or_default();
+        let before = self.number(broken).await.ok().map(count);
         self.exec("BEGIN").await?;
         let result = async {
             let last = statements.len() - usize::from(statements.last().is_some_and(|sql| sql == rebuild::KEYS_ON));
             self.run_each(&statements[..last], false).await?;
             if let Some(before) = before
-                && self.number(broken).await? != before
+                && count(self.number(broken).await?) > before
             {
                 return Err(DbError::query("Rows would refer to others that do not exist, so nothing was changed"));
             }
