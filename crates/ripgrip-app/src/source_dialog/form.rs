@@ -286,7 +286,7 @@ impl SourceForm {
 
     pub fn is_complete(&self, cx: &App) -> bool {
         // Nobody should think that such an address is in use.
-        if matches!(self.url_note, Some(UrlNote::Problem(_))) {
+        if matches!(self.url_note, Some(UrlNote::Problem(_))) || self.port_problem(cx).is_some() {
             return false;
         }
         let source = self.settings(cx);
@@ -298,6 +298,14 @@ impl SourceForm {
             _ => source.host,
         };
         !place.trim().is_empty()
+    }
+
+    fn port_problem(&self, cx: &App) -> Option<String> {
+        let port = self.fields.port.read(cx).value();
+        let port = port.trim();
+        let has_port = self.source.engine.default_port() != 0 && !self.source.is_cluster;
+        let is_port = port.is_empty() || port.parse::<u16>().is_ok_and(|port| port > 0);
+        (has_port && !is_port).then(|| format!("{port} is not a port"))
     }
 
     fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -512,15 +520,17 @@ JOIN crm.customers c ON c.id = o.customer_id";
 
     fn url_row(&self, cx: &App) -> Vec<Div> {
         let (colors, url) = (palette(cx), input("URL", &self.url));
+        let problem = |text: String| icon_label(IconName::CircleAlert, text, colors.danger).into_any_element();
         let note = match &self.url_note {
-            Some(UrlNote::Problem(problem)) => {
-                icon_label(IconName::CircleAlert, problem.clone(), colors.danger).into_any_element()
-            }
+            Some(UrlNote::Problem(text)) => problem(text.clone()),
             Some(UrlNote::Unused(options)) => {
                 let text = tr!("Not used: {options}", options = options.join(", "));
                 spoken(text).text_color(colors.text_muted).into_any_element()
             }
-            None => return vec![url],
+            None => match self.port_problem(cx) {
+                Some(text) => problem(text),
+                None => return vec![url],
+            },
         };
         vec![url, row("", div().text_size(SMALL_TEXT).child(note))]
     }

@@ -253,3 +253,21 @@ fn a_console_goes_on_after_a_commit_on_a_lost_connection() {
     app.key("secondary-enter");
     app.until_ready("Commit");
 }
+
+#[test]
+fn a_data_source_needs_a_port_that_exists() {
+    let source = DataSource { name: "server".into(), port: 3307, ..DataSource::new(Engine::Mysql) };
+    let folder = tempfile::tempdir().unwrap();
+    Store::new(folder.path()).save_sources(&[source]).unwrap();
+    let mut app = Driver::start(folder);
+    app.choose_in_menu(Role::TreeItem, "server", "Properties…");
+    app.click_field("Port");
+    app.key("secondary-a");
+    app.type_text("330700");
+    app.until_label("330700 is not a port");
+    app.screenshot("sources port");
+    assert_eq!(app.until_role(Role::Button, "OK").disabled(), Some(true));
+    app.key("backspace");
+    app.click("OK");
+    assert_eq!(Store::new(app.folder.path()).load_sources().unwrap()[0].port, 33070);
+}
