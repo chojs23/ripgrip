@@ -381,11 +381,10 @@ fn open_menu(
         Target::Object(object) => {
             let is_table = matches!(object.kind, ObjectKind::Table(_));
             let statements = statements(source, object, workspace.read(cx), cx);
+            let call = template::call(engine, workspace.read(cx).catalog(source), object);
             menu.when(is_table, |menu| menu.item(item(tr!("Open Data"), open_object(source, object))))
                 .when_some(beside, PopupMenu::item)
-                .when_some(template::call(engine, object), |menu, sql| {
-                    menu.item(item(tr!("Call in Console"), Action::NewQuery { source, sql }))
-                })
+                .when_some(call, |menu, sql| menu.item(item(tr!("Call in Console"), Action::NewQuery { source, sql })))
                 .when(!statements.is_empty(), |menu| {
                     let emit = emit.clone();
                     menu.submenu(tr!("New Statement"), window, cx, move |menu, _, _| {

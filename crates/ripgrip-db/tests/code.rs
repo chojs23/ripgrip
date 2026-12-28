@@ -279,7 +279,12 @@ fn stock() -> Catalog {
     let indexes = vec![index("stock_made", "made")];
     let schema = &mut catalog.schemas[0];
     schema.tables.push(Table { indexes, ..table("stock", columns, Vec::new()) });
-    let routine = |name: &str, arguments: &str, kind| Routine { name: name.into(), arguments: arguments.into(), kind };
+    let routine = |name: &str, arguments: &str, kind| Routine {
+        name: name.into(),
+        arguments: arguments.into(),
+        kind,
+        is_table: false,
+    };
     schema.routines = vec![
         routine("tax", "price numeric, rate numeric", RoutineKind::Function),
         routine("restock", "code text", RoutineKind::Procedure),

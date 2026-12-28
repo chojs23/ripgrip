@@ -3669,20 +3669,25 @@ async fn postgres_shows_any_type_as_text() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]
 async fn calls_routines() {
-    let postgres = [
+    let postgres = vec![
         "CREATE FUNCTION half(n int, OUT h int) LANGUAGE sql AS 'SELECT n / 2'",
         "CREATE PROCEDURE add_up(a int, INOUT b int) LANGUAGE plpgsql AS 'BEGIN b := a + b; END'",
     ];
-    let mysql = [
+    let mysql = vec![
         "CREATE FUNCTION half(n int) RETURNS int DETERMINISTIC RETURN n DIV 2",
         "CREATE PROCEDURE add_up(a int, INOUT b int) SET b = a + b",
     ];
-    let mssql = [
+    let mssql = vec![
         "CREATE FUNCTION half(@n int) RETURNS int AS BEGIN RETURN @n / 2 END",
+        "CREATE FUNCTION thirds(@n int) RETURNS TABLE AS RETURN (SELECT @n / 3 AS third)",
         "CREATE PROCEDURE add_up @a int, @b int OUTPUT AS SET @b = @a + 20",
     ];
-    let servers =
-        [(Server::Postgres, postgres), (Server::Mysql, mysql), (Server::Mariadb, mysql), (Server::Mssql, mssql)];
+    let servers = [
+        (Server::Postgres, postgres),
+        (Server::Mysql, mysql.clone()),
+        (Server::Mariadb, mysql),
+        (Server::Mssql, mssql),
+    ];
     for (server, create) in servers {
         let engine = server.engine();
         let fixture = Fixture::new(server).await;
@@ -3691,11 +3696,15 @@ async fn calls_routines() {
             run(&mut session, sql).await;
         }
         let catalog = session.introspect().await.unwrap();
-        for (name, expected) in [("half", "10"), ("add_up", "40")] {
-            let routine = catalog.schema(&fixture.schema).unwrap().routines.iter().find(|r| r.name == name).unwrap();
+        for routine in &catalog.schema(&fixture.schema).unwrap().routines {
+            let (name, expected) = match routine.name.as_str() {
+                "half" => ("half", "10"),
+                "thirds" => ("thirds", "6"),
+                _ => ("add_up", "40"),
+            };
             let kind = ObjectKind::Routine { kind: routine.kind, arguments: routine.arguments.clone() };
             let object = DbObject { schema: fixture.schema.clone(), name: name.into(), kind };
-            let sql = template::call(engine, &object).unwrap();
+            let sql = template::call(engine, Some(&catalog), &object).unwrap();
             let sql = sql.replace(":n", "20").replace(":a", "20").replace(":b", "20");
             let mut statements: Vec<&str> =
                 ripgrip_sql::split(&sql, engine.dialect()).into_iter().map(|found| &sql[found.range]).collect();

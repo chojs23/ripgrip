@@ -19,7 +19,7 @@ pub fn split_list(text: &str) -> Vec<&str> {
 
 /// Calls a routine, with a parameter such as `:customer` for each argument. The app asks
 /// for their values before it runs the SQL. `None` if the object is not a routine.
-pub fn call(engine: Engine, object: &DbObject) -> Option<String> {
+pub fn call(engine: Engine, catalog: Option<&Catalog>, object: &DbObject) -> Option<String> {
     let ObjectKind::Routine { kind, arguments } = &object.kind else { return None };
     let routine = path(engine, &object.schema, &object.name);
     let (mut before, mut values, mut after) = (String::new(), Vec::new(), Vec::new());
@@ -59,11 +59,15 @@ pub fn call(engine: Engine, object: &DbObject) -> Option<String> {
         }
     }
     let values = values.join(", ");
+    let schema = catalog.and_then(|catalog| catalog.schema(&object.schema));
+    let is_table = schema
+        .is_some_and(|schema| schema.routines.iter().any(|routine| routine.is_table && routine.name == object.name));
     let call = match (kind, engine) {
         (RoutineKind::Procedure, Engine::SqlServer) => format!("EXEC {routine} {values}").trim_end().to_owned(),
         (RoutineKind::Procedure, _) => format!("CALL {routine}({values})"),
         // This also shows the columns of a function that returns rows.
         (RoutineKind::Function, Engine::Postgres | Engine::Cockroach) => format!("SELECT * FROM {routine}({values})"),
+        (RoutineKind::Function, _) if is_table => format!("SELECT * FROM {routine}({values})"),
         (RoutineKind::Function, _) => format!("SELECT {routine}({values})"),
     };
     let after = if after.is_empty() { String::new() } else { format!("\nSELECT {};", after.join(", ")) };

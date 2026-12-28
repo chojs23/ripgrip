@@ -141,6 +141,8 @@ pub struct Routine {
     /// Such as `a integer, OUT b text`.
     pub arguments: String,
     pub kind: RoutineKind,
+    /// Stands in `FROM`, and nowhere else. Only SQL Server tells such functions apart.
+    pub is_table: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -377,7 +379,8 @@ impl Assembler {
         for row in rows {
             if let Some(schema) = self.schemas.iter_mut().find(|s| s.name == text(row, 0)) {
                 let kind = if flag(row, 3) { RoutineKind::Procedure } else { RoutineKind::Function };
-                schema.routines.push(Routine { name: text(row, 1), arguments: text(row, 2), kind });
+                let (name, arguments) = (text(row, 1), text(row, 2));
+                schema.routines.push(Routine { name, arguments, kind, is_table: flag(row, 4) });
             }
         }
     }
@@ -698,7 +701,8 @@ fn mssql() -> CatalogQueries {
                            FROM sys.parameters c JOIN sys.types t ON t.user_type_id = c.user_type_id
                            WHERE c.object_id = o.object_id AND c.parameter_id > 0 ORDER BY c.parameter_id
                            FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 2, ''),
-                    CASE WHEN o.type IN ('P', 'PC') THEN 1 ELSE 0 END
+                    CASE WHEN o.type IN ('P', 'PC') THEN 1 ELSE 0 END,
+                    CASE WHEN o.type IN ('IF', 'TF', 'FT') THEN 1 ELSE 0 END
              FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id
              WHERE o.type IN ('P', 'PC', 'FN', 'IF', 'TF', 'FS', 'FT') AND {visible} ORDER BY 1, 2"
         )),

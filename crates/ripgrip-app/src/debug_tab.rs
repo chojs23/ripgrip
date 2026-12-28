@@ -123,7 +123,7 @@ impl DebugTab {
         cx: &mut Context<Self>,
     ) -> Self {
         let engine = source.engine;
-        let call = template::call(engine, &object).unwrap_or_default();
+        let call = template::call(engine, workspace.read(cx).catalog(source.id), &object).unwrap_or_default();
         let call = cx.new(|cx| SqlEditor::new(call, source.id, engine, workspace, window, cx));
         let code = cx.new(|cx| SqlEditor::viewer(source.id, engine, workspace, window, cx));
         let [variables, frames] = ["variables", "frames"]
