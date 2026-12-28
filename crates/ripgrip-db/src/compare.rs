@@ -207,8 +207,14 @@ impl Comparison {
         let views = self.target.objects.iter().rev().filter(is_dropped).map(|object| site.drop(object));
         steps.unlink = views.chain(steps.unlink).collect();
         self.drop_tables(&gone, &mut steps);
+        // Only CockroachDB keeps a table as long as a routine names it.
+        let holds_table = |object: &Object| {
+            let names = names(&object.sql, site.engine.dialect());
+            let is_named = |other: &&Object| other.kind == Kind::Table && names.contains(&other.name.to_lowercase());
+            site.engine == Engine::Cockroach && object.kind.is_routine() && gone.iter().any(|other| is_named(other))
+        };
         for object in gone.iter().rev().filter(|object| object.kind != Kind::Table && !object.kind.is_view()) {
-            steps.clean.push(site.drop(object));
+            if holds_table(object) { &mut steps.unlink } else { &mut steps.clean }.push(site.drop(object));
         }
         self.free_keys(&gone, &mut steps);
         steps.into_statements(site)
@@ -250,10 +256,16 @@ impl Comparison {
         found
     }
 
-    /// A table can only go after those that refer to it.
+    /// A table can only go after those that refer to it. PostgreSQL finds that order by itself in a list, also
+    /// for partitions and for tables that inherit from others.
     fn drop_tables(&self, gone: &[&Object], steps: &mut Steps) {
         let site = self.site();
         let mut left: Vec<&Object> = gone.iter().copied().filter(|object| object.kind == Kind::Table).collect();
+        if site.engine.is_postgres_like() && !left.is_empty() {
+            let names: Vec<String> = left.iter().map(|table| site.name(&table.name)).collect();
+            steps.remove.push(format!("DROP TABLE {}", names.join(", ")));
+            return;
+        }
         let refers = |from: &Object, to: &Object| {
             let table = self.target.schema.tables.iter().find(|table| table.name == from.name);
             from.name != to.name

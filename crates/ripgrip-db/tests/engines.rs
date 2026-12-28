@@ -1807,7 +1807,15 @@ async fn makes_a_schema_like_another(server: Server) {
     let (newer, older) = (Fixture::new(server).await, Fixture::new(server).await);
     let (mut model, mut target) = (newer.shop().await, older.shop().await);
     run(&mut target, "ALTER TABLE customers ADD COLUMN old INT").await;
-    run(&mut target, "CREATE TABLE gone (id INT PRIMARY KEY)").await;
+    if engine == Engine::Postgres {
+        run(&mut target, "CREATE TABLE gone (id INT PRIMARY KEY) PARTITION BY LIST (id)").await;
+        run(&mut target, "CREATE TABLE gone_1 PARTITION OF gone DEFAULT").await;
+    } else {
+        run(&mut target, "CREATE TABLE gone (id INT PRIMARY KEY)").await;
+    }
+    if engine == Engine::Cockroach {
+        run(&mut target, "CREATE FUNCTION those() RETURNS INT LANGUAGE sql AS 'SELECT count(*) FROM gone'").await;
+    }
     run(&mut model, "ALTER TABLE customers ADD COLUMN level INT DEFAULT 3").await;
     run(&mut model, "CREATE VIEW biggest AS SELECT id FROM big_orders WHERE total > 1000").await;
     run(&mut model, "CREATE TABLE tags (name VARCHAR(20) PRIMARY KEY, CONSTRAINT named CHECK (name <> ''))").await;
