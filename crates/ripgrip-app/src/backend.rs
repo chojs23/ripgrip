@@ -10,19 +10,21 @@ mod reach;
 
 use std::{
     ops::Deref,
+    panic::AssertUnwindSafe,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
+use futures_util::FutureExt as _;
 use gpui_kit::{App, AppContext as _, Context, Entity, Task, Window as UiWindow};
 use ripgrip_db::{
-    Canceller, Catalog, Credentials, DataSource, DbError, DbObject, ErrorKind, Finish, LogEntry, MemorySecrets,
-    Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Store, Table, Times,
-    Tunnels, VirtualKeys, Window,
+    Canceller, Catalog, Credentials, DataSource, DbError, DbObject, ErrorKind, Finish, LogEntry, LogStep,
+    MemorySecrets, Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Store,
+    Table, Times, Tunnels, VirtualKeys, Window,
     change::ModuleText,
     channels::Heard,
     checkup::Checkup,
@@ -204,23 +206,23 @@ impl Backend {
 
     pub fn introspect(&self, source: &DataSource) -> Job<Result<Catalog>> {
         let (source, access) = (source.clone(), self.access.clone());
-        self.spawn(async move { connect(&source, &access).await?.introspect().await })
+        self.ask(async move { connect(&source, &access).await?.introspect().await })
     }
 
     pub fn ddl(&self, source: &DataSource, object: &DbObject) -> Job<Result<String>> {
         let (source, object, access) = (source.clone(), object.clone(), self.access.clone());
-        self.spawn(async move { connect(&source, &access).await?.ddl(&object).await })
+        self.ask(async move { connect(&source, &access).await?.ddl(&object).await })
     }
 
     pub fn module_text(&self, source: &DataSource, object: &DbObject) -> Job<Result<ModuleText>> {
         let (source, object, access) = (source.clone(), object.clone(), self.access.clone());
-        self.spawn(async move { connect(&source, &access).await?.module_text(&object).await })
+        self.ask(async move { connect(&source, &access).await?.module_text(&object).await })
     }
 
     /// The SQL of several objects, one below the other.
     pub fn ddl_of_all(&self, source: &DataSource, objects: Vec<DbObject>) -> Job<Result<String>> {
         let (source, access) = (source.clone(), self.access.clone());
-        self.spawn(async move {
+        self.ask(async move {
             let mut session = connect(&source, &access).await?;
             let mut all = Vec::new();
             for object in &objects {
@@ -232,13 +234,13 @@ impl Backend {
 
     pub fn structure(&self, source: &DataSource, schema: &str) -> Job<Result<Structure>> {
         let (source, schema, access) = (source.clone(), schema.to_owned(), self.access.clone());
-        self.spawn(async move { connect(&source, &access).await?.structure(&schema).await })
+        self.ask(async move { connect(&source, &access).await?.structure(&schema).await })
     }
 
     /// Looks in the AWS account that this data source for DynamoDB belongs to.
     pub fn find_in_cloud(&self, account: &DataSource, regions: Vec<String>) -> Job<Result<Found>> {
         let (account, access) = (account.clone(), self.access.clone());
-        self.spawn(async move {
+        self.ask(async move {
             let (credentials, proxy) = way_in(&account, Credentials::default(), &access).await?;
             cloud::find(&account, &regions, credentials.password.as_deref(), proxy.as_ref()).await
         })
@@ -254,22 +256,22 @@ impl Backend {
     }
 
     pub fn ask_program(&self, path: PathBuf) -> Job<Result<Installed>> {
-        self.spawn(async move { Installed::ask(&path).await })
+        self.ask(async move { Installed::ask(&path).await })
     }
 
     pub fn grants(&self, source: &DataSource, on: Securable) -> Job<Result<Grants>> {
         let (source, access) = (source.clone(), self.access.clone());
-        self.spawn(async move { connect(&source, &access).await?.grants(&on).await })
+        self.ask(async move { connect(&source, &access).await?.grants(&on).await })
     }
 
     pub fn roles(&self, source: &DataSource) -> Job<Result<Roles>> {
         let (source, access) = (source.clone(), self.access.clone());
-        self.spawn(async move { connect(&source, &access).await?.roles().await })
+        self.ask(async move { connect(&source, &access).await?.roles().await })
     }
 
     pub fn holdings(&self, source: &DataSource, grantee: Grantee) -> Job<Result<Vec<Holding>>> {
         let (source, access) = (source.clone(), self.access.clone());
-        self.spawn(async move { connect(&source, &access).await?.holdings(&grantee).await })
+        self.ask(async move { connect(&source, &access).await?.holdings(&grantee).await })
     }
 
     /// Reads the start of a file that is going to be imported.
@@ -299,7 +301,7 @@ impl Backend {
     /// Tries a data source that is still being edited, so the typed passwords are not saved.
     pub fn test(&self, source: &DataSource, typed: Credentials) -> Job<Result<Tested>> {
         let (source, access) = (source.clone(), self.access.clone());
-        self.spawn(async move {
+        self.ask(async move {
             let started = Instant::now();
             let mut session = connect_with(&source, typed, &access).await?;
             let connected = started.elapsed();
@@ -308,6 +310,10 @@ impl Backend {
             let server = session.server().await.unwrap_or_else(|_| source.engine.label().to_owned());
             Ok(Tested { server, connected, answered: started.elapsed() })
         })
+    }
+
+    fn ask<T: Send + 'static>(&self, task: impl Future<Output = Result<T>> + Send + 'static) -> Job<Result<T>> {
+        self.spawn(async move { caught(task).await? })
     }
 
     fn spawn<T: Send + 'static>(&self, task: impl Future<Output = T> + Send + 'static) -> Job<T> {
@@ -386,6 +392,7 @@ impl Backend {
             access: self.access.clone(),
             session: None,
             loss: None,
+            reached: 0,
             manual: false,
             events: sender,
             writer: journal.read(cx).writer(source, stopper.clone()),
@@ -394,6 +401,12 @@ impl Backend {
         self.runtime.spawn(actor.run(inbox));
         (SessionHandle { commands, stopper, journal, _events: Task::ready(()) }, events)
     }
+}
+
+/// Makes an error of a mistake in this app. Otherwise the one who asked would wait for an answer forever.
+async fn caught<T>(work: impl Future<Output = T>) -> Result<T> {
+    let broken = "This stopped because of a mistake in ripgrip. The log file has more about it.";
+    AssertUnwindSafe(work).catch_unwind().await.map_err(|_| DbError::new(ErrorKind::Connection, broken))
 }
 
 async fn connect(source: &DataSource, access: &Arc<Access>) -> Result<Session> {
@@ -470,6 +483,7 @@ async fn saved_password(id: Uuid, secret: Secret, access: &Arc<Access>) -> Resul
     Ok(saved)
 }
 
+#[derive(Clone)]
 pub enum Command {
     /// Runs statements in order and stops at the first error.
     Run {
@@ -593,6 +607,7 @@ pub enum Command {
 }
 
 /// What an export writes.
+#[derive(Clone)]
 pub enum Rows {
     OfQuery(String),
     OfRedis(Browse),
@@ -811,6 +826,8 @@ struct Actor {
     /// More than the connection was lost while there was nothing to do. The next command has to say
     /// so, as it could otherwise run in another database than the user thinks.
     loss: Option<DbError>,
+    /// The statement of the command that runs now, or that has run last.
+    reached: usize,
     manual: bool,
     stopper: Stopper,
     events: mpsc::UnboundedSender<Event>,
@@ -821,232 +838,253 @@ impl Actor {
     async fn run(mut self, mut inbox: mpsc::UnboundedReceiver<Command>) {
         while let Some(command) = self.next(&mut inbox).await {
             self.stopper.set_busy(true);
-            match command {
-                Command::Run { statements, window, afresh, keeper } => {
-                    // Without a new place for its rows, there is no session either.
-                    if afresh && self.session.as_mut().is_some_and(|session| session.forget_rows().is_err()) {
-                        self.session = None;
-                    }
-                    self.run_all(statements, window, keeper).await;
+            self.reached = 0;
+            let (again, started) = (command.clone(), Instant::now());
+            if let Err(mut error) = caught(self.work_on(command)).await {
+                if let Some(loss) = self.session.as_ref().and_then(Session::loss) {
+                    error.message.push_str(&format!("\n{loss}"));
                 }
-                Command::Search { statements, window, time, stop } => {
-                    self.search(statements, window, time, &stop).await;
-                }
-                Command::Explain { statements, analyze } => self.explain_all(statements, analyze).await,
-                Command::Apply { statements, keeper } => {
-                    let result = match (self.session().await, keeper) {
-                        (Ok(session), Some(keeper)) => session.apply_keeping(&statements, &keeper).await,
-                        (Ok(session), None) => session.apply(&statements).await.map(|()| None),
-                        (Err(error), _) => Err(error),
-                    };
-                    let result = result.map(|kept| self.tell_kept(kept));
-                    self.applied(result);
-                }
-                Command::ChangeKey(edit) => {
-                    let result = match self.session().await {
-                        Ok(session) => session.change_key(&edit).await,
-                        Err(error) => Err(error),
-                    };
-                    self.applied(result);
-                }
-                Command::ReadFolders(from) => {
-                    let result = match self.session().await {
-                        Ok(session) => session.key_folders(from).await,
-                        Err(error) => Err(error),
-                    };
-                    self.drop_broken(&result);
-                    self.emit(Event::Folders(result));
-                }
-                Command::MeasureKeys(found, most) => {
-                    let result = match self.session().await {
-                        Ok(session) => session.key_memory(*found, most).await.map(Box::new),
-                        Err(error) => Err(error),
-                    };
-                    self.drop_broken(&result);
-                    self.emit(Event::KeysMeasured(result));
-                }
-                Command::FindRelated(rows, keys) => {
-                    let progress = self.progress(Arc::default());
-                    let result = match self.session().await {
-                        Ok(session) => session.find_related(&rows, &keys, progress).await.map(Box::new),
-                        Err(error) => Err(error),
-                    };
-                    // It has settings now that only fit such a search.
+                // Nobody knows what the session is in the middle of. Without one, the same command does nothing but
+                // tell the error, in the way that its tab waits for.
+                self.forget_session();
+                let answer = Err(error.message.clone());
+                self.writer.write(Note::Step(LogStep::Ended {
+                    at: SystemTime::now(),
+                    took: started.elapsed(),
+                    answer,
+                }));
+                self.loss = Some(error);
+                let _ = caught(self.work_on(again)).await;
+            }
+        }
+    }
+
+    async fn work_on(&mut self, command: Command) {
+        match command {
+            Command::Run { statements, window, afresh, keeper } => {
+                // Without a new place for its rows, there is no session either.
+                if afresh && self.session.as_mut().is_some_and(|session| session.forget_rows().is_err()) {
                     self.session = None;
-                    self.emit(Event::RelatedFound(result));
                 }
-                Command::Learn(table) => {
-                    let result = match self.session().await {
-                        Ok(session) => session.learn(&table.schema, &table.name).await.map(Box::new),
-                        Err(error) => Err(error),
-                    };
-                    self.drop_broken(&result);
-                    self.emit(Event::Learned(result));
+                self.run_all(statements, window, keeper).await;
+            }
+            Command::Search { statements, window, time, stop } => {
+                self.search(statements, window, time, &stop).await;
+            }
+            Command::Explain { statements, analyze } => self.explain_all(statements, analyze).await,
+            Command::Apply { statements, keeper } => {
+                let result = match (self.session().await, keeper) {
+                    (Ok(session), Some(keeper)) => session.apply_keeping(&statements, &keeper).await,
+                    (Ok(session), None) => session.apply(&statements).await.map(|()| None),
+                    (Err(error), _) => Err(error),
+                };
+                let result = result.map(|kept| self.tell_kept(kept));
+                self.applied(result);
+            }
+            Command::ChangeKey(edit) => {
+                let result = match self.session().await {
+                    Ok(session) => session.change_key(&edit).await,
+                    Err(error) => Err(error),
+                };
+                self.applied(result);
+            }
+            Command::ReadFolders(from) => {
+                let result = match self.session().await {
+                    Ok(session) => session.key_folders(from).await,
+                    Err(error) => Err(error),
+                };
+                self.drop_broken(&result);
+                self.emit(Event::Folders(result));
+            }
+            Command::MeasureKeys(found, most) => {
+                let result = match self.session().await {
+                    Ok(session) => session.key_memory(*found, most).await.map(Box::new),
+                    Err(error) => Err(error),
+                };
+                self.drop_broken(&result);
+                self.emit(Event::KeysMeasured(result));
+            }
+            Command::FindRelated(rows, keys) => {
+                let progress = self.progress(Arc::default());
+                let result = match self.session().await {
+                    Ok(session) => session.find_related(&rows, &keys, progress).await.map(Box::new),
+                    Err(error) => Err(error),
+                };
+                // It has settings now that only fit such a search.
+                self.session = None;
+                self.emit(Event::RelatedFound(result));
+            }
+            Command::Learn(table) => {
+                let result = match self.session().await {
+                    Ok(session) => session.learn(&table.schema, &table.name).await.map(Box::new),
+                    Err(error) => Err(error),
+                };
+                self.drop_broken(&result);
+                self.emit(Event::Learned(result));
+            }
+            Command::Listen(names) => self.listen(&names).await,
+            Command::ReadChannels => {
+                let result = match self.session().await {
+                    Ok(session) => session.channels().await,
+                    Err(error) => Err(error),
+                };
+                self.drop_broken(&result);
+                self.emit(Event::Channels(result));
+            }
+            Command::Publish { channel, text } => {
+                let result = match self.session().await {
+                    Ok(session) => session.publish(&channel, &text).await,
+                    Err(error) => Err(error),
+                };
+                self.drop_broken(&result);
+                self.emit(Event::Published(result));
+            }
+            Command::ReadGroups { key, group } => {
+                let result = match self.session().await {
+                    Ok(session) => session.stream_groups(&key, group.as_deref()).await,
+                    Err(error) => Err(error),
+                };
+                self.drop_broken(&result);
+                self.emit(Event::Groups(result));
+            }
+            Command::ReadStatus => {
+                let result = match self.session().await {
+                    Ok(session) => session.status().await,
+                    Err(error) => Err(error),
+                };
+                self.drop_broken(&result);
+                self.emit(Event::Status(result));
+            }
+            Command::CheckUp(catalog) => {
+                let result = match self.session().await {
+                    Ok(session) => session.checkup(&catalog).await,
+                    Err(error) => Err(error),
+                };
+                self.drop_broken(&result);
+                self.emit(Event::CheckedUp(result));
+            }
+            Command::Weigh(tables) => {
+                let times = self.source.times;
+                let result = match self.session().await {
+                    Ok(session) => times.limit(session.canceller(), session.table_sizes(&tables)).await,
+                    Err(error) => Err(error),
+                };
+                self.drop_broken(&result);
+                self.emit(Event::Weighed(result));
+            }
+            Command::Summarize(subject) => {
+                let times = self.source.times;
+                let result = match self.session().await {
+                    Ok(session) => times.limit(session.canceller(), session.summarize(&subject)).await,
+                    Err(error) => Err(error),
+                };
+                self.drop_broken(&result);
+                self.emit(Event::Summarized(result));
+            }
+            Command::FindChoices { from, search } => {
+                let times = self.source.times;
+                let result = match self.session().await {
+                    Ok(session) => times.limit(session.canceller(), session.choices(&from, &search)).await,
+                    Err(error) => Err(error),
+                };
+                self.drop_broken(&result);
+                self.emit(Event::ChoicesFound(result));
+            }
+            Command::Stop { sessions, stop } => {
+                let result = match self.session().await {
+                    Ok(session) => session.stop(&sessions, stop).await,
+                    Err(error) => Err(error),
+                };
+                self.drop_broken(&result);
+                self.emit(Event::Stopped { stop, result });
+            }
+            Command::DescribeKey { key, kind } => {
+                let result = match self.session().await {
+                    Ok(session) => session.key_facts(&key, kind).await,
+                    Err(error) => Err(error),
+                };
+                self.drop_broken(&result);
+                if let Ok(facts) = result {
+                    self.emit(Event::KeyDescribed { key, facts });
                 }
-                Command::Listen(names) => self.listen(&names).await,
-                Command::ReadChannels => {
-                    let result = match self.session().await {
-                        Ok(session) => session.channels().await,
-                        Err(error) => Err(error),
-                    };
-                    self.drop_broken(&result);
-                    self.emit(Event::Channels(result));
-                }
-                Command::Publish { channel, text } => {
-                    let result = match self.session().await {
-                        Ok(session) => session.publish(&channel, &text).await,
-                        Err(error) => Err(error),
-                    };
-                    self.drop_broken(&result);
-                    self.emit(Event::Published(result));
-                }
-                Command::ReadGroups { key, group } => {
-                    let result = match self.session().await {
-                        Ok(session) => session.stream_groups(&key, group.as_deref()).await,
-                        Err(error) => Err(error),
-                    };
-                    self.drop_broken(&result);
-                    self.emit(Event::Groups(result));
-                }
-                Command::ReadStatus => {
-                    let result = match self.session().await {
-                        Ok(session) => session.status().await,
-                        Err(error) => Err(error),
-                    };
-                    self.drop_broken(&result);
-                    self.emit(Event::Status(result));
-                }
-                Command::CheckUp(catalog) => {
-                    let result = match self.session().await {
-                        Ok(session) => session.checkup(&catalog).await,
-                        Err(error) => Err(error),
-                    };
-                    self.drop_broken(&result);
-                    self.emit(Event::CheckedUp(result));
-                }
-                Command::Weigh(tables) => {
-                    let times = self.source.times;
-                    let result = match self.session().await {
-                        Ok(session) => times.limit(session.canceller(), session.table_sizes(&tables)).await,
-                        Err(error) => Err(error),
-                    };
-                    self.drop_broken(&result);
-                    self.emit(Event::Weighed(result));
-                }
-                Command::Summarize(subject) => {
-                    let times = self.source.times;
-                    let result = match self.session().await {
-                        Ok(session) => times.limit(session.canceller(), session.summarize(&subject)).await,
-                        Err(error) => Err(error),
-                    };
-                    self.drop_broken(&result);
-                    self.emit(Event::Summarized(result));
-                }
-                Command::FindChoices { from, search } => {
-                    let times = self.source.times;
-                    let result = match self.session().await {
-                        Ok(session) => times.limit(session.canceller(), session.choices(&from, &search)).await,
-                        Err(error) => Err(error),
-                    };
-                    self.drop_broken(&result);
-                    self.emit(Event::ChoicesFound(result));
-                }
-                Command::Stop { sessions, stop } => {
-                    let result = match self.session().await {
-                        Ok(session) => session.stop(&sessions, stop).await,
-                        Err(error) => Err(error),
-                    };
-                    self.drop_broken(&result);
-                    self.emit(Event::Stopped { stop, result });
-                }
-                Command::DescribeKey { key, kind } => {
-                    let result = match self.session().await {
-                        Ok(session) => session.key_facts(&key, kind).await,
-                        Err(error) => Err(error),
-                    };
-                    self.drop_broken(&result);
-                    if let Ok(facts) = result {
-                        self.emit(Event::KeyDescribed { key, facts });
-                    }
-                }
-                Command::MakeKey { name, commands } => {
-                    let result = match self.session().await {
-                        Ok(session) => session.make_key(name.as_bytes(), &commands).await,
-                        Err(error) => Err(error),
-                    };
-                    self.applied(result);
-                }
-                Command::Execute(statements) => {
-                    let result = match self.session().await {
-                        Ok(session) => session.execute(&statements).await,
-                        Err(error) => Err(error),
-                    };
-                    self.applied(result);
-                }
-                Command::Count(sql) => {
-                    let result = self.count(&sql).await;
-                    self.drop_broken(&result);
-                    self.emit(Event::Counted(result));
-                }
-                Command::Browse { browse, window } => {
-                    let result = match self.session().await {
-                        Ok(session) => session.browse(&browse, window).await,
-                        Err(error) => Err(error),
-                    };
-                    let notices = self.session.as_mut().map(Session::take_notices).unwrap_or_default();
-                    self.drop_broken(&result);
-                    self.emit(Event::Browsed { result, notices });
-                }
-                Command::Export { rows, table, format, path } => {
-                    let result = self.export(&rows, &table, format, &path).await.map(|outcome| (path, outcome));
-                    self.drop_broken(&result);
-                    self.emit(Event::Exported(result));
-                }
-                Command::CompareRows { comparison, model, stop } => {
-                    let progress = self.progress(stop);
-                    let found = self.compare_rows(&comparison, &model, progress).await;
-                    self.emit(Event::Compared(Box::new(found.map(|found| (*comparison, found)))));
-                }
-                Command::FindUndo { store, change, table, with_newer } => {
-                    let source = self.source.clone();
-                    let result = match self.session().await {
-                        Ok(session) => session.find_undo(&store, &source, &change, &table, with_newer).await,
-                        Err(error) => Err(error),
-                    };
-                    self.drop_broken(&result);
-                    self.emit(Event::UndoFound(Box::new(result)));
-                }
-                Command::Work { work, stop } => {
-                    let progress = self.progress(stop);
-                    let result = self.work(&work, progress).await;
-                    self.drop_broken(&result);
-                    self.emit(Event::WorkDone(result));
-                }
-                Command::SetManual(manual) => {
-                    self.manual = manual;
-                    // Without a connection, `session` applies the mode on connecting.
-                    let result = match &mut self.session {
-                        Some(session) => session.set_manual(manual).await,
-                        None => Ok(()),
-                    };
-                    self.emit_transaction(result);
-                }
-                Command::SetTimes(times) => self.source.times = times,
-                Command::Commit => {
-                    let result = match &mut self.session {
-                        Some(session) => session.commit().await,
-                        // There may have been something to commit.
-                        None => self.loss.take().map_or(Ok(()), Err),
-                    };
-                    self.emit_transaction(result);
-                }
-                Command::Rollback => {
-                    let result = match &mut self.session {
-                        Some(session) => session.rollback().await,
-                        None => Ok(()),
-                    };
-                    self.emit_transaction(result);
-                }
+            }
+            Command::MakeKey { name, commands } => {
+                let result = match self.session().await {
+                    Ok(session) => session.make_key(name.as_bytes(), &commands).await,
+                    Err(error) => Err(error),
+                };
+                self.applied(result);
+            }
+            Command::Execute(statements) => {
+                let result = match self.session().await {
+                    Ok(session) => session.execute(&statements).await,
+                    Err(error) => Err(error),
+                };
+                self.applied(result);
+            }
+            Command::Count(sql) => {
+                let result = self.count(&sql).await;
+                self.drop_broken(&result);
+                self.emit(Event::Counted(result));
+            }
+            Command::Browse { browse, window } => {
+                let result = match self.session().await {
+                    Ok(session) => session.browse(&browse, window).await,
+                    Err(error) => Err(error),
+                };
+                let notices = self.session.as_mut().map(Session::take_notices).unwrap_or_default();
+                self.drop_broken(&result);
+                self.emit(Event::Browsed { result, notices });
+            }
+            Command::Export { rows, table, format, path } => {
+                let result = self.export(&rows, &table, format, &path).await.map(|outcome| (path, outcome));
+                self.drop_broken(&result);
+                self.emit(Event::Exported(result));
+            }
+            Command::CompareRows { comparison, model, stop } => {
+                let progress = self.progress(stop);
+                let found = self.compare_rows(&comparison, &model, progress).await;
+                self.emit(Event::Compared(Box::new(found.map(|found| (*comparison, found)))));
+            }
+            Command::FindUndo { store, change, table, with_newer } => {
+                let source = self.source.clone();
+                let result = match self.session().await {
+                    Ok(session) => session.find_undo(&store, &source, &change, &table, with_newer).await,
+                    Err(error) => Err(error),
+                };
+                self.drop_broken(&result);
+                self.emit(Event::UndoFound(Box::new(result)));
+            }
+            Command::Work { work, stop } => {
+                let progress = self.progress(stop);
+                let result = self.work(&work, progress).await;
+                self.drop_broken(&result);
+                self.emit(Event::WorkDone(result));
+            }
+            Command::SetManual(manual) => {
+                self.manual = manual;
+                // Without a connection, `session` applies the mode on connecting.
+                let result = match &mut self.session {
+                    Some(session) => session.set_manual(manual).await,
+                    None => Ok(()),
+                };
+                self.emit_transaction(result);
+            }
+            Command::SetTimes(times) => self.source.times = times,
+            Command::Commit => {
+                let result = match &mut self.session {
+                    Some(session) => session.commit().await,
+                    // There may have been something to commit.
+                    None => self.loss.take().map_or(Ok(()), Err),
+                };
+                self.emit_transaction(result);
+            }
+            Command::Rollback => {
+                let result = match &mut self.session {
+                    Some(session) => session.rollback().await,
+                    None => Ok(()),
+                };
+                self.emit_transaction(result);
             }
         }
     }
@@ -1155,6 +1193,7 @@ impl Actor {
     ) -> std::result::Result<RowDifferences, (Uuid, DbError)> {
         let id = self.source.id;
         let here = |error| (id, error);
+        self.loss.take().map_or(Ok(()), Err).map_err(here)?;
         let target = connect(&self.source, &self.access).await.map_err(here)?;
         let model = connect(model, &self.access).await.map_err(|error| (model.id, error))?;
         compare_rows(comparison, model, target, progress).await.map_err(here)
@@ -1195,6 +1234,7 @@ impl Actor {
                 dumped
             }
             Work::Tool(run) => {
+                self.loss.take().map_or(Ok(()), Err)?;
                 let (credentials, proxy) = way_in(&self.source, Credentials::default(), &self.access).await?;
                 run.run(&self.source, &credentials, proxy.as_ref(), &self.access.tunnels, progress).await
             }
@@ -1218,7 +1258,8 @@ impl Actor {
 
     async fn run_all(&mut self, statements: Vec<String>, window: Window, keeper: Option<Keeper>) {
         let times = self.source.times;
-        for (index, sql) in statements.into_iter().enumerate() {
+        for (index, sql) in statements.into_iter().enumerate().skip(self.reached) {
+            self.reached = index;
             let started = Instant::now();
             // The one before can end right when somebody wants to stop it.
             let is_stopped = self.stopper.is_stopped();
@@ -1251,7 +1292,8 @@ impl Actor {
     }
 
     async fn search(&mut self, statements: Vec<String>, window: Window, time: Duration, stop: &AtomicBool) {
-        for (index, sql) in statements.into_iter().enumerate() {
+        for (index, sql) in statements.into_iter().enumerate().skip(self.reached) {
+            self.reached = index;
             // Nobody receives the events if the tab is closed.
             if stop.load(Ordering::Relaxed) || self.events.is_closed() {
                 break;
@@ -1277,7 +1319,8 @@ impl Actor {
 
     async fn explain_all(&mut self, statements: Vec<String>, analyze: bool) {
         let times = self.source.times;
-        for (index, sql) in statements.into_iter().enumerate() {
+        for (index, sql) in statements.into_iter().enumerate().skip(self.reached) {
+            self.reached = index;
             let result = match self.session().await {
                 Ok(session) => times.limit(session.canceller(), session.explain(&sql, analyze)).await,
                 Err(error) => Err(error),

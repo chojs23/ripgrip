@@ -1807,6 +1807,8 @@
     "The file does not end its transaction, so that was undone.": "파일이 트랜잭션을 끝내지 않아서 되돌렸습니다.",
     "{count} statements failed.": "SQL 문 {count}개가 실패했습니다.",
     "The open transaction was undone.": "끝나지 않은 트랜잭션을 되돌렸습니다.",
+    "There was an error in the transaction, so the server has undone it instead": "트랜잭션에 오류가 있어서 서버가 커밋하지 않고 되돌렸습니다",
+    "This stopped because of a mistake in ripgrip. The log file has more about it.": "ripgrip의 오류로 중단되었습니다. 자세한 내용은 로그 파일에 있습니다.",
     "Nothing was run before that.": "그 전에 실행한 것은 없습니다.",
     "What the {count} statements before that did stays.": "그 전에 실행한 SQL 문 {count}개의 결과는 그대로 남습니다.",
     "Commands of psql, such as \\connect, cannot be run": "\\connect 같은 psql 명령은 실행할 수 없습니다",

@@ -15,7 +15,7 @@ use tokio::{
     time::{interval, timeout},
 };
 
-use super::{Access, Backend, Job, connect};
+use super::{Access, Backend, Job, caught, connect};
 
 pub enum Order {
     Go(Step),
@@ -154,7 +154,7 @@ struct Run {
 
 impl Run {
     async fn run(mut self, launch: Launch) {
-        let ending = match self.debug(launch).await {
+        let ending = match caught(self.debug(launch)).await.and_then(|ending| ending) {
             Ok(ending) => ending,
             Err(error) => Ending { result: Err(error), messages: Vec::new(), is_reached: false },
         };
