@@ -35,8 +35,9 @@ impl Store {
         let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs());
         let mut lines = String::new();
         for sql in statements.iter().filter(|sql| may_be_kept(sql, dialect)) {
-            lines += &serde_json::to_string(&HistoryEntry { at, sql: sql.clone() })?;
+            // The line break comes first, so it also ends half a line that a crash has left.
             lines.push('\n');
+            lines += &serde_json::to_string(&HistoryEntry { at, sql: sql.clone() })?;
         }
         let path = self.history_path(source);
         if let Some(folder) = path.parent() {
