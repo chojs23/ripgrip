@@ -2636,24 +2636,39 @@ async fn read(reader: &mut Reader, sql: &str, limit: usize, time: Duration) -> r
 async fn a_read_only_source_leaves_the_server_as_it_is(server: Server) {
     let fixture = Fixture::new(server).await;
     let mut own = fixture.shop().await;
-    let mut session = connect(&DataSource { read_only: true, ..fixture.source.clone() }).await;
+    let is_mysql = matches!(server, Server::Mysql | Server::Mariadb);
+    // This only reads what is set for all sessions.
+    let startup = if is_mysql { "SET @global = 1, @mode = @@GLOBAL.sql_mode" } else { "" };
+    let mut session = connect(&DataSource { read_only: true, startup: startup.into(), ..fixture.source.clone() }).await;
     let customers = match server {
         Server::Sqlite | Server::Mysql | Server::Mariadb => "customers".to_owned(),
         _ => format!("{}.customers", fixture.schema),
     };
     let more: &[&str] = match server {
         Server::Sqlite => &["VACUUM"],
-        Server::Postgres => {
-            &["ALTER SYSTEM RESET work_mem", "VACUUM {}", "ANALYZE {}", "REINDEX TABLE {}", "CHECKPOINT"]
-        }
+        Server::Postgres => &[
+            "ALTER SYSTEM RESET work_mem",
+            "VACUUM {}",
+            "ANALYZE {}",
+            "REINDEX TABLE {}",
+            "CHECKPOINT",
+            "COMMIT PREPARED 'nobody'",
+        ],
         Server::Cockroach => &["SET CLUSTER SETTING sql.log.slow_query.latency_threshold = '1s'", "ANALYZE {}"],
         Server::Mysql | Server::Mariadb => &[
             "SET GLOBAL max_connections = 160",
             "SET sql_mode = '', @@global.max_connections = 160",
             "FLUSH STATUS",
-            "ANALYZE TABLE {}",
+            "ANALYZE TABLES {}",
             "KILL 1",
             "STOP REPLICA",
+            "XA COMMIT 'nobody'",
+            // The server runs what is in such a comment.
+            "/*!50000 FLUSH STATUS */",
+            "SET /*!50000 GLOBAL */ max_connections = 160",
+            // With another delimiter, both are one text.
+            "SELECT 1; FLUSH STATUS",
+            "SET STATEMENT max_statement_time = 100 FOR FLUSH STATUS",
         ],
         Server::Mssql => &["UPDATE STATISTICS {}", "KILL 1", "EXEC sp_configure 'show advanced options', 1"],
     };

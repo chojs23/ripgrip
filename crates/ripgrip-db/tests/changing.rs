@@ -129,6 +129,7 @@ fn changes_are_told_from_statements_that_only_read_or_steer_the_session() {
             r"SET @'it\'s' = close_month(2026)",
             "SELECT shop.refresh()",
             "SET GLOBAL max_connections = 10",
+            "SET /*!50000 GLOBAL */ max_connections = 10",
             "SET @@global.max_connections = 10",
             "SET PERSIST max_connections = 10",
             "SET PASSWORD = 'secret'",

@@ -3,6 +3,8 @@
 //! In doubt it does. A question too many does no harm, but the user relies on none being left out. What the
 //! query of a view calls, or an operator, cannot be seen from here.
 
+use std::borrow::Cow;
+
 use ripgrip_sql::{
     Effect, StatementKind, TYPES, Token, TokenKind, functions,
     outline::{Outline, Role},
@@ -11,9 +13,6 @@ use ripgrip_sql::{
 
 use super::{mongodb, reader::only_reading};
 use crate::{DbError, Engine};
-
-/// What a `SET` of MySQL changes for all sessions.
-const FOR_EVERYBODY: &[&str] = &["GLOBAL", "@GLOBAL", "PERSIST", "@PERSIST", "PERSIST_ONLY", "@PERSIST_ONLY"];
 
 /// Why a statement does not run on a read-only data source, if the server would let it through.
 ///
@@ -27,12 +26,15 @@ pub(super) fn refusal(sql: &str, engine: Engine) -> Option<DbError> {
         "CANCEL",
         "CHECKPOINT",
         "CLUSTER",
+        "COMMIT PREPARED",
         "CREATE SCHEDULE",
         "CREATE STATISTICS",
         "EXPORT",
         "PAUSE",
+        "PREPARE TRANSACTION",
         "REINDEX",
         "RESUME",
+        "ROLLBACK PREPARED",
         "UNLOAD",
         "VACUUM",
     ];
@@ -41,6 +43,7 @@ pub(super) fn refusal(sql: &str, engine: Engine) -> Option<DbError> {
         "ANALYZE LOCAL",
         "ANALYZE NO_WRITE_TO_BINLOG",
         "ANALYZE TABLE",
+        "ANALYZE TABLES",
         "BACKUP",
         "BINLOG",
         "CACHE INDEX",
@@ -54,27 +57,57 @@ pub(super) fn refusal(sql: &str, engine: Engine) -> Option<DbError> {
         "RESTART",
         "SET DEFAULT",
         "SHUTDOWN",
+        "START ALL",
         "START GROUP_REPLICATION",
         "START REPLICA",
         "START SLAVE",
         "STOP",
+        "XA BEGIN",
+        "XA COMMIT",
+        "XA ROLLBACK",
+        "XA START",
     ];
     let refused = match engine {
         Engine::Postgres | Engine::Cockroach | Engine::Redshift => POSTGRES,
         Engine::Mysql => MYSQL,
         _ => return None,
     };
-    let words = Words::new(sql, engine);
-    let starts_with = |refused: &str| refused.split(' ').enumerate().all(|(index, word)| words.is(index, &[word]));
-    let what = match refused.iter().find(|refused| starts_with(refused)) {
-        Some(refused) => refused,
-        None if engine == Engine::Mysql && words.is(0, &["SET"]) && words.has(FOR_EVERYBODY) => "SET GLOBAL",
-        None => return None,
-    };
-    Some(DbError {
-        position: words.tokens.first().map(|token| token.start),
-        ..DbError::query(format!("The data source is read-only, so {what} does not run"))
+    let sql = &*uncovered(sql, engine);
+    // With another delimiter, several statements can come as one text.
+    split(sql, engine.dialect()).into_iter().find_map(|statement| {
+        let words = Words::new(&sql[statement.range.clone()], engine);
+        let start = words.start();
+        let starts_with =
+            |refused: &str| refused.split(' ').enumerate().all(|(index, word)| words.is(start + index, &[word]));
+        let what = match refused.iter().find(|refused| starts_with(refused)) {
+            Some(refused) => refused,
+            None if engine == Engine::Mysql && words.set_for_everybody(start) => "SET GLOBAL",
+            None => return None,
+        };
+        Some(DbError {
+            position: words.tokens.get(start).map(|token| statement.range.start + token.start),
+            ..DbError::query(format!("The data source is read-only, so {what} does not run"))
+        })
     })
+}
+
+/// MySQL runs what is in `/*!40101 … */`. With blanks in the place of these signs, all words stay where they are.
+fn uncovered(sql: &str, engine: Engine) -> Cow<'_, str> {
+    if engine != Engine::Mysql || !["/*!", "/*M!"].iter().any(|sign| sql.contains(sign)) {
+        return sql.into();
+    }
+    let mut open = sql.to_owned();
+    for token in tokenize(sql, engine.dialect()).iter().filter(|token| token.kind == TokenKind::Comment) {
+        let comment = &sql[token.range()];
+        let Some(text) = comment.strip_prefix("/*!").or_else(|| comment.strip_prefix("/*M!")) else { continue };
+        let text = text.trim_start_matches(|letter: char| letter.is_ascii_digit());
+        let start = token.end - text.len();
+        let end = token.end - if text.ends_with("*/") { 2 } else { 0 };
+        for signs in [token.start..start, end..token.end] {
+            open.replace_range(signs.clone(), &" ".repeat(signs.len()));
+        }
+    }
+    open.into()
 }
 
 pub fn may_change(text: &str, engine: Engine) -> bool {
@@ -97,7 +130,8 @@ fn changes(sql: &str, engine: Engine) -> bool {
             tsql::change(sql).is_some() || (0..words.tokens.len()).any(more)
         }
         Engine::Postgres | Engine::Cockroach | Engine::Redshift | Engine::Mysql | Engine::Sqlite => {
-            let words = Words::new(sql, engine);
+            let open = uncovered(sql, engine);
+            let words = Words::new(&open, engine);
             if words.is(0, &["EXPLAIN", "DESCRIBE", "DESC"]) {
                 return words.explained_changes();
             }
@@ -128,9 +162,28 @@ impl<'a> Words<'a> {
         any.iter().any(|word| word.eq_ignore_ascii_case(self.word(index)))
     }
 
-    /// Whether one of these is behind the first word.
-    fn has(&self, any: &[&str]) -> bool {
-        (1..self.tokens.len()).any(|index| self.is(index, any))
+    /// Where the statement itself starts, as in `SET STATEMENT max_statement_time = 1 FOR SELECT …` of MariaDB.
+    fn start(&self) -> usize {
+        let has_settings = self.engine == Engine::Mysql && self.is(0, &["SET"]) && self.is(1, &["STATEMENT"]);
+        let start = || (2..self.tokens.len()).find(|index| self.is(*index, &["FOR"]));
+        has_settings.then(start).flatten().map_or(0, |index| index + 1)
+    }
+
+    /// Whether this is a `SET` of MySQL that is not only about the session. It may read what is set for all.
+    fn set_for_everybody(&self, start: usize) -> bool {
+        let mut depth = 0;
+        self.is(start, &["SET"])
+            && (start + 1..self.tokens.len()).any(|index| {
+                match self.word(index) {
+                    "(" => depth += 1,
+                    ")" => depth -= 1,
+                    _ => {}
+                }
+                let is_target = depth == 0 && (index == start + 1 || self.is(index - 1, &[","]));
+                is_target
+                    && (self.is(index, &["GLOBAL", "PERSIST", "PERSIST_ONLY"])
+                        || self.is(index, &["@"]) && self.is(index + 1, &["@GLOBAL", "@PERSIST", "@PERSIST_ONLY"]))
+            })
     }
 
     fn is_next_value(&self, index: usize) -> bool {
@@ -152,7 +205,7 @@ impl<'a> Words<'a> {
             "DEALLOCATE" | "PREPARE" => !self.is(1, &["TRANSACTION"]),
             "SET" => {
                 !self.is(1, &["CLUSTER", "DEFAULT", "PASSWORD", "STATEMENT"])
-                    && !self.has(FOR_EVERYBODY)
+                    && !self.set_for_everybody(0)
                     && !calls_unknown(self.sql, self.engine)
             }
             "RESET" => is_postgres_like && !self.is(1, &["CLUSTER"]),
