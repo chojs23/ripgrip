@@ -457,6 +457,9 @@ async fn takes_1_for_true_in_options() {
         ("update({}, {$set: {a: 1}}, {multi: 1})", 3),
         // This one is only for one document, whatever the options say.
         ("updateOne({}, {$set: {a: 2}}, {multi: 1})", 1),
+        ("updateOne({_id: 9}, {$set: {a: 2}}, {q: {}})", 0),
+        ("bulkWrite([{updateOne: {filter: {}, update: {$set: {a: 3}}, multi: 1}}])", 1),
+        ("deleteOne({_id: 9}, {limit: 0, q: {}})", 0),
         ("remove({}, {justOne: 1})", 1),
     ] {
         let (_, finish) = session.query(&format!("db.orders.{change}"), Window::ALL).await.unwrap();

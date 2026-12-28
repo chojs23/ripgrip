@@ -121,6 +121,13 @@ fn with(mut command: Document, options: Document) -> Document {
     command
 }
 
+/// The same for a write. No option can take the place of what the call itself says, such as its filter.
+fn with_more(mut command: Document, options: Document) -> Document {
+    let more: Document = options.into_iter().filter(|(name, _)| !command.contains_key(name)).collect();
+    command.extend(more);
+    command
+}
+
 /// What a write has done.
 struct Written {
     /// Matched or added.
@@ -714,9 +721,8 @@ fn writing(collection: &str, arguments: &mut Arguments) -> Result<Option<Documen
             let [is_replacement, is_many, takes_multi] = ["replaceOne", "updateMany", "update"].map(|one| one == name);
             let filter = arguments.needed_document("a filter")?;
             let change = arguments.needed("an update")?;
-            let mut options = arguments.document()?;
-            let multi = options.remove("multi").is_some_and(|multi| is_on(&multi));
-            let is_for_all = is_many || takes_multi && multi;
+            let options = arguments.document()?;
+            let is_for_all = is_many || takes_multi && options.get("multi").is_some_and(is_on);
             check_update(arguments, &change, is_replacement)?;
             update(collection, filter, change, is_for_all, options)
         }
@@ -759,25 +765,24 @@ fn insert(collection: &str, documents: Vec<Bson>, options: Document) -> Document
         }
         other => other,
     });
-    with(doc! { "insert": collection, "documents": named.collect::<Vec<Bson>>() }, options)
+    with_more(doc! { "insert": collection, "documents": named.collect::<Vec<Bson>>() }, options)
 }
 
 fn update(collection: &str, filter: Document, change: Bson, is_for_all: bool, options: Document) -> Document {
-    let one = with(doc! { "q": filter, "u": change, "multi": is_for_all }, options);
+    let one = with_more(doc! { "q": filter, "u": change, "multi": is_for_all }, options);
     doc! { "update": collection, "updates": [one] }
 }
 
 /// With a limit of 0 there is none.
 fn delete(collection: &str, filter: Document, limit: i32, options: Document) -> Document {
-    let one = with(doc! { "q": filter, "limit": limit }, options);
+    let one = with_more(doc! { "q": filter, "limit": limit }, options);
     doc! { "delete": collection, "deletes": [one] }
 }
 
 fn find_and_modify(collection: &str, arguments: &mut Arguments) -> Result<Document> {
     let mut command = doc! { "findAndModify": collection };
     if arguments.name == "findAndModify" {
-        command.extend(arguments.needed_document("a document")?);
-        return Ok(command);
+        return Ok(with_more(command, arguments.needed_document("a document")?));
     }
     command.insert("query", arguments.needed_document("a filter")?);
     if arguments.name == "findOneAndDelete" {
@@ -796,8 +801,7 @@ fn find_and_modify(collection: &str, arguments: &mut Arguments) -> Result<Docume
     if let Some(projection) = options.remove("projection") {
         command.insert("fields", projection);
     }
-    command.extend(options);
-    Ok(command)
+    Ok(with_more(command, options))
 }
 
 /// One part of `bulkWrite([{insertOne: {document: …}}, …])`.
