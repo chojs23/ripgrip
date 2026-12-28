@@ -573,6 +573,31 @@ fn writes_names_in_another_way() {
         rewritten("select name from customers natural| join orders", "Replace NATURAL with USING"),
         "select name from customers join orders using (id)"
     );
+    assert_eq!(
+        rewritten("select|*from customers", "Replace * with all columns"),
+        "select id, name, city from customers"
+    );
+    // `c` belongs to the query in it, which has to see the outer one as well.
+    assert_eq!(
+        rewritten(
+            "select 1 from custom|ers where exists (select 1 from customers c where c.id > customers.id)",
+            "Add the alias c2"
+        ),
+        "select 1 from customers c2 where exists (select 1 from customers c where c.id > c2.id)"
+    );
+    // It is the one of the row that is there, which can be missing on the left.
+    assert_eq!(
+        rewritten("select *| from customers full join orders using (id)", "Replace * with all columns"),
+        "select id, customers.name, customers.city, orders.customer_id, orders.placed, orders.total \
+         from customers full join orders using (id)"
+    );
+    assert_eq!(
+        rewritten(
+            "select c|.city from customers c order by c.city collate \"C\"",
+            "Replace the alias c with customers"
+        ),
+        "select customers.city from customers order by customers.city collate \"C\""
+    );
 }
 
 #[test]

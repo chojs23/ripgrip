@@ -2,7 +2,7 @@
 
 use ripgrip_sql::{
     Edit, TokenKind,
-    outline::{ClauseKind, Origin, Role, Span},
+    outline::{ClauseKind, Item, Origin, Role, Span},
 };
 
 use super::{Change, Writer};
@@ -34,8 +34,13 @@ impl Writer<'_, '_> {
         let item = own.items.iter().find(|item| item.is_star && item.value.contains(&self.index))?;
         let fields = self.names.star(query, item.value.clone())?;
         let is_long = own.sources.len() > 1 || item.value.len() > 1;
+        let is_plain = item.value.len() == 1;
         let columns = fields.into_iter().map(|(query, source, field)| {
-            let name = identifier(self.engine, &field.name?);
+            let field = field.name?;
+            let name = identifier(self.engine, &field);
+            if is_plain && self.is_merged(query, &field) {
+                return Some(name);
+            }
             Some(match self.label(query, source).filter(|_| is_long) {
                 Some(label) => format!("{label}.{name}"),
                 None => name,
@@ -56,7 +61,9 @@ impl Writer<'_, '_> {
                 && !(outline.queries[query].sorts.is_some() && clause == Some(ClauseKind::Order))
                 && !self.names.is_qualified(index)
                 && !outline.is_any(index + 1, &["(", "."])
-                && outline.query_at(index) == Some(query);
+                && outline.query_at(index) == Some(query)
+                && !self.is_merged(query, &outline.name(index))
+                && !self.is_shadowed(query, index);
             let Found::Field(field) = (if is_free { self.names.column(index) } else { Found::Missing }) else {
                 return None;
             };
@@ -77,9 +84,47 @@ impl Writer<'_, '_> {
         found
     }
 
+    /// Whether a `RIGHT` or `FULL` join makes one column with this name out of two. In a row without a
+    /// partner, it is not the same as the one of the first table.
+    pub(super) fn is_merged(&self, query: usize, name: &str) -> bool {
+        let outline = self.outline;
+        let mut joins = outline.queries[query].sources.iter().filter_map(|source| source.join.as_ref());
+        joins.any(|join| {
+            let is_outer = join.head.clone().any(|index| outline.is_any(index, &["RIGHT", "FULL"]));
+            let mut shared = join.using.iter().flatten();
+            is_outer && (join.is_natural || shared.any(|column| outline.name(*column).eq_ignore_ascii_case(name)))
+        })
+    }
+
+    /// The names of all sources of the queries around this one and in it.
+    fn labels_near(&self, query: usize) -> impl Iterator<Item = (usize, usize, String)> {
+        let outline = self.outline;
+        let own = &outline.queries[query].span;
+        let is_near = |other: &Span| {
+            other.start <= own.start && own.end <= other.end || own.start <= other.start && other.end <= own.end
+        };
+        let queries = outline.queries.iter().enumerate().filter(move |(_, other)| is_near(&other.span));
+        queries.flat_map(move |(position, other)| {
+            let sources = other.sources.iter().enumerate();
+            sources.filter_map(move |(source, own)| Some((position, source, outline.label(own)?)))
+        })
+    }
+
     fn is_item_name(&self, query: usize, thing: &Option<Thing>) -> bool {
         let own = &self.outline.queries[query];
         matches!(thing, Some(Thing::Named(token)) if own.items.iter().any(|item| item.alias == Some(*token)))
+    }
+
+    /// Whether `ORDER BY` could take a name for the one of a result column that is made from it,
+    /// as in `SELECT id::text … ORDER BY id`.
+    fn is_shadowed(&self, query: usize, index: usize) -> bool {
+        let outline = self.outline;
+        let own = &outline.queries[query];
+        let is_order = outline.clause_at(query, index).is_some_and(|clause| clause.kind == ClauseKind::Order);
+        let is_same = |other: usize| outline.is_name(other) && outline.name(other) == outline.name(index);
+        let is_made =
+            |item: &Item| item.alias.is_none() && outline.item_name(item).is_none() && item.value.clone().any(is_same);
+        is_order && own.items.iter().any(is_made)
     }
 
     /// The places where a source is named: in front of a column, or alone for a whole row and
@@ -94,7 +139,10 @@ impl Writer<'_, '_> {
                 && !name.eq_ignore_ascii_case("excluded")
                 && self.names.source(&name, *index) == Some((query, source))
                 && (outline.is(index + 1, ".")
-                    || !self.names.is_qualified(*index) && !matches!(self.names.column(*index), Found::Field(_)))
+                    // In SQLite this is the hidden column of a full-text table, which keeps its name.
+                    || self.engine != Engine::Sqlite
+                        && !self.names.is_qualified(*index)
+                        && !matches!(self.names.column(*index), Found::Field(_)))
         };
         let span = |index: usize| {
             // `schema.table.column`
@@ -113,7 +161,9 @@ impl Writer<'_, '_> {
         if source.alias.is_some() || own.target == Some(position) || is_dual {
             return None;
         }
-        let alias = alias(self.engine, &outline.name(self.index), &self.names.labels(self.index));
+        let mut taken = self.names.labels(self.index);
+        taken.extend(self.labels_near(query).map(|(_, _, label)| label));
+        let alias = alias(self.engine, &outline.name(self.index), &taken);
         let mut edits = vec![self.insert(outline.range(&source.span).end, format!(" {alias}"))];
         edits.extend(self.mentions(query, position).into_iter().map(|span| self.replace(span, alias.clone())));
         Some(Change::new(format!("Add the alias {alias}"), edits))
@@ -122,15 +172,14 @@ impl Writer<'_, '_> {
     pub(super) fn remove_alias(&self) -> Option<Change> {
         let outline = self.outline;
         let Thing::Alias(query, position) = self.names.thing(self.index)? else { return None };
-        let own = &outline.queries[query];
-        let source = &own.sources[position];
+        let source = &outline.queries[query].sources[position];
         let (Origin::Table(names), Some(alias)) = (&source.origin, source.alias) else { return None };
         let table = outline.str(*names.last()?);
-        // The other one is only called like the table.
-        let others = own.sources.iter().enumerate().filter(|(other, _)| *other != position);
-        let is_taken = others
-            .filter_map(|(_, other)| outline.label(other))
-            .any(|other| other.eq_ignore_ascii_case(&outline.name(*names.last().expect("a table has a name"))));
+        // The other one is only called like the table. In a query around this one or in it, it would hide it.
+        let name = outline.name(*names.last()?);
+        let is_taken = self
+            .labels_near(query)
+            .any(|(other, place, label)| (other, place) != (query, position) && label.eq_ignore_ascii_case(&name));
         if is_taken || !source.columns.is_empty() {
             return None;
         }
@@ -165,7 +214,8 @@ impl Writer<'_, '_> {
             });
             // `ORDER BY name` would mean the column of the result.
             let is_alias = |alias: usize| alias != index && outline.name(alias).eq_ignore_ascii_case(&name);
-            if !is_only_one || own.items.iter().filter_map(|item| item.alias).any(is_alias) {
+            let is_taken = own.items.iter().filter_map(|item| item.alias).any(is_alias);
+            if !is_only_one || is_taken || self.is_shadowed(query, index) {
                 return None;
             }
             let mut start = index - 2;

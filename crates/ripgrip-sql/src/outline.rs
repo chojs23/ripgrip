@@ -143,7 +143,7 @@ pub enum Role {
     /// A schema or database in front of a table.
     Schema,
     SourceAlias(usize, usize),
-    /// The alias of what a `PIVOT` replaces, which nothing can use.
+    /// The alias of what a `PIVOT` replaces, which nothing can use, or a word that is no name.
     Hidden,
     /// Another name for a column of a source or of a CTE.
     ColumnAlias,
@@ -195,7 +195,29 @@ impl<'a> Outline<'a> {
             let end = span.end.min(outline.tokens.len());
             outline.around[span.start.min(end)..end].fill(Some(query));
         }
+        outline.hide_words();
         (!outline.queries.is_empty()).then_some(outline)
+    }
+
+    /// Finds words next to a value that name nothing in the tables: the collation in
+    /// `name COLLATE "C"`, and operators of SQLite such as `MATCH`.
+    fn hide_words(&mut self) {
+        for index in 1..self.tokens.len() {
+            if self.is(index - 1, "COLLATE") {
+                let mut word = index;
+                while self.is_name(word) && self.roles[word] != Role::Hidden {
+                    self.roles[word] = Role::Hidden;
+                    word += if self.is(word + 1, ".") { 2 } else { 0 };
+                }
+            }
+            let is_operator = self.dialect == Dialect::Sqlite
+                && self.is_any(index, &["MATCH", "GLOB", "REGEXP"])
+                && (self.is_name(index - 1) || self.is_any(index - 1, &[")", "NOT"]))
+                && !self.is_any(index + 1, &["(", ")", ",", "."]);
+            if is_operator && self.roles[index] == Role::Used {
+                self.roles[index] = Role::Hidden;
+            }
+        }
     }
 
     /// Where the query starts, which can be after `EXPLAIN` or `CREATE VIEW … AS`.
@@ -504,6 +526,8 @@ impl<'a> Outline<'a> {
             if writes
                 && self.starts_query(index)
                 && matches!(current, Some(ClauseKind::Target))
+                // In `UPDATE a JOIN (SELECT …) b` it is a source.
+                && !self.is(span.start, "UPDATE")
                 && !self.is(index, "VALUES")
             {
                 let is_end = |i: &usize| *i > index && (self.is(*i, "RETURNING") || self.is_conflict(*i));
@@ -527,7 +551,7 @@ impl<'a> Outline<'a> {
         if matches!(self.dialect, Dialect::TSql | Dialect::Mysql) {
             in_order.sort_by_key(|clause| clause.kind == ClauseKind::Target);
         }
-        for Clause { kind, body, .. } in in_order {
+        for Clause { kind, body, head } in in_order {
             match kind {
                 ClauseKind::Select | ClauseKind::Returning => self.read_items(body, query),
                 ClauseKind::From => self.read_sources(body, query),
@@ -565,6 +589,12 @@ impl<'a> Outline<'a> {
                             self.top_level(set..body.end).find(|index| self.is(*index, "WHERE")).unwrap_or(body.end);
                         self.read_assignments(set + 1..end, query);
                     }
+                }
+                // The words of `WITH NO DATA`, and of `FOR JSON PATH` in SQL Server, are no names.
+                ClauseKind::Other
+                    if self.is(head.start, "WITH") || self.dialect == Dialect::TSql && self.is(head.start, "FOR") =>
+                {
+                    self.roles[body].fill(Role::Hidden);
                 }
                 _ => self.read_groups(body, query),
             }
@@ -696,7 +726,7 @@ impl<'a> Outline<'a> {
     }
 
     /// The end of `TOP (10) PERCENT WITH TIES`, which can also be `TOP 10`.
-    pub(crate) fn top_end(&self, top: usize) -> usize {
+    pub fn top_end(&self, top: usize) -> usize {
         let mut end = if self.is(top + 1, "(") { self.close(top + 1) + 1 } else { top + 2 };
         end += usize::from(self.is(end, "PERCENT"));
         if self.is(end, "WITH") && self.is(end + 1, "TIES") { end + 2 } else { end }
