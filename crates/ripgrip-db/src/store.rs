@@ -182,10 +182,7 @@ impl Store {
 
     /// The slow half of saving a console, which can run while the user types.
     pub fn write_console(&self, console: &Console, text: &str) -> Result<Written> {
-        let path = self.console_path(console);
-        // The console can be saved in another way at the same time.
-        let temporary = path.with_extension(format!("{}.tmp", Uuid::new_v4().simple()));
-        write_beside(&path, temporary, text, |file| file.sync_all())
+        write_beside(&self.console_path(console), text, |file| file.sync_all())
     }
 
     pub fn delete_console(&self, console: &Console) -> Result<()> {
@@ -294,18 +291,28 @@ pub(crate) fn write_quickly(path: &Path, text: &str) -> Result<()> {
 }
 
 fn replace(path: &Path, text: &str, finish: impl FnOnce(&fs::File) -> io::Result<()>) -> Result<()> {
-    write_beside(path, path.with_extension("tmp"), text, finish)?.accept()
+    write_beside(path, text, finish)?.accept()
 }
 
-fn write_beside(
-    path: &Path,
-    temporary: PathBuf,
-    text: &str,
-    finish: impl FnOnce(&fs::File) -> io::Result<()>,
-) -> Result<Written> {
+fn write_beside(path: &Path, text: &str, finish: impl FnOnce(&fs::File) -> io::Result<()>) -> Result<Written> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
+    write_into(beside(path), path, text, finish)
+}
+
+/// A name that nobody else has, as the user chooses the folder and the name of an export. It is short, because the
+/// file itself can have the longest name that is allowed.
+fn beside(path: &Path) -> PathBuf {
+    path.with_file_name(format!("{}.tmp", &Uuid::new_v4().simple().to_string()[..8]))
+}
+
+fn write_into(
+    temporary: PathBuf,
+    path: &Path,
+    text: &str,
+    finish: impl FnOnce(&fs::File) -> io::Result<()>,
+) -> Result<Written> {
     let written = Written { temporary, path: path.to_owned() };
     let mut file = fs::File::create(&written.temporary)?;
     file.write_all(text.as_bytes())?;
@@ -335,6 +342,7 @@ impl Drop for Written {
 /// The same for a file that nobody else on this computer can read. It gets the rights of the
 /// temporary one.
 pub(crate) fn write_private(path: &Path, text: &str) -> Result<()> {
-    create_private(&path.with_extension("tmp"))?;
-    write_atomic(path, text)
+    let temporary = beside(path);
+    create_private(&temporary)?;
+    write_into(temporary, path, text, |file| file.sync_all())?.accept()
 }

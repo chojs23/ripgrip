@@ -4035,11 +4035,14 @@ fn an_import_leaves_the_consoles_that_are_there() {
         (folder, store)
     };
     // On macOS and Windows, both names lead to the same file.
-    let (_old, old) = store_with("Report", "SELECT 'old'");
+    let (folder, old) = store_with("Report", "SELECT 'old'");
     let (_new, new) = store_with("report", "SELECT 'new'");
     let mut sources = vec![source.clone()];
     let (mut settings, mut hidden) = (Settings::default(), BTreeMap::new());
     let portable = Portable::collect(&old, &settings, &sources, &hidden).unwrap();
+    let file = folder.path().join("backup.tmp");
+    portable.write(&file).unwrap();
+    assert_eq!(std::fs::read_to_string(file).unwrap(), portable.to_text().unwrap());
     let added = portable.add_to(&new, &mut settings, &mut sources, &mut hidden).unwrap();
     let consoles = new.consoles(source.id).unwrap();
     let texts: BTreeSet<_> = consoles.iter().map(|console| new.load_console(console).unwrap()).collect();
@@ -4114,6 +4117,11 @@ fn remembers_data_sources_and_consoles() {
     let source = DataSource { name: "shop".into(), ..DataSource::new(Engine::Postgres) };
     store.save_sources(std::slice::from_ref(&source)).unwrap();
     assert_eq!(store.load_sources().unwrap(), std::slice::from_ref(&source));
+
+    // File systems allow 255 bytes.
+    let long = Console { source: DataSource::new(Engine::Sqlite).id, name: "n".repeat(250), database: None };
+    store.save_console(&long, "select 2").unwrap();
+    assert_eq!(store.load_console(&long).unwrap(), "select 2");
 
     let console = store.new_console(source.id, Some("audit".into())).unwrap();
     store.save_console(&console, "select 1").unwrap();
