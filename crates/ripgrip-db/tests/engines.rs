@@ -1158,6 +1158,35 @@ async fn offers_what_can_stand_in_a_column(server: Server) {
     assert_eq!(find("2").await, [bob]);
 }
 
+/// What a check says about the indexes of the tables that `sql` creates.
+async fn checked(server: Server, sql: &[&str], check: Check) -> (Fixture, Session, Catalog, Vec<Finding>) {
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.session().await;
+    for sql in sql {
+        run(&mut session, sql).await;
+    }
+    let mut catalog = session.introspect().await.unwrap();
+    catalog.schemas.retain(|schema| schema.name == fixture.schema);
+    let lists = session.checkup(&catalog).await.unwrap().lists;
+    let list = lists.into_iter().find(|list| list.check == check).unwrap();
+    (fixture, session, catalog, list.findings.unwrap())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn indexes_for_foreign_keys_get_free_names() {
+    let sql = [
+        "CREATE TABLE people (id INTEGER PRIMARY KEY)",
+        "CREATE TABLE a_b (c INT REFERENCES people)",
+        "CREATE TABLE a (b_c INT REFERENCES people)",
+    ];
+    let (_fixture, mut session, catalog, keys) = checked(Server::Sqlite, &sql, Check::ForeignKeys).await;
+    let statements = checkup::create_indexes(Engine::Sqlite, Some(&catalog), &keys, false);
+    session.execute(&statements).await.unwrap();
+    let indexes = "SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name";
+    let names = ["a_b_c_idx", "a_b_c_idx1"].map(|name| vec![Some(name.to_owned())]);
+    assert_eq!(rows(&mut session, indexes).await, names);
+}
+
 async fn finds_missing_and_needless_indexes(server: Server) {
     let engine = server.engine();
     let fixture = Fixture::new(server).await;
@@ -1204,7 +1233,7 @@ async fn finds_missing_and_needless_indexes(server: Server) {
         ),
     }
 
-    let mut statements = checkup::create_indexes(engine, keys, engine == Engine::Postgres);
+    let mut statements = checkup::create_indexes(engine, None, keys, engine == Engine::Postgres);
     let duplicates = &lists.iter().find(|(check, _)| *check == Check::DuplicateIndexes).unwrap().1;
     statements.extend(duplicates.iter().map(|finding| change::drop(engine, &finding.index(), false).unwrap()));
     session.execute(&statements).await.unwrap();

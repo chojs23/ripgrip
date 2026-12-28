@@ -183,7 +183,12 @@ impl CheckupTab {
     }
 
     fn create_indexes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let form = IndexForm { engine: self.source.engine, findings: self.chosen(cx), concurrently: true };
+        let form = IndexForm {
+            engine: self.source.engine,
+            catalog: self.workspace.read(cx).shared_catalog(self.source.id),
+            findings: self.chosen(cx),
+            concurrently: true,
+        };
         let look = Look {
             title: tr!("Create Index").into(),
             button: tr!("Create"),
@@ -303,6 +308,7 @@ impl Render for CheckupTab {
 
 struct IndexForm {
     engine: Engine,
+    catalog: Option<Arc<Catalog>>,
     findings: Vec<Finding>,
     concurrently: bool,
 }
@@ -310,7 +316,7 @@ struct IndexForm {
 impl ChangeForm for IndexForm {
     fn statements(&self, _: &App) -> Result<Vec<String>, SharedString> {
         let concurrently = self.concurrently && self.engine == Engine::Postgres;
-        Ok(create_indexes(self.engine, &self.findings, concurrently))
+        Ok(create_indexes(self.engine, self.catalog.as_deref(), &self.findings, concurrently))
     }
 }
 

@@ -191,23 +191,46 @@ impl Finding {
 
 /// The statements for the indexes that these foreign keys need. PostgreSQL can make one while others go on
 /// writing into the table, which takes longer and cannot be a part of a transaction.
-pub fn create_indexes(engine: Engine, findings: &[Finding], concurrently: bool) -> Vec<String> {
+pub fn create_indexes(
+    engine: Engine,
+    catalog: Option<&Catalog>,
+    findings: &[Finding],
+    concurrently: bool,
+) -> Vec<String> {
     /// The longest name that PostgreSQL takes. Others take one more, or many more.
     const MAX_NAME: usize = 63;
     let kind = if concurrently { "INDEX CONCURRENTLY" } else { "INDEX" };
-    let mut statements = Vec::new();
+    // In some engines, tables and all their indexes share their names.
+    let place = |schema: &str, name: &str| (schema.to_owned(), name.to_lowercase());
+    let schemas = catalog.into_iter().flat_map(|catalog| &catalog.schemas);
+    let tables = schemas.flat_map(|schema| schema.tables.iter().map(move |table| (&schema.name, table)));
+    let mut taken: HashSet<_> = tables
+        .flat_map(|(schema, table)| {
+            let indexes = table.indexes.iter().map(|index| &index.name);
+            indexes.chain([&table.name]).map(move |name| place(schema, name))
+        })
+        .collect();
+    let (mut statements, mut done) = (Vec::new(), HashSet::new());
     for Finding { schema, table, columns, .. } in findings {
-        let end = "_idx";
-        let mut name = format!("{table}_{}", columns.join("_"));
-        while name.len() + end.len() > MAX_NAME {
-            name.pop();
-        }
-        let columns: Vec<_> = columns.iter().map(|column| identifier(engine, column)).collect();
-        let sql = index_sql(engine, kind, &(name + end), schema, table, &columns);
         // Two keys can have the same columns.
-        if !statements.contains(&sql) {
-            statements.push(sql);
+        if !done.insert((schema, table, columns)) {
+            continue;
         }
+        let mut count = 0;
+        let name = loop {
+            let end = if count == 0 { "_idx".to_owned() } else { format!("_idx{count}") };
+            let mut name = format!("{table}_{}", columns.join("_"));
+            while name.len() + end.len() > MAX_NAME {
+                name.pop();
+            }
+            name += &end;
+            if taken.insert(place(schema, &name)) {
+                break name;
+            }
+            count += 1;
+        };
+        let columns: Vec<_> = columns.iter().map(|column| identifier(engine, column)).collect();
+        statements.push(index_sql(engine, kind, &name, schema, table, &columns));
     }
     statements
 }
