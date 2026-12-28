@@ -3289,6 +3289,17 @@ async fn a_copy_tells_how_many_numbers_were_rounded() {
     assert_eq!(copied, Outcome { count: 4, warning: Some(warning) });
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn each_column_of_a_new_statement_has_its_own_parameter() {
+    let fixture = Fixture::new(Server::Sqlite).await;
+    let mut session = fixture.session().await;
+    run(&mut session, "CREATE TABLE visits (id INTEGER PRIMARY KEY, \"first day\" TEXT, first_day TEXT)").await;
+    let catalog = session.introspect().await.unwrap();
+    let (_, visits) = catalog.table(None, "visits").unwrap();
+    let insert = template::statement(Engine::Sqlite, Some(&catalog), "main", visits, Statement::Insert).unwrap();
+    assert_eq!(insert, "INSERT INTO visits (\"first day\", first_day)\nVALUES (:first_day, :first_day_);\n");
+}
+
 /// The statements that the user starts with run as soon as their parameters have values.
 async fn writes_statements_for_a_table(server: Server) {
     let engine = server.engine();

@@ -1,5 +1,7 @@
 //! SQL for the user to go on from.
 
+use std::collections::HashSet;
+
 use crate::{
     Catalog, ColumnInfo, DbObject, Engine, ObjectKind, RoutineKind, Table, Value,
     change::path,
@@ -161,6 +163,11 @@ pub fn statement(
                 others.clone_from(&keys);
             }
             let named = |column: &ColumnInfo| identifier(engine, &column.name);
+            let names = parameter_names(table);
+            let parameter = |before: &str, column: &ColumnInfo| {
+                let place = table.columns.iter().position(|other| other.name == column.name).unwrap_or_default();
+                format!(":{before}{}", names[place])
+            };
             match kind {
                 Statement::Select if table.columns.is_empty() => format!("SELECT *\nFROM {name};\n"),
                 Statement::Select => {
@@ -205,11 +212,21 @@ fn joined<'a>(
     columns.into_iter().map(write).collect::<Vec<_>>().join(between)
 }
 
-/// `:order_id` for a column that is called `Order id`.
-fn parameter(before: &str, column: &ColumnInfo) -> String {
-    let name: String = column.name.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
-    let before = if before.is_empty() && name.starts_with(|c: char| c.is_numeric()) { "p" } else { before };
-    format!(":{before}{name}")
+/// `order_id` for a column that is called `order id`. Each column has its own, as those with the same name would
+/// all get the same value.
+fn parameter_names(table: &Table) -> Vec<String> {
+    let mut taken = HashSet::new();
+    let name = |column: &ColumnInfo| {
+        let mut name: String = column.name.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
+        if name.starts_with(|c: char| c.is_numeric()) {
+            name.insert(0, 'p');
+        }
+        while !taken.insert(name.clone()) {
+            name.push('_');
+        }
+        name
+    };
+    table.columns.iter().map(name).collect()
 }
 
 fn in_shell(name: &str, table: &Table, keys: &[&ColumnInfo], others: &[&ColumnInfo], kind: Statement) -> String {
