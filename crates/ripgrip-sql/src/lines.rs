@@ -70,6 +70,17 @@ pub fn move_lines(text: &str, selection: Range<usize>, down: bool) -> Option<Cha
     Some((edit, selection.start - by..selection.end - by))
 }
 
+/// Whether this line is not for the server, but tells the client where a statement ends. It only
+/// counts on a line of its own.
+fn is_for_client(line: &str, dialect: Dialect) -> bool {
+    let word = line.split_whitespace().next().unwrap_or("").trim_end_matches(';');
+    match dialect {
+        Dialect::Mysql => word.eq_ignore_ascii_case("DELIMITER"),
+        Dialect::TSql => word.eq_ignore_ascii_case("GO"),
+        _ => dialect.is_postgres_like() && word.starts_with('\\'),
+    }
+}
+
 /// Puts the selected lines on one, or the line at the caret and the next one. `None` if they
 /// have to stay apart, as after a comment.
 pub fn join_lines(text: &str, selection: Range<usize>, dialect: Dialect) -> Option<Change> {
@@ -91,7 +102,12 @@ pub fn join_lines(text: &str, selection: Range<usize>, dialect: Dialect) -> Opti
         let ends_comment = previous
             .is_some_and(|previous| previous.kind == TokenKind::Comment && !text[previous.range()].starts_with("/*"));
         let is_break = token.kind == TokenKind::Whitespace && part.contains('\n') && !ends_comment;
-        if is_break {
+        let is_beside_client_line = || {
+            let before = text[..start].rfind('\n').map_or(0, |n| n + 1);
+            let after = text[end..].find('\n').map_or(text.len(), |n| end + n);
+            is_for_client(&text[before..start], dialect) || is_for_client(&text[end..after], dialect)
+        };
+        if is_break && !is_beside_client_line() {
             caret = Some(lines.start + joined.len());
             let needs_space = !joined.is_empty() && !joined.ends_with('(') && !text[end..].starts_with([')', ',', ';']);
             joined.push_str(if needs_space { " " } else { "" });

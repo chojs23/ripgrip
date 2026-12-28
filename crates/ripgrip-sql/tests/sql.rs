@@ -650,6 +650,8 @@ fn edits_lines() {
     let joined = |text: &str| changed(text, |text, selection| join_lines(text, selection, Dialect::Postgres));
     assert_eq!(joined("SELECT a[]\n    FROM t\nWHERE x"), "SELECT a[] FROM t\nWHERE x");
     assert_eq!(joined("[f(\n  a,\n  b -- why\n)]"), "f(a,[] b -- why\n)");
+    let batches = |text: &str| changed(text, |text, selection| join_lines(text, selection, Dialect::TSql));
+    assert_eq!(batches("[SELECT 1,\n  2\nGO\nSELECT 3]"), "SELECT 1,[] 2\nGO\nSELECT 3");
     let cased = |text: &str| changed(text, |text, selection| Some(toggle_case(text, selection)));
     assert_eq!((cased("a fr[]om b"), cased("a [FROM B]")), ("a FR[]OM b".into(), "a [from b]".into()));
     assert_eq!(changed("SELECT\n  [b,\n  C,\n  a]\nFROM t", sort_lines), "SELECT\n[  a,\n  b,\n  C]\nFROM t");
