@@ -42,8 +42,8 @@ pub struct CompareTab {
     target: Place,
     model: Place,
     workspace: Entity<Workspace>,
-    /// What `comparison` is about, or will be once it is loaded.
-    compared: Option<[Place; 2]>,
+    /// What `comparison` is about, or will be once it is loaded: the schema that changes, and its model.
+    compared: Option<[Option<(DataSource, String)>; 2]>,
     comparison: Option<Comparison>,
     chosen: Vec<bool>,
     lines: Vec<Line>,
@@ -127,7 +127,11 @@ impl CompareTab {
             self.source = source.clone();
             self.script.update(cx, |script, cx| script.set_source(&self.source, cx));
         }
-        if self.compared.as_ref() != Some(&[self.target.clone(), self.model.clone()]) {
+        let workspace = self.workspace.read(cx);
+        let places = [&self.target, &self.model].map(|place| place.resolve(workspace));
+        if self.compared.as_ref() != Some(&places) {
+            // Its SQL would run in the wrong schema.
+            self.show(None, window, cx);
             self.load(window, cx);
         }
         cx.notify();
@@ -135,10 +139,10 @@ impl CompareTab {
 
     pub fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = self.workspace.read(cx);
-        let places = [&self.model, &self.target].map(|place| place.resolve(workspace));
-        self.compared = Some([self.target.clone(), self.model.clone()]);
+        let places = [&self.target, &self.model].map(|place| place.resolve(workspace));
+        self.compared = Some(places.clone());
         self.error = None;
-        let [Some((model, from)), Some((target, to))] = places else {
+        let [Some((target, to)), Some((model, from))] = places else {
             self.loading = None;
             return self.show(None, window, cx);
         };

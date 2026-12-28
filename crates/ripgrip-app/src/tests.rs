@@ -1645,6 +1645,20 @@ fn makes_an_old_schema_like_a_new_one() {
     app.until_label("4 differences, 2 chosen");
     app.screenshot("compare");
 
+    // What was chosen for one schema is not for the other.
+    app.click("Choose all differences");
+    app.until_label("4 differences, 4 chosen");
+    let swap = app.until_ready("Swap").bounds().center();
+    let still_there = app.act(|window, cx| {
+        // The new differences cannot arrive before this is over.
+        press_at(window, MouseButton::Left, swap, 1, cx);
+        window.find_all_by_label("4 differences, 4 chosen").len()
+    });
+    assert_eq!(still_there, 0);
+    app.until_label("4 differences, 2 chosen");
+    app.click("Swap");
+    app.until_label("4 differences, 2 chosen");
+
     app.click("Choose all differences");
     app.until_label("4 differences, 4 chosen");
     app.click("Apply…");
