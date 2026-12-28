@@ -82,14 +82,14 @@ impl DataSearch {
         // SQLite takes a text for a column of numbers.
         let is_strict = engine != Engine::Sqlite;
         let families = table.columns.iter().map(move |column| (column, Family::of(engine, &column.type_name)));
-        families.filter(move |(column, family)| {
+        families.filter(move |(_, family)| {
             let is_wanted = match self.columns {
                 SearchedColumns::All => true,
                 SearchedColumns::Text => !family.is_number() && !family.is_time() && *family != Family::Bool,
                 SearchedColumns::Numbers => family.is_number(),
             };
             let can_have = !is_strict || (number || !family.is_number()) && (time || !family.is_time());
-            !self.text.is_empty() && is_wanted && can_have && has_text(engine, column, family)
+            !self.text.is_empty() && is_wanted && can_have && *family != Family::Bytes
         })
     }
 
@@ -193,15 +193,6 @@ impl DataSearch {
         let parts: Vec<Part> = parts.iter().flat_map(lower).collect();
         fits(&parts, &text.chars().flat_map(char::to_lowercase).collect::<Vec<_>>())
     }
-}
-
-/// Whether the database can write the values of this column as a text that somebody would look for.
-fn has_text(engine: Engine, column: &ColumnInfo, family: &Family) -> bool {
-    const SHAPES: [&str; 5] = ["geom", "point", "linestring", "polygon", "vector"];
-    let name = column.type_name.to_ascii_lowercase();
-    let is_shape = engine == Engine::Mysql && SHAPES.iter().any(|shape| name.contains(shape));
-    // An enum of MySQL has its values in the name of the type.
-    *family != Family::Bytes && (!is_shape || name.contains('\''))
 }
 
 fn to_like(parts: &[Part]) -> String {

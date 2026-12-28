@@ -612,6 +612,11 @@ impl Family {
         if engine == Engine::Redshift && matches!(base.trim(), "super" | "hllsketch") {
             return Family::Json;
         }
+        // MySQL sends its shapes as bytes. As a text, they would be letters that nobody has written.
+        const SHAPES: [&str; 5] = ["geom", "point", "linestring", "polygon", "vector"];
+        if engine == Engine::Mysql && SHAPES.iter().any(|shape| base.contains(shape)) {
+            return Family::Bytes;
+        }
         let is_unsigned = name.contains("unsigned");
         match base.trim().trim_end_matches(" unsigned") {
             "boolean" | "bool" => Family::Bool,
@@ -904,5 +909,6 @@ mod tests {
     fn a_type_that_only_one_database_has_becomes_one_that_keeps_its_values() {
         let name = |from, type_name, to| Family::of(from, type_name).name(to, false);
         assert_eq!(name(Engine::Postgres, "time(3) with time zone", Engine::Cockroach), "text");
+        assert_eq!(name(Engine::Mysql, "point", Engine::SqlServer), "varbinary(max)");
     }
 }
