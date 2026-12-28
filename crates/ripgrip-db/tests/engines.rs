@@ -430,6 +430,7 @@ async fn a_definition_of_postgres_makes_the_same_object_again() {
         "CREATE TABLE logs_1 PARTITION OF logs FOR VALUES IN (1)",
         "ALTER TABLE logs_1 ADD CONSTRAINT late CHECK (day > '2020-01-01')",
         "CREATE INDEX logs_day ON logs (day)",
+        "CREATE INDEX logs_late ON logs_1 (day) WHERE id::text <> 'TURN ON ONLY NOW'",
         "CREATE VIEW safe WITH (security_invoker = true) AS SELECT * FROM logs WHERE id = 1 WITH CHECK OPTION",
     ] {
         run(&mut session, sql).await;
@@ -453,8 +454,11 @@ async fn a_definition_of_postgres_makes_the_same_object_again() {
     }
     let after = session.structure(&fixture.schema).await.unwrap();
     assert_eq!(Comparison::new(before, after).differences, [], "{definitions:#?}");
-    let indexes = "SELECT count(*) FROM pg_index WHERE indrelid = 'logs_1'::regclass AND indisvalid";
-    assert_eq!(rows(&mut session, indexes).await, [[Some("1".into())]]);
+    let indexes =
+        "SELECT pg_get_expr(indpred, indrelid) FROM pg_index WHERE indrelid = 'logs_1'::regclass AND indisvalid
+                   ORDER BY 1 NULLS FIRST";
+    let condition = "((id)::text <> 'TURN ON ONLY NOW'::text)";
+    assert_eq!(rows(&mut session, indexes).await, [[None], [Some(condition.into())]]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -161,11 +161,11 @@ impl Session {
 
         let mut statements = vec![definition];
         statements.append(&mut own_constraints);
-        // Constraints bring their own index, and partitions get those of their parent. The index of a
-        // partitioned table has to be made on its partitions too, or it stays unusable.
+        // Constraints bring their own index, and partitions get those of their parent.
         // Triggers of foreign keys are internal.
+        let index = postgres_index("pg_get_indexdef(i.indexrelid)");
         let more = format!(
-            "SELECT regexp_replace(pg_get_indexdef(i.indexrelid), ' ON ONLY ', ' ON ') FROM pg_index i
+            "SELECT {index} FROM pg_index i
              WHERE i.indrelid = {table} AND NOT EXISTS (
                  SELECT 1 FROM pg_constraint k WHERE k.conindid = i.indexrelid AND k.contype IN ('p', 'u', 'x'))
                  AND NOT EXISTS (SELECT 1 FROM pg_inherits h WHERE h.inhrelid = i.indexrelid)
@@ -299,6 +299,15 @@ pub(crate) fn ended(engine: Engine, sql: &str) -> String {
     let last = tokenize(sql, engine.dialect()).last().map(|last| (last.kind, &sql[last.range()]));
     let is_open = matches!(last, Some((TokenKind::Comment, text)) if !text.ends_with("*/"));
     format!("{sql}{};", if is_open { "\n" } else { "" })
+}
+
+/// The definition of an index `i`. That of a partitioned table has to be made on its partitions too, or it stays
+/// unusable.
+pub(crate) fn postgres_index(definition: &str) -> String {
+    format!(
+        "CASE (SELECT relkind FROM pg_class WHERE oid = i.indexrelid)
+              WHEN 'I' THEN regexp_replace({definition}, ' ON ONLY ', ' ON ') ELSE {definition} END"
+    )
 }
 
 /// The columns of tables. Names come last once more, those of the table and of the column

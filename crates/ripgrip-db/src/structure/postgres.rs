@@ -2,7 +2,7 @@ use super::{Kind, Object, Part, PartKind, Place, Structure};
 use crate::{
     Engine, Result, Session, Value,
     catalog::{optional, text},
-    ddl::{postgres_column, postgres_columns},
+    ddl::{postgres_column, postgres_columns, postgres_index},
     edit::literal,
 };
 
@@ -168,8 +168,9 @@ impl Session {
             parts.push((text(&row, 0), Part::new(kind, text(&row, 1), text(&row, 3), place)));
         }
         // Constraints bring their own index, and partitions get those of their parent.
+        let index = postgres_index("pg_get_indexdef(i.indexrelid, 0, true)");
         let indexes = format!(
-            "SELECT c.relname, n.relname, pg_get_indexdef(i.indexrelid, 0, true)
+            "SELECT c.relname, n.relname, {index}
              FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid JOIN pg_class n ON n.oid = i.indexrelid
              WHERE {own} AND NOT EXISTS (
                      SELECT 1 FROM pg_constraint k WHERE k.conindid = i.indexrelid AND k.contype IN ('p', 'u', 'x'))
@@ -177,9 +178,7 @@ impl Session {
              ORDER BY 1, 2"
         );
         for row in self.rows(&indexes).await? {
-            // Without the partitions, the index of a partitioned table would stay unusable.
-            let sql = text(&row, 2).replacen(" ON ONLY ", " ON ", 1);
-            parts.push((text(&row, 0), Part::new(PartKind::Index, text(&row, 1), sql, Place::Apart)));
+            parts.push((text(&row, 0), Part::new(PartKind::Index, text(&row, 1), text(&row, 2), Place::Apart)));
         }
         let triggers = format!(
             "SELECT c.relname, t.tgname, pg_get_triggerdef(t.oid, true)
