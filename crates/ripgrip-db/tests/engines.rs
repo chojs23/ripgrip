@@ -729,6 +729,31 @@ async fn exports_to_excel(server: Server) {
     assert_eq!(sheet.rows().collect::<Vec<_>>(), expected);
 }
 
+/// For MySQL, a 0 usually is a wish for the next free number.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn mysql_imports_a_zero_into_a_numbered_column() {
+    let fixture = Fixture::new(Server::Mysql).await;
+    let mut session = fixture.shop().await;
+    let catalog = session.introspect().await.unwrap();
+    let (_, table) = catalog.table(Some(&fixture.schema), "customers").unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("customers.csv");
+    std::fs::write(&path, "id,email\n0,nobody@example.com\n").unwrap();
+    let import = Import {
+        layout: Layout::guess(&path).unwrap(),
+        path,
+        schema: fixture.schema.clone(),
+        table: "customers".into(),
+        create: Vec::new(),
+        columns: table.columns[..2].iter().cloned().enumerate().map(|(field, column)| (column, field)).collect(),
+        empty_is_null: true,
+    };
+    session.import(&import, |_| true).await.unwrap();
+    let found = rows(&mut session, "SELECT id FROM customers WHERE email = 'nobody@example.com'").await;
+    assert_eq!(found, [[Some("0".to_owned())]]);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]
 async fn new_rows_are_numbered_after_the_imported_ones() {
@@ -2795,6 +2820,10 @@ async fn keeps_values_that_are_easy_to_lose(server: Server) {
         columns: find("from_file").columns.into_iter().enumerate().map(|(field, column)| (column, field)).collect(),
         empty_is_null: true,
     };
+    if engine == Engine::Mysql {
+        // A new session is strict again, and still has to take the old dates.
+        run(&mut session, "SET SESSION sql_mode = DEFAULT").await;
+    }
     session.import(&import, |_| true).await.unwrap();
     let copy = TableCopy::into_new(place("odd"), &find("odd"), place("copied"), true).unwrap();
     session.copy_table(&copy, None, |_| true).await.unwrap();
