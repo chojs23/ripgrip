@@ -9,6 +9,7 @@ use crate::{
     Catalog, Column, ColumnInfo, Engine, Origin, ResultSet, Value, ValueKind,
     copy::Family,
     document::{Node, is_json_document, json_problem},
+    rounding::written_out,
     shell,
     value::{hex, unhex},
 };
@@ -455,8 +456,13 @@ pub fn literal(engine: Engine, value: &Value) -> String {
 /// A column of SQL Server in which each value has its own type.
 pub(crate) const VARIANT: &str = "sql_variant";
 
-/// A literal for a statement with many rows, which would all get one type in a `sql_variant` otherwise.
+/// A literal for a statement with many rows. SQL Server looks for one type that fits all values of a column.
 pub(crate) fn literal_of(engine: Engine, type_name: &str, value: &Value) -> String {
+    if let Value::Number(text) = value
+        && let Some(text) = written_out(engine, type_name, text)
+    {
+        return text;
+    }
     let literal = literal(engine, value);
     if type_name == VARIANT { format!("CAST({literal} AS sql_variant)") } else { literal }
 }
