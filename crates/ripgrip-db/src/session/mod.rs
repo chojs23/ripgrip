@@ -503,7 +503,10 @@ impl Session {
             // There a `BEGIN` inside of a transaction only counts one up.
             let every = if self.engine == Engine::SqlServer { "WHILE @@TRANCOUNT > 0 " } else { "" };
             let is_broken = command == "COMMIT" && self.is_broken().await;
-            let ended = self.exec(&format!("{every}{command}")).await;
+            let mut ended = self.exec(&format!("{every}{command}")).await;
+            if command == "COMMIT" {
+                ended = ended.map_err(maybe_saved);
+            }
             if ended.is_err() && !self.has_ended_by_error().await {
                 return ended;
             }
@@ -887,6 +890,9 @@ impl Session {
     /// Keeps what a [step](Self::step) has done. If the server refuses that, the step is undone.
     pub(crate) async fn accept_step(&mut self, accept: &str, undo: &str) -> Result<()> {
         let Err(error) = self.exec(accept).await else { return Ok(()) };
+        if error.kind == ErrorKind::Connection && accept.ends_with("COMMIT") {
+            return Err(maybe_saved(error));
+        }
         // SQLite only looks at deferred foreign keys now, and leaves the transaction open if one is broken.
         // PostgreSQL ends it all the same, and would warn that there is nothing to undo.
         let is_over = accept == "COMMIT" && self.engine.is_postgres_like();
@@ -1491,6 +1497,16 @@ fn behind(command: &str, error: DbError) -> DbError {
 fn first_word(sql: &str, engine: Engine) -> String {
     let first = tokenize(sql, engine.dialect()).into_iter().find(|token| !token.is_trivia());
     first.map(|token| sql[token.range()].to_ascii_uppercase()).unwrap_or_default()
+}
+
+/// What the user has to know after a `COMMIT`. If the connection is gone, only the answer may be missing, and saving
+/// new rows again would make them twice.
+fn maybe_saved(error: DbError) -> DbError {
+    if error.kind != ErrorKind::Connection {
+        return error;
+    }
+    let message = "The changes may already be saved. Reload before you try again.";
+    DbError { message: format!("{}\n{message}", error.message), ..error }
 }
 
 /// Whether a transaction is open after this statement. `None` if the statement

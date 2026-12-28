@@ -3644,6 +3644,52 @@ async fn a_statement_stops_before_its_server_has_begun_to_run_it() {
     assert_eq!(rows(&mut session, "SELECT 1").await, [[Some("1".into())]]);
 }
 
+/// The connection to this one ends while the server commits.
+async fn address_that_is_lost_at_the_commit(port: u16) -> u16 {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let lossy = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (client, _) = listener.accept().await.unwrap();
+        let server = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let ((mut asks, mut hears), (mut answers, mut takes)) = (client.into_split(), server.into_split());
+        let answering = tokio::spawn(async move { tokio::io::copy(&mut answers, &mut hears).await });
+        let mut question = [0; 8192];
+        while let Ok(length @ 1..) = asks.read(&mut question).await {
+            let is_commit = question[..length].windows(6).any(|part| part == b"COMMIT");
+            if is_commit {
+                answering.abort();
+            }
+            takes.write_all(&question[..length]).await.unwrap();
+            if is_commit {
+                return;
+            }
+        }
+    });
+    lossy
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_submit_without_an_answer_says_that_it_may_be_saved() {
+    let fixture = Fixture::new(Server::Postgres).await;
+    let mut direct = fixture.session().await;
+    run(&mut direct, "CREATE TABLE a (v text)").await;
+    let port = address_that_is_lost_at_the_commit(fixture.source.port).await;
+    let mut session = connect(&DataSource { port, tls: TlsMode::Disable, ..fixture.source.clone() }).await;
+    let insert = format!("INSERT INTO {}.a VALUES ('new')", fixture.schema);
+    let error = session.apply(&[insert]).await.unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Connection);
+    let hint = "The changes may already be saved. Reload before you try again.";
+    assert_eq!(error.message.lines().last(), Some(hint));
+
+    let port = address_that_is_lost_at_the_commit(fixture.source.port).await;
+    let mut session = connect(&DataSource { port, tls: TlsMode::Disable, ..fixture.source.clone() }).await;
+    session.set_manual(true).await.unwrap();
+    run(&mut session, &format!("INSERT INTO {}.a VALUES ('new')", fixture.schema)).await;
+    let error = session.commit().await.unwrap_err();
+    assert_eq!(error.message.lines().last(), Some(hint));
+}
+
 #[tokio::test]
 #[ignore = "needs docker compose up"]
 async fn a_transaction_goes_on_after_a_long_read_was_stopped() {
