@@ -221,28 +221,39 @@ fn queue(sessions: &ResultSet, pairs: &[Vec<Value>]) -> ResultSet {
         let mut own = blockers(id).filter(|blocker| known.contains_key(blocker));
         own.clone().find(|blocker| !waits.contains_key(blocker)).or_else(|| own.next())
     };
-    let first = ids().filter(|id| !waits.contains_key(id) && pairs.iter().any(|pair| pair[1] == **id));
-    let alone = waiting.iter().copied().filter(|id| before(id).is_none());
+    let before: HashMap<&Value, &Value> = waiting.iter().filter_map(|id| Some((*id, before(id)?))).collect();
+    let in_the_way: HashSet<&Value> = pairs.iter().map(|pair| &pair[1]).collect();
+    let first = ids().filter(|id| !waits.contains_key(id) && in_the_way.contains(id));
+    let alone = waiting.iter().copied().filter(|id| !before.contains_key(id));
     // The rest waits in a circle, until the server finds out and stops one of them.
     let starts: Vec<&Value> = first.chain(alone).chain(waiting.iter().copied()).collect();
-    let mut order: Vec<&Value> = Vec::new();
+    let (mut order, mut seen): (Vec<&Value>, HashSet<&Value>) = (Vec::new(), HashSet::new());
     for start in starts {
         let mut next = vec![start];
         while let Some(id) = next.pop() {
-            if !order.contains(&id) {
+            if seen.insert(id) {
                 order.push(id);
-                next.extend(waiting.iter().rev().filter(|other| before(other) == Some(id)));
+                next.extend(waiting.iter().rev().filter(|other| before.get(*other) == Some(&id)));
             }
         }
     }
 
-    let count_behind = |id: &Value| {
-        let (mut found, mut next) = (HashSet::from([id]), vec![id]);
-        while let Some(id) = next.pop() {
-            let behind = waiting.iter().filter(|other| blockers(other).any(|blocker| blocker == id));
-            next.extend(behind.filter(|other| found.insert(other)));
+    // In a queue, everybody waits for all of those ahead, so a thousand sessions have half a million pairs. Each
+    // step here has to be a small one.
+    let places: HashMap<&Value, usize> = ids().enumerate().map(|(place, id)| (id, place)).collect();
+    let mut behind = vec![Vec::new(); sessions.rows.len()];
+    for pair in pairs {
+        if let (Some(&other), Some(&blocker)) = (places.get(&pair[0]), places.get(&pair[1])) {
+            behind[blocker].push(other);
         }
-        found.len() - 1
+    }
+    let count_behind = |id: &Value| {
+        let (mut is_found, mut next) = (vec![false; sessions.rows.len()], vec![places[id]]);
+        is_found[places[id]] = true;
+        while let Some(place) = next.pop() {
+            next.extend(behind[place].iter().filter(|other| !std::mem::replace(&mut is_found[**other], true)));
+        }
+        is_found.iter().filter(|is_found| **is_found).count() - 1
     };
     let row = |id: &Value| {
         let names: Vec<String> = blockers(id).map(|blocker| name(blocker, known.contains_key(blocker))).collect();
@@ -277,5 +288,26 @@ fn name(blocker: &Value, is_session: bool) -> String {
         // PostgreSQL has this number for a transaction that waits for its second phase, without a session.
         Some(id) if id == "0" => "prepared transaction".into(),
         _ => "unknown".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// This takes minutes if the work grows with more than the number of pairs.
+    #[test]
+    fn puts_hundreds_of_waiting_sessions_in_a_queue() {
+        const COUNT: usize = 400;
+        let number = |number: usize| Value::Number(number.to_string());
+        let column = Column { name: "id".into(), type_name: String::new(), kind: ValueKind::Number, origin: None };
+        let rows = (0..COUNT).map(|id| vec![number(id)]).collect();
+        let sessions = ResultSet { columns: vec![column], rows, ..ResultSet::default() };
+        // Each of them waits for all of those before it.
+        let pair = |id, blocker| vec![number(id), number(blocker), Value::Null, Value::Null];
+        let pairs: Vec<_> = (0..COUNT).flat_map(|id| (0..id).map(move |blocker| pair(id, blocker))).collect();
+        let found = queue(&sessions, &pairs);
+        assert_eq!(found.rows[0], [number(0), Value::Null, number(COUNT - 1), Value::Null, Value::Null]);
+        assert_eq!(waiting(&found), COUNT as u64 - 1);
     }
 }
