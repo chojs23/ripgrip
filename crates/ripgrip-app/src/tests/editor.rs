@@ -280,6 +280,14 @@ fn every_selected_place_is_surrounded() {
 }
 
 #[test]
+fn text_from_windows_is_pasted_with_the_ends_of_lines_of_the_editor() {
+    let mut app = Driver::open_editor("SELECT |;");
+    app.paste("'a\r\nb',\r\n1");
+    app.type_text("0");
+    assert_eq!(app.copy_all(), "SELECT 'a\nb',\n10;");
+}
+
+#[test]
 fn a_block_is_selected_and_typed_over() {
     let mut app = Driver::open_editor("SELECT a.one,\n\n       a.two,\n       a|.three");
     app.run_command("Column Selection Mode");

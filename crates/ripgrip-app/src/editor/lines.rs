@@ -2,10 +2,10 @@
 
 use std::ops::Range;
 
-use gpui_kit::{App, Context, Window, component::input::RopeExt as _};
+use gpui_kit::{App, ClipboardItem, Context, Window, component::input::RopeExt as _};
 use ripgrip_sql::{
-    LineChange, delete_lines, duplicate, join_lines, move_lines, reverse_lines, sort_lines, toggle_block_comment,
-    toggle_case, toggle_comment,
+    Edit, LineChange, change_parts, delete_lines, duplicate, join_lines, move_lines, reverse_lines, sort_lines,
+    toggle_block_comment, toggle_case, toggle_comment,
 };
 
 use super::{
@@ -68,6 +68,29 @@ impl SqlEditor {
     pub(super) fn toggle_comment(&mut self, _: &ToggleComment, window: &mut Window, cx: &mut Context<Self>) {
         let dialect = self.dialect();
         self.change_lines(|text, selections| toggle_comment(text, selections, dialect), window, cx);
+    }
+
+    /// Returns whether it was text with the ends of lines that Windows has. In here, a line ends with `\n` alone, and a
+    /// file gets its own ends back when it is saved.
+    pub(super) fn paste_from_windows(
+        &mut self,
+        item: &ClipboardItem,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(pasted) = item.text().filter(|text| text.contains("\r\n")) else { return false };
+        let pasted = pasted.replace("\r\n", "\n");
+        let carets = self.selected(cx).len();
+        // The library then gives a line to each of them, without its end.
+        if carets > 1 && pasted.split_terminator('\n').count() == carets {
+            return false;
+        }
+        let paste = |range: Range<usize>| {
+            let end = range.start + pasted.len();
+            Some((Edit { range, text: pasted.clone() }, end..end))
+        };
+        self.change_lines(|text, selections| change_parts(text, selections, Range::clone, paste), window, cx);
+        true
     }
 
     /// The places of all carets, the one that the view follows first.

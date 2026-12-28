@@ -21,7 +21,8 @@ mod used;
 use std::{ops::Range, rc::Rc, sync::Arc};
 
 use gpui_kit::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Task, Window, actions,
+    AnyElement, App, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Task, Window,
+    actions,
     component::input::{
         Backspace, Copy, Cut, Delete, DeleteToNextWordEnd, DeleteToPreviousWordStart, Editor, EditorState, Enter,
         GoToDefinition, GutterDecorationCollection, InputEvent, MoveDown, MoveUp, RangeDecoration,
@@ -993,7 +994,11 @@ impl Render for SqlEditor {
         let (state, read_only) = (self.state.clone(), self.read_only);
         // The commands of Redis have none.
         let has_no_templates = self.is_template || self.language.engine.get() == Engine::Redis;
-        let editor = Editor::new(&self.state).readonly(read_only).context_menu(move |menu, _, cx| {
+        let paste = cx.entity();
+        let paste = move |item: &ClipboardItem, window: &mut Window, cx: &mut App| {
+            paste.update(cx, |editor, cx| editor.paste_from_windows(item, window, cx))
+        };
+        let editor = Editor::new(&self.state).readonly(read_only).on_paste(paste).context_menu(move |menu, _, cx| {
             let menu = menu
                 .menu_with_disabled(tr!("Rename"), read_only, Box::new(Rename))
                 .menu(tr!("Next Usage"), Box::new(NextUsage))
