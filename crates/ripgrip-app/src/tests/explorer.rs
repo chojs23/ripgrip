@@ -1,6 +1,7 @@
 //! The tree of the explorer, and what can be done with several of its lines.
 
 use gpui_kit::{InputEvent as _, Modifiers, MouseDownEvent, MouseUpEvent, base::test_support::texts};
+use ripgrip_db::{Credentials, Session, Tunnels, Window as Rows};
 
 use super::*;
 
@@ -266,6 +267,56 @@ fn the_key_for_reloading_reads_the_structure_again() {
     file.execute_batch("CREATE TABLE refunds (id INTEGER)").unwrap();
     app.key("secondary-r");
     app.until_role(Role::TreeItem, "refunds");
+}
+
+/// Runs statements in a database of the PostgreSQL server of `compose.yaml`, next to the app.
+fn run_on_postgres(source: &DataSource, statements: &[&str]) {
+    let work = async {
+        let credentials = Credentials { password: Some("ripgrip".into()), ..Credentials::default() };
+        let mut session = Session::connect(source, &credentials, &Tunnels::default()).await.unwrap();
+        for sql in statements {
+            session.query(sql, Rows::ALL).await.unwrap();
+        }
+    };
+    tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(work);
+}
+
+#[test]
+#[ignore = "needs the servers of compose.yaml"]
+fn routines_with_the_same_name_are_told_apart() {
+    let (host, user, database) = ("127.0.0.1".into(), "postgres".into(), "ripgrip".into());
+    let server = DataSource::new(Engine::Postgres);
+    let mut server = DataSource { name: "server".into(), host, port: 55432, user, database, ..server };
+    run_on_postgres(&server, &["DROP DATABASE IF EXISTS app_routines WITH (FORCE)", "CREATE DATABASE app_routines"]);
+    server.database = "app_routines".into();
+    let function = |head: &str| format!("CREATE FUNCTION {head} RETURNS int LANGUAGE sql AS 'SELECT 1'");
+    let functions = ["area()", "total(a int)", "total(a text)"].map(function);
+    run_on_postgres(&server, &functions.each_ref().map(String::as_str));
+    let folder = tempfile::tempdir().unwrap();
+    Store::new(folder.path()).save_sources(&[server.clone()]).unwrap();
+    let mut app = Driver::start(folder);
+    app.open_tree_item("server");
+    app.enter_password();
+    app.open_tree_item("routines");
+    let line = app.until_role(Role::TreeItem, "area").bounds();
+    let total = |number: f32| gpui_kit::point(line.center().x, line.center().y + line.size.height * number);
+
+    app.act(|window, cx| press_at(window, MouseButton::Left, total(1.), 2, cx));
+    app.until_label("Copy All");
+    app.act(|window, cx| press_at(window, MouseButton::Left, total(2.), 2, cx));
+    app.until("both tabs", |window| (window.find_all_by_role(Role::Tab).len() == 2).then_some(()));
+
+    app.act(|window, cx| press_at(window, MouseButton::Left, total(1.), 1, cx));
+    run_on_postgres(&server, &["DROP FUNCTION area()"]);
+    app.key("secondary-r");
+    app.until("the other function to go", |window| window.find_all_by_label("area").is_empty().then_some(()));
+    app.key("shift-f6");
+    app.until_label("Rename Function total");
+    app.type_text("price");
+    app.key("enter");
+    app.until_label("Renamed to price");
+    assert_eq!(app.tabs(), ["price DDL", "total DDL"]);
+    run_on_postgres(&server, &["DROP FUNCTION price(int)", "DROP FUNCTION total(text)"]);
 }
 
 #[test]

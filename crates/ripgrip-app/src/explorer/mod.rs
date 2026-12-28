@@ -27,7 +27,7 @@ use gpui_kit::{
     uniform_list,
 };
 use ripgrip_db::{
-    DataSource, DbObject, ObjectKind, Panel, Routine,
+    DataSource, DbObject, ObjectKind, Panel,
     source_folders::{Moved, folders, parent},
 };
 use uuid::Uuid;
@@ -234,7 +234,6 @@ impl Explorer {
         // The database of the data source itself has another place than others on the server.
         let database = if source.parent.is_some() { NodeId::source(source.id) } else { NodeId::database(source.id) };
         let schema = |name: &str| NodeId::schema(source.id, name);
-        let catalog = self.workspace.read(cx).catalog(source.id);
         let path = match spot {
             Spot::Source => vec![root],
             Spot::Console(name) => {
@@ -249,19 +248,15 @@ impl Explorer {
                         let folder = schema.with(if kind.is_view() { Folder::Views } else { Folder::Tables });
                         (folder, folder.with(object))
                     }
-                    ObjectKind::Routine { arguments, .. } => {
-                        let schemas = catalog.map(|catalog| &*catalog.schemas).unwrap_or_default();
-                        let routines = schemas.iter().filter(|schema| schema.name == *name).flat_map(|s| &s.routines);
-                        let same = |routine: &Routine| (&routine.name, &routine.arguments) == (object, arguments);
-                        let index = routines.into_iter().position(same).unwrap_or_default();
+                    ObjectKind::Routine { kind, arguments } => {
                         let folder = schema.with(Folder::Routines);
-                        (folder, folder.with((object, index)))
+                        (folder, folder.routine(*kind, object, arguments))
                     }
                 };
                 vec![root, database, schema, folder, node]
             }
         };
-        let is_known = catalog.is_some();
+        let is_known = self.workspace.read(cx).catalog(source.id).is_some();
         let (target, above) = path.split_last().expect("starts with the data source");
         self.expanded.extend(above);
         self.selection.only(*target);

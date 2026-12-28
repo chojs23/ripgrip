@@ -8,7 +8,8 @@ use std::{
 
 use gpui_kit::{Hsla, SharedString, assets::IconName, component::Icon};
 use ripgrip_db::{
-    ColumnInfo, Console, DataSource, DbObject, ExplorerLook, ForeignKey, Index, ObjectKind, Schema, Table, TableKind,
+    ColumnInfo, Console, DataSource, DbObject, ExplorerLook, ForeignKey, Index, ObjectKind, RoutineKind, Schema, Table,
+    TableKind,
     change::{Item, PartKind},
     source_folders::{self, Entry, folder_name},
 };
@@ -70,6 +71,11 @@ impl NodeId {
 
     pub(super) fn schema(source: Uuid, schema: &str) -> Self {
         Self::source(source).with(("schema", schema))
+    }
+
+    /// Routines can share a name and differ only in their arguments, or in what they are.
+    pub(super) fn routine(self, kind: RoutineKind, name: &str, arguments: &str) -> Self {
+        self.with((kind == RoutineKind::Procedure, name, arguments))
     }
 
     pub(super) fn with(self, part: impl Hash) -> Self {
@@ -379,9 +385,8 @@ impl Tree<'_> {
         }
         if let Some((folder, depth)) = self.folder(id, depth + 1, Folder::Routines, routines.len(), Target::Folder) {
             let has_details = self.look.details;
-            for (index, routine) in routines.into_iter().enumerate() {
-                // Routines can share a name and differ only in their arguments.
-                let id = folder.with((&routine.name, index));
+            for routine in routines {
+                let id = folder.routine(routine.kind, &routine.name, &routine.arguments);
                 let kind = ObjectKind::Routine { kind: routine.kind, arguments: routine.arguments.clone() };
                 let (icon, tint) = object_icon(&kind, &self.colors);
                 let object = DbObject { schema: schema.name.clone(), name: routine.name.clone(), kind };

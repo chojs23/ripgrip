@@ -617,31 +617,32 @@ impl MainWindow {
 
     pub(super) fn follow_rename(&self, source: Uuid, item: &Item, name: &str, cx: &mut Context<Self>) {
         // Where an object is now, if this has moved it.
-        let moved = |schema: &str, object: &str, is_routine: bool| match item {
+        let moved = |schema: &str, object: &str, routine: Option<&ObjectKind>| match item {
             Item::Schema(old) if old == schema => Some((name.to_owned(), object.to_owned())),
             Item::Object(old) if (&*old.schema, &*old.name) == (schema, object) => {
-                let same_kind = matches!(old.kind, ObjectKind::Routine { .. }) == is_routine;
-                same_kind.then(|| (schema.to_owned(), name.to_owned()))
+                // Others with the same name keep it.
+                let is_it = Some(&old.kind).filter(|kind| matches!(kind, ObjectKind::Routine { .. })) == routine;
+                is_it.then(|| (schema.to_owned(), name.to_owned()))
             }
             _ => None,
         };
         let move_object = |object: &mut DbObject| {
-            let is_routine = matches!(object.kind, ObjectKind::Routine { .. });
-            if let Some(moved) = moved(&object.schema, &object.name, is_routine) {
+            let routine = Some(&object.kind).filter(|kind| matches!(kind, ObjectKind::Routine { .. }));
+            if let Some(moved) = moved(&object.schema, &object.name, routine) {
                 (object.schema, object.name) = moved;
             }
         };
         for tab in self.tabs_of(source, cx) {
             match tab {
                 Tab::Table(tab) => tab.update(cx, |tab, cx| {
-                    if let Some((schema, table)) = moved(&tab.schema, &tab.table, false) {
+                    if let Some((schema, table)) = moved(&tab.schema, &tab.table, None) {
                         tab.move_to(schema, table, cx);
                     }
                 }),
                 Tab::Ddl(tab) => tab.update(cx, |tab, _| move_object(&mut tab.object)),
                 Tab::Waiting(tab) => tab.update(cx, |tab, _| match &mut tab.saved.content {
                     TabContent::Table { schema, table, .. } => {
-                        if let Some(moved) = moved(schema, table, false) {
+                        if let Some(moved) = moved(schema, table, None) {
                             (*schema, *table) = moved;
                         }
                     }
