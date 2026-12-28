@@ -453,7 +453,12 @@ async fn reads_all_documents_with_many_levels() {
 #[ignore = "needs docker compose up"]
 async fn takes_1_for_true_in_options() {
     let mut session = with_documents("switched", "{_id: 1}, {_id: 2}, {_id: 3}").await;
-    for (change, expected) in [("update({}, {$set: {a: 1}}, {multi: 1})", 3), ("remove({}, {justOne: 1})", 1)] {
+    for (change, expected) in [
+        ("update({}, {$set: {a: 1}}, {multi: 1})", 3),
+        // This one is only for one document, whatever the options say.
+        ("updateOne({}, {$set: {a: 2}}, {multi: 1})", 1),
+        ("remove({}, {justOne: 1})", 1),
+    ] {
         let (_, finish) = session.query(&format!("db.orders.{change}"), Window::ALL).await.unwrap();
         assert_eq!(finish, Finish::Affected(expected), "{change}");
     }

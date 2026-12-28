@@ -711,12 +711,12 @@ fn writing(collection: &str, arguments: &mut Arguments) -> Result<Option<Documen
             insert(collection, documents, arguments.document()?)
         }
         name @ ("updateOne" | "updateMany" | "update" | "replaceOne") => {
-            let is_replacement = name == "replaceOne";
-            let mut is_for_all = name == "updateMany";
+            let [is_replacement, is_many, takes_multi] = ["replaceOne", "updateMany", "update"].map(|one| one == name);
             let filter = arguments.needed_document("a filter")?;
             let change = arguments.needed("an update")?;
             let mut options = arguments.document()?;
-            is_for_all |= options.remove("multi").is_some_and(|multi| is_on(&multi));
+            let multi = options.remove("multi").is_some_and(|multi| is_on(&multi));
+            let is_for_all = is_many || takes_multi && multi;
             check_update(arguments, &change, is_replacement)?;
             update(collection, filter, change, is_for_all, options)
         }
