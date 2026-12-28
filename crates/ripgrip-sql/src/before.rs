@@ -180,14 +180,10 @@ impl Reader<'_> {
         }
         let deletes = outline.is(start, "DELETE");
         let written = self.clause(ClauseKind::Target).or_else(|| self.clause(ClauseKind::Other).filter(|_| deletes));
-        let mut written = written.map(|clause| (clause.head.clone(), clause.body.clone())).unwrap_or_default();
-        let mut top = String::new();
-        if dialect == Dialect::TSql && outline.is(written.1.start, "TOP") {
-            let end = outline.top_end(written.1.start).min(written.1.end);
-            top = outline.slice(&(written.1.start..end)).to_owned() + " ";
-            written.1.start = end;
-        }
-        let (head, written) = written;
+        let (head, written) = written.map(|clause| (clause.head.clone(), clause.body.clone())).unwrap_or_default();
+        let top = head.clone().find(|&index| dialect == Dialect::TSql && outline.is(index, "TOP"));
+        let top = top.map(|top| outline.slice(&(top..outline.top_end(top).min(head.end))).to_owned() + " ");
+        let top = top.unwrap_or_default();
 
         let (target, tables) = self.tables(written, dialect)?;
         if let [name] = target.names[..]
@@ -274,11 +270,6 @@ impl Reader<'_> {
         }
         let sources = within(&written);
         let target = match &sources[..] {
-            // SQL Server does not need the word `FROM`, and then its table is not seen as one.
-            [] if is_name && !names.is_empty() => {
-                let label = names[names.len() - 1];
-                Target { names, label, end: written.end }
-            }
             [] => return Err("it names no table"),
             [source] => self.target(source)?,
             // `UPDATE orders AS o JOIN customers AS c … SET o.total = 0`

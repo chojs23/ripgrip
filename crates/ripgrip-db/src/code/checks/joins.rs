@@ -18,6 +18,7 @@ impl Checker<'_, '_> {
             source.join.as_ref().is_some_and(|join| {
                 let is_free = join.is_natural
                     || self.outline.is_any(join.head.start, &["CROSS", "STRAIGHT_JOIN"])
+                    || self.outline.is(join.head.end - 1, "APPLY")
                     || join.on.is_some()
                     || join.using.is_some();
                 !is_free

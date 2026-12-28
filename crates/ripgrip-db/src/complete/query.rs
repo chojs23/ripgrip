@@ -61,7 +61,7 @@ pub(super) fn candidates(
             found.extend(caret.common_columns(query, source));
             false
         }
-        Role::Cte(_) | Role::ColumnAlias => false,
+        Role::Cte(_) | Role::ColumnAlias | Role::Hidden => false,
         _ if names.is_qualified(index) => {
             caret.members(&mut found);
             false

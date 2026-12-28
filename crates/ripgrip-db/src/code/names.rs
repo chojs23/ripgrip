@@ -175,7 +175,7 @@ impl<'a> Names<'a> {
         match outline.role(index) {
             Role::Cte(cte) => Some(Thing::Cte(cte)),
             Role::Table(query, source) => self.table_thing(&outline.queries[query].sources[source]),
-            Role::Schema => None,
+            Role::Schema | Role::Hidden => None,
             Role::SourceAlias(query, source) => Some(Thing::Alias(query, source)),
             Role::ColumnAlias | Role::ItemAlias(..) => Some(Thing::Named(index)),
             Role::TargetColumn(query) => match self.target_column(query, index) {

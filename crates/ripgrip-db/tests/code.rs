@@ -158,6 +158,24 @@ fn sorts_a_union_by_the_names_of_its_result() {
 }
 
 #[test]
+fn knows_the_ways_of_sql_server_to_read_and_write_tables() {
+    let problems = |text| problems(Engine::SqlServer, text);
+    let applied = "select c.name, o.total from customers c outer apply (select top 1 total from orders) o";
+    let turned = "select p.id, p.a from (select id, city, name from customers) s pivot (max(city) for name in (a)) p";
+    let counted = "with n(i) as (select 1 union all select i + 1 from n where i < 9) select i from n";
+    for sql in [
+        applied,
+        turned,
+        counted,
+        "delete top (1) customers where city = 'x'",
+        "delete c from customers c where c.id = 1",
+    ] {
+        assert_eq!(problems(sql), [""; 0]);
+    }
+    assert_eq!(problems("update top (1) customers set nme = 'x'"), ["nme: customers has no column nme."]);
+}
+
+#[test]
 fn finds_mistakes_with_rows() {
     let problems = |text| problems(Engine::Postgres, text);
     assert_eq!(

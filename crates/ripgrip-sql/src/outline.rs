@@ -139,6 +139,8 @@ pub enum Role {
     /// A schema or database in front of a table.
     Schema,
     SourceAlias(usize, usize),
+    /// The alias of what a `PIVOT` replaces, which nothing can use.
+    Hidden,
     /// Another name for a column of a source or of a CTE.
     ColumnAlias,
     Cte(usize),
@@ -412,8 +414,12 @@ impl<'a> Outline<'a> {
 
     /// Reads `WITH a AS (…), b AS (…)`, and returns where the query itself starts.
     fn read_ctes(&mut self, span: Span, parent: Option<usize>) -> usize {
-        let is_recursive = self.is(span.start + 1, "RECURSIVE");
-        let mut index = span.start + 1 + usize::from(is_recursive);
+        let has_word = self.is(span.start + 1, "RECURSIVE");
+        // SQL Server and SQLite need no word for it.
+        let is_recursive = has_word || matches!(self.dialect, Dialect::TSql | Dialect::Sqlite);
+        // Each can use those after it as well.
+        let sees_all = self.dialect == Dialect::Sqlite || has_word && self.dialect == Dialect::Postgres;
+        let mut index = span.start + 1 + usize::from(has_word);
         while index < span.end && self.is_name(index) {
             let name = index;
             let mut columns = Vec::new();
@@ -433,7 +439,11 @@ impl<'a> Outline<'a> {
             let close = self.close(index).min(span.end);
             self.roles[name] = Role::Cte(self.ctes.len());
             // The own query comes later, but it needs to know the name if it is recursive.
-            let scope = if is_recursive { name } else { close }..span.end;
+            let scope = match () {
+                () if sees_all => span.start,
+                () if is_recursive => name,
+                () => close,
+            }..span.end;
             let cte = self.ctes.len();
             self.ctes.push(Cte { name, columns, span: name..(close + 1).min(span.end), query: None, scope });
             if self.starts_query(index + 1) {
@@ -490,9 +500,10 @@ impl<'a> Outline<'a> {
             clauses.push(Clause { kind, body: head.end..span.end, head });
         }
 
-        // The table that an `UPDATE` of SQL Server names can be an alias from its `FROM`.
+        // The table that an `UPDATE` of SQL Server names can be an alias from its `FROM`. MySQL has it
+        // in `DELETE FROM a USING orders a`.
         let mut in_order = clauses.clone();
-        if self.dialect == Dialect::TSql {
+        if matches!(self.dialect, Dialect::TSql | Dialect::Mysql) {
             in_order.sort_by_key(|clause| clause.kind == ClauseKind::Target);
         }
         for Clause { kind, body, .. } in in_order {
@@ -581,8 +592,15 @@ impl<'a> Outline<'a> {
             while self.is_any(index + length, &["ONLY", "LOW_PRIORITY", "IGNORE"]) {
                 length += 1;
             }
+            if self.dialect == Dialect::TSql && self.is(index + 1, "TOP") {
+                length = self.top_end(index + 1) - index;
+            }
             // `UPDATE OR IGNORE` in SQLite
             return Some((Target, if self.is(index + 1, "OR") { 3 } else { length }));
+        }
+        if first("DELETE") && self.dialect == Dialect::TSql {
+            let name = if self.is(index + 1, "TOP") { self.top_end(index + 1) } else { index + 1 };
+            return Some((Target, name + usize::from(self.is(name, "FROM")) - index));
         }
         if first("DELETE") {
             let is_only = self.is(index + 2, "ONLY");
@@ -688,12 +706,17 @@ impl<'a> Outline<'a> {
 
     fn read_target(&mut self, span: Span, query: usize) {
         let place = self.queries[query].sources.len();
-        if span.len() == 1 && self.is_name(span.start) {
-            let is_same = |source: &Source| self.label(source).is_some_and(|label| self.is(span.start, &label));
-            if let Some(source) = self.queries[query].sources.iter().position(is_same) {
-                self.queries[query].target = Some(source);
-                return;
-            }
+        // A list of them is only possible in MySQL.
+        let known = |part: Span| {
+            let is_same = |source: &Source| self.label(source).is_some_and(|label| self.is(part.start, &label));
+            let source = self.queries[query].sources.iter().position(is_same);
+            source.filter(|_| part.len() == 1 && self.is_name(part.start))
+        };
+        if let Some(targets) = self.list(span.clone()).into_iter().map(known).collect::<Option<Vec<_>>>()
+            && let Some(first) = targets.first()
+        {
+            self.queries[query].target = Some(*first);
+            return;
         }
         self.read_sources(span.clone(), query);
         let Some(source) = self.queries[query].sources.get(place).cloned() else { return };
@@ -782,11 +805,7 @@ impl<'a> Outline<'a> {
                     index = name + 1;
                 }
                 let is_write = self.is_any(self.queries[query].span.start, &["INSERT", "REPLACE"]) && number == 0;
-                if self.dialect == Dialect::TSql && self.is_any(index, &["PIVOT", "UNPIVOT"]) {
-                    // It makes new columns of the values in the table.
-                    index = self.close(index + 1).min(span.end) + 1;
-                    Origin::Function
-                } else if self.is(index, "(") && !is_write {
+                if self.is(index, "(") && !is_write {
                     let close = self.close(index).min(span.end);
                     self.read_groups(index..close, query);
                     index = close + 1;
@@ -808,6 +827,16 @@ impl<'a> Outline<'a> {
             let mut source =
                 Source { span: start..index.min(span.end), origin, alias: None, columns: Vec::new(), join };
             index = self.read_alias(index, span.end, &mut source, query);
+            while self.dialect == Dialect::TSql && self.is_any(index, &["PIVOT", "UNPIVOT"]) {
+                // It makes new columns of the values, and nothing sees the name from before.
+                if let Some(alias) = source.alias {
+                    self.roles[alias] = Role::Hidden;
+                }
+                index = (self.close(index + 1) + 1).min(span.end);
+                source.span.end = index;
+                (source.origin, source.alias) = (Origin::Function, None);
+                index = self.read_alias(index, span.end, &mut source, query);
+            }
             self.queries[query].sources.push(source);
             index = self.read_condition(index, span.end, Some(number), query);
         }
