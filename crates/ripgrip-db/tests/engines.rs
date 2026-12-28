@@ -2840,6 +2840,7 @@ async fn keeps_values_that_are_easy_to_lose(server: Server) {
             ("BIT(1)", "1"),
             ("BIT(64)", "18446744073709551615"),
             ("FLOAT", "123456.79"),
+            ("FLOAT", "3.40282346e38"),
             ("DATE", "'0000-00-00'"),
             ("POINT", "ST_GeomFromText('POINT(1 2)')"),
         ],

@@ -103,8 +103,10 @@ impl TableCopy {
 
     pub(crate) fn fits(&self) -> Vec<Fit> {
         let (from, to) = (self.from.engine, self.to.engine);
-        let fit =
-            |(old, new): &(ColumnInfo, ColumnInfo)| Fit { is_float: is_cut(from, old), ..Fit::new(from, to, new) };
+        let fit = |(old, new): &(ColumnInfo, ColumnInfo)| {
+            let fit = Fit::new(from, to, new);
+            Fit { is_float: fit.is_float || is_cut(from, old), ..fit }
+        };
         self.columns.iter().map(fit).collect()
     }
 }
@@ -440,7 +442,7 @@ pub(crate) struct Fit {
     family: Family,
     is_flag: bool,
     is_datetime: bool,
-    /// It comes with the digits of a `double`.
+    /// It comes with the digits of a `double`, or goes into a `float` of MySQL.
     is_float: bool,
 }
 
@@ -449,7 +451,8 @@ impl Fit {
         let family = Family::of(to, &column.type_name);
         let is_flag = family == Family::Bool || is_flag(to, &column.type_name);
         let is_datetime = is_datetime(&column.type_name);
-        Self { from, to, type_name: column.type_name.clone(), family, is_flag, is_datetime, is_float: false }
+        let is_float = is_cut(to, column);
+        Self { from, to, type_name: column.type_name.clone(), family, is_flag, is_datetime, is_float }
     }
 
     pub fn apply(&self, mut value: Value) -> Value {

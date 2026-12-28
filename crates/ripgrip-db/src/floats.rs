@@ -17,9 +17,16 @@ pub(crate) fn is_cut(engine: Engine, info: &ColumnInfo) -> bool {
 pub(crate) fn shorten(value: &mut Value) {
     if let Value::Number(text) = value
         && let Ok(number) = text.parse::<f32>()
+        && number.is_finite()
     {
         let is_plain = number == 0.0 || (1e-5..1e15).contains(&number.abs());
-        *text = if is_plain { number.to_string() } else { format!("{number:e}") };
+        *text = match number {
+            // MySQL refuses the shortest text of it, as that is a little more.
+            f32::MAX => "3.4028234e38".to_owned(),
+            f32::MIN => "-3.4028234e38".to_owned(),
+            _ if is_plain => number.to_string(),
+            _ => format!("{number:e}"),
+        };
     }
 }
 
