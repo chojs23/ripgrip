@@ -504,14 +504,14 @@ impl Fit {
         };
         match value {
             Value::Text(text) if self.is_flag && (text == "true" || text == "false") => yes_or_no(text == "true"),
-            Value::Number(text) if self.is_flag && is_postgres && (text == "0" || text == "1") => {
-                yes_or_no(text == "1")
+            Value::Number(text) if self.is_flag && self.to != Engine::Mysql && flag(&text).is_some() => {
+                yes_or_no(flag(&text) == Some(true))
             }
             Value::Bytes(bytes) if self.is_flag && self.from != self.to => {
                 yes_or_no(bytes.iter().any(|byte| *byte != 0))
             }
             // SQL Server makes a 1 of any other number. With a text that is none, it stops as PostgreSQL does.
-            Value::Number(text) if self.to == Engine::SqlServer && self.is_flag && text != "0" && text != "1" => {
+            Value::Number(text) if self.to == Engine::SqlServer && self.is_flag => {
                 Value::Text(format!("{text} is not 0 or 1"))
             }
             // It takes all rows of a statement together, and one number in a column of texts would make
@@ -542,6 +542,13 @@ impl Fit {
             value => value,
         }
     }
+}
+
+/// Yes or no, if a number stands for that. A `numeric(3, 2)` has `1.00` for 1.
+fn flag(number: &str) -> Option<bool> {
+    let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
+    let is_whole = fraction.bytes().all(|digit| digit == b'0');
+    ["0", "1"].iter().position(|flag| is_whole && *flag == whole).map(|flag| flag == 1)
 }
 
 /// A time of SQL Server for the others. They have six digits behind the point, and round. So

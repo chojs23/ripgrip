@@ -960,6 +960,28 @@ async fn a_number_that_is_no_flag_stops_a_copy() {
     assert!(error.message.contains("'5 is not 0 or 1'"), "{error}");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn a_copy_fits_values_into_the_types_of_an_old_table() {
+    let (from, to) = (Fixture::new(Server::Postgres).await, Fixture::new(Server::Mssql).await);
+    let (mut session, mut target) = (from.session().await, to.session().await);
+    run(&mut session, "CREATE TABLE films (seen numeric(3, 2), at text)").await;
+    run(&mut session, "INSERT INTO films VALUES (0, '2024-02-03 10:00'), (1, 'Feb 3 2024 10:00AM')").await;
+    run(&mut target, "CREATE TABLE films (seen bit, at datetime)").await;
+    let (old, new) = (session.introspect().await.unwrap(), target.introspect().await.unwrap());
+    let copy = TableCopy::into_existing(
+        EditTarget { engine: Engine::Postgres, schema: from.schema.clone(), table: "films".into() },
+        old.table(Some(&from.schema), "films").unwrap().1,
+        EditTarget { engine: Engine::SqlServer, schema: to.schema.clone(), table: "films".into() },
+        new.table(Some(&to.schema), "films").unwrap().1,
+    )
+    .unwrap();
+    target.copy_table(&copy, Some(session), |_| true).await.unwrap();
+    let time = || Some("2024-02-03 10:00:00.000".to_owned());
+    let copied = rows(&mut target, "SELECT seen, at FROM films ORDER BY seen").await;
+    assert_eq!(copied, [[Some("false".into()), time()], [Some("true".into()), time()]]);
+}
+
 /// For MySQL, a 0 usually is a wish for the next free number.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]

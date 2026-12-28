@@ -467,10 +467,16 @@ pub(crate) fn literal_of(engine: Engine, type_name: &str, value: &Value) -> Stri
     let literal = literal(engine, value);
     match (engine, type_name) {
         (Engine::SqlServer, VARIANT) => format!("CAST({literal} AS sql_variant)"),
-        // Without the `T`, the language of the login can swap day and month.
-        (Engine::SqlServer, "datetime" | "smalldatetime") => literal.replacen(' ', "T", 1),
+        // Without the `T`, the language of the login can swap day and month. With it, there have to be seconds.
+        (Engine::SqlServer, "datetime" | "smalldatetime") if has_seconds(value) => literal.replacen(' ', "T", 1),
         _ => literal,
     }
+}
+
+/// Whether this is a time such as `2024-02-03 10:00:00`.
+fn has_seconds(value: &Value) -> bool {
+    let is_at = |text: &str, place, sign| text.as_bytes().get(place) == Some(&sign);
+    matches!(value, Value::Text(text) if is_at(text, 4, b'-') && is_at(text, 10, b' ') && is_at(text, 16, b':'))
 }
 
 fn text_literal(engine: Engine, value: &Value) -> String {
