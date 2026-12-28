@@ -25,7 +25,7 @@ impl Connection {
         match changes.as_slice() {
             // A transaction costs twice as much, and one change is never saved in part.
             [(sql, values)] => {
-                let request = self.client.execute_statement().statement(sql).set_parameters(values.clone());
+                let request = self.writer.execute_statement().statement(sql).set_parameters(values.clone());
                 request.send().await.map_err(|error| {
                     let known = error.as_service_error().and_then(|e| Some(reason(e.code()?, e.message())));
                     known.map_or_else(|| refused(error), |reason| not_saved(&reason, &statements[0]))
@@ -43,6 +43,7 @@ impl Connection {
                 };
                 let changes = changes.iter().map(statement).collect::<std::result::Result<Vec<_>, _>>();
                 let changes = changes.map_err(|error| DbError::query(error.to_string()))?;
+                // Each of these has a token, so DynamoDB knows one that it gets again.
                 let request = self.client.execute_transaction().set_transact_statements(Some(changes));
                 request.send().await.map_err(|error| {
                     let failed = error.as_service_error().and_then(|error| failed_change(error, statements));

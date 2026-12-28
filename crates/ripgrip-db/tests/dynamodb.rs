@@ -23,6 +23,10 @@ use ripgrip_db::{
     status::Measure,
     template::{Statement, statement},
 };
+use tokio::{
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
+    net::{TcpListener, TcpStream},
+};
 
 const URL: &str = "http://127.0.0.1:58000";
 
@@ -197,6 +201,44 @@ async fn saves_edited_items_together() {
     let error = session.apply(&statements).await.unwrap_err();
     assert_eq!(error.message, format!("Nothing was saved: this item does not exist any more\n{}", statements[1]));
     assert_eq!(rows(&mut session, &sql, Window::ALL).await.rows, saved.rows);
+}
+
+/// Stands in front of the server, and hangs up in place of the answer to each `UPDATE`.
+async fn address_that_loses_answers() -> String {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        loop {
+            let (mut client, _) = listener.accept().await.unwrap();
+            tokio::spawn(async move {
+                let mut server = TcpStream::connect(URL.trim_start_matches("http://")).await.unwrap();
+                let mut bytes = vec![0; 65536];
+                while let Ok(length @ 1..) = client.read(&mut bytes).await {
+                    server.write_all(&bytes[..length]).await.unwrap();
+                    let is_change = String::from_utf8_lossy(&bytes[..length]).contains("UPDATE");
+                    let length = server.read(&mut bytes).await.unwrap();
+                    if is_change {
+                        break;
+                    }
+                    client.write_all(&bytes[..length]).await.unwrap();
+                }
+            });
+        }
+    });
+    address
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn a_change_counts_once_when_its_answer_gets_lost() {
+    let mut session = with_table("lost").await;
+    run(&mut session, "INSERT INTO \"music-shop\" VALUE {'Artist':'Ada','Year':1,'sold':1}").await;
+    let host = address_that_loses_answers().await;
+    let mut far = connect(&DataSource { host, ..source("lost") }).await;
+    let change = "UPDATE \"music-shop\" SET sold = sold + 1 WHERE Artist = 'Ada' AND \"Year\" = 1";
+    assert_eq!(far.query(change, Window::ALL).await.unwrap_err().kind, ErrorKind::Connection);
+    let sold = rows(&mut session, "SELECT sold FROM \"music-shop\"", Window::ALL).await;
+    assert_eq!(text(&sold), ["sold number", "2"]);
 }
 
 #[tokio::test]

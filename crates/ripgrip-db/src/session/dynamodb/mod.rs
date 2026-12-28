@@ -12,6 +12,11 @@ use std::{
 
 use aws_sdk_dynamodb::{
     Client,
+    config::{
+        Builder,
+        interceptors::InterceptorContext,
+        retry::{ClassifyRetry, RetryAction},
+    },
     error::{ProvideErrorMetadata, SdkError},
     operation::execute_statement::{ExecuteStatementOutput, builders::ExecuteStatementFluentBuilder},
     types::{
@@ -47,6 +52,8 @@ const TABLES_AT_ONCE: usize = 8;
 
 pub struct Connection {
     client: Client,
+    /// Sends each statement that changes something.
+    writer: Client,
     /// What there is in place of a schema.
     region: String,
     read_only: bool,
@@ -61,6 +68,25 @@ pub struct Connection {
     /// What the statement has cost so far.
     units: f64,
     notices: Vec<String>,
+}
+
+/// The library sends a request again if its answer gets lost. A statement such as `SET n = n + 1` would then count
+/// twice, and an item that is saved by now would be refused as a duplicate. So this only allows it after DynamoDB has
+/// said no, as it does when there is too much to do.
+#[derive(Debug)]
+struct OnlyRefused;
+
+impl ClassifyRetry for OnlyRefused {
+    fn classify_retry(&self, context: &InterceptorContext) -> RetryAction {
+        match context.response().map(|response| response.status().as_u16()) {
+            Some(400) => RetryAction::NoActionIndicated,
+            _ => RetryAction::RetryForbidden,
+        }
+    }
+
+    fn name(&self) -> &'static str {
+        "only what was refused"
+    }
 }
 
 /// Goes through the items of a statement. It stays where a page has ended, as DynamoDB can only
@@ -106,6 +132,7 @@ impl Connection {
         let settings = aws::log_in(source, secret, proxy).await?;
         let region = settings.region().map(ToString::to_string).unwrap_or_default();
         let client = Client::new(&settings);
+        let writer = Client::from_conf(Builder::from(&settings).retry_classifier(OnlyRefused).build());
         // This is the first time that DynamoDB sees the key.
         let time = source.times.to_connect(patience::LOGIN_TIME);
         if let Err(error) = patience::log_in(time, async { Ok(client.list_tables().limit(1).send().await) }).await? {
@@ -117,6 +144,7 @@ impl Connection {
         }
         Ok(Self {
             client,
+            writer,
             region,
             read_only: source.read_only,
             cancelled: Arc::default(),
@@ -157,7 +185,7 @@ impl Connection {
         self.reader = None;
         self.has_written = true;
         let (sql, values) = with_parameters(statement)?;
-        let output = self.execute(self.client.execute_statement().statement(sql).set_parameters(values)).await?;
+        let output = self.execute(self.writer.execute_statement().statement(sql).set_parameters(values)).await?;
         // `RETURNING` shows the item.
         let Some(found) = output.items.filter(|found| !found.is_empty()) else { return Ok(Finish::Done) };
         let mut items = Items::in_memory(DYNAMODB);
