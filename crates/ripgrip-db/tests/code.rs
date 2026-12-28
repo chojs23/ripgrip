@@ -660,6 +660,15 @@ fn writes_results_and_rows_in_another_way() {
         rewritten("select id, city as town from customers order by town| desc", "Replace town with 2"),
         "select id, city as town from customers order by 2 desc"
     );
+    // `ORDER BY` looks for a name in the result first, and `GROUP BY` in the tables.
+    assert_eq!(
+        rewritten("select name as raw, city as name from customers order by name|", "Replace name with 2"),
+        "select name as raw, city as name from customers order by 2"
+    );
+    assert_eq!(
+        rewritten("select lower(city) as city from customers group by 1|", "Replace 1 with lower(city)"),
+        "select lower(city) as city from customers group by lower(city)"
+    );
     let joined = "insert into customers (name, city) values ('a', 'b'),\n('c', 'd')";
     let apart =
         "insert into customers (name, city) values ('a', 'b');\ninsert into customers (name, city) values ('c', 'd')";

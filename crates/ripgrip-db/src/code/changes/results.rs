@@ -6,6 +6,7 @@ use ripgrip_sql::{
 };
 
 use super::{Change, Writer};
+use crate::{Engine, code::Thing};
 
 impl Writer<'_, '_> {
     /// In `ORDER BY` and `GROUP BY`, a column can have its name or its place.
@@ -28,15 +29,36 @@ impl Writer<'_, '_> {
         let typed = outline.slice(&value);
         if let Ok(number) = typed.parse::<usize>() {
             let item = items.get(number.checked_sub(1)?)?;
-            let name = item.alias.map_or(outline.slice(&item.value), |alias| outline.str(alias));
+            // `GROUP BY` takes a name for the one of a table first.
+            let alias = item.alias.filter(|_| clause.kind == ClauseKind::Order);
+            // Another number would be a place again.
+            if alias.is_none() && outline.tokens[item.value.start].kind == TokenKind::Number {
+                return None;
+            }
+            let name = alias.map_or(outline.slice(&item.value), |alias| outline.str(alias));
+            let is_same = |other: &&Item| {
+                outline.item_name(other).is_some_and(|other| outline.str(other).eq_ignore_ascii_case(name))
+            };
+            if clause.kind == ClauseKind::Order && items.iter().filter(is_same).count() > 1 {
+                return None;
+            }
             return Some(Change::new(format!("Replace {number} with {name}"), vec![self.replace(value, name)]));
         }
-        let is_same = |item: &Item| {
-            let alias = item.alias.map(|alias| outline.str(alias));
-            let last = outline.item_name(item).map(|name| outline.str(name));
-            [Some(outline.slice(&item.value)), alias, last].into_iter().flatten().any(|n| n.eq_ignore_ascii_case(typed))
+        // There, only `ORDER BY` knows the numbers.
+        if self.engine == Engine::SqlServer && clause.kind == ClauseKind::Group {
+            return None;
+        }
+        let is_value = |item: &Item| outline.slice(&item.value).eq_ignore_ascii_case(typed);
+        let is_name =
+            |item: &Item| outline.item_name(item).is_some_and(|name| outline.str(name).eq_ignore_ascii_case(typed));
+        // `ORDER BY` looks for the name in the result first, and `GROUP BY` in the tables.
+        let (by_name, by_value) = (items.iter().position(is_name), items.iter().position(is_value));
+        let is_of_table = matches!(self.names.thing(value.start), Some(Thing::Column { .. }));
+        let position = match clause.kind {
+            ClauseKind::Order => by_name.or(by_value)?,
+            _ => by_value.or(by_name.filter(|item| items[*item].alias.is_none() || !is_of_table))?,
         };
-        let number = items.iter().position(is_same)? + 1;
+        let number = position + 1;
         Some(Change::new(format!("Replace {typed} with {number}"), vec![self.replace(value, number.to_string())]))
     }
 
@@ -49,7 +71,15 @@ impl Writer<'_, '_> {
         let is_there = select.head.contains(&self.index) && outline.is(distinct, "DISTINCT") && select.head.len() == 2;
         let is_grouped = own.clauses.iter().any(|clause| matches!(clause.kind, ClauseKind::Group | ClauseKind::Having));
         let has_call = select.body.clone().any(|index| outline.is(index, "("));
-        if !is_there || is_grouped || has_call || own.items.is_empty() || own.items.iter().any(|item| item.is_star) {
+        // A number would be the place of a column.
+        let has_number = own.items.iter().any(|item| outline.tokens[item.value.start].kind == TokenKind::Number);
+        if !is_there
+            || is_grouped
+            || has_call
+            || has_number
+            || own.items.is_empty()
+            || own.items.iter().any(|item| item.is_star)
+        {
             return None;
         }
         let columns: Vec<&str> = own.items.iter().map(|item| outline.slice(&item.value)).collect();
@@ -75,7 +105,10 @@ impl Writer<'_, '_> {
                 .all(|(item, part)| outline.slice(&item.value).eq_ignore_ascii_case(outline.slice(part)));
         let select = own.clauses.iter().find(|clause| clause.kind == ClauseKind::Select)?;
         let has_having = own.clauses.iter().any(|clause| clause.kind == ClauseKind::Having);
-        if !is_same || has_having || select.head.len() > 1 || position == 0 {
+        // `ORDER BY count(*)` needs the groups. MariaDB would make one row of all.
+        let mut sorts = own.clauses.iter().filter(|clause| clause.kind == ClauseKind::Order);
+        let counts = sorts.any(|clause| clause.body.clone().any(|index| outline.is(index, "(")));
+        if !is_same || has_having || counts || select.head.len() > 1 || position == 0 {
             return None;
         }
         let before = outline.range(&own.clauses[position - 1].body).end;
@@ -112,6 +145,7 @@ impl Writer<'_, '_> {
         // `ROLLUP (…)` and `city WITH ROLLUP` are no values.
         let is_value = |part: &&Span| {
             !outline.is_any(part.start, &["ROLLUP", "CUBE", "GROUPING"])
+                && outline.slice(part) != "()"
                 && !outline.top_level((*part).clone()).any(|index| outline.is(index, "WITH"))
         };
         let hidden: Vec<&str> =
