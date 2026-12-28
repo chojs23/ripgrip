@@ -51,7 +51,7 @@ fn assert_said(engine: Engine, cases: &[(&str, &[&str])]) {
 
 #[test]
 fn knows_what_loses_data() {
-    let cases: [(&str, &[&str]); 7] = [
+    let cases: [(&str, &[&str]); 8] = [
         (
             "DROP TABLE IF EXISTS orders, shop.items",
             &["Drops orders with all its rows.", "Drops shop.items with all its rows."],
@@ -60,6 +60,10 @@ fn knows_what_loses_data() {
         ("ALTER TABLE orders DROP COLUMN total", &["All values of column total of orders are lost."]),
         ("DROP SCHEMA shop", &["Drops everything in schema shop."]),
         ("DROP DATABASE IF EXISTS shop", &["Drops everything in database shop."]),
+        (
+            "ALTER TABLE orders RENAME TO old; ALTER TABLE draft RENAME TO orders; DROP TABLE old",
+            &["Drops orders with all its rows."],
+        ),
         // Nobody else knows a table that this script has made.
         ("CREATE TABLE draft (id INT); DROP TABLE draft", &[]),
         ("DROP VIEW big_orders; DROP INDEX orders_total", &[]),

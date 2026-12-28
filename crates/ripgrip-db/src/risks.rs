@@ -163,7 +163,7 @@ pub fn risks<'a>(
     if !engine.is_relational() {
         return Vec::new();
     }
-    let mut finder = Finder { engine, catalog, made: HashSet::new(), risks: Vec::new() };
+    let mut finder = Finder { engine, catalog, made: HashSet::new(), renamed: HashMap::new(), risks: Vec::new() };
     for text in statements {
         for statement in split(text, engine.dialect()) {
             let sql = &text[statement.range];
@@ -318,6 +318,8 @@ struct Finder<'a> {
     catalog: Option<&'a Catalog>,
     /// What the statements before have created. Nobody else uses it yet.
     made: HashSet<TableName>,
+    /// What the tables with these new names were called before the statements.
+    renamed: HashMap<TableName, TableName>,
     risks: Vec<Risk>,
 }
 
@@ -329,7 +331,22 @@ impl Finder<'_> {
         // The others change a structure without keeping anybody waiting. SQLite has one writer at a time anyway.
         let blocks = matches!(self.engine, Engine::Postgres | Engine::Mysql | Engine::SqlServer);
         if !is_own && (blocks || !matches!(kind, Kind::Block { .. })) {
+            let table = table.map(|table| self.renamed.get(table).unwrap_or(table));
             self.risks.push(Risk { table: table.cloned(), kind });
+        }
+    }
+
+    /// `new` stays in the schema of `old` if it does not name one.
+    fn rename(&mut self, old: TableName, mut new: TableName) {
+        if let ([schema @ .., _], 1) = (&old.0[..], new.0.len()) {
+            new.0.splice(..0, schema.iter().cloned());
+        }
+        if self.made.remove(&old) {
+            self.made.insert(new);
+        } else {
+            let first = self.renamed.remove(&old).unwrap_or(old);
+            self.made.remove(&new);
+            self.renamed.insert(new, first);
         }
     }
 
@@ -353,6 +370,15 @@ impl Finder<'_> {
             self.create(words);
         } else if words.take("ALTER") {
             self.alter(words);
+        } else if self.engine == Engine::Mysql && (words.take("RENAME TABLE") || words.take("RENAME TABLES")) {
+            for mut part in words.parts() {
+                if let Some(old) = part.table()
+                    && part.take("TO")
+                    && let Some(new) = part.table()
+                {
+                    self.rename(old, new);
+                }
+            }
         } else if self.engine == Engine::Postgres {
             self.maintain(words);
         }
@@ -477,6 +503,14 @@ impl Finder<'_> {
         words.skip(&["IF EXISTS", "ONLY"]);
         let Some(table) = words.table() else { return };
         words.take("*");
+        // `RENAME COLUMN a TO b` is another one.
+        let mut new_name = words.clone();
+        if new_name.take("RENAME TO") || self.engine == Engine::Mysql && new_name.take("RENAME AS") {
+            if let Some(new) = new_name.table() {
+                self.rename(table, new);
+            }
+            return;
+        }
         let first_risk = self.risks.len();
         let is_online = self.is_online(&words);
         match self.engine {
