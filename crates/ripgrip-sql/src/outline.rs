@@ -512,7 +512,8 @@ impl<'a> Outline<'a> {
         while self.dialect == Dialect::Postgres && self.is_any(index, &["SEARCH", "CYCLE"]) {
             let last = if self.is(index, "SEARCH") { "SET" } else { "USING" };
             let Some(stop) = (index..end).find(|i| self.is(*i, last)) else { break };
-            added.extend((index..stop + 1).filter(|i| self.is_any(*i, &["SET", "USING"])).map(|i| i + 1));
+            let words = (index..stop + 1).filter(|i| self.is_any(*i, &["SET", "USING"]));
+            added.extend(words.map(|word| word + 1).filter(|name| *name < end));
             index = stop + 2;
         }
         added.iter().for_each(|column| self.roles[*column] = Role::ColumnAlias);

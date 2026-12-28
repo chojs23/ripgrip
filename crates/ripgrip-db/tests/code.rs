@@ -222,6 +222,8 @@ fn knows_the_columns_that_a_recursive_query_adds() {
     let sql = "with recursive t (n) as (select 1 union all select n + 1 from t) search depth first by n set place \
                select n, place, nme from t";
     assert_eq!(problems(Engine::Postgres, sql), ["nme: There is no column nme."]);
+    // It is read after each key.
+    (0..sql.len()).for_each(|end| drop(problems(Engine::Postgres, &sql[..end])));
 }
 
 #[test]
