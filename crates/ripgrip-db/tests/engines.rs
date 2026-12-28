@@ -3540,6 +3540,53 @@ for_each_engine!(
     stops_queries_and_sessions,
 );
 
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn a_definition_tells_what_it_leaves_out() {
+    let postgres: &[&str] = &[
+        "CREATE FUNCTION stamp() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END'",
+        "CREATE TRIGGER audit BEFORE UPDATE ON orders FOR EACH ROW EXECUTE FUNCTION stamp()",
+        "ALTER TABLE orders DISABLE TRIGGER audit",
+    ];
+    let mssql: &[&str] = &[
+        "CREATE TRIGGER audit ON orders AFTER UPDATE AS SET NOCOUNT ON",
+        "DISABLE TRIGGER audit ON orders",
+        "ALTER TABLE orders ADD CONSTRAINT is_paid CHECK (total > 0)",
+        "ALTER TABLE orders NOCHECK CONSTRAINT is_paid",
+        "CREATE UNIQUE INDEX once ON orders (id, total) WITH (IGNORE_DUP_KEY = ON)",
+        "ALTER TABLE orders ADD
+             since datetime2 GENERATED ALWAYS AS ROW START DEFAULT SYSUTCDATETIME(),
+             until datetime2 GENERATED ALWAYS AS ROW END DEFAULT CONVERT(datetime2, '9999-12-31 23:59:59.9999999'),
+             PERIOD FOR SYSTEM_TIME (since, until)",
+        "ALTER TABLE orders SET (SYSTEM_VERSIONING = ON)",
+    ];
+    let trigger = "disabled state of trigger audit on orders";
+    let constraint = "disabled state of constraint is_paid on orders";
+    let states = [trigger, constraint, "IGNORE_DUP_KEY of index once on orders", "system versioning on orders"];
+    for (server, statements, mut expected) in
+        [(Server::Postgres, postgres, vec![trigger]), (Server::Mssql, mssql, states.to_vec())]
+    {
+        let fixture = Fixture::new(server).await;
+        let mut session = fixture.shop().await;
+        for sql in statements {
+            run(&mut session, sql).await;
+        }
+        let kind = ObjectKind::Table(TableKind::Table);
+        let object = DbObject { schema: fixture.schema.clone(), name: "orders".into(), kind };
+        let ddl = session.ddl(&object).await.unwrap();
+        let mut notes: Vec<_> = ddl.lines().filter_map(|line| line.strip_prefix("-- Left out: ")).collect();
+        let mut left_out = session.structure(&fixture.schema).await.unwrap().left_out;
+        // Only a table without versions can be dropped.
+        if server == Server::Mssql {
+            run(&mut session, "ALTER TABLE orders SET (SYSTEM_VERSIONING = OFF)").await;
+        }
+        notes.sort_unstable();
+        expected.sort_unstable();
+        left_out.sort_unstable();
+        assert_eq!((notes, left_out), (expected.clone(), expected.iter().map(|&text| text.to_owned()).collect()));
+    }
+}
+
 /// There a statement can open a transaction that the app has not started. Starting another one would commit it.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]

@@ -33,7 +33,7 @@ impl Session {
     /// The object, with the indexes, triggers and comments that belong to it.
     ///
     /// Owners, rights and storage settings are left out: they belong to one server, and
-    /// would be in the way on another.
+    /// would be in the way on another. What else is missing stands in front of it.
     pub async fn ddl(&mut self, object: &DbObject) -> Result<String> {
         if matches!(self.engine(), Engine::DynamoDb | Engine::MongoDb) {
             return self.definition(object).await;
@@ -53,7 +53,13 @@ impl Session {
         if statements.is_empty() {
             return Err(DbError::query(format!("{} does not exist any more", object.name)));
         }
-        Ok(as_script(self.engine(), &statements))
+        let left_out = match &object.kind {
+            ObjectKind::Table(_) => self.states(&object.schema, Some(&object.name)).await?,
+            ObjectKind::Routine { .. } => Vec::new(),
+        };
+        // A name can hold a line break. What follows it must not turn into SQL.
+        let notes = left_out.iter().map(|left| format!("-- Left out: {}\n", left.replace(['\n', '\r'], " ")));
+        Ok(notes.collect::<String>() + &as_script(self.engine(), &statements))
     }
 
     // ------------------------------------------------------------------------

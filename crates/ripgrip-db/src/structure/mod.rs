@@ -13,7 +13,10 @@ use std::collections::{HashMap, HashSet};
 
 use ripgrip_sql::{Dialect, Token, TokenKind, tokenize, unquote};
 
-use crate::{DbError, Engine, Result, Schema, Session, change::path, complete::identifier, session::not_relational};
+use crate::{
+    DbError, Engine, Result, Schema, Session, catalog::text, change::path, complete::identifier,
+    session::not_relational,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Structure {
@@ -176,6 +179,17 @@ pub fn enter(engine: Engine, schema: &str) -> Option<String> {
 }
 
 impl Session {
+    /// What the definitions do not tell about the tables of a schema, or about one of them: what is switched off, and
+    /// how SQL Server keeps old rows. Without it, a trigger that never ran would run in a restored database.
+    pub(crate) async fn states(&mut self, schema: &str, table: Option<&str>) -> Result<Vec<String>> {
+        let sql = match self.engine() {
+            Engine::Postgres => postgres::states(schema, table),
+            Engine::SqlServer => mssql::states(schema, table),
+            _ => return Ok(Vec::new()),
+        };
+        Ok(self.rows(&sql).await?.iter().map(|row| text(row, 0)).collect())
+    }
+
     /// Reads a schema. The session stays inside of it.
     pub async fn structure(&mut self, schema: &str) -> Result<Structure> {
         if let Some(enter) = enter(self.engine(), schema) {
@@ -194,6 +208,7 @@ impl Session {
                 return Err(not_relational(engine));
             }
         }
+        structure.left_out.extend(self.states(&structure.schema.name, None).await?);
         structure.objects = in_order(structure.objects, self.engine().dialect());
         Ok(structure)
     }

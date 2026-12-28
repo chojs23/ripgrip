@@ -6,6 +6,21 @@ use crate::{
     edit::literal,
 };
 
+/// Triggers that do not run as usual, and constraints whose own triggers do not.
+pub(super) fn states(schema: &str, table: Option<&str>) -> String {
+    let quoted = |text: &str| literal(Engine::Postgres, &Value::Text(text.to_owned()));
+    let of_table = table.map(|table| format!(" AND c.relname = {}", quoted(table))).unwrap_or_default();
+    format!(
+        "SELECT DISTINCT format('%s of %s on %s', CASE t.tgenabled WHEN 'D' THEN 'disabled state' ELSE 'replication mode' END,
+                COALESCE('constraint ' || k.conname, 'trigger ' || t.tgname), c.relname)
+         FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+         LEFT JOIN pg_constraint k ON k.oid = t.tgconstraint AND t.tgisinternal
+         WHERE t.tgenabled <> 'O' AND COALESCE(to_jsonb(t) ->> 'tgparentid', '0') = '0'
+             AND n.nspname = {}{of_table} ORDER BY 1",
+        quoted(schema)
+    )
+}
+
 impl Session {
     /// PostgreSQL has functions for the parts of most things. They leave out the schemas
     /// that the session looks into, so this one has to be in the search path.

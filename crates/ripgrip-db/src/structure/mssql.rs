@@ -19,6 +19,29 @@ fn quoted(text: &str) -> String {
     literal(ENGINE, &Value::Text(text.to_owned()))
 }
 
+/// What is switched off, and what the statements for tables and indexes here have no words for.
+pub(super) fn states(schema: &str, table: Option<&str>) -> String {
+    let of_table = table.map(|table| format!(" AND name = {}", quoted(table))).unwrap_or_default();
+    // Before 2016, the server does not know `TableTemporalType` and answers with `NULL`.
+    format!(
+        "WITH own AS (SELECT object_id, name FROM sys.objects
+                      WHERE schema_id = SCHEMA_ID({}) AND type IN ('U', 'V') AND is_ms_shipped = 0{of_table}),
+              rules AS (SELECT parent_object_id, name, is_disabled, is_not_trusted FROM sys.check_constraints
+                        UNION ALL SELECT parent_object_id, name, is_disabled, is_not_trusted FROM sys.foreign_keys),
+              states AS (
+                  SELECT 'disabled state of trigger ' + t.name AS what, t.parent_id AS id FROM sys.triggers t WHERE t.is_disabled = 1
+                  UNION ALL SELECT CASE r.is_disabled WHEN 1 THEN 'disabled state' ELSE 'NOCHECK' END + ' of constraint ' + r.name,
+                                   r.parent_object_id FROM rules r WHERE r.is_disabled = 1 OR r.is_not_trusted = 1
+                  UNION ALL SELECT 'disabled state of index ' + i.name, i.object_id FROM sys.indexes i WHERE i.is_disabled = 1
+                  UNION ALL SELECT 'IGNORE_DUP_KEY of index ' + i.name, i.object_id FROM sys.indexes i WHERE i.ignore_dup_key = 1
+                  UNION ALL SELECT 'index ' + i.name, i.object_id FROM sys.indexes i WHERE i.type NOT IN (0, 1, 2, 5, 6)
+                  UNION ALL SELECT 'system versioning', o.object_id FROM own o
+                            WHERE OBJECTPROPERTY(o.object_id, 'TableTemporalType') = 2)
+         SELECT s.what + ' on ' + o.name FROM states s JOIN own o ON o.object_id = s.id ORDER BY 1",
+        quoted(schema)
+    )
+}
+
 /// What can have a name of its own, or one that the server made up.
 fn constraint(kind: PartKind, row: &Row, is_made_up: bool, rule: String, place: Place) -> Part {
     let name = text(row, 0);
