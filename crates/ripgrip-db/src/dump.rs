@@ -15,7 +15,7 @@ use crate::{
     Column, DbError, Engine, ErrorKind, Flow, Outcome, Result, Session, Sink, Table, TableKind, Value, Window,
     catalog::text,
     complete::identifier,
-    edit::{literal, overriding},
+    edit::{literal, literal_of, overriding},
     floats::{Floats, exactly},
     import::{BATCH_BYTES, BATCH_ROWS},
     structure::{Kind, Object, PartKind, Structure, name_inside, needs},
@@ -103,7 +103,7 @@ impl Session {
             batch: 0,
             size: 0,
             count: 0,
-            variants: Vec::new(),
+            types: Vec::new(),
             floats: Floats::default(),
         };
         if dump.with_rows {
@@ -380,8 +380,7 @@ struct Rows<W, P> {
     batch: usize,
     size: usize,
     count: usize,
-    /// Which columns are a `sql_variant`. The rows of a statement would all have to have the same type in one.
-    variants: Vec<bool>,
+    types: Vec<String>,
     floats: Floats,
 }
 
@@ -400,16 +399,13 @@ impl<W: Write, P: FnMut(usize) -> bool> Rows<W, P> {
 
 impl<W: Write + Send, P: FnMut(usize) -> bool + Send> Sink for Rows<W, P> {
     fn begin(&mut self, columns: Vec<Column>) -> Result<()> {
-        self.variants = columns.iter().map(|column| column.type_name == "sql_variant").collect();
+        self.types = columns.into_iter().map(|column| column.type_name).collect();
         Ok(())
     }
 
     fn row(&mut self, mut row: Vec<Value>) -> Result<Flow> {
         self.floats.shorten(&mut row);
-        let values = row.iter().zip(&self.variants).map(|(value, is_variant)| {
-            let literal = literal(self.engine, value);
-            if *is_variant { format!("CAST({literal} AS sql_variant)") } else { literal }
-        });
+        let values = row.iter().zip(&self.types).map(|(value, name)| literal_of(self.engine, name, value));
         let values: Vec<String> = values.collect();
         let values = values.join(", ");
         match self.batch {

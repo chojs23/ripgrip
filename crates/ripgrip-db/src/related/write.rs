@@ -12,7 +12,7 @@ use crate::{
     complete::identifier,
     document::is_json_document,
     dump::Modes,
-    edit::{RowKey, literal, overriding, qualified, quote},
+    edit::{RowKey, literal, literal_of, overriding, qualified, quote},
     error::Result,
     import::{BATCH_BYTES, BATCH_ROWS},
     structure::name_inside,
@@ -147,7 +147,10 @@ impl Writer<'_> {
         let (mut batch, mut size) = (0, 0);
         for &(_, row) in rows {
             let values = self.values((table, row));
-            let texts: Vec<_> = written.iter().map(|&column| literal(engine, &values[column])).collect();
+            let texts: Vec<_> = written
+                .iter()
+                .map(|&column| literal_of(engine, &info.columns[column].type_name, &values[column]))
+                .collect();
             let texts = texts.join(", ");
             size += texts.len();
             if asks {

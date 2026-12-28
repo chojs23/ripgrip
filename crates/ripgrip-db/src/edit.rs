@@ -452,6 +452,15 @@ pub fn literal(engine: Engine, value: &Value) -> String {
     }
 }
 
+/// A column of SQL Server in which each value has its own type.
+pub(crate) const VARIANT: &str = "sql_variant";
+
+/// A literal for a statement with many rows, which would all get one type in a `sql_variant` otherwise.
+pub(crate) fn literal_of(engine: Engine, type_name: &str, value: &Value) -> String {
+    let literal = literal(engine, value);
+    if type_name == VARIANT { format!("CAST({literal} AS sql_variant)") } else { literal }
+}
+
 fn text_literal(engine: Engine, value: &Value) -> String {
     let text = match value {
         Value::Null => return "NULL".into(),

@@ -754,6 +754,41 @@ async fn an_import_tells_which_rows_stay_in_a_table_without_transactions() {
     assert_eq!(rows(&mut session, "SELECT note FROM notes").await, [[Some("short".to_owned())]]);
 }
 
+/// In a statement with many rows, they would all get the type of one of them.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn each_sql_variant_keeps_its_own_value() {
+    let (from, to) = (Fixture::new(Server::Mssql).await, Fixture::new(Server::Mssql).await);
+    let (mut session, mut target) = (from.session().await, to.session().await);
+    run(&mut session, "CREATE TABLE things (id INT PRIMARY KEY, thing SQL_VARIANT)").await;
+    run(&mut session, "INSERT INTO things VALUES (1, 0x00FF)").await;
+    run(&mut session, "INSERT INTO things VALUES (2, N'text')").await;
+    run(&mut session, "INSERT INTO things VALUES (3, 12.50)").await;
+    let all = "SELECT id, thing, SQL_VARIANT_PROPERTY(thing, 'BaseType') FROM things ORDER BY id";
+    let expected = session.query(all, Window::ALL).await.unwrap().0.remove(0).rows;
+    let catalog = session.introspect().await.unwrap();
+    let (_, table) = catalog.table(Some(&from.schema), "things").unwrap();
+    let place = |fixture: &Fixture| EditTarget {
+        engine: Engine::SqlServer,
+        schema: fixture.schema.clone(),
+        table: "things".into(),
+    };
+    let copy = TableCopy::into_new(place(&from), table, place(&to), true).unwrap();
+    target.copy_table(&copy, Some(from.session().await), |_| true).await.unwrap();
+    assert_eq!(target.query(all, Window::ALL).await.unwrap().0[0].rows, expected);
+
+    let keys = expected.iter().map(|row| RowKey::new(table.columns.iter().zip(row))).collect();
+    let chosen = ChosenRows { target: place(&from), keys };
+    let related = session.find_related(&chosen, &VirtualKeys::new(), |_| true).await.unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("things.sql");
+    related.write(&Choice::default(), &path).unwrap();
+    run(&mut session, "DELETE FROM things").await;
+    let script = Script { path, schema: Some(from.schema.clone()), keep_going: false };
+    session.run_script(&script, |_| true).await.unwrap();
+    assert_eq!(session.query(all, Window::ALL).await.unwrap().0[0].rows, expected);
+}
+
 /// MySQL has no type of its own for yes and no, so a column for them can hold any small number.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]

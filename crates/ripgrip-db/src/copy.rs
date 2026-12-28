@@ -10,7 +10,7 @@ use crate::{
     Canceller, Collector, Column, ColumnInfo, DbError, Engine, ErrorKind, Finish, Flow, Outcome, Result, Session, Sink,
     Table, Value, Window,
     design::Design,
-    edit::{self, EditTarget, literal, overriding, qualified, quote},
+    edit::{self, EditTarget, literal, literal_of, overriding, qualified, quote},
     floats::{self, exactly, is_cut},
     import::{BATCH_BYTES, BATCH_ROWS, is_flag},
 };
@@ -277,8 +277,9 @@ impl Session {
     pub(crate) async fn insert_rows(&mut self, head: &str, fits: &[Option<Fit>], rows: &[Vec<Value>]) -> Result<()> {
         let engine = self.engine();
         let row = |row: &Vec<Value>| {
-            let used = row.iter().zip(fits).filter_map(|(value, fit)| fit.as_ref().map(|fit| fit.apply(value.clone())));
-            format!("({})", used.map(|value| literal(engine, &value)).collect::<Vec<_>>().join(", "))
+            let used = row.iter().zip(fits).filter_map(|(value, fit)| Some((value, fit.as_ref()?)));
+            let used = used.map(|(value, fit)| literal_of(engine, &fit.type_name, &fit.apply(value.clone())));
+            format!("({})", used.collect::<Vec<_>>().join(", "))
         };
         let rows: Vec<String> = rows.iter().map(row).collect();
         self.exec(&format!("{head} VALUES {}", rows.join(", "))).await
@@ -435,6 +436,7 @@ pub(crate) fn insert_into(to: &EditTarget, columns: &[&str]) -> String {
 pub(crate) struct Fit {
     from: Engine,
     to: Engine,
+    type_name: String,
     family: Family,
     is_flag: bool,
     is_datetime: bool,
@@ -446,12 +448,16 @@ impl Fit {
     pub fn new(from: Engine, to: Engine, column: &ColumnInfo) -> Self {
         let family = Family::of(to, &column.type_name);
         let is_flag = family == Family::Bool || is_flag(to, &column.type_name);
-        Self { from, to, family, is_flag, is_datetime: is_datetime(&column.type_name), is_float: false }
+        let is_datetime = is_datetime(&column.type_name);
+        Self { from, to, type_name: column.type_name.clone(), family, is_flag, is_datetime, is_float: false }
     }
 
     pub fn apply(&self, mut value: Value) -> Value {
         if self.is_float {
             floats::shorten(&mut value);
+        }
+        if self.type_name == edit::VARIANT {
+            return value;
         }
         let is_postgres = self.to.is_postgres_like();
         let yes_or_no = |yes: bool| match is_postgres {
