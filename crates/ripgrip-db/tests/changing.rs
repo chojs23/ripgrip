@@ -126,6 +126,7 @@ fn changes_are_told_from_statements_that_only_read_or_steer_the_session() {
             "SELECT * FROM orders INTO OUTFILE '/tmp/orders'",
             "SELECT close_month(2026)",
             "SET @done = close_month(2026)",
+            r"SET @'it\'s' = close_month(2026)",
             "SELECT shop.refresh()",
             "SET GLOBAL max_connections = 10",
             "SET @@global.max_connections = 10",

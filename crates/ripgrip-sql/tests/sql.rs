@@ -42,7 +42,8 @@ fn reads_names_and_numbers_as_each_server_does() {
         [token(name, "codes"), dot, token(name, "2fa"), token(name, "1st")]
     );
     assert_eq!(tokens("1.5 .5 1e5 0x1F", Dialect::Mysql), ["1.5", ".5", "1e5", "0x1F"].map(|text| token(number, text)));
-    assert_eq!(tokens("@a.b @`c d`", Dialect::Mysql), ["@a.b", "@`c d`"].map(|text| token(TokenKind::Param, text)));
+    let variables = ["@a.b", "@`c d`", r"@'it\'s'"];
+    assert_eq!(tokens(&variables.join(" "), Dialect::Mysql), variables.map(|text| token(TokenKind::Param, text)));
     assert_eq!(tokens("1_000 0b101", Dialect::Postgres), ["1_000", "0b101"].map(|text| token(number, text)));
     assert_eq!(tokens("U&'\\0061'", Dialect::Postgres), [token(TokenKind::String, "U&'\\0061'")]);
 }

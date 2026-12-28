@@ -131,7 +131,7 @@ impl Lexer<'_> {
             b':' if peek == b':' => (Operator, pos + 2),
             // Variables of MySQL, as in `@shop.total` and `` @`a b` ``. In `'a'@'b'` it is about a user.
             b'@' if mysql && matches!(peek, b'\'' | b'"' | b'`') && !self.is_glued(pos) => {
-                (Param, self.quoted(pos + 1, peek, false))
+                (Param, self.quoted(pos + 1, peek, peek != b'`'))
             }
             // The dot of `@@global.sort_buffer_size` stands between two names.
             b'@' if mysql && is_word_byte(peek) && (pos == 0 || self.bytes[pos - 1] != b'@') => {
