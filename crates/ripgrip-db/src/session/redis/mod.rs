@@ -202,8 +202,19 @@ impl Connection {
         let words: Vec<String> = arguments.iter().take(2).map(|word| String::from_utf8_lossy(word).into()).collect();
         let words: Vec<&str> = words.iter().map(String::as_str).collect();
         let name = words.first().copied().unwrap_or_default().to_ascii_uppercase();
-        let is_stream =
-            matches!(name.as_str(), "SUBSCRIBE" | "PSUBSCRIBE" | "SSUBSCRIBE" | "MONITOR" | "SYNC" | "PSYNC");
+        // The new protocol also confirms the end of listening with a message in place of a reply.
+        let is_stream = matches!(
+            name.as_str(),
+            "SUBSCRIBE"
+                | "PSUBSCRIBE"
+                | "SSUBSCRIBE"
+                | "UNSUBSCRIBE"
+                | "PUNSUBSCRIBE"
+                | "SUNSUBSCRIBE"
+                | "MONITOR"
+                | "SYNC"
+                | "PSYNC"
+        );
         if is_stream || name == "CLIENT" && words.get(1).is_some_and(|word| word.eq_ignore_ascii_case("REPLY")) {
             return Err(DbError::query(format!("{name} does not end with a reply, so a console cannot show it")));
         }

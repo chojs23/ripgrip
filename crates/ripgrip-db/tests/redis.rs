@@ -383,6 +383,9 @@ async fn shows_replies_as_rows() {
     assert_eq!(session.query("SET a 1", Window::ALL).await.unwrap().1, Finish::Done);
     let error = session.query("INCR hash", Window::ALL).await.unwrap_err();
     assert!(error.kind == ErrorKind::Query && error.message.starts_with("WRONGTYPE"), "{error}");
+    // Its answer is not a reply, and nobody should wait for one.
+    let error = session.query("UNSUBSCRIBE", Window::ALL).await.unwrap_err();
+    assert!(error.message.ends_with("so a console cannot show it"), "{error}");
 }
 
 #[tokio::test]
