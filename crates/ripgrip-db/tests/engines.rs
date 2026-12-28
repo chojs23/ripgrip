@@ -14,7 +14,7 @@ use std::{
 use ripgrip_db::{
     Catalog, Charset, Collector, Column, ColumnInfo, Credentials, CsvStyle, DataSource, DbObject, Engine, ErrorKind,
     Finish, ForeignKey, Index, Language, LineBreak, ObjectKind, Outcome, Reader, ResultSet, RoutineKind, Session,
-    SqlLog, Ssh, Store, TableKind, TlsFiles, TlsMode, Tunnels, Value, ValueKind, VirtualKeys, Window,
+    SqlLog, Ssh, Store, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind, VirtualKeys, Window,
     change::{self, Item, PartKind},
     checkup::{self, Check, Finding},
     choices::ChoicesFrom,
@@ -3528,6 +3528,14 @@ fn rows_in_a_format_of_the_user_come_back_as_they_were() {
     let rows: Vec<Vec<Option<String>>> =
         result.rows.iter().map(|row| row.iter().map(Value::display).collect()).collect();
     assert_eq!(preview.records, rows);
+}
+
+#[test]
+fn a_file_is_not_saved_with_other_letters_than_it_has() {
+    let format = TextFormat { charset: Charset::from("Shift_JIS".to_owned()), line_break: LineBreak::Lf };
+    assert_eq!(format.encode("東京 \\100").unwrap(), b"\x93\x8c\x8b\x9e \\100");
+    let error = format.encode("SELECT '¥100'").unwrap_err();
+    assert_eq!(error.message, "Shift_JIS has no letter ¥. Choose another encoding");
 }
 
 #[test]

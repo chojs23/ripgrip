@@ -136,7 +136,12 @@ impl TextFormat {
         if encoding == UTF_16BE {
             return Ok(mark.encode_utf16().chain(text.encode_utf16()).flat_map(u16::to_be_bytes).collect());
         }
-        let is_missing = |letter: &char| !letter.is_ascii() && encoding.encode(letter.encode_utf8(&mut [0; 4])).2;
+        let is_missing = |letter: &char| {
+            let mut buffer = [0; 4];
+            let letter: &str = letter.encode_utf8(&mut buffer);
+            // For `¥`, Shift_JIS writes the byte of `\`.
+            !letter.is_ascii() && encoding.decode_without_bom_handling(&encoding.encode(letter).0).0 != letter
+        };
         if encoding != UTF_8
             && let Some(letter) = text.chars().find(is_missing)
         {
