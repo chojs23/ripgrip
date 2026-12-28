@@ -128,10 +128,13 @@ impl Page<'_, '_> {
             },
             if weight == Weight::Bold { " font-weight=\"600\"" } else { "" },
         );
+        // The program that draws the picture can have other fonts, with wider letters.
+        let width = (self.measure)(text, size, weight);
         // Not every program knows how to centre a text, so this is where its letters stand.
         let (y, color, text) = (y + size * 0.36, hex(color), escape(text));
         self.write(format_args!(
-            "<text x=\"{x:.1}\" y=\"{y:.1}\" font-size=\"{size}\" fill=\"{color}\"{anchor}{bold}>{text}</text>\n"
+            "<text x=\"{x:.1}\" y=\"{y:.1}\" font-size=\"{size}\" fill=\"{color}\"{anchor}{bold} \
+             textLength=\"{width:.1}\" lengthAdjust=\"spacingAndGlyphs\">{text}</text>\n"
         ));
     }
 
@@ -470,5 +473,15 @@ mod tests {
         assert!(png.height() > 60 * 26 * 2, "{} pixels are not enough for 60 names", png.height());
         let blue = png.pixels().iter().filter(|pixel| pixel.blue() > 200 && pixel.red() < 100).count();
         assert!(blue > 100_000, "only {blue} pixels belong to bars");
+    }
+
+    #[test]
+    fn long_names_stay_inside_the_picture_with_any_font() {
+        let mut chart = chart(Role::Name, 2);
+        chart.places[0].label = "경기도 성남시 분당구 판교역로 235 에이치스퀘어 엔동".into();
+        let png = Pixmap::decode_png(&to_png(&draw(&chart, Kind::Bars, "")).unwrap()).unwrap();
+        let edge = (EDGE * SCALE) as usize - 4;
+        let is_empty = |line: &[_]| line[..edge].iter().all(|pixel| *pixel == line[0]);
+        assert!(png.pixels().chunks(png.width() as usize).all(is_empty), "a name goes over the edge");
     }
 }
