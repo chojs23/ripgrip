@@ -1351,6 +1351,42 @@ async fn renames_and_drops_what_is_in_a_database(server: Server) {
     assert_eq!(sales.foreign_keys.is_empty(), engine != Engine::Sqlite);
 }
 
+/// Those that hold on to each other come in the order of their names, as they are selected.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn drops_what_hangs_together_at_once() {
+    for (server, cascade) in [(Server::Postgres, false), (Server::Postgres, true), (Server::Cockroach, false)] {
+        let fixture = Fixture::new(server).await;
+        let mut session = fixture.session().await;
+        run(&mut session, "CREATE TABLE day (id INT PRIMARY KEY, other INT)").await;
+        run(&mut session, "CREATE TABLE night (id INT PRIMARY KEY, other INT REFERENCES day)").await;
+        run(&mut session, "ALTER TABLE day ADD FOREIGN KEY (other) REFERENCES night").await;
+        run(&mut session, "CREATE VIEW a_view AS SELECT id FROM day").await;
+        run(&mut session, "CREATE VIEW b_view AS SELECT id FROM a_view").await;
+        if server == Server::Postgres {
+            run(&mut session, "CREATE TABLE logs (id INT) PARTITION BY LIST (id)").await;
+            run(&mut session, "CREATE TABLE logs_1 PARTITION OF logs FOR VALUES IN (1)").await;
+        }
+        if cascade {
+            run(&mut session, "CREATE MATERIALIZED VIEW c_view AS SELECT id FROM day").await;
+            run(&mut session, "CREATE VIEW d_view AS SELECT id FROM c_view").await;
+        }
+        let catalog = session.introspect().await.unwrap();
+        let tables = &catalog.schema(&fixture.schema).unwrap().tables;
+        let item = |table: &ripgrip_db::Table| {
+            Item::Object(DbObject {
+                schema: fixture.schema.clone(),
+                name: table.name.clone(),
+                kind: ObjectKind::Table(table.kind),
+            })
+        };
+        let items: Vec<_> = tables.iter().map(item).collect();
+        let statements = change::drop_all(server.engine(), &items, Some(&catalog), cascade).unwrap();
+        session.execute(&statements).await.unwrap_or_else(|error| panic!("{error}\n{statements:#?}"));
+        assert_eq!(session.introspect().await.unwrap().schema(&fixture.schema).unwrap().tables, []);
+    }
+}
+
 async fn creates_and_changes_a_table(server: Server) {
     let engine = server.engine();
     let fixture = Fixture::new(server).await;

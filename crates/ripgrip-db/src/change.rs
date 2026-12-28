@@ -313,15 +313,16 @@ pub fn drop(engine: Engine, item: &Item, cascade: bool) -> Option<String> {
     Some(if cascade && can_cascade { sql + " CASCADE" } else { sql })
 }
 
-/// Drops each of them before what it depends on, as far as the structure tells. `None` if the
-/// engine has no statement for one of them.
+/// Drops each of them before what it depends on, as far as the structure tells. PostgreSQL finds the order
+/// by itself if one statement names them all. `None` if the engine has no statement for one of them.
 pub fn drop_all(engine: Engine, items: &[Item], catalog: Option<&Catalog>, cascade: bool) -> Option<Vec<String>> {
     let rank = |item: &Item| match item {
         Item::Part { .. } => 0,
-        Item::Object(DbObject { kind: ObjectKind::Table(kind), .. }) if kind.is_view() => 1,
-        Item::Object(DbObject { kind: ObjectKind::Table(_), .. }) => 2,
-        Item::Object(_) => 3,
-        Item::Schema(_) => 4,
+        Item::Object(DbObject { kind: ObjectKind::Table(TableKind::View), .. }) => 1,
+        Item::Object(DbObject { kind: ObjectKind::Table(TableKind::MaterializedView), .. }) => 2,
+        Item::Object(DbObject { kind: ObjectKind::Table(_), .. }) => 3,
+        Item::Object(_) => 4,
+        Item::Schema(_) => 5,
     };
     let targets = |item: &Item| -> HashSet<(String, String)> {
         let Item::Object(DbObject { schema, name, kind: ObjectKind::Table(_) }) = item else { return HashSet::new() };
@@ -331,7 +332,7 @@ pub fn drop_all(engine: Engine, items: &[Item], catalog: Option<&Catalog>, casca
     };
     let mut left: Vec<_> = items.iter().map(|item| (item, targets(item))).collect();
     left.sort_by_key(|(item, _)| rank(item));
-    let mut statements = Vec::new();
+    let mut statements: Vec<String> = Vec::new();
     while !left.is_empty() {
         let is_free = |(item, _): &(&Item, _)| {
             let Item::Object(object) = item else { return true };
@@ -341,7 +342,19 @@ pub fn drop_all(engine: Engine, items: &[Item], catalog: Option<&Catalog>, casca
         // Tables can refer to each other in a circle. The server then has the last word.
         let next = left.iter().position(is_free).unwrap_or(0);
         let item = left.remove(next).0;
-        statements.push(drop(engine, item, cascade)?);
+        let mut sql = drop(engine, item, cascade)?;
+        if let (true, Item::Object(object), Some(last)) = (engine.is_postgres_like(), item, statements.last_mut()) {
+            let start = format!("DROP {} ", keyword(engine, &object.kind));
+            if let (true, Some(name)) = (last.starts_with(&start), sql.strip_prefix(&start)) {
+                *last = format!("{}, {name}", last.trim_end_matches(" CASCADE"));
+                continue;
+            }
+            // It can be gone together with the ones before.
+            if cascade {
+                sql = sql.replacen(&start, &format!("{start}IF EXISTS "), 1);
+            }
+        }
+        statements.push(sql);
         // The default is an object of its own there, and holds on to the column.
         if let (Engine::SqlServer, Item::Part { table, name, kind: PartKind::Column }) = (engine, item)
             && let Some((_, known)) = catalog.and_then(|catalog| catalog.table(Some(&table.schema), &table.name))
