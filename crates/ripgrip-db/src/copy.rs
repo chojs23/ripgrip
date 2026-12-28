@@ -464,6 +464,10 @@ impl Fit {
             Value::Bytes(bytes) if self.is_flag && self.from != self.to => {
                 yes_or_no(bytes.iter().any(|byte| *byte != 0))
             }
+            // SQL Server makes a 1 of any other number. With a text that is none, it stops as PostgreSQL does.
+            Value::Number(text) if self.to == Engine::SqlServer && self.is_flag && text != "0" && text != "1" => {
+                Value::Text(format!("{text} is not 0 or 1"))
+            }
             // It takes all rows of a statement together, and one number in a column of texts would make
             // it look for numbers in all of them.
             Value::Number(text) if self.to == Engine::SqlServer && !self.is_flag && !self.family.is_number() => {

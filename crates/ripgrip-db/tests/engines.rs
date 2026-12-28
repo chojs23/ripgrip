@@ -729,6 +729,26 @@ async fn exports_to_excel(server: Server) {
     assert_eq!(sheet.rows().collect::<Vec<_>>(), expected);
 }
 
+/// MySQL has no type of its own for yes and no, so a column for them can hold any small number.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn a_number_that_is_no_flag_stops_a_copy() {
+    let (from, to) = (Fixture::new(Server::Mysql).await, Fixture::new(Server::Mssql).await);
+    let (mut session, mut target) = (from.session().await, to.session().await);
+    run(&mut session, "CREATE TABLE films (seen TINYINT(1))").await;
+    run(&mut session, "INSERT INTO films VALUES (0), (1), (5)").await;
+    let catalog = session.introspect().await.unwrap();
+    let (_, table) = catalog.table(Some(&from.schema), "films").unwrap();
+    let [old, new] = [&from, &to].map(|fixture| EditTarget {
+        engine: fixture.source.engine,
+        schema: fixture.schema.clone(),
+        table: "films".into(),
+    });
+    let copy = TableCopy::into_new(old, table, new, true).unwrap();
+    let error = target.copy_table(&copy, Some(from.session().await), |_| true).await.unwrap_err();
+    assert!(error.message.contains("'5 is not 0 or 1'"), "{error}");
+}
+
 /// For MySQL, a 0 usually is a wish for the next free number.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs docker compose up"]
