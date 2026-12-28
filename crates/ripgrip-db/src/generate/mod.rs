@@ -477,8 +477,12 @@ fn scale_of(family: &Family) -> u32 {
 
 /// The largest whole number that surely fits.
 fn most_of(family: &Family, type_name: &str) -> Option<i128> {
+    let name = type_name.to_ascii_lowercase();
+    if let Some(bits) = name.strip_prefix("bit(").and_then(|rest| rest.strip_suffix(')')) {
+        return Some((1 << bits.parse::<u32>().ok()?.min(64)) - 1);
+    }
     match family {
-        _ if type_name.to_ascii_lowercase().starts_with("tinyint") => Some(127),
+        _ if name.starts_with("tinyint") => Some(127),
         Family::Integer(2) => Some(i16::MAX.into()),
         Family::Integer(4) => Some(i32::MAX.into()),
         Family::Decimal(Some(digits)) => {
@@ -586,6 +590,11 @@ impl Random {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn made_up_numbers_fit_into_the_bits_of_mysql() {
+        assert_eq!(most_of(&Family::Integer(8), "bit(3)"), Some(7));
+    }
 
     #[test]
     fn a_list_can_hold_any_text() {
