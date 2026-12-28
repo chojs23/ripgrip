@@ -94,6 +94,12 @@ impl DataSearch {
     }
 
     fn test(&self, engine: Engine, column: &ColumnInfo, family: &Family) -> String {
+        // The cell of a `char(5)` has spaces at its end, but as a text the server leaves them out.
+        let text = self.text.trim_end_matches(' ');
+        let is_shorter = !text.is_empty() && text.len() < self.text.len();
+        if is_shorter && matches!(family, Family::Char(_)) && self.how != Match::Pattern {
+            return DataSearch { text: text.to_owned(), ..self.clone() }.test(engine, column, family);
+        }
         let like = self.like(engine, column, family);
         // As a text, a server can write one of these with other digits than its cell has.
         let is_float =

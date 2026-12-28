@@ -529,6 +529,17 @@ async fn finds_a_value_in_every_table(server: Server) {
         })
     );
 
+    // A cell can be copied into the search as it is, with the spaces that fill it.
+    run(&mut session, "CREATE TABLE codes (code CHAR(5))").await;
+    run(&mut session, "INSERT INTO codes VALUES ('ab')").await;
+    let result = session.query("SELECT code FROM codes", Window::ALL).await.unwrap().0.remove(0);
+    let catalog = session.introspect().await.unwrap();
+    let (_, codes) = catalog.table(Some(&fixture.schema), "codes").unwrap();
+    let text = result.rows[0][0].display().unwrap();
+    let search = DataSearch { text, how: Match::Is, ..DataSearch::default() };
+    let sql = search.statement(engine, &fixture.schema, codes, 10).unwrap();
+    assert_eq!(session.query(&sql, Window::ALL).await.unwrap().0[0].rows, result.rows);
+
     allow_deep_recursion(&mut session, server).await;
     let error = session.query_within(Duration::from_secs(1), slow_query(engine), Window::ALL).await.unwrap_err();
     assert_eq!((error.kind, error.message.as_str()), (ErrorKind::Cancelled, "Not done after 1 s"));
