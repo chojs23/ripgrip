@@ -528,6 +528,15 @@ fn surrounds_a_part_of_a_statement() {
         "BEGIN;\nDELETE FROM a;\nDELETE FROM b;\nCOMMIT;|\n"
     );
     assert_eq!(surrounded("[SELECT 1];", "CREATE VIEW name AS …", &own), "CREATE VIEW |name AS\nSELECT 1;");
+    // The comment ends with its line.
+    assert_eq!(
+        surrounded("[SELECT 1 -- one]", "SELECT * FROM (…) AS found", &own),
+        "SELECT * FROM (SELECT 1 -- one\n) AS |found"
+    );
+    let words = surround(Engine::Mysql, r"SELECT 'a\b'", 7..12, &[]);
+    let texts: Vec<_> = words.iter().map(|change| change.edits[0].text.as_str()).collect();
+    assert_eq!(texts[3], r"CAST('a\b' AS char)");
+    assert_eq!(texts[6], r"'''a\\b'''");
 }
 
 /// The text after the change with this title at the caret.

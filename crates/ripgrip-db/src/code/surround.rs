@@ -2,21 +2,22 @@
 
 use std::ops::Range;
 
-use ripgrip_sql::{Edit, split, tokenize};
+use ripgrip_sql::{Edit, TokenKind, split, tokenize};
 
 use super::{Change, extend};
 use crate::{
-    Engine,
+    Engine, Value,
     complete::{Case, Template},
+    edit::literal,
 };
 
 /// The place in a template that takes the selected SQL.
 const SELECTED: &str = "${selected}";
 
-/// What fits around a query or another statement.
+/// What fits around a query or another statement. MySQL reserves `rows`.
 const QUERY: &[&str] = &[
-    "SELECT * FROM (${selected}) AS ${rows}",
-    "WITH ${rows} AS (\n${selected}\n)\nSELECT * FROM ${rows}",
+    "SELECT * FROM (${selected}) AS ${found}",
+    "WITH ${found} AS (\n${selected}\n)\nSELECT * FROM ${found}",
     "CREATE VIEW ${name} AS\n${selected}",
     NEW_TABLE,
     "EXISTS (${selected})",
@@ -51,7 +52,11 @@ pub fn surround(engine: Engine, text: &str, selection: Range<usize>, templates: 
     }
     let dialect = engine.dialect();
     let is_single = split(&text[range.clone()], dialect).len() < 2;
-    let first = tokenize(&text[range.clone()], dialect).into_iter().find(|token| !token.is_trivia());
+    let tokens = tokenize(&text[range.clone()], dialect);
+    let ends_with_comment = tokens
+        .last()
+        .is_some_and(|last| last.kind == TokenKind::Comment && !text[range.start + last.start..].starts_with("/*"));
+    let first = tokens.into_iter().find(|token| !token.is_trivia());
     let first = first.map_or("", |token| &text[range.start + token.start..range.start + token.end]);
     let is_query = ["SELECT", "WITH", "VALUES", "TABLE"].iter().any(|word| word.eq_ignore_ascii_case(first));
     let is_whole = split(text, dialect).iter().any(|statement| {
@@ -66,8 +71,9 @@ pub fn surround(engine: Engine, text: &str, selection: Range<usize>, templates: 
     let mut add = |shape: &str| {
         let shape = match (engine, shape) {
             (Engine::SqlServer, TRANSACTION) => "BEGIN TRANSACTION;\n${selected};\nCOMMIT;",
-            (Engine::SqlServer, NEW_TABLE) => "SELECT * INTO ${name} FROM (\n${selected}\n) AS ${rows}",
+            (Engine::SqlServer, NEW_TABLE) => "SELECT * INTO ${name} FROM (\n${selected}\n) AS ${found}",
             (Engine::SqlServer, CAST) => "CAST(${selected} AS ${nvarchar(max)})",
+            (Engine::Mysql, CAST) => "CAST(${selected} AS ${char})",
             _ => shape,
         };
         let shape = case.around(shape);
@@ -102,7 +108,9 @@ pub fn surround(engine: Engine, text: &str, selection: Range<usize>, templates: 
         };
         let selected = text[range.clone()].trim_end_matches(';');
         let (sql, mut stops) = match shape == TEXT {
-            true => fill(&shape, &selected.replace('\'', "''")),
+            true => fill(SELECTED, &literal(engine, &Value::Text(selected.to_owned()))),
+            // What comes behind it would be a part of the comment.
+            false if ends_with_comment => fill(&shape, &format!("{selected}\n")),
             false => fill(&shape, selected),
         };
         stops.iter_mut().for_each(|stop| *stop = range.start + stop.start..range.start + stop.end);

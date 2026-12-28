@@ -56,7 +56,7 @@ const STATEMENTS: &[(&str, &str)] = &[
     ("ins", "INSERT INTO ${} (${}) VALUES (${})"),
     ("upd", "UPDATE ${} SET ${} = ${} WHERE ${}"),
     ("del", "DELETE FROM ${} WHERE ${}"),
-    ("cte", "WITH ${rows} AS (\n    SELECT ${*} FROM ${}\n)\nSELECT * FROM ${rows}"),
+    ("cte", "WITH ${found} AS (\n    SELECT ${*} FROM ${}\n)\nSELECT * FROM ${found}"),
     ("tab", "CREATE TABLE ${} (\n    id ${integer} PRIMARY KEY,\n    ${}\n)"),
     ("col", "ALTER TABLE ${} ADD COLUMN ${} ${text}"),
     ("ind", "CREATE INDEX ${} ON ${} (${})"),
