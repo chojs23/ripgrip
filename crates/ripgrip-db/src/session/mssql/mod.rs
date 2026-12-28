@@ -180,6 +180,9 @@ impl Connection {
         window: Window,
         sink: &mut dyn Sink,
     ) -> Result<Finish> {
+        if ripgrip_sql::tsql::is_repeat(sql) {
+            return Err(DbError::query("GO cannot run a batch more than once here"));
+        }
         if self.read_only {
             // The server has no such mode for a session.
             if let Some(word) = ripgrip_sql::tsql::change(sql) {

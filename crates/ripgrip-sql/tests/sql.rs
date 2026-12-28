@@ -151,6 +151,14 @@ SELECT 3";
 }
 
 #[test]
+fn the_wish_to_repeat_a_batch_is_a_statement_of_its_own() {
+    let script = "SELECT 1\nGO 1\nDECLARE @x int = 2;\nSELECT @x\ngo 30\nSELECT 3\nGO -- 5\nSELECT 4";
+    let expected = ["SELECT 1", "DECLARE @x int = 2;\nSELECT @x", "go 30", "SELECT 3", "SELECT 4"];
+    assert_eq!(statements(script, Dialect::TSql), expected);
+    assert_eq!(expected.map(ripgrip_sql::tsql::is_repeat), [false, false, true, false, false]);
+}
+
+#[test]
 fn finds_what_changes_a_server_that_should_only_be_read() {
     let change = |sql: &str| ripgrip_sql::tsql::change(sql).map(|range| sql[range].to_owned());
     for sql in ["SELECT [delete], 'drop' FROM t -- insert", "EXEC sys.sp_helptext 'v'", "sp_who2", "FETCH c INTO @x"] {

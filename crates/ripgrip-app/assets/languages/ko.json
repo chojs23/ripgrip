@@ -1818,6 +1818,7 @@
     "This stopped because of a mistake in ripgrip. The log file has more about it.": "ripgrip의 오류로 중단되었습니다. 자세한 내용은 로그 파일에 있습니다.",
     "Nothing was run before that.": "그 전에 실행한 것은 없습니다.",
     "What the {count} statements before that did stays.": "그 전에 실행한 SQL 문 {count}개의 결과는 그대로 남습니다.",
+    "GO cannot run a batch more than once here": "여기에서 GO는 배치를 한 번만 실행할 수 있습니다",
     "Commands of psql, such as \\connect, cannot be run": "\\connect 같은 psql 명령은 실행할 수 없습니다",
     "Line {line} is not UTF-8 text. `mysqldump` needs --hex-blob for binary columns.": "{line}번째 줄이 UTF-8 글자가 아닙니다. 바이너리 컬럼이 있으면 `mysqldump`에 --hex-blob을 쓰세요.",
     "The password is only kept until the app closes, as this system has no keychain. On Linux, GNOME Keyring or KWallet provides one.": "이 시스템에는 키체인이 없어서 비밀번호를 앱이 닫힐 때까지만 보관합니다. Linux에서는 GNOME Keyring이나 KWallet을 쓰면 됩니다.",

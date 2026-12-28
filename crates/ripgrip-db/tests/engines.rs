@@ -3906,3 +3906,17 @@ async fn an_error_tells_that_it_has_undone_the_open_transaction() {
     assert!(done.is_ok() && error.message.ends_with(ending), "{error}");
     assert!(!session.in_transaction());
 }
+
+#[tokio::test]
+#[ignore = "needs the servers of compose.yaml"]
+async fn a_script_stops_where_a_batch_should_be_repeated() {
+    let fixture = Fixture::new(Server::Mssql).await;
+    let mut session = fixture.session().await;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("fill.sql");
+    std::fs::write(&path, "CREATE TABLE a (n INT)\nGO\nINSERT INTO a VALUES (1)\nGO 3\nDROP TABLE a\n").unwrap();
+    let script = Script { path, schema: Some(fixture.schema.clone()), keep_going: false };
+    let error = session.run_script(&script, |_| true).await.unwrap_err();
+    assert!(error.message.starts_with("Line 4: GO cannot run a batch more than once here"), "{error}");
+    assert_eq!(rows(&mut session, "SELECT count(*) FROM a").await, [[Some("1".to_owned())]]);
+}

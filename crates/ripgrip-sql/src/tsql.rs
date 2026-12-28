@@ -431,7 +431,15 @@ fn read(text: &str, start: usize) -> Piece {
         let is_word = matches!(token.kind, TokenKind::Keyword | TokenKind::Ident);
         let is_first = std::mem::replace(&mut starts_line, false);
         if is_first && let Some((end, is_open)) = batch_end(text, &token, &word) {
-            return Piece { end, is_open, ends_batch: true, ..piece };
+            let line = token.start..token.start + text[token.start..end].trim_end().len();
+            if !is_repeat(&text[line.clone()]) {
+                return Piece { end, is_open, ends_batch: true, ..piece };
+            }
+            // Only the client could repeat the batch. As a statement of its own, this can be refused.
+            return match piece.range {
+                Some(_) => Piece { end: token.start, is_open: false, ..piece },
+                None => Piece { range: Some(line), end, is_open, ends_batch: true, ..piece },
+            };
         }
 
         let is_top = parentheses == 0 && blocks.is_empty();
@@ -558,6 +566,15 @@ fn batch_end(text: &str, token: &Token, word: &str) -> Option<(usize, bool)> {
     let after = rest[..line.unwrap_or(rest.len())].trim().trim_end_matches(';');
     let is_alone = after.is_empty() || after.starts_with("--") || after.bytes().all(|byte| byte.is_ascii_digit());
     is_alone.then(|| (token.end + line.map_or(rest.len(), |line| line + 1), line.is_none()))
+}
+
+/// Whether this is a `GO` that asks to run the batch before it several times, as `GO 5` does.
+pub fn is_repeat(sql: &str) -> bool {
+    let count = sql.split_at_checked(2).filter(|(go, _)| go.eq_ignore_ascii_case("GO")).map(|(_, rest)| rest.trim());
+    count.is_some_and(|count| {
+        let count = count.trim_end_matches(';');
+        !matches!(count, "" | "1") && count.bytes().all(|byte| byte.is_ascii_digit())
+    })
 }
 
 /// The word that would change something on the server, if there is one. The server itself has no
