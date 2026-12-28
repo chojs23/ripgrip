@@ -152,8 +152,11 @@ pub fn reverse_lines(text: &str, selection: Range<usize>) -> Option<Change> {
 }
 
 fn reorder(text: &str, selection: Range<usize>, order: impl FnOnce(&mut Vec<&str>)) -> Option<Change> {
-    let range = touched_lines(text, selection);
-    let mut lines: Vec<&str> = text[range.clone()].split('\n').collect();
+    let mut range = touched_lines(text, selection);
+    range.end = range.start + text[range.clone()].trim_end_matches('\r').len();
+    // Pasted text can have the line breaks of Windows.
+    let line_break = if text[range.clone()].contains("\r\n") { "\r\n" } else { "\n" };
+    let mut lines: Vec<&str> = text[range.clone()].split('\n').map(|line| line.trim_end_matches('\r')).collect();
     let last = lines.len().checked_sub(1).filter(|last| *last > 0)?;
     // The commas of a list stay between its lines, whichever line comes last.
     let is_list = lines[..last].iter().all(|line| line.ends_with(',')) && !lines[last].ends_with(',');
@@ -161,7 +164,7 @@ fn reorder(text: &str, selection: Range<usize>, order: impl FnOnce(&mut Vec<&str
         lines.iter_mut().for_each(|line| *line = line.trim_end_matches(','));
     }
     order(&mut lines);
-    let sorted = lines.join(if is_list { ",\n" } else { "\n" });
+    let sorted = lines.join(&format!("{}{line_break}", if is_list { "," } else { "" }));
     let selected = range.start..range.start + sorted.len();
     Some((Edit { range, text: sorted }, selected))
 }

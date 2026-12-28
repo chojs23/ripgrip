@@ -656,6 +656,7 @@ fn edits_lines() {
     assert_eq!((cased("a fr[]om b"), cased("a [FROM B]")), ("a FR[]OM b".into(), "a [from b]".into()));
     assert_eq!(changed("SELECT\n  [b,\n  C,\n  a]\nFROM t", sort_lines), "SELECT\n[  a,\n  b,\n  C]\nFROM t");
     assert_eq!(changed("[1;\n2;\n3;]", reverse_lines), "[3;\n2;\n1;]");
+    assert_eq!(changed("[b,\r\na]\r\n", sort_lines), "[a,\r\nb]\r\n");
 }
 
 #[test]
