@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use crate::{Column, ResultSet, Value, ValueKind, keys::literal};
+use crate::{Column, ResultSet, Value, ValueKind, key_folders::MAX_LEVELS, keys::literal};
 
 /// Nobody has asked to go through a huge database from start to end, so that takes another question. The server
 /// names keys in no order, so the first ones are a good sample.
@@ -190,7 +190,12 @@ impl Group {
 /// The parts of a name as a pattern that also finds the others of its kind: `user:17:cart` is a `user:*:cart`.
 fn general_parts(key: &[u8]) -> Vec<String> {
     match std::str::from_utf8(key) {
-        Ok(name) => name.split(':').map(general).collect(),
+        Ok(name) => {
+            let mut parts = name.split(':');
+            let mut general: Vec<_> = parts.by_ref().take(MAX_LEVELS).map(general).collect();
+            general.extend(parts.next().map(|_| ANY.to_owned()));
+            general
+        }
         Err(_) => vec![ANY.to_owned()],
     }
 }
@@ -367,6 +372,8 @@ mod tests {
         assert_eq!(general("visits:2025-12-27:page"), "visits:*:page");
         assert_eq!(general("cache:v2:01hgw2bbg0000000000000000a"), "cache:v2:*");
         assert_eq!(general("odd[1]*:주문_7"), r"odd\[*\]\*:주문_*");
+        // A name that is a whole document.
+        assert!(general(&"a:".repeat(100_000)).ends_with(":a:a:*"));
     }
 
     #[test]

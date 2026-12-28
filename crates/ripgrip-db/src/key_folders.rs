@@ -9,7 +9,7 @@ use crate::keys::{literal, typeable};
 const SEPARATOR: char = ':';
 
 /// A name can be a whole document with thousands of colons. That many folders in each other would overflow the stack.
-const MAX_LEVELS: usize = 100;
+pub(crate) const MAX_LEVELS: usize = 100;
 
 /// The keys whose names start in the same way.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
