@@ -2091,6 +2091,19 @@ fn a_console_runs_commands_of_redis() {
     assert_eq!(app.copy_cell("value", 1), "Seoul");
 }
 
+#[test]
+#[ignore = "needs docker compose up"]
+fn a_console_shows_all_that_a_command_of_redis_has_taken_away() {
+    let fill = "EVAL \"for i = 1, 1200 do redis.call('RPUSH', 'jobs', i) end\" 0";
+    let mut app = Driver::open_redis(28, &[fill]);
+    app.key("secondary-shift-l");
+    app.until_label("SQL");
+    app.type_text("LPOP jobs 1100");
+    app.key("secondary-enter");
+    app.until_label("1-1100 of 1100");
+    assert_eq!(redis(28, "LLEN jobs"), [":100"]);
+}
+
 /// Sends a request to the DynamoDB of `compose.yaml`.
 fn dynamodb(operation: &str, body: &str) -> String {
     let mut server = std::net::TcpStream::connect(("127.0.0.1", 58000)).unwrap();

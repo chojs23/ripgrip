@@ -22,7 +22,7 @@ use std::{
 use futures_util::FutureExt as _;
 use gpui_kit::{App, AppContext as _, Context, Entity, Task, Window as UiWindow};
 use ripgrip_db::{
-    Canceller, Catalog, Credentials, DataSource, DbError, DbObject, ErrorKind, Finish, LogEntry, LogStep,
+    Canceller, Catalog, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, LogEntry, LogStep,
     MemorySecrets, Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Store,
     Table, Times, Tunnels, VirtualKeys, Window,
     change::ModuleText,
@@ -56,6 +56,7 @@ use ripgrip_db::{
     summary::{Subject, Summary},
     undo::{Change, Keeper, Kept, Undo},
 };
+use ripgrip_sql::{StatementKind, statement_kind};
 use tokio::{
     runtime::Runtime,
     sync::{Notify, mpsc, oneshot, watch},
@@ -1271,6 +1272,10 @@ impl Actor {
             let started = Instant::now();
             // The one before can end right when somebody wants to stop it.
             let is_stopped = self.stopper.is_stopped();
+            // What `LPOP` has taken away is nowhere else any more, so there is no second page to load.
+            let takes_away = self.source.engine == Engine::Redis
+                && statement_kind(&sql, self.source.engine.dialect()) != StatementKind::Query;
+            let window = if takes_away { Window { limit: None, ..window } } else { window };
             let result = match (self.session().await, &keeper) {
                 _ if is_stopped => Err(DbError::new(ErrorKind::Cancelled, "Cancelled")),
                 (Ok(session), Some(keeper)) => {
