@@ -2,6 +2,8 @@
 //!
 //! Windows and Linux start the app once more for that, and Windows does so for each file. So the
 //! first process holds a lock in the settings folder, and the others give it their files and end.
+//! The same goes for a start without files, as two processes would save their lists of data sources
+//! and the texts of their consoles over each other.
 //!
 //! The way in between is a port that only this computer can reach. Its number and a random word are
 //! in a file that nobody else can read, and who does not know the word is not heard. All that can
@@ -31,21 +33,21 @@ const CONNECTING: Duration = Duration::from_millis(200);
 const MAX_MESSAGE: u64 = 1 << 20;
 const DONE: &str = "done";
 
-/// Whether this process has to start, as no other one with the same settings has taken its files.
+/// Whether this process has to start, as no other one with the same settings has answered.
 /// `inbox` then gets them, and later those of other processes.
 pub fn takes_files(store: &Store, files: Vec<PathBuf>, inbox: UnboundedSender<Vec<PathBuf>>) -> bool {
     let lock = store.private_file(LOCK).and_then(|path| Ok(File::options().write(true).open(path)?));
     let is_taken = lock.as_ref().is_ok_and(|lock| matches!(lock.try_lock(), Err(TryLockError::WouldBlock)));
+    if is_taken && hand_over(store, &files) {
+        return false;
+    }
     if !files.is_empty() {
-        if is_taken && hand_over(store, &files) {
-            return false;
-        }
         let _ = inbox.send(files);
     }
     let store = store.clone();
     thread::spawn(move || {
         let listened = lock.and_then(|lock| {
-            // The user can have started the app twice. The second one takes over when the first one ends.
+            // The first one did not answer. This one takes over when it ends.
             if is_taken {
                 lock.lock()?;
             }
@@ -128,7 +130,8 @@ mod tests {
         };
         let paths = |names: &[&str]| names.iter().map(|name| folder.path().join(name)).collect::<Vec<_>>();
         let first = paths(&["shop.db"]);
-        let later = [paths(&["two words.sql", "매출 100%.sql"]), paths(&["it's \"new\".sql"])];
+        // Without files, its window only comes to the front.
+        let later = [paths(&["two words.sql", "매출 100%.sql"]), paths(&["it's \"new\".sql"]), Vec::new()];
 
         let (starts, mut opened) = start(&first);
         assert!(starts);
