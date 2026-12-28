@@ -418,6 +418,39 @@ async fn shows_how_to_create_a_table(server: Server) {
     assert_eq!(orders(&after), orders(&before), "{ddl}");
 }
 
+/// Each table and view goes away and comes back from its own definition.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn a_definition_of_postgres_makes_the_same_object_again() {
+    let fixture = Fixture::new(Server::Postgres).await;
+    let mut session = fixture.session().await;
+    for sql in [
+        "CREATE TABLE logs (id INT, day DATE) PARTITION BY LIST (id)",
+        "CREATE TABLE logs_1 PARTITION OF logs FOR VALUES IN (1)",
+        "ALTER TABLE logs_1 ADD CONSTRAINT late CHECK (day > '2020-01-01')",
+        "CREATE INDEX logs_day ON logs (day)",
+        "CREATE VIEW safe WITH (security_invoker = true) AS SELECT * FROM logs WHERE id = 1 WITH CHECK OPTION",
+    ] {
+        run(&mut session, sql).await;
+    }
+    let before = session.structure(&fixture.schema).await.unwrap();
+    let mut definitions = Vec::new();
+    for (name, kind) in [("logs", TableKind::Table), ("logs_1", TableKind::Table), ("safe", TableKind::View)] {
+        let object = DbObject { schema: fixture.schema.clone(), name: name.into(), kind: ObjectKind::Table(kind) };
+        definitions.push(session.ddl(&object).await.unwrap());
+    }
+    run(&mut session, "DROP TABLE logs CASCADE").await;
+    for ddl in &definitions {
+        for statement in ripgrip_sql::split(ddl, Engine::Postgres.dialect()) {
+            run(&mut session, &ddl[statement.range]).await;
+        }
+    }
+    let after = session.structure(&fixture.schema).await.unwrap();
+    assert_eq!(Comparison::new(before, after).differences, [], "{definitions:#?}");
+    let indexes = "SELECT count(*) FROM pg_index WHERE indrelid = 'logs_1'::regclass AND indisvalid";
+    assert_eq!(rows(&mut session, indexes).await, [[Some("1".into())]]);
+}
+
 async fn explains_a_statement(server: Server) {
     let engine = server.engine();
     let fixture = Fixture::new(server).await;
@@ -3565,7 +3598,7 @@ async fn postgres_shows_every_part_of_a_definition() {
 )
 PARTITION BY RANGE (made);
 
-CREATE INDEX parts_by_price ON ONLY SCHEMA.parts USING btree (price DESC) WHERE (price > (10)::numeric);
+CREATE INDEX parts_by_price ON SCHEMA.parts USING btree (price DESC) WHERE (price > (10)::numeric);
 
 COMMENT ON COLUMN SCHEMA.parts.price IS 'without "tax"';
 "#;

@@ -76,7 +76,8 @@ impl Session {
                                 (SELECT string_agg(format('%I %L', option_name, option_value), ', ')
                                  FROM pg_options_to_table(f.ftoptions)) || ')', '')
                          FROM pg_foreign_table f JOIN pg_foreign_server s ON s.oid = f.ftserver
-                         WHERE f.ftrelid = c.oid)
+                         WHERE f.ftrelid = c.oid),
+                        CASE WHEN c.relkind = 'v' THEN array_to_string(c.reloptions, ', ') END
                  FROM pg_class c WHERE c.oid = {table}"
             ))
             .await?;
@@ -84,8 +85,12 @@ impl Session {
 
         let columns = self.rows(&postgres_columns(&format!("a.attrelid = {table}"))).await?;
         let (partition_key, bound, parents) = (text(properties, 1), text(properties, 2), text(properties, 3));
+        let mut own_constraints = Vec::new();
         let definition = match kind {
-            TableKind::View => format!("CREATE VIEW {name} AS\n{}", text(properties, 4).trim_end_matches(';')),
+            TableKind::View => {
+                let options = optional(properties, 7).map(|options| format!(" WITH ({options})")).unwrap_or_default();
+                format!("CREATE VIEW {name}{options} AS\n{}", text(properties, 4).trim_end_matches(';'))
+            }
             TableKind::MaterializedView => {
                 format!("CREATE MATERIALIZED VIEW {name} AS\n{}", text(properties, 4).trim_end_matches(';'))
             }
@@ -100,17 +105,21 @@ impl Session {
                 // its column.
                 let constraints = self
                     .rows(&format!(
-                        "SELECT quote_ident(conname), pg_get_constraintdef(oid, true) FROM pg_constraint
-                         WHERE conrelid = {table} AND contype NOT IN ('t', 'n')
+                        "SELECT quote_ident(conname), pg_get_constraintdef(oid, true),
+                                (conislocal AND COALESCE(to_jsonb(k) ->> 'conparentid', '0') = '0')::int
+                         FROM pg_constraint k WHERE conrelid = {table} AND contype NOT IN ('t', 'n')
                          ORDER BY position(contype::text IN 'pufcx'), conname"
                     ))
                     .await?;
-                lines.extend(constraints.iter().map(|row| format!("CONSTRAINT {} {}", text(row, 0), text(row, 1))));
+                let constraint = |row: &Vec<Value>| format!("CONSTRAINT {} {}", text(row, 0), text(row, 1));
+                lines.extend(constraints.iter().map(constraint));
                 let lines: Vec<String> = lines.into_iter().map(|line| format!("    {line}")).collect();
 
                 let mut sql = format!("CREATE {what} {name} (\n{}\n)", lines.join(",\n"));
                 if !bound.is_empty() {
                     sql = format!("CREATE {what} {name} PARTITION OF {parents} {bound}");
+                    let own = constraints.iter().filter(|row| text(row, 2) == "1");
+                    own_constraints.extend(own.map(|row| format!("ALTER TABLE {name} ADD {}", constraint(row))));
                 } else if !parents.is_empty() {
                     sql.push_str(&format!("\nINHERITS ({parents})"));
                 }
@@ -125,10 +134,12 @@ impl Session {
         };
 
         let mut statements = vec![definition];
-        // Constraints bring their own index, and partitions get those of their parent.
+        statements.append(&mut own_constraints);
+        // Constraints bring their own index, and partitions get those of their parent. The index of a
+        // partitioned table has to be made on its partitions too, or it stays unusable.
         // Triggers of foreign keys are internal.
         let more = format!(
-            "SELECT pg_get_indexdef(i.indexrelid) FROM pg_index i
+            "SELECT regexp_replace(pg_get_indexdef(i.indexrelid), ' ON ONLY ', ' ON ') FROM pg_index i
              WHERE i.indrelid = {table} AND NOT EXISTS (
                  SELECT 1 FROM pg_constraint k WHERE k.conindid = i.indexrelid AND k.contype IN ('p', 'u', 'x'))
                  AND NOT EXISTS (SELECT 1 FROM pg_inherits h WHERE h.inhrelid = i.indexrelid)
