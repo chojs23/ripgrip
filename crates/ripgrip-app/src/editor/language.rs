@@ -39,6 +39,17 @@ use crate::{
 const IN_TEXT: &str = "sql:text";
 pub const IN_DATABASE: &str = "sql:database";
 
+/// How much of the chosen candidate the user has typed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Typed {
+    #[default]
+    Part,
+    /// All of it, and there are others to choose from.
+    All,
+    /// All of it, and there is no other.
+    AllOfOnly,
+}
+
 /// Answers what the editor wants to know about its text. This is shared with the editor,
 /// which must not be read while it asks.
 #[derive(Clone)]
@@ -49,6 +60,8 @@ pub struct SqlLanguage {
     pub schema: Rc<RefCell<Option<String>>>,
     pub engine: Rc<Cell<Engine>>,
     pub popup_open: Rc<Cell<bool>>,
+    /// What this says is about the open popup.
+    pub typed: Rc<Cell<Typed>>,
     /// More than one, so that typing goes to several places.
     pub has_carets: Rc<Cell<bool>>,
     /// The next description may be that of the function around the place.
@@ -113,6 +126,7 @@ impl SqlLanguage {
             schema: Rc::default(),
             engine: Rc::new(Cell::new(engine)),
             popup_open: Rc::default(),
+            typed: Rc::default(),
             has_carets: Rc::default(),
             around: Rc::default(),
             templates: Rc::default(),
@@ -192,15 +206,18 @@ impl CompletionProvider for SqlLanguage {
             None => complete(catalog, own, engine, sql, caret),
         };
         let typed = &sql[completion.replace.clone()];
-        // Nothing left to complete once the only match is already typed out.
-        let done = completion.candidates.first().is_none_or(|c| c.insert.eq_ignore_ascii_case(typed));
         let is_after_word = sql[..caret].ends_with([' ', '.']) || !typed.is_empty();
         let wanted =
             explicit || sql[..caret].ends_with('.') || is_after_word && typed.chars().count() >= completion.letters;
-        if done || !wanted {
+        if completion.candidates.is_empty() || !wanted {
             self.templates.take();
             return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
         }
+        self.typed.set(match &completion.candidates[..] {
+            [first, ..] if !first.insert.eq_ignore_ascii_case(typed) => Typed::Part,
+            [_] => Typed::AllOfOnly,
+            _ => Typed::All,
+        });
         let replace = around.in_script(completion.replace);
         let mut candidates = completion.candidates;
         for start in candidates.iter_mut().filter_map(|candidate| candidate.start.as_mut()) {

@@ -390,3 +390,23 @@ fn the_format_follows_the_settings() {
     app.key("secondary-alt-l");
     assert_eq!(app.copy_all(), "SELECT id\n     , name\nFROM customers\nWHERE id = 1 AND city = 'Seoul'");
 }
+
+#[test]
+fn the_list_stays_when_a_name_is_typed_to_its_end() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    app.key("secondary-shift-l");
+    app.until_label("SQL");
+    app.type_text("select * from customers");
+    app.until_role(Role::MenuItem, "customers");
+    app.screenshot("typed to its end");
+    app.key("enter");
+    app.type_text("where cit");
+    app.key("enter");
+    app.type_text(" = 'Oslo' and vip");
+    app.key("secondary-enter");
+    app.until_role(Role::ColumnHeader, "city");
+    app.screenshot("run while the list is open");
+    assert_eq!(app.copy_all(), "select * from customers\nwhere city = 'Oslo' and vip");
+}

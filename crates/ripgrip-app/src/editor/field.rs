@@ -7,7 +7,7 @@ use gpui_kit::{
     App, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, Subscription, Window, actions,
     component::{
         Sizable as _, Size, h_flex,
-        input::{Editor, EditorState, Enter, InputEvent},
+        input::{Editor, EditorState, Enter, InputEvent, MoveDown, MoveUp},
     },
     prelude::*,
 };
@@ -15,7 +15,7 @@ use ripgrip_db::{DataSource, Engine, complete::Clause};
 use uuid::Uuid;
 
 use super::{
-    AcceptCompletion, Choice, accept_completion,
+    AcceptCompletion, Choice, accept_completion, before_step, close_typed_list,
     highlight::{Folds, highlight},
     language::{Part, SqlLanguage},
     offer_completions, replace, step_through_list,
@@ -161,6 +161,7 @@ impl ClauseField {
     /// Tab takes the selected candidate, or goes to the next place to fill in. Without either, it
     /// leaves the field like any other.
     fn on_tab(&mut self, _: &AcceptCompletion, window: &mut Window, cx: &mut Context<Self>) {
+        let was_typed = close_typed_list(&self.state, &self.language, cx);
         if accept_completion(&self.state, &self.language, window, cx) {
             return;
         }
@@ -170,6 +171,7 @@ impl ClauseField {
                 self.state.update(cx, |state, cx| replace(state, edit, vec![place], window, cx));
             }
             Some((None, place)) => self.state.update(cx, |state, cx| state.set_selected_range(place, cx)),
+            None if was_typed => {}
             None => window.focus_next(cx),
         }
     }
@@ -193,9 +195,12 @@ impl Render for ClauseField {
             .on_action(cx.listener(|_, _: &PreviousField, window, cx| window.focus_prev(cx)))
             .on_action(cx.listener(Self::show_used))
             .on_action(cx.listener(|field, choice: &Choice, window, cx| {
-                step_through_list(&field.state, *choice, window, cx);
+                step_through_list(&field.state, &field.language, *choice, window, cx);
             }))
-            .capture_action(cx.listener(|_, enter: &Enter, _, cx| {
+            .capture_action(cx.listener(|field, _: &MoveUp, _, cx| before_step(&field.state, &field.language, cx)))
+            .capture_action(cx.listener(|field, _: &MoveDown, _, cx| before_step(&field.state, &field.language, cx)))
+            .capture_action(cx.listener(|field, enter: &Enter, _, cx| {
+                close_typed_list(&field.state, &field.language, cx);
                 // It would start a second line.
                 if enter.shift {
                     cx.stop_propagation();

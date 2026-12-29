@@ -52,7 +52,7 @@ use self::{
     below::Below,
     columns::{Columns, SelectColumns},
     highlight::{Folds, LONG_STATEMENT, highlight},
-    language::{IN_DATABASE, SqlLanguage},
+    language::{IN_DATABASE, SqlLanguage, Typed},
     problems::Problems,
     ran::RanStatements,
     stops::Stops,
@@ -714,6 +714,11 @@ impl SqlEditor {
         }
     }
 
+    /// Closes the list of candidates, as what the user does now is not about them.
+    pub fn close_list(&self, cx: &mut App) {
+        close_list(&self.state, &self.language, cx);
+    }
+
     /// Puts text in the place of the selection, or at the caret.
     pub fn insert(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.state.update(cx, |state, cx| state.replace(text.to_owned(), window, cx));
@@ -916,6 +921,7 @@ impl SqlEditor {
     /// Tab takes the selected candidate, or goes to the next place to fill in. It indents when
     /// there is neither.
     fn on_accept(&mut self, _: &AcceptCompletion, window: &mut Window, cx: &mut Context<Self>) {
+        let was_typed = close_typed_list(&self.state, &self.language, cx);
         if accept_completion(&self.state, &self.language, window, cx) {
             return;
         }
@@ -927,6 +933,7 @@ impl SqlEditor {
                 }
                 self.go_to_stop(Some(place), cx);
             }
+            None if was_typed => {}
             None => cx.propagate(),
         }
     }
@@ -948,8 +955,37 @@ fn accept_completion(state: &Entity<EditorState>, language: &SqlLanguage, window
     language.popup_open.get() && state.update(cx, |state, cx| state.route_overlay_action(Box::new(accept), window, cx))
 }
 
+/// Closes the list if its chosen candidate is there already, so that a key does what it does without a list. Returns
+/// whether it was so.
+fn close_typed_list(state: &Entity<EditorState>, language: &SqlLanguage, cx: &mut App) -> bool {
+    let is_typed = language.popup_open.get() && language.typed.get() != Typed::Part;
+    if is_typed {
+        close_list(state, language, cx);
+    }
+    is_typed
+}
+
+fn close_list(state: &Entity<EditorState>, language: &SqlLanguage, cx: &mut App) {
+    language.popup_open.set(false);
+    state.update(cx, |state, cx| state.dismiss_completion_overlay(cx));
+}
+
+/// Runs before the choice moves in an open list. With nothing else to choose, the caret moves instead.
+fn before_step(state: &Entity<EditorState>, language: &SqlLanguage, cx: &mut App) {
+    if language.typed.replace(Typed::Part) == Typed::AllOfOnly && language.popup_open.get() {
+        close_list(state, language, cx);
+    }
+}
+
 /// Without an open list, the key is for something else.
-fn step_through_list(state: &Entity<EditorState>, choice: Choice, window: &mut Window, cx: &mut App) {
+fn step_through_list(
+    state: &Entity<EditorState>,
+    language: &SqlLanguage,
+    choice: Choice,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    before_step(state, language, cx);
     let step: Box<dyn gpui_kit::Action> = match choice {
         Choice::Previous => Box::new(MoveUp),
         Choice::Next => Box::new(MoveDown),
@@ -1028,8 +1064,13 @@ impl Render for SqlEditor {
             .text_size(code_text(cx))
             .on_action(cx.listener(Self::on_accept))
             .on_action(cx.listener(|editor, choice: &Choice, window, cx| {
-                step_through_list(&editor.state, *choice, window, cx);
+                step_through_list(&editor.state, &editor.language, *choice, window, cx);
             }))
+            .capture_action(cx.listener(|editor, _: &Enter, _, cx| {
+                close_typed_list(&editor.state, &editor.language, cx);
+            }))
+            .capture_action(cx.listener(|editor, _: &MoveUp, _, cx| before_step(&editor.state, &editor.language, cx)))
+            .capture_action(cx.listener(|editor, _: &MoveDown, _, cx| before_step(&editor.state, &editor.language, cx)))
             .capture_action(cx.listener(|editor, _: &Undo, _, cx| editor.follow_replay(true, cx)))
             .capture_action(cx.listener(|editor, _: &Redo, _, cx| editor.follow_replay(false, cx)))
             .capture_action(cx.listener(|editor, _: &Copy, _, cx| editor.remember_copy(cx)))

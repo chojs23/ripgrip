@@ -807,6 +807,7 @@ impl ConsoleTab {
         if self.is_blocked(cx) {
             return;
         }
+        self.editor.update(cx, |editor, cx| editor.close_list(cx));
         let text = self.text(cx);
         let part = |range: Range<usize>| Part {
             start: range.start,
