@@ -397,9 +397,28 @@ fn a_typed_password_works_while_the_keychain_is_locked() {
 }
 
 #[test]
+fn the_ports_of_a_tunnel_are_automatic_or_chosen() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = Store::new(folder.path());
+    let ssh = Some(ripgrip_db::Ssh { server: "me@bastion".into(), ..ripgrip_db::Ssh::default() });
+    store.save_sources(&[DataSource { name: "server".into(), ssh, ..DataSource::new(Engine::Postgres) }]).unwrap();
+    let mut app = Driver::start_with(folder, SharedSecrets::default());
+    app.choose_in_menu(Role::TreeItem, "server", "Properties…");
+    app.click("SSH/TLS");
+    app.screenshot("automatic ports");
+    app.click_field("SSH port");
+    app.type_text("2222");
+    app.click_field("Local port");
+    app.type_text("15432");
+    app.click("OK");
+    let ssh = store.load_sources().unwrap().remove(0).ssh.unwrap();
+    assert_eq!((&*ssh.server, ssh.local_port), ("me@bastion:2222", Some(15432)));
+}
+
+#[test]
 fn the_password_of_an_ssh_server_goes_with_it() {
     let folder = tempfile::tempdir().unwrap();
-    let ssh = Some(ripgrip_db::Ssh { server: "bastion".into(), key_file: "/keys/bastion".into() });
+    let ssh = Some(ripgrip_db::Ssh { server: "bastion".into(), key_file: "/keys/bastion".into(), local_port: None });
     let source = DataSource { name: "server".into(), ssh, ..DataSource::new(Engine::Postgres) };
     Store::new(folder.path()).save_sources(std::slice::from_ref(&source)).unwrap();
     let secrets = SharedSecrets::default();

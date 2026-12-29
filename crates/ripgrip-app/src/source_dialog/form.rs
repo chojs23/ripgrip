@@ -76,6 +76,8 @@ struct Fields {
     tls_certificate: Entity<InputState>,
     tls_key: Entity<InputState>,
     ssh_server: Entity<InputState>,
+    ssh_port: Entity<InputState>,
+    ssh_local_port: Entity<InputState>,
     ssh_key: Entity<InputState>,
     /// The password for the server, or the passphrase of the key file.
     ssh_password: Entity<InputState>,
@@ -119,7 +121,9 @@ impl SourceForm {
             tls_ca: field(&source.tls_files.ca),
             tls_certificate: field(&source.tls_files.certificate),
             tls_key: field(&source.tls_files.key),
-            ssh_server: field(&ssh.server),
+            ssh_server: field(ssh.address().0),
+            ssh_port: field(ssh.address().1.unwrap_or_default()),
+            ssh_local_port: field(&ssh.local_port.map(|port| port.to_string()).unwrap_or_default()),
             ssh_key: field(&ssh.key_file),
             ssh_password: field(""),
         };
@@ -129,6 +133,8 @@ impl SourceForm {
             (&fields.tls_ca, tr!("Certificates of the system")),
             (&fields.tls_certificate, tr!("Optional")),
             (&fields.ssh_server, "user@host"),
+            (&fields.ssh_port, tr!("Auto")),
+            (&fields.ssh_local_port, tr!("Auto")),
             (&fields.ssh_key, tr!("Default keys")),
         ] {
             field.update(cx, |field, cx| field.set_placeholder(hint, window, cx));
@@ -152,6 +158,8 @@ impl SourceForm {
             &fields.tls_certificate,
             &fields.tls_key,
             &fields.ssh_server,
+            &fields.ssh_port,
+            &fields.ssh_local_port,
             &fields.ssh_key,
             &fields.ssh_password,
         ];
@@ -267,7 +275,9 @@ impl SourceForm {
             let key_file = text(&self.fields.ssh_key).trim().to_owned();
             // The dialog of DynamoDB does not show what was typed there for another engine.
             let has_ssh = !server.is_empty() && source.engine != Engine::DynamoDb;
-            source.ssh = has_ssh.then_some(Ssh { server, key_file });
+            let port = |field| text(field).trim().parse::<u16>().ok().filter(|port| *port > 0);
+            let ssh = Ssh::at(&server, port(&self.fields.ssh_port));
+            source.ssh = has_ssh.then(|| Ssh { key_file, local_port: port(&self.fields.ssh_local_port), ..ssh });
         }
         if source.name.trim().is_empty() || !self.named {
             source.name = source.suggested_name();
@@ -296,7 +306,8 @@ impl SourceForm {
 
     pub fn is_complete(&self, cx: &App) -> bool {
         // Nobody should think that such an address is in use.
-        if matches!(self.url_note, Some(UrlNote::Problem(_))) || self.port_problem(cx).is_some() {
+        let wrong_port = self.port_problem(cx).or_else(|| self.ssh_port_problem(cx));
+        if matches!(self.url_note, Some(UrlNote::Problem(_))) || wrong_port.is_some() {
             return false;
         }
         let source = self.settings(cx);
@@ -311,11 +322,22 @@ impl SourceForm {
     }
 
     fn port_problem(&self, cx: &App) -> Option<String> {
-        let port = self.fields.port.read(cx).value();
-        let port = port.trim();
         let has_port = self.source.engine.default_port() != 0 && !self.source.is_cluster;
+        has_port.then(|| Self::wrong_port(&self.fields.port, cx)).flatten()
+    }
+
+    fn ssh_port_problem(&self, cx: &App) -> Option<String> {
+        let fields = &self.fields;
+        let has_ssh = self.pages().contains(&Page::Network) && !fields.ssh_server.read(cx).value().trim().is_empty();
+        let mut ports = [&fields.ssh_port, &fields.ssh_local_port].into_iter().filter(|_| has_ssh);
+        ports.find_map(|port| Self::wrong_port(port, cx))
+    }
+
+    fn wrong_port(field: &Entity<InputState>, cx: &App) -> Option<String> {
+        let port = field.read(cx).value();
+        let port = port.trim();
         let is_port = port.is_empty() || port.parse::<u16>().is_ok_and(|port| port > 0);
-        (has_port && !is_port).then(|| format!("{port} is not a port"))
+        (!is_port).then(|| format!("{port} is not a port"))
     }
 
     fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -505,19 +527,14 @@ JOIN crm.customers c ON c.id = o.customer_id";
                     .child(input(tr!("Endpoint"), &fields.host))
             }
             _ => {
-                let host = Input::new(&fields.host).aria_label(tr!("Host"));
                 let is_cluster = self.source.is_cluster;
+                let host = Input::new(&fields.host).aria_label(tr!("Host"));
                 let port = Input::new(&fields.port).aria_label(tr!("Port")).disabled(is_cluster);
                 let cluster = Checkbox::new("cluster")
                     .label(tr!("The name of a cluster (mongodb+srv)"))
                     .checked(is_cluster)
                     .on_change(cx.listener(|form, on: &bool, window, cx| form.set_cluster(*on, window, cx)));
-                let place = h_flex()
-                    .gap(dp(10.))
-                    .child(div().flex_1().child(host))
-                    .child(tr!("Port"))
-                    .child(div().w(dp(74.)).child(port));
-                rows.child(row(tr!("Host"), place))
+                rows.child(row(tr!("Host"), with_port(host, port)))
                     .when(self.source.engine == Engine::MongoDb, |rows| rows.child(row("", cluster)))
                     .child(input(tr!("User"), &fields.user))
                     .child(input(tr!("Password"), &fields.password))
@@ -560,12 +577,22 @@ JOIN crm.customers c ON c.id = o.customer_id";
         };
         let label = |mode: TlsMode| language::message(mode.label()).into_owned().into();
         let tls = choice("TLS", self.source.engine.tls_modes(), self.source.tls, label, set_mode);
+        let server = Input::new(&fields.ssh_server).aria_label(tr!("SSH server"));
+        let server_port = Input::new(&fields.ssh_port).aria_label(tr!("SSH port"));
+        let local_port = Input::new(&fields.ssh_local_port).aria_label(tr!("Local port"));
+        let problem = self.ssh_port_problem(cx).map(|text| {
+            let problem = icon_label(IconName::CircleAlert, text, palette(cx).danger);
+            row("", div().text_size(SMALL_TEXT).child(problem))
+        });
         v_flex()
             .gap(dp(8.))
-            .child(input(tr!("SSH server"), &fields.ssh_server))
+            .child(row(tr!("SSH server"), with_port(server, server_port)))
             .when(!fields.ssh_server.read(cx).value().trim().is_empty(), |rows| {
                 let password = if self.has_ssh_key(cx) { tr!("Passphrase") } else { tr!("SSH password") };
-                rows.child(self.file(tr!("SSH key"), &fields.ssh_key, cx)).child(input(password, &fields.ssh_password))
+                rows.child(self.file(tr!("SSH key"), &fields.ssh_key, cx))
+                    .child(input(password, &fields.ssh_password))
+                    .child(row(tr!("Local port"), div().w(dp(74.)).child(local_port)))
+                    .children(problem)
             })
             .child(row("TLS", tls).mt(dp(8.)))
             .when(self.source.tls.verifies(), |rows| rows.child(self.file(tr!("CA certificate"), &fields.tls_ca, cx)))
@@ -803,6 +830,11 @@ impl Render for SourceForm {
                 form.child(h_flex().flex_none().min_h(dp(34.)).gap(dp(12.)).child(test).child(result))
             })
     }
+}
+
+fn with_port(host: Input, port: Input) -> Div {
+    let port = div().w(dp(74.)).child(port);
+    h_flex().gap(dp(10.)).child(div().flex_1().child(host)).child(tr!("Port")).child(port)
 }
 
 fn input(label: &'static str, field: &Entity<InputState>) -> Div {

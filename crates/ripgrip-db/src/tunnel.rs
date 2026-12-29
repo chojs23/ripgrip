@@ -31,6 +31,7 @@ use crate::{
 
 /// For a touch on a security key, after the server was reached.
 const TOUCH: Duration = Duration::from_secs(20);
+const PORT_RELEASE: Duration = Duration::from_secs(2);
 const READY: &str = "ready";
 /// `CREATE_NO_WINDOW`: an app without a console would open one for `ssh`.
 #[cfg(windows)]
@@ -54,19 +55,39 @@ pub struct Ssh {
     /// Empty for the agent and the usual keys.
     #[serde(default)]
     pub key_file: String,
+    /// The port on this computer that leads to the database. `None` for any free one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_port: Option<u16>,
 }
 
 impl Ssh {
+    /// The server without its port, and the port. Without one, `~/.ssh/config` decides.
+    pub fn address(&self) -> (&str, Option<&str>) {
+        match self.server.rsplit_once(':') {
+            Some((server, port)) if !server.contains(':') || server.ends_with(']') => (server, Some(port)),
+            _ => (&self.server, None),
+        }
+    }
+
+    /// The other way round. A port that is a part of `server` gives way to this one.
+    pub fn at(server: &str, port: Option<u16>) -> Self {
+        let whole = Self { server: server.to_owned(), ..Self::default() };
+        let Some(port) = port else { return whole };
+        let (server, _) = whole.address();
+        let server = match server.rsplit_once('@') {
+            _ if !server.contains(':') || server.ends_with(']') => format!("{server}:{port}"),
+            Some((user, host)) => format!("{user}@[{host}]:{port}"),
+            None => format!("[{server}]:{port}"),
+        };
+        Self { server, ..Self::default() }
+    }
+
     /// The server in the form that `ssh` takes.
     fn destination(&self) -> Vec<String> {
+        let (server, port) = self.address();
         // The brackets of an IPv6 address are for the port behind it, and `ssh` takes none.
-        let host = |text: &str| text.replace(['[', ']'], "");
-        match self.server.rsplit_once(':') {
-            Some((server, port)) if !server.contains(':') || server.ends_with(']') => {
-                vec!["-p".into(), port.into(), "--".into(), host(server)]
-            }
-            _ => vec!["--".into(), host(&self.server)],
-        }
+        let server = ["--".to_owned(), server.replace(['[', ']'], "")];
+        port.into_iter().flat_map(|port| ["-p".to_owned(), port.to_owned()]).chain(server).collect()
     }
 
     fn problem(&self, message: &str) -> DbError {
@@ -189,7 +210,10 @@ impl Tunnels {
     async fn log_in(&self, ssh: &Ssh, host: &str, port: u16, password: Option<&str>, time: Duration) -> Result<Tunnel> {
         // `ssh` cannot choose a free port and tell which one. If another program takes
         // this one in the meantime, `ssh` fails because of `ExitOnForwardFailure`.
-        let local = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?.local_addr()?.port();
+        let local = match ssh.local_port {
+            Some(port) => free(port).await?,
+            None => TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?.local_addr()?.port(),
+        };
         let host = if host.contains(':') { format!("[{host}]") } else { host.to_owned() };
 
         let mut command = command();
@@ -289,6 +313,22 @@ impl Tunnels {
     }
 }
 
+/// Makes sure that nobody else has this port. The tunnel before this one can need a moment to give it back.
+async fn free(port: u16) -> Result<u16> {
+    let start = Instant::now();
+    while let Err(error) = TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
+        if start.elapsed() > PORT_RELEASE {
+            let problem = match error.kind() {
+                std::io::ErrorKind::AddrInUse => format!("The local port {port} is in use"),
+                _ => format!("The local port {port} cannot be used: {error}"),
+            };
+            return Err(DbError::new(ErrorKind::Connection, problem));
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    Ok(port)
+}
+
 /// A port on this computer that leads to the database server.
 pub(crate) struct Tunnel {
     pub port: u16,
@@ -377,5 +417,6 @@ mod tests {
     fn an_ssh_server_can_be_an_ipv6_address_with_a_port() {
         let ssh = Ssh { server: "me@[fe80::1]:2222".into(), ..Ssh::default() };
         assert_eq!(ssh.destination(), ["-p", "2222", "--", "me@fe80::1"]);
+        assert_eq!(Ssh::at("me@fe80::1", Some(2222)), ssh);
     }
 }

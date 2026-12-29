@@ -3897,6 +3897,16 @@ async fn connects_through_an_ssh_server() {
         let mut session = Session::connect(&source, &credentials(source.engine), &tunnels).await.unwrap();
         assert_eq!(rows(&mut session, statement).await, [[Some("1".to_owned())]]);
     }
+
+    // Other programs can use a tunnel whose port the user has chosen.
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let ssh = Some(Ssh { server: "bastion".into(), local_port: Some(port), ..Ssh::default() });
+    let source =
+        DataSource { host: "postgres".into(), user: "postgres".into(), ssh, ..DataSource::new(Engine::Postgres) };
+    let _session = Session::connect(&source, &credentials(source.engine), &tunnels).await.unwrap();
+    let beside = DataSource { host: "127.0.0.1".into(), port, ssh: None, ..source.clone() };
+    let mut beside = Session::connect(&beside, &credentials(source.engine), &tunnels).await.unwrap();
+    assert_eq!(rows(&mut beside, "SELECT 1").await, [[Some("1".to_owned())]]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
