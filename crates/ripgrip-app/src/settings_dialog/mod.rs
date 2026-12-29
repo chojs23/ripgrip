@@ -5,18 +5,21 @@ mod items;
 mod proxy;
 mod shortcuts;
 
+use std::{cell::Cell, rc::Rc};
+
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, Focusable as _, FontWeight, Rems, SharedString, Subscription, Window,
+    AnyElement, App, Bounds, Context, Div, Entity, Focusable as _, FontWeight, Pixels, Rems, Role, ScrollHandle,
+    SharedString, Stateful, Subscription, Window,
     assets::IconName,
+    canvas,
     component::{
-        ActiveTheme as _, WindowExt as _,
-        button::{Button, ButtonVariants as _},
-        h_flex,
+        ActiveTheme as _, Icon, WindowExt as _, h_flex,
         input::{Input, InputEvent, InputState},
         v_flex,
     },
-    div,
+    div, point,
     prelude::{FluentBuilder as _, *},
+    px,
 };
 use ripgrip_db::{Proxy, Settings};
 use uuid::Uuid;
@@ -32,8 +35,8 @@ use crate::{
     language::{self, tr},
     search_list::{self, Key, search_row},
     settings,
-    theme::{SMALL_TEXT, TEXT, dp, palette, pixels},
-    widgets::{dialog_button, help, icon_label, plain, spoken},
+    theme::{TEXT, dp, palette, pixels},
+    widgets::{help, icon_label, plain, small_text, spoken},
     workspace::Workspace,
 };
 
@@ -79,9 +82,26 @@ impl Page {
             Page::Shortcuts => tr!("Shortcuts"),
         }
     }
+
+    fn icon(self) -> IconName {
+        match self {
+            Page::Appearance => IconName::Monitor,
+            Page::Colors => IconName::Palette,
+            Page::Tabs => IconName::PanelsTopLeft,
+            Page::Editor => IconName::CodeXml,
+            Page::Format => IconName::TextAlignStart,
+            Page::Checks => IconName::ListChecks,
+            Page::Data => IconName::Table,
+            Page::Network => IconName::Globe,
+            Page::Notifications => IconName::Bell,
+            Page::Shortcuts => IconName::Keyboard,
+        }
+    }
 }
 
-const WIDTH: Rems = dp(980.);
+const WIDTH: Rems = dp(1080.);
+/// Also where the library puts the button that closes the dialog.
+const HEADER_HEIGHT: Rems = dp(40.);
 
 pub struct SettingsDialog {
     workspace: Entity<Workspace>,
@@ -90,10 +110,11 @@ pub struct SettingsDialog {
     page: Page,
     /// The setting that the user came for.
     marked: Option<&'static str>,
+    scroll: ScrollHandle,
+    /// Until the first frame, which brings it into view.
+    marked_is_new: Rc<Cell<bool>>,
     search: Entity<InputState>,
     waiting: Option<Waiting>,
-    /// Only the commands with this key are listed.
-    found_key: Option<String>,
     text_font: FontChoice,
     code_font: FontChoice,
     colors: Vec<ColorChoice>,
@@ -115,10 +136,10 @@ impl SettingsDialog {
         cx: &mut App,
     ) {
         let form = cx.new(|cx| {
-            let search = cx.new(|cx| InputState::new(window, cx).placeholder(tr!("Find a setting or a command")));
+            let search = cx.new(|cx| InputState::new(window, cx).placeholder(tr!("Find Setting")));
             let typed = cx.subscribe(&search, |form: &mut Self, _, event, cx| {
                 if matches!(event, InputEvent::Change) {
-                    (form.waiting, form.found_key) = (None, None);
+                    form.waiting = None;
                     cx.notify();
                 }
             });
@@ -128,10 +149,11 @@ impl SettingsDialog {
                 workspace: workspace.clone(),
                 source,
                 page: item.map_or(page, |item| item.page),
-                marked: at,
+                marked: item.map(|item| item.id),
+                marked_is_new: Rc::new(Cell::new(true)),
+                scroll: ScrollHandle::new(),
                 search,
                 waiting: None,
-                found_key: None,
                 text_font: items::text_font(window, cx),
                 code_font: items::code_font(window, cx),
                 colors: ColorChoice::all(window, cx),
@@ -143,16 +165,16 @@ impl SettingsDialog {
         let focus = form.read(cx).search.focus_handle(cx);
         window.defer(cx, move |window, cx| focus.focus(window, cx));
         window.open_dialog(cx, move |dialog, window, cx| {
-            let close = Button::new("close").label(tr!("Close")).primary();
-            let close = dialog_button(close, |window, cx| window.close_dialog(cx));
             let room = window.viewport_size().width - pixels(dp(40.), cx);
             plain(dialog, WIDTH, cx)
                 .max_w(room)
-                .title(tr!("Settings"))
+                .p_0()
+                .bg(palette(cx).island)
+                // The islands behind it have the same color.
+                .border_color(palette(cx).control_edge)
                 .child(form.clone())
                 // Enter in the search field is no reason to close.
                 .on_ok(|_, _, _| false)
-                .footer(h_flex().justify_end().child(close))
         });
     }
 
@@ -188,7 +210,7 @@ impl SettingsDialog {
     }
 
     fn show_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
-        (self.page, self.marked, self.waiting, self.found_key) = (page, None, None, None);
+        (self.page, self.marked, self.waiting) = (page, None, None);
         self.search.update(cx, |search, cx| search.set_value("", window, cx));
         cx.notify();
     }
@@ -202,57 +224,91 @@ impl SettingsDialog {
     // Drawing
     // ------------------------------------------------------------------------
 
-    fn pages(&self, is_searching: bool, cx: &mut Context<Self>) -> Div {
+    /// The field and the pages, at the left.
+    fn sidebar(&self, is_searching: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = palette(cx);
+        let icon = |icon| Icon::new(icon).size(dp(15.)).text_color(colors.text_muted);
         let pages = Page::ALL.into_iter().enumerate().map(|(index, page)| {
             let is_shown = page == self.page && !is_searching;
             search_row(index, page.title().into(), is_shown, cx)
+                .h(dp(28.))
                 .on_click(cx.listener(move |form, _, window, cx| form.show_page(page, window, cx)))
+                .child(icon(page.icon()))
                 .child(page.title())
         });
-        v_flex().w(dp(170.)).flex_none().gap(dp(2.)).children(pages)
+        let title = div().font_weight(FontWeight::SEMIBOLD).child(tr!("Settings"));
+        let search = Input::new(&self.search).aria_label(tr!("Find Setting")).prefix(icon(IconName::Search));
+        // The arrow keys in the field move through the pages.
+        v_flex()
+            .key_context(search_list::CONTEXT)
+            .on_action(cx.listener(Self::on_key))
+            .w(dp(210.))
+            .flex_none()
+            .h_full()
+            .px(dp(10.))
+            .pb(dp(10.))
+            .bg(colors.frame)
+            .border_r_1()
+            .border_color(colors.border)
+            // The dialog does not cut off what is in its corners.
+            .rounded_l(cx.theme().radius_lg)
+            .child(h_flex().h(HEADER_HEIGHT).flex_none().px(dp(8.)).child(title))
+            .child(div().flex_none().pt(dp(4.)).pb(dp(10.)).child(search))
+            .child(v_flex().id("pages").flex_1().min_h_0().overflow_y_scroll().gap(dp(2.)).children(pages))
     }
 
     fn item(&self, item: &Item, cx: &mut Context<Self>) -> AnyElement {
         let is_marked = self.marked == Some(item.id);
         let control = item.draw(self, cx);
         let help = item.help().map(|text| help(text, cx));
-        let row = explained_row(item.name(), help);
-        row.when(is_marked, |row| row.bg(palette(cx).selected_inactive)).child(control).into_any_element()
+        let row = explained_row(item.id, item.name(), help);
+        row.when(is_marked, |row| row.relative().bg(palette(cx).selected_inactive).child(self.shows_itself()))
+            .child(control)
+            .into_any_element()
     }
 
-    fn page(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let items = ITEMS.iter().filter(|item| item.page == self.page);
-        let mut lines: Vec<_> = items.map(|item| self.item(item, cx)).collect();
-        if self.page == Page::Colors {
-            let what = match cx.theme().is_dark() {
-                true => tr!("Dark theme"),
-                false => tr!("Light theme"),
-            };
-            lines.insert(0, heading(what, None));
+    /// Scrolls down to the line that it is in, once.
+    fn shows_itself(&self) -> impl IntoElement + use<> {
+        let (scroll, is_new) = (self.scroll.clone(), self.marked_is_new.clone());
+        let show = move |line: Bounds<Pixels>, window: &mut Window, cx: &mut App| {
+            let below = line.bottom() - scroll.bounds().bottom();
+            if is_new.take() && below > px(0.) {
+                scroll.set_offset(scroll.offset() - point(px(0.), below + line.size.height));
+                window.defer(cx, |window, _| window.refresh());
+            }
+        };
+        canvas(show, |_, (), _, _| ()).absolute().size_full()
+    }
+
+    fn page(&self, cx: &mut Context<Self>) -> Vec<Card> {
+        let mut cards: Vec<Card> = Vec::new();
+        for item in ITEMS.iter().filter(|item| item.page == self.page) {
+            let title = item.group();
+            if cards.last().is_none_or(|card| card.title != title) {
+                cards.push(Card { title, ..Card::default() });
+            }
+            let row = self.item(item, cx);
+            cards.last_mut().expect("there is one now").rows.push(row);
         }
         if self.page == Page::Shortcuts {
-            lines.extend(self.shortcuts(&|_, _| true, cx));
+            cards.extend(self.shortcuts(&|_, _| true, cx));
         }
-        lines
+        cards
     }
 
     /// Everything that fits what was typed, from all pages.
-    fn found(&self, typed: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        if let Some(key) = &self.found_key {
-            return self.shortcuts(&|_, keys| keys.contains(key), cx);
-        }
+    fn found(&self, typed: &str, cx: &mut Context<Self>) -> Vec<Card> {
         let words: Vec<_> = typed.to_lowercase().split_whitespace().map(str::to_owned).collect();
         let fits = |text: &str| {
             let text = text.to_lowercase();
             words.iter().all(|word| text.contains(word.as_str()))
         };
-        let mut lines = Vec::new();
+        let mut cards = Vec::new();
         for page in Page::ALL {
             let items = ITEMS.iter().filter(|item| item.page == page);
-            let items: Vec<_> = items.filter(|item| fits(&item.text())).map(|item| self.item(item, cx)).collect();
-            if !items.is_empty() {
-                lines.push(heading(page.title(), None));
-                lines.extend(items);
+            let rows: Vec<_> = items.filter(|item| fits(&item.text())).map(|item| self.item(item, cx)).collect();
+            if !rows.is_empty() {
+                cards.push(Card { title: page.title(), help: None, rows });
             }
         }
         let commands = |command: &keys::Command, keys: &[String]| {
@@ -260,30 +316,47 @@ impl SettingsDialog {
             let names = format!("{} {}", command.name(), command.label);
             fits(&format!("{names} {} {} {place}", keys.join(" "), command.area.title()))
         };
-        lines.extend(self.shortcuts(&commands, cx));
-        lines
+        cards.extend(self.shortcuts(&commands, cx));
+        cards
     }
 }
 
-/// A line of the form, with the name at the left.
-fn row(name: impl Into<SharedString>) -> Div {
-    explained_row(name, None::<Div>)
+/// Settings that belong together.
+#[derive(Default)]
+struct Card {
+    /// Empty if they need none.
+    title: &'static str,
+    help: Option<AnyElement>,
+    rows: Vec<AnyElement>,
 }
 
-fn explained_row(name: impl Into<SharedString>, help: Option<impl IntoElement>) -> Div {
+impl Card {
+    fn draw(self, cx: &App) -> Div {
+        let colors = palette(cx);
+        let edge = colors.control_edge.opacity(0.6);
+        let title = (!self.title.is_empty()).then(|| {
+            let title = spoken(self.title).font_weight(FontWeight::SEMIBOLD);
+            h_flex().px(dp(2.)).gap(dp(6.)).child(title).children(self.help)
+        });
+        let rows = self
+            .rows
+            .into_iter()
+            .enumerate()
+            .map(|(index, row)| div().when(index > 0, |place| place.border_t_1().border_color(edge)).child(row));
+        let rows = v_flex().rounded(dp(8.)).border_1().border_color(edge).bg(colors.popup).children(rows);
+        v_flex().flex_none().gap(dp(8.)).children(title).child(rows)
+    }
+}
+
+/// A line of a card, with the name at the left.
+fn row(id: &'static str, name: impl Into<SharedString>) -> Stateful<Div> {
+    explained_row(id, name, None::<Div>)
+}
+
+fn explained_row(id: &'static str, name: impl Into<SharedString>, help: Option<impl IntoElement>) -> Stateful<Div> {
     let name = div().min_w_0().truncate().child(name.into());
     let name = h_flex().flex_1().min_w_0().gap(dp(6.)).child(name).children(help);
-    h_flex().min_h(dp(32.)).flex_none().px(dp(8.)).gap(dp(8.)).rounded(dp(5.)).child(name)
-}
-
-fn note(text: impl Into<SharedString>, cx: &App) -> AnyElement {
-    let note = spoken(text).px(dp(8.)).py(dp(6.)).text_size(SMALL_TEXT).text_color(palette(cx).text_muted);
-    note.into_any_element()
-}
-
-fn heading(text: &'static str, help: Option<AnyElement>) -> AnyElement {
-    let text = spoken(text).font_weight(FontWeight::SEMIBOLD);
-    h_flex().flex_none().pt(dp(8.)).px(dp(8.)).gap(dp(6.)).child(text).children(help).into_any_element()
+    h_flex().id(id).min_h(dp(40.)).px(dp(12.)).gap(dp(8.)).rounded(dp(7.)).child(name)
 }
 
 impl Render for SettingsDialog {
@@ -292,37 +365,54 @@ impl Render for SettingsDialog {
         let colors = palette(cx);
         let typed = self.search.read(cx).value();
         let is_searching = !typed.trim().is_empty();
-        let lines = if is_searching { self.found(&typed, cx) } else { self.page(cx) };
-        let is_empty = lines.is_empty();
-        let lines = v_flex()
+        let cards = if is_searching { self.found(&typed, cx) } else { self.page(cx) };
+        let title = match is_searching {
+            true if cards.is_empty() => tr!("Nothing found"),
+            true => tr!("Found"),
+            false => self.page.title(),
+        };
+        // Each theme has colors of its own.
+        let theme = if cx.theme().is_dark() { tr!("Dark theme") } else { tr!("Light theme") };
+        let theme = (self.page == Page::Colors && !is_searching).then(|| small_text(theme, colors.text_muted));
+        let title = spoken(title).text_size(dp(16.)).font_weight(FontWeight::SEMIBOLD);
+        let header = h_flex().h(HEADER_HEIGHT).flex_none().px(dp(20.)).gap(dp(10.)).child(title).children(theme);
+        let cards = v_flex()
             // Another page starts at its top.
             .id(if is_searching { "found" } else { self.page.title() })
             .flex_1()
             .min_w_0()
             .h_full()
             .overflow_y_scroll()
-            .pr(dp(12.))
-            .children(lines)
-            .when(is_empty, |list| list.child(note(tr!("Nothing found"), cx)));
-        // The arrow keys in the field move through the pages.
-        let search = h_flex()
-            .gap(dp(8.))
-            .key_context(search_list::CONTEXT)
-            .on_action(cx.listener(Self::on_key))
-            .child(div().flex_1().child(Input::new(&self.search).aria_label(tr!("Find Setting"))))
-            .child(self.key_search_button(cx));
-        let height = pixels(dp(440.), cx).min(window.viewport_size().height - pixels(dp(190.), cx));
-        let error = self.error.clone().map(|error| icon_label(IconName::CircleAlert, error, colors.danger));
-        let pages = self.pages(is_searching, cx);
+            .track_scroll(&self.scroll)
+            .px(dp(20.))
+            .pt(dp(4.))
+            .pb(dp(20.))
+            .gap(dp(18.))
+            .children(cards.into_iter().map(|card| card.draw(cx)));
         // In a small window the settings need all of the room.
         let has_room = window.viewport_size().width > pixels(WIDTH, cx);
         let shows_example = self.page == Page::Format && !is_searching && has_room;
         let example = shows_example.then(|| self.example.draw(window, cx));
-        v_flex()
+        let error = self.error.clone().map(|error| {
+            let error = icon_label(IconName::CircleAlert, error, colors.danger);
+            div().flex_none().px(dp(20.)).py(dp(8.)).border_t_1().border_color(colors.border).child(error)
+        });
+        let height = pixels(dp(620.), cx).min(window.viewport_size().height - pixels(dp(60.), cx));
+        h_flex()
+            .id("settings")
+            .role(Role::Group)
+            .aria_label(tr!("Settings"))
+            .items_stretch()
+            .h(height)
             .text_size(TEXT)
-            .gap(dp(10.))
-            .child(search)
-            .child(h_flex().items_stretch().h(height).gap(dp(14.)).child(pages).child(lines).children(example))
-            .children(error)
+            .child(self.sidebar(is_searching, cx))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(header)
+                    .child(h_flex().flex_1().min_h_0().items_stretch().child(cards).children(example))
+                    .children(error),
+            )
     }
 }

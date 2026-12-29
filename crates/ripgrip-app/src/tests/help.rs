@@ -20,7 +20,7 @@ fn the_help_menu_tells_about_the_app_and_its_keys() {
     app.type_text("query console");
     app.screenshot("shortcuts-found");
     app.click("Change Shortcuts…");
-    app.until_label("Find by Shortcut");
+    app.until_label("Shortcuts as in");
 }
 
 #[test]

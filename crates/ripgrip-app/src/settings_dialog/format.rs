@@ -19,8 +19,19 @@ use crate::{
 
 pub const ITEMS: [Item; 19] = [
     Item {
+        id: "format-on-save",
+        page: Page::Format,
+        group: "",
+        label: "Format SQL when it is saved",
+        words: "automatic reformat",
+        control: |_, label, cx| {
+            check(label, settings(cx).format_on_save, |settings, on| settings.format_on_save = on, cx)
+        },
+    },
+    Item {
         id: "format-keywords",
         page: Page::Format,
+        group: "",
         label: "Case of keywords",
         words: "upper lower capital letters",
         control: |_, label, cx| {
@@ -30,6 +41,7 @@ pub const ITEMS: [Item; 19] = [
     Item {
         id: "format-functions",
         page: Page::Format,
+        group: "",
         label: "Case of functions",
         words: "upper lower capital letters",
         control: |_, label, cx| {
@@ -39,6 +51,7 @@ pub const ITEMS: [Item; 19] = [
     Item {
         id: "format-types",
         page: Page::Format,
+        group: "",
         label: "Case of types",
         words: "upper lower capital letters",
         control: |_, label, cx| {
@@ -46,18 +59,9 @@ pub const ITEMS: [Item; 19] = [
         },
     },
     Item {
-        id: "format-indent",
-        page: Page::Format,
-        label: "Indentation",
-        words: "spaces tab width",
-        control: |_, label, cx| {
-            let indent = settings(cx).format.indent;
-            pick(label, [2, 3, 4, 8], indent, number, |settings, indent| settings.format.indent = indent, cx)
-        },
-    },
-    Item {
         id: "format-width",
         page: Page::Format,
+        group: "Wrapping",
         label: "Longest line",
         words: "wrap margin width right",
         control: |_, label, cx| {
@@ -68,6 +72,7 @@ pub const ITEMS: [Item; 19] = [
     Item {
         id: "format-blank-lines",
         page: Page::Format,
+        group: "Wrapping",
         label: "Blank lines between statements",
         words: "empty space semicolon",
         control: |_, label, cx| {
@@ -80,6 +85,7 @@ pub const ITEMS: [Item; 19] = [
     Item {
         id: "format-lists",
         page: Page::Format,
+        group: "Wrapping",
         label: "SELECT, SET, VALUES",
         words: "list columns items rows wrap break",
         control: |_, label, cx| lines(label, settings(cx).format.lists, |settings, on| settings.format.lists = on, cx),
@@ -87,6 +93,7 @@ pub const ITEMS: [Item; 19] = [
     Item {
         id: "format-conditions",
         page: Page::Format,
+        group: "Wrapping",
         label: "AND and OR",
         words: "condition where wrap break",
         control: |_, label, cx| {
@@ -96,6 +103,7 @@ pub const ITEMS: [Item; 19] = [
     Item {
         id: "format-subqueries",
         page: Page::Format,
+        group: "Wrapping",
         label: "Subqueries",
         words: "nested select wrap break",
         control: |_, label, cx| {
@@ -105,6 +113,7 @@ pub const ITEMS: [Item; 19] = [
     Item {
         id: "format-cases",
         page: Page::Format,
+        group: "Wrapping",
         label: "CASE",
         words: "when then else wrap break",
         control: |_, label, cx| lines(label, settings(cx).format.cases, |settings, on| settings.format.cases = on, cx),
@@ -112,6 +121,7 @@ pub const ITEMS: [Item; 19] = [
     Item {
         id: "format-below",
         page: Page::Format,
+        group: "Wrapping",
         label: "Long lists start below their keyword",
         words: "new line first item",
         control: |_, label, cx| {
@@ -121,6 +131,7 @@ pub const ITEMS: [Item; 19] = [
     Item {
         id: "format-commas",
         page: Page::Format,
+        group: "Wrapping",
         label: "Commas start the line",
         words: "leading comma first",
         control: |_, label, cx| {
@@ -130,6 +141,7 @@ pub const ITEMS: [Item; 19] = [
     Item {
         id: "format-operators",
         page: Page::Format,
+        group: "Wrapping",
         label: "AND and OR end the line",
         words: "trailing operator condition",
         control: |_, label, cx| {
@@ -137,17 +149,9 @@ pub const ITEMS: [Item; 19] = [
         },
     },
     Item {
-        id: "format-joins",
-        page: Page::Format,
-        label: "Joins are indented",
-        words: "from join",
-        control: |_, label, cx| {
-            check(label, settings(cx).format.indent_joins, |settings, on| settings.format.indent_joins = on, cx)
-        },
-    },
-    Item {
         id: "format-on",
         page: Page::Format,
+        group: "Wrapping",
         label: "ON gets its own line",
         words: "join condition using",
         control: |_, label, cx| {
@@ -155,8 +159,30 @@ pub const ITEMS: [Item; 19] = [
         },
     },
     Item {
+        id: "format-indent",
+        page: Page::Format,
+        group: "Alignment",
+        label: "Indentation",
+        words: "spaces tab width",
+        control: |_, label, cx| {
+            let indent = settings(cx).format.indent;
+            pick(label, [2, 3, 4, 8], indent, number, |settings, indent| settings.format.indent = indent, cx)
+        },
+    },
+    Item {
+        id: "format-joins",
+        page: Page::Format,
+        group: "Alignment",
+        label: "Joins are indented",
+        words: "from join",
+        control: |_, label, cx| {
+            check(label, settings(cx).format.indent_joins, |settings, on| settings.format.indent_joins = on, cx)
+        },
+    },
+    Item {
         id: "format-aliases",
         page: Page::Format,
+        group: "Alignment",
         label: "Names after AS are aligned",
         words: "alias align column",
         control: |_, label, cx| {
@@ -166,6 +192,7 @@ pub const ITEMS: [Item; 19] = [
     Item {
         id: "format-new-types",
         page: Page::Format,
+        group: "Alignment",
         label: "Types of new columns are aligned",
         words: "create table align column",
         control: |_, label, cx| {
@@ -175,19 +202,11 @@ pub const ITEMS: [Item; 19] = [
     Item {
         id: "format-values",
         page: Page::Format,
+        group: "Alignment",
         label: "Values of SET are aligned",
         words: "update align equals",
         control: |_, label, cx| {
             check(label, settings(cx).format.align_values, |settings, on| settings.format.align_values = on, cx)
-        },
-    },
-    Item {
-        id: "format-on-save",
-        page: Page::Format,
-        label: "Format SQL when it is saved",
-        words: "automatic reformat",
-        control: |_, label, cx| {
-            check(label, settings(cx).format_on_save, |settings, on| settings.format_on_save = on, cx)
         },
     },
 ];
@@ -253,6 +272,7 @@ impl Example {
             self.editor.update(cx, |editor, cx| editor.set_text(formatted.unwrap_or_default(), window, cx));
         }
         let editor = self.editor.clone();
-        div().w(dp(390.)).flex_none().h_full().rounded(dp(6.)).overflow_hidden().bg(palette(cx).island).child(editor)
+        let edge = palette(cx).border;
+        div().w(dp(370.)).flex_none().h_full().border_l_1().border_color(edge).overflow_hidden().child(editor)
     }
 }

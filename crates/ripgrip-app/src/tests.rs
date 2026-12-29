@@ -885,7 +885,7 @@ fn a_single_click_shows_tables_in_one_preview_tab() {
     app.until_role(Role::TreeItem, "orders");
     app.click("Settings");
     app.click_role(Role::ListItem, "Tabs");
-    let preview = app.until_role(Role::CheckBox, "Show a table with a single click");
+    let preview = app.until_role(Role::Switch, "Show a table with a single click");
     app.click_element(&preview, 1);
     app.screenshot("preview setting");
     app.key("escape");
@@ -1022,15 +1022,16 @@ fn a_command_has_the_keys_of_another_program_and_a_key_of_the_user() {
     app.click("Shortcuts as in");
     app.click_role(Role::MenuItem, "VS Code");
     app.screenshot("keymap");
-    app.click("Find by Shortcut");
-    app.key("secondary-b");
-    app.until("the command with this key", |window| {
+    app.click_field("Find Setting");
+    let key = app.act(|_, cx| crate::keys::label("secondary-b", cx));
+    app.type_text(&format!("everywhere {key}"));
+    app.until("the command", |window| {
         let buttons = window.find_all_by_role(Role::Button).into_iter();
         let names = buttons.filter_map(|button| button.label().map(str::to_owned));
         let shortcuts: Vec<_> = names.filter(|name| name.starts_with("Shortcut of ")).collect();
         (shortcuts.len() == 1 && shortcuts[0].starts_with("Shortcut of Database Explorer:")).then_some(())
     });
-    app.screenshot("found by key");
+    app.screenshot("found command");
     app.click("Add a Shortcut");
     app.key("secondary-shift-y");
     app.screenshot("two keys");

@@ -4,11 +4,11 @@ use std::{cell::Cell, rc::Rc};
 
 use crate::language::{self, tr};
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, Div, ElementId, Hsla, ListHorizontalSizingBehavior, MouseButton,
+    AnyElement, App, BoxShadow, ClickEvent, Context, Div, ElementId, Hsla, ListHorizontalSizingBehavior, MouseButton,
     MouseDownEvent, MouseUpEvent, Pixels, PlatformInput, Rems, Role, SharedString, Stateful, TextRun, UniformList,
     UniformListScrollHandle, Window,
     assets::IconName,
-    base::{TestSupportExt as _, actions::Confirm},
+    base::{Switch, TestSupportExt as _, actions::Confirm},
     canvas,
     component::{
         ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, Size, WindowExt as _,
@@ -437,6 +437,33 @@ pub fn small_button<F: Fn(&ClickEvent, &mut Window, &mut App) + 'static>(
 /// Text in the size that status lines and hints use.
 pub fn small_text(text: impl Into<SharedString>, color: Hsla) -> impl Control {
     spoken(text).text_size(SMALL_TEXT).text_color(color).whitespace_nowrap()
+}
+
+/// Something that is on or off, and changes at once. The one of the library does not grow with the zoom.
+pub fn switch(
+    label: &'static str,
+    on: bool,
+    on_change: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Switch {
+    let colors = palette(cx);
+    let track = if on { colors.accent } else { colors.text_faint.opacity(0.5) };
+    let ring = BoxShadow::new(px(0.), px(0.), colors.accent.opacity(0.5)).spread_radius(px(3.));
+    Switch::new(label)
+        .checked(on)
+        .accessibility_label(label)
+        .on_change(move |on, _, window, cx| on_change(&on, window, cx))
+        .flex()
+        .flex_none()
+        .items_center()
+        .w(dp(32.))
+        .h(dp(18.))
+        .p(dp(2.))
+        .when(on, |track| track.justify_end())
+        .rounded_full()
+        .bg(track)
+        .focus_visible(|style| style.shadow(vec![ring]))
+        .child(div().size(dp(14.)).rounded_full().bg(gpui_kit::white()))
 }
 
 /// A round question mark. Those who want to know more get the text by pointing at it.

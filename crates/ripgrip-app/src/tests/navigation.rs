@@ -197,3 +197,13 @@ fn a_screen_reader_gets_the_texts_and_the_name_of_the_cell_in_edit() {
     app.click_cell("name", 0, 2);
     app.until_role(Role::TextInput, "name");
 }
+
+#[test]
+fn a_setting_from_the_search_of_the_app_is_in_view() {
+    let mut app = Driver::open();
+    app.key("secondary-p");
+    app.type_text("statement templates");
+    app.click_role(Role::ListItem, "Statement templates");
+    app.until_role(Role::Button, "Edit Statement Templates");
+    app.screenshot("setting in view");
+}

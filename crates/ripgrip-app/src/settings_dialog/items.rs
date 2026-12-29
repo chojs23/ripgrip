@@ -3,19 +3,18 @@
 use std::sync::LazyLock;
 
 use gpui_kit::{
-    Anchor, AnyElement, App, Context, Entity, SharedString, Subscription, TestSupportExt as _, Window,
+    Anchor, AnyElement, App, Context, Entity, Rems, SharedString, Subscription, TestSupportExt as _, Window,
     assets::IconName,
     component::{
-        Colorize as _, IndexPath,
+        ActiveTheme as _, Colorize as _, IndexPath,
         button::Button,
-        checkbox::Checkbox,
         color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState},
         h_flex,
         searchable_list::SearchableVec,
         select::{Select, SelectEvent, SelectState},
     },
     div,
-    prelude::{FluentBuilder as _, *},
+    prelude::*,
 };
 use ripgrip_db::{AfterClosing, Dates, Digits, Keymap, Language, Look, Nulls, RunScope, Settings, code::Check};
 
@@ -29,12 +28,14 @@ use crate::{
     settings_dialog::{Page, SettingsDialog, format, proxy::ProxyDialog},
     templates_dialog::TemplatesDialog,
     theme::{self, PAINTS, Paint, dp},
-    widgets::{choice, icon_button},
+    widgets::{choice_from, icon_button, switch},
 };
 
 pub struct Item {
     pub id: &'static str,
     pub page: Page,
+    /// What it stands under on its page, in English. Empty if it needs no title.
+    pub group: &'static str,
     /// In English. [`Self::name`] is what the user sees.
     pub label: &'static str,
     /// What else somebody may call it.
@@ -48,6 +49,10 @@ pub type Control = fn(&SettingsDialog, &'static str, &mut Context<SettingsDialog
 impl Item {
     pub fn name(&self) -> &'static str {
         language::text(self.label)
+    }
+
+    pub fn group(&self) -> &'static str {
+        if self.group.is_empty() { "" } else { language::text(self.group) }
     }
 
     /// What the name does not say.
@@ -72,11 +77,19 @@ impl Item {
     }
 }
 
+/// Lists to choose from start at the same place in every row.
+const CONTROL_WIDTH: Rems = dp(220.);
+
 /// Everything but the shortcuts. The search of the whole app finds these too.
 pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     let colors = PAINTS.iter().map(|paint| Item {
         id: paint.id,
         page: Page::Colors,
+        group: match paint.id {
+            "accent" | "selected" => "Interface",
+            "modified" | "inserted" | "deleted" => "Data",
+            _ => "SQL Editor",
+        },
         label: paint.label,
         words: "color colour theme",
         control: |form, label, cx| form.color(label, cx),
@@ -84,6 +97,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     let checks = Check::ALL.iter().map(|check| Item {
         id: check.id(),
         page: Page::Checks,
+        group: "",
         label: check.title(),
         words: "check inspection warning underline problem",
         control: |form, label, cx| form.check(label, cx),
@@ -95,6 +109,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "language",
         page: Page::Appearance,
+        group: "",
         label: "Language",
         words: "korean translation",
         control: |_, label, cx| {
@@ -111,6 +126,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "theme",
         page: Page::Appearance,
+        group: "",
         label: "Theme",
         words: "dark light system mode colours colors",
         control: |_, label, cx| {
@@ -126,6 +142,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "zoom",
         page: Page::Appearance,
+        group: "",
         label: "Zoom",
         words: "scale size larger smaller",
         control: |_, label, cx| {
@@ -136,6 +153,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "text-font",
         page: Page::Appearance,
+        group: "Fonts",
         label: "Font",
         words: "typeface family interface",
         control: |form, label, _| form.text_font.control(label),
@@ -143,6 +161,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "code-font",
         page: Page::Appearance,
+        group: "Fonts",
         label: "Font of SQL and data",
         words: "typeface family editor mono code",
         control: |form, label, _| form.code_font.control(label),
@@ -150,6 +169,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "code-size",
         page: Page::Appearance,
+        group: "Fonts",
         label: "Font size of SQL and data",
         words: "text letters zoom",
         control: |_, label, cx| {
@@ -160,6 +180,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "preview-tabs",
         page: Page::Tabs,
+        group: "",
         label: "Show a table with a single click",
         words: "preview explorer",
         control: |_, label, cx| check(label, settings(cx).preview_tabs, |settings, on| settings.preview_tabs = on, cx),
@@ -167,6 +188,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "tab-limit",
         page: Page::Tabs,
+        group: "",
         label: "Most open tabs",
         words: "limit count maximum",
         control: |_, label, cx| {
@@ -178,6 +200,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "after-closing",
         page: Page::Tabs,
+        group: "",
         label: "After closing a tab, show",
         words: "activate next left right recent",
         control: |_, label, cx| {
@@ -194,6 +217,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "column-names",
         page: Page::Editor,
+        group: "Display",
         label: "Column names in INSERT values",
         words: "hints inlay insert",
         control: |_, label, cx| check(label, settings(cx).column_names, |settings, on| settings.column_names = on, cx),
@@ -201,6 +225,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "wrap-lines",
         page: Page::Editor,
+        group: "Display",
         label: "Wrap long lines",
         words: "soft break width",
         control: |_, label, cx| {
@@ -210,6 +235,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "spaces",
         page: Page::Editor,
+        group: "Display",
         label: "Show spaces and tabs",
         words: "whitespace invisible dots",
         control: |_, label, cx| {
@@ -219,6 +245,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "indent-guides",
         page: Page::Editor,
+        group: "Display",
         label: "Indent guides",
         words: "guides vertical",
         control: |_, label, cx| {
@@ -228,6 +255,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "pinned-lines",
         page: Page::Editor,
+        group: "Display",
         label: "Sticky lines",
         words: "sticky scroll header",
         control: |_, label, cx| {
@@ -237,6 +265,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "wheel-zoom",
         page: Page::Editor,
+        group: "Display",
         label: "Font size with Ctrl/Cmd + wheel",
         words: "mouse zoom scroll",
         control: |_, label, cx| {
@@ -246,6 +275,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "run-scope",
         page: Page::Editor,
+        group: "Execution",
         label: "Without a selection, Execute runs",
         words: "caret cursor statement subquery script whole ask",
         control: |_, label, cx| {
@@ -263,6 +293,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "results-in-editor",
         page: Page::Editor,
+        group: "Execution",
         label: "Results below their statements",
         words: "output inline notebook in the editor",
         control: |_, label, cx| {
@@ -272,30 +303,31 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "asks-before-risks",
         page: Page::Editor,
+        group: "Execution",
         label: "Ask before risky schema changes",
         words: "warn confirm drop truncate alter table lock danger",
         control: |_, label, cx| {
             let change = cx.listener(|form: &mut SettingsDialog, on: &bool, _, cx| {
                 form.change(|settings| settings.asks_before_risks = *on, cx);
             });
-            let is_on = settings(cx).asks_before_risks;
-            Checkbox::new(label).accessibility_label(label).checked(is_on).on_change(change).into_any_element()
+            switch(label, settings(cx).asks_before_risks, change, cx).into_any_element()
         },
     },
     Item {
         id: "keeps-old-rows",
         page: Page::Editor,
+        group: "Execution",
         label: "Keep old rows for undo",
         words: "undo rollback restore history backup changes",
         control: |_, label, cx| {
             let change = cx.listener(|form: &mut SettingsDialog, on: &bool, _, cx| form.keep_old_rows(*on, cx));
-            let is_on = settings(cx).keeps_old_rows;
-            Checkbox::new(label).accessibility_label(label).checked(is_on).on_change(change).into_any_element()
+            switch(label, settings(cx).keeps_old_rows, change, cx).into_any_element()
         },
     },
     Item {
         id: "parameters",
         page: Page::Editor,
+        group: "Parameters and Templates",
         label: "Ask for the values of parameters",
         words: "variables placeholders bind",
         control: |_, label, cx| {
@@ -305,6 +337,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "parameter-styles",
         page: Page::Editor,
+        group: "Parameters and Templates",
         label: "Other forms of parameters",
         words: "variables placeholders pattern template ${name} {{name}} #{name} %(name)s",
         control: |_, label, cx| {
@@ -327,6 +360,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "templates",
         page: Page::Editor,
+        group: "Parameters and Templates",
         label: "Statement templates",
         words: "live snippets abbreviations",
         control: |_, _, cx| {
@@ -341,6 +375,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "page-size",
         page: Page::Data,
+        group: "",
         label: "Rows per page",
         words: "limit result count",
         control: |_, label, cx| {
@@ -351,6 +386,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "csv-formats",
         page: Page::Data,
+        group: "",
         label: "CSV formats",
         words: "export import delimiter separator quotes encoding tsv",
         control: |_, _, cx| {
@@ -364,6 +400,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "digits",
         page: Page::Data,
+        group: "Display",
         label: "Numbers",
         words: "digits group thousands separator decimal format",
         control: |_, label, cx| {
@@ -375,6 +412,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "dates",
         page: Page::Data,
+        group: "Display",
         label: "Dates",
         words: "day month year time format",
         control: |_, label, cx| {
@@ -386,6 +424,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "nulls",
         page: Page::Data,
+        group: "Display",
         label: "NULL values",
         words: "empty missing text",
         control: |_, label, cx| {
@@ -396,6 +435,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "stripes",
         page: Page::Data,
+        group: "Display",
         label: "Every other row darker",
         words: "stripes zebra background color",
         control: |_, label, cx| {
@@ -405,6 +445,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "keymap",
         page: Page::Shortcuts,
+        group: "",
         label: "Shortcuts as in",
         words: "keymap keys preset",
         control: |_, label, cx| {
@@ -420,6 +461,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "proxy",
         page: Page::Network,
+        group: "",
         label: "Proxy",
         words: "http socks firewall company connection",
         control: |_, label, cx| {
@@ -432,6 +474,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "mcp-server",
         page: Page::Network,
+        group: "",
         label: "MCP server",
         words: "ai tools claude agent assistant share",
         control: |_, _, cx| {
@@ -445,6 +488,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "tell-after",
         page: Page::Notifications,
+        group: "",
         label: "Notify about work longer than",
         words: "system notification background task long query finished",
         control: |_, label, cx| {
@@ -460,6 +504,7 @@ const OTHERS: [Item; 33] = [
     Item {
         id: "tell-transaction-after",
         page: Page::Notifications,
+        group: "",
         label: "Notify about open transactions",
         words: "idle forgotten commit rollback locks",
         control: |_, label, cx| {
@@ -519,7 +564,7 @@ impl SettingsDialog {
             };
             form.change(|settings| _ = change(settings), cx);
         });
-        Checkbox::new(label).accessibility_label(label).checked(is_on).on_change(change).into_any_element()
+        switch(label, is_on, change, cx).into_any_element()
     }
 
     fn color(&self, label: &'static str, cx: &mut Context<Self>) -> AnyElement {
@@ -535,8 +580,8 @@ impl SettingsDialog {
         let picker = ColorPicker::new(&self.colors[index].picker).accessibility_label(label).anchor(Anchor::TopRight);
         h_flex()
             .gap(dp(8.))
+            .children(is_changed.then_some(reset))
             .child(div().id(label).aria_label(label).test_support().child(picker))
-            .child(div().id(id).w(dp(26.)).flex_none().when(is_changed, |place| place.child(reset)))
             .into_any_element()
     }
 }
@@ -577,7 +622,7 @@ impl FontChoice {
 
     fn control(&self, label: &'static str) -> AnyElement {
         let list = Select::new(&self.list).accessibility_label(label).search_placeholder(tr!("Name of a font"));
-        div().w(dp(240.)).child(list).into_any_element()
+        div().w(CONTROL_WIDTH).child(list).into_any_element()
     }
 }
 
@@ -627,7 +672,8 @@ pub fn pick<T: Copy + PartialEq + 'static>(
     let choose = move |value, cx: &mut App| {
         form.update(cx, |form, cx| form.change(|settings| set(settings, value), cx));
     };
-    choice(label, options, current, name, move |value, _, cx| choose(value, cx)).into_any_element()
+    let button = Button::new(label).accessibility_label(label).min_w(CONTROL_WIDTH).bg(cx.theme().input_background());
+    choice_from(button, options, current, name, move |value, _, cx| choose(value, cx)).into_any_element()
 }
 
 pub fn check(
@@ -640,5 +686,5 @@ pub fn check(
         let on = *on;
         form.change(|settings| set(settings, on), cx);
     });
-    Checkbox::new(label).accessibility_label(label).checked(on).on_change(change).into_any_element()
+    switch(label, on, change, cx).into_any_element()
 }

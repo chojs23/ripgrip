@@ -272,7 +272,8 @@ fn a_transaction_that_was_left_open_is_rolled_back_from_its_notification() {
 fn parameters_can_have_the_form_that_templates_use() {
     let mut app = Driver::open_editor("SELECT id FROM ${table} WHERE city = '{{city}}' ORDER BY id|");
     app.click("Settings");
-    app.click_role(Role::ListItem, "SQL Editor");
+    app.click_field("Find Setting");
+    app.type_text("forms of parameters");
     app.click("Other forms of parameters");
     app.type_text("${name} {{name}}");
     app.screenshot("forms of parameters");

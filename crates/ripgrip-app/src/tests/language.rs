@@ -82,7 +82,7 @@ fn places(text: &str) -> BTreeSet<&str> {
 fn every_text_has_a_translation() {
     let mut used = Source::read(&["src"]).texts;
     let labels = Driver::open().act(|_, cx| keys::commands(cx).iter().map(|command| command.label).collect::<Vec<_>>());
-    let settings = ITEMS.iter().flat_map(|item| [item.label, item.words]);
+    let settings = ITEMS.iter().flat_map(|item| [item.label, item.words, item.group]).filter(|text| !text.is_empty());
     used.extend(labels.into_iter().chain(settings).map(str::to_owned));
     let known: BTreeSet<_> = KOREAN.texts.keys().cloned().collect();
     assert_eq!(used.difference(&known).collect::<Vec<_>>(), [""; 0], "are not in ko.json");
