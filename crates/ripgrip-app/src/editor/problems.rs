@@ -90,7 +90,7 @@ impl SqlEditor {
         let (source, engine) = (self.language.source.get(), self.language.engine.get());
         let workspace = self.language.workspace.read(cx);
         let is_locked = workspace.source(source).is_some_and(|source| source.read_only);
-        self.problems.catalog = workspace.shared_catalog(source);
+        self.problems.catalog = self.language.catalog(cx);
         let (catalog, text) = (self.problems.catalog.clone(), self.rope(cx));
         let wanted = Wanted::new(settings(cx), is_locked);
         if text.len() <= SMALL {

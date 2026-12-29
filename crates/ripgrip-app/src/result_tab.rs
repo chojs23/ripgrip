@@ -76,9 +76,11 @@ impl ResultTab {
             tab.find_target(cx);
         });
         let backend = workspace.read(cx).backend.clone();
+        // It connects with its first command.
+        let session = backend.session(&source, window, cx, Self::on_event);
+        session.send(Command::SetSchema(result.read(cx).schema.clone()));
         let tab = Self {
-            // It connects with its first command.
-            session: backend.session(&source, window, cx, Self::on_event),
+            session,
             workspace: workspace.clone(),
             source,
             name,
@@ -141,6 +143,7 @@ impl ResultTab {
         if let Some(source) = self.next_source.take() {
             let backend = self.workspace.read(cx).backend.clone();
             self.session = backend.session_in(self.journal(), &source, window, cx, Self::on_event);
+            self.session.send(Command::SetSchema(self.result.read(cx).schema.clone()));
             let old = std::mem::replace(&mut self.source, source);
             let data = self.result.read(cx).data.clone();
             data.update(cx, |data, cx| data.follow_source(&old, &self.source, cx));

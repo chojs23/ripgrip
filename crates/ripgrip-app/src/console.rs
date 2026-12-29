@@ -16,7 +16,7 @@ use gpui_kit::{
         Sizable as _, Size,
         button::{Button, ButtonVariants as _},
         input::Rope,
-        menu::PopupMenuItem,
+        menu::{PopupMenu, PopupMenuItem},
         tooltip::Tooltip,
     },
     div,
@@ -56,7 +56,7 @@ use crate::{
         Question, ask, ask_showing, icon_button, long_menu, opens_menu, small_text, speaks, spinner,
         tinted_icon_button, toggle_button, toolbar, toolbar_separator,
     },
-    workspace::Workspace,
+    workspace::{self, Workspace},
 };
 
 /// Typing pauses this long before the console is saved.
@@ -207,8 +207,16 @@ impl ConsoleTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let session = ConsoleSession::open(&source, source.manual_commit, workspace, cx);
-        let editor = cx.new(|cx| SqlEditor::new(text, source.id, source.engine, workspace, window, cx));
+        let schema = match &document {
+            Document::Console(console) if source.engine.enters_schemas() => console.schema.clone(),
+            _ => None,
+        };
+        let editor = cx.new(|cx| {
+            let mut editor = SqlEditor::new(text, source.id, source.engine, workspace, window, cx);
+            editor.set_schema(schema.as_deref(), cx);
+            editor
+        });
+        let session = ConsoleSession::open(&source, source.manual_commit, schema, workspace, cx);
         // A console goes on at its end, but a file is read from its start.
         if let Document::File(_) = &document {
             editor.update(cx, |editor, cx| editor.set_caret(0, cx));
@@ -222,6 +230,8 @@ impl ConsoleTab {
             tab.find_targets(cx);
             // A server that is known now can have databases that the text names.
             tab.load_named(cx);
+            // The toolbar names the default schema.
+            cx.notify();
         });
         let tab = Self {
             document,
@@ -266,8 +276,10 @@ impl ConsoleTab {
     pub fn add_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<SqlEditor> {
         let (text, source, engine) = (self.text(cx), self.source.id, self.source.engine);
         let (workspace, current) = (self.workspace.clone(), self.editor.clone());
+        let schema = self.session.read(cx).schema().map(str::to_owned);
         let editor = cx.new(|cx| {
             let mut editor = SqlEditor::new(text, source, engine, &workspace, window, cx);
+            editor.set_schema(schema.as_deref(), cx);
             editor.start_like(&current, cx);
             editor
         });
@@ -673,7 +685,8 @@ impl ConsoleTab {
             } else {
                 // What the user has chosen here goes along, but not what the old data source asks for.
                 let is_chosen = self.session.read(cx).manual && !self.source.manual_commit;
-                let session = ConsoleSession::open(&source, source.manual_commit || is_chosen, &self.workspace, cx);
+                let session =
+                    ConsoleSession::open(&source, source.manual_commit || is_chosen, None, &self.workspace, cx);
                 self.use_session(session, window, cx);
             }
             self.in_editors(cx, |editor, cx| editor.set_source(&source, cx));
@@ -706,6 +719,7 @@ impl ConsoleTab {
         self.session.update(cx, |old, cx| old.leave(id, cx));
         self._session_changed = Self::enter(&session, window, cx);
         self.session = session;
+        self.follow_schema(cx);
         self.busy_changed(cx);
     }
 
@@ -714,8 +728,33 @@ impl ConsoleTab {
         session.update(cx, |session, cx| session.enter(user, cx));
         cx.observe_in(session, window, |tab, _, window, cx| {
             tab.use_next_source(window, cx);
+            tab.follow_schema(cx);
             tab.busy_changed(cx);
         })
+    }
+
+    /// Reads names without a schema as the session does, and remembers that for the next start.
+    fn follow_schema(&mut self, cx: &mut Context<Self>) {
+        let schema = self.session.read(cx).schema().map(str::to_owned);
+        self.in_editors(cx, |editor, cx| editor.set_schema(schema.as_deref(), cx));
+        if let Document::Console(console) = &mut self.document
+            && console.schema != schema
+        {
+            console.schema = schema;
+            let saved = self.workspace.update(cx, |workspace, cx| workspace.console_moved(console, cx));
+            if let Err(error) = saved {
+                cx.emit(Action::error(error.message));
+            }
+        }
+    }
+
+    /// The SQL of an old result runs where it ran before, whatever the session has chosen since then.
+    fn where_it_ran(&self, view: &Entity<ResultView>, command: Command, cx: &App) -> Command {
+        let (schema, back) = (view.read(cx).schema.clone(), self.session.read(cx).schema().map(str::to_owned));
+        if schema == back || !self.source.engine.enters_schemas() {
+            return command;
+        }
+        Command::Within { schema, back, command: Box::new(command) }
     }
 
     /// Whether nothing can start now. If another console is the reason, the user hears about it.
@@ -823,7 +862,7 @@ impl ConsoleTab {
     /// before each change.
     fn check_and_run(&mut self, script: Vec<Step>, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = self.workspace.read(cx);
-        let catalog = workspace.shared_catalog(self.source.id);
+        let catalog = workspace.catalog_in(self.source.id, self.session.read(cx).schema());
         // A console in a transaction still has the settings from before a change of them.
         let source = workspace.source(self.source.id).unwrap_or(&self.source);
         // A value can be SQL as well, such as the call of a routine.
@@ -913,7 +952,7 @@ impl ConsoleTab {
             self.in_editors(cx, SqlEditor::close_outputs);
             self.show_output(cx);
         }
-        let keeper = self.workspace.read(cx).keeper(&self.source, cx);
+        let keeper = self.workspace.read(cx).keeper(&self.source, self.session.read(cx).schema(), cx);
         let window = RowWindow::first(settings(cx).page_size);
         let command = Command::Run { statements, window, afresh: true, keeper };
         self.start(RunKind::Script(script), command, cx);
@@ -1077,6 +1116,7 @@ impl ConsoleTab {
         if is_refresh && self.session.read(cx).is_busy || !is_refresh && self.is_blocked(cx) {
             return;
         }
+        let command = self.where_it_ran(view, command, cx);
         let kind = match request {
             ResultRequest::Page(_) => RunKind::Page(view.clone()),
             ResultRequest::Refresh => RunKind::Refresh(view.clone()),
@@ -1097,7 +1137,10 @@ impl ConsoleTab {
         let Some(Run { kind: RunKind::Submit(view), .. }) = &self.run else { return };
         let view = view.clone();
         match view.update(cx, |view, cx| view.submitted(result, cx)) {
-            Some(command) => self.start(RunKind::Page(view), command, cx),
+            Some(command) => {
+                let command = self.where_it_ran(&view, command, cx);
+                self.start(RunKind::Page(view), command, cx);
+            }
             None => self.stop(window, cx),
         }
     }
@@ -1135,6 +1178,8 @@ impl ConsoleTab {
                     cx.emit(Action::error(error.message));
                 }
             }
+            Event::Schema(Err(error)) => cx.emit(Action::error(error.message)),
+            Event::Schema(Ok(_)) => {}
             Event::Exported(result) => {
                 self.stop(window, cx);
                 cx.emit(exported(result));
@@ -1310,7 +1355,11 @@ impl ConsoleTab {
             cx.subscribe_in(&view, window, Self::on_request),
             cx.subscribe(&view, |_, _, action: &Action, cx| cx.emit(action.clone())),
         ];
-        view.update(cx, |view, _| view.belong_to(owner.into()));
+        let schema = self.session.read(cx).schema().map(str::to_owned);
+        view.update(cx, |view, _| {
+            view.belong_to(owner.into());
+            view.schema = schema;
+        });
         self.find_target(&view, cx);
         let data = view.read(cx).data.clone();
         data.update(cx, |data, cx| {
@@ -1424,6 +1473,38 @@ impl ConsoleTab {
             .when(self.source.read_only, |bar| bar.child(read_only_mark(cx)))
             .children(self.session_menu(cx))
             .child(self.source_name(cx))
+            .children(self.schema_menu(cx))
+    }
+
+    /// Chooses what names without a schema mean. Those that the explorer hides come last.
+    fn schema_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let catalog = self.workspace.read(cx).catalog(self.source.id);
+        let default = catalog.filter(|_| self.source.engine.enters_schemas())?.default_schema.clone();
+        let current = self.session.read(cx).schema().map(str::to_owned).or_else(|| default.clone());
+        let button = Button::new("schema")
+            .ghost()
+            .with_size(Size::Small)
+            .icon(IconName::Layers)
+            .label(current.clone().unwrap_or_else(|| format!("<{}>", tr!("schema"))));
+        let (tab, workspace, source) = (cx.weak_entity(), self.workspace.clone(), self.source.id);
+        let is_free = !self.session.read(cx).is_busy;
+        let menu = opens_menu(button.dropdown_caret(true).tooltip(tr!("Schema")), move |menu, _, cx| {
+            let choices = workspace.read(cx).choices(source, workspace::Part::Schemas);
+            let choices = choices.into_iter().map(|(name, is_shown)| (name.to_owned(), is_shown));
+            let (shown, hidden): (Vec<_>, Vec<_>) = choices.partition(|(_, is_shown)| *is_shown);
+            let item = |menu: PopupMenu, (name, _): &(String, bool)| {
+                let (tab, is_current) = (tab.clone(), current.as_ref() == Some(name));
+                let schema = Some(name.clone()).filter(|name| Some(name) != default.as_ref());
+                let item = PopupMenuItem::new(name.clone()).checked(is_current).disabled(!is_free);
+                menu.item(item.on_click(move |_, _, cx| {
+                    let _ = tab.update(cx, |tab, cx| tab.tell(Command::SetSchema(schema.clone()), cx));
+                }))
+            };
+            let menu = shown.iter().fold(long_menu(menu, shown.len() + hidden.len(), cx), item);
+            let menu = if hidden.is_empty() { menu } else { menu.separator().label(tr!("Hidden in the Explorer")) };
+            hidden.iter().fold(menu, item)
+        });
+        Some(menu.into_any_element())
     }
 
     /// Where the SQL runs. A console always belongs to the same data source, but a file
@@ -1548,8 +1629,10 @@ impl ConsoleTab {
         if old.in_transaction() && old.users().len() == 1 {
             return cx.emit(Action::error(tr!("Commit or roll back the open transaction first")));
         }
-        let session = session
-            .unwrap_or_else(|| ConsoleSession::open(&self.source, self.source.manual_commit, &self.workspace, cx));
+        let session = session.unwrap_or_else(|| {
+            let schema = self.session.read(cx).schema().map(str::to_owned);
+            ConsoleSession::open(&self.source, self.source.manual_commit, schema, &self.workspace, cx)
+        });
         self.use_session(session, window, cx);
     }
 }

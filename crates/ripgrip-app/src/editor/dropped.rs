@@ -26,7 +26,7 @@ impl SqlEditor {
         let Some(at) = self.drop_at.take() else { return };
         let is_word = |c: char| c.is_alphanumeric() || c == '_';
         let text = self.text(cx);
-        let mut names = names.list_for(self.language.source.get(), cx);
+        let mut names = names.list_for(self.language.source.get(), self.language.schema.borrow().as_deref(), cx);
         if text[..at].ends_with(is_word) {
             names.insert(0, ' ');
         }

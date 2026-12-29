@@ -39,13 +39,13 @@ impl DraggedNames {
         chosen.into_iter().filter(|node| node.source == self.node.source && has_name(node)).collect()
     }
 
-    /// As a list for a statement that runs in this data source.
-    pub fn list_for(&self, source: Uuid, cx: &App) -> String {
+    /// As a list for a statement that runs in this data source, and in this schema of it.
+    pub fn list_for(&self, source: Uuid, schema: Option<&str>, cx: &App) -> String {
         let Some(explorer) = self.explorer.upgrade() else { return String::new() };
         let workspace = explorer.read(cx).workspace.read(cx);
         let Some(engine) = workspace.source(source).map(|source| source.engine) else { return String::new() };
         let names = self.nodes(cx).into_iter().map(|node| match &node.target {
-            Target::Object(object) => workspace.name_in(source, node.source, object),
+            Target::Object(object) => workspace.name_in(source, schema, node.source, object),
             _ => identifier(engine, &node.label),
         });
         names.collect::<Vec<_>>().join(", ")

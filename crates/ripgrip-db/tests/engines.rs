@@ -4101,7 +4101,9 @@ fn an_import_leaves_the_consoles_that_are_there() {
     let store_with = |name: &str, text: &str| {
         let folder = tempfile::tempdir().unwrap();
         let store = Store::new(folder.path());
-        store.save_console(&Console { source: source.id, name: name.into(), database: None }, text).unwrap();
+        store
+            .save_console(&Console { source: source.id, name: name.into(), database: None, schema: None }, text)
+            .unwrap();
         (folder, store)
     };
     // On macOS and Windows, both names lead to the same file.
@@ -4189,7 +4191,8 @@ fn remembers_data_sources_and_consoles() {
     assert_eq!(store.load_sources().unwrap(), std::slice::from_ref(&source));
 
     // File systems allow 255 bytes.
-    let long = Console { source: DataSource::new(Engine::Sqlite).id, name: "n".repeat(250), database: None };
+    let long =
+        Console { source: DataSource::new(Engine::Sqlite).id, name: "n".repeat(250), database: None, schema: None };
     store.save_console(&long, "select 2").unwrap();
     assert_eq!(store.load_console(&long).unwrap(), "select 2");
 
@@ -4459,6 +4462,25 @@ async fn a_result_of_another_table_with_the_same_name_cannot_be_edited() {
             let error = apply(&mut session, &edited(&format!("`{}`.`customers`", home.schema))).await.unwrap_err();
             assert_eq!(error.message, "A temporary table hides customers here, so nothing was changed");
         }
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs the servers of compose.yaml"]
+async fn a_session_enters_a_schema_and_goes_back() {
+    for server in [Server::Postgres, Server::Cockroach, Server::Mysql, Server::Mariadb] {
+        let (home, other) = (Fixture::new(server).await, Fixture::new(server).await);
+        let mut session = connect(&home.source).await;
+        let start = session.current_schema().await.unwrap();
+        if server.engine().is_postgres_like() {
+            run(&mut session, &format!("CREATE SCHEMA IF NOT EXISTS {}", other.schema)).await;
+        }
+        session.enter_schema(Some(&other.schema)).await.unwrap();
+        assert_eq!(session.current_schema().await.unwrap().as_deref(), Some(&*other.schema), "{server:?}");
+        // Another connection can do the same, so nothing is lost with this one.
+        assert!(session.is_replaceable(), "{server:?}");
+        session.enter_schema(None).await.unwrap();
+        assert_eq!(session.current_schema().await.unwrap(), start, "{server:?}");
     }
 }
 

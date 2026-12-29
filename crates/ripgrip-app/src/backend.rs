@@ -46,6 +46,7 @@ use ripgrip_db::{
     key_folders::Folder,
     key_memory::KeyMemory,
     keys::{Browse, KeyFacts, KeyKind},
+    may_change_schema,
     records::{Layout, Preview},
     related::{ChosenRows, Related},
     risks::{Sizes, TableName},
@@ -400,6 +401,7 @@ impl Backend {
             loss: None,
             reached: 0,
             manual: false,
+            schema: None,
             events: sender,
             writer: journal.read(cx).writer(source, stopper.clone()),
             stopper: stopper.clone(),
@@ -612,6 +614,14 @@ pub enum Command {
     },
     SetManual(bool),
     SetTimes(Times),
+    /// Chooses what names without a schema mean, also for the next connection. `None` is where a session starts.
+    SetSchema(Option<String>),
+    /// Does something in another schema, and then goes back. A result belongs to the one that its SQL ran in.
+    Within {
+        schema: Option<String>,
+        back: Option<String>,
+        command: Box<Command>,
+    },
     Commit,
     Rollback,
 }
@@ -669,6 +679,8 @@ pub enum Event {
     },
     /// All statements are done, or one has failed.
     RunDone,
+    /// Names without a schema mean those in this one now, or what they mean in a new session.
+    Schema(Result<Option<String>>),
     Applied(Result<()>),
     /// Nothing was submitted, as somebody else has changed these cells.
     Outdated(Vec<OutdatedCell>),
@@ -727,6 +739,7 @@ impl Event {
             Event::Explained { result, .. } => (None, result.as_ref().err()),
             Event::Applied(result) | Event::Transaction { result, .. } => (None, result.as_ref().err()),
             Event::Exported(result) => (None, result.as_ref().err()),
+            Event::Schema(result) => (None, result.as_ref().err()),
             _ => return None,
         };
         Some((sql, error?))
@@ -841,6 +854,8 @@ struct Actor {
     /// The statement of the command that runs now, or that has run last.
     reached: usize,
     manual: bool,
+    /// The one to enter after connecting.
+    schema: Option<String>,
     stopper: Stopper,
     events: mpsc::UnboundedSender<Event>,
     writer: Writer,
@@ -1091,6 +1106,36 @@ impl Actor {
                 self.emit_transaction(result);
             }
             Command::SetTimes(times) => self.source.times = times,
+            Command::SetSchema(schema) => {
+                let entered = match &mut self.session {
+                    Some(session) => session.enter_schema(schema.as_deref()).await,
+                    None => Ok(()),
+                };
+                self.drop_broken(&entered);
+                let entered = entered.map(|()| schema);
+                if let Ok(schema) = &entered {
+                    self.schema = schema.clone();
+                }
+                self.emit(Event::Schema(entered));
+            }
+            Command::Within { schema, back, command } => {
+                let entered = match self.session().await {
+                    Ok(session) => session.enter_schema(schema.as_deref()).await,
+                    Err(error) => Err(error),
+                };
+                self.drop_broken(&entered);
+                // Without a schema at the start, the SQL has named each one that it needs. Otherwise the command
+                // tells the error in its own way.
+                self.loss = entered.err().filter(|error| schema.is_some() || error.kind != ErrorKind::Query);
+                Box::pin(self.work_on(*command)).await;
+                if let Some(session) = &mut self.session
+                    && session.enter_schema(back.as_deref()).await.is_err()
+                    && let Ok(now) = session.current_schema().await
+                {
+                    self.schema = now.clone();
+                    self.emit(Event::Schema(Ok(now)));
+                }
+            }
             Command::Commit => {
                 let result = match &mut self.session {
                     Some(session) => session.commit().await,
@@ -1100,10 +1145,12 @@ impl Actor {
                 self.emit_transaction(result);
             }
             Command::Rollback => {
+                let before = self.schema_now().await;
                 let result = match &mut self.session {
                     Some(session) => session.rollback().await,
                     None => Ok(()),
                 };
+                self.follow_schema(before).await;
                 self.emit_transaction(result);
             }
         }
@@ -1287,6 +1334,8 @@ impl Actor {
             let takes_away = self.source.engine == Engine::Redis
                 && statement_kind(&sql, self.source.engine.dialect()) != StatementKind::Query;
             let window = if takes_away { Window { limit: None, ..window } } else { window };
+            let may_move = may_change_schema(&sql, self.source.engine);
+            let before = if may_move { self.schema_now().await } else { None };
             let result = match (self.session().await, &keeper) {
                 _ if is_stopped => Err(DbError::new(ErrorKind::Cancelled, "Cancelled")),
                 (Ok(session), Some(keeper)) => {
@@ -1313,6 +1362,9 @@ impl Actor {
                 self.writer.write(Note::Lost(loss.into()));
             }
             self.drop_broken(&result);
+            if may_move && !failed {
+                self.follow_schema(before).await;
+            }
             self.emit(Event::Finished(Box::new(Execution { index, sql, window, result, notices, elapsed })));
             self.emit_transaction(Ok(()));
             if failed {
@@ -1364,6 +1416,24 @@ impl Actor {
             }
         }
         self.emit(Event::RunDone);
+    }
+
+    /// `None` if the server does not tell, such as in a transaction after an error.
+    async fn schema_now(&mut self) -> Option<Option<String>> {
+        if !self.source.engine.enters_schemas() {
+            return None;
+        }
+        self.session.as_mut()?.current_schema().await.ok()
+    }
+
+    /// Tells if a statement has chosen another schema than that from before it.
+    async fn follow_schema(&mut self, before: Option<Option<String>>) {
+        let Some(now) = self.schema_now().await else { return };
+        // Without an answer from before, only a schema that was chosen can be gone.
+        if before.map_or(self.schema.is_some() && self.schema != now, |before| before != now) {
+            self.schema = now.clone();
+            self.emit(Event::Schema(Ok(now)));
+        }
     }
 
     /// A lost connection cannot recover. The next command opens a new one.
@@ -1418,6 +1488,16 @@ impl Actor {
             });
             let (mut session, writer) = (session?, self.writer.clone());
             session.tell(Arc::new(move |step| writer.write(Note::Step(step))));
+            if let Some(schema) = &self.schema
+                && let Err(error) = session.enter_schema(Some(schema)).await
+            {
+                // It is gone, so the next try has to work without it. The user hears about it now.
+                if error.kind == ErrorKind::Query {
+                    self.schema = None;
+                    self.emit(Event::Schema(Ok(None)));
+                }
+                return Err(error);
+            }
             if self.manual {
                 session.set_manual(true).await?;
             }

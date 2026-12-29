@@ -327,3 +327,58 @@ fn results_can_be_shown_below_their_statements() {
     app.key("backspace");
     app.until("the outputs to go", |window| window.find_all_by_label("Close Result").is_empty().then_some(()));
 }
+
+#[test]
+#[ignore = "needs the servers of compose.yaml"]
+fn a_console_runs_in_the_schema_that_was_chosen_for_it() {
+    let mut app = Driver::open_postgres();
+    // The menu opens at the current schema, and other tests leave many on the server.
+    let (north, south) = ("public_north", "public_south");
+    let make = |schema: &str, place: &str| {
+        format!(
+            "CREATE SCHEMA IF NOT EXISTS {schema};
+            CREATE TABLE IF NOT EXISTS {schema}.visits AS SELECT '{place}' AS place, 1 AS id;"
+        )
+    };
+    let text = format!("{} {} SELECT 1 AS ready", make(north, "up here"), make(south, "down there"));
+    app.cx.update(|cx| cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text)));
+    app.key("secondary-shift-l");
+    app.until_role(Role::Tab, "console");
+    app.key("secondary-v");
+    app.key("secondary-a");
+    app.key("secondary-enter");
+    app.until_role(Role::ColumnHeader, "ready");
+    app.until_role(Role::TreeItem, south);
+
+    app.click_role(Role::Button, "public");
+    app.until_role(Role::MenuItem, north);
+    app.screenshot("choose schema");
+    app.click_role(Role::MenuItem, north);
+    app.until_role(Role::Button, north);
+    app.click_role(Role::Tab, "console");
+    app.key("secondary-a");
+    app.type_text("SELECT * FROM visits");
+    app.key("secondary-enter");
+    app.until_cell("place", 0, "up here");
+    app.screenshot("in a schema");
+
+    // The old result stays what it is, and new ones follow.
+    app.click_role(Role::Button, north);
+    app.click_role(Role::MenuItem, south);
+    app.until_role(Role::Button, south);
+    app.click("Reload Page");
+    app.until_cell("place", 0, "up here");
+    app.click_role(Role::Tab, "console");
+    app.key("secondary-enter");
+    app.until_cell("place", 0, "down there");
+
+    app.click_role(Role::Tab, "console");
+    app.key("secondary-a");
+    app.type_text(&format!("SET search_path = {north}"));
+    app.key("secondary-enter");
+    app.until_role(Role::Button, north);
+    app.key("secondary-q");
+    let mut app = Driver::start(app.folder);
+    app.open_server();
+    app.until_role(Role::Button, north);
+}

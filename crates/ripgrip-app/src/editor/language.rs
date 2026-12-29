@@ -5,6 +5,7 @@ use std::{
     cell::{Cell, RefCell},
     ops::Range,
     rc::Rc,
+    sync::Arc,
 };
 
 use gpui_kit::{
@@ -16,7 +17,7 @@ use lsp_types::{
     Hover, HoverContents, InlayHint, InlayHintKind, InlayHintLabel, LocationLink, MarkupContent, MarkupKind,
 };
 use ripgrip_db::{
-    Engine,
+    Catalog, Engine,
     code::{describe, describe_call, hints},
     complete::{Candidate, CandidateKind, Clause, complete, complete_clause},
     navigate::{Declaration, declaration},
@@ -44,6 +45,8 @@ pub const IN_DATABASE: &str = "sql:database";
 pub struct SqlLanguage {
     pub workspace: Entity<Workspace>,
     pub source: Rc<Cell<Uuid>>,
+    /// What names without a schema mean, unless that is the default one of the data source.
+    pub schema: Rc<RefCell<Option<String>>>,
     pub engine: Rc<Cell<Engine>>,
     pub popup_open: Rc<Cell<bool>>,
     /// More than one, so that typing goes to several places.
@@ -107,6 +110,7 @@ impl SqlLanguage {
         Self {
             workspace: workspace.clone(),
             source: Rc::new(Cell::new(source)),
+            schema: Rc::default(),
             engine: Rc::new(Cell::new(engine)),
             popup_open: Rc::default(),
             has_carets: Rc::default(),
@@ -120,9 +124,14 @@ impl SqlLanguage {
         }
     }
 
+    /// The structure of the data source, as the session of the text sees it.
+    pub fn catalog(&self, cx: &App) -> Option<Arc<Catalog>> {
+        self.workspace.read(cx).catalog_in(self.source.get(), self.schema.borrow().as_deref())
+    }
+
     pub fn declaration(&self, text: &Rope, offset: usize, cx: &App) -> Option<(Range<usize>, Declaration)> {
-        let (catalog, engine) = (self.workspace.read(cx).catalog(self.source.get()), self.engine.get());
-        let script = self.script.follow(text, engine, cx);
+        let (catalog, engine) = (self.catalog(cx), self.engine.get());
+        let (catalog, script) = (catalog.as_deref(), self.script.follow(text, engine, cx));
         let around = script.around(offset);
         let (name, declaration) = declaration(catalog, engine, &around.text, offset - around.start)?;
         let declaration = match declaration {
@@ -165,8 +174,8 @@ impl CompletionProvider for SqlLanguage {
         _: &mut Window,
         cx: &mut App,
     ) -> Task<Result<CompletionResponse>> {
-        let (catalog, engine) = (self.workspace.read(cx).catalog(self.source.get()), self.engine.get());
-        let script = self.script.follow(text, engine, cx);
+        let (catalog, engine) = (self.catalog(cx), self.engine.get());
+        let (catalog, script) = (catalog.as_deref(), self.script.follow(text, engine, cx));
         let around = script.around(offset);
         let (sql, caret) = (&*around.text, offset - around.start);
         let explicit = trigger.trigger_kind == CompletionTriggerKind::INVOKED;
@@ -219,8 +228,8 @@ impl CompletionProvider for SqlLanguage {
 
 impl HoverProvider for SqlLanguage {
     fn hover(&self, text: &Rope, offset: usize, _: &mut Window, cx: &mut App) -> Task<Result<Option<Hover>>> {
-        let (catalog, engine) = (self.workspace.read(cx).catalog(self.source.get()), self.engine.get());
-        let script = self.script.follow(text, engine, cx);
+        let (catalog, engine) = (self.catalog(cx), self.engine.get());
+        let (catalog, script) = (catalog.as_deref(), self.script.follow(text, engine, cx));
         let around = script.around(offset);
         let (sql, offset) = (&*around.text, offset - around.start);
         let call = || self.around.get().then(|| describe_call(catalog, engine, sql, offset)).flatten();
@@ -248,7 +257,7 @@ impl InlayHintProvider for SqlLanguage {
         if !settings(cx).column_names || text.len() > LONGEST {
             return Task::ready(Ok(Vec::new()));
         }
-        let (catalog, engine) = (self.workspace.read(cx).shared_catalog(self.source.get()), self.engine.get());
+        let (catalog, engine) = (self.catalog(cx), self.engine.get());
         let text = text.clone();
         cx.background_spawn(async move {
             let hint = |hint: ripgrip_db::code::Hint| InlayHint {

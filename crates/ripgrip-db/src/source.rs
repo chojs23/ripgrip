@@ -100,6 +100,11 @@ impl Engine {
         self != Engine::Redshift
     }
 
+    /// Whether a session can choose the schema that names without one mean.
+    pub fn enters_schemas(self) -> bool {
+        self.is_postgres_like() || matches!(self, Engine::Mysql | Engine::MongoDb)
+    }
+
     pub fn has_tables(self) -> bool {
         self != Engine::Redis
     }

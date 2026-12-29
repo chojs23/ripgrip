@@ -1,6 +1,7 @@
 //! The data sources and everything known about them, shared by all panels.
 
 use std::{
+    cell::RefCell,
     collections::{BTreeSet, HashMap},
     sync::Arc,
 };
@@ -37,7 +38,11 @@ pub struct Workspace {
     hidden_schemas: HiddenSchemas,
     /// The data sources with a server that is MariaDB, not MySQL.
     mariadb: BTreeSet<Uuid>,
+    views: RefCell<Views>,
 }
+
+/// Structures with another default schema, each behind the one that it was made from.
+type Views = HashMap<(Uuid, String), (Arc<Catalog>, Arc<Catalog>)>;
 
 /// What is known about a data source besides its settings.
 #[derive(Default)]
@@ -93,7 +98,16 @@ impl Workspace {
         // It only decides about a logo, and comes back with the next connection.
         let mariadb = store.load_mariadb().unwrap_or_default();
         errors.extend(store.forget_old_changes().err());
-        let mut workspace = Self { store, backend, sources, folders, states: HashMap::new(), hidden_schemas, mariadb };
+        let mut workspace = Self {
+            store,
+            backend,
+            sources,
+            folders,
+            states: HashMap::new(),
+            hidden_schemas,
+            mariadb,
+            views: RefCell::default(),
+        };
         for id in workspace.sources.iter().map(|s| s.id).collect::<Vec<_>>() {
             errors.extend(workspace.load_consoles(id).err());
         }
@@ -184,8 +198,9 @@ impl Workspace {
         }
     }
 
-    /// What a statement in the data source `into` calls an object of another one, or of its own.
-    pub fn name_in(&self, into: Uuid, source: Uuid, object: &DbObject) -> String {
+    /// What a statement in the data source `into` calls an object of another one, or of its own. `schema` is the one
+    /// that its session has chosen.
+    pub fn name_in(&self, into: Uuid, schema: Option<&str>, source: Uuid, object: &DbObject) -> String {
         let Some(DataSource { engine, joins, .. }) = self.source(into) else { return object.name.clone() };
         let is_origin = |schema: &&Schema| {
             joined::origin(self.structures(), &schema.name)
@@ -197,8 +212,8 @@ impl Workspace {
             None => {
                 // SQL Server only finds its own functions without a schema.
                 let is_short = *engine != Engine::SqlServer || matches!(object.kind, ObjectKind::Table(_));
-                let catalog = self.catalog(source).filter(|_| is_short);
-                object_name(catalog, *engine, &object.schema, &object.name)
+                let catalog = self.catalog_in(source, schema.filter(|_| into == source)).filter(|_| is_short);
+                object_name(catalog.as_deref(), *engine, &object.schema, &object.name)
             }
         }
     }
@@ -220,9 +235,27 @@ impl Workspace {
         self.states.get(&source)?.catalog.clone()
     }
 
+    /// The same as a session sees it that has chosen this schema for names without one.
+    pub fn catalog_in(&self, source: Uuid, schema: Option<&str>) -> Option<Arc<Catalog>> {
+        let catalog = self.shared_catalog(source)?;
+        let Some(schema) = schema.filter(|schema| catalog.default_schema.as_deref() != Some(schema)) else {
+            return Some(catalog);
+        };
+        let mut views = self.views.borrow_mut();
+        // Those of a structure that was loaded again are of no more use.
+        views.retain(|(id, _), (of, _)| {
+            self.states.get(id).and_then(|state| state.catalog.as_ref()).is_some_and(|now| Arc::ptr_eq(now, of))
+        });
+        let (_, view) = views.entry((source, schema.to_owned())).or_insert_with(|| {
+            let view = Catalog { default_schema: Some(schema.to_owned()), ..(*catalog).clone() };
+            (catalog, Arc::new(view))
+        });
+        Some(view.clone())
+    }
+
     /// Keeps the rows that statements change, unless the user does not want that.
-    pub fn keeper(&self, source: &DataSource, cx: &App) -> Option<Keeper> {
-        let keeper = || Keeper::new(self.store.clone(), source.clone(), self.shared_catalog(source.id));
+    pub fn keeper(&self, source: &DataSource, schema: Option<&str>, cx: &App) -> Option<Keeper> {
+        let keeper = || Keeper::new(self.store.clone(), source.clone(), self.catalog_in(source.id, schema));
         settings(cx).keeps_old_rows.then(keeper)
     }
 
@@ -560,7 +593,7 @@ impl Workspace {
 
     pub fn console_moved(&mut self, console: &Console, cx: &mut Context<Self>) -> Result<()> {
         cx.notify();
-        self.store.save_console_database(console)?;
+        self.store.save_console_place(console)?;
         self.load_consoles(console.source)
     }
 

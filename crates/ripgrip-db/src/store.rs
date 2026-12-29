@@ -51,12 +51,17 @@ pub struct Console {
     pub name: String,
     /// Where it runs, unless that is the database of the data source itself.
     pub database: Option<String>,
+    /// The one that the user has chosen for names without a schema.
+    pub schema: Option<String>,
 }
 
 /// The names of the hidden schemas, by the id of the data source and then of the
 /// database. Keeping the hidden ones means that a new schema shows up by itself.
 /// The hidden databases of the server are under [`DATABASES`].
 pub type HiddenSchemas = BTreeMap<Uuid, BTreeMap<Uuid, BTreeSet<String>>>;
+
+const DATABASES_FILE: &str = "databases.json";
+const SCHEMAS_FILE: &str = "schemas.json";
 
 /// Stands in [`HiddenSchemas`] where the id of a database would be.
 pub const DATABASES: Uuid = Uuid::nil();
@@ -158,7 +163,8 @@ impl Store {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(error) => return Err(error.into()),
         };
-        let mut databases = self.console_databases(source)?;
+        let (mut databases, mut schemas) =
+            (self.console_places(source, DATABASES_FILE)?, self.console_places(source, SCHEMAS_FILE)?);
         let mut consoles = Vec::new();
         for entry in entries {
             let path = entry?.path();
@@ -166,7 +172,8 @@ impl Store {
                 && let Some(name) = path.file_stem()
             {
                 let name = name.to_string_lossy().into_owned();
-                consoles.push(Console { source, database: databases.remove(&name), name });
+                let (database, schema) = (databases.remove(&name), schemas.remove(&name));
+                consoles.push(Console { source, name, database, schema });
             }
         }
         consoles.sort_by(|a, b| (a.name.len(), &a.name).cmp(&(b.name.len(), &b.name)));
@@ -180,9 +187,9 @@ impl Store {
             .chain((1..).map(|n| format!("console_{n}")))
             .find(|name| taken.iter().all(|c| &c.name != name))
             .expect("the name sequence is endless");
-        let console = Console { source, name, database };
+        let console = Console { source, name, database, schema: None };
         self.save_console(&console, "")?;
-        self.save_console_database(&console)?;
+        self.save_console_place(&console)?;
         Ok(console)
     }
 
@@ -201,33 +208,32 @@ impl Store {
 
     pub fn delete_console(&self, console: &Console) -> Result<()> {
         fs::remove_file(self.console_path(console))?;
-        self.save_console_database(&Console { database: None, ..console.clone() })
+        self.save_console_place(&Console { database: None, schema: None, ..console.clone() })
     }
 
-    /// Remembers the database of a console, so that its statements never run on another
-    /// one after a restart.
-    pub fn save_console_database(&self, console: &Console) -> Result<()> {
-        let mut databases = self.console_databases(console.source)?;
-        let old = match &console.database {
-            Some(database) => databases.insert(console.name.clone(), database.clone()),
-            None => databases.remove(&console.name),
-        };
-        if old == console.database {
-            return Ok(());
+    /// Remembers the database and the schema of a console, so that its statements never run in others
+    /// after a restart.
+    pub fn save_console_place(&self, console: &Console) -> Result<()> {
+        for (file, place) in [(DATABASES_FILE, &console.database), (SCHEMAS_FILE, &console.schema)] {
+            let mut places = self.console_places(console.source, file)?;
+            let old = match place {
+                Some(place) => places.insert(console.name.clone(), place.clone()),
+                None => places.remove(&console.name),
+            };
+            if old != *place {
+                let path = self.console_dir(console.source).join(file);
+                write_atomic(&path, &serde_json::to_string_pretty(&places)?)?;
+            }
         }
-        write_atomic(&self.databases_path(console.source), &serde_json::to_string_pretty(&databases)?)
+        Ok(())
     }
 
-    /// The database by the name of the console.
-    fn console_databases(&self, source: Uuid) -> Result<BTreeMap<String, String>> {
-        match read_optional(&self.databases_path(source))? {
+    /// The database or the schema by the name of the console.
+    fn console_places(&self, source: Uuid, file: &str) -> Result<BTreeMap<String, String>> {
+        match read_optional(&self.console_dir(source).join(file))? {
             Some(text) => Ok(serde_json::from_str(&text)?),
             None => Ok(BTreeMap::new()),
         }
-    }
-
-    fn databases_path(&self, source: Uuid) -> PathBuf {
-        self.console_dir(source).join("databases.json")
     }
 
     fn console_dir(&self, source: Uuid) -> PathBuf {

@@ -129,7 +129,7 @@ impl TableTab {
                 DataEvent::Sort { column, adds } => tab.sort_by(*column, *adds, window, cx),
                 DataEvent::Submit(_) if tab.is_busy() => {}
                 DataEvent::Submit(edits) => {
-                    let keeper = tab.workspace.read(cx).keeper(&tab.source, cx);
+                    let keeper = tab.workspace.read(cx).keeper(&tab.source, None, cx);
                     tab.send(Command::Apply { edits: edits.clone(), keeper }, cx);
                 }
                 DataEvent::Refused(problem) => {
@@ -577,6 +577,7 @@ impl TableTab {
             | Event::Compared(_)
             | Event::UndoFound(_) => {}
             Event::Transaction { .. }
+            | Event::Schema(_)
             | Event::Browsed { .. }
             | Event::KeyDescribed { .. }
             | Event::Folders(_)

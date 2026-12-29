@@ -50,6 +50,8 @@ struct PortableConsole {
     source: Uuid,
     name: String,
     database: Option<String>,
+    #[serde(default)]
+    schema: Option<String>,
     text: String,
 }
 
@@ -77,6 +79,7 @@ impl Portable {
                     source: source.id,
                     name: console.name,
                     database: console.database,
+                    schema: console.schema,
                     text,
                 });
             }
@@ -213,7 +216,8 @@ impl PortableConsole {
             name => name,
         };
         for name in std::iter::once(name.to_owned()).chain((1..).map(|number| format!("{name}_{number}"))) {
-            let console = Console { source: self.source, name, database: self.database.clone() };
+            let console =
+                Console { source: self.source, name, database: self.database.clone(), schema: self.schema.clone() };
             // Only the file system knows whether `Report` is the same file as `report`.
             if store.console_path(&console).try_exists()? {
                 if store.load_console(&console)? == self.text {
@@ -222,7 +226,7 @@ impl PortableConsole {
                 continue;
             }
             store.save_console(&console, &self.text)?;
-            store.save_console_database(&console)?;
+            store.save_console_place(&console)?;
             return Ok(true);
         }
         unreachable!("the names never end")

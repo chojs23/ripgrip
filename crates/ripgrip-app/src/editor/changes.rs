@@ -46,7 +46,8 @@ impl SqlLanguage {
     /// First the fixes for what is wrong at the selection, then other ways to write the same.
     fn changes(&self, text: &str, selection: Range<usize>, cx: &App) -> Vec<Offer> {
         let (workspace, engine) = (self.workspace.read(cx), self.engine.get());
-        let catalog = workspace.catalog(self.source.get());
+        let catalog = self.catalog(cx);
+        let catalog = catalog.as_deref();
         let read_only = workspace.source(self.source.get()).is_some_and(|source| source.read_only);
         let all = Wanted::new(settings(cx), read_only).check(catalog, engine, text);
         let is_here = |problem: &&Problem| problem.range.start <= selection.end && selection.start <= problem.range.end;

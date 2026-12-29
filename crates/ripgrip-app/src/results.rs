@@ -70,6 +70,8 @@ pub struct ResultView {
     /// The first table of the query. It names the tab and exported files.
     pub title: String,
     pub sql: String,
+    /// The one that the session of the SQL had chosen for names without a schema.
+    pub schema: Option<String>,
     /// The statement only reads, so it may run again to get another page or to
     /// export every row. Running an `INSERT ... RETURNING` again would add rows.
     pub repeatable: bool,
@@ -149,12 +151,12 @@ impl ResultView {
         let old = old.read(cx);
         let Self { left, repeatable, engine, .. } = *old;
         let (title, sql, rows) = (old.title.clone(), old.sql.clone(), old.data.read(cx));
-        let (data, look) = (rows.data(cx).clone(), rows.look(cx));
+        let (data, look, old_schema) = (rows.data(cx).clone(), rows.look(cx), old.schema.clone());
         let filter = data.arrangement().filter.clone();
         let view = Self::with_data(title, sql, repeatable, engine, data, window, cx);
         view.filter.update(cx, |field, cx| field.set_value(filter, window, cx));
         view.data.update(cx, |data, cx| data.go_on_with(&look, cx));
-        Self { left, ..view }
+        Self { left, schema: old_schema, ..view }
     }
 
     fn with_data(
@@ -209,6 +211,7 @@ impl ResultView {
         Self {
             title,
             sql,
+            schema: None,
             repeatable,
             has_pages: true,
             left: None,
@@ -456,7 +459,8 @@ pub fn answer<T: EventEmitter<Action>>(
             return Some(Command::Export { rows, table, format, path });
         }
         ResultRequest::Submit(edits) => {
-            let keeper = workspace.read(cx).keeper(source, cx);
+            // The edits name the schema of each table.
+            let keeper = workspace.read(cx).keeper(source, None, cx);
             return Some(Command::Apply { edits, keeper });
         }
         ResultRequest::Follow { schema, table, filter } => {

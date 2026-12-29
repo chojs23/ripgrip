@@ -112,7 +112,7 @@ pub fn ask_for_approval(
             }
             cx.background_executor().timer(TICK).await;
         }
-        let approval = cx.update(|cx| Approval { keeper: workspace.read(cx).keeper(&source, cx) });
+        let approval = cx.update(|cx| Approval { keeper: workspace.read(cx).keeper(&source, None, cx) });
         let _ = answer.send(is_allowed.then_some(approval));
     })
     .detach();

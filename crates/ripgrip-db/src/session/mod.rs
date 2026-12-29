@@ -38,6 +38,8 @@ pub use reader::Reader;
 
 use self::patience::STOP_TIME;
 
+pub use traces::may_change_schema;
+
 use crate::{
     Catalog, Collector, Column, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Plan, Result, ResultSet,
     Secret, Value, Window,
@@ -122,6 +124,9 @@ pub struct Session {
     kept: Vec<(crate::Store, i64)>,
     /// `LOCK TABLES` of MySQL is in use.
     locks_tables: bool,
+    /// What names without a schema mean at the start. For PostgreSQL that is a search path, and `None` stands for that
+    /// of the user.
+    home_schema: Option<String>,
 }
 
 enum Driver {
@@ -269,6 +274,7 @@ impl Session {
             session.has_traces = false;
             session.make_home(source).await?;
         }
+        session.home_schema = session.first_schema(source).await?;
         Ok(session)
     }
 
@@ -326,6 +332,7 @@ impl Session {
             told: Vec::new(),
             kept: Vec::new(),
             locks_tables: false,
+            home_schema: None,
         }
     }
 
@@ -566,6 +573,61 @@ impl Session {
         Ok(())
     }
 
+    /// Makes names without a schema mean those in this one, and with `None` those that they meant at the start. A new
+    /// session can do the same, so this one stays replaceable.
+    pub async fn enter_schema(&mut self, schema: Option<&str>) -> Result<()> {
+        if let Driver::MongoDb(connection) = &mut self.driver {
+            if let Some(name) = schema.or(self.home_schema.as_deref()) {
+                connection.enter(name);
+            }
+            return Ok(());
+        }
+        let sql = match (schema, &self.home_schema) {
+            (Some(name), _) => {
+                // PostgreSQL takes any name.
+                if self.engine.is_postgres_like() && !self.may_use_schema(name).await? {
+                    return Err(DbError::query(format!("There is no schema {name}, or no right to use it")));
+                }
+                crate::structure::enter(self.engine, name)
+            }
+            (None, Some(path)) if self.engine.is_postgres_like() => Some(format!("SET search_path = {path}")),
+            (None, None) if self.engine.is_postgres_like() => Some("RESET search_path".into()),
+            (None, Some(home)) => crate::structure::enter(self.engine, home),
+            (None, None) => return Err(DbError::query("The session has started without a schema")),
+        };
+        self.exec(&sql.unwrap_or_default()).await
+    }
+
+    async fn may_use_schema(&mut self, name: &str) -> Result<bool> {
+        let name = edit::literal(self.engine, &Value::Text(name.to_owned()));
+        let sql = format!(
+            "SELECT nspname FROM pg_catalog.pg_namespace WHERE nspname = {name} AND has_schema_privilege(nspname, 'USAGE')"
+        );
+        Ok(!self.quiet_rows(&sql).await?.is_empty())
+    }
+
+    /// What the log does not have to show, as neither the user nor the app has asked for it.
+    async fn quiet_rows(&mut self, sql: &str) -> Result<Vec<Vec<Value>>> {
+        let log = self.log.take();
+        let rows = self.rows(sql).await;
+        self.log = log;
+        rows
+    }
+
+    /// The schema that names without one mean now. MySQL starts without any.
+    pub async fn current_schema(&mut self) -> Result<Option<String>> {
+        if let Driver::MongoDb(connection) = &self.driver {
+            return Ok(Some(connection.database().to_owned()));
+        }
+        let sql = match self.engine {
+            engine if engine.is_postgres_like() => "SELECT current_schema()",
+            Engine::Mysql => "SELECT DATABASE()",
+            _ => return Ok(None),
+        };
+        let rows = self.quiet_rows(sql).await?;
+        Ok(rows.first().and_then(|row| row.first()).and_then(Value::display))
+    }
+
     /// Lets a query over several data sources read all its rows again.
     pub fn forget_rows(&mut self) -> Result<()> {
         match &mut self.driver {
@@ -783,6 +845,20 @@ impl Session {
             log.add(&all, started, applied.as_ref().map(|()| Answer::Done));
         }
         applied.map(|()| Vec::new())
+    }
+
+    async fn first_schema(&mut self, source: &DataSource) -> Result<Option<String>> {
+        // Without startup SQL, there is no need to ask.
+        let is_told = source.startup.trim().is_empty();
+        match source.engine {
+            Engine::Mysql if is_told => Ok(Some(source.database.clone()).filter(|name| !name.is_empty())),
+            engine if engine.is_postgres_like() && is_told => Ok(None),
+            engine if engine.is_postgres_like() => {
+                let rows = self.quiet_rows("SELECT current_setting('search_path')").await?;
+                Ok(rows.first().and_then(|row| row.first()).and_then(Value::display))
+            }
+            _ => self.current_schema().await,
+        }
     }
 
     /// The loaded structure is about the database in which a session starts, and the startup SQL can choose one. All

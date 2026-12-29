@@ -63,3 +63,19 @@ pub fn leaves_traces(sql: &str, engine: Engine) -> bool {
     };
     !is_harmless || has_hash || words.iter().any(is_trace)
 }
+
+/// Whether names without a schema may mean others after this statement.
+pub fn may_change_schema(sql: &str, engine: Engine) -> bool {
+    if !engine.enters_schemas() {
+        return false;
+    }
+    let tokens = tokenize(sql, engine.dialect()).into_iter().filter(|token| !token.is_trivia());
+    let words: Vec<_> = tokens.take(2).map(|token| sql[token.range()].to_ascii_uppercase()).collect();
+    // The end of a transaction can take back a change, and nothing stays in a schema that is dropped.
+    let ends = match words.first().map(String::as_str) {
+        Some("COMMIT" | "END" | "ROLLBACK" | "ABORT") => true,
+        Some("DROP") => words.get(1).is_some_and(|word| matches!(&**word, "SCHEMA" | "DATABASE")),
+        _ => false,
+    };
+    leaves_traces(sql, engine) || ends && engine.is_relational()
+}

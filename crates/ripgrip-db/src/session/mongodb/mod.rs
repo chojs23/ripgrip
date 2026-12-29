@@ -113,6 +113,14 @@ impl Connection {
         std::mem::take(&mut self.notices)
     }
 
+    pub fn database(&self) -> &str {
+        &self.database
+    }
+
+    pub fn enter(&mut self, database: &str) {
+        self.database = database.to_owned();
+    }
+
     pub async fn fetch(&mut self, statement: &str, window: Window, sink: &mut dyn Sink) -> Result<Finish> {
         match shell::statement(statement)? {
             Statement::Use(name) => {

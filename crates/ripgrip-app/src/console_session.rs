@@ -37,6 +37,8 @@ pub struct ConsoleSession {
     workspace: Entity<Workspace>,
     handle: SessionHandle,
     pub manual: bool,
+    /// What names without a schema mean, if that is not the default one of the data source.
+    schema: Option<String>,
     transaction: Option<OpenTransaction>,
     /// A statement changed the structure, so the explorer has to load it again.
     pub schema_changed: bool,
@@ -58,13 +60,20 @@ struct OpenTransaction {
 }
 
 impl ConsoleSession {
-    pub fn open(source: &DataSource, manual: bool, workspace: &Entity<Workspace>, cx: &mut App) -> Entity<Self> {
+    pub fn open(
+        source: &DataSource,
+        manual: bool,
+        schema: Option<String>,
+        workspace: &Entity<Workspace>,
+        cx: &mut App,
+    ) -> Entity<Self> {
         let backend = workspace.read(cx).backend.clone();
         let session = cx.new(|cx| Self {
             source: source.clone(),
             workspace: workspace.clone(),
             handle: backend.session_of(cx.new(Journal::new), source, cx, Self::on_event),
             manual,
+            schema: schema.clone(),
             transaction: None,
             schema_changed: false,
             is_busy: false,
@@ -74,6 +83,9 @@ impl ConsoleSession {
         });
         session.update(cx, |_, cx| cx.on_release(|_, cx| _ = cx.default_global::<Sessions>()).detach());
         session.read(cx).handle.send(Command::SetManual(manual));
+        if schema.is_some() {
+            session.read(cx).handle.send(Command::SetSchema(schema));
+        }
         let sessions = &mut cx.default_global::<Sessions>().0;
         sessions.retain(|session| session.upgrade().is_some());
         sessions.push(session.downgrade());
@@ -130,6 +142,11 @@ impl ConsoleSession {
         if connects_anew {
             let backend = self.workspace.read(cx).backend.clone();
             self.handle = backend.session_of(self.journal(), source, cx, Self::on_event);
+            // Another database has its own schemas.
+            self.schema.take_if(|_| old.database != source.database || old.engine != source.engine);
+            if self.schema.is_some() {
+                self.handle.send(Command::SetSchema(self.schema.clone()));
+            }
         }
         if old.times != source.times && !connects_anew {
             self.handle.send(Command::SetTimes(source.times));
@@ -156,6 +173,11 @@ impl ConsoleSession {
     pub fn tell(&mut self, command: Command, user: User) {
         self.asker = Some(user);
         self.handle.send(command);
+    }
+
+    /// What names without a schema mean, and `None` for the default of the data source.
+    pub fn schema(&self) -> Option<&str> {
+        self.schema.as_deref()
     }
 
     pub fn journal(&self) -> Entity<Journal> {
@@ -242,6 +264,12 @@ impl ConsoleSession {
                 let id = self.source.id;
                 self.workspace.update(cx, |workspace, cx| workspace.refresh(id, cx));
             }
+            cx.notify();
+        }
+        if let Event::Schema(Ok(schema)) = &event {
+            let catalog = self.workspace.read(cx).catalog(self.source.id);
+            let default = catalog.and_then(|catalog| catalog.default_schema.as_ref());
+            self.schema = schema.clone().filter(|schema| Some(schema) != default);
             cx.notify();
         }
         let Some(User { console, window }) = self.asker.clone() else { return };

@@ -438,6 +438,8 @@
     "Show All Columns": "모든 컬럼 보기",
     "Reset Columns": "컬럼 배치 초기화",
     "Show Hidden Columns": "숨긴 컬럼 보기",
+    "Hidden in the Explorer": "탐색기에서 숨김",
+    "Schema": "스키마",
     "{value} instead of {old}": "{value} (이전 값: {old})",
     "Go to {name}": "{name} 행으로 이동",
     "New Key…": "새 키…",
@@ -1611,6 +1613,8 @@
     "Binary": "바이너리"
   },
   "messages": {
+    "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
+    "The session has started without a schema": "세션이 스키마 없이 시작했습니다",
     "another part of it writes too": "다른 부분에서도 데이터를 씁니다",
     "it writes to a query, and not to a table": "테이블이 아니라 쿼리에 씁니다",
     "it only changes some of the rows that match": "조건에 맞는 행 중 일부만 바꿉니다",

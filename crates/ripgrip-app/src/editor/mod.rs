@@ -34,7 +34,7 @@ use gpui_kit::{
     relative,
 };
 use ripgrip_db::{
-    Catalog, DataSource, DbObject, EditorLook, Engine, ObjectKind, RunScope,
+    DataSource, DbObject, EditorLook, Engine, ObjectKind, RunScope,
     code::{Usages, extend, neighbour, usages},
     complete::Template,
     navigate::Declaration,
@@ -289,16 +289,14 @@ impl SqlEditor {
         });
         let moved = cx.observe(&state, |editor, _, cx| editor.follow_caret(cx));
         // The structure can arrive or change after the text.
-        let loaded = cx.observe_in(workspace, window, |editor, workspace, window, cx| {
-            let catalog = workspace.read(cx).shared_catalog(editor.language.source.get());
+        let loaded = cx.observe_in(workspace, window, |editor, _, window, cx| {
+            let catalog = editor.language.catalog(cx);
             let is_same = match (&catalog, &editor.problems.catalog) {
                 (Some(new), Some(old)) => Arc::ptr_eq(new, old),
                 (new, old) => new.is_none() && old.is_none(),
             };
             if !is_same {
-                editor.marked = None;
-                editor.find_problems(cx);
-                editor.state.update(cx, |state, cx| state.refresh(cx));
+                editor.read_again(cx);
                 // The user waits for the tables that belong behind this dot.
                 let state = editor.state.read(cx);
                 let is_after_dot = state.cursor().checked_sub(1).is_some_and(|dot| state.text().byte(dot) == b'.');
@@ -307,11 +305,7 @@ impl SqlEditor {
                 }
             }
         });
-        let set = settings::observe(cx, |editor, cx| {
-            editor.marked = None;
-            editor.find_problems(cx);
-            editor.state.update(cx, |state, cx| state.refresh(cx));
-        });
+        let set = settings::observe(cx, Self::read_again);
         let mut editor = Self {
             state,
             language,
@@ -404,6 +398,21 @@ impl SqlEditor {
 
     pub fn text(&self, cx: &App) -> String {
         self.state.read(cx).text().to_string()
+    }
+
+    /// Looks at the same text again, as something else has changed.
+    fn read_again(&mut self, cx: &mut Context<Self>) {
+        self.marked = None;
+        self.find_problems(cx);
+        self.state.update(cx, |state, cx| state.refresh(cx));
+    }
+
+    /// Chooses what names without a schema mean. `None` is the default schema of the data source.
+    pub fn set_schema(&mut self, schema: Option<&str>, cx: &mut Context<Self>) {
+        let old = self.language.schema.replace(schema.map(str::to_owned));
+        if old.as_deref() != schema {
+            self.read_again(cx);
+        }
     }
 
     pub fn set_source(&mut self, source: &DataSource, cx: &mut Context<Self>) {
@@ -763,12 +772,8 @@ impl SqlEditor {
         self.language.around.set(false);
     }
 
-    fn catalog<'a>(&self, cx: &'a App) -> Option<&'a Catalog> {
-        self.language.workspace.read(cx).catalog(self.language.source.get())
-    }
-
     fn usages(&self, text: &str, offset: usize, script: bool, cx: &App) -> Option<Usages> {
-        usages(self.catalog(cx), self.language.engine.get(), text, offset, script)
+        usages(self.language.catalog(cx).as_deref(), self.language.engine.get(), text, offset, script)
     }
 
     /// Selects every place with the name at the caret, so that typing changes all of them.
