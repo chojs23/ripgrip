@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Database Explorer – ripgrip manual</title>
+<meta name="description" content="The tree on the left has all your databases, with their tables, columns, keys, indexes and routines.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script src="manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">Skip to the text</a>
+<nav aria-label="Manual">
+<div class="top">
+<a class="home" href="index.html"><img src="icon.svg" width="26" height="26" alt="">ripgrip manual</a>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">Contents</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="Search" aria-label="Search the manual" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" hidden></div>
+<div id="nav-pages">
+<h2>Start</h2><ul><li><a href="start.html">First steps</a></li><li><a href="data-sources.html">Data sources</a></li><li><a href="explorer.html" aria-current=page>Database Explorer</a><ul><li><a href="#open-things">Open things</a></li><li><a href="#filter">Filter</a></li><li><a href="#choose-schemas">Choose databases and schemas</a></li><li><a href="#view-options">View options</a></li><li><a href="#refresh">Refresh</a></li></ul></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Query console</a></li><li><a href="editor.html">SQL editor</a></li><li><a href="plans.html">Query plans</a></li><li><a href="safe-changes.html">Safe changes</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Data</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Editing data</a></li><li><a href="charts.html">Charts, maps and summaries</a></li><li><a href="import-export.html">Import and export</a></li><li><a href="test-data.html">Test data</a></li></ul>
+<h2>Structure</h2><ul><li><a href="schemas.html">Tables and schemas</a></li><li><a href="compare.html">Compare</a></li><li><a href="diagrams.html">Diagrams</a></li><li><a href="permissions.html">Users and permissions</a></li></ul>
+<h2>Servers</h2><ul><li><a href="status.html">Server status</a></li><li><a href="check.html">Database check</a></li></ul>
+<h2>Other databases</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>The app</h2><ul><li><a href="window.html">Window, tabs and splits</a></li><li><a href="search.html">Finding things</a></li><li><a href="files.html">Files</a></li><li><a href="settings.html">Settings</a></li><li><a href="mcp.html">MCP server</a></li></ul>
+<h2>Reference</h2><ul><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="databases.html">Supported databases</a></li><li><a href="glossary.html">Glossary</a></li></ul>
+<p class="switch">Keys of <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>Database Explorer</h1><p>The tree on the left has all your databases, with their tables, columns, keys, indexes and routines.</p>
+<picture><source srcset="images/explorer-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/explorer.webp" width="294" height="560" alt="A table with its columns in the explorer" loading="lazy"></picture></section>
+<section id="open-things"><h2>Open things</h2><aside><p><kbd class="mac">⌘1</kbd><kbd class="pc">Ctrl+1</kbd></p></aside>
+<p>Double-click a table for its data, or press <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>. <kbd class="mac">⇧↩</kbd><kbd class="pc">Shift+Enter</kbd> opens it beside the current tab. <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> shows the SQL that creates it.</p>
+<p>Right-click for everything else. The menu also shows the shortcuts.</p>
+<picture><source srcset="images/table-menu-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-menu.webp" width="440" height="640" alt="The context menu of a table" loading="lazy"></picture>
+<p><b>New Statement</b> starts a <code>SELECT</code>, <code>INSERT</code> or <code>UPDATE</code> with all columns filled in. You can also drag tables and columns into a console. With several of them selected, they come as a list.</p></section>
+<section id="filter"><h2>Filter</h2><aside><p><kbd class="mac">⌘F</kbd><kbd class="pc">Ctrl+F</kbd></p></aside>
+<p><kbd class="mac">⌘F</kbd><kbd class="pc">Ctrl+F</kbd> goes to the filter. The tree then shows only what fits, with the found letters marked.</p>
+<picture><source srcset="images/explorer-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/explorer-filter.webp" width="294" height="180" alt="The filter with the text cust" loading="lazy"></picture>
+<p>Or just start typing while the tree has the focus. That only jumps to the next line that fits.</p></section>
+<section id="choose-schemas"><h2>Choose databases and schemas</h2><aside><p>Right-click <i>›</i> Choose Schemas</p></aside>
+<p>Next to a database it says how many of its schemas are shown, for example “3 of 6”. Click it for the list. The system's own schemas, such as <code>pg_catalog</code>, <code>mysql</code> or <code>sys</code>, are in there too, but not ticked.</p>
+<picture><source srcset="images/schemas-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/schemas.webp" width="440" height="344" alt="The list of schemas of a database" loading="lazy"></picture>
+<p>What you hide here is also hidden in <a href="search.html#go-to">Go to</a>. Completion still knows it.</p></section>
+<section id="view-options"><h2>View options</h2>
+<p>The eye at the top changes how the tree looks: folders for tables and columns, empty folders, types and comments, and whether columns are sorted by name.</p></section>
+<section id="refresh"><h2>Refresh</h2><aside><p><kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd></p></aside>
+<p>ripgrip reads the structure once and sees its own changes. If somebody else has changed something, press <kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd> while the explorer has the focus.</p></section>
+<footer><a href="data-sources.html" rel="prev">Data sources</a><a href="console.html" rel="next">Query console</a></footer>
+</main>
+</body>
+</html>

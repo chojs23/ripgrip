@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script src="manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">Skip to the text</a>
+<nav aria-label="Manual">
+<div class="top">
+<a class="home" href="index.html"><img src="icon.svg" width="26" height="26" alt="">ripgrip manual</a>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">Contents</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="Search" aria-label="Search the manual" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" hidden></div>
+<div id="nav-pages">
+{{navigation}}
+<p class="switch">Keys of <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+{{body}}
+<footer>{{near}}</footer>
+</main>
+</body>
+</html>

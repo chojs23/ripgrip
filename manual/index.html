@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ripgrip manual</title>
+<meta name="description" content="ripgrip is a database client for macOS, Windows and Linux. You write SQL, look at tables, change them and keep an eye on the server.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script src="manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">Skip to the text</a>
+<nav aria-label="Manual">
+<div class="top">
+<a class="home" href="index.html"><img src="icon.svg" width="26" height="26" alt="">ripgrip manual</a>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">Contents</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="Search" aria-label="Search the manual" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" hidden></div>
+<div id="nav-pages">
+<h2>Start</h2><ul><li><a href="start.html">First steps</a></li><li><a href="data-sources.html">Data sources</a></li><li><a href="explorer.html">Database Explorer</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Query console</a></li><li><a href="editor.html">SQL editor</a></li><li><a href="plans.html">Query plans</a></li><li><a href="safe-changes.html">Safe changes</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Data</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Editing data</a></li><li><a href="charts.html">Charts, maps and summaries</a></li><li><a href="import-export.html">Import and export</a></li><li><a href="test-data.html">Test data</a></li></ul>
+<h2>Structure</h2><ul><li><a href="schemas.html">Tables and schemas</a></li><li><a href="compare.html">Compare</a></li><li><a href="diagrams.html">Diagrams</a></li><li><a href="permissions.html">Users and permissions</a></li></ul>
+<h2>Servers</h2><ul><li><a href="status.html">Server status</a></li><li><a href="check.html">Database check</a></li></ul>
+<h2>Other databases</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>The app</h2><ul><li><a href="window.html">Window, tabs and splits</a></li><li><a href="search.html">Finding things</a></li><li><a href="files.html">Files</a></li><li><a href="settings.html">Settings</a></li><li><a href="mcp.html">MCP server</a></li></ul>
+<h2>Reference</h2><ul><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="databases.html">Supported databases</a></li><li><a href="glossary.html">Glossary</a></li></ul>
+<p class="switch">Keys of <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>ripgrip manual</h1><p>ripgrip is a database client for macOS, Windows and Linux. You write SQL, look at tables, change them and keep an eye on the server.</p>
+<picture><source srcset="images/overview-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/overview.webp" width="1040" height="622" alt="The main window: the Database Explorer, a console and its result" loading="lazy"></picture>
+<div class="group"><h2>Start</h2><dl><dt><a href="start.html">First steps</a></dt><dd>From an empty window to your first result.</dd><dt><a href="data-sources.html">Data sources</a></dt><dd>A data source is a saved connection: where the database is, who you are, and how careful ripgrip should be with it.</dd><dt><a href="explorer.html">Database Explorer</a></dt><dd>The tree on the left has all your databases, with their tables, columns, keys, indexes and routines.</dd></dl></div>
+<div class="group"><h2>SQL</h2><dl><dt><a href="console.html">Query console</a></dt><dd>A console is a text full of SQL that belongs to a data source. It is saved while you type and is there again after a restart.</dd><dt><a href="editor.html">SQL editor</a></dt><dd>Completion, checks and shortcuts for writing SQL. All of it knows the tables of your database and the dialect of your server.</dd><dt><a href="plans.html">Query plans</a></dt><dd>A plan shows how the server gets the rows of a query, and why it takes as long as it does.</dd><dt><a href="safe-changes.html">Safe changes</a></dt><dd>What keeps you from changing the wrong thing, and what helps if it happens anyway.</dd><dt><a href="debugger.html">Debugger</a></dt><dd>Runs a PL/pgSQL function step by step, with its variables.</dd></dl></div>
+<div class="group"><h2>Data</h2><dl><dt><a href="tables.html">Tables</a></dt><dd>Double-click a table in the explorer to see its rows, 500 at a time.</dd><dt><a href="editing.html">Editing data</a></dt><dd>Changes stay in the window until you submit them. Then all of them are written, or none.</dd><dt><a href="charts.html">Charts, maps and summaries</a></dt><dd>Three ways to see what is in a table without writing a query.</dd><dt><a href="import-export.html">Import and export</a></dt><dd>Between a database and a file, or from one database straight into another.</dd><dt><a href="test-data.html">Test data</a></dt><dd>Fills a table with made-up rows that fit its types and rules.</dd></dl></div>
+<div class="group"><h2>Structure</h2><dl><dt><a href="schemas.html">Tables and schemas</a></dt><dd>Create and change the structure in a dialog, and see the SQL before it runs.</dd><dt><a href="compare.html">Compare</a></dt><dd>Finds the differences between two schemas, tables, results or texts, and writes the SQL that removes them.</dd><dt><a href="diagrams.html">Diagrams</a></dt><dd>Shows tables as boxes, with lines for the foreign keys.</dd><dt><a href="permissions.html">Users and permissions</a></dt><dd>See who may do what, and change it.</dd></dl></div>
+<div class="group"><h2>Servers</h2><dl><dt><a href="status.html">Server status</a></dt><dd>What the server is doing at the moment, who is connected, and who waits for whom.</dd><dt><a href="check.html">Database check</a></dt><dd>Looks for common problems in the structure, with the statement that fixes each one.</dd></dl></div>
+<div class="group"><h2>Other databases</h2><dl><dt><a href="mongodb.html">MongoDB</a></dt><dd>Collections look like tables, and the console takes the calls of the Mongo shell.</dd><dt><a href="redis.html">Redis</a></dt><dd>Keys as a tree, with their values beside them.</dd><dt><a href="dynamodb.html">DynamoDB</a></dt><dd>Tables and items, with PartiQL in the console.</dd></dl></div>
+<div class="group"><h2>The app</h2><dl><dt><a href="window.html">Window, tabs and splits</a></dt><dd>How to arrange your work.</dd><dt><a href="search.html">Finding things</a></dt><dd>Four searches, depending on what you know.</dd><dt><a href="files.html">Files</a></dt><dd>Scripts in folders, and earlier versions of everything you write.</dd><dt><a href="settings.html">Settings</a></dt><dd>Look, behavior and shortcuts.</dd><dt><a href="mcp.html">MCP server</a></dt><dd>Lets AI tools such as Claude Code or Cursor look at your databases through ripgrip.</dd></dl></div>
+<div class="group"><h2>Reference</h2><dl><dt><a href="shortcuts.html">Keyboard shortcuts</a></dt><dd>The usual ones. You can change all of them in the <a href="settings.html#shortcuts">settings</a>.</dd><dt><a href="databases.html">Supported databases</a></dt><dd>What works with which database.</dd><dt><a href="glossary.html">Glossary</a></dt><dd>Words that this manual and ripgrip use.</dd></dl></div></section>
+<footer><span></span><a href="start.html" rel="next">First steps</a></footer>
+</main>
+</body>
+</html>

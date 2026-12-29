@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Charts, maps and summaries – ripgrip manual</title>
+<meta name="description" content="Three ways to see what is in a table without writing a query.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<script src="manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">Skip to the text</a>
+<nav aria-label="Manual">
+<div class="top">
+<a class="home" href="index.html"><img src="icon.svg" width="26" height="26" alt="">ripgrip manual</a>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">Contents</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="Search" aria-label="Search the manual" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" hidden></div>
+<div id="nav-pages">
+<h2>Start</h2><ul><li><a href="start.html">First steps</a></li><li><a href="data-sources.html">Data sources</a></li><li><a href="explorer.html">Database Explorer</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Query console</a></li><li><a href="editor.html">SQL editor</a></li><li><a href="plans.html">Query plans</a></li><li><a href="safe-changes.html">Safe changes</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Data</h2><ul><li><a href="tables.html">Tables</a></li><li><a href="editing.html">Editing data</a></li><li><a href="charts.html" aria-current=page>Charts, maps and summaries</a><ul><li><a href="#chart">Chart</a></li><li><a href="#map">Map</a></li><li><a href="#column-summary">Column summary</a></li></ul></li><li><a href="import-export.html">Import and export</a></li><li><a href="test-data.html">Test data</a></li></ul>
+<h2>Structure</h2><ul><li><a href="schemas.html">Tables and schemas</a></li><li><a href="compare.html">Compare</a></li><li><a href="diagrams.html">Diagrams</a></li><li><a href="permissions.html">Users and permissions</a></li></ul>
+<h2>Servers</h2><ul><li><a href="status.html">Server status</a></li><li><a href="check.html">Database check</a></li></ul>
+<h2>Other databases</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>The app</h2><ul><li><a href="window.html">Window, tabs and splits</a></li><li><a href="search.html">Finding things</a></li><li><a href="files.html">Files</a></li><li><a href="settings.html">Settings</a></li><li><a href="mcp.html">MCP server</a></li></ul>
+<h2>Reference</h2><ul><li><a href="shortcuts.html">Keyboard shortcuts</a></li><li><a href="databases.html">Supported databases</a></li><li><a href="glossary.html">Glossary</a></li></ul>
+<p class="switch">Keys of <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>Charts, maps and summaries</h1><p>Three ways to see what is in a table without writing a query.</p>
+</section>
+<section id="chart"><h2>Chart</h2><aside><p>Button with bars, above a table or result</p></aside>
+<p>Choose the columns for X and Y. Rows with the same X are combined by their sum, average or number, and dates by day, week, month or year. <b>Split by</b> draws a line for each value of another column.</p>
+<picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="314" alt="Orders as a line for each status" loading="lazy"></picture>
+<p>There are bars, lines and points. For a histogram, choose <b>Ranges (histogram)</b> for X.</p>
+<p>The button on the right saves the chart as PNG or SVG, or copies it for a mail or a document.</p>
+<p class="note">The chart shows the loaded rows, not the whole table. Up to 8 lines, and the rest becomes “Others”. Copying doesn't work on Linux.</p></section>
+<section id="map"><h2>Map</h2><aside><p>Button with a map, above a table or result</p></aside>
+<p>The button is there if a table has places: geometry of PostGIS or MySQL, GeoJSON, WKT, or two columns with latitude and longitude. Click a point to select its row.</p>
+<picture><source srcset="images/map-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/map.webp" width="660" height="612" alt="Nine stores on the map" loading="lazy"></picture>
+<p>The map has coasts, borders and cities, but no streets. It is part of ripgrip, so nothing is loaded from the internet.</p></section>
+<section id="column-summary"><h2>Column summary</h2><aside><p>Right-click a column name <i>›</i> Column Summary</p></aside>
+<p>How many values are missing, how many are different, the smallest, the largest, and how they are spread. For texts, there are the most frequent values. Click one to filter by it.</p>
+<picture><source srcset="images/summary-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/summary.webp" width="460" height="410" alt="The summary of a column with numbers" loading="lazy"></picture>
+<p class="note">For a table, the server reads up to 1,000,000 rows. <b>Read All Rows</b> reads the rest.</p></section>
+<footer><a href="editing.html" rel="prev">Editing data</a><a href="import-export.html" rel="next">Import and export</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,38 @@
+Start
+  start
+  data-sources
+  explorer
+SQL
+  console
+  editor
+  plans
+  safe-changes
+  debugger
+Data
+  tables
+  editing
+  charts
+  import-export
+  test-data
+Structure
+  schemas
+  compare
+  diagrams
+  permissions
+Servers
+  status
+  check
+Other databases
+  mongodb
+  redis
+  dynamodb
+The app
+  window
+  search
+  files
+  settings
+  mcp
+Reference
+  shortcuts
+  databases
+  glossary
