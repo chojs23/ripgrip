@@ -149,6 +149,7 @@ fn a_query_ends_at_the_time_limit_of_its_data_source() {
 }
 
 #[test]
+#[ignore = "needs docker compose up"]
 fn a_login_without_an_answer_can_be_stopped() {
     // The system accepts the connection, and nobody says anything.
     let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
