@@ -91,6 +91,8 @@ pub struct Palette {
     pub code_selection: Hsla,
     /// Behind every usage of the name at the caret.
     pub usage: Hsla,
+    /// Behind the bracket at the caret and the one that belongs to it.
+    pub bracket: Hsla,
 
     /// Behind every other row, if the user wants that.
     pub stripe: Hsla,
@@ -192,6 +194,7 @@ static DARK: LazyLock<Palette> = LazyLock::new(|| Palette {
     line_number_current: rgb(0xa1a3ab),
     code_selection: rgb(0x214283),
     usage: rgb(0x373b45),
+    bracket: rgb(0x50555f),
     stripe: gpui_kit::white().opacity(0.035),
     modified: rgb(0x385570),
     inserted: rgb(0x294436),
@@ -230,6 +233,7 @@ static LIGHT: LazyLock<Palette> = LazyLock::new(|| Palette {
     line_number_current: rgb(0x767a8a),
     code_selection: rgb(0xa6d2ff),
     usage: rgb(0xe2e6f0),
+    bracket: rgb(0xcdd2dc),
     stripe: gpui_kit::black().opacity(0.03),
     modified: rgb(0xc2d8f2),
     inserted: rgb(0xbee6be),

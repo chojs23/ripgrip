@@ -44,8 +44,8 @@ use ripgrip_db::{
     text_search::{FoundLine, TextSearch},
 };
 use ripgrip_sql::{
-    Dialect, Edit, Token, change_parts, format, is_runnable, queries_at, same_place, split, split_part, statement_at,
-    tokenize, unquote,
+    Dialect, Edit, Token, brackets_at, change_parts, format, is_runnable, queries_at, same_place, split, split_part,
+    statement_at, tokenize, unquote,
 };
 use uuid::Uuid;
 
@@ -200,6 +200,8 @@ pub struct SqlEditor {
     choices: Choices,
     /// Fills the places where the name at the caret is used.
     usages: RangeDecorationCollection,
+    /// Fills the bracket at the caret and the one that belongs to it.
+    brackets: RangeDecorationCollection,
     /// Counts the changes of the text.
     version: usize,
     /// The version and the selection that the marks belong to.
@@ -282,7 +284,7 @@ impl SqlEditor {
         });
         let mut decorations =
             || state.update(cx, |state, cx| state.create_range_decorations_collection(Vec::new(), cx));
-        let (usages, later, chosen) = (decorations(), decorations(), decorations());
+        let [usages, brackets, later, chosen] = std::array::from_fn(|_| decorations());
         let marks = state.update(cx, |state, cx| state.create_gutter_decorations_collection(Vec::new(), cx));
         let changed = cx.subscribe(&state, |editor, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
@@ -323,6 +325,7 @@ impl SqlEditor {
             framed: Vec::new(),
             choices: Choices::new(chosen, cx),
             usages,
+            brackets,
             version: 0,
             marked: None,
             extended: (Vec::new(), 0..0),
@@ -765,6 +768,7 @@ impl SqlEditor {
         let around = script.around(state.cursor());
         let caret = state.cursor() - around.start;
         let range = if selection.is_empty() { script.statement_at(state.cursor()) } else { None };
+        let marks_brackets = selection.is_empty() && around.text.len() <= LONG_STATEMENT;
         let usages = match selection.is_empty() {
             true if around.text.len() > LONG_STATEMENT => None,
             true => range.as_ref().and_then(|_| self.usages(&around.text, caret, false, cx)).map(|usages| {
@@ -780,6 +784,9 @@ impl SqlEditor {
         let query = query.and_then(|_| queries_at(&around.text, caret, self.dialect()).into_iter().next());
         let query = query.map(|query| around.in_script(query));
         let range = range.filter(|_| query.is_none() || scope != RunScope::Query);
+        let at_caret = state.cursor()..state.cursor();
+        let brackets =
+            marks_brackets.then(|| brackets_at(script.text(), script.tokens(&at_caret), at_caret.start)).flatten();
         drop(around);
         drop(script);
         let color = palette(cx).usage;
@@ -787,6 +794,8 @@ impl SqlEditor {
         // A name that is used only once needs no attention.
         let usages = usages.filter(|places| places.len() > 1).unwrap_or_default();
         self.usages.set(usages.into_iter().map(|place| fill(place).with_color(color)).collect(), cx);
+        let color = palette(cx).bracket;
+        self.brackets.set(brackets.into_iter().flatten().map(|place| fill(place).with_color(color)).collect(), cx);
         self.framed = range.into_iter().chain(query).collect();
     }
 

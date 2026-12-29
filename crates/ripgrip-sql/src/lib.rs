@@ -7,6 +7,7 @@
 //! The consoles of Redis and MongoDB ask the same questions about their commands, so they are here too.
 
 mod before;
+mod brackets;
 mod comment;
 mod context;
 mod expression;
@@ -33,6 +34,7 @@ pub mod tsql;
 mod words;
 
 pub use before::RowsBefore;
+pub use brackets::brackets_at;
 pub use comment::{title_before, toggle_block_comment, toggle_comment};
 pub use context::{CompletionContext, Expected, Relation, completion_context, end_of_quotes, single_table};
 pub use expression::expression_problem;
