@@ -109,7 +109,7 @@ const EXPRESSIONS: &[&str] = &[
 const VALUES: &[(&str, &str)] =
     &[("ObjectId", "id"), ("ISODate", "date"), ("NumberLong", "number"), ("NumberDecimal", "number"), ("UUID", "id")];
 
-const SHOWN: &[&str] = &["show collections", "show dbs", "show users", "show roles"];
+const SHOWN: &[&str] = &["collections", "dbs", "users", "roles"];
 
 /// What the usual statements look like.
 const STATEMENTS: &[(&str, &str)] = &[
@@ -249,12 +249,16 @@ pub fn complete(catalog: Option<&Catalog>, own: &[Template], text: &str, offset:
             return none();
         }
         found.push(Candidate::new("db", "db", CandidateKind::Keyword));
-        found.extend(SHOWN.iter().map(|shown| Candidate::new(*shown, *shown, CandidateKind::Keyword)));
+        let shown = SHOWN.iter().map(|shown| format!("show {shown}"));
+        found.extend(shown.map(|command| Candidate::new(command.clone(), command, CandidateKind::Keyword)));
         found.push(Candidate::new("use", "use ", CandidateKind::Keyword));
         found.extend(templates::own(own));
         let is_replaced = |name: &str| own.iter().any(|own| own.name.eq_ignore_ascii_case(name));
         let built_in = STATEMENTS.iter().filter(|(name, _)| !is_replaced(name));
         found.extend(built_in.map(|(name, text)| templates::shape(name, text)));
+    } else if place.word(0) == "show" && place.before.len() == 1 {
+        found.extend(SHOWN.iter().map(|shown| Candidate::new(*shown, *shown, CandidateKind::Keyword)));
+        letters = 0;
     } else if place.word(0) == "use" && place.before.len() == 1 {
         let names = catalog.into_iter().flat_map(Catalog::schema_names);
         found.extend(names.map(|name| Candidate::new(name, name, CandidateKind::Schema)));

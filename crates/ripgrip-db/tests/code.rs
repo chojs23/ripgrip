@@ -960,6 +960,18 @@ fn offers_what_a_session_can_go_into() {
 }
 
 #[test]
+fn offers_what_the_shell_can_show() {
+    let shown = |text: &str| -> Vec<String> {
+        let (text, offset) = at_caret(text);
+        let completion = complete(None, &[], Engine::MongoDb, &text, offset);
+        completion.candidates.into_iter().map(|candidate| candidate.insert).collect()
+    };
+    assert_eq!(shown("sho|"), ["show collections", "show dbs", "show users", "show roles"]);
+    assert_eq!(shown("show |"), ["collections", "dbs", "users", "roles"]);
+    assert_eq!(shown("db.orders.find({})\nshow c|"), ["collections"]);
+}
+
+#[test]
 fn offers_the_next_words_and_whole_statements() {
     assert_eq!(offered("SELECT * |")[0], "FROM");
     assert_eq!(offered("select * from orders wh|")[0], "where");
