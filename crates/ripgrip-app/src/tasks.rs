@@ -167,6 +167,17 @@ impl Tasks {
     }
 }
 
+/// The same as [`duration`], but exact for what takes less than a minute, such as `445 ms` or
+/// `1 s 234 ms`.
+pub fn time_taken(time: Duration) -> String {
+    let ms = time.subsec_millis();
+    match time.as_secs() {
+        0 => tr!("{ms} ms", ms),
+        seconds @ 1..60 => tr!("{seconds} s {ms} ms", seconds, ms),
+        _ => duration(time),
+    }
+}
+
 /// How long something has taken, such as `1 min 12 s`.
 pub fn duration(time: Duration) -> String {
     match time.as_secs() {

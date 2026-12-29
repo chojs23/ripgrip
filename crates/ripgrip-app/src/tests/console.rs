@@ -329,6 +329,39 @@ fn results_can_be_shown_below_their_statements() {
 }
 
 #[test]
+fn a_statement_that_ran_keeps_a_mark_and_its_time_until_it_is_edited() {
+    let mut app = Driver::open_editor(
+        "SELECT id, name\nFROM customers\n  WHERE id IN (1, 2, 3)\n  AND vip = 1; -- one\n\n\
+         SELECT * FROM orders;\n\nSELECT * FROM nowhere|;\n",
+    );
+    app.screenshot("before statements ran");
+    app.key("secondary-a");
+    app.key("secondary-enter");
+    app.until_label("Failed");
+    let marks = |app: &mut Driver| {
+        app.act(|window, _| ["Completed", "Failed"].map(|name| window.find_all_by_label(name).len()))
+    };
+    assert_eq!(marks(&mut app), [2, 1]);
+    app.click_role(Role::MultilineTextInput, "SQL");
+    app.key("secondary-a");
+    app.key("left");
+    app.screenshot("statements that ran");
+
+    app.key("enter");
+    app.key("up");
+    app.type_text("-- Lines above do not matter");
+    assert_eq!(marks(&mut app), [2, 1]);
+    app.key("secondary-a");
+    app.key("right");
+    for key in ["up", "up", "up", "end", "left"] {
+        app.key(key);
+    }
+    app.type_text("_old");
+    assert_eq!(marks(&mut app), [1, 1]);
+    app.screenshot("an edited statement that ran");
+}
+
+#[test]
 #[ignore = "needs the servers of compose.yaml"]
 fn a_console_runs_in_the_schema_that_was_chosen_for_it() {
     let mut app = Driver::open_postgres();
@@ -367,6 +400,7 @@ fn a_console_runs_in_the_schema_that_was_chosen_for_it() {
     app.click_role(Role::MenuItem, south);
     app.until_role(Role::Button, south);
     app.click("Reload Page");
+    app.until_ready("Reload Page");
     app.until_cell("place", 0, "up here");
     app.click_role(Role::Tab, "console");
     app.key("secondary-enter");

@@ -6,6 +6,7 @@ mod columns;
 mod dropped;
 mod field;
 mod folds;
+mod frame;
 mod highlight;
 mod language;
 mod lines;
@@ -13,6 +14,7 @@ mod marks;
 mod pinned;
 mod places;
 mod problems;
+mod ran;
 mod statements;
 mod stops;
 mod undone;
@@ -52,6 +54,7 @@ use self::{
     highlight::{Folds, LONG_STATEMENT, highlight},
     language::{IN_DATABASE, SqlLanguage},
     problems::Problems,
+    ran::RanStatements,
     stops::Stops,
     undone::replace_in_step,
 };
@@ -61,6 +64,7 @@ pub use self::{
     highlight::{colored, runs},
     places::Places,
     problems::Finding,
+    ran::Outcome,
 };
 use crate::{
     action::Action,
@@ -187,8 +191,7 @@ pub fn commands() -> Vec<Command> {
 pub struct SqlEditor {
     state: Entity<EditorState>,
     language: SqlLanguage,
-    /// A thin frame around the statement that Execute would run.
-    frame: RangeDecorationCollection,
+    /// The statement that Execute would run.
     framed: Option<Range<usize>>,
     /// Fills the places where the name at the caret is used.
     usages: RangeDecorationCollection,
@@ -202,6 +205,7 @@ pub struct SqlEditor {
     folds: Folds,
     folding: Option<Task<()>>,
     below: Below,
+    ran: RanStatements,
     stops: Stops,
     columns: Columns,
     /// Fills the places that Tab goes to later.
@@ -273,7 +277,7 @@ impl SqlEditor {
         });
         let mut decorations =
             || state.update(cx, |state, cx| state.create_range_decorations_collection(Vec::new(), cx));
-        let (usages, frame, later) = (decorations(), decorations(), decorations());
+        let (usages, later) = (decorations(), decorations());
         let marks = state.update(cx, |state, cx| state.create_gutter_decorations_collection(Vec::new(), cx));
         let changed = cx.subscribe(&state, |editor, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
@@ -282,6 +286,7 @@ impl SqlEditor {
                 editor.find_folds(cx);
                 editor.follow_stops(cx);
                 editor.follow_marks(cx);
+                editor.follow_outcomes(cx);
                 editor.follow_caret(cx);
                 editor.check_new_text(cx);
                 cx.emit(Changed);
@@ -309,7 +314,6 @@ impl SqlEditor {
         let mut editor = Self {
             state,
             language,
-            frame,
             framed: None,
             usages,
             version: 0,
@@ -319,6 +323,7 @@ impl SqlEditor {
             folds,
             folding: None,
             below: Below::default(),
+            ran: RanStatements::default(),
             stops: Stops::default(),
             columns: Columns::default(),
             later,
@@ -379,6 +384,7 @@ impl SqlEditor {
         self.version += 1;
         let marked = self.marked_lines(cx);
         self.marks.clear(cx);
+        self.forget_outcomes(cx);
         self.state.update(cx, |state, cx| state.set_value(text, window, cx));
         self.mark_lines(&marked, cx);
         self.check_new_text(cx);
@@ -479,11 +485,15 @@ impl SqlEditor {
     /// Shows the same place as another editor with the same text.
     pub fn start_like(&mut self, other: &Entity<Self>, cx: &mut Context<Self>) {
         let other = other.read(cx);
+        let ran = other.ran.clone();
         let (selected, scrolled) = (other.selected_range(cx), other.state.read(cx).scroll_offset());
+        self.copy_outcomes(&ran, cx);
         self.state.update(cx, |state, cx| {
             state.set_selected_range(selected, cx);
             state.set_scroll_offset(scrolled, cx);
         });
+        // Otherwise the statement at the caret has no frame until the caret blinks.
+        self.follow_caret(cx);
     }
 
     /// Takes over an edit that was made to the same text in another editor. `place` is what to
@@ -757,12 +767,7 @@ impl SqlEditor {
         // A name that is used only once needs no attention.
         let usages = usages.filter(|places| places.len() > 1).unwrap_or_default();
         self.usages.set(usages.into_iter().map(|place| fill(place).with_color(color)).collect(), cx);
-        if self.framed != range {
-            let color = palette(cx).control_edge;
-            let frame = range.iter().map(|range| RangeDecoration::new(range.clone()).with_color(color)).collect();
-            self.frame.set(frame, cx);
-            self.framed = range;
-        }
+        self.framed = range;
     }
 
     /// Describes the name at the caret, or the function whose arguments are being written.
@@ -1078,6 +1083,8 @@ impl Render for SqlEditor {
             .when(self.columns.are_on, |area| area.child(self.column_drag()))
             .on_drag_move(cx.listener(Self::on_names_over))
             .on_drop(cx.listener(Self::on_names_dropped))
+            .children(self.frame(cx))
+            .children(self.times(cx))
             .children(self.drop_mark(cx));
         // The keys of the editor are not for the results in it.
         div().relative().size_full().child(text).children(self.below(cx)).children(self.pinned(cx))

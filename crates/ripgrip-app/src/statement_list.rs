@@ -28,7 +28,7 @@ use crate::{
     editor::SqlEditor,
     language::{counted, message, tr},
     search_list::{self, Key, search_row},
-    tasks::duration,
+    tasks::time_taken,
     theme::{SMALL_TEXT, TEXT, code_font, dp, palette},
     widgets::{dialog_footer, plain},
     workspace::Workspace,
@@ -322,10 +322,6 @@ impl Render for StatementList {
                     .child(v_flex().flex_1().min_w_0().h_full().gap(dp(6.)).child(preview).children(about)),
             )
     }
-}
-
-fn time_taken(time: Duration) -> String {
-    if time < Duration::from_secs(1) { tr!("{ms} ms", ms = time.as_millis()) } else { duration(time) }
 }
 
 /// How long ago something happened, in the largest unit that fits.

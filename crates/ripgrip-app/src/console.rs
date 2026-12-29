@@ -36,7 +36,7 @@ use crate::{
     concerns::{self, Concerns, agree},
     console_session::{ConsoleSession, User},
     data_view::Look,
-    editor::{Changed, PlaceId, SqlEditor},
+    editor::{Changed, Outcome, PlaceId, SqlEditor},
     files::SqlFile,
     journal::Journal,
     language::{self, counted, time_span, tr},
@@ -214,6 +214,7 @@ impl ConsoleTab {
         let editor = cx.new(|cx| {
             let mut editor = SqlEditor::new(text, source.id, source.engine, workspace, window, cx);
             editor.set_schema(schema.as_deref(), cx);
+            editor.show_outcomes(cx);
             editor
         });
         let session = ConsoleSession::open(&source, source.manual_commit, schema, workspace, cx);
@@ -280,6 +281,7 @@ impl ConsoleTab {
         let editor = cx.new(|cx| {
             let mut editor = SqlEditor::new(text, source, engine, &workspace, window, cx);
             editor.set_schema(schema.as_deref(), cx);
+            editor.show_outcomes(cx);
             editor.start_like(&current, cx);
             editor
         });
@@ -956,6 +958,7 @@ impl ConsoleTab {
         let window = RowWindow::first(settings(cx).page_size);
         let command = Command::Run { statements, window, afresh: true, keeper };
         self.start(RunKind::Script(script), command, cx);
+        self.in_editors(cx, |editor, cx| editor.await_outcomes(&ranges, cx));
         if let Some(run) = self.run.as_mut().filter(|_| in_editor) {
             let places = self.editor.update(cx, |editor, cx| {
                 ranges.into_iter().map(|statement| editor.await_output(statement, cx)).collect()
@@ -1092,6 +1095,7 @@ impl ConsoleTab {
             LongTask::end(&run.task, run.error.as_deref(), cx);
             self.session.update(cx, |session, cx| session.finish(cx));
             run.editor.update(cx, |editor, cx| editor.stop_waiting(cx));
+            self.in_editors(cx, SqlEditor::end_outcomes);
         }
     }
 
@@ -1232,6 +1236,8 @@ impl ConsoleTab {
         for notice in notices {
             self.note(LogKind::Info, &notice);
         }
+        let outcome = if result.is_ok() { Outcome::Done(elapsed) } else { Outcome::Failed(elapsed) };
+        self.in_editors(cx, |editor, cx| editor.show_outcome(index, outcome, cx));
         let took = tr!("in {time} ms", time = elapsed.as_millis());
         match result {
             Ok((results, finish)) => {
