@@ -1,6 +1,6 @@
 //! Gathers the rows.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 use super::{ChosenRows, Place, Reference, Related, RelatedTable, Row};
 use crate::{
@@ -51,7 +51,7 @@ impl Session {
         mut progress: impl FnMut(usize) -> bool + Send,
     ) -> Result<Related> {
         let engine = self.engine();
-        let mut catalog = self.introspect().await?;
+        let mut catalog = self.introspect_with(&BTreeSet::from([chosen.target.schema.clone()])).await?;
         catalog.set_virtual_keys(virtual_keys);
         let (mut start, mut inherited) = ((chosen.target.schema.clone(), chosen.target.table.clone()), HashSet::new());
         if engine == Engine::Postgres {

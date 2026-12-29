@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    Console, CsvStyle, DataSource, DbError, ErrorKind, HiddenSchemas, McpAccess, Result, Settings, Store,
+    Console, CsvStyle, DataSource, DbError, ErrorKind, McpAccess, Result, SchemaNames, Settings, ShownSchemas, Store,
     complete::Template, store::write_atomic,
 };
 
@@ -40,7 +40,9 @@ pub struct Portable {
     #[serde(default)]
     sources: Vec<DataSource>,
     #[serde(default)]
-    hidden_schemas: HiddenSchemas,
+    hidden_schemas: SchemaNames,
+    #[serde(default)]
+    added_schemas: SchemaNames,
     #[serde(default)]
     consoles: Vec<PortableConsole>,
 }
@@ -65,12 +67,7 @@ pub struct Imported {
 }
 
 impl Portable {
-    pub fn collect(
-        store: &Store,
-        settings: &Settings,
-        sources: &[DataSource],
-        hidden_schemas: &HiddenSchemas,
-    ) -> Result<Self> {
+    pub fn collect(store: &Store, settings: &Settings, sources: &[DataSource], shown: &ShownSchemas) -> Result<Self> {
         let mut consoles = Vec::new();
         for source in sources {
             for console in store.consoles(source.id)? {
@@ -95,7 +92,8 @@ impl Portable {
             }),
             templates: settings.templates.clone(),
             sources: sources.to_vec(),
-            hidden_schemas: hidden_schemas.clone(),
+            hidden_schemas: shown.hidden.clone(),
+            added_schemas: shown.added.clone(),
             consoles,
         })
     }
@@ -120,6 +118,7 @@ impl Portable {
         if !parts.contains(&Part::Sources) {
             self.sources.clear();
             self.hidden_schemas.clear();
+            self.added_schemas.clear();
         }
         if !parts.contains(&Part::Consoles) {
             self.consoles.clear();
@@ -128,8 +127,15 @@ impl Portable {
 
     /// Only data sources, for the clipboard.
     pub fn of_sources(sources: Vec<DataSource>) -> Self {
-        let (settings, templates, consoles) = (None, Vec::new(), Vec::new());
-        Self { ripgrip: FORMAT, settings, templates, sources, hidden_schemas: HiddenSchemas::new(), consoles }
+        Self {
+            ripgrip: FORMAT,
+            settings: None,
+            templates: Vec::new(),
+            sources,
+            hidden_schemas: SchemaNames::new(),
+            added_schemas: SchemaNames::new(),
+            consoles: Vec::new(),
+        }
     }
 
     pub fn into_sources(self) -> Vec<DataSource> {
@@ -159,7 +165,7 @@ impl Portable {
         }
     }
 
-    /// Adds what is not here yet to `settings`, `sources` and `hidden_schemas`, and writes the
+    /// Adds what is not here yet to `settings`, `sources` and `shown`, and writes the
     /// consoles. The caller has to save the others.
     ///
     /// A data source that is here already stays as it is, and so do its consoles: one with another
@@ -169,7 +175,7 @@ impl Portable {
         store: &Store,
         settings: &mut Settings,
         sources: &mut Vec<DataSource>,
-        hidden_schemas: &mut HiddenSchemas,
+        shown: &mut ShownSchemas,
     ) -> Result<Imported> {
         let mut added = Imported { settings: self.settings.is_some(), ..Imported::default() };
         if let Some(new) = self.settings {
@@ -188,8 +194,11 @@ impl Portable {
         }
         for source in self.sources {
             if sources.iter().all(|old| old.id != source.id) {
-                if let Some(hidden) = self.hidden_schemas.get(&source.id) {
-                    hidden_schemas.insert(source.id, hidden.clone());
+                let new = [(&self.hidden_schemas, &mut shown.hidden), (&self.added_schemas, &mut shown.added)];
+                for (names, all) in new {
+                    if let Some(names) = names.get(&source.id) {
+                        all.insert(source.id, names.clone());
+                    }
                 }
                 sources.push(source);
                 added.sources += 1;

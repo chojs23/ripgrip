@@ -4,7 +4,7 @@
 //! `cargo test -p ripgrip-db -- --include-ignored`.
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashSet},
+    collections::{BTreeSet, HashSet},
     path::Path,
     slice,
     sync::Arc,
@@ -14,8 +14,8 @@ use std::{
 use ripgrip_db::{
     Catalog, Charset, Collector, Column, ColumnInfo, Console, Credentials, CsvStyle, DataSource, DbError, DbObject,
     Engine, ErrorKind, Finish, ForeignKey, Index, Language, LineBreak, ObjectKind, Outcome, Reader, ResultSet,
-    RoutineKind, Session, Settings, SqlLog, Ssh, Store, Submitted, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels,
-    Value, ValueKind, VirtualKeys, Window,
+    RoutineKind, Session, Settings, ShownSchemas, SqlLog, Ssh, Store, Submitted, TableKind, TextFormat, TlsFiles,
+    TlsMode, Tunnels, Value, ValueKind, VirtualKeys, Window,
     change::{self, Item, PartKind},
     checkup::{self, Check, Finding},
     choices::ChoicesFrom,
@@ -263,6 +263,40 @@ async fn introspects_the_structure(server: Server) {
     let text = "SELECT o.cust FROM orders o";
     let completion = complete::complete(Some(&catalog), &[], engine, text, text.find(" FROM").unwrap());
     assert_eq!(completion.candidates[0].label, "customer_id");
+}
+
+async fn loads_the_schemas_of_the_server_for_who_asks(server: Server) {
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.session().await;
+    let of_server: &[&str] = match server {
+        Server::Sqlite => &[],
+        Server::Postgres => &["information_schema", "pg_catalog"],
+        Server::Cockroach => &["crdb_internal", "information_schema", "pg_catalog", "pg_extension"],
+        Server::Mysql | Server::Mariadb => &["information_schema", "mysql", "performance_schema", "sys"],
+        Server::Mssql => &["INFORMATION_SCHEMA", "sys"],
+    };
+    let names = |catalog: &Catalog| -> Vec<String> { catalog.schemas.iter().map(|own| own.name.clone()).collect() };
+    let catalog = session.introspect().await.unwrap();
+    assert!(names(&catalog).contains(&fixture.schema));
+    assert!(of_server.iter().all(|name| catalog.left_out.iter().any(|other| other == name)), "{:?}", catalog.left_out);
+
+    let more = of_server.iter().map(|name| (*name).to_owned()).collect();
+    let catalog = session.introspect_with(&more).await.unwrap();
+    let all = names(&catalog);
+    // The schemas of other tests come and go.
+    let (own, last) = all.split_at(all.len() - more.len());
+    assert!(own.contains(&fixture.schema));
+    assert_eq!(last, more.iter().cloned().collect::<Vec<_>>());
+    assert!(catalog.left_out.iter().all(|name| !more.contains(name)));
+    for schema in catalog.schemas.iter().filter(|schema| more.contains(&schema.name)) {
+        assert!(!schema.tables.is_empty(), "{}", schema.name);
+        let empty: Vec<_> = schema.tables.iter().filter(|table| table.columns.is_empty()).map(|t| &t.name).collect();
+        assert!(empty.is_empty(), "{}: {empty:?}", schema.name);
+    }
+    // Nobody can give the tables of the server a key.
+    let checkup = session.checkup(&catalog).await.unwrap();
+    let findings = checkup.lists.iter().flat_map(|list| list.findings.as_ref().unwrap());
+    assert_eq!(findings.filter(|finding| more.contains(&finding.schema)).count(), 0);
 }
 
 async fn completes_names_that_are_words_of_the_language(server: Server) {
@@ -3587,6 +3621,7 @@ async fn keeps_values_that_are_easy_to_lose(server: Server) {
 
 for_each_engine!(
     introspects_the_structure,
+    loads_the_schemas_of_the_server_for_who_asks,
     completes_names_that_are_words_of_the_language,
     pages_through_a_query,
     saves_grid_edits,
@@ -4110,12 +4145,12 @@ fn an_import_leaves_the_consoles_that_are_there() {
     let (folder, old) = store_with("Report", "SELECT 'old'");
     let (_new, new) = store_with("report", "SELECT 'new'");
     let mut sources = vec![source.clone()];
-    let (mut settings, mut hidden) = (Settings::default(), BTreeMap::new());
-    let portable = Portable::collect(&old, &settings, &sources, &hidden).unwrap();
+    let (mut settings, mut shown) = (Settings::default(), ShownSchemas::default());
+    let portable = Portable::collect(&old, &settings, &sources, &shown).unwrap();
     let file = folder.path().join("backup.tmp");
     portable.write(&file).unwrap();
     assert_eq!(std::fs::read_to_string(file).unwrap(), portable.to_text().unwrap());
-    let added = portable.add_to(&new, &mut settings, &mut sources, &mut hidden).unwrap();
+    let added = portable.add_to(&new, &mut settings, &mut sources, &mut shown).unwrap();
     let consoles = new.consoles(source.id).unwrap();
     let texts: BTreeSet<_> = consoles.iter().map(|console| new.load_console(console).unwrap()).collect();
     assert_eq!((added.consoles, texts.len()), (1, 2));

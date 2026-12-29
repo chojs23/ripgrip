@@ -6,12 +6,12 @@
 
 use crate::{
     DbError, DbObject, Engine, ErrorKind, ObjectKind, Result, RoutineKind, Session, TableKind, Value,
-    catalog::{Assembler, CatalogQueries, Row, optional, text},
+    catalog::{Assembler, CatalogQueries, POSTGRES_SCHEMAS, Row, Scope, optional, text},
     change::{path, signature},
     edit::literal,
 };
 
-const VISIBLE: &str = "n.nspname !~ '^pg_' AND n.nspname NOT IN ('information_schema', 'catalog_history')";
+const OWN: &str = "n.nspname !~ '^pg_' AND n.nspname NOT IN ('information_schema', 'catalog_history')";
 
 /// The number of columns that a key can have. There is no `unnest`, so keys are read place by place.
 const PLACES: &str = "generate_series(1, 32) s (place)";
@@ -19,12 +19,10 @@ const PLACES: &str = "generate_series(1, 32) s (place)";
 /// Numbers a column by itself. The catalog has this as a default, with the numbers of the table inside.
 const IDENTITY: &str = r#"'^("identity"|default_identity)'"#;
 
-pub(crate) fn catalog() -> CatalogQueries {
+pub(crate) fn catalog(scope: &Scope<'_>) -> CatalogQueries {
+    let visible = scope.visible(OWN, "n.nspname");
     CatalogQueries {
-        schemas: format!(
-            "SELECT n.nspname FROM pg_namespace n
-             WHERE {VISIBLE} AND has_schema_privilege(n.oid, 'USAGE') ORDER BY 1"
-        ),
+        schemas: scope.schemas(OWN, "n.nspname", POSTGRES_SCHEMAS),
         default_schema: "SELECT current_schema()".into(),
         // A materialized view is a view there, and the table with its rows is next to it.
         tables: format!(
@@ -36,7 +34,7 @@ pub(crate) fn catalog() -> CatalogQueries {
              FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
              LEFT JOIN pg_description o
                  ON o.objoid = c.oid AND o.objsubid = 0 AND o.classoid = 'pg_class'::regclass::oid
-             WHERE c.relkind IN ('r', 'v') AND c.relname !~ '^mv_tbl__.*__[0-9]+$' AND {VISIBLE}
+             WHERE c.relkind IN ('r', 'v') AND c.relname !~ '^mv_tbl__.*__[0-9]+$' AND {visible}
              ORDER BY 1, 2"
         ),
         columns: format!(
@@ -53,7 +51,7 @@ pub(crate) fn catalog() -> CatalogQueries {
                  ON k.conrelid = a.attrelid AND k.attnum = a.attnum
              LEFT JOIN pg_description o
                  ON o.objoid = a.attrelid AND o.objsubid = a.attnum AND o.classoid = 'pg_class'::regclass::oid
-             WHERE a.attnum > 0 AND NOT a.attisdropped AND c.relkind IN ('r', 'v') AND {VISIBLE}
+             WHERE a.attnum > 0 AND NOT a.attisdropped AND c.relkind IN ('r', 'v') AND {visible}
              ORDER BY c.oid, a.attnum"
         ),
         // There are only the constraints. Nothing checks them, but the planner believes them.
@@ -64,7 +62,7 @@ pub(crate) fn catalog() -> CatalogQueries {
              JOIN pg_namespace n ON n.oid = c.relnamespace
              CROSS JOIN {PLACES}
              JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[s.place]
-             WHERE k.contype IN ('p', 'u') AND {VISIBLE}
+             WHERE k.contype IN ('p', 'u') AND {visible}
              ORDER BY n.nspname, c.relname, k.conname, s.place"
         ),
         foreign_keys: format!(
@@ -77,13 +75,13 @@ pub(crate) fn catalog() -> CatalogQueries {
              CROSS JOIN {PLACES}
              JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[s.place]
              JOIN pg_attribute ta ON ta.attrelid = k.confrelid AND ta.attnum = k.confkey[s.place]
-             WHERE k.contype = 'f' AND {VISIBLE}
+             WHERE k.contype = 'f' AND {visible}
              ORDER BY n.nspname, c.relname, k.conname, s.place"
         ),
         routines: Some(format!(
             "SELECT n.nspname, p.proname, oidvectortypes(p.proargtypes), CASE WHEN p.prokind = 'p' THEN 1 ELSE 0 END
              FROM pg_proc_info p JOIN pg_namespace n ON n.oid = p.pronamespace
-             WHERE {VISIBLE} ORDER BY 1, 2, 3"
+             WHERE {visible} ORDER BY 1, 2, 3"
         )),
         databases: Some(
             "SELECT datname FROM pg_database

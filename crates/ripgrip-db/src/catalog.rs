@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap, btree_map::Entry},
+    collections::{BTreeMap, BTreeSet, HashMap, btree_map::Entry},
     mem,
 };
 
@@ -11,11 +11,16 @@ use crate::{DbError, Engine, ErrorKind, Result, Value, redshift, table_notes::Vi
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Catalog {
     pub schemas: Vec<Schema>,
+    /// The names of those that are only loaded for somebody who asks for them: the schemas of the server itself, and
+    /// in MySQL also those next to the one that the data source names.
+    pub left_out: Vec<String>,
     /// The schema that unqualified names resolve to.
     pub default_schema: Option<String>,
     /// The databases on the server, starting with this one. Empty for engines where one
     /// connection sees them all.
     pub databases: Vec<String>,
+    /// Those of them that belong to the server itself.
+    pub server_databases: BTreeSet<String>,
     /// How many keys the databases of a Redis server hold. It has nothing else in here.
     pub key_counts: BTreeMap<String, u64>,
     /// MariaDB says that it is MySQL until one asks for its version.
@@ -179,6 +184,19 @@ impl Catalog {
         named(&self.schemas, |schema| &schema.name, name)
     }
 
+    /// Everything that a session can go into, whether it is loaded or not.
+    pub fn schema_names(&self) -> impl Iterator<Item = &String> {
+        self.schemas.iter().map(|schema| &schema.name).chain(&self.left_out)
+    }
+
+    /// Forgets what is in a schema, until somebody asks for it again.
+    pub fn leave_out(&mut self, name: &str) {
+        if let Some(index) = self.schemas.iter().position(|schema| schema.name == name) {
+            let place = self.left_out.partition_point(|other| other.as_str() < name);
+            self.left_out.insert(place, self.schemas.remove(index).name);
+        }
+    }
+
     /// Finds a table by name. Without a schema, the default schema wins.
     pub fn table(&self, schema: Option<&str>, name: &str) -> Option<(&Schema, &Table)> {
         let find = |s: &'_ &Schema| s.tables.iter().any(|t| t.name.eq_ignore_ascii_case(name));
@@ -250,7 +268,7 @@ fn named<'a, T>(all: &'a [T], name_of: impl Fn(&T) -> &String, name: &str) -> Op
 /// Every engine returns the same columns in the same order, so a single
 /// [`Assembler`] builds the catalog for all of them.
 pub(crate) struct CatalogQueries {
-    /// `name`
+    /// `name, is_left_out`
     pub schemas: String,
     /// `name`
     pub default_schema: String,
@@ -265,20 +283,49 @@ pub(crate) struct CatalogQueries {
     pub foreign_keys: String,
     /// `schema, name, arguments, is_procedure`
     pub routines: Option<String>,
-    /// `name`
+    /// `name, is_of_server`
     pub databases: Option<String>,
+}
+
+/// Which schemas are loaded.
+pub(crate) struct Scope<'a> {
+    pub engine: Engine,
+    /// Narrows MySQL down to one schema.
+    pub database: &'a str,
+    /// Those that are left out unless somebody asks for them.
+    pub more: &'a BTreeSet<String>,
+}
+
+impl Scope<'_> {
+    /// The condition for all that are loaded, from the one for those that always are.
+    pub fn visible(&self, own: &str, name: &str) -> String {
+        if self.more.is_empty() {
+            return own.to_owned();
+        }
+        let names = self.more.iter().map(|name| crate::edit::literal(self.engine, &Value::Text(name.clone())));
+        format!("({own} OR {name} IN ({}))", names.collect::<Vec<_>>().join(", "))
+    }
+
+    /// Lists the schemas, first those that are always loaded.
+    pub fn schemas(&self, own: &str, name: &str, from: &str) -> String {
+        format!(
+            "SELECT {name}, CASE WHEN {visible} THEN 0 ELSE 1 END FROM {from}
+             ORDER BY CASE WHEN {own} THEN 0 WHEN {visible} THEN 1 ELSE 2 END, 1",
+            visible = self.visible(own, name)
+        )
+    }
 }
 
 impl CatalogQueries {
     /// `schemas` is only needed for SQLite, where every attached database has its
-    /// own system table. `database` narrows MySQL down to one schema.
-    pub fn new(engine: Engine, schemas: &[String], database: &str) -> Self {
-        match engine {
-            Engine::Postgres | Engine::Cockroach => postgres(engine),
-            Engine::Redshift => redshift::catalog(),
-            Engine::Mysql => mysql(database),
+    /// own system table.
+    pub fn new(scope: &Scope<'_>, schemas: &[String]) -> Self {
+        match scope.engine {
+            Engine::Postgres | Engine::Cockroach => postgres(scope),
+            Engine::Redshift => redshift::catalog(scope),
+            Engine::Mysql => mysql(scope),
             Engine::Sqlite => sqlite(schemas),
-            Engine::SqlServer => mssql(),
+            Engine::SqlServer => mssql(scope),
             Engine::Redis | Engine::DynamoDb | Engine::MongoDb => unreachable!("their drivers read the catalog"),
         }
     }
@@ -289,13 +336,16 @@ pub(crate) type Row = Vec<Value>;
 #[derive(Default)]
 pub(crate) struct Assembler {
     schemas: Vec<Schema>,
+    left_out: Vec<String>,
     /// `(schema, table)` to its position, so that assembling stays linear.
     tables: BTreeMap<(String, String), (usize, usize)>,
 }
 
 impl Assembler {
     pub fn schemas(&mut self, rows: &[Row]) {
-        self.schemas = rows.iter().map(|r| Schema { name: text(r, 0), ..Default::default() }).collect();
+        let (left_out, loaded): (Vec<_>, Vec<_>) = rows.iter().partition(|row| flag(row, 1));
+        self.schemas = loaded.into_iter().map(|row| Schema { name: text(row, 0), ..Default::default() }).collect();
+        self.left_out = left_out.into_iter().map(|row| text(row, 0)).collect();
     }
 
     pub fn tables(&mut self, rows: &[Row]) {
@@ -444,11 +494,20 @@ impl Assembler {
         }
     }
 
-    pub fn finish(self, default_schema: Option<String>, databases: Vec<String>) -> Result<Catalog> {
-        if self.schemas.is_empty() {
+    pub fn finish(self, default_schema: Option<String>, databases: &[Row]) -> Result<Catalog> {
+        let Self { schemas, left_out, .. } = self;
+        if schemas.is_empty() && left_out.is_empty() {
             return Err(DbError::new(ErrorKind::Query, "No schemas are visible to this user"));
         }
-        Ok(Catalog { schemas: self.schemas, default_schema, databases, ..Catalog::default() })
+        let of_server = databases.iter().filter(|row| flag(row, 1)).map(|row| text(row, 0));
+        Ok(Catalog {
+            schemas,
+            left_out,
+            default_schema,
+            databases: databases.iter().map(|row| text(row, 0)).collect(),
+            server_databases: of_server.collect(),
+            ..Catalog::default()
+        })
     }
 
     fn table(&mut self, row: &Row) -> Option<&mut Table> {
@@ -469,19 +528,33 @@ fn flag(row: &Row, index: usize) -> bool {
     text(row, index) == "1"
 }
 
-fn postgres(engine: Engine) -> CatalogQueries {
-    const VISIBLE: &str = "n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'";
+/// Whether a schema belongs to the server itself, so that the user cannot improve anything in it.
+pub(crate) fn is_of_server(engine: Engine, schema: &str) -> bool {
+    match engine {
+        Engine::Mysql => matches!(schema, "information_schema" | "mysql" | "performance_schema" | "sys"),
+        Engine::SqlServer => matches!(schema, "INFORMATION_SCHEMA" | "sys"),
+        engine if engine.is_postgres_like() => {
+            schema.starts_with("pg_") || matches!(schema, "crdb_internal" | "information_schema")
+        }
+        _ => false,
+    }
+}
+
+/// Without the schemas that each session has for its own tables.
+pub(crate) const POSTGRES_SCHEMAS: &str =
+    "pg_namespace n WHERE n.nspname !~ '^pg_(toast|temp)' AND has_schema_privilege(n.oid, 'USAGE')";
+
+fn postgres(scope: &Scope<'_>) -> CatalogQueries {
+    const OWN: &str = "n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'";
     // CockroachDB adds a column to a table without a primary key, and to some indexes. It has two more
     // schemas of its own.
-    let (visible, shown) = match engine {
-        Engine::Cockroach => (format!("{VISIBLE} AND n.nspname <> 'crdb_internal'"), " AND a.attishidden IS NOT TRUE"),
-        _ => (VISIBLE.to_owned(), ""),
+    let (own, shown) = match scope.engine {
+        Engine::Cockroach => (format!("{OWN} AND n.nspname <> 'crdb_internal'"), " AND a.attishidden IS NOT TRUE"),
+        _ => (OWN.to_owned(), ""),
     };
+    let visible = scope.visible(&own, "n.nspname");
     CatalogQueries {
-        schemas: format!(
-            "SELECT n.nspname FROM pg_namespace n
-             WHERE {visible} AND has_schema_privilege(n.oid, 'USAGE') ORDER BY 1"
-        ),
+        schemas: scope.schemas(&own, "n.nspname", POSTGRES_SCHEMAS),
         default_schema: "SELECT current_schema()".into(),
         tables: format!(
             "SELECT n.nspname, c.relname,
@@ -491,7 +564,7 @@ fn postgres(engine: Engine) -> CatalogQueries {
              WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND {visible}
              ORDER BY 1, 2"
         ),
-        columns: if engine == Engine::Cockroach { cockroach_columns(&visible) } else { postgres_columns(&visible) },
+        columns: if scope.engine == Engine::Cockroach { cockroach_columns(&visible) } else { postgres_columns(&visible) },
         indexes: format!(
             "SELECT n.nspname, c.relname, ic.relname, i.indisunique::int, a.attname,
                     EXISTS (SELECT 1 FROM pg_constraint p
@@ -601,20 +674,18 @@ const MYSQL_DEFAULT: &str = r"CASE
 pub(crate) const MARIADB_CHECKS: &str = "SELECT CONSTRAINT_SCHEMA, TABLE_NAME, CONSTRAINT_NAME, CHECK_CLAUSE
     FROM information_schema.CHECK_CONSTRAINTS WHERE LEVEL = 'Column'";
 
-fn mysql(database: &str) -> CatalogQueries {
-    let visible = |column: &str| {
-        if database.is_empty() {
+fn mysql(scope: &Scope<'_>) -> CatalogQueries {
+    let own = |column: &str| {
+        if scope.database.is_empty() {
             format!("{column} NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')")
         } else {
-            format!("{column} = {}", crate::edit::literal(Engine::Mysql, &Value::Text(database.into())))
+            format!("{column} = {}", crate::edit::literal(Engine::Mysql, &Value::Text(scope.database.into())))
         }
     };
+    let visible = |column: &str| scope.visible(&own(column), column);
     let in_schema = visible("TABLE_SCHEMA");
     CatalogQueries {
-        schemas: format!(
-            "SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE {} ORDER BY 1",
-            visible("SCHEMA_NAME")
-        ),
+        schemas: scope.schemas(&own("SCHEMA_NAME"), "SCHEMA_NAME", "information_schema.SCHEMATA"),
         default_schema: "SELECT DATABASE()".into(),
         tables: format!(
             "SELECT TABLE_SCHEMA, TABLE_NAME, IF(TABLE_TYPE LIKE '%VIEW', 'view', 'table'),
@@ -687,10 +758,11 @@ pub(crate) fn mssql_plain(definition: &str) -> String {
     )
 }
 
-fn mssql() -> CatalogQueries {
-    // The fixed roles have schemas too, and nobody uses those.
-    const SCHEMAS: &str = "(s.schema_id = 1 OR s.schema_id BETWEEN 5 AND 16383)";
-    let visible = format!("o.is_ms_shipped = 0 AND {SCHEMAS}");
+fn mssql(scope: &Scope<'_>) -> CatalogQueries {
+    const OWN: &str = "(s.schema_id = 1 OR s.schema_id BETWEEN 5 AND 16383)";
+    let visible = scope.visible(&format!("o.is_ms_shipped = 0 AND {OWN}"), "s.name");
+    // These also have what the server itself brings along, which are thousands of objects.
+    let all = if scope.more.is_empty() { "" } else { "all_" };
     let comment = |minor: &str| {
         format!(
             "(SELECT TOP 1 CAST(e.value AS nvarchar(3750)) FROM sys.extended_properties e
@@ -698,11 +770,12 @@ fn mssql() -> CatalogQueries {
         )
     };
     CatalogQueries {
-        schemas: format!("SELECT s.name FROM sys.schemas s WHERE {SCHEMAS} ORDER BY 1"),
+        // The fixed roles have schemas too, and nobody uses those.
+        schemas: scope.schemas(OWN, "s.name", "sys.schemas s WHERE s.schema_id < 16384"),
         default_schema: "SELECT SCHEMA_NAME()".into(),
         tables: format!(
             "SELECT s.name, o.name, CASE WHEN o.type = 'V' THEN 'view' ELSE 'table' END, {}
-             FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id
+             FROM sys.{all}objects o JOIN sys.schemas s ON s.schema_id = o.schema_id
              WHERE o.type IN ('U', 'V') AND {visible} ORDER BY 1, 2",
             comment("0")
         ),
@@ -719,8 +792,8 @@ fn mssql() -> CatalogQueries {
                     CASE WHEN c.collation_name <> CAST(DATABASEPROPERTYEX(DB_NAME(), 'Collation') AS sysname)
                          THEN 'COLLATE ' + c.collation_name END,
                     d.name, CASE WHEN d.is_system_named = 0 THEN 1 ELSE 0 END
-             FROM sys.columns c
-             JOIN sys.objects o ON o.object_id = c.object_id
+             FROM sys.{all}columns c
+             JOIN sys.{all}objects o ON o.object_id = c.object_id
              JOIN sys.schemas s ON s.schema_id = o.schema_id
              JOIN sys.types t ON t.user_type_id = c.user_type_id
              LEFT JOIN sys.default_constraints d ON d.object_id = c.default_object_id
@@ -757,18 +830,18 @@ fn mssql() -> CatalogQueries {
         routines: Some(format!(
             "SELECT s.name, o.name,
                     STUFF((SELECT ', ' + c.name + ' ' + {MSSQL_TYPE} + CASE WHEN c.is_output = 1 THEN ' OUT' ELSE '' END
-                           FROM sys.parameters c JOIN sys.types t ON t.user_type_id = c.user_type_id
+                           FROM sys.{all}parameters c JOIN sys.types t ON t.user_type_id = c.user_type_id
                            WHERE c.object_id = o.object_id AND c.parameter_id > 0 ORDER BY c.parameter_id
                            FOR XML PATH(''), TYPE).value('.', 'nvarchar(max)'), 1, 2, ''),
                     CASE WHEN o.type IN ('P', 'PC') THEN 1 ELSE 0 END,
                     CASE WHEN o.type IN ('IF', 'TF', 'FT') THEN 1 ELSE 0 END
-             FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id
+             FROM sys.{all}objects o JOIN sys.schemas s ON s.schema_id = o.schema_id
              WHERE o.type IN ('P', 'PC', 'FN', 'IF', 'TF', 'FS', 'FT') AND {visible} ORDER BY 1, 2"
         )),
         databases: Some(
-            "SELECT name FROM sys.databases
-             WHERE database_id = DB_ID() OR database_id > 4 AND state = 0 AND HAS_DBACCESS(name) = 1
-             ORDER BY CASE WHEN database_id = DB_ID() THEN 0 ELSE 1 END, name"
+            "SELECT name, CASE WHEN database_id > 4 OR database_id = DB_ID() THEN 0 ELSE 1 END
+             FROM sys.databases WHERE database_id = DB_ID() OR state = 0 AND HAS_DBACCESS(name) = 1
+             ORDER BY CASE WHEN database_id = DB_ID() THEN 0 ELSE 1 END, 2, name"
                 .into(),
         ),
     }

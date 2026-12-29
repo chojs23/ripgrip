@@ -146,6 +146,18 @@ impl Driver {
         app
     }
 
+    /// Starts the app with one schema of the MySQL server of `compose.yaml` as its data source.
+    fn open_mysql() -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let mut source = DataSource::new(Engine::Mysql);
+        (source.name, source.host, source.port) = ("server".into(), "127.0.0.1".into(), 53306);
+        (source.user, source.database) = ("root".into(), "ripgrip".into());
+        Store::new(folder.path()).save_sources(&[source]).unwrap();
+        let mut app = Self::start(folder);
+        app.open_server();
+        app
+    }
+
     /// Starts the app with a database of the Redis server of `compose.yaml` as its data source.
     /// Before that, the database is emptied and filled by these commands.
     fn open_redis(database: u32, commands: &[&str]) -> Self {

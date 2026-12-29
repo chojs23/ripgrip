@@ -9,7 +9,7 @@ mod mysql;
 mod postgres;
 mod sqlite;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use ripgrip_sql::{Dialect, Token, TokenKind, tokenize, unquote};
 
@@ -195,7 +195,8 @@ impl Session {
         if let Some(enter) = enter(self.engine(), schema) {
             self.exec(&enter).await?;
         }
-        let known = self.introspect().await?.schemas.into_iter().find(|known| known.name == schema);
+        let catalog = self.introspect_with(&BTreeSet::from([schema.to_owned()])).await?;
+        let known = catalog.schemas.into_iter().find(|known| known.name == schema);
         let schema = known.ok_or_else(|| DbError::query(format!("The schema {schema} does not exist")))?;
         let mut structure = Structure { engine: self.engine(), schema, objects: Vec::new(), left_out: Vec::new() };
         match self.engine() {

@@ -19,6 +19,7 @@ use crate::{DataSource, DbError, ErrorKind, PanelLayout, Result, source_folders:
 /// settings.json
 /// source_folders.json
 /// hidden_schemas.json
+/// added_schemas.json
 /// mariadb.json
 /// tabs.json
 /// consoles/<data source id>/console.sql
@@ -55,15 +56,26 @@ pub struct Console {
     pub schema: Option<String>,
 }
 
-/// The names of the hidden schemas, by the id of the data source and then of the
-/// database. Keeping the hidden ones means that a new schema shows up by itself.
-/// The hidden databases of the server are under [`DATABASES`].
-pub type HiddenSchemas = BTreeMap<Uuid, BTreeMap<Uuid, BTreeSet<String>>>;
+/// Names of schemas, by the id of the data source and then of the database. Those of the
+/// databases of a server are under [`DATABASES`].
+pub type SchemaNames = BTreeMap<Uuid, BTreeMap<Uuid, BTreeSet<String>>>;
+
+/// What the user has chosen to see in the explorer.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ShownSchemas {
+    /// Keeping the hidden ones means that a new schema shows up by itself.
+    pub hidden: SchemaNames,
+    /// Those that nobody would see otherwise, such as `information_schema`.
+    pub added: SchemaNames,
+}
+
+const HIDDEN_FILE: &str = "hidden_schemas.json";
+const ADDED_FILE: &str = "added_schemas.json";
 
 const DATABASES_FILE: &str = "databases.json";
 const SCHEMAS_FILE: &str = "schemas.json";
 
-/// Stands in [`HiddenSchemas`] where the id of a database would be.
+/// Stands in [`SchemaNames`] where the id of a database would be.
 pub const DATABASES: Uuid = Uuid::nil();
 
 /// How the window looked when the app was closed.
@@ -136,12 +148,16 @@ impl Store {
         write_quickly(&self.root.join("window.json"), &serde_json::to_string_pretty(state)?)
     }
 
-    pub fn load_hidden_schemas(&self) -> Result<HiddenSchemas> {
-        self.load_or_keep("hidden_schemas.json")
+    /// An error is returned next to them, as one of the files can still be fine.
+    pub fn load_shown_schemas(&self) -> (ShownSchemas, Option<DbError>) {
+        let (hidden, added) = (self.load_or_keep(HIDDEN_FILE), self.load_or_keep(ADDED_FILE));
+        let error = hidden.as_ref().err().or(added.as_ref().err()).cloned();
+        (ShownSchemas { hidden: hidden.unwrap_or_default(), added: added.unwrap_or_default() }, error)
     }
 
-    pub fn save_hidden_schemas(&self, hidden: &HiddenSchemas) -> Result<()> {
-        write_atomic(&self.root.join("hidden_schemas.json"), &serde_json::to_string_pretty(hidden)?)
+    pub fn save_shown_schemas(&self, shown: &ShownSchemas) -> Result<()> {
+        write_atomic(&self.root.join(HIDDEN_FILE), &serde_json::to_string_pretty(&shown.hidden)?)?;
+        write_atomic(&self.root.join(ADDED_FILE), &serde_json::to_string_pretty(&shown.added)?)
     }
 
     /// The data sources whose server has said that it is MariaDB, so that they look like that

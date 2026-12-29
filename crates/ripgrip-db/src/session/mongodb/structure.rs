@@ -1,5 +1,7 @@
 //! The databases, their collections, and what the documents in those look like.
 
+use std::collections::BTreeSet;
+
 use bson::{Bson, Document, doc};
 use futures_util::{StreamExt as _, stream};
 
@@ -36,16 +38,22 @@ impl Collection {
 }
 
 impl Connection {
-    pub async fn introspect(&mut self) -> Result<Catalog> {
-        let databases = match &self.only {
-            Some(only) => vec![only.clone()],
-            None => match self.databases().await {
-                Ok(databases) => databases.into_iter().filter(|name| !is_internal(name)).collect(),
-                // To read a database, nobody has to know what else there is.
-                Err(error) if error.message.contains("not authorized") => vec![self.database.clone()],
-                Err(error) => return Err(error),
-            },
+    /// `more` are databases that are left out unless somebody asks for them.
+    pub async fn introspect(&mut self, more: &BTreeSet<String>) -> Result<Catalog> {
+        let all = match self.databases().await {
+            Ok(databases) => databases,
+            // To read a database, nobody has to know what else there is.
+            Err(_) if self.only.is_some() => Vec::new(),
+            Err(error) if error.message.contains("not authorized") => vec![self.database.clone()],
+            Err(error) => return Err(error),
         };
+        let only = self.only.clone();
+        let is_own = |name: &String| only.as_ref().map_or(!is_internal(name), |only| only == name);
+        let (mut databases, others): (Vec<_>, Vec<_>) = all.into_iter().partition(is_own);
+        // One without a collection is not in the list yet.
+        databases.extend(only.filter(|_| databases.is_empty()));
+        let (wanted, left_out): (Vec<_>, Vec<_>) = others.into_iter().partition(|name| more.contains(name));
+        databases.extend(wanted);
         let mut places = Vec::new();
         for database in &databases {
             let collections = self.collections(database).await?;
@@ -78,7 +86,7 @@ impl Connection {
             }
         }
         schemas.iter_mut().for_each(|schema| schema.tables.sort_by(|a, b| a.name.cmp(&b.name)));
-        Ok(Catalog { default_schema: Some(self.database.clone()), schemas, ..Catalog::default() })
+        Ok(Catalog { default_schema: Some(self.database.clone()), schemas, left_out, ..Catalog::default() })
     }
 
     /// Another connection of the same kind, which only connects when it has something to do.

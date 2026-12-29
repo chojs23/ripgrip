@@ -267,6 +267,35 @@ fn a_button_chooses_which_databases_are_in_the_tree() {
 }
 
 #[test]
+#[ignore = "needs the servers of compose.yaml"]
+fn a_schema_of_the_server_is_shown_once_it_is_ticked() {
+    let mut app = Driver::open_mysql();
+    assert!(!app.lines().contains(&"performance_schema".into()));
+    app.choose_in_menu(Role::TreeItem, "server", "Choose Schemas…");
+    app.until_role(Role::CheckBox, "All Schemas");
+    app.screenshot("schemas of the server");
+    app.type_text("performance");
+    app.until_role(Role::CheckBox, "performance_schema");
+    app.key("space");
+    app.until_role(Role::TreeItem, "performance_schema");
+    app.screenshot("schemas of the server ticked");
+    app.key("enter");
+    app.open_tree_item("ripgrip");
+    app.open_tree_item("performance_schema");
+    app.open_tree_item("tables");
+    app.until_role(Role::TreeItem, "accounts");
+    app.key("secondary-q");
+
+    let mut app = Driver::start(app.folder);
+    app.open_server();
+    app.choose_in_menu(Role::TreeItem, "performance_schema", "Hide Schema");
+    app.until("the schema to go", |window| {
+        let lines = window.find_all_by_role(Role::TreeItem);
+        lines.iter().all(|line| line.label() != Some("performance_schema")).then_some(())
+    });
+}
+
+#[test]
 fn data_sources_are_copied_and_pasted() {
     let mut app = Driver::open();
     app.click_role(Role::TreeItem, "shop");

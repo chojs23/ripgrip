@@ -171,7 +171,7 @@ impl Session {
     /// Looks at the tables of `catalog`.
     pub async fn checkup(&mut self, catalog: &Catalog) -> Result<Checkup> {
         if catalog.schemas.is_empty() {
-            return Ok(check(catalog, Facts::default()));
+            return Ok(check(self.engine, catalog, Facts::default()));
         }
         let questions = match self.engine {
             Engine::Postgres => Questions {
@@ -237,7 +237,7 @@ impl Session {
         facts.partitions = partitions;
         let since = self.if_allowed(questions.since.unwrap_or_default()).await?;
         facts.since = since.first().map(|row| row.text(0)).filter(|day| !day.is_empty());
-        Ok(check(catalog, facts))
+        Ok(check(self.engine, catalog, facts))
     }
 
     async fn index_facts(&mut self, sql: &str) -> Result<Vec<IndexFacts>> {

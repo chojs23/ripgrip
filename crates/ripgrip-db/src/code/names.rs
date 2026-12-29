@@ -157,7 +157,9 @@ impl<'a> Names<'a> {
         // source that is not loaded yet.
         let schema = names.iter().rev().nth(1).map(|schema| self.outline.name(*schema));
         let has_tables = |schema: String| catalog.schema(&schema).is_some_and(|schema| !schema.tables.is_empty());
-        let is_known = schema.is_none_or(has_tables) && !catalog.schemas.is_empty();
+        let is_loaded = |schema: &String| !catalog.left_out.contains(schema);
+        let is_known = schema.map_or(catalog.default_schema.as_ref().is_none_or(is_loaded), has_tables)
+            && !catalog.schemas.is_empty();
         let is_of_server =
             ["pg_", "pragma_", "sqlite_", "#"].iter().any(|start| name.starts_with(start)) || name == "dual";
         is_known

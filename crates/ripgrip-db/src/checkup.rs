@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::{
     Catalog, Column, DbObject, Engine, ForeignKey, ObjectKind, Result, ResultSet, Table, TableKind, Value, ValueKind,
+    catalog::is_of_server,
     change::{Item, PartKind},
     complete::identifier,
     design::index_sql,
@@ -235,8 +236,9 @@ pub fn create_indexes(
     statements
 }
 
-pub(crate) fn check(catalog: &Catalog, facts: Facts) -> Checkup {
-    let tables = catalog.schemas.iter().flat_map(|schema| {
+pub(crate) fn check(engine: Engine, catalog: &Catalog, facts: Facts) -> Checkup {
+    let schemas = catalog.schemas.iter().filter(|schema| !is_of_server(engine, &schema.name));
+    let tables = schemas.flat_map(|schema| {
         let tables = schema.tables.iter().filter(|table| table.kind == TableKind::Table);
         tables.map(|table| ((schema.name.clone(), table.name.clone()), table))
     });

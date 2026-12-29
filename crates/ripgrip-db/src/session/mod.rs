@@ -20,6 +20,7 @@ mod summary;
 mod traces;
 
 use std::{
+    collections::BTreeSet,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -43,7 +44,7 @@ pub use traces::may_change_schema;
 use crate::{
     Catalog, Collector, Column, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Plan, Result, ResultSet,
     Secret, Value, Window,
-    catalog::{self, Assembler, CatalogQueries, text},
+    catalog::{self, Assembler, CatalogQueries, Scope, text},
     change,
     channels::Heard,
     cluster, design,
@@ -1365,6 +1366,11 @@ impl Session {
     }
 
     pub async fn introspect(&mut self) -> Result<Catalog> {
+        self.introspect_with(&BTreeSet::new()).await
+    }
+
+    /// Also loads these schemas of [`Catalog::left_out`].
+    pub async fn introspect_with(&mut self, more: &BTreeSet<String>) -> Result<Catalog> {
         match &mut self.driver {
             // It has no tables of its own. See [`joined::catalog`].
             Driver::Joined(_) => return Ok(Catalog::default()),
@@ -1377,7 +1383,7 @@ impl Session {
                 return catalog;
             }
             Driver::MongoDb(c) => {
-                let (started, catalog) = (Instant::now(), c.introspect().await);
+                let (started, catalog) = (Instant::now(), c.introspect(more).await);
                 if let Some(log) = &self.log {
                     log.add("// listCollections, listIndexes", started, catalog.as_ref().map(|_| Answer::Done));
                 }
@@ -1385,10 +1391,11 @@ impl Session {
             }
             _ => {}
         }
-        let queries = CatalogQueries::new(self.engine, &[], &self.database);
-        let schemas = self.rows(&queries.schemas).await?;
+        let database = self.database.clone();
+        let scope = Scope { engine: self.engine, database: &database, more };
+        let schemas = self.rows(&CatalogQueries::new(&scope, &[]).schemas).await?;
         let names: Vec<String> = schemas.iter().map(|row| text(row, 0)).collect();
-        let queries = CatalogQueries::new(self.engine, &names, &self.database);
+        let queries = CatalogQueries::new(&scope, &names);
 
         let mut assembler = Assembler::default();
         assembler.schemas(&schemas);
@@ -1427,12 +1434,12 @@ impl Session {
             assembler.routines(&self.rows(routines).await?);
         }
         let databases = match &queries.databases {
-            Some(databases) => self.rows(databases).await?.iter().map(|row| text(row, 0)).collect(),
+            Some(databases) => self.rows(databases).await?,
             None => Vec::new(),
         };
         let default = self.rows(&queries.default_schema).await?;
         let default = default.first().map(|row| text(row, 0)).filter(|name| !name.is_empty());
-        Ok(Catalog { is_mariadb, ..assembler.finish(default, databases)? })
+        Ok(Catalog { is_mariadb, ..assembler.finish(default, &databases)? })
     }
 
     pub(crate) async fn is_mariadb(&mut self) -> Result<bool> {

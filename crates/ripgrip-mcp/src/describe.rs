@@ -127,7 +127,8 @@ pub(crate) fn tables(catalog: &Catalog, engine: Engine, schema: Option<&str>, se
     if let Some(name) = &catalog.default_schema {
         let _ = writeln!(text, "Default schema: {name}");
     }
-    let others: Vec<_> = catalog.databases.iter().skip(1).map(String::as_str).collect();
+    let others = catalog.databases.iter().skip(1).filter(|name| !catalog.server_databases.contains(*name));
+    let others: Vec<_> = others.map(String::as_str).collect();
     if !others.is_empty() {
         let _ = writeln!(text, "Other databases on this server: {}", others.join(", "));
     }

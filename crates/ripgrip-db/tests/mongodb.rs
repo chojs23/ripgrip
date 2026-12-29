@@ -3,7 +3,10 @@
 //! The tests need `docker compose up -d --wait` and run with
 //! `cargo test -p ripgrip-db -- --include-ignored`.
 
-use std::time::{Duration, Instant};
+use std::{
+    collections::BTreeSet,
+    time::{Duration, Instant},
+};
 
 use ripgrip_db::{
     Collector, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, ObjectKind, Reader, ResultSet,
@@ -233,6 +236,18 @@ async fn tells_which_fields_others_have_changed() {
     let changed = [("n", Value::Number("5".into())), ("note", Value::Null)];
     let changed = changed.map(|(name, now)| OutdatedCell { place: place(name), now });
     assert_eq!(session.submit(&edits, None).await.unwrap(), Submitted::Outdated(changed.into()));
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn loads_the_databases_of_the_server_for_who_asks() {
+    let mut session = with_documents("asked", "{_id: 1}").await;
+    let catalog = session.introspect().await.unwrap();
+    assert!(catalog.schema("asked").is_some());
+    assert!(["admin", "config", "local"].iter().all(|name| catalog.left_out.iter().any(|other| other == name)));
+    let catalog = session.introspect_with(&BTreeSet::from(["local".to_owned()])).await.unwrap();
+    assert!(catalog.table(Some("local"), "startup_log").is_some_and(|(_, table)| table.columns.len() > 1));
+    assert!(catalog.left_out.iter().all(|name| name != "local"));
 }
 
 #[tokio::test]

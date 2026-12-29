@@ -8,8 +8,8 @@ use std::{
 
 use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use ripgrip_db::{
-    Catalog, Console, Credentials, DATABASES, DataSource, DbError, DbObject, Engine, ForeignKey, HiddenSchemas,
-    ObjectKind, Result, RowColors, Schema, Secret, Settings, SourceColor, Store, Table, TableNotes, VirtualKeys,
+    Catalog, Console, Credentials, DATABASES, DataSource, DbError, DbObject, Engine, ForeignKey, ObjectKind, Result,
+    RowColors, Schema, SchemaNames, Secret, Settings, ShownSchemas, SourceColor, Store, Table, TableNotes, VirtualKeys,
     complete::object_name,
     joined,
     portable::{Imported, Portable},
@@ -35,7 +35,7 @@ pub struct Workspace {
     /// Where the folders are among them.
     folders: Vec<Place>,
     states: HashMap<Uuid, SourceState>,
-    hidden_schemas: HiddenSchemas,
+    shown: ShownSchemas,
     /// The data sources with a server that is MariaDB, not MySQL.
     mariadb: BTreeSet<Uuid>,
     views: RefCell<Views>,
@@ -87,10 +87,8 @@ impl Workspace {
             Err(error) => (Vec::new(), Some(error)),
         };
         let mut errors = error.into_iter().collect::<Vec<_>>();
-        let hidden_schemas = store.load_hidden_schemas().unwrap_or_else(|error| {
-            errors.push(error);
-            HiddenSchemas::new()
-        });
+        let (shown, error) = store.load_shown_schemas();
+        errors.extend(error);
         let folders = store.load_source_folders().unwrap_or_else(|error| {
             errors.push(error);
             Vec::new()
@@ -104,7 +102,7 @@ impl Workspace {
             sources,
             folders,
             states: HashMap::new(),
-            hidden_schemas,
+            shown,
             mariadb,
             views: RefCell::default(),
         };
@@ -262,24 +260,30 @@ impl Workspace {
     /// The schemas that the user wants to see in the explorer. Completion and links
     /// between tables still know all of them.
     pub fn shown_schemas(&self, source: Uuid) -> impl Iterator<Item = &Schema> {
-        let hidden = self.hidden_schemas(source);
+        let hidden = self.names_in(&self.shown.hidden, source);
         // The tables that are joined are shown where they are.
         let catalog = self.catalog(source).filter(|_| self.source(source).is_some_and(|source| !source.joins));
         let schemas = catalog.into_iter().flat_map(|catalog| &catalog.schemas);
         schemas.filter(move |schema| hidden.is_none_or(|hidden| !hidden.contains(&schema.name)))
     }
 
-    fn hidden_schemas(&self, source: Uuid) -> Option<&BTreeSet<String>> {
-        self.hidden_schemas.get(&self.source(source)?.root())?.get(&source)
+    fn names_in<'a>(&self, names: &'a SchemaNames, source: Uuid) -> Option<&'a BTreeSet<String>> {
+        names.get(&self.source(source)?.root())?.get(&source)
     }
 
     /// Whether the user wants to see a database of this server in the explorer.
     pub fn shows_database(&self, server: Uuid, name: &str) -> bool {
-        let hidden = self.hidden_schemas.get(&server).and_then(|hidden| hidden.get(&DATABASES));
-        hidden.is_none_or(|hidden| !hidden.contains(name))
+        let is_in = |names: &SchemaNames| {
+            names.get(&server).and_then(|names| names.get(&DATABASES)).is_some_and(|names| names.contains(name))
+        };
+        match self.catalog(server).is_some_and(|catalog| catalog.server_databases.contains(name)) {
+            true => is_in(&self.shown.added),
+            false => !is_in(&self.shown.hidden),
+        }
     }
 
-    /// The names of everything that the user can choose from, and whether it is shown.
+    /// The names of everything that the user can choose from, and whether it is shown. What is only shown to somebody
+    /// who asks for it comes last.
     pub fn choices(&self, source: Uuid, part: Part) -> Vec<(&str, bool)> {
         let Some(catalog) = self.catalog(source) else { return Vec::new() };
         match part {
@@ -287,14 +291,20 @@ impl Workspace {
                 catalog.databases.iter().map(|name| (&**name, self.shows_database(source, name))).collect()
             }
             Part::Schemas => {
-                let hidden = self.hidden_schemas(source);
-                let is_shown = |name: &str| hidden.is_none_or(|hidden| !hidden.contains(name));
-                catalog.schemas.iter().map(|schema| (&*schema.name, is_shown(&schema.name))).collect()
+                let is_in = |names, name: &str| self.names_in(names, source).is_some_and(|names| names.contains(name));
+                let is_added = |name: &str| is_in(&self.shown.added, name);
+                let schemas = catalog.schemas.iter().map(|schema| &*schema.name);
+                // One that is loaded now stays where it was, as it can be the first of several that the user ticks.
+                let (mut others, own): (Vec<_>, Vec<_>) = schemas.partition(|name| is_added(name));
+                others.extend(catalog.left_out.iter().map(String::as_str));
+                others.sort_unstable();
+                let own = own.into_iter().map(|name| (name, !is_in(&self.shown.hidden, name)));
+                own.chain(others.into_iter().map(|name| (name, is_added(name)))).collect()
             }
         }
     }
 
-    /// Shows some databases or schemas in the explorer, or hides them.
+    /// Shows some databases or schemas in the explorer, or hides them. Loads those that are not there yet.
     pub fn show(
         &mut self,
         source: Uuid,
@@ -305,15 +315,35 @@ impl Workspace {
     ) -> Result<()> {
         let Some(root) = self.source(source).map(DataSource::root) else { return Ok(()) };
         let id = if part == Part::Databases { DATABASES } else { source };
-        let hidden = self.hidden_schemas.entry(root).or_default().entry(id).or_default();
+        let hidden = self.shown.hidden.entry(root).or_default().entry(id).or_default();
+        let added = self.shown.added.entry(root).or_default().entry(id).or_default();
+        let Some(state) = self.states.get_mut(&source) else { return Ok(()) };
+        let is_loading = state.is_loading();
+        let Some(catalog) = &mut state.catalog else { return Ok(()) };
+        let mut has_to_load = false;
         for name in names {
+            match (part, show) {
+                (Part::Schemas, true) if catalog.left_out.contains(&name) => has_to_load |= added.insert(name.clone()),
+                (Part::Databases, true) if catalog.server_databases.contains(&name) => _ = added.insert(name.clone()),
+                (Part::Schemas, false) if added.remove(&name) => {
+                    Arc::make_mut(catalog).leave_out(&name);
+                    // What is on its way still has it.
+                    has_to_load |= is_loading;
+                }
+                (Part::Databases, false) => _ = added.remove(&name),
+                _ => {}
+            }
             match show {
                 true => hidden.remove(&name),
                 false => hidden.insert(name),
             };
         }
         cx.notify();
-        self.store.save_hidden_schemas(&self.hidden_schemas)
+        let saved = self.store.save_shown_schemas(&self.shown);
+        if has_to_load {
+            self.refresh(source, cx);
+        }
+        saved
     }
 
     pub fn table(&self, source: Uuid, schema: &str, table: &str) -> Option<&Table> {
@@ -428,17 +458,17 @@ impl Workspace {
 
     /// What can go to another computer.
     pub fn portable(&self, settings: &Settings) -> Result<Portable> {
-        Portable::collect(&self.store, settings, &self.sources, &self.hidden_schemas)
+        Portable::collect(&self.store, settings, &self.sources, &self.shown)
     }
 
     /// Adds what has come from another computer. The caller saves the settings.
     pub fn import(&mut self, new: Portable, settings: &mut Settings, cx: &mut Context<Self>) -> Result<Imported> {
-        let added = new.add_to(&self.store, settings, &mut self.sources, &mut self.hidden_schemas);
+        let added = new.add_to(&self.store, settings, &mut self.sources, &mut self.shown);
         self.sources_changed();
         cx.notify();
         // Also after an error, as a part of it may be there.
         self.save_sources()?;
-        self.store.save_hidden_schemas(&self.hidden_schemas)?;
+        self.store.save_shown_schemas(&self.shown)?;
         for id in self.sources.iter().map(|source| source.id).collect::<Vec<_>>() {
             self.load_consoles(id)?;
         }
@@ -465,9 +495,10 @@ impl Workspace {
             true => self.store.save_mariadb(&self.mariadb).and(forgotten),
             false => forgotten,
         };
-        let forgotten = match self.hidden_schemas.remove(&id) {
-            Some(_) => self.store.save_hidden_schemas(&self.hidden_schemas).and(forgotten),
-            None => forgotten,
+        let (hidden, added) = (self.shown.hidden.remove(&id), self.shown.added.remove(&id));
+        let forgotten = match hidden.is_some() || added.is_some() {
+            true => self.store.save_shown_schemas(&self.shown).and(forgotten),
+            false => forgotten,
         };
         self.save_sources().and(forgotten)
     }
@@ -483,7 +514,8 @@ impl Workspace {
             self.sources_changed();
             return cx.notify();
         }
-        let job = self.backend.introspect(source);
+        let added = self.names_in(&self.shown.added, id).cloned().unwrap_or_default();
+        let job = self.backend.introspect(source, added);
         let row_colors = self.store.notes_of(source).unwrap_or_default();
         let workspace = cx.weak_entity();
         let stop = move |cx: &mut App| {
