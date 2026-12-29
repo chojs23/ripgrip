@@ -25,6 +25,7 @@ use crate::{
         tab::{self, Tab},
     },
     console_session::ConsoleSession,
+    editor::Level,
     keys::bind,
     language::tr,
     output_panel::Entry,
@@ -295,9 +296,8 @@ impl MainWindow {
             Panel::Explorer | Panel::Files | Panel::Bookmarks | Panel::Structure | Panel::Output => None,
             Panel::Problems => self.tabs.active().and_then(|tab| tab.editor(cx)).and_then(|editor| {
                 match editor.read(cx).worst_finding()? {
-                    None => Some(colors.danger),
-                    Some(false) => Some(colors.warning),
-                    Some(true) => None,
+                    Level::Hint => None,
+                    level => Some(level.look(&colors).1),
                 }
             }),
             Panel::Notifications => match self.notifications.read(cx).unread() {

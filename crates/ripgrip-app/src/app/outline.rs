@@ -230,11 +230,7 @@ fn of_table(table: &Table, colors: &Palette) -> Vec<Line> {
 }
 
 fn of_finding(finding: Finding, colors: &Palette) -> Line {
-    let (icon, tint) = match finding.is_hint {
-        None => (IconName::CircleX, colors.danger),
-        Some(false) => (IconName::TriangleAlert, colors.warning),
-        Some(true) => (IconName::Lightbulb, colors.text_muted),
-    };
+    let (icon, tint) = finding.level.look(colors);
     let (line, column) = finding.at;
     Line {
         icon,

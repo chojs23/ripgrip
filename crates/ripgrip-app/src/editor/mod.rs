@@ -12,6 +12,7 @@ mod highlight;
 mod language;
 mod lines;
 mod marks;
+mod overview;
 mod pinned;
 mod places;
 mod problems;
@@ -66,7 +67,7 @@ pub use self::{
     field::{ClauseField, FieldEvent},
     highlight::{colored, runs},
     places::Places,
-    problems::Finding,
+    problems::{Finding, Level},
     ran::Outcome,
 };
 use crate::{
@@ -200,6 +201,8 @@ pub struct SqlEditor {
     choices: Choices,
     /// Fills the places where the name at the caret is used.
     usages: RangeDecorationCollection,
+    /// The lines with these places, and where they are there.
+    used_lines: Vec<(usize, usize)>,
     /// Fills the bracket at the caret and the one that belongs to it.
     brackets: RangeDecorationCollection,
     /// Counts the changes of the text.
@@ -325,6 +328,7 @@ impl SqlEditor {
             framed: Vec::new(),
             choices: Choices::new(chosen, cx),
             usages,
+            used_lines: Vec::new(),
             brackets,
             version: 0,
             marked: None,
@@ -793,6 +797,8 @@ impl SqlEditor {
         let fill = |place: Range<usize>| RangeDecoration::new(place).with_style(RangeDecorationStyle::Fill);
         // A name that is used only once needs no attention.
         let usages = usages.filter(|places| places.len() > 1).unwrap_or_default();
+        let text = self.state.read(cx).text();
+        self.used_lines = usages.iter().map(|place| (text.offset_to_point(place.start).row, place.start)).collect();
         self.usages.set(usages.into_iter().map(|place| fill(place).with_color(color)).collect(), cx);
         let color = palette(cx).bracket;
         self.brackets.set(brackets.into_iter().flatten().map(|place| fill(place).with_color(color)).collect(), cx);
@@ -1153,6 +1159,13 @@ impl Render for SqlEditor {
             .children(self.drop_mark(cx))
             .children(self.choice_list(cx));
         // The keys of the editor are not for the results in it.
-        div().relative().size_full().child(text).children(self.below(cx)).children(self.pinned(cx))
+        div()
+            .relative()
+            .size_full()
+            .child(text)
+            .children(self.below(cx))
+            .children(self.pinned(cx))
+            .children(self.overview(cx))
+            .children(self.problem_counts(cx))
     }
 }

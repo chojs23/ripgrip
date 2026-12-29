@@ -6,9 +6,11 @@ use crate::{
     action::Action,
     language::{self, tr},
     settings::{self, settings},
+    theme::Palette,
 };
 use gpui_kit::{
-    App, Context, Task, Window,
+    App, Context, Hsla, Task, Window,
+    assets::IconName,
     component::{
         highlighter::{Diagnostic, DiagnosticSeverity},
         input::RopeExt as _,
@@ -28,14 +30,38 @@ const SMALL: usize = 50_000;
 /// How long typing has to pause before a long text is looked at.
 pub const PAUSE: Duration = Duration::from_millis(400);
 
+/// How bad a problem is, with the worst first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Level {
+    /// The last run has failed there.
+    Error,
+    Warning,
+    Hint,
+}
+
+impl Level {
+    pub const ALL: [Level; 3] = [Level::Error, Level::Warning, Level::Hint];
+
+    fn of(problem: &Problem) -> Self {
+        if problem.is_hint { Level::Hint } else { Level::Warning }
+    }
+
+    pub fn look(self, colors: &Palette) -> (IconName, Hsla) {
+        match self {
+            Level::Error => (IconName::CircleX, colors.danger),
+            Level::Warning => (IconName::TriangleAlert, colors.warning),
+            Level::Hint => (IconName::Lightbulb, colors.text_muted),
+        }
+    }
+}
+
 /// Something wrong with the text, and where.
 pub struct Finding {
     pub start: usize,
     /// The line and the column, both from 1.
     pub at: (u32, u32),
     pub message: String,
-    /// `None` for an error of the last run.
-    pub is_hint: Option<bool>,
+    pub level: Level,
 }
 
 #[derive(Default)]
@@ -46,6 +72,10 @@ pub struct Problems {
     /// The structure that the text was checked with.
     pub catalog: Option<Arc<Catalog>>,
     check: Option<Task<()>>,
+    /// How many there are of each [`Level`].
+    pub counts: [usize; 3],
+    /// The lines with problems, with the place and the level of the worst one there.
+    pub lines: Vec<(usize, usize, Level)>,
     /// Counts the changes of the first two.
     version: usize,
 }
@@ -126,14 +156,13 @@ impl SqlEditor {
     pub fn findings(&self, cx: &App) -> Vec<Finding> {
         let Problems { found, error, .. } = &self.problems;
         let text = self.state.read(cx).text();
-        let finding = |start: usize, message: &str, is_hint| {
+        let finding = |start: usize, message: &str, level| {
             let place = text.offset_to_position(start);
             let message = language::message(message).into_owned();
-            Finding { start, at: (place.line + 1, place.character + 1), message, is_hint }
+            Finding { start, at: (place.line + 1, place.character + 1), message, level }
         };
-        let errors = error.iter().map(|(range, message)| finding(range.start, message, None));
-        let warnings =
-            found.iter().map(|problem| finding(problem.range.start, &problem.message, Some(problem.is_hint)));
+        let errors = error.iter().map(|(range, message)| finding(range.start, message, Level::Error));
+        let warnings = found.iter().map(|problem| finding(problem.range.start, &problem.message, Level::of(problem)));
         let mut all: Vec<_> = errors.chain(warnings).collect();
         all.sort_by_key(|finding| finding.start);
         all
@@ -143,11 +172,25 @@ impl SqlEditor {
         self.problems.version
     }
 
-    /// What [`Finding::is_hint`] is for the worst of them. A long script can have thousands, and
-    /// this is asked for every frame.
-    pub fn worst_finding(&self) -> Option<Option<bool>> {
-        let Problems { found, error, .. } = &self.problems;
-        error.iter().map(|_| None).chain(found.iter().map(|problem| Some(problem.is_hint))).min()
+    pub fn worst_finding(&self) -> Option<Level> {
+        Level::ALL.into_iter().zip(self.problems.counts).find(|(_, count)| *count > 0).map(|(level, _)| level)
+    }
+
+    /// A long script can have thousands of problems, and these are asked for in every frame.
+    fn count_problems(&mut self, cx: &App) {
+        let text = self.state.read(cx).text();
+        let Problems { found, error, counts, lines, .. } = &mut self.problems;
+        let errors = error.iter().map(|(range, _)| (range.start, Level::Error));
+        let all = errors.chain(found.iter().map(|problem| (problem.range.start, Level::of(problem))));
+        *counts = [0; 3];
+        *lines = all
+            .map(|(start, level)| {
+                counts[level as usize] += 1;
+                (text.offset_to_point(start).row, start, level)
+            })
+            .collect();
+        lines.sort_unstable_by_key(|(line, start, level)| (*line, *level, *start));
+        lines.dedup_by_key(|(line, ..)| *line);
     }
 
     /// Goes to the next place with a problem, or to the one before, and says what it is.
@@ -185,6 +228,7 @@ impl SqlEditor {
 
     fn mark_problems(&mut self, cx: &mut Context<Self>) {
         self.problems.version += 1;
+        self.count_problems(cx);
         let Problems { found, error, .. } = &self.problems;
         let severity = |problem: &Problem| match problem.is_hint {
             true => DiagnosticSeverity::Hint,

@@ -410,3 +410,14 @@ fn the_list_stays_when_a_name_is_typed_to_its_end() {
     app.screenshot("run while the list is open");
     assert_eq!(app.copy_all(), "select * from customers\nwhere city = 'Oslo' and vip");
 }
+
+#[test]
+fn the_edge_of_the_editor_leads_to_the_problems() {
+    let mut app = Driver::open_editor("|SELECT nme FROM customers;\n\nSELCET 1;\n\nDELETE FROM orders;");
+    app.until_role(Role::Button, "Next Problem");
+    app.screenshot("problems counted");
+    app.click_role(Role::Button, "Next Problem");
+    app.click_role(Role::Button, "Next Problem");
+    app.until_label("There is no command SELCET.");
+    app.until_label("3:1");
+}

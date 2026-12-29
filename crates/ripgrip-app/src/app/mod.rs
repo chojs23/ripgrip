@@ -48,7 +48,7 @@ use ripgrip_db::{
 };
 use uuid::Uuid;
 
-pub use commands::{Back, Explain, FindInData, NewConsole, OpenCsvFormats, OpenMcpServer, Reload};
+pub use commands::{Back, Explain, FindInData, NewConsole, OpenCsvFormats, OpenMcpServer, Reload, ShowProblems};
 pub use paths::{files_in_arguments, files_in_urls, open_files};
 pub use windows::Windows;
 
