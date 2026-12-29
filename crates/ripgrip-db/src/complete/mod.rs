@@ -217,10 +217,14 @@ fn complete_with(
     let prefix = unquote(typed).trim_start_matches(['"', '`', '[']).to_lowercase();
     let case = Case::of(text, &context.prefix, engine);
 
-    let in_query = (engine != Engine::DynamoDb && !matches!(context.expected, Expected::Nothing | Expected::Statement))
+    let is_apart = matches!(context.expected, Expected::Nothing | Expected::Statement | Expected::Database);
+    let in_query = (engine != Engine::DynamoDb && !is_apart)
         .then(|| query::candidates(catalog, engine, text, &context, case))
         .flatten();
-    let (mut found, letters) = in_query.unwrap_or_else(|| (by_context(catalog, own, engine, text, &context, case), 1));
+    let (mut found, letters) = in_query.unwrap_or_else(|| {
+        let letters = usize::from(context.expected != Expected::Database);
+        (by_context(catalog, own, engine, text, &context, case), letters)
+    });
     // Inside of a statement they only come when somebody types them. The names there matter more.
     if matches!(context.expected, Expected::Relation | Expected::Expression) && !prefix.is_empty() {
         found.extend(templates::own(own).filter(|template| template.label.to_lowercase().starts_with(&prefix)));
@@ -291,7 +295,7 @@ fn by_context(
                 }
             }
         }
-        Expected::Nothing => {}
+        Expected::Database | Expected::Nothing => {}
     }
     found
 }
@@ -434,6 +438,17 @@ fn from_catalog(found: &mut Vec<Candidate>, catalog: &Catalog, engine: Engine, c
                     found.push(named(engine, relation.label(), CandidateKind::Table, detail));
                 }
             }
+        }
+        Expected::Database => {
+            let names: Vec<&String> = match engine {
+                Engine::Mysql => catalog.schema_names().collect(),
+                _ => catalog.databases.iter().collect(),
+            };
+            // PostgreSQL has databases too, but no `USE`.
+            let has_use = !matches!(engine, Engine::Postgres | Engine::Sqlite);
+            found.extend(
+                names.into_iter().filter(|_| has_use).map(|name| named(engine, name, CandidateKind::Schema, "")),
+            );
         }
         Expected::Statement | Expected::Nothing => {}
     }

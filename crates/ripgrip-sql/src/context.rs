@@ -25,6 +25,8 @@ pub enum Expected {
     /// Whatever belongs to this qualifier: columns of a table or alias, or the
     /// tables of a schema.
     Member(String),
+    /// What a session can go into, after `USE`.
+    Database,
     /// Columns, functions and keywords.
     Expression,
     /// The start of a statement.
@@ -67,7 +69,13 @@ pub fn completion_context(text: &str, offset: usize, dialect: Dialect) -> Comple
     };
     let preceding: Vec<Token> = all.iter().filter(|t| !t.is_trivia() && t.end <= prefix.start).copied().collect();
 
-    let expected = if in_literal { Expected::Nothing } else { expected(before, &preceding) };
+    // `FROM t USE INDEX (…)` has the same word, but not at its start.
+    let is_use = |last: &Token| last.start == statement.start && before[last.range()].eq_ignore_ascii_case("USE");
+    let expected = match preceding.last() {
+        _ if in_literal => Expected::Nothing,
+        Some(last) if is_use(last) => Expected::Database,
+        _ => expected(before, &preceding),
+    };
     CompletionContext {
         prefix,
         expected,

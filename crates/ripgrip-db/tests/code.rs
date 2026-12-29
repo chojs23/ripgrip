@@ -940,6 +940,26 @@ fn offers_the_function_of_the_default_schema_first() {
 }
 
 #[test]
+fn offers_what_a_session_can_go_into() {
+    let catalog = Catalog {
+        left_out: vec!["mysql".into()],
+        databases: vec!["crm".into(), "my-shop".into(), "master".into()],
+        ..shop()
+    };
+    let used = |engine: Engine, text: &str| -> Vec<String> {
+        let (text, offset) = at_caret(text);
+        let completion = complete(Some(&catalog), &[], engine, &text, offset);
+        assert_eq!(completion.letters, 0);
+        completion.candidates.into_iter().map(|candidate| candidate.insert).collect()
+    };
+    assert_eq!(used(Engine::Mysql, "select 1;\nuse |"), ["public", "mysql"]);
+    assert_eq!(used(Engine::Mysql, "USE my|;\nselect 1"), ["mysql"]);
+    assert_eq!(used(Engine::MongoDb, "use my|"), ["mysql"]);
+    assert_eq!(used(Engine::SqlServer, "select 1\ngo\nuse |"), ["crm", "[my-shop]", "master"]);
+    assert_eq!(used(Engine::Cockroach, "use my|"), ["\"my-shop\""]);
+}
+
+#[test]
 fn offers_the_next_words_and_whole_statements() {
     assert_eq!(offered("SELECT * |")[0], "FROM");
     assert_eq!(offered("select * from orders wh|")[0], "where");

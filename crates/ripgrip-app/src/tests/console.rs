@@ -363,6 +363,20 @@ fn a_statement_that_ran_keeps_a_mark_and_its_time_until_it_is_edited() {
 
 #[test]
 #[ignore = "needs the servers of compose.yaml"]
+fn use_completes_every_schema_of_the_server() {
+    let mut app = Driver::open_mysql();
+    app.key("secondary-shift-l");
+    app.until_label("SQL");
+    app.type_text("use ");
+    app.until_label("information_schema");
+    app.screenshot("use");
+    app.type_text("perf");
+    app.key("tab");
+    assert_eq!(app.copy_all(), "use performance_schema");
+}
+
+#[test]
+#[ignore = "needs the servers of compose.yaml"]
 fn a_console_runs_in_the_schema_that_was_chosen_for_it() {
     let mut app = Driver::open_postgres();
     // The menu opens at the current schema, and other tests leave many on the server.

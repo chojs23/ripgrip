@@ -256,8 +256,8 @@ pub fn complete(catalog: Option<&Catalog>, own: &[Template], text: &str, offset:
         let built_in = STATEMENTS.iter().filter(|(name, _)| !is_replaced(name));
         found.extend(built_in.map(|(name, text)| templates::shape(name, text)));
     } else if place.word(0) == "use" && place.before.len() == 1 {
-        let schemas = catalog.into_iter().flat_map(|catalog| &catalog.schemas);
-        found.extend(schemas.map(|schema| Candidate::new(&schema.name, &schema.name, CandidateKind::Schema)));
+        let names = catalog.into_iter().flat_map(Catalog::schema_names);
+        found.extend(names.map(|name| Candidate::new(name, name, CandidateKind::Schema)));
         letters = 0;
     } else if place.word(0) == "." && !in_text {
         letters = 0;
@@ -281,7 +281,7 @@ pub fn complete(catalog: Option<&Catalog>, own: &[Template], text: &str, offset:
         if in_text && matches!(method, "getSiblingDB" | "getCollection") {
             let names: Vec<&String> = match (method, database) {
                 ("getCollection", Some(schema)) => schema.tables.iter().map(|table| &table.name).collect(),
-                _ => catalog.into_iter().flat_map(|catalog| &catalog.schemas).map(|schema| &schema.name).collect(),
+                _ => catalog.into_iter().flat_map(Catalog::schema_names).collect(),
             };
             let kind = if method == "getCollection" { CandidateKind::Table } else { CandidateKind::Schema };
             found.extend(names.into_iter().map(|name| Candidate::new(name, name, kind)));
