@@ -24,11 +24,12 @@ pub fn bind(key: &str, action: impl Action, context: Option<&str>, cx: &mut App)
 }
 
 /// In these, one thing is chosen from a list: those that drop down, menus, and those below a field.
-const LISTS: [&str; 7] = [
+const LISTS: [&str; 8] = [
     "List",
     "PopupMenu",
     "SourceList",
     "UsedFilters",
+    "RunChoices",
     "SearchList > Input",
     "ExplorerFind > Input",
     "SqlEditor > Input",

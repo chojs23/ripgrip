@@ -36,14 +36,14 @@ use crate::{
     concerns::{self, Concerns, agree},
     console_session::{ConsoleSession, User},
     data_view::Look,
-    editor::{Changed, Outcome, PlaceId, SqlEditor},
+    editor::{Changed, Outcome, PlaceId, RunChoice, SqlEditor},
     files::SqlFile,
     journal::Journal,
     language::{self, counted, time_span, tr},
     log_lines::LogKind,
     output::{Output, Pane},
     parameters::{Answers, ParameterDialog},
-    pick_dialog::{PickRow, one_line, pick},
+    pick_dialog::one_line,
     plan_view::PlanView,
     results::{ResultRequest, ResultView, answer, exported},
     settings::{self, settings},
@@ -821,20 +821,24 @@ impl ConsoleTab {
         if choices.len() < 2 {
             return choices.into_iter().for_each(|(_, parts)| then(self, parts, window, cx));
         }
-        let row = |(scope, parts): &(RunScope, Vec<Part>)| PickRow {
+        let row = |(scope, parts): &(RunScope, Vec<Part>)| RunChoice {
             title: one_line(&parts[0].sql),
+            places: parts.iter().map(Part::range).collect(),
             note: match scope {
                 RunScope::Query => tr!("query").into(),
                 RunScope::Rest => tr!("to the end: {count}", count = counted(parts.len(), "statement")).into(),
                 RunScope::Everything => tr!("everything: {count}", count = counted(parts.len(), "statement")).into(),
-                RunScope::Statement | RunScope::Ask => tr!("statement").into(),
+                RunScope::Statement | RunScope::StatementOrQuery | RunScope::Ask => tr!("statement").into(),
             },
         };
         let rows = choices.iter().map(row).collect();
+        let whole = choices.iter().position(|(scope, _)| *scope == RunScope::Statement).unwrap_or(0);
         let tab = cx.weak_entity();
-        pick(tr!("Choose What to Execute"), tr!("Words of the SQL"), rows, 0, window, cx, move |index, window, cx| {
-            let parts = choices[index].1.clone();
-            let _ = tab.update(cx, |tab, cx| then(tab, parts, window, cx));
+        self.editor.update(cx, |editor, cx| {
+            editor.choose_run(rows, whole, window, cx, move |index, window, cx| {
+                let parts = choices[index].1.clone();
+                let _ = tab.update(cx, |tab, cx| then(tab, parts, window, cx));
+            });
         });
     }
 

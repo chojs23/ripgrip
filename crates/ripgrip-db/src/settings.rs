@@ -103,8 +103,12 @@ pub enum Language {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum RunScope {
-    /// The statement at the caret.
+    /// The statement at the caret. In a query that is only a part of it, the user picks one of the two.
+    // An older version has saved the name of its default, which was the next one.
     #[default]
+    #[serde(alias = "statement")]
+    StatementOrQuery,
+    #[serde(rename = "whole-statement")]
     Statement,
     /// The innermost query around the caret.
     Query,

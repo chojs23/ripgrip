@@ -2,6 +2,7 @@
 
 mod below;
 mod changes;
+mod choices;
 mod columns;
 mod dropped;
 mod field;
@@ -50,6 +51,7 @@ use uuid::Uuid;
 
 use self::{
     below::Below,
+    choices::Choices,
     columns::{Columns, SelectColumns},
     highlight::{Folds, LONG_STATEMENT, highlight},
     language::{IN_DATABASE, SqlLanguage, Typed},
@@ -60,6 +62,7 @@ use self::{
 };
 pub use self::{
     below::PlaceId,
+    choices::RunChoice,
     field::{ClauseField, FieldEvent},
     highlight::{colored, runs},
     places::Places,
@@ -130,6 +133,7 @@ pub fn bind_keys(cx: &mut App) {
     bind("up", Choice::Previous, Some("SqlEditor > Input"), cx);
     bind("down", Choice::Next, Some("SqlEditor > Input"), cx);
     field::bind_keys(cx);
+    choices::bind_keys(cx);
     let in_columns = Some("SqlColumns > Input");
     bind("shift-up", SelectColumns::Up, in_columns, cx);
     bind("shift-down", SelectColumns::Down, in_columns, cx);
@@ -191,8 +195,9 @@ pub fn commands() -> Vec<Command> {
 pub struct SqlEditor {
     state: Entity<EditorState>,
     language: SqlLanguage,
-    /// The statement that Execute would run.
-    framed: Option<Range<usize>>,
+    /// The statement at the caret, and the query in it if Execute can also run that alone.
+    framed: Vec<Range<usize>>,
+    choices: Choices,
     /// Fills the places where the name at the caret is used.
     usages: RangeDecorationCollection,
     /// Counts the changes of the text.
@@ -277,7 +282,7 @@ impl SqlEditor {
         });
         let mut decorations =
             || state.update(cx, |state, cx| state.create_range_decorations_collection(Vec::new(), cx));
-        let (usages, later) = (decorations(), decorations());
+        let (usages, later, chosen) = (decorations(), decorations(), decorations());
         let marks = state.update(cx, |state, cx| state.create_gutter_decorations_collection(Vec::new(), cx));
         let changed = cx.subscribe(&state, |editor, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
@@ -288,6 +293,7 @@ impl SqlEditor {
                 editor.follow_marks(cx);
                 editor.follow_outcomes(cx);
                 editor.follow_caret(cx);
+                editor.close_choices(cx);
                 editor.check_new_text(cx);
                 cx.emit(Changed);
             }
@@ -314,7 +320,8 @@ impl SqlEditor {
         let mut editor = Self {
             state,
             language,
-            framed: None,
+            framed: Vec::new(),
+            choices: Choices::new(chosen, cx),
             usages,
             version: 0,
             marked: None,
@@ -643,9 +650,13 @@ impl SqlEditor {
             }
             RunScope::Rest => vec![(scope, rest)],
             RunScope::Everything => vec![(scope, from(0))],
-            RunScope::Ask => {
+            RunScope::StatementOrQuery | RunScope::Ask => {
                 let queries = queries_at(text, caret, dialect).into_iter().map(|query| (RunScope::Query, vec![query]));
                 let mut choices: Vec<_> = queries.collect();
+                if scope == RunScope::StatementOrQuery {
+                    choices.push((RunScope::Statement, vec![current]));
+                    return choices;
+                }
                 let all: Vec<_> = from(0);
                 let is_more = rest.len() < all.len() && rest != [current.clone()];
                 choices.push((RunScope::Statement, vec![current]));
@@ -762,10 +773,13 @@ impl SqlEditor {
             }),
             false => Some(same_as(script.source(), selection)),
         };
-        let query = range.as_ref().filter(|_| settings::settings(cx).run_scope == RunScope::Query);
-        let query = query.and_then(|_| queries_at(&around.text, caret, self.dialect()).into_iter().next());
-        let range = query.map(|query| around.in_script(query)).or(range);
         let range = range.filter(|range| is_runnable(&script.text()[range.clone()], self.dialect()));
+        let scope = settings::settings(cx).run_scope;
+        let runs_queries = matches!(scope, RunScope::StatementOrQuery | RunScope::Query | RunScope::Ask);
+        let query = range.as_ref().filter(|_| runs_queries && around.text.len() <= LONG_STATEMENT);
+        let query = query.and_then(|_| queries_at(&around.text, caret, self.dialect()).into_iter().next());
+        let query = query.map(|query| around.in_script(query));
+        let range = range.filter(|_| query.is_none() || scope != RunScope::Query);
         drop(around);
         drop(script);
         let color = palette(cx).usage;
@@ -773,7 +787,7 @@ impl SqlEditor {
         // A name that is used only once needs no attention.
         let usages = usages.filter(|places| places.len() > 1).unwrap_or_default();
         self.usages.set(usages.into_iter().map(|place| fill(place).with_color(color)).collect(), cx);
-        self.framed = range;
+        self.framed = range.into_iter().chain(query).collect();
     }
 
     /// Describes the name at the caret, or the function whose arguments are being written.
@@ -1127,7 +1141,8 @@ impl Render for SqlEditor {
             .on_drop(cx.listener(Self::on_names_dropped))
             .children(self.frame(cx))
             .children(self.times(cx))
-            .children(self.drop_mark(cx));
+            .children(self.drop_mark(cx))
+            .children(self.choice_list(cx));
         // The keys of the editor are not for the results in it.
         div().relative().size_full().child(text).children(self.below(cx)).children(self.pinned(cx))
     }

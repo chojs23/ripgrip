@@ -1,4 +1,4 @@
-//! Draws one frame around the whole statement that Execute would run.
+//! Draws a frame around the whole statement at the caret, and one around the query in it that can run alone.
 //!
 //! The library can frame a range too, but it follows the end of each line, and it cuts off what
 //! lies left of the first letter, which is where the left side has to be.
@@ -116,15 +116,22 @@ fn paint_side((from, to): (Point<Pixels>, Point<Pixels>), color: Hsla, window: &
 
 impl SqlEditor {
     pub(super) fn frame(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
-        let statement = self.framed.clone()?;
-        let (state, color) = (self.state.clone(), palette(cx).success.opacity(0.7));
+        let framed = self.framed.clone();
+        if framed.is_empty() {
+            return None;
+        }
+        let (state, color) = (self.state.clone(), palette(cx).success);
         let paint = move |area, (), window: &mut Window, cx: &mut gpui_kit::App| {
             let state = state.read(cx);
             let Some(text) = text_area(state, area) else { return };
-            let Some(outline) = Outline::of(&statement, state, text) else { return };
             let shown = Bounds::from_corners(text.origin - point(px(1.), px(0.)), text.bottom_right());
             window.with_content_mask(Some(ContentMask { bounds: shown }), |window| {
-                outline.sides(text).into_iter().for_each(|side| paint_side(side, color, window));
+                for (index, place) in framed.iter().enumerate() {
+                    // The innermost one is what the user looks at.
+                    let color = color.opacity(if index + 1 == framed.len() { 0.7 } else { 0.35 });
+                    let sides = Outline::of(place, state, text).map(|outline| outline.sides(text));
+                    sides.into_iter().flatten().for_each(|side| paint_side(side, color, window));
+                }
             });
         };
         Some(canvas(|_, _, _| (), paint).absolute().inset_0())

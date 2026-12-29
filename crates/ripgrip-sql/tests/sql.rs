@@ -1,8 +1,8 @@
 use ripgrip_sql::{
     Bound, Dialect, Edit, Expected, Letters, LineChange, Lines, LiveScript, Meaning, ParameterStyles, Place, Splitter,
     Style, TokenKind, completion_context, delete_lines, duplicate, folds, format, inspect, join_lines, meaning_at,
-    move_lines, parameters, partiql, redis_arguments, reverse_lines, single_table, sort_lines, split, split_part,
-    statement_at, toggle_block_comment, toggle_case, toggle_comment, tokenize,
+    move_lines, parameters, partiql, queries_at, redis_arguments, reverse_lines, single_table, sort_lines, split,
+    split_part, statement_at, toggle_block_comment, toggle_case, toggle_comment, tokenize,
 };
 
 fn statements(text: &str, dialect: Dialect) -> Vec<&str> {
@@ -252,6 +252,26 @@ fn finds_the_statement_at_the_caret() {
     assert_eq!(at(9), "select 1");
     assert_eq!(at(12), "select 2");
     assert_eq!(at(text.len()), "select 2");
+}
+
+#[test]
+fn finds_the_queries_around_the_caret() {
+    let around = |marked: &str| -> Vec<String> {
+        let text = marked.replace('|', "");
+        let queries = queries_at(&text, marked.find('|').unwrap(), Dialect::Postgres);
+        queries.into_iter().map(|query| text[query].to_owned()).collect()
+    };
+    let none: [&str; 0] = [];
+    assert_eq!(
+        around("SELECT * FROM (SELECT a FROM t WHERE a IN (|SELECT b FROM u)) x"),
+        ["SELECT b FROM u", "SELECT a FROM t WHERE a IN (SELECT b FROM u)"]
+    );
+    assert_eq!(around("SELECT * FROM (SELECT 1)| x"), none);
+    assert_eq!(around("WITH a AS (SELECT |1) SELECT * FROM a"), ["SELECT 1"]);
+    assert_eq!(around("SELECT 1 UNION ALL SELECT |2 ORDER BY 1"), ["SELECT 2"]);
+    assert_eq!(around("INSERT INTO t (a) SELECT |1"), ["SELECT 1"]);
+    assert_eq!(around("INSERT INTO t (a) SELECT 1|"), none);
+    assert_eq!(around("WITH a AS (SELECT 1) INSERT INTO t SELECT |* FROM a"), none);
 }
 
 #[test]

@@ -279,8 +279,16 @@ const OTHERS: [Item; 33] = [
         label: "Without a selection, Execute runs",
         words: "caret cursor statement subquery script whole ask",
         control: |_, label, cx| {
-            let options = [RunScope::Statement, RunScope::Query, RunScope::Rest, RunScope::Everything, RunScope::Ask];
+            let options = [
+                RunScope::StatementOrQuery,
+                RunScope::Statement,
+                RunScope::Query,
+                RunScope::Rest,
+                RunScope::Everything,
+                RunScope::Ask,
+            ];
             let name = |scope| match scope {
+                RunScope::StatementOrQuery => tr!("The statement, or ask in a subquery").into(),
                 RunScope::Statement => tr!("The statement at the caret").into(),
                 RunScope::Query => tr!("The innermost query at the caret").into(),
                 RunScope::Rest => tr!("From the caret to the end").into(),

@@ -174,6 +174,21 @@ fn a_part_of_the_sql_can_be_picked_to_run() {
 }
 
 #[test]
+fn in_a_subquery_execute_asks_what_to_run() {
+    let mut app = Driver::open_editor(
+        "SELECT 1 AS one;\n\nSELECT count(*) AS big\nFROM (\n    SELECT *\n    FROM orders\n    WHERE| total > 1000\n) large;",
+    );
+    app.screenshot("subquery framed");
+    app.key("secondary-enter");
+    app.until_role(Role::ListItem, "SELECT * FROM orders WHERE total > 1000");
+    app.screenshot("subquery statement chosen");
+    app.key("ctrl-p");
+    app.screenshot("subquery chosen");
+    app.key("enter");
+    app.until_label("1-400 of 400");
+}
+
+#[test]
 fn running_to_the_end_leaves_out_what_is_above_the_caret() {
     let mut app = Driver::open_editor("SELECT 1 AS above;\n\n|\n\nSELECT 2 AS below;\nSELECT 3 AS last");
     app.run_command("Choose What to Execute");

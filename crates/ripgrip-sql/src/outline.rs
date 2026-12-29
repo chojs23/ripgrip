@@ -351,6 +351,27 @@ impl<'a> Outline<'a> {
         self.around.get(index).copied().flatten()
     }
 
+    /// The places of the queries that have no parentheses around them, but can run without the rest: the sides of a
+    /// `UNION`, and what an `INSERT` takes its rows from.
+    pub fn open_queries(&self) -> Vec<Range<usize>> {
+        let selects = self.queries.iter().filter_map(|query| query.select);
+        let sides = (0..self.queries.len()).filter(|index| self.queries[*index].set.is_some());
+        let mut open: Vec<usize> = selects.chain(sides).collect();
+        open.sort_unstable();
+        open.dedup();
+        // One that can use a `WITH` in front of it needs that too.
+        open.retain(|index| !self.ctes.iter().any(|cte| cte.scope.contains(&self.queries[*index].span.start)));
+        let place = |index: usize| {
+            let Query { span, clauses, sorts, .. } = &self.queries[index];
+            // The order at the end is that of the whole `UNION`.
+            let is_last =
+                |clause: &&Clause| sorts.is_some() && matches!(clause.kind, ClauseKind::Order | ClauseKind::Limit);
+            let end = clauses.iter().find(is_last).map_or(span.end, |clause| clause.head.start);
+            self.range(&(span.start..end))
+        };
+        open.into_iter().map(place).collect()
+    }
+
     /// The clause of the innermost query around a token.
     pub fn clause_of(&self, index: usize) -> Option<ClauseKind> {
         Some(self.clause_at(self.query_at(index)?, index)?.kind)

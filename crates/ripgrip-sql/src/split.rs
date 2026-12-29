@@ -1,6 +1,6 @@
 use std::{ops::Range, sync::Arc};
 
-use crate::{Dialect, Token, TokenKind, lexer, mongo, redis, tokenize, tsql};
+use crate::{Dialect, Token, TokenKind, lexer, mongo, outline::Outline, redis, tokenize, tsql};
 
 /// One statement in a script, without its delimiter or surrounding blank space.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -178,14 +178,15 @@ pub fn statement_at(text: &str, offset: usize, dialect: Dialect) -> Option<State
     statements.get(next.saturating_sub(1)).cloned()
 }
 
-/// The queries in parentheses around `offset`, the innermost one first. The statement itself is
-/// not one of them.
+/// The queries around `offset` that are a part of the statement there, the innermost one first.
+/// The statement itself is not one of them.
 pub fn queries_at(text: &str, offset: usize, dialect: Dialect) -> Vec<Range<usize>> {
     if !dialect.is_sql() {
         return Vec::new();
     }
     let Some(statement) = statement_at(text, offset, dialect) else { return Vec::new() };
-    let base = statement.range.start;
+    let Range { start: base, end } = statement.range;
+    let outline = Outline::new(text, statement.range.clone(), dialect);
     let sql = &text[statement.range];
     let tokens: Vec<Token> = tokenize(sql, dialect).into_iter().filter(|token| !token.is_trivia()).collect();
     let is_query = |index: usize| {
@@ -198,8 +199,7 @@ pub fn queries_at(text: &str, offset: usize, dialect: Dialect) -> Vec<Range<usiz
             "(" => open.push(index),
             ")" => {
                 let Some(start) = open.pop() else { continue };
-                // The caret can also be next to one of the parentheses.
-                let around = base + tokens[start].start..=base + token.end;
+                let around = base + tokens[start].end..=base + token.start;
                 if around.contains(&offset) && is_query(start + 1) {
                     found.push(base + tokens[start + 1].start..base + tokens[index - 1].end);
                 }
@@ -207,6 +207,10 @@ pub fn queries_at(text: &str, offset: usize, dialect: Dialect) -> Vec<Range<usiz
             _ => {}
         }
     }
+    let open = outline.map(|outline| outline.open_queries()).unwrap_or_default();
+    // Whoever has just typed the last word of the statement means all of it.
+    found.extend(open.into_iter().filter(|query| query.start <= offset && offset <= query.end && offset < end));
+    found.sort_by_key(Range::len);
     found
 }
 
