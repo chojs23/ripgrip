@@ -5,7 +5,7 @@ use gpui_kit::{InputEvent as _, Modifiers, ModifiersChangedEvent};
 use super::*;
 
 impl Driver {
-    fn hold(&mut self, modifiers: Modifiers) {
+    pub fn hold(&mut self, modifiers: Modifiers) {
         let event = ModifiersChangedEvent { modifiers, ..Default::default() };
         self.act(|window, cx| window.dispatch_event(event.to_platform_input(), cx));
     }

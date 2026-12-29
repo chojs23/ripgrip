@@ -18,6 +18,7 @@ mod help;
 mod joined;
 mod language;
 mod locks;
+mod manual;
 mod map;
 mod mcp_server;
 mod memory;
@@ -100,6 +101,16 @@ fn text_system() -> Arc<dyn PlatformTextSystem> {
     Arc::new(gpui_renderer_wgpu::CosmicTextSystem::new("Inter"))
 }
 
+/// Empties a database of the Redis server of `compose.yaml`, and fills it by these commands.
+fn fill_redis(database: u32, commands: &[&str]) {
+    let mut server = std::net::TcpStream::connect(("127.0.0.1", 56379)).unwrap();
+    let setup = format!("AUTH ripgrip\nSELECT {database}\nFLUSHDB\n{}\nQUIT\n", commands.join("\n"));
+    server.write_all(setup.as_bytes()).unwrap();
+    let mut replies = String::new();
+    server.read_to_string(&mut replies).unwrap();
+    assert!(!replies.contains("-ERR"), "{replies}");
+}
+
 impl Driver {
     /// Starts the app with the shop database as its only data source.
     fn open() -> Self {
@@ -161,13 +172,7 @@ impl Driver {
     /// Starts the app with a database of the Redis server of `compose.yaml` as its data source.
     /// Before that, the database is emptied and filled by these commands.
     fn open_redis(database: u32, commands: &[&str]) -> Self {
-        let mut server = std::net::TcpStream::connect(("127.0.0.1", 56379)).unwrap();
-        let setup = format!("AUTH ripgrip\nSELECT {database}\nFLUSHDB\n{}\nQUIT\n", commands.join("\n"));
-        server.write_all(setup.as_bytes()).unwrap();
-        let mut replies = String::new();
-        server.read_to_string(&mut replies).unwrap();
-        assert!(!replies.contains("-ERR"), "{replies}");
-
+        fill_redis(database, commands);
         let folder = tempfile::tempdir().unwrap();
         let (name, host, database) = ("cache".into(), "127.0.0.1".into(), database.to_string());
         let source = DataSource { name, host, port: 56379, database, ..DataSource::new(Engine::Redis) };
@@ -218,6 +223,14 @@ impl Driver {
 
     /// Starts the app while the user is in another one.
     fn start_behind(folder: tempfile::TempDir, secrets: impl SecretStore + 'static) -> Self {
+        Self::start_sized(folder, secrets, size(px(1280.), px(800.)))
+    }
+
+    fn start_sized(
+        folder: tempfile::TempDir,
+        secrets: impl SecretStore + 'static,
+        size: gpui_kit::Size<Pixels>,
+    ) -> Self {
         let store = Store::new(folder.path());
         let renderer = gpui_kit::platform::current_headless_renderer;
         let mut cx = HeadlessAppContext::with_platform(text_system(), Arc::new(AllAssets), renderer);
@@ -226,7 +239,7 @@ impl Driver {
         cx.update(crate::init);
         let mut main = None;
         let window = cx
-            .open_window(size(px(1280.), px(800.)), |window, cx| {
+            .open_window(size, |window, cx| {
                 let backend = Backend::new(Arc::new(secrets)).unwrap();
                 let view = cx.new(|cx| MainWindow::new(store, backend, window, cx));
                 main = Some(view.clone());
