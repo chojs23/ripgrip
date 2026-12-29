@@ -2,14 +2,15 @@
 //!
 //! ```sh
 //! RIPGRIP_SCREENSHOTS=/tmp/pictures cargo test -p ripgrip-app manual:: -- --ignored
+//! RIPGRIP_SCREENSHOTS=/tmp/korean RIPGRIP_LANGUAGE=ko cargo test -p ripgrip-app manual:: -- --ignored
 //! ```
 //!
 //! The scenes of [`servers`] need PostgreSQL, Redis and MongoDB of `compose.yaml`.
 
 use gpui_kit::{ClipboardItem, Modifiers, base::test_support::snapshots};
-use ripgrip_db::{Credentials, Look, Session, Tunnels, Window as Rows};
+use ripgrip_db::{Credentials, Language, Look, Session, Settings, Tunnels, Window as Rows};
 
-use super::*;
+use super::{language::names, *};
 use crate::settings::{self, settings};
 
 const DATA: &str = include_str!("manual.sql");
@@ -22,6 +23,10 @@ const BOTTOM_PANE: [u32; 4] = [340, 338, 660, 314];
 
 fn pane(height: u32) -> [u32; 4] {
     [340, 40, 660, height]
+}
+
+fn in_korean() -> bool {
+    std::env::var("RIPGRIP_LANGUAGE").is_ok_and(|language| language == "ko")
 }
 
 /// A console without its tab.
@@ -38,9 +43,17 @@ impl Driver {
         Self::sources_in(files, 1040.)
     }
 
-    fn sources_in(files: &[(&str, &str)], width: f32) -> Self {
-        let mut app = Self::start_sized(Self::folder_with(files), MemorySecrets::default(), size(px(width), px(680.)));
+    /// Starts the app in the language that the pictures are for.
+    fn start_in(folder: tempfile::TempDir, width: f32) -> Self {
+        let language = if in_korean() { Language::Korean } else { Language::English };
+        Store::new(folder.path()).save_settings(&Settings { language, ..Settings::default() }).unwrap();
+        let mut app = Self::start_sized(folder, MemorySecrets::default(), size(px(width), px(680.)));
         app.act(|window, _| window.activate_window());
+        app
+    }
+
+    fn sources_in(files: &[(&str, &str)], width: f32) -> Self {
+        let mut app = Self::start_in(Self::folder_with(files), width);
         app.open_tree_item("shop");
         app.until_role(Role::TreeItem, "orders");
         app
@@ -79,6 +92,15 @@ impl Driver {
         self.until_role(Role::ColumnHeader, header);
     }
 
+    /// Waits for something that has a value next to this name.
+    #[track_caller]
+    fn until_part(&mut self, role: Role, part: &str) {
+        let names = names(part);
+        let has_name =
+            |e: &ElementSnapshot| e.label().is_some_and(|label| names.iter().any(|name| label.contains(name)));
+        self.until(part, |window| window.find_all_by_role(role).into_iter().find(has_name));
+    }
+
     /// Saves the open dialog, or as much of it as this height shows.
     #[track_caller]
     fn dialog(&mut self, name: &str, height: u32) {
@@ -114,7 +136,7 @@ impl Driver {
     }
 }
 
-const BEST: &str = "-- Best customers since July\nSELECT c.name, c.city, count(*) AS orders,\n       round(sum(o.total), 2) AS spent\n\
+const BEST: &str = "SELECT c.name, c.city, count(*) AS orders,\n       round(sum(o.total), 2) AS spent\n\
     FROM orders o\n     JOIN customers c ON c.id = o.customer_id\nWHERE o.created_at >= '2026-07-01'\n  \
     AND o.status <> 'returned'\nGROUP BY c.id\nORDER BY spent DESC;";
 
@@ -130,7 +152,8 @@ macro_rules! scenes {
 
 scenes! {
     overview {
-        let mut app = Driver::console(&format!("{BEST}|"));
+        let title = if in_korean() { "7월 이후 우수 고객" } else { "Best customers since July" };
+        let mut app = Driver::console(&format!("-- {title}\n{BEST}|"));
         app.key("secondary-enter");
         app.until_role(Role::ColumnHeader, "spent");
         app.click_cell("spent", 2, 1);
@@ -387,7 +410,7 @@ scenes! {
         app.write("SELECT created_at, status, total FROM orders WHERE created_at < '2026-06-01'|");
         app.key("secondary-enter");
         app.click("Show Chart");
-        app.until_label("Chart: total by created_at");
+        app.until_part(Role::Image, if in_korean() { "차트" } else { "Chart" });
         app.click("Group X");
         app.click_role(Role::MenuItem, "By week");
         app.click("Split by");
@@ -407,9 +430,7 @@ scenes! {
         let mut app = Driver::shop();
         app.table("orders", "total");
         app.choose_in_header("total", "Column Summary…");
-        app.until("the average", |window| {
-            window.find_all_by_role(Role::Label).into_iter().find(|e| e.label().is_some_and(|l| l.starts_with("Average")))
-        });
+        app.until_part(Role::Label, "Average");
         app.cx.advance_clock(Duration::from_secs(1));
         app.act(|_, _| ());
         app.dialog("summary", FULL);
@@ -424,7 +445,9 @@ scenes! {
 
     csv_format {
         let mut app = Driver::shop();
-        app.click("File");
+        // The panel of files has the same name in Korean, and is further down.
+        let menu = app.until_label("File");
+        app.click_element(&menu, 1);
         app.click_role(Role::MenuItem, "CSV Formats…");
         app.click_role(Role::Button, "New Format");
         app.type_text("Accounting");
@@ -480,9 +503,7 @@ scenes! {
         app.choose_in_menu(Role::TreeItem, "main", "Compare Structure…");
         app.click("Data source to match");
         app.click_role(Role::MenuItem, "shop");
-        app.until("the differences", |window| {
-            window.find_all_by_role(Role::Label).into_iter().find(|e| e.label().is_some_and(|l| l.contains("differences,")))
-        });
+        app.until_part(Role::Label, if in_korean() { "차이" } else { "differences," });
         app.picture("compare-structure", PANES);
     }
 
@@ -546,8 +567,7 @@ scenes! {
         let home = folder.path().join("home");
         std::fs::create_dir_all(&home).unwrap();
         std::fs::write(home.join(".claude.json"), "{}").unwrap();
-        let mut app = Driver::start_sized(folder, MemorySecrets::default(), size(px(1040.), px(680.)));
-        app.act(|window, _| window.activate_window());
+        let mut app = Driver::start_in(folder, 1040.);
         app.run_command("MCP Server");
         app.click("Enable MCP server");
         app.until_label("MCP Server On");
@@ -569,9 +589,7 @@ scenes! {
     checkup {
         let mut app = Driver::shop();
         app.choose_in_menu(Role::TreeItem, "shop", "Check Database");
-        app.until("the tabs", |window| {
-            window.find_all_by_role(Role::Tab).into_iter().find(|e| e.label().is_some_and(|l| l.starts_with("Missing Indexes ")))
-        });
+        app.until_part(Role::Tab, "Missing Indexes");
         app.picture("checkup", pane(200));
     }
 
@@ -669,8 +687,7 @@ mod servers {
     fn open(source: &DataSource) -> Driver {
         let folder = tempfile::tempdir().unwrap();
         Store::new(folder.path()).save_sources(std::slice::from_ref(source)).unwrap();
-        let mut app = Driver::start_sized(folder, MemorySecrets::default(), size(px(1040.), px(680.)));
-        app.act(|window, _| window.activate_window());
+        let mut app = Driver::start_in(folder, 1040.);
         app.open_tree_item(&source.name);
         app.enter_password();
         app

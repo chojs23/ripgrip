@@ -200,7 +200,7 @@ impl Driver {
     #[track_caller]
     fn run_command(&mut self, name: &str) {
         self.key("secondary-shift-a");
-        self.type_text(name);
+        self.type_text(language::names(name).last().expect("a name"));
         self.key("enter");
     }
 
@@ -305,14 +305,15 @@ impl Driver {
 
     #[track_caller]
     fn until_label(&mut self, label: &str) -> ElementSnapshot {
-        self.until(label, |window| window.find_all_by_label(label).into_iter().find(|e| e.visible()))
+        let names = language::names(label);
+        self.until(label, |window| names.iter().flat_map(|name| window.find_all_by_label(name)).find(|e| e.visible()))
     }
 
     #[track_caller]
     fn until_role(&mut self, role: Role, label: &str) -> ElementSnapshot {
-        self.until(label, |window| {
-            window.find_all_by_role(role).into_iter().find(|e| e.visible() && e.label() == Some(label))
-        })
+        let names = language::names(label);
+        let has_name = |e: &ElementSnapshot| e.label().is_some_and(|label| names.iter().any(|name| name == label));
+        self.until(label, |window| window.find_all_by_role(role).into_iter().find(|e| e.visible() && has_name(e)))
     }
 
     /// Some buttons are off until the structure of a database is read, and a click would do
@@ -327,7 +328,10 @@ impl Driver {
     #[track_caller]
     fn until_ready(&mut self, label: &str) -> ElementSnapshot {
         let is_ready = |e: &ElementSnapshot| e.visible() && e.disabled() != Some(true);
-        self.until(label, |window| window.find_all_by_label(label).into_iter().rfind(is_ready))
+        let names = language::names(label);
+        self.until(label, |window| {
+            names.iter().find_map(|name| window.find_all_by_label(name).into_iter().rfind(is_ready))
+        })
     }
 
     /// Answers the question of a dialog. Before that is open, only the menu has this name.

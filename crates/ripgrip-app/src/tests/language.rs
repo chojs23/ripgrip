@@ -7,9 +7,41 @@ use proc_macro2::{TokenStream, TokenTree};
 use super::*;
 use crate::{
     keys,
-    language::{KOREAN, values},
+    language::{KOREAN, fill, is_korean, values},
     settings_dialog::ITEMS,
 };
+
+/// The tests give the names in English. In a Korean app, something can also have a translated one.
+pub fn names(label: &str) -> Vec<String> {
+    let mut names = vec![label.to_owned()];
+    if is_korean() {
+        names.extend(in_korean(label));
+    }
+    names
+}
+
+/// The translations of a text that can have values in it, such as "Rename table orders". Several
+/// can fit equally well: "2 changed" is made from a count, but looks like a name, too.
+fn in_korean(text: &str) -> Vec<String> {
+    if let Some(korean) = KOREAN.texts.get(text).or_else(|| KOREAN.messages.get(text)) {
+        return vec![korean.clone()];
+    }
+    // The source has only the singular of what it counts.
+    let is_count = |text: &str| text.starts_with(|c: char| c.is_ascii_digit());
+    let singular = text.strip_suffix('s').filter(|_| is_count(text)).unwrap_or(text);
+    let fits = KOREAN.texts.iter().filter_map(|(pattern, korean)| Some((korean, values(pattern, singular)?)));
+    let fits: Vec<_> =
+        fits.map(|(korean, values)| (values.iter().map(|(_, value)| value.len()).sum(), korean, values)).collect();
+    let least: Option<usize> = fits.iter().map(|(open, ..)| *open).min();
+    let best = fits.into_iter().filter(|(open, ..)| Some(*open) == least);
+    best.map(|(_, korean, values)| {
+        let translated =
+            |value: &str| in_korean(value).pop().filter(|_| is_count(value)).unwrap_or_else(|| value.to_owned());
+        let values: Vec<_> = values.into_iter().map(|(name, value)| (name, translated(value))).collect();
+        fill(korean, &values.iter().map(|(name, value)| (*name, value as &dyn std::fmt::Display)).collect::<Vec<_>>())
+    })
+    .collect()
+}
 
 /// What the source has to say to a user.
 #[derive(Default)]
