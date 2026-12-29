@@ -3,12 +3,12 @@
 A fast, native database tool in the style of DataGrip, written in Rust with
 [GPUI](https://gpui-kit.com). It runs on macOS, Windows and Linux.
 
-![A query console with its result](.github/images/console.png)
+![A query console with its result](.github/images/console.webp)
 
-|                                                                                                                                    |                                                                                                              |
-| ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| ![Rows that are changed, deleted and added, but not submitted yet](.github/images/edits.png)<br>Changes wait until you submit them | ![A new column, with the SQL that adds it](.github/images/modify-table.png)<br>A new column, with its SQL    |
-| ![Sales by week as a line for each status](.github/images/chart.png)<br>A table as a chart                                         | ![The keys of a Redis database, and the fields of one](.github/images/redis.png)<br>Keys and values of Redis |
+|                                                                                                                                     |                                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| ![Rows that are changed, deleted and added, but not submitted yet](.github/images/edits.webp)<br>Changes wait until you submit them | ![A new column, with the SQL that adds it](.github/images/modify-table.webp)<br>A new column, with its SQL    |
+| ![Sales by week as a line for each status](.github/images/chart.webp)<br>A table as a chart                                         | ![The keys of a Redis database, and the fields of one](.github/images/redis.webp)<br>Keys and values of Redis |
 
 ## Databases
 
