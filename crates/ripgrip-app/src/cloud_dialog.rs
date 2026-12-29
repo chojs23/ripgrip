@@ -32,7 +32,7 @@ use crate::{
     workspace::Workspace,
 };
 
-type OnAdd = Rc<dyn Fn(Vec<DataSource>, &mut App)>;
+type OnAdd = Rc<dyn Fn(Vec<DataSource>, &mut Window, &mut App)>;
 
 pub struct CloudDialog {
     workspace: Entity<Workspace>,
@@ -55,7 +55,7 @@ impl CloudDialog {
     pub fn open(
         account: DataSource,
         workspace: &Entity<Workspace>,
-        on_add: impl Fn(Vec<DataSource>, &mut App) + 'static,
+        on_add: impl Fn(Vec<DataSource>, &mut Window, &mut App) + 'static,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -78,10 +78,10 @@ impl CloudDialog {
                         dialog.update(cx, |dialog, cx| dialog.find(window, cx));
                         return false;
                     }
-                    Self::add(dialog, on_add, cx)
+                    Self::add(dialog, on_add, window, cx)
                 })
                 .footer(dialog_footer(tr!("Add"), has_chosen, move |window, cx| {
-                    if Self::add(&click.0, &click.1, cx) {
+                    if Self::add(&click.0, &click.1, window, cx) {
                         window.close_dialog(cx);
                     }
                 }))
@@ -163,14 +163,14 @@ impl CloudDialog {
     }
 
     /// Whether a click closes the dialog, as there is something to add.
-    fn add(dialog: &Entity<Self>, on_add: &OnAdd, cx: &mut App) -> bool {
+    fn add(dialog: &Entity<Self>, on_add: &OnAdd, window: &mut Window, cx: &mut App) -> bool {
         let state = dialog.read(cx);
         let chosen = state.chosen.iter().filter_map(|index| state.found().get(*index));
         let sources: Vec<_> = chosen.map(|found| found.source.clone()).collect();
         if sources.is_empty() {
             return false;
         }
-        on_add(sources, cx);
+        on_add(sources, window, cx);
         true
     }
 

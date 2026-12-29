@@ -114,6 +114,46 @@ fn typing_in_the_tree_goes_to_a_line() {
 }
 
 #[test]
+fn the_filter_leaves_what_leads_to_a_match() {
+    let mut app = Driver::open();
+    // Its tables are known, and it is folded again.
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "customers");
+    app.click_role(Role::TreeItem, "shop");
+    app.key("left");
+    app.key("secondary-f");
+    app.type_text("ord");
+    assert_eq!(app.lines(), ["shop", "main", "tables", "orders", "views", "open_orders"]);
+    assert_eq!(app.selected_lines(), ["orders"]);
+    app.screenshot("filter in explorer");
+
+    // The folders open and close as usual.
+    app.open_tree_item("tables");
+    assert_eq!(app.lines(), ["shop", "main", "tables", "views", "open_orders"]);
+    app.open_tree_item("tables");
+    app.click_role(Role::TreeItem, "orders");
+    app.key("right");
+    app.until_role(Role::TreeItem, "columns");
+
+    // What was found stays in view without the filter.
+    app.key("secondary-f");
+    app.key("escape");
+    assert_eq!(app.selected_lines(), ["orders"]);
+    assert!(app.lines().contains(&"customers".to_owned()));
+}
+
+#[test]
+fn a_data_source_that_the_filter_finds_can_be_opened() {
+    let mut app = Driver::open();
+    app.click_role(Role::TreeItem, "shop");
+    app.key("secondary-f");
+    app.type_text("sho");
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "main");
+    assert_eq!(app.lines(), ["shop", "main"]);
+}
+
+#[test]
 fn the_ddl_of_several_tables_goes_to_a_console_or_the_clipboard() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
@@ -197,6 +237,8 @@ fn an_empty_folder_is_made_and_filled_later() {
 #[ignore = "needs the servers of compose.yaml"]
 fn a_button_chooses_which_databases_are_in_the_tree() {
     let mut app = Driver::open_postgres();
+    // Folds the first database, as the schemas of other tests push the next one away.
+    app.open_tree_item("ripgrip");
     app.until_role(Role::TreeItem, "postgres");
     app.act(|window, cx| {
         let line = window.find_all_by_role(Role::TreeItem).into_iter().find(|line| line.label() == Some("server"));

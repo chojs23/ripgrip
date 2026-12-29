@@ -509,13 +509,13 @@ impl MainWindow {
             Action::FindInCloud(id) => {
                 let account = id.as_ref().and_then(source).unwrap_or_else(|| DataSource::new(Engine::DynamoDb));
                 let app = cx.weak_entity();
-                let add = move |sources, cx: &mut App| {
-                    let _ = app.update(cx, |app, cx| app.add_sources(sources, cx));
+                let add = move |sources, window: &mut Window, cx: &mut App| {
+                    let _ = app.update(cx, |app, cx| app.add_sources(sources, window, cx));
                 };
                 CloudDialog::open(account, &self.workspace, add, window, cx);
             }
             Action::CopySources(ids) => self.copy_sources(ids, cx),
-            Action::PasteSources => self.paste_sources(cx),
+            Action::PasteSources => self.paste_sources(window, cx),
             Action::ColorSources { sources, color } => {
                 let saved = self.workspace.update(cx, |workspace, cx| workspace.color(sources, *color, cx));
                 self.show(saved, cx);
@@ -572,7 +572,7 @@ impl MainWindow {
                 self.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(*id, cx));
                 self.show_panel(Panel::Explorer, true, window, cx);
                 self.explorer.update(cx, |explorer, cx| {
-                    explorer.select_source(*id, cx);
+                    explorer.select_source(*id, window, cx);
                     explorer.focus(window, cx);
                 });
             }
@@ -916,7 +916,7 @@ impl MainWindow {
                 let saved =
                     self.workspace.update(cx, |workspace, cx| workspace.show(*source, Part::Schemas, hide, false, cx));
                 self.show(saved, cx);
-                self.explorer.update(cx, |explorer, cx| explorer.select_source(*source, cx));
+                self.explorer.update(cx, |explorer, cx| explorer.select_source(*source, window, cx));
             }
             Action::AskPassword(id, secret) => {
                 // Several tabs can miss the same password.
@@ -1360,7 +1360,7 @@ impl MainWindow {
 
     /// What the dialogs do with their settings.
     fn on_confirm(&self, cx: &mut Context<Self>) -> OnConfirm {
-        Rc::new(cx.listener(|app, Confirmed { source, passwords }: &Confirmed, _, cx| {
+        Rc::new(cx.listener(|app, Confirmed { source, passwords }: &Confirmed, window, cx| {
             let (id, workspace) = (source.id, app.workspace.read(cx));
             let has_password = passwords.password.is_some() || passwords.ssh.is_some();
             let is_new = workspace.source(id).is_none();
@@ -1373,7 +1373,7 @@ impl MainWindow {
             let saved = app.workspace.update(cx, |workspace, cx| workspace.put(source.clone(), passwords, cx));
             app.show(saved, cx);
             if is_new || has_password || connects_anew {
-                app.explorer.update(cx, |explorer, cx| explorer.select_source(id, cx));
+                app.explorer.update(cx, |explorer, cx| explorer.select_source(id, window, cx));
                 app.workspace.update(cx, |workspace, cx| workspace.refresh_all(id, cx));
             }
         }))

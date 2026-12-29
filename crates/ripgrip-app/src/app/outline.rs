@@ -187,6 +187,7 @@ impl Outline {
             mark: None,
             tint: line.tint,
             label: line.label.clone(),
+            found: None,
             badge: None,
             detail: line.detail.clone(),
             is_message: false,

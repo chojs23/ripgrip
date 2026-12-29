@@ -17,7 +17,7 @@ use gpui_kit::{
     component::{
         ActiveTheme as _, Sizable as _, Size,
         button::Button,
-        input::{Copy, Input, InputEvent, InputState, Paste, SelectAll},
+        input::{Copy, InputState, Paste, SelectAll},
         menu::{ContextMenuExt as _, ShowContextMenu},
         popover::Popover,
         scroll::{ScrollableElement as _, ScrollbarAxis},
@@ -72,6 +72,7 @@ enum Key {
     ExtendDown,
     Unfold,
     Fold,
+    Filter,
     Open,
     OpenBeside,
     ShowDdl,
@@ -107,6 +108,7 @@ pub fn bind_keys(cx: &mut App) {
 pub fn commands() -> Vec<Command> {
     let command = |id, label, key, action: Key| Command::new(Area::Explorer, id, label, key, action);
     vec![
+        command("explorer.filter", "Filter", "secondary-f", Key::Filter),
         command("explorer.ddl", "Show DDL", "secondary-b", Key::ShowDdl),
         command("explorer.copy-ddl", "Copy DDL", "secondary-alt-shift-g", Key::CopyDdl),
         command("explorer.ddl-to-console", "DDL to Console", "secondary-alt-shift-b", Key::DdlToConsole),
@@ -121,6 +123,8 @@ pub fn commands() -> Vec<Command> {
 pub struct Explorer {
     workspace: Entity<Workspace>,
     expanded: HashSet<NodeId>,
+    /// What the user has folded or unfolded while the filter decides about that.
+    flipped: HashSet<NodeId>,
     /// The folders of data sources that were there before. New ones open by themselves.
     source_folders: HashSet<String>,
     selection: Selection,
@@ -150,24 +154,21 @@ impl EventEmitter<Action> for Explorer {}
 
 impl Explorer {
     pub fn new(workspace: &Entity<Workspace>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let filter = cx.new(|cx| InputState::new(window, cx).clean_on_escape());
-        settings::hint(&filter, || tr!("Filter tables"), window, cx);
+        let filter = cx.new(|cx| InputState::new(window, cx));
+        settings::hint(&filter, || tr!("Filter"), window, cx);
         let subscriptions = [
             cx.observe(workspace, |_, _, cx| cx.notify()),
             settings::observe(cx, |_, cx| cx.notify()),
-            cx.subscribe(workspace, |explorer, workspace, FirstLoaded(source), cx| {
-                explorer.reveal_tables(*source, workspace.read(cx));
+            cx.subscribe(workspace, |explorer, _, FirstLoaded(source), cx| {
+                explorer.reveal_tables(*source, cx);
                 cx.notify();
             }),
-            cx.subscribe(&filter, |_, _, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Change) {
-                    cx.notify();
-                }
-            }),
+            cx.subscribe(&filter, Self::on_filter),
         ];
         Self {
             workspace: workspace.clone(),
             expanded: HashSet::new(),
+            flipped: HashSet::new(),
             source_folders: HashSet::new(),
             selection: Selection::default(),
             filter,
@@ -182,7 +183,8 @@ impl Explorer {
     }
 
     /// Opens a data source down to the tables of its default schema.
-    fn reveal_tables(&mut self, source: Uuid, workspace: &Workspace) {
+    fn reveal_tables(&mut self, source: Uuid, cx: &App) {
+        let workspace = self.workspace.read(cx);
         self.expanded.extend([NodeId::source(source), NodeId::database(source)]);
         let default = workspace.catalog(source).and_then(|catalog| catalog.default_schema.as_ref());
         let mut schemas = workspace.shown_schemas(source);
@@ -191,14 +193,23 @@ impl Explorer {
             let schema = NodeId::schema(source, &schema.name);
             self.expanded.extend([schema, schema.with(Folder::Tables), schema.with(Folder::Views)]);
         }
+        // The user has opened it by its name. Now that its tables are known, the filter can open it by itself.
+        let id = NodeId::source(source);
+        if self.flipped.remove(&id) {
+            self.rebuild(cx);
+            if self.nodes.iter().any(|node| node.id == id && node.open == Some(false)) {
+                self.flipped.insert(id);
+            }
+        }
     }
 
-    pub fn select_source(&mut self, source: Uuid, cx: &mut Context<Self>) {
-        self.select_sources(&[source], cx);
+    pub fn select_source(&mut self, source: Uuid, window: &mut Window, cx: &mut Context<Self>) {
+        self.select_sources(&[source], window, cx);
         self.expanded.insert(NodeId::source(source));
     }
 
-    pub fn select_sources(&mut self, sources: &[Uuid], cx: &mut Context<Self>) {
+    pub fn select_sources(&mut self, sources: &[Uuid], window: &mut Window, cx: &mut Context<Self>) {
+        self.clear_filter(window, cx);
         self.selection.set(sources.iter().map(|source| NodeId::source(*source)));
         for source in sources {
             self.open_folders_of(*source, cx);
@@ -220,7 +231,8 @@ impl Explorer {
         }
     }
 
-    pub fn select_folder(&mut self, path: &str, cx: &mut Context<Self>) {
+    pub fn select_folder(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear_filter(window, cx);
         self.expanded.insert(NodeId::source_folder(parent(path)));
         self.selection.only(NodeId::source_folder(path));
         self.rebuild(cx);
@@ -255,9 +267,7 @@ impl Explorer {
     /// Opens the tree down to something, and selects it. If it is not there, such as a table of
     /// a hidden schema, this selects the closest thing above it.
     pub fn reveal(&mut self, source: &DataSource, spot: &Spot, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.filter.read(cx).value().is_empty() {
-            self.filter.update(cx, |filter, cx| filter.set_value("", window, cx));
-        }
+        self.clear_filter(window, cx);
         self.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(source.id, cx));
         self.open_folders_of(source.id, cx);
         let root = NodeId::source(source.root());
@@ -345,11 +355,13 @@ impl Explorer {
                 self.source_folders.insert(folder);
             }
         }
+        let filter = self.filter_text(cx);
         let mut tree = Tree {
             lines: &lines,
             nodes: Vec::new(),
             expanded: &self.expanded,
-            filter: self.filter.read(cx).value().trim().to_lowercase(),
+            flipped: (!filter.is_empty()).then_some(&self.flipped),
+            filter,
             look: settings(cx).explorer,
             colors: palette(cx),
             is_dark: cx.theme().is_dark(),
@@ -374,11 +386,12 @@ impl Explorer {
     }
 
     fn toggle(&mut self, node: &Node, cx: &mut Context<Self>) {
-        if !self.expanded.remove(&node.id) {
-            self.expanded.insert(node.id);
-            if matches!(node.target, Target::Source | Target::Database) {
-                self.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(node.source, cx));
-            }
+        let folds = if self.filter_text(cx).is_empty() { &mut self.expanded } else { &mut self.flipped };
+        if !folds.remove(&node.id) {
+            folds.insert(node.id);
+        }
+        if node.open == Some(false) && matches!(node.target, Target::Source | Target::Database) {
+            self.workspace.update(cx, |workspace, cx| workspace.ensure_loaded(node.source, cx));
         }
         cx.notify();
     }
@@ -412,7 +425,10 @@ impl Explorer {
         }
     }
 
-    fn on_key(&mut self, key: &Key, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_key(&mut self, key: &Key, window: &mut Window, cx: &mut Context<Self>) {
+        if *key == Key::Filter {
+            return self.enter_filter(window, cx);
+        }
         // The filter can hide the selected node.
         let Some(index) = self.selected_index() else { return self.select_any(cx) };
         let nodes = self.nodes.clone();
@@ -425,7 +441,7 @@ impl Explorer {
             (Key::ExtendDown, _) => self.extend_to((index + 1).min(last), cx),
             (Key::Next, _) | (Key::Unfold, Some(true)) => self.select((index + 1).min(last), cx),
             (Key::Unfold, Some(false)) | (Key::Fold, Some(true)) => self.toggle(node, cx),
-            (Key::Unfold, None) => {}
+            (Key::Unfold, None) | (Key::Filter, _) => {}
             (Key::Fold, _) => {
                 if let Some(parent) = nodes[..index].iter().rposition(|n| n.depth < node.depth) {
                     self.select(parent, cx);
@@ -541,8 +557,13 @@ impl Explorer {
     }
 
     fn rows(&mut self, range: Range<usize>, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let focused = self.focus.is_focused(window);
-        let row = |index| div().w_full().px(dp(6.)).child(self.row(index, focused, cx)).into_any_element();
+        // The keys of these fields move the selection.
+        let focused = self.contains_focus(window, cx) || self.find.is_some();
+        let wanted = self.wanted(cx);
+        let row = |index| {
+            let found = wanted.as_ref().and_then(|wanted| wanted.place_in(&self.nodes[index]));
+            div().w_full().px(dp(6.)).child(self.row(index, found, focused, cx)).into_any_element()
+        };
         range.map(row).collect()
     }
 
@@ -585,7 +606,13 @@ impl Explorer {
         })
     }
 
-    fn row(&self, index: usize, focused: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn row(
+        &self,
+        index: usize,
+        found: Option<Range<usize>>,
+        focused: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let node = &self.nodes[index];
         let selected = self.selection.contains(node.id);
         let is_last = self.selected_index() == Some(index);
@@ -615,6 +642,7 @@ impl Explorer {
             tint: node.tint,
             mark: node.mark,
             label: node.label.clone(),
+            found,
             badge: self.shown_button(node, cx).map(IntoElement::into_any_element),
             detail: node.detail.clone().into(),
             is_message,
@@ -695,16 +723,13 @@ impl Render for Explorer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.rebuild(cx);
         let colors = palette(cx);
-        let field = match self.find_field(cx) {
-            Some(field) => field.into_any_element(),
-            None => Input::new(&self.filter).aria_label(tr!("Filter tables")).with_size(Size::Small).into_any_element(),
-        };
+        let field = self.search_field(cx);
         let panel = v_flex()
             .size_full()
             .text_size(TEXT)
             .child(self.header(cx))
             .child(div().px(dp(10.)).pb(dp(8.)).border_b_1().border_color(colors.border).child(field));
-        if self.nodes.is_empty() {
+        if self.workspace.read(cx).lines().is_empty() {
             let explorer = cx.weak_entity();
             let add = Button::new("first-source").label(tr!("New Data Source"));
             let add = opens_menu(add, move |menu, _, cx| new_source_menu(menu, emit_from(explorer.clone()), cx));

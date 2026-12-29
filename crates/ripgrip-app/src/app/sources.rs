@@ -54,22 +54,22 @@ impl MainWindow {
         }
     }
 
-    pub(super) fn paste_sources(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn paste_sources(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default();
         let sources = Portable::from_text(&text).map(Portable::into_sources).unwrap_or_default();
         if sources.is_empty() {
             return self.show(Err(DbError::query(tr!("There is no data source on the clipboard"))), cx);
         }
-        self.add_sources(sources, cx);
+        self.add_sources(sources, window, cx);
     }
 
     /// Puts them into the folder that is selected in the explorer.
-    pub(super) fn add_sources(&mut self, sources: Vec<DataSource>, cx: &mut Context<Self>) {
+    pub(super) fn add_sources(&mut self, sources: Vec<DataSource>, window: &mut Window, cx: &mut Context<Self>) {
         let folder = self.explorer.read(cx).current_folder(cx);
         match self.workspace.update(cx, |workspace, cx| workspace.paste(sources, &folder, cx)) {
             Ok(ids) => {
                 let sources = counted(ids.len(), "data source");
-                self.explorer.update(cx, |explorer, cx| explorer.select_sources(&ids, cx));
+                self.explorer.update(cx, |explorer, cx| explorer.select_sources(&ids, window, cx));
                 self.say(Status { text: tr!("{sources} added", sources), is_error: false }, cx);
             }
             Err(error) => self.show(Err(error), cx),
@@ -84,12 +84,12 @@ impl MainWindow {
     /// Makes an empty folder. A `/` in the name makes several, one in the other.
     pub(super) fn new_source_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (app, level) = (cx.weak_entity(), self.explorer.read(cx).current_folder(cx));
-        ask_for_text(tr!("New Folder"), tr!("Name"), String::new(), window, cx, move |name, _, cx| {
+        ask_for_text(tr!("New Folder"), tr!("Name"), String::new(), window, cx, move |name, window, cx| {
             if !folder_path(name).is_empty() {
                 let folder = folder_path(&format!("{level}/{name}"));
                 let _ = app.update(cx, |app, cx| {
                     app.arrange_sources(|lines| source_folders::add_folder(lines, &folder), cx);
-                    app.explorer.update(cx, |explorer, cx| explorer.select_folder(&folder, cx));
+                    app.explorer.update(cx, |explorer, cx| explorer.select_folder(&folder, window, cx));
                 });
             }
         });

@@ -325,8 +325,17 @@ impl Driver {
     }
 
     fn click_element(&mut self, element: &ElementSnapshot, times: usize) {
-        let at = element.bounds().center();
+        let at = Self::place_of(element);
         self.act(|window, cx| press_at(window, MouseButton::Left, at, times, cx));
+    }
+
+    /// Where to click on it. The middle of a line of a tree can have a button, so this is its start.
+    fn place_of(element: &ElementSnapshot) -> gpui_kit::Point<Pixels> {
+        let (bounds, mut at) = (element.bounds(), element.bounds().center());
+        if element.role() == Some(Role::TreeItem) {
+            at.x = bounds.left() + px(3.);
+        }
+        at
     }
 
     #[track_caller]
@@ -365,7 +374,7 @@ impl Driver {
 
     #[track_caller]
     fn choose_in_menu(&mut self, role: Role, label: &str, item: &str) {
-        let at = self.until_role(role, label).bounds().center();
+        let at = Self::place_of(&self.until_role(role, label));
         self.choose_at(at, item);
     }
 

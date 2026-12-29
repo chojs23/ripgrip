@@ -377,7 +377,7 @@
     "foreign keys": "외래 키",
     "not null": "NULL 불가",
     "auto increment": "자동 증가",
-    "Filter tables": "테이블 거르기",
+    "Filter": "거르기",
     "Refresh": "새로 고침",
     "Open in Right Split": "오른쪽에 나눠서 열기",
     "Choose Databases…": "데이터베이스 선택…",

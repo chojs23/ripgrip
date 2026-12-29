@@ -183,6 +183,10 @@ pub(super) struct Tree<'a> {
     pub(super) lines: &'a [Line],
     pub(super) nodes: Vec<Node>,
     pub(super) expanded: &'a HashSet<NodeId>,
+    /// While the user filters, `expanded` has to wait. What leads to a match is open then, and the rest is closed,
+    /// apart from these lines, where it is the other way round.
+    pub(super) flipped: Option<&'a HashSet<NodeId>>,
+    /// Empty where everything is shown, such as inside of a table that matches.
     pub(super) filter: String,
     pub(super) look: ExplorerLook,
     pub(super) colors: Rc<Palette>,
@@ -242,13 +246,49 @@ impl Tree<'_> {
         if count == 0 && !(self.look.empty_folders && self.filter.is_empty() && folder != Folder::Consoles) {
             return None;
         }
-        // While filtering, folders open by themselves to show what matches.
-        let open = !self.filter.is_empty() || self.expanded.contains(&id);
+        let open = self.is_open(id);
         let tint = self.colors.text_muted;
         let node = self.push(id, depth, IconName::Folder, tint, folder.name(), target);
         node.detail = count.to_string();
         node.open = Some(open);
         open.then_some((id, depth + 1))
+    }
+
+    fn is_open(&self, id: NodeId) -> bool {
+        match self.flipped {
+            Some(flipped) => self.filter.is_empty() == flipped.contains(&id),
+            None => self.expanded.contains(&id),
+        }
+    }
+
+    /// Adds a line, and what is below it. While the user filters, it is only there if it leads to a match. If only its
+    /// own name matches, it has everything below it.
+    fn branch(&mut self, id: NodeId, name: &str, line: impl Fn(&mut Self), below: impl Fn(&mut Self)) {
+        let place = self.nodes.len();
+        if !self.filter.is_empty() {
+            line(self);
+            below(self);
+            if self.nodes.len() > place + 1 {
+                let open = self.is_open(id);
+                self.nodes[place].open = Some(open);
+                if !open {
+                    self.nodes.truncate(place + 1);
+                }
+                return;
+            }
+            self.nodes.truncate(place);
+            if !self.matches(name) {
+                return;
+            }
+        }
+        let filter = std::mem::take(&mut self.filter);
+        line(self);
+        let open = self.is_open(id);
+        self.nodes[place].open = Some(open);
+        if open {
+            below(self);
+        }
+        self.filter = filter;
     }
 
     fn matches(&self, name: &str) -> bool {
@@ -267,25 +307,33 @@ impl Tree<'_> {
                 }
                 Entry::Folder(path) => path,
             };
-            self.source = Uuid::nil();
-            let id = NodeId::source_folder(path);
-            let is_empty = source_folders::entries(self.lines, path).is_empty();
-            let open = !is_empty && (!self.filter.is_empty() || self.expanded.contains(&id));
-            let (icon, tint) = (if open { IconName::FolderOpen } else { IconName::Folder }, self.colors.text_muted);
-            let target = Target::SourceFolder(path.to_owned());
-            self.push(id, 0, icon, tint, folder_name(path), target).open = (!is_empty).then_some(open);
-            if open {
-                self.base += 1;
-                self.sources(path, workspace);
-                self.base -= 1;
+            let (id, place) = (NodeId::source_folder(path), self.nodes.len());
+            let line = |tree: &mut Self| {
+                tree.source = Uuid::nil();
+                let (tint, target) = (tree.colors.text_muted, Target::SourceFolder(path.to_owned()));
+                tree.push(id, 0, IconName::Folder, tint, folder_name(path), target);
+            };
+            self.branch(id, folder_name(path), line, |tree| {
+                tree.base += 1;
+                tree.sources(path, workspace);
+                tree.base -= 1;
+            });
+            let Some(node) = self.nodes.get_mut(place) else { continue };
+            if source_folders::entries(self.lines, path).is_empty() {
+                node.open = None;
+            } else if node.open == Some(true) {
+                node.icon = IconName::FolderOpen.into();
             }
         }
     }
 
     fn source(&mut self, source: &DataSource, workspace: &Workspace) {
+        let line = |tree: &mut Self| tree.source_line(source, workspace);
+        self.branch(NodeId::source(source.id), &source.name, line, |tree| tree.inside_source(source, workspace));
+    }
+
+    fn source_line(&mut self, source: &DataSource, workspace: &Workspace) {
         self.source = source.id;
-        let id = NodeId::source(source.id);
-        let open = self.expanded.contains(&id);
         let state = workspace.state(source.id);
         let (icon, tint) = match source.joins {
             true => (IconName::Combine.into(), self.colors.link),
@@ -293,8 +341,7 @@ impl Tree<'_> {
         };
         let has_databases = workspace.catalog(source.id).is_some_and(|catalog| !catalog.databases.is_empty());
         let comments = self.look.comments;
-        let node = self.push(id, 0, icon, tint, &source.name, Target::Source);
-        node.open = Some(open);
+        let node = self.push(NodeId::source(source.id), 0, icon, tint, &source.name, Target::Source);
         node.mark = source.color.map(theme::source_color);
         node.kind = Some(kind_name(source));
         node.comment.clone_from(&source.comment);
@@ -307,8 +354,11 @@ impl Tree<'_> {
         if source.engine.has_tables() && !source.joins {
             self.count_shown(if has_databases { Part::Databases } else { Part::Schemas }, workspace);
         }
-        let Some(state) = state.filter(|_| open) else { return };
+    }
 
+    fn inside_source(&mut self, source: &DataSource, workspace: &Workspace) {
+        let Some(state) = workspace.state(source.id) else { return };
+        let id = NodeId::source(source.id);
         self.error(id, 1, state);
         if self.filter.is_empty()
             && let Some((folder, depth)) = self.folder(id, 1, Folder::Consoles, state.consoles.len(), Target::Folder)
@@ -342,20 +392,24 @@ impl Tree<'_> {
 
     /// Keys can be millions, so they are not in the tree. A tab shows them page by page.
     fn key_databases(&mut self, source: &DataSource, state: &SourceState) {
-        let Some(catalog) = state.catalog.as_ref().filter(|_| self.filter.is_empty()) else { return };
+        let Some(catalog) = &state.catalog else { return };
         for database in std::iter::once(source).chain(&state.databases) {
             self.source = database.id;
             let is_own = database.id == source.id;
             let id = if is_own { NodeId::database(source.id) } else { NodeId::source(database.id) };
             let (number, tint) = (database.database_number(), self.colors.text_muted);
             let count = catalog.key_counts.get(number).copied().unwrap_or_default();
-            let node = self.push(id, 1, IconName::Database, tint, &format!("db{number}"), Target::Keys);
+            let name = format!("db{number}");
+            if !self.matches(&name) {
+                continue;
+            }
+            let node = self.push(id, 1, IconName::Database, tint, &name, Target::Keys);
             node.detail = counted(grouped(count), "key");
         }
     }
 
     fn error(&mut self, parent: NodeId, depth: usize, state: &SourceState) {
-        if let Some(error) = &state.error {
+        if let Some(error) = state.error.as_ref().filter(|_| self.filter.is_empty()) {
             let (icon, tint) = (IconName::CircleAlert, self.colors.danger);
             self.push(parent.with("error"), depth, icon, tint, error, Target::Message);
         }
@@ -373,42 +427,36 @@ impl Tree<'_> {
 
     /// One of the databases on a server. Its state is there once it has been opened.
     pub(super) fn database(&mut self, id: NodeId, name: &str, workspace: &Workspace) {
-        let state = workspace.state(self.source);
-        let (position, filtering) = (self.nodes.len(), !self.filter.is_empty());
-        let open = filtering || self.expanded.contains(&id);
         // The data source itself already shows the state of its own database.
-        let has_state = id != NodeId::database(self.source);
-        let node = self.push(id, 1, IconName::Database, self.colors.text_muted, name, Target::Database);
-        node.open = Some(open);
-        if has_state && state.is_some_and(SourceState::is_loading) {
-            node.detail = tr!("loading…").into();
-        }
-        self.count_shown(Part::Schemas, workspace);
-        if let Some(state) = state.filter(|_| open) {
-            if has_state {
-                self.error(id, 2, state);
+        let state = workspace.state(self.source);
+        let own_state = state.filter(|_| id != NodeId::database(self.source));
+        let line = |tree: &mut Self| {
+            let node = tree.push(id, 1, IconName::Database, tree.colors.text_muted, name, Target::Database);
+            if own_state.is_some_and(SourceState::is_loading) {
+                node.detail = tr!("loading…").into();
             }
-            workspace.shown_schemas(self.source).for_each(|schema| self.schema(2, schema));
-        }
-        if filtering && self.nodes.len() == position + 1 {
-            self.nodes.pop();
-        }
+            tree.count_shown(Part::Schemas, workspace);
+        };
+        self.branch(id, name, line, |tree| {
+            if let Some(state) = own_state {
+                tree.error(id, 2, state);
+            }
+            workspace.shown_schemas(tree.source).for_each(|schema| tree.schema(2, schema));
+        });
     }
 
     pub(super) fn schema(&mut self, depth: usize, schema: &Schema) {
+        let id = NodeId::schema(self.source, &schema.name);
+        let line = |tree: &mut Self| {
+            let (tint, target) = (tree.colors.warning, Target::Schema(schema.name.clone()));
+            tree.push(id, depth, IconName::Layers, tint, &schema.name, target);
+        };
+        self.branch(id, &schema.name, line, |tree| tree.inside_schema(id, depth, schema));
+    }
+
+    fn inside_schema(&mut self, id: NodeId, depth: usize, schema: &Schema) {
         let tables: Vec<&Table> = schema.tables.iter().filter(|t| self.matches(&t.name)).collect();
         let routines: Vec<_> = schema.routines.iter().filter(|r| self.matches(&r.name)).collect();
-        if !self.filter.is_empty() && tables.is_empty() && routines.is_empty() {
-            return;
-        }
-        let id = NodeId::schema(self.source, &schema.name);
-        let open = !self.filter.is_empty() || self.expanded.contains(&id);
-        let tint = self.colors.warning;
-        let target = Target::Schema(schema.name.clone());
-        self.push(id, depth, IconName::Layers, tint, &schema.name, target).open = Some(open);
-        if !open {
-            return;
-        }
         let (views, tables): (Vec<&Table>, Vec<&Table>) = tables.into_iter().partition(|t| t.kind.is_view());
         let for_tables = Target::Tables(schema.name.clone());
         for (kind, group, target) in [(Folder::Tables, tables, for_tables), (Folder::Views, views, Target::Folder)] {
@@ -436,7 +484,9 @@ impl Tree<'_> {
     fn table(&mut self, folder: NodeId, depth: usize, schema: &Schema, table: &Table) {
         let (colors, look) = (self.colors.clone(), self.look);
         let id = folder.with(&table.name);
-        let open = self.expanded.contains(&id);
+        // Inside a table everything stays visible.
+        let filter = std::mem::take(&mut self.filter);
+        let open = self.is_open(id);
         let kind = ObjectKind::Table(table.kind);
         let (icon, tint) = object_icon(&kind, &colors);
         let object = DbObject { schema: schema.name.clone(), name: table.name.clone(), kind };
@@ -445,11 +495,9 @@ impl Tree<'_> {
         node.open = Some(open);
         node.detail = table.comment.clone().filter(|_| look.comments).unwrap_or_default();
         if !open {
+            self.filter = filter;
             return;
         }
-        // The filter is for table names. Inside a table everything stays visible,
-        // and its folders open and close as usual.
-        let filter = std::mem::take(&mut self.filter);
         let folder_for = |tree: &mut Self, folder, count| tree.folder(id, depth + 1, folder, count, Target::Folder);
         if let Some((folder, depth)) = folder_for(self, Folder::Columns, table.columns.len()) {
             let mut columns: Vec<&ColumnInfo> = table.columns.iter().collect();

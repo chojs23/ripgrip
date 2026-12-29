@@ -1,12 +1,12 @@
 //! Small controls shared by every panel.
 
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, ops::Range, rc::Rc};
 
 use crate::language::{self, tr};
 use gpui_kit::{
-    AnyElement, App, BoxShadow, ClickEvent, Context, Div, ElementId, Hsla, ListHorizontalSizingBehavior, MouseButton,
-    MouseDownEvent, MouseUpEvent, Pixels, PlatformInput, Rems, Role, SharedString, Stateful, TextRun, UniformList,
-    UniformListScrollHandle, Window,
+    AnyElement, App, BoxShadow, ClickEvent, Context, Div, ElementId, HighlightStyle, Hsla,
+    ListHorizontalSizingBehavior, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, PlatformInput, Rems, Role,
+    SharedString, Stateful, StyledText, TextRun, UniformList, UniformListScrollHandle, Window,
     assets::IconName,
     base::{Switch, TestSupportExt as _, actions::Confirm},
     canvas,
@@ -81,6 +81,8 @@ pub struct TreeRow {
     /// The colour that the user has given it.
     pub mark: Option<Hsla>,
     pub label: SharedString,
+    /// The letters of the label that the user is looking for.
+    pub found: Option<Range<usize>>,
     /// Stands next to the label.
     pub badge: Option<AnyElement>,
     pub detail: SharedString,
@@ -98,7 +100,8 @@ const INDENT: f32 = 16.;
 /// Draws it. The tree adds what a click does.
 pub fn tree_row(row: TreeRow, on_toggle: OnClick, cx: &App) -> impl Control + use<> {
     let colors = palette(cx);
-    let TreeRow { index, depth, open, icon, tint, mark, label, badge, detail, is_message, selected, focused } = row;
+    let TreeRow { index, depth, open, icon, tint, mark, label, found, badge, detail, is_message, selected, focused } =
+        row;
     let arrow = open.map(|open| {
         let icon = if open { IconName::ChevronDown } else { IconName::ChevronRight };
         Icon::new(icon).size(dp(12.)).text_color(colors.text_muted)
@@ -113,7 +116,13 @@ pub fn tree_row(row: TreeRow, on_toggle: OnClick, cx: &App) -> impl Control + us
     let name = div()
         .when(!is_message, |name| name.flex_none())
         .when(is_message, |name| name.min_w_0().truncate().text_color(colors.danger))
-        .child(label.clone());
+        .map(|name| match found {
+            Some(found) => {
+                let mark = HighlightStyle { background_color: Some(colors.found()), ..HighlightStyle::default() };
+                name.child(StyledText::new(label.clone()).with_highlights([(found, mark)]))
+            }
+            None => name.child(label.clone()),
+        });
     let detail = div().min_w_0().truncate().text_size(SMALL_TEXT).text_color(colors.text_faint).child(detail);
     h_flex()
         .id(("node", index))
