@@ -1,10 +1,10 @@
-"""Makes the pages of the manual: python3 manual/source/build.py
+"""Makes the pages of the manual: python3 manual/source/build.py [language]
 
 Every name of a button, menu or shortcut in the texts is compared with the app itself. So a
 page that no longer fits the app stops the build instead of misleading its reader.
 
-The English pages are in the folder `en`, and the Korean ones in `ko`. Both have the same
-sections with the same pictures, and the build says where one of them lacks something.
+Each language has a folder with its pages. All have the same sections with the same pictures as
+`en`, and the build says where one of them lacks something.
 """
 import html
 import json
@@ -17,20 +17,11 @@ TARGET = SOURCE.parent
 APP = TARGET.parent / "crates/ripgrip-app"
 problems = []
 
-# The words around the texts.
 FRAME = (SOURCE / "page.html").read_text()
-WORDS = {
-    "en": {
-        "manual": "ripgrip manual", "skip": "Skip to the text", "contents": "Contents", "search": "Search",
-        "search-in": "Search the manual", "nothing": "Nothing found", "keys": "Keys of", "others": "Windows, Linux",
-        "language": "한국어",
-    },
-    "ko": {
-        "manual": "ripgrip 설명서", "skip": "본문으로 건너뛰기", "contents": "목차", "search": "검색",
-        "search-in": "설명서에서 검색", "nothing": "찾은 내용이 없습니다", "keys": "단축키 표시", "others": "Windows, Linux",
-        "language": "English",
-    },
-}
+# English is the one that the others have to follow. The menu shows them in the order of the app.
+LANGUAGES = ["en", "de", "es", "fr", "ko", "ja", "zh"]
+# The words around the texts, and the titles of the groups in the list of contents.
+WORDS = {language: json.loads((SOURCE / language / "words.json").read_text()) for language in LANGUAGES}
 
 
 # ----------------------------------------------------------------------------
@@ -39,10 +30,12 @@ WORDS = {
 
 # The names of databases, abbreviations and signs are the same in every language, so nobody translates them.
 SAME = {"+", "?", "SQL", "TLS", "URL"}
-KOREAN = json.loads((APP / "assets/languages/ko.json").read_text())
+APP_WORDS = {
+    language: json.loads((APP / f"assets/languages/{language}.json").read_text()) for language in LANGUAGES if language != "en"
+}
 LABELS = {
-    "en": [*KOREAN["texts"], *re.findall(r'=> "([A-Z][^"]+)"', (APP.parent / "ripgrip-db/src/checkup.rs").read_text())],
-    "ko": [*KOREAN["texts"].values(), *KOREAN["messages"].values()],
+    "en": [*APP_WORDS["ko"]["texts"], *re.findall(r'=> "([A-Z][^"]+)"', (APP.parent / "ripgrip-db/src/checkup.rs").read_text())],
+    **{language: [*words["texts"].values(), *words["messages"].values()] for language, words in APP_WORDS.items()},
 }
 LABELS = {language: SAME | {text.removesuffix("…") for text in texts} for language, texts in LABELS.items()}
 RUST = {name: (APP / f"src/{name}/mod.rs").read_text() for name in ("editor", "grid", "explorer")}
@@ -66,7 +59,7 @@ def read_menus():
 
 
 def translated(text, language):
-    return KOREAN["texts"].get(text, text) if language == "ko" else text
+    return text if language == "en" else APP_WORDS[language]["texts"].get(text, text)
 
 
 def read_keys(code):
@@ -96,7 +89,7 @@ MENUS = {
         translated(menu, language): {translated(entry, language).removesuffix("…") for entry in entries}
         for menu, entries in read_menus().items()
     }
-    for language in WORDS
+    for language in LANGUAGES
 }
 KEYS = {area: read_keys(code) for area, code in RUST.items()}
 COMMANDS = {id: command for area in KEYS.values() for id, command in area.items()}
@@ -209,7 +202,8 @@ class Page:
                     self.problem(f"other {what} in “{mine['title']}” than in English: {found} instead of {wanted}")
 
     def label(self, text):
-        if text.removesuffix("…") not in LABELS[self.manual.language]:
+        # The French texts of the app have the plain apostrophe, which is easier to search for.
+        if text.removesuffix("…").replace("’", "'") not in LABELS[self.manual.language]:
             self.problem(f"the app has no “{text}”")
         return html.escape(text)
 
@@ -262,7 +256,7 @@ class Page:
         first, *rest = text.split(" > ")
         if kind == "menu":
             for one in rest:
-                if one.removesuffix("…") not in MENUS[self.manual.language].get(first, ()):
+                if one.removesuffix("…").replace("’", "'") not in MENUS[self.manual.language].get(first, ()):
                     self.problem(f"no “{one}” in the menu {first}")
         else:
             rest = [self.label(one) for one in rest]
@@ -332,17 +326,17 @@ class Page:
                 elif line.startswith(("- ", "1. ")):
                     tag = "ul" if line.startswith("- ") else "ol"
                     items = re.split(r"\n(?:- |\d+\. )", "\n" + "\n".join(part))[1:]
-                    out.append(f"<{tag}>" + "".join(f"<li>{self.inline(' '.join(item.split()))}</li>" for item in items) + f"</{tag}>")
+                    out.append(f"<{tag}>" + "".join(f"<li>{self.inline(joined(item.split()))}</li>" for item in items) + f"</{tag}>")
                 elif line.startswith(": "):
-                    out.append(f'<p class="note">{self.inline(" ".join(part)[2:])}</p>')
+                    out.append(f'<p class="note">{self.inline(joined(part)[2:])}</p>')
                 elif at - start > 1 and part[1].startswith(": "):
                     term, _, id = line.partition(" #")
                     id = id or re.sub(r"[^a-z0-9]+", "-", term.lower()).strip("-")
-                    text = " ".join(part[1:])[2:]
+                    text = joined(part[1:])[2:]
                     self.manual.enter(self, term, id, self.inline(text), self.title, id.replace("-", " "))
                     out.append(f'<dl><dt id="{id}">{self.inline(term)}</dt><dd>{self.inline(text)}</dd></dl>')
                 else:
-                    out.append(f"<p>{self.inline(' '.join(part))}</p>")
+                    out.append(f"<p>{self.inline(joined(part))}</p>")
         return "".join(side), "\n".join(out)
 
     def render(self):
@@ -357,6 +351,11 @@ class Page:
             head += f'<aside>{side}</aside>' if side else ""
             out.append(f'<section{f" id={chr(34)}{id}{chr(34)}" if id else ""}>{head}\n{body}</section>')
         return "\n".join(out)
+
+
+def joined(lines):
+    """One paragraph of several lines. Japanese and Chinese have no space where a line ends."""
+    return re.sub(r"(?<=[\u3000-\u9fff\uff00-\uffef]) (?=[\u3000-\u9fff\uff00-\uffef])", "", " ".join(lines))
 
 
 def plain(body):
@@ -376,12 +375,12 @@ class Manual:
         self.folder = TARGET if language == "en" else TARGET / language
         self.index, self.links, self.used, self.ids = [], [], set(), set()
         self.home = Page(self, "index")
-        self.groups = []
+        self.groups, titles = [], iter(WORDS[language]["groups"])
         for line in (SOURCE / "contents.txt").read_text().splitlines():
             if line.startswith(" "):
                 self.groups[-1][1].append(Page(self, line.strip()))
             elif line:
-                self.groups.append((dict(zip(WORDS, line.split(" | ")))[language], []))
+                self.groups.append((next(titles), []))
         self.pages = [self.home, *(page for _, group in self.groups for page in group)]
 
     def enter(self, page, title, id, text, above, also):
@@ -413,15 +412,22 @@ class Manual:
 
     def write(self):
         words = WORDS[self.language]
-        is_english = self.language == "en"
+        up = "" if self.language == "en" else "../"
+        folders = {language: up if language == "en" else f"{up}{language}/" for language in LANGUAGES}
         for before, page, after in zip([None, *self.pages], self.pages, [*self.pages[1:], None]):
             near = (f'<a href="{before.name}.html" rel="prev">{before.title}</a>' if before else "<span></span>") + (
                 f'<a href="{after.name}.html" rel="next">{after.title}</a>' if after else "")
             values = {
-                **words, "lang": self.language, "up": "" if is_english else "../", "near": near,
+                **words, "lang": self.language, "up": up, "near": near,
                 "title": html.escape(words["manual"] if page is self.home else f"{page.title} – {words['manual']}"),
                 "description": html.escape(plain(page.inline(page.line))), "navigation": self.navigation(page),
-                "other-lang": "ko" if is_english else "en", "other-page": f"{'ko' if is_english else '..'}/{page.name}.html",
+                "alternates": "\n".join(
+                    f'<link rel="alternate" hreflang="{other}" href="{folder}{page.name}.html">'
+                    for other, folder in folders.items() if other != self.language),
+                "languages": "\n".join(
+                    f'<li><a href="{folder}{page.name}.html" lang="{other}" hreflang="{other}"'
+                    f'{" aria-current=true" if other == self.language else ""}>{WORDS[other]["name"]}</a></li>'
+                    for other, folder in folders.items()),
                 "body": page.render(),
             }
             made = re.sub(r"\{\{([a-z-]+)\}\}", lambda found: values[found[1]], FRAME)
@@ -442,10 +448,12 @@ class Manual:
         print(f"{self.language}: {len(self.pages)} pages, {words} words, {len(self.used)} pictures")
 
 
-english, korean = Manual("en"), Manual("ko")
-for mine, other in zip(korean.pages, english.pages):
-    mine.follow(other)
-english.write()
-korean.write()
+wanted = sys.argv[1:] or LANGUAGES
+english = Manual("en")
+for manual in (english if language == "en" else Manual(language) for language in wanted):
+    if manual is not english:
+        for mine, page in zip(manual.pages, english.pages):
+            mine.follow(page)
+    manual.write()
 print("\n".join([*problems, f"{len(problems)} problems"]))
 sys.exit(bool(problems))

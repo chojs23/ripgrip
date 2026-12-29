@@ -11,7 +11,8 @@ Type a word into the search field, for example “dark” or “font”.
 
 ## Look
 
-Light or dark, or as your system does. Every color can be changed for each of the two, as can the fonts. ripgrip is available in English and Korean.
+Light or dark, or as your system does. Every color can be changed for each of the two, as can the fonts. ripgrip is available in
+English, German, Spanish, French, Korean, Japanese and Chinese.
 
 ## Shortcuts
 

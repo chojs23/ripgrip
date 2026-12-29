@@ -1,0 +1,22 @@
+{
+  "name": "English",
+  "manual": "ripgrip manual",
+  "skip": "Skip to the text",
+  "contents": "Contents",
+  "search": "Search",
+  "search-in": "Search the manual",
+  "nothing": "Nothing found",
+  "keys": "Keys of",
+  "others": "Windows, Linux",
+  "language": "Language",
+  "groups": [
+    "Start",
+    "SQL",
+    "Data",
+    "Structure",
+    "Servers",
+    "Other databases",
+    "The app",
+    "Reference"
+  ]
+}

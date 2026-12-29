@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Importar y exportar – Manual de ripgrip</title>
+<meta name="description" content="Entre una base de datos y un archivo, o directamente de una base de datos a otra.">
+<link rel="alternate" hreflang="en" href="../import-export.html">
+<link rel="alternate" hreflang="de" href="../de/import-export.html">
+<link rel="alternate" hreflang="fr" href="../fr/import-export.html">
+<link rel="alternate" hreflang="ko" href="../ko/import-export.html">
+<link rel="alternate" hreflang="ja" href="../ja/import-export.html">
+<link rel="alternate" hreflang="zh" href="../zh/import-export.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">Saltar al contenido</a>
+<nav aria-label="Manual de ripgrip">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">Manual de ripgrip</a>
+<details class="languages">
+<summary aria-label="Idioma">Español</summary>
+<ul>
+<li><a href="../import-export.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/import-export.html" lang="de" hreflang="de">Deutsch</a></li>
+<li><a href="../es/import-export.html" lang="es" hreflang="es" aria-current=true>Español</a></li>
+<li><a href="../fr/import-export.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/import-export.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/import-export.html" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="../zh/import-export.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">Contenido</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="Buscar" aria-label="Buscar en el manual" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="Sin resultados" hidden></div>
+<div id="nav-pages">
+<h2>Para empezar</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Cambios seguros</a></li><li><a href="debugger.html">Depurador</a></li></ul>
+<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resúmenes</a></li><li><a href="import-export.html" aria-current=page>Importar y exportar</a><ul><li><a href="#export">Exportar filas</a></li><li><a href="#copy">Copiar filas</a></li><li><a href="#import">Importar un archivo</a></li><li><a href="#csv">Formatos CSV propios</a></li><li><a href="#copy-table">Copiar una tabla a otra base de datos</a></li><li><a href="#dumps">Volcados</a></li><li><a href="#related">Exportar con filas relacionadas</a></li></ul></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
+<h2>Estructura</h2><ul><li><a href="schemas.html">Tablas y esquemas</a></li><li><a href="compare.html">Comparar</a></li><li><a href="diagrams.html">Diagramas</a></li><li><a href="permissions.html">Usuarios y permisos</a></li></ul>
+<h2>Servidores</h2><ul><li><a href="status.html">Estado del servidor</a></li><li><a href="check.html">Revisión de la base de datos</a></li></ul>
+<h2>Otras bases de datos</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>La aplicación</h2><ul><li><a href="window.html">Ventana, pestañas y divisiones</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
+<h2>Referencia</h2><ul><li><a href="shortcuts.html">Atajos de teclado</a></li><li><a href="databases.html">Bases de datos compatibles</a></li><li><a href="glossary.html">Glosario</a></li></ul>
+<p class="switch">Teclas de <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>Importar y exportar</h1><p>Entre una base de datos y un archivo, o directamente de una base de datos a otra.</p>
+</section>
+<section id="export"><h2>Exportar filas</h2><aside><p>Botón con una flecha, encima de una tabla o un resultado</p></aside>
+<p>Elija un formato y un archivo. ripgrip escribe todas las filas de la consulta, no solo las cargadas. Hay CSV, TSV, Excel, JSON, sentencias INSERT, Markdown, HTML y XML.</p></section>
+<section id="copy"><h2>Copiar filas</h2>
+<p><kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> copia las celdas seleccionadas para una hoja de cálculo. <b>Copiar filas como</b>, en el menú contextual, ofrece los demás formatos, y <b>Copiar para IN</b> forma una lista para una condición:</p>
+<pre><code>(<span class="s">'Seoul'</span>, <span class="s">'Lyon'</span>, <span class="s">'Osaka'</span>)</code></pre></section>
+<section id="import"><h2>Importar un archivo</h2><aside><p>Clic derecho en una tabla <i>›</i> Importar archivo</p></aside>
+<p>ripgrip lee archivos CSV y hojas de Excel y LibreOffice. Asigna las columnas por su nombre, y lo que no encuentre se corrige a mano. Se importan todas las filas o ninguna, y los errores indican la línea.</p>
+<picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="680" height="360" alt="Un archivo CSV, con una columna de la tabla para cada campo" loading="lazy"></picture>
+<p>Para crear una tabla nueva a partir de un archivo, haga clic derecho en un esquema y elija <b>Importar archivo como tabla nueva</b>. Los nombres y los tipos salen del archivo.</p></section>
+<section id="csv"><h2>Formatos CSV propios</h2><aside><p>Archivo <i>›</i> Formatos CSV</p></aside>
+<p>Para archivos con otro delimitador, otras comillas u otra codificación. La muestra de abajo enseña cómo quedará el archivo.</p>
+<picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="Un formato con punto y coma" loading="lazy"></picture></section>
+<section id="copy-table"><h2>Copiar una tabla a otra base de datos</h2><aside><p>Clic derecho en una tabla <i>›</i> Copiar tabla a</p></aside>
+<p>Funciona también entre bases de datos de distinto tipo, por ejemplo de PostgreSQL a SQLite. Otra opción es arrastrar la tabla al otro origen de datos.</p>
+<p>Se copian las columnas, la clave primaria y los índices. Las claves foráneas, las restricciones CHECK y los triggers, no.</p>
+<p>Un resultado se copia de la misma manera: <b>Tabla de un origen de datos…</b>, en su menú de exportación.</p></section>
+<section id="dumps"><h2>Volcados</h2><aside><p>Clic derecho en un esquema o una tabla <i>›</i> Volcar a archivo SQL</p></aside>
+<p>Escribe un archivo <code>.sql</code> con la estructura, las filas o ambas cosas. Si <code>pg_dump</code> o <code>mysqldump</code> están instalados, ripgrip también puede usarlos. <b>Restaurar copia de seguridad…</b> lee esos archivos, y <b>Ejecutar archivo SQL…</b> ejecuta cualquier otro script.</p></section>
+<section id="related"><h2>Exportar con filas relacionadas</h2><aside><p>Clic derecho en una fila <i>›</i> Exportar con filas relacionadas</p></aside>
+<p>Toma unas pocas filas y todo lo que va con ellas, por ejemplo un pedido con su cliente, sus artículos y los productos. Es útil para reproducir en su equipo un error de producción.</p>
+<picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="Un pedido, con filas de otras tres tablas" loading="lazy"></picture>
+<p>Las tablas con la marca pálida son necesarias, porque otras filas hacen referencia a ellas. Las demás son opcionales. En <b>Enmascarar valores</b> se eligen las columnas que reciben valores inventados, como nombres y correos.</p>
+<p class="note">Para PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server y SQLite. ripgrip solo sigue claves foráneas.</p></section>
+<footer><a href="charts.html" rel="prev">Gráficos, mapas y resúmenes</a><a href="test-data.html" rel="next">Datos de prueba</a></footer>
+</main>
+</body>
+</html>

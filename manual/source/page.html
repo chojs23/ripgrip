@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{title}}</title>
 <meta name="description" content="{{description}}">
-<link rel="alternate" hreflang="{{other-lang}}" href="{{other-page}}">
+{{alternates}}
 <link rel="icon" href="{{up}}icon.svg">
 <link rel="stylesheet" href="{{up}}style.css">
 <script src="{{up}}manual.js"></script>
@@ -16,7 +16,12 @@
 <nav aria-label="{{manual}}">
 <div class="top">
 <a class="home" href="index.html"><img src="{{up}}icon.svg" width="26" height="26" alt="">{{manual}}</a>
-<a class="language" href="{{other-page}}" lang="{{other-lang}}" hreflang="{{other-lang}}">{{language}}</a>
+<details class="languages">
+<summary aria-label="{{language}}">{{name}}</summary>
+<ul>
+{{languages}}
+</ul>
+</details>
 <button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">{{contents}}</button>
 </div>
 <div id="nav-list">

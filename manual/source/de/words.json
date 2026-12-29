@@ -1,0 +1,22 @@
+{
+  "name": "Deutsch",
+  "manual": "ripgrip-Handbuch",
+  "skip": "Zum Text springen",
+  "contents": "Inhalt",
+  "search": "Suchen",
+  "search-in": "Im Handbuch suchen",
+  "nothing": "Nichts gefunden",
+  "keys": "Tasten für",
+  "others": "Windows, Linux",
+  "language": "Sprache",
+  "groups": [
+    "Einstieg",
+    "SQL",
+    "Daten",
+    "Struktur",
+    "Server",
+    "Andere Datenbanken",
+    "Die App",
+    "Nachschlagen"
+  ]
+}

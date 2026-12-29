@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>検索 – ripgripマニュアル</title>
+<meta name="description" content="何がわかっているかに応じて、4つの検索があります。">
+<link rel="alternate" hreflang="en" href="../search.html">
+<link rel="alternate" hreflang="de" href="../de/search.html">
+<link rel="alternate" hreflang="es" href="../es/search.html">
+<link rel="alternate" hreflang="fr" href="../fr/search.html">
+<link rel="alternate" hreflang="ko" href="../ko/search.html">
+<link rel="alternate" hreflang="zh" href="../zh/search.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">本文へスキップ</a>
+<nav aria-label="ripgripマニュアル">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgripマニュアル</a>
+<details class="languages">
+<summary aria-label="言語">日本語</summary>
+<ul>
+<li><a href="../search.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/search.html" lang="de" hreflang="de">Deutsch</a></li>
+<li><a href="../es/search.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="../fr/search.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/search.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/search.html" lang="ja" hreflang="ja" aria-current=true>日本語</a></li>
+<li><a href="../zh/search.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">目次</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="検索" aria-label="マニュアル内を検索" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="見つかりませんでした" hidden></div>
+<div id="nav-pages">
+<h2>はじめに</h2><ul><li><a href="start.html">はじめての操作</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">安全に変更する</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
+<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
+<h2>構造</h2><ul><li><a href="schemas.html">テーブルとスキーマ</a></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html">ユーザーと権限</a></li></ul>
+<h2>サーバー</h2><ul><li><a href="status.html">サーバーの状態</a></li><li><a href="check.html">データベースの診断</a></li></ul>
+<h2>その他のデータベース</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、分割</a></li><li><a href="search.html" aria-current=page>検索</a><ul><li><a href="#go-to">名前で探す</a></li><li><a href="#command">コマンドを探す</a></li><li><a href="#in-files">ファイルとコンソールの中を探す</a></li><li><a href="#in-data">すべてのテーブルの行から探す</a></li><li><a href="#back">戻る</a></li><li><a href="#bookmarks">ブックマーク</a></li></ul></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
+<h2>リファレンス</h2><ul><li><a href="shortcuts.html">キーボードショートカット</a></li><li><a href="databases.html">対応データベース</a></li><li><a href="glossary.html">用語集</a></li></ul>
+<p class="switch">キーの表示 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>検索</h1><p>何がわかっているかに応じて、4つの検索があります。</p>
+</section>
+<section id="go-to"><h2>名前で探す</h2><aside><p>移動 <i>›</i> 検索して移動</p><p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd></p></aside>
+<p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd>で、テーブル、列、コンソール、最近のファイル、コマンド、設定を探します。名前の一部だけで見つかります。</p>
+<picture><source srcset="images/go-to-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/go-to.webp" width="680" height="190" alt="名前に「cust」を含むテーブルと列" loading="lazy"></picture></section>
+<section id="command"><h2>コマンドを探す</h2><aside><p>ヘルプ <i>›</i> コマンドを検索</p><p><kbd class="mac">⇧⌘A</kbd><kbd class="pc">Ctrl+Shift+A</kbd></p></aside>
+<p>ripgripのすべてのコマンドがあります。ショートカットやボタンのないコマンドも出ます。</p></section>
+<section id="in-files"><h2>ファイルとコンソールの中を探す</h2><aside><p>編集 <i>›</i> ファイル内を検索</p><p><kbd class="mac">⇧⌘F</kbd><kbd class="pc">Ctrl+Shift+F</kbd></p></aside>
+<p>コンソールと、<b>ファイル一覧</b>パネルのフォルダーを検索します。正規表現も使えます。<kbd class="mac">⇧⌘R</kbd><kbd class="pc">Ctrl+Shift+R</kbd>では置換します。先にすべての箇所が表示され、不要なものは外せます。</p></section>
+<section id="in-data"><h2>すべてのテーブルの行から探す</h2><aside><p>編集 <i>›</i> データを検索</p><p><kbd class="mac">⌥⇧⌘F</kbd><kbd class="pc">Ctrl+Alt+Shift+F</kbd></p></aside>
+<p>値はわかっているのに、どこに保存されているかがわからないときに使います。</p>
+<picture><source srcset="images/find-in-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/find-in-data.webp" width="660" height="332" alt="「lamp」を含む3つの商品" loading="lazy"></picture>
+<p>テーブルごとに1回だけ問い合わせます。大きなテーブルで検索が止まらないように、テーブルごとの時間と行数には上限があります。</p>
+<p class="note">SQLデータベースで使えます。バイナリの列は対象外です。</p></section>
+<section id="back"><h2>戻る</h2><aside><p><kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd> <kbd class="mac">⌘]</kbd><kbd class="pc">Ctrl+Alt+Right</kbd></p></aside>
+<p><kbd class="mac">⌘[</kbd><kbd class="pc">Ctrl+Alt+Left</kbd>で前にいた場所に、<kbd class="mac">⇧⌘⌫</kbd><kbd class="pc">Ctrl+Shift+Backspace</kbd>で最後に編集した場所に戻ります。</p></section>
+<section id="bookmarks"><h2>ブックマーク</h2><aside><p>移動 <i>›</i> ブックマークの切り替え</p><p><kbd class="mac">F3</kbd><kbd class="pc">Ctrl+F2</kbd></p></aside>
+<p>行やタブに印を付けます。<b>ブックマーク</b>パネルに一覧があり、メモも付けられます。</p></section>
+<footer><a href="window.html" rel="prev">ウィンドウ、タブ、分割</a><a href="files.html" rel="next">ファイル</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>表 – ripgrip 手册</title>
+<meta name="description" content="在资源管理器中双击一张表，查看其中的行，每页 500 行。">
+<link rel="alternate" hreflang="en" href="../tables.html">
+<link rel="alternate" hreflang="de" href="../de/tables.html">
+<link rel="alternate" hreflang="es" href="../es/tables.html">
+<link rel="alternate" hreflang="fr" href="../fr/tables.html">
+<link rel="alternate" hreflang="ko" href="../ko/tables.html">
+<link rel="alternate" hreflang="ja" href="../ja/tables.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">跳到正文</a>
+<nav aria-label="ripgrip 手册">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip 手册</a>
+<details class="languages">
+<summary aria-label="语言">简体中文</summary>
+<ul>
+<li><a href="../tables.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/tables.html" lang="de" hreflang="de">Deutsch</a></li>
+<li><a href="../es/tables.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="../fr/tables.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/tables.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/tables.html" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="../zh/tables.html" lang="zh" hreflang="zh" aria-current=true>简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">目录</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="搜索" aria-label="在手册中搜索" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="未找到内容" hidden></div>
+<div id="nav-pages">
+<h2>入门</h2><ul><li><a href="start.html">快速上手</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html">SQL 编辑器</a></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">避免误操作</a></li><li><a href="debugger.html">调试器</a></li></ul>
+<h2>数据</h2><ul><li><a href="tables.html" aria-current=page>表</a><ul><li><a href="#filter">筛选和排序</a></li><li><a href="#pages">分页</a></li><li><a href="#follow">沿外键查看</a></li><li><a href="#panels">长文本和多列的行</a></li><li><a href="#columns">列</a></li><li><a href="#colors">颜色</a></li><li><a href="#totals">合计</a></li><li><a href="#reload">重新加载</a></li></ul></li><li><a href="editing.html">编辑数据</a></li><li><a href="charts.html">图表、地图和列统计</a></li><li><a href="import-export.html">导入和导出</a></li><li><a href="test-data.html">测试数据</a></li></ul>
+<h2>结构</h2><ul><li><a href="schemas.html">表和 Schema</a></li><li><a href="compare.html">对比</a></li><li><a href="diagrams.html">关系图</a></li><li><a href="permissions.html">用户和权限</a></li></ul>
+<h2>服务器</h2><ul><li><a href="status.html">服务器状态</a></li><li><a href="check.html">数据库检查</a></li></ul>
+<h2>其他数据库</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>应用</h2><ul><li><a href="window.html">窗口、标签页和拆分</a></li><li><a href="search.html">查找</a></li><li><a href="files.html">文件</a></li><li><a href="settings.html">设置</a></li><li><a href="mcp.html">MCP 服务器</a></li></ul>
+<h2>参考</h2><ul><li><a href="shortcuts.html">键盘快捷键</a></li><li><a href="databases.html">支持的数据库</a></li><li><a href="glossary.html">术语表</a></li></ul>
+<p class="switch">快捷键 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>表</h1><p>在资源管理器中双击一张表，查看其中的行，每页 500 行。</p>
+</section>
+<section id="filter"><h2>筛选和排序</h2>
+<p>在 <code>WHERE</code> 后面输入条件，写法与 SQL 相同。输入时会建议列和函数，时钟按钮中保存着这张表最近的 20 个条件。</p>
+<picture><source srcset="images/table-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-filter.webp" width="660" height="256" alt="WHERE 输入框和建议" loading="lazy"></picture>
+<p>单击列名按该列排序，再单击一次反转顺序。按住 <kbd class="mac">⇧</kbd><kbd class="pc">Shift</kbd> 单击，可以加上第二列。</p>
+<p>还有两种方法往往更快：</p>
+<ul><li>右键单击单元格，选择<b>按此值筛选</b>，只显示值相同的行。</li><li>右键单击列名，选择<b>筛选…</b>，打开该列的值列表。</li></ul>
+<picture><source srcset="images/table-values-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-values.webp" width="420" height="485" alt="一列中的值和对应的行数" loading="lazy"></picture>
+<p>查询结果也有筛选框，但只在已加载的行中查找。</p></section>
+<section id="pages"><h2>分页</h2>
+<p>左上角的箭头用来翻页。单击行数可以统计总行数。每页的行数在<b>设置</b> &gt; <b>数据</b>中更改。</p></section>
+<section id="follow"><h2>沿外键查看</h2><aside><p><kbd>F4</kbd> <kbd>F1</kbd></p></aside>
+<p><kbd>F1</kbd> 直接在表中显示外键引用的行，<kbd>F4</kbd> 则跳转过去。反方向也可以，例如从客户到订单。</p>
+<picture><source srcset="images/table-peek-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-peek.webp" width="660" height="420" alt="在单元格下方显示订单的客户" loading="lazy"></picture>
+<p>如果数据库中没有外键，可以自己添加：在资源管理器中右键单击表，选择<b>添加虚拟外键…</b>。它只保存在 ripgrip 中，代码补全和关系图也会用到。</p></section>
+<section id="panels"><h2>长文本和多列的行</h2>
+<p>右上角的两个按钮在表旁边打开面板。<b>显示值面板</b>给出单元格的完整内容，JSON 分行排列，图片直接显示。<b>显示单行详情</b>把一行从上到下列出。</p>
+<picture><source srcset="images/table-record-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-record.webp" width="660" height="286" alt="第二行的详情" loading="lazy"></picture>
+<p><b>转置</b>把整张表的行和列对调。</p></section>
+<section id="columns"><h2>列</h2>
+<p>拖动列名可以移动列，拖动边缘调整宽度，双击边缘适应内容。在列名的右键菜单中，可以把列固定在左侧或隐藏。ripgrip 会为每张表记住这些设置。</p></section>
+<section id="colors"><h2>颜色</h2>
+<p>右键单击单元格，选择<b>行颜色</b>，为所有含有该值的行着色，例如每种状态一种颜色。</p>
+<picture><source srcset="images/table-colors-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-colors.webp" width="1060" height="400" alt="每种状态一种颜色的订单，以及四个选中的单元格" loading="lazy"></picture>
+<p>眼睛菜单中的<b>按大小为数字着色</b>会把数字显示为热力图。</p></section>
+<section id="totals"><h2>合计</h2>
+<p>选中多个单元格后，工具栏显示单元格的数量、总和、平均值、最小值和最大值。</p></section>
+<section id="reload"><h2>重新加载</h2><aside><p><kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd></p></aside>
+<p>眼睛菜单中的<b>自动刷新</b>每隔几秒重新加载一次。有未写入的更改时会暂停。</p></section>
+<footer><a href="debugger.html" rel="prev">调试器</a><a href="editing.html" rel="next">编辑数据</a></footer>
+</main>
+</body>
+</html>

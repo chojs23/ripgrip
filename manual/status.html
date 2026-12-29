@@ -5,7 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Server status – ripgrip manual</title>
 <meta name="description" content="What the server is doing at the moment, who is connected, and who waits for whom.">
+<link rel="alternate" hreflang="de" href="de/status.html">
+<link rel="alternate" hreflang="es" href="es/status.html">
+<link rel="alternate" hreflang="fr" href="fr/status.html">
 <link rel="alternate" hreflang="ko" href="ko/status.html">
+<link rel="alternate" hreflang="ja" href="ja/status.html">
+<link rel="alternate" hreflang="zh" href="zh/status.html">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 <script src="manual.js"></script>
@@ -16,7 +21,18 @@
 <nav aria-label="ripgrip manual">
 <div class="top">
 <a class="home" href="index.html"><img src="icon.svg" width="26" height="26" alt="">ripgrip manual</a>
-<a class="language" href="ko/status.html" lang="ko" hreflang="ko">한국어</a>
+<details class="languages">
+<summary aria-label="Language">English</summary>
+<ul>
+<li><a href="status.html" lang="en" hreflang="en" aria-current=true>English</a></li>
+<li><a href="de/status.html" lang="de" hreflang="de">Deutsch</a></li>
+<li><a href="es/status.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="fr/status.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="ko/status.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="ja/status.html" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="zh/status.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
 <button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">Contents</button>
 </div>
 <div id="nav-list">
@@ -46,7 +62,7 @@
 <p>Select a session. The first button on the right stops its query, the second one closes the whole connection. ripgrip shows whose session it is and asks first.</p>
 <p class="note">Not on a read-only data source. SQL Server can only close the connection.</p></section>
 <section id="locks"><h2>Locks</h2>
-<p>Each line is a session that waits, or that others wait for. In the picture, session 66810 waits for 66807, and 66813 waits for 66810. So 66807 is the one to look at.</p>
+<p>Each line is a session that waits, or that others wait for. In the picture, the second session waits for the first, and the third for the second. So the first is the one to look at.</p>
 <picture><source srcset="images/locks-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/locks.webp" width="660" height="446" alt="Who waits for whom" loading="lazy"></picture></section>
 <footer><a href="permissions.html" rel="prev">Users and permissions</a><a href="check.html" rel="next">Database check</a></footer>
 </main>

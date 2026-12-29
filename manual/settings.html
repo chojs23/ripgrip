@@ -5,7 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Settings – ripgrip manual</title>
 <meta name="description" content="Look, behavior and shortcuts.">
+<link rel="alternate" hreflang="de" href="de/settings.html">
+<link rel="alternate" hreflang="es" href="es/settings.html">
+<link rel="alternate" hreflang="fr" href="fr/settings.html">
 <link rel="alternate" hreflang="ko" href="ko/settings.html">
+<link rel="alternate" hreflang="ja" href="ja/settings.html">
+<link rel="alternate" hreflang="zh" href="zh/settings.html">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 <script src="manual.js"></script>
@@ -16,7 +21,18 @@
 <nav aria-label="ripgrip manual">
 <div class="top">
 <a class="home" href="index.html"><img src="icon.svg" width="26" height="26" alt="">ripgrip manual</a>
-<a class="language" href="ko/settings.html" lang="ko" hreflang="ko">한국어</a>
+<details class="languages">
+<summary aria-label="Language">English</summary>
+<ul>
+<li><a href="settings.html" lang="en" hreflang="en" aria-current=true>English</a></li>
+<li><a href="de/settings.html" lang="de" hreflang="de">Deutsch</a></li>
+<li><a href="es/settings.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="fr/settings.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="ko/settings.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="ja/settings.html" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="zh/settings.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
 <button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">Contents</button>
 </div>
 <div id="nav-list">
@@ -41,7 +57,7 @@
 <section id="find"><h2>Find a setting</h2><aside><p class="mac">ripgrip <i>›</i> Settings</p><p class="pc">File <i>›</i> Settings</p><p><kbd class="mac">⌘,</kbd><kbd class="pc">Ctrl+,</kbd></p></aside>
 <p>Type a word into the search field, for example “dark” or “font”.</p></section>
 <section id="look"><h2>Look</h2>
-<p>Light or dark, or as your system does. Every color can be changed for each of the two, as can the fonts. ripgrip is available in English and Korean.</p></section>
+<p>Light or dark, or as your system does. Every color can be changed for each of the two, as can the fonts. ripgrip is available in English, German, Spanish, French, Korean, Japanese and Chinese.</p></section>
 <section id="shortcuts"><h2>Shortcuts</h2>
 <p>Click a shortcut and press the new one. A command can have several. ripgrip says if another command uses the same.</p>
 <picture><source srcset="images/settings-shortcuts-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-shortcuts.webp" width="1000" height="622" alt="The page Shortcuts" loading="lazy"></picture>

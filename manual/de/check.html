@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="de" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Datenbank prüfen – ripgrip-Handbuch</title>
+<meta name="description" content="Sucht nach verbreiteten Problemen in der Struktur und liefert zu jedem die passende Anweisung.">
+<link rel="alternate" hreflang="en" href="../check.html">
+<link rel="alternate" hreflang="es" href="../es/check.html">
+<link rel="alternate" hreflang="fr" href="../fr/check.html">
+<link rel="alternate" hreflang="ko" href="../ko/check.html">
+<link rel="alternate" hreflang="ja" href="../ja/check.html">
+<link rel="alternate" hreflang="zh" href="../zh/check.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">Zum Text springen</a>
+<nav aria-label="ripgrip-Handbuch">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip-Handbuch</a>
+<details class="languages">
+<summary aria-label="Sprache">Deutsch</summary>
+<ul>
+<li><a href="../check.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/check.html" lang="de" hreflang="de" aria-current=true>Deutsch</a></li>
+<li><a href="../es/check.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="../fr/check.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/check.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/check.html" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="../zh/check.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">Inhalt</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="Suchen" aria-label="Im Handbuch suchen" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="Nichts gefunden" hidden></div>
+<div id="nav-pages">
+<h2>Einstieg</h2><ul><li><a href="start.html">Erste Schritte</a></li><li><a href="data-sources.html">Datenquellen</a></li><li><a href="explorer.html">Datenbank-Explorer</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Abfragekonsole</a></li><li><a href="editor.html">SQL-Editor</a></li><li><a href="plans.html">Ausführungspläne</a></li><li><a href="safe-changes.html">Sicher ändern</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Daten</h2><ul><li><a href="tables.html">Tabellen</a></li><li><a href="editing.html">Daten bearbeiten</a></li><li><a href="charts.html">Diagramme, Karten und Übersichten</a></li><li><a href="import-export.html">Import und Export</a></li><li><a href="test-data.html">Testdaten</a></li></ul>
+<h2>Struktur</h2><ul><li><a href="schemas.html">Tabellen und Schemas</a></li><li><a href="compare.html">Vergleichen</a></li><li><a href="diagrams.html">ER-Diagramme</a></li><li><a href="permissions.html">Benutzer und Berechtigungen</a></li></ul>
+<h2>Server</h2><ul><li><a href="status.html">Serverstatus</a></li><li><a href="check.html" aria-current=page>Datenbank prüfen</a></li></ul>
+<h2>Andere Datenbanken</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>Die App</h2><ul><li><a href="window.html">Fenster, Tabs und Teilungen</a></li><li><a href="search.html">Suchen</a></li><li><a href="files.html">Dateien</a></li><li><a href="settings.html">Einstellungen</a></li><li><a href="mcp.html">MCP-Server</a></li></ul>
+<h2>Nachschlagen</h2><ul><li><a href="shortcuts.html">Tastenkürzel</a></li><li><a href="databases.html">Unterstützte Datenbanken</a></li><li><a href="glossary.html">Glossar</a></li></ul>
+<p class="switch">Tasten für <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>Datenbank prüfen</h1><p>Sucht nach verbreiteten Problemen in der Struktur und liefert zu jedem die passende Anweisung.</p><aside><p>Rechtsklick auf eine Datenquelle oder Datenbank <i>›</i> Datenbank prüfen</p></aside>
+<p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite</p>
+<picture><source srcset="images/checkup-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/checkup.webp" width="660" height="200" alt="Zwei Fremdschlüssel ohne Index" loading="lazy"></picture>
+<div class="table"><table><thead><tr><th>Liste</th><th>Was nicht stimmt</th></tr></thead><tbody><tr><td><b>Fehlende Indizes</b></td><td>Zu einem Fremdschlüssel fehlt der Index, beim Löschen und bei Joins wird deshalb die ganze Tabelle gelesen</td></tr><tr><td><b>Unbenutzte Indizes</b></td><td>Ein Index kostet bei jedem Schreiben Zeit, aber keine Abfrage hat ihn benutzt</td></tr><tr><td><b>Duplikate</b></td><td>Ein anderer Index beginnt mit denselben Spalten</td></tr><tr><td><b>Kein Primärschlüssel</b></td><td>Die Zeilen lassen sich nicht unterscheiden</td></tr></tbody></table></div>
+<p>Wählen Sie eine Zeile aus und klicken Sie auf <b>Index erstellen…</b> oder <b>Index löschen</b>. Das SQL sehen Sie, bevor es läuft. Mit <b>Schreiben nicht blockieren</b> können andere währenddessen weiterarbeiten.</p>
+<p class="note">Ob ein Index benutzt wird, zählt der Server seit seinem letzten Neustart, und jedes Replikat zählt für sich. Warten Sie einen normalen Monat ab, bevor Sie einen löschen.</p></section>
+<footer><a href="status.html" rel="prev">Serverstatus</a><a href="mongodb.html" rel="next">MongoDB</a></footer>
+</main>
+</body>
+</html>

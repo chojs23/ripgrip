@@ -6,6 +6,11 @@
 <title>서버 상태 – ripgrip 설명서</title>
 <meta name="description" content="서버가 지금 무엇을 하는지, 누가 접속했는지, 누가 누구를 기다리는지 봅니다.">
 <link rel="alternate" hreflang="en" href="../status.html">
+<link rel="alternate" hreflang="de" href="../de/status.html">
+<link rel="alternate" hreflang="es" href="../es/status.html">
+<link rel="alternate" hreflang="fr" href="../fr/status.html">
+<link rel="alternate" hreflang="ja" href="../ja/status.html">
+<link rel="alternate" hreflang="zh" href="../zh/status.html">
 <link rel="icon" href="../icon.svg">
 <link rel="stylesheet" href="../style.css">
 <script src="../manual.js"></script>
@@ -16,7 +21,18 @@
 <nav aria-label="ripgrip 설명서">
 <div class="top">
 <a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip 설명서</a>
-<a class="language" href="../status.html" lang="en" hreflang="en">English</a>
+<details class="languages">
+<summary aria-label="언어">한국어</summary>
+<ul>
+<li><a href="../status.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/status.html" lang="de" hreflang="de">Deutsch</a></li>
+<li><a href="../es/status.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="../fr/status.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/status.html" lang="ko" hreflang="ko" aria-current=true>한국어</a></li>
+<li><a href="../ja/status.html" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="../zh/status.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
 <button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">목차</button>
 </div>
 <div id="nav-list">
@@ -46,7 +62,7 @@
 <p>세션을 선택합니다. 오른쪽 첫 번째 버튼은 쿼리만 멈추고, 두 번째 버튼은 연결을 끊습니다. 누구의 세션인지 보여 주고 나서 묻습니다.</p>
 <p class="note">읽기 전용 데이터 소스에서는 할 수 없습니다. SQL Server에서는 연결을 끊는 것만 됩니다.</p></section>
 <section id="locks"><h2>잠금</h2>
-<p>기다리는 세션과 기다리게 하는 세션이 한 줄씩 나옵니다. 그림에서 9527은 9526을, 9528은 9526과 9527을 기다립니다. 그러니 먼저 볼 것은 9526입니다.</p>
+<p>기다리는 세션과 기다리게 하는 세션이 한 줄씩 나옵니다. 그림에서 둘째 줄은 첫째 줄을, 셋째 줄은 둘째 줄을 기다립니다. 그러니 먼저 볼 것은 첫째 줄입니다.</p>
 <picture><source srcset="images/locks-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/locks.webp" width="660" height="446" alt="누가 누구를 기다리는지" loading="lazy"></picture></section>
 <footer><a href="permissions.html" rel="prev">사용자와 권한</a><a href="check.html" rel="next">데이터베이스 점검</a></footer>
 </main>

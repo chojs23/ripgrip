@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor SQL – Manual de ripgrip</title>
+<meta name="description" content="Sugerencias, revisión y atajos para escribir SQL. El editor conoce las tablas de la base de datos y el dialecto del servidor.">
+<link rel="alternate" hreflang="en" href="../editor.html">
+<link rel="alternate" hreflang="de" href="../de/editor.html">
+<link rel="alternate" hreflang="fr" href="../fr/editor.html">
+<link rel="alternate" hreflang="ko" href="../ko/editor.html">
+<link rel="alternate" hreflang="ja" href="../ja/editor.html">
+<link rel="alternate" hreflang="zh" href="../zh/editor.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">Saltar al contenido</a>
+<nav aria-label="Manual de ripgrip">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">Manual de ripgrip</a>
+<details class="languages">
+<summary aria-label="Idioma">Español</summary>
+<ul>
+<li><a href="../editor.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/editor.html" lang="de" hreflang="de">Deutsch</a></li>
+<li><a href="../es/editor.html" lang="es" hreflang="es" aria-current=true>Español</a></li>
+<li><a href="../fr/editor.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/editor.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/editor.html" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="../zh/editor.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">Contenido</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="Buscar" aria-label="Buscar en el manual" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="Sin resultados" hidden></div>
+<div id="nav-pages">
+<h2>Para empezar</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html" aria-current=page>Editor SQL</a><ul><li><a href="#completion">Sugerencias</a></li><li><a href="#templates">Plantillas</a></li><li><a href="#checks">Revisión y correcciones</a></li><li><a href="#look-up">Consultar un nombre e ir a él</a></li><li><a href="#format">Formatear</a></li><li><a href="#lines">Editar más rápido</a></li><li><a href="#long-scripts">Scripts largos</a></li></ul></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Cambios seguros</a></li><li><a href="debugger.html">Depurador</a></li></ul>
+<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html">Gráficos, mapas y resúmenes</a></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
+<h2>Estructura</h2><ul><li><a href="schemas.html">Tablas y esquemas</a></li><li><a href="compare.html">Comparar</a></li><li><a href="diagrams.html">Diagramas</a></li><li><a href="permissions.html">Usuarios y permisos</a></li></ul>
+<h2>Servidores</h2><ul><li><a href="status.html">Estado del servidor</a></li><li><a href="check.html">Revisión de la base de datos</a></li></ul>
+<h2>Otras bases de datos</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>La aplicación</h2><ul><li><a href="window.html">Ventana, pestañas y divisiones</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
+<h2>Referencia</h2><ul><li><a href="shortcuts.html">Atajos de teclado</a></li><li><a href="databases.html">Bases de datos compatibles</a></li><li><a href="glossary.html">Glosario</a></li></ul>
+<p class="switch">Teclas de <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>Editor SQL</h1><p>Sugerencias, revisión y atajos para escribir SQL. El editor conoce las tablas de la base de datos y el dialecto del servidor.</p>
+</section>
+<section id="completion"><h2>Sugerencias</h2><aside><p><kbd class="mac">⌃ Space</kbd><kbd class="pc">Ctrl+Space</kbd></p></aside>
+<p>Las sugerencias aparecen al escribir. <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> o <kbd>Tab</kbd> acepta una. Se recorren con las flechas, o con <kbd class="mac">⌃N</kbd><kbd class="pc">Ctrl+N</kbd> y <kbd class="mac">⌃P</kbd><kbd class="pc">Ctrl+P</kbd>.</p>
+<picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="Joins sugeridos después de JOIN" loading="lazy"></picture>
+<p>Además de nombres y palabras clave, hay:</p>
+<ul><li>joins completos, a partir de las claves foráneas</li><li>todas las columnas, después de un alias y un punto</li><li>una fila completa, después de <code>INSERT INTO customers</code></li><li>bases de datos, después de <code>USE</code></li></ul></section>
+<section id="templates"><h2>Plantillas</h2><aside><p>Código <i>›</i> Plantillas de sentencias</p></aside>
+<p>Escriba <code>sel</code> y acepte la sugerencia para <code>SELECT * FROM</code>. <kbd>Tab</kbd> pasa al siguiente hueco.</p>
+<picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="La lista de plantillas" loading="lazy"></picture>
+<p>Para crear una propia, seleccione SQL y elija <b>Guardar como plantilla…</b> en el menú <b>Código</b>. Los huecos se escriben <code>${name}</code>, y en <code>${selected}</code> va el texto seleccionado.</p>
+<p>Algunas plantillas se escriben detrás de un nombre. Convierten <code>orders.from</code> en <code>SELECT * FROM orders</code>, y <code>total.between</code> en una condición.</p>
+<div class="table"><table><thead><tr><th>Detrás de</th><th>Plantillas</th></tr></thead><tbody><tr><td>una tabla</td><td><code>from</code> <code>cfrom</code> <code>afrom</code> <code>count</code> <code>where</code> <code>join</code> <code>insert</code> <code>update</code> <code>delete</code></td></tr><tr><td>una columna</td><td><code>cast</code> <code>coalesce</code> <code>isnull</code> <code>notnull</code> <code>in</code> <code>between</code> <code>count</code></td></tr></tbody></table></div></section>
+<section id="checks"><h2>Revisión y correcciones</h2><aside><p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> <kbd>F2</kbd></p></aside>
+<p>Una línea ondulada marca un problema: un nombre que no existe, <code>= NULL</code>, un <code>DELETE</code> sin <code>WHERE</code> y 35 más. <kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> muestra cómo arreglarlo. <kbd>F2</kbd> lleva al siguiente.</p>
+<picture><source srcset="images/editor-fixes-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/editor-fixes.webp" width="660" height="200" alt="Un nombre incorrecto, y la sugerencia para cambiarlo" loading="lazy"></picture>
+<p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> también sirve donde no hay ningún problema. Reemplaza <code>*</code> por todas las columnas, mueve una subconsulta a <code>WITH</code> o convierte una serie de <code>OR</code> en <code>IN</code>.</p>
+<p>Cada tipo de problema se puede desactivar en <b>Configuración</b> &gt; <b>Revisión de SQL</b>. El panel <b>Problemas</b> los lista todos para la pestaña abierta.</p></section>
+<section id="look-up"><h2>Consultar un nombre e ir a él</h2><aside><p><kbd>F1</kbd> <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd></p></aside>
+<p>Pase el puntero sobre un nombre, o pulse <kbd>F1</kbd>, para saber qué es: las columnas de una tabla, el tipo de una columna, los argumentos de una función. <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> va al lugar del que procede. <kbd>F4</kbd> abre los datos de la tabla.</p>
+<p><kbd class="mac">⌥F7</kbd><kbd class="pc">Alt+F7</kbd> va al siguiente lugar con el mismo nombre. <kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> cambia el nombre de un alias, una columna o una tabla en toda la sentencia. La base de datos no cambia.</p></section>
+<section id="format"><h2>Formatear</h2><aside><p>Código <i>›</i> Formatear SQL</p><p><kbd class="mac">⌥⌘L</kbd><kbd class="pc">Ctrl+Alt+L</kbd></p></aside>
+<pre><code>select id,total from orders where status=<span class="s">'paid'</span> and total&gt;<span class="n">100</span></code></pre>
+<p>se convierte en</p>
+<pre><code><span class="k">SELECT</span> id, total
+<span class="k">FROM</span> orders
+<span class="k">WHERE</span> status = <span class="s">'paid'</span> <span class="k">AND</span> total &gt; <span class="n">100</span></code></pre>
+<picture><source srcset="images/settings-format-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-format.webp" width="1000" height="622" alt="La página Formato SQL de la configuración" loading="lazy"></picture>
+<p>La configuración tiene 19 opciones, con un ejemplo que cambia al probarlas.</p></section>
+<section id="lines"><h2>Editar más rápido</h2>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>Duplicar la línea o la selección</td></tr><tr><td><kbd class="mac">⇧⌘K</kbd><kbd class="pc">Ctrl+Shift+K</kbd></td><td>Eliminar la línea</td></tr><tr><td><kbd class="mac">⌥⇧↑</kbd><kbd class="pc">Alt+Shift+Up</kbd> <kbd class="mac">⌥⇧↓</kbd><kbd class="pc">Alt+Shift+Down</kbd></td><td>Mover la línea</td></tr><tr><td><kbd class="mac">⌘/</kbd><kbd class="pc">Ctrl+/</kbd></td><td>Convertir las líneas en comentario, o al revés</td></tr><tr><td><kbd class="mac">⌃G</kbd><kbd class="pc">Alt+J</kbd></td><td>Seleccionar la siguiente palabra igual, para tener varios cursores a la vez</td></tr><tr><td><kbd class="mac">⇧⌘8</kbd><kbd class="pc">Alt+Shift+Insert</kbd></td><td>Seleccionar un bloque de columnas</td></tr><tr><td><kbd class="mac">⌥↑</kbd><kbd class="pc">Alt+Up</kbd> <kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>Seleccionar más o menos: palabra, condición, cláusula, sentencia</td></tr><tr><td><kbd class="mac">⌥⌘T</kbd><kbd class="pc">Ctrl+Alt+T</kbd></td><td>Rodear la selección con algo, como <code>coalesce( )</code> o <code>CASE</code></td></tr><tr><td><kbd class="mac">⇧⌘V</kbd><kbd class="pc">Ctrl+Shift+V</kbd></td><td>Pegar algo copiado antes</td></tr></tbody></table></div></section>
+<section id="long-scripts"><h2>Scripts largos</h2>
+<p><kbd class="mac">⌘F12</kbd><kbd class="pc">Ctrl+F12</kbd> lista todas las sentencias del script. <kbd class="mac">⌥Page Down</kbd><kbd class="pc">Alt+Page Down</kbd> va a la siguiente. La flecha junto a una línea la contrae. Las líneas entre <code>-- region</code> y <code>-- endregion</code> se contraen juntas.</p></section>
+<footer><a href="console.html" rel="prev">Consola de consultas</a><a href="plans.html" rel="next">Planes de ejecución</a></footer>
+</main>
+</body>
+</html>

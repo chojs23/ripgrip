@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ja" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>実行計画 – ripgripマニュアル</title>
+<meta name="description" content="サーバーがクエリの行をどう取り出すか、なぜ時間がかかるのかがわかります。">
+<link rel="alternate" hreflang="en" href="../plans.html">
+<link rel="alternate" hreflang="de" href="../de/plans.html">
+<link rel="alternate" hreflang="es" href="../es/plans.html">
+<link rel="alternate" hreflang="fr" href="../fr/plans.html">
+<link rel="alternate" hreflang="ko" href="../ko/plans.html">
+<link rel="alternate" hreflang="zh" href="../zh/plans.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">本文へスキップ</a>
+<nav aria-label="ripgripマニュアル">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgripマニュアル</a>
+<details class="languages">
+<summary aria-label="言語">日本語</summary>
+<ul>
+<li><a href="../plans.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/plans.html" lang="de" hreflang="de">Deutsch</a></li>
+<li><a href="../es/plans.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="../fr/plans.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/plans.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/plans.html" lang="ja" hreflang="ja" aria-current=true>日本語</a></li>
+<li><a href="../zh/plans.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">目次</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="検索" aria-label="マニュアル内を検索" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="見つかりませんでした" hidden></div>
+<div id="nav-pages">
+<h2>はじめに</h2><ul><li><a href="start.html">はじめての操作</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html" aria-current=page>実行計画</a><ul><li><a href="#explain">実行計画を見る</a></li><li><a href="#measure">計測する</a></li></ul></li><li><a href="safe-changes.html">安全に変更する</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
+<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
+<h2>構造</h2><ul><li><a href="schemas.html">テーブルとスキーマ</a></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html">ユーザーと権限</a></li></ul>
+<h2>サーバー</h2><ul><li><a href="status.html">サーバーの状態</a></li><li><a href="check.html">データベースの診断</a></li></ul>
+<h2>その他のデータベース</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、分割</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
+<h2>リファレンス</h2><ul><li><a href="shortcuts.html">キーボードショートカット</a></li><li><a href="databases.html">対応データベース</a></li><li><a href="glossary.html">用語集</a></li></ul>
+<p class="switch">キーの表示 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>実行計画</h1><p>サーバーがクエリの行をどう取り出すか、なぜ時間がかかるのかがわかります。</p>
+</section>
+<section id="explain"><h2>実行計画を見る</h2><aside><p>実行 <i>›</i> 実行計画を表示</p><p><kbd class="mac">⇧⌘E</kbd><kbd class="pc">Ctrl+Shift+E</kbd></p></aside>
+<p>カーソル位置のSQL文の実行計画が、ツリーで開きます。クエリ自体は実行されないので、数値はすべて推定です。</p>
+<picture><source srcset="images/plan-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/plan.webp" width="660" height="314" alt="SQLiteのクエリの実行計画" loading="lazy"></picture>
+<p>内側から外側へ読みます。最も深い行が最初に実行されます。多くのサーバーでは、各ステップのコストと行数も出ます。時間の大半を占めるステップは、割合を見ればわかります。</p></section>
+<section id="measure"><h2>計測する</h2>
+<p>実行計画のボタンの隣の矢印に、<b>実行・計測して元に戻す</b>があります。SQL文を実際に実行して行数と時間を測り、その後ロールバックします。<code>UPDATE</code>と<code>DELETE</code>でも使えます。</p>
+<p class="for">PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server</p>
+<p class="note">ロールバックしても、シーケンスが発行した番号と、関数がデータベースの外で行ったことは元に戻りません。</p></section>
+<footer><a href="editor.html" rel="prev">SQLエディター</a><a href="safe-changes.html" rel="next">安全に変更する</a></footer>
+</main>
+</body>
+</html>

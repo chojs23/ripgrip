@@ -1,0 +1,22 @@
+{
+  "name": "简体中文",
+  "manual": "ripgrip 手册",
+  "skip": "跳到正文",
+  "contents": "目录",
+  "search": "搜索",
+  "search-in": "在手册中搜索",
+  "nothing": "未找到内容",
+  "keys": "快捷键",
+  "others": "Windows、Linux",
+  "language": "语言",
+  "groups": [
+    "入门",
+    "SQL",
+    "数据",
+    "结构",
+    "服务器",
+    "其他数据库",
+    "应用",
+    "参考"
+  ]
+}

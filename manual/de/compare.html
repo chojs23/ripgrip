@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="de" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vergleichen – ripgrip-Handbuch</title>
+<meta name="description" content="Findet die Unterschiede zwischen zwei Schemas, Tabellen, Ergebnissen oder Texten und schreibt das SQL, das sie beseitigt.">
+<link rel="alternate" hreflang="en" href="../compare.html">
+<link rel="alternate" hreflang="es" href="../es/compare.html">
+<link rel="alternate" hreflang="fr" href="../fr/compare.html">
+<link rel="alternate" hreflang="ko" href="../ko/compare.html">
+<link rel="alternate" hreflang="ja" href="../ja/compare.html">
+<link rel="alternate" hreflang="zh" href="../zh/compare.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">Zum Text springen</a>
+<nav aria-label="ripgrip-Handbuch">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip-Handbuch</a>
+<details class="languages">
+<summary aria-label="Sprache">Deutsch</summary>
+<ul>
+<li><a href="../compare.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/compare.html" lang="de" hreflang="de" aria-current=true>Deutsch</a></li>
+<li><a href="../es/compare.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="../fr/compare.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/compare.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/compare.html" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="../zh/compare.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">Inhalt</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="Suchen" aria-label="Im Handbuch suchen" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="Nichts gefunden" hidden></div>
+<div id="nav-pages">
+<h2>Einstieg</h2><ul><li><a href="start.html">Erste Schritte</a></li><li><a href="data-sources.html">Datenquellen</a></li><li><a href="explorer.html">Datenbank-Explorer</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Abfragekonsole</a></li><li><a href="editor.html">SQL-Editor</a></li><li><a href="plans.html">Ausführungspläne</a></li><li><a href="safe-changes.html">Sicher ändern</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Daten</h2><ul><li><a href="tables.html">Tabellen</a></li><li><a href="editing.html">Daten bearbeiten</a></li><li><a href="charts.html">Diagramme, Karten und Übersichten</a></li><li><a href="import-export.html">Import und Export</a></li><li><a href="test-data.html">Testdaten</a></li></ul>
+<h2>Struktur</h2><ul><li><a href="schemas.html">Tabellen und Schemas</a></li><li><a href="compare.html" aria-current=page>Vergleichen</a><ul><li><a href="#structure">Struktur</a></li><li><a href="#data">Daten</a></li><li><a href="#results">Ergebnisse</a></li><li><a href="#texts">Texte</a></li></ul></li><li><a href="diagrams.html">ER-Diagramme</a></li><li><a href="permissions.html">Benutzer und Berechtigungen</a></li></ul>
+<h2>Server</h2><ul><li><a href="status.html">Serverstatus</a></li><li><a href="check.html">Datenbank prüfen</a></li></ul>
+<h2>Andere Datenbanken</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>Die App</h2><ul><li><a href="window.html">Fenster, Tabs und Teilungen</a></li><li><a href="search.html">Suchen</a></li><li><a href="files.html">Dateien</a></li><li><a href="settings.html">Einstellungen</a></li><li><a href="mcp.html">MCP-Server</a></li></ul>
+<h2>Nachschlagen</h2><ul><li><a href="shortcuts.html">Tastenkürzel</a></li><li><a href="databases.html">Unterstützte Datenbanken</a></li><li><a href="glossary.html">Glossar</a></li></ul>
+<p class="switch">Tasten für <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>Vergleichen</h1><p>Findet die Unterschiede zwischen zwei Schemas, Tabellen, Ergebnissen oder Texten und schreibt das SQL, das sie beseitigt.</p>
+</section>
+<section id="structure"><h2>Struktur</h2><aside><p>Rechtsklick auf ein Schema <i>›</i> Struktur vergleichen</p></aside>
+<p>Wählen Sie, welche Seite geändert wird. Jeder Unterschied hat ein Häkchen, und das SQL darunter enthält, was angekreuzt ist. Unterschiede, bei denen Daten gelöscht würden, sind anfangs nicht angekreuzt.</p>
+<picture><source srcset="images/compare-structure-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/compare-structure.webp" width="660" height="612" alt="staging würde an shop angeglichen" loading="lazy"></picture>
+<p><b>Anwenden…</b> führt es aus, mit <b>In Konsole öffnen</b> können Sie es vorher noch ändern.</p>
+<p class="note">Beide Schemas müssen vom gleichen Datenbanktyp sein. Die Reihenfolge der Spalten zählt nicht.</p></section>
+<section id="data"><h2>Daten</h2><aside><p>Rechtsklick auf eine Tabelle <i>›</i> Daten vergleichen</p></aside>
+<p>Zeilen werden über den Primärschlüssel zugeordnet. Neue sind grün, gelöschte grau, und geänderte Zellen zeigen beide Werte. Wie beim <a href="editing.html#submit">Bearbeiten</a> können Sie das SQL ansehen, bevor Sie es übernehmen.</p>
+<picture><source srcset="images/compare-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/compare-data.webp" width="660" height="320" alt="Die abweichenden Zeilen mit alten und neuen Werten" loading="lazy"></picture>
+<p>Eine Bedingung beschränkt den Vergleich auf die Zeilen, um die es geht. Angezeigt werden bis zu 10.000 Unterschiede.</p></section>
+<section id="results"><h2>Ergebnisse</h2><aside><p>Rechtsklick auf den Tab eines Ergebnisses <i>›</i> Vergleichen mit</p></aside>
+<p>Vergleicht die geladenen Zeilen zweier Abfragen, auch aus verschiedenen Datenquellen.</p></section>
+<section id="texts"><h2>Texte</h2><aside><p>Bearbeiten <i>›</i> Vergleichen mit</p></aside>
+<p>Vergleicht eine Konsole oder Datei mit einer anderen oder mit der Zwischenablage. Die Pfeile übernehmen einzelne Zeilen.</p>
+<picture><source srcset="images/compare-texts-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/compare-texts.webp" width="1008" height="196" alt="Eine Konsole und die Zwischenablage" loading="lazy"></picture></section>
+<footer><a href="schemas.html" rel="prev">Tabellen und Schemas</a><a href="diagrams.html" rel="next">ER-Diagramme</a></footer>
+</main>
+</body>
+</html>

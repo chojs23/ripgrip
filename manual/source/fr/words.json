@@ -1,0 +1,22 @@
+{
+  "name": "Français",
+  "manual": "Manuel de ripgrip",
+  "skip": "Aller au contenu",
+  "contents": "Sommaire",
+  "search": "Rechercher",
+  "search-in": "Rechercher dans le manuel",
+  "nothing": "Aucun résultat",
+  "keys": "Raccourcis pour",
+  "others": "Windows, Linux",
+  "language": "Langue",
+  "groups": [
+    "Pour commencer",
+    "SQL",
+    "Données",
+    "Structure",
+    "Serveurs",
+    "Autres bases de données",
+    "L’application",
+    "Référence"
+  ]
+}

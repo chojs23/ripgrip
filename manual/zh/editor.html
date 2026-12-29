@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQL 编辑器 – ripgrip 手册</title>
+<meta name="description" content="编写 SQL 时的代码补全、检查和快捷键。编辑器了解数据库中的表，也了解服务器使用的 SQL 方言。">
+<link rel="alternate" hreflang="en" href="../editor.html">
+<link rel="alternate" hreflang="de" href="../de/editor.html">
+<link rel="alternate" hreflang="es" href="../es/editor.html">
+<link rel="alternate" hreflang="fr" href="../fr/editor.html">
+<link rel="alternate" hreflang="ko" href="../ko/editor.html">
+<link rel="alternate" hreflang="ja" href="../ja/editor.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">跳到正文</a>
+<nav aria-label="ripgrip 手册">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip 手册</a>
+<details class="languages">
+<summary aria-label="语言">简体中文</summary>
+<ul>
+<li><a href="../editor.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/editor.html" lang="de" hreflang="de">Deutsch</a></li>
+<li><a href="../es/editor.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="../fr/editor.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/editor.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/editor.html" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="../zh/editor.html" lang="zh" hreflang="zh" aria-current=true>简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">目录</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="搜索" aria-label="在手册中搜索" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="未找到内容" hidden></div>
+<div id="nav-pages">
+<h2>入门</h2><ul><li><a href="start.html">快速上手</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html" aria-current=page>SQL 编辑器</a><ul><li><a href="#completion">代码补全</a></li><li><a href="#templates">模板</a></li><li><a href="#checks">检查和修复</a></li><li><a href="#look-up">查看说明和跳转</a></li><li><a href="#format">格式化</a></li><li><a href="#lines">快速编辑</a></li><li><a href="#long-scripts">长脚本</a></li></ul></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">避免误操作</a></li><li><a href="debugger.html">调试器</a></li></ul>
+<h2>数据</h2><ul><li><a href="tables.html">表</a></li><li><a href="editing.html">编辑数据</a></li><li><a href="charts.html">图表、地图和列统计</a></li><li><a href="import-export.html">导入和导出</a></li><li><a href="test-data.html">测试数据</a></li></ul>
+<h2>结构</h2><ul><li><a href="schemas.html">表和 Schema</a></li><li><a href="compare.html">对比</a></li><li><a href="diagrams.html">关系图</a></li><li><a href="permissions.html">用户和权限</a></li></ul>
+<h2>服务器</h2><ul><li><a href="status.html">服务器状态</a></li><li><a href="check.html">数据库检查</a></li></ul>
+<h2>其他数据库</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>应用</h2><ul><li><a href="window.html">窗口、标签页和拆分</a></li><li><a href="search.html">查找</a></li><li><a href="files.html">文件</a></li><li><a href="settings.html">设置</a></li><li><a href="mcp.html">MCP 服务器</a></li></ul>
+<h2>参考</h2><ul><li><a href="shortcuts.html">键盘快捷键</a></li><li><a href="databases.html">支持的数据库</a></li><li><a href="glossary.html">术语表</a></li></ul>
+<p class="switch">快捷键 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>SQL 编辑器</h1><p>编写 SQL 时的代码补全、检查和快捷键。编辑器了解数据库中的表，也了解服务器使用的 SQL 方言。</p>
+</section>
+<section id="completion"><h2>代码补全</h2><aside><p><kbd class="mac">⌃ Space</kbd><kbd class="pc">Ctrl+Space</kbd></p></aside>
+<p>输入时自动给出建议，<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 或 <kbd>Tab</kbd> 采用。用方向键或 <kbd class="mac">⌃N</kbd><kbd class="pc">Ctrl+N</kbd> 和 <kbd class="mac">⌃P</kbd><kbd class="pc">Ctrl+P</kbd> 移动。</p>
+<picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="输入 JOIN 之后的建议" loading="lazy"></picture>
+<p>除了名称和关键字，还会建议：</p>
+<ul><li>根据外键生成的完整 JOIN</li><li>别名加点号之后的所有列</li><li><code>INSERT INTO customers</code> 之后的一整行</li><li><code>USE</code> 之后的数据库</li></ul></section>
+<section id="templates"><h2>模板</h2><aside><p>代码 <i>›</i> 语句模板</p></aside>
+<p>输入 <code>sel</code> 并采用建议，得到 <code>SELECT * FROM</code>。<kbd>Tab</kbd> 跳到下一个空位。</p>
+<picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="模板列表" loading="lazy"></picture>
+<p>要创建自己的模板，选中一段 SQL，然后在<b>代码</b>菜单中选择<b>保存为模板…</b>。空位写作 <code>${name}</code>，<code>${selected}</code> 是选中文本的位置。</p>
+<p>有些模板写在名称后面，例如 <code>orders.from</code> 会变成 <code>SELECT * FROM orders</code>，<code>total.between</code> 会变成一个条件。</p>
+<div class="table"><table><thead><tr><th>写在后面</th><th>模板</th></tr></thead><tbody><tr><td>表</td><td><code>from</code> <code>cfrom</code> <code>afrom</code> <code>count</code> <code>where</code> <code>join</code> <code>insert</code> <code>update</code> <code>delete</code></td></tr><tr><td>列</td><td><code>cast</code> <code>coalesce</code> <code>isnull</code> <code>notnull</code> <code>in</code> <code>between</code> <code>count</code></td></tr></tbody></table></div></section>
+<section id="checks"><h2>检查和修复</h2><aside><p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> <kbd>F2</kbd></p></aside>
+<p>波浪线表示有问题，例如不存在的名称、<code>= NULL</code>、没有 <code>WHERE</code> 的 <code>DELETE</code>，另外还有 35 种。<kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> 列出可用的修改，<kbd>F2</kbd> 跳到下一个问题。</p>
+<picture><source srcset="images/editor-fixes-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/editor-fixes.webp" width="660" height="200" alt="错误的名称，以及修改建议" loading="lazy"></picture>
+<p>没有问题的地方也可以用 <kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd>：把 <code>*</code> 展开为所有列，把子查询移到 <code>WITH</code> 中，或把一串 <code>OR</code> 改成 <code>IN</code>。</p>
+<p>单项检查可以在<b>设置</b> &gt; <b>SQL 检查</b>中关闭。<b>问题</b>面板列出当前标签页中的所有问题。</p></section>
+<section id="look-up"><h2>查看说明和跳转</h2><aside><p><kbd>F1</kbd> <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd></p></aside>
+<p>鼠标停在名称上，或按 <kbd>F1</kbd>，可以看到它是什么：表有哪些列、列的类型、函数的参数。<kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> 跳到它的定义。<kbd>F4</kbd> 打开表中的数据。</p>
+<p><kbd class="mac">⌥F7</kbd><kbd class="pc">Alt+F7</kbd> 跳到同一名称的下一处。<kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> 在整条语句中重命名别名、列或表，数据库本身不变。</p></section>
+<section id="format"><h2>格式化</h2><aside><p>代码 <i>›</i> 格式化 SQL</p><p><kbd class="mac">⌥⌘L</kbd><kbd class="pc">Ctrl+Alt+L</kbd></p></aside>
+<pre><code>select id,total from orders where status=<span class="s">'paid'</span> and total&gt;<span class="n">100</span></code></pre>
+<p>变为</p>
+<pre><code><span class="k">SELECT</span> id, total
+<span class="k">FROM</span> orders
+<span class="k">WHERE</span> status = <span class="s">'paid'</span> <span class="k">AND</span> total &gt; <span class="n">100</span></code></pre>
+<picture><source srcset="images/settings-format-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-format.webp" width="1000" height="622" alt="设置中的“SQL 格式”页" loading="lazy"></picture>
+<p>设置中有 19 个选项，更改时下方的示例会随之变化。</p></section>
+<section id="lines"><h2>快速编辑</h2>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>为当前行或选区创建副本</td></tr><tr><td><kbd class="mac">⇧⌘K</kbd><kbd class="pc">Ctrl+Shift+K</kbd></td><td>删除当前行</td></tr><tr><td><kbd class="mac">⌥⇧↑</kbd><kbd class="pc">Alt+Shift+Up</kbd> <kbd class="mac">⌥⇧↓</kbd><kbd class="pc">Alt+Shift+Down</kbd></td><td>移动当前行</td></tr><tr><td><kbd class="mac">⌘/</kbd><kbd class="pc">Ctrl+/</kbd></td><td>注释这些行，或取消注释</td></tr><tr><td><kbd class="mac">⌃G</kbd><kbd class="pc">Alt+J</kbd></td><td>选择下一个相同的词，得到多个光标</td></tr><tr><td><kbd class="mac">⇧⌘8</kbd><kbd class="pc">Alt+Shift+Insert</kbd></td><td>按列选择一块文本</td></tr><tr><td><kbd class="mac">⌥↑</kbd><kbd class="pc">Alt+Up</kbd> <kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>扩大或缩小选区：词、条件、子句、语句</td></tr><tr><td><kbd class="mac">⌥⌘T</kbd><kbd class="pc">Ctrl+Alt+T</kbd></td><td>用 <code>coalesce( )</code>、<code>CASE</code> 等包围选区</td></tr><tr><td><kbd class="mac">⇧⌘V</kbd><kbd class="pc">Ctrl+Shift+V</kbd></td><td>粘贴以前复制过的内容</td></tr></tbody></table></div></section>
+<section id="long-scripts"><h2>长脚本</h2>
+<p><kbd class="mac">⌘F12</kbd><kbd class="pc">Ctrl+F12</kbd> 列出脚本中的所有语句，<kbd class="mac">⌥Page Down</kbd><kbd class="pc">Alt+Page Down</kbd> 跳到下一条。单击行旁边的箭头可以折叠。<code>-- region</code> 和 <code>-- endregion</code> 之间的行会一起折叠。</p></section>
+<footer><a href="console.html" rel="prev">查询控制台</a><a href="plans.html" rel="next">执行计划</a></footer>
+</main>
+</body>
+</html>

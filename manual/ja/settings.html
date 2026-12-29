@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>設定 – ripgripマニュアル</title>
+<meta name="description" content="外観、動作、ショートカットを変更します。">
+<link rel="alternate" hreflang="en" href="../settings.html">
+<link rel="alternate" hreflang="de" href="../de/settings.html">
+<link rel="alternate" hreflang="es" href="../es/settings.html">
+<link rel="alternate" hreflang="fr" href="../fr/settings.html">
+<link rel="alternate" hreflang="ko" href="../ko/settings.html">
+<link rel="alternate" hreflang="zh" href="../zh/settings.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">本文へスキップ</a>
+<nav aria-label="ripgripマニュアル">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgripマニュアル</a>
+<details class="languages">
+<summary aria-label="言語">日本語</summary>
+<ul>
+<li><a href="../settings.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/settings.html" lang="de" hreflang="de">Deutsch</a></li>
+<li><a href="../es/settings.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="../fr/settings.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/settings.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/settings.html" lang="ja" hreflang="ja" aria-current=true>日本語</a></li>
+<li><a href="../zh/settings.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">目次</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="検索" aria-label="マニュアル内を検索" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="見つかりませんでした" hidden></div>
+<div id="nav-pages">
+<h2>はじめに</h2><ul><li><a href="start.html">はじめての操作</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">安全に変更する</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
+<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
+<h2>構造</h2><ul><li><a href="schemas.html">テーブルとスキーマ</a></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html">ユーザーと権限</a></li></ul>
+<h2>サーバー</h2><ul><li><a href="status.html">サーバーの状態</a></li><li><a href="check.html">データベースの診断</a></li></ul>
+<h2>その他のデータベース</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、分割</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html" aria-current=page>設定</a><ul><li><a href="#find">設定を探す</a></li><li><a href="#look">外観</a></li><li><a href="#shortcuts">ショートカット</a></li><li><a href="#formats">日付と数値</a></li><li><a href="#proxy">プロキシ</a></li><li><a href="#move">別のコンピューターに移す</a></li><li><a href="#help">うまく動かないとき</a></li></ul></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
+<h2>リファレンス</h2><ul><li><a href="shortcuts.html">キーボードショートカット</a></li><li><a href="databases.html">対応データベース</a></li><li><a href="glossary.html">用語集</a></li></ul>
+<p class="switch">キーの表示 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>設定</h1><p>外観、動作、ショートカットを変更します。</p>
+<picture><source srcset="images/settings-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings.webp" width="1000" height="430" alt="「外観」ページ" loading="lazy"></picture></section>
+<section id="find"><h2>設定を探す</h2><aside><p class="mac">ripgrip <i>›</i> 設定</p><p class="pc">ファイル <i>›</i> 設定</p><p><kbd class="mac">⌘,</kbd><kbd class="pc">Ctrl+,</kbd></p></aside>
+<p>検索欄に「ダーク」や「フォント」などの語を入力します。</p></section>
+<section id="look"><h2>外観</h2>
+<p>テーマはライトとダークのほか、システムに合わせることもできます。フォントを変更でき、色はライトとダークで別々に変更できます。言語は日本語、英語、韓国語、中国語、ドイツ語、フランス語、スペイン語から選べます。</p></section>
+<section id="shortcuts"><h2>ショートカット</h2>
+<p>ショートカットをクリックして、新しいキーを押します。1つのコマンドに複数設定できます。ほかのコマンドと重複していると表示されます。</p>
+<picture><source srcset="images/settings-shortcuts-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-shortcuts.webp" width="1000" height="622" alt="「ショートカット」ページ" loading="lazy"></picture>
+<p>一番上で、DataGripやVS Codeのショートカットに切り替えることもできます。</p></section>
+<section id="formats"><h2>日付と数値</h2>
+<p><b>データ</b>で、日付、数値、NULLの表示を選びます。変わるのは見た目だけで、編集とコピーには元の値が使われます。</p></section>
+<section id="proxy"><h2>プロキシ</h2>
+<p><b>ネットワーク</b>で、すべての接続に使うSOCKS5またはHTTPプロキシを設定します。<code>localhost</code>には使われません。SSH経由の接続は<code>~/.ssh/config</code>に従います。</p></section>
+<section id="move"><h2>別のコンピューターに移す</h2><aside><p>ファイル <i>›</i> 設定をエクスポート</p></aside>
+<p>設定、テンプレート、データソース、コンソールを1つのファイルに書き出します。パスワードは含まれません。</p></section>
+<section id="help"><h2>うまく動かないとき</h2><aside><p>ヘルプ <i>›</i> 診断レポートを保存</p></aside>
+<p>レポートには、ripgripとシステムのバージョン、最近のメッセージが入ります。SQLと値は入りません。保存するだけで、送信はしません。</p></section>
+<footer><a href="files.html" rel="prev">ファイル</a><a href="mcp.html" rel="next">MCPサーバー</a></footer>
+</main>
+</body>
+</html>

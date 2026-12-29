@@ -15,14 +15,20 @@ document.addEventListener("DOMContentLoaded", () => {
   for (const button of document.querySelectorAll(".switch button")) {
     button.onclick = () => { root.dataset.keys = button.value; remember(button.value) };
   }
-  // The other language has the same sections.
-  const language = nav.querySelector(".language");
-  language.onclick = () => { language.hash = location.hash };
+  // The other languages have the same sections.
+  const languages = nav.querySelector(".languages");
+  for (const link of languages.querySelectorAll("a")) link.onclick = () => { link.hash = location.hash };
+  document.addEventListener("click", (event) => { if (!languages.contains(event.target)) languages.open = false });
+  languages.onkeydown = (event) => {
+    if (event.key !== "Escape") return;
+    languages.open = false;
+    languages.firstElementChild.focus();
+  };
   open.onclick = () => {
     const isOpen = nav.toggleAttribute("data-open");
     open.setAttribute("aria-expanded", isOpen);
   };
-  const here = nav.querySelector("[aria-current]");
+  const here = pages.querySelector("[aria-current]");
   if (here && here.offsetTop > nav.clientHeight - 120) nav.scrollTop = here.offsetTop - 120;
 
   // The end of a page cannot scroll to the top, and a short page does not scroll at all. A section that
@@ -54,33 +60,42 @@ document.addEventListener("DOMContentLoaded", () => {
   addEventListener("load", ask);
   addEventListener("scroll", follow, { passive: true });
 
+  // "conexion" also finds "conexión". The result is as long as the text, so a place in one is the same in the other.
+  const folded = (text) => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replaceAll("’", "'");
+  // "indexes" also finds "index", and "patterns" finds "pattern".
+  const plural = root.lang === "es" ? /(?<=\w{3}[^aeiou\W])es$|(?<=\w{3})(?<!s)s$/ : /(?<=\w{3})(?<=x|sh|ch)es$|(?<=\w{3})(?<!s)s$/;
+
   // Every word has to be there. A hit in the title of a section counts more than one in its text.
   const look = (text) => {
-    // "indexes" also finds "index", and "patterns" finds "pattern".
-    const words = text.toLowerCase().split(/\s+/).filter(Boolean).map((word) => word.replace(/(?<=\w{3})(?<=x|sh|ch)es$|(?<=\w{3})(?<!s)s$/, ""));
+    const words = folded(text).split(/\s+/).filter(Boolean).map((word) => word.replace(plural, ""));
     const hits = [];
     for (const [title, page, id, body, above, also = ""] of INDEX) {
-      const [name, all] = [title.toLowerCase(), `${title} ${above} ${body} ${also}`.toLowerCase()];
+      const [name, all] = [folded(title), folded(`${title} ${above} ${body} ${also}`)];
       if (!words.every((word) => all.includes(word))) continue;
       let score = 0;
       for (const word of words) {
-        score += name.startsWith(word) ? 8 : name.includes(word) ? 5 : above.toLowerCase().includes(word) ? 2 : 1;
+        score += name.startsWith(word) ? 8 : name.includes(word) ? 5 : folded(above).includes(word) ? 2 : 1;
       }
       hits.push({ title, page, id, body, above, score });
     }
     return [hits.sort((a, b) => b.score - a.score).slice(0, 14), words];
   };
 
+  // Japanese and Chinese have no spaces between words, and their characters are twice as wide.
+  const [before, length] = /^(ja|zh)/.test(root.lang) ? [12, 56] : [25, 110];
   const marked = (text, words) => {
     const out = document.createElement("span");
-    const at = Math.max(0, text.toLowerCase().indexOf(words[0]));
-    const start = at > 40 ? text.lastIndexOf(" ", at - 25) + 1 : 0;
-    const part = (start ? "… " : "") + text.slice(start, start + 110) + (text.length > start + 110 ? " …" : "");
-    const pattern = new RegExp(`(${words.map((word) => word.replace(/[^\w\s]/g, "\\$&")).join("|")})`, "gi");
-    part.split(pattern).forEach((piece, index) => {
-      if (index % 2 === 0) return out.append(piece);
-      out.append(Object.assign(document.createElement("mark"), { textContent: piece }));
-    });
+    const at = Math.max(0, folded(text).indexOf(words[0]));
+    const near = at > before + 15 ? at - before : 0;
+    const start = near && Math.max(near - 20, text.lastIndexOf(" ", near) + 1);
+    const part = (start ? "… " : "") + text.slice(start, start + length) + (text.length > start + length ? " …" : "");
+    const pattern = new RegExp(words.map((word) => word.replace(/[^\w\s]/g, "\\$&")).join("|"), "g");
+    let done = 0;
+    for (const { 0: { length }, index } of folded(part).matchAll(pattern)) {
+      out.append(part.slice(done, index), Object.assign(document.createElement("mark"), { textContent: part.slice(index, index + length) }));
+      done = index + length;
+    }
+    out.append(part.slice(done));
     return out;
   };
 
@@ -103,6 +118,8 @@ document.addEventListener("DOMContentLoaded", () => {
   };
 
   search.onkeydown = (event) => {
+    // These keys choose the characters in an input method first. Safari only tells it by the code.
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.key === "Escape") { search.value = ""; search.oninput(); return }
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     const links = [...found.querySelectorAll("a")];

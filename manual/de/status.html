@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="de" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Serverstatus – ripgrip-Handbuch</title>
+<meta name="description" content="Was der Server gerade tut, wer verbunden ist und wer auf wen wartet.">
+<link rel="alternate" hreflang="en" href="../status.html">
+<link rel="alternate" hreflang="es" href="../es/status.html">
+<link rel="alternate" hreflang="fr" href="../fr/status.html">
+<link rel="alternate" hreflang="ko" href="../ko/status.html">
+<link rel="alternate" hreflang="ja" href="../ja/status.html">
+<link rel="alternate" hreflang="zh" href="../zh/status.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">Zum Text springen</a>
+<nav aria-label="ripgrip-Handbuch">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip-Handbuch</a>
+<details class="languages">
+<summary aria-label="Sprache">Deutsch</summary>
+<ul>
+<li><a href="../status.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/status.html" lang="de" hreflang="de" aria-current=true>Deutsch</a></li>
+<li><a href="../es/status.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="../fr/status.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/status.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/status.html" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="../zh/status.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">Inhalt</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="Suchen" aria-label="Im Handbuch suchen" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="Nichts gefunden" hidden></div>
+<div id="nav-pages">
+<h2>Einstieg</h2><ul><li><a href="start.html">Erste Schritte</a></li><li><a href="data-sources.html">Datenquellen</a></li><li><a href="explorer.html">Datenbank-Explorer</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Abfragekonsole</a></li><li><a href="editor.html">SQL-Editor</a></li><li><a href="plans.html">Ausführungspläne</a></li><li><a href="safe-changes.html">Sicher ändern</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Daten</h2><ul><li><a href="tables.html">Tabellen</a></li><li><a href="editing.html">Daten bearbeiten</a></li><li><a href="charts.html">Diagramme, Karten und Übersichten</a></li><li><a href="import-export.html">Import und Export</a></li><li><a href="test-data.html">Testdaten</a></li></ul>
+<h2>Struktur</h2><ul><li><a href="schemas.html">Tabellen und Schemas</a></li><li><a href="compare.html">Vergleichen</a></li><li><a href="diagrams.html">ER-Diagramme</a></li><li><a href="permissions.html">Benutzer und Berechtigungen</a></li></ul>
+<h2>Server</h2><ul><li><a href="status.html" aria-current=page>Serverstatus</a><ul><li><a href="#overview">Übersicht</a></li><li><a href="#stop">Eine Abfrage stoppen</a></li><li><a href="#locks">Sperren</a></li></ul></li><li><a href="check.html">Datenbank prüfen</a></li></ul>
+<h2>Andere Datenbanken</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>Die App</h2><ul><li><a href="window.html">Fenster, Tabs und Teilungen</a></li><li><a href="search.html">Suchen</a></li><li><a href="files.html">Dateien</a></li><li><a href="settings.html">Einstellungen</a></li><li><a href="mcp.html">MCP-Server</a></li></ul>
+<h2>Nachschlagen</h2><ul><li><a href="shortcuts.html">Tastenkürzel</a></li><li><a href="databases.html">Unterstützte Datenbanken</a></li><li><a href="glossary.html">Glossar</a></li></ul>
+<p class="switch">Tasten für <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>Serverstatus</h1><p>Was der Server gerade tut, wer verbunden ist und wer auf wen wartet.</p>
+</section>
+<section id="overview"><h2>Übersicht</h2><aside><p>Rechtsklick auf eine Datenquelle <i>›</i> Status anzeigen</p></aside>
+<p>Die Zahlen und die Liste darunter werden alle 5 Sekunden neu geladen. Der Knopf mit der Uhr schaltet das ab.</p>
+<picture><source srcset="images/status-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/status.webp" width="660" height="446" alt="Der Status eines PostgreSQL-Servers" loading="lazy"></picture>
+<div class="table"><table><thead><tr><th>Datenbank</th><th>Was Sie sehen</th></tr></thead><tbody><tr><td>PostgreSQL, MySQL und Verwandte, SQL Server</td><td>Sitzungen, Sperren, aufwendigste Anweisungen</td></tr><tr><td>Redis</td><td>Speicher, Clients, langsame Befehle</td></tr><tr><td>MongoDB</td><td>Laufende Operationen</td></tr><tr><td>SQLite</td><td>Größe und Einstellungen der Datei</td></tr><tr><td>DynamoDB</td><td>Tabellen, Indizes und ihre Kapazität</td></tr></tbody></table></div></section>
+<section id="stop"><h2>Eine Abfrage stoppen</h2>
+<p>Wählen Sie eine Sitzung aus. Der erste Knopf rechts stoppt ihre Abfrage, der zweite schließt die ganze Verbindung. ripgrip zeigt, wem die Sitzung gehört, und fragt vorher.</p>
+<p class="note">Nicht bei schreibgeschützten Datenquellen. Bei SQL Server lässt sich nur die Verbindung schließen.</p></section>
+<section id="locks"><h2>Sperren</h2>
+<p>Jede Zeile ist eine Sitzung, die wartet oder auf die andere warten. Im Bild wartet die zweite Sitzung auf die erste und die dritte auf die zweite. Zu prüfen ist also die erste.</p>
+<picture><source srcset="images/locks-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/locks.webp" width="660" height="446" alt="Wer auf wen wartet" loading="lazy"></picture></section>
+<footer><a href="permissions.html" rel="prev">Benutzer und Berechtigungen</a><a href="check.html" rel="next">Datenbank prüfen</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ja" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>対応データベース – ripgripマニュアル</title>
+<meta name="description" content="どのデータベースで何が使えるか。">
+<link rel="alternate" hreflang="en" href="../databases.html">
+<link rel="alternate" hreflang="de" href="../de/databases.html">
+<link rel="alternate" hreflang="es" href="../es/databases.html">
+<link rel="alternate" hreflang="fr" href="../fr/databases.html">
+<link rel="alternate" hreflang="ko" href="../ko/databases.html">
+<link rel="alternate" hreflang="zh" href="../zh/databases.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">本文へスキップ</a>
+<nav aria-label="ripgripマニュアル">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgripマニュアル</a>
+<details class="languages">
+<summary aria-label="言語">日本語</summary>
+<ul>
+<li><a href="../databases.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/databases.html" lang="de" hreflang="de">Deutsch</a></li>
+<li><a href="../es/databases.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="../fr/databases.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/databases.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/databases.html" lang="ja" hreflang="ja" aria-current=true>日本語</a></li>
+<li><a href="../zh/databases.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">目次</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="検索" aria-label="マニュアル内を検索" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="見つかりませんでした" hidden></div>
+<div id="nav-pages">
+<h2>はじめに</h2><ul><li><a href="start.html">はじめての操作</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">安全に変更する</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
+<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
+<h2>構造</h2><ul><li><a href="schemas.html">テーブルとスキーマ</a></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html">ユーザーと権限</a></li></ul>
+<h2>サーバー</h2><ul><li><a href="status.html">サーバーの状態</a></li><li><a href="check.html">データベースの診断</a></li></ul>
+<h2>その他のデータベース</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、分割</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
+<h2>リファレンス</h2><ul><li><a href="shortcuts.html">キーボードショートカット</a></li><li><a href="databases.html" aria-current=page>対応データベース</a><ul><li><a href="#versions">バージョン</a></li><li><a href="#redshift">Redshift</a></li><li><a href="#sign-in">ログイン方法</a></li></ul></li><li><a href="glossary.html">用語集</a></li></ul>
+<p class="switch">キーの表示 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>対応データベース</h1><p>どのデータベースで何が使えるか。</p>
+<p>閲覧、クエリ、編集、グラフ、エクスポートは、すべてのデータベースで使えます。<a href="mongodb.html">MongoDB</a>、<a href="redis.html">Redis</a>、<a href="dynamodb.html">DynamoDB</a>にはそれぞれのページがあります。その他のデータベースは次のとおりです。</p>
+<div class="table"><table><thead><tr><th></th><th>PostgreSQL</th><th>CockroachDB</th><th>Redshift</th><th>MySQL、MariaDB</th><th>SQLite</th><th>SQL Server</th></tr></thead><tbody><tr><td><a href="safe-changes.html#undo">実行済みの変更を元に戻す</a></td><td>○</td><td>○</td><td></td><td>○</td><td>○</td><td>○</td></tr><tr><td><a href="plans.html#measure">実行計画の計測</a></td><td>○</td><td>○</td><td></td><td>○</td><td></td><td>○</td></tr><tr><td><a href="debugger.html">デバッガー</a></td><td>○</td><td></td><td></td><td></td><td></td><td></td></tr><tr><td><a href="schemas.html">ダイアログでのテーブル変更</a></td><td>○</td><td>○</td><td>一部</td><td>○</td><td>○</td><td>○</td></tr><tr><td><a href="diagrams.html">ER図</a></td><td>○</td><td>○</td><td>○</td><td>○</td><td>○</td><td>○</td></tr><tr><td><a href="compare.html#structure">構造の比較</a></td><td>○</td><td>○</td><td></td><td>○</td><td>○</td><td>○</td></tr><tr><td><a href="import-export.html#dumps">ダンプ</a></td><td>○</td><td>○</td><td></td><td>○</td><td>○</td><td>○</td></tr><tr><td><a href="test-data.html">テストデータ</a></td><td>○</td><td>○</td><td></td><td>○</td><td>○</td><td>○</td></tr><tr><td><a href="search.html#in-data">データを検索</a></td><td>○</td><td>○</td><td>○</td><td>○</td><td>○</td><td>○</td></tr><tr><td><a href="check.html">データベースの診断</a></td><td>○</td><td>○</td><td></td><td>○</td><td>○</td><td>○</td></tr><tr><td><a href="permissions.html">ユーザーと権限</a></td><td>○</td><td>○</td><td></td><td>○</td><td></td><td>○</td></tr><tr><td><a href="status.html#locks">ロック</a></td><td>○</td><td>○</td><td>○</td><td>○</td><td></td><td>○</td></tr><tr><td><a href="data-sources.html#joined">複数のデータソース</a></td><td>○</td><td>○</td><td>○</td><td>○</td><td>○</td><td>○</td></tr></tbody></table></div></section>
+<section id="versions"><h2>バージョン</h2>
+<p>PostgreSQL 17、CockroachDB 25.4、MySQL 8.4、MariaDB 10.6と11.8、SQL Server 2022、MongoDB 8、Redis 5～8、DynamoDB Localでテストしています。</p></section>
+<section id="redshift"><h2>Redshift</h2>
+<p>Redshiftへの対応は、公式ドキュメントをもとに作ったものです。実際のクラスターではまだ試していません。</p></section>
+<section id="sign-in"><h2>ログイン方法</h2>
+<p>すべてのデータベースで、ユーザーとパスワード、サーバーが対応していれば証明書、SSHを使えます。Windows認証、Kerberos、Microsoft Entra、RDSとRedshiftのIAM認証には対応していません。</p></section>
+<footer><a href="shortcuts.html" rel="prev">キーボードショートカット</a><a href="glossary.html" rel="next">用語集</a></footer>
+</main>
+</body>
+</html>

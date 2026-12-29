@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ja" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>クエリコンソール – ripgripマニュアル</title>
+<meta name="description" content="データソースに属する、SQLを書くための場所です。入力中に保存され、再起動しても残ります。">
+<link rel="alternate" hreflang="en" href="../console.html">
+<link rel="alternate" hreflang="de" href="../de/console.html">
+<link rel="alternate" hreflang="es" href="../es/console.html">
+<link rel="alternate" hreflang="fr" href="../fr/console.html">
+<link rel="alternate" hreflang="ko" href="../ko/console.html">
+<link rel="alternate" hreflang="zh" href="../zh/console.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">本文へスキップ</a>
+<nav aria-label="ripgripマニュアル">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgripマニュアル</a>
+<details class="languages">
+<summary aria-label="言語">日本語</summary>
+<ul>
+<li><a href="../console.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/console.html" lang="de" hreflang="de">Deutsch</a></li>
+<li><a href="../es/console.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="../fr/console.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/console.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/console.html" lang="ja" hreflang="ja" aria-current=true>日本語</a></li>
+<li><a href="../zh/console.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">目次</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="検索" aria-label="マニュアル内を検索" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="見つかりませんでした" hidden></div>
+<div id="nav-pages">
+<h2>はじめに</h2><ul><li><a href="start.html">はじめての操作</a></li><li><a href="data-sources.html">データソース</a></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html" aria-current=page>クエリコンソール</a><ul><li><a href="#run">実行</a></li><li><a href="#results">結果</a></li><li><a href="#below">SQL文の下に結果を表示する</a></li><li><a href="#transactions">トランザクション</a></li><li><a href="#session-and-schema">セッションとスキーマ</a></li><li><a href="#parameters">パラメーター</a></li><li><a href="#history">履歴</a></li><li><a href="#output">出力</a></li></ul></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">安全に変更する</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
+<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
+<h2>構造</h2><ul><li><a href="schemas.html">テーブルとスキーマ</a></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html">ユーザーと権限</a></li></ul>
+<h2>サーバー</h2><ul><li><a href="status.html">サーバーの状態</a></li><li><a href="check.html">データベースの診断</a></li></ul>
+<h2>その他のデータベース</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、分割</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
+<h2>リファレンス</h2><ul><li><a href="shortcuts.html">キーボードショートカット</a></li><li><a href="databases.html">対応データベース</a></li><li><a href="glossary.html">用語集</a></li></ul>
+<p class="switch">キーの表示 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>クエリコンソール</h1><p>データソースに属する、SQLを書くための場所です。入力中に保存され、再起動しても残ります。</p>
+<picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="3つのSQL文を実行したコンソール。1つはエラー" loading="lazy"></picture></section>
+<section id="run"><h2>実行</h2><aside><p>実行 <i>›</i> 実行または反映</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
+<p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>で、カーソルのあるSQL文か、選択した部分を実行します。何が実行されるかは、押す前から緑の枠でわかります。</p>
+<p>実行したSQL文の横には結果のマークが、後ろにはかかった時間が付きます。失敗したSQL文のマークにマウスを重ねると、エラーが表示されます。SQL文を変更すると、どちらも消えます。</p>
+<p>サブクエリの中では、どちらを実行するかを尋ねます。</p>
+<picture><source srcset="images/console-choose-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-choose.webp" width="740" height="240" alt="サブクエリかSQL文全体かの選択" loading="lazy"></picture>
+<p>毎回同じにするには、<b>設定</b> &gt; <b>SQLエディター</b>で、SQL文全体、最も内側のクエリ、カーソルから末尾まで、テキスト全体のいずれかに決めておきます。</p>
+<p>緑の矢印の隣にある四角いボタンは、クエリを中止します。</p></section>
+<section id="results"><h2>結果</h2>
+<p>クエリごとに下にタブが開き、テーブルの名前が付きます。クエリの上にコメントを書くと、それがタブの名前になります。</p>
+<pre><code><span class="c">-- 7月以降の優良顧客</span>
+<span class="frame"><span class="k">SELECT</span> customer_id, <span class="f">sum</span>(total)
+<span class="k">FROM</span> orders
+<span class="k">WHERE</span> created_at &gt;= <span class="s">'2026-07-01'</span>
+<span class="k">GROUP</span> <span class="k">BY</span> customer_id;<i class="caret"></i></span></code></pre>
+<p>次に実行すると、結果は置き換わります。残しておくには、タブを右クリックして<b>タブを固定</b>を選びます。独立したタブにするには<b>新しいタブで開く</b>を選びます。<b>選択して比較…</b>は、別の結果との差分を表示します。</p>
+<p>1つのテーブルから読み取り、その主キーを含む結果は<a href="editing.html">編集</a>できます。</p></section>
+<section id="below"><h2>SQL文の下に結果を表示する</h2><aside><p>実行 <i>›</i> 結果をSQL文の下に表示</p></aside>
+<p>ノートブックのように、各結果を最大10行までテキストの中に表示します。隅のボタンで、結果を下のパネルに移せます。</p>
+<picture><source srcset="images/console-below-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-below.webp" width="660" height="574" alt="2つのクエリと、それぞれの下の結果" loading="lazy"></picture></section>
+<section id="transactions"><h2>トランザクション</h2>
+<p><b>コミット: 自動</b>では、SQL文ごとにコミットします。<b>コミット: 手動</b>に切り替えると、チェックマークをクリックするまで確定しません。隣の矢印は、すべてをロールバックします。トランザクションを開いたままにしていると通知します。</p></section>
+<section id="session-and-schema"><h2>セッションとスキーマ</h2>
+<p>右上のリストで、スキーマ名を付けない名前をどのスキーマから探すかを選びます。<code>USE</code>や<code>SET search_path</code>でも変わります。</p>
+<p>データソース名をクリックすると、別のデータソースや、別のコンソールのセッションで実行できます。同じセッションのコンソールは、一時テーブルとトランザクションを共有します。</p></section>
+<section id="parameters"><h2>パラメーター</h2>
+<p><code>:name</code>、<code>?</code>、<code>$1</code>を含むクエリは、実行時に値を尋ねます。次回は前回の値が入っています。</p>
+<picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="2つのパラメーターと、値を入れたクエリ" loading="lazy"></picture>
+<p>引用符は必要に応じて付きます。<code>now()</code>のような式を入れるときは、<b>SQL</b>にチェックを付けます。<code>${name}</code>のような別の形式は、設定に例を追加すると使えます。</p></section>
+<section id="history"><h2>履歴</h2><aside><p>実行 <i>›</i> クエリ履歴</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
+<p>このデータソースで実行したものが、新しい順に並びます。<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>でコンソールに入ります。</p>
+<picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="以前のクエリと、選択したクエリのプレビュー" loading="lazy"></picture></section>
+<section id="output"><h2>出力</h2>
+<p><b>出力</b>タブには、実行したSQL文、時間、行数、サーバーのメッセージが並びます。ripgrip自身が送ったクエリも見るには、<b>実行</b>メニューの<b>SQLログ</b>を開きます。</p></section>
+<footer><a href="explorer.html" rel="prev">データベースエクスプローラー</a><a href="editor.html" rel="next">SQLエディター</a></footer>
+</main>
+</body>
+</html>

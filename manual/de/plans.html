@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="de" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ausführungspläne – ripgrip-Handbuch</title>
+<meta name="description" content="Ein Plan zeigt, wie der Server die Zeilen einer Abfrage zusammensucht und warum das so lange dauert.">
+<link rel="alternate" hreflang="en" href="../plans.html">
+<link rel="alternate" hreflang="es" href="../es/plans.html">
+<link rel="alternate" hreflang="fr" href="../fr/plans.html">
+<link rel="alternate" hreflang="ko" href="../ko/plans.html">
+<link rel="alternate" hreflang="ja" href="../ja/plans.html">
+<link rel="alternate" hreflang="zh" href="../zh/plans.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">Zum Text springen</a>
+<nav aria-label="ripgrip-Handbuch">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip-Handbuch</a>
+<details class="languages">
+<summary aria-label="Sprache">Deutsch</summary>
+<ul>
+<li><a href="../plans.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/plans.html" lang="de" hreflang="de" aria-current=true>Deutsch</a></li>
+<li><a href="../es/plans.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="../fr/plans.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/plans.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/plans.html" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="../zh/plans.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">Inhalt</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="Suchen" aria-label="Im Handbuch suchen" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="Nichts gefunden" hidden></div>
+<div id="nav-pages">
+<h2>Einstieg</h2><ul><li><a href="start.html">Erste Schritte</a></li><li><a href="data-sources.html">Datenquellen</a></li><li><a href="explorer.html">Datenbank-Explorer</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Abfragekonsole</a></li><li><a href="editor.html">SQL-Editor</a></li><li><a href="plans.html" aria-current=page>Ausführungspläne</a><ul><li><a href="#explain">Plan anzeigen</a></li><li><a href="#measure">Abfrage messen</a></li></ul></li><li><a href="safe-changes.html">Sicher ändern</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Daten</h2><ul><li><a href="tables.html">Tabellen</a></li><li><a href="editing.html">Daten bearbeiten</a></li><li><a href="charts.html">Diagramme, Karten und Übersichten</a></li><li><a href="import-export.html">Import und Export</a></li><li><a href="test-data.html">Testdaten</a></li></ul>
+<h2>Struktur</h2><ul><li><a href="schemas.html">Tabellen und Schemas</a></li><li><a href="compare.html">Vergleichen</a></li><li><a href="diagrams.html">ER-Diagramme</a></li><li><a href="permissions.html">Benutzer und Berechtigungen</a></li></ul>
+<h2>Server</h2><ul><li><a href="status.html">Serverstatus</a></li><li><a href="check.html">Datenbank prüfen</a></li></ul>
+<h2>Andere Datenbanken</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>Die App</h2><ul><li><a href="window.html">Fenster, Tabs und Teilungen</a></li><li><a href="search.html">Suchen</a></li><li><a href="files.html">Dateien</a></li><li><a href="settings.html">Einstellungen</a></li><li><a href="mcp.html">MCP-Server</a></li></ul>
+<h2>Nachschlagen</h2><ul><li><a href="shortcuts.html">Tastenkürzel</a></li><li><a href="databases.html">Unterstützte Datenbanken</a></li><li><a href="glossary.html">Glossar</a></li></ul>
+<p class="switch">Tasten für <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>Ausführungspläne</h1><p>Ein Plan zeigt, wie der Server die Zeilen einer Abfrage zusammensucht und warum das so lange dauert.</p>
+</section>
+<section id="explain"><h2>Plan anzeigen</h2><aside><p>Ausführen <i>›</i> Ausführungsplan anzeigen</p><p><kbd class="mac">⇧⌘E</kbd><kbd class="pc">Ctrl+Shift+E</kbd></p></aside>
+<p>Der Plan der Anweisung am Cursor erscheint als Baum. Die Abfrage selbst läuft dabei nicht, alle Zahlen sind also Schätzungen.</p>
+<picture><source srcset="images/plan-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/plan.webp" width="660" height="314" alt="Der Plan einer Abfrage in SQLite" loading="lazy"></picture>
+<p>Lesen Sie ihn von innen nach außen: Die am tiefsten eingerückten Zeilen laufen zuerst. Bei den meisten Servern stehen auch Kosten und Zeilenzahl jedes Schritts dabei. Ein Schritt, der den Großteil der Zeit braucht, fällt durch seinen Anteil auf.</p></section>
+<section id="measure"><h2>Abfrage messen</h2>
+<p>Der Pfeil neben dem Knopf für Pläne enthält <b>Ausführen und messen, dann zurückrollen</b>. Damit läuft die Anweisung wirklich, mit echten Zeiten und Zeilenzahlen, und wird danach zurückgerollt. Das geht auch mit <code>UPDATE</code> und <code>DELETE</code>.</p>
+<p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server</p>
+<p class="note">Nummern, die eine Sequenz vergeben hat, kommen durch das Rollback nicht zurück. Auch was eine Funktion außerhalb der Datenbank tut, bleibt bestehen.</p></section>
+<footer><a href="editor.html" rel="prev">SQL-Editor</a><a href="safe-changes.html" rel="next">Sicher ändern</a></footer>
+</main>
+</body>
+</html>

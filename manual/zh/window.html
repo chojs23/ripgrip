@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>窗口、标签页和拆分 – ripgrip 手册</title>
+<meta name="description" content="按自己的习惯安排工作区。">
+<link rel="alternate" hreflang="en" href="../window.html">
+<link rel="alternate" hreflang="de" href="../de/window.html">
+<link rel="alternate" hreflang="es" href="../es/window.html">
+<link rel="alternate" hreflang="fr" href="../fr/window.html">
+<link rel="alternate" hreflang="ko" href="../ko/window.html">
+<link rel="alternate" hreflang="ja" href="../ja/window.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">跳到正文</a>
+<nav aria-label="ripgrip 手册">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip 手册</a>
+<details class="languages">
+<summary aria-label="语言">简体中文</summary>
+<ul>
+<li><a href="../window.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/window.html" lang="de" hreflang="de">Deutsch</a></li>
+<li><a href="../es/window.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="../fr/window.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/window.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/window.html" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="../zh/window.html" lang="zh" hreflang="zh" aria-current=true>简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">目录</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="搜索" aria-label="在手册中搜索" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="未找到内容" hidden></div>
+<div id="nav-pages">
+<h2>入门</h2><ul><li><a href="start.html">快速上手</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html">SQL 编辑器</a></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">避免误操作</a></li><li><a href="debugger.html">调试器</a></li></ul>
+<h2>数据</h2><ul><li><a href="tables.html">表</a></li><li><a href="editing.html">编辑数据</a></li><li><a href="charts.html">图表、地图和列统计</a></li><li><a href="import-export.html">导入和导出</a></li><li><a href="test-data.html">测试数据</a></li></ul>
+<h2>结构</h2><ul><li><a href="schemas.html">表和 Schema</a></li><li><a href="compare.html">对比</a></li><li><a href="diagrams.html">关系图</a></li><li><a href="permissions.html">用户和权限</a></li></ul>
+<h2>服务器</h2><ul><li><a href="status.html">服务器状态</a></li><li><a href="check.html">数据库检查</a></li></ul>
+<h2>其他数据库</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>应用</h2><ul><li><a href="window.html" aria-current=page>窗口、标签页和拆分</a><ul><li><a href="#tabs">标签页</a></li><li><a href="#splits">拆分</a></li><li><a href="#windows">多个窗口</a></li><li><a href="#panels">面板</a></li><li><a href="#focus">减少干扰</a></li></ul></li><li><a href="search.html">查找</a></li><li><a href="files.html">文件</a></li><li><a href="settings.html">设置</a></li><li><a href="mcp.html">MCP 服务器</a></li></ul>
+<h2>参考</h2><ul><li><a href="shortcuts.html">键盘快捷键</a></li><li><a href="databases.html">支持的数据库</a></li><li><a href="glossary.html">术语表</a></li></ul>
+<p class="switch">快捷键 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>窗口、标签页和拆分</h1><p>按自己的习惯安排工作区。</p>
+</section>
+<section id="tabs"><h2>标签页</h2><aside><p><kbd class="mac">⇧⌘]</kbd><kbd class="pc">Ctrl+Page Down</kbd> <kbd class="mac">⇧⌘[</kbd><kbd class="pc">Ctrl+Page Up</kbd> <kbd class="mac">⌃ Tab</kbd><kbd class="pc">Ctrl+Tab</kbd></p></aside>
+<p>拖动标签页可以调整顺序。右键单击并固定后，关闭其他标签页时它会保留。<kbd class="mac">⇧⌘T</kbd><kbd class="pc">Ctrl+Shift+T</kbd> 重新打开最后关闭的标签页。</p>
+<p><kbd class="mac">⌃ Tab</kbd><kbd class="pc">Ctrl+Tab</kbd> 在最近的标签页之间切换，与系统的窗口切换类似。</p>
+<picture><source srcset="images/switcher-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/switcher.webp" width="680" height="190" alt="有三张表的切换列表" loading="lazy"></picture>
+<p>下次启动 ripgrip 时，标签页都还在。</p></section>
+<section id="splits"><h2>拆分</h2><aside><p>窗口 <i>›</i> 拆分</p></aside>
+<p>把标签页拖到窗口边缘即可拆分。<b>向右拆分</b>把同一个标签页显示两次，例如同时查看长脚本的开头和结尾。</p>
+<picture><source srcset="images/split-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/split.webp" width="1212" height="420" alt="控制台和旁边的表" loading="lazy"></picture></section>
+<section id="windows"><h2>多个窗口</h2><aside><p>窗口 <i>›</i> 在新窗口中打开标签页</p><p><kbd class="mac">⇧F4</kbd><kbd class="pc">Shift+F4</kbd></p></aside>
+<p>把标签页拖出窗口，它就有了自己的窗口，可以放到第二块屏幕上。</p></section>
+<section id="panels"><h2>面板</h2><aside><p><kbd class="mac">⌘1</kbd><kbd class="pc">Ctrl+1</kbd> <kbd class="mac">⌘2</kbd><kbd class="pc">Ctrl+2</kbd> <kbd class="mac">⌘6</kbd><kbd class="pc">Ctrl+6</kbd> <kbd class="mac">⌘7</kbd><kbd class="pc">Ctrl+7</kbd> <kbd class="mac">⌘8</kbd><kbd class="pc">Ctrl+8</kbd></p></aside>
+<p>左右边缘的按钮用来打开面板。<kbd class="mac">⇧⌘F12</kbd><kbd class="pc">Ctrl+Shift+F12</kbd> 隐藏所有面板，再按一次恢复。</p>
+<div class="table"><table><thead><tr><th>面板</th><th>内容</th></tr></thead><tbody><tr><td><b>数据库资源管理器</b></td><td>数据源及其中的表</td></tr><tr><td><b>文件列表</b></td><td>存放脚本的文件夹</td></tr><tr><td><b>书签</b></td><td>标记过的位置</td></tr><tr><td><b>问题</b></td><td>当前脚本中的问题</td></tr><tr><td><b>结构</b></td><td>脚本的语句，或表的列</td></tr><tr><td><b>数据库输出</b></td><td>输出和结果</td></tr><tr><td><b>通知</b></td><td>以前的消息</td></tr></tbody></table></div></section>
+<section id="focus"><h2>减少干扰</h2><aside><p>查看 <i>›</i> 专注模式</p></aside>
+<p><b>专注模式</b>让标签页占满屏幕，隐藏其他内容。<b>演示模式</b>还会放大所有内容。</p>
+<p><kbd class="mac">⌃⌥=</kbd><kbd class="pc">Alt+Shift+=</kbd> 和 <kbd class="mac">⌃⌥-</kbd><kbd class="pc">Alt+Shift+-</kbd> 更改整个界面的大小，<kbd class="mac">⌃⇧.</kbd><kbd class="pc">Ctrl+Shift+.</kbd> 和 <kbd class="mac">⌃⇧,</kbd><kbd class="pc">Ctrl+Shift+,</kbd> 只更改 SQL 和数据的大小。</p></section>
+<footer><a href="dynamodb.html" rel="prev">DynamoDB</a><a href="search.html" rel="next">查找</a></footer>
+</main>
+</body>
+</html>

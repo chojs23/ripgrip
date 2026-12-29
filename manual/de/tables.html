@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="de" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tabellen – ripgrip-Handbuch</title>
+<meta name="description" content="Ein Doppelklick auf eine Tabelle im Explorer zeigt ihre Zeilen, jeweils 500.">
+<link rel="alternate" hreflang="en" href="../tables.html">
+<link rel="alternate" hreflang="es" href="../es/tables.html">
+<link rel="alternate" hreflang="fr" href="../fr/tables.html">
+<link rel="alternate" hreflang="ko" href="../ko/tables.html">
+<link rel="alternate" hreflang="ja" href="../ja/tables.html">
+<link rel="alternate" hreflang="zh" href="../zh/tables.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">Zum Text springen</a>
+<nav aria-label="ripgrip-Handbuch">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip-Handbuch</a>
+<details class="languages">
+<summary aria-label="Sprache">Deutsch</summary>
+<ul>
+<li><a href="../tables.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/tables.html" lang="de" hreflang="de" aria-current=true>Deutsch</a></li>
+<li><a href="../es/tables.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="../fr/tables.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/tables.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/tables.html" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="../zh/tables.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">Inhalt</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="Suchen" aria-label="Im Handbuch suchen" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="Nichts gefunden" hidden></div>
+<div id="nav-pages">
+<h2>Einstieg</h2><ul><li><a href="start.html">Erste Schritte</a></li><li><a href="data-sources.html">Datenquellen</a></li><li><a href="explorer.html">Datenbank-Explorer</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Abfragekonsole</a></li><li><a href="editor.html">SQL-Editor</a></li><li><a href="plans.html">Ausführungspläne</a></li><li><a href="safe-changes.html">Sicher ändern</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Daten</h2><ul><li><a href="tables.html" aria-current=page>Tabellen</a><ul><li><a href="#filter">Filtern und sortieren</a></li><li><a href="#pages">Seiten</a></li><li><a href="#follow">Fremdschlüsseln folgen</a></li><li><a href="#panels">Lange Werte und breite Zeilen</a></li><li><a href="#columns">Spalten</a></li><li><a href="#colors">Farben</a></li><li><a href="#totals">Summen</a></li><li><a href="#reload">Neu laden</a></li></ul></li><li><a href="editing.html">Daten bearbeiten</a></li><li><a href="charts.html">Diagramme, Karten und Übersichten</a></li><li><a href="import-export.html">Import und Export</a></li><li><a href="test-data.html">Testdaten</a></li></ul>
+<h2>Struktur</h2><ul><li><a href="schemas.html">Tabellen und Schemas</a></li><li><a href="compare.html">Vergleichen</a></li><li><a href="diagrams.html">ER-Diagramme</a></li><li><a href="permissions.html">Benutzer und Berechtigungen</a></li></ul>
+<h2>Server</h2><ul><li><a href="status.html">Serverstatus</a></li><li><a href="check.html">Datenbank prüfen</a></li></ul>
+<h2>Andere Datenbanken</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>Die App</h2><ul><li><a href="window.html">Fenster, Tabs und Teilungen</a></li><li><a href="search.html">Suchen</a></li><li><a href="files.html">Dateien</a></li><li><a href="settings.html">Einstellungen</a></li><li><a href="mcp.html">MCP-Server</a></li></ul>
+<h2>Nachschlagen</h2><ul><li><a href="shortcuts.html">Tastenkürzel</a></li><li><a href="databases.html">Unterstützte Datenbanken</a></li><li><a href="glossary.html">Glossar</a></li></ul>
+<p class="switch">Tasten für <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>Tabellen</h1><p>Ein Doppelklick auf eine Tabelle im Explorer zeigt ihre Zeilen, jeweils 500.</p>
+</section>
+<section id="filter"><h2>Filtern und sortieren</h2>
+<p>Schreiben Sie hinter <code>WHERE</code> eine Bedingung wie in SQL. Das Feld schlägt Spalten und Funktionen vor, und hinter der Uhr stehen die letzten 20 Bedingungen dieser Tabelle.</p>
+<picture><source srcset="images/table-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-filter.webp" width="660" height="256" alt="Das WHERE-Feld mit Vorschlägen" loading="lazy"></picture>
+<p>Ein Klick auf einen Spaltennamen sortiert danach, ein zweiter kehrt die Richtung um. Halten Sie <kbd class="mac">⇧</kbd><kbd class="pc">Shift</kbd> gedrückt, kommt eine zweite Spalte dazu.</p>
+<p>Zwei andere Wege sind oft schneller:</p>
+<ul><li><b>Filtern nach</b> im Kontextmenü einer Zelle zeigt alle Zeilen mit demselben Wert.</li><li><b>Filtern…</b> im Kontextmenü eines Spaltennamens öffnet eine Liste der Werte.</li></ul>
+<picture><source srcset="images/table-values-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-values.webp" width="420" height="485" alt="Die Werte einer Spalte mit der Zahl der Zeilen" loading="lazy"></picture>
+<p>Auch Abfrageergebnisse haben ein Filterfeld. Es durchsucht nur die geladenen Zeilen.</p></section>
+<section id="pages"><h2>Seiten</h2>
+<p>Mit den Pfeilen oben links blättern Sie. Ein Klick auf die Zeilenzahl zählt alle Zeilen. Wie viele auf eine Seite passen, steht unter <b>Einstellungen</b> &gt; <b>Daten</b>.</p></section>
+<section id="follow"><h2>Fremdschlüsseln folgen</h2><aside><p><kbd>F4</kbd> <kbd>F1</kbd></p></aside>
+<p><kbd>F1</kbd> zeigt die Zeile hinter einem Fremdschlüssel, ohne dass Sie die Tabelle verlassen. <kbd>F4</kbd> springt hin. Beides geht auch andersherum, vom Kunden zu den Bestellungen.</p>
+<picture><source srcset="images/table-peek-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-peek.webp" width="660" height="420" alt="Der Kunde einer Bestellung, unter der Zelle" loading="lazy"></picture>
+<p>Hat die Datenbank keine Fremdschlüssel, legen Sie eigene an: Rechtsklick auf die Tabelle im Explorer, dann <b>Virtueller Fremdschlüssel</b>. Den kennt nur ripgrip, aber auch die Vervollständigung und die ER-Diagramme benutzen ihn.</p></section>
+<section id="panels"><h2>Lange Werte und breite Zeilen</h2>
+<p>Die beiden Knöpfe oben rechts öffnen ein Panel neben der Tabelle. <b>Wert-Panel anzeigen</b> zeigt den ganzen Text einer Zelle, JSON auf mehrere Zeilen verteilt und Bilder als Bilder. <b>Datensatz anzeigen</b> zeigt die Zeile von oben nach unten.</p>
+<picture><source srcset="images/table-record-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-record.webp" width="660" height="286" alt="Der Datensatz der zweiten Zeile" loading="lazy"></picture>
+<p><b>Transponieren</b> vertauscht Zeilen und Spalten der ganzen Tabelle.</p></section>
+<section id="columns"><h2>Spalten</h2>
+<p>Ziehen Sie am Spaltennamen, um die Spalte zu verschieben, und an ihrem Rand, um die Breite zu ändern. Ein Doppelklick auf den Rand passt sie dem Inhalt an. Im Kontextmenü des Namens lässt sich eine Spalte links anheften oder ausblenden. ripgrip merkt sich das für jede Tabelle.</p></section>
+<section id="colors"><h2>Farben</h2>
+<p><b>Zeilenfarbe</b> im Kontextmenü einer Zelle färbt alle Zeilen mit diesem Wert ein, zum Beispiel jeden Status anders.</p>
+<picture><source srcset="images/table-colors-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-colors.webp" width="1060" height="400" alt="Bestellungen mit einer Farbe je Status und vier ausgewählte Zellen" loading="lazy"></picture>
+<p><b>Zahlen nach Größe einfärben</b> im Menü des Auges macht aus den Zahlen eine Heatmap.</p></section>
+<section id="totals"><h2>Summen</h2>
+<p>Sind mehrere Zellen ausgewählt, zeigt die Symbolleiste ihre Anzahl, die Summe, den Durchschnitt sowie den kleinsten und größten Wert.</p></section>
+<section id="reload"><h2>Neu laden</h2><aside><p><kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd></p></aside>
+<p><b>Automatisch aktualisieren</b> im Menü des Auges lädt alle paar Sekunden neu. Solange es offene Änderungen gibt, wartet es.</p></section>
+<footer><a href="debugger.html" rel="prev">Debugger</a><a href="editing.html" rel="next">Daten bearbeiten</a></footer>
+</main>
+</body>
+</html>

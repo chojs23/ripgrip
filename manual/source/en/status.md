@@ -25,7 +25,7 @@ session it is and asks first.
 
 ## Locks
 
-Each line is a session that waits, or that others wait for. In the picture, session 66810 waits for 66807, and 66813 waits for
-66810. So 66807 is the one to look at.
+Each line is a session that waits, or that others wait for. In the picture, the second session waits for
+the first, and the third for the second. So the first is the one to look at.
 
 ![Who waits for whom](locks)

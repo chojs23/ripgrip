@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="de" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQL-Editor – ripgrip-Handbuch</title>
+<meta name="description" content="Vervollständigung, Prüfungen und Tastenkürzel für SQL. Der Editor kennt die Tabellen Ihrer Datenbank und den Dialekt des Servers.">
+<link rel="alternate" hreflang="en" href="../editor.html">
+<link rel="alternate" hreflang="es" href="../es/editor.html">
+<link rel="alternate" hreflang="fr" href="../fr/editor.html">
+<link rel="alternate" hreflang="ko" href="../ko/editor.html">
+<link rel="alternate" hreflang="ja" href="../ja/editor.html">
+<link rel="alternate" hreflang="zh" href="../zh/editor.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">Zum Text springen</a>
+<nav aria-label="ripgrip-Handbuch">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip-Handbuch</a>
+<details class="languages">
+<summary aria-label="Sprache">Deutsch</summary>
+<ul>
+<li><a href="../editor.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/editor.html" lang="de" hreflang="de" aria-current=true>Deutsch</a></li>
+<li><a href="../es/editor.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="../fr/editor.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/editor.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/editor.html" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="../zh/editor.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">Inhalt</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="Suchen" aria-label="Im Handbuch suchen" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="Nichts gefunden" hidden></div>
+<div id="nav-pages">
+<h2>Einstieg</h2><ul><li><a href="start.html">Erste Schritte</a></li><li><a href="data-sources.html">Datenquellen</a></li><li><a href="explorer.html">Datenbank-Explorer</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Abfragekonsole</a></li><li><a href="editor.html" aria-current=page>SQL-Editor</a><ul><li><a href="#completion">Vervollständigung</a></li><li><a href="#templates">Vorlagen</a></li><li><a href="#checks">Prüfungen und Korrekturen</a></li><li><a href="#look-up">Nachsehen und hinspringen</a></li><li><a href="#format">Formatieren</a></li><li><a href="#lines">Schneller schreiben</a></li><li><a href="#long-scripts">Lange Skripte</a></li></ul></li><li><a href="plans.html">Ausführungspläne</a></li><li><a href="safe-changes.html">Sicher ändern</a></li><li><a href="debugger.html">Debugger</a></li></ul>
+<h2>Daten</h2><ul><li><a href="tables.html">Tabellen</a></li><li><a href="editing.html">Daten bearbeiten</a></li><li><a href="charts.html">Diagramme, Karten und Übersichten</a></li><li><a href="import-export.html">Import und Export</a></li><li><a href="test-data.html">Testdaten</a></li></ul>
+<h2>Struktur</h2><ul><li><a href="schemas.html">Tabellen und Schemas</a></li><li><a href="compare.html">Vergleichen</a></li><li><a href="diagrams.html">ER-Diagramme</a></li><li><a href="permissions.html">Benutzer und Berechtigungen</a></li></ul>
+<h2>Server</h2><ul><li><a href="status.html">Serverstatus</a></li><li><a href="check.html">Datenbank prüfen</a></li></ul>
+<h2>Andere Datenbanken</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>Die App</h2><ul><li><a href="window.html">Fenster, Tabs und Teilungen</a></li><li><a href="search.html">Suchen</a></li><li><a href="files.html">Dateien</a></li><li><a href="settings.html">Einstellungen</a></li><li><a href="mcp.html">MCP-Server</a></li></ul>
+<h2>Nachschlagen</h2><ul><li><a href="shortcuts.html">Tastenkürzel</a></li><li><a href="databases.html">Unterstützte Datenbanken</a></li><li><a href="glossary.html">Glossar</a></li></ul>
+<p class="switch">Tasten für <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>SQL-Editor</h1><p>Vervollständigung, Prüfungen und Tastenkürzel für SQL. Der Editor kennt die Tabellen Ihrer Datenbank und den Dialekt des Servers.</p>
+</section>
+<section id="completion"><h2>Vervollständigung</h2><aside><p><kbd class="mac">⌃ Space</kbd><kbd class="pc">Ctrl+Space</kbd></p></aside>
+<p>Vorschläge kommen beim Tippen. <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> oder <kbd>Tab</kbd> übernimmt einen. Mit den Pfeiltasten oder <kbd class="mac">⌃N</kbd><kbd class="pc">Ctrl+N</kbd> und <kbd class="mac">⌃P</kbd><kbd class="pc">Ctrl+P</kbd> bewegen Sie sich in der Liste.</p>
+<picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="Vorgeschlagene Joins nach JOIN" loading="lazy"></picture>
+<p>Außer Namen und Schlüsselwörtern gibt es:</p>
+<ul><li>ganze Joins, abgeleitet aus den Fremdschlüsseln</li><li>alle Spalten nach einem Alias und einem Punkt</li><li>eine komplette Zeile nach <code>INSERT INTO customers</code></li><li>Datenbanken nach <code>USE</code></li></ul></section>
+<section id="templates"><h2>Vorlagen</h2><aside><p>Code <i>›</i> SQL-Vorlagen</p></aside>
+<p>Tippen Sie <code>sel</code> und übernehmen Sie den Vorschlag, dann steht dort <code>SELECT * FROM</code>. <kbd>Tab</kbd> springt zur nächsten Lücke.</p>
+<picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="Die Liste der Vorlagen" loading="lazy"></picture>
+<p>Für eine eigene Vorlage wählen Sie SQL aus und dann im Menü <b>Code</b> den Punkt <b>Als Vorlage speichern</b>. Lücken schreiben Sie als <code>${name}</code>, und bei <code>${selected}</code> landet der ausgewählte Text.</p>
+<p>Manche Vorlagen stehen hinter einem Namen. Aus <code>orders.from</code> wird <code>SELECT * FROM orders</code>, aus <code>total.between</code> eine Bedingung.</p>
+<div class="table"><table><thead><tr><th>Hinter</th><th>Vorlagen</th></tr></thead><tbody><tr><td>einer Tabelle</td><td><code>from</code> <code>cfrom</code> <code>afrom</code> <code>count</code> <code>where</code> <code>join</code> <code>insert</code> <code>update</code> <code>delete</code></td></tr><tr><td>einer Spalte</td><td><code>cast</code> <code>coalesce</code> <code>isnull</code> <code>notnull</code> <code>in</code> <code>between</code> <code>count</code></td></tr></tbody></table></div></section>
+<section id="checks"><h2>Prüfungen und Korrekturen</h2><aside><p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> <kbd>F2</kbd></p></aside>
+<p>Eine Wellenlinie markiert ein Problem: einen Namen, den es nicht gibt, <code>= NULL</code>, ein <code>DELETE</code> ohne <code>WHERE</code> und 35 weitere. <kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> zeigt, was sich dagegen tun lässt. <kbd>F2</kbd> springt zum nächsten.</p>
+<picture><source srcset="images/editor-fixes-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/editor-fixes.webp" width="660" height="200" alt="Ein falscher Name und der Vorschlag, ihn zu ändern" loading="lazy"></picture>
+<p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> hilft auch dort, wo nichts falsch ist: Es ersetzt <code>*</code> durch alle Spalten, zieht eine Unterabfrage in ein <code>WITH</code> oder macht aus mehreren <code>OR</code> ein <code>IN</code>.</p>
+<p>Einzelne Prüfungen schalten Sie unter <b>Einstellungen</b> &gt; <b>SQL-Prüfungen</b> aus. Das Panel <b>Probleme</b> listet alle Funde im offenen Tab auf.</p></section>
+<section id="look-up"><h2>Nachsehen und hinspringen</h2><aside><p><kbd>F1</kbd> <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd></p></aside>
+<p>Halten Sie den Mauszeiger auf einen Namen oder drücken Sie <kbd>F1</kbd>, um zu sehen, was er bedeutet: die Spalten einer Tabelle, den Typ einer Spalte, die Argumente einer Funktion. <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> springt dorthin, wo er herkommt. <kbd>F4</kbd> öffnet die Daten der Tabelle.</p>
+<p><kbd class="mac">⌥F7</kbd><kbd class="pc">Alt+F7</kbd> springt zur nächsten Stelle mit demselben Namen. <kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> benennt einen Alias, eine Spalte oder eine Tabelle in der ganzen Anweisung um. Die Datenbank selbst bleibt, wie sie ist.</p></section>
+<section id="format"><h2>Formatieren</h2><aside><p>Code <i>›</i> SQL formatieren</p><p><kbd class="mac">⌥⌘L</kbd><kbd class="pc">Ctrl+Alt+L</kbd></p></aside>
+<pre><code>select id,total from orders where status=<span class="s">'paid'</span> and total&gt;<span class="n">100</span></code></pre>
+<p>wird zu</p>
+<pre><code><span class="k">SELECT</span> id, total
+<span class="k">FROM</span> orders
+<span class="k">WHERE</span> status = <span class="s">'paid'</span> <span class="k">AND</span> total &gt; <span class="n">100</span></code></pre>
+<picture><source srcset="images/settings-format-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-format.webp" width="1000" height="622" alt="Die Seite „SQL-Format“ in den Einstellungen" loading="lazy"></picture>
+<p>In den Einstellungen gibt es dafür 19 Optionen und ein Beispiel, das sich beim Ausprobieren mitändert.</p></section>
+<section id="lines"><h2>Schneller schreiben</h2>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>Zeile oder Auswahl verdoppeln</td></tr><tr><td><kbd class="mac">⇧⌘K</kbd><kbd class="pc">Ctrl+Shift+K</kbd></td><td>Zeile löschen</td></tr><tr><td><kbd class="mac">⌥⇧↑</kbd><kbd class="pc">Alt+Shift+Up</kbd> <kbd class="mac">⌥⇧↓</kbd><kbd class="pc">Alt+Shift+Down</kbd></td><td>Zeile verschieben</td></tr><tr><td><kbd class="mac">⌘/</kbd><kbd class="pc">Ctrl+/</kbd></td><td>Zeilen auskommentieren oder wieder einkommentieren</td></tr><tr><td><kbd class="mac">⌃G</kbd><kbd class="pc">Alt+J</kbd></td><td>Nächstes gleiches Wort dazunehmen, für mehrere Cursor auf einmal</td></tr><tr><td><kbd class="mac">⇧⌘8</kbd><kbd class="pc">Alt+Shift+Insert</kbd></td><td>Spaltenblock auswählen</td></tr><tr><td><kbd class="mac">⌥↑</kbd><kbd class="pc">Alt+Up</kbd> <kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>Auswahl vergrößern oder verkleinern: Wort, Bedingung, Klausel, Anweisung</td></tr><tr><td><kbd class="mac">⌥⌘T</kbd><kbd class="pc">Ctrl+Alt+T</kbd></td><td>Auswahl umschließen, etwa mit <code>coalesce( )</code> oder <code>CASE</code></td></tr><tr><td><kbd class="mac">⇧⌘V</kbd><kbd class="pc">Ctrl+Shift+V</kbd></td><td>Früher Kopiertes einfügen</td></tr></tbody></table></div></section>
+<section id="long-scripts"><h2>Lange Skripte</h2>
+<p><kbd class="mac">⌘F12</kbd><kbd class="pc">Ctrl+F12</kbd> listet alle Anweisungen des Skripts auf. <kbd class="mac">⌥Page Down</kbd><kbd class="pc">Alt+Page Down</kbd> springt zur nächsten. Der Pfeil neben einer Zeile klappt sie ein. Zeilen zwischen <code>-- region</code> und <code>-- endregion</code> klappen gemeinsam ein.</p></section>
+<footer><a href="console.html" rel="prev">Abfragekonsole</a><a href="plans.html" rel="next">Ausführungspläne</a></footer>
+</main>
+</body>
+</html>

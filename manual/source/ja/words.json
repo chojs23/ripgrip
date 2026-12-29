@@ -1,0 +1,22 @@
+{
+  "name": "日本語",
+  "manual": "ripgripマニュアル",
+  "skip": "本文へスキップ",
+  "contents": "目次",
+  "search": "検索",
+  "search-in": "マニュアル内を検索",
+  "nothing": "見つかりませんでした",
+  "keys": "キーの表示",
+  "others": "Windows、Linux",
+  "language": "言語",
+  "groups": [
+    "はじめに",
+    "SQL",
+    "データ",
+    "構造",
+    "サーバー",
+    "その他のデータベース",
+    "アプリ",
+    "リファレンス"
+  ]
+}

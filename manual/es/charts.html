@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gráficos, mapas y resúmenes – Manual de ripgrip</title>
+<meta name="description" content="Tres formas de ver qué hay en una tabla sin escribir una consulta.">
+<link rel="alternate" hreflang="en" href="../charts.html">
+<link rel="alternate" hreflang="de" href="../de/charts.html">
+<link rel="alternate" hreflang="fr" href="../fr/charts.html">
+<link rel="alternate" hreflang="ko" href="../ko/charts.html">
+<link rel="alternate" hreflang="ja" href="../ja/charts.html">
+<link rel="alternate" hreflang="zh" href="../zh/charts.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">Saltar al contenido</a>
+<nav aria-label="Manual de ripgrip">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">Manual de ripgrip</a>
+<details class="languages">
+<summary aria-label="Idioma">Español</summary>
+<ul>
+<li><a href="../charts.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/charts.html" lang="de" hreflang="de">Deutsch</a></li>
+<li><a href="../es/charts.html" lang="es" hreflang="es" aria-current=true>Español</a></li>
+<li><a href="../fr/charts.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/charts.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/charts.html" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="../zh/charts.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">Contenido</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="Buscar" aria-label="Buscar en el manual" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="Sin resultados" hidden></div>
+<div id="nav-pages">
+<h2>Para empezar</h2><ul><li><a href="start.html">Primeros pasos</a></li><li><a href="data-sources.html">Orígenes de datos</a></li><li><a href="explorer.html">Explorador</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">Consola de consultas</a></li><li><a href="editor.html">Editor SQL</a></li><li><a href="plans.html">Planes de ejecución</a></li><li><a href="safe-changes.html">Cambios seguros</a></li><li><a href="debugger.html">Depurador</a></li></ul>
+<h2>Datos</h2><ul><li><a href="tables.html">Tablas</a></li><li><a href="editing.html">Editar datos</a></li><li><a href="charts.html" aria-current=page>Gráficos, mapas y resúmenes</a><ul><li><a href="#chart">Gráfico</a></li><li><a href="#map">Mapa</a></li><li><a href="#column-summary">Resumen de la columna</a></li></ul></li><li><a href="import-export.html">Importar y exportar</a></li><li><a href="test-data.html">Datos de prueba</a></li></ul>
+<h2>Estructura</h2><ul><li><a href="schemas.html">Tablas y esquemas</a></li><li><a href="compare.html">Comparar</a></li><li><a href="diagrams.html">Diagramas</a></li><li><a href="permissions.html">Usuarios y permisos</a></li></ul>
+<h2>Servidores</h2><ul><li><a href="status.html">Estado del servidor</a></li><li><a href="check.html">Revisión de la base de datos</a></li></ul>
+<h2>Otras bases de datos</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>La aplicación</h2><ul><li><a href="window.html">Ventana, pestañas y divisiones</a></li><li><a href="search.html">Buscar</a></li><li><a href="files.html">Archivos</a></li><li><a href="settings.html">Configuración</a></li><li><a href="mcp.html">Servidor MCP</a></li></ul>
+<h2>Referencia</h2><ul><li><a href="shortcuts.html">Atajos de teclado</a></li><li><a href="databases.html">Bases de datos compatibles</a></li><li><a href="glossary.html">Glosario</a></li></ul>
+<p class="switch">Teclas de <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>Gráficos, mapas y resúmenes</h1><p>Tres formas de ver qué hay en una tabla sin escribir una consulta.</p>
+</section>
+<section id="chart"><h2>Gráfico</h2><aside><p>Botón con barras, encima de una tabla o un resultado</p></aside>
+<p>Elija las columnas para X e Y. Las filas con la misma X se combinan por suma, promedio o cantidad, y las fechas por día, semana, mes o año. <b>Separar por</b> dibuja una línea para cada valor de otra columna.</p>
+<picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="314" alt="Pedidos como una línea para cada estado" loading="lazy"></picture>
+<p>Hay barras, líneas y puntos. Para un histograma, elija <b>Rangos (histograma)</b> en X.</p>
+<p>El botón de la derecha guarda el gráfico como PNG o SVG, o lo copia para un correo o un documento.</p>
+<p class="note">El gráfico muestra las filas cargadas, no toda la tabla. Admite hasta 8 líneas, y el resto se agrupa en “Otros”. En Linux no se puede copiar.</p></section>
+<section id="map"><h2>Mapa</h2><aside><p>Botón con un mapa, encima de una tabla o un resultado</p></aside>
+<p>El botón aparece si la tabla contiene ubicaciones: geometrías de PostGIS o MySQL, GeoJSON, WKT, o dos columnas con latitud y longitud. Un clic en un punto selecciona su fila.</p>
+<picture><source srcset="images/map-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/map.webp" width="660" height="612" alt="Nueve tiendas en el mapa" loading="lazy"></picture>
+<p>El mapa tiene costas, fronteras y ciudades, pero no calles. Forma parte de ripgrip, así que no se descarga nada de internet.</p></section>
+<section id="column-summary"><h2>Resumen de la columna</h2><aside><p>Clic derecho en el nombre de una columna <i>›</i> Resumen de la columna</p></aside>
+<p>Cuántos valores faltan, cuántos son distintos, el mínimo, el máximo y cómo se reparten. En las columnas de texto figuran los valores más frecuentes. Un clic en uno filtra por él.</p>
+<picture><source srcset="images/summary-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/summary.webp" width="460" height="410" alt="El resumen de una columna con números" loading="lazy"></picture>
+<p class="note">En una tabla, el servidor lee hasta 1 000 000 de filas. <b>Leer todas las filas</b> lee el resto.</p></section>
+<footer><a href="editing.html" rel="prev">Editar datos</a><a href="import-export.html" rel="next">Importar y exportar</a></footer>
+</main>
+</body>
+</html>

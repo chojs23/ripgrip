@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ja" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>データソース – ripgripマニュアル</title>
+<meta name="description" content="データベースへの接続を保存したものです。接続先、ユーザー、安全のための設定が含まれます。">
+<link rel="alternate" hreflang="en" href="../data-sources.html">
+<link rel="alternate" hreflang="de" href="../de/data-sources.html">
+<link rel="alternate" hreflang="es" href="../es/data-sources.html">
+<link rel="alternate" hreflang="fr" href="../fr/data-sources.html">
+<link rel="alternate" hreflang="ko" href="../ko/data-sources.html">
+<link rel="alternate" hreflang="zh" href="../zh/data-sources.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">本文へスキップ</a>
+<nav aria-label="ripgripマニュアル">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgripマニュアル</a>
+<details class="languages">
+<summary aria-label="言語">日本語</summary>
+<ul>
+<li><a href="../data-sources.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/data-sources.html" lang="de" hreflang="de">Deutsch</a></li>
+<li><a href="../es/data-sources.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="../fr/data-sources.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/data-sources.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/data-sources.html" lang="ja" hreflang="ja" aria-current=true>日本語</a></li>
+<li><a href="../zh/data-sources.html" lang="zh" hreflang="zh">简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">目次</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="検索" aria-label="マニュアル内を検索" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="見つかりませんでした" hidden></div>
+<div id="nav-pages">
+<h2>はじめに</h2><ul><li><a href="start.html">はじめての操作</a></li><li><a href="data-sources.html" aria-current=page>データソース</a><ul><li><a href="#add-one">追加する</a></li><li><a href="#ssh">SSHとTLS</a></li><li><a href="#options">オプション</a></li><li><a href="#several-databases-of-one-server">1つのサーバーにある複数のデータベース</a></li><li><a href="#joined">複数のデータソースをまとめて検索する</a></li><li><a href="#aws">AWSのデータベース</a></li><li><a href="#folders-and-order">フォルダーと順序</a></li></ul></li><li><a href="explorer.html">データベースエクスプローラー</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">クエリコンソール</a></li><li><a href="editor.html">SQLエディター</a></li><li><a href="plans.html">実行計画</a></li><li><a href="safe-changes.html">安全に変更する</a></li><li><a href="debugger.html">デバッガー</a></li></ul>
+<h2>データ</h2><ul><li><a href="tables.html">テーブル</a></li><li><a href="editing.html">データの編集</a></li><li><a href="charts.html">グラフ、地図、概要</a></li><li><a href="import-export.html">インポートとエクスポート</a></li><li><a href="test-data.html">テストデータ</a></li></ul>
+<h2>構造</h2><ul><li><a href="schemas.html">テーブルとスキーマ</a></li><li><a href="compare.html">比較</a></li><li><a href="diagrams.html">ER図</a></li><li><a href="permissions.html">ユーザーと権限</a></li></ul>
+<h2>サーバー</h2><ul><li><a href="status.html">サーバーの状態</a></li><li><a href="check.html">データベースの診断</a></li></ul>
+<h2>その他のデータベース</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>アプリ</h2><ul><li><a href="window.html">ウィンドウ、タブ、分割</a></li><li><a href="search.html">検索</a></li><li><a href="files.html">ファイル</a></li><li><a href="settings.html">設定</a></li><li><a href="mcp.html">MCPサーバー</a></li></ul>
+<h2>リファレンス</h2><ul><li><a href="shortcuts.html">キーボードショートカット</a></li><li><a href="databases.html">対応データベース</a></li><li><a href="glossary.html">用語集</a></li></ul>
+<p class="switch">キーの表示 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>データソース</h1><p>データベースへの接続を保存したものです。接続先、ユーザー、安全のための設定が含まれます。</p>
+<picture><source srcset="images/source-general-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-general.webp" width="860" height="574" alt="データソースのウィンドウの「一般」ページ" loading="lazy"></picture></section>
+<section id="add-one"><h2>追加する</h2><aside><p>ファイル <i>›</i> データソース</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
+<p><b>+</b>をクリックし、データベース種別を選びます。URLがあれば<b>URL</b>に貼り付けると、ほかの欄が埋まります。JDBCのURLと<code>mongodb+srv</code>も使えます。</p>
+<p>パスワードはシステムのキーチェーンに保存されます。macOSではキーチェーン、Windowsでは資格情報マネージャー、LinuxではGNOME KeyringまたはKWalletです。<b>パスワードをシステムのキーチェーンに保存</b>をオフにすると、起動するたびにパスワードを尋ねます。</p>
+<p>色を付けると、そのデータソースに関係するものすべてに表示されます。本番環境は赤、と決めておくと見分けられます。</p></section>
+<section id="ssh"><h2>SSHとTLS</h2>
+<p>別のサーバーを経由しないとデータベースに届かない場合は、<b>SSHサーバー</b>を入力します。鍵、エージェント、設定は、<code>~/.ssh/config</code>も含めて<code>ssh</code>コマンドと同じものを使います。サーバーは既知のホストである必要があるので、先にターミナルから<code>ssh</code>で一度接続しておいてください。</p>
+<picture><source srcset="images/source-ssh-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-ssh.webp" width="860" height="574" alt="「SSH/TLS」ページ" loading="lazy"></picture>
+<p>SSHポートとローカルポートは、入力しなければ自動で決まります。</p>
+<p><b>TLS</b>では、接続の暗号化と証明書の検証方法を選びます。独自のCA証明書、クライアント証明書とそのキーも指定できます。パスフレーズ付きのキーはここでは使えません。</p></section>
+<section id="options"><h2>オプション</h2>
+<p>データソースごとの設定です。どれも最初のままでかまいません。</p>
+<picture><source srcset="images/source-options-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-options.webp" width="860" height="574" alt="「オプション」ページ" loading="lazy"></picture>
+<div class="table"><table><thead><tr><th>オプション</th><th>動作</th></tr></thead><tbody><tr><td><b>読み取り専用</b></td><td>データや構造を変更する操作をすべて拒否します</td></tr><tr><td><b>変更前に確認</b></td><td>変更の内容を表示し、確認してから実行します</td></tr><tr><td><b>トランザクション</b></td><td>SQL文ごとにコミットするか、手動でコミットするかを選びます</td></tr><tr><td><b>接続タイムアウト</b></td><td>応答しないサーバーを待つ時間</td></tr><tr><td><b>制限時間</b></td><td>これより長いクエリを中止します。エクスポートとインポートには適用されません</td></tr><tr><td><b>キープアライブ</b></td><td>ファイアウォールに接続を切られないように、ときどき小さなクエリを送ります</td></tr><tr><td><b>自動切断</b></td><td>使わなくなった接続を閉じます</td></tr><tr><td><b>タイムゾーン</b></td><td>サーバーとは別のタイムゾーンで時刻を表示します</td></tr><tr><td><b>開始時のSQL</b></td><td>セッションの開始時に毎回実行します。例: <code>SET ROLE reader</code></td></tr></tbody></table></div>
+<p class="note">読み取り専用は、うっかりミスを防ぐためのものです。意図的な書き込みまで防ぐには、書き込み権限のないデータベースユーザーを使ってください。開始時のSQLは平文で保存されるので、パスワードは書かないでください。</p></section>
+<section id="several-databases-of-one-server"><h2>1つのサーバーにある複数のデータベース</h2>
+<p>PostgreSQLやSQL Serverなどでは、1つのサーバーに複数のデータベースがあります。<b>データベース</b>はそのままにして、<a href="explorer.html#choose-schemas">表示するもの</a>をエクスプローラーで選びます。</p></section>
+<section id="joined"><h2>複数のデータソースをまとめて検索する</h2><aside><p>+ <i>›</i> 複数のデータソース</p></aside>
+<p class="for">SQLデータベース、読み取りのみ</p>
+<p>それ自体のサーバーを持たないデータソースです。1つのクエリで、ほかの複数のデータソースから読み取れます。</p>
+<pre><code><span class="frame"><span class="k">SELECT</span> c.name, l.level
+<span class="k">FROM</span> shop.customers c
+  <span class="k">JOIN</span> crm.levels l <span class="k">ON</span> l.customer = c.id;<i class="caret"></i></span></code></pre>
+<picture><source srcset="images/joined-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/joined.webp" width="972" height="480" alt="複数のデータソースをまとめた「all」と、2つのデータベースにまたがるクエリ" loading="lazy"></picture>
+<p>データソース名、テーブル名の順に書きます。MySQLのデータソースでデータベースを指定していない場合は、<code>crm.db.table</code>と書きます。</p>
+<p class="note">1つのテーブルだけに関する条件は、そのテーブルのサーバーで処理されます。取得するのは各テーブル最大2,000,000行です。DECIMALの値は途中で浮動小数点数になります。</p></section>
+<section id="aws"><h2>AWSのデータベース</h2><aside><p>+ <i>›</i> AWSアカウント内を検索</p></aside>
+<p>AWS設定のプロファイルと、検索するリージョンを選びます。RDS、Aurora、ElastiCache、DynamoDBのデータベースが一覧になり、チェックを付けたものが追加されます。パスワードとSSHサーバーはAWSから取得できないので、自分で入力します。</p></section>
+<section id="folders-and-order"><h2>フォルダーと順序</h2>
+<p>エクスプローラーの<b>+</b>からはフォルダーも作れます。データソースはドラッグでフォルダーに入れたり、並べ替えたりできます。ほかの人に渡すときは、データソースを<kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>でコピーし、相手のエクスプローラーにそのテキストを貼り付けてもらいます。パスワードは含まれません。</p></section>
+<footer><a href="start.html" rel="prev">はじめての操作</a><a href="explorer.html" rel="next">データベースエクスプローラー</a></footer>
+</main>
+</body>
+</html>

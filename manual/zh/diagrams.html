@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>关系图 – ripgrip 手册</title>
+<meta name="description" content="用方框表示表，用连线表示外键。">
+<link rel="alternate" hreflang="en" href="../diagrams.html">
+<link rel="alternate" hreflang="de" href="../de/diagrams.html">
+<link rel="alternate" hreflang="es" href="../es/diagrams.html">
+<link rel="alternate" hreflang="fr" href="../fr/diagrams.html">
+<link rel="alternate" hreflang="ko" href="../ko/diagrams.html">
+<link rel="alternate" hreflang="ja" href="../ja/diagrams.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">跳到正文</a>
+<nav aria-label="ripgrip 手册">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip 手册</a>
+<details class="languages">
+<summary aria-label="语言">简体中文</summary>
+<ul>
+<li><a href="../diagrams.html" lang="en" hreflang="en">English</a></li>
+<li><a href="../de/diagrams.html" lang="de" hreflang="de">Deutsch</a></li>
+<li><a href="../es/diagrams.html" lang="es" hreflang="es">Español</a></li>
+<li><a href="../fr/diagrams.html" lang="fr" hreflang="fr">Français</a></li>
+<li><a href="../ko/diagrams.html" lang="ko" hreflang="ko">한국어</a></li>
+<li><a href="../ja/diagrams.html" lang="ja" hreflang="ja">日本語</a></li>
+<li><a href="../zh/diagrams.html" lang="zh" hreflang="zh" aria-current=true>简体中文</a></li>
+</ul>
+</details>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">目录</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="搜索" aria-label="在手册中搜索" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="未找到内容" hidden></div>
+<div id="nav-pages">
+<h2>入门</h2><ul><li><a href="start.html">快速上手</a></li><li><a href="data-sources.html">数据源</a></li><li><a href="explorer.html">数据库资源管理器</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">查询控制台</a></li><li><a href="editor.html">SQL 编辑器</a></li><li><a href="plans.html">执行计划</a></li><li><a href="safe-changes.html">避免误操作</a></li><li><a href="debugger.html">调试器</a></li></ul>
+<h2>数据</h2><ul><li><a href="tables.html">表</a></li><li><a href="editing.html">编辑数据</a></li><li><a href="charts.html">图表、地图和列统计</a></li><li><a href="import-export.html">导入和导出</a></li><li><a href="test-data.html">测试数据</a></li></ul>
+<h2>结构</h2><ul><li><a href="schemas.html">表和 Schema</a></li><li><a href="compare.html">对比</a></li><li><a href="diagrams.html" aria-current=page>关系图</a></li><li><a href="permissions.html">用户和权限</a></li></ul>
+<h2>服务器</h2><ul><li><a href="status.html">服务器状态</a></li><li><a href="check.html">数据库检查</a></li></ul>
+<h2>其他数据库</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>应用</h2><ul><li><a href="window.html">窗口、标签页和拆分</a></li><li><a href="search.html">查找</a></li><li><a href="files.html">文件</a></li><li><a href="settings.html">设置</a></li><li><a href="mcp.html">MCP 服务器</a></li></ul>
+<h2>参考</h2><ul><li><a href="shortcuts.html">键盘快捷键</a></li><li><a href="databases.html">支持的数据库</a></li><li><a href="glossary.html">术语表</a></li></ul>
+<p class="switch">快捷键 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows、Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>关系图</h1><p>用方框表示表，用连线表示外键。</p><aside><p>右键单击 Schema 或表 <i>›</i> 查看关系图</p></aside>
+<picture><source srcset="images/diagram-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/diagram.webp" width="660" height="612" alt="一个商店的表" loading="lazy"></picture>
+<p>对 Schema 打开时显示所有表，对单张表打开时只显示它和相邻的表。</p>
+<p>拖动方框可以移动它，拖动背景可以移动整张图。按住 <kbd class="mac">⌘</kbd><kbd class="pc">Ctrl</kbd> 并滚动滚轮进行缩放。双击方框打开表。</p>
+<p>顶部的按钮用来重新排列方框、仅显示键，以及将关系图保存为 SVG。</p>
+<p class="note">关闭标签页后，移动过的方框会回到原位。关系图中不显示视图。</p></section>
+<footer><a href="compare.html" rel="prev">对比</a><a href="permissions.html" rel="next">用户和权限</a></footer>
+</main>
+</body>
+</html>

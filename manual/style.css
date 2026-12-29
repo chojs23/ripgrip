@@ -19,10 +19,12 @@
 * { box-sizing: border-box }
 html { scroll-padding-top: 24px }
 body {
-  margin: 0 auto; max-width: 1190px; display: grid; grid-template-columns: 236px minmax(0, 1fr); column-gap: 56px; padding: 0 32px;
+  margin: 0 auto; max-width: 1214px; display: grid; grid-template-columns: 260px minmax(0, 1fr); column-gap: 56px; padding: 0 32px;
   background: var(--page); color: var(--text); font: 17px/1.6 Next, system-ui, sans-serif;
 }
 :lang(ko) body { font-family: Next, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Noto Sans CJK KR", sans-serif; line-height: 1.68; word-break: keep-all }
+:lang(ja) body { font-family: Next, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Noto Sans CJK JP", sans-serif; line-height: 1.75; word-break: auto-phrase }
+:lang(zh) body { font-family: Next, "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", "Noto Sans CJK SC", sans-serif; line-height: 1.72 }
 a { color: var(--link); text-decoration-color: var(--link-line); text-underline-offset: .18em; text-decoration-thickness: 1px }
 a:hover { text-decoration-color: currentColor }
 :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 3px }
@@ -31,8 +33,18 @@ a:hover { text-decoration-color: currentColor }
 
 /* The list of pages */
 nav { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 30px 4px 40px; font-size: 15px; line-height: 1.4; scrollbar-width: thin }
-nav .top { display: flex; align-items: center; justify-content: space-between }
-nav .language { font-size: 14px }
+/* The languages and the search stay in view while the list below scrolls. */
+nav .top { position: sticky; top: -30px; z-index: 2; margin-top: -30px; padding: 30px 0 10px; background: var(--page); display: flex; align-items: center; justify-content: space-between }
+.languages { position: relative; font-size: 14px }
+.languages summary { cursor: pointer; list-style: none; color: var(--quiet) }
+.languages summary::-webkit-details-marker { display: none }
+.languages summary::after { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 2px 3px 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) }
+.languages summary:hover { color: var(--text) }
+nav .languages ul { position: absolute; right: 0; top: 100%; z-index: 2; margin: 6px 0 0; padding: 6px 0; min-width: 132px; background: var(--page); border: 1px solid var(--line); border-radius: 6px }
+nav .languages a { display: block; padding: 5px 14px; color: var(--text); text-decoration: none }
+nav .languages a:hover { background: var(--sample) }
+nav .languages [aria-current] { font-weight: 650 }
+nav .home, .languages summary { white-space: nowrap }
 nav .home { display: flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; font-weight: 650; font-size: 17px }
 nav ul { list-style: none; margin: 0; padding: 0 }
 nav h2 { font-size: 15px; font-weight: 650; margin: 24px 0 6px }
@@ -43,7 +55,7 @@ nav li li a { padding: 2.5px 0 2.5px 12px; font-size: 14px; border-left: 2px sol
 nav li li a[data-now] { color: var(--text); border-color: var(--text) }
 nav li ul { margin: 2px 0 8px }
 #nav-open { display: none }
-#nav-search { width: 100%; margin-top: 20px; padding: 6px 9px; font: inherit; color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 5px }
+#nav-search { position: sticky; top: 38px; z-index: 1; box-shadow: 0 0 0 8px var(--page); width: 100%; margin-top: 10px; padding: 6px 9px; font: inherit; color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 5px }
 #nav-search:focus { outline: 2px solid var(--link); outline-offset: -1px }
 #nav-found { margin-top: 8px }
 #nav-found a { display: block; padding: 8px 0; color: inherit; text-decoration: none; border-bottom: 1px solid var(--line) }
@@ -107,13 +119,14 @@ footer [rel=next]::after { content: " →" }
 }
 @media (max-width: 760px) {
   body { display: block; padding: 0 18px }
-  nav { position: static; height: auto; padding: 14px 0 0; border-bottom: 1px solid var(--line) }
-  nav .top { gap: 16px; padding-bottom: 14px }
-  nav .language { margin-left: auto }
+  nav { position: static; height: auto; overflow: visible; padding: 14px 0 0; border-bottom: 1px solid var(--line) }
+  nav .top { position: static; margin: 0; gap: 16px; padding: 0 0 14px }
+  .languages { margin-left: auto }
+  nav .languages a { padding: 8px 14px }
   #nav-open { display: block; font: inherit; color: var(--link); background: none; border: 1px solid var(--line); border-radius: 5px; padding: 6px 12px }
   #nav-list { display: none; padding-bottom: 24px }
   #nav-open[aria-expanded=true] ~ #nav-list, nav[data-open] #nav-list { display: block }
-  #nav-search { margin-top: 0; font-size: 16px }
+  #nav-search { position: static; box-shadow: none; margin-top: 0; font-size: 16px }
   nav li a { padding: 8px 0 }
   nav li li a { padding: 6px 0 6px 14px }
   main { padding-top: 30px }
