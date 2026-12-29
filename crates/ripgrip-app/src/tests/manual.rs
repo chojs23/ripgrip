@@ -2,7 +2,7 @@
 //!
 //! ```sh
 //! RIPGRIP_SCREENSHOTS=/tmp/pictures cargo test -p ripgrip-app manual:: -- --ignored
-//! RIPGRIP_SCREENSHOTS=/tmp/korean RIPGRIP_LANGUAGE=ko cargo test -p ripgrip-app manual:: -- --ignored
+//! RIPGRIP_SCREENSHOTS=/tmp/german RIPGRIP_LANGUAGE=de cargo test -p ripgrip-app manual:: -- --ignored
 //! ```
 //!
 //! The scenes of [`servers`] need PostgreSQL, Redis and MongoDB of `compose.yaml`.
@@ -11,7 +11,10 @@ use gpui_kit::{ClipboardItem, Modifiers, base::test_support::snapshots};
 use ripgrip_db::{Credentials, Language, Look, Session, Settings, Tunnels, Window as Rows};
 
 use super::{language::names, *};
-use crate::settings::{self, settings};
+use crate::{
+    language,
+    settings::{self, settings},
+};
 
 const DATA: &str = include_str!("manual.sql");
 
@@ -25,8 +28,16 @@ fn pane(height: u32) -> [u32; 4] {
     [340, 40, 660, height]
 }
 
-fn in_korean() -> bool {
-    std::env::var("RIPGRIP_LANGUAGE").is_ok_and(|language| language == "ko")
+/// The language that the pictures are for.
+fn language() -> Language {
+    std::env::var("RIPGRIP_LANGUAGE").map_or(Language::English, |code| language::of_locale(&code))
+}
+
+/// The longest part of a text of the app that is no value, as the app shows it.
+fn wording(text: &'static str) -> &'static str {
+    let shown = language::words(language()).map_or(text, |words| &words.texts[text]);
+    let parts = shown.split(['{', '}']).step_by(2);
+    parts.max_by_key(|part| part.chars().count()).unwrap_or_default()
 }
 
 /// A console without its tab.
@@ -45,8 +56,8 @@ impl Driver {
 
     /// Starts the app in the language that the pictures are for.
     fn start_in(folder: tempfile::TempDir, width: f32) -> Self {
-        let language = if in_korean() { Language::Korean } else { Language::English };
-        Store::new(folder.path()).save_settings(&Settings { language, ..Settings::default() }).unwrap();
+        let settings = Settings { language: language(), ..Settings::default() };
+        Store::new(folder.path()).save_settings(&settings).unwrap();
         let mut app = Self::start_sized(folder, MemorySecrets::default(), size(px(width), px(680.)));
         app.act(|window, _| window.activate_window());
         app
@@ -152,7 +163,15 @@ macro_rules! scenes {
 
 scenes! {
     overview {
-        let title = if in_korean() { "7월 이후 우수 고객" } else { "Best customers since July" };
+        let title = match language() {
+            Language::System | Language::English => "Best customers since July",
+            Language::German => "Beste Kunden seit Juli",
+            Language::Spanish => "Mejores clientes desde julio",
+            Language::French => "Meilleurs clients depuis juillet",
+            Language::Korean => "7월 이후 우수 고객",
+            Language::Japanese => "7月以降の優良顧客",
+            Language::SimplifiedChinese => "7 月以来的优质客户",
+        };
         let mut app = Driver::console(&format!("-- {title}\n{BEST}|"));
         app.key("secondary-enter");
         app.until_role(Role::ColumnHeader, "spent");
@@ -410,7 +429,7 @@ scenes! {
         app.write("SELECT created_at, status, total FROM orders WHERE created_at < '2026-06-01'|");
         app.key("secondary-enter");
         app.click("Show Chart");
-        app.until_part(Role::Image, if in_korean() { "차트" } else { "Chart" });
+        app.until_part(Role::Image, wording("Chart: {title}"));
         app.click("Group X");
         app.click_role(Role::MenuItem, "By week");
         app.click("Split by");
@@ -445,7 +464,7 @@ scenes! {
 
     csv_format {
         let mut app = Driver::shop();
-        // The panel of files has the same name in Korean, and is further down.
+        // The panel of files can have the same name, and is further down.
         let menu = app.until_label("File");
         app.click_element(&menu, 1);
         app.click_role(Role::MenuItem, "CSV Formats…");
@@ -503,7 +522,7 @@ scenes! {
         app.choose_in_menu(Role::TreeItem, "main", "Compare Structure…");
         app.click("Data source to match");
         app.click_role(Role::MenuItem, "shop");
-        app.until_part(Role::Label, if in_korean() { "차이" } else { "differences," });
+        app.until_part(Role::Label, wording("{differences}, {count} chosen"));
         app.picture("compare-structure", PANES);
     }
 

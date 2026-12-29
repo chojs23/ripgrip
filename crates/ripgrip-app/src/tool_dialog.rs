@@ -9,7 +9,7 @@ use gpui_kit::{
         button::Button,
         checkbox::Checkbox,
         h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         v_flex,
     },
     div,
@@ -28,7 +28,7 @@ use crate::{
     settings::{self, settings},
     source_dialog::row,
     theme::{code_font, dp, palette},
-    widgets::{choice, dialog_button, icon_label, small_text, spinner, spoken, with_help},
+    widgets::{choice, dialog_button, icon_label, small_text, spinner, spoken, text_field, with_help},
     work_dialog::{Done, Words, WorkDialog, WorkForm},
     workspace::Workspace,
 };
@@ -336,7 +336,7 @@ impl Render for ToolForm {
             Job::Restore { .. } => None,
         };
         let options = v_flex().gap(dp(6.)).children(self.options(cx));
-        let more = Input::new(&self.more).aria_label(tr!("More arguments"));
+        let more = text_field(&self.more).aria_label(tr!("More arguments"));
         let command = self.run(cx).map(|run| {
             div()
                 .p(dp(10.))

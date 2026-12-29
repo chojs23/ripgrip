@@ -6,7 +6,7 @@ use gpui_kit::{
     App, Context, Div, Entity, Focusable as _, SharedString, Subscription, Window,
     component::{
         WindowExt as _, h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         v_flex,
     },
     div,
@@ -20,7 +20,7 @@ use crate::{
     source_dialog::row,
     table_dialog::{MAX_CHOICES, choices},
     theme::{TEXT, dp, palette},
-    widgets::{dialog_footer, help, plain, small_text},
+    widgets::{dialog_footer, help, plain, small_text, text_field},
     workspace::Workspace,
 };
 
@@ -229,7 +229,7 @@ impl Render for VirtualKeyDialog {
             ("target columns", tr!("Target Columns"), &self.target_columns, target_columns),
         ];
         v_flex().text_size(TEXT).gap(dp(10.)).children(fields.map(|(id, label, field, options)| {
-            let input = div().flex_1().min_w_0().child(Input::new(&field.input).aria_label(label));
+            let input = div().flex_1().min_w_0().child(text_field(&field.input).aria_label(label));
             row(label, h_flex().gap(dp(2.)).child(input).child(choices((id, 0), label, options, &field.input)))
         }))
     }

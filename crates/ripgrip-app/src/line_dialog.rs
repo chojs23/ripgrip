@@ -4,18 +4,14 @@ use std::rc::Rc;
 
 use gpui_kit::{
     App, Focusable as _, Window, actions,
-    component::{
-        WindowExt as _,
-        input::{Input, InputState},
-        v_flex,
-    },
+    component::{WindowExt as _, input::InputState, v_flex},
     prelude::*,
 };
 
 use crate::{
     language::tr,
     theme::{TEXT, dp, palette},
-    widgets::{dialog_footer, plain, small_text},
+    widgets::{dialog_footer, plain, small_text, text_field},
 };
 
 actions!(line, [GoToLine]);
@@ -35,7 +31,7 @@ pub fn ask_for_line(
 ) {
     let on_ok =
         move |text: &str, window: &mut Window, cx: &mut App| parse(text).is_some_and(|line| on_ok(line, window, cx));
-    let question = Question { title, label: tr!("Line"), hint: Some(hint), button: tr!("Go") };
+    let question = Question { title, label: tr!("Line Number"), hint: Some(hint), button: tr!("Go") };
     ask(question, now, window, cx, on_ok);
 }
 
@@ -107,7 +103,7 @@ fn ask(
         let content = v_flex()
             .text_size(TEXT)
             .gap(dp(8.))
-            .child(Input::new(&field).aria_label(label))
+            .child(text_field(&field).aria_label(label))
             .children(hint.clone().map(|hint| small_text(hint, palette(cx).text_muted).whitespace_normal()));
         plain(dialog, dp(320.), cx)
             .title(title)

@@ -7,7 +7,7 @@ use gpui_kit::{
     UniformListScrollHandle, Window,
     component::{
         WindowExt as _,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         scroll::ScrollableElement as _,
         v_flex,
     },
@@ -20,7 +20,7 @@ use crate::{
     language::tr,
     search_list::{self, Key, search_row},
     theme::{ROW_HEIGHT, SMALL_TEXT, TEXT, code_font, dp, palette},
-    widgets::{plain, spoken},
+    widgets::{plain, spoken, text_field},
 };
 
 const ROWS: f32 = 14.;
@@ -157,7 +157,7 @@ impl Render for PickList {
             .on_action(cx.listener(Self::on_key))
             .text_size(TEXT)
             .gap(dp(8.))
-            .child(Input::new(&self.search).aria_label(self.hint))
+            .child(text_field(&self.search).aria_label(self.hint))
             .child(list)
     }
 }

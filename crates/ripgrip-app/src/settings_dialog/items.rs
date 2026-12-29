@@ -1,6 +1,6 @@
 //! The settings, each with its name, its page and the control that changes it.
 
-use std::sync::LazyLock;
+use std::{iter, sync::LazyLock};
 
 use gpui_kit::{
     Anchor, AnyElement, App, Context, Entity, Rems, SharedString, Subscription, TestSupportExt as _, Window,
@@ -111,15 +111,14 @@ const OTHERS: [Item; 33] = [
         page: Page::Appearance,
         group: "",
         label: "Language",
-        words: "korean translation",
+        words: "translation english deutsch español français 한국어 日本語 中文",
         control: |_, label, cx| {
             // Everyone finds their own language, whatever the current one is.
-            let name = |language| match language {
-                Language::System => tr!("Same as the system").into(),
-                Language::English => "English".into(),
-                Language::Korean => "한국어".into(),
+            let name = |language| {
+                let known = language::ALL.iter().find(|(known, _)| *known == language);
+                known.map_or_else(|| tr!("Same as the system"), |(_, name)| name).into()
             };
-            let options = [Language::System, Language::English, Language::Korean];
+            let options = iter::once(Language::System).chain(language::ALL.map(|(language, _)| language));
             pick(label, options, settings(cx).language, name, |settings, language| settings.language = language, cx)
         },
     },

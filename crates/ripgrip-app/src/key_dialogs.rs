@@ -5,7 +5,7 @@ use gpui_kit::{
     component::{
         checkbox::Checkbox,
         h_flex,
-        input::{Input, InputEvent, InputState, Textarea, TextareaState},
+        input::{InputEvent, InputState, TextareaState},
         v_flex,
     },
     div,
@@ -22,7 +22,7 @@ use crate::{
     change_dialog::{ChangeDialog, ChangeForm, Look},
     language::{self, counted, tr},
     theme::{TEXT, code_font, dp},
-    widgets::{choice, spoken},
+    widgets::{choice, spoken, text_area, text_field},
     workspace::Workspace,
 };
 
@@ -175,8 +175,8 @@ impl Render for NewKeyForm {
                 });
             },
         );
-        let input = |label: &'static str, state| row(label, Input::new(state).aria_label(label));
-        let value = Textarea::new(&self.value).aria_label(tr!("Value")).h(dp(96.)).text_size(TEXT);
+        let input = |label: &'static str, state| row(label, text_field(state).aria_label(label));
+        let value = text_area(&self.value).aria_label(tr!("Value")).h(dp(96.)).text_size(TEXT);
         v_flex()
             .gap(dp(10.))
             .child(input(tr!("Name"), &self.name))
@@ -264,7 +264,7 @@ impl ChangeForm for KeyNameForm {
 
 impl Render for KeyNameForm {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        row(tr!("New name"), Input::new(&self.name).aria_label(tr!("New name")))
+        row(tr!("New name"), text_field(&self.name).aria_label(tr!("New name")))
     }
 }
 
@@ -365,7 +365,7 @@ impl ChangeForm for ExpiryForm {
 
 impl Render for ExpiryForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let time = Input::new(&self.time).aria_label(tr!("Expires in")).disabled(self.is_never);
+        let time = text_field(&self.time).aria_label(tr!("Expires in")).disabled(self.is_never);
         let never = Checkbox::new("never").label(tr!("Never expires")).checked(self.is_never);
         let never = never.on_change(cx.listener(|form, on, _, cx| {
             form.is_never = *on;

@@ -4,11 +4,7 @@
 
 use gpui_kit::{
     App, Context, Entity, Focusable as _, Window,
-    component::{
-        WindowExt as _,
-        input::{Input, InputState},
-        v_flex,
-    },
+    component::{WindowExt as _, input::InputState, v_flex},
     prelude::*,
 };
 use ripgrip_db::{Engine, document::ATTRIBUTE_TYPES, shell::FIELD_TYPES};
@@ -17,7 +13,7 @@ use crate::{
     language::tr,
     source_dialog::row,
     theme::{TEXT, dp},
-    widgets::{choice, dialog_footer, plain, with_help},
+    widgets::{choice, dialog_footer, plain, text_field, with_help},
 };
 
 struct AttributeForm {
@@ -48,7 +44,7 @@ impl Render for AttributeForm {
         v_flex()
             .text_size(TEXT)
             .gap(dp(10.))
-            .child(row(tr!("Name"), Input::new(&self.name).aria_label(tr!("Name"))))
+            .child(row(tr!("Name"), text_field(&self.name).aria_label(tr!("Name"))))
             .child(row(tr!("Type"), with_help(kind, hint, cx)))
     }
 }

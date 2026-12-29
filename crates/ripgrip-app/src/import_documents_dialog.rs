@@ -10,7 +10,7 @@ use gpui_kit::{
         button::Button,
         checkbox::Checkbox,
         h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         v_flex,
     },
     div,
@@ -31,7 +31,7 @@ use crate::{
     import_new_dialog::{column_names, first_records, table_name},
     language::{self, tr},
     theme::{dp, palette},
-    widgets::{choice_from, icon_label, small_text},
+    widgets::{choice_from, icon_label, small_text, text_field},
     work_dialog::{Done, Words, WorkDialog, WorkForm},
     workspace::Workspace,
 };
@@ -280,7 +280,7 @@ impl ImportDocumentsForm {
                 form.show_documents(window, cx);
             }));
         let name =
-            Input::new(&field.name).aria_label(tr!("Name for {field}", field = old_name)).disabled(!field.is_used);
+            text_field(&field.name).aria_label(tr!("Name for {field}", field = old_name)).disabled(!field.is_used);
         let form = cx.entity();
         let type_name = choice_from(
             Button::new(("type", index))
@@ -332,7 +332,7 @@ impl Render for ImportDocumentsForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
         let error = self.error.clone().map(|error| icon_label(IconName::CircleAlert, error, colors.danger));
-        let collection = Input::new(&self.collection).aria_label(tr!("Name of the collection"));
+        let collection = text_field(&self.collection).aria_label(tr!("Name of the collection"));
         let collection = h_flex()
             .gap(dp(8.))
             .child(small_text(tr!("Collection"), colors.text_muted))

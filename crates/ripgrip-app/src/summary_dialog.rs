@@ -189,7 +189,7 @@ impl SummaryDialog {
             speaks(h_flex().id(name), format!("{name}: {value}"))
                 .test_support()
                 .gap(dp(12.))
-                .child(div().w(dp(120.)).flex_none().text_color(colors.text_muted).child(name))
+                .child(div().w(dp(136.)).flex_none().text_color(colors.text_muted).child(name))
                 .child(div().flex_1().min_w_0().truncate().child(value))
         }))
     }

@@ -34,7 +34,7 @@ use crate::{
     editor::colored,
     language::{counted, tr},
     theme::{SMALL_TEXT, code_font, code_row_height, code_text, dp, palette, pixels, text_font},
-    widgets::{MenuKey, icon_button, tall_menu},
+    widgets::{MenuKey, icon_button, tall_menu, text_field},
 };
 
 const MIN_WIDTH: f32 = 40.;
@@ -655,7 +655,7 @@ impl<M: GridModel> TableDelegate for Cells<M> {
             let height = code_row_height(cx) - px(2.);
             let name = self.model.columns()[column].name.clone();
             let input =
-                Input::new(&self.editor).aria_label(name).appearance(false).px_0().h(height).text_size(code_text(cx));
+                text_field(&self.editor).aria_label(name).appearance(false).px_0().h(height).text_size(code_text(cx));
             let element = element.bg(colors.island);
             return match editor {
                 Some(Editor::Sql) => element.child(self.sql_editor(input, frame, index, cx)),

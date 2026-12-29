@@ -8,7 +8,7 @@ use gpui_kit::{
     component::{
         Sizable as _, Size,
         checkbox::Checkbox,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         scroll::ScrollableElement as _,
         v_flex,
     },
@@ -23,7 +23,7 @@ use crate::{
     language::tr,
     search_list::{self, search_row},
     theme::{ROW_HEIGHT, TEXT, dp, palette},
-    widgets::spoken,
+    widgets::{spoken, text_field},
     workspace::{Part, Workspace},
 };
 
@@ -154,7 +154,7 @@ impl Render for ShownList {
             .w(dp(280.))
             .gap(dp(6.))
             .text_size(TEXT)
-            .child(Input::new(&self.search).aria_label(tr!("Search")).with_size(Size::Small))
+            .child(text_field(&self.search).aria_label(tr!("Search")).with_size(Size::Small))
             .child(list.vertical_scrollbar(&self.scroll))
     }
 }

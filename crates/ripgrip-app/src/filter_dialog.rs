@@ -9,7 +9,7 @@ use gpui_kit::{
         button::Button,
         checkbox::Checkbox,
         h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         v_flex,
     },
     div,
@@ -21,7 +21,7 @@ use ripgrip_db::Value;
 use crate::{
     language::tr,
     theme::{TEXT, code_font, dp, palette},
-    widgets::{dialog_button, dialog_footer, plain, small_text},
+    widgets::{dialog_button, dialog_footer, plain, small_text, text_field},
 };
 
 /// A value of the column, as the grid shows it, and how many rows have it.
@@ -152,7 +152,7 @@ impl Render for FilterDialog {
         v_flex()
             .text_size(TEXT)
             .gap(dp(12.))
-            .child(Input::new(&self.search).aria_label(tr!("Search")))
+            .child(text_field(&self.search).aria_label(tr!("Search")))
             .child(div().h(dp(300.)).p(dp(3.)).child(rows))
             .child(buttons)
     }

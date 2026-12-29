@@ -2,11 +2,7 @@
 
 use gpui_kit::{
     App, Context, Entity, Focusable as _, SharedString, WeakEntity, Window,
-    component::{
-        WindowExt as _,
-        input::{Input, InputState},
-        v_flex,
-    },
+    component::{WindowExt as _, input::InputState, v_flex},
     prelude::*,
 };
 use ripgrip_db::{Credentials, DataSource, Engine, Secret};
@@ -15,7 +11,7 @@ use super::{Confirmed, OnConfirm, form::keychain_checkbox};
 use crate::{
     language::tr,
     theme::{TEXT, dp, palette},
-    widgets::{dialog_footer, plain, spoken},
+    widgets::{dialog_footer, plain, spoken, text_field},
 };
 
 /// Asks for a password that is missing or was refused.
@@ -89,7 +85,7 @@ impl Render for PasswordPrompt {
             .text_size(TEXT)
             .gap(dp(10.))
             .child(place)
-            .child(Input::new(&self.password).aria_label(tr!("Password")))
+            .child(text_field(&self.password).aria_label(tr!("Password")))
             .child(keychain_checkbox(*save_password).on_change(save))
     }
 }

@@ -12,14 +12,17 @@ use std::{
 };
 
 use gpui_kit::{
-    App, Global, Hsla, Pixels, Rems, SharedString,
+    App, Context, Div, Empty, FontFallbacks, Global, Hsla, Pixels, Rems, SharedString, Stateful, Window,
+    base::{Root, RootPlugin},
     component::{ActiveTheme as _, Colorize as _, Theme, ThemeMode, ThemeRegistry},
-    font, px, rems, transparent_black,
+    font,
+    prelude::*,
+    px, rems, transparent_black,
 };
-use ripgrip_db::{Look, Settings, SourceColor};
+use ripgrip_db::{Language, Look, Settings, SourceColor};
 use serde_json::json;
 
-use crate::settings::settings;
+use crate::{language, settings::settings};
 
 /// The library sizes its controls in rem and their text at 0.875 rem. With this many pixels in
 /// a rem, that text is as large as ours.
@@ -285,6 +288,47 @@ pub fn install(cx: &mut App) {
     let (light, dark) = (registry.default_light_theme().clone(), registry.default_dark_theme().clone());
     let theme = Theme::global_mut(cx);
     (theme.light_theme, theme.dark_theme) = (light, dark);
+    Root::register_plugin(cx, |_, _| Characters);
+}
+
+/// Chinese, Japanese and Korean share many characters but write some of them differently. Without
+/// a hint, the system draws them all like its own language does.
+struct Characters;
+
+impl Characters {
+    fn fonts() -> Option<FontFallbacks> {
+        // The macOS, Windows and Linux ones. A missing font would bring in another one.
+        let [mac, windows, linux] = match language::current() {
+            Language::Korean => ["Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans CJK KR"],
+            Language::Japanese => ["Hiragino Sans", "Yu Gothic UI", "Noto Sans CJK JP"],
+            Language::SimplifiedChinese => ["PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC"],
+            _ => return None,
+        };
+        let font = if cfg!(target_os = "macos") {
+            mac
+        } else if cfg!(windows) {
+            windows
+        } else {
+            linux
+        };
+        Some(FontFallbacks::from_fonts(vec![font.to_owned()]))
+    }
+}
+
+impl RootPlugin for Characters {
+    fn style(&self, surface: &mut Stateful<Div>, _: &mut Window, _: &mut App) {
+        surface.text_style().font_fallbacks = Self::fonts();
+    }
+
+    fn has_open_layers(&self, _: &App) -> bool {
+        false
+    }
+}
+
+impl Render for Characters {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        Empty
+    }
 }
 
 /// Everything is this much larger while the user shows it to others.

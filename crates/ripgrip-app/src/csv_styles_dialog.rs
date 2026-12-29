@@ -7,7 +7,7 @@ use gpui_kit::{
         WindowExt as _,
         checkbox::Checkbox,
         h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         v_flex,
     },
     div,
@@ -21,7 +21,7 @@ use crate::{
     settings::{self, settings},
     source_dialog::row,
     theme::{TEXT, code_font, dp, palette},
-    widgets::{Question, ask, choice, dialog_footer, icon_button, icon_label, plain, spoken, with_help},
+    widgets::{Question, ask, choice, dialog_footer, icon_button, icon_label, plain, spoken, text_field, with_help},
     workspace::Workspace,
 };
 
@@ -229,14 +229,14 @@ impl CsvStylesDialog {
             .on_change(move |on, _, cx| change(&|style| style.has_header = *on, cx));
 
         let short = |field: AnyElement| div().w(dp(120.)).child(field).into_any_element();
-        let delimiter = Input::new(&self.delimiter).aria_label(tr!("Delimiter")).into_any_element();
-        let null = Input::new(&self.null).aria_label(tr!("Text for NULL")).into_any_element();
+        let delimiter = text_field(&self.delimiter).aria_label(tr!("Delimiter")).into_any_element();
+        let null = text_field(&self.null).aria_label(tr!("Text for NULL")).into_any_element();
         let beside = |field: AnyElement, hint: &'static str| with_help(short(field), hint, cx);
         // The arrow keys in the field of the name move through the list.
         let name = div()
             .key_context(search_list::CONTEXT)
             .on_action(cx.listener(Self::on_key))
-            .child(Input::new(&self.name).aria_label(tr!("Name")));
+            .child(text_field(&self.name).aria_label(tr!("Name")));
         let example = v_flex()
             .p(dp(10.))
             .rounded(dp(6.))

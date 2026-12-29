@@ -8,7 +8,7 @@ use gpui_kit::{
     assets::IconName,
     component::{
         WindowExt as _, h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         scroll::ScrollableElement as _,
         v_flex,
     },
@@ -25,7 +25,7 @@ use crate::{
     search_list::{self, Key, search_row},
     settings::{self, settings},
     theme::{SMALL_TEXT, TEXT, code_font, dp, palette},
-    widgets::{Question, ask, dialog_footer, icon_button, icon_label, plain, with_help},
+    widgets::{Question, ask, dialog_footer, icon_button, icon_label, plain, text_field, with_help},
     workspace::Workspace,
 };
 
@@ -259,7 +259,7 @@ impl Render for TemplatesDialog {
             .key_context(search_list::CONTEXT)
             .on_action(cx.listener(Self::on_key))
             .flex_1()
-            .child(Input::new(&self.name).aria_label(tr!("Name")).disabled(is_built_in));
+            .child(text_field(&self.name).aria_label(tr!("Name")).disabled(is_built_in));
         let editor = div()
             .flex_1()
             .min_h_0()

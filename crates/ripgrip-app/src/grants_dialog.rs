@@ -7,7 +7,7 @@ use gpui_kit::{
         Disableable as _,
         checkbox::Checkbox,
         h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         tooltip::Tooltip,
         v_flex,
     },
@@ -25,7 +25,7 @@ use crate::{
     search_list::{self, Key, search_row},
     settings,
     theme::{dp, palette},
-    widgets::{choice, icon_label, small_text, spinner, spoken, text_button},
+    widgets::{choice, icon_label, small_text, spinner, spoken, text_button, text_field},
     workspace::Workspace,
 };
 
@@ -313,7 +313,7 @@ impl Render for GrantsForm {
         let search = div()
             .key_context(search_list::CONTEXT)
             .on_action(cx.listener(Self::on_key))
-            .child(Input::new(&self.search).aria_label(tr!("Find a user or role")));
+            .child(text_field(&self.search).aria_label(tr!("Find a user or role")));
         let left = v_flex().w(dp(230.)).h_full().flex_none().gap(dp(6.)).child(search).child(self.list(cx));
 
         let right = match (&self.places[self.shown].grants, &self.grantee) {

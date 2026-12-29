@@ -24,7 +24,7 @@ use gpui_kit::{
     uniform_list,
 };
 use ripgrip_db::{
-    Credentials, DataSource, SourceColor,
+    Credentials, DataSource, Language, SourceColor,
     source_folders::{self, folder_name},
 };
 use uuid::Uuid;
@@ -34,7 +34,7 @@ pub use self::password::PasswordPrompt;
 use crate::{
     action::Action,
     explorer::{emit_from, new_source_menu},
-    language::tr,
+    language::{self, tr},
     logos::logo,
     search_list::{Key, SOURCES_CONTEXT, search_row},
     theme::{self, ROW_HEIGHT, SMALL_TEXT, TEXT, dp, palette, pixels},
@@ -484,5 +484,7 @@ pub fn color_name(color: Option<SourceColor>) -> &'static str {
 
 /// A field with its name in front of it.
 pub fn row(label: &'static str, field: impl IntoElement) -> Div {
-    h_flex().gap(dp(12.)).child(div().w(dp(112.)).flex_none().child(label)).child(div().flex_1().min_w_0().child(field))
+    let has_long_words = matches!(language::current(), Language::German | Language::Spanish | Language::French);
+    let width = dp(if has_long_words { 144. } else { 112. });
+    h_flex().gap(dp(12.)).child(div().w(width).flex_none().child(label)).child(div().flex_1().min_w_0().child(field))
 }

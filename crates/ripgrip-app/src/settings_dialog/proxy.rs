@@ -4,7 +4,7 @@ use gpui_kit::{
     App, Context, Entity, Focusable as _, Subscription, WeakEntity, Window,
     component::{
         WindowExt as _,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         v_flex,
     },
     prelude::{FluentBuilder as _, *},
@@ -17,7 +17,7 @@ use crate::{
     settings_dialog::SettingsDialog,
     source_dialog::row,
     theme::{TEXT, dp},
-    widgets::{choice, dialog_footer, plain, with_help},
+    widgets::{choice, dialog_footer, plain, text_field, with_help},
 };
 
 pub struct ProxyDialog {
@@ -103,7 +103,7 @@ const fn usual_port(kind: ProxyKind) -> u16 {
 
 impl Render for ProxyDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let input = |label: &'static str, state| row(label, Input::new(state).aria_label(label));
+        let input = |label: &'static str, state| row(label, text_field(state).aria_label(label));
         let form = cx.weak_entity();
         let kinds = [None, Some(ProxyKind::Socks5), Some(ProxyKind::Http)];
         let name = |kind| match kind {

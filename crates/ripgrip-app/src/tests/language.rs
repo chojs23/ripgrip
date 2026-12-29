@@ -3,42 +3,47 @@
 use std::{collections::BTreeSet, fs, path::Path};
 
 use proc_macro2::{TokenStream, TokenTree};
+use ripgrip_db::Language;
 
 use super::*;
 use crate::{
     keys,
-    language::{KOREAN, fill, is_korean, values},
+    language::{self, PLURAL, Words, counted, fill, of_locale, values, words},
     settings_dialog::ITEMS,
 };
 
-/// The tests give the names in English. In a Korean app, something can also have a translated one.
+/// The tests give the names in English. In an app of another language, something can also have a
+/// translated one.
 pub fn names(label: &str) -> Vec<String> {
     let mut names = vec![label.to_owned()];
-    if is_korean() {
-        names.extend(in_korean(label));
+    if let Some(words) = words(language::current()) {
+        names.extend(translations(words, label));
     }
     names
 }
 
 /// The translations of a text that can have values in it, such as "Rename table orders". Several
 /// can fit equally well: "2 changed" is made from a count, but looks like a name, too.
-fn in_korean(text: &str) -> Vec<String> {
-    if let Some(korean) = KOREAN.texts.get(text).or_else(|| KOREAN.messages.get(text)) {
-        return vec![korean.clone()];
+fn translations(words: &Words, text: &str) -> Vec<String> {
+    if let Some(translated) = words.texts.get(text).or_else(|| words.messages.get(text)) {
+        return vec![translated.clone()];
     }
     // The source has only the singular of what it counts.
     let is_count = |text: &str| text.starts_with(|c: char| c.is_ascii_digit());
     let singular = text.strip_suffix('s').filter(|_| is_count(text)).unwrap_or(text);
-    let fits = KOREAN.texts.iter().filter_map(|(pattern, korean)| Some((korean, values(pattern, singular)?)));
+    let fits = words.texts.iter().filter_map(|(pattern, other)| Some((other, values(pattern, singular)?)));
     let fits: Vec<_> =
-        fits.map(|(korean, values)| (values.iter().map(|(_, value)| value.len()).sum(), korean, values)).collect();
+        fits.map(|(other, values)| (values.iter().map(|(_, value)| value.len()).sum(), other, values)).collect();
     let least: Option<usize> = fits.iter().map(|(open, ..)| *open).min();
     let best = fits.into_iter().filter(|(open, ..)| Some(*open) == least);
-    best.map(|(_, korean, values)| {
-        let translated =
-            |value: &str| in_korean(value).pop().filter(|_| is_count(value)).unwrap_or_else(|| value.to_owned());
+    best.map(|(_, other, values)| {
+        let (one, many) = other.split_once(PLURAL).unwrap_or((other, other));
+        let other = if singular == text { one } else { many };
+        let translated = |value: &str| {
+            translations(words, value).pop().filter(|_| is_count(value)).unwrap_or_else(|| value.to_owned())
+        };
         let values: Vec<_> = values.into_iter().map(|(name, value)| (name, translated(value))).collect();
-        fill(korean, &values.iter().map(|(name, value)| (*name, value as &dyn std::fmt::Display)).collect::<Vec<_>>())
+        fill(other, &values.iter().map(|(name, value)| (*name, value as &dyn std::fmt::Display)).collect::<Vec<_>>())
     })
     .collect()
 }
@@ -116,22 +121,56 @@ fn every_text_has_a_translation() {
     let labels = Driver::open().act(|_, cx| keys::commands(cx).iter().map(|command| command.label).collect::<Vec<_>>());
     let settings = ITEMS.iter().flat_map(|item| [item.label, item.words, item.group]).filter(|text| !text.is_empty());
     used.extend(labels.into_iter().chain(settings).map(str::to_owned));
-    let known: BTreeSet<_> = KOREAN.texts.keys().cloned().collect();
-    assert_eq!(used.difference(&known).collect::<Vec<_>>(), [""; 0], "are not in ko.json");
-    assert_eq!(known.difference(&used).collect::<Vec<_>>(), [""; 0], "are in ko.json, but not in the source");
-
     // The database part puts its messages together, so a text of it can be a part of one here.
     let literals = Source::read(&["../ripgrip-db/src", "../ripgrip-sql/src"]).literals;
     let says_something = |text: &&String| text.chars().filter(|c| c.is_alphabetic()).count() > 3;
     let literals: Vec<_> = literals.iter().filter(says_something).collect();
-    let messages = || KOREAN.messages.iter().chain(KOREAN.patterns.iter().map(|(text, korean)| (text, korean)));
     let is_said = |text: &str| literals.iter().any(|said| *said == text || values(said, text).is_some());
-    let unknown: Vec<_> = messages().map(|(text, _)| text).filter(|text| !is_said(text)).collect();
-    assert_eq!(unknown, [""; 0], "are in ko.json, but not in the source");
 
-    for (english, korean) in KOREAN.texts.iter().chain(messages()) {
-        assert_eq!(places(english), places(korean), "{english}");
+    let mut said_elsewhere: Option<BTreeSet<&String>> = None;
+    for (language, name) in &language::ALL[1..] {
+        let words = words(*language).unwrap();
+        let known: BTreeSet<_> = words.texts.keys().cloned().collect();
+        assert_eq!(used.difference(&known).collect::<Vec<_>>(), [""; 0], "are not in the file for {name}");
+        assert_eq!(known.difference(&used).collect::<Vec<_>>(), [""; 0], "are only in the file for {name}");
+
+        let messages: Vec<_> =
+            words.messages.iter().chain(words.patterns.iter().map(|(text, other)| (text, other))).collect();
+        let said: BTreeSet<_> = messages.iter().map(|(text, _)| *text).collect();
+        match &said_elsewhere {
+            Some(elsewhere) => assert_eq!(&said, elsewhere, "the messages for {name}"),
+            None => {
+                let unknown: Vec<_> = said.iter().filter(|text| !is_said(text)).collect();
+                assert!(unknown.is_empty(), "{unknown:?} are in the file for {name}, but not in the source");
+                said_elsewhere = Some(said);
+            }
+        }
+        for (english, other) in words.texts.iter().chain(messages) {
+            for form in other.split(PLURAL) {
+                assert_eq!(places(english), places(form), "{english} in the file for {name}");
+            }
+        }
     }
+}
+
+#[test]
+fn the_app_starts_in_the_language_of_the_system() {
+    let languages =
+        ["ko-KR", "ja_JP.UTF-8", "zh-Hans-HK", "zh_TW", "de-AT", "es-419", "fr", "pt-BR", ""].map(of_locale);
+    use Language::*;
+    let expected = [Korean, Japanese, SimplifiedChinese, English, German, Spanish, French, English, English];
+    assert_eq!(languages, expected);
+}
+
+#[test]
+fn counts_have_the_forms_of_the_language() {
+    let rows = |language| {
+        language::apply(language);
+        [0, 1, 2].map(|count| counted(count, "row"))
+    };
+    assert_eq!(rows(Language::German), ["0 Zeilen", "1 Zeile", "2 Zeilen"]);
+    assert_eq!(rows(Language::French), ["0 ligne", "1 ligne", "2 lignes"]);
+    assert_eq!(rows(Language::Korean), ["행 0개", "행 1개", "행 2개"]);
 }
 
 #[test]

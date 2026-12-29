@@ -469,7 +469,12 @@ mod tests {
         let closer = in_degrees.zoomed(&view, 8., (x, y));
         let (new_x, new_y) = closer.pixel(&degrees);
         assert!((x - new_x).abs() < 0.01 && (y - new_y).abs() < 0.01);
-        assert!(World::get().cities.iter().any(|city| city.name == "Seoul" && city.is_shown(&view)));
+        assert!(
+            World::get()
+                .cities
+                .iter()
+                .any(|city| city.name(crate::Language::German) == "Seoul" && city.is_shown(&view))
+        );
 
         let elsewhere = map(&["SRID=5179;POLYGON((955000 1944000,956000 1944000,956000 1945000,955000 1944000))"]);
         assert_eq!(elsewhere.ground, Ground::Plane { srid: Some(5179), width: 1000. });

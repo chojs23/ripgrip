@@ -17,7 +17,7 @@ use gpui_kit::{
         Selectable as _, WindowExt as _,
         button::Button,
         h_flex,
-        input::{InputEvent, Textarea, TextareaState},
+        input::{InputEvent, TextareaState},
         menu::PopupMenuItem,
         resizable::{h_resizable, resizable_panel, v_resizable},
         tooltip::Tooltip,
@@ -62,8 +62,8 @@ use crate::{
     table_data::{Arrangement, Condition, RememberedRow, TableData, next_sort},
     theme::{SMALL_TEXT, TEXT, code_font, code_text, dp, palette},
     widgets::{
-        Question, ask, ask_showing, dialog_footer, icon_button, opens_menu, plain, small_text, spoken, text_button,
-        tinted_icon_button, toggle_button, toolbar_separator,
+        Question, ask, ask_showing, dialog_footer, icon_button, opens_menu, plain, small_text, spoken, text_area,
+        text_button, tinted_icon_button, toggle_button, toolbar_separator,
     },
     workspace::Workspace,
 };
@@ -842,7 +842,7 @@ impl DataView {
                     }
                 };
                 let (enter, click) = (submit.clone(), submit);
-                let sql = Textarea::new(&text).aria_label(tr!("Pending Changes")).h(dp(320.)).text_size(TEXT);
+                let sql = text_area(&text).aria_label(tr!("Pending Changes")).h(dp(320.)).text_size(TEXT);
                 plain(dialog, dp(640.), cx)
                     .title(tr!("Preview Pending Changes"))
                     .child(div().font_family(code_font(cx)).child(sql))
@@ -1364,7 +1364,7 @@ impl Render for ValuePanel {
             if let Some(picture) = picture {
                 return div().size_full().p(dp(8.)).child(picture);
             }
-            let text = Textarea::new(&self.text).aria_label(tr!("Value of the key")).appearance(false);
+            let text = text_area(&self.text).aria_label(tr!("Value of the key")).appearance(false);
             let text = text.h(relative(1.)).text_size(code_text(cx));
             return div().size_full().font_family(code_font(cx)).child(text);
         }
@@ -1374,7 +1374,7 @@ impl Render for ValuePanel {
             return panel.child(small_text(tr!("Select a cell to see its value"), colors.text_faint));
         };
         let content = picture.unwrap_or_else(|| {
-            let text = Textarea::new(&self.text).aria_label(tr!("Value")).h(relative(1.)).text_size(code_text(cx));
+            let text = text_area(&self.text).aria_label(tr!("Value")).h(relative(1.)).text_size(code_text(cx));
             div().size_full().font_family(code_font(cx)).child(text).into_any_element()
         });
         panel

@@ -410,7 +410,7 @@ impl Render for McpDialog {
         let clients = self.clients.clone().into_iter().map(|(client, is_configured)| (Some(client), is_configured));
         let clients = clients.chain([(None, false)]);
         let clients: Vec<_> = clients.map(|(client, is)| self.client(client, is, cx).into_any_element()).collect();
-        let new_key = Button::new("new-key").label(tr!("New Key…")).disabled(port.is_none());
+        let new_key = Button::new("new-key").label(tr!("Make New Key…")).disabled(port.is_none());
         let new_key = new_key.on_click(cx.listener(|dialog, _, window, cx| dialog.ask_for_new_key(window, cx)));
         v_flex()
             .text_size(TEXT)

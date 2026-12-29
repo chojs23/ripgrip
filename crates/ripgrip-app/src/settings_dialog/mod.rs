@@ -14,7 +14,7 @@ use gpui_kit::{
     canvas,
     component::{
         ActiveTheme as _, Icon, WindowExt as _, h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         v_flex,
     },
     div, point,
@@ -36,7 +36,7 @@ use crate::{
     search_list::{self, Key, search_row},
     settings,
     theme::{TEXT, dp, palette, pixels},
-    widgets::{help, icon_label, plain, small_text, spoken},
+    widgets::{help, icon_label, plain, small_text, spoken, text_field},
     workspace::Workspace,
 };
 
@@ -237,7 +237,7 @@ impl SettingsDialog {
                 .child(page.title())
         });
         let title = div().font_weight(FontWeight::SEMIBOLD).child(tr!("Settings"));
-        let search = Input::new(&self.search).aria_label(tr!("Find Setting")).prefix(icon(IconName::Search));
+        let search = text_field(&self.search).aria_label(tr!("Find Setting")).prefix(icon(IconName::Search));
         // The arrow keys in the field move through the pages.
         v_flex()
             .key_context(search_list::CONTEXT)

@@ -7,7 +7,7 @@ use gpui_kit::{
     assets::IconName,
     component::{
         Sizable as _, Size, h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         resizable::{h_resizable, resizable_panel},
         v_flex,
     },
@@ -35,7 +35,8 @@ use crate::{
     table_tab::read_only_mark,
     theme::{dp, palette},
     widgets::{
-        error_bar, icon_button, small_text, spinner, tinted_icon_button, toggle_button, toolbar, toolbar_separator,
+        error_bar, icon_button, small_text, spinner, text_field, tinted_icon_button, toggle_button, toolbar,
+        toolbar_separator,
     },
     workspace::Workspace,
 };
@@ -322,7 +323,7 @@ impl Render for ChannelsTab {
             Some(_) => tinted_icon_button(IconName::Square, tr!("Stop Listening"), true, colors.danger, cx)
                 .on_click(cx.listener(|tab, _, _, cx| tab.stop(cx))),
         };
-        let names = Input::new(&self.names).aria_label(tr!("Channels to listen to")).with_size(Size::Small);
+        let names = text_field(&self.names).aria_label(tr!("Channels to listen to")).with_size(Size::Small);
         let held = toggle_button(IconName::Pause, tr!("Hold New Messages"), self.is_held, cx);
         let clear = icon_button(IconName::Eraser, tr!("Clear Messages"), !self.messages.is_empty(), cx);
         let bar = toolbar(cx)
@@ -362,8 +363,8 @@ impl Render for ChannelsTab {
 
         let publish = (!self.source.read_only).then(|| {
             let is_ready = !self.channel.read(cx).value().trim().is_empty();
-            let channel = Input::new(&self.channel).aria_label(tr!("Channel")).with_size(Size::Small);
-            let text = Input::new(&self.text).aria_label(tr!("Message")).with_size(Size::Small);
+            let channel = text_field(&self.channel).aria_label(tr!("Channel")).with_size(Size::Small);
+            let text = text_field(&self.text).aria_label(tr!("Message")).with_size(Size::Small);
             let send = icon_button(IconName::Send, tr!("Send"), is_ready, cx)
                 .on_click(cx.listener(|tab, _, window, cx| tab.publish(window, cx)));
             toolbar(cx)

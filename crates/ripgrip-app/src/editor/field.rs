@@ -25,6 +25,7 @@ use super::{
 use crate::{
     keys::bind,
     theme::{TEXT, code_font, dp},
+    widgets::text_menu,
     workspace::Workspace,
 };
 
@@ -187,7 +188,7 @@ impl ClauseField {
 
 impl Render for ClauseField {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let state = self.state.clone();
+        let (state, field) = (self.state.clone(), self.state.clone());
         h_flex()
             .key_context("SqlEditor ClauseField")
             .w_full()
@@ -218,6 +219,7 @@ impl Render for ClauseField {
                     .appearance(false)
                     .font_family(code_font(cx))
                     .text_size(TEXT)
+                    .context_menu(move |menu, _, cx| text_menu(menu, field.read(cx).context_menu_capabilities()))
                     .on_paste(move |item, window, cx| Self::paste(&state, item, window, cx)),
             )
             .children(self.used_button(cx))

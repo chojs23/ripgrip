@@ -5,7 +5,7 @@ use gpui_kit::{
     assets::IconName,
     component::{
         h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         v_flex,
     },
     div,
@@ -21,7 +21,7 @@ use crate::{
     backend::{Command, Event, SessionHandle, Work},
     language::{self, tr},
     theme::{code_font, dp, palette},
-    widgets::{choice, icon_label, small_text, spinner, spoken, with_help},
+    widgets::{choice, icon_label, small_text, spinner, spoken, text_field, with_help},
     work_dialog::{Done, Words, WorkDialog, WorkForm},
     workspace::Workspace,
 };
@@ -104,7 +104,9 @@ impl GenerateForm {
         let Event::Learned(learned) = event else { return };
         match learned {
             Ok(model) => {
-                let language = if language::is_korean() { Language::Korean } else { Language::English };
+                // Only these two have made-up names.
+                let language =
+                    if language::current() == Language::Korean { Language::Korean } else { Language::English };
                 let generation = Generation::new(*model, language);
                 self.columns = generation
                     .fillings
@@ -176,10 +178,10 @@ impl GenerateForm {
         let options = filling
             .kind
             .has_options()
-            .then(|| Input::new(&fields.options).aria_label(tr!("Options of {column}", column = info.name)));
+            .then(|| text_field(&fields.options).aria_label(tr!("Options of {column}", column = info.name)));
         let can_be_null = model.can_be_null(column) && filling.kind != Kind::Default;
         let nulls =
-            can_be_null.then(|| Input::new(&fields.nulls).aria_label(tr!("NULL in {column} (%)", column = info.name)));
+            can_be_null.then(|| text_field(&fields.nulls).aria_label(tr!("NULL in {column} (%)", column = info.name)));
         let shown = |value: &Option<String>| value.as_deref().unwrap_or("—").replace('\n', " ");
         let values: Vec<_> = self.shown.iter().map(|row| shown(&row[column])).collect();
         let values = if filling.kind == Kind::Default { String::new() } else { values.join(" · ") };
@@ -289,7 +291,7 @@ impl Render for GenerateForm {
                     });
                 },
             );
-            let rows = Input::new(&self.rows).aria_label(tr!("Rows"));
+            let rows = text_field(&self.rows).aria_label(tr!("Rows"));
             let fields = h_flex()
                 .gap(dp(8.))
                 .child(tr!("Rows"))

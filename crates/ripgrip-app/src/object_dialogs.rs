@@ -8,7 +8,7 @@ use gpui_kit::{
     component::{
         checkbox::Checkbox,
         h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         v_flex,
     },
     div,
@@ -24,7 +24,7 @@ use crate::{
     change_dialog::{ChangeDialog, ChangeForm, Look},
     language::{self, counted, tr},
     theme::{dp, palette},
-    widgets::{icon_label, spoken},
+    widgets::{icon_label, spoken, text_field},
     workspace::Workspace,
 };
 
@@ -126,7 +126,7 @@ impl ChangeForm for NameForm {
 
 impl Render for NameForm {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let field = div().flex_1().child(Input::new(&self.name).aria_label(tr!("Name")));
+        let field = div().flex_1().child(text_field(&self.name).aria_label(tr!("Name")));
         h_flex().gap(dp(12.)).child(tr!("Name")).child(field)
     }
 }

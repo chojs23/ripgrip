@@ -4,18 +4,20 @@ use std::{cell::Cell, ops::Range, rc::Rc};
 
 use crate::language::{self, tr};
 use gpui_kit::{
-    AnyElement, App, BoxShadow, ClickEvent, Context, Div, ElementId, HighlightStyle, Hsla,
+    AnyElement, App, BoxShadow, ClickEvent, Context, Div, ElementId, Entity, HighlightStyle, Hsla,
     ListHorizontalSizingBehavior, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, PlatformInput, Rems, Role,
     SharedString, Stateful, StyledText, TextRun, UniformList, UniformListScrollHandle, Window,
     assets::IconName,
-    base::{Switch, TestSupportExt as _, actions::Confirm},
+    base::{Switch, TestSupportExt as _, actions::Confirm, input::InputContextMenuCapabilities},
     canvas,
     component::{
         ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, Size, WindowExt as _,
         button::{Button, ButtonVariants as _},
         dialog::{Dialog, DialogEntrance, DialogId},
         h_flex,
+        input::{Copy, Cut, Input, InputState, Paste, SelectAll, Textarea, TextareaState},
         menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
+        native_menu::NativeMenu,
         spinner::Spinner,
         tooltip::Tooltip,
         v_flex,
@@ -32,6 +34,28 @@ use crate::theme::{ISLAND_RADIUS, ROW_HEIGHT, SMALL_TEXT, TEXT, TOOLBAR_HEIGHT, 
 /// click handler and more content.
 pub trait Control: StatefulInteractiveElement + Styled + ParentElement + IntoElement + 'static {}
 impl<T: StatefulInteractiveElement + Styled + ParentElement + IntoElement + 'static> Control for T {}
+
+/// What the user can do with the text of a field. The component library has such a menu of its own,
+/// but only in some of the languages of the app.
+pub fn text_menu(menu: NativeMenu, can: InputContextMenuCapabilities) -> NativeMenu {
+    let can_change = !can.is_disabled() && !can.is_readonly();
+    menu.menu_with_disabled(tr!("Cut"), !(can_change && can.is_copyable()), Box::new(Cut))
+        .menu_with_disabled(tr!("Copy"), !can.is_copyable(), Box::new(Copy))
+        .menu_with_disabled(tr!("Paste"), !can_change, Box::new(Paste))
+        .separator()
+        .menu(tr!("Select All"), Box::new(SelectAll))
+}
+
+pub fn text_field(state: &Entity<InputState>) -> Input {
+    let field = state.clone();
+    Input::new(state).context_menu(move |menu, _, cx| text_menu(menu, field.read(cx).context_menu_capabilities()))
+}
+
+/// Has several lines.
+pub fn text_area(state: &Entity<TextareaState>) -> Textarea {
+    let area = state.clone();
+    Textarea::new(state).context_menu(move |menu, _, cx| text_menu(menu, area.read(cx).context_menu_capabilities()))
+}
 
 /// A rounded content panel on the window frame. Fills its parent.
 pub fn island(content: impl IntoElement, cx: &App) -> Div {

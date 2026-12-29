@@ -8,7 +8,7 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         checkbox::Checkbox,
         h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         menu::PopupMenuItem,
         v_flex,
     },
@@ -26,13 +26,13 @@ use crate::{
     change_dialog::{ChangeDialog, ChangeForm, Look},
     language::tr,
     theme::{SMALL_TEXT, code_font, dp, palette},
-    widgets::{icon_button, long_menu, opens_menu, small_text, tab},
+    widgets::{icon_button, long_menu, opens_menu, small_text, tab, text_field},
     workspace::Workspace,
 };
 
 const LIST_HEIGHT: Rems = dp(250.);
 
-const CHECK_WIDTH: Rems = dp(52.);
+const CHECK_WIDTH: Rems = dp(60.);
 const REMOVE_WIDTH: Rems = dp(28.);
 
 /// Menus with more tables than this are slow to open and to read. Typing still works.
@@ -79,7 +79,7 @@ impl Field {
     }
 
     fn view(&self, label: impl Into<SharedString>, enabled: bool) -> Div {
-        div().flex_1().min_w_0().child(Input::new(&self.input).aria_label(label).disabled(!enabled))
+        div().flex_1().min_w_0().child(text_field(&self.input).aria_label(label).disabled(!enabled))
     }
 }
 

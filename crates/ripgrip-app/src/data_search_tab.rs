@@ -18,7 +18,7 @@ use gpui_kit::{
         Disableable as _, Icon, Sizable as _, Size,
         button::{Button, ButtonVariants as _},
         h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         menu::PopupMenuItem,
         resizable::{h_resizable, resizable_panel},
         scroll::ScrollableElement as _,
@@ -46,7 +46,8 @@ use crate::{
     tasks::{LongTask, Origin},
     theme::{SMALL_TEXT, TEXT, dp, palette},
     widgets::{
-        choice, error_bar, long_menu, opens_menu, small_text, spinner, spoken, text_button, toggle_button, toolbar,
+        choice, error_bar, long_menu, opens_menu, small_text, spinner, spoken, text_button, text_field, toggle_button,
+        toolbar,
     },
     workspace::Workspace,
 };
@@ -513,7 +514,7 @@ impl DataSearchTab {
                 .disabled(self.field.read(cx).value().is_empty())
                 .on_click(cx.listener(|tab, _, window, cx| tab.find(window, cx))),
         };
-        let input = Input::new(&self.field).aria_label(tr!("Text to find")).with_size(Size::Small);
+        let input = text_field(&self.field).aria_label(tr!("Text to find")).with_size(Size::Small);
         toolbar(cx)
             .pl(dp(12.))
             .gap(dp(8.))

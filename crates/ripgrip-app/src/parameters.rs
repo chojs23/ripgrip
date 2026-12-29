@@ -8,7 +8,7 @@ use gpui_kit::{
         WindowExt as _,
         checkbox::Checkbox,
         h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         v_flex,
     },
     div,
@@ -22,7 +22,7 @@ use crate::{
     language::tr,
     settings::settings,
     theme::{TEXT, code_font, dp, palette},
-    widgets::{dialog_footer, plain},
+    widgets::{dialog_footer, plain, text_field},
     workspace::Workspace,
 };
 
@@ -233,7 +233,7 @@ impl Render for ParameterDialog {
             h_flex()
                 .gap(dp(12.))
                 .child(div().w(dp(110.)).flex_none().truncate().font_family(code_font(cx)).child(field.key.clone()))
-                .child(div().flex_1().min_w_0().child(Input::new(&field.input).aria_label(field.key.clone())))
+                .child(div().flex_1().min_w_0().child(text_field(&field.input).aria_label(field.key.clone())))
                 .child(Checkbox::new(("sql", index)).label("SQL").checked(field.is_sql).on_change(toggle))
         });
         let rows = v_flex().id("parameters").max_h(dp(280.)).overflow_y_scroll().p(dp(3.)).gap(dp(8.)).children(rows);

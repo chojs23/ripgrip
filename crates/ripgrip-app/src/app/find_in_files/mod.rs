@@ -12,7 +12,7 @@ use gpui_kit::{
         Disableable as _, WindowExt as _,
         button::Button,
         h_flex,
-        input::{Input, InputEvent, InputState, Rope},
+        input::{InputEvent, InputState, Rope},
         scroll::ScrollableElement as _,
         v_flex,
     },
@@ -37,7 +37,10 @@ use crate::{
     language::{counted, tr},
     search_list::{self, Key, search_row},
     theme::{ROW_HEIGHT, SMALL_TEXT, TEXT, code_font, dp, palette},
-    widgets::{Question, ask, choice, dialog_button, dialog_footer, plain, small_text, spinner, tell, toggle_button},
+    widgets::{
+        Question, ask, choice, dialog_button, dialog_footer, plain, small_text, spinner, tell, text_field,
+        toggle_button,
+    },
     workspace::Workspace,
 };
 
@@ -463,8 +466,8 @@ impl Render for FindDialog {
             .child(option(IconName::CaseSensitive, tr!("Match Case"), match_case, |o| o.match_case = !o.match_case))
             .child(option(IconName::WholeWord, tr!("Whole Words"), whole_words, |o| o.whole_words = !o.whole_words))
             .child(option(IconName::Regex, tr!("Regular Expression"), is_regex, |o| o.is_regex = !o.is_regex));
-        let field = div().flex_1().child(Input::new(&self.field).aria_label(tr!("Text to find")));
-        let with = self.replaces.then(|| Input::new(&self.with).aria_label(tr!("Replace with")));
+        let field = div().flex_1().child(text_field(&self.field).aria_label(tr!("Text to find")));
+        let with = self.replaces.then(|| text_field(&self.with).aria_label(tr!("Replace with")));
 
         let labels: Vec<_> = self.scopes.iter().map(Within::label).collect();
         let dialog = cx.weak_entity();

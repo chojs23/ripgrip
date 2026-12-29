@@ -6,7 +6,7 @@ use gpui_kit::{
     assets::IconName,
     component::{
         h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         resizable::{resizable_panel, v_resizable},
         v_flex,
     },
@@ -31,7 +31,9 @@ use crate::{
     source_dialog::row,
     table_data::{Arrangement, TableData},
     theme::{dp, palette},
-    widgets::{choice, error_bar, icon_button, small_text, spinner, spoken, tab, toolbar, toolbar_separator},
+    widgets::{
+        choice, error_bar, icon_button, small_text, spinner, spoken, tab, text_field, toolbar, toolbar_separator,
+    },
     workspace::Workspace,
 };
 
@@ -436,9 +438,9 @@ impl Render for GroupForm {
             });
         };
         let from = choice(tr!("Reads"), [Reads::Now, Reads::First, Reads::Entry], self.from, label, choose);
-        let name = self.old.is_none().then(|| row(tr!("Name"), Input::new(&self.name).aria_label(tr!("Name"))));
+        let name = self.old.is_none().then(|| row(tr!("Name"), text_field(&self.name).aria_label(tr!("Name"))));
         let id =
-            (self.from == Reads::Entry).then(|| row(tr!("Entry id"), Input::new(&self.id).aria_label(tr!("Entry id"))));
+            (self.from == Reads::Entry).then(|| row(tr!("Entry id"), text_field(&self.id).aria_label(tr!("Entry id"))));
         v_flex().gap(dp(10.)).children(name).child(row(tr!("Reads"), from)).children(id)
     }
 }
@@ -467,6 +469,6 @@ impl ChangeForm for ClaimForm {
 
 impl Render for ClaimForm {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        row(tr!("Consumer"), Input::new(&self.consumer).aria_label(tr!("Consumer")))
+        row(tr!("Consumer"), text_field(&self.consumer).aria_label(tr!("Consumer")))
     }
 }

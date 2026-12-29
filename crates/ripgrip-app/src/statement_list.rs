@@ -13,7 +13,7 @@ use gpui_kit::{
     assets::IconName,
     component::{
         Icon, WindowExt as _, h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         scroll::ScrollableElement as _,
         v_flex,
     },
@@ -30,7 +30,7 @@ use crate::{
     search_list::{self, Key, search_row},
     tasks::time_taken,
     theme::{SMALL_TEXT, TEXT, code_font, dp, palette},
-    widgets::{dialog_footer, plain},
+    widgets::{dialog_footer, plain, text_field},
     workspace::Workspace,
 };
 
@@ -312,7 +312,7 @@ impl Render for StatementList {
             .on_action(cx.listener(Self::on_key))
             .text_size(TEXT)
             .gap(dp(8.))
-            .child(Input::new(&self.search).aria_label(tr!("Search")))
+            .child(text_field(&self.search).aria_label(tr!("Search")))
             .child(
                 h_flex()
                     .items_stretch()

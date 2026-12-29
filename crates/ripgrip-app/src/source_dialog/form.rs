@@ -9,7 +9,7 @@ use gpui_kit::{
         button::Button,
         checkbox::Checkbox,
         h_flex,
-        input::{Input, InputEvent, InputState, Textarea, TextareaState},
+        input::{Input, InputEvent, InputState, TextareaState},
         tooltip::Tooltip,
         v_flex,
     },
@@ -24,7 +24,7 @@ use crate::{
     files::choose_file,
     language::{self, time_span, tr},
     theme::{self, SMALL_TEXT, TEXT, code_font, dp, palette},
-    widgets::{choice, dialog_button, icon_label, spoken, tab, with_help},
+    widgets::{choice, dialog_button, icon_label, spoken, tab, text_area, text_field, with_help},
 };
 
 /// Parts of the form, as all of it together would be longer than the window.
@@ -488,7 +488,7 @@ impl SourceForm {
         let colors = colors.map(|color| self.color_choice(color, cx)).collect::<Vec<_>>();
         let name = h_flex()
             .gap(dp(12.))
-            .child(div().flex_1().child(Input::new(&fields.name).aria_label(tr!("Name"))))
+            .child(div().flex_1().child(text_field(&fields.name).aria_label(tr!("Name"))))
             .child(h_flex().gap(dp(2.)).children(colors));
         let comment = lines(tr!("Comment"), &self.comment);
         let rows = v_flex().gap(dp(8.)).child(row(tr!("Name"), name));
@@ -528,8 +528,8 @@ JOIN crm.customers c ON c.id = o.customer_id";
             }
             _ => {
                 let is_cluster = self.source.is_cluster;
-                let host = Input::new(&fields.host).aria_label(tr!("Host"));
-                let port = Input::new(&fields.port).aria_label(tr!("Port")).disabled(is_cluster);
+                let host = text_field(&fields.host).aria_label(tr!("Host"));
+                let port = text_field(&fields.port).aria_label(tr!("Port")).disabled(is_cluster);
                 let cluster = Checkbox::new("cluster")
                     .label(tr!("The name of a cluster (mongodb+srv)"))
                     .checked(is_cluster)
@@ -577,9 +577,9 @@ JOIN crm.customers c ON c.id = o.customer_id";
         };
         let label = |mode: TlsMode| language::message(mode.label()).into_owned().into();
         let tls = choice("TLS", self.source.engine.tls_modes(), self.source.tls, label, set_mode);
-        let server = Input::new(&fields.ssh_server).aria_label(tr!("SSH server"));
-        let server_port = Input::new(&fields.ssh_port).aria_label(tr!("SSH port"));
-        let local_port = Input::new(&fields.ssh_local_port).aria_label(tr!("Local port"));
+        let server = text_field(&fields.ssh_server).aria_label(tr!("SSH server"));
+        let server_port = text_field(&fields.ssh_port).aria_label(tr!("SSH port"));
+        let local_port = text_field(&fields.ssh_local_port).aria_label(tr!("Local port"));
         let problem = self.ssh_port_problem(cx).map(|text| {
             let problem = icon_label(IconName::CircleAlert, text, palette(cx).danger);
             row("", div().text_size(SMALL_TEXT).child(problem))
@@ -723,7 +723,7 @@ JOIN crm.customers c ON c.id = o.customer_id";
         let browse = dialog_button(Button::new(label).label(tr!("Browse…")), move |window, cx| {
             let _ = form.update(cx, |_, cx| Self::browse(chosen.clone(), window, cx));
         });
-        let path = Input::new(field).aria_label(label);
+        let path = text_field(field).aria_label(label);
         row(label, h_flex().gap(dp(8.)).child(div().flex_1().child(path)).child(browse))
     }
 
@@ -838,11 +838,11 @@ fn with_port(host: Input, port: Input) -> Div {
 }
 
 fn input(label: &'static str, field: &Entity<InputState>) -> Div {
-    row(label, Input::new(field).aria_label(label))
+    row(label, text_field(field).aria_label(label))
 }
 
 fn lines(label: &'static str, field: &Entity<TextareaState>) -> Div {
-    row(label, Textarea::new(field).aria_label(label).h(dp(54.)).text_size(TEXT))
+    row(label, text_area(field).aria_label(label).h(dp(54.)).text_size(TEXT))
 }
 
 pub fn keychain_checkbox(checked: bool) -> Checkbox {

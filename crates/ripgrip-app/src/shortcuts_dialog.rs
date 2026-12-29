@@ -6,7 +6,7 @@ use gpui_kit::{
         WindowExt as _,
         button::{Button, ButtonVariants as _},
         h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         kbd::Kbd,
         scroll::ScrollableElement as _,
         v_flex,
@@ -20,7 +20,7 @@ use crate::{
     language::tr,
     settings::settings,
     theme::{TEXT, dp, palette},
-    widgets::{dialog_button, plain, spoken},
+    widgets::{dialog_button, plain, spoken, text_field},
 };
 
 pub struct ShortcutsDialog {
@@ -93,7 +93,7 @@ impl Render for ShortcutsDialog {
             }
         }
         let nothing = areas.is_empty().then(|| spoken(tr!("Nothing found")).text_color(colors.text_muted));
-        v_flex().text_size(TEXT).gap(dp(8.)).child(Input::new(&self.search).aria_label(tr!("Search"))).child(
+        v_flex().text_size(TEXT).gap(dp(8.)).child(text_field(&self.search).aria_label(tr!("Search"))).child(
             v_flex().id("shortcuts").h(dp(440.)).pr(dp(12.)).overflow_y_scrollbar().children(areas).children(nothing),
         )
     }

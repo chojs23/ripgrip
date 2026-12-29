@@ -7,7 +7,7 @@ use gpui_kit::{
     assets::IconName,
     component::{
         Sizable as _, Size, h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         resizable::{h_resizable, resizable_panel},
         v_flex,
     },
@@ -37,7 +37,7 @@ use crate::{
     table_tab::read_only_mark,
     theme::{dp, palette},
     widgets::{
-        choice, error_bar, icon_button, small_text, spinner, tinted_icon_button, toggle_button, toolbar,
+        choice, error_bar, icon_button, small_text, spinner, text_field, tinted_icon_button, toggle_button, toolbar,
         toolbar_separator,
     },
     workspace::Workspace,
@@ -368,7 +368,7 @@ impl RedisTab {
                 tab.find(cx);
             });
         });
-        let pattern = Input::new(&self.pattern).aria_label(tr!("Find keys")).with_size(Size::Small);
+        let pattern = text_field(&self.pattern).aria_label(tr!("Find keys")).with_size(Size::Small);
         let folders = toggle_button(IconName::FolderTree, tr!("Folders"), settings(cx).key_folders, cx);
         toolbar(cx)
             .child(folders.on_click(cx.listener(|tab, _, _, cx| tab.toggle_folders(cx))))

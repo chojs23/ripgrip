@@ -10,6 +10,8 @@ use gpui_kit::{
 use lsp_types::CodeAction;
 use ripgrip_db::code::{Change, Check, Problem, changes, fix_all, merge, surround};
 
+use unicode_width::UnicodeWidthStr as _;
+
 use super::{
     SqlEditor, SurroundWith,
     language::SqlLanguage,
@@ -19,7 +21,7 @@ use super::{
 use crate::{action::Action, settings::settings};
 
 const PROVIDER: &str = "sql";
-/// A longer title would not fit in the menu.
+/// A wider title would not fit in the menu. A Chinese character is about as wide as two letters.
 const TITLE: usize = 41;
 
 /// An entry of the menu.
@@ -68,17 +70,18 @@ impl SqlLanguage {
 
     /// Remembers what is offered until the user has picked something.
     fn offer(&self, text: &str, found: Vec<Offer>) -> Vec<CodeAction> {
-        let length = |offer: &Offer| offer.title().chars().count();
-        let longest = found.iter().map(length).max().unwrap_or(0).min(TITLE);
+        let widest = found.iter().map(|offer| offer.title().width()).max().unwrap_or(0).min(TITLE);
         let action = |(position, offer): (usize, &Offer)| {
             let mut title = offer.title();
-            if title.chars().count() > TITLE {
-                title = title.chars().take(TITLE - 1).chain(['…']).collect();
+            if title.width() > TITLE {
+                while title.width() >= TITLE {
+                    title.pop();
+                }
+                title.push('…');
             }
             // The menu gets as wide as its first entry, so that one is filled up with spaces.
-            // All letters in it have the same width.
             if position == 0 {
-                title.extend(std::iter::repeat_n('\u{a0}', longest.saturating_sub(title.chars().count())));
+                title.extend(std::iter::repeat_n('\u{a0}', widest.saturating_sub(title.width())));
             }
             CodeAction { title, data: Some(position.into()), ..Default::default() }
         };

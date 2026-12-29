@@ -6,13 +6,8 @@ use gpui_kit::{
     App, Context, Entity, Focusable as _, SharedString, Task, Window,
     assets::IconName,
     component::{
-        Disableable as _, WindowExt as _,
-        button::Button,
-        checkbox::Checkbox,
-        h_flex,
-        input::{Input, InputState},
-        menu::PopupMenuItem,
-        v_flex,
+        Disableable as _, WindowExt as _, button::Button, checkbox::Checkbox, h_flex, input::InputState,
+        menu::PopupMenuItem, v_flex,
     },
     div,
     prelude::{FluentBuilder as _, *},
@@ -27,7 +22,8 @@ use crate::{
     source_dialog::row,
     theme::{SMALL_TEXT, dp, palette},
     widgets::{
-        dialog_button, dialog_footer, error_bar, icon_button, long_menu, opens_menu, plain, small_text, spinner, spoken,
+        dialog_button, dialog_footer, error_bar, icon_button, long_menu, opens_menu, plain, small_text, spinner,
+        spoken, text_field,
     },
     workspace::Workspace,
 };
@@ -191,11 +187,11 @@ impl CloudDialog {
         let find = Button::new("find").label(tr!("Find")).disabled(is_finding);
         let dialog = cx.entity();
         let find = dialog_button(find, move |window, cx| dialog.update(cx, |dialog, cx| dialog.find(window, cx)));
-        let regions = Input::new(&self.regions).aria_label(tr!("Regions"));
+        let regions = text_field(&self.regions).aria_label(tr!("Regions"));
         let regions = h_flex().gap(dp(8.)).child(div().flex_1().min_w_0().child(regions)).child(find);
 
         let login = if self.account.user.is_empty() {
-            let field = Input::new(&self.profile).aria_label(tr!("AWS profile"));
+            let field = text_field(&self.profile).aria_label(tr!("AWS profile"));
             let field = h_flex().gap(dp(8.)).child(div().flex_1().min_w_0().child(field));
             let field = field.when(!self.profiles.is_empty(), |field| field.child(self.profile_menu(cx)));
             row(tr!("AWS profile"), field)

@@ -11,6 +11,9 @@ use std::{borrow::Cow, cell::Cell, collections::HashMap, fmt::Display, sync::Laz
 use ripgrip_db::Language;
 use serde::Deserialize;
 
+/// Between the word for one and the word for several.
+pub const PLURAL: &str = " | ";
+
 /// The words of a language.
 #[derive(Deserialize)]
 pub struct Words {
@@ -24,40 +27,71 @@ pub struct Words {
     pub patterns: Vec<(String, String)>,
 }
 
-pub static KOREAN: LazyLock<Words> = LazyLock::new(|| {
-    let mut words: Words =
-        serde_json::from_str(include_str!("../assets/languages/ko.json")).expect("the file of the app is valid");
-    let has_places = |text: &str| parts(text).count() > 1 && !text.contains("{\"");
-    let own_text = |text: &str| parts(text).map(str::len).sum::<usize>();
-    let mut patterns: Vec<_> = words.messages.extract_if(|text, _| has_places(text)).collect();
-    patterns.sort_by(|(a, _), (b, _)| own_text(b).cmp(&own_text(a)).then_with(|| a.cmp(b)));
-    words.patterns = patterns;
-    words
-});
+/// The languages of the app, and what those who speak them call them.
+pub const ALL: [(Language, &str); 7] = [
+    (Language::English, "English"),
+    (Language::German, "Deutsch"),
+    (Language::Spanish, "Español"),
+    (Language::French, "Français"),
+    (Language::Korean, "한국어"),
+    (Language::Japanese, "日本語"),
+    (Language::SimplifiedChinese, "简体中文"),
+];
+
+/// None for English, as the source already has it. The first call for a language takes a moment.
+pub fn words(language: Language) -> Option<&'static Words> {
+    macro_rules! read {
+        ($code:literal) => {{
+            static WORDS: LazyLock<Words> =
+                LazyLock::new(|| Words::read(include_str!(concat!("../assets/languages/", $code, ".json"))));
+            Some(&*WORDS)
+        }};
+    }
+    match language {
+        Language::System | Language::English => None,
+        Language::Korean => read!("ko"),
+        Language::Japanese => read!("ja"),
+        Language::SimplifiedChinese => read!("zh"),
+        Language::Spanish => read!("es"),
+        Language::German => read!("de"),
+        Language::French => read!("fr"),
+    }
+}
 
 thread_local! {
     // Only the UI thread makes texts. This way, tests can use several languages at once.
-    static CURRENT: Cell<Option<&'static Words>> = const { Cell::new(None) };
+    static CURRENT: Cell<Language> = const { Cell::new(Language::English) };
 }
 
 /// Makes the texts that are drawn from now on appear in this language.
 pub fn apply(language: Language) {
-    let is_korean = match language {
-        Language::System => system_is_korean(),
-        Language::English => false,
-        Language::Korean => true,
-    };
-    CURRENT.set(is_korean.then(|| &*KOREAN));
+    CURRENT.set(match language {
+        // Tests look for English texts, whatever the language of the computer is.
+        Language::System if cfg!(test) => Language::English,
+        Language::System => of_locale(&sys_locale::get_locale().unwrap_or_default()),
+        language => language,
+    });
 }
 
-/// For the names that are not from this app, such as those of cities.
-pub fn is_korean() -> bool {
-    CURRENT.get().is_some()
+/// The one that the texts are in now, so never [`Language::System`].
+pub fn current() -> Language {
+    CURRENT.get()
 }
 
-fn system_is_korean() -> bool {
-    // Tests look for English texts, whatever the language of the computer is.
-    !cfg!(test) && sys_locale::get_locale().is_some_and(|locale| locale.starts_with("ko"))
+/// The language for a name such as "de-AT" or "zh_Hans_CN".
+pub fn of_locale(locale: &str) -> Language {
+    let locale = locale.to_lowercase().replace('_', "-");
+    let has = |part: &str| locale.split('-').any(|other| other == part);
+    match locale.split('-').next().unwrap_or_default() {
+        "ko" => Language::Korean,
+        "ja" => Language::Japanese,
+        "es" => Language::Spanish,
+        "de" => Language::German,
+        "fr" => Language::French,
+        // Those who write traditional characters get English, as they would not want the simplified ones.
+        "zh" if has("hans") || !["hant", "tw", "hk", "mo"].iter().any(|part| has(part)) => Language::SimplifiedChinese,
+        _ => Language::English,
+    }
 }
 
 /// A text of the app in the language of the user.
@@ -83,7 +117,7 @@ pub(crate) use tr;
 
 /// What [`tr!`] looks up. A text without a translation stays English.
 pub fn text(text: &'static str) -> &'static str {
-    CURRENT.get().and_then(|words| words.texts.get(text)).map_or(text, String::as_str)
+    words(current()).and_then(|words| words.texts.get(text)).map_or(text, String::as_str)
 }
 
 /// Puts the values into their `{places}`.
@@ -121,19 +155,22 @@ pub fn time_span(seconds: u64) -> String {
     }
 }
 
-/// "1 row", "2 rows".
+/// "1 row", "2 rows". A language with a plural has both forms in its file: "{count} Zeile | {count} Zeilen".
 pub fn counted(count: impl ToString, noun: &str) -> String {
     let count = count.to_string();
-    let words = CURRENT.get().and_then(|words| words.texts.get(&format!("{{count}} {noun}")));
-    match words {
-        Some(words) => fill(words, &[("count", &count)]),
-        None => format!("{count} {noun}{}", if count == "1" { "" } else { "s" }),
+    let is_one = count == "1" || count == "0" && current() == Language::French;
+    match words(current()).and_then(|words| words.texts.get(&format!("{{count}} {noun}"))) {
+        Some(forms) => {
+            let (one, many) = forms.split_once(PLURAL).unwrap_or((forms, forms));
+            fill(if is_one { one } else { many }, &[("count", &count)])
+        }
+        None => format!("{count} {noun}{}", if is_one { "" } else { "s" }),
     }
 }
 
 /// A message from the database part of the app. What a server says stays as it is.
 pub fn message(text: &str) -> Cow<'_, str> {
-    let Some(words) = CURRENT.get() else { return text.into() };
+    let Some(words) = words(current()) else { return text.into() };
     if !text.contains('\n') {
         return words.message(text);
     }
@@ -142,6 +179,16 @@ pub fn message(text: &str) -> Cow<'_, str> {
 }
 
 impl Words {
+    fn read(file: &str) -> Self {
+        let mut words: Self = serde_json::from_str(file).expect("the file of the app is valid");
+        let has_places = |text: &str| parts(text).count() > 1 && !text.contains("{\"");
+        let own_text = |text: &str| parts(text).map(str::len).sum::<usize>();
+        let mut patterns: Vec<_> = words.messages.extract_if(|text, _| has_places(text)).collect();
+        patterns.sort_by(|(a, _), (b, _)| own_text(b).cmp(&own_text(a)).then_with(|| a.cmp(b)));
+        words.patterns = patterns;
+        words
+    }
+
     fn message<'a>(&'a self, line: &'a str) -> Cow<'a, str> {
         if let Some(translated) = self.messages.get(line) {
             return translated.into();
@@ -150,7 +197,9 @@ impl Words {
         let Some((values, translated)) = found else { return line.into() };
         // These are messages as well.
         let values = values.into_iter().map(|(name, value)| match name {
-            "problem" | "reason" => (name, self.message(value).into_owned()),
+            "problem" | "reason" | "hint" => (name, self.message(value).into_owned()),
+            // Otherwise this is the name of one.
+            "table" if value == "each table" => (name, self.message(value).into_owned()),
             _ => (name, value.to_string()),
         });
         let values: Vec<_> = values.collect();

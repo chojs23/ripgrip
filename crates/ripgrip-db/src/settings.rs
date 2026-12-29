@@ -97,6 +97,11 @@ pub enum Language {
     System,
     English,
     Korean,
+    Japanese,
+    SimplifiedChinese,
+    Spanish,
+    German,
+    French,
 }
 
 /// What of the text runs while nothing is selected.

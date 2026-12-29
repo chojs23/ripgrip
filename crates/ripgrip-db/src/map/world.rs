@@ -9,6 +9,7 @@
 use std::sync::LazyLock;
 
 use super::{Extent, geometry::At, to_world};
+use crate::Language;
 
 static WORLD: LazyLock<World> =
     LazyLock::new(|| read(include_bytes!("../../assets/world.bin")).expect("the file comes with the app"));
@@ -34,9 +35,26 @@ pub struct City {
     pub at: At,
     /// The zoom from which on it is worth a name.
     pub zoom: f64,
-    pub name: &'static str,
-    /// Empty if nobody knows it.
-    pub korean: &'static str,
+    name: &'static str,
+    /// In [`LANGUAGES`]. Empty where it is the same.
+    others: [&'static str; LANGUAGES.len()],
+}
+
+/// Those that `packaging/world.py` puts behind the English name.
+const LANGUAGES: [Language; 6] = [
+    Language::Korean,
+    Language::Japanese,
+    Language::SimplifiedChinese,
+    Language::German,
+    Language::Spanish,
+    Language::French,
+];
+
+impl City {
+    pub fn name(&self, language: Language) -> &'static str {
+        let other = LANGUAGES.iter().position(|known| *known == language).map(|index| self.others[index]);
+        other.filter(|name| !name.is_empty()).unwrap_or(self.name)
+    }
 }
 
 impl World {
@@ -57,7 +75,12 @@ fn read(bytes: &'static [u8]) -> Option<World> {
     let cities = (0..count).map(|_| {
         let zoom = reader.number()? as f64 / 10.;
         let (x, y) = (reader.number()?, reader.number()?);
-        Some(City { at: at(x, y), zoom, name: reader.text()?, korean: reader.text()? })
+        let name = reader.text()?;
+        let mut others = [""; LANGUAGES.len()];
+        for other in &mut others {
+            *other = reader.text()?;
+        }
+        Some(City { at: at(x, y), zoom, name, others })
     });
     Some(World { land, lakes, borders, cities: cities.collect::<Option<_>>()? })
 }

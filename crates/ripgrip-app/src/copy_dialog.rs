@@ -5,7 +5,7 @@ use gpui_kit::{
     component::{
         checkbox::Checkbox,
         h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         v_flex,
     },
     div,
@@ -25,7 +25,7 @@ use crate::{
     language::{self, counted, tr},
     place::{Place, place_picker},
     theme::{dp, palette},
-    widgets::small_text,
+    widgets::{small_text, text_field},
     work_dialog::{Done, Words, WorkDialog, WorkForm},
     workspace::Workspace,
 };
@@ -264,7 +264,7 @@ impl Render for CopyForm {
         };
         let names = [tr!("Target data source"), tr!("Target schema")];
         let place = place_picker(names, &self.place, &self.workspace, |source| !source.read_only, on_choose, cx);
-        let name = div().flex_1().child(Input::new(&self.name).aria_label(tr!("Name of the copy")));
+        let name = div().flex_1().child(text_field(&self.name).aria_label(tr!("Name of the copy")));
         let rows = match &self.copied {
             // For a table that is there, the rows are all there is to copy.
             Copied::Table { .. } => {

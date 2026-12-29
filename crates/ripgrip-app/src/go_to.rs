@@ -10,7 +10,7 @@ use gpui_kit::{
     base::TestSupportExt as _,
     component::{
         Icon, WindowExt as _, h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         scroll::ScrollableElement as _,
         v_flex,
     },
@@ -31,7 +31,7 @@ use crate::{
     settings_dialog::ITEMS,
     source_dialog::kind_name,
     theme::{self, ROW_HEIGHT, SMALL_TEXT, TEXT, dp, palette},
-    widgets::{plain, small_text},
+    widgets::{plain, small_text, text_field},
     workspace::Workspace,
 };
 
@@ -553,7 +553,7 @@ impl Render for GoTo {
             }))
             .text_size(TEXT)
             .gap(dp(8.))
-            .child(Input::new(&self.search).aria_label(tr!("Name")))
+            .child(text_field(&self.search).aria_label(tr!("Name")))
             .child(self.scopes(cx))
             .child(list)
             .children(unknown)

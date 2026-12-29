@@ -9,7 +9,7 @@ use gpui_kit::{
         Disableable as _,
         checkbox::Checkbox,
         h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         v_flex,
     },
     div,
@@ -29,7 +29,7 @@ use crate::{
     search_list::search_row,
     source_dialog::row,
     theme::{dp, palette},
-    widgets::{help, icon_button, icon_label, small_text, spinner, spoken},
+    widgets::{help, icon_button, icon_label, small_text, spinner, spoken, text_field},
     workspace::Workspace,
 };
 
@@ -223,7 +223,7 @@ impl RolesForm {
         let engine = self.source.engine;
         let is_fixed = self.source.read_only || draft.is_dropped;
         let field = |state: &Entity<InputState>, label: &'static str, is_fixed: bool| {
-            row(label, Input::new(state).aria_label(label).disabled(is_fixed))
+            row(label, text_field(state).aria_label(label).disabled(is_fixed))
         };
         let has_host = matches!(draft.grantee, Grantee::User { .. });
         let entrance = self.roles().iter().find(|role| !draft.is_new && role.grantee == draft.grantee);

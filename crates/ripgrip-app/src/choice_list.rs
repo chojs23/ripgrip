@@ -9,7 +9,7 @@ use gpui_kit::{
     assets::IconName,
     component::{
         Icon, Sizable as _, Size,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         scroll::ScrollableElement as _,
         v_flex,
     },
@@ -33,7 +33,7 @@ use crate::{
     settings::settings,
     table_data::TableData,
     theme::{ROW_HEIGHT, TEXT, code_font, dp, palette, text_font},
-    widgets::{error_bar, small_text, spinner},
+    widgets::{error_bar, small_text, spinner, text_field},
     workspace::Workspace,
 };
 
@@ -309,7 +309,7 @@ impl Render for ChoiceList {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
         let is_waiting = self.asked.is_some() || self.pause.is_some();
-        let field = Input::new(&self.search)
+        let field = text_field(&self.search)
             .aria_label(tr!("Search"))
             .with_size(Size::Small)
             .prefix(Icon::new(IconName::Search).size(dp(14.)).text_color(colors.text_muted))

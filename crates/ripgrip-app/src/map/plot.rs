@@ -166,15 +166,14 @@ impl MapPlot {
         let (zoom, colors) = (zoom(cx), palette(cx));
         let font_size = px(LABEL_SIZE * zoom);
         let (height, gap) = (LABEL_HEIGHT * zoom, LABEL_GAP * zoom);
-        let is_korean = language::is_korean();
+        let language = language::current();
         let mut labels: Vec<Text> = Vec::new();
         // The important ones come first, and take the room from the others. The ruler has its own.
         let ruler =
             [0., view.size.1 - 2. * RULER_PLACE * zoom - height, (RULER_WIDTH + RULER_PLACE) * zoom, view.size.1];
         let mut taken = vec![ruler];
         for city in World::get().cities.iter().filter(|city| city.is_shown(&view)) {
-            let name = if is_korean && !city.korean.is_empty() { city.korean } else { city.name };
-            let name = SharedString::from(name);
+            let name = SharedString::from(city.name(language));
             let (x, y) = view.pixel(&city.at);
             let width = measure_text_width(&name, font_size, window);
             let room = [x - gap, y - height / 2., x + gap + width, y + height / 2.];

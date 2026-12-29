@@ -12,7 +12,7 @@ use gpui_kit::{
         Disableable as _,
         checkbox::Checkbox,
         h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         v_flex,
     },
     div,
@@ -32,7 +32,7 @@ use crate::{
     import_dialog::{first_values, is_first_look, layout_options},
     language::{self, tr},
     theme::{dp, palette},
-    widgets::{icon_label, small_text},
+    widgets::{icon_label, small_text, text_field},
     work_dialog::{Done, Words, WorkDialog, WorkForm},
     workspace::Workspace,
 };
@@ -311,7 +311,7 @@ impl ImportNewForm {
         let used = check("used", tr!("Import {field}", field), column.is_used, |column, on| column.is_used = on);
         let key =
             check("key", tr!("{field} is in the primary key", field), column.is_key, |column, on| column.is_key = on);
-        let input = |state, label: String| Input::new(state).aria_label(label).disabled(!column.is_used);
+        let input = |state, label: String| text_field(state).aria_label(label).disabled(!column.is_used);
         h_flex()
             .gap(dp(10.))
             .child(div().w(USED).flex_none().child(used))
@@ -338,7 +338,7 @@ impl ImportNewForm {
 const USED: Rems = dp(18.);
 const NAME: Rems = dp(180.);
 const TYPE: Rems = dp(210.);
-const KEY: Rems = dp(26.);
+const KEY: Rems = dp(56.);
 
 impl WorkForm for ImportNewForm {
     fn work(&self, cx: &App) -> Option<(DataSource, Work)> {
@@ -350,7 +350,7 @@ impl Render for ImportNewForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = palette(cx);
         let error = self.error.clone().map(|error| icon_label(IconName::CircleAlert, error, colors.danger));
-        let name = Input::new(&self.name).aria_label(tr!("Name of the table"));
+        let name = text_field(&self.name).aria_label(tr!("Name of the table"));
         let name = h_flex()
             .gap(dp(8.))
             .child(small_text(tr!("Table"), colors.text_muted))

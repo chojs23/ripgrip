@@ -31,7 +31,7 @@ use gpui_kit::{
         Backspace, Copy, Cut, Delete, DeleteToNextWordEnd, DeleteToPreviousWordStart, Editor, EditorState, Enter,
         GoToDefinition, GutterDecorationCollection, InputEvent, MoveDown, MoveUp, RangeDecoration,
         RangeDecorationCollection, RangeDecorationStyle, Redo, Rope, RopeExt as _, ShowCompletions, Undo,
-        default_context_menu, highlight_characters,
+        highlight_characters,
     },
     div,
     prelude::*,
@@ -79,6 +79,7 @@ use crate::{
     settings,
     templates_dialog::TemplatesDialog,
     theme::{code_font, code_text, dp, palette, pixels},
+    widgets::text_menu,
     workspace::Workspace,
 };
 
@@ -1076,15 +1077,19 @@ impl Render for SqlEditor {
             paste.update(cx, |editor, cx| editor.paste_from_windows(item, window, cx))
         };
         let editor = Editor::new(&self.state).readonly(read_only).on_paste(paste).context_menu(move |menu, _, cx| {
+            let can = state.read(cx).context_menu_capabilities();
             let menu = menu
+                .menu_with_disabled(tr!("Go to Definition"), !can.has_definition(), Box::new(GoToDefinition))
+                .menu_with_disabled(tr!("Show Quick Changes"), read_only, Box::new(ShowChanges))
                 .menu_with_disabled(tr!("Rename"), read_only, Box::new(Rename))
                 .menu(tr!("Next Usage"), Box::new(NextUsage))
                 .menu_with_disabled(tr!("Surround With…"), read_only, Box::new(SurroundWith))
                 .separator()
                 .menu(tr!("Open Data"), Box::new(OpenData))
                 .menu_with_disabled(tr!("Format SQL"), read_only, Box::new(Format))
-                .menu_with_disabled(tr!("Save as Template…"), has_no_templates, Box::new(SaveTemplate));
-            default_context_menu(menu, state.read(cx).context_menu_capabilities())
+                .menu_with_disabled(tr!("Save as Template…"), has_no_templates, Box::new(SaveTemplate))
+                .separator();
+            text_menu(menu, can)
         });
         let text = div()
             .relative()

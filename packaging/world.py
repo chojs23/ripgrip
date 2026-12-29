@@ -21,6 +21,9 @@ LAKE_TOLERANCE = 0.01
 SMALLEST_LAKE = 0.15
 STEPS_PER_DEGREE = 1000
 
+# Besides English, in the order of `LANGUAGES` in world.rs.
+LANGUAGES = ["ko", "ja", "zh", "de", "es", "fr"]
+
 OUTPUT = Path(__file__).parent.parent / "crates/ripgrip-db/assets/world.bin"
 
 
@@ -110,11 +113,13 @@ def cities(folder):
     for feature in features(folder, "ne_10m_populated_places"):
         about = {key.lower(): value for key, value in feature["properties"].items()}
         x, y = feature["geometry"]["coordinates"][:2]
-        korean = about["name_ko"] or ""
-        found.append((about["min_zoom"], -about["pop_max"], about["name"], korean, x, y))
+        name = about["name"]
+        # Most names are the same in several languages, so only the others take room.
+        others = [other if other != name else "" for other in (about[f"name_{code}"] or "" for code in LANGUAGES)]
+        found.append((about["min_zoom"], -about["pop_max"], name, others, x, y))
     out = number(len(found))
-    for zoom, _, name, korean, x, y in sorted(found):
-        out += number(round(zoom * 10)) + number(steps(x)) + number(steps(y)) + text(name) + text(korean)
+    for zoom, _, name, others, x, y in sorted(found):
+        out += number(round(zoom * 10)) + number(steps(x)) + number(steps(y)) + b"".join(map(text, [name, *others]))
     return out
 
 

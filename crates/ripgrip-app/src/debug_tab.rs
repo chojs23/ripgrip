@@ -10,7 +10,7 @@ use gpui_kit::{
         Sizable as _, Size,
         checkbox::Checkbox,
         h_flex,
-        input::{Input, InputEvent, InputState},
+        input::{InputEvent, InputState},
         resizable::{h_resizable, resizable_panel, v_resizable},
         v_flex,
     },
@@ -40,7 +40,9 @@ use crate::{
     settings,
     table_data::{Arrangement, TableData},
     theme::{SMALL_TEXT, dp, palette},
-    widgets::{error_bar, icon_button, small_text, spinner, spoken, tinted_icon_button, toolbar, toolbar_separator},
+    widgets::{
+        error_bar, icon_button, small_text, spinner, spoken, text_field, tinted_icon_button, toolbar, toolbar_separator,
+    },
     workspace::Workspace,
 };
 
@@ -597,7 +599,7 @@ impl DebugTab {
                 .border_t_1()
                 .border_b_0()
                 .child(small_text(variable.name.clone(), colors.text_muted))
-                .child(div().flex_1().min_w_0().child(Input::new(&self.value).aria_label(label).with_size(Size::Small)))
+                .child(div().flex_1().min_w_0().child(text_field(&self.value).aria_label(label).with_size(Size::Small)))
                 .child(set)
         });
         let variables = titled(tr!("Variables"), &self.variables).children(field);

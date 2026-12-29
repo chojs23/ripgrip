@@ -22,7 +22,7 @@ use crate::{
     keys::bind,
     language::tr,
     theme::{dp, palette},
-    widgets::small_text,
+    widgets::{small_text, text_field},
 };
 
 const CONTEXT: &str = "ExplorerFind";
@@ -252,8 +252,8 @@ impl Explorer {
     pub(super) fn search_field(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = palette(cx);
         let field = match &self.find {
-            Some(find) => Input::new(&find.field).aria_label(tr!("Find in Explorer")),
-            None => Input::new(&self.filter).aria_label(tr!("Filter")),
+            Some(find) => text_field(&find.field).aria_label(tr!("Find in Explorer")),
+            None => text_field(&self.filter).aria_label(tr!("Filter")),
         };
         let result = self.wanted(cx).map(|wanted| {
             let count = self.nodes.iter().filter(|node| wanted.place_in(node).is_some()).count();
