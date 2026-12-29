@@ -7,12 +7,12 @@ use std::{
 
 use gpui_kit::{App, Context, Entity, EventEmitter, Task};
 use ripgrip_db::{
-    Catalog, Console, Credentials, DataSource, DbError, DbObject, Engine, ForeignKey, HiddenSchemas, ObjectKind,
-    Result, RowColors, Schema, Secret, Settings, Store, Table, TableNotes, VirtualKeys,
+    Catalog, Console, Credentials, DATABASES, DataSource, DbError, DbObject, Engine, ForeignKey, HiddenSchemas,
+    ObjectKind, Result, RowColors, Schema, Secret, Settings, SourceColor, Store, Table, TableNotes, VirtualKeys,
     complete::object_name,
     joined,
     portable::{Imported, Portable},
-    source_folders::{self, Moved},
+    source_folders::{self, Line, Moved, Place},
     undo::Keeper,
 };
 use uuid::Uuid;
@@ -31,6 +31,8 @@ pub struct Workspace {
     pub store: Store,
     pub backend: Backend,
     sources: Vec<DataSource>,
+    /// Where the folders are among them.
+    folders: Vec<Place>,
     states: HashMap<Uuid, SourceState>,
     hidden_schemas: HiddenSchemas,
     /// The data sources with a server that is MariaDB, not MySQL.
@@ -56,6 +58,15 @@ impl SourceState {
     }
 }
 
+/// What the user can choose from to have less in the explorer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// Those of the server.
+    Databases,
+    /// Those of one database.
+    Schemas,
+}
+
 /// The structure of this data source is there for the first time.
 pub struct FirstLoaded(pub Uuid);
 
@@ -75,10 +86,14 @@ impl Workspace {
             errors.push(error);
             HiddenSchemas::new()
         });
+        let folders = store.load_source_folders().unwrap_or_else(|error| {
+            errors.push(error);
+            Vec::new()
+        });
         // It only decides about a logo, and comes back with the next connection.
         let mariadb = store.load_mariadb().unwrap_or_default();
         errors.extend(store.forget_old_changes().err());
-        let mut workspace = Self { store, backend, sources, states: HashMap::new(), hidden_schemas, mariadb };
+        let mut workspace = Self { store, backend, sources, folders, states: HashMap::new(), hidden_schemas, mariadb };
         for id in workspace.sources.iter().map(|s| s.id).collect::<Vec<_>>() {
             errors.extend(workspace.load_consoles(id).err());
         }
@@ -88,6 +103,11 @@ impl Workspace {
 
     pub fn sources(&self) -> &[DataSource] {
         &self.sources
+    }
+
+    /// The data sources and their folders, in the order of the explorer.
+    pub fn lines(&self) -> Vec<Line> {
+        source_folders::lines(&self.sources, &self.folders)
     }
 
     /// Also finds the other databases on the servers.
@@ -110,6 +130,8 @@ impl Workspace {
 
     /// Tells the data sources that join the others what there is now.
     fn sources_changed(&mut self) {
+        let lines = self.lines();
+        self.folders = source_folders::arrange(&mut self.sources, lines);
         self.backend.use_sources(&self.sources);
         let joining: Vec<Uuid> = self.sources.iter().filter(|source| source.joins).map(|source| source.id).collect();
         if !joining.is_empty() {
@@ -214,13 +236,49 @@ impl Workspace {
         schemas.filter(move |schema| hidden.is_none_or(|hidden| !hidden.contains(&schema.name)))
     }
 
-    pub fn hidden_schemas(&self, source: Uuid) -> Option<&BTreeSet<String>> {
+    fn hidden_schemas(&self, source: Uuid) -> Option<&BTreeSet<String>> {
         self.hidden_schemas.get(&self.source(source)?.root())?.get(&source)
     }
 
-    pub fn hide_schemas(&mut self, source: Uuid, names: BTreeSet<String>, cx: &mut Context<Self>) -> Result<()> {
+    /// Whether the user wants to see a database of this server in the explorer.
+    pub fn shows_database(&self, server: Uuid, name: &str) -> bool {
+        let hidden = self.hidden_schemas.get(&server).and_then(|hidden| hidden.get(&DATABASES));
+        hidden.is_none_or(|hidden| !hidden.contains(name))
+    }
+
+    /// The names of everything that the user can choose from, and whether it is shown.
+    pub fn choices(&self, source: Uuid, part: Part) -> Vec<(&str, bool)> {
+        let Some(catalog) = self.catalog(source) else { return Vec::new() };
+        match part {
+            Part::Databases => {
+                catalog.databases.iter().map(|name| (&**name, self.shows_database(source, name))).collect()
+            }
+            Part::Schemas => {
+                let hidden = self.hidden_schemas(source);
+                let is_shown = |name: &str| hidden.is_none_or(|hidden| !hidden.contains(name));
+                catalog.schemas.iter().map(|schema| (&*schema.name, is_shown(&schema.name))).collect()
+            }
+        }
+    }
+
+    /// Shows some databases or schemas in the explorer, or hides them.
+    pub fn show(
+        &mut self,
+        source: Uuid,
+        part: Part,
+        names: impl IntoIterator<Item = String>,
+        show: bool,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
         let Some(root) = self.source(source).map(DataSource::root) else { return Ok(()) };
-        self.hidden_schemas.entry(root).or_default().insert(source, names);
+        let id = if part == Part::Databases { DATABASES } else { source };
+        let hidden = self.hidden_schemas.entry(root).or_default().entry(id).or_default();
+        for name in names {
+            match show {
+                true => hidden.remove(&name),
+                false => hidden.insert(name),
+            };
+        }
         cx.notify();
         self.store.save_hidden_schemas(&self.hidden_schemas)
     }
@@ -280,7 +338,7 @@ impl Workspace {
         }
         self.sources_changed();
         cx.notify();
-        self.store.save_sources(&self.sources)?;
+        self.save_sources()?;
         // Otherwise, the next SSH server of this data source would get what was for the old one.
         let forgotten = self.backend.forget_passwords(&source, unused);
         if source.engine.is_file() {
@@ -291,16 +349,28 @@ impl Workspace {
         self.backend.set_passwords(&source, passwords).and(moved).and(forgotten)
     }
 
-    /// Changes what the explorer shows, such as folders and colours. Connections stay as they are.
-    pub fn arrange(&mut self, change: impl FnOnce(&mut Vec<DataSource>), cx: &mut Context<Self>) -> Result<()> {
-        change(&mut self.sources);
+    /// Moves data sources and folders.
+    pub fn arrange(&mut self, change: impl FnOnce(&mut Vec<Line>), cx: &mut Context<Self>) -> Result<()> {
+        let mut lines = self.lines();
+        change(&mut lines);
+        self.folders = source_folders::arrange(&mut self.sources, lines);
+        self.looks_changed(cx)
+    }
+
+    pub fn color(&mut self, ids: &[Uuid], color: Option<SourceColor>, cx: &mut Context<Self>) -> Result<()> {
+        self.sources.iter_mut().filter(|source| ids.contains(&source.id)).for_each(|source| source.color = color);
+        self.looks_changed(cx)
+    }
+
+    /// Connections stay as they are.
+    fn looks_changed(&mut self, cx: &mut Context<Self>) -> Result<()> {
         for source in &self.sources {
             let state = self.states.entry(source.id).or_default();
             state.databases.iter_mut().for_each(|database| *database = source.for_database(&database.database));
         }
         self.sources_changed();
         cx.notify();
-        self.store.save_sources(&self.sources)
+        self.save_sources()
     }
 
     /// Adds copies to a folder. One that is here already gets another id and name, and so has no
@@ -319,7 +389,7 @@ impl Workspace {
             self.sources.push(source);
         }
         let moved = Moved::Sources(ids.clone());
-        self.arrange(|sources| source_folders::move_to(sources, &moved, folder, None), cx)?;
+        self.arrange(|lines| source_folders::move_to(lines, &moved, folder, None), cx)?;
         Ok(ids)
     }
 
@@ -334,7 +404,7 @@ impl Workspace {
         self.sources_changed();
         cx.notify();
         // Also after an error, as a part of it may be there.
-        self.store.save_sources(&self.sources)?;
+        self.save_sources()?;
         self.store.save_hidden_schemas(&self.hidden_schemas)?;
         for id in self.sources.iter().map(|source| source.id).collect::<Vec<_>>() {
             self.load_consoles(id)?;
@@ -349,7 +419,10 @@ impl Workspace {
         };
         let forgotten = self.store.forget_history(id).and(self.store.forget_table_notes(id)).and(forgotten);
         let forgotten = self.store.forget_changes(Some(id)).and(forgotten);
+        let mut lines = self.lines();
+        lines.retain(|line| line.source != Some(id));
         self.sources.retain(|s| s.id != id);
+        self.folders = source_folders::arrange(&mut self.sources, lines);
         for database in self.states.remove(&id).into_iter().flat_map(|state| state.databases) {
             self.states.remove(&database.id);
         }
@@ -363,7 +436,11 @@ impl Workspace {
             Some(_) => self.store.save_hidden_schemas(&self.hidden_schemas).and(forgotten),
             None => forgotten,
         };
-        self.store.save_sources(&self.sources).and(forgotten)
+        self.save_sources().and(forgotten)
+    }
+
+    fn save_sources(&self) -> Result<()> {
+        self.store.save_sources(&self.sources).and(self.store.save_source_folders(&self.folders))
     }
 
     /// Connects and loads the structure in the background.

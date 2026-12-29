@@ -4,8 +4,8 @@ use std::{cell::Cell, rc::Rc};
 
 use crate::language::{self, tr};
 use gpui_kit::{
-    App, ClickEvent, Context, Div, ElementId, Hsla, ListHorizontalSizingBehavior, MouseButton, MouseDownEvent,
-    MouseUpEvent, Pixels, PlatformInput, Rems, Role, SharedString, Stateful, TextRun, UniformList,
+    AnyElement, App, ClickEvent, Context, Div, ElementId, Hsla, ListHorizontalSizingBehavior, MouseButton,
+    MouseDownEvent, MouseUpEvent, Pixels, PlatformInput, Rems, Role, SharedString, Stateful, TextRun, UniformList,
     UniformListScrollHandle, Window,
     assets::IconName,
     base::{TestSupportExt as _, actions::Confirm},
@@ -81,6 +81,8 @@ pub struct TreeRow {
     /// The colour that the user has given it.
     pub mark: Option<Hsla>,
     pub label: SharedString,
+    /// Stands next to the label.
+    pub badge: Option<AnyElement>,
     pub detail: SharedString,
     /// Takes the place of a node, such as an error.
     pub is_message: bool,
@@ -96,7 +98,7 @@ const INDENT: f32 = 16.;
 /// Draws it. The tree adds what a click does.
 pub fn tree_row(row: TreeRow, on_toggle: OnClick, cx: &App) -> impl Control + use<> {
     let colors = palette(cx);
-    let TreeRow { index, depth, open, icon, tint, mark, label, detail, is_message, selected, focused } = row;
+    let TreeRow { index, depth, open, icon, tint, mark, label, badge, detail, is_message, selected, focused } = row;
     let arrow = open.map(|open| {
         let icon = if open { IconName::ChevronDown } else { IconName::ChevronRight };
         Icon::new(icon).size(dp(12.)).text_color(colors.text_muted)
@@ -138,6 +140,7 @@ pub fn tree_row(row: TreeRow, on_toggle: OnClick, cx: &App) -> impl Control + us
         .child(arrow)
         .child(icon.size(dp(15.)).text_color(tint).mr(dp(2.)))
         .child(name)
+        .children(badge)
         .child(detail)
 }
 

@@ -4,12 +4,13 @@ mod dragged;
 mod find;
 mod menu;
 mod selection;
+mod shown;
 mod tree;
 
 use std::{collections::HashSet, ops::Range, rc::Rc};
 
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable as _, MouseButton,
+    AnyElement, App, ClickEvent, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable as _, MouseButton,
     MouseDownEvent, Role, ScrollStrategy, SharedString, Subscription, UniformListScrollHandle, Window,
     assets::IconName,
     base::TestSupportExt as _,
@@ -18,6 +19,7 @@ use gpui_kit::{
         button::Button,
         input::{Copy, Input, InputEvent, InputState, Paste, SelectAll},
         menu::{ContextMenuExt as _, ShowContextMenu},
+        popover::Popover,
         scroll::{ScrollableElement as _, ScrollbarAxis},
         tooltip::Tooltip,
         v_flex,
@@ -40,16 +42,17 @@ use crate::{
     language::tr,
     panel::panel_bar,
     settings::{self, settings},
-    theme::{TEXT, dp, palette},
+    theme::{SMALL_TEXT, TEXT, dp, palette, pixels},
     widgets::{
         MenuKey, TreeRow, dragged_label, icon_button, opens_menu, show_start, spoken, tall_menu, tree_list, tree_row,
     },
-    workspace::{FirstLoaded, Workspace},
+    workspace::{FirstLoaded, Part, Workspace},
 };
 
 use find::Find;
-use menu::{context_menu, look_menu};
+use menu::{context_menu, look_menu, new_menu};
 use selection::Selection;
+use shown::ShownList;
 use tree::{Folder, Node, NodeId, Target, Tree, ddl_of, names, opening, removal, search_scope};
 
 pub use dragged::DraggedNames;
@@ -83,6 +86,7 @@ enum Key {
 
 pub fn bind_keys(cx: &mut App) {
     find::bind_keys(cx);
+    shown::bind_keys(cx);
     bind("up", Key::Previous, Some(CONTEXT), cx);
     bind("down", Key::Next, Some(CONTEXT), cx);
     bind("home", Key::First, Some(CONTEXT), cx);
@@ -123,6 +127,8 @@ pub struct Explorer {
     filter: Entity<InputState>,
     /// While the user types to go to a line.
     find: Option<Find>,
+    /// While the user chooses which schemas are here.
+    shown: Option<Entity<ShownList>>,
     /// The visible lines, as drawn last.
     nodes: Rc<Vec<Node>>,
     focus: FocusHandle,
@@ -166,6 +172,7 @@ impl Explorer {
             selection: Selection::default(),
             filter,
             find: None,
+            shown: None,
             nodes: Rc::default(),
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
@@ -211,6 +218,29 @@ impl Explorer {
             self.expanded.insert(NodeId::source_folder(folder));
             folder = parent(folder);
         }
+    }
+
+    pub fn select_folder(&mut self, path: &str, cx: &mut Context<Self>) {
+        self.expanded.insert(NodeId::source_folder(parent(path)));
+        self.selection.only(NodeId::source_folder(path));
+        self.rebuild(cx);
+        if let Some(index) = self.selected_index() {
+            self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+        }
+        cx.notify();
+    }
+
+    /// Opens the list where the user ticks which databases or schemas are in the tree.
+    pub fn choose_shown(&mut self, source: Uuid, part: Part, window: &mut Window, cx: &mut Context<Self>) {
+        let list = cx.new(|cx| ShownList::new(self.workspace.clone(), source, part, window, cx));
+        cx.subscribe(&list, |_, _, action: &Action, cx| cx.emit(action.clone())).detach();
+        cx.subscribe(&list, |explorer, _, _: &DismissEvent, cx| {
+            explorer.shown = None;
+            cx.notify();
+        })
+        .detach();
+        self.shown = Some(list);
+        cx.notify();
     }
 
     /// Where the user is among the folders of data sources. New ones go there.
@@ -308,13 +338,15 @@ impl Explorer {
 
     fn rebuild(&mut self, cx: &App) {
         let workspace = self.workspace.read(cx);
-        for folder in folders(workspace.sources()) {
+        let lines = workspace.lines();
+        for folder in folders(&lines) {
             if !self.source_folders.contains(&folder) {
                 self.expanded.insert(NodeId::source_folder(&folder));
                 self.source_folders.insert(folder);
             }
         }
         let mut tree = Tree {
+            lines: &lines,
             nodes: Vec::new(),
             expanded: &self.expanded,
             filter: self.filter.read(cx).value().trim().to_lowercase(),
@@ -366,8 +398,8 @@ impl Explorer {
 
     /// Goes on with the keyboard in the tree.
     pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // Without a data source, there is no tree to go to.
-        match self.workspace.read(cx).sources().is_empty() {
+        // Without a data source or a folder, there is no tree to go to.
+        match self.workspace.read(cx).lines().is_empty() {
             true => self.filter.focus_handle(cx).focus(window, cx),
             false => self.focus.focus(window, cx),
         }
@@ -496,8 +528,8 @@ impl Explorer {
         let refresh = with_source(IconName::RefreshCw, tr!("Refresh"), Action::Refresh);
         let console = with_source(IconName::SquareTerminal, tr!("New Query Console"), Action::NewConsole);
         let explorer = cx.weak_entity();
-        let add = icon_button(IconName::Plus, tr!("New Data Source"), true, cx);
-        let add = opens_menu(add, move |menu, _, cx| new_source_menu(menu, emit_from(explorer.clone()), cx));
+        let add = icon_button(IconName::Plus, tr!("New Data Source or Folder"), true, cx);
+        let add = opens_menu(add, move |menu, _, cx| new_menu(menu, emit_from(explorer.clone()), cx));
         let (explorer, workspace) = (cx.weak_entity(), self.workspace.clone());
         let look = icon_button(IconName::Eye, tr!("View Options"), true, cx);
         let look = opens_menu(look, move |menu, _, cx| {
@@ -512,6 +544,45 @@ impl Explorer {
         let focused = self.focus.is_focused(window);
         let row = |index| div().w_full().px(dp(6.)).child(self.row(index, focused, cx)).into_any_element();
         range.map(row).collect()
+    }
+
+    /// Says how much of a data source or database is in the tree. A click lets the user choose.
+    fn shown_button(&self, node: &Node, cx: &mut Context<Self>) -> Option<Popover> {
+        let (source, shown) = (node.source, node.shown?);
+        let list = self.shown.clone().filter(|list| {
+            let list = list.read(cx);
+            (list.source, list.part) == (source, shown.part)
+        });
+        let hint = match shown.part {
+            Part::Databases => tr!("Choose Databases"),
+            Part::Schemas => tr!("Choose Schemas"),
+        };
+        // The size of a button also decides about its text, which should be smaller than the name.
+        let text = shown.text();
+        let label = div().text_size(SMALL_TEXT).text_color(palette(cx).text_muted).child(text.clone());
+        let button = Button::new("shown").outline().accessibility_label(text).tooltip(hint).tab_stop(false);
+        let button = button.with_size(Size::Size(pixels(dp(18.), cx))).px(dp(5.)).child(label);
+        let popover = Popover::new(("shown", node.id.0))
+            .trigger(button)
+            .open(list.is_some())
+            .on_open_change(cx.listener(move |explorer, open: &bool, window, cx| match open {
+                true => {
+                    explorer.choose_shown(source, shown.part, window, cx);
+                    // The click has already moved the focus, and did not know the list yet.
+                    if let Some(list) = &explorer.shown {
+                        list.focus_handle(cx).focus(window, cx);
+                    }
+                }
+                false => {
+                    explorer.shown = None;
+                    cx.notify();
+                }
+            }))
+            .p(dp(8.));
+        Some(match list {
+            Some(list) => popover.track_focus(&list.focus_handle(cx)).content(move |_, _, _| list.clone()),
+            None => popover,
+        })
     }
 
     fn row(&self, index: usize, focused: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -544,6 +615,7 @@ impl Explorer {
             tint: node.tint,
             mark: node.mark,
             label: node.label.clone(),
+            badge: self.shown_button(node, cx).map(IntoElement::into_any_element),
             detail: node.detail.clone().into(),
             is_message,
             selected,
@@ -632,7 +704,7 @@ impl Render for Explorer {
             .text_size(TEXT)
             .child(self.header(cx))
             .child(div().px(dp(10.)).pb(dp(8.)).border_b_1().border_color(colors.border).child(field));
-        if self.workspace.read(cx).sources().is_empty() {
+        if self.nodes.is_empty() {
             let explorer = cx.weak_entity();
             let add = Button::new("first-source").label(tr!("New Data Source"));
             let add = opens_menu(add, move |menu, _, cx| new_source_menu(menu, emit_from(explorer.clone()), cx));
@@ -640,7 +712,7 @@ impl Render for Explorer {
             return panel.child(v_flex().items_center().pt(dp(28.)).gap(dp(10.)).child(hint).child(add));
         }
         let list = uniform_list("tree", self.nodes.len(), cx.processor(Self::rows));
-        let lines = self.nodes.iter().map(|node| (node.depth, &node.label, &node.detail));
+        let lines = self.nodes.iter().map(|node| (node.depth, &node.label, node.more()));
         let list = tree_list(list, lines, &self.scroll, window, cx);
         let tree = div()
             .id("explorer")

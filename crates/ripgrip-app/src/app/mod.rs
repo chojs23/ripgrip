@@ -26,7 +26,7 @@ mod text_size;
 mod waiting;
 mod windows;
 
-use std::{collections::BTreeSet, mem, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
+use std::{mem, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, Axis, Bounds, Context, Div, Entity, EntityId, FocusHandle, FontWeight, Menu,
@@ -110,7 +110,6 @@ use crate::{
     place::Place,
     related_dialog::RelatedDialog,
     roles_dialog::RolesForm,
-    schema_dialog::SchemaDialog,
     search_list,
     settings::{self, settings},
     settings_dialog::SettingsDialog,
@@ -125,7 +124,7 @@ use crate::{
     virtual_key_dialog::VirtualKeyDialog,
     widgets::{Question, ask, icon_button, opens_menu, tell, text_button},
     work_dialog::Done,
-    workspace::Workspace,
+    workspace::{Part, Workspace},
 };
 
 pub const NAME: &str = "ripgrip";
@@ -517,21 +516,22 @@ impl MainWindow {
             }
             Action::CopySources(ids) => self.copy_sources(ids, cx),
             Action::PasteSources => self.paste_sources(cx),
-            Action::ColorSources { sources: ids, color } => self.arrange_sources(
-                |sources| sources.iter_mut().filter(|s| ids.contains(&s.id)).for_each(|source| source.color = *color),
-                cx,
-            ),
+            Action::ColorSources { sources, color } => {
+                let saved = self.workspace.update(cx, |workspace, cx| workspace.color(sources, *color, cx));
+                self.show(saved, cx);
+            }
             Action::MoveSources { moved, folder, before } => {
-                self.arrange_sources(|sources| source_folders::move_to(sources, moved, folder, *before), cx);
+                self.arrange_sources(|lines| source_folders::move_to(lines, moved, folder, *before), cx);
             }
             Action::ShiftSources { moved, up } => {
-                self.arrange_sources(|sources| source_folders::shift(sources, moved, *up), cx);
+                self.arrange_sources(|lines| source_folders::shift(lines, moved, *up), cx);
             }
-            Action::NewSourceFolder(moved) => self.new_source_folder(moved.clone(), window, cx),
+            Action::NewSourceFolder => self.new_source_folder(window, cx),
+            Action::MoveToNewFolder(moved) => self.move_to_new_folder(moved.clone(), window, cx),
             Action::RenameSourceFolder(folder) => self.rename_source_folder(folder, window, cx),
             Action::DissolveSourceFolder(folder) => {
                 let to = source_folders::parent(folder);
-                self.arrange_sources(|sources| source_folders::rename_folder(sources, folder, to), cx);
+                self.arrange_sources(|lines| source_folders::rename_folder(lines, folder, to), cx);
             }
             Action::EditSource(id) => self.show_sources(Vec::new(), Some(*id), window, cx),
             Action::DuplicateSource(id) => {
@@ -908,21 +908,14 @@ impl MainWindow {
             }
             Action::CopyTable { source, table, to } => self.copy_table(*source, table, to.clone(), window, cx),
             Action::CopyResult { source, result } => self.copy_result(*source, result, window, cx),
-            Action::ChooseSchemas(id) => {
-                let workspace = self.workspace.read(cx);
-                let (Some(source), Some(catalog)) = (source(id), workspace.catalog(*id)) else { return };
-                let schemas = catalog.schemas.iter().map(|schema| schema.name.clone().into()).collect();
-                let hidden = workspace.hidden_schemas(*id).cloned().unwrap_or_default();
-                let (app, id) = (cx.weak_entity(), *id);
-                let on_chosen = move |hidden, cx: &mut App| {
-                    let _ = app.update(cx, |app, cx| app.hide_schemas(id, hidden, cx));
-                };
-                SchemaDialog::open(source.title(), schemas, hidden, on_chosen, window, cx);
+            Action::ChooseShown(id, part) => {
+                self.explorer.update(cx, |explorer, cx| explorer.choose_shown(*id, *part, window, cx));
             }
             Action::HideSchema { source, schema } => {
-                let mut hidden = self.workspace.read(cx).hidden_schemas(*source).cloned().unwrap_or_default();
-                hidden.insert(schema.clone());
-                self.hide_schemas(*source, hidden, cx);
+                let hide = [schema.clone()];
+                let saved =
+                    self.workspace.update(cx, |workspace, cx| workspace.show(*source, Part::Schemas, hide, false, cx));
+                self.show(saved, cx);
                 self.explorer.update(cx, |explorer, cx| explorer.select_source(*source, cx));
             }
             Action::AskPassword(id, secret) => {
@@ -1348,12 +1341,6 @@ impl MainWindow {
         let changed =
             self.workspace.update(cx, |workspace, cx| workspace.change_virtual_keys(source, table, change, cx));
         if let Err(error) = changed {
-            self.show(Err(error), cx);
-        }
-    }
-
-    fn hide_schemas(&mut self, source: Uuid, hidden: BTreeSet<String>, cx: &mut Context<Self>) {
-        if let Err(error) = self.workspace.update(cx, |workspace, cx| workspace.hide_schemas(source, hidden, cx)) {
             self.show(Err(error), cx);
         }
     }

@@ -79,7 +79,6 @@ mod related_dialog;
 mod result_tab;
 mod results;
 mod roles_dialog;
-mod schema_dialog;
 mod search_list;
 mod settings;
 mod settings_dialog;

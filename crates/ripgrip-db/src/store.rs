@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
-use crate::{DataSource, DbError, ErrorKind, PanelLayout, Result};
+use crate::{DataSource, DbError, ErrorKind, PanelLayout, Result, source_folders::Place};
 
 /// The files the app keeps between runs:
 ///
@@ -17,6 +17,7 @@ use crate::{DataSource, DbError, ErrorKind, PanelLayout, Result};
 /// data_sources.json
 /// window.json
 /// settings.json
+/// source_folders.json
 /// hidden_schemas.json
 /// mariadb.json
 /// tabs.json
@@ -54,7 +55,11 @@ pub struct Console {
 
 /// The names of the hidden schemas, by the id of the data source and then of the
 /// database. Keeping the hidden ones means that a new schema shows up by itself.
+/// The hidden databases of the server are under [`DATABASES`].
 pub type HiddenSchemas = BTreeMap<Uuid, BTreeMap<Uuid, BTreeSet<String>>>;
+
+/// Stands in [`HiddenSchemas`] where the id of a database would be.
+pub const DATABASES: Uuid = Uuid::nil();
 
 /// How the window looked when the app was closed.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -105,6 +110,15 @@ impl Store {
 
     pub fn save_sources(&self, sources: &[DataSource]) -> Result<()> {
         write_atomic(&self.root.join("data_sources.json"), &serde_json::to_string_pretty(sources)?)
+    }
+
+    /// The folders of the data sources. Older versions only knew those with a data source.
+    pub fn load_source_folders(&self) -> Result<Vec<Place>> {
+        self.load_or_keep("source_folders.json")
+    }
+
+    pub fn save_source_folders(&self, folders: &[Place]) -> Result<()> {
+        write_atomic(&self.root.join("source_folders.json"), &serde_json::to_string_pretty(folders)?)
     }
 
     /// A window file that cannot be read is worth nothing, so it counts as missing.

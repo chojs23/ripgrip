@@ -159,6 +159,72 @@ fn data_sources_go_into_folders_and_keep_their_place() {
 }
 
 #[test]
+fn an_empty_folder_is_made_and_filled_later() {
+    let mut app = Driver::open_files(&[("shop", SHOP), ("archive", SHOP)]);
+    app.until_role(Role::TreeItem, "shop");
+    let new_folder = |app: &mut Driver, name: &str| {
+        app.click_role(Role::Button, "New Data Source or Folder");
+        app.until_role(Role::MenuItem, "New Folder…");
+        app.screenshot("menu of the explorer for new things");
+        app.click_role(Role::MenuItem, "New Folder…");
+        app.until_role(Role::TextInput, "Name");
+        app.type_text(name);
+        app.key("enter");
+    };
+    new_folder(&mut app, "prod");
+    app.until_role(Role::TreeItem, "prod");
+    // It is selected, so the next one goes into it.
+    new_folder(&mut app, "eu");
+    app.until_role(Role::TreeItem, "eu");
+    app.screenshot("empty folders");
+    assert_eq!(app.lines(), ["prod", "eu", "shop", "archive"]);
+    app.key("secondary-q");
+
+    let mut app = Driver::start(app.folder);
+    app.until_role(Role::TreeItem, "eu");
+    app.drag_line("archive", "eu");
+    assert_eq!(app.lines(), ["prod", "eu", "archive", "shop"]);
+    app.drag_line("archive", "shop");
+    assert_eq!(app.lines(), ["prod", "eu", "archive", "shop"]);
+    app.click_role(Role::TreeItem, "eu");
+    app.key("delete");
+    assert_eq!(app.lines(), ["prod", "archive", "shop"]);
+    let sources = Store::new(app.folder.path()).load_sources().unwrap();
+    assert!(sources.iter().all(|source| source.folder.is_empty()));
+}
+
+#[test]
+#[ignore = "needs the servers of compose.yaml"]
+fn a_button_chooses_which_databases_are_in_the_tree() {
+    let mut app = Driver::open_postgres();
+    app.until_role(Role::TreeItem, "postgres");
+    app.act(|window, cx| {
+        let line = window.find_all_by_role(Role::TreeItem).into_iter().find(|line| line.label() == Some("server"));
+        let line = line.unwrap().bounds();
+        let buttons = window.find_all_by_role(Role::Button);
+        let button = buttons.iter().find(|button| line.contains(&button.bounds().center())).unwrap();
+        press_at(window, MouseButton::Left, button.bounds().center(), 1, cx);
+    });
+    app.until_role(Role::CheckBox, "All Databases");
+    app.screenshot("databases of the explorer");
+    app.type_text("postgres");
+    app.key("space");
+    app.until("the database to go", |window| {
+        let lines = window.find_all_by_role(Role::TreeItem);
+        lines.iter().all(|line| line.label() != Some("postgres")).then_some(())
+    });
+    app.screenshot("databases of the explorer found");
+    app.key("enter");
+    app.key("secondary-q");
+
+    let mut app = Driver::start(app.folder);
+    app.open_tree_item("server");
+    app.enter_password();
+    app.until_role(Role::TreeItem, "ripgrip");
+    assert!(!app.lines().contains(&"postgres".into()));
+}
+
+#[test]
 fn data_sources_are_copied_and_pasted() {
     let mut app = Driver::open();
     app.click_role(Role::TreeItem, "shop");

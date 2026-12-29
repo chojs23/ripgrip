@@ -4,7 +4,7 @@ use gpui_kit::{Context, Window, component::WindowExt as _};
 use ripgrip_db::{
     DataSource, DbError, Result,
     portable::Portable,
-    source_folders::{self, Moved, folder_name, folder_path, parent},
+    source_folders::{self, Line, Moved, folder_name, folder_path, parent},
 };
 use uuid::Uuid;
 
@@ -76,18 +76,32 @@ impl MainWindow {
         }
     }
 
-    pub(super) fn arrange_sources(&mut self, change: impl FnOnce(&mut Vec<DataSource>), cx: &mut Context<Self>) {
+    pub(super) fn arrange_sources(&mut self, change: impl FnOnce(&mut Vec<Line>), cx: &mut Context<Self>) {
         let saved: Result<()> = self.workspace.update(cx, |workspace, cx| workspace.arrange(change, cx));
         self.show(saved, cx);
     }
 
-    pub(super) fn new_source_folder(&mut self, moved: Moved, window: &mut Window, cx: &mut Context<Self>) {
+    /// Makes an empty folder. A `/` in the name makes several, one in the other.
+    pub(super) fn new_source_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (app, level) = (cx.weak_entity(), self.explorer.read(cx).current_folder(cx));
+        ask_for_text(tr!("New Folder"), tr!("Name"), String::new(), window, cx, move |name, _, cx| {
+            if !folder_path(name).is_empty() {
+                let folder = folder_path(&format!("{level}/{name}"));
+                let _ = app.update(cx, |app, cx| {
+                    app.arrange_sources(|lines| source_folders::add_folder(lines, &folder), cx);
+                    app.explorer.update(cx, |explorer, cx| explorer.select_folder(&folder, cx));
+                });
+            }
+        });
+    }
+
+    pub(super) fn move_to_new_folder(&mut self, moved: Moved, window: &mut Window, cx: &mut Context<Self>) {
         let app = cx.weak_entity();
         ask_for_text(tr!("New Folder"), tr!("Name"), String::new(), window, cx, move |name, _, cx| {
             let folder = folder_path(name);
             if !folder.is_empty() {
                 let _ = app.update(cx, |app, cx| {
-                    app.arrange_sources(|sources| source_folders::move_to(sources, &moved, &folder, None), cx);
+                    app.arrange_sources(|lines| source_folders::move_to(lines, &moved, &folder, None), cx);
                 });
             }
         });
@@ -99,7 +113,7 @@ impl MainWindow {
             if !folder_path(name).is_empty() {
                 let to = folder_path(&format!("{}/{name}", parent(&folder)));
                 let _ = app.update(cx, |app, cx| {
-                    app.arrange_sources(|sources| source_folders::rename_folder(sources, &folder, &to), cx);
+                    app.arrange_sources(|lines| source_folders::rename_folder(lines, &folder, &to), cx);
                 });
             }
         });

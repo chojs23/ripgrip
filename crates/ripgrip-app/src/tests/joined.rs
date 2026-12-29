@@ -7,7 +7,7 @@ fn a_console_joins_the_tables_of_two_data_sources() {
     let levels = "CREATE TABLE levels (customer INTEGER, level TEXT);
                   INSERT INTO levels VALUES (2, 'gold'), (4, 'silver')";
     let mut app = Driver::open_files(&[("crm", levels), ("shop", SHOP)]);
-    app.click("New Data Source");
+    app.click("New Data Source or Folder");
     app.click_role(Role::MenuItem, "Several Data Sources");
     app.until_label("Data Sources");
     app.screenshot("joined dialog");

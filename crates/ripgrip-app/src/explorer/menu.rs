@@ -34,7 +34,7 @@ use crate::{
     settings,
     source_dialog::color_name,
     theme::{self, dp},
-    workspace::Workspace,
+    workspace::{Part, Workspace},
 };
 
 /// An entry that does this. It shows the key that does the same with the selected lines.
@@ -95,6 +95,13 @@ pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone 
         .item(PopupMenuItem::new(tr!("Paste Data Source")).on_click(move |_, _, cx| emit(Action::PasteSources, cx)))
 }
 
+/// What the explorer can get.
+pub(super) fn new_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone + 'static, cx: &App) -> PopupMenu {
+    let folder = entry(tr!("New Folder…"), Action::NewSourceFolder, emit.clone());
+    let folder = folder.icon(Icon::new(IconName::Folder).size(dp(14.)));
+    new_source_menu(menu, emit, cx).separator().item(folder)
+}
+
 /// What the explorer shows.
 pub(super) fn look_menu(
     menu: PopupMenu,
@@ -130,7 +137,7 @@ pub(super) fn look_menu(
 /// Where data sources are now, and how they look. Its menus change that.
 struct Arrangement {
     moved: Moved,
-    /// With those in a folder.
+    /// With those in a folder, which can be empty.
     sources: Vec<Uuid>,
     /// `None` if they have several.
     color: Option<Option<SourceColor>>,
@@ -154,14 +161,14 @@ impl Arrangement {
             Moved::Folder(path) => source.folder == *path || source.folder.starts_with(&format!("{path}/")),
         };
         let sources: Vec<&DataSource> = workspace.sources().iter().filter(is_in).collect();
-        let first = sources.first()?;
-        let color = sources.iter().all(|source| source.color == first.color).then_some(first.color);
+        let first = sources.first().map(|source| source.color);
+        let color = first.filter(|first| sources.iter().all(|source| source.color == *first));
         let folder = match &moved {
-            Moved::Sources(_) => first.folder.clone(),
+            Moved::Sources(_) => sources.first()?.folder.clone(),
             Moved::Folder(path) => parent(path).to_owned(),
         };
         let sources = sources.iter().map(|source| source.id).collect();
-        Some(Self { sources, color, folder, folders: source_folders::folders(workspace.sources()), moved })
+        Some(Self { sources, color, folder, folders: source_folders::folders(&workspace.lines()), moved })
     }
 
     fn items(
@@ -172,10 +179,11 @@ impl Arrangement {
         cx: &mut Context<PopupMenu>,
     ) -> PopupMenu {
         let Self { moved, sources, color: now, folder, folders } = self;
+        let has_sources = !sources.is_empty();
         let item = move |label: String, action: Action| entry(label, action, emit.clone());
         let colored = item.clone();
-        let menu = menu.submenu(tr!("Color"), window, cx, move |menu, _, _| {
-            std::iter::once(None).chain(SourceColor::ALL.map(Some)).fold(menu, |menu, color| {
+        let colors = move |menu, _: &mut Window, _: &mut Context<PopupMenu>| {
+            std::iter::once(None).chain(SourceColor::ALL.map(Some)).fold(menu, |menu: PopupMenu, color| {
                 let action = Action::ColorSources { sources: sources.clone(), color };
                 let icon = color
                     .map(|color| Icon::new(IconName::Database).size(dp(14.)).text_color(theme::source_color(color)));
@@ -185,7 +193,8 @@ impl Arrangement {
                     None => item,
                 })
             })
-        });
+        };
+        let menu = if has_sources { menu.submenu(tr!("Color"), window, cx, colors) } else { menu };
         menu.submenu(tr!("Move"), window, cx, move |menu, _, _| {
             let is_one = !matches!(&moved, Moved::Sources(ids) if ids.len() > 1);
             let shift = |up| Action::ShiftSources { moved: moved.clone(), up };
@@ -199,7 +208,7 @@ impl Arrangement {
             others
                 .fold(menu, |menu, path| menu.item(item(path.clone(), to(path)).checked(*path == folder)))
                 .separator()
-                .item(item(tr!("New Folder…").into(), Action::NewSourceFolder(moved.clone())))
+                .item(item(tr!("New Folder…").into(), Action::MoveToNewFolder(moved.clone())))
         })
     }
 }
@@ -287,11 +296,12 @@ fn open_menu(
     let known = workspace.read(cx);
     let engine = known.source(node.source).map_or(Engine::Sqlite, |source| source.engine);
     let joins = known.source(node.source).is_some_and(|source| source.joins);
-    // With several databases, the schemas are under one of them.
-    let has_schemas = known.catalog(node.source).is_some_and(|catalog| {
-        // Also the only one can be hidden, and has to come back.
-        let is_choice = catalog.schemas.len() > 1 || known.shown_schemas(node.source).next().is_none();
-        !joins && is_choice && (node.target == Target::Database || catalog.databases.is_empty())
+    let choose = node.shown.map(|shown| {
+        let label = match shown.part {
+            Part::Databases => tr!("Choose Databases…"),
+            Part::Schemas => tr!("Choose Schemas…"),
+        };
+        entry(label, Action::ChooseShown(node.source, shown.part), emit.clone())
     });
     let arrangement = Arrangement::of(std::slice::from_ref(node), known);
     let item = |label: &'static str, action: Action| entry(label, action, emit.clone());
@@ -311,6 +321,7 @@ fn open_menu(
             let new = emit.clone();
             let menu = menu
                 .submenu(tr!("New Data Source"), window, cx, move |menu, _, cx| new_source_menu(menu, new.clone(), cx))
+                .item(item(tr!("New Folder…"), Action::NewSourceFolder))
                 .separator();
             arrange(menu, window, cx)
                 .item(item(tr!("Rename…"), Action::RenameSourceFolder(path.clone())))
@@ -321,7 +332,7 @@ fn open_menu(
         Target::Source => menu
             .item(item(tr!("New Query Console"), Action::NewConsole(source)))
             .when(!joins, |menu| menu.item(item(tr!("Refresh"), Action::Refresh(source))))
-            .when(has_schemas, |menu| menu.item(item(tr!("Choose Schemas…"), Action::ChooseSchemas(source))))
+            .when_some(choose, PopupMenu::item)
             .when(!joins, |menu| menu.item(item(tr!("Show Status"), Action::ShowStatus(source))))
             .when(!joins && engine.can_check_up(), |menu| {
                 menu.item(item(tr!("Check Database"), Action::CheckUp(source)))
@@ -348,7 +359,7 @@ fn open_menu(
         Target::Database => menu
             .item(item(tr!("New Query Console"), Action::NewConsole(source)))
             .item(item(tr!("Refresh"), Action::Refresh(source)))
-            .when(has_schemas, |menu| menu.item(item(tr!("Choose Schemas…"), Action::ChooseSchemas(source))))
+            .when_some(choose, PopupMenu::item)
             .item(item(tr!("Show Status"), Action::ShowStatus(source)))
             .when(engine.can_check_up(), |menu| menu.item(item(tr!("Check Database"), Action::CheckUp(source))))
             .when_some(search, |menu, search| menu.item(item(tr!("Find in Data…"), search)))

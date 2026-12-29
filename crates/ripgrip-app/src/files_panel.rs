@@ -400,6 +400,7 @@ impl FilesPanel {
             tint: if icon == IconName::FileCode { colors.link } else { colors.text_muted },
             mark: None,
             label: label.into(),
+            badge: None,
             detail: detail.into(),
             is_message: line.problem.is_some(),
             selected,

@@ -268,6 +268,7 @@ impl KeyFolders {
             mark: None,
             tint: colors.text_muted,
             label: node.label.clone(),
+            badge: None,
             detail: grouped(node.keys).into(),
             is_message: false,
             selected: node.pattern == self.selected,

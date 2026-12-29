@@ -235,15 +235,17 @@ impl SourcesDialog {
 
     /// The data sources as they would be saved now, in the folders of the explorer.
     fn lines(&self, cx: &App) -> Vec<Line> {
-        fn collect(sources: &[DataSource], folder: &str, depth: usize, lines: &mut Vec<Line>) {
-            for entry in source_folders::entries(sources, folder) {
+        type Place = source_folders::Line;
+        fn collect(sources: &[DataSource], places: &[Place], folder: &str, depth: usize, lines: &mut Vec<Line>) {
+            for entry in source_folders::entries(places, folder) {
                 match entry {
-                    source_folders::Entry::Source(source) => {
-                        lines.push(Line::Source { depth, source: Box::new(source.clone()) });
+                    source_folders::Entry::Source(id) => {
+                        let source = sources.iter().find(|source| source.id == id).cloned();
+                        lines.extend(source.map(|source| Line::Source { depth, source: Box::new(source) }));
                     }
                     source_folders::Entry::Folder(path) => {
                         lines.push(Line::Folder { depth, name: folder_name(path).to_owned().into() });
-                        collect(sources, path, depth + 1, lines);
+                        collect(sources, places, path, depth + 1, lines);
                     }
                 }
             }
@@ -255,7 +257,7 @@ impl SourcesDialog {
         };
         let sources: Vec<DataSource> = self.entries.iter().filter_map(settings).collect();
         let mut lines = Vec::new();
-        collect(&sources, "", 0, &mut lines);
+        collect(&sources, &source_folders::lines(&sources, &[]), "", 0, &mut lines);
         lines
     }
 

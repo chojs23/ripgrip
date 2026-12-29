@@ -280,7 +280,8 @@ impl GoTo {
                 }));
                 continue;
             }
-            for database in workspace.with_databases(root.id) {
+            let shown = |database: &&ripgrip_db::DataSource| workspace.shows_database(root.id, &database.database);
+            for database in workspace.with_databases(root.id).filter(shown) {
                 let title = SharedString::from(database.title());
                 for schema in workspace.shown_schemas(database.id) {
                     let tables = schema.tables.iter().map(|table| (&table.name, ObjectKind::Table(table.kind)));

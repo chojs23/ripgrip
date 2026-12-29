@@ -1,6 +1,7 @@
 //! The lines of the tree, from top to bottom.
 
 use std::{
+    borrow::Cow,
     collections::HashSet,
     hash::{DefaultHasher, Hash, Hasher},
     rc::Rc,
@@ -11,7 +12,7 @@ use ripgrip_db::{
     ColumnInfo, Console, DataSource, DbObject, ExplorerLook, ForeignKey, Index, ObjectKind, RoutineKind, Schema, Table,
     TableKind,
     change::{Item, PartKind},
-    source_folders::{self, Entry, folder_name},
+    source_folders::{self, Entry, Line, folder_name},
 };
 use uuid::Uuid;
 
@@ -22,12 +23,12 @@ use crate::{
     logos::logo,
     source_dialog::kind_name,
     theme::{self, Palette},
-    workspace::{SourceState, Workspace},
+    workspace::{Part, SourceState, Workspace},
 };
 
 /// The path to a node, as a hash. It stays the same when the tree is loaded again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) struct NodeId(u64);
+pub(super) struct NodeId(pub(super) u64);
 
 #[derive(Clone, Copy, PartialEq, Hash)]
 pub(super) enum Folder {
@@ -99,11 +100,36 @@ pub(super) struct Node {
     pub(super) comment: String,
     pub(super) label: SharedString,
     pub(super) detail: String,
+    /// How much of it the tree shows, if the user can choose that.
+    pub(super) shown: Option<Shown>,
     /// `None` for a leaf.
     pub(super) open: Option<bool>,
     /// Nil for a folder of data sources.
     pub(super) source: Uuid,
     pub(super) target: Target,
+}
+
+impl Node {
+    /// What stands behind the label. The list needs it to know how wide the line is.
+    pub(super) fn more(&self) -> Cow<'_, str> {
+        match self.shown {
+            Some(shown) => format!("{}   {}", shown.text(), self.detail).into(),
+            None => Cow::Borrowed(&self.detail),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Shown {
+    pub(super) part: Part,
+    count: usize,
+    all: usize,
+}
+
+impl Shown {
+    pub(super) fn text(self) -> String {
+        tr!("{count} of {all}", count = self.count, all = self.all)
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -153,6 +179,8 @@ impl Target {
 
 /// Collects the visible nodes from top to bottom.
 pub(super) struct Tree<'a> {
+    /// The data sources and their folders.
+    pub(super) lines: &'a [Line],
     pub(super) nodes: Vec<Node>,
     pub(super) expanded: &'a HashSet<NodeId>,
     pub(super) filter: String,
@@ -184,6 +212,7 @@ impl Tree<'_> {
             comment: String::new(),
             label: label.to_owned().into(),
             detail: String::new(),
+            shown: None,
             open: None,
             source: self.source,
             target,
@@ -228,20 +257,23 @@ impl Tree<'_> {
 
     /// The data sources and folders in a folder.
     pub(super) fn sources(&mut self, folder: &str, workspace: &Workspace) {
-        for entry in source_folders::entries(workspace.sources(), folder) {
+        for entry in source_folders::entries(self.lines, folder) {
             let path = match entry {
-                Entry::Source(source) => {
-                    self.source(source, workspace);
+                Entry::Source(id) => {
+                    if let Some(source) = workspace.source(id) {
+                        self.source(source, workspace);
+                    }
                     continue;
                 }
                 Entry::Folder(path) => path,
             };
             self.source = Uuid::nil();
             let id = NodeId::source_folder(path);
-            let open = !self.filter.is_empty() || self.expanded.contains(&id);
+            let is_empty = source_folders::entries(self.lines, path).is_empty();
+            let open = !is_empty && (!self.filter.is_empty() || self.expanded.contains(&id));
             let (icon, tint) = (if open { IconName::FolderOpen } else { IconName::Folder }, self.colors.text_muted);
             let target = Target::SourceFolder(path.to_owned());
-            self.push(id, 0, icon, tint, folder_name(path), target).open = Some(open);
+            self.push(id, 0, icon, tint, folder_name(path), target).open = (!is_empty).then_some(open);
             if open {
                 self.base += 1;
                 self.sources(path, workspace);
@@ -272,8 +304,8 @@ impl Tree<'_> {
         if state.is_some_and(SourceState::is_loading) {
             node.detail = tr!("loading…").into();
         }
-        if !has_databases && !source.joins {
-            self.count_schemas(workspace);
+        if source.engine.has_tables() && !source.joins {
+            self.count_shown(if has_databases { Part::Databases } else { Part::Schemas }, workspace);
         }
         let Some(state) = state.filter(|_| open) else { return };
 
@@ -294,11 +326,15 @@ impl Tree<'_> {
         }
         if let Some(catalog) = &state.catalog {
             match catalog.databases.first() {
-                Some(name) => self.database(NodeId::database(source.id), name, workspace),
+                Some(name) if workspace.shows_database(source.id, name) => {
+                    self.database(NodeId::database(source.id), name, workspace);
+                }
+                Some(_) => {}
                 None => workspace.shown_schemas(source.id).for_each(|schema| self.schema(1, schema)),
             }
         }
-        for database in &state.databases {
+        let shown = |database: &&DataSource| workspace.shows_database(source.id, &database.database);
+        for database in state.databases.iter().filter(shown) {
             self.source = database.id;
             self.database(NodeId::source(database.id), &database.database, workspace);
         }
@@ -325,14 +361,13 @@ impl Tree<'_> {
         }
     }
 
-    /// Says next to the last node how many of its schemas are left, if some are hidden.
-    fn count_schemas(&mut self, workspace: &Workspace) {
-        let all = workspace.catalog(self.source).map_or(0, |catalog| catalog.schemas.len());
-        let shown = workspace.shown_schemas(self.source).count();
-        if let Some(node) = self.nodes.last_mut().filter(|_| shown < all) {
-            let gap = if node.detail.is_empty() { "" } else { "  " };
-            node.detail += gap;
-            node.detail += &tr!("{count} of {all} schemas", count = shown, all);
+    /// Offers at the last node to choose what is below it.
+    fn count_shown(&mut self, part: Part, workspace: &Workspace) {
+        let choices = workspace.choices(self.source, part);
+        let (count, all) = (choices.iter().filter(|(_, shown)| *shown).count(), choices.len());
+        // Also the only one can be hidden, and has to come back.
+        if let Some(node) = self.nodes.last_mut().filter(|_| all > 1 || count < all) {
+            node.shown = Some(Shown { part, count, all });
         }
     }
 
@@ -348,7 +383,7 @@ impl Tree<'_> {
         if has_state && state.is_some_and(SourceState::is_loading) {
             node.detail = tr!("loading…").into();
         }
-        self.count_schemas(workspace);
+        self.count_shown(Part::Schemas, workspace);
         if let Some(state) = state.filter(|_| open) {
             if has_state {
                 self.error(id, 2, state);
@@ -565,6 +600,10 @@ pub(super) fn search_scope(nodes: &[Node]) -> Option<(Uuid, SearchScope)> {
 pub(super) fn removal(nodes: &[Node]) -> Option<Action> {
     let first = nodes.first()?;
     match &first.target {
+        // With something in it, nothing says what should happen to that.
+        Target::SourceFolder(path) if nodes.len() == 1 && first.open.is_none() => {
+            Some(Action::DissolveSourceFolder(path.clone()))
+        }
         Target::Source => {
             let sources = nodes.iter().map(|node| (node.target == Target::Source).then_some(node.source));
             Some(Action::RemoveSources(sources.collect::<Option<_>>()?))

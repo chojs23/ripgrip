@@ -8,7 +8,7 @@ use ripgrip_db::{
 };
 use uuid::Uuid;
 
-use crate::{data_search_tab::SearchScope, place::Place, tasks::Origin};
+use crate::{data_search_tab::SearchScope, place::Place, tasks::Origin, workspace::Part};
 
 /// Something a panel asks the app to do.
 ///
@@ -42,8 +42,10 @@ pub enum Action {
         moved: Moved,
         up: bool,
     },
+    /// Asks for the name of a new folder, next to what is selected in the explorer.
+    NewSourceFolder,
     /// Asks for the name of a new folder, and moves them there.
-    NewSourceFolder(Moved),
+    MoveToNewFolder(Moved),
     RenameSourceFolder(String),
     /// Brings everything in the folder one level up.
     DissolveSourceFolder(String),
@@ -264,8 +266,8 @@ pub enum Action {
     },
     /// Shows the users and roles of a server, and lets the user change them.
     ShowRoles(Uuid),
-    /// Asks which schemas of a database the explorer shows.
-    ChooseSchemas(Uuid),
+    /// Asks which databases or schemas the explorer shows.
+    ChooseShown(Uuid, Part),
     HideSchema {
         source: Uuid,
         schema: String,
