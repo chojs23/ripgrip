@@ -265,7 +265,7 @@ impl DiagramTab {
             },
         ));
         let (tables, keys_found) = (self.diagram.boxes.len(), self.diagram.links.len());
-        let count = format!("{}, {}", counted(tables, "table"), counted(keys_found, "foreign key"));
+        let count = tr!("{one}, {other}", one = counted(tables, "table"), other = counted(keys_found, "foreign key"));
         toolbar(cx)
             .child(smaller)
             .child(actual)

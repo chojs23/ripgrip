@@ -12,6 +12,7 @@ use ripgrip_db::{Credentials, Language, Look, Session, Settings, Tunnels, Window
 
 use super::{language::names, *};
 use crate::{
+    action::grouped,
     language,
     settings::{self, settings},
 };
@@ -361,7 +362,7 @@ scenes! {
     }
 
     colors {
-        let mut app = Driver::shop();
+        let mut app = Driver::sources_in(&[("shop", DATA)], 1140.);
         app.table("orders", "total");
         app.choose_below_cell("status", 0, "Row Color", "Green");
         app.choose_below_cell("status", 2, "Row Color", "Orange");
@@ -369,7 +370,10 @@ scenes! {
         app.key("shift-down");
         app.key("shift-down");
         app.key("shift-down");
-        app.picture("table-colors", pane(400));
+        // The totals of the cells need more room than the tab has beside the explorer.
+        app.key("secondary-1");
+        app.key("secondary-1");
+        app.picture("table-colors", [40, 40, 1060, 400]);
     }
 
     edits {
@@ -794,7 +798,7 @@ mod servers {
             fill_redis(4, &[users, jobs, carts]);
             let mut app = open(&source(Engine::Redis, "cache", 56379, "", "4"));
             app.choose_in_menu(Role::TreeItem, "cache", "Analyze Memory");
-            app.until_label("3,401 keys");
+            app.until_label(&language::counted(grouped(3401), "key"));
             app.click("Name Patterns");
             app.until_cell("name", 1, "user:*:name");
             app.picture("redis-memory", pane(260));

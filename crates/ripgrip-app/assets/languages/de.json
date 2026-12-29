@@ -56,7 +56,7 @@
     "Nothing to undo": "Nichts zum Zurücknehmen",
     "Show Rows": "Zeilen anzeigen",
     "put back": "zurückgenommen",
-    "Undo in {name}": "In {name} zurücknehmen",
+    "Undo in {name}": "{name} – Zurücknehmen",
     "There is no {name} any more": "{name} gibt es nicht mehr",
     "{rows} of {table} put back": "{table}: {rows} wiederhergestellt",
     "Also undo {rows} changed since then": "Auch danach Geändertes zurücknehmen: {rows}",
@@ -285,7 +285,7 @@
     "in {time} ms": "in {time} ms",
     "{rows} affected {took}": "{rows} betroffen {took}",
     "completed {took}": "fertig {took}",
-    "{rows} retrieved starting from {first} {took}": "{rows} ab {first} gelesen {took}",
+    "{rows} retrieved starting from {first} {took}": "{rows} ab Zeile {first} {took} gelesen",
     "Execute": "Ausführen",
     "Cancel Running Statement": "Laufende Anweisung abbrechen",
     "Commit": "Commit",
@@ -1616,7 +1616,8 @@
     "Title": "Titel",
     "Sentence": "Satz",
     "{rows} added to {name}": "{rows} zu {name} hinzugefügt",
-    "Binary": "Binär"
+    "Binary": "Binär",
+    "{one}, {other}": "{one}, {other}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",

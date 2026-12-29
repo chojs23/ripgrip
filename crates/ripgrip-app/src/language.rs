@@ -78,6 +78,20 @@ pub fn current() -> Language {
     CURRENT.get()
 }
 
+/// The sign between thousands and the one before the decimals. A German reads "3,401 keys" as about three.
+pub fn number_signs() -> [&'static str; 2] {
+    match current() {
+        Language::German => [".", ","],
+        Language::Spanish | Language::French => ["\u{a0}", ","],
+        _ => [",", "."],
+    }
+}
+
+/// A number with one decimal, for people. Values from a database stay as they are.
+pub fn tenths(number: f64) -> String {
+    format!("{number:.1}").replace('.', number_signs()[1])
+}
+
 /// The language for a name such as "de-AT" or "zh_Hans_CN".
 pub fn of_locale(locale: &str) -> Language {
     let locale = locale.to_lowercase().replace('_', "-");

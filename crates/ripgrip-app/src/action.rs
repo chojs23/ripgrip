@@ -8,7 +8,13 @@ use ripgrip_db::{
 };
 use uuid::Uuid;
 
-use crate::{data_search_tab::SearchScope, place::Place, tasks::Origin, workspace::Part};
+use crate::{
+    data_search_tab::SearchScope,
+    language::{number_signs, tenths},
+    place::Place,
+    tasks::Origin,
+    workspace::Part,
+};
 
 /// Something a panel asks the app to do.
 ///
@@ -331,7 +337,7 @@ impl Action {
 pub fn grouped(count: u64) -> String {
     let digits = count.to_string();
     let groups = digits.as_bytes().rchunks(3).rev().map(String::from_utf8_lossy);
-    groups.collect::<Vec<_>>().join(",")
+    groups.collect::<Vec<_>>().join(number_signs()[0])
 }
 
 /// "9.7 MB".
@@ -341,7 +347,7 @@ pub fn size_text(bytes: u64) -> String {
         return format!("{bytes} B");
     }
     let power = (bytes.ilog2() / 10).min(4);
-    format!("{:.1} {}", bytes as f64 / 1024_f64.powi(power as i32), UNITS[power as usize - 1])
+    format!("{} {}", tenths(bytes as f64 / 1024_f64.powi(power as i32)), UNITS[power as usize - 1])
 }
 
 /// "3d 4h". Nobody needs the seconds of a time in days.

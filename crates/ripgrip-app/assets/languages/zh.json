@@ -1616,7 +1616,8 @@
     "Title": "标题",
     "Sentence": "句子",
     "{rows} added to {name}": "已向 {name} 添加 {rows}",
-    "Binary": "二进制"
+    "Binary": "二进制",
+    "{one}, {other}": "{one}，{other}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

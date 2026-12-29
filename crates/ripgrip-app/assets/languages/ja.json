@@ -1616,7 +1616,8 @@
     "Title": "タイトル",
     "Sentence": "文章",
     "{rows} added to {name}": "{name}に{rows}を追加しました",
-    "Binary": "バイナリ"
+    "Binary": "バイナリ",
+    "{one}, {other}": "{one}、{other}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

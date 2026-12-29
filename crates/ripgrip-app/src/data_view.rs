@@ -1142,8 +1142,7 @@ fn describe_selection(grid: &Grid<TableData>, cx: &App) -> Option<SharedString> 
     let Totals { cells, values, numbers } = totals;
     let mut text = counted(Some(cells).filter(|cells| *cells > 1)?, "cell");
     if values < cells {
-        text += ", ";
-        text += &tr!("{count} not null", count = values);
+        text = tr!("{one}, {other}", one = text, other = tr!("{count} not null", count = values));
     }
     if let Some(Numbers { sum, average, min, max }) = numbers {
         text += "   ";

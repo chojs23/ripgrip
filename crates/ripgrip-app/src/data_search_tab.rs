@@ -412,7 +412,7 @@ impl DataSearchTab {
         let label = match (scope.schemas.is_empty(), scope.tables.is_empty()) {
             (_, true) => of_schemas(),
             (true, false) => of_tables(),
-            (false, false) => format!("{}, {}", of_schemas(), of_tables()),
+            (false, false) => tr!("{one}, {other}", one = of_schemas(), other = of_tables()),
         };
         let button = Button::new("scope").label(label).accessibility_label(tr!("Where to look"));
         let this = cx.weak_entity();

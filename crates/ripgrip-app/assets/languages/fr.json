@@ -1616,7 +1616,8 @@
     "Title": "Titre",
     "Sentence": "Phrase",
     "{rows} added to {name}": "Ajouté à {name} : {rows}",
-    "Binary": "Binaire"
+    "Binary": "Binaire",
+    "{one}, {other}": "{one}, {other}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",

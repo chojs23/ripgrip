@@ -7,6 +7,7 @@ use ripgrip_db::Language;
 
 use super::*;
 use crate::{
+    action::{grouped, size_text},
     keys,
     language::{self, PLURAL, Words, counted, fill, of_locale, values, words},
     settings_dialog::ITEMS,
@@ -171,6 +172,17 @@ fn counts_have_the_forms_of_the_language() {
     assert_eq!(rows(Language::German), ["0 Zeilen", "1 Zeile", "2 Zeilen"]);
     assert_eq!(rows(Language::French), ["0 ligne", "1 ligne", "2 lignes"]);
     assert_eq!(rows(Language::Korean), ["행 0개", "행 1개", "행 2개"]);
+}
+
+#[test]
+fn numbers_have_the_signs_of_the_language() {
+    let numbers = |language| {
+        language::apply(language);
+        [grouped(3401), size_text(1_887_437)]
+    };
+    assert_eq!(numbers(Language::English), ["3,401", "1.8 MB"]);
+    assert_eq!(numbers(Language::German), ["3.401", "1,8 MB"]);
+    assert_eq!(numbers(Language::French), ["3\u{a0}401", "1,8 MB"]);
 }
 
 #[test]

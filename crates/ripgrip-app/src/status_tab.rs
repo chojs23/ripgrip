@@ -288,11 +288,11 @@ impl StatusTab {
 
     fn text(&self, fact: &Fact) -> String {
         match &fact.measure {
-            Measure::Text(text) => text.clone(),
+            Measure::Text(text) => language::message(text).into_owned(),
             Measure::Count(count) => grouped(*count),
             Measure::Bytes(bytes) => size_text(*bytes),
             Measure::Seconds(seconds) => time_text(*seconds),
-            Measure::Percent(percent) => format!("{percent:.1}%"),
+            Measure::Percent(percent) => format!("{}%", language::tenths(*percent)),
             Measure::CountOf(count, most) => {
                 tr!("{part} of {all}", part = grouped(*count), all = grouped(*most))
             }
@@ -300,7 +300,7 @@ impl StatusTab {
                 tr!("{part} of {all}", part = size_text(*bytes), all = size_text(*most))
             }
             Measure::Total(_) => match self.rates.get(fact.name) {
-                Some(rate) if *rate < 10. => format!("{rate:.1}"),
+                Some(rate) if *rate < 10. => language::tenths(*rate),
                 Some(rate) => grouped(rate.round() as u64),
                 None => "…".into(),
             },

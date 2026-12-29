@@ -39,7 +39,7 @@ use crate::{
     editor::{Changed, Outcome, PlaceId, RunChoice, SqlEditor},
     files::SqlFile,
     journal::Journal,
-    language::{self, counted, time_span, tr},
+    language::{self, counted, tenths, time_span, tr},
     log_lines::LogKind,
     output::{Output, Pane},
     parameters::{Answers, ParameterDialog},
@@ -1455,7 +1455,7 @@ impl ConsoleTab {
                 .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
                 .child(time)
         });
-        let elapsed = self.run.as_ref().map(|run| format!("{:.1} s", run.started.elapsed().as_secs_f32()));
+        let elapsed = self.run.as_ref().map(|run| format!("{} s", tenths(run.started.elapsed().as_secs_f64())));
         toolbar(cx)
             .child(execute.on_click(cx.listener(|tab, _, window, cx| tab.execute(settings(cx).run_scope, window, cx))))
             .child(cancel.on_click(cx.listener(|tab, _, _, cx| tab.session.read(cx).cancel())))

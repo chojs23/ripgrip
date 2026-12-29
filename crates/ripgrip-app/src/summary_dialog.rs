@@ -312,9 +312,9 @@ impl Render for SummaryDialog {
 fn share(count: u64, of: u64) -> String {
     let tenths = (count as f64 / of.max(1) as f64 * 1000.).round() as u64;
     match tenths {
-        0 if count > 0 => "<0.1%".into(),
-        1000.. if count < of => ">99.9%".into(),
+        0 if count > 0 => format!("<{}%", language::tenths(0.1)),
+        1000.. if count < of => format!(">{}%", language::tenths(99.9)),
         _ if tenths.is_multiple_of(10) => format!("{}%", tenths / 10),
-        _ => format!("{}.{}%", tenths / 10, tenths % 10),
+        _ => format!("{}%", language::tenths(tenths as f64 / 10.)),
     }
 }
