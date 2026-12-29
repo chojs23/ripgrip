@@ -43,8 +43,8 @@ use ripgrip_db::{
     text_search::{FoundLine, TextSearch},
 };
 use ripgrip_sql::{
-    Dialect, Edit, Token, change_parts, format, queries_at, same_place, split, split_part, statement_at, tokenize,
-    unquote,
+    Dialect, Edit, Token, change_parts, format, is_runnable, queries_at, same_place, split, split_part, statement_at,
+    tokenize, unquote,
 };
 use uuid::Uuid;
 
@@ -765,6 +765,7 @@ impl SqlEditor {
         let query = range.as_ref().filter(|_| settings::settings(cx).run_scope == RunScope::Query);
         let query = query.and_then(|_| queries_at(&around.text, caret, self.dialect()).into_iter().next());
         let range = query.map(|query| around.in_script(query)).or(range);
+        let range = range.filter(|range| is_runnable(&script.text()[range.clone()], self.dialect()));
         drop(around);
         drop(script);
         let color = palette(cx).usage;

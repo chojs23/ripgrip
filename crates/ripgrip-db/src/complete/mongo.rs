@@ -2,7 +2,7 @@
 
 use ripgrip_sql::{
     Dialect, Token, TokenKind,
-    mongo::{COLLECTION_METHODS, CURSOR_METHODS, DATABASE_METHODS, Method, is_plain_name},
+    mongo::{COLLECTION_METHODS, CURSOR_METHODS, DATABASE_METHODS, Method, SHOWN, is_plain_name},
     statement_at, tokenize,
 };
 
@@ -108,8 +108,6 @@ const EXPRESSIONS: &[&str] = &[
 
 const VALUES: &[(&str, &str)] =
     &[("ObjectId", "id"), ("ISODate", "date"), ("NumberLong", "number"), ("NumberDecimal", "number"), ("UUID", "id")];
-
-const SHOWN: &[&str] = &["collections", "dbs", "users", "roles"];
 
 /// What the usual statements look like.
 const STATEMENTS: &[(&str, &str)] = &[

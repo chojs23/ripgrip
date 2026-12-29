@@ -104,6 +104,9 @@ pub const CURSOR_METHODS: &[Method] = &[
     method("toArray", "", Query),
 ];
 
+/// What can follow `show`. Two of them have a second name, which nobody has to be told.
+pub const SHOWN: &[&str] = &["collections", "dbs", "users", "roles"];
+
 /// The words that stand for themselves.
 const KEYWORDS: &[&str] = &["db", "false", "new", "null", "rs", "show", "true", "undefined", "use"];
 
