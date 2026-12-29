@@ -211,6 +211,7 @@ impl RelatedDialog {
                 .child(small_text(count, colors.text_muted));
             h_flex()
                 .h(dp(28.))
+                .flex_none()
                 .px(dp(8.))
                 .gap(dp(8.))
                 .rounded(dp(4.))

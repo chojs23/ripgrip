@@ -130,3 +130,20 @@ fn an_ai_tool_changes_what_the_user_allows() {
     app.click("Submit");
     app.until_scalar(name, &before);
 }
+
+#[test]
+fn each_client_has_a_menu_of_its_own() {
+    let folder = Driver::folder_with(&[("shop", SHOP)]);
+    for client in [".claude", ".codex", ".copilot"] {
+        std::fs::create_dir_all(folder.path().join("home").join(client)).unwrap();
+    }
+    let mut app = Driver::start(folder);
+    app.run_command("MCP Server");
+    app.click("Enable MCP server");
+    app.until_label("MCP Server On");
+    app.click("More for Codex");
+    app.until_role(Role::MenuItem, "Copy Config");
+    app.screenshot("mcp server menu");
+    app.click_role(Role::MenuItem, "Copy Config");
+    assert!(app.clipboard().contains("[mcp_servers.ripgrip]"), "{}", app.clipboard());
+}

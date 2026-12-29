@@ -239,6 +239,7 @@ impl CloudDialog {
             let part = |text: String| small_text(text, colors.text_muted).truncate();
             h_flex()
                 .h(dp(26.))
+                .flex_none()
                 .gap(dp(12.))
                 .child(div().w(dp(210.)).flex_none().min_w_0().overflow_hidden().child(check))
                 .child(part(found.about.clone()).w(dp(150.)).flex_none())

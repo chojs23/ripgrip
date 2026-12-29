@@ -54,6 +54,8 @@ pub fn search_row(index: usize, label: SharedString, selected: bool, cx: &App) -
         .test_support()
         .w_full()
         .h(ROW_HEIGHT)
+        // It keeps its height in a list that is too short for all lines.
+        .flex_none()
         .px(dp(8.))
         .gap(dp(10.))
         .rounded(dp(5.))

@@ -323,6 +323,7 @@ impl McpDialog {
         });
         h_flex()
             .h(dp(28.))
+            .flex_none()
             .gap(dp(8.))
             .child(check)
             .child(icon.size(dp(14.)).text_color(color))
@@ -339,7 +340,8 @@ impl McpDialog {
         let id = |part: &str| SharedString::from(format!("{part}-{name}"));
         let note = self.note.filter(|(at, _)| *at == client).map(|(_, note)| note);
         let note = note.or(is_configured.then(|| tr!("Configured"))).map(|note| small_text(note, colors.text_muted));
-        let row = h_flex().h(dp(32.)).gap(dp(8.)).child(div().flex_1().child(name)).children(note);
+        // The menu of a client is told from the others by the row that it is in.
+        let row = h_flex().id(name).h(dp(32.)).gap(dp(8.)).child(div().flex_1().child(name)).children(note);
         let Some(client) = client else {
             let copy = Button::new(id("copy")).label(tr!("Copy Config")).disabled(!can_connect);
             return row.child(copy.on_click(cx.listener(|dialog, _, _, cx| dialog.copy(None, cx))));
