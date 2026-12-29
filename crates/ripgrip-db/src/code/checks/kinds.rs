@@ -3,6 +3,7 @@
 /// What a problem is about. The user can turn each of them off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Check {
+    UnknownStatement,
     UnknownName,
     AmbiguousName,
     Spelling,
@@ -44,7 +45,8 @@ pub enum Check {
 }
 
 impl Check {
-    pub const ALL: [Check; 38] = [
+    pub const ALL: [Check; 39] = [
+        Check::UnknownStatement,
         Check::UnknownName,
         Check::AmbiguousName,
         Check::Spelling,
@@ -96,6 +98,7 @@ impl Check {
 
     fn about(self) -> (&'static str, &'static str) {
         match self {
+            Check::UnknownStatement => ("unknown-statement", "Commands that do not exist"),
             Check::UnknownName => ("unknown-name", "Names that do not exist"),
             Check::AmbiguousName => ("ambiguous-name", "Columns that several tables have"),
             Check::Spelling => ("spelling", "Names that need quotes"),

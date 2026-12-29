@@ -150,6 +150,13 @@ fn finds_mistakes_with_names() {
 }
 
 #[test]
+fn finds_commands_that_do_not_exist() {
+    assert_eq!(problems(Engine::Postgres, "select 1; selcet 2; listen a"), ["selcet: There is no command selcet."]);
+    assert_eq!(fixed(Engine::Postgres, "selcet 2"), "select 2");
+    assert_eq!(problems(Engine::MongoDb, "shwo dbs"), ["shwo: There is no command shwo."]);
+}
+
+#[test]
 fn knows_names_that_are_words_of_sql() {
     let sql = "with view as (select id as event from orders) select temp.id, full.event from (select id from orders) temp \
                join view full on full.event = temp.id";

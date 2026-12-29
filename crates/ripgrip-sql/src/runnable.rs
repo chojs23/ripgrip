@@ -1,6 +1,8 @@
 //! Tells whether somebody who is typing has come as far as a statement that can run.
 
-use crate::{Dialect, TokenKind, context::significant, mongo, redis_command};
+use std::ops::Range;
+
+use crate::{Dialect, TokenKind, context::is_name, context::significant, mongo, redis_command};
 
 /// The words that a statement can start with, besides the keywords.
 const STARTS: &[&str] = &[
@@ -28,6 +30,7 @@ const STARTS: &[&str] = &[
     "HANDLER",
     "HELP",
     "IMPORT",
+    "INSPECT",
     "INSTALL",
     "KILL",
     "LISTEN",
@@ -44,11 +47,14 @@ const STARTS: &[&str] = &[
     "REASSIGN",
     "REINDEX",
     "RELEASE",
+    "RELOCATE",
     "REPAIR",
     "RESET",
     "RESIGNAL",
+    "RESTART",
     "RESTORE",
     "RESUME",
+    "SCRUB",
     "SECURITY",
     "SHUTDOWN",
     "SIGNAL",
@@ -60,6 +66,7 @@ const STARTS: &[&str] = &[
     "UNLISTEN",
     "UNLOAD",
     "UNLOCK",
+    "UNSPLIT",
     "UPSERT",
     "WAITFOR",
     "XA",
@@ -76,6 +83,7 @@ const SINGLE: &[&str] = &[
     "END",
     "REINDEX",
     "RESIGNAL",
+    "RESTART",
     "ROLLBACK",
     "SHUTDOWN",
     "THROW",
@@ -116,6 +124,21 @@ pub fn is_runnable(statement: &str, dialect: Dialect) -> bool {
             is_procedure || is(SINGLE) || starts && !rest.is_empty()
         }
     }
+}
+
+/// The first word of a statement, if none can start with it. `None` where a server has commands of its own, such as
+/// those of a module of Redis, or the procedures that SQL Server runs by their name.
+pub fn unknown_start(statement: &str, dialect: Dialect) -> Option<Range<usize>> {
+    if matches!(dialect, Dialect::Redis | Dialect::TSql) {
+        return None;
+    }
+    let first = significant(statement, dialect).into_iter().next().filter(is_name)?;
+    let word = &statement[first.range()];
+    let is_known = match dialect {
+        Dialect::Mongo => matches!(word, "db" | "rs" | "show" | "use"),
+        _ => STARTS.iter().any(|known| known.eq_ignore_ascii_case(word)),
+    };
+    (!is_known).then(|| first.range())
 }
 
 #[cfg(test)]

@@ -20,7 +20,7 @@ use ripgrip_sql::{
     Edit, StatementKind, Token, Warning, inspect,
     outline::{Outline, Source, Span},
     routine::{Routine, StepKind},
-    split, statement_kind,
+    split, statement_kind, unknown_start,
 };
 
 pub use self::kinds::Check;
@@ -74,11 +74,39 @@ pub fn check(catalog: Option<&Catalog>, engine: Engine, text: &str, read_only: b
                 fixes: Vec::new(),
             });
         }
+        problems.extend(unknown_start(sql, dialect).map(|word| {
+            let place = statement.range.start + word.start..statement.range.start + word.end;
+            unknown_command(&text[place.clone()], place, engine)
+        }));
         problems.extend(structure::check(catalog, engine, text, statement.range.clone()));
         problems.extend(check_names(catalog, engine, text, statement.range, &changed));
     }
     problems.sort_by_key(|problem| (problem.range.start, problem.range.end));
     problems
+}
+
+fn unknown_command(typed: &str, place: Range<usize>, engine: Engine) -> Problem {
+    let usual: &[&str] = match engine {
+        Engine::MongoDb => &["db", "show", "use"],
+        Engine::DynamoDb => &["select", "insert", "update", "delete"],
+        _ => &[
+            "select", "insert", "update", "delete", "with", "create", "alter", "drop", "truncate", "explain", "begin",
+            "commit", "rollback", "grant", "revoke",
+        ],
+    };
+    let meant = usual.iter().filter_map(|word| Some((distance(typed, word)?, *word))).min();
+    let fix = meant.map(|(_, word)| {
+        let in_capitals = typed.chars().all(char::is_uppercase);
+        let word = if in_capitals { word.to_uppercase() } else { word.to_owned() };
+        Change::new(format!("Change to {word}"), vec![Edit { range: place.clone(), text: word }])
+    });
+    Problem {
+        check: Check::UnknownStatement,
+        range: place,
+        message: format!("There is no command {typed}."),
+        is_hint: false,
+        fixes: fix.into_iter().collect(),
+    }
 }
 
 /// The fixes of all problems of one kind in one change. Only those with a single way to fix them

@@ -52,7 +52,7 @@ pub use meaning::{Meaning, meaning_at};
 pub use parameters::{Bound, Hidden, Parameter, ParameterStyles, Place, parameters};
 pub use redis::{BadArgument, Effect, RedisCommand, redis_arguments, redis_command, redis_quote};
 pub use redis_commands::COMMANDS as REDIS_COMMANDS;
-pub use runnable::is_runnable;
+pub use runnable::{is_runnable, unknown_start};
 pub use split::{Splitter, Statement, queries_at, split, split_part, statement_at};
 pub use words::{KEYWORDS, TYPES, is_keyword, needs_quotes};
 
