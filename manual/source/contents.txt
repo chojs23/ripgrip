@@ -1,38 +1,38 @@
-Start
+Start | 시작
   start
   data-sources
   explorer
-SQL
+SQL | SQL
   console
   editor
   plans
   safe-changes
   debugger
-Data
+Data | 데이터
   tables
   editing
   charts
   import-export
   test-data
-Structure
+Structure | 구조
   schemas
   compare
   diagrams
   permissions
-Servers
+Servers | 서버
   status
   check
-Other databases
+Other databases | 다른 데이터베이스
   mongodb
   redis
   dynamodb
-The app
+The app | 앱
   window
   search
   files
   settings
   mcp
-Reference
+Reference | 참고
   shortcuts
   databases
   glossary

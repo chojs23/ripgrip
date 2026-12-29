@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>데이터 수정 – ripgrip 설명서</title>
+<meta name="description" content="바꾼 내용은 반영할 때까지 창 안에만 있습니다. 반영하면 전부 저장되거나, 하나도 저장되지 않습니다.">
+<link rel="alternate" hreflang="en" href="../editing.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">본문으로 건너뛰기</a>
+<nav aria-label="ripgrip 설명서">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip 설명서</a>
+<a class="language" href="../editing.html" lang="en" hreflang="en">English</a>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">목차</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="검색" aria-label="설명서에서 검색" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="찾은 내용이 없습니다" hidden></div>
+<div id="nav-pages">
+<h2>시작</h2><ul><li><a href="start.html">처음 시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html">SQL 편집기</a></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">실수 막기와 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
+<h2>데이터</h2><ul><li><a href="tables.html">테이블</a></li><li><a href="editing.html" aria-current=page>데이터 수정</a><ul><li><a href="#cells">셀 바꾸기</a></li><li><a href="#paste">스프레드시트에서 붙여 넣기</a></li><li><a href="#submit">반영</a></li><li><a href="#limits">수정할 수 없는 것</a></li></ul></li><li><a href="charts.html">차트, 지도, 컬럼 요약</a></li><li><a href="import-export.html">가져오기와 내보내기</a></li><li><a href="test-data.html">테스트 데이터</a></li></ul>
+<h2>구조</h2><ul><li><a href="schemas.html">테이블과 스키마</a></li><li><a href="compare.html">비교</a></li><li><a href="diagrams.html">다이어그램</a></li><li><a href="permissions.html">사용자와 권한</a></li></ul>
+<h2>서버</h2><ul><li><a href="status.html">서버 상태</a></li><li><a href="check.html">데이터베이스 점검</a></li></ul>
+<h2>다른 데이터베이스</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>앱</h2><ul><li><a href="window.html">창, 탭, 화면 나누기</a></li><li><a href="search.html">찾기</a></li><li><a href="files.html">파일</a></li><li><a href="settings.html">설정</a></li><li><a href="mcp.html">MCP 서버</a></li></ul>
+<h2>참고</h2><ul><li><a href="shortcuts.html">단축키</a></li><li><a href="databases.html">지원하는 데이터베이스</a></li><li><a href="glossary.html">용어</a></li></ul>
+<p class="switch">단축키 표시 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>데이터 수정</h1><p>바꾼 내용은 반영할 때까지 창 안에만 있습니다. 반영하면 전부 저장되거나, 하나도 저장되지 않습니다.</p>
+<picture><source srcset="images/edit-pending-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-pending.webp" width="660" height="446" alt="바꾼 행, 삭제할 행, 새 행" loading="lazy"></picture>
+<p>파란 셀은 바꾼 값, 회색 행은 삭제할 행, 초록 행은 새 행입니다.</p></section>
+<section id="cells"><h2>셀 바꾸기</h2>
+<p>셀을 더블클릭하거나 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 키를 누르고 칩니다. <kbd>Tab</kbd> 키로 다음 셀로 갑니다. 여러 셀에 같은 값을 넣으려면 먼저 모두 선택하세요.</p>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌥⌘N</kbd><kbd class="pc">Ctrl+Alt+N</kbd></td><td>NULL로 바꾸기</td></tr><tr><td><kbd class="mac">⌥⌘D</kbd><kbd class="pc">Ctrl+Alt+D</kbd></td><td>컬럼 기본값으로 바꾸기</td></tr><tr><td><kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>목록에서 고르기. 외래 키, enum, 참/거짓에 씁니다</td></tr><tr><td><kbd class="mac">⇧F2</kbd><kbd class="pc">Shift+F2</kbd></td><td>값 대신 <code>now()</code> 같은 SQL 넣기</td></tr><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>행 복제</td></tr><tr><td><kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></td><td>선택한 행 삭제</td></tr><tr><td><kbd class="mac">⌘Z</kbd><kbd class="pc">Ctrl+Z</kbd></td><td>마지막 변경 취소</td></tr></tbody></table></div>
+<p>우클릭 메뉴에서는 UUID를 만들고, 셀을 파일로 저장하거나 파일에서 불러옵니다.</p></section>
+<section id="paste"><h2>스프레드시트에서 붙여 넣기</h2>
+<p>Excel 같은 곳에서 셀을 복사하고 <kbd class="mac">⌘V</kbd><kbd class="pc">Ctrl+V</kbd> 키를 누르세요. 선택한 셀부터 채우고, 모자란 행은 추가합니다.</p></section>
+<section id="submit"><h2>반영</h2><aside><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
+<p><b>반영할 내용 미리 보기</b>에서 SQL을 확인합니다. 초록 화살표나 <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> 키를 누르면 트랜잭션 하나로 반영합니다.</p>
+<picture><source srcset="images/edit-preview-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-preview.webp" width="640" height="150" alt="위 변경의 SQL" loading="lazy"></picture>
+<p>그 사이에 다른 사람이 같은 셀을 바꿨으면 어느 값을 남길지 묻습니다.</p>
+<picture><source srcset="images/edit-newer-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-newer.webp" width="640" height="155" alt="새 값이 두 개인 셀" loading="lazy"></picture>
+<p><b>변경 모두 되돌리기</b>는 반영하지 않은 내용을 버립니다.</p></section>
+<section id="limits"><h2>수정할 수 없는 것</h2>
+<ul><li>뷰, 여러 테이블을 읽는 결과</li><li>테이블의 기본 키가 빠진 결과</li><li>계산된 컬럼</li></ul>
+<p>기본 키가 없는 테이블도 행을 서로 구별할 수 있으면 수정됩니다.</p></section>
+<footer><a href="tables.html" rel="prev">테이블</a><a href="charts.html" rel="next">차트, 지도, 컬럼 요약</a></footer>
+</main>
+</body>
+</html>

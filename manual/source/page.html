@@ -1,28 +1,30 @@
 <!doctype html>
-<html lang="en" data-keys="mac">
+<html lang="{{lang}}" data-keys="mac">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{title}}</title>
 <meta name="description" content="{{description}}">
-<link rel="icon" href="icon.svg">
-<link rel="stylesheet" href="style.css">
-<script src="manual.js"></script>
+<link rel="alternate" hreflang="{{other-lang}}" href="{{other-page}}">
+<link rel="icon" href="{{up}}icon.svg">
+<link rel="stylesheet" href="{{up}}style.css">
+<script src="{{up}}manual.js"></script>
 <script src="search.js" defer></script>
 </head>
 <body>
-<a class="skip" href="#main-text">Skip to the text</a>
-<nav aria-label="Manual">
+<a class="skip" href="#main-text">{{skip}}</a>
+<nav aria-label="{{manual}}">
 <div class="top">
-<a class="home" href="index.html"><img src="icon.svg" width="26" height="26" alt="">ripgrip manual</a>
-<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">Contents</button>
+<a class="home" href="index.html"><img src="{{up}}icon.svg" width="26" height="26" alt="">{{manual}}</a>
+<a class="language" href="{{other-page}}" lang="{{other-lang}}" hreflang="{{other-lang}}">{{language}}</a>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">{{contents}}</button>
 </div>
 <div id="nav-list">
-<input id="nav-search" type="search" placeholder="Search" aria-label="Search the manual" autocomplete="off" spellcheck="false">
-<div id="nav-found" role="status" hidden></div>
+<input id="nav-search" type="search" placeholder="{{search}}" aria-label="{{search-in}}" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="{{nothing}}" hidden></div>
 <div id="nav-pages">
 {{navigation}}
-<p class="switch">Keys of <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+<p class="switch">{{keys}} <button type="button" value="mac">macOS</button> <button type="button" value="pc">{{others}}</button></p>
 </div>
 </div>
 </nav>

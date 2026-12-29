@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>데이터 소스 – ripgrip 설명서</title>
+<meta name="description" content="저장해 둔 연결입니다. 어디에 누구로 접속하는지, 얼마나 조심해서 다룰지를 정합니다.">
+<link rel="alternate" hreflang="en" href="../data-sources.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">본문으로 건너뛰기</a>
+<nav aria-label="ripgrip 설명서">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip 설명서</a>
+<a class="language" href="../data-sources.html" lang="en" hreflang="en">English</a>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">목차</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="검색" aria-label="설명서에서 검색" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="찾은 내용이 없습니다" hidden></div>
+<div id="nav-pages">
+<h2>시작</h2><ul><li><a href="start.html">처음 시작하기</a></li><li><a href="data-sources.html" aria-current=page>데이터 소스</a><ul><li><a href="#add-one">추가하기</a></li><li><a href="#ssh">SSH와 TLS</a></li><li><a href="#options">옵션</a></li><li><a href="#several-databases-of-one-server">한 서버의 여러 데이터베이스</a></li><li><a href="#joined">여러 데이터 소스를 한 번에 조회</a></li><li><a href="#aws">AWS의 데이터베이스</a></li><li><a href="#folders-and-order">폴더와 순서</a></li></ul></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html">SQL 편집기</a></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">실수 막기와 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
+<h2>데이터</h2><ul><li><a href="tables.html">테이블</a></li><li><a href="editing.html">데이터 수정</a></li><li><a href="charts.html">차트, 지도, 컬럼 요약</a></li><li><a href="import-export.html">가져오기와 내보내기</a></li><li><a href="test-data.html">테스트 데이터</a></li></ul>
+<h2>구조</h2><ul><li><a href="schemas.html">테이블과 스키마</a></li><li><a href="compare.html">비교</a></li><li><a href="diagrams.html">다이어그램</a></li><li><a href="permissions.html">사용자와 권한</a></li></ul>
+<h2>서버</h2><ul><li><a href="status.html">서버 상태</a></li><li><a href="check.html">데이터베이스 점검</a></li></ul>
+<h2>다른 데이터베이스</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>앱</h2><ul><li><a href="window.html">창, 탭, 화면 나누기</a></li><li><a href="search.html">찾기</a></li><li><a href="files.html">파일</a></li><li><a href="settings.html">설정</a></li><li><a href="mcp.html">MCP 서버</a></li></ul>
+<h2>참고</h2><ul><li><a href="shortcuts.html">단축키</a></li><li><a href="databases.html">지원하는 데이터베이스</a></li><li><a href="glossary.html">용어</a></li></ul>
+<p class="switch">단축키 표시 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>데이터 소스</h1><p>저장해 둔 연결입니다. 어디에 누구로 접속하는지, 얼마나 조심해서 다룰지를 정합니다.</p>
+<picture><source srcset="images/source-general-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-general.webp" width="860" height="574" alt="데이터 소스 창의 일반 탭" loading="lazy"></picture></section>
+<section id="add-one"><h2>추가하기</h2><aside><p>파일 <i>›</i> 데이터 소스</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
+<p><b>+</b>를 누르고 데이터베이스 종류를 고릅니다. 주소가 있으면 <b>URL</b>에 붙여 넣으세요. 나머지 칸이 채워집니다. JDBC URL과 <code>mongodb+srv</code>도 됩니다.</p>
+<p>비밀번호는 시스템 키체인에 저장됩니다. macOS는 키체인, Windows는 자격 증명 관리자, Linux는 GNOME 키링이나 KWallet입니다. <b>비밀번호를 시스템 키체인에 저장</b>을 끄면 ripgrip을 켤 때마다 묻습니다.</p>
+<p>색을 정하면 그 데이터 소스에 속한 모든 것에 표시됩니다. 운영 DB는 빨간색으로 해 두면 좋습니다.</p></section>
+<section id="ssh"><h2>SSH와 TLS</h2>
+<p>다른 서버를 거쳐야만 접속할 수 있으면 <b>SSH 서버</b>를 적습니다. 키, 에이전트, <code>~/.ssh/config</code> 설정은 <code>ssh</code> 명령과 같은 것을 씁니다. 처음 접속하는 서버라면 터미널에서 <code>ssh</code>로 한 번 접속해 두어야 합니다.</p>
+<picture><source srcset="images/source-ssh-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-ssh.webp" width="860" height="574" alt="SSH/TLS 탭" loading="lazy"></picture>
+<p>SSH 포트와 로컬 포트는 비워 두면 자동으로 정해집니다.</p>
+<p><b>TLS</b>에서는 암호화 방식과 인증서 확인 여부를 고릅니다. CA 인증서, 클라이언트 인증서와 키도 지정할 수 있습니다. 암호가 걸린 키는 여기서 쓸 수 없습니다.</p></section>
+<section id="options"><h2>옵션</h2>
+<p>데이터 소스마다 따로 정합니다. 모두 기본값으로 두어도 됩니다.</p>
+<picture><source srcset="images/source-options-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-options.webp" width="860" height="574" alt="옵션 탭" loading="lazy"></picture>
+<div class="table"><table><thead><tr><th>옵션</th><th>하는 일</th></tr></thead><tbody><tr><td><b>읽기 전용</b></td><td>데이터나 구조를 바꾸는 문장을 모두 막습니다</td></tr><tr><td><b>변경 전에 묻기</b></td><td>바꾸기 전에 내용을 보여 주고 답을 기다립니다</td></tr><tr><td><b>트랜잭션</b></td><td>문장마다 바로 커밋할지, 직접 커밋할지 정합니다</td></tr><tr><td><b>연결 대기 시간</b></td><td>응답 없는 서버를 얼마나 기다릴지 정합니다</td></tr><tr><td><b>시간 제한</b></td><td>이보다 오래 걸리는 쿼리를 멈춥니다. 내보내기와 가져오기는 제한이 없습니다</td></tr><tr><td><b>연결 유지</b></td><td>방화벽이 연결을 끊지 않도록 가끔 작은 쿼리를 보냅니다</td></tr><tr><td><b>자동 끊기</b></td><td>쓰지 않는 연결을 닫습니다</td></tr><tr><td><b>시간대</b></td><td>서버와 다른 시간대로 시각을 보여 줍니다</td></tr><tr><td><b>시작 SQL</b></td><td>세션을 시작할 때마다 실행합니다. 예: <code>SET ROLE reader</code></td></tr></tbody></table></div>
+<p class="note">읽기 전용은 실수를 막는 장치입니다. 확실히 막으려면 쓰기 권한이 없는 DB 사용자로 접속하세요. 시작 SQL은 암호화하지 않고 저장하니 비밀번호를 적지 마세요.</p></section>
+<section id="several-databases-of-one-server"><h2>한 서버의 여러 데이터베이스</h2>
+<p>PostgreSQL이나 SQL Server는 한 서버에 데이터베이스가 여러 개 있습니다. <b>데이터베이스</b> 칸은 그대로 두고, 탐색기에서 <a href="explorer.html#choose-schemas">볼 것을 고르세요</a>.</p></section>
+<section id="joined"><h2>여러 데이터 소스를 한 번에 조회</h2><aside><p>+ <i>›</i> 여러 데이터 소스</p></aside>
+<p class="for">SQL 데이터베이스, 읽기만 가능</p>
+<p>자기 서버가 없는 데이터 소스입니다. 쿼리 하나로 여러 데이터 소스를 읽습니다.</p>
+<pre><code><span class="frame"><span class="k">SELECT</span> c.name, l.level
+<span class="k">FROM</span> shop.customers c
+  <span class="k">JOIN</span> crm.levels l <span class="k">ON</span> l.customer = c.id;<i class="caret"></i></span></code></pre>
+<picture><source srcset="images/joined-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/joined.webp" width="972" height="480" alt="데이터 소스 all과 데이터베이스 두 개를 읽는 쿼리" loading="lazy"></picture>
+<p>데이터 소스 이름을 앞에, 테이블 이름을 뒤에 씁니다. MySQL 데이터 소스에 데이터베이스를 정하지 않았다면 <code>crm.db.table</code>처럼 씁니다.</p>
+<p class="note">테이블 하나만 보는 조건은 그 서버에서 거릅니다. 테이블마다 2,000,000행까지 가져옵니다. 소수(decimal)는 부동소수점으로 바뀝니다.</p></section>
+<section id="aws"><h2>AWS의 데이터베이스</h2><aside><p>+ <i>›</i> AWS 계정에서 찾기</p></aside>
+<p>AWS 프로필과 찾을 리전을 고르면 RDS, Aurora, ElastiCache, DynamoDB 목록이 나옵니다. 체크한 것만 추가됩니다. 비밀번호와 SSH 서버는 AWS가 알려 주지 않으니 직접 적어야 합니다.</p></section>
+<section id="folders-and-order"><h2>폴더와 순서</h2>
+<p>탐색기의 <b>+</b>로 폴더도 만듭니다. 데이터 소스를 폴더로 끌어다 넣거나, 위아래로 끌어 순서를 바꾸세요. 다른 사람에게 줄 때는 <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> 키로 복사하고, 받은 사람이 자기 탐색기에 붙여 넣으면 됩니다. 비밀번호는 들어가지 않습니다.</p></section>
+<footer><a href="start.html" rel="prev">처음 시작하기</a><a href="explorer.html" rel="next">데이터베이스 탐색기</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>차트, 지도, 컬럼 요약 – ripgrip 설명서</title>
+<meta name="description" content="쿼리를 쓰지 않고 테이블에 무엇이 들었는지 봅니다.">
+<link rel="alternate" hreflang="en" href="../charts.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">본문으로 건너뛰기</a>
+<nav aria-label="ripgrip 설명서">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip 설명서</a>
+<a class="language" href="../charts.html" lang="en" hreflang="en">English</a>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">목차</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="검색" aria-label="설명서에서 검색" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="찾은 내용이 없습니다" hidden></div>
+<div id="nav-pages">
+<h2>시작</h2><ul><li><a href="start.html">처음 시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html">SQL 편집기</a></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">실수 막기와 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
+<h2>데이터</h2><ul><li><a href="tables.html">테이블</a></li><li><a href="editing.html">데이터 수정</a></li><li><a href="charts.html" aria-current=page>차트, 지도, 컬럼 요약</a><ul><li><a href="#chart">차트</a></li><li><a href="#map">지도</a></li><li><a href="#column-summary">컬럼 요약</a></li></ul></li><li><a href="import-export.html">가져오기와 내보내기</a></li><li><a href="test-data.html">테스트 데이터</a></li></ul>
+<h2>구조</h2><ul><li><a href="schemas.html">테이블과 스키마</a></li><li><a href="compare.html">비교</a></li><li><a href="diagrams.html">다이어그램</a></li><li><a href="permissions.html">사용자와 권한</a></li></ul>
+<h2>서버</h2><ul><li><a href="status.html">서버 상태</a></li><li><a href="check.html">데이터베이스 점검</a></li></ul>
+<h2>다른 데이터베이스</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>앱</h2><ul><li><a href="window.html">창, 탭, 화면 나누기</a></li><li><a href="search.html">찾기</a></li><li><a href="files.html">파일</a></li><li><a href="settings.html">설정</a></li><li><a href="mcp.html">MCP 서버</a></li></ul>
+<h2>참고</h2><ul><li><a href="shortcuts.html">단축키</a></li><li><a href="databases.html">지원하는 데이터베이스</a></li><li><a href="glossary.html">용어</a></li></ul>
+<p class="switch">단축키 표시 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>차트, 지도, 컬럼 요약</h1><p>쿼리를 쓰지 않고 테이블에 무엇이 들었는지 봅니다.</p>
+</section>
+<section id="chart"><h2>차트</h2><aside><p>테이블이나 결과 위의 막대그래프 버튼</p></aside>
+<p>X와 Y에 쓸 컬럼을 고릅니다. X가 같은 행은 합계, 평균, 개수로 묶고, 날짜는 일, 주, 월, 연도로 묶습니다. <b>나누기 기준</b>에 컬럼을 고르면 값마다 선이 하나씩 생깁니다.</p>
+<picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="314" alt="주문을 상태별로 나눈 선 그래프" loading="lazy"></picture>
+<p>막대, 선, 점이 있습니다. 히스토그램은 X에서 <b>구간별 (히스토그램)</b>을 고르세요.</p>
+<p>오른쪽 버튼으로 차트를 PNG나 SVG로 저장하거나, 복사해서 메일이나 문서에 붙입니다.</p>
+<p class="note">테이블 전체가 아니라 불러온 행만 그립니다. 선은 8개까지이고 나머지는 “그 밖”으로 묶입니다. Linux에서는 복사가 되지 않습니다.</p></section>
+<section id="map"><h2>지도</h2><aside><p>테이블이나 결과 위의 지도 버튼</p></aside>
+<p>위치가 있는 테이블에만 버튼이 나옵니다. PostGIS와 MySQL의 geometry, GeoJSON, WKT, 위도와 경도 컬럼을 알아봅니다. 점을 누르면 그 행이 선택됩니다.</p>
+<picture><source srcset="images/map-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/map.webp" width="660" height="612" alt="지도 위의 매장 아홉 곳" loading="lazy"></picture>
+<p>해안선, 국경, 도시까지 나오고 도로는 없습니다. 지도가 ripgrip 안에 있어서 인터넷에서 받아 오는 것이 없습니다.</p></section>
+<section id="column-summary"><h2>컬럼 요약</h2><aside><p>컬럼 이름 우클릭 <i>›</i> 컬럼 요약</p></aside>
+<p>빈 값과 서로 다른 값의 개수, 최솟값, 최댓값, 분포를 보여 줍니다. 텍스트 컬럼은 많이 나온 값을 보여 줍니다. 값을 누르면 그 값으로 거릅니다.</p>
+<picture><source srcset="images/summary-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/summary.webp" width="460" height="410" alt="숫자 컬럼의 요약" loading="lazy"></picture>
+<p class="note">테이블에서는 서버가 1,000,000행까지 읽습니다. 나머지도 읽으려면 <b>모든 행 읽기</b>를 누르세요.</p></section>
+<footer><a href="editing.html" rel="prev">데이터 수정</a><a href="import-export.html" rel="next">가져오기와 내보내기</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>서버 상태 – ripgrip 설명서</title>
+<meta name="description" content="서버가 지금 무엇을 하는지, 누가 접속했는지, 누가 누구를 기다리는지 봅니다.">
+<link rel="alternate" hreflang="en" href="../status.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">본문으로 건너뛰기</a>
+<nav aria-label="ripgrip 설명서">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip 설명서</a>
+<a class="language" href="../status.html" lang="en" hreflang="en">English</a>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">목차</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="검색" aria-label="설명서에서 검색" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="찾은 내용이 없습니다" hidden></div>
+<div id="nav-pages">
+<h2>시작</h2><ul><li><a href="start.html">처음 시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html">SQL 편집기</a></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">실수 막기와 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
+<h2>데이터</h2><ul><li><a href="tables.html">테이블</a></li><li><a href="editing.html">데이터 수정</a></li><li><a href="charts.html">차트, 지도, 컬럼 요약</a></li><li><a href="import-export.html">가져오기와 내보내기</a></li><li><a href="test-data.html">테스트 데이터</a></li></ul>
+<h2>구조</h2><ul><li><a href="schemas.html">테이블과 스키마</a></li><li><a href="compare.html">비교</a></li><li><a href="diagrams.html">다이어그램</a></li><li><a href="permissions.html">사용자와 권한</a></li></ul>
+<h2>서버</h2><ul><li><a href="status.html" aria-current=page>서버 상태</a><ul><li><a href="#overview">한눈에 보기</a></li><li><a href="#stop">쿼리 멈추기</a></li><li><a href="#locks">잠금</a></li></ul></li><li><a href="check.html">데이터베이스 점검</a></li></ul>
+<h2>다른 데이터베이스</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>앱</h2><ul><li><a href="window.html">창, 탭, 화면 나누기</a></li><li><a href="search.html">찾기</a></li><li><a href="files.html">파일</a></li><li><a href="settings.html">설정</a></li><li><a href="mcp.html">MCP 서버</a></li></ul>
+<h2>참고</h2><ul><li><a href="shortcuts.html">단축키</a></li><li><a href="databases.html">지원하는 데이터베이스</a></li><li><a href="glossary.html">용어</a></li></ul>
+<p class="switch">단축키 표시 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>서버 상태</h1><p>서버가 지금 무엇을 하는지, 누가 접속했는지, 누가 누구를 기다리는지 봅니다.</p>
+</section>
+<section id="overview"><h2>한눈에 보기</h2><aside><p>데이터 소스 우클릭 <i>›</i> 상태 보기</p></aside>
+<p>위의 숫자와 아래 목록은 5초마다 새로고침됩니다. 시계 버튼으로 끕니다.</p>
+<picture><source srcset="images/status-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/status.webp" width="660" height="446" alt="PostgreSQL 서버의 상태" loading="lazy"></picture>
+<div class="table"><table><thead><tr><th>데이터베이스</th><th>볼 수 있는 것</th></tr></thead><tbody><tr><td>PostgreSQL, MySQL 계열, SQL Server</td><td>세션, 잠금, 오래 걸린 문장</td></tr><tr><td>Redis</td><td>메모리, 클라이언트, 느린 명령</td></tr><tr><td>MongoDB</td><td>실행 중인 작업</td></tr><tr><td>SQLite</td><td>파일 크기와 설정</td></tr><tr><td>DynamoDB</td><td>테이블, 인덱스와 용량</td></tr></tbody></table></div></section>
+<section id="stop"><h2>쿼리 멈추기</h2>
+<p>세션을 선택합니다. 오른쪽 첫 번째 버튼은 쿼리만 멈추고, 두 번째 버튼은 연결을 끊습니다. 누구의 세션인지 보여 주고 나서 묻습니다.</p>
+<p class="note">읽기 전용 데이터 소스에서는 할 수 없습니다. SQL Server에서는 연결을 끊는 것만 됩니다.</p></section>
+<section id="locks"><h2>잠금</h2>
+<p>기다리는 세션과 기다리게 하는 세션이 한 줄씩 나옵니다. 그림에서 9527은 9526을, 9528은 9526과 9527을 기다립니다. 그러니 먼저 볼 것은 9526입니다.</p>
+<picture><source srcset="images/locks-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/locks.webp" width="660" height="446" alt="누가 누구를 기다리는지" loading="lazy"></picture></section>
+<footer><a href="permissions.html" rel="prev">사용자와 권한</a><a href="check.html" rel="next">데이터베이스 점검</a></footer>
+</main>
+</body>
+</html>

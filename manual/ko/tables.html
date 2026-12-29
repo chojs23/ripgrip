@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>테이블 – ripgrip 설명서</title>
+<meta name="description" content="탐색기에서 테이블을 더블클릭하면 행이 500개씩 나옵니다.">
+<link rel="alternate" hreflang="en" href="../tables.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">본문으로 건너뛰기</a>
+<nav aria-label="ripgrip 설명서">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip 설명서</a>
+<a class="language" href="../tables.html" lang="en" hreflang="en">English</a>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">목차</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="검색" aria-label="설명서에서 검색" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="찾은 내용이 없습니다" hidden></div>
+<div id="nav-pages">
+<h2>시작</h2><ul><li><a href="start.html">처음 시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html">SQL 편집기</a></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">실수 막기와 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
+<h2>데이터</h2><ul><li><a href="tables.html" aria-current=page>테이블</a><ul><li><a href="#filter">거르기와 정렬</a></li><li><a href="#pages">페이지</a></li><li><a href="#follow">외래 키 따라가기</a></li><li><a href="#panels">긴 값과 컬럼이 많은 행</a></li><li><a href="#columns">컬럼</a></li><li><a href="#colors">색</a></li><li><a href="#totals">합계</a></li><li><a href="#reload">다시 불러오기</a></li></ul></li><li><a href="editing.html">데이터 수정</a></li><li><a href="charts.html">차트, 지도, 컬럼 요약</a></li><li><a href="import-export.html">가져오기와 내보내기</a></li><li><a href="test-data.html">테스트 데이터</a></li></ul>
+<h2>구조</h2><ul><li><a href="schemas.html">테이블과 스키마</a></li><li><a href="compare.html">비교</a></li><li><a href="diagrams.html">다이어그램</a></li><li><a href="permissions.html">사용자와 권한</a></li></ul>
+<h2>서버</h2><ul><li><a href="status.html">서버 상태</a></li><li><a href="check.html">데이터베이스 점검</a></li></ul>
+<h2>다른 데이터베이스</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>앱</h2><ul><li><a href="window.html">창, 탭, 화면 나누기</a></li><li><a href="search.html">찾기</a></li><li><a href="files.html">파일</a></li><li><a href="settings.html">설정</a></li><li><a href="mcp.html">MCP 서버</a></li></ul>
+<h2>참고</h2><ul><li><a href="shortcuts.html">단축키</a></li><li><a href="databases.html">지원하는 데이터베이스</a></li><li><a href="glossary.html">용어</a></li></ul>
+<p class="switch">단축키 표시 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>테이블</h1><p>탐색기에서 테이블을 더블클릭하면 행이 500개씩 나옵니다.</p>
+</section>
+<section id="filter"><h2>거르기와 정렬</h2>
+<p><code>WHERE</code> 뒤에 SQL처럼 조건을 씁니다. 컬럼과 함수가 자동 완성되고, 시계 버튼에는 이 테이블에서 쓴 조건이 20개까지 남아 있습니다.</p>
+<picture><source srcset="images/table-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-filter.webp" width="660" height="256" alt="자동 완성이 뜬 WHERE 칸" loading="lazy"></picture>
+<p>컬럼 이름을 누르면 그 컬럼으로 정렬하고, 다시 누르면 순서가 뒤집힙니다. 두 번째 컬럼은 <kbd class="mac">⇧</kbd><kbd class="pc">Shift</kbd> 키를 누른 채 누르세요.</p>
+<p>더 빠른 방법도 있습니다.</p>
+<ul><li>셀을 우클릭하고 <b>이 값으로 거르기</b>를 고르면 값이 같은 행만 남습니다.</li><li>컬럼 이름을 우클릭하고 <b>거르기</b>를 고르면 값 목록이 나옵니다.</li></ul>
+<picture><source srcset="images/table-values-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-values.webp" width="420" height="485" alt="컬럼의 값과 행 수" loading="lazy"></picture>
+<p>쿼리 결과에도 거르기 칸이 있습니다. 다만 불러온 행에서만 찾습니다.</p></section>
+<section id="pages"><h2>페이지</h2>
+<p>왼쪽 위 화살표로 페이지를 넘깁니다. 행 수를 누르면 전체 행을 셉니다. 한 페이지의 행 수는 <b>설정</b> &gt; <b>데이터</b>에서 바꿉니다.</p></section>
+<section id="follow"><h2>외래 키 따라가기</h2><aside><p><kbd>F4</kbd> <kbd>F1</kbd></p></aside>
+<p><kbd>F1</kbd> 키는 외래 키가 가리키는 행을 그 자리에서 보여 주고, <kbd>F4</kbd> 키는 그 행으로 갑니다. 반대로 고객에서 그 고객의 주문으로도 갈 수 있습니다.</p>
+<picture><source srcset="images/table-peek-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-peek.webp" width="660" height="420" alt="셀 아래에 펼친 주문의 고객" loading="lazy"></picture>
+<p>데이터베이스에 외래 키가 없으면 직접 추가하세요. 탐색기에서 테이블을 우클릭하고 <b>가상 외래 키 추가</b>를 고릅니다. ripgrip 안에만 저장되고, 자동 완성과 다이어그램에도 쓰입니다.</p></section>
+<section id="panels"><h2>긴 값과 컬럼이 많은 행</h2>
+<p>오른쪽 위의 두 버튼은 테이블 옆에 패널을 엽니다. <b>값 창 보기</b>는 셀 전체를 보여 줍니다. JSON은 줄을 나눠서, 그림은 그림으로 보여 줍니다. <b>행을 세로로 보기</b>는 한 행을 위에서 아래로 보여 줍니다.</p>
+<picture><source srcset="images/table-record-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-record.webp" width="660" height="286" alt="두 번째 행을 세로로 본 모습" loading="lazy"></picture>
+<p><b>행과 열 바꾸기</b>는 테이블 전체를 돌려서 보여 줍니다.</p></section>
+<section id="columns"><h2>컬럼</h2>
+<p>이름을 끌면 순서가, 가장자리를 끌면 너비가 바뀝니다. 가장자리를 더블클릭하면 내용에 맞춥니다. 이름의 우클릭 메뉴에서 왼쪽에 고정하거나 숨깁니다. 테이블마다 기억합니다.</p></section>
+<section id="colors"><h2>색</h2>
+<p>셀을 우클릭하고 <b>행 색</b>을 고르면 값이 같은 모든 행에 색이 붙습니다. 주문 상태별로 색을 나눌 때 좋습니다.</p>
+<picture><source srcset="images/table-colors-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-colors.webp" width="660" height="400" alt="상태별로 색을 붙인 주문과 선택한 셀 네 개" loading="lazy"></picture>
+<p>눈 모양 메뉴의 <b>숫자를 크기에 따라 색칠하기</b>는 숫자를 히트맵으로 보여 줍니다.</p></section>
+<section id="totals"><h2>합계</h2>
+<p>셀을 여러 개 선택하면 도구 막대에 개수, 합계, 평균, 최솟값, 최댓값이 나옵니다.</p></section>
+<section id="reload"><h2>다시 불러오기</h2><aside><p><kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd></p></aside>
+<p>눈 모양 메뉴의 <b>자동으로 새로고침</b>을 켜면 몇 초마다 다시 불러옵니다. 반영하지 않은 변경이 있으면 기다립니다.</p></section>
+<footer><a href="debugger.html" rel="prev">디버거</a><a href="editing.html" rel="next">데이터 수정</a></footer>
+</main>
+</body>
+</html>

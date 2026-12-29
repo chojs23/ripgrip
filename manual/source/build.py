@@ -2,6 +2,9 @@
 
 Every name of a button, menu or shortcut in the texts is compared with the app itself. So a
 page that no longer fits the app stops the build instead of misleading its reader.
+
+The English pages are in the folder `en`, and the Korean ones in `ko`. Both have the same
+sections with the same pictures, and the build says where one of them lacks something.
 """
 import html
 import json
@@ -12,12 +15,22 @@ from pathlib import Path
 SOURCE = Path(__file__).resolve().parent
 TARGET = SOURCE.parent
 APP = TARGET.parent / "crates/ripgrip-app"
-TITLE = "ripgrip manual"
 problems = []
 
-
-def problem(page, text):
-    problems.append(f"{page}: {text}")
+# The words around the texts.
+FRAME = (SOURCE / "page.html").read_text()
+WORDS = {
+    "en": {
+        "manual": "ripgrip manual", "skip": "Skip to the text", "contents": "Contents", "search": "Search",
+        "search-in": "Search the manual", "nothing": "Nothing found", "keys": "Keys of", "others": "Windows, Linux",
+        "language": "한국어",
+    },
+    "ko": {
+        "manual": "ripgrip 설명서", "skip": "본문으로 건너뛰기", "contents": "목차", "search": "검색",
+        "search-in": "설명서에서 검색", "nothing": "찾은 내용이 없습니다", "keys": "단축키 표시", "others": "Windows, Linux",
+        "language": "English",
+    },
+}
 
 
 # ----------------------------------------------------------------------------
@@ -26,8 +39,12 @@ def problem(page, text):
 
 # The names of databases, abbreviations and signs are the same in every language, so nobody translates them.
 SAME = {"+", "?", "SQL", "TLS", "URL"}
-LABELS = {text.removesuffix("…") for text in json.loads((APP / "assets/languages/ko.json").read_text())["texts"]}
-LABELS |= SAME | set(re.findall(r'=> "([A-Z][^"]+)"', (APP.parent / "ripgrip-db/src/checkup.rs").read_text()))
+KOREAN = json.loads((APP / "assets/languages/ko.json").read_text())
+LABELS = {
+    "en": [*KOREAN["texts"], *re.findall(r'=> "([A-Z][^"]+)"', (APP.parent / "ripgrip-db/src/checkup.rs").read_text())],
+    "ko": [*KOREAN["texts"].values(), *KOREAN["messages"].values()],
+}
+LABELS = {language: SAME | {text.removesuffix("…") for text in texts} for language, texts in LABELS.items()}
 RUST = {name: (APP / f"src/{name}/mod.rs").read_text() for name in ("editor", "grid", "explorer")}
 RUST["app"] = (APP / "src/app/commands.rs").read_text()
 
@@ -44,8 +61,12 @@ def read_menus():
         if menu and not is_sub:
             now = menu
         else:
-            menus.setdefault(now, set()).add((menu or entry).removesuffix("…"))
+            menus.setdefault(now, set()).add(menu or entry)
     return menus
+
+
+def translated(text, language):
+    return KOREAN["texts"].get(text, text) if language == "ko" else text
 
 
 def read_keys(code):
@@ -70,7 +91,13 @@ def read_keys(code):
     return found
 
 
-MENUS = read_menus()
+MENUS = {
+    language: {
+        translated(menu, language): {translated(entry, language).removesuffix("…") for entry in entries}
+        for menu, entries in read_menus().items()
+    }
+    for language in WORDS
+}
 KEYS = {area: read_keys(code) for area, code in RUST.items()}
 COMMANDS = {id: command for area in KEYS.values() for id, command in area.items()}
 
@@ -112,14 +139,14 @@ def keys(mac, other):
 # From a page source to HTML
 # ----------------------------------------------------------------------------
 
-WORDS = (
+SQL_WORDS = (
     "SELECT FROM WHERE JOIN LEFT ON AND OR NOT IN AS GROUP BY ORDER HAVING LIMIT INSERT INTO VALUES UPDATE SET DELETE CREATE "
     "TABLE INDEX DROP ALTER ADD COLUMN NULL IS BETWEEN CASE WHEN THEN ELSE END DESC ASC WITH USE SHOW EXPLAIN BEGIN COMMIT "
     "ROLLBACK DISTINCT UNION ALL PRIMARY KEY REFERENCES DEFAULT TRUNCATE CONCURRENTLY"
 ).split()
 SQL = re.compile(
     r"(?P<comment>--.*)|(?P<string>'[^']*'|\"[^\"]*\")|(?P<number>\b\d+(?:\.\d+)?\b)"
-    rf"|(?P<keyword>\b(?:{'|'.join(WORDS)})\b)|(?P<function>\b[a-z_]+(?=\())"
+    rf"|(?P<keyword>\b(?:{'|'.join(SQL_WORDS)})\b)|(?P<function>\b[a-z_]+(?=\())"
 )
 
 
@@ -145,9 +172,10 @@ def code(lines, is_sql):
 
 
 class Page:
-    def __init__(self, name):
+    def __init__(self, manual, name):
+        self.manual = manual
         self.name = name
-        lines = (SOURCE / f"pages/{name}.md").read_text().rstrip().split("\n")
+        lines = (SOURCE / f"{manual.language}/{name}.md").read_text().rstrip().split("\n")
         self.title, self.line = lines[0].removeprefix("# "), lines[1]
         self.sections = [{"title": self.title, "id": "", "lines": []}]
         fenced = False
@@ -160,9 +188,29 @@ class Page:
             else:
                 self.sections[-1]["lines"].append(line)
 
+    def problem(self, text):
+        problems.append(f"{self.manual.language}/{self.name}: {text}")
+
+    def follow(self, english):
+        """Takes over the ids of the English page, so a link leads to the same place in both."""
+        if len(self.sections) != len(english.sections):
+            return self.problem(f"{len(self.sections)} sections, but {len(english.sections)} in English")
+        for mine, other in zip(self.sections, english.sections):
+            mine.update(id=other["id"], also=other["title"])
+            for what, pattern in (
+                ("pictures", r"^!\[.+\]\((.+)\)$"), ("keys", r"^key: (.+)"), ("samples", r"^(```)"), ("table rows", r"^(\|)"),
+                ("links", r"(?<!!)\[[^\]]+\]\(([^)]+)\)"), ("shortcuts", r"(\{[=\w][^}]*\})"), ("places", r"^(menu|where|for):"),
+            ):
+                found, wanted = (re.findall(pattern, "\n".join(one["lines"]), re.MULTILINE) for one in (mine, other))
+                # A sentence can name the same key or page twice in one language only.
+                if what in ("links", "shortcuts"):
+                    found, wanted = set(found), set(wanted)
+                if found != wanted:
+                    self.problem(f"other {what} in “{mine['title']}” than in English: {found} instead of {wanted}")
+
     def label(self, text):
-        if text.removesuffix("…") not in LABELS:
-            problem(self.name, f"the app has no “{text}”")
+        if text.removesuffix("…") not in LABELS[self.manual.language]:
+            self.problem(f"the app has no “{text}”")
         return html.escape(text)
 
     def command(self, id):
@@ -170,7 +218,7 @@ class Page:
             mac, _, other = id[1:].partition("|")
             return keys(mac, other or mac)
         if id not in COMMANDS or not any(COMMANDS[id][1:]):
-            problem(self.name, f"no shortcut {id}")
+            self.problem(f"no shortcut {id}")
             return ""
         return keys(*COMMANDS[id][1:])
 
@@ -178,7 +226,7 @@ class Page:
         if target.startswith("https:"):
             return f'<a href="{target}">{text}</a>'
         page, _, id = target.partition("#")
-        links.append((self.name, page or self.name, id))
+        self.manual.links.append((self, page or self.name, id))
         return f'<a href="{page + ".html" if page else ""}{"#" + id if id else ""}">{text}</a>'
 
     def inline(self, text):
@@ -205,7 +253,8 @@ class Page:
             return f"<p>{' '.join(self.command(id) for id in text.split())}</p>"
         if text.startswith("ripgrip > "):
             # Only macOS has a menu with the name of the app.
-            other = self.side("menu", text.replace("ripgrip", "File", 1)).replace("<p>", '<p class="pc">')
+            file = translated("File", self.manual.language)
+            other = self.side("menu", text.replace("ripgrip", file, 1)).replace("<p>", '<p class="pc">')
             return self.path(kind, text).replace("<p>", '<p class="mac">') + other
         return self.path(kind, text)
 
@@ -213,17 +262,17 @@ class Page:
         first, *rest = text.split(" > ")
         if kind == "menu":
             for one in rest:
-                if one.removesuffix("…") not in MENUS.get(first, ()):
-                    problem(self.name, f"no “{one}” in the menu {first}")
+                if one.removesuffix("…") not in MENUS[self.manual.language].get(first, ()):
+                    self.problem(f"no “{one}” in the menu {first}")
         else:
             rest = [self.label(one) for one in rest]
         return f"<p>{' <i>›</i> '.join([first, *rest])}</p>"
 
     def picture(self, alt, name):
-        file = TARGET / f"images/{name}.webp"
-        used.add(name)
+        file = self.manual.folder / f"images/{name}.webp"
+        self.manual.used.add(name)
         if not file.exists():
-            problem(self.name, f"no picture {name}")
+            self.problem(f"no picture {name}")
             return ""
         # The pictures have two pixels for each point, so they are sharp on every screen.
         bits = int.from_bytes(file.read_bytes()[21:25], "little")
@@ -244,7 +293,7 @@ class Page:
     def shortcuts(self):
         """All commands of one part of the app that have a key, from the tables of the app."""
         def rows(area):
-            made = [f"<tr><td>{html.escape(label)}</td><td>{keys(mac, other)}</td></tr>"
+            made = [f"<tr><td>{html.escape(translated(label, self.manual.language))}</td><td>{keys(mac, other)}</td></tr>"
                     for label, mac, other in KEYS[area].values() if mac or other]
             return f'<div class="table"><table class="keys"><tbody>{"".join(made)}</tbody></table></div>'
         return {area: rows(area) for area in KEYS}
@@ -263,7 +312,7 @@ class Page:
                 side.append(self.side(*found.groups()))
             elif found := re.fullmatch(r"!\[(.+)\]\((.+)\)", line):
                 if not out and self.sections[0]["lines"] is not lines:
-                    problem(self.name, f"the picture {found[2]} comes before the text")
+                    self.problem(f"the picture {found[2]} comes before the text")
                 out.append(self.picture(*found.groups()))
             elif line.startswith("```"):
                 while lines[at] != "```":
@@ -273,7 +322,7 @@ class Page:
             elif found := re.fullmatch(r"\{\{shortcuts (\w+)\}\}", line):
                 out.append(self.shortcuts()[found[1]])
             elif line == "{{contents}}":
-                out.append(contents_list())
+                out.append(self.manual.contents_list())
             else:
                 while at < len(lines) and lines[at] and not lines[at].startswith(("![", "```", "{{")):
                     at += 1
@@ -287,10 +336,10 @@ class Page:
                 elif line.startswith(": "):
                     out.append(f'<p class="note">{self.inline(" ".join(part)[2:])}</p>')
                 elif at - start > 1 and part[1].startswith(": "):
-                    term, id = line, re.sub(r"[^a-z0-9]+", "-", line.lower()).strip("-")
+                    term, _, id = line.partition(" #")
+                    id = id or re.sub(r"[^a-z0-9]+", "-", term.lower()).strip("-")
                     text = " ".join(part[1:])[2:]
-                    index.append([term, self.name, id, plain(self.inline(text)), self.title])
-                    ids.add((self.name, id))
+                    self.manual.enter(self, term, id, self.inline(text), self.title, id.replace("-", " "))
                     out.append(f'<dl><dt id="{id}">{self.inline(term)}</dt><dd>{self.inline(text)}</dd></dl>')
                 else:
                     out.append(f"<p>{self.inline(' '.join(part))}</p>")
@@ -302,10 +351,8 @@ class Page:
             side, body = self.blocks(section["lines"])
             body = re.sub(r"</dl>\s*<dl>", "", body)
             id = section["id"]
-            ids.add((self.name, id))
-            # The first page only lists the others, so it would be found for every word.
-            if self.name != "index":
-                index.append([section["title"], self.name, id, plain(body if number else self.line + " " + body), "" if not number else self.title])
+            text, above = (body, self.title) if number else (self.line + " " + body, "")
+            self.manual.enter(self, section["title"], id, text, above, section.get("also", ""))
             head = f"<h1>{self.inline(self.title)}</h1><p>{self.inline(self.line)}</p>" if not number else f"<h2>{self.inline(section['title'])}</h2>"
             head += f'<aside>{side}</aside>' if side else ""
             out.append(f'<section{f" id={chr(34)}{id}{chr(34)}" if id else ""}>{head}\n{body}</section>')
@@ -323,71 +370,82 @@ def plain(body):
 # All pages, with the list of contents beside them
 # ----------------------------------------------------------------------------
 
-def read_contents():
-    groups = []
-    for line in (SOURCE / "contents.txt").read_text().splitlines():
-        if line.startswith(" "):
-            groups[-1][1].append(Page(line.strip()))
-        elif line:
-            groups.append((line, []))
-    return groups
+class Manual:
+    def __init__(self, language):
+        self.language = language
+        self.folder = TARGET if language == "en" else TARGET / language
+        self.index, self.links, self.used, self.ids = [], [], set(), set()
+        self.home = Page(self, "index")
+        self.groups = []
+        for line in (SOURCE / "contents.txt").read_text().splitlines():
+            if line.startswith(" "):
+                self.groups[-1][1].append(Page(self, line.strip()))
+            elif line:
+                self.groups.append((dict(zip(WORDS, line.split(" | ")))[language], []))
+        self.pages = [self.home, *(page for _, group in self.groups for page in group)]
+
+    def enter(self, page, title, id, text, above, also):
+        """Makes a section known to the search and to links."""
+        self.ids.add((page.name, id))
+        # The first page only lists the others, so it would be found for every word.
+        if page is not self.home:
+            # Many look for the English word, also in another language.
+            self.index.append([title, page.name, id, plain(text), above, *([also.lower()] if self.language != "en" else [])])
+
+    def contents_list(self):
+        out = []
+        for title, pages in self.groups:
+            rows = "".join(f'<dt><a href="{page.name}.html">{page.title}</a></dt><dd>{page.inline(page.line)}</dd>' for page in pages)
+            out.append(f'<div class="group"><h2>{title}</h2><dl>{rows}</dl></div>')
+        return "\n".join(out)
+
+    def navigation(self, now):
+        out = []
+        for title, pages in self.groups:
+            rows = ""
+            for page in pages:
+                here = page is now
+                below = "".join(f'<li><a href="#{section["id"]}">{section["title"]}</a></li>' for section in page.sections[1:]) if here else ""
+                rows += (f'<li><a href="{page.name}.html"{" aria-current=page" if here else ""}>{page.title}</a>'
+                         f"{f'<ul>{below}</ul>' if below else ''}</li>")
+            out.append(f"<h2>{title}</h2><ul>{rows}</ul>")
+        return "\n".join(out)
+
+    def write(self):
+        words = WORDS[self.language]
+        is_english = self.language == "en"
+        for before, page, after in zip([None, *self.pages], self.pages, [*self.pages[1:], None]):
+            near = (f'<a href="{before.name}.html" rel="prev">{before.title}</a>' if before else "<span></span>") + (
+                f'<a href="{after.name}.html" rel="next">{after.title}</a>' if after else "")
+            values = {
+                **words, "lang": self.language, "up": "" if is_english else "../", "near": near,
+                "title": html.escape(words["manual"] if page is self.home else f"{page.title} – {words['manual']}"),
+                "description": html.escape(plain(page.inline(page.line))), "navigation": self.navigation(page),
+                "other-lang": "ko" if is_english else "en", "other-page": f"{'ko' if is_english else '..'}/{page.name}.html",
+                "body": page.render(),
+            }
+            made = re.sub(r"\{\{([a-z-]+)\}\}", lambda found: values[found[1]], FRAME)
+            seen = re.findall(r' id="([^"]+)"', made)
+            for id in {id for id in seen if seen.count(id) > 1}:
+                page.problem(f"the id {id} is there twice, so links to it lead to the wrong place")
+            (self.folder / f"{page.name}.html").write_text(made)
+        index = json.dumps(self.index, ensure_ascii=False, separators=(",", ":"))
+        (self.folder / "search.js").write_text(f"const INDEX = {index};\n")
+
+        for page, target, id in self.links:
+            if (target, id) not in self.ids:
+                page.problem(f"the link {target}#{id} leads nowhere")
+        for file in sorted((self.folder / "images").glob("*.webp")):
+            if file.stem.removesuffix("-dark") not in self.used:
+                problems.append(f"{self.language}: the picture {file.name} is not used")
+        words = sum(len(entry[3].split()) for entry in self.index)
+        print(f"{self.language}: {len(self.pages)} pages, {words} words, {len(self.used)} pictures")
 
 
-def contents_list():
-    out = []
-    for title, pages in groups:
-        rows = "".join(f'<dt><a href="{page.name}.html">{page.title}</a></dt><dd>{page.inline(page.line)}</dd>' for page in pages)
-        out.append(f'<div class="group"><h2>{title}</h2><dl>{rows}</dl></div>')
-    return "\n".join(out)
-
-
-def navigation(now):
-    out = []
-    for title, pages in groups:
-        rows = ""
-        for page in pages:
-            here = page is now
-            below = "".join(f'<li><a href="#{section["id"]}">{section["title"]}</a></li>' for section in page.sections[1:]) if here else ""
-            rows += (f'<li><a href="{page.name}.html"{" aria-current=page" if here else ""}>{page.title}</a>'
-                     f"{f'<ul>{below}</ul>' if below else ''}</li>")
-        out.append(f"<h2>{title}</h2><ul>{rows}</ul>")
-    return "\n".join(out)
-
-
-FRAME = (SOURCE / "page.html").read_text()
-index, links, used, ids = [], [], set(), set()
-groups = read_contents()
-pages = [page for _, group in groups for page in group]
-home = Page("index")
-
-for place, page in enumerate([home, *pages]):
-    around = [home, *pages, None]
-    before, after = around[place - 1] if place else None, around[place + 1]
-    near = (f'<a href="{before.name}.html" rel="prev">{before.title}</a>' if before else "<span></span>") + (
-        f'<a href="{after.name}.html" rel="next">{after.title}</a>' if after else "")
-    title = TITLE if page is home else f"{page.title} – {TITLE}"
-    made = FRAME
-    for name, value in (
-        ("title", html.escape(title)), ("description", html.escape(plain(page.inline(page.line)))), ("name", page.name),
-        ("navigation", navigation(page)), ("near", near), ("body", page.render()),
-    ):
-        made = made.replace("{{" + name + "}}", value)
-    seen = re.findall(r' id="([^"]+)"', made)
-    for id in {id for id in seen if seen.count(id) > 1}:
-        problem(page.name, f"the id {id} is there twice, so links to it lead to the wrong place")
-    (TARGET / f"{page.name}.html").write_text(made)
-
-(TARGET / "search.js").write_text("const INDEX = " + json.dumps(index, ensure_ascii=False, separators=(",", ":")) + ";\n")
-
-for page, target, id in links:
-    if (target, id) not in ids:
-        problem(page, f"the link {target}#{id} leads nowhere")
-for file in sorted((TARGET / "images").glob("*.webp")):
-    name = file.stem.removesuffix("-dark")
-    if name not in used:
-        problem("images", f"{file.name} is not used")
-for text in problems:
-    print(text)
-words = sum(len(entry[3].split()) for entry in index)
-print(f"{len(pages) + 1} pages, {words} words, {len(used)} pictures, {len(problems)} problems")
+english, korean = Manual("en"), Manual("ko")
+for mine, other in zip(korean.pages, english.pages):
+    mine.follow(other)
+english.write()
+korean.write()
+print("\n".join([*problems, f"{len(problems)} problems"]))
 sys.exit(bool(problems))

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>쿼리 콘솔 – ripgrip 설명서</title>
+<meta name="description" content="데이터 소스에 딸린 SQL 작성 공간입니다. 쓰는 동안 저장되고, 다시 켜도 그대로 있습니다.">
+<link rel="alternate" hreflang="en" href="../console.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">본문으로 건너뛰기</a>
+<nav aria-label="ripgrip 설명서">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip 설명서</a>
+<a class="language" href="../console.html" lang="en" hreflang="en">English</a>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">목차</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="검색" aria-label="설명서에서 검색" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="찾은 내용이 없습니다" hidden></div>
+<div id="nav-pages">
+<h2>시작</h2><ul><li><a href="start.html">처음 시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html" aria-current=page>쿼리 콘솔</a><ul><li><a href="#run">실행</a></li><li><a href="#results">결과</a></li><li><a href="#below">문장 아래에 결과 보기</a></li><li><a href="#transactions">트랜잭션</a></li><li><a href="#session-and-schema">세션과 스키마</a></li><li><a href="#parameters">매개변수</a></li><li><a href="#history">기록</a></li><li><a href="#output">출력</a></li></ul></li><li><a href="editor.html">SQL 편집기</a></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">실수 막기와 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
+<h2>데이터</h2><ul><li><a href="tables.html">테이블</a></li><li><a href="editing.html">데이터 수정</a></li><li><a href="charts.html">차트, 지도, 컬럼 요약</a></li><li><a href="import-export.html">가져오기와 내보내기</a></li><li><a href="test-data.html">테스트 데이터</a></li></ul>
+<h2>구조</h2><ul><li><a href="schemas.html">테이블과 스키마</a></li><li><a href="compare.html">비교</a></li><li><a href="diagrams.html">다이어그램</a></li><li><a href="permissions.html">사용자와 권한</a></li></ul>
+<h2>서버</h2><ul><li><a href="status.html">서버 상태</a></li><li><a href="check.html">데이터베이스 점검</a></li></ul>
+<h2>다른 데이터베이스</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>앱</h2><ul><li><a href="window.html">창, 탭, 화면 나누기</a></li><li><a href="search.html">찾기</a></li><li><a href="files.html">파일</a></li><li><a href="settings.html">설정</a></li><li><a href="mcp.html">MCP 서버</a></li></ul>
+<h2>참고</h2><ul><li><a href="shortcuts.html">단축키</a></li><li><a href="databases.html">지원하는 데이터베이스</a></li><li><a href="glossary.html">용어</a></li></ul>
+<p class="switch">단축키 표시 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>쿼리 콘솔</h1><p>데이터 소스에 딸린 SQL 작성 공간입니다. 쓰는 동안 저장되고, 다시 켜도 그대로 있습니다.</p>
+<picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="문장 세 개를 실행한 콘솔. 하나는 오류" loading="lazy"></picture></section>
+<section id="run"><h2>실행</h2><aside><p>실행 <i>›</i> 실행 또는 반영</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
+<p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> 키는 커서가 있는 문장이나 선택한 부분을 실행합니다. 무엇이 실행될지는 초록 테두리로 미리 보입니다.</p>
+<p>실행한 문장 앞에는 결과 표시가, 뒤에는 걸린 시간이 붙습니다. 실패한 문장의 표시에 마우스를 올리면 오류가 보입니다. 문장을 수정하면 둘 다 사라집니다.</p>
+<p>서브쿼리 안에서는 어느 쪽을 실행할지 묻습니다.</p>
+<picture><source srcset="images/console-choose-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-choose.webp" width="740" height="240" alt="서브쿼리와 전체 문장 중에서 고르기" loading="lazy"></picture>
+<p>묻지 않게 하려면 <b>설정</b> &gt; <b>SQL 편집기</b>에서 전체 문장, 가장 안쪽 쿼리, 커서부터 끝까지, 전체 텍스트 중 하나로 정하세요.</p>
+<p>초록 화살표 옆의 네모 버튼은 쿼리를 멈춥니다.</p></section>
+<section id="results"><h2>결과</h2>
+<p>쿼리마다 아래에 탭이 생기고, 테이블 이름이 붙습니다. 쿼리 위에 주석을 쓰면 그 주석이 탭 이름이 됩니다.</p>
+<pre><code><span class="c">-- 7월 이후 우수 고객</span>
+<span class="frame"><span class="k">SELECT</span> customer_id, <span class="f">sum</span>(total)
+<span class="k">FROM</span> orders
+<span class="k">WHERE</span> created_at &gt;= <span class="s">'2026-07-01'</span>
+<span class="k">GROUP</span> <span class="k">BY</span> customer_id;<i class="caret"></i></span></code></pre>
+<p>다시 실행하면 결과가 바뀝니다. 남겨 두려면 탭을 우클릭해서 <b>탭 고정</b>을, 따로 떼어 내려면 <b>새 탭에서 열기</b>를 고르세요. <b>비교</b>는 다른 결과와 다른 점을 보여 줍니다.</p>
+<p>테이블 하나를 읽고 기본 키가 들어 있는 결과는 <a href="editing.html">바로 수정</a>할 수 있습니다.</p></section>
+<section id="below"><h2>문장 아래에 결과 보기</h2><aside><p>실행 <i>›</i> 문장 바로 아래에 결과 보기</p></aside>
+<p>노트북처럼 결과를 10행까지 문장 바로 아래에 보여 줍니다. 모서리의 버튼을 누르면 아래 패널로 옮깁니다.</p>
+<picture><source srcset="images/console-below-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-below.webp" width="660" height="574" alt="쿼리 두 개와 각각의 결과" loading="lazy"></picture></section>
+<section id="transactions"><h2>트랜잭션</h2>
+<p><b>커밋: 자동</b>이면 문장마다 바로 커밋합니다. <b>커밋: 수동</b>으로 바꾸면 체크 표시를 누를 때까지 확정되지 않습니다. 그 옆의 화살표는 모두 롤백합니다. 트랜잭션을 열어 둔 채 잊으면 알려 줍니다.</p></section>
+<section id="session-and-schema"><h2>세션과 스키마</h2>
+<p>오른쪽 위 목록에서 스키마를 고르면, 앞에 스키마를 쓰지 않은 이름은 그 스키마에서 찾습니다. <code>USE</code>와 <code>SET search_path</code>로도 바뀝니다.</p>
+<p>데이터 소스 이름을 누르면 다른 데이터 소스로 바꾸거나, 다른 콘솔의 세션에 들어갈 수 있습니다. 세션이 같은 콘솔끼리는 임시 테이블과 트랜잭션을 함께 씁니다.</p></section>
+<section id="parameters"><h2>매개변수</h2>
+<p><code>:name</code>, <code>?</code>, <code>$1</code>이 있는 쿼리는 실행할 때 값을 묻습니다. 다음에는 마지막 값이 채워져 있습니다.</p>
+<picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="매개변수 두 개와 값이 들어간 쿼리" loading="lazy"></picture>
+<p>따옴표는 알아서 붙습니다. <code>now()</code> 같은 식을 넣으려면 <b>SQL</b>에 체크하세요. <code>${name}</code> 같은 다른 형식은 설정에 예를 추가하면 됩니다.</p></section>
+<section id="history"><h2>기록</h2><aside><p>실행 <i>›</i> 쿼리 기록</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
+<p>이 데이터 소스에서 실행한 모든 쿼리가 최근 순으로 나옵니다. <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 키를 누르면 콘솔에 들어갑니다.</p>
+<picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="지난 쿼리와 미리 보기" loading="lazy"></picture></section>
+<section id="output"><h2>출력</h2>
+<p><b>출력</b> 탭에는 실행한 문장, 걸린 시간, 행 수, 서버 메시지가 쌓입니다. ripgrip이 스스로 보낸 쿼리까지 보려면 <b>실행</b> 메뉴의 <b>SQL 로그</b>를 여세요.</p></section>
+<footer><a href="explorer.html" rel="prev">데이터베이스 탐색기</a><a href="editor.html" rel="next">SQL 편집기</a></footer>
+</main>
+</body>
+</html>

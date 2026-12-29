@@ -15,6 +15,9 @@ document.addEventListener("DOMContentLoaded", () => {
   for (const button of document.querySelectorAll(".switch button")) {
     button.onclick = () => { root.dataset.keys = button.value; remember(button.value) };
   }
+  // The other language has the same sections.
+  const language = nav.querySelector(".language");
+  language.onclick = () => { language.hash = location.hash };
   open.onclick = () => {
     const isOpen = nav.toggleAttribute("data-open");
     open.setAttribute("aria-expanded", isOpen);
@@ -56,8 +59,8 @@ document.addEventListener("DOMContentLoaded", () => {
     // "indexes" also finds "index", and "patterns" finds "pattern".
     const words = text.toLowerCase().split(/\s+/).filter(Boolean).map((word) => word.replace(/(?<=\w{3})(?<=x|sh|ch)es$|(?<=\w{3})(?<!s)s$/, ""));
     const hits = [];
-    for (const [title, page, id, body, above] of INDEX) {
-      const [name, all] = [title.toLowerCase(), `${title} ${above} ${body}`.toLowerCase()];
+    for (const [title, page, id, body, above, also = ""] of INDEX) {
+      const [name, all] = [title.toLowerCase(), `${title} ${above} ${body} ${also}`.toLowerCase()];
       if (!words.every((word) => all.includes(word))) continue;
       let score = 0;
       for (const word of words) {
@@ -96,7 +99,7 @@ document.addEventListener("DOMContentLoaded", () => {
       link.onclick = () => { search.value = ""; search.oninput(); nav.removeAttribute("data-open") };
       return link;
     }));
-    if (words.length && !hits.length) found.textContent = "Nothing found";
+    if (words.length && !hits.length) found.textContent = found.dataset.nothing;
   };
 
   search.onkeydown = (event) => {

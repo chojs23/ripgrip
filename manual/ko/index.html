@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ripgrip 설명서</title>
+<meta name="description" content="ripgrip은 macOS, Windows, Linux에서 쓰는 데이터베이스 클라이언트입니다. SQL을 쓰고, 테이블을 보고 수정하고, 서버 상태를 확인합니다.">
+<link rel="alternate" hreflang="en" href="../index.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">본문으로 건너뛰기</a>
+<nav aria-label="ripgrip 설명서">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip 설명서</a>
+<a class="language" href="../index.html" lang="en" hreflang="en">English</a>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">목차</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="검색" aria-label="설명서에서 검색" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="찾은 내용이 없습니다" hidden></div>
+<div id="nav-pages">
+<h2>시작</h2><ul><li><a href="start.html">처음 시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html">SQL 편집기</a></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">실수 막기와 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
+<h2>데이터</h2><ul><li><a href="tables.html">테이블</a></li><li><a href="editing.html">데이터 수정</a></li><li><a href="charts.html">차트, 지도, 컬럼 요약</a></li><li><a href="import-export.html">가져오기와 내보내기</a></li><li><a href="test-data.html">테스트 데이터</a></li></ul>
+<h2>구조</h2><ul><li><a href="schemas.html">테이블과 스키마</a></li><li><a href="compare.html">비교</a></li><li><a href="diagrams.html">다이어그램</a></li><li><a href="permissions.html">사용자와 권한</a></li></ul>
+<h2>서버</h2><ul><li><a href="status.html">서버 상태</a></li><li><a href="check.html">데이터베이스 점검</a></li></ul>
+<h2>다른 데이터베이스</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>앱</h2><ul><li><a href="window.html">창, 탭, 화면 나누기</a></li><li><a href="search.html">찾기</a></li><li><a href="files.html">파일</a></li><li><a href="settings.html">설정</a></li><li><a href="mcp.html">MCP 서버</a></li></ul>
+<h2>참고</h2><ul><li><a href="shortcuts.html">단축키</a></li><li><a href="databases.html">지원하는 데이터베이스</a></li><li><a href="glossary.html">용어</a></li></ul>
+<p class="switch">단축키 표시 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>ripgrip 설명서</h1><p>ripgrip은 macOS, Windows, Linux에서 쓰는 데이터베이스 클라이언트입니다. SQL을 쓰고, 테이블을 보고 수정하고, 서버 상태를 확인합니다.</p>
+<picture><source srcset="images/overview-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/overview.webp" width="1040" height="622" alt="기본 창. 데이터베이스 탐색기, 콘솔과 그 결과" loading="lazy"></picture>
+<div class="group"><h2>시작</h2><dl><dt><a href="start.html">처음 시작하기</a></dt><dd>설치부터 첫 쿼리 결과까지.</dd><dt><a href="data-sources.html">데이터 소스</a></dt><dd>저장해 둔 연결입니다. 어디에 누구로 접속하는지, 얼마나 조심해서 다룰지를 정합니다.</dd><dt><a href="explorer.html">데이터베이스 탐색기</a></dt><dd>왼쪽 트리입니다. 데이터베이스마다 테이블, 컬럼, 키, 인덱스, 루틴이 들어 있습니다.</dd></dl></div>
+<div class="group"><h2>SQL</h2><dl><dt><a href="console.html">쿼리 콘솔</a></dt><dd>데이터 소스에 딸린 SQL 작성 공간입니다. 쓰는 동안 저장되고, 다시 켜도 그대로 있습니다.</dd><dt><a href="editor.html">SQL 편집기</a></dt><dd>자동 완성, 검사, 편집 단축키. 연결된 데이터베이스의 테이블과 그 서버의 SQL 문법에 맞춰 동작합니다.</dd><dt><a href="plans.html">실행 계획</a></dt><dd>서버가 쿼리의 행을 어떻게 가져오는지, 왜 그만큼 걸리는지 보여 줍니다.</dd><dt><a href="safe-changes.html">실수 막기와 되돌리기</a></dt><dd>엉뚱한 것을 바꾸지 않게 막고, 바꿨을 때는 되돌립니다.</dd><dt><a href="debugger.html">디버거</a></dt><dd>PL/pgSQL 함수를 한 줄씩 실행하면서 변수를 봅니다.</dd></dl></div>
+<div class="group"><h2>데이터</h2><dl><dt><a href="tables.html">테이블</a></dt><dd>탐색기에서 테이블을 더블클릭하면 행이 500개씩 나옵니다.</dd><dt><a href="editing.html">데이터 수정</a></dt><dd>바꾼 내용은 반영할 때까지 창 안에만 있습니다. 반영하면 전부 저장되거나, 하나도 저장되지 않습니다.</dd><dt><a href="charts.html">차트, 지도, 컬럼 요약</a></dt><dd>쿼리를 쓰지 않고 테이블에 무엇이 들었는지 봅니다.</dd><dt><a href="import-export.html">가져오기와 내보내기</a></dt><dd>데이터베이스와 파일 사이, 또는 데이터베이스끼리 데이터를 옮깁니다.</dd><dt><a href="test-data.html">테스트 데이터</a></dt><dd>테이블의 타입과 제약에 맞는 가짜 행을 채웁니다.</dd></dl></div>
+<div class="group"><h2>구조</h2><dl><dt><a href="schemas.html">테이블과 스키마</a></dt><dd>창에서 구조를 만들고 바꿉니다. 실행하기 전에 SQL이 보입니다.</dd><dt><a href="compare.html">비교</a></dt><dd>스키마, 테이블, 결과, 텍스트를 둘씩 비교하고, 차이를 없애는 SQL을 만듭니다.</dd><dt><a href="diagrams.html">다이어그램</a></dt><dd>테이블을 상자로, 외래 키를 선으로 보여 줍니다.</dd><dt><a href="permissions.html">사용자와 권한</a></dt><dd>누가 무엇을 할 수 있는지 보고 바꿉니다.</dd></dl></div>
+<div class="group"><h2>서버</h2><dl><dt><a href="status.html">서버 상태</a></dt><dd>서버가 지금 무엇을 하는지, 누가 접속했는지, 누가 누구를 기다리는지 봅니다.</dd><dt><a href="check.html">데이터베이스 점검</a></dt><dd>구조에서 흔한 문제를 찾고, 고치는 문장을 만들어 줍니다.</dd></dl></div>
+<div class="group"><h2>다른 데이터베이스</h2><dl><dt><a href="mongodb.html">MongoDB</a></dt><dd>컬렉션은 테이블처럼 보이고, 콘솔에서는 Mongo 셸 명령을 씁니다.</dd><dt><a href="redis.html">Redis</a></dt><dd>키를 트리로 보고, 값은 바로 옆에서 봅니다.</dd><dt><a href="dynamodb.html">DynamoDB</a></dt><dd>테이블과 항목을 보고, 콘솔에서는 PartiQL을 씁니다.</dd></dl></div>
+<div class="group"><h2>앱</h2><dl><dt><a href="window.html">창, 탭, 화면 나누기</a></dt><dd>작업 화면을 내게 맞게 배치합니다.</dd><dt><a href="search.html">찾기</a></dt><dd>무엇을 아는지에 따라 찾는 방법이 네 가지 있습니다.</dd><dt><a href="files.html">파일</a></dt><dd>폴더에 있는 스크립트, 그리고 지금까지 쓴 내용의 이전 버전.</dd><dt><a href="settings.html">설정</a></dt><dd>모양, 동작, 단축키를 바꿉니다.</dd><dt><a href="mcp.html">MCP 서버</a></dt><dd>Claude Code나 Cursor 같은 AI 도구가 ripgrip을 거쳐 데이터베이스를 읽게 합니다.</dd></dl></div>
+<div class="group"><h2>참고</h2><dl><dt><a href="shortcuts.html">단축키</a></dt><dd>기본 단축키입니다. <a href="settings.html#shortcuts">설정</a>에서 모두 바꿀 수 있습니다.</dd><dt><a href="databases.html">지원하는 데이터베이스</a></dt><dd>데이터베이스마다 되는 기능.</dd><dt><a href="glossary.html">용어</a></dt><dd>이 설명서와 ripgrip에서 쓰는 말.</dd></dl></div></section>
+<footer><span></span><a href="start.html" rel="next">처음 시작하기</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko" data-keys="mac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQL 편집기 – ripgrip 설명서</title>
+<meta name="description" content="자동 완성, 검사, 편집 단축키. 연결된 데이터베이스의 테이블과 그 서버의 SQL 문법에 맞춰 동작합니다.">
+<link rel="alternate" hreflang="en" href="../editor.html">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<script src="../manual.js"></script>
+<script src="search.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main-text">본문으로 건너뛰기</a>
+<nav aria-label="ripgrip 설명서">
+<div class="top">
+<a class="home" href="index.html"><img src="../icon.svg" width="26" height="26" alt="">ripgrip 설명서</a>
+<a class="language" href="../editor.html" lang="en" hreflang="en">English</a>
+<button type="button" id="nav-open" aria-expanded="false" aria-controls="nav-list">목차</button>
+</div>
+<div id="nav-list">
+<input id="nav-search" type="search" placeholder="검색" aria-label="설명서에서 검색" autocomplete="off" spellcheck="false">
+<div id="nav-found" role="status" data-nothing="찾은 내용이 없습니다" hidden></div>
+<div id="nav-pages">
+<h2>시작</h2><ul><li><a href="start.html">처음 시작하기</a></li><li><a href="data-sources.html">데이터 소스</a></li><li><a href="explorer.html">데이터베이스 탐색기</a></li></ul>
+<h2>SQL</h2><ul><li><a href="console.html">쿼리 콘솔</a></li><li><a href="editor.html" aria-current=page>SQL 편집기</a><ul><li><a href="#completion">자동 완성</a></li><li><a href="#templates">문장 틀</a></li><li><a href="#checks">검사와 고치기</a></li><li><a href="#look-up">정보 보기와 이동</a></li><li><a href="#format">정렬</a></li><li><a href="#lines">빠르게 편집하기</a></li><li><a href="#long-scripts">긴 스크립트</a></li></ul></li><li><a href="plans.html">실행 계획</a></li><li><a href="safe-changes.html">실수 막기와 되돌리기</a></li><li><a href="debugger.html">디버거</a></li></ul>
+<h2>데이터</h2><ul><li><a href="tables.html">테이블</a></li><li><a href="editing.html">데이터 수정</a></li><li><a href="charts.html">차트, 지도, 컬럼 요약</a></li><li><a href="import-export.html">가져오기와 내보내기</a></li><li><a href="test-data.html">테스트 데이터</a></li></ul>
+<h2>구조</h2><ul><li><a href="schemas.html">테이블과 스키마</a></li><li><a href="compare.html">비교</a></li><li><a href="diagrams.html">다이어그램</a></li><li><a href="permissions.html">사용자와 권한</a></li></ul>
+<h2>서버</h2><ul><li><a href="status.html">서버 상태</a></li><li><a href="check.html">데이터베이스 점검</a></li></ul>
+<h2>다른 데이터베이스</h2><ul><li><a href="mongodb.html">MongoDB</a></li><li><a href="redis.html">Redis</a></li><li><a href="dynamodb.html">DynamoDB</a></li></ul>
+<h2>앱</h2><ul><li><a href="window.html">창, 탭, 화면 나누기</a></li><li><a href="search.html">찾기</a></li><li><a href="files.html">파일</a></li><li><a href="settings.html">설정</a></li><li><a href="mcp.html">MCP 서버</a></li></ul>
+<h2>참고</h2><ul><li><a href="shortcuts.html">단축키</a></li><li><a href="databases.html">지원하는 데이터베이스</a></li><li><a href="glossary.html">용어</a></li></ul>
+<p class="switch">단축키 표시 <button type="button" value="mac">macOS</button> <button type="button" value="pc">Windows, Linux</button></p>
+</div>
+</div>
+</nav>
+<main id="main-text">
+<section><h1>SQL 편집기</h1><p>자동 완성, 검사, 편집 단축키. 연결된 데이터베이스의 테이블과 그 서버의 SQL 문법에 맞춰 동작합니다.</p>
+</section>
+<section id="completion"><h2>자동 완성</h2><aside><p><kbd class="mac">⌃ Space</kbd><kbd class="pc">Ctrl+Space</kbd></p></aside>
+<p>치는 동안 목록이 뜹니다. <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 또는 <kbd>Tab</kbd> 키로 고르고, 화살표나 <kbd class="mac">⌃N</kbd><kbd class="pc">Ctrl+N</kbd> <kbd class="mac">⌃P</kbd><kbd class="pc">Ctrl+P</kbd> 키로 움직입니다.</p>
+<picture><source srcset="images/completion-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/completion.webp" width="660" height="400" alt="JOIN 뒤에 나오는 조인 목록" loading="lazy"></picture>
+<p>이름과 키워드 말고도 이런 것이 나옵니다.</p>
+<ul><li>외래 키로 만든 조인 전체</li><li>별칭과 점 뒤에 모든 컬럼</li><li><code>INSERT INTO customers</code> 뒤에 행 전체</li><li><code>USE</code> 뒤에 데이터베이스</li></ul></section>
+<section id="templates"><h2>문장 틀</h2><aside><p>코드 <i>›</i> 문장 틀</p></aside>
+<p><code>sel</code>을 치고 목록에서 고르면 <code>SELECT * FROM</code>이 들어갑니다. <kbd>Tab</kbd> 키로 다음 빈칸으로 갑니다.</p>
+<picture><source srcset="images/templates-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/templates.webp" width="860" height="492" alt="문장 틀 목록" loading="lazy"></picture>
+<p>직접 만들려면 SQL을 선택하고 <b>코드</b> 메뉴에서 <b>문장 틀로 저장</b>을 고릅니다. 빈칸은 <code>${name}</code>으로 쓰고, 선택한 텍스트가 들어갈 자리는 <code>${selected}</code>로 씁니다.</p>
+<p>이름 뒤에 붙여 쓰는 틀도 있습니다. <code>orders.from</code>은 <code>SELECT * FROM orders</code>가 되고, <code>total.between</code>은 조건이 됩니다.</p>
+<div class="table"><table><thead><tr><th>어디 뒤에</th><th>문장 틀</th></tr></thead><tbody><tr><td>테이블</td><td><code>from</code> <code>cfrom</code> <code>afrom</code> <code>count</code> <code>where</code> <code>join</code> <code>insert</code> <code>update</code> <code>delete</code></td></tr><tr><td>컬럼</td><td><code>cast</code> <code>coalesce</code> <code>isnull</code> <code>notnull</code> <code>in</code> <code>between</code> <code>count</code></td></tr></tbody></table></div></section>
+<section id="checks"><h2>검사와 고치기</h2><aside><p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> <kbd>F2</kbd></p></aside>
+<p>물결 밑줄이 문제입니다. 없는 이름, <code>= NULL</code>, <code>WHERE</code> 없는 <code>DELETE</code> 등 38가지를 찾습니다. <kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> 키를 누르면 고치는 방법이 나오고, <kbd>F2</kbd> 키를 누르면 다음 문제로 갑니다.</p>
+<picture><source srcset="images/editor-fixes-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/editor-fixes.webp" width="660" height="200" alt="틀린 이름과 바꿀 이름" loading="lazy"></picture>
+<p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> 키는 문제가 없는 곳에서도 씁니다. <code>*</code>를 모든 컬럼으로 바꾸고, 서브쿼리를 <code>WITH</code>로 옮기고, 이어진 <code>OR</code>를 <code>IN</code>으로 바꿉니다.</p>
+<p>필요 없는 검사는 <b>설정</b> &gt; <b>SQL 검사</b>에서 끕니다. 열린 탭의 문제는 <b>문제</b> 패널에 모두 나옵니다.</p></section>
+<section id="look-up"><h2>정보 보기와 이동</h2><aside><p><kbd>F1</kbd> <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd></p></aside>
+<p>이름에 마우스를 올리거나 <kbd>F1</kbd> 키를 누르면 테이블의 컬럼, 컬럼의 타입, 함수의 인수가 보입니다. <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> 키는 정의한 곳으로 가고, <kbd>F4</kbd> 키는 테이블 데이터를 엽니다.</p>
+<p><kbd class="mac">⌥F7</kbd><kbd class="pc">Alt+F7</kbd> 키는 같은 이름이 나오는 다음 자리로 갑니다. <kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> 키는 문장 안의 별칭, 컬럼, 테이블 이름을 한꺼번에 바꿉니다. 데이터베이스는 바뀌지 않습니다.</p></section>
+<section id="format"><h2>정렬</h2><aside><p>코드 <i>›</i> SQL 정렬</p><p><kbd class="mac">⌥⌘L</kbd><kbd class="pc">Ctrl+Alt+L</kbd></p></aside>
+<pre><code>select id,total from orders where status=<span class="s">'paid'</span> and total&gt;<span class="n">100</span></code></pre>
+<p>정렬하면 이렇게 됩니다.</p>
+<pre><code><span class="k">SELECT</span> id, total
+<span class="k">FROM</span> orders
+<span class="k">WHERE</span> status = <span class="s">'paid'</span> <span class="k">AND</span> total &gt; <span class="n">100</span></code></pre>
+<picture><source srcset="images/settings-format-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-format.webp" width="1000" height="622" alt="설정의 SQL 정렬 방식" loading="lazy"></picture>
+<p>설정에 옵션이 19개 있고, 바꿀 때마다 예제가 함께 바뀝니다.</p></section>
+<section id="lines"><h2>빠르게 편집하기</h2>
+<div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>줄이나 선택한 부분 복제</td></tr><tr><td><kbd class="mac">⇧⌘K</kbd><kbd class="pc">Ctrl+Shift+K</kbd></td><td>줄 삭제</td></tr><tr><td><kbd class="mac">⌥⇧↑</kbd><kbd class="pc">Alt+Shift+Up</kbd> <kbd class="mac">⌥⇧↓</kbd><kbd class="pc">Alt+Shift+Down</kbd></td><td>줄 이동</td></tr><tr><td><kbd class="mac">⌘/</kbd><kbd class="pc">Ctrl+/</kbd></td><td>주석으로 바꾸기, 다시 풀기</td></tr><tr><td><kbd class="mac">⌃G</kbd><kbd class="pc">Alt+J</kbd></td><td>같은 단어를 하나 더 선택. 커서가 여러 개 생깁니다</td></tr><tr><td><kbd class="mac">⇧⌘8</kbd><kbd class="pc">Alt+Shift+Insert</kbd></td><td>세로로 블록 선택</td></tr><tr><td><kbd class="mac">⌥↑</kbd><kbd class="pc">Alt+Up</kbd> <kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>단어, 조건, 절, 문장 순으로 선택 넓히기와 좁히기</td></tr><tr><td><kbd class="mac">⌥⌘T</kbd><kbd class="pc">Ctrl+Alt+T</kbd></td><td>선택한 부분을 <code>coalesce( )</code>나 <code>CASE</code> 등으로 감싸기</td></tr><tr><td><kbd class="mac">⇧⌘V</kbd><kbd class="pc">Ctrl+Shift+V</kbd></td><td>전에 복사한 것 붙여 넣기</td></tr></tbody></table></div></section>
+<section id="long-scripts"><h2>긴 스크립트</h2>
+<p><kbd class="mac">⌘F12</kbd><kbd class="pc">Ctrl+F12</kbd> 키는 스크립트의 모든 문장을 목록으로 보여 주고, <kbd class="mac">⌥Page Down</kbd><kbd class="pc">Alt+Page Down</kbd> 키는 다음 문장으로 갑니다. 줄 옆 화살표를 누르면 접힙니다. <code>-- region</code>과 <code>-- endregion</code> 사이는 한 덩어리로 접힙니다.</p></section>
+<footer><a href="console.html" rel="prev">쿼리 콘솔</a><a href="plans.html" rel="next">실행 계획</a></footer>
+</main>
+</body>
+</html>
