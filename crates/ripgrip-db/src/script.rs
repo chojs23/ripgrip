@@ -1,6 +1,11 @@
-//! Runs an SQL file of any size, such as a dump.
+//! Runs SQL files of any size, such as a dump.
 
-use std::{collections::VecDeque, fs::File, io::Read, path::PathBuf};
+use std::{
+    collections::VecDeque,
+    fs::File,
+    io::Read,
+    path::{Path, PathBuf},
+};
 
 use encoding_rs_io::DecodeReaderBytesBuilder;
 use ripgrip_sql::{Dialect, Splitter, tokenize};
@@ -12,22 +17,21 @@ use crate::{
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Script {
-    pub path: PathBuf,
+    /// One after the other.
+    pub paths: Vec<PathBuf>,
     /// Where names without a schema belong. Without it, the connection decides.
     pub schema: Option<String>,
     /// Goes on after a statement that has failed, as `psql` does.
     pub keep_going: bool,
 }
 
-impl Script {
-    /// The first lines, to show what is in the file.
-    pub fn start(&self) -> Result<String> {
-        let mut reader = Reader::open(self, Dialect::Postgres)?;
-        reader.read(START)?;
-        // The last line can be cut in two.
-        let end = if reader.is_end { reader.text.len() } else { reader.text.rfind('\n').unwrap_or(START / 4) };
-        Ok(reader.text.chars().take(end).collect())
-    }
+/// The first lines, to show what is in a file.
+pub fn start(path: &Path) -> Result<String> {
+    let mut reader = Reader::open(path, Dialect::Postgres)?;
+    reader.read(START)?;
+    // The last line can be cut in two.
+    let end = if reader.is_end { reader.text.len() } else { reader.text.rfind('\n').unwrap_or(START / 4) };
+    Ok(reader.text.chars().take(end).collect())
 }
 
 /// How many bytes are enough to recognize a file.
@@ -39,9 +43,9 @@ const DEADLOCK: &str = "[1213]";
 const SHOWN_ERRORS: usize = 5;
 
 impl Session {
-    /// Runs each statement of a file. The count is that of the statements.
+    /// Runs each statement of the files. The count is that of the statements.
     ///
-    /// The file decides about its transactions. If it leaves one open, or fails within
+    /// A file decides about its transactions. If it leaves one open, or fails within
     /// one, that is undone. `progress` gets the number of lines so far, and stops the
     /// script by returning `false`.
     pub async fn run_script(
@@ -49,11 +53,39 @@ impl Session {
         script: &Script,
         mut progress: impl FnMut(usize) -> bool + Send,
     ) -> Result<Outcome> {
+        let (mut count, mut lines, mut warnings) = (0, 0, Vec::new());
+        for path in &script.paths {
+            let place = match script.paths.as_slice() {
+                [_] => String::new(),
+                _ => format!("In {}: ", path.file_name().unwrap_or(path.as_os_str()).to_string_lossy()),
+            };
+            let mut last = lines;
+            let progress = |line| {
+                last = lines + line;
+                progress(last)
+            };
+            let warning = self.run_file(path, script, &mut count, progress).await;
+            let warning = warning.map_err(|error| DbError { message: format!("{place}{}", error.message), ..error })?;
+            lines = last;
+            warnings.extend(warning.into_iter().map(|warning| format!("{place}{warning}")));
+        }
+        Ok(Outcome { count, warning: (!warnings.is_empty()).then(|| warnings.join("\n")) })
+    }
+
+    /// Adds to the number of statements, and returns what the user should know.
+    async fn run_file(
+        &mut self,
+        path: &Path,
+        script: &Script,
+        count: &mut usize,
+        mut progress: impl FnMut(usize) -> bool + Send,
+    ) -> Result<Vec<String>> {
+        // The last file can have gone into another one.
         if let Some(enter) = script.schema.as_ref().and_then(|schema| enter(self.engine(), schema)) {
             self.exec(&enter).await?;
         }
-        let mut reader = Reader::open(script, self.engine().dialect())?;
-        let (mut count, mut errors) = (0, Vec::new());
+        let mut reader = Reader::open(path, self.engine().dialect())?;
+        let mut errors = Vec::new();
         let mut is_undone = false;
         let result = loop {
             let (line, sql) = match reader.next() {
@@ -63,7 +95,7 @@ impl Session {
             };
             let was_open = self.in_transaction();
             match self.run_statement(&sql, &mut reader, &mut progress).await {
-                Ok(()) => count += 1,
+                Ok(()) => *count += 1,
                 Err(error) => {
                     is_undone = was_open && self.has_undone_all(&sql, &error);
                     let line = line + error.position.map_or(0, |position| line_breaks(&sql[..position]));
@@ -93,10 +125,10 @@ impl Session {
                     warnings.push(format!("{} statements failed.", errors.len()));
                     warnings.extend(errors.into_iter().take(SHOWN_ERRORS));
                 }
-                Ok(Outcome { count, warning: (!warnings.is_empty()).then(|| warnings.join("\n")) })
+                Ok(warnings)
             }
             Err(error) => {
-                let left = match (was_open || is_undone, count) {
+                let left = match (was_open || is_undone, *count) {
                     (true, _) => "The open transaction was undone.".to_owned(),
                     (false, 0) => "Nothing was run before that.".to_owned(),
                     (false, count) => format!("What the {count} statements before that did stays."),
@@ -188,13 +220,13 @@ struct Reader {
 }
 
 impl Reader {
-    fn open(script: &Script, dialect: Dialect) -> Result<Self> {
+    fn open(path: &Path, dialect: Dialect) -> Result<Self> {
         // Windows PowerShell writes UTF-16, and its byte order mark says so.
         let input = DecodeReaderBytesBuilder::new()
             .utf8_passthru(true)
             .strip_bom(true)
             .bom_override(true)
-            .build(File::open(&script.path)?);
+            .build(File::open(path)?);
         Ok(Self {
             input: Box::new(input),
             is_end: false,

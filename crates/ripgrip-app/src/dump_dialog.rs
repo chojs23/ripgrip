@@ -1,21 +1,27 @@
-//! Writes a schema or a table into an SQL file, and runs such files.
+//! Writes a schema or some tables into an SQL file, and runs such files.
 
 use std::path::{Path, PathBuf};
 
 use gpui_kit::{
-    App, Context, Entity, Window,
-    component::{checkbox::Checkbox, v_flex},
+    App, Context, Div, Entity, Role, Window,
+    assets::IconName,
+    base::TestSupportExt as _,
+    component::{checkbox::Checkbox, h_flex, v_flex},
     div,
     prelude::*,
 };
-use ripgrip_db::{DataSource, Result, dump::Dump, script::Script};
+use ripgrip_db::{
+    DataSource, Result,
+    dump::Dump,
+    script::{self, Script},
+};
 
 use crate::{
     backend::Work,
     editor::SqlEditor,
-    language::{counted, tr},
-    theme::{dp, palette},
-    widgets::with_help,
+    language::{self, counted, tr},
+    theme::{ROW_HEIGHT, dp, palette},
+    widgets::{icon_button, with_help},
     work_dialog::{Done, Words, WorkDialog, WorkForm},
     workspace::Workspace,
 };
@@ -80,7 +86,8 @@ impl Render for DumpForm {
 pub struct ScriptForm {
     source: DataSource,
     script: Script,
-    /// The start of the file.
+    /// The one of the files that `preview` shows the start of.
+    shown: usize,
     preview: Entity<SqlEditor>,
 }
 
@@ -89,7 +96,7 @@ impl ScriptForm {
     pub fn open(
         source: DataSource,
         schema: Option<String>,
-        path: PathBuf,
+        paths: Vec<PathBuf>,
         workspace: &Entity<Workspace>,
         on_done: impl Fn(Done, &mut Window, &mut App) + 'static,
         window: &mut Window,
@@ -100,21 +107,67 @@ impl ScriptForm {
             None => source.title(),
         };
         let words = Words {
-            title: tr!("Run {file} in {place}", file = file_name(&path), place),
+            title: tr!("Run {file} in {place}", file = files_name(&paths), place),
             button: tr!("Run"),
             noun: "line",
             undone: "",
         };
-        let script = Script { path, schema, keep_going: false };
-        let start = script.start()?;
+        let start = script::start(&paths[0])?;
+        let script = Script { paths, schema, keep_going: false };
         let preview = cx.new(|cx| {
             let mut preview = SqlEditor::viewer(source.id, source.engine, workspace, window, cx).wrap_lines(window, cx);
             preview.set_text(start, window, cx);
             preview
         });
-        let form = cx.new(|_| Self { source, script, preview });
+        let form = cx.new(|_| Self { source, script, shown: 0, preview });
         WorkDialog::open(words, dp(680.), (form, None), workspace, on_done, window, cx);
         Ok(())
+    }
+
+    fn show(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.shown = index;
+        let start = script::start(&self.script.paths[index]);
+        let start = start.unwrap_or_else(|error| format!("-- {}", language::message(&error.message)));
+        self.preview.update(cx, |preview, cx| preview.set_text(start, window, cx));
+        cx.notify();
+    }
+
+    fn shift(&mut self, to: usize, cx: &mut Context<Self>) {
+        self.script.paths.swap(self.shown, to);
+        self.shown = to;
+        cx.notify();
+    }
+
+    /// The files in the order in which they run.
+    fn files(&self, cx: &mut Context<Self>) -> Div {
+        let colors = palette(cx);
+        let (shown, count) = (self.shown, self.script.paths.len());
+        let rows = self.script.paths.iter().enumerate().map(|(index, path)| {
+            h_flex()
+                .id(("file", index))
+                .role(Role::ListItem)
+                .aria_label(file_name(path))
+                .test_support()
+                .h(ROW_HEIGHT)
+                .px(dp(8.))
+                .rounded(dp(4.))
+                .when(index == shown, |row| row.bg(colors.selected))
+                .when(index != shown, |row| row.hover(|style| style.bg(colors.hover)))
+                .on_click(cx.listener(move |form, _, window, cx| form.show(index, window, cx)))
+                .child(div().min_w_0().truncate().child(file_name(path)))
+        });
+        let list = v_flex().id("files").flex_1().min_w_0().max_h(dp(150.)).overflow_y_scroll().children(rows);
+        let up = icon_button(IconName::ArrowUp, tr!("Up"), shown > 0, cx)
+            .on_click(cx.listener(move |form, _, _, cx| form.shift(shown - 1, cx)));
+        let down = icon_button(IconName::ArrowDown, tr!("Down"), shown + 1 < count, cx)
+            .on_click(cx.listener(move |form, _, _, cx| form.shift(shown + 1, cx)));
+        let remove = icon_button(IconName::Minus, tr!("Remove"), count > 1, cx).on_click(cx.listener(
+            move |form, _, window, cx| {
+                form.script.paths.remove(shown);
+                form.show(shown.min(count - 2), window, cx);
+            },
+        ));
+        h_flex().items_start().gap(dp(8.)).child(list).child(v_flex().child(up).child(down).child(remove))
     }
 }
 
@@ -135,8 +188,14 @@ impl Render for ScriptForm {
             }));
         let preview =
             div().h(dp(300.)).rounded(dp(6.)).overflow_hidden().bg(palette(cx).island).child(self.preview.clone());
-        v_flex().gap(dp(12.)).child(preview).child(keep_going)
+        let files = (self.script.paths.len() > 1).then(|| self.files(cx));
+        v_flex().gap(dp(12.)).children(files).child(preview).child(keep_going)
     }
+}
+
+/// The name of the only file, or how many there are.
+pub fn files_name(paths: &[PathBuf]) -> String {
+    if let [path] = paths { file_name(path) } else { counted(paths.len(), "file") }
 }
 
 pub fn file_name(path: &Path) -> String {

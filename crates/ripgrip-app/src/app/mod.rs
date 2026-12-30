@@ -90,11 +90,11 @@ use crate::{
     data_view,
     debug_tab::{Debug, DebugTab},
     diff_dialog,
-    dump_dialog::{DumpForm, ScriptForm, file_name},
+    dump_dialog::{DumpForm, ScriptForm, file_name, files_name},
     editor,
     explorer::{self, Explorer, emit_from, new_source_menu},
     export_tables_dialog::ExportTablesForm,
-    files::{SqlFile, choose_file, choose_folder, choose_new_file},
+    files::{SqlFile, choose_file, choose_files, choose_folder, choose_new_file},
     files_panel::{self, FilesPanel},
     generate_dialog::GenerateForm,
     go_to::{self, Scope},
@@ -932,8 +932,8 @@ impl MainWindow {
             Action::RunFile { source, schema } => {
                 let (source, schema) = (*source, schema.clone());
                 if self.writable(source, cx).is_some() {
-                    choose_file(window, cx, move |app, path, window, cx| {
-                        app.run_file(path, source, schema, window, cx);
+                    choose_files(window, cx, move |app, paths, window, cx| {
+                        app.run_files(paths, source, schema, window, cx);
                     });
                 }
             }
@@ -1281,9 +1281,9 @@ impl MainWindow {
         });
     }
 
-    pub fn run_file(
+    pub fn run_files(
         &mut self,
-        path: PathBuf,
+        paths: Vec<PathBuf>,
         id: Uuid,
         schema: Option<String>,
         window: &mut Window,
@@ -1292,8 +1292,9 @@ impl MainWindow {
         let Some(source) = self.writable(id, cx) else { return };
         let workspace = self.workspace.clone();
         let app = cx.weak_entity();
-        let name = file_name(&path);
-        let on_done = move |Done { outcome, .. }: Done, window: &mut Window, cx: &mut App| {
+        let on_done = move |Done { work, outcome, .. }: Done, window: &mut Window, cx: &mut App| {
+            let Work::Script(script) = &*work else { return };
+            let name = files_name(&script.paths);
             let text = tr!("{statements} of {file} run", statements = counted(outcome.count, "statement"), file = name);
             let _ = app.update(cx, |app, cx| {
                 app.say(Status { text, is_error: false }, cx);
@@ -1303,7 +1304,7 @@ impl MainWindow {
                 tell(tr!("Not Everything Has Worked"), warning, window, cx);
             }
         };
-        let opened = ScriptForm::open(source, schema, path, &workspace, on_done, window, cx);
+        let opened = ScriptForm::open(source, schema, paths, &workspace, on_done, window, cx);
         if opened.is_err() {
             self.show(opened, cx);
         }

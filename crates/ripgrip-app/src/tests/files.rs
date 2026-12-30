@@ -236,3 +236,31 @@ fn an_unsaved_file_can_come_back_after_the_app_was_ended() {
     app.click("Restore");
     assert_eq!(app.copy_all(), "SELECT 'an hour of work';");
 }
+
+#[test]
+fn several_files_run_one_after_the_other() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.until_role(Role::TreeItem, "orders");
+    let source = Store::new(app.folder.path()).load_sources().unwrap()[0].id;
+    let files = [("V2.sql", "INSERT INTO notes VALUES (1); INSERT INTO notes VALUES (2);"), ("V1.sql", NOTES)];
+    let paths = files.map(|(name, sql)| {
+        let path = app.folder.path().join(name);
+        std::fs::write(&path, sql).unwrap();
+        path
+    });
+    let main = app.main.clone();
+    app.act(|window, cx| main.update(cx, |main, cx| main.run_files(paths.to_vec(), source, None, window, cx)));
+    app.click_role(Role::ListItem, "V1.sql");
+    app.until("the start of the file", |window| {
+        let editors = window.find_all_by_role(Role::MultilineTextInput);
+        editors.iter().any(|editor| editor.value() == Some(NOTES)).then_some(())
+    });
+    app.click_role(Role::Button, "Up");
+    app.screenshot("run files");
+    app.agree_to_run();
+    app.until_label("3 statements of 2 files run");
+    assert_eq!(app.scalar("SELECT count(*) FROM notes"), "2");
+}
+
+const NOTES: &str = "CREATE TABLE notes (id INTEGER);";

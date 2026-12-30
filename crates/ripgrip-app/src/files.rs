@@ -120,6 +120,40 @@ pub fn choose_file<T: 'static>(
     go_on(answer, window, cx, then);
 }
 
+/// Asks for one or more files, and continues with them in the order of their names.
+pub fn choose_files<T: 'static>(
+    window: &Window,
+    cx: &mut Context<T>,
+    then: impl FnOnce(&mut T, Vec<PathBuf>, &mut Window, &mut Context<T>) + 'static,
+) {
+    let options = PathPromptOptions { files: true, directories: false, multiple: true, prompt: None };
+    let answer = cx.prompt_for_paths(options);
+    let answer = async {
+        Some(answer.await.ok()?.map(|paths| {
+            let mut paths = paths.filter(|paths| !paths.is_empty())?;
+            paths.sort_by_cached_key(|path| natural_key(&file_name(path)));
+            Some(paths)
+        }))
+    };
+    go_on(answer, window, cx, then);
+}
+
+/// Sorts `V2.sql` before `V10.sql`.
+fn natural_key(name: &str) -> Vec<(String, usize, String)> {
+    let mut key = Vec::new();
+    let mut rest = name;
+    while !rest.is_empty() {
+        let text = rest.find(|letter: char| letter.is_ascii_digit()).unwrap_or(rest.len());
+        let (word, after) = rest.split_at(text);
+        let (number, after) = after.split_at(after.find(|c: char| !c.is_ascii_digit()).unwrap_or(after.len()));
+        // Of two numbers without zeros at the start, the longer one is larger.
+        let number = number.trim_start_matches('0');
+        key.push((word.to_lowercase(), number.len(), number.to_owned()));
+        rest = after;
+    }
+    key
+}
+
 /// Asks for a folder, and continues once there is one.
 pub fn choose_folder<T: 'static>(
     window: &Window,
@@ -147,11 +181,11 @@ pub fn choose_new_file<T: 'static>(
 }
 
 /// Waits for the system dialog. Without a path, the user has closed it.
-fn go_on<T: 'static>(
-    answer: impl Future<Output = Option<gpui_kit::Result<Option<PathBuf>>>> + 'static,
+fn go_on<T: 'static, P: 'static>(
+    answer: impl Future<Output = Option<gpui_kit::Result<Option<P>>>> + 'static,
     window: &Window,
     cx: &mut Context<T>,
-    then: impl FnOnce(&mut T, PathBuf, &mut Window, &mut Context<T>) + 'static,
+    then: impl FnOnce(&mut T, P, &mut Window, &mut Context<T>) + 'static,
 ) {
     cx.spawn_in(window, async move |view, cx| {
         let Some(answer) = answer.await else { return };
@@ -170,4 +204,16 @@ fn go_on<T: 'static>(
         });
     })
     .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_with_numbers_are_in_the_order_of_the_numbers() {
+        let mut names = ["V10__c.sql", "V2__b.sql", "V1__a.sql", "V002_1.sql"];
+        names.sort_by_cached_key(|name| natural_key(name));
+        assert_eq!(names, ["V1__a.sql", "V002_1.sql", "V2__b.sql", "V10__c.sql"]);
+    }
 }

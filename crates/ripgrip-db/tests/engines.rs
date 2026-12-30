@@ -1081,7 +1081,7 @@ async fn a_failed_script_tells_what_is_left_of_it() {
         let fixture = Fixture::new(server).await;
         let mut session = fixture.session().await;
         std::fs::write(&path, text).unwrap();
-        let script = Script { path: path.clone(), schema: Some(fixture.schema.clone()), keep_going: false };
+        let script = Script { paths: vec![path.clone()], schema: Some(fixture.schema.clone()), keep_going: false };
         let error = session.run_script(&script, |_| true).await.unwrap_err();
         assert!(error.message.ends_with(left), "{error}");
         assert_eq!(rows(&mut session, "SELECT count(*) FROM notes").await, [[Some(count.to_owned())]]);
@@ -1118,7 +1118,7 @@ async fn each_sql_variant_keeps_its_own_value() {
     let path = directory.path().join("things.sql");
     related.write(&Choice::default(), &path).unwrap();
     run(&mut session, "DELETE FROM things").await;
-    let script = Script { path, schema: Some(from.schema.clone()), keep_going: false };
+    let script = Script { paths: vec![path], schema: Some(from.schema.clone()), keep_going: false };
     session.run_script(&script, |_| true).await.unwrap();
     assert_eq!(session.query(all, Window::ALL).await.unwrap().0[0].rows, expected);
 }
@@ -1902,7 +1902,7 @@ async fn lists_triggers_and_other_objects(server: Server) {
 
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("object.sql");
-    let script = Script { path: path.clone(), schema: Some(fixture.schema.clone()), keep_going: false };
+    let script = Script { paths: vec![path.clone()], schema: Some(fixture.schema.clone()), keep_going: false };
     for other in &schema.others {
         let object = other.object(&fixture.schema);
         let sql = session.ddl(&object).await.unwrap();
@@ -2048,7 +2048,7 @@ async fn makes_new_objects_from_templates(server: Server) {
     templates.push(("Trigger", template::trigger(engine, &table).unwrap()));
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("new.sql");
-    let script = Script { path: path.clone(), schema: Some(fixture.schema.clone()), keep_going: false };
+    let script = Script { paths: vec![path.clone()], schema: Some(fixture.schema.clone()), keep_going: false };
     for (name, sql) in &templates {
         std::fs::write(&path, sql).unwrap();
         session.run_script(&script, |_| true).await.unwrap_or_else(|error| panic!("{name}: {error}\n{sql}"));
@@ -2825,7 +2825,7 @@ async fn keys_of_cockroachdb_are_described_and_changed() {
     let dump = Dump { schema, tables: Vec::new(), with_structure: true, with_rows: true, path: path.clone() };
     model.dump(&dump, |_| true).await.unwrap();
     let mut restored = empty.session().await;
-    let script = Script { path, schema: Some(empty.schema.clone()), keep_going: false };
+    let script = Script { paths: vec![path], schema: Some(empty.schema.clone()), keep_going: false };
     restored.run_script(&script, |_| true).await.unwrap();
     assert_eq!(Comparison::new(wanted, restored.structure(&empty.schema).await.unwrap()).differences, []);
     let all = "SELECT * FROM orders";
@@ -2870,7 +2870,7 @@ async fn dumps_a_schema_and_restores_it(server: Server) {
     assert!(dumped.count > 3, "{dumped:?}");
 
     let mut restored = empty.session().await;
-    let script = Script { path, schema: Some(empty.schema.clone()), keep_going: false };
+    let script = Script { paths: vec![path], schema: Some(empty.schema.clone()), keep_going: false };
     assert_eq!(restored.run_script(&script, |_| true).await.unwrap().warning, None);
     let (before, after) =
         (session.structure(&shop.schema).await.unwrap(), restored.structure(&empty.schema).await.unwrap());
@@ -2971,7 +2971,7 @@ async fn a_shared_sequence_goes_on_behind_related_rows() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("notes.sql");
     related.write(&Choice::default(), &path).unwrap();
-    let script = Script { path, schema: Some(other.schema.clone()), keep_going: false };
+    let script = Script { paths: vec![path], schema: Some(other.schema.clone()), keep_going: false };
     target.run_script(&script, |_| true).await.unwrap();
     run(&mut target, "INSERT INTO notes (note) VALUES ('d')").await;
     assert_eq!(rows(&mut target, "SELECT max(id) FROM notes").await, [[Some("4".to_owned())]]);
@@ -3040,7 +3040,7 @@ async fn rows_bring_along_what_belongs_to_them(server: Server) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("rows.sql");
     assert_eq!(related.write(&choice, &path).unwrap().count, 8);
-    let script = Script { path: path.clone(), schema: Some(other.schema.clone()), keep_going: false };
+    let script = Script { paths: vec![path.clone()], schema: Some(other.schema.clone()), keep_going: false };
     // The second time, all of the rows are there except for the visits, which have no key.
     for _ in 0..2 {
         let done = target.run_script(&script, |_| true).await;
@@ -4427,7 +4427,7 @@ async fn runs_a_file_of_pg_dump() {
     let text = "\\restrict abc\nCREATE TABLE notes (id int, text text);\n\nCOPY notes (id, text) FROM stdin;\n\
                 1\tone; 'quoted\n2\t\\N\n\\.\n\nALTER TABLE notes ADD PRIMARY KEY (id);\n\\unrestrict abc\n";
     std::fs::write(file.path(), text).unwrap();
-    let script = Script { path: file.path().into(), schema: Some(fixture.schema.clone()), keep_going: false };
+    let script = Script { paths: vec![file.path().into()], schema: Some(fixture.schema.clone()), keep_going: false };
     assert_eq!(session.run_script(&script, |_| true).await.unwrap(), Outcome { count: 3, warning: None });
     let notes = rows(&mut session, "SELECT * FROM notes ORDER BY id").await;
     assert_eq!(notes, [[Some("1".into()), Some("one; 'quoted".into())], [Some("2".into()), None]]);
@@ -5120,7 +5120,7 @@ async fn a_script_stops_where_a_batch_should_be_repeated() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("fill.sql");
     std::fs::write(&path, "CREATE TABLE a (n INT)\nGO\nINSERT INTO a VALUES (1)\nGO 3\nDROP TABLE a\n").unwrap();
-    let script = Script { path, schema: Some(fixture.schema.clone()), keep_going: false };
+    let script = Script { paths: vec![path], schema: Some(fixture.schema.clone()), keep_going: false };
     let error = session.run_script(&script, |_| true).await.unwrap_err();
     assert!(error.message.starts_with("Line 4: GO cannot run a batch more than once here"), "{error}");
     assert_eq!(rows(&mut session, "SELECT count(*) FROM a").await, [[Some("1".to_owned())]]);
