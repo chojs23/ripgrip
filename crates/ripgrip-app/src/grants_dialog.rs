@@ -284,6 +284,10 @@ impl ChangeForm for GrantsForm {
         if statements.is_empty() { Err(tr!("Nothing has changed yet").into()) } else { Ok(statements) }
     }
 
+    fn has_work(&self, cx: &App) -> bool {
+        self.statements(cx).is_ok()
+    }
+
     fn first_field(&self, cx: &App) -> Option<FocusHandle> {
         Some(self.search.focus_handle(cx))
     }

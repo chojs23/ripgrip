@@ -38,7 +38,7 @@ use crate::{
     logos::logo,
     search_list::{Key, SOURCES_CONTEXT, search_row},
     theme::{self, ROW_HEIGHT, SMALL_TEXT, TEXT, dp, palette, pixels},
-    widgets::{Question, ask, dialog_button, icon_button, opens_menu, plain, spoken},
+    widgets::{ask_to_discard, dialog_button, icon_button, opens_menu, plain, spoken},
     workspace::Workspace,
 };
 
@@ -343,9 +343,7 @@ impl SourcesDialog {
         if !dialog.read(cx).entries.iter().any(is_changed) {
             return true;
         }
-        let message = tr!("Your changes are not saved.").into();
-        let question = Question { title: tr!("Discard Changes"), message, button: tr!("Discard") };
-        ask(question, window, cx, |window, cx| window.close_dialog(cx));
+        ask_to_discard(window, cx);
         false
     }
 

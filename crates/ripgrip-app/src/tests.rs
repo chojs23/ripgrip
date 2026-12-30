@@ -1385,6 +1385,30 @@ fn a_table_is_created_and_changed() {
 }
 
 #[test]
+fn the_sql_of_a_dialog_can_be_changed_before_it_runs() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.choose_in_menu(Role::TreeItem, "tables", "New Table…");
+    app.until_label("New Table in main");
+    app.type_text("visits");
+    app.click_role(Role::MultilineTextInput, "SQL");
+    app.key("secondary-a");
+    app.type_text("CREATE TABLE visits (day TEXT); CREATE INDEX by_day ON visits (day);");
+    app.screenshot("changed preview");
+    app.key("escape");
+    app.until_label("Your changes are not saved.");
+    app.key("escape");
+    app.click("Create");
+    app.until_role(Role::TreeItem, "visits");
+    assert_eq!(app.scalar("SELECT group_concat(name) FROM sqlite_master WHERE tbl_name = 'visits'"), "visits,by_day");
+
+    app.choose_in_menu(Role::TreeItem, "visits", "Drop…");
+    app.click("Open in Console");
+    app.until_role(Role::Tab, "console");
+    assert_eq!(app.copy_all(), "DROP TABLE main.visits;");
+}
+
+#[test]
 fn a_long_list_of_columns_follows_the_focus() {
     let columns = "a INT, b INT, c INT, d INT, e INT, f INT, g INT, h INT";
     let mut app = Driver::open_files(&[("shop", &format!("CREATE TABLE visits ({columns})"))]);

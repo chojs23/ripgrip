@@ -21,7 +21,7 @@ use crate::{
     settings::{self, settings},
     source_dialog::row,
     theme::{TEXT, code_font, dp, palette},
-    widgets::{Question, ask, choice, dialog_footer, icon_button, icon_label, plain, spoken, text_field, with_help},
+    widgets::{ask_to_discard, choice, dialog_footer, icon_button, icon_label, plain, spoken, text_field, with_help},
     workspace::Workspace,
 };
 
@@ -91,9 +91,7 @@ impl CsvStylesDialog {
         if dialog.read(cx).styles == settings(cx).csv_styles {
             return true;
         }
-        let message = tr!("Your changes are not saved.").into();
-        let question = Question { title: tr!("Discard Changes"), message, button: tr!("Discard") };
-        ask(question, window, cx, |window, cx| window.close_dialog(cx));
+        ask_to_discard(window, cx);
         false
     }
 

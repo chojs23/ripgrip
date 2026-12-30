@@ -552,6 +552,13 @@ pub fn ask(
     ask_showing(title, button, dp(400.), move |_| spoken(message.clone()).text_size(TEXT), window, cx, on_yes)
 }
 
+/// Asks before a dialog closes with work in it.
+pub fn ask_to_discard(window: &mut Window, cx: &mut App) {
+    let message = tr!("Your changes are not saved.").into();
+    let question = Question { title: tr!("Discard Changes"), message, button: tr!("Discard") };
+    ask(question, window, cx, |window, cx| window.close_dialog(cx));
+}
+
 /// The same, with more than a text.
 pub fn ask_showing<E: IntoElement>(
     title: impl Into<SharedString>,

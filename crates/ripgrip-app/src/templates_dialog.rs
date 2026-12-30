@@ -25,7 +25,7 @@ use crate::{
     search_list::{self, Key, search_row},
     settings::{self, settings},
     theme::{SMALL_TEXT, TEXT, code_font, dp, palette},
-    widgets::{Question, ask, dialog_footer, icon_button, icon_label, plain, text_field, with_help},
+    widgets::{ask_to_discard, dialog_footer, icon_button, icon_label, plain, text_field, with_help},
     workspace::Workspace,
 };
 
@@ -126,9 +126,7 @@ impl TemplatesDialog {
         if dialog.read(cx).own() == settings(cx).templates {
             return true;
         }
-        let message = tr!("Your changes are not saved.").into();
-        let question = Question { title: tr!("Discard Changes"), message, button: tr!("Discard") };
-        ask(question, window, cx, |window, cx| window.close_dialog(cx));
+        ask_to_discard(window, cx);
         false
     }
 

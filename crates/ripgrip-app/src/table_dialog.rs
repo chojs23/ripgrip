@@ -115,6 +115,8 @@ pub struct TableForm {
     engine: Engine,
     schema: String,
     old: Option<Table>,
+    /// What the dialog has started with.
+    first: Design,
     /// What SQLite keeps about the old table, or why it is not known.
     stored: Result<Object, SharedString>,
     source: DataSource,
@@ -177,6 +179,7 @@ impl TableForm {
             engine,
             schema,
             old,
+            first: Design::default(),
             stored: Err("".into()),
             source,
             workspace: workspace.clone(),
@@ -201,6 +204,7 @@ impl TableForm {
         if engine == Engine::Sqlite && form.old.is_some() {
             form.read_stored(cx);
         }
+        form.first = form.design(cx);
         form
     }
 
@@ -608,6 +612,10 @@ impl ChangeForm for TableForm {
             None => design.create(self.engine),
         };
         sql.map_err(SharedString::from)
+    }
+
+    fn has_work(&self, cx: &App) -> bool {
+        self.design(cx) != self.first
     }
 
     fn first_field(&self, cx: &App) -> Option<FocusHandle> {

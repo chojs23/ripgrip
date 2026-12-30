@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use gpui_kit::{
-    AnyElement, App, Context, Entity, FocusHandle, Focusable as _, SharedString, Subscription, Task, Window,
+    AnyElement, App, Context, Entity, Focusable as _, SharedString, Subscription, Task, Window,
     assets::IconName,
     component::{
         Disableable as _,
@@ -404,8 +404,12 @@ impl ChangeForm for RolesForm {
         Command::Execute(self.changes(Passwords::Real))
     }
 
-    fn first_field(&self, _: &App) -> Option<FocusHandle> {
-        None
+    fn is_editable(&self, _: &App) -> bool {
+        self.changes(Passwords::Hidden) == self.changes(Passwords::Real)
+    }
+
+    fn has_work(&self, _: &App) -> bool {
+        self.drafts.iter().any(is_unnamed) || !self.changes(Passwords::Hidden).is_empty()
     }
 }
 

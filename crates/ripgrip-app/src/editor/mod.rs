@@ -550,6 +550,13 @@ impl SqlEditor {
         }
     }
 
+    pub fn set_read_only(&mut self, read_only: bool, cx: &mut Context<Self>) {
+        if self.read_only != read_only {
+            self.read_only = read_only;
+            self.read_again(cx);
+        }
+    }
+
     pub fn is_read_only(&self) -> bool {
         self.read_only
     }
