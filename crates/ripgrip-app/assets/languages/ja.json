@@ -2386,6 +2386,10 @@
     "Microsoft Entra ID refuses the service principal: {reason}": "Microsoft Entra IDがサービスプリンシパルを拒否しました: {reason}",
     "The proxy cannot be used: {service} can only be reached through an HTTP proxy, and yours is a SOCKS proxy": "プロキシを使用できません: {service}にはHTTPプロキシ経由でのみ接続できますが、設定されているのはSOCKSプロキシです",
     "no answer after {seconds} s": "{seconds}秒間応答がありません",
-    "the answer is not from there": "応答がそこからのものではありません"
+    "the answer is not from there": "応答がそこからのものではありません",
+    "Windows account": "Windowsアカウント",
+    "A login with the Windows account only works on Windows": "Windowsアカウントでのログインは、Windowsでのみ使えます",
+    "Windows does not log in to the server: {reason}": "Windowsがサーバーにログインできません: {reason}",
+    "The server has no user for this Windows account, or not for this database": "このWindowsアカウントのユーザーが、サーバーまたはこのデータベースにありません"
   }
 }

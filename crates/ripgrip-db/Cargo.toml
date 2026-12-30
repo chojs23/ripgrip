@@ -58,4 +58,6 @@ uuid.workspace = true
 security-framework.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+cross-krb5.workspace = true
 win32job.workspace = true
+winauth.workspace = true

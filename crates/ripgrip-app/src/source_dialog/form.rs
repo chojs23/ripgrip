@@ -914,7 +914,10 @@ JOIN crm.customers c ON c.id = o.customer_id";
         };
         let current = self.source.mssql.login;
         let label = |login: MssqlLogin| language::message(login.label()).into_owned().into();
-        let login = choice(tr!("Login"), MssqlLogin::ALL, current, label, set_login);
+        // On another system, only a data source from elsewhere has it.
+        let is_offered = |login: &MssqlLogin| cfg!(windows) || *login != MssqlLogin::Windows || *login == current;
+        let logins = MssqlLogin::ALL.into_iter().filter(is_offered);
+        let login = choice(tr!("Login"), logins, current, label, set_login);
         let explained = tr!("Azure CLI and service principal are logins with Microsoft Entra ID.");
         let mut rows = vec![row(tr!("Login"), with_help(login, explained, cx))];
         if current == MssqlLogin::ServicePrincipal {

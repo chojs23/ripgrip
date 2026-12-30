@@ -2386,6 +2386,10 @@
     "Microsoft Entra ID refuses the service principal: {reason}": "Microsoft Entra ID 拒绝了服务主体：{reason}",
     "The proxy cannot be used: {service} can only be reached through an HTTP proxy, and yours is a SOCKS proxy": "无法使用代理：{service} 只能通过 HTTP 代理访问，而当前是 SOCKS 代理",
     "no answer after {seconds} s": "{seconds} 秒没有响应",
-    "the answer is not from there": "响应并非来自那里"
+    "the answer is not from there": "响应并非来自那里",
+    "Windows account": "Windows 帐户",
+    "A login with the Windows account only works on Windows": "使用 Windows 帐户登录仅在 Windows 上可用",
+    "Windows does not log in to the server: {reason}": "Windows 无法登录服务器：{reason}",
+    "The server has no user for this Windows account, or not for this database": "服务器或此数据库中没有该 Windows 帐户对应的用户"
   }
 }

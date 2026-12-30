@@ -53,7 +53,7 @@ impl Account {
     pub fn of(source: &DataSource, password: Option<&str>) -> Result<Option<Self>> {
         let options = &source.mssql;
         match options.login {
-            MssqlLogin::Password => Ok(None),
+            MssqlLogin::Password | MssqlLogin::Windows => Ok(None),
             MssqlLogin::AzureCli => Ok(Some(Self::AzureCli)),
             MssqlLogin::ServicePrincipal if source.user.is_empty() => {
                 Err(connection_error("The service principal needs its client ID"))

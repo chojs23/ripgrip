@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests;
 mod values;
+mod windows_login;
 mod wire;
 
 use std::{
@@ -18,6 +19,7 @@ use tokio::sync::Notify;
 
 use self::{
     values::Field,
+    windows_login::WindowsLogin,
     wire::{Encryption, Login, Message, Proof, Wire, batch, not_tds, port_of},
 };
 use super::{
@@ -25,8 +27,8 @@ use super::{
     patience::{ANSWER_TIME, LoginTime},
 };
 use crate::{
-    Collector, Column, DataSource, DbError, Engine, ErrorKind, Finish, Flow, Origin, ProxyLogin, Result, Sink, TlsMode,
-    Value, Window, edit,
+    Collector, Column, DataSource, DbError, Engine, ErrorKind, Finish, Flow, MssqlLogin, Origin, ProxyLogin, Result,
+    Sink, TlsMode, Value, Window, edit,
     entra::{Account, Authority, TOKENS, Tokens},
     tls::Tls,
 };
@@ -62,6 +64,9 @@ struct State {
     other_address: Option<(String, u16)>,
     /// Where to get the token that the server waits for.
     wants_token_from: Option<String>,
+    /// What the server says to Windows.
+    for_windows: Option<Vec<u8>>,
+    is_logged_in: bool,
 }
 
 #[derive(Clone, Default)]
@@ -127,6 +132,7 @@ impl Connection {
         proxy: Option<&ProxyLogin>,
     ) -> Result<Self> {
         let account = Account::of(source, password)?;
+        let is_windows = source.mssql.login == MssqlLogin::Windows;
         if account.is_some() && source.tls != TlsMode::VerifyFull {
             return Err(connection_error(
                 "A login with Microsoft Entra ID needs TLS that verifies the certificate and the host. Anybody who \
@@ -151,11 +157,19 @@ impl Connection {
         let canceller = Canceller::default();
         // The first address can be one that only knows where the server is.
         for _ in 0..3 {
-            let mut state = State::default();
+            let (mut state, mut windows) = (State::default(), None);
             let asking = async {
                 let mut wire =
                     connect(&address, &name, source.tls, tls.clone(), account.is_some(), &canceller.stop).await?;
+                let first;
                 let proof = match &account {
+                    None if is_windows => {
+                        // The domain knows the server by its own port, and not by that of the tunnel.
+                        let port = if tunnel.is_some() { source.port } else { address.1 };
+                        let (login, message) = WindowsLogin::start(&name, port).await?;
+                        (windows, first) = (Some(login), message);
+                        Proof::Windows(&first)
+                    }
                     None => Proof::Password { user: &source.user, password: password.unwrap_or_default() },
                     Some(account) => {
                         let no_tokens = || connection_error("This server does not know logins with Microsoft Entra ID");
@@ -182,11 +196,31 @@ impl Connection {
                     tokens.forget(account, &from);
                 }
             }
+            while let (Some(login), Some(message)) = (windows.take(), state.for_windows.take()) {
+                let proving = async {
+                    let (login, next) = login.answer(message).await?;
+                    match next {
+                        Some(next) => wire.send(Message::Windows, &next).await?,
+                        None if state.is_logged_in || !answer.errors.is_empty() => return Ok((login, None)),
+                        // The answer to the login is a message of its own, for which the server waits for nobody.
+                        None => wire.start_message(),
+                    }
+                    let next = read(&mut wire, &mut state, Vec::new(), &mut Collector::new(Window::ALL)).await?;
+                    Ok((login, Some(next)))
+                };
+                let (login, next) = time.on(proving).await?;
+                windows = Some(login);
+                answer = next.unwrap_or(answer);
+            }
             if let Some(error) = answer.error("") {
                 return Err(match error.kind {
                     // Another password would not help.
                     ErrorKind::Auth if account.is_some() => connection_error(format!(
                         "The server has no user for this account of Microsoft Entra ID, or not for this database\n{}",
+                        error.message
+                    )),
+                    ErrorKind::Auth if is_windows => connection_error(format!(
+                        "The server has no user for this Windows account, or not for this database\n{}",
                         error.message
                     )),
                     _ => error,
@@ -467,9 +501,14 @@ async fn read(
             0x79 => drop(wire.u32().await?),
             0xAC => values::skip_returned(wire).await?,
             // The answer to the login, the order of the rows, and names for old clients.
-            0xAD | 0xA9 | 0xA4 | 0xA5 => {
+            token @ (0xAD | 0xA9 | 0xA4 | 0xA5) => {
+                state.is_logged_in |= token == 0xAD;
                 let length = wire.u16().await?;
                 wire.bytes(length.into()).await?;
+            }
+            0xED => {
+                let length = wire.u16().await?;
+                state.for_windows = Some(wire.bytes(length.into()).await?.to_vec());
             }
             0xAE => {
                 while wire.u8().await? != 0xFF {

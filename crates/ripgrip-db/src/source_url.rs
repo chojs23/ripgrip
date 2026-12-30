@@ -283,7 +283,10 @@ impl MssqlOptions {
     /// Returns whether this knows the option, whose name is in lower case.
     fn read_option(&mut self, option: &str, value: &str) -> bool {
         self.login = match (option, value.to_ascii_lowercase().as_str()) {
-            ("authentication", "sqlpassword" | "notspecified") => MssqlLogin::Password,
+            // These are what a URL without them says, too.
+            ("authentication", "notspecified") | ("integratedsecurity", "false") => self.login,
+            ("integratedsecurity", "true") => MssqlLogin::Windows,
+            ("authentication", "sqlpassword") => MssqlLogin::Password,
             // The second one is only known to the driver for Go.
             ("authentication", "activedirectorydefault" | "activedirectoryazcli") => MssqlLogin::AzureCli,
             ("authentication", "activedirectoryserviceprincipal") => MssqlLogin::ServicePrincipal,
@@ -531,6 +534,7 @@ mod tests {
             "sqlserver://db:1433;databaseName=R&D 100%;user={a;b}}c}",
             "sqlserver://db:1433;databaseName=shop;authentication=ActiveDirectoryDefault",
             "sqlserver://db:1433;databaseName=shop;user=app;authentication=ActiveDirectoryServicePrincipal",
+            "sqlserver://db:1433;databaseName=shop;integratedSecurity=true",
             "sqlite:///data/shop.db",
         ] {
             let mut source = DataSource::new(Engine::Postgres);

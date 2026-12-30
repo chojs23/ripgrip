@@ -141,6 +141,30 @@ fn sql_server_is_reached_with_an_account_of_microsoft_entra_id() {
 }
 
 #[test]
+fn sql_server_is_reached_with_the_account_of_windows() {
+    let mut app = Driver::start(tempfile::tempdir().unwrap());
+    app.click("New Data Source");
+    app.click("SQL Server");
+    app.click_field("URL");
+    app.key("secondary-a");
+    let url = "jdbc:sqlserver://db.example.com;databaseName=shop;integratedSecurity=true";
+    app.act(|_, cx| cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(url.into())));
+    app.key("secondary-v");
+    app.until_label("Host");
+    // Windows knows both.
+    let is_visible = |window: &gpui_kit::Window, label| window.find_all_by_label(label).iter().any(|e| e.visible());
+    assert_eq!(app.act(|window, _| ["User", "Password"].map(|label| is_visible(window, label))), [false, false]);
+    app.screenshot("sources windows account");
+    app.click("Options");
+    app.until_label("Login");
+    app.screenshot("sources windows account options");
+    app.click("OK");
+    app.until_role(Role::TreeItem, "shop@db.example.com");
+    let source = Store::new(app.folder.path()).load_sources().unwrap().remove(0);
+    assert_eq!(source.url(), "sqlserver://db.example.com:1433;databaseName=shop;integratedSecurity=true");
+}
+
+#[test]
 fn the_url_of_a_cluster_stays_the_name_of_all_its_servers() {
     let mut app = Driver::start(tempfile::tempdir().unwrap());
     app.click("New Data Source");

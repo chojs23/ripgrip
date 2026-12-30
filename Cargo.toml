@@ -29,6 +29,10 @@ ripgrip-db = { path = "crates/ripgrip-db" }
 ripgrip-mcp = { path = "crates/ripgrip-mcp" }
 ripgrip-sql = { path = "crates/ripgrip-sql" }
 
+# The login with the account of the user on Windows: `cross-krb5` in a domain, and `winauth` where there is none.
+cross-krb5 = { version = "0.5", default-features = false }
+winauth = "0.0.5"
+
 directories = "6"
 encoding_rs = "0.8"
 encoding_rs_io = "0.1"

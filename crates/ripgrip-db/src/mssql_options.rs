@@ -25,16 +25,20 @@ pub enum MssqlLogin {
     AzureCli,
     /// An app of Microsoft Entra ID. Its ID is the user, and its secret the password.
     ServicePrincipal,
+    /// Whoever uses this computer, if it runs Windows.
+    Windows,
 }
 
 impl MssqlLogin {
-    pub const ALL: [MssqlLogin; 3] = [MssqlLogin::Password, MssqlLogin::AzureCli, MssqlLogin::ServicePrincipal];
+    pub const ALL: [MssqlLogin; 4] =
+        [MssqlLogin::Password, MssqlLogin::AzureCli, MssqlLogin::ServicePrincipal, MssqlLogin::Windows];
 
     pub fn label(self) -> &'static str {
         match self {
             MssqlLogin::Password => "Password",
             MssqlLogin::AzureCli => "Azure CLI",
             MssqlLogin::ServicePrincipal => "Service principal",
+            MssqlLogin::Windows => "Windows account",
         }
     }
 
@@ -55,6 +59,7 @@ impl MssqlLogin {
             // There, this is the first login of several places, and `az` is one of them.
             MssqlLogin::AzureCli => Some(("authentication", "ActiveDirectoryDefault")),
             MssqlLogin::ServicePrincipal => Some(("authentication", "ActiveDirectoryServicePrincipal")),
+            MssqlLogin::Windows => Some(("integratedSecurity", "true")),
         }
     }
 }

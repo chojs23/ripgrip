@@ -44,6 +44,8 @@ pub enum Message {
     /// A token of Microsoft Entra ID, after the server has said where to get it.
     Token = 0x08,
     Login = 0x10,
+    /// The next step of a login with the Windows account.
+    Windows = 0x11,
     Prelogin = 0x12,
 }
 
@@ -311,6 +313,8 @@ pub enum Proof<'a> {
         /// encrypted, and somebody could have changed them.
         is_wanted: bool,
     },
+    /// The first message of Windows. It takes several until both sides know each other.
+    Windows(&'a [u8]),
 }
 
 pub struct Login<'a> {
@@ -330,7 +334,9 @@ impl Login<'_> {
         // them too, and indexes of calculated columns need them.
         const OPTIONS_2: u8 = 0x03;
 
-        /// Says that the field after the name of the server is in use.
+        /// Says that Windows knows who logs in, among the second options.
+        const WINDOWS: u8 = 0x80;
+        /// Says that the field after the name of the server is in use, among the third options.
         const HAS_FEATURES: u8 = 0x10;
         const TOKENS: u8 = 0x02;
         const END: u8 = 0xFF;
@@ -339,6 +345,7 @@ impl Login<'_> {
         let [host, language, file, new_password] = [""; 4];
         let (user, password, features) = match self.proof {
             Proof::Password { user, password } => (user, password, Vec::new()),
+            Proof::Windows(_) => ("", "", Vec::new()),
             Proof::Token { way, is_wanted } => {
                 // The library that asks for the token, in the upper seven bits. The documentation can also be read the
                 // other way around, but the drivers of Microsoft do it like this.
@@ -350,38 +357,49 @@ impl Login<'_> {
                 )
             }
         };
+        let (options_2, windows) = match self.proof {
+            Proof::Windows(first) => (OPTIONS_2 | WINDOWS, first.to_vec()),
+            _ => (OPTIONS_2, Vec::new()),
+        };
         let options_3 = if features.is_empty() { 0 } else { HAS_FEATURES };
         let password: Vec<u8> = bytes_of(password).iter().map(|byte| byte.rotate_left(4) ^ 0xA5).collect();
-        let (app, library) = (bytes_of("ripgrip"), bytes_of("ripgrip"));
-        let before = [bytes_of(host), bytes_of(user), password, app, bytes_of(self.server)];
-        let between = [library, bytes_of(language), bytes_of(self.database)];
-        let after = [Vec::new(), bytes_of(file), bytes_of(new_password)];
+        // The length of a text is in letters, and that of everything else in bytes.
+        let (text, bytes) = (|text: &str| (bytes_of(text), 2), |bytes: Vec<u8>| (bytes, 1));
+        let mut before = [
+            text(host),
+            text(user),
+            (password, 2),
+            text("ripgrip"),
+            text(self.server),
+            bytes(vec![0; if features.is_empty() { 0 } else { 4 }]),
+            text("ripgrip"),
+            text(language),
+            text(self.database),
+        ];
+        let after = [bytes(windows), text(file), text(new_password)];
+        if !features.is_empty() {
+            // They come behind everything else, and only the place where they start is among the fields.
+            let start = FIXED + before.iter().chain(&after).map(|(value, _)| value.len()).sum::<usize>();
+            before[5].0 = (start as u32).to_le_bytes().into();
+        }
 
         let (mut places, mut values) = (Vec::new(), Vec::new());
-        let mut put = |places: &mut Vec<u8>, text: &[u8]| {
+        let mut put = |places: &mut Vec<u8>, (value, unit): &(Vec<u8>, usize)| {
             places.extend_from_slice(&((FIXED + values.len()) as u16).to_le_bytes());
-            places.extend_from_slice(&((text.len() / 2) as u16).to_le_bytes());
-            values.extend_from_slice(text);
+            places.extend_from_slice(&((value.len() / unit) as u16).to_le_bytes());
+            values.extend_from_slice(value);
         };
-        // The features come behind everything else, and in front of them the place where they start.
-        let pointer = FIXED + [&before[..], &between, &after].concat().iter().map(Vec::len).sum::<usize>();
-        before.iter().for_each(|text| put(&mut places, text));
-        places.extend_from_slice(&(pointer as u16).to_le_bytes());
-        places.extend_from_slice(&(if features.is_empty() { 0 } else { 4_u16 }).to_le_bytes());
-        between.iter().for_each(|text| put(&mut places, text));
+        before.iter().for_each(|field| put(&mut places, field));
         places.extend_from_slice(&[0; 6]);
-        after.iter().for_each(|text| put(&mut places, text));
+        after.iter().for_each(|field| put(&mut places, field));
         places.extend_from_slice(&[0; 4]);
-        if !features.is_empty() {
-            values.extend_from_slice(&(pointer as u32 + 4).to_le_bytes());
-            values.extend_from_slice(&features);
-        }
+        values.extend_from_slice(&features);
 
         let mut out = Vec::new();
         for number in [(FIXED + values.len()) as u32, VERSION, PACKET_SIZE, 0, std::process::id(), 0] {
             out.extend_from_slice(&number.to_le_bytes());
         }
-        out.extend_from_slice(&[OPTIONS_1, OPTIONS_2, 0, options_3]);
+        out.extend_from_slice(&[OPTIONS_1, options_2, 0, options_3]);
         // Time zone and language of the client, which no server looks at.
         out.extend_from_slice(&[0; 8]);
         out.extend_from_slice(&places);

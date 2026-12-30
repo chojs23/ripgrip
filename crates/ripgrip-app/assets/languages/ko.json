@@ -2386,6 +2386,10 @@
     "Microsoft Entra ID refuses the service principal: {reason}": "Microsoft Entra ID가 서비스 주체를 거부했습니다: {reason}",
     "The proxy cannot be used: {service} can only be reached through an HTTP proxy, and yours is a SOCKS proxy": "프록시를 쓸 수 없습니다: {service}에는 HTTP 프록시로만 연결할 수 있는데, 지금은 SOCKS 프록시입니다",
     "no answer after {seconds} s": "{seconds}초 동안 응답이 없습니다",
-    "the answer is not from there": "응답이 그곳에서 온 것이 아닙니다"
+    "the answer is not from there": "응답이 그곳에서 온 것이 아닙니다",
+    "Windows account": "Windows 계정",
+    "A login with the Windows account only works on Windows": "Windows 계정 로그인은 Windows에서만 됩니다",
+    "Windows does not log in to the server: {reason}": "Windows가 서버에 로그인하지 못했습니다: {reason}",
+    "The server has no user for this Windows account, or not for this database": "서버 또는 이 데이터베이스에 이 Windows 계정에 해당하는 사용자가 없습니다"
   }
 }
