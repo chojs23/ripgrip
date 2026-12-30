@@ -1,10 +1,10 @@
 // Without this, Windows opens a console window next to the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::{process::ExitCode, sync::Arc};
+use std::process::ExitCode;
 
 use gpui_kit::assets::AllAssets;
-use ripgrip_db::{KeychainSecrets, Store};
+use ripgrip_db::{Store, keychain};
 use tokio::sync::mpsc;
 
 fn main() -> ExitCode {
@@ -23,7 +23,7 @@ fn main() -> ExitCode {
         // Windows shows notifications only for an app that it can name.
         cx.set_app_identity("io.github.chojs23.ripgrip", "ripgrip");
         ripgrip_app::init(cx);
-        let window = ripgrip_app::open_window(store, Arc::new(KeychainSecrets), cx).expect("threads can be started");
+        let window = ripgrip_app::open_window(store, keychain(), cx).expect("threads can be started");
         ripgrip_app::open_files(window, inbox, cx);
         cx.activate(true);
     });

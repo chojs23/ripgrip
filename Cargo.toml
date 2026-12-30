@@ -62,6 +62,8 @@ rusqlite = { version = "0.44", features = ["bundled", "column_decltype", "column
 # clouds make, and each system reads other kinds of keys.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8"
+# The parts of the keychain that `keyring` does not offer.
+security-framework = "3"
 serde = { version = "1", features = ["derive"] }
 # The settings of other programs go through it, whose numbers must not change on the way.
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order", "unbounded_depth"] }

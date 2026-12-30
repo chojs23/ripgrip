@@ -134,7 +134,7 @@ pub use mcp::McpAccess;
 pub use panels::{Panel, PanelLayout, Side};
 pub use plan::{Actual, Plan, Step};
 pub use proxy::{Proxy, ProxyKind, ProxyLogin};
-pub use secrets::{Credentials, KeychainSecrets, MemorySecrets, Secret, SecretStore};
+pub use secrets::{Credentials, MemorySecrets, Secret, SecretStore, keychain};
 pub use session::{
     Canceller, Finish, Flow, Outcome, Reader, Session, Sink, Submitted, may_change, may_change_schema, one_statement,
 };

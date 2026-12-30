@@ -7277,6 +7277,7 @@ dependencies = [
  "rust_xlsxwriter",
  "rustls",
  "rustls-native-certs",
+ "security-framework",
  "serde",
  "serde_json",
  "similar",
