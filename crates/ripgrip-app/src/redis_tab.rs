@@ -781,9 +781,10 @@ impl Pane {
             pager(&self.pages, result, !self.busy, false, cx, on_move)
         };
         let pane = cx.weak_entity();
-        let exports = export_menus(self.source.engine, true, cx, move |target, window, cx| {
-            let _ = pane.update(cx, |pane, cx| pane.export(target, window, cx));
-        });
+        let exports =
+            export_menus(self.source.engine, self.data.read(cx).data(cx), true, cx, move |target, window, cx| {
+                let _ = pane.update(cx, |pane, cx| pane.export(target, window, cx));
+            });
         let cancel = tinted_icon_button(IconName::Square, tr!("Cancel"), true, colors.danger, cx);
         toolbar(cx)
             .child(pager)

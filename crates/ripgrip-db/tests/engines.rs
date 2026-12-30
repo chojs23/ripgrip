@@ -824,6 +824,31 @@ async fn exports_every_row(server: Server) {
     assert_eq!(serde_json::from_str::<serde_json::Value>(&json).unwrap(), serde_json::json!([{ "n": 2 }]));
 }
 
+async fn exports_statements_that_write_the_rows_again(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.shop().await;
+    run(&mut session, "CREATE TABLE copies (id INT PRIMARY KEY, email VARCHAR(100), notes VARCHAR(100))").await;
+    let catalog = session.introspect().await.unwrap();
+    let (_, customers) = catalog.table(Some(&fixture.schema), "customers").unwrap();
+    let columns: Vec<_> = customers.columns.iter().cloned().map(Some).collect();
+    let query = "SELECT id, email, notes FROM customers ORDER BY id";
+    let expected = rows(&mut session, query).await;
+
+    let formats = Format::all_for(engine, &[], &columns).into_iter();
+    let formats = formats.filter(|format| matches!(format, Format::SqlLongInserts | Format::SqlUpdates(_)));
+    for format in formats {
+        let mut exporter = Exporter::new(Vec::new(), format, engine, "copies");
+        session.run(query, Window::ALL, &mut exporter).await.unwrap();
+        let sql = String::from_utf8(exporter.finish().unwrap().0).unwrap();
+        run(&mut session, "UPDATE copies SET email = 'old', notes = 'old'").await;
+        for statement in sql.trim_end().split(";\n") {
+            run(&mut session, statement).await;
+        }
+        assert_eq!(rows(&mut session, "SELECT id, email, notes FROM copies ORDER BY id").await, expected, "{sql}");
+    }
+}
+
 async fn imports_a_file(server: Server) {
     let fixture = Fixture::new(server).await;
     let mut session = fixture.shop().await;
@@ -4105,6 +4130,7 @@ for_each_engine!(
     gives_up_a_server_that_does_not_answer,
     finds_a_value_in_every_table,
     exports_every_row,
+    exports_statements_that_write_the_rows_again,
     exports_to_excel,
     tells_how_it_is_doing,
     shows_who_is_in_the_way,

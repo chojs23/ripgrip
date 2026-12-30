@@ -453,7 +453,7 @@ fn sql_in_cells_is_copied_as_sql() {
 }
 
 #[test]
-fn selected_rows_are_copied_as_insert_statements() {
+fn selected_rows_are_copied_as_statements() {
     let mut app = Driver::open();
     app.open_tree_item("shop");
     app.open_tree_item("customers");
@@ -470,6 +470,11 @@ fn selected_rows_are_copied_as_insert_statements() {
         sql.starts_with(r#"INSERT INTO customers ("id", "name", "email", "city", "vip") VALUES (2, 'Ben Ortiz'"#),
         "{sql}"
     );
+    app.choose_below_cell("name", 2, "Copy Rows As", "SQL Updates");
+    app.until_label("2 rows copied as SQL Updates");
+    let sql = app.clipboard();
+    assert!(sql.starts_with(r#"UPDATE customers SET "name" = 'Ben Ortiz', "email" = "#), "{sql}");
+    assert!(sql.lines().next().unwrap().ends_with(r#" WHERE "id" = 2;"#), "{sql}");
 }
 
 #[test]

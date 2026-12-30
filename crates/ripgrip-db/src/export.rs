@@ -9,11 +9,12 @@ use std::{
 };
 
 use crate::{
-    Column, CsvStyle, Engine, Flow, Outcome, Result, ResultSet, Sink, Value, ValueKind,
+    Column, ColumnInfo, CsvStyle, Engine, Flow, Outcome, Result, ResultSet, Sink, Value, ValueKind,
     complete::identifier,
     document::Node,
     edit,
     excel::ExcelWriter,
+    import::{BATCH_BYTES, BATCH_ROWS},
     markup,
     session::mongodb::types::to_json,
     text_file::{Charset, LineBreak, TextFormat},
@@ -28,18 +29,27 @@ pub enum Format {
     Own(Arc<CsvStyle>),
     Json,
     SqlInserts,
+    /// Many rows in each statement.
+    SqlLongInserts,
+    /// Has the table column behind each column of the rows.
+    SqlUpdates(Arc<[Option<ColumnInfo>]>),
     Markdown,
     Html,
     Xml,
 }
 
 impl Format {
-    /// `own` are the styles of the user.
-    pub fn all_for(engine: Engine, own: &[CsvStyle]) -> Vec<Format> {
+    /// `own` are the styles of the user. `table` has the table column behind each column of the rows, if all rows
+    /// are from one table and have its whole key.
+    pub fn all_for(engine: Engine, own: &[CsvStyle], table: &[Option<ColumnInfo>]) -> Vec<Format> {
         let own = own.iter().map(|style| Format::Own(Arc::new(style.clone())));
-        let others = [Format::Json, Format::SqlInserts, Format::Markdown, Format::Html, Format::Xml];
-        let others = others.into_iter().filter(|format| engine.is_relational() || *format != Format::SqlInserts);
-        [Format::Csv, Format::Tsv].into_iter().chain(own).chain(others).collect()
+        let has_key = table.iter().flatten().any(|column| column.primary_key);
+        let updates = has_key && table.iter().flatten().any(can_be_set);
+        let sql = [Format::SqlInserts, Format::SqlLongInserts].into_iter();
+        let sql = sql.chain(updates.then(|| Format::SqlUpdates(table.into())));
+        let sql = sql.filter(|_| engine.is_relational());
+        let texts = [Format::Markdown, Format::Html, Format::Xml];
+        [Format::Csv, Format::Tsv].into_iter().chain(own).chain([Format::Json]).chain(sql).chain(texts).collect()
     }
 
     pub fn label(&self) -> &str {
@@ -49,6 +59,8 @@ impl Format {
             Format::Own(style) => &style.name,
             Format::Json => "JSON",
             Format::SqlInserts => "SQL Inserts",
+            Format::SqlLongInserts => "SQL Inserts (Multi-Row)",
+            Format::SqlUpdates(_) => "SQL Updates",
             Format::Markdown => "Markdown",
             Format::Html => "HTML",
             Format::Xml => "XML",
@@ -61,7 +73,7 @@ impl Format {
             Format::Csv | Format::Own(_) => "csv",
             Format::Tsv => "tsv",
             Format::Json => "json",
-            Format::SqlInserts => "sql",
+            Format::SqlInserts | Format::SqlLongInserts | Format::SqlUpdates(_) => "sql",
             Format::Markdown => "md",
             Format::Html => "html",
             Format::Xml => "xml",
@@ -79,6 +91,10 @@ impl Format {
     }
 }
 
+fn can_be_set(column: &ColumnInfo) -> bool {
+    !column.primary_key && !column.generated && !column.identity
+}
+
 /// Excel is not a text, so it only goes into a file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileFormat {
@@ -87,8 +103,9 @@ pub enum FileFormat {
 }
 
 impl FileFormat {
-    pub fn all_for(engine: Engine, own: &[CsvStyle]) -> Vec<FileFormat> {
-        let mut formats: Vec<FileFormat> = Format::all_for(engine, own).into_iter().map(FileFormat::Text).collect();
+    pub fn all_for(engine: Engine, own: &[CsvStyle], table: &[Option<ColumnInfo>]) -> Vec<FileFormat> {
+        let texts = Format::all_for(engine, own, table).into_iter();
+        let mut formats: Vec<FileFormat> = texts.map(FileFormat::Text).collect();
         formats.insert(own.len() + 2, FileFormat::Excel);
         formats
     }
@@ -172,13 +189,15 @@ pub struct Exporter<W> {
     sql: HashSet<(usize, usize)>,
     columns: Vec<Column>,
     pub rows: usize,
+    /// The rows and bytes in a statement that has not ended yet.
+    batch: (usize, usize),
 }
 
 impl<W: Write> Exporter<W> {
     pub fn new(out: W, format: Format, engine: Engine, table: impl Into<String>) -> Self {
         let style = format.style();
         let (table, sql) = (table.into(), HashSet::new());
-        Self { out, format, style, engine, table, is_file: false, sql, columns: Vec::new(), rows: 0 }
+        Self { out, format, style, engine, table, is_file: false, sql, columns: Vec::new(), rows: 0, batch: (0, 0) }
     }
 
     fn whole_file(self) -> Self {
@@ -195,6 +214,7 @@ impl<W: Write> Exporter<W> {
                 }
             }
             Format::Xml => markup::xml_end(&mut self.out)?,
+            Format::SqlLongInserts => self.end_statement()?,
             _ => {}
         }
         self.out.flush()?;
@@ -205,7 +225,7 @@ impl<W: Write> Exporter<W> {
         if let Some(style) = self.style.clone() {
             return self.delimited(&style, row.iter().map(Value::display));
         }
-        match self.format {
+        match &self.format {
             Format::Csv | Format::Tsv | Format::Own(_) => {}
             Format::Json => {
                 self.out.write_all(if self.rows == 0 { b"[\n  {" } else { b",\n  {" })?;
@@ -226,13 +246,41 @@ impl<W: Write> Exporter<W> {
                 self.out.write_all(b"}")?;
             }
             Format::SqlInserts => {
-                let values = row.iter().enumerate().map(|(column, value)| match value {
-                    Value::Text(sql) if self.sql.contains(&(self.rows, column)) => format!("({sql})"),
-                    value => edit::literal_of(self.engine, &self.columns[column].type_name, value),
-                });
-                let values = self.columns.iter().map(|c| c.name.as_str()).zip(values);
+                let values = self.columns.iter().map(|column| column.name.as_str()).zip(self.literals(row));
                 let table = identifier(self.engine, &self.table);
                 writeln!(self.out, "{};", edit::insert(self.engine, &table, values, false))?;
+            }
+            Format::SqlLongInserts => {
+                let values = self.literals(row).join(", ");
+                if self.batch.0 == 0 {
+                    let names = self.columns.iter().map(|column| edit::quote(self.engine, &column.name));
+                    let (table, names) = (identifier(self.engine, &self.table), names.collect::<Vec<_>>().join(", "));
+                    write!(self.out, "INSERT INTO {table} ({names}) VALUES\n({values})")?;
+                } else {
+                    write!(self.out, ",\n({values})")?;
+                }
+                self.batch = (self.batch.0 + 1, self.batch.1 + values.len());
+                if self.batch.0 == BATCH_ROWS || self.batch.1 >= BATCH_BYTES {
+                    self.end_statement()?;
+                }
+            }
+            Format::SqlUpdates(table) => {
+                let (mut set, mut key) = (Vec::new(), Vec::new());
+                for ((info, literal), (column, value)) in
+                    table.iter().zip(self.literals(row)).zip(self.columns.iter().zip(row))
+                {
+                    match info {
+                        Some(info) if info.primary_key => {
+                            key.push(edit::compare(self.engine, &info.name, &column.type_name, "=", value));
+                        }
+                        Some(info) if can_be_set(info) => {
+                            set.push(format!("{} = {literal}", edit::quote(self.engine, &info.name)));
+                        }
+                        _ => {}
+                    }
+                }
+                let table = identifier(self.engine, &self.table);
+                writeln!(self.out, "UPDATE {table} SET {} WHERE {};", set.join(", "), key.join(" AND "))?;
             }
             Format::Markdown => {
                 let cells: Vec<String> = row.iter().map(|v| v.display().unwrap_or_default()).collect();
@@ -240,6 +288,22 @@ impl<W: Write> Exporter<W> {
             }
             Format::Html => markup::html_row(&mut self.out, &self.columns, row)?,
             Format::Xml => markup::xml_row(&mut self.out, &self.columns, row)?,
+        }
+        Ok(())
+    }
+
+    fn literals(&self, row: &[Value]) -> Vec<String> {
+        let literals = row.iter().enumerate().map(|(column, value)| match value {
+            Value::Text(sql) if self.sql.contains(&(self.rows, column)) => format!("({sql})"),
+            value => edit::literal_of(self.engine, &self.columns[column].type_name, value),
+        });
+        literals.collect()
+    }
+
+    fn end_statement(&mut self) -> io::Result<()> {
+        if self.batch.0 > 0 {
+            self.batch = (0, 0);
+            self.out.write_all(b";\n")?;
         }
         Ok(())
     }
@@ -287,7 +351,8 @@ impl<W: Write + Send> Sink for Exporter<W> {
                 self.markdown(&names)?;
                 writeln!(self.out, "|{}", " --- |".repeat(names.len()))?;
             }
-            Format::Csv | Format::Tsv | Format::Own(_) | Format::Json | Format::SqlInserts => {}
+            Format::Csv | Format::Tsv | Format::Own(_) | Format::Json => {}
+            Format::SqlInserts | Format::SqlLongInserts | Format::SqlUpdates(_) => {}
         }
         Ok(())
     }

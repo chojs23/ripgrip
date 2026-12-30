@@ -492,9 +492,10 @@ impl Render for ResultView {
             }
         };
         let view = cx.weak_entity();
-        let exports = export_menus(self.engine, self.has_pages, cx, move |target, window, cx| {
-            let _ = view.update(cx, |view, cx| view.export(target, window, cx));
-        });
+        let exports =
+            export_menus(self.engine, self.data.read(cx).data(cx), self.has_pages, cx, move |target, window, cx| {
+                let _ = view.update(cx, |view, cx| view.export(target, window, cx));
+            });
         let compare = self.has_pages.then(|| {
             icon_button(IconName::GitCompare, tr!("Compare With…"), true, cx)
                 .on_click(cx.listener(|view, _, _, cx| view.compare(cx)))
@@ -558,6 +559,7 @@ pub enum Target {
 /// The "Copy as" and "Export" menus.
 pub fn export_menus(
     engine: Engine,
+    data: &TableData,
     into_tables: bool,
     cx: &App,
     on_choose: impl Fn(Target, &mut Window, &mut App) + Clone + 'static,
@@ -574,9 +576,10 @@ pub fn export_menus(
         })
     };
     let own = &settings::settings(cx).csv_styles;
-    let copies = Format::all_for(engine, own).into_iter();
+    let table = data.table_columns(&(0..data.columns().len()).collect::<Vec<_>>());
+    let copies = Format::all_for(engine, own, &table).into_iter();
     let copies = copies.map(|format| (format.label().to_owned().into(), Target::Clipboard(format)));
-    let files = FileFormat::all_for(engine, own).into_iter();
+    let files = FileFormat::all_for(engine, own, &table).into_iter();
     let files = files.map(|format| (format.label().to_owned().into(), Target::File(format)));
     let files = files.chain(into_tables.then(|| (tr!("Table of a Data Source…").into(), Target::Table)));
     h_flex().gap(dp(4.)).child(menu(IconName::Copy, tr!("Copy Page As"), copies.collect())).child(menu(

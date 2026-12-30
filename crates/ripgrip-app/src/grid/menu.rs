@@ -98,7 +98,8 @@ impl<M: GridModel> Cells<M> {
             None => menu,
         };
         let is_range = self.selection.is_some_and(|(first, last)| first != last);
-        let (grid, formats) = (self.grid.clone(), Format::all_for(self.engine, &settings(cx).csv_styles));
+        let table = self.model.table_columns(&self.shown);
+        let (grid, formats) = (self.grid.clone(), Format::all_for(self.engine, &settings(cx).csv_styles, &table));
         // The table lends its own context, which the submenu of a menu does not take.
         let formats = PopupMenu::build(window, cx, move |menu, _, _| {
             formats.iter().fold(menu, |menu, format| {

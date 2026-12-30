@@ -252,6 +252,10 @@ impl GridModel for TableData {
     fn is_key(&self, column: usize) -> bool {
         self.info[column].as_ref().is_some_and(|info| info.primary_key)
     }
+    fn table_columns(&self, columns: &[usize]) -> Vec<Option<ColumnInfo>> {
+        let has_key = (0..self.info.len()).all(|column| !self.is_key(column) || columns.contains(&column));
+        if has_key { columns.iter().map(|&column| self.info[column].clone()).collect() } else { Vec::new() }
+    }
     fn has_names(&self, column: usize) -> bool {
         self.is_key(column) || self.links.iter().any(|link| link.uses(column))
     }

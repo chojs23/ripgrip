@@ -686,7 +686,7 @@ impl TableTab {
             });
         });
         let tab = cx.weak_entity();
-        let exports = export_menus(self.engine(), true, cx, move |target, window, cx| {
+        let exports = export_menus(self.engine(), data, true, cx, move |target, window, cx| {
             let _ = tab.update(cx, |tab, cx| tab.export(target, window, cx));
         });
         let cancel = tinted_icon_button(IconName::Square, tr!("Cancel"), true, colors.danger, cx);

@@ -1,6 +1,6 @@
 //! What the grid needs to know about its rows.
 
-use ripgrip_db::{Column, SourceColor, Value, status::Stop};
+use ripgrip_db::{Column, ColumnInfo, SourceColor, Value, status::Stop};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowState {
@@ -94,6 +94,10 @@ pub trait GridModel: 'static {
     }
     fn is_key(&self, _column: usize) -> bool {
         false
+    }
+    /// The table column behind each of these columns, if all rows are from one table and have its whole key here.
+    fn table_columns(&self, _columns: &[usize]) -> Vec<Option<ColumnInfo>> {
+        Vec::new()
     }
     /// Whether the numbers of a column stand for rows and are no amounts.
     fn has_names(&self, column: usize) -> bool {
