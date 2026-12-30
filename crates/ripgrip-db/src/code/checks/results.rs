@@ -10,45 +10,12 @@ use ripgrip_sql::{
 use super::{Change, Check, Checker};
 use crate::{
     ColumnInfo, Engine,
-    code::{Thing, names::Found},
+    code::{
+        Thing,
+        names::{Found, is_aggregate},
+    },
     complete::identifier,
 };
-
-const AGGREGATES: &[&str] = &[
-    "count",
-    "sum",
-    "avg",
-    "min",
-    "max",
-    "total",
-    "group_concat",
-    "string_agg",
-    "array_agg",
-    "json_agg",
-    "jsonb_agg",
-    "json_arrayagg",
-    "json_objectagg",
-    "json_group_array",
-    "bool_and",
-    "bool_or",
-    "every",
-    "bit_and",
-    "bit_or",
-    "stddev",
-    "stddev_pop",
-    "stddev_samp",
-    "variance",
-    "var_pop",
-    "var_samp",
-    "any_value",
-    "count_big",
-    "stdev",
-    "stdevp",
-    "var",
-    "varp",
-    "listagg",
-    "median",
-];
 
 impl Checker<'_, '_> {
     pub(super) fn sides(&mut self, query: usize) {
@@ -142,13 +109,7 @@ impl Checker<'_, '_> {
     }
 
     pub(super) fn is_aggregate(&self, index: usize) -> bool {
-        let outline = self.outline;
-        let close = outline.close(index + 1);
-        // As in `percentile_cont(0.5) WITHIN GROUP (ORDER BY price)`.
-        let is_known = AGGREGATES.iter().any(|name| outline.is(index, name)) || outline.is(close + 1, "WITHIN");
-        // With two values these are the smaller and the larger one of them in SQLite.
-        let is_scalar = outline.is_any(index, &["min", "max"]) && outline.list(index + 2..close).len() > 1;
-        is_known && !is_scalar && !outline.is(close + 1, "OVER")
+        is_aggregate(self.outline, index)
     }
 
     /// Finds columns next to a group that differ from row to row in it.

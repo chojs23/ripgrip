@@ -12,6 +12,7 @@ key: editor.complete
 - 根据外键生成的完整 JOIN 子句
 - 在别名和点号之后：所有列
 - 在 `INSERT INTO customers` 之后：一行的所有值
+- 在 `SELECT` 或 `GROUP BY` 之后：一次插入所有列
 - 在 `USE` 之后：数据库名称
 
 可以在**设置** > **SQL 编辑器**中更改代码补全，例如为表名添加别名，或仅显示当前 Schema 中的名称。

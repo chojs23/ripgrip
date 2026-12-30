@@ -7,7 +7,7 @@ use std::{
 
 use ripgrip_sql::{
     CompletionContext, TokenKind,
-    outline::{ClauseKind, Origin, Outline, Role},
+    outline::{ClauseKind, Origin, Outline, Role, Span},
     statement_at,
 };
 
@@ -21,7 +21,7 @@ use crate::{
         Names, about,
         changes::{alias, aliases},
         joins::{Side, conditions, related},
-        names::{Field, Found},
+        names::{Field, Found, is_aggregate},
     },
 };
 
@@ -45,7 +45,17 @@ pub(super) fn candidates(
     let index = outline.tokens.iter().position(|token| token.start == prefix.start)?;
     let query = outline.query_at(index)?;
     let names = Names::new(&outline, engine, catalog);
-    let caret = Caret { names: &names, outline: &outline, wishes, engine, catalog, index, query, case };
+    let caret = Caret {
+        names: &names,
+        outline: &outline,
+        wishes,
+        engine,
+        catalog,
+        index,
+        query,
+        case,
+        is_typed: !prefix.is_empty(),
+    };
     let mut found = Vec::new();
     let is_certain = match outline.role(index) {
         Role::Schema => {
@@ -59,6 +69,8 @@ pub(super) fn candidates(
         }
         Role::TargetColumn(query) => {
             found.extend(caret.target_columns(query));
+            let names = found.iter().map(|column| column.insert.clone()).collect();
+            caret.add_list(&mut found, names, !caret.is_typed);
             false
         }
         Role::Using(query, source) => {
@@ -90,7 +102,13 @@ pub(super) fn candidates(
         Role::Used => {
             let is_certain = caret.conditions(&mut found);
             caret.expressions(&mut found, text, prefix);
-            is_certain
+            let groups = caret.ungrouped();
+            let is_open = !groups.is_empty();
+            match is_open {
+                true => caret.add_list(&mut found, groups, !caret.is_typed),
+                false => caret.add_list(&mut found, caret.unselected(), !caret.is_typed),
+            }
+            is_certain || is_open
         }
     };
     Some((found, usize::from(!is_certain)))
@@ -105,6 +123,8 @@ struct Caret<'a, 'b> {
     index: usize,
     query: usize,
     case: Case,
+    /// Whether a part of the word is there already.
+    is_typed: bool,
 }
 
 impl<'a> Caret<'a, '_> {
@@ -309,6 +329,98 @@ impl<'a> Caret<'a, '_> {
         }
     }
 
+    /// Puts all of these into one more candidate, before or after the single ones.
+    fn add_list(&self, found: &mut Vec<Candidate>, names: Vec<String>, is_first: bool) {
+        /// The list next to the caret is not wider than this.
+        const LETTERS: usize = 60;
+        let insert = names.join(", ");
+        let is_plain = names.len() == 1 && found.iter().any(|other| other.insert == insert);
+        if names.is_empty() || is_plain {
+            return;
+        }
+        let mut label = names[0].clone();
+        for name in &names[1..] {
+            if label.chars().count() + name.chars().count() > LETTERS {
+                label.push_str(", …");
+                break;
+            }
+            label = format!("{label}, {name}");
+        }
+        let list = Candidate::new(label, insert, CandidateKind::Column);
+        let after = found.iter().rposition(|other| other.kind == CandidateKind::Column).map_or(0, |last| last + 1);
+        found.insert(if is_first { 0 } else { after }, list);
+    }
+
+    /// The columns of all tables that the result does not have yet, where one of its columns starts.
+    fn unselected(&self) -> Vec<String> {
+        let outline = self.outline;
+        let own = &outline.queries[self.query];
+        let is_here = |span: &Span| *span == (self.index..self.index + 1);
+        let is_start = own.items.iter().any(|item| is_here(&item.value));
+        if !is_start || own.items.iter().any(|item| item.is_star) {
+            return Vec::new();
+        }
+        let others = own.items.iter().filter(|item| !is_here(&item.value)).filter_map(|item| outline.item_name(item));
+        let others: Vec<String> = others.map(|name| outline.name(name).to_lowercase()).collect();
+        let sources = 0..own.sources.len();
+        let Some(all) = sources.map(|source| self.names.fields(self.query, source)).collect::<Option<Vec<_>>>() else {
+            return Vec::new();
+        };
+        let mut count: HashMap<String, usize> = HashMap::new();
+        let mut names = Vec::new();
+        for (source, fields) in own.sources.iter().zip(&all) {
+            for name in fields.iter().filter_map(|field| field.name.as_ref()) {
+                // Joined with `USING`, two of them are one.
+                let is_shared = source.join.as_ref().is_some_and(|join| {
+                    let mut using = join.using.iter().flatten();
+                    join.is_natural || using.any(|column| outline.name(*column).eq_ignore_ascii_case(name))
+                });
+                let before = count.entry(name.to_lowercase()).or_default();
+                if *before == 0 || !is_shared {
+                    *before += 1;
+                    names.push((source, name));
+                }
+            }
+        }
+        let names = names.into_iter().filter(|(_, name)| !others.contains(&name.to_lowercase()));
+        let written = names.map(|(source, name)| {
+            let label = outline.label(source).filter(|_| count[&name.to_lowercase()] > 1);
+            let name = identifier(self.engine, name);
+            match label {
+                Some(label) => format!("{}.{name}", identifier(self.engine, &label)),
+                None => name,
+            }
+        });
+        written.collect()
+    }
+
+    /// What the result shows of each group, where the rows are not grouped by it yet.
+    fn ungrouped(&self) -> Vec<String> {
+        let outline = self.outline;
+        let own = &outline.queries[self.query];
+        let group = own.clauses.iter().find(|clause| clause.kind == ClauseKind::Group);
+        let parts = group.map(|group| outline.list(group.body.clone())).unwrap_or_default();
+        if !parts.contains(&(self.index..self.index + 1)) || own.items.iter().any(|item| item.is_star) {
+            return Vec::new();
+        }
+        let is_grouped = |text: &str| parts.iter().any(|part| outline.slice(part).eq_ignore_ascii_case(text));
+        let is_same = |span: &Span| {
+            // A fixed value is the same in all rows, and a window looks at the finished groups.
+            let is_call = |index: &usize| outline.is_name(*index) && outline.is(index + 1, "(");
+            span.clone().any(|index| outline.is_name(index))
+                && !span.clone().any(|index| outline.is(index, "OVER"))
+                && !span.clone().filter(is_call).any(|index| is_aggregate(outline, index))
+        };
+        let values = own.items.iter().map(|item| &item.value).filter(|value| is_same(value));
+        let mut names: Vec<String> = Vec::new();
+        for text in values.map(|value| outline.slice(value)).filter(|text| !is_grouped(text)) {
+            if !names.iter().any(|name| name == text) {
+                names.push(text.to_owned());
+            }
+        }
+        names
+    }
+
     /// The columns of the table that is written to, without those that are already there.
     fn target_columns(&self, query: usize) -> Vec<Candidate> {
         let own = &self.outline.queries[query];
@@ -343,6 +455,16 @@ impl<'a> Caret<'a, '_> {
             let fields = self.names.fields(query, source);
             let fields = fields.iter().flat_map(|fields| fields.iter());
             found.extend(fields.filter_map(|field| self.column(field, None, None)));
+            let place = self.index - 2..self.index + 1;
+            if outline.queries[self.query].items.iter().any(|item| item.value == place) {
+                let label = outline.str(self.index - 2);
+                let names = found.iter().enumerate().map(|(position, column)| match position {
+                    // The name of the table is in front of the caret.
+                    0 => column.insert.clone(),
+                    _ => format!("{label}.{}", column.insert),
+                });
+                self.add_list(found, names.collect(), false);
+            }
             return;
         }
         if let Some(schema) = self.catalog.and_then(|catalog| catalog.schema(&label)) {

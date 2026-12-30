@@ -699,3 +699,49 @@ impl<'a> Names<'a> {
 fn lower(name: &str) -> String {
     name.to_lowercase()
 }
+
+const AGGREGATES: &[&str] = &[
+    "count",
+    "sum",
+    "avg",
+    "min",
+    "max",
+    "total",
+    "group_concat",
+    "string_agg",
+    "array_agg",
+    "json_agg",
+    "jsonb_agg",
+    "json_arrayagg",
+    "json_objectagg",
+    "json_group_array",
+    "bool_and",
+    "bool_or",
+    "every",
+    "bit_and",
+    "bit_or",
+    "stddev",
+    "stddev_pop",
+    "stddev_samp",
+    "variance",
+    "var_pop",
+    "var_samp",
+    "any_value",
+    "count_big",
+    "stdev",
+    "stdevp",
+    "var",
+    "varp",
+    "listagg",
+    "median",
+];
+
+/// Whether the function at this place makes one value out of many rows.
+pub(crate) fn is_aggregate(outline: &Outline, index: usize) -> bool {
+    let close = outline.close(index + 1);
+    // As in `percentile_cont(0.5) WITHIN GROUP (ORDER BY price)`.
+    let is_known = AGGREGATES.iter().any(|name| outline.is(index, name)) || outline.is(close + 1, "WITHIN");
+    // With two values these are the smaller and the larger one of them in SQLite.
+    let is_scalar = outline.is_any(index, &["min", "max"]) && outline.list(index + 2..close).len() > 1;
+    is_known && !is_scalar && !outline.is(close + 1, "OVER")
+}

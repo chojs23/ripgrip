@@ -12,6 +12,7 @@ Outre les noms de tables, les noms de colonnes et les mots-clés, la complétion
 - Des jointures complètes, d’après les clés étrangères
 - Après un alias et un point : toutes les colonnes
 - Après `INSERT INTO customers` : toutes les valeurs d’une ligne
+- Après `SELECT` ou `GROUP BY` : toutes les colonnes à la fois
 - Après `USE` : les noms des bases de données
 
 Vous pouvez adapter la complétion dans **Réglages** > **Éditeur SQL**, par exemple pour ajouter un alias aux noms de tables ou pour ne proposer que les noms du schéma actuel.

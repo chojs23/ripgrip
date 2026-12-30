@@ -12,6 +12,7 @@ In addition to table names, column names and keywords, the following items can b
 - Complete join clauses based on foreign keys
 - After an alias and a dot: all columns
 - After `INSERT INTO customers`: all values of a row
+- After `SELECT` or `GROUP BY`: all columns at once
 - After `USE`: database names
 
 You can change the completion in **Settings** > **SQL Editor**, for example to add an alias to table names or to suggest only names from the current schema.

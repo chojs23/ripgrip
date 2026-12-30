@@ -1102,12 +1102,12 @@ fn offers_short_names_behind_a_table() {
 
 #[test]
 fn offers_the_columns_of_every_source() {
-    assert_eq!(offered("SELECT s.| FROM (SELECT id, count(*) AS n FROM orders GROUP BY id) s"), ["id", "n"]);
+    assert_eq!(offered("SELECT s.| FROM (SELECT id, count(*) AS n FROM orders GROUP BY id) s"), ["id", "n", "id, s.n"]);
     assert_eq!(offered("WITH big AS (SELECT total AS much FROM orders) SELECT | FROM big")[0], "much");
     // Only one that is in both tables needs the name of its table.
     let both = offered("SELECT | FROM customers c JOIN orders o ON true");
-    assert_eq!(both[..5], ["c.id", "name", "city", "o.id", "customer_id"]);
-    assert_eq!(offered("INSERT INTO customers (name, |) VALUES ('Ada')"), ["id", "city"]);
+    assert_eq!(both[1..6], ["c.id", "name", "city", "o.id", "customer_id"]);
+    assert_eq!(offered("INSERT INTO customers (name, |) VALUES ('Ada')"), ["id, city", "id", "city"]);
     // Behind a `UNION`, there is only its result.
     let sorted = offered("select id as nr, name from customers union select id, city from customers order by |");
     assert_eq!(sorted[..3], ["nr", "name", "abort"]);
@@ -1299,4 +1299,18 @@ fn names_the_column_of_every_value() {
         shown("INSERT INTO customers SELECT 7, c.name, 'Oslo' FROM customers c"),
         "INSERT INTO customers SELECT id:7, c.name, city:'Oslo' FROM customers c"
     );
+}
+
+#[test]
+fn offers_all_columns_at_once() {
+    assert_eq!(offered("SELECT | FROM orders")[0], "id, customer_id, placed, total");
+    assert_eq!(offered("SELECT total, | FROM orders")[0], "id, customer_id, placed");
+    assert_eq!(
+        offered("SELECT | FROM customers c JOIN orders o ON o.customer_id = c.id")[0],
+        "c.id, name, city, o.id, customer_id, placed, total"
+    );
+    assert_eq!(offered("SELECT c.| FROM customers c").last().unwrap(), "id, c.name, c.city");
+    // The server calculates the total.
+    assert_eq!(offered("INSERT INTO orders (|)")[0], "id, customer_id, placed");
+    assert_eq!(offered("SELECT city, lower(name), count(*), 1 FROM customers GROUP BY |")[0], "city, lower(name)");
 }
