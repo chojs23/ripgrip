@@ -1780,7 +1780,8 @@
     "Such as app_*, public. With -*_old, these names are left out.": "Zum Beispiel app_*, public. Mit -*_old werden diese Namen ausgelassen.",
     "Databases": "Datenbanken",
     "Azure CLI, browser and service principal are logins with Microsoft Entra ID.": "Azure CLI, Browser und Dienstprinzipal sind Anmeldungen mit Microsoft Entra ID.",
-    "Needs an app in Microsoft Entra ID with the redirect URI http://localhost for desktop apps.": "Benötigt eine App in Microsoft Entra ID mit dem Umleitungs-URI http://localhost für Desktop-Apps."
+    "Needs an app in Microsoft Entra ID with the redirect URI http://localhost for desktop apps.": "Benötigt eine App in Microsoft Entra ID mit dem Umleitungs-URI http://localhost für Desktop-Apps.",
+    "packages": "Pakete"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",
@@ -2463,6 +2464,7 @@
     "{address} does not know OpenID Connect": "{address} kennt OpenID Connect nicht",
     "The login is at an address that is not safe: {address}": "Die Adresse der Anmeldung ist nicht sicher: {address}",
     "The server does not know a login in the browser for this user": "Der Server kennt für diesen Benutzer keine Anmeldung im Browser",
-    "The server has no user for this account": "Der Server hat keinen Benutzer für dieses Konto"
+    "The server has no user for this account": "Der Server hat keinen Benutzer für dieses Konto",
+    "Package": "Paket"
   }
 }

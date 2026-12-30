@@ -24,6 +24,8 @@ pub enum OtherKind {
     Synonym,
     Event,
     Extension,
+    /// Several routines of MariaDB under one name.
+    Package,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,7 +46,7 @@ impl OtherKind {
         match engine {
             Engine::Postgres => &[Check, Trigger, Rule, Policy, Sequence, Type, Extension],
             Engine::Cockroach => &[Check, Trigger, Policy, Sequence, Type],
-            Engine::Mysql if is_mariadb => &[Check, Trigger, Sequence, Event],
+            Engine::Mysql if is_mariadb => &[Check, Trigger, Sequence, Event, Package],
             Engine::Mysql => &[Check, Trigger, Event],
             Engine::SqlServer => &[Check, Trigger, Sequence, Type, Synonym],
             Engine::Sqlite => &[Trigger],
@@ -67,6 +69,7 @@ impl OtherKind {
             Self::Synonym => "Synonym",
             Self::Event => "Event",
             Self::Extension => "Extension",
+            Self::Package => "Package",
         }
     }
 
@@ -81,6 +84,7 @@ impl OtherKind {
             Self::Synonym => "SYNONYM",
             Self::Event => "EVENT",
             Self::Extension => "EXTENSION",
+            Self::Package => "PACKAGE",
         }
     }
 
@@ -95,6 +99,7 @@ impl OtherKind {
             Self::Synonym,
             Self::Event,
             Self::Extension,
+            Self::Package,
         ];
         all.into_iter().find(|kind| kind.keyword() == word)
     }
@@ -249,6 +254,11 @@ fn mysql(scope: &Scope<'_>, is_mariadb: bool) -> Vec<String> {
              FROM information_schema.TABLES WHERE TABLE_TYPE = 'SEQUENCE' AND {}",
             scope.is_loaded("TABLE_SCHEMA")
         ));
+        queries.push(format!(
+            "SELECT ROUTINE_SCHEMA, 'PACKAGE', ROUTINE_NAME, '', '', 0
+             FROM information_schema.ROUTINES WHERE ROUTINE_TYPE = 'PACKAGE' AND {}",
+            scope.is_loaded("ROUTINE_SCHEMA")
+        ));
     }
     queries
 }
@@ -396,7 +406,7 @@ impl Session {
                  FROM pg_extension o JOIN pg_namespace n ON n.oid = o.extnamespace WHERE o.extname = {name}"
             ),
             OtherKind::Sequence | OtherKind::Type => return self.postgres_described(object, kind).await,
-            OtherKind::Synonym | OtherKind::Event => return Ok(Vec::new()),
+            OtherKind::Synonym | OtherKind::Event | OtherKind::Package => return Ok(Vec::new()),
         };
         let rows = self.rows(&sql).await?;
         let parts = rows.first().map(|row| (0..row.len()).filter_map(|index| optional(row, index)).collect());
@@ -445,12 +455,26 @@ impl Session {
             OtherKind::Trigger => 2,
             OtherKind::Event => 3,
             OtherKind::Sequence => 1,
+            OtherKind::Package => 2,
             _ => return Ok(Vec::new()),
         };
         let created = self.rows(&format!("SHOW CREATE {} {name}", kind.keyword())).await?;
         let sql = created.first().map(|row| optional(row, column));
         let missing = || DbError::query("This user may not see the definition");
-        sql.map(|sql| sql.ok_or_else(missing)).into_iter().collect()
+        let mut statements: Vec<String> = sql.map(|sql| sql.ok_or_else(missing)).into_iter().collect::<Result<_>>()?;
+        if kind == OtherKind::Package {
+            let has_body = format!(
+                "SELECT 1 FROM information_schema.ROUTINES
+                 WHERE ROUTINE_TYPE = 'PACKAGE BODY' AND ROUTINE_SCHEMA = {} AND ROUTINE_NAME = {}",
+                literal(engine, &Value::Text(object.schema.clone())),
+                literal(engine, &Value::Text(object.name.clone()))
+            );
+            if !self.rows(&has_body).await?.is_empty() {
+                let body = self.rows(&format!("SHOW CREATE PACKAGE BODY {name}")).await?;
+                statements.push(body.first().and_then(|row| optional(row, column)).ok_or_else(missing)?);
+            }
+        }
+        Ok(statements)
     }
 
     async fn mssql_other(&mut self, object: &DbObject, kind: OtherKind, table: &str) -> Result<Vec<String>> {
@@ -490,7 +514,9 @@ impl Session {
                 let sequences = found.objects.into_iter().filter(|found| found.kind == Kind::Sequence);
                 return Ok(sequences.map(|found| found.sql).collect());
             }
-            OtherKind::Rule | OtherKind::Policy | OtherKind::Event | OtherKind::Extension => return Ok(Vec::new()),
+            OtherKind::Rule | OtherKind::Policy | OtherKind::Event | OtherKind::Extension | OtherKind::Package => {
+                return Ok(Vec::new());
+            }
         };
         let rows = self.rows(&sql).await?;
         let parts = rows.first().map(|row| (0..row.len()).filter_map(|index| optional(row, index)).collect());

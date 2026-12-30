@@ -149,6 +149,14 @@ pub fn new_objects(engine: Engine, is_mariadb: bool, schema: &str) -> Vec<(&'sta
         let start = if engine == Engine::SqlServer { " AS int START WITH 1" } else { " START WITH 1" };
         found.push(("Sequence", format!("CREATE SEQUENCE {}{start} INCREMENT BY 1;\n", name("new_sequence"))));
     }
+    if OtherKind::of(engine, is_mariadb).contains(&OtherKind::Package) {
+        let package = name("new_package");
+        let sql = format!(
+            "CREATE PACKAGE {package}\n  FUNCTION one(value INT) RETURNS INT;\nEND;\n\n\
+             CREATE PACKAGE BODY {package}\n  FUNCTION one(value INT) RETURNS INT\n  BEGIN\n    RETURN value;\n  END;\nEND;\n"
+        );
+        found.push(("Package", sql));
+    }
     if engine == Engine::Mysql {
         let event = name("new_event");
         found.push(("Event", format!("CREATE EVENT {event} ON SCHEDULE EVERY 1 DAY DISABLE DO\nBEGIN\n  \nEND;\n")));

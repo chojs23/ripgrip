@@ -62,6 +62,7 @@ impl Folder {
             Self::Others(OtherKind::Synonym) => tr!("synonyms"),
             Self::Others(OtherKind::Event) => tr!("events"),
             Self::Others(OtherKind::Extension) => tr!("extensions"),
+            Self::Others(OtherKind::Package) => tr!("packages"),
         }
     }
 }
@@ -667,6 +668,7 @@ pub fn object_icon(kind: &ObjectKind, colors: &Palette) -> (IconName, Hsla) {
             OtherKind::Synonym => (IconName::CornerUpRight, colors.link),
             OtherKind::Event => (IconName::CalendarClock, colors.warning),
             OtherKind::Extension => (IconName::Puzzle, colors.text_muted),
+            OtherKind::Package => (IconName::Package, colors.danger),
         },
     }
 }

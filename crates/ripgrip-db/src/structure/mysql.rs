@@ -84,6 +84,9 @@ impl Session {
 
         let events = "SELECT EVENT_NAME FROM information_schema.EVENTS WHERE EVENT_SCHEMA = DATABASE() ORDER BY 1";
         structure.left_out.extend(self.rows(events).await?.iter().map(|row| format!("event {}", text(row, 0))));
+        let packages = "SELECT ROUTINE_NAME FROM information_schema.ROUTINES
+                        WHERE ROUTINE_SCHEMA = DATABASE() AND ROUTINE_TYPE = 'PACKAGE' ORDER BY 1";
+        structure.left_out.extend(self.rows(packages).await?.iter().map(|row| format!("package {}", text(row, 0))));
         Ok(())
     }
 }

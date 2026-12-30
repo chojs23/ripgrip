@@ -1780,7 +1780,8 @@
     "Such as app_*, public. With -*_old, these names are left out.": "例: app_*, public。-*_old のように書くと、その名前を除外します。",
     "Databases": "データベース",
     "Azure CLI, browser and service principal are logins with Microsoft Entra ID.": "Azure CLI、ブラウザー、サービスプリンシパルは、Microsoft Entra IDでのログイン方法です。",
-    "Needs an app in Microsoft Entra ID with the redirect URI http://localhost for desktop apps.": "デスクトップアプリ用のリダイレクトURIがhttp://localhostに設定された、Microsoft Entra IDのアプリが必要です。"
+    "Needs an app in Microsoft Entra ID with the redirect URI http://localhost for desktop apps.": "デスクトップアプリ用のリダイレクトURIがhttp://localhostに設定された、Microsoft Entra IDのアプリが必要です。",
+    "packages": "パッケージ"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",
@@ -2463,6 +2464,7 @@
     "{address} does not know OpenID Connect": "{address}はOpenID Connectに対応していません",
     "The login is at an address that is not safe: {address}": "ログイン先のアドレスが安全ではありません: {address}",
     "The server does not know a login in the browser for this user": "サーバーは、このユーザーのブラウザーでのログインに対応していません",
-    "The server has no user for this account": "このアカウントに対応するユーザーがサーバーに存在しません"
+    "The server has no user for this account": "このアカウントに対応するユーザーがサーバーに存在しません",
+    "Package": "パッケージ"
   }
 }

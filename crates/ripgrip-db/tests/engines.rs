@@ -1980,9 +1980,14 @@ async fn lists_triggers_and_other_objects(server: Server) {
     }
     if server == Server::Mariadb {
         run(&mut session, "CREATE SEQUENCE numbers INCREMENT BY 5").await;
+        run(&mut session, "CREATE PACKAGE tools FUNCTION twice(n INT) RETURNS INT; END").await;
+        let body = "CREATE PACKAGE BODY tools FUNCTION twice(n INT) RETURNS INT BEGIN RETURN n * 2; END; END";
+        run(&mut session, body).await;
     }
     let mut expected = expected.to_vec();
-    expected.extend((server == Server::Mariadb).then_some((Sequence, "numbers", "")));
+    if server == Server::Mariadb {
+        expected.extend([(Sequence, "numbers", ""), (Package, "tools", "")]);
+    }
     expected.sort_unstable();
 
     let only = Wanted::only(&fixture.schema);
@@ -2783,6 +2788,40 @@ async fn a_table_becomes_like_another(server: Server) {
     session.execute(&statements).await.unwrap_or_else(|error| panic!("{error}\n{}", statements.join("\n")));
     assert_eq!(compare(&mut session).await.differences, []);
     assert_eq!(rows(&mut session, "SELECT name FROM clients").await, [[Some("ada".into())]]);
+}
+
+/// The server drops the body of a package that is replaced.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn a_package_of_mariadb_changes_with_its_body() {
+    let fixture = Fixture::new(Server::Mariadb).await;
+    let mut session = fixture.session().await;
+    for sql in [
+        "SET SESSION sql_mode = 'ORACLE'",
+        "CREATE PACKAGE tools AS FUNCTION twice(n INT) RETURN INT; END",
+        "CREATE PACKAGE BODY tools AS FUNCTION twice(n INT) RETURN INT AS BEGIN RETURN n * 2; END; END",
+        "SET SESSION sql_mode = DEFAULT",
+    ] {
+        run(&mut session, sql).await;
+    }
+    let kind = ObjectKind::Other { kind: OtherKind::Package, table: String::new() };
+    let package = DbObject { schema: fixture.schema.clone(), name: "tools".into(), kind };
+    let call = async |session: &mut Session| rows(session, "SELECT tools.twice(5)").await[0][0].clone().unwrap();
+
+    let first = session.ddl(&package).await.unwrap();
+    let second = first.replace("n * 2", "n * 3");
+    session.redefine(&package, &first, &second, false).await.unwrap();
+    assert_eq!(call(&mut session).await, "15");
+
+    let third = session.ddl(&package).await.unwrap().replace("RETURN INT;", "RETURN INT; /* a number */");
+    session.redefine(&package, &second, &third, false).await.unwrap();
+    assert_eq!(call(&mut session).await, "15");
+    assert_eq!(session.ddl(&package).await.unwrap(), third);
+
+    // Both parts change, and the second one has a mistake.
+    let wrong = third.replace("a number", "any").replace("n * 3", "n *");
+    session.redefine(&package, &third, &wrong, false).await.unwrap_err();
+    assert_eq!(session.ddl(&package).await.unwrap(), third);
 }
 
 /// All of them are in one schema, and another view reads the one that changes.

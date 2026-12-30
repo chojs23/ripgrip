@@ -1780,7 +1780,8 @@
     "Such as app_*, public. With -*_old, these names are left out.": "예: app_*, public. -*_old처럼 쓰면 해당 이름을 제외합니다.",
     "Databases": "데이터베이스",
     "Azure CLI, browser and service principal are logins with Microsoft Entra ID.": "Azure CLI, 브라우저, 서비스 주체는 Microsoft Entra ID로 로그인하는 방법입니다.",
-    "Needs an app in Microsoft Entra ID with the redirect URI http://localhost for desktop apps.": "데스크톱 앱용 리디렉션 URI가 http://localhost인 Microsoft Entra ID 앱이 필요합니다."
+    "Needs an app in Microsoft Entra ID with the redirect URI http://localhost for desktop apps.": "데스크톱 앱용 리디렉션 URI가 http://localhost인 Microsoft Entra ID 앱이 필요합니다.",
+    "packages": "패키지"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
@@ -2463,6 +2464,7 @@
     "{address} does not know OpenID Connect": "{address}은(는) OpenID Connect를 지원하지 않습니다",
     "The login is at an address that is not safe: {address}": "로그인 주소가 안전하지 않습니다: {address}",
     "The server does not know a login in the browser for this user": "서버가 이 사용자의 브라우저 로그인을 지원하지 않습니다",
-    "The server has no user for this account": "서버에 이 계정에 해당하는 사용자가 없습니다"
+    "The server has no user for this account": "서버에 이 계정에 해당하는 사용자가 없습니다",
+    "Package": "패키지"
   }
 }

@@ -225,6 +225,10 @@ struct Builder {
     depth: usize,
     /// The last word was an `END` that has closed a block.
     after_end: bool,
+    /// The next word can say what the statement creates.
+    before_kind: bool,
+    /// The statement says for whom it runs. Only a few kinds of objects have that.
+    definer: bool,
 }
 
 impl Builder {
@@ -236,6 +240,16 @@ impl Builder {
             return;
         }
         let word = text[token.range()].to_ascii_uppercase();
+        let before_kind = std::mem::replace(&mut self.before_kind, matches!(word.as_str(), "CREATE" | "REPLACE"));
+        match word.as_str() {
+            "DEFINER" if !self.routine => self.definer = true,
+            // One of MariaDB has several routines up to its own `END`. Other things can have this name.
+            "PACKAGE" if !self.routine && (before_kind || self.definer) => {
+                (self.routine, self.depth) = (true, 1);
+                return;
+            }
+            _ => {}
+        }
         if token.kind != TokenKind::Keyword {
             match word.as_str() {
                 "RULE" if !self.routine => self.rule = true,

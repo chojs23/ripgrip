@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use crate::{Dialect, Token, name_of, tokenize};
 
-const KINDS: [&str; 8] = ["VIEW", "FUNCTION", "PROCEDURE", "PROC", "TRIGGER", "EVENT", "RULE", "POLICY"];
+const KINDS: [&str; 9] = ["VIEW", "FUNCTION", "PROCEDURE", "PROC", "TRIGGER", "EVENT", "RULE", "POLICY", "PACKAGE"];
 
 pub struct Definition {
     /// In capitals. `PROC` is a `PROCEDURE`.
@@ -32,7 +32,8 @@ pub fn definition(sql: &str, dialect: Dialect) -> Option<Definition> {
     }
     let kind_at = (1..tokens.len()).find(|index| KINDS.iter().any(|kind| is(*index, kind)))?;
     let kind = KINDS.into_iter().find(|kind| is(kind_at, kind))?;
-    let mut first = kind_at + 1;
+    let is_body = kind == "PACKAGE" && is(kind_at + 1, "BODY") && !is(kind_at + 2, "AS");
+    let mut first = kind_at + 1 + usize::from(is_body);
     let has_guard = is(first, "IF") && is(first + 1, "NOT") && is(first + 2, "EXISTS");
     let guard = has_guard.then(|| tokens[first].start..tokens[first + 2].end);
     if has_guard {
@@ -44,7 +45,11 @@ pub fn definition(sql: &str, dialect: Dialect) -> Option<Definition> {
     }
     let part = |index: usize| name_of(word(index), dialect);
     Some(Definition {
-        kind: if kind == "PROC" { "PROCEDURE" } else { kind },
+        kind: match kind {
+            "PROC" => "PROCEDURE",
+            _ if is_body => "PACKAGE BODY",
+            _ => kind,
+        },
         name: tokens.get(first)?.start..tokens.get(last)?.end,
         schema: (last > first).then(|| part(last - 2)),
         own_name: part(last),

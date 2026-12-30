@@ -31,7 +31,9 @@ pub fn can_redefine(engine: Engine, kind: &ObjectKind) -> bool {
             ObjectKind::Table(kind) => *kind == crate::TableKind::View,
             ObjectKind::Routine { .. } => true,
             ObjectKind::Other { kind: OtherKind::Policy, .. } => engine == Engine::Postgres,
-            ObjectKind::Other { kind, .. } => matches!(kind, OtherKind::Trigger | OtherKind::Rule | OtherKind::Event),
+            ObjectKind::Other { kind, .. } => {
+                matches!(kind, OtherKind::Trigger | OtherKind::Rule | OtherKind::Event | OtherKind::Package)
+            }
         }
 }
 
@@ -288,6 +290,9 @@ impl Session {
                 let steps: Vec<Step> = std::iter::once(change.defined(Some("ALTER"))).chain(change.others()).collect();
                 self.run_steps(change, &steps).await.map(|()| None)
             }
+            ObjectKind::Other { kind: OtherKind::Package, .. } => {
+                self.redefine_package(&name, change).await.map(|()| None)
+            }
             ObjectKind::Other { table, .. } => {
                 let next = self.next_trigger(object, table).await?;
                 let ordered = |sql: &str| ordered(sql, next.as_ref());
@@ -310,6 +315,33 @@ impl Session {
         // The app writes its texts for this one.
         self.exec(&own).await?;
         result
+    }
+
+    /// A package and its body. The rights on both stay.
+    async fn redefine_package(&mut self, name: &str, change: &Change<'_>) -> Result<()> {
+        let replaced = |sql: &str| {
+            let head = definition(sql, Engine::Mysql.dialect());
+            head.map_or_else(|| sql.to_owned(), |head| head.rewrite(sql, Some("CREATE OR REPLACE"), None))
+        };
+        let all: Vec<Step> =
+            (0..change.parts.len()).map(|index| change.step(index, replaced(change.sql(index)))).collect();
+        // The server drops the body together with the old package.
+        if all.first().is_some_and(|package| change.is_new(package)) {
+            let Err(error) = self.run_steps(change, &all).await else { return Ok(()) };
+            let old: Vec<String> = change.old.iter().map(|sql| replaced(sql)).collect();
+            return Err(match self.run_each(&old, false).await {
+                Ok(()) => error,
+                Err(second) => {
+                    let message = format!("{}\nThe old {name} is gone: {}", error.message, second.message);
+                    DbError { message, ..error }
+                }
+            });
+        }
+        if all.len() == 1 && change.old.len() > 1 {
+            return self.exec(&format!("DROP PACKAGE BODY {name}")).await.map(|_| ());
+        }
+        let changed: Vec<Step> = all.into_iter().filter(|step| change.is_new(step)).collect();
+        self.run_steps(change, &changed).await
     }
 
     /// The server reads the whole text before it looks whether the name is taken. So a mistake in it shows here, while

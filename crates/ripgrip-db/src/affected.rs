@@ -38,8 +38,21 @@ const BEFORE_KIND: [&str; 19] = [
 ];
 
 /// These have a schema of their own.
-const IN_SCHEMAS: [&str; 11] =
-    ["TABLE", "VIEW", "FUNCTION", "PROCEDURE", "PROC", "ROUTINE", "SEQUENCE", "TYPE", "DOMAIN", "SYNONYM", "EVENT"];
+const IN_SCHEMAS: [&str; 13] = [
+    "TABLE",
+    "VIEW",
+    "FUNCTION",
+    "PROCEDURE",
+    "PROC",
+    "ROUTINE",
+    "SEQUENCE",
+    "TYPE",
+    "DOMAIN",
+    "SYNONYM",
+    "EVENT",
+    "PACKAGE BODY",
+    "PACKAGE",
+];
 
 /// These belong to a table, which stands after `ON`. Some engines leave it out when they drop one.
 const ON_TABLES: [&str; 3] = ["INDEX", "TRIGGER", "POLICY"];
@@ -154,7 +167,7 @@ fn names(mut words: Words) -> Option<Vec<TableName>> {
         return None;
     }
     if words.engine == Engine::Mysql && ["ALGORITHM", "DEFINER", "SQL"].iter().any(|word| words.is_at(words.at, word)) {
-        words.take_until(&["VIEW", "FUNCTION", "PROCEDURE", "TRIGGER", "EVENT"]);
+        words.take_until(&["VIEW", "FUNCTION", "PROCEDURE", "TRIGGER", "EVENT", "PACKAGE"]);
     }
     words.skip(&BEFORE_KIND);
     if ON_TABLES.iter().any(|kind| words.take(kind)) {
@@ -233,5 +246,7 @@ mod tests {
         assert_eq!(affected("RENAME TABLE Stock.parts TO billing.parts", Engine::Mysql, None), "billing, stock");
         let view = "CREATE DEFINER=`root`@`%` SQL SECURITY INVOKER VIEW stock.v AS SELECT 1";
         assert_eq!(affected(view, Engine::Mysql, None), "stock");
+        let body = "CREATE DEFINER=`root`@`%` PACKAGE BODY stock.tools PROCEDURE p() SELECT 1; END";
+        assert_eq!(affected(body, Engine::Mysql, None), "stock");
     }
 }

@@ -1051,7 +1051,8 @@ fn mysql(scope: &Scope<'_>) -> CatalogQueries {
                      WHERE p.SPECIFIC_SCHEMA = r.ROUTINE_SCHEMA AND p.SPECIFIC_NAME = r.SPECIFIC_NAME
                        AND p.ROUTINE_TYPE = r.ROUTINE_TYPE AND p.ORDINAL_POSITION > 0),
                     IF(r.ROUTINE_TYPE = 'PROCEDURE', 1, 0)
-             FROM information_schema.ROUTINES r WHERE {} ORDER BY 1, 2",
+             FROM information_schema.ROUTINES r
+             WHERE r.ROUTINE_TYPE IN ('FUNCTION', 'PROCEDURE') AND {} ORDER BY 1, 2",
             scope.is_loaded("r.ROUTINE_SCHEMA")
         )),
         databases: None,

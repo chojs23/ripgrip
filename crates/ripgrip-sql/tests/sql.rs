@@ -74,6 +74,14 @@ fn keeps_mysql_procedure_bodies_together() {
 }
 
 #[test]
+fn keeps_the_routines_of_a_mariadb_package_together() {
+    let script = "create package a function f() returns int; end;
+        create definer=\"root\"@\"%\" package body \"a\" as function f() return int as begin if 1 then return 1; end if; end; end;
+        create database package; select 2;";
+    assert_eq!(statements(script, Dialect::Mysql).len(), 4);
+}
+
+#[test]
 fn takes_a_command_of_psql_as_one_line() {
     let script = "\\restrict abc\n\\ echo 안녕 \nselect 1;";
     assert_eq!(statements(script, Dialect::Postgres), ["\\ echo 안녕", "select 1"]);
