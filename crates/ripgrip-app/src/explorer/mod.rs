@@ -768,8 +768,8 @@ impl Explorer {
             .on_drop({
                 let (explorer, target) = (cx.weak_entity(), node.clone());
                 move |dragged: &DraggedNames, _, cx| {
-                    let Some((table, to)) = dragged.table(cx).zip(dragged.place(&target, cx)) else { return };
-                    let copy = Action::CopyTable { source: dragged.source(), table, to: Some(to) };
+                    let Some((tables, to)) = dragged.tables(cx).zip(dragged.place(&target, cx)) else { return };
+                    let copy = Action::CopyTables { source: dragged.source(), tables, to: Some(to) };
                     let _ = explorer.update(cx, |_, cx| cx.emit(copy));
                 }
             })

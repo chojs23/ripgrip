@@ -1,4 +1,4 @@
-//! Copies a table, or the rows of a result, to another schema or data source.
+//! Copies tables, or the rows of a result, to another schema or data source.
 
 use gpui_kit::{
     App, Context, Div, Entity, Focusable as _, SharedString, Subscription, Window,
@@ -12,7 +12,7 @@ use gpui_kit::{
     prelude::*,
 };
 use ripgrip_db::{
-    DataSource, DbObject, Engine, Table,
+    DataSource, Engine, Table,
     copy::TableCopy,
     copy_result::{CopiedRows, ResultCopy},
     edit::EditTarget,
@@ -31,7 +31,8 @@ use crate::{
 };
 
 enum Copied {
-    Table { schema: String, table: Table },
+    /// Each with its schema. Those that others refer to come first.
+    Tables(Vec<(String, Table)>),
     Result(CopiedResult),
 }
 
@@ -39,10 +40,9 @@ enum Copied {
 struct Ready {
     target: DataSource,
     work: Work,
-    /// Makes the table, unless it is there.
-    create: Vec<String>,
-    /// The columns that get values.
-    columns: Vec<String>,
+    is_new: bool,
+    /// The SQL that creates the tables, or what else will be done.
+    preview: String,
 }
 
 pub struct CopyForm {
@@ -60,26 +60,32 @@ pub struct CopyForm {
 }
 
 impl CopyForm {
-    /// Without a place to copy the table to, the user starts with the one that it is in.
-    pub fn open_table(
+    /// Without a place to copy a table to, the user starts with the one that it is in. Several tables keep
+    /// their names, so they need another place.
+    pub fn open_tables(
         source: DataSource,
-        (object, table): (&DbObject, Table),
+        tables: Vec<(String, Table)>,
         to: Option<Place>,
         workspace: &Entity<Workspace>,
         on_done: impl Fn(Done, &mut Window, &mut App) + 'static,
         window: &mut Window,
         cx: &mut App,
     ) {
-        let title = tr!("Copy Table {name}", name = table.name);
+        let (schema, first) = &tables[0];
+        let is_one = tables.len() == 1;
+        let title = match is_one {
+            true => tr!("Copy Table {name}", name = first.name),
+            false => tr!("Copy {tables}", tables = counted(tables.len(), "table")),
+        };
         let (name, place) = match to {
-            Some(to) => (table.name.clone(), to),
-            None => (format!("{}_copy", table.name), Place::new(source.id, object.schema.clone())),
+            Some(to) => (first.name.clone(), to),
+            None if is_one => (format!("{}_copy", first.name), Place::new(source.id, schema.clone())),
+            None => (first.name.clone(), Place { source: Some(source.id), schema: None }),
         };
         if let Some(id) = place.source {
             workspace.update(cx, |workspace, cx| workspace.ensure_loaded(id, cx));
         }
-        let copied = Copied::Table { schema: object.schema.clone(), table };
-        Self::open(source, copied, (title, name, place), workspace, on_done, window, cx);
+        Self::open(source, Copied::Tables(tables), (title, name, place), workspace, on_done, window, cx);
     }
 
     pub fn open_result(
@@ -111,7 +117,7 @@ impl CopyForm {
     ) {
         let words = Words { title, button: tr!("Copy"), noun: "row", undone: tr!("Nothing was copied.") };
         let all_rows = match &copied {
-            Copied::Table { .. } => true,
+            Copied::Tables(_) => true,
             Copied::Result(result) => result.has_more(),
         };
         let form = cx.new(|cx| {
@@ -144,14 +150,19 @@ impl CopyForm {
         WorkDialog::open(words, dp(620.), (form, Some(focus)), workspace, on_done, window, cx);
     }
 
+    /// Whether it asks for a name.
+    fn is_one(&self) -> bool {
+        !matches!(&self.copied, Copied::Tables(tables) if tables.len() > 1)
+    }
+
     fn name(&self, cx: &App) -> String {
         self.name.read(cx).value().trim().to_owned()
     }
 
-    /// The schema of what is copied, and the name that it has there.
+    /// The schema of what is copied, and the name that the first of it has there.
     fn here(&self) -> (Option<&str>, &str) {
         match &self.copied {
-            Copied::Table { schema, table } => (Some(schema), &table.name),
+            Copied::Tables(tables) => (Some(&tables[0].0), &tables[0].1.name),
             Copied::Result(result) => (None, &result.name),
         }
     }
@@ -179,33 +190,54 @@ impl CopyForm {
     /// What will be done, or what is missing.
     fn ready(&self, cx: &App) -> Result<Ready, SharedString> {
         let workspace = self.workspace.read(cx);
-        let (target, schema) = self.place.resolve(workspace).ok_or(tr!("Choose where to copy the table to"))?;
+        let (target, schema) = self.place.resolve(workspace).ok_or(match self.is_one() {
+            true => tr!("Choose where to copy the table to"),
+            false => tr!("Choose where to copy the tables to"),
+        })?;
+        let place = |name: String| -> Result<(EditTarget, Option<&Table>), SharedString> {
+            let existing = workspace.table(target.id, &schema, &name);
+            if existing.is_some_and(|existing| existing.kind.is_view()) {
+                return Err(tr!("{name} is a view", name).into());
+            }
+            if existing.is_some_and(|existing| existing.is_brief) {
+                return Err(tr!("Reading the structure of {source}…", source = target.title()).into());
+            }
+            Ok((EditTarget { engine: target.engine, schema: schema.clone(), table: name }, existing))
+        };
         let name = self.name(cx);
-        if name.is_empty() {
+        if self.is_one() && name.is_empty() {
             return Err(tr!("Type a name").into());
         }
-        let existing = workspace.table(target.id, &schema, &name);
-        if existing.is_some_and(|existing| existing.kind.is_view()) {
-            return Err(tr!("{name} is a view", name).into());
-        }
-        if existing.is_some_and(|existing| existing.is_brief) {
-            return Err(tr!("Reading the structure of {source}…", source = target.title()).into());
-        }
-        let to = EditTarget { engine: target.engine, schema, table: name };
         let from = (!self.source.is_same_database(&target)).then(|| Box::new(self.source.clone()));
         let engine = self.source.engine;
-        let (work, create, columns) = match &self.copied {
-            Copied::Table { schema, table } => {
-                if (target.id, &to.schema, &to.table) == (self.source.id, schema, &table.name) {
-                    return Err(tr!("Choose another name or schema").into());
+        let (work, is_new, preview) = match &self.copied {
+            Copied::Tables(tables) => {
+                let mut copies: Vec<TableCopy> = Vec::new();
+                for (schema, table) in tables {
+                    let name = if self.is_one() { name.clone() } else { table.name.clone() };
+                    let (to, existing) = place(name)?;
+                    if (target.id, &to.schema, &to.table) == (self.source.id, schema, &table.name) {
+                        return Err(match self.is_one() {
+                            true => tr!("Choose another name or schema").into(),
+                            false => tr!("Choose another schema").into(),
+                        });
+                    }
+                    if copies.iter().any(|copy| copy.to == to) {
+                        return Err(tr!("Two tables have the name {name}", name = to.table).into());
+                    }
+                    let old = EditTarget { engine, schema: schema.clone(), table: table.name.clone() };
+                    copies.push(match existing {
+                        Some(existing) => TableCopy::into_existing(old, table, to, existing),
+                        None => TableCopy::into_new(old, table, to, self.all_rows),
+                    }?);
                 }
-                let old = EditTarget { engine, schema: schema.clone(), table: table.name.clone() };
-                let copy = match existing {
-                    Some(existing) => TableCopy::into_existing(old, table, to, existing),
-                    None => TableCopy::into_new(old, table, to, self.all_rows),
-                }?;
-                let (create, columns) = (copy.create.clone(), names(copy.filled()));
-                (Work::Copy { copy, from }, create, columns)
+                let parts = copies.iter().map(|copy| match self.is_one() {
+                    true => preview(&copy.create, &copy.filled()),
+                    false => format!("-- {}\n{}", copy.to.table, preview(&copy.create, &copy.filled())),
+                });
+                let preview = parts.collect::<Vec<_>>().join("\n\n");
+                let is_new = copies.iter().any(|copy| !copy.create.is_empty());
+                (Work::Copy { copies, from }, is_new, preview)
             }
             Copied::Result(CopiedResult { loaded, query, .. }) => {
                 let query = query.clone().filter(|_| self.all_rows);
@@ -214,28 +246,24 @@ impl CopyForm {
                     // Only MySQL has times whose zone nobody can see.
                     None => from.filter(|_| (engine, target.engine) == (Engine::Mysql, Engine::Mysql)),
                 };
+                let (to, existing) = place(name)?;
                 let rows = query.map_or_else(|| CopiedRows::Loaded(loaded.clone()), CopiedRows::OfQuery);
                 let copy = match existing {
                     Some(existing) => ResultCopy::into_existing(engine, loaded, rows, to, existing),
                     None => ResultCopy::into_new(engine, loaded, workspace.catalog(self.source.id), rows, to),
                 }?;
-                let (create, columns) = (copy.create.clone(), names(copy.filled()));
-                (Work::CopyResult { copy, from }, create, columns)
+                let (is_new, preview) = (!copy.create.is_empty(), preview(&copy.create, &copy.filled()));
+                (Work::CopyResult { copy, from }, is_new, preview)
             }
         };
-        Ok(Ready { target, work, create, columns })
+        Ok(Ready { target, work, is_new, preview })
     }
 
     fn show_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = match self.ready(cx) {
-            Ok(Ready { target, create, columns, .. }) => {
-                self.preview.update(cx, |preview, cx| preview.set_source(&target, cx));
-                match create.is_empty() {
-                    true => {
-                        format!("-- {}\n-- {}", tr!("Adds rows to the existing table. Columns:"), columns.join(", "))
-                    }
-                    false => create.iter().map(|sql| format!("{sql};")).collect::<Vec<_>>().join("\n\n"),
-                }
+            Ok(Ready { target, preview, .. }) => {
+                self.preview.update(cx, |editor, cx| editor.set_source(&target, cx));
+                preview
             }
             Err(missing) => format!("-- {}", language::message(&missing)),
         };
@@ -270,8 +298,8 @@ impl Render for CopyForm {
         let name = div().flex_1().child(text_field(&self.name).aria_label(tr!("Name of the copy")));
         let rows = match &self.copied {
             // For a table that is there, the rows are all there is to copy.
-            Copied::Table { .. } => {
-                let is_new = self.ready(cx).map_or(true, |ready| !ready.create.is_empty());
+            Copied::Tables(_) => {
+                let is_new = self.ready(cx).map_or(true, |ready| ready.is_new);
                 is_new.then(|| tr!("Copy the rows too").to_owned())
             }
             Copied::Result(result) => {
@@ -290,12 +318,15 @@ impl Render for CopyForm {
         v_flex()
             .gap(dp(12.))
             .child(Self::line(tr!("To"), place, cx))
-            .child(Self::line(tr!("Name"), name, cx))
+            .children(self.is_one().then(|| Self::line(tr!("Name"), name, cx)))
             .children(rows)
             .child(preview)
     }
 }
 
-fn names(columns: Vec<&str>) -> Vec<String> {
-    columns.into_iter().map(str::to_owned).collect()
+fn preview(create: &[String], columns: &[&str]) -> String {
+    match create.is_empty() {
+        true => format!("-- {}\n-- {}", tr!("Adds rows to the existing table. Columns:"), columns.join(", ")),
+        false => create.iter().map(|sql| format!("{sql};")).collect::<Vec<_>>().join("\n\n"),
+    }
 }

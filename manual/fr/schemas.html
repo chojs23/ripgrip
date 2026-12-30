@@ -61,7 +61,7 @@
 <p>SQLite ne permet pas de modifier directement certains éléments d’une table existante. Dans ce cas, ripgrip crée une nouvelle table avec les modifications, y copie les données et remplace l’ancienne table.</p></section>
 <section id="drop"><h2>Renommer, vider et supprimer des objets</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
 <p>Lorsque vous renommez, videz ou supprimez un objet, une boîte de dialogue de confirmation affiche d’abord le SQL.</p>
-<p>Vous pouvez aussi sélectionner plusieurs objets pour les supprimer ensemble. Ils sont supprimés dans l’ordre imposé par les clés étrangères.</p></section>
+<p>Vous pouvez aussi sélectionner plusieurs objets pour les supprimer ensemble, ou plusieurs tables pour les vider. Les clés étrangères déterminent l’ordre.</p></section>
 <section id="routines"><h2>Vues, routines et déclencheurs</h2>
 <p>Les vues, les routines, les déclencheurs et d’autres objets s’écrivent en SQL.</p>
 <ul><li>Pour créer un objet, faites un clic droit sur un schéma et sélectionnez le type d’objet dans <b>Nouveau dans la console</b>. Pour créer un déclencheur, faites un clic droit sur la table et sélectionnez <b>Nouveau déclencheur dans la console</b>.</li><li>Pour modifier un objet, sélectionnez-le et appuyez sur <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> pour ouvrir son DDL. Modifiez le SQL, puis cliquez sur <b>Envoyer</b>.</li><li>Pour appeler une routine, faites un clic droit dessus et sélectionnez <b>Appeler dans la console</b>. Vous saisissez les arguments au moment de l’exécution.</li></ul>

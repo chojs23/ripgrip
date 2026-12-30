@@ -445,8 +445,24 @@ pub(crate) fn size(row: &[Value]) -> usize {
     row.iter().map(size).sum()
 }
 
+/// What is said if one of several copies fails. Those before it stay.
+pub fn stopped_at(copies: &[TableCopy], failed: usize, error: DbError) -> DbError {
+    if failed == 0 {
+        return error;
+    }
+    let names: Vec<&str> = copies[..failed].iter().map(|copy| copy.to.table.as_str()).collect();
+    let (name, names) = (&copies[failed].to.table, names.join(", "));
+    DbError::new(ErrorKind::Partial, format!("{}\nStopped at {name}. Copied before it: {names}", error.message))
+}
+
+/// The outcomes of several copies as one.
+pub fn together(outcomes: Vec<Outcome>) -> Outcome {
+    let count = outcomes.iter().map(|outcome| outcome.count).sum();
+    Outcome { count, warning: warnings(outcomes.into_iter().map(|outcome| outcome.warning)) }
+}
+
 /// Below each other, as each is translated on its own.
-pub(crate) fn warnings(all: [Option<String>; 2]) -> Option<String> {
+pub(crate) fn warnings(all: impl IntoIterator<Item = Option<String>>) -> Option<String> {
     let all: Vec<String> = all.into_iter().flatten().collect();
     (!all.is_empty()).then(|| all.join("\n"))
 }

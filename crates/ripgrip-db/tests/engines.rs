@@ -1730,7 +1730,7 @@ async fn renames_and_drops_what_is_in_a_database(server: Server) {
         name: name.into(),
         kind: ObjectKind::Table(kind),
     };
-    let orders = table("orders", TableKind::Table);
+    let (orders, sales) = (table("orders", TableKind::Table), table("sales", TableKind::Table));
     let part = |name: &str, kind| Item::Part { table: orders.clone(), name: name.into(), kind };
     run(&mut session, "CREATE INDEX orders_total ON orders (total)").await;
 
@@ -1739,9 +1739,9 @@ async fn renames_and_drops_what_is_in_a_database(server: Server) {
         change::drop(engine, &view, false).unwrap(),
         change::drop(engine, &part("orders_total", PartKind::Index), false).unwrap(),
         change::rename(engine, &part("total", PartKind::Column), "Sum of all").unwrap(),
-        change::truncate(engine, &orders, false),
         change::rename(engine, &Item::Object(orders.clone()), "sales").unwrap(),
     ];
+    statements.extend(change::truncate(engine, std::slice::from_ref(&sales), None, false));
     // SQLite has no statement for this.
     if let Some(sql) = change::drop(engine, &part("orders_customer", PartKind::ForeignKey), false) {
         statements.insert(0, sql);
@@ -1755,6 +1755,27 @@ async fn renames_and_drops_what_is_in_a_database(server: Server) {
     assert_eq!(sales.columns.last().unwrap().name, "Sum of all");
     assert!(sales.indexes.iter().all(|index| index.name != "orders_total"), "{:?}", sales.indexes);
     assert_eq!(sales.foreign_keys.is_empty(), engine != Engine::Sqlite);
+}
+
+/// Orders refer to customers. By name, customers would come first.
+async fn empties_tables_that_refer_to_each_other(server: Server) {
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.shop().await;
+    run(&mut session, "INSERT INTO orders (customer_id, total) VALUES (1, 5)").await;
+    let table = |name: &str| DbObject {
+        schema: fixture.schema.clone(),
+        name: name.into(),
+        kind: ObjectKind::Table(TableKind::Table),
+    };
+    let catalog = session.introspect().await.unwrap();
+    let tables = [table("customers"), table("orders")];
+    let statements = change::truncate(server.engine(), &tables, Some(&catalog), false);
+    session.execute(&statements).await.unwrap_or_else(|error| panic!("{error}\n{statements:#?}"));
+    let counts = "SELECT (SELECT count(*) FROM customers), (SELECT count(*) FROM orders)";
+    assert_eq!(rows(&mut session, counts).await, [[Some("0".into()), Some("0".into())]]);
+
+    let ordered = change::targets_first(vec![table("orders"), table("customers")], Some(&catalog));
+    assert_eq!(ordered, tables);
 }
 
 /// Those that hold on to each other come in the order of their names, as they are selected.
@@ -4307,6 +4328,7 @@ for_each_engine!(
     makes_new_objects_from_templates,
     changes_the_rules_of_a_table,
     copies_a_table_to_another_database,
+    empties_tables_that_refer_to_each_other,
     copies_a_result_to_another_database,
     dumps_a_schema_and_restores_it,
     sql_files_are_like_the_schema_they_create,

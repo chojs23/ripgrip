@@ -40,7 +40,7 @@ You can add CSV formats with a specific delimiter, quote character and encoding.
 ## Copy a table to another database #copy-table
 where: Right-click a table > Copy Table to
 
-You can copy a table to another database. The databases can be of different types, for example PostgreSQL and SQLite. You can also drag the table to another data source in the explorer.
+You can copy a table to another database. The databases can be of different types, for example PostgreSQL and SQLite. You can also drag the table to another data source in the explorer. To copy several tables at once, select them first.
 
 The columns, the primary key and the indexes are copied along with the data. Foreign keys, check constraints and triggers are not copied.
 

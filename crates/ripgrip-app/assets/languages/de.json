@@ -1751,7 +1751,16 @@
     "{count} collection": "{count} Collection | {count} Collections",
     "Show Query": "Abfrage anzeigen",
     "Go to Query": "Zur Abfrage",
-    "The query was changed or removed": "Die Abfrage wurde geändert oder entfernt"
+    "The query was changed or removed": "Die Abfrage wurde geändert oder entfernt",
+    "Truncated {tables}": "{tables} geleert",
+    "Truncate {tables}": "{tables} leeren",
+    "All rows of these tables are deleted.": "Alle Zeilen dieser Tabellen werden gelöscht.",
+    "Empty the tables that refer to them too": "Auch Tabellen leeren, die auf sie verweisen",
+    "Copy Tables to…": "Tabellen kopieren nach…",
+    "Copy {tables}": "{tables} kopieren",
+    "Choose where to copy the tables to": "Ziel für die Tabellen auswählen",
+    "Choose another schema": "Anderes Schema auswählen",
+    "Two tables have the name {name}": "Zwei Tabellen heißen {name}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",
@@ -2412,6 +2421,7 @@
     "Windows account": "Windows-Konto",
     "A login with the Windows account only works on Windows": "Eine Anmeldung mit dem Windows-Konto geht nur unter Windows",
     "Windows does not log in to the server: {reason}": "Windows meldet sich nicht am Server an: {reason}",
-    "The server has no user for this Windows account, or not for this database": "Der Server hat keinen Benutzer für dieses Windows-Konto, oder nicht für diese Datenbank"
+    "The server has no user for this Windows account, or not for this database": "Der Server hat keinen Benutzer für dieses Windows-Konto, oder nicht für diese Datenbank",
+    "Stopped at {name}. Copied before it: {names}": "Bei {name} abgebrochen. Zuvor kopiert: {names}"
   }
 }

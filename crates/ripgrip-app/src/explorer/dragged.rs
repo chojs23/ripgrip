@@ -55,7 +55,7 @@ impl DraggedNames {
     pub(super) fn place(&self, to: &Node, cx: &App) -> Option<Place> {
         let explorer = self.explorer.upgrade()?;
         let workspace = explorer.read(cx).workspace.read(cx);
-        let object = self.table(cx)?;
+        let tables = self.tables(cx)?;
         let is_fit = |id: Uuid| {
             let source = workspace.source(id);
             source.is_some_and(|source| source.engine.is_relational() && !source.joins && !source.is_written())
@@ -72,18 +72,26 @@ impl DraggedNames {
             _ => return None,
         };
         let place = Place { source: Some(to.source), schema };
-        (place != Place::new(self.node.source, object.schema)).then_some(place)
+        let is_here = |table: &DbObject| place == Place::new(self.node.source, table.schema.clone());
+        (!tables.iter().any(is_here)).then_some(place)
     }
 
-    /// The dragged table, if it is the only one.
-    pub(super) fn table(&self, cx: &App) -> Option<DbObject> {
-        match self.nodes(cx).as_slice() {
-            [Node { target: Target::Object(object), .. }] if matches!(object.kind, ObjectKind::Table(_)) => {
-                Some(object.clone())
-            }
-            _ => None,
-        }
+    /// The dragged tables, if there is nothing else.
+    pub(super) fn tables(&self, cx: &App) -> Option<Vec<DbObject>> {
+        tables(&self.nodes(cx))
     }
+}
+
+/// These lines as tables or views of one data source. `None` if one of them is something else.
+pub(super) fn tables(nodes: &[Node]) -> Option<Vec<DbObject>> {
+    let source = nodes.first()?.source;
+    let tables = nodes.iter().map(|node| match &node.target {
+        Target::Object(object) if matches!(object.kind, ObjectKind::Table(_)) && node.source == source => {
+            Some(object.clone())
+        }
+        _ => None,
+    });
+    tables.collect()
 }
 
 /// The names of these with that of their schema, one per line. `None` if one of them has no such name.

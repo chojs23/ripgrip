@@ -54,8 +54,9 @@ use ripgrip_db::{
     Console, Credentials, DataSource, DbError, DbObject, Ended, Engine, ErrorKind, ForeignKey, ListedSource, Look,
     ObjectKind, Outcome, Panel, PanelLayout, PasswordFile, RunScope, SavedTab, Secret, SecretStore, Settings,
     SourceChange, SourceStep, Store, TabContent, Table, TableKind, WindowState,
-    change::Item,
+    change::{self, Item},
     csv_table::is_csv,
+    edit::EditTarget,
     export::{FileFormat, Format},
     export_tables::TablesExport,
     related::ChosenRows,
@@ -546,12 +547,12 @@ impl MainWindow {
         if let Some(action) = self.workspace.read(cx).at_origin(action) {
             return self.handle(&action, window, cx);
         }
-        if let Some((source, table)) = action.table() {
+        if let Some((source, tables)) = action.tables() {
             let action = action.clone();
             let again = move |app: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
                 app.handle(&action, window, cx);
             };
-            if self.wait_for_tables(source, BTreeSet::from([table]), window, cx, again) {
+            if self.wait_for_tables(source, tables, window, cx, again) {
                 return;
             }
         }
@@ -941,24 +942,32 @@ impl MainWindow {
                 };
                 RolesForm::open(source, &workspace, on_done, window, cx);
             }
-            Action::Truncate { source: id, table } => {
+            Action::Truncate { source: id, tables } => {
                 let Some(source) = self.writable(*id, cx) else { return };
-                let (app, old, id, workspace) = (cx.weak_entity(), table.clone(), *id, self.workspace.clone());
+                let (app, old, id, workspace) = (cx.weak_entity(), tables.clone(), *id, self.workspace.clone());
                 let on_done = move |window: &mut Window, cx: &mut App| {
                     let _ = app.update(cx, |app, cx| {
-                        app.say(Status { text: tr!("{name} is empty now", name = old.name), is_error: false }, cx);
-                        app.rows_changed(id, &old, window, cx);
-                        // Rows that refer to it can be gone as well.
+                        let text = match &old[..] {
+                            [table] => tr!("{name} is empty now", name = table.name),
+                            tables => tr!("Truncated {tables}", tables = counted(tables.len(), "table")),
+                        };
+                        app.say(Status { text, is_error: false }, cx);
+                        for table in &old {
+                            app.rows_changed(id, table, window, cx);
+                        }
+                        // Rows that refer to them can be gone as well.
                         let Some(catalog) = app.workspace.read(cx).shared_catalog(id) else { return };
-                        let table = catalog.table(Some(&old.schema), &old.name);
-                        for (schema, table) in catalog.with_referring(Vec::from_iter(table)).into_iter().skip(1) {
+                        let known = old.iter().filter_map(|table| catalog.table(Some(&table.schema), &table.name));
+                        let known: Vec<_> = known.collect();
+                        let count = known.len();
+                        for (schema, table) in catalog.with_referring(known).into_iter().skip(count) {
                             let (schema, name) = (schema.name.clone(), table.name.clone());
                             let table = DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) };
                             app.rows_changed(id, &table, window, cx);
                         }
                     });
                 };
-                RemoveForm::open(Removal::Truncate(table.clone()), source, &workspace, on_done, window, cx);
+                RemoveForm::open(Removal::Truncate(tables.clone()), source, &workspace, on_done, window, cx);
             }
             Action::Import { source, table } => {
                 let (source, table) = (*source, table.clone());
@@ -1020,7 +1029,7 @@ impl MainWindow {
                     });
                 }
             }
-            Action::CopyTable { source, table, to } => self.copy_table(*source, table, to.clone(), window, cx),
+            Action::CopyTables { source, tables, to } => self.copy_tables(*source, tables, to.clone(), window, cx),
             Action::CopyResult { source, result } => self.copy_result(*source, result, window, cx),
             Action::ChooseShown(id, part) => {
                 self.explorer.update(cx, |explorer, cx| explorer.choose_shown(*id, *part, window, cx));
@@ -1407,19 +1416,28 @@ impl MainWindow {
         }
     }
 
-    fn copy_table(
+    fn copy_tables(
         &mut self,
         id: Uuid,
-        object: &DbObject,
+        tables: &[DbObject],
         to: Option<Place>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let workspace = self.workspace.clone();
         let known = workspace.read(cx);
-        let table = known.table(id, &object.schema, &object.name).cloned();
-        let Some((source, table)) = known.source(id).cloned().zip(table) else { return };
-        CopyForm::open_table(source, (object, table), to, &workspace, Self::when_copied(cx), window, cx);
+        let Some(source) = known.source(id).cloned() else { return };
+        // The rows of one can refer to those of another.
+        let tables = change::targets_first(tables.to_vec(), known.catalog(id));
+        let structure = |object: DbObject| {
+            let table = known.table(id, &object.schema, &object.name)?.clone();
+            Some((object.schema, table))
+        };
+        let tables: Vec<_> = tables.into_iter().filter_map(structure).collect();
+        if tables.is_empty() {
+            return;
+        }
+        CopyForm::open_tables(source, tables, to, &workspace, Self::when_copied(cx), window, cx);
     }
 
     fn copy_result(&mut self, id: Uuid, result: &CopiedResult, window: &mut Window, cx: &mut Context<Self>) {
@@ -1431,22 +1449,34 @@ impl MainWindow {
     fn when_copied(cx: &Context<Self>) -> impl Fn(Done, &mut Window, &mut App) + 'static {
         let app = cx.weak_entity();
         move |Done { source, work, outcome }: Done, window: &mut Window, cx: &mut App| {
-            let (to, is_new, with_rows) = match &*work {
-                Work::Copy { copy, .. } => (&copy.to, !copy.create.is_empty(), copy.with_rows),
-                Work::CopyResult { copy, .. } => (&copy.to, !copy.create.is_empty(), true),
+            let (to, with_rows): (Vec<_>, _) = match &*work {
+                Work::Copy { copies, .. } => {
+                    let to = copies.iter().map(|copy| (&copy.to, !copy.create.is_empty()));
+                    (to.collect(), copies.iter().any(|copy| copy.with_rows))
+                }
+                Work::CopyResult { copy, .. } => (vec![(&copy.to, !copy.create.is_empty())], true),
                 _ => return,
             };
-            let (schema, name) = (to.schema.clone(), to.table.clone());
+            let kind = ObjectKind::Table(TableKind::Table);
+            let object =
+                |to: &EditTarget| DbObject { schema: to.schema.clone(), name: to.table.clone(), kind: kind.clone() };
+            let (new, old): (Vec<_>, Vec<_>) = to.iter().partition(|(_, is_new)| *is_new);
+            let [new, old] = [new, old].map(|tables| tables.iter().map(|(to, _)| object(to)).collect::<Vec<_>>());
             let _ = app.update(cx, |app, cx| {
+                let name = match &to[..] {
+                    [(to, _)] => to.table.clone(),
+                    tables => counted(tables.len(), "table"),
+                };
                 let text = match with_rows {
                     true => tr!("{rows} copied into {name}", rows = counted(outcome.count, "row"), name),
                     false => tr!("{name} was created without rows", name),
                 };
                 app.say_outcome(text, outcome, cx);
-                let table = DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) };
-                match is_new {
-                    true => app.structure_changed(source.id, &[&table], window, cx),
-                    false => app.rows_changed(source.id, &table, window, cx),
+                for table in &old {
+                    app.rows_changed(source.id, table, window, cx);
+                }
+                if !new.is_empty() {
+                    app.structure_changed(source.id, &new.iter().collect::<Vec<_>>(), window, cx);
                 }
             });
         }

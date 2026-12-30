@@ -34,7 +34,7 @@ use ripgrip_db::{
     cloud::{self, Found},
     compare::Comparison,
     compare_rows::{RowChanges, RowComparison, RowDifferences, compare_rows},
-    copy::TableCopy,
+    copy::{self, TableCopy},
     copy_result::ResultCopy,
     ddl_files::{self, FileChange, Spot},
     documents::{self, DocumentImport},
@@ -848,8 +848,9 @@ pub enum Work {
     ImportDocuments(DocumentImport),
     Generate(Generation),
     Copy {
-        copy: TableCopy,
-        /// The data source of the old table, if the session cannot read it.
+        /// Those that others refer to come first.
+        copies: Vec<TableCopy>,
+        /// The data source of the old tables, if the session cannot read it.
         from: Option<Box<DataSource>>,
     },
     CopyResult {
@@ -874,6 +875,7 @@ impl Work {
         match self {
             // What MongoDB did is taken back afterwards, and that can fail.
             Work::Script(_) | Work::ImportDocuments(_) => true,
+            Work::Copy { copies, .. } => copies.len() > 1,
             Work::Tool(run) => matches!(run.job, client_tools::Job::Restore { is_together: false, .. }),
             _ => false,
         }
@@ -1556,9 +1558,21 @@ impl Actor {
             Work::Import(import) => self.session().await?.import(import, progress).await,
             Work::ImportDocuments(import) => self.session().await?.import_documents(import, progress).await,
             Work::Generate(generation) => self.session().await?.generate(generation, progress).await,
-            Work::Copy { copy, from } => {
-                let reader = self.reader(from.as_deref()).await?;
-                self.session().await?.copy_table(copy, reader, progress).await
+            Work::Copy { copies, from } => {
+                let mut progress = progress;
+                let (mut done, mut count) = (Vec::new(), 0);
+                for (index, copy) in copies.iter().enumerate() {
+                    let copied = match self.reader(from.as_deref()).await {
+                        Ok(reader) => {
+                            self.session().await?.copy_table(copy, reader, |more| progress(count + more)).await
+                        }
+                        Err(error) => Err(error),
+                    };
+                    let outcome = copied.map_err(|error| copy::stopped_at(copies, index, error))?;
+                    count += outcome.count;
+                    done.push(outcome);
+                }
+                Ok(copy::together(done))
             }
             Work::CopyResult { copy, from } => {
                 let reader = self.reader(from.as_deref()).await?;

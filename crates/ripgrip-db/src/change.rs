@@ -335,24 +335,14 @@ pub fn drop_all(engine: Engine, items: &[Item], catalog: Option<&Catalog>, casca
         Item::Object(_) => 4,
         Item::Schema(_) => 5,
     };
-    let targets = |item: &Item| -> HashSet<(String, String)> {
-        let Item::Object(DbObject { schema, name, kind: ObjectKind::Table(_) }) = item else { return HashSet::new() };
-        let table = catalog.and_then(|catalog| catalog.table(Some(schema), name));
-        let keys = table.into_iter().flat_map(|(_, table)| &table.foreign_keys);
-        keys.map(|key| (key.target_schema.clone(), key.target_table.clone())).collect()
+    let mut items: Vec<&Item> = items.iter().collect();
+    items.sort_by_key(|item| rank(item));
+    let object = |item: &&Item| match item {
+        Item::Object(object) => Some(object.clone()),
+        _ => None,
     };
-    let mut left: Vec<_> = items.iter().map(|item| (item, targets(item))).collect();
-    left.sort_by_key(|(item, _)| rank(item));
     let mut statements: Vec<String> = Vec::new();
-    while !left.is_empty() {
-        let is_free = |(item, _): &(&Item, _)| {
-            let Item::Object(object) = item else { return true };
-            let place = (object.schema.clone(), object.name.clone());
-            left.iter().all(|(other, targets)| other == item || !targets.contains(&place))
-        };
-        // Tables can refer to each other in a circle. The server then has the last word.
-        let next = left.iter().position(is_free).unwrap_or(0);
-        let item = left.remove(next).0;
+    for item in referring_first(items, object, catalog) {
         let mut sql = drop(engine, item, cascade)?;
         // Redshift drops one routine at a time, and has no `IF EXISTS` for them.
         let is_alone = match item {
@@ -386,13 +376,78 @@ pub fn drop_all(engine: Engine, items: &[Item], catalog: Option<&Catalog>, casca
     Some(statements)
 }
 
-/// Deletes every row. `cascade` also empties the tables that refer to this one.
-pub fn truncate(engine: Engine, table: &DbObject, cascade: bool) -> String {
-    let path = signature(engine, table);
-    match engine {
-        Engine::Sqlite => format!("DELETE FROM {path}"),
-        Engine::MongoDb => format!("{}.deleteMany({{}})", collection_path(&table.schema, &table.name)),
-        _ if cascade && can_empty_others(engine) => format!("TRUNCATE TABLE {path} CASCADE"),
-        _ => format!("TRUNCATE TABLE {path}"),
+/// Puts each table before those that its foreign keys refer to. Otherwise the order stays.
+fn referring_first<T>(
+    items: Vec<T>,
+    object: impl Fn(&T) -> Option<DbObject>,
+    catalog: Option<&Catalog>,
+) -> impl Iterator<Item = T> {
+    let with_keys = |item: T| {
+        let object = object(&item);
+        let targets = object.as_ref().map(|object| targets(object, catalog)).unwrap_or_default();
+        (item, object, targets)
+    };
+    let mut left: Vec<_> = items.into_iter().map(with_keys).collect();
+    std::iter::from_fn(move || {
+        let is_free = |(_, object, _): &(T, Option<DbObject>, HashSet<_>)| {
+            let Some(object) = object else { return true };
+            let place = (object.schema.clone(), object.name.clone());
+            left.iter().all(|(_, other, targets)| other.as_ref() == Some(object) || !targets.contains(&place))
+        };
+        // Tables can refer to each other in a circle. The server then has the last word.
+        let next = left.iter().position(is_free).unwrap_or(0);
+        (!left.is_empty()).then(|| left.remove(next).0)
+    })
+}
+
+/// The tables that the foreign keys of one refer to.
+fn targets(table: &DbObject, catalog: Option<&Catalog>) -> HashSet<(String, String)> {
+    if !matches!(table.kind, ObjectKind::Table(_)) {
+        return HashSet::new();
     }
+    let known = catalog.and_then(|catalog| catalog.table(Some(&table.schema), &table.name));
+    let keys = known.into_iter().flat_map(|(_, table)| &table.foreign_keys);
+    keys.map(|key| (key.target_schema.clone(), key.target_table.clone())).collect()
+}
+
+/// The same tables, each after those that its foreign keys refer to. Rows can be added to them in this order.
+pub fn targets_first(mut tables: Vec<DbObject>, catalog: Option<&Catalog>) -> Vec<DbObject> {
+    tables.reverse();
+    let mut tables: Vec<_> = referring_first(tables, |table| Some(table.clone()), catalog).collect();
+    tables.reverse();
+    tables
+}
+
+/// Deletes every row of these tables. `cascade` also empties the tables that refer to them.
+pub fn truncate(engine: Engine, tables: &[DbObject], catalog: Option<&Catalog>, cascade: bool) -> Vec<String> {
+    let paths = |tables: &[DbObject]| tables.iter().map(|table| signature(engine, table)).collect::<Vec<_>>();
+    // One statement for all of them does not mind that they refer to each other.
+    if engine.is_postgres_like() && engine != Engine::Redshift {
+        let end = if cascade { " CASCADE" } else { "" };
+        return vec![format!("TRUNCATE TABLE {}{end}", paths(tables).join(", "))];
+    }
+    let places: HashSet<_> = tables.iter().map(|table| (table.schema.clone(), table.name.clone())).collect();
+    // MySQL and SQL Server refuse to truncate a table that another one refers to, even if that one is empty.
+    // A `DELETE` does the same then. It could take rows of other tables along, so all of those have to be here.
+    let is_deleted = |table: &DbObject| {
+        let place = (table.schema.clone(), table.name.clone());
+        let known = catalog.into_iter().flat_map(|catalog| &catalog.schemas);
+        let known = known.flat_map(|schema| schema.tables.iter().map(move |table| (schema, table)));
+        let referring = known.filter(|(_, table)| {
+            table.foreign_keys.iter().any(|key| (&key.target_schema, &key.target_table) == (&place.0, &place.1))
+        });
+        let others = referring.map(|(schema, table)| (schema.name.clone(), table.name.clone()));
+        let others: Vec<_> = others.filter(|other| *other != place).collect();
+        !others.is_empty() && others.iter().all(|other| places.contains(other))
+    };
+    let statement = |table: DbObject| {
+        let path = signature(engine, &table);
+        match engine {
+            Engine::MongoDb => format!("{}.deleteMany({{}})", collection_path(&table.schema, &table.name)),
+            Engine::Sqlite => format!("DELETE FROM {path}"),
+            Engine::Mysql | Engine::SqlServer if is_deleted(&table) => format!("DELETE FROM {path}"),
+            _ => format!("TRUNCATE TABLE {path}"),
+        }
+    };
+    referring_first(tables.to_vec(), |table| Some(table.clone()), catalog).map(statement).collect()
 }

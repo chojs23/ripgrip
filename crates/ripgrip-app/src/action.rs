@@ -1,4 +1,4 @@
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
 
 use gpui_kit::EntityId;
 use ripgrip_db::{
@@ -275,7 +275,7 @@ pub enum Action {
     },
     Truncate {
         source: Uuid,
-        table: DbObject,
+        tables: Vec<DbObject>,
     },
     /// Asks for a new file, and writes a schema or some of its tables into it.
     Dump {
@@ -313,10 +313,10 @@ pub enum Action {
         source: Uuid,
         schema: Option<String>,
     },
-    /// Asks for another schema or data source, and for a name.
-    CopyTable {
+    /// Asks for another schema or data source, and for the name of a single table.
+    CopyTables {
         source: Uuid,
-        table: DbObject,
+        tables: Vec<DbObject>,
         /// Chosen already, though it can still be changed.
         to: Option<Place>,
     },
@@ -410,19 +410,22 @@ pub struct Status {
 }
 
 impl Action {
-    /// The table whose columns this has to know from the start.
-    pub fn table(&self) -> Option<(Uuid, TableName)> {
-        let (source, schema, table) = match self {
-            Self::EditTable { source, schema, table: Some(table) } => (source, schema, table),
+    /// The tables whose columns this has to know from the start.
+    pub fn tables(&self) -> Option<(Uuid, BTreeSet<TableName>)> {
+        let name = |table: &DbObject| (table.schema.clone(), table.name.clone());
+        let (source, tables) = match self {
+            Self::EditTable { source, schema, table: Some(table) } => {
+                (source, BTreeSet::from([(schema.clone(), table.clone())]))
+            }
+            Self::CopyTables { source, tables, .. } => (source, tables.iter().map(name).collect()),
             Self::AddVirtualKey { source, table, .. }
             | Self::EditVirtualColumn { source, table, .. }
             | Self::CompareRows { source, table }
-            | Self::CopyTable { source, table, .. }
             | Self::Import { source, table }
-            | Self::GenerateData { source, table } => (source, &table.schema, &table.name),
+            | Self::GenerateData { source, table } => (source, BTreeSet::from([name(table)])),
             _ => return None,
         };
-        Some((*source, (schema.clone(), table.clone())))
+        Some((*source, tables))
     }
 
     /// What the user has to answer before the next try to connect.

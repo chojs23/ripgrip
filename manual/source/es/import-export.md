@@ -40,7 +40,7 @@ Puede agregar formatos CSV con un delimitador, un carácter de comillas y una co
 ## Copiar una tabla a otra base de datos
 where: Clic derecho en una tabla > Copiar tabla a
 
-Puede copiar una tabla a otra base de datos. Las bases de datos pueden ser de tipos distintos, por ejemplo, PostgreSQL y SQLite. También puede arrastrar la tabla a otro origen de datos en el explorador.
+Puede copiar una tabla a otra base de datos. Las bases de datos pueden ser de tipos distintos, por ejemplo, PostgreSQL y SQLite. También puede arrastrar la tabla a otro origen de datos en el explorador. Si selecciona varias tablas, se copian a la vez.
 
 Junto con los datos se copian las columnas, la clave primaria y los índices. Las claves foráneas, las restricciones CHECK y los triggers no se copian.
 

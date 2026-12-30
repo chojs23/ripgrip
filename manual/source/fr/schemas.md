@@ -17,7 +17,7 @@ key: explorer.rename explorer.drop
 
 Lorsque vous renommez, videz ou supprimez un objet, une boîte de dialogue de confirmation affiche d’abord le SQL.
 
-Vous pouvez aussi sélectionner plusieurs objets pour les supprimer ensemble. Ils sont supprimés dans l’ordre imposé par les clés étrangères.
+Vous pouvez aussi sélectionner plusieurs objets pour les supprimer ensemble, ou plusieurs tables pour les vider. Les clés étrangères déterminent l’ordre.
 
 ## Vues, routines et déclencheurs
 

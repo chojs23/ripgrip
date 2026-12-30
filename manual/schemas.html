@@ -61,7 +61,7 @@
 <p>SQLite cannot change some parts of an existing table directly. In this case, ripgrip creates a new table with the changes, copies the data and replaces the old table with it.</p></section>
 <section id="drop"><h2>Rename, truncate and drop</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
 <p>When you rename, truncate or drop an object, a confirmation window with the SQL is displayed first.</p>
-<p>You can also select several objects and drop them together. They are dropped in the order that the foreign keys require.</p></section>
+<p>You can also select several objects to drop them together, or several tables to truncate them. The foreign keys determine the order.</p></section>
 <section id="routines"><h2>Views, routines and triggers</h2>
 <p>Views, routines, triggers and other objects are written as SQL.</p>
 <ul><li>To create an object, right-click a schema and select the type of object in <b>New in Console</b>. To create a trigger, right-click its table and select <b>New Trigger in Console</b>.</li><li>To change an object, select it and press <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> to open its DDL. Edit the SQL and click <b>Submit</b>.</li><li>To call a routine, right-click it and select <b>Call in Console</b>. You enter the arguments when you run it.</li></ul>

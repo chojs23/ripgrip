@@ -17,7 +17,7 @@ key: explorer.rename explorer.drop
 
 Al renombrar, vaciar o eliminar un objeto, primero se muestra una ventana de confirmación con el SQL.
 
-También puede seleccionar varios objetos y eliminarlos a la vez. En este caso, se eliminan en el orden que exigen las claves foráneas.
+También puede seleccionar varios objetos para eliminarlos a la vez, o varias tablas para vaciarlas. Las claves foráneas determinan el orden.
 
 ## Vistas, rutinas y disparadores
 

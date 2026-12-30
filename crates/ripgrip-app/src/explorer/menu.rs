@@ -24,7 +24,7 @@ use uuid::Uuid;
 
 use super::{
     Key,
-    dragged::full_names,
+    dragged::{full_names, tables},
     tree::{Node, Target, ddl_of, names, new_virtual_key, open_object, opening, removal, search_scope, usages_of},
 };
 use crate::{
@@ -495,7 +495,7 @@ fn open_menu(
                 .when(is_table && engine.is_relational(), |menu| {
                     menu.item(item(
                         tr!("Copy Table to…"),
-                        Action::CopyTable { source, table: object.clone(), to: None },
+                        Action::CopyTables { source, tables: vec![object.clone()], to: None },
                     ))
                 })
                 .when(object.kind == ObjectKind::Table(TableKind::Table) && engine.is_relational(), |menu| {
@@ -630,6 +630,14 @@ fn several_menu(
         workspace.read(cx).source(nodes[0].source).filter(|source| !source.is_written()).map(|source| source.engine);
     let full_names = copy_full_names(nodes, workspace.read(cx), &emit);
     let compare = compare_structure(nodes, workspace.read(cx));
+    let tables = tables(nodes).filter(|_| engine.is_some());
+    let copy = tables.clone().filter(|_| engine.is_some_and(Engine::is_relational));
+    let copy = copy.map(|tables| Action::CopyTables { source: nodes[0].source, tables, to: None });
+    let is_read_only = workspace.read(cx).source(nodes[0].source).is_none_or(|source| source.read_only);
+    let is_plain = |tables: &Vec<DbObject>| {
+        tables.iter().all(|table| table.kind == ObjectKind::Table(TableKind::Table)) && !is_read_only
+    };
+    let truncate = tables.filter(is_plain).map(|tables| Action::Truncate { source: nodes[0].source, tables });
     menu.min_w(px(180.))
         .when_some(all(opening), |menu, open| menu.item(item(tr!("Open"), open)))
         .when_some(refresh, |menu, refresh| menu.item(item(tr!("Refresh"), refresh)))
@@ -650,6 +658,7 @@ fn several_menu(
         .when_some(engine.and_then(|engine| find_in_data(nodes, engine)), |menu, search| {
             menu.item(item(tr!("Find in Data…"), vec![search]))
         })
+        .when_some(copy, |menu, copy| menu.item(item(tr!("Copy Tables to…"), vec![copy])))
         .when_some(compare, |menu, compare| menu.item(item(tr!("Compare Structure…"), vec![compare])))
         .when_some(engine, |menu, engine| into_files(menu, nodes, engine, &emit))
         .when_some(engine.and_then(|engine| virtual_key(nodes, engine)), |menu, add| {
@@ -663,7 +672,9 @@ fn several_menu(
                 Action::DeleteConsoles(_) => tr!("Delete…"),
                 _ => tr!("Drop…"),
             };
-            menu.separator().item(item(label, vec![removal]))
+            menu.separator()
+                .when_some(truncate, |menu, truncate| menu.item(item(tr!("Truncate…"), vec![truncate])))
+                .item(item(label, vec![removal]))
         })
 }
 
@@ -838,7 +849,7 @@ fn change_menu(
             if engine.has_structure() {
                 entries.push((tr!("Generate Test Data…"), Action::GenerateData { source, table: table.clone() }));
             }
-            entries.push((tr!("Truncate…"), Action::Truncate { source, table: table.clone() }));
+            entries.push((tr!("Truncate…"), Action::Truncate { source, tables: vec![table.clone()] }));
         }
         if change::drop(engine, &item, false).is_some() {
             entries.push((tr!("Drop…"), Action::Drop { source, items: vec![item] }));

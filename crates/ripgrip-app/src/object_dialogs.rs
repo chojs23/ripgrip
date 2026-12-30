@@ -188,7 +188,7 @@ pub struct RemoveForm {
 #[derive(Clone)]
 pub enum Removal {
     Drop(Vec<Item>),
-    Truncate(DbObject),
+    Truncate(Vec<DbObject>),
 }
 
 impl RemoveForm {
@@ -207,9 +207,15 @@ impl RemoveForm {
                 }
                 _ => (tr!("Drop {objects}", objects = counted(items.len(), "object")), tr!("Drop")),
             },
-            Removal::Truncate(table) => (tr!("Truncate Table {name}", name = table.name), tr!("Truncate")),
+            Removal::Truncate(tables) => match &tables[..] {
+                [table] => (tr!("Truncate Table {name}", name = table.name), tr!("Truncate")),
+                _ => (tr!("Truncate {tables}", tables = counted(tables.len(), "table")), tr!("Truncate")),
+            },
         };
-        let is_long = matches!(&removal, Removal::Drop(items) if items.len() > 1);
+        let is_long = match &removal {
+            Removal::Drop(items) => items.len() > 1,
+            Removal::Truncate(tables) => tables.len() > 1,
+        };
         let look = Look { title, button, width: dp(480.), preview_height: dp(if is_long { 200. } else { 84. }) };
         let catalog = workspace.read(cx).shared_catalog(source.id);
         let form = cx.new(|_| Self { engine: source.engine, catalog, removal, cascade: false });
@@ -221,7 +227,9 @@ impl ChangeForm for RemoveForm {
     fn statements(&self, _: &App) -> Result<Vec<String>, SharedString> {
         let sql = match &self.removal {
             Removal::Drop(items) => change::drop_all(self.engine, items, self.catalog.as_deref(), self.cascade),
-            Removal::Truncate(table) => Some(vec![change::truncate(self.engine, table, self.cascade)]),
+            Removal::Truncate(tables) => {
+                Some(change::truncate(self.engine, tables, self.catalog.as_deref(), self.cascade))
+            }
         };
         sql.ok_or_else(|| tr!("{engine} has no statement for this", engine = self.engine.label()).into())
     }
@@ -234,9 +242,10 @@ impl Render for RemoveForm {
                 (tr!("The schema and all tables in it are lost."), tr!("Drop dependent objects too"))
             }
             Removal::Drop(_) => (tr!("This cannot be undone."), tr!("Drop dependent objects too")),
-            Removal::Truncate(_) => {
-                (tr!("All rows of the table are deleted."), tr!("Empty the tables that refer to it too"))
-            }
+            Removal::Truncate(tables) => match tables.len() {
+                1 => (tr!("All rows of the table are deleted."), tr!("Empty the tables that refer to it too")),
+                _ => (tr!("All rows of these tables are deleted."), tr!("Empty the tables that refer to them too")),
+            },
         };
         let can_cascade = match self.removal {
             Removal::Drop(_) => change::can_cascade(self.engine),

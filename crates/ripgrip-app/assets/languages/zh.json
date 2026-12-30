@@ -1751,7 +1751,16 @@
     "{count} collection": "{count} 个集合",
     "Show Query": "显示查询",
     "Go to Query": "转到查询",
-    "The query was changed or removed": "该查询已被更改或删除"
+    "The query was changed or removed": "该查询已被更改或删除",
+    "Truncated {tables}": "已清空 {tables}",
+    "Truncate {tables}": "清空 {tables}",
+    "All rows of these tables are deleted.": "将删除这些表的所有行。",
+    "Empty the tables that refer to them too": "同时清空引用它们的表",
+    "Copy Tables to…": "复制多张表到…",
+    "Copy {tables}": "复制 {tables}",
+    "Choose where to copy the tables to": "选择要把这些表复制到哪里",
+    "Choose another schema": "选择其他 Schema",
+    "Two tables have the name {name}": "有两张表都叫 {name}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
@@ -2412,6 +2421,7 @@
     "Windows account": "Windows 帐户",
     "A login with the Windows account only works on Windows": "使用 Windows 帐户登录仅在 Windows 上可用",
     "Windows does not log in to the server: {reason}": "Windows 无法登录服务器：{reason}",
-    "The server has no user for this Windows account, or not for this database": "服务器或此数据库中没有该 Windows 帐户对应的用户"
+    "The server has no user for this Windows account, or not for this database": "服务器或此数据库中没有该 Windows 帐户对应的用户",
+    "Stopped at {name}. Copied before it: {names}": "在 {name} 处停止。此前已复制：{names}"
   }
 }

@@ -17,7 +17,7 @@ key: explorer.rename explorer.drop
 
 When you rename, truncate or drop an object, a confirmation window with the SQL is displayed first.
 
-You can also select several objects and drop them together. They are dropped in the order that the foreign keys require.
+You can also select several objects to drop them together, or several tables to truncate them. The foreign keys determine the order.
 
 ## Views, routines and triggers #routines
 

@@ -1751,7 +1751,16 @@
     "{count} collection": "{count}個のコレクション",
     "Show Query": "クエリを表示",
     "Go to Query": "クエリへ移動",
-    "The query was changed or removed": "クエリは変更または削除されています"
+    "The query was changed or removed": "クエリは変更または削除されています",
+    "Truncated {tables}": "{tables}を空にしました",
+    "Truncate {tables}": "{tables}を空にする",
+    "All rows of these tables are deleted.": "選択したテーブルのすべての行が削除されます。",
+    "Empty the tables that refer to them too": "これらを参照しているテーブルも空にする",
+    "Copy Tables to…": "複数のテーブルをコピー…",
+    "Copy {tables}": "{tables}をコピー",
+    "Choose where to copy the tables to": "テーブルのコピー先を選択してください",
+    "Choose another schema": "別のスキーマを選択してください",
+    "Two tables have the name {name}": "{name}という名前のテーブルが2つあります"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",
@@ -2412,6 +2421,7 @@
     "Windows account": "Windowsアカウント",
     "A login with the Windows account only works on Windows": "Windowsアカウントでのログインは、Windowsでのみ使えます",
     "Windows does not log in to the server: {reason}": "Windowsがサーバーにログインできません: {reason}",
-    "The server has no user for this Windows account, or not for this database": "このWindowsアカウントのユーザーが、サーバーまたはこのデータベースにありません"
+    "The server has no user for this Windows account, or not for this database": "このWindowsアカウントのユーザーが、サーバーまたはこのデータベースにありません",
+    "Stopped at {name}. Copied before it: {names}": "{name}で停止しました。それより前にコピーしたテーブル: {names}"
   }
 }

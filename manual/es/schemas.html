@@ -61,7 +61,7 @@
 <p>SQLite no permite modificar directamente algunas partes de una tabla existente. En ese caso, ripgrip crea una tabla nueva con los cambios, copia los datos y reemplaza la tabla anterior por la nueva.</p></section>
 <section id="drop"><h2>Renombrar, vaciar y eliminar</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
 <p>Al renombrar, vaciar o eliminar un objeto, primero se muestra una ventana de confirmación con el SQL.</p>
-<p>También puede seleccionar varios objetos y eliminarlos a la vez. En este caso, se eliminan en el orden que exigen las claves foráneas.</p></section>
+<p>También puede seleccionar varios objetos para eliminarlos a la vez, o varias tablas para vaciarlas. Las claves foráneas determinan el orden.</p></section>
 <section id="routines"><h2>Vistas, rutinas y disparadores</h2>
 <p>Las vistas, las rutinas, los disparadores y otros objetos se escriben como SQL.</p>
 <ul><li>Para crear un objeto, haga clic con el botón derecho en un esquema y seleccione el tipo de objeto en <b>Nuevo en consola</b>. Para crear un disparador, haga clic con el botón derecho en la tabla y seleccione <b>Nuevo disparador en consola</b>.</li><li>Para modificar un objeto, selecciónelo y pulse <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> para abrir su DDL. Edite el SQL y haga clic en <b>Enviar</b>.</li><li>Para llamar a una rutina, haga clic en ella con el botón derecho y seleccione <b>Llamar en consola</b>. Los argumentos se introducen al ejecutarla.</li></ul>

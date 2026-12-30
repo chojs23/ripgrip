@@ -40,7 +40,7 @@ Sie können CSV-Formate hinzufügen und dafür das Trennzeichen, das Anführungs
 ## Tabelle in eine andere Datenbank kopieren
 where: Rechtsklick auf eine Tabelle > Tabelle kopieren nach
 
-Sie können eine Tabelle in eine andere Datenbank kopieren. Die Datenbanken können von unterschiedlichem Typ sein, zum Beispiel PostgreSQL und SQLite. Alternativ können Sie die Tabelle im Explorer auf eine andere Datenquelle ziehen.
+Sie können eine Tabelle in eine andere Datenbank kopieren. Die Datenbanken können von unterschiedlichem Typ sein, zum Beispiel PostgreSQL und SQLite. Alternativ können Sie die Tabelle im Explorer auf eine andere Datenquelle ziehen. Wenn Sie mehrere Tabellen auswählen, werden sie zusammen kopiert.
 
 Zusammen mit den Daten werden die Spalten, der Primärschlüssel und die Indizes kopiert. Fremdschlüssel, Check-Constraints und Trigger werden nicht kopiert.
 

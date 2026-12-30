@@ -61,7 +61,7 @@
 <p>SQLite 无法直接更改现有表的某些部分。在这种情况下，ripgrip 会按更改后的结构创建一张新表并复制数据，然后用新表替换旧表。</p></section>
 <section id="drop"><h2>重命名、清空和删除</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
 <p>重命名、清空或删除对象时，会先显示包含 SQL 的确认对话框。</p>
-<p>也可以选中多个对象一起删除。对象会按照外键要求的顺序依次删除。</p></section>
+<p>也可以选中多个对象一起删除，或选中多张表一起清空。处理顺序由外键决定。</p></section>
 <section id="routines"><h2>视图、例程和触发器</h2>
 <p>视图、例程、触发器和其他对象使用 SQL 编写。</p>
 <ul><li>要创建对象，请右键单击 Schema，然后在<b>在控制台中新建</b>中选择对象类型。要创建触发器，请右键单击表，然后选择<b>在控制台中新建触发器</b>。</li><li>要更改对象，请选择该对象并按 <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> 打开其 DDL。编辑 SQL，然后单击<b>写入</b>。</li><li>要调用例程，请右键单击该例程，然后选择<b>在控制台中调用</b>。参数在运行时输入。</li></ul>

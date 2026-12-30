@@ -40,7 +40,7 @@ Vous pouvez ajouter des formats CSV avec un délimiteur, des guillemets et un en
 ## Copier une table vers une autre base de données
 where: Clic droit sur une table > Copier la table vers
 
-Vous pouvez copier une table vers une autre base de données. Les deux bases peuvent être de types différents, par exemple PostgreSQL et SQLite. Vous pouvez aussi faire glisser la table sur une autre source de données dans l’explorateur.
+Vous pouvez copier une table vers une autre base de données. Les deux bases peuvent être de types différents, par exemple PostgreSQL et SQLite. Vous pouvez aussi faire glisser la table sur une autre source de données dans l’explorateur. Si vous sélectionnez plusieurs tables, elles sont copiées ensemble.
 
 Les colonnes, la clé primaire et les index sont copiés avec les données. Les clés étrangères, les contraintes CHECK et les triggers ne sont pas copiés.
 

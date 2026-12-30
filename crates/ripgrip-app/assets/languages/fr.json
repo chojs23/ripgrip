@@ -1751,7 +1751,16 @@
     "{count} collection": "{count} collection | {count} collections",
     "Show Query": "Afficher la requête",
     "Go to Query": "Aller à la requête",
-    "The query was changed or removed": "La requête a été modifiée ou supprimée"
+    "The query was changed or removed": "La requête a été modifiée ou supprimée",
+    "Truncated {tables}": "{tables} vidées",
+    "Truncate {tables}": "Vider {tables}",
+    "All rows of these tables are deleted.": "Toutes les lignes de ces tables sont supprimées.",
+    "Empty the tables that refer to them too": "Vider aussi les tables qui y font référence",
+    "Copy Tables to…": "Copier les tables vers…",
+    "Copy {tables}": "Copier {tables}",
+    "Choose where to copy the tables to": "Choisir où copier les tables",
+    "Choose another schema": "Choisir un autre schéma",
+    "Two tables have the name {name}": "Deux tables portent le nom {name}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",
@@ -2412,6 +2421,7 @@
     "Windows account": "Compte Windows",
     "A login with the Windows account only works on Windows": "La connexion avec le compte Windows ne fonctionne que sous Windows",
     "Windows does not log in to the server: {reason}": "Windows ne se connecte pas au serveur : {reason}",
-    "The server has no user for this Windows account, or not for this database": "Le serveur n'a pas d'utilisateur pour ce compte Windows, ou pas pour cette base de données"
+    "The server has no user for this Windows account, or not for this database": "Le serveur n'a pas d'utilisateur pour ce compte Windows, ou pas pour cette base de données",
+    "Stopped at {name}. Copied before it: {names}": "Arrêt à {name}. Déjà copiées : {names}"
   }
 }

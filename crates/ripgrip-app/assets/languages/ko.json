@@ -1751,7 +1751,16 @@
     "{count} collection": "컬렉션 {count}개",
     "Show Query": "쿼리 보기",
     "Go to Query": "쿼리로 이동",
-    "The query was changed or removed": "쿼리가 변경되었거나 삭제되었습니다"
+    "The query was changed or removed": "쿼리가 변경되었거나 삭제되었습니다",
+    "Truncated {tables}": "{tables} 비우기 완료",
+    "Truncate {tables}": "{tables} 비우기",
+    "All rows of these tables are deleted.": "선택한 테이블의 모든 행을 삭제합니다.",
+    "Empty the tables that refer to them too": "이 테이블들을 참조하는 테이블도 비우기",
+    "Copy Tables to…": "테이블 복사…",
+    "Copy {tables}": "{tables} 복사",
+    "Choose where to copy the tables to": "테이블을 복사할 위치를 고르세요",
+    "Choose another schema": "다른 스키마를 고르세요",
+    "Two tables have the name {name}": "이름이 {name}인 테이블이 두 개입니다"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
@@ -2412,6 +2421,7 @@
     "Windows account": "Windows 계정",
     "A login with the Windows account only works on Windows": "Windows 계정 로그인은 Windows에서만 됩니다",
     "Windows does not log in to the server: {reason}": "Windows가 서버에 로그인하지 못했습니다: {reason}",
-    "The server has no user for this Windows account, or not for this database": "서버 또는 이 데이터베이스에 이 Windows 계정에 해당하는 사용자가 없습니다"
+    "The server has no user for this Windows account, or not for this database": "서버 또는 이 데이터베이스에 이 Windows 계정에 해당하는 사용자가 없습니다",
+    "Stopped at {name}. Copied before it: {names}": "{name}에서 중단되었습니다. 그 전에 복사한 테이블: {names}"
   }
 }

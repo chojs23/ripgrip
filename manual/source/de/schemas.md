@@ -17,7 +17,7 @@ key: explorer.rename explorer.drop
 
 Wenn Sie ein Objekt umbenennen, leeren oder löschen, wird zuerst ein Bestätigungsfenster mit dem SQL angezeigt.
 
-Sie können auch mehrere Objekte auswählen und gemeinsam löschen. Die Objekte werden in der Reihenfolge gelöscht, die aufgrund der Fremdschlüssel erforderlich ist.
+Sie können auch mehrere Objekte auswählen und gemeinsam löschen oder mehrere Tabellen gemeinsam leeren. Die Reihenfolge richtet sich nach den Fremdschlüsseln.
 
 ## Views, Routinen und Trigger
 

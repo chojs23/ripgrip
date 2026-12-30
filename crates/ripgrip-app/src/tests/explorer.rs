@@ -677,6 +677,31 @@ fn tabs_follow_when_a_truncate_takes_rows_of_other_tables() {
 }
 
 #[test]
+fn several_tables_are_copied_and_emptied_together() {
+    let mut app = Driver::open_files(&[("shop", SHOP), ("storage", "CREATE TABLE notes (id INTEGER)")]);
+    app.open_tree_item("shop");
+    app.click_role(Role::TreeItem, "customers");
+    app.key("shift-down");
+    app.drag_line("orders", "storage");
+    app.until_label("Copy 2 tables");
+    app.until_label("Copy the rows too");
+    app.screenshot("several tables to copy");
+    app.click("Copy");
+    app.until_label("1206 rows copied into 2 tables");
+    app.choose_in_menu(Role::TreeItem, "customers", "Truncate…");
+    app.until_label("Truncate 2 tables");
+    app.screenshot("several tables to empty");
+    app.click("Truncate");
+    app.until_label("Truncated 2 tables");
+    let count = |file: &str| {
+        let database = rusqlite::Connection::open(app.folder.path().join(file)).unwrap();
+        let sql = "SELECT (SELECT count(*) FROM customers) + (SELECT count(*) FROM orders)";
+        database.query_row(sql, [], |row| row.get::<_, i64>(0)).unwrap()
+    };
+    assert_eq!((count("storage.db"), count("shop.db")), (1206, 0));
+}
+
+#[test]
 fn a_table_is_dragged_to_another_data_source() {
     let mut app = Driver::open_files(&[("archive", "CREATE TABLE notes (id INTEGER)"), ("shop", SHOP)]);
     app.open_tree_item("shop");
