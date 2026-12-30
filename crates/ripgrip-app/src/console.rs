@@ -222,8 +222,13 @@ impl ConsoleTab {
         });
         let session = ConsoleSession::open(&source, source.manual_commit, schema, workspace, cx);
         // A console goes on at its end, but a file is read from its start.
-        if let Document::File(_) = &document {
-            editor.update(cx, |editor, cx| editor.set_caret(0, cx));
+        if let Document::File(file) = &document {
+            editor.update(cx, |editor, cx| {
+                editor.set_caret(0, cx);
+                if is_csv(&file.path) {
+                    editor.leave_unchecked(cx);
+                }
+            });
         }
         let saved = editor.read(cx).rope(cx);
         let workspace_changed = cx.observe_in(workspace, window, |tab, workspace, window, cx| {

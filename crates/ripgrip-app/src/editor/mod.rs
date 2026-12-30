@@ -235,6 +235,8 @@ pub struct SqlEditor {
     places: Option<places::Marks>,
     read_only: bool,
     is_template: bool,
+    /// The text is something else than SQL.
+    is_unchecked: bool,
     /// It is too small for scrolling sideways, whatever the user has set.
     is_small: bool,
     /// Where the user has left the caret, while edits from another editor move it.
@@ -360,6 +362,7 @@ impl SqlEditor {
             places: None,
             read_only: false,
             is_template: false,
+            is_unchecked: false,
             is_small: false,
             left_at: None,
             drop_at: None,
@@ -514,9 +517,12 @@ impl SqlEditor {
     /// Shows the same place as another editor with the same text.
     pub fn start_like(&mut self, other: &Entity<Self>, cx: &mut Context<Self>) {
         let other = other.read(cx);
-        let ran = other.ran.clone();
+        let (ran, is_unchecked) = (other.ran.clone(), other.is_unchecked);
         let (selected, scrolled) = (other.selected_range(cx), other.state.read(cx).scroll_offset());
         self.copy_outcomes(&ran, cx);
+        if is_unchecked {
+            self.leave_unchecked(cx);
+        }
         self.state.update(cx, |state, cx| {
             state.set_selected_range(selected, cx);
             state.set_scroll_offset(scrolled, cx);

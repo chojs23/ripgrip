@@ -89,6 +89,7 @@ fn several_lines_are_selected_and_dropped_together() {
     app.click("Drop");
     app.until_label("3 objects dropped");
     assert_eq!(app.scalar("SELECT count(*) FROM sqlite_master"), "0");
+    app.until("the tree is loaded again", |window| window.find_all_by_label("orders").is_empty().then_some(()));
     // The keys still are for the tree.
     app.key("down");
     assert_eq!(app.selected_lines(), ["shop"]);

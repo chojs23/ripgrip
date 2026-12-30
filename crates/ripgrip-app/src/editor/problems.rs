@@ -113,8 +113,16 @@ impl SqlEditor {
         self.find_problems(cx);
     }
 
+    /// This is no SQL, so there is nothing to look for.
+    pub fn leave_unchecked(&mut self, cx: &mut Context<Self>) {
+        self.is_unchecked = true;
+        self.problems.found.clear();
+        self.problems.check = None;
+        self.mark_problems(cx);
+    }
+
     pub(super) fn find_problems(&mut self, cx: &mut Context<Self>) {
-        if self.read_only || self.is_template {
+        if self.read_only || self.is_template || self.is_unchecked {
             return;
         }
         let (source, engine) = (self.language.source.get(), self.language.engine.get());
