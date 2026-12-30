@@ -33,8 +33,9 @@ Pour SQL Server, vous pouvez aussi sélectionner l’une des méthodes suivantes
 
 - **Azure CLI** : le compte Microsoft Entra avec lequel vous êtes connecté à `az`
 - **Principal de service** : une application Microsoft Entra, avec son ID client et son secret client
-- **Compte Windows** : le compte de l’utilisateur actuel, uniquement sous Windows
+- **Compte Windows** : le compte de l’utilisateur actuel, sous Windows
+- **Kerberos** : le ticket de `kinit`, sous macOS et Linux
 
 Les connexions avec Microsoft Entra et avec le compte Windows n’ont pas encore été testées avec Azure SQL ni dans un véritable domaine Windows.
 
-Kerberos sous macOS et Linux ainsi que l’authentification IAM pour RDS et Redshift ne sont pas pris en charge.
+L’authentification IAM pour RDS et Redshift n’est pas prise en charge.

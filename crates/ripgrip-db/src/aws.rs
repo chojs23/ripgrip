@@ -11,7 +11,7 @@ use aws_config::{
 };
 use aws_credential_types::{
     Credentials,
-    provider::{ProvideCredentials as _, error::CredentialsError},
+    provider::{ProvideCredentials as _, SharedCredentialsProvider, error::CredentialsError},
 };
 use aws_sdk_dynamodb::error::{ProvideErrorMetadata, SdkError};
 use aws_smithy_http_client::{
@@ -26,6 +26,17 @@ use crate::{DataSource, DbError, ErrorKind, ProxyLogin, Result, session::connect
 /// The data source is one for DynamoDB. `secret` is the secret access key, if it has the id of
 /// one.
 pub(crate) async fn log_in(source: &DataSource, secret: Option<&str>, proxy: Option<&ProxyLogin>) -> Result<SdkConfig> {
+    let settings = settings(source, secret, proxy).await?;
+    if let Some(provider) = settings.credentials_provider() {
+        provider.provide_credentials().await.map_err(|error| no_credentials(&error, &source.aws_profile))?;
+    }
+    match settings.region() {
+        Some(_) => Ok(settings),
+        None => Err(connection_error("There is no region, neither here nor in the AWS profile")),
+    }
+}
+
+async fn settings(source: &DataSource, secret: Option<&str>, proxy: Option<&ProxyLogin>) -> Result<SdkConfig> {
     let proxy = proxy.map(|proxy| proxy.for_http("AWS")).transpose()?;
     let http = aws_smithy_http_client::Builder::new().build_with_connector_fn(move |settings, components| {
         let mut connector = Connector::builder().tls_provider(Provider::Rustls(CryptoMode::Ring));
@@ -65,14 +76,18 @@ pub(crate) async fn log_in(source: &DataSource, secret: Option<&str>, proxy: Opt
     if let Some(region) = region {
         settings = settings.region(region);
     }
-    let settings = settings.load().await;
-    if let Some(provider) = settings.credentials_provider() {
-        provider.provide_credentials().await.map_err(|error| no_credentials(&error, source))?;
-    }
-    match settings.region() {
-        Some(_) => Ok(settings),
-        None => Err(connection_error("There is no region, neither here nor in the AWS profile")),
-    }
+    Ok(settings.load().await)
+}
+
+/// Who somebody is in AWS, for a server elsewhere.
+pub(crate) async fn credentials(
+    source: &DataSource,
+    secret: Option<&str>,
+    proxy: Option<&ProxyLogin>,
+) -> Result<Option<SharedCredentialsProvider>> {
+    // These are about the other server.
+    let account = DataSource { host: String::new(), database: String::new(), ..source.clone() };
+    Ok(settings(&account, secret, proxy).await?.credentials_provider())
 }
 
 /// Why the service did not do it.
@@ -110,8 +125,8 @@ pub(crate) fn failed<E: ProvideErrorMetadata + Error + 'static, R: std::fmt::Deb
 }
 
 /// Why there are no credentials to log in with.
-fn no_credentials(error: &CredentialsError, source: &DataSource) -> DbError {
-    let profile = Some(source.aws_profile.as_str()).filter(|name| !name.is_empty());
+pub(crate) fn no_credentials(error: &CredentialsError, profile: &str) -> DbError {
+    let profile = Some(profile).filter(|name| !name.is_empty());
     if profile.is_none() && matches!(error, CredentialsError::CredentialsNotLoaded(_)) {
         return connection_error("This computer has no AWS credentials. Choose a profile, or give an access key");
     }

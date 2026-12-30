@@ -4,6 +4,7 @@ mod changes;
 mod commands;
 mod cursor;
 mod import;
+mod logins;
 mod server;
 mod status;
 mod structure;
@@ -22,7 +23,7 @@ pub use self::commands::after;
 use self::server::{Need, Server, Stream, accepted, is_no_primary};
 use super::{Finish, Sink};
 use crate::{
-    DataSource, DbError, ErrorKind, ReadsFrom, Result, Window,
+    DataSource, DbError, ErrorKind, ProxyLogin, ReadsFrom, Result, Window,
     shell::{self, Call, Statement},
     ways::{Place, Ways},
 };
@@ -85,8 +86,14 @@ fn is_internal(database: &str) -> bool {
 }
 
 impl Connection {
-    pub async fn open(source: &DataSource, password: Option<&str>, ways: Ways) -> Result<Self> {
-        let server = Arc::new(Server::new(source, password, ways).await?);
+    /// The proxy is for the way to AWS.
+    pub async fn open(
+        source: &DataSource,
+        password: Option<&str>,
+        ways: Ways,
+        proxy: Option<&ProxyLogin>,
+    ) -> Result<Self> {
+        let server = Arc::new(Server::new(source, password, ways, proxy).await?);
         let stream = Some(server.connect(Need::Reads).await?);
         let only = Some(source.database.trim().to_owned()).filter(|name| !name.is_empty());
         let mut connection = Self {

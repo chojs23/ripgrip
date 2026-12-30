@@ -25,7 +25,7 @@ pub enum MssqlLogin {
     AzureCli,
     /// An app of Microsoft Entra ID. Its ID is the user, and its secret the password.
     ServicePrincipal,
-    /// Whoever uses this computer, if it runs Windows.
+    /// Whoever uses this computer: with the account of Windows, and elsewhere with a ticket of Kerberos.
     Windows,
 }
 
@@ -38,7 +38,8 @@ impl MssqlLogin {
             MssqlLogin::Password => "Password",
             MssqlLogin::AzureCli => "Azure CLI",
             MssqlLogin::ServicePrincipal => "Service principal",
-            MssqlLogin::Windows => "Windows account",
+            MssqlLogin::Windows if cfg!(windows) => "Windows account",
+            MssqlLogin::Windows => "Kerberos",
         }
     }
 

@@ -33,8 +33,9 @@ Para SQL Server, también puede seleccionar uno de los siguientes métodos en **
 
 - **Azure CLI**: la cuenta de Microsoft Entra con la que ha iniciado sesión en `az`
 - **Entidad de servicio**: una aplicación de Microsoft Entra, con su ID de cliente y su secreto de cliente
-- **Cuenta de Windows**: la cuenta del usuario actual, solo en Windows
+- **Cuenta de Windows**: la cuenta del usuario actual, en Windows
+- **Kerberos**: el tique de `kinit`, en macOS y Linux
 
 Los inicios de sesión con Microsoft Entra y con la cuenta de Windows todavía no se han probado con Azure SQL ni en un dominio de Windows real.
 
-No se admiten Kerberos en macOS y Linux ni la autenticación de IAM para RDS y Redshift.
+No se admite la autenticación de IAM para RDS y Redshift.

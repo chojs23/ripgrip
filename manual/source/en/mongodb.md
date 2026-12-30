@@ -26,7 +26,7 @@ JavaScript variables and loops are not supported.
 
 To connect to a replica set, enter its servers in **Host**, separated by commas. Data is read from the primary server. To read from another server, select it in **Read from**.
 
-Instead of a password, you can select a client certificate or LDAP in **Login**.
+Instead of a password, you can select a client certificate, LDAP, Kerberos or AWS IAM in **Login**.
 
 ## Import and export #files
 

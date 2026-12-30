@@ -26,7 +26,7 @@ Les variables et les boucles JavaScript ne sont pas prises en charge.
 
 Pour vous connecter à un jeu de réplicas, saisissez ses serveurs dans **Hôte**, séparés par des virgules. Les données sont lues sur le serveur primaire. Pour lire depuis un autre serveur, sélectionnez-le dans **Lire depuis**.
 
-À la place d’un mot de passe, vous pouvez sélectionner un certificat client ou LDAP dans **Connexion**.
+À la place d’un mot de passe, vous pouvez sélectionner un certificat client, LDAP, Kerberos ou AWS IAM dans **Connexion**.
 
 ## Import et export
 

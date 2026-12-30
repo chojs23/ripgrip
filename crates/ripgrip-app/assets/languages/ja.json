@@ -2438,9 +2438,18 @@
     "no answer after {seconds} s": "{seconds}秒間応答がありません",
     "the answer is not from there": "応答がそこからのものではありません",
     "Windows account": "Windowsアカウント",
-    "A login with the Windows account only works on Windows": "Windowsアカウントでのログインは、Windowsでのみ使えます",
     "Windows does not log in to the server: {reason}": "Windowsがサーバーにログインできません: {reason}",
     "The server has no user for this Windows account, or not for this database": "このWindowsアカウントのユーザーが、サーバーまたはこのデータベースにありません",
-    "Stopped at {name}. Copied before it: {names}": "{name}で停止しました。それより前にコピーしたテーブル: {names}"
+    "Stopped at {name}. Copied before it: {names}": "{name}で停止しました。それより前にコピーしたテーブル: {names}",
+    "Kerberos": "Kerberos",
+    "AWS IAM": "AWS IAM",
+    "The server has no user for this Kerberos ticket, or not for this database": "このKerberosチケットに対応するユーザーが、サーバーまたはこのデータベースに存在しません",
+    "The server has no user for this Kerberos ticket, or does not trust it": "このKerberosチケットに対応するユーザーがサーバーに存在しないか、サーバーがチケットを信頼していません",
+    "There is no Kerberos ticket for {service}: {reason}": "{service}のKerberosチケットがありません: {reason}",
+    "The login with Kerberos has failed: {error}": "Kerberosでのログインに失敗しました: {error}",
+    "The login with Kerberos needs the user of the ticket, as in ada@EXAMPLE.COM": "Kerberosでログインするには、ada@EXAMPLE.COMのようにチケットのユーザーを入力してください",
+    "There are no AWS credentials": "AWSの認証情報がありません",
+    "The server does not know the login with AWS": "このサーバーはAWSでのログインに対応していません",
+    "The server has no user for this AWS account": "このAWSアカウントに対応するユーザーがサーバーに存在しません"
   }
 }

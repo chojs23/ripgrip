@@ -586,7 +586,10 @@ impl DataSource {
     /// Whether a password can be of use for the login.
     pub fn takes_password(&self) -> bool {
         let has_server = !self.engine.is_file() && !self.is_written();
-        has_server && self.mongo.login != MongoLogin::X509 && self.mssql.login.has_user()
+        has_server && self.mongo.login.has_password()
+            && self.mssql.login.has_user()
+            // AWS knows the owner of a profile.
+            && !(self.mongo.login == MongoLogin::Aws && self.user.is_empty())
     }
 
     /// Whether the user has to agree to a change. A read-only data source refuses it anyway.

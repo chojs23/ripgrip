@@ -1,93 +1,80 @@
-//! Shows the server who the user is on Windows, with the system's own SSPI. No password passes through here.
+//! Shows the server who the user is, without a password: with Kerberos where a domain knows the server.
 //!
-//! Windows has one name for both ways, "Negotiate", but no crate offers it in a way that stays safe if there is no
-//! ticket. So this does what it does: Kerberos where a domain knows the server, and otherwise NTLM. That is the case
-//! for a server on the same computer, for one.
+//! Windows can also do it without a domain, with NTLM. That is the case for a server on the same computer, for one.
+//! It has one name for both ways, "Negotiate", but no crate offers it in a way that stays safe if there is no ticket.
+//! So this does what it does.
 
-#[cfg(not(windows))]
-pub use elsewhere::WindowsLogin;
-#[cfg(windows)]
-pub use system::WindowsLogin;
+use crate::{Result, session::kerberos::Kerberos};
 
-#[cfg(not(windows))]
-mod elsewhere {
-    use crate::{Result, session::connection_error};
+pub enum WindowsLogin {
+    Kerberos(Kerberos),
+    #[cfg(windows)]
+    Ntlm(ntlm::Login),
+}
 
-    /// Nobody has one.
-    pub enum WindowsLogin {}
-
-    impl WindowsLogin {
-        pub async fn start(_: &str, _: u16) -> Result<(Self, Vec<u8>)> {
-            Err(connection_error("A login with the Windows account only works on Windows"))
+impl WindowsLogin {
+    /// Returns the first message for the server as well.
+    pub async fn start(host: &str, port: u16) -> Result<(Self, Vec<u8>)> {
+        // Domains only know whole names. Only Windows has this variable.
+        let domain = std::env::var("USERDNSDOMAIN").ok().filter(|_| !host.contains('.'));
+        let host = domain.map_or_else(|| host.to_owned(), |domain| format!("{host}.{}", domain.to_lowercase()));
+        let service = format!("MSSQLSvc/{host}:{port}");
+        match Kerberos::start(service.clone()).await {
+            Ok((login, first)) => Ok((Self::Kerberos(login), first)),
+            #[cfg(windows)]
+            Err(no_ticket) => {
+                let (login, first) = ntlm::Login::start(service).await.map_err(|_| no_ticket)?;
+                Ok((Self::Ntlm(login), first))
+            }
+            #[cfg(not(windows))]
+            Err(no_ticket) => Err(no_ticket),
         }
+    }
 
-        pub async fn answer(self, _: Vec<u8>) -> Result<(Self, Option<Vec<u8>>)> {
-            match self {}
+    /// Returns `None` instead of a message if the server needs nothing more.
+    pub async fn answer(self, message: Vec<u8>) -> Result<(Self, Option<Vec<u8>>)> {
+        match self {
+            Self::Kerberos(login) => login.answer(message).await.map(|(login, next)| (Self::Kerberos(login), next)),
+            #[cfg(windows)]
+            Self::Ntlm(login) => login.answer(message).await.map(|(login, next)| (Self::Ntlm(login), next)),
         }
     }
 }
 
 #[cfg(windows)]
-mod system {
-    use cross_krb5::{ClientCtx, InitiateFlags, PendingClientCtx, Step};
+mod ntlm {
     use winauth::{
         NextBytes as _,
         windows::{NtlmSspi, NtlmSspiBuilder},
     };
 
-    use crate::{Result, session::connection_error};
+    use crate::{
+        DbError, Result,
+        session::{connection_error, kerberos::without_blocking},
+    };
 
-    pub struct WindowsLogin(Way);
+    pub struct Login(NtlmSspi);
 
-    enum Way {
-        /// `None` once both sides know each other.
-        Kerberos(Option<PendingClientCtx>),
-        Ntlm(NtlmSspi),
-    }
-
-    impl WindowsLogin {
-        /// Returns the first message for the server as well. Windows can ask the domain for it.
-        pub async fn start(host: &str, port: u16) -> Result<(Self, Vec<u8>)> {
-            // Domains only know whole names.
-            let domain = std::env::var("USERDNSDOMAIN").ok().filter(|_| !host.contains('.'));
-            let host = domain.map_or_else(|| host.to_owned(), |domain| format!("{host}.{}", domain.to_lowercase()));
-            let service = format!("MSSQLSvc/{host}:{port}");
+    impl Login {
+        pub async fn start(service: String) -> Result<(Self, Vec<u8>)> {
             without_blocking(move || {
-                let no_ticket = match ClientCtx::new(InitiateFlags::empty(), None, &service, None) {
-                    Ok((context, first)) => return Ok((Self(Way::Kerberos(Some(context))), first.to_vec())),
-                    Err(error) => error,
-                };
                 let mut ntlm = NtlmSspiBuilder::new().target_spn(&service).build().map_err(refused)?;
-                match ntlm.next_bytes(None) {
-                    Ok(Some(first)) => Ok((Self(Way::Ntlm(ntlm)), first)),
-                    _ => Err(refused(no_ticket)),
-                }
+                let first = ntlm.next_bytes(None).map_err(refused)?;
+                first.map(|first| (Self(ntlm), first)).ok_or_else(|| refused("it has nothing to say"))
             })
             .await
         }
 
-        /// Returns `None` instead of a message if the server needs nothing more.
-        pub async fn answer(self, message: Vec<u8>) -> Result<(Self, Option<Vec<u8>>)> {
-            without_blocking(move || match self.0 {
-                Way::Kerberos(None) => Ok((self, None)),
-                Way::Kerberos(Some(context)) => Ok(match context.step(&message).map_err(refused)? {
-                    Step::Finished((_, last)) => (Self(Way::Kerberos(None)), last.map(|last| last.to_vec())),
-                    Step::Continue((context, next)) => (Self(Way::Kerberos(Some(context))), Some(next.to_vec())),
-                }),
-                Way::Ntlm(mut ntlm) => {
-                    let next = ntlm.next_bytes(Some(&message)).map_err(refused)?;
-                    Ok((Self(Way::Ntlm(ntlm)), next))
-                }
+        pub async fn answer(mut self, message: Vec<u8>) -> Result<(Self, Option<Vec<u8>>)> {
+            without_blocking(move || {
+                let next = self.0.next_bytes(Some(&message)).map_err(refused)?;
+                Ok((self, next))
             })
             .await
         }
     }
 
-    async fn without_blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
-        tokio::task::spawn_blocking(work).await.map_err(refused)?
-    }
-
-    fn refused(error: impl std::fmt::Display) -> crate::DbError {
+    fn refused(error: impl std::fmt::Display) -> DbError {
         connection_error(format!("Windows does not log in to the server: {error}"))
     }
 }

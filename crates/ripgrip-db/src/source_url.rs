@@ -285,7 +285,7 @@ impl MssqlOptions {
         self.login = match (option, value.to_ascii_lowercase().as_str()) {
             // These are what a URL without them says, too.
             ("authentication", "notspecified") | ("integratedsecurity", "false") => self.login,
-            ("integratedsecurity", "true") => MssqlLogin::Windows,
+            ("integratedsecurity", "true") | ("authenticationscheme", "javakerberos") => MssqlLogin::Windows,
             ("authentication", "sqlpassword") => MssqlLogin::Password,
             // The second one is only known to the driver for Go.
             ("authentication", "activedirectorydefault" | "activedirectoryazcli") => MssqlLogin::AzureCli,

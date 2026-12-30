@@ -34,16 +34,23 @@ pub enum MongoLogin {
     X509,
     /// Another server checks the password, so this one has to see it.
     Ldap,
+    /// A ticket of Kerberos says who it is.
+    Kerberos,
+    /// AWS says who it is, for the owner of an access key or a profile there.
+    Aws,
 }
 
 impl MongoLogin {
-    pub const ALL: [MongoLogin; 3] = [MongoLogin::Password, MongoLogin::X509, MongoLogin::Ldap];
+    pub const ALL: [MongoLogin; 5] =
+        [MongoLogin::Password, MongoLogin::X509, MongoLogin::Ldap, MongoLogin::Kerberos, MongoLogin::Aws];
 
     pub fn label(self) -> &'static str {
         match self {
             MongoLogin::Password => "Password",
             MongoLogin::X509 => "Client certificate",
             MongoLogin::Ldap => "LDAP",
+            MongoLogin::Kerberos => "Kerberos",
+            MongoLogin::Aws => "AWS IAM",
         }
     }
 
@@ -53,12 +60,24 @@ impl MongoLogin {
             MongoLogin::Password => None,
             MongoLogin::X509 => Some("MONGODB-X509"),
             MongoLogin::Ldap => Some("PLAIN"),
+            MongoLogin::Kerberos => Some("GSSAPI"),
+            MongoLogin::Aws => Some("MONGODB-AWS"),
         }
     }
 
     /// Whether the login needs encryption, or tells the password to everybody without it.
     pub fn wants_tls(self) -> bool {
-        self != MongoLogin::Password
+        matches!(self, MongoLogin::X509 | MongoLogin::Ldap)
+    }
+
+    /// Whether the data source has a password for it.
+    pub fn has_password(self) -> bool {
+        matches!(self, MongoLogin::Password | MongoLogin::Ldap | MongoLogin::Aws)
+    }
+
+    /// Whether the user can belong to a database.
+    pub fn has_database(self) -> bool {
+        matches!(self, MongoLogin::Password | MongoLogin::Ldap)
     }
 }
 

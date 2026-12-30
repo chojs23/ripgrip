@@ -674,14 +674,18 @@ JOIN crm.customers c ON c.id = o.customer_id";
                     .checked(is_cluster)
                     .on_change(cx.listener(|form, on: &bool, window, cx| form.set_cluster(*on, window, cx)));
                 let login = self.source.mssql.login;
+                let is_aws = self.source.mongo.login == MongoLogin::Aws;
+                let has_key = !fields.user.read(cx).value().is_empty();
                 let (user, password) = match login {
+                    _ if is_aws => (tr!("Access key ID"), tr!("Secret key")),
                     MssqlLogin::ServicePrincipal => (tr!("Client ID"), tr!("Client secret")),
                     _ => (tr!("User"), tr!("Password")),
                 };
                 rows.child(row(tr!("Host"), with_port(host, port)))
                     .when(self.source.engine == Engine::MongoDb, |rows| rows.child(row("", cluster)))
+                    .when(is_aws && !has_key, |rows| rows.child(input(tr!("AWS profile"), &fields.aws_profile)))
                     .when(login.has_user(), |rows| rows.child(input(user, &fields.user)))
-                    .when(self.source.takes_password(), |rows| {
+                    .when(self.source.takes_password() && (has_key || !is_aws), |rows| {
                         rows.child(input(password, &fields.password)).child(save)
                     })
                     .child(input(tr!("Database"), &fields.database))
@@ -936,7 +940,7 @@ JOIN crm.customers c ON c.id = o.customer_id";
             let warning = icon_label(IconName::TriangleAlert, warning, palette(cx).warning);
             rows.push(row("", div().text_size(SMALL_TEXT).child(warning)));
         }
-        if options.login != MongoLogin::X509 {
+        if options.login.has_database() {
             rows.push(input(tr!("Login database"), &fields.login_database));
         }
         rows.push(input(tr!("Replica set"), &fields.replica_set));
@@ -959,10 +963,7 @@ JOIN crm.customers c ON c.id = o.customer_id";
         };
         let current = self.source.mssql.login;
         let label = |login: MssqlLogin| language::message(login.label()).into_owned().into();
-        // On another system, only a data source from elsewhere has it.
-        let is_offered = |login: &MssqlLogin| cfg!(windows) || *login != MssqlLogin::Windows || *login == current;
-        let logins = MssqlLogin::ALL.into_iter().filter(is_offered);
-        let login = choice(tr!("Login"), logins, current, label, set_login);
+        let login = choice(tr!("Login"), MssqlLogin::ALL, current, label, set_login);
         let explained = tr!("Azure CLI and service principal are logins with Microsoft Entra ID.");
         let mut rows = vec![row(tr!("Login"), with_help(login, explained, cx))];
         if current == MssqlLogin::ServicePrincipal {

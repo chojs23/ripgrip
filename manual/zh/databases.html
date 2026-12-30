@@ -61,9 +61,9 @@
 <section id="sign-in"><h2>身份验证</h2>
 <p>可以使用用户名和密码登录。如果服务器支持，也可以使用证书。所有数据库都可以通过 SSH 连接。</p>
 <p>对于 SQL Server，还可以在数据源“选项”页的<b>登录方式</b>中选择以下方式：</p>
-<ul><li><b>Azure CLI</b>：已登录 <code>az</code> 的 Microsoft Entra 账户</li><li><b>服务主体</b>：Microsoft Entra 中的应用，使用其客户端 ID 和客户端密码</li><li><b>Windows 帐户</b>：当前用户的帐户，仅限 Windows</li></ul>
+<ul><li><b>Azure CLI</b>：已登录 <code>az</code> 的 Microsoft Entra 账户</li><li><b>服务主体</b>：Microsoft Entra 中的应用，使用其客户端 ID 和客户端密码</li><li><b>Windows 帐户</b>：当前用户的帐户（Windows）</li><li><b>Kerberos</b>：通过 <code>kinit</code> 获取的票据（macOS、Linux）</li></ul>
 <p>使用 Microsoft Entra 和 Windows 帐户的登录尚未在 Azure SQL 和真实的 Windows 域中测试。</p>
-<p>不支持 macOS 和 Linux 上的 Kerberos，以及 RDS 和 Redshift 的 IAM 身份验证。</p></section>
+<p>不支持 RDS 和 Redshift 的 IAM 身份验证。</p></section>
 <footer><a href="shortcuts.html" rel="prev">键盘快捷键</a><a href="glossary.html" rel="next">术语表</a></footer>
 </main>
 </body>

@@ -65,7 +65,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             build-essential ca-certificates cmake curl dpkg-dev file git pkg-config zstd \
             libxkbcommon-dev libxkbcommon-x11-dev libx11-xcb-dev libxcb1-dev \
-            libwayland-dev libfontconfig-dev libfreetype-dev libdbus-1-dev
+            libwayland-dev libfontconfig-dev libfreetype-dev libdbus-1-dev libkrb5-dev libclang-dev
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

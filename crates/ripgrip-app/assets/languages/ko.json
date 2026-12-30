@@ -2438,9 +2438,18 @@
     "no answer after {seconds} s": "{seconds}초 동안 응답이 없습니다",
     "the answer is not from there": "응답이 그곳에서 온 것이 아닙니다",
     "Windows account": "Windows 계정",
-    "A login with the Windows account only works on Windows": "Windows 계정 로그인은 Windows에서만 됩니다",
     "Windows does not log in to the server: {reason}": "Windows가 서버에 로그인하지 못했습니다: {reason}",
     "The server has no user for this Windows account, or not for this database": "서버 또는 이 데이터베이스에 이 Windows 계정에 해당하는 사용자가 없습니다",
-    "Stopped at {name}. Copied before it: {names}": "{name}에서 중단되었습니다. 그 전에 복사한 테이블: {names}"
+    "Stopped at {name}. Copied before it: {names}": "{name}에서 중단되었습니다. 그 전에 복사한 테이블: {names}",
+    "Kerberos": "Kerberos",
+    "AWS IAM": "AWS IAM",
+    "The server has no user for this Kerberos ticket, or not for this database": "서버 또는 이 데이터베이스에 이 Kerberos 티켓에 해당하는 사용자가 없습니다",
+    "The server has no user for this Kerberos ticket, or does not trust it": "서버에 이 Kerberos 티켓에 해당하는 사용자가 없거나, 서버가 티켓을 신뢰하지 않습니다",
+    "There is no Kerberos ticket for {service}: {reason}": "{service}의 Kerberos 티켓이 없습니다: {reason}",
+    "The login with Kerberos has failed: {error}": "Kerberos 로그인에 실패했습니다: {error}",
+    "The login with Kerberos needs the user of the ticket, as in ada@EXAMPLE.COM": "Kerberos로 로그인하려면 ada@EXAMPLE.COM처럼 티켓의 사용자를 입력해야 합니다",
+    "There are no AWS credentials": "AWS 인증 정보가 없습니다",
+    "The server does not know the login with AWS": "이 서버는 AWS 로그인을 지원하지 않습니다",
+    "The server has no user for this AWS account": "서버에 이 AWS 계정에 해당하는 사용자가 없습니다"
   }
 }

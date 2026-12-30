@@ -33,8 +33,9 @@ ripgrip 已在以下版本上经过测试：PostgreSQL 17、CockroachDB 25.4、M
 
 - **Azure CLI**：已登录 `az` 的 Microsoft Entra 账户
 - **服务主体**：Microsoft Entra 中的应用，使用其客户端 ID 和客户端密码
-- **Windows 帐户**：当前用户的帐户，仅限 Windows
+- **Windows 帐户**：当前用户的帐户（Windows）
+- **Kerberos**：通过 `kinit` 获取的票据（macOS、Linux）
 
 使用 Microsoft Entra 和 Windows 帐户的登录尚未在 Azure SQL 和真实的 Windows 域中测试。
 
-不支持 macOS 和 Linux 上的 Kerberos，以及 RDS 和 Redshift 的 IAM 身份验证。
+不支持 RDS 和 Redshift 的 IAM 身份验证。

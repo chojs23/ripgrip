@@ -2438,9 +2438,18 @@
     "no answer after {seconds} s": "{seconds} 秒没有响应",
     "the answer is not from there": "响应并非来自那里",
     "Windows account": "Windows 帐户",
-    "A login with the Windows account only works on Windows": "使用 Windows 帐户登录仅在 Windows 上可用",
     "Windows does not log in to the server: {reason}": "Windows 无法登录服务器：{reason}",
     "The server has no user for this Windows account, or not for this database": "服务器或此数据库中没有该 Windows 帐户对应的用户",
-    "Stopped at {name}. Copied before it: {names}": "在 {name} 处停止。此前已复制：{names}"
+    "Stopped at {name}. Copied before it: {names}": "在 {name} 处停止。此前已复制：{names}",
+    "Kerberos": "Kerberos",
+    "AWS IAM": "AWS IAM",
+    "The server has no user for this Kerberos ticket, or not for this database": "服务器或此数据库中没有与此 Kerberos 票据对应的用户",
+    "The server has no user for this Kerberos ticket, or does not trust it": "服务器上没有与此 Kerberos 票据对应的用户，或者服务器不信任该票据",
+    "There is no Kerberos ticket for {service}: {reason}": "没有 {service} 的 Kerberos 票据：{reason}",
+    "The login with Kerberos has failed: {error}": "Kerberos 登录失败：{error}",
+    "The login with Kerberos needs the user of the ticket, as in ada@EXAMPLE.COM": "使用 Kerberos 登录需要填写票据的用户，例如 ada@EXAMPLE.COM",
+    "There are no AWS credentials": "没有 AWS 凭据",
+    "The server does not know the login with AWS": "此服务器不支持使用 AWS 登录",
+    "The server has no user for this AWS account": "服务器上没有与此 AWS 账户对应的用户"
   }
 }

@@ -2438,9 +2438,18 @@
     "no answer after {seconds} s": "keine Antwort nach {seconds} s",
     "the answer is not from there": "die Antwort kommt nicht von dort",
     "Windows account": "Windows-Konto",
-    "A login with the Windows account only works on Windows": "Eine Anmeldung mit dem Windows-Konto geht nur unter Windows",
     "Windows does not log in to the server: {reason}": "Windows meldet sich nicht am Server an: {reason}",
     "The server has no user for this Windows account, or not for this database": "Der Server hat keinen Benutzer für dieses Windows-Konto, oder nicht für diese Datenbank",
-    "Stopped at {name}. Copied before it: {names}": "Bei {name} abgebrochen. Zuvor kopiert: {names}"
+    "Stopped at {name}. Copied before it: {names}": "Bei {name} abgebrochen. Zuvor kopiert: {names}",
+    "Kerberos": "Kerberos",
+    "AWS IAM": "AWS IAM",
+    "The server has no user for this Kerberos ticket, or not for this database": "Der Server oder diese Datenbank hat keinen Benutzer für dieses Kerberos-Ticket",
+    "The server has no user for this Kerberos ticket, or does not trust it": "Der Server hat keinen Benutzer für dieses Kerberos-Ticket oder vertraut ihm nicht",
+    "There is no Kerberos ticket for {service}: {reason}": "Es gibt kein Kerberos-Ticket für {service}: {reason}",
+    "The login with Kerberos has failed: {error}": "Die Anmeldung mit Kerberos ist fehlgeschlagen: {error}",
+    "The login with Kerberos needs the user of the ticket, as in ada@EXAMPLE.COM": "Die Anmeldung mit Kerberos braucht den Benutzer des Tickets, zum Beispiel ada@EXAMPLE.COM",
+    "There are no AWS credentials": "Es gibt keine AWS-Anmeldedaten",
+    "The server does not know the login with AWS": "Der Server kennt die Anmeldung mit AWS nicht",
+    "The server has no user for this AWS account": "Der Server hat keinen Benutzer für dieses AWS-Konto"
   }
 }

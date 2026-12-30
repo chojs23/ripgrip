@@ -17,6 +17,7 @@ aws-credential-types = "1.2"
 aws-sdk-dynamodb = { version = "1.145", default-features = false, features = ["rt-tokio"] }
 aws-sdk-elasticache = { version = "1", default-features = false, features = ["rt-tokio"] }
 aws-sdk-rds = { version = "1", default-features = false, features = ["rt-tokio"] }
+aws-sigv4 = { version = "1", default-features = false, features = ["sign-http"] }
 # What the clients of AWS are made of. Others who are only asked over HTTP are, too.
 aws-smithy-http-client = { version = "1.6", default-features = false, features = ["rustls-ring"] }
 aws-smithy-runtime-api = { version = "1", features = ["client"] }
@@ -29,7 +30,7 @@ ripgrip-db = { path = "crates/ripgrip-db" }
 ripgrip-mcp = { path = "crates/ripgrip-mcp" }
 ripgrip-sql = { path = "crates/ripgrip-sql" }
 
-# The login with the account of the user on Windows: `cross-krb5` in a domain, and `winauth` where there is none.
+# Kerberos, with the libraries of the system. Windows also has a login without a domain, and that is `winauth`.
 cross-krb5 = { version = "0.5", default-features = false }
 winauth = "0.0.5"
 

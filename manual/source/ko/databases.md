@@ -33,8 +33,9 @@ SQL Server에서는 데이터 소스 옵션 탭의 **로그인 방법**에서 �
 
 - **Azure CLI**: `az`에 로그인한 Microsoft Entra 계정
 - **서비스 주체**: Microsoft Entra 앱의 클라이언트 ID와 클라이언트 암호
-- **Windows 계정**: 현재 사용자의 계정. Windows에서만 사용할 수 있습니다
+- **Windows 계정**: 현재 사용자의 계정(Windows)
+- **Kerberos**: `kinit`으로 받은 티켓(macOS, Linux)
 
 Microsoft Entra와 Windows 계정 로그인은 Azure SQL과 실제 Windows 도메인에서 아직 테스트하지 않았습니다.
 
-macOS와 Linux의 Kerberos, RDS와 Redshift의 IAM 인증은 지원하지 않습니다.
+RDS와 Redshift의 IAM 인증은 지원하지 않습니다.

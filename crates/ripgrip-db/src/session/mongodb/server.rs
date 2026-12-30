@@ -29,9 +29,14 @@ use tokio::{
 };
 use tokio_rustls::TlsConnector;
 
-use super::super::{connection_error, patience};
+use aws_credential_types::provider::SharedCredentialsProvider;
+
+use super::{
+    super::{connection_error, patience},
+    logins::unknown_user,
+};
 use crate::{
-    DataSource, DbError, ErrorKind, MongoLogin, MongoOptions, ReadsFrom, Result, TlsMode, cluster,
+    DataSource, DbError, ErrorKind, MongoLogin, MongoOptions, ProxyLogin, ReadsFrom, Result, TlsMode, aws, cluster,
     tls::Tls,
     ways::{HEAD_START, Place, Way, Ways},
 };
@@ -56,8 +61,11 @@ pub struct Server {
     tls: Option<TlsConnector>,
     /// A server without encryption is fine too.
     can_be_plain: bool,
-    user: String,
+    pub(super) user: String,
     password: String,
+    /// Who the user is there, for a login that asks AWS.
+    pub(super) aws: Option<SharedCredentialsProvider>,
+    pub(super) aws_profile: String,
     /// The database that can know the user as well, if `admin` does not.
     database: String,
     options: MongoOptions,
@@ -101,7 +109,12 @@ trait Wire: AsyncRead + AsyncWrite + Unpin + Send + Sync {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send + Sync> Wire for T {}
 
 impl Server {
-    pub async fn new(source: &DataSource, password: Option<&str>, ways: Ways) -> Result<Self> {
+    pub async fn new(
+        source: &DataSource,
+        password: Option<&str>,
+        ways: Ways,
+        proxy: Option<&ProxyLogin>,
+    ) -> Result<Self> {
         let options = source.mongo.clone();
         if options.login == MongoLogin::X509 && !(source.tls.insists() && has_certificate(source)) {
             let problem = "The login with a client certificate needs TLS, and the files of the certificate and its key";
@@ -126,6 +139,11 @@ impl Server {
             can_be_plain: matches!(source.tls, TlsMode::Prefer | TlsMode::Disable),
             user: source.user.clone(),
             password: password.unwrap_or_default().to_owned(),
+            aws: match options.login {
+                MongoLogin::Aws => aws::credentials(source, password, proxy).await?,
+                _ => None,
+            },
+            aws_profile: source.aws_profile.clone(),
             database: source.database.clone(),
             options,
             time_to_connect: source.times.to_connect(patience::ANSWER_TIME),
@@ -350,6 +368,8 @@ impl Server {
                 MongoLogin::Password => self.log_in_with_password(stream).await,
                 MongoLogin::X509 => self.show_certificate(stream).await,
                 MongoLogin::Ldap => self.send_password(stream).await,
+                MongoLogin::Kerberos => self.show_ticket(stream).await,
+                MongoLogin::Aws => self.sign_for_aws(stream).await,
             }
         };
         let silence = || Err(connection_error("The server does not answer any more"));
@@ -384,14 +404,8 @@ impl Server {
         if !self.user.is_empty() {
             login.insert("user", &self.user);
         }
-        let refused = |error: DbError| match error.kind {
-            // Another password would not help.
-            ErrorKind::Auth => connection_error(format!(
-                "The server has no user for this client certificate, or does not trust it\n{}",
-                error.message
-            )),
-            _ => error,
-        };
+        let refused =
+            |error| unknown_user(error, "The server has no user for this client certificate, or does not trust it");
         accepted(stream.exchange(&login).await?).map(|_| ()).map_err(refused)
     }
 

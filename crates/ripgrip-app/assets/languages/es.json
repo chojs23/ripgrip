@@ -2438,9 +2438,18 @@
     "no answer after {seconds} s": "sin respuesta tras {seconds} s",
     "the answer is not from there": "la respuesta no procede de allí",
     "Windows account": "Cuenta de Windows",
-    "A login with the Windows account only works on Windows": "El inicio de sesión con la cuenta de Windows solo funciona en Windows",
     "Windows does not log in to the server: {reason}": "Windows no inicia sesión en el servidor: {reason}",
     "The server has no user for this Windows account, or not for this database": "El servidor no tiene ningún usuario para esta cuenta de Windows, o no para esta base de datos",
-    "Stopped at {name}. Copied before it: {names}": "Se detuvo en {name}. Copiadas antes: {names}"
+    "Stopped at {name}. Copied before it: {names}": "Se detuvo en {name}. Copiadas antes: {names}",
+    "Kerberos": "Kerberos",
+    "AWS IAM": "AWS IAM",
+    "The server has no user for this Kerberos ticket, or not for this database": "El servidor o esta base de datos no tiene ningún usuario para este tique de Kerberos",
+    "The server has no user for this Kerberos ticket, or does not trust it": "El servidor no tiene ningún usuario para este tique de Kerberos o no confía en él",
+    "There is no Kerberos ticket for {service}: {reason}": "No hay ningún tique de Kerberos para {service}: {reason}",
+    "The login with Kerberos has failed: {error}": "El inicio de sesión con Kerberos ha fallado: {error}",
+    "The login with Kerberos needs the user of the ticket, as in ada@EXAMPLE.COM": "El inicio de sesión con Kerberos necesita el usuario del tique, por ejemplo ada@EXAMPLE.COM",
+    "There are no AWS credentials": "No hay credenciales de AWS",
+    "The server does not know the login with AWS": "El servidor no conoce el inicio de sesión con AWS",
+    "The server has no user for this AWS account": "El servidor no tiene ningún usuario para esta cuenta de AWS"
   }
 }

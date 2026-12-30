@@ -33,8 +33,9 @@ SQL Serverでは、データソースの「オプション」ページにある*
 
 - **Azure CLI**: `az`にログインしているMicrosoft Entraアカウント
 - **サービスプリンシパル**: Microsoft EntraのアプリのクライアントIDとクライアントシークレット
-- **Windowsアカウント**: 現在のユーザーのアカウント（Windowsのみ）
+- **Windowsアカウント**: 現在のユーザーのアカウント（Windows）
+- **Kerberos**: `kinit`で取得したチケット（macOS、Linux）
 
 Microsoft EntraとWindowsアカウントでのログインは、Azure SQLおよび実際のWindowsドメインではまだテストしていません。
 
-macOSとLinuxのKerberos、RDSとRedshiftのIAM認証には対応していません。
+RDSとRedshiftのIAM認証には対応していません。

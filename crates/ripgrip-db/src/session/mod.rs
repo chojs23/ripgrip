@@ -4,6 +4,7 @@ mod dynamodb;
 mod files;
 mod items;
 mod keep;
+mod kerberos;
 mod locks;
 pub(crate) mod mongodb;
 mod mssql;
@@ -290,7 +291,7 @@ impl Session {
                 mssql::Connection::open(source, password, port, any_proxy).await.map(Box::new).map(Driver::SqlServer)
             }
             Engine::MongoDb => {
-                mongodb::Connection::open(source, password, ways).await.map(Box::new).map(Driver::MongoDb)
+                mongodb::Connection::open(source, password, ways, any_proxy).await.map(Box::new).map(Driver::MongoDb)
             }
         };
         let driver = match (driver.map_err(|error| tls::explain(error, source)), &tunnel) {

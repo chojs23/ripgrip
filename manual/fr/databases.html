@@ -61,9 +61,9 @@
 <section id="sign-in"><h2>Authentification</h2>
 <p>Vous pouvez vous connecter avec un nom d’utilisateur et un mot de passe. Si le serveur le permet, vous pouvez aussi utiliser un certificat. Les connexions SSH sont disponibles pour toutes les bases de données.</p>
 <p>Pour SQL Server, vous pouvez aussi sélectionner l’une des méthodes suivantes dans <b>Connexion</b>, sur la page « Options » de la source de données :</p>
-<ul><li><b>Azure CLI</b> : le compte Microsoft Entra avec lequel vous êtes connecté à <code>az</code></li><li><b>Principal de service</b> : une application Microsoft Entra, avec son ID client et son secret client</li><li><b>Compte Windows</b> : le compte de l’utilisateur actuel, uniquement sous Windows</li></ul>
+<ul><li><b>Azure CLI</b> : le compte Microsoft Entra avec lequel vous êtes connecté à <code>az</code></li><li><b>Principal de service</b> : une application Microsoft Entra, avec son ID client et son secret client</li><li><b>Compte Windows</b> : le compte de l’utilisateur actuel, sous Windows</li><li><b>Kerberos</b> : le ticket de <code>kinit</code>, sous macOS et Linux</li></ul>
 <p>Les connexions avec Microsoft Entra et avec le compte Windows n’ont pas encore été testées avec Azure SQL ni dans un véritable domaine Windows.</p>
-<p>Kerberos sous macOS et Linux ainsi que l’authentification IAM pour RDS et Redshift ne sont pas pris en charge.</p></section>
+<p>L’authentification IAM pour RDS et Redshift n’est pas prise en charge.</p></section>
 <footer><a href="shortcuts.html" rel="prev">Raccourcis clavier</a><a href="glossary.html" rel="next">Glossaire</a></footer>
 </main>
 </body>

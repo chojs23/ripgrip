@@ -842,30 +842,75 @@ async fn finds_a_user_in_the_database_of_the_login() {
 }
 
 /// The free edition of the server knows no LDAP, so this one only looks at what arrives.
-#[tokio::test]
-async fn sends_the_password_for_ldap() {
+/// Stands in for a server, and returns the messages of a login after it has answered them.
+async fn login_server(answers: Vec<bson::Document>) -> (u16, tokio::task::JoinHandle<Vec<bson::Document>>) {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let login = tokio::spawn(async move {
         let (mut client, _) = listener.accept().await.unwrap();
-        loop {
+        let mut said = Vec::new();
+        while said.len() < answers.len() {
             let mut header = [0; 21];
             client.read_exact(&mut header).await.unwrap();
             let mut command = vec![0; u32::from_le_bytes(header[..4].try_into().unwrap()) as usize - 21];
             client.read_exact(&mut command).await.unwrap();
             let command = bson::Document::from_reader(&command[..]).unwrap();
-            let reply = bson::doc! { "ok": 1, "isWritablePrimary": true }.to_vec().unwrap();
+            let mut reply = bson::doc! { "ok": 1, "isWritablePrimary": true };
+            if command.contains_key("saslStart") || command.contains_key("saslContinue") {
+                let mut answer = answers[said.len()].clone();
+                // What the client has made up is a part of the answer.
+                if let Ok(own) = command.get_binary_generic("payload").map(|payload| payload.as_slice())
+                    && let Ok(own) = bson::Document::from_reader(own)
+                    && let (Ok(own), Ok(nonce)) = (own.get_binary_generic("r"), answer.get_binary_generic_mut("s"))
+                {
+                    nonce.splice(..0, own.clone());
+                }
+                reply.extend(bson::doc! {
+                    "conversationId": 1,
+                    "done": said.len() + 1 == answers.len(),
+                    "payload": bson::Binary { subtype: bson::spec::BinarySubtype::Generic, bytes: answer.to_vec().unwrap() },
+                });
+                said.push(command);
+            }
+            let reply = reply.to_vec().unwrap();
             header[..4].copy_from_slice(&(21 + reply.len() as u32).to_le_bytes());
             client.write_all(&[&header[..], &reply].concat()).await.unwrap();
-            if command.contains_key("saslStart") {
-                return command;
-            }
         }
+        said
     });
+    (port, login)
+}
+
+#[tokio::test]
+async fn sends_the_password_for_ldap() {
+    let (port, login) = login_server(vec![bson::Document::new()]).await;
     let options = MongoOptions { login: MongoLogin::Ldap, ..MongoOptions::default() };
     let source = DataSource { port, tls: TlsMode::Disable, mongo: options, user: "ada".into(), ..source("shop") };
     connect(&source).await;
-    let login = login.await.unwrap();
+    let login = &login.await.unwrap()[0];
     assert_eq!([login.get_str("mechanism").unwrap(), login.get_str("$db").unwrap()], ["PLAIN", "$external"]);
     assert_eq!(login.get_binary_generic("payload").unwrap(), b"\0ada\0ripgrip");
+}
+
+#[tokio::test]
+async fn signs_a_login_for_aws() {
+    let nonce = bson::Binary { subtype: bson::spec::BinarySubtype::Generic, bytes: vec![7; 32] };
+    let first = bson::doc! { "s": nonce, "h": "sts.eu-west-1.amazonaws.com" };
+    let (port, login) = login_server(vec![first, bson::Document::new()]).await;
+    let options = MongoOptions { login: MongoLogin::Aws, ..MongoOptions::default() };
+    let source =
+        DataSource { port, tls: TlsMode::Disable, mongo: options, user: "AKIDEXAMPLE".into(), ..source("shop") };
+    connect(&source).await;
+    let login = login.await.unwrap();
+    assert_eq!(
+        [login[0].get_str("mechanism").unwrap(), login[0].get_str("$db").unwrap()],
+        ["MONGODB-AWS", "$external"]
+    );
+    let proof = bson::Document::from_reader(login[1].get_binary_generic("payload").unwrap().as_slice()).unwrap();
+    let (authorization, date) = (proof.get_str("a").unwrap(), proof.get_str("d").unwrap());
+    let scope = format!("Credential=AKIDEXAMPLE/{}/eu-west-1/sts/aws4_request", &date[..8]);
+    let names =
+        "SignedHeaders=content-length;content-type;host;x-amz-date;x-mongodb-gs2-cb-flag;x-mongodb-server-nonce";
+    assert!(authorization.starts_with("AWS4-HMAC-SHA256 "), "{authorization}");
+    assert!(authorization.contains(&scope) && authorization.contains(names), "{authorization}");
 }

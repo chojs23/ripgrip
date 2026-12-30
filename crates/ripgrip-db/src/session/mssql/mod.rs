@@ -219,10 +219,13 @@ impl Connection {
                         "The server has no user for this account of Microsoft Entra ID, or not for this database\n{}",
                         error.message
                     )),
-                    ErrorKind::Auth if is_windows => connection_error(format!(
-                        "The server has no user for this Windows account, or not for this database\n{}",
-                        error.message
-                    )),
+                    ErrorKind::Auth if is_windows => {
+                        let problem = match cfg!(windows) {
+                            true => "The server has no user for this Windows account, or not for this database",
+                            false => "The server has no user for this Kerberos ticket, or not for this database",
+                        };
+                        connection_error(format!("{problem}\n{}", error.message))
+                    }
                     _ => error,
                 });
             }

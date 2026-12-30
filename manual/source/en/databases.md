@@ -33,8 +33,9 @@ For SQL Server, you can also select one of the following methods in **Login** on
 
 - **Azure CLI**: the Microsoft Entra account with which you are logged in to `az`
 - **Service principal**: an app in Microsoft Entra, with its client ID and client secret
-- **Windows account**: the account of the current user, only on Windows
+- **Windows account**: the account of the current user, on Windows
+- **Kerberos**: the ticket from `kinit`, on macOS and Linux
 
 The logins with Microsoft Entra and the Windows account have not been tested with Azure SQL or in a real Windows domain yet.
 
-Kerberos on macOS and Linux and IAM authentication for RDS and Redshift are not supported.
+IAM authentication for RDS and Redshift is not supported.
