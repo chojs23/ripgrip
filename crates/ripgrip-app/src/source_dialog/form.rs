@@ -104,6 +104,7 @@ impl SourceForm {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let has_passwords = !is_new || backend.shares_passwords(source.id);
         let ssh = source.ssh.clone().unwrap_or_default();
         let mut field = |text: &str| {
             let text = text.to_owned();
@@ -142,7 +143,7 @@ impl SourceForm {
         for field in [&fields.password, &fields.ssh_password] {
             field.update(cx, |field, cx| {
                 field.set_masked(true, window, cx);
-                field.set_placeholder(if is_new { "" } else { tr!("<unchanged>") }, window, cx);
+                field.set_placeholder(if has_passwords { tr!("<unchanged>") } else { "" }, window, cx);
             });
         }
         let all = [
@@ -169,7 +170,7 @@ impl SourceForm {
                     form.named |= *field == form.fields.name;
                     form.password_typed |= *field == form.fields.password;
                     form.ssh_password_typed |= *field == form.fields.ssh_password;
-                    if !is_new && *field == form.fields.ssh_key {
+                    if has_passwords && *field == form.fields.ssh_key {
                         let hint = if form.has_new_ssh_password(cx) { "" } else { tr!("<unchanged>") };
                         form.fields.ssh_password.update(cx, |field, cx| field.set_placeholder(hint, window, cx));
                     }

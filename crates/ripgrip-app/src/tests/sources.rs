@@ -456,3 +456,19 @@ fn the_password_of_an_ssh_server_goes_with_it() {
     let left = Secret::ALL.map(|secret| secrets.get(source.id, secret).unwrap().is_some());
     assert_eq!(left, [true, false]);
 }
+
+#[test]
+#[ignore = "needs docker compose up"]
+fn a_copy_of_a_data_source_has_its_password() {
+    let secrets = SharedSecrets::default();
+    let mut app = Driver::open_postgres_with(secrets.clone());
+    app.choose_in_menu(Role::TreeItem, "server", "Duplicate");
+    app.click("SSH/TLS");
+    app.click("General");
+    app.screenshot("sources copy with password");
+    app.click("OK");
+    app.until_role(Role::TreeItem, "server [2]");
+    let sources = Store::new(app.folder.path()).load_sources().unwrap();
+    let copy = sources.iter().find(|source| source.name == "server [2]").unwrap().id;
+    app.until("the password of the copy", |_| secrets.get(copy, Secret::Password).unwrap());
+}

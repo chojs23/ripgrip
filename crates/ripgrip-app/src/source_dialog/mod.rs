@@ -33,6 +33,7 @@ use self::form::SourceForm;
 pub use self::password::{PasswordPrompt, ask_about_key};
 use crate::{
     action::Action,
+    backend::Backend,
     explorer::{emit_from, new_source_menu},
     language::{self, tr},
     logos::logo,
@@ -279,7 +280,7 @@ impl SourcesDialog {
 
     fn duplicate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(form) = self.current().and_then(Entry::form) {
-            let copy = copy_of(&form.read(cx).settings(cx));
+            let copy = copy_of(&form.read(cx).settings(cx), &self.workspace.read(cx).backend);
             self.add(vec![copy], window, cx);
         }
     }
@@ -457,11 +458,12 @@ impl Render for SourcesDialog {
     }
 }
 
-/// A new data source with the settings of another one. The password is not copied, as the copy
-/// usually points to another server.
-pub fn copy_of(source: &DataSource) -> DataSource {
+/// A new data source with the settings and passwords of another one.
+pub fn copy_of(source: &DataSource, backend: &Backend) -> DataSource {
     let name = format!("{} [2]", source.name);
-    DataSource { id: DataSource::new(source.engine).id, name, ..source.clone() }
+    let copy = DataSource { id: DataSource::new(source.engine).id, name, ..source.clone() };
+    backend.share_passwords(source.id, copy.id);
+    copy
 }
 
 /// What kind of database it is.

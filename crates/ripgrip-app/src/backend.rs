@@ -9,7 +9,7 @@ mod lend;
 mod reach;
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashMap},
     ops::Deref,
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
@@ -111,6 +111,8 @@ struct Access {
     /// The passwords that were typed in this run come before those in the keychain.
     memory: MemorySecrets,
     saved: Arc<dyn SecretStore>,
+    /// The data source whose passwords a copy of it takes when it first needs them.
+    originals: Mutex<HashMap<Uuid, Uuid>>,
     tunnels: Tunnels,
     proxy: Mutex<Option<Proxy>>,
     /// All of them, for the queries that join their tables.
@@ -167,6 +169,7 @@ impl Backend {
         let access = Arc::new(Access {
             memory: MemorySecrets::default(),
             saved,
+            originals: Mutex::default(),
             tunnels: Tunnels::default(),
             proxy: Mutex::default(),
             sources: Mutex::default(),
@@ -192,6 +195,15 @@ impl Backend {
             true => access.saved.set(id, secret, password),
             false => access.saved.remove(id, secret),
         })
+    }
+
+    /// The new data source `copy` has the passwords of `original` until the user types others.
+    pub fn share_passwords(&self, original: Uuid, copy: Uuid) {
+        self.access.originals.lock().unwrap().insert(copy, original);
+    }
+
+    pub fn shares_passwords(&self, copy: Uuid) -> bool {
+        self.access.originals.lock().unwrap().contains_key(&copy)
     }
 
     /// Moves the known passwords after "save the passwords" was switched on or off.
@@ -537,9 +549,31 @@ async fn connect_with(source: &DataSource, typed: Credentials, access: &Arc<Acce
 }
 
 async fn known_password(source: &DataSource, secret: Secret, access: &Arc<Access>) -> Result<Option<String>> {
-    match source.save_password {
-        true => saved_password(source.root(), secret, access).await,
-        false => access.memory.get(source.root(), secret),
+    let id = source.root();
+    let own = match source.save_password {
+        true => saved_password(id, secret, access).await?,
+        false => access.memory.get(id, secret)?,
+    };
+    if own.is_some() {
+        return Ok(own);
+    }
+    let mut original = id;
+    loop {
+        // A copy can have copies as well.
+        let next = access.originals.lock().unwrap().get(&original).copied();
+        let Some(next) = next else { return Ok(None) };
+        original = next;
+        let Some(password) = saved_password(original, secret, access).await? else { continue };
+        // The dialog can test a copy that is never added. Nothing would remove its password again.
+        if access.sources.lock().unwrap().iter().any(|source| source.id == id) {
+            access.memory.set(id, secret, &password)?;
+            if source.save_password {
+                let (store, password) = (access.clone(), password.clone());
+                let saving = tokio::task::spawn_blocking(move || store.saved.set(id, secret, &password)).await;
+                saving.map_err(|e| DbError::new(ErrorKind::Io, e.to_string()))??;
+            }
+        }
+        return Ok(Some(password));
     }
 }
 

@@ -543,7 +543,8 @@ impl MainWindow {
             Action::EditSource(id) => self.show_sources(Vec::new(), Some(*id), window, cx),
             Action::DuplicateSource(id) => {
                 if let Some(source) = source(id) {
-                    self.show_sources(vec![source_dialog::copy_of(&source)], None, window, cx);
+                    let copy = source_dialog::copy_of(&source, &self.workspace.read(cx).backend);
+                    self.show_sources(vec![copy], None, window, cx);
                 }
             }
             Action::RemoveSources(ids) => {
