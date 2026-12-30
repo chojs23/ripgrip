@@ -153,6 +153,27 @@ fn a_table_gets_a_short_name() {
 }
 
 #[test]
+fn the_arguments_of_a_call_are_shown_while_it_is_written() {
+    let mut app = Driver::open_editor("SELECT id FROM orders WHERE status = |");
+    app.type_text("replace(");
+    app.until_label("replace(text, from, to)");
+    app.type_text("status, lower(");
+    app.until_label("lower(text)");
+    app.type_text("note)");
+    app.until_label("replace(text, from, to)");
+    app.screenshot("arguments");
+    // The first one is for the completions.
+    app.key("escape");
+    app.key("escape");
+    app.until("no arguments", |window| window.try_find_by_label("replace(text, from, to)").is_none().then_some(()));
+
+    app.key("secondary-shift-space");
+    app.until_label("replace(text, from, to)");
+    app.type_text(", note)");
+    app.until("no arguments", |window| window.try_find_by_label("replace(text, from, to)").is_none().then_some(()));
+}
+
+#[test]
 fn a_part_of_a_statement_is_folded_away() {
     let mut app = Driver::open_editor("SELECT id\nFROM orders\nWHERE id IN (\n  SELECT 1\n  UNION\n  SELECT |2\n);");
     app.key("secondary--");

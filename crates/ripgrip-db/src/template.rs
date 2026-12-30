@@ -80,7 +80,7 @@ pub fn call(engine: Engine, catalog: Option<&Catalog>, object: &DbObject) -> Opt
 }
 
 /// The name in `name type`. In PostgreSQL, arguments can have only a type.
-fn parameter_name(argument: &str) -> Option<String> {
+pub(crate) fn parameter_name(argument: &str) -> Option<String> {
     const TYPES: [&str; 6] =
         ["double precision", "character varying", "bit varying", "timestamp ", "time ", "interval "];
     let (name, _) = argument.split_once(' ')?;

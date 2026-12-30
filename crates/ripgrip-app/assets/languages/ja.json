@@ -1691,7 +1691,8 @@
     "alias": "別名",
     "Completion": "入力補完",
     "Add an alias to tables": "テーブルに別名を追加",
-    "autocomplete suggest short name from join": "入力候補 補完 短い名前 エイリアス 結合"
+    "autocomplete suggest short name from join": "入力候補 補完 短い名前 エイリアス 結合",
+    "Show Arguments": "引数を表示"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

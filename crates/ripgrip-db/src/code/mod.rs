@@ -4,6 +4,7 @@
 //! All of it also works without a catalog, only with fewer answers.
 
 pub(crate) mod about;
+mod arguments;
 pub(crate) mod changes;
 mod checks;
 mod describe;
@@ -15,6 +16,7 @@ mod surround;
 mod units;
 mod usages;
 
+pub use arguments::{Call, Form, call_at};
 pub use changes::{changes, merge};
 pub use checks::{Change, Check, Problem, check, fix_all};
 pub use describe::{describe, describe_call};

@@ -75,7 +75,7 @@ pub fn describe_call(
 
 /// The statement at a place, or only the body of a routine if the place is in there. PostgreSQL has
 /// that in a string.
-fn part(text: &str, offset: usize, engine: Engine) -> Option<Range<usize>> {
+pub(super) fn part(text: &str, offset: usize, engine: Engine) -> Option<Range<usize>> {
     let body = routine_at(text, offset, engine).map(|routine| routine.body.clone());
     match body.filter(|body| body.start <= offset && offset <= body.end) {
         Some(body) => Some(body),
@@ -83,7 +83,7 @@ fn part(text: &str, offset: usize, engine: Engine) -> Option<Range<usize>> {
     }
 }
 
-fn tokens(text: &str, statement: Range<usize>, engine: Engine) -> Vec<Token> {
+pub(super) fn tokens(text: &str, statement: Range<usize>, engine: Engine) -> Vec<Token> {
     let mut tokens = tokenize(&text[statement.clone()], engine.dialect());
     for token in &mut tokens {
         token.start += statement.start;

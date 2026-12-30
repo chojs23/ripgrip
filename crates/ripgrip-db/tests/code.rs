@@ -1,8 +1,10 @@
 //! What the editor knows about SQL. None of this needs a server.
 
+use std::ops::Range;
+
 use ripgrip_db::{
     Catalog, ColumnInfo, Completing, Engine, ForeignKey, Index, Routine, RoutineKind, Schema, Table, TableKind,
-    code::{Check, changes, check, describe, extend, fix_all, hints, merge, surround, usages},
+    code::{Check, Form, call_at, changes, check, describe, extend, fix_all, hints, merge, surround, usages},
     complete::{Clause, Template, Wishes, complete, complete_clause},
     template::{Statement, statement},
 };
@@ -326,6 +328,56 @@ fn stock() -> Catalog {
         routine("restock", "code text", RoutineKind::Procedure),
     ];
     catalog
+}
+
+/// The arguments around `|`, with the current one in `<` and `>`.
+fn arguments(engine: Engine, marked: &str) -> Vec<String> {
+    let offset = marked.find('|').expect("a caret");
+    let mut catalog = stock();
+    let rounded = Routine {
+        arguments: "price numeric, VARIADIC rates numeric[]".into(),
+        ..catalog.schemas[0].routines[0].clone()
+    };
+    catalog.schemas[0].routines.push(rounded);
+    if engine == Engine::SqlServer {
+        catalog.schemas[0].routines[1].arguments = "@code varchar(5), @left decimal(10,2) OUT".into();
+    }
+    let call = call_at(Some(&catalog), engine, &marked.replacen('|', "", 1), offset);
+    let form = |form: Form| match form.current {
+        Some(Range { start, end }) => {
+            format!("{}<{}>{}", &form.text[..start], &form.text[start..end], &form.text[end..])
+        }
+        None => form.text,
+    };
+    call.into_iter().flat_map(|call| call.forms).map(form).collect()
+}
+
+#[test]
+fn shows_the_arguments_of_a_call() {
+    let postgres = |marked| arguments(Engine::Postgres, marked);
+    let first = ["tax(<price numeric>, rate numeric)", "tax(<price numeric>, VARIADIC rates numeric[])"];
+    let second = ["tax(price numeric, <rate numeric>)", "tax(price numeric, <VARIADIC rates numeric[]>)"];
+    assert_eq!(postgres("select tax(|"), first);
+    assert_eq!(postgres("select tax(coalesce(price, 1)|, 2) from stock"), first);
+    assert_eq!(postgres("select public.tax(coalesce(price, 1), (2 + |) from stock"), second);
+    assert_eq!(postgres("select tax(rate => |, price => 1)")[0], second[0]);
+    let third = ["tax(price numeric, rate numeric)", "tax(price numeric, <VARIADIC rates numeric[]>)"];
+    assert_eq!(postgres("select tax(1, 2, |)"), third);
+    assert_eq!(postgres("select tax(1, 2)|"), [""; 0]);
+    assert_eq!(postgres("call restock(|)"), ["restock(<code text>)"]);
+    assert_eq!(postgres("select * from stock where code in (lower(|"), ["lower(<text>)"]);
+
+    assert_eq!(postgres("select lag(price, |"), ["lag(expression [, <rows> [, default]])"]);
+    assert_eq!(postgres("select coalesce(1, 2, 3, |"), ["coalesce(value, value, <…>)"]);
+    assert_eq!(postgres("select extract(day from |"), ["extract(field FROM <timestamp>)"]);
+    assert_eq!(postgres("select substring(code from 2 for |"), ["substring(text, start [, <length>])"]);
+    assert_eq!(postgres("select count(|"), ["count(<*>)", "count(<[DISTINCT] expression>)"]);
+
+    let mssql = |marked| arguments(Engine::SqlServer, marked);
+    let left = ["restock(@code varchar(5), <@left decimal(10,2) OUT>)"];
+    assert_eq!(mssql("exec restock |"), ["restock(<@code varchar(5)>, @left decimal(10,2) OUT)"]);
+    assert_eq!(mssql("exec public.restock 'a', |"), left);
+    assert_eq!(mssql("exec @done = restock @left = | "), left);
 }
 
 #[test]

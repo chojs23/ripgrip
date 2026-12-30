@@ -10,8 +10,8 @@ use crate::{
     debug_tab::Debug,
     editor::{
         ExtendSelection, FoldAll, Format, NextProblem, PreviousProblem, Rename, ReverseLines, SaveTemplate,
-        ShowChanges, ShowDescription, ShowStatements, ShrinkSelection, SortLines, SurroundWith, ToggleBlockComment,
-        ToggleColumns, ToggleComment, UnfoldAll,
+        ShowArguments, ShowChanges, ShowDescription, ShowStatements, ShrinkSelection, SortLines, SurroundWith,
+        ToggleBlockComment, ToggleColumns, ToggleComment, UnfoldAll,
     },
     keys::{Area, Command},
     language::tr,
@@ -310,6 +310,7 @@ pub fn menus() -> Vec<Menu> {
             MenuItem::action(tr!("Show Quick Changes"), ShowChanges),
             MenuItem::action(tr!("Surround With…"), SurroundWith),
             MenuItem::action(tr!("Show Description"), ShowDescription),
+            MenuItem::action(tr!("Show Arguments"), ShowArguments),
             MenuItem::action(tr!("Rename"), Rename),
             MenuItem::action(tr!("Extend Selection"), ExtendSelection),
             MenuItem::action(tr!("Shrink Selection"), ShrinkSelection),

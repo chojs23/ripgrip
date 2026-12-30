@@ -1691,7 +1691,8 @@
     "alias": "别名",
     "Completion": "补全",
     "Add an alias to tables": "为表添加别名",
-    "autocomplete suggest short name from join": "自动补全 建议 短名称 连接"
+    "autocomplete suggest short name from join": "自动补全 建议 短名称 连接",
+    "Show Arguments": "显示参数"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

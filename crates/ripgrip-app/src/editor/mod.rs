@@ -1,5 +1,6 @@
 //! The SQL editor: what the user can do with the text, and what is marked in it.
 
+mod arguments;
 mod below;
 mod changes;
 mod choices;
@@ -29,7 +30,7 @@ use gpui_kit::{
     actions,
     component::input::{
         Backspace, Copy, Cut, Delete, DeleteToNextWordEnd, DeleteToPreviousWordStart, Editor, EditorState, Enter,
-        GoToDefinition, GutterDecorationCollection, InputEvent, MoveDown, MoveUp, RangeDecoration,
+        Escape, GoToDefinition, GutterDecorationCollection, InputEvent, MoveDown, MoveUp, RangeDecoration,
         RangeDecorationCollection, RangeDecorationStyle, Redo, Rope, RopeExt as _, ShowCompletions, Undo,
         highlight_characters,
     },
@@ -51,6 +52,7 @@ use ripgrip_sql::{
 use uuid::Uuid;
 
 use self::{
+    arguments::Arguments,
     below::Below,
     choices::Choices,
     columns::{Columns, SelectColumns},
@@ -89,6 +91,7 @@ actions!(
         AcceptCompletion,
         ShowChanges,
         ShowDescription,
+        ShowArguments,
         ToggleComment,
         ToggleBlockComment,
         SurroundWith,
@@ -160,6 +163,7 @@ pub fn commands() -> Vec<Command> {
         Command::new(area, "editor.complete", "Show Completions", "ctrl-space", ShowCompletions),
         Command::new(area, "editor.changes", "Show Quick Changes", "alt-enter", ShowChanges),
         Command::new(area, "editor.describe", "Show Description", "f1", ShowDescription),
+        Command::new(area, "editor.arguments", "Show Arguments", "secondary-shift-space", ShowArguments),
         Command::new(area, "editor.comment", "Comment with Line Comment", "secondary-/", ToggleComment),
         Command::new(area, "editor.block-comment", "Comment with Block Comment", "secondary-alt-/", ToggleBlockComment),
         Command::new(area, "editor.surround", "Surround With", "secondary-alt-t", SurroundWith),
@@ -200,6 +204,7 @@ pub struct SqlEditor {
     /// The statement at the caret, and the query in it if Execute can also run that alone.
     framed: Vec<Range<usize>>,
     choices: Choices,
+    arguments: Arguments,
     /// Fills the places where the name at the caret is used.
     usages: RangeDecorationCollection,
     /// The lines with these places, and where they are there.
@@ -299,12 +304,16 @@ impl SqlEditor {
                 editor.follow_marks(cx);
                 editor.follow_outcomes(cx);
                 editor.follow_caret(cx);
+                editor.follow_arguments(true, cx);
                 editor.close_choices(cx);
                 editor.check_new_text(cx);
                 cx.emit(Changed);
             }
         });
-        let moved = cx.observe(&state, |editor, _, cx| editor.follow_caret(cx));
+        let moved = cx.observe(&state, |editor, _, cx| {
+            editor.follow_caret(cx);
+            editor.follow_arguments(false, cx);
+        });
         // The structure can arrive or change after the text.
         let loaded = cx.observe_in(workspace, window, |editor, _, window, cx| {
             let catalog = editor.language.catalog(cx);
@@ -328,6 +337,7 @@ impl SqlEditor {
             language,
             framed: Vec::new(),
             choices: Choices::new(chosen, cx),
+            arguments: Arguments::default(),
             usages,
             used_lines: Vec::new(),
             brackets,
@@ -1134,6 +1144,13 @@ impl Render for SqlEditor {
             .on_action(cx.listener(|editor, _: &OpenData, _, cx| editor.open_data(cx)))
             .on_action(cx.listener(|editor, _: &ShowChanges, _, cx| editor.show_changes(cx)))
             .on_action(cx.listener(|editor, _: &ShowDescription, window, cx| editor.show_description(window, cx)))
+            .on_action(cx.listener(|editor, _: &ShowArguments, _, cx| editor.show_arguments(cx)))
+            // The editor itself comes first, and closes what is open there.
+            .on_action(cx.listener(|editor, _: &Escape, _, cx| {
+                if !editor.close_arguments(cx) {
+                    cx.propagate();
+                }
+            }))
             .on_action(cx.listener(|editor, _: &Rename, _, cx| editor.rename(cx)))
             .on_action(cx.listener(|editor, _: &NextUsage, _, cx| editor.go_to_usage(true, cx)))
             .on_action(cx.listener(|editor, _: &PreviousUsage, _, cx| editor.go_to_usage(false, cx)))
@@ -1175,6 +1192,7 @@ impl Render for SqlEditor {
             .children(self.frame(cx))
             .children(self.times(cx))
             .children(self.drop_mark(cx))
+            .children(self.argument_list(window, cx))
             .children(self.choice_list(cx));
         // The keys of the editor are not for the results in it.
         div()
