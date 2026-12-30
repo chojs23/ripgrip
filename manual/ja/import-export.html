@@ -55,28 +55,28 @@
 <section><h1>インポートとエクスポート</h1>
 </section>
 <section id="export"><h2>行のエクスポート</h2><aside><p>テーブルまたは結果の上の矢印のボタン</p></aside>
-<p>形式とファイルを選択します。読み込み済みの行だけでなく、クエリのすべての行がエクスポートされます。使用できる形式は、CSV、TSV、Excel、JSON、SQL INSERT、Markdown、HTML、XMLです。</p></section>
+<p>形式とファイルを選択します。まだ読み込んでいない行も含めて、クエリのすべての行をエクスポートします。使用できる形式は、CSV、TSV、Excel、JSON、SQL INSERT、Markdown、HTML、XMLです。</p></section>
 <section id="copy"><h2>行のコピー</h2>
-<p><kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>キーを押すと、選択したセルが、表計算ソフトに貼り付けられる形式でコピーされます。ほかの形式でコピーするには、右クリックして<b>行を別形式でコピー</b>を選択します。<b>IN用にコピー</b>を選択すると、値が<code>IN</code>条件用のリストとしてコピーされます。</p>
+<p><kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>キーを押すと、選択したセルを、表計算ソフトに貼り付けられる形式でコピーします。ほかの形式でコピーするには、右クリックして<b>行を別形式でコピー</b>を選択します。<b>IN用にコピー</b>は、値を<code>IN</code>条件用のリストとしてコピーします。</p>
 <pre><code>(<span class="s">'Seoul'</span>, <span class="s">'Lyon'</span>, <span class="s">'Osaka'</span>)</code></pre></section>
 <section id="import"><h2>ファイルのインポート</h2><aside><p>テーブルを右クリック <i>›</i> ファイルをインポート</p></aside>
-<p>CSVファイルと、ExcelまたはLibreOfficeのシートをインポートできます。列は名前に基づいて対応付けられます。対応付けられなかった列は、手動で指定します。エラーがある場合は、行は1つもインポートされず、エラーのある行の番号が表示されます。</p>
+<p>CSVファイルと、ExcelまたはLibreOfficeのシートをインポートできます。名前が一致する列は、ripgripが対応付けます。残りの列は手動で指定します。エラーのある行が見つかった場合は、その行番号を表示し、1行もインポートしません。</p>
 <picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="680" height="360" alt="CSVファイルのフィールドとテーブルの列の対応付け" loading="lazy"></picture>
-<p>ファイルから新しいテーブルを作成するには、スキーマを右クリックし、<b>新しいテーブルとしてインポート…</b>を選択します。列の名前と型は、ファイルの内容に基づいて決まります。</p></section>
+<p>ファイルから新しいテーブルを作成するには、スキーマを右クリックし、<b>新しいテーブルとしてインポート…</b>を選択します。列の名前と型は、ファイルから読み取ります。</p></section>
 <section id="csv"><h2>CSV形式</h2><aside><p>ファイル <i>›</i> CSV形式</p></aside>
-<p>区切り文字、引用符、文字コードを指定して、独自の形式を作成できます。現在の設定を適用した結果が、例に表示されます。</p>
+<p>区切り文字、引用符、文字コードを指定して、独自の形式を作成できます。現在の設定の結果は、画面の例で確認できます。</p>
 <picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="セミコロンで区切る形式" loading="lazy"></picture></section>
 <section id="copy-table"><h2>別のデータベースへのテーブルのコピー</h2><aside><p>テーブルを右クリック <i>›</i> テーブルをコピー</p></aside>
 <p>PostgreSQLからSQLiteへのコピーなど、異なる種類のデータベースの間でもコピーできます。テーブルをコピー先のデータソースにドラッグすることもできます。</p>
-<p>列、主キー、インデックスはコピーされます。外部キー、CHECK制約、トリガーはコピーされません。</p>
+<p>ripgripは、列、主キー、インデックスをコピーします。外部キー、CHECK制約、トリガーはコピーしません。</p>
 <p>クエリの結果をコピーするには、結果のエクスポートメニューを開き、<b>データソースのテーブル…</b>を選択します。</p></section>
 <section id="dumps"><h2>ダンプ</h2><aside><p>スキーマまたはテーブルを右クリック <i>›</i> SQLファイルにダンプ</p></aside>
-<p>構造、行、またはその両方を<code>.sql</code>ファイルに保存します。<code>pg_dump</code>または<code>mysqldump</code>がインストールされている場合は、それらをダンプに使用できます。ダンプをリストアするには、<b>バックアップをリストア…</b>を選択します。その他のスクリプトを実行するには、<b>SQLファイルを実行…</b>を選択します。</p></section>
+<p>構造、行、またはその両方を<code>.sql</code>ファイルに保存します。<code>pg_dump</code>または<code>mysqldump</code>をインストールしている場合は、ダンプに使用できます。ダンプをリストアするには、<b>バックアップをリストア…</b>を選択します。その他のスクリプトを実行するには、<b>SQLファイルを実行…</b>を選択します。</p></section>
 <section id="related"><h2>関連する行を含むエクスポート</h2><aside><p>行を右クリック <i>›</i> 関連する行も含めてエクスポート</p></aside>
-<p>選択した行と、外部キーで関連付けられた行をまとめてエクスポートします。たとえば、注文を選択した場合は、顧客、注文明細、商品の行も含まれます。本番環境のデータベースの一部を、テスト用のデータベースにコピーする場合などに使用します。</p>
+<p>選択した行と、外部キーで関連付けられた行をまとめてエクスポートします。注文を選択すると、顧客、注文明細、商品の行もファイルに入ります。本番環境のデータベースの一部を、テスト用のデータベースにコピーする場合などに使用します。</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="1件の注文と、ほかの3つのテーブルの行" loading="lazy"></picture>
-<p>チェックマークが薄い色のテーブルは、ほかの行から参照されているため、除外できません。それ以外のテーブルは、含めるかどうかを選択できます。<b>値をマスク</b>で列を選択すると、その列の値が架空の名前やメールアドレスなどに置き換えられます。</p>
-<p class="note">PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLiteで使用できます。対象となる関連は、外部キーによるものだけです。</p></section>
+<p>チェックマークが薄い色のテーブルは、ほかの行から参照されているため、除外できません。ほかのテーブルは、含めるかどうかを選択できます。<b>値をマスク</b>で選択した列には、実際の値の代わりに、架空の名前やメールアドレスなどが入ります。</p>
+<p class="note">PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLiteで使用できます。たどるのは外部キーだけです。</p></section>
 <footer><a href="charts.html" rel="prev">グラフ、地図、列の概要</a><a href="test-data.html" rel="next">テストデータ</a></footer>
 </main>
 </body>

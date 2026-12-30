@@ -3,7 +3,7 @@
 ## Overview
 where: Right-click a data source > Show Status
 
-The status is refreshed every 5 seconds. Click the clock button to turn this off.
+ripgrip refreshes the status every 5 seconds. Click the clock button to turn this off.
 
 ![The status of a PostgreSQL server](status)
 
@@ -17,10 +17,9 @@ The status is refreshed every 5 seconds. Click the clock button to turn this off
 
 ## Stop a query or session #stop
 
-Select the session. The first button on the right stops the query, and the second button closes the connection. ripgrip shows
-the session and asks before it stops it.
+Select the session. The first button on the right stops the query, and the second button closes the connection. ripgrip shows the session and asks you to confirm.
 
-: This is not possible with a read-only data source. On SQL Server, you can only close the connection.
+: You cannot do this with a read-only data source. On SQL Server, you can only close the connection.
 
 ## Locks
 

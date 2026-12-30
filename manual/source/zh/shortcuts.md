@@ -1,6 +1,6 @@
 # 键盘快捷键
 
-本页列出默认的快捷键。可以在[设置](settings#shortcuts)中更改快捷键。
+以下是默认的快捷键，可以在[设置](settings#shortcuts)中更改。
 
 ## 常规
 {{shortcuts app}}

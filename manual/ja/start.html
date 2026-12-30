@@ -60,12 +60,12 @@
 <pre><code>cargo run --release</code></pre></section>
 <section id="connect-to-a-database"><h2>データベースへの接続</h2><aside><p>ファイル <i>›</i> データソース</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
 <ol><li><b>新しいデータソース</b>をクリックします。</li><li>データベース種別を選択し、ホスト、ユーザー、パスワードを入力します。接続URLを貼り付けることもできます。</li><li><b>接続テスト</b>をクリックします。接続に成功するとサーバーのバージョンが、失敗するとエラーが表示されます。</li><li><b>OK</b>をクリックします。</li></ol>
-<p>SQLiteのファイルは、ウィンドウにドラッグするか、ripgripで直接開きます。データソースを先に追加する必要はありません。</p>
+<p>SQLiteのファイルは、ウィンドウにドラッグするか、ripgripで開きます。先にデータソースを追加する必要はありません。</p>
 <p class="note">SSHやTLSなどのオプションについては、<a href="data-sources.html">データソース</a>を参照してください。</p></section>
 <section id="open-a-table"><h2>テーブルの表示</h2>
-<p>エクスプローラーでデータソースを展開し、テーブルをダブルクリックします。列名をクリックすると、その列で行が並べ替えられます。セルをダブルクリックすると、値を編集できます。編集した内容は、<a href="editing.html#submit">反映</a>するとデータベースに保存されます。</p></section>
+<p>エクスプローラーでデータソースを展開し、テーブルをダブルクリックします。列名をクリックすると、行がその列の順に並びます。値を編集するには、セルをダブルクリックします。編集した内容は、<a href="editing.html#submit">反映</a>するまでデータベースに保存されません。</p></section>
 <section id="run-a-query"><h2>クエリの実行</h2><aside><p>実行 <i>›</i> 実行または反映</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
-<p><kbd class="mac">⇧⌘L</kbd><kbd class="pc">Ctrl+Shift+L</kbd>キーを押してコンソールを開き、クエリを入力して<kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>キーを押します。カーソル位置のSQL文が実行され、結果がコンソールの下に表示されます。</p>
+<p><kbd class="mac">⇧⌘L</kbd><kbd class="pc">Ctrl+Shift+L</kbd>キーでコンソールを開き、クエリを入力して<kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>キーを押します。カーソル位置のSQL文が実行され、コンソールの下に結果が表示されます。</p>
 <picture><source srcset="images/overview-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/overview.webp" width="1040" height="622" alt="コンソールのクエリとその結果" loading="lazy"></picture></section>
 <section id="find-a-table-or-command"><h2>テーブルやコマンドの検索</h2><aside><p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd> <kbd class="mac">⇧⌘A</kbd><kbd class="pc">Ctrl+Shift+A</kbd></p></aside>
 <p>テーブル、列、コンソール、ファイルを検索するには、<kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd>キーを押し、名前の一部を入力します。コマンドや設定を検索するには、<kbd class="mac">⇧⌘A</kbd><kbd class="pc">Ctrl+Shift+A</kbd>キーを押します。</p></section>

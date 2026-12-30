@@ -55,22 +55,22 @@
 <section><h1>Änderungen bestätigen und zurücknehmen</h1>
 </section>
 <section id="ask"><h2>Schreibschutz und Bestätigung</h2><aside><p>Datenquelle <i>›</i> Optionen</p></aside>
-<p><b>Schreibgeschützt</b> blockiert alle Änderungen. Bei <b>Vor Änderungen fragen</b> wird jede Änderung angezeigt und erst ausgeführt, nachdem Sie sie bestätigt haben. Das Drücken von <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> gilt nicht als Bestätigung.</p>
+<p><b>Schreibgeschützt</b> blockiert alle Änderungen. <b>Vor Änderungen fragen</b> zeigt jede Änderung an und führt sie erst aus, wenn Sie sie bestätigen. <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> gilt nicht als Bestätigung.</p>
 <picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="560" height="124" alt="Die Rückfrage vor einem UPDATE" loading="lazy"></picture>
-<p>Wir empfehlen, für Produktionsdatenbanken eine dieser Optionen zu aktivieren.</p></section>
+<p>Für Produktionsdatenbanken empfehlen wir, eine dieser Optionen zu aktivieren.</p></section>
 <section id="risky"><h2>Warnungen vor riskanten Anweisungen</h2><aside><p class="mac">ripgrip <i>›</i> Einstellungen</p><p class="pc">Datei <i>›</i> Einstellungen</p></aside>
-<p>Vor dem Ausführen der folgenden Anweisungen fragt ripgrip immer nach:</p>
+<p>Vor diesen Anweisungen fragt ripgrip nach, unabhängig von den Optionen der Datenquelle:</p>
 <ul><li><code>UPDATE</code> und <code>DELETE</code> ohne <code>WHERE</code></li><li>Anweisungen, die Daten löschen, zum Beispiel <code>DROP</code> und <code>TRUNCATE</code></li><li>Strukturänderungen, die eine große Tabelle sperren</li></ul>
 <picture><source srcset="images/risk-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/risk.webp" width="400" height="124" alt="Die Rückfrage vor dem Löschen einer Tabelle" loading="lazy"></picture>
 <p>Zeigen Sie mit der Maus auf <b>?</b>, um Einzelheiten und Alternativen wie <code>CREATE INDEX CONCURRENTLY</code> anzuzeigen. Um die Warnungen auszuschalten, deaktivieren Sie in den Einstellungen <b>Vor riskanten Schemaänderungen fragen</b>.</p>
-<p class="note">Warnungen vor Sperren gibt es für PostgreSQL, MySQL und SQL Server. Bei anderen Datenbanken warnt ripgrip nur vor Datenverlust. Wenn Sie eine <code>.sql</code>-Datei als Ganzes ausführen, werden keine Warnungen angezeigt.</p></section>
+<p class="note">Warnungen vor Sperren gibt es für PostgreSQL, MySQL und SQL Server. Bei anderen Datenbanken warnt ripgrip nur vor Datenverlust. Beim Ausführen einer ganzen <code>.sql</code>-Datei gibt es keine Warnungen.</p></section>
 <section id="undo"><h2>Ausgeführte Änderungen zurücknehmen</h2><aside><p>Ausführen <i>›</i> Ausgeführte Änderungen zurücknehmen</p></aside>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite</p>
-<p>Wenn Sie eine <code>UPDATE</code>- oder <code>DELETE</code>-Anweisung ausführen, bewahrt ripgrip die alten Zeilen 7 Tage lang auf. Um die Änderung zurückzunehmen, wählen Sie die Anweisung in der Liste aus, prüfen Sie die Zeilen und stellen Sie sie wieder her.</p>
+<p>ripgrip bewahrt die alten Zeilen einer <code>UPDATE</code>- oder <code>DELETE</code>-Anweisung 7 Tage lang auf. Wählen Sie die Anweisung in der Liste aus, prüfen Sie die Zeilen und nehmen Sie die Änderung zurück.</p>
 <picture><source srcset="images/undo-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/undo.webp" width="660" height="292" alt="Drei Zeilen eines UPDATE, deren alte Stadt wiederhergestellt würde" loading="lazy"></picture>
-<p>Zeilen, die danach noch einmal geändert wurden, werden nur wiederhergestellt, wenn Sie die Option dafür aktivieren.</p>
-<p class="note">Zurücknehmen können Sie einzelne Anweisungen für Tabellen mit Primärschlüssel, bis zu 10.000 Zeilen oder 32 MB. Bei <code>TRUNCATE</code>, <code>DROP</code> und Zeilen, die über einen Fremdschlüssel gelöscht wurden, ist das nicht möglich. Wenn die alten Zeilen nicht aufbewahrt werden konnten, enthält die Ausgabe eine Meldung.</p>
-<p>Die alten Zeilen werden auf Ihrem Computer in einer Datei gespeichert, die nur Sie lesen können. Wenn Sie in den Einstellungen <b>Alte Zeilen zum Zurücknehmen aufbewahren</b> deaktivieren, werden die gespeicherten Zeilen gelöscht.</p></section>
+<p>Zeilen, die sich seitdem noch einmal geändert haben, stellt ripgrip nur wieder her, wenn Sie die Option dafür aktivieren.</p>
+<p class="note">Sie können einzelne Anweisungen für Tabellen mit Primärschlüssel zurücknehmen, bis zu 10.000 Zeilen oder 32 MB. Bei <code>TRUNCATE</code>, <code>DROP</code> und dem Löschen von Zeilen über einen Fremdschlüssel ist das nicht möglich. Konnte ripgrip die alten Zeilen nicht aufbewahren, steht eine Meldung in der Ausgabe.</p>
+<p>ripgrip speichert die alten Zeilen auf Ihrem Computer in einer Datei, die nur Sie lesen können. Es löscht sie, wenn Sie in den Einstellungen <b>Alte Zeilen zum Zurücknehmen aufbewahren</b> deaktivieren.</p></section>
 <footer><a href="plans.html" rel="prev">Ausführungspläne</a><a href="debugger.html" rel="next">Debugger</a></footer>
 </main>
 </body>

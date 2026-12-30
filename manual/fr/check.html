@@ -54,11 +54,11 @@
 <main id="main-text">
 <section><h1>Vérification de la base de données</h1><aside><p>Clic droit sur une source ou une base de données <i>›</i> Vérifier la base</p></aside>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite</p>
-<p>La vérification recherche les problèmes courants liés aux index et aux clés et crée le SQL qui permet de les corriger.</p>
+<p>La vérification recherche les problèmes courants liés aux index et aux clés et crée le SQL pour les corriger.</p>
 <picture><source srcset="images/checkup-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/checkup.webp" width="660" height="200" alt="Deux clés étrangères sans index" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>Liste</th><th>Problème</th></tr></thead><tbody><tr><td><b>Index manquants</b></td><td>Une clé étrangère n’a pas d’index. Les suppressions et les jointures lisent donc toute la table</td></tr><tr><td><b>Index inutilisés</b></td><td>L’index ralentit l’écriture, mais aucune requête ne l’utilise</td></tr><tr><td><b>Doublons</b></td><td>Un autre index commence par les mêmes colonnes</td></tr><tr><td><b>Sans clé primaire</b></td><td>Les lignes de la table ne peuvent pas être identifiées</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>Liste</th><th>Problème</th></tr></thead><tbody><tr><td><b>Index manquants</b></td><td>Une clé étrangère n’a pas d’index. Les suppressions et les jointures lisent donc toute la table</td></tr><tr><td><b>Index inutilisés</b></td><td>L’index ralentit l’écriture, mais aucune requête ne l’utilise</td></tr><tr><td><b>Doublons</b></td><td>Un autre index commence par les mêmes colonnes</td></tr><tr><td><b>Sans clé primaire</b></td><td>La table n’a pas de clé qui identifie ses lignes</td></tr></tbody></table></div>
 <p>Sélectionnez une ligne et cliquez sur <b>Créer l’index…</b> ou <b>Supprimer l’index</b>. ripgrip affiche le SQL avant de l’exécuter. Si vous cochez <b>Ne pas bloquer l’écriture</b>, les autres utilisateurs peuvent écrire dans la table pendant l’exécution de l’instruction.</p>
-<p class="note">L’utilisation des index est comptée depuis le dernier redémarrage du serveur, et séparément sur chaque réplica. Si le serveur a redémarré récemment, un index nécessaire peut figurer dans la liste des index inutilisés.</p></section>
+<p class="note">Pour <b>Index inutilisés</b>, le serveur compte les utilisations à partir de la date affichée en haut à droite, par exemple « Depuis le 2026-12-01 ». MySQL, MariaDB et SQL Server recommencent à zéro après chaque redémarrage. Si la date est récente, la liste peut contenir des index dont vous avez besoin. Chaque réplica compte ses propres utilisations.</p></section>
 <footer><a href="status.html" rel="prev">État du serveur</a><a href="mongodb.html" rel="next">MongoDB</a></footer>
 </main>
 </body>

@@ -57,8 +57,8 @@
 <p>Sie können eine Tabelle mit erzeugten Zeilen füllen, die zu den Spaltentypen und Constraints der Tabelle passen.</p>
 <picture><source srcset="images/test-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/test-data.webp" width="940" height="384" alt="Die Werte für jede Spalte einer Tabelle" loading="lazy"></picture>
 <p>ripgrip wählt die Art der Werte anhand des Spaltennamens aus, zum Beispiel Namen, E-Mail-Adressen, Städte oder Datumsangaben. Sie können die Art für jede Spalte ändern und den Anteil der NULL-Werte in Prozent festlegen. Namen sind auf Englisch und Koreanisch verfügbar.</p>
-<p>Für Fremdschlüssel werden Werte aus vorhandenen Zeilen verwendet. Füllen Sie deshalb zuerst die Tabelle, auf die verwiesen wird. In eindeutigen Spalten kommt jeder Wert nur einmal vor.</p>
-<p class="note">In einer Transaktion können bis zu 1.000.000 Zeilen hinzugefügt werden. Wenn ein <code>CHECK</code>-Constraint oder ein Trigger eine Zeile ablehnt, werden keine Zeilen hinzugefügt.</p></section>
+<p>Fremdschlüssel erhalten Werte aus vorhandenen Zeilen. Füllen Sie deshalb zuerst die Tabelle, auf die sie verweisen. In eindeutigen Spalten wiederholt ripgrip keine Werte.</p>
+<p class="note">Sie können in einer Transaktion bis zu 1.000.000 Zeilen hinzufügen. Lehnt ein <code>CHECK</code>-Constraint oder ein Trigger eine Zeile ab, fügt ripgrip keine Zeilen hinzu.</p></section>
 <footer><a href="import-export.html" rel="prev">Import und Export</a><a href="schemas.html" rel="next">Tabellen und Schemas</a></footer>
 </main>
 </body>

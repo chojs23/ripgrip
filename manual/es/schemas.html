@@ -55,13 +55,13 @@
 <section><h1>Tablas y esquemas</h1>
 </section>
 <section id="modify"><h2>Modificar una tabla</h2><aside><p>Clic derecho en una tabla <i>›</i> Modificar tabla</p><p><kbd class="mac">⌘F6</kbd><kbd class="pc">Ctrl+F6</kbd></p></aside>
-<p>Las columnas, los índices y las claves foráneas se modifican en pestañas separadas. El SQL de los cambios se muestra en la parte inferior. Para crear una tabla, haga clic con el botón derecho en un esquema y elija <b>Nueva tabla</b>. Se abre el mismo cuadro de diálogo.</p>
+<p>El cuadro de diálogo tiene pestañas separadas para las columnas, los índices y las claves foráneas. En la parte inferior verá el SQL de los cambios. Para crear una tabla, haga clic con el botón derecho en un esquema y elija <b>Nueva tabla</b>. Se abre el mismo cuadro de diálogo.</p>
 <picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="632" alt="Una columna nueva y la sentencia que la agrega" loading="lazy"></picture>
 <p>SQLite no puede modificar todas las partes de una tabla existente. En ese caso, ripgrip crea una tabla nueva, copia las filas y reemplaza la tabla anterior.</p></section>
 <section id="drop"><h2>Renombrar, vaciar y eliminar</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
-<p>ripgrip muestra el SQL y pide confirmación antes de ejecutarlo. Para eliminar varios objetos, selecciónelos todos primero. Se eliminan en el orden que exigen las claves foráneas.</p></section>
+<p>ripgrip muestra el SQL y pide confirmación antes de ejecutarlo. Para eliminar varios objetos, selecciónelos todos primero. ripgrip los elimina en el orden que exigen las claves foráneas.</p></section>
 <section id="routines"><h2>Vistas y rutinas</h2>
-<p><b>Nueva vista en consola</b> abre una consola con una sentencia que crea una vista. <b>Llamar en consola</b> crea una sentencia que llama a la rutina. Al ejecutarla, ripgrip pide los argumentos.</p>
+<p><b>Nueva vista en consola</b> abre una consola con una sentencia que crea una vista. <b>Llamar en consola</b> crea una sentencia que llama a la rutina. ripgrip pide los argumentos cuando usted la ejecuta.</p>
 <p>Para modificar una vista o una rutina, pulse <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> para abrir su DDL y elija <b>DDL a la consola</b>. Después, edite y ejecute la sentencia.</p></section>
 <section id="locks"><h2>Cambios en tablas grandes</h2>
 <p>ripgrip muestra un <a href="safe-changes.html#risky">aviso</a> antes de ejecutar un cambio que bloquearía a otros usuarios.</p></section>

@@ -10,13 +10,13 @@ Datenquelle #data-source
 : Eine gespeicherte Verbindung zu einer Datenbank. Siehe [Datenquellen](data-sources).
 
 DDL #ddl
-: Data Definition Language. Das SQL, mit dem Tabellen, Views und andere Objekte erstellt werden.
+: Data Definition Language. Das SQL, das Tabellen, Views und andere Objekte erstellt.
 
 Dialekt #dialect
 : Die SQL-Variante, die eine Datenbank verwendet. ripgrip wählt sie anhand des Typs der Datenquelle aus.
 
 Hinzugefügter Ordner #attached-folder
-: Ein Ordner auf Ihrem Computer, der im Panel [Dateien](files#folders) angezeigt wird.
+: Ein Ordner auf Ihrem Computer, der im Panel [Dateien](files#folders) erscheint.
 
 Konsole #console
 : Ein gespeicherter SQL-Text, der zu einer Datenquelle gehört. Siehe [Abfragekonsole](console).
@@ -40,7 +40,7 @@ Sperre #lock
 : Verhindert, dass andere Sitzungen eine Tabelle oder Zeile gleichzeitig ändern. Siehe [Sperren](status#locks).
 
 Transaktion #transaction
-: Eine Gruppe von Anweisungen, die gemeinsam committet oder zurückgerollt werden.
+: Eine Gruppe von Anweisungen, die Sie gemeinsam committen oder zurückrollen.
 
 Übernehmen #submit
 : Die offenen Änderungen in der Datenbank speichern.
@@ -49,7 +49,7 @@ Verbundene Datenquelle #joined-data-source
 : Eine Datenquelle, die in einer Abfrage aus [mehreren anderen Datenquellen](data-sources#joined) liest.
 
 Virtueller Fremdschlüssel #virtual-foreign-key
-: Eine Verknüpfung zwischen zwei Tabellen, die [nur in ripgrip](tables#follow) gespeichert ist.
+: Eine Verknüpfung zwischen zwei Tabellen, die es [nur in ripgrip](tables#follow) gibt.
 
 Vorlage #template
 : Ein Stück SQL mit Platzhaltern, das Sie über [seinen Namen](editor#templates) einfügen.

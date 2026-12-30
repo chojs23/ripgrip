@@ -2,11 +2,11 @@
 
 ## Schlüssel anzeigen
 
-Doppelklicken Sie im Explorer auf eine Datenbank, um ihre Schlüssel anzuzeigen. Die Schlüssel werden anhand der Doppelpunkte in ihren Namen gruppiert, sodass `user:ada` im Ordner `user` liegt. Sie können die Schlüssel mit einem Muster wie `user:*` und nach dem Typ filtern.
+Doppelklicken Sie im Explorer auf eine Datenbank, um ihre Schlüssel anzuzeigen. ripgrip gruppiert die Schlüssel nach den Doppelpunkten in ihren Namen, sodass `user:ada` im Ordner `user` liegt. Sie können die Schlüssel mit einem Muster wie `user:*` und nach dem Typ filtern.
 
 ![Schlüssel, die mit „user“ beginnen, und die Felder eines Schlüssels](redis)
 
-ripgrip liest die Schlüssel mit `SCAN` in kleinen Schritten, sodass der Server nicht blockiert wird.
+ripgrip liest die Schlüssel mit `SCAN` in kleinen Schritten und blockiert den Server nicht.
 
 ## Schlüssel bearbeiten
 
@@ -14,7 +14,7 @@ Mit den Schaltflächen über der Liste können Sie einen Schlüssel erstellen, s
 
 Die Felder eines Hashs, die Member eines Sets und die Einträge einer Liste können Sie [wie die Zeilen einer Tabelle](editing) bearbeiten.
 
-: Strings, die größer als 1 MiB sind, können nicht bearbeitet werden. Einträge eines Streams können hinzugefügt und gelöscht, aber nicht geändert werden.
+: Strings über 1 MiB können Sie nicht bearbeiten. Die Einträge eines Streams können Sie hinzufügen und löschen, aber nicht ändern.
 
 ## Streams und Kanäle
 
@@ -29,4 +29,4 @@ Die Analyse listet die größten Schlüssel auf und zeigt den belegten Speicher 
 
 ![Der belegte Speicher nach Namensmuster](redis-memory)
 
-: Das Ergebnis ist eine Schätzung auf der Grundlage von bis zu 100.000 Schlüsseln. Um auch die übrigen Schlüssel einzubeziehen, klicken Sie auf **Alle Schlüssel lesen**.
+: Das Ergebnis ist eine Schätzung aus bis zu 100.000 Schlüsseln. Klicken Sie auf **Alle Schlüssel lesen**, um die übrigen einzubeziehen.

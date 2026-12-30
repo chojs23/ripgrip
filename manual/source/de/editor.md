@@ -3,11 +3,11 @@
 ## Vervollständigung
 key: editor.complete
 
-Während der Eingabe wird eine Liste mit Vorschlägen geöffnet. Wählen Sie einen Vorschlag mit den Pfeiltasten oder mit {=ctrl-n} und {=ctrl-p} aus und fügen Sie ihn mit {=enter} oder {=tab} ein.
+Während der Eingabe öffnet sich eine Liste mit Vorschlägen. Wählen Sie einen Vorschlag mit den Pfeiltasten oder mit {=ctrl-n} und {=ctrl-p} aus und fügen Sie ihn mit {=enter} oder {=tab} ein.
 
 ![Vorgeschlagene Joins nach JOIN](completion)
 
-Neben Namen und Schlüsselwörtern enthält die Liste folgende Vorschläge:
+Neben Namen und Schlüsselwörtern enthält die Liste:
 
 - vollständige Joins auf Grundlage der Fremdschlüssel
 - alle Spalten nach einem Alias und einem Punkt
@@ -17,13 +17,13 @@ Neben Namen und Schlüsselwörtern enthält die Liste folgende Vorschläge:
 ## Vorlagen
 menu: Code > SQL-Vorlagen
 
-Mit einer Vorlage fügen Sie ein Stück SQL ein, indem Sie den Namen der Vorlage eingeben. Zum Beispiel fügt `sel` den Text `SELECT * FROM` ein. Mit {=tab} wechseln Sie zum nächsten Platzhalter.
+Eine Vorlage fügt ein Stück SQL ein, wenn Sie ihren Namen eingeben. Aus `sel` wird zum Beispiel `SELECT * FROM`. Mit {=tab} wechseln Sie zum nächsten Platzhalter.
 
 ![Die Liste der Vorlagen](templates)
 
 Um eine Vorlage zu erstellen, wählen Sie das SQL aus und klicken Sie im Menü **Code** auf **Als Vorlage speichern**. Platzhalter schreiben Sie in der Form `${name}`. `${selected}` steht für den ausgewählten Text.
 
-Einige Vorlagen werden hinter einem Namen eingegeben. Aus `orders.from` wird `SELECT * FROM orders`, und aus `total.between` wird eine Bedingung für `total`.
+Einige Vorlagen geben Sie hinter einem Namen ein. `orders.from` ergibt `SELECT * FROM orders` und `total.between` eine Bedingung für `total`.
 
 | Nach | Vorlagen |
 | --- | --- |
@@ -33,7 +33,7 @@ Einige Vorlagen werden hinter einem Namen eingegeben. Aus `orders.from` wird `SE
 ## Prüfungen und Korrekturen
 key: editor.changes editor.next-problem
 
-ripgrip unterstreicht Probleme wie unbekannte Namen, `= NULL` und `DELETE` ohne `WHERE`. Insgesamt sind 38 Prüfungen verfügbar. Drücken Sie {editor.changes}, um die möglichen Korrekturen anzuzeigen, oder {editor.next-problem}, um zum nächsten Problem zu springen.
+ripgrip unterstreicht Probleme wie unbekannte Namen, `= NULL` und `DELETE` ohne `WHERE`. Es gibt 38 Prüfungen. Drücken Sie {editor.changes}, um die Korrekturen anzuzeigen, oder {editor.next-problem}, um zum nächsten Problem zu springen.
 
 ![Ein falscher Name und der Vorschlag, ihn zu ändern](editor-fixes)
 
@@ -46,13 +46,13 @@ key: editor.describe editor.definition
 
 Zeigen Sie mit der Maus auf einen Namen oder drücken Sie {editor.describe}, um die Spalten einer Tabelle, den Typ einer Spalte oder die Argumente einer Funktion anzuzeigen. {editor.definition} springt zur Definition, und {editor.data} öffnet die Daten der Tabelle.
 
-{editor.next-usage} springt zur nächsten Verwendung des Namens. Mit {editor.rename} benennen Sie einen Alias, eine Spalte oder eine Tabelle in der Anweisung um. Die Datenbank wird dabei nicht geändert.
+{editor.next-usage} springt zur nächsten Verwendung des Namens. Mit {editor.rename} benennen Sie einen Alias, eine Spalte oder eine Tabelle in der Anweisung um. Die Datenbank bleibt unverändert.
 
 ## SQL formatieren
 menu: Code > SQL formatieren
 key: editor.format
 
-Der Befehl formatiert die ausgewählten Anweisungen. Wenn nichts ausgewählt ist, wird der ganze Text formatiert.
+Der Befehl formatiert die ausgewählten Anweisungen oder, wenn Sie nichts ausgewählt haben, den ganzen Text.
 
 ```sql
 select id,total from orders where status='paid' and total>100

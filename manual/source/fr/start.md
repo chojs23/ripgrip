@@ -23,27 +23,28 @@ key: sources
 3. Cliquez sur **Tester la connexion**. ripgrip affiche la version du serveur ou, si la connexion échoue, le message d’erreur.
 4. Cliquez sur **OK**.
 
-Pour ouvrir un fichier SQLite, faites-le glisser sur la fenêtre ou ouvrez-le avec ripgrip. Il n’est pas nécessaire de créer d’abord une source de
+Pour ouvrir un fichier SQLite, faites-le glisser sur la fenêtre ou ouvrez-le avec ripgrip. Vous n’avez pas besoin de créer d’abord une source de
 données.
 
-: SSH, TLS et les autres options sont décrits à la page [Sources de données](data-sources).
+: Pour SSH, TLS et les autres options, consultez la page [Sources de données](data-sources).
 
 ## Ouverture d’une table
 
-Dans l’explorateur, développez la source de données et double-cliquez sur une table. Pour trier les lignes, cliquez sur le nom d’une colonne. Pour
-modifier une cellule, double-cliquez dessus. Les modifications sont enregistrées dans la base de données lorsque vous les [envoyez](editing#submit).
+Dans l’explorateur, développez la source de données et double-cliquez sur une table. Cliquez sur le nom d’une colonne pour trier les lignes, ou
+double-cliquez sur une cellule pour la modifier. ripgrip enregistre vos modifications dans la base de données lorsque vous les
+[envoyez](editing#submit).
 
 ## Exécution d’une requête
 menu: Exécuter > Exécuter ou envoyer
 key: run
 
-Appuyez sur {console.new} pour ouvrir une console, saisissez une requête et appuyez sur {run}. L’instruction sous le curseur est exécutée et son
-résultat s’ouvre sous la console.
+Appuyez sur {console.new} pour ouvrir une console, saisissez une requête et appuyez sur {run}. ripgrip exécute l’instruction sous le curseur et ouvre
+son résultat sous la console.
 
 ![Une console avec une requête et son résultat](overview)
 
 ## Recherche d’une table ou d’une commande
 key: go-to commands
 
-Pour trouver une table, une colonne, une console ou un fichier, appuyez sur {go-to} et saisissez une partie de son nom. Pour trouver une commande ou
-un réglage, appuyez sur {commands}.
+Appuyez sur {go-to} et saisissez une partie d’un nom pour trouver une table, une colonne, une console ou un fichier. Pour une commande ou un réglage,
+appuyez sur {commands}.

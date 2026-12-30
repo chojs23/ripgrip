@@ -1,6 +1,6 @@
 # Editing data
 
-Changes are saved in the database when you submit them.
+ripgrip saves your changes in the database when you submit them.
 
 ![A changed, a deleted and a new row](edit-pending)
 
@@ -8,8 +8,7 @@ Changed cells are blue, deleted rows are gray, and new rows are green.
 
 ## Edit cells #cells
 
-Double-click a cell, or select it and press {=enter}. Press {=tab} to move to the next cell. If you select several cells
-and type a value, it is entered in all of them.
+Double-click a cell, or select it and press {=enter}. Press {=tab} to move to the next cell. If you select several cells and type a value, ripgrip enters it in all of them.
 
 | | |
 | --- | --- |
@@ -25,14 +24,12 @@ With the context menu, you can generate a UUID, save a cell to a file or load it
 
 ## Paste from a spreadsheet #paste
 
-Copy cells in Excel or another program and press {=secondary-v}. The values are pasted from the selected cell on. If there are
-not enough rows, new ones are added.
+Copy cells in Excel or another program and press {=secondary-v}. ripgrip fills the cells from the selected one on and adds new rows if there are not enough.
 
 ## Submit changes #submit
 key: run
 
-Click **Preview Pending Changes** to check the SQL. Click the green arrow or press {run} to submit the changes. All changes
-are submitted in one transaction.
+Click **Preview Pending Changes** to check the SQL. Click the green arrow or press {run} to submit the changes. ripgrip submits all changes in one transaction.
 
 ![The statements for the changes above](edit-preview)
 
@@ -46,7 +43,7 @@ If someone else has changed the same cell since you loaded it, ripgrip asks whic
 
 You cannot edit:
 
-- views and results that read from several tables
+- views, and results that read from several tables
 - results without the primary key of the table
 - computed columns
 

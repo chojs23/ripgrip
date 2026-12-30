@@ -59,14 +59,14 @@
 <p>Wenn Sie ripgrip selbst kompilieren möchten, installieren Sie <a href="https://rustup.rs">rustup</a> und führen Sie im Quellcodeordner folgenden Befehl aus:</p>
 <pre><code>cargo run --release</code></pre></section>
 <section id="connect-to-a-database"><h2>Verbindung zu einer Datenbank herstellen</h2><aside><p>Datei <i>›</i> Datenquellen</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
-<ol><li>Klicken Sie auf <b>Neue Datenquelle</b>.</li><li>Wählen Sie den Datenbanktyp aus und geben Sie Host, Benutzer und Passwort ein. Sie können auch eine Verbindungs-URL einfügen.</li><li>Klicken Sie auf <b>Verbindung testen</b>. Wenn die Verbindung funktioniert, wird die Version des Servers angezeigt, andernfalls die Fehlermeldung.</li><li>Klicken Sie auf <b>OK</b>.</li></ol>
+<ol><li>Klicken Sie auf <b>Neue Datenquelle</b>.</li><li>Wählen Sie den Datenbanktyp aus und geben Sie Host, Benutzer und Passwort ein. Sie können auch eine Verbindungs-URL einfügen.</li><li>Klicken Sie auf <b>Verbindung testen</b>. ripgrip zeigt die Version des Servers an oder, wenn die Verbindung fehlschlägt, den Fehler.</li><li>Klicken Sie auf <b>OK</b>.</li></ol>
 <p>Für SQLite-Dateien müssen Sie vorher keine Datenquelle hinzufügen. Ziehen Sie die Datei in das Fenster oder öffnen Sie sie mit ripgrip.</p>
 <p class="note">Informationen zu SSH, TLS und den weiteren Optionen finden Sie unter <a href="data-sources.html">Datenquellen</a>.</p></section>
 <section id="open-a-table"><h2>Tabelle öffnen</h2>
-<p>Klappen Sie im Explorer die Datenquelle aus und doppelklicken Sie auf eine Tabelle. Wenn Sie auf einen Spaltennamen klicken, werden die Zeilen nach dieser Spalte sortiert.</p>
-<p>Um eine Zelle zu bearbeiten, doppelklicken Sie darauf. Änderungen werden erst in der Datenbank gespeichert, wenn Sie sie <a href="editing.html#submit">übernehmen</a>.</p></section>
+<p>Klappen Sie im Explorer die Datenquelle aus und doppelklicken Sie auf eine Tabelle. Ein Klick auf einen Spaltennamen sortiert die Zeilen nach dieser Spalte.</p>
+<p>Zum Bearbeiten doppelklicken Sie auf eine Zelle. ripgrip speichert Änderungen in der Datenbank, wenn Sie sie <a href="editing.html#submit">übernehmen</a>.</p></section>
 <section id="run-a-query"><h2>Abfrage ausführen</h2><aside><p>Ausführen <i>›</i> Ausführen oder übernehmen</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
-<p>Öffnen Sie mit <kbd class="mac">⇧⌘L</kbd><kbd class="pc">Ctrl+Shift+L</kbd> eine Konsole, geben Sie eine Abfrage ein und drücken Sie <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>. Die Anweisung am Cursor wird ausgeführt und das Ergebnis unter der Konsole geöffnet.</p>
+<p>Öffnen Sie mit <kbd class="mac">⇧⌘L</kbd><kbd class="pc">Ctrl+Shift+L</kbd> eine Konsole, geben Sie eine Abfrage ein und drücken Sie <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>. ripgrip führt die Anweisung am Cursor aus und öffnet das Ergebnis unter der Konsole.</p>
 <picture><source srcset="images/overview-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/overview.webp" width="1040" height="622" alt="Eine Konsole mit einer Abfrage und dem Ergebnis" loading="lazy"></picture></section>
 <section id="find-a-table-or-command"><h2>Tabellen und Befehle suchen</h2><aside><p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd> <kbd class="mac">⇧⌘A</kbd><kbd class="pc">Ctrl+Shift+A</kbd></p></aside>
 <p>Um eine Tabelle, Spalte, Konsole oder Datei zu suchen, drücken Sie <kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd> und geben Sie einen Teil des Namens ein. Befehle und Einstellungen finden Sie mit <kbd class="mac">⇧⌘A</kbd><kbd class="pc">Ctrl+Shift+A</kbd>.</p></section>

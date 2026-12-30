@@ -18,15 +18,14 @@ ripgrip must be running while you use the tool.
 
 ## Available functions #tools
 
-The tools can list data sources and tables, read the structure of tables, run queries and show query plans. A query returns up to
-1,000 rows and is stopped after 30 seconds.
+The tools can list data sources and tables, read the structure of tables, run queries and show query plans. A query returns up to 1,000 rows. ripgrip stops queries that take longer than 30 seconds.
 
-Passwords are not sent. The rows that a query returns are sent to the provider of the AI tool.
+ripgrip does not send passwords. The AI tool sends the rows of a query to its provider.
 
 ## Allow changes #write
 
 Choose **Read and write** beside the data source. ripgrip shows each statement and runs it after you confirm. Pressing
-{=enter} does not run it. If you do not answer within 40 seconds, the statement is rejected.
+{=enter} does not run it. If you do not answer within 40 seconds, ripgrip rejects the statement.
 
 : ripgrip checks the text of the statement, so it cannot detect changes that a function makes. To block all changes, use a
 database user without write permission.

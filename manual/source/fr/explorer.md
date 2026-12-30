@@ -7,10 +7,10 @@ L’explorateur affiche les tables, les colonnes, les clés, les index et les ro
 ## Ouverture des objets
 key: explorer
 
-Double-cliquez sur une table ou appuyez sur {=enter} pour ouvrir ses données. Appuyez sur {=shift-enter} pour l’ouvrir à côté de l’onglet actuel, ou
-sur {explorer.ddl} pour afficher le SQL qui la crée.
+Double-cliquez sur une table ou appuyez sur {=enter} pour ouvrir ses données. Avec {=shift-enter}, la table s’ouvre à côté de l’onglet actuel.
+{explorer.ddl} affiche le SQL qui la crée.
 
-Toutes les autres commandes se trouvent dans le menu contextuel.
+Les autres commandes se trouvent dans le menu contextuel.
 
 ![Le menu contextuel d’une table](table-menu)
 
@@ -24,17 +24,17 @@ Appuyez sur {explorer.filter} et saisissez une partie d’un nom. L’arborescen
 
 ![Le filtre avec le texte cust](explorer-filter)
 
-Si vous tapez du texte lorsque l’arborescence a le focus, la sélection passe à l’élément correspondant suivant sans que l’arborescence soit filtrée.
+Si vous tapez du texte lorsque l’arborescence a le focus, ripgrip sélectionne l’élément correspondant suivant sans filtrer l’arborescence.
 
 ## Choix des bases de données et des schémas
 where: Clic droit > Choisir les schémas
 
-Le nombre affiché à côté d’une base de données, par exemple « 3 sur 6 », indique combien de ses schémas sont affichés. Cliquez dessus pour choisir les
-schémas. Les schémas système tels que `pg_catalog`, `mysql` et `sys` figurent dans la liste, mais ne sont pas affichés par défaut.
+À côté d’une base de données, un nombre tel que « 3 sur 6 » indique combien de ses schémas figurent dans l’arborescence. Cliquez dessus pour choisir
+les schémas. La liste contient aussi les schémas système tels que `pg_catalog`, `mysql` et `sys`, que l’arborescence n’affiche pas par défaut.
 
 ![La liste des schémas d’une base de données](schemas)
 
-Les schémas masqués n’apparaissent pas non plus dans [Aller à](search#go-to). La complétion continue de les proposer.
+[Aller à](search#go-to) ne trouve pas les schémas que vous masquez. La complétion continue de les proposer.
 
 ## Options d’affichage
 
@@ -44,5 +44,5 @@ commentaires, ou pour trier les colonnes par nom.
 ## Actualisation
 key: reload
 
-ripgrip charge la structure une fois et la met à jour après les modifications que vous effectuez dans ripgrip. Pour charger les modifications
-effectuées ailleurs, cliquez dans l’explorateur et appuyez sur {reload}.
+ripgrip charge la structure une fois, puis la met à jour lorsque vous la modifiez dans ripgrip. Pour charger les modifications faites ailleurs,
+cliquez dans l’explorateur et appuyez sur {reload}.

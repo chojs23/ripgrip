@@ -55,12 +55,12 @@
 <section><h1>Plans d’exécution</h1>
 </section>
 <section id="explain"><h2>Affichage d’un plan</h2><aside><p>Exécuter <i>›</i> Plan d’exécution</p><p><kbd class="mac">⇧⌘E</kbd><kbd class="pc">Ctrl+Shift+E</kbd></p></aside>
-<p>Cette commande affiche le plan de l’instruction sous le curseur sous forme d’arborescence. La requête n’est pas exécutée. Toutes les valeurs sont donc des estimations.</p>
+<p>Cette commande affiche le plan de l’instruction sous le curseur sous forme d’arborescence. La base de données n’exécute pas la requête. Toutes les valeurs sont donc des estimations.</p>
 <picture><source srcset="images/plan-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/plan.webp" width="660" height="314" alt="Le plan d’une requête dans SQLite" loading="lazy"></picture>
-<p>Les étapes du niveau le plus profond sont exécutées en premier. Pour la plupart des bases de données, l’arborescence indique aussi le coût, le nombre de lignes et la part du total de chaque étape.</p></section>
+<p>Le serveur commence par les étapes du niveau le plus profond. Pour la plupart des bases de données, l’arborescence indique aussi le coût, le nombre de lignes et la part du total de chaque étape.</p></section>
 <section id="measure"><h2>Mesure d’une requête</h2>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server</p>
-<p>Cliquez sur la flèche à côté du bouton du plan et choisissez <b>Exécuter et mesurer, puis annuler</b>. ripgrip exécute l’instruction, mesure les durées et les nombres de lignes réels, puis annule l’instruction. Cette commande peut aussi être utilisée pour <code>UPDATE</code> et <code>DELETE</code>.</p>
+<p>Cliquez sur la flèche à côté du bouton du plan et choisissez <b>Exécuter et mesurer, puis annuler</b>. ripgrip exécute l’instruction, mesure les lignes et les durées, puis annule l’instruction. Cette commande fonctionne aussi avec <code>UPDATE</code> et <code>DELETE</code>.</p>
 <p class="note">L’annulation ne restitue pas les valeurs de séquence et n’a aucun effet sur les opérations qu’une fonction a effectuées en dehors de la base de données.</p></section>
 <footer><a href="editor.html" rel="prev">Éditeur SQL</a><a href="safe-changes.html" rel="next">Confirmation et annulation des modifications</a></footer>
 </main>

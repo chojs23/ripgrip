@@ -56,9 +56,9 @@
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite</p>
 <p>The check finds common problems with indexes and keys and creates the SQL to fix them.</p>
 <picture><source srcset="images/checkup-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/checkup.webp" width="660" height="200" alt="Two foreign keys without an index" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>List</th><th>Problem</th></tr></thead><tbody><tr><td><b>Missing Indexes</b></td><td>A foreign key has no index, so deletes and joins read the whole table</td></tr><tr><td><b>Unused Indexes</b></td><td>The index makes writing slower, but no query uses it</td></tr><tr><td><b>Duplicates</b></td><td>Another index starts with the same columns</td></tr><tr><td><b>No Primary Key</b></td><td>The rows of the table cannot be identified</td></tr></tbody></table></div>
+<div class="table"><table><thead><tr><th>List</th><th>Problem</th></tr></thead><tbody><tr><td><b>Missing Indexes</b></td><td>A foreign key has no index, so deletes and joins read the whole table</td></tr><tr><td><b>Unused Indexes</b></td><td>The index makes writing slower, but no query uses it</td></tr><tr><td><b>Duplicates</b></td><td>Another index starts with the same columns</td></tr><tr><td><b>No Primary Key</b></td><td>The table has no key that identifies its rows</td></tr></tbody></table></div>
 <p>Select a line and click <b>Create Index…</b> or <b>Drop Index</b>. ripgrip shows the SQL before it runs. If you tick <b>Do not block writing</b>, others can write to the table while the statement runs.</p>
-<p class="note">Index usage is counted from the last restart of the server, and separately on each replica. If the server was restarted recently, an index that is needed can be listed as unused.</p></section>
+<p class="note">For <b>Unused Indexes</b>, the server counts from the date at the top right, for example “Since 2026-12-01”. MySQL, MariaDB and SQL Server start again after each restart. If the date is recent, the list can contain indexes that you need. Each replica counts its own usage.</p></section>
 <footer><a href="status.html" rel="prev">Server status</a><a href="mongodb.html" rel="next">MongoDB</a></footer>
 </main>
 </body>

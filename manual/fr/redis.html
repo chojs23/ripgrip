@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Redis – Manuel de ripgrip</title>
-<meta name="description" content="Double-cliquez sur une base de données dans l’explorateur pour afficher ses clés. Les clés sont regroupées d’après les deux-points contenus dans leur nom. Par exemple, user:ada se trouve dans le dossier user. Vous pouvez filtrer les clés par type et avec un motif tel que user:*.">
+<meta name="description" content="Double-cliquez sur une base de données dans l’explorateur pour afficher ses clés. ripgrip regroupe les clés d’après les deux-points de leur nom. La clé user:ada se trouve donc dans le dossier user. Vous pouvez filtrer les clés par type et avec un motif tel que user:*.">
 <link rel="alternate" hreflang="en" href="../redis.html">
 <link rel="alternate" hreflang="de" href="../de/redis.html">
 <link rel="alternate" hreflang="es" href="../es/redis.html">
@@ -55,15 +55,15 @@
 <section><h1>Redis</h1>
 </section>
 <section id="browse"><h2>Exploration des clés</h2>
-<p>Double-cliquez sur une base de données dans l’explorateur pour afficher ses clés. Les clés sont regroupées d’après les deux-points contenus dans leur nom. Par exemple, <code>user:ada</code> se trouve dans le dossier <code>user</code>. Vous pouvez filtrer les clés par type et avec un motif tel que <code>user:*</code>.</p>
+<p>Double-cliquez sur une base de données dans l’explorateur pour afficher ses clés. ripgrip regroupe les clés d’après les deux-points de leur nom. La clé <code>user:ada</code> se trouve donc dans le dossier <code>user</code>. Vous pouvez filtrer les clés par type et avec un motif tel que <code>user:*</code>.</p>
 <picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="972" height="480" alt="Les clés qui commencent par user et les champs de l’une d’elles" loading="lazy"></picture>
 <p>ripgrip lit les clés par petites étapes avec <code>SCAN</code> afin de ne pas bloquer le serveur.</p></section>
 <section id="edit"><h2>Modification des clés</h2>
-<p>Les boutons au-dessus de la liste permettent de créer une clé, de modifier son expiration ou de la supprimer. Pour renommer ou copier une clé, faites un clic droit dessus. Saisissez l’expiration au format <code>90s</code>, <code>15m</code>, <code>2h</code> ou <code>7d</code>.</p>
+<p>Avec les boutons au-dessus de la liste, vous pouvez créer une clé, modifier son expiration ou la supprimer. Pour renommer ou copier une clé, faites un clic droit dessus. Saisissez l’expiration au format <code>90s</code>, <code>15m</code>, <code>2h</code> ou <code>7d</code>.</p>
 <p>Vous pouvez modifier les champs d’un hash, les membres d’un set et les entrées d’une liste <a href="editing.html">comme les lignes d’une table</a>.</p>
-<p class="note">Les chaînes de plus de 1 MiB ne peuvent pas être modifiées. Les entrées d’un stream peuvent être ajoutées et supprimées, mais pas modifiées.</p></section>
+<p class="note">Vous ne pouvez pas modifier les chaînes de plus de 1 MiB. Dans un stream, vous pouvez ajouter et supprimer des entrées, mais pas les modifier.</p></section>
 <section id="streams"><h2>Streams et canaux</h2>
-<p>Pour un stream, ripgrip affiche également les groupes de consommateurs. Vous pouvez créer des groupes, modifier leur position, et acquitter des entrées en attente ou les transférer à un autre consommateur.</p>
+<p>Pour un stream, ripgrip affiche aussi les groupes de consommateurs. Vous pouvez créer des groupes, modifier leur position, et acquitter des entrées en attente ou les transférer à un autre consommateur.</p>
 <p>Pour écouter des canaux et envoyer des messages, faites un clic droit sur la source de données et choisissez <b>Afficher les canaux</b>.</p></section>
 <section id="memory"><h2>Analyse de la mémoire</h2><aside><p>Clic droit sur une base de données <i>›</i> Analyser la mémoire</p></aside>
 <p>Cette commande répertorie les clés les plus grandes et affiche la mémoire occupée par motif de nom, par type et par expiration. Sur l’image, la clé <code>jobs</code> occupe 70 % de la mémoire.</p>

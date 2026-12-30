@@ -55,12 +55,12 @@
 <section><h1>État du serveur</h1>
 </section>
 <section id="overview"><h2>Vue d’ensemble</h2><aside><p>Clic droit sur une source de données <i>›</i> Afficher l’état</p></aside>
-<p>L’état est actualisé toutes les 5 secondes. Cliquez sur le bouton en forme de chronomètre pour désactiver cette actualisation.</p>
+<p>ripgrip actualise l’état toutes les 5 secondes. Cliquez sur le bouton en forme de chronomètre pour désactiver l’actualisation.</p>
 <picture><source srcset="images/status-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/status.webp" width="660" height="446" alt="L’état d’un serveur PostgreSQL" loading="lazy"></picture>
 <div class="table"><table><thead><tr><th>Base de données</th><th>Contenu</th></tr></thead><tbody><tr><td>PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server</td><td>Sessions, verrous, instructions les plus lourdes</td></tr><tr><td>Redis</td><td>Mémoire, clients, commandes lentes</td></tr><tr><td>MongoDB</td><td>Opérations en cours</td></tr><tr><td>SQLite</td><td>Taille et réglages du fichier</td></tr><tr><td>DynamoDB</td><td>Tables, index et capacité</td></tr></tbody></table></div></section>
 <section id="stop"><h2>Arrêt d’une requête ou d’une session</h2>
 <p>Sélectionnez la session. Le premier bouton à droite arrête la requête, le second ferme la connexion. ripgrip affiche la session et demande une confirmation avant de l’arrêter.</p>
-<p class="note">Cette fonction n’est pas disponible pour une source de données en lecture seule. Avec SQL Server, vous pouvez uniquement fermer la connexion.</p></section>
+<p class="note">Si la source de données est en lecture seule, vous ne pouvez arrêter ni requête ni session. Avec SQL Server, vous pouvez seulement fermer la connexion.</p></section>
 <section id="locks"><h2>Verrous</h2>
 <p>La liste contient les sessions qui attendent un verrou et celles qui le détiennent. Sur l’image, la deuxième session attend la première, et la troisième attend la deuxième.</p>
 <picture><source srcset="images/locks-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/locks.webp" width="660" height="446" alt="Les sessions en attente et celles qui les bloquent" loading="lazy"></picture></section>

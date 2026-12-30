@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Daten bearbeiten – ripgrip-Handbuch</title>
-<meta name="description" content="Änderungen werden erst in der Datenbank gespeichert, wenn Sie sie übernehmen.">
+<meta name="description" content="ripgrip speichert Ihre Änderungen in der Datenbank, wenn Sie sie übernehmen.">
 <link rel="alternate" hreflang="en" href="../editing.html">
 <link rel="alternate" hreflang="es" href="../es/editing.html">
 <link rel="alternate" hreflang="fr" href="../fr/editing.html">
@@ -53,24 +53,24 @@
 </nav>
 <main id="main-text">
 <section><h1>Daten bearbeiten</h1>
-<p>Änderungen werden erst in der Datenbank gespeichert, wenn Sie sie übernehmen.</p>
+<p>ripgrip speichert Ihre Änderungen in der Datenbank, wenn Sie sie übernehmen.</p>
 <picture><source srcset="images/edit-pending-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-pending.webp" width="660" height="446" alt="Eine geänderte, eine gelöschte und eine neue Zeile" loading="lazy"></picture>
 <p>Geänderte Zellen sind blau, gelöschte Zeilen grau und neue Zeilen grün markiert.</p></section>
 <section id="cells"><h2>Zellen bearbeiten</h2>
-<p>Doppelklicken Sie auf eine Zelle, oder wählen Sie sie aus und drücken Sie <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>. Mit <kbd>Tab</kbd> wechseln Sie zur nächsten Zelle. Wenn Sie mehrere Zellen auswählen und einen Wert eingeben, wird er in alle ausgewählten Zellen eingetragen.</p>
+<p>Doppelklicken Sie auf eine Zelle, oder wählen Sie sie aus und drücken Sie <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>. Mit <kbd>Tab</kbd> wechseln Sie zur nächsten Zelle. Wenn Sie mehrere Zellen auswählen und einen Wert eingeben, trägt ripgrip ihn in alle ein.</p>
 <div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌥⌘N</kbd><kbd class="pc">Ctrl+Alt+N</kbd></td><td>Auf NULL setzen</td></tr><tr><td><kbd class="mac">⌥⌘D</kbd><kbd class="pc">Ctrl+Alt+D</kbd></td><td>Auf den Standardwert der Spalte setzen</td></tr><tr><td><kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>Aus einer Liste auswählen, bei Fremdschlüsseln, Enums und booleschen Werten</td></tr><tr><td><kbd class="mac">⇧F2</kbd><kbd class="pc">Shift+F2</kbd></td><td>SQL-Ausdruck eingeben, zum Beispiel <code>now()</code></td></tr><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>Zeile duplizieren</td></tr><tr><td><kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></td><td>Ausgewählte Zeilen löschen</td></tr><tr><td><kbd class="mac">⌘Z</kbd><kbd class="pc">Ctrl+Z</kbd></td><td>Letzte Änderung rückgängig machen</td></tr></tbody></table></div>
 <p>Über das Kontextmenü können Sie eine UUID erzeugen, den Wert einer Zelle in einer Datei speichern oder ihn aus einer Datei laden.</p></section>
 <section id="paste"><h2>Aus einer Tabellenkalkulation einfügen</h2>
-<p>Kopieren Sie Zellen in Excel oder einem anderen Programm und drücken Sie <kbd class="mac">⌘V</kbd><kbd class="pc">Ctrl+V</kbd>. Die Werte werden ab der ausgewählten Zelle eingefügt. Wenn nicht genügend Zeilen vorhanden sind, werden neue hinzugefügt.</p></section>
+<p>Kopieren Sie Zellen in Excel oder einem anderen Programm und drücken Sie <kbd class="mac">⌘V</kbd><kbd class="pc">Ctrl+V</kbd>. ripgrip füllt die Zellen ab der ausgewählten und fügt neue Zeilen hinzu, wenn die vorhandenen nicht ausreichen.</p></section>
 <section id="submit"><h2>Änderungen übernehmen</h2><aside><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
-<p>Klicken Sie auf <b>Vorschau offener Änderungen</b>, um das SQL zu prüfen. Um die Änderungen zu übernehmen, klicken Sie auf den grünen Pfeil oder drücken Sie <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>. Alle Änderungen werden in einer Transaktion übernommen.</p>
+<p>Klicken Sie auf <b>Vorschau offener Änderungen</b>, um das SQL zu prüfen. Mit dem grünen Pfeil oder <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> übernehmen Sie alle Änderungen in einer Transaktion.</p>
 <picture><source srcset="images/edit-preview-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-preview.webp" width="640" height="150" alt="Die Anweisungen für die oben gezeigten Änderungen" loading="lazy"></picture>
-<p>Wenn eine Zelle seit dem Laden auch von einer anderen Person geändert wurde, fragt ripgrip, welcher Wert gespeichert werden soll.</p>
+<p>Hat jemand anderes dieselbe Zelle geändert, seit Sie sie geladen haben, fragt ripgrip, welchen Wert Sie behalten möchten.</p>
 <picture><source srcset="images/edit-newer-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-newer.webp" width="640" height="155" alt="Eine Zelle mit zwei neuen Werten" loading="lazy"></picture>
 <p><b>Änderungen zurücksetzen</b> verwirft alle Änderungen, die Sie noch nicht übernommen haben.</p></section>
 <section id="limits"><h2>Einschränkungen</h2>
 <p>Folgendes können Sie nicht bearbeiten:</p>
-<ul><li>Views und Ergebnisse, die aus mehreren Tabellen lesen</li><li>Ergebnisse ohne den Primärschlüssel der Tabelle</li><li>berechnete Spalten</li></ul>
+<ul><li>alle Views sowie Ergebnisse, die aus mehreren Tabellen lesen</li><li>Ergebnisse ohne den Primärschlüssel der Tabelle</li><li>berechnete Spalten</li></ul>
 <p>Eine Tabelle ohne Primärschlüssel können Sie bearbeiten, wenn ripgrip ihre Zeilen unterscheiden kann.</p></section>
 <footer><a href="tables.html" rel="prev">Tabellen</a><a href="charts.html" rel="next">Diagramme, Karten und Spaltenübersicht</a></footer>
 </main>

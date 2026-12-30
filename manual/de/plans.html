@@ -55,13 +55,13 @@
 <section><h1>Ausführungspläne</h1>
 </section>
 <section id="explain"><h2>Plan anzeigen</h2><aside><p>Ausführen <i>›</i> Ausführungsplan anzeigen</p><p><kbd class="mac">⇧⌘E</kbd><kbd class="pc">Ctrl+Shift+E</kbd></p></aside>
-<p>Der Plan der Anweisung am Cursor wird als Baum angezeigt. Die Abfrage wird dabei nicht ausgeführt, daher sind alle Zahlen Schätzwerte.</p>
+<p>Der Befehl zeigt den Plan der Anweisung am Cursor als Baum an. Die Datenbank führt die Abfrage nicht aus, deshalb sind alle Zahlen Schätzwerte.</p>
 <picture><source srcset="images/plan-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/plan.webp" width="660" height="314" alt="Der Plan einer Abfrage in SQLite" loading="lazy"></picture>
-<p>Die Schritte auf der tiefsten Ebene werden zuerst ausgeführt. Bei den meisten Datenbanken enthält der Baum für jeden Schritt auch die Kosten, die Anzahl der Zeilen und den Anteil am Gesamtaufwand.</p></section>
+<p>Die Schritte auf der tiefsten Ebene laufen zuerst. Bei den meisten Datenbanken enthält der Baum für jeden Schritt auch die Kosten, die Anzahl der Zeilen und den Anteil am Gesamtaufwand.</p></section>
 <section id="measure"><h2>Abfrage messen</h2>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server</p>
-<p>Klicken Sie auf den Pfeil neben der Schaltfläche für den Ausführungsplan und wählen Sie <b>Ausführen und messen, dann zurückrollen</b>. ripgrip führt die Anweisung aus, misst die tatsächlichen Zeilenzahlen und Zeiten und rollt die Anweisung anschließend zurück. Das ist auch bei <code>UPDATE</code> und <code>DELETE</code> möglich.</p>
-<p class="note">Sequenzwerte werden durch ein Rollback nicht zurückgegeben. Auch Aktionen, die eine Funktion außerhalb der Datenbank ausgeführt hat, werden nicht rückgängig gemacht.</p></section>
+<p>Klicken Sie auf den Pfeil neben der Schaltfläche für den Ausführungsplan und wählen Sie <b>Ausführen und messen, dann zurückrollen</b>. ripgrip führt die Anweisung aus, misst die tatsächlichen Zeilenzahlen und Zeiten und rollt die Anweisung zurück. Das funktioniert auch mit <code>UPDATE</code> und <code>DELETE</code>.</p>
+<p class="note">Ein Rollback gibt keine Sequenzwerte zurück. Es macht auch nicht rückgängig, was eine Funktion außerhalb der Datenbank getan hat.</p></section>
 <footer><a href="editor.html" rel="prev">SQL-Editor</a><a href="safe-changes.html" rel="next">Änderungen bestätigen und zurücknehmen</a></footer>
 </main>
 </body>

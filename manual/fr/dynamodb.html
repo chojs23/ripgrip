@@ -57,14 +57,14 @@
 <section id="connect"><h2>Connexion</h2>
 <p>Choisissez un profil AWS et une région, ou saisissez une clé d’accès. Pour DynamoDB Local, saisissez l’endpoint <code>http://localhost:8000</code>.</p></section>
 <section id="items"><h2>Éléments</h2>
-<p>Les éléments se modifient comme les lignes d’une <a href="editing.html">table</a>. Pour ajouter un attribut, cliquez sur <b>Nouvel attribut</b>. Pour supprimer un attribut, videz sa cellule.</p>
-<p class="note">Vous pouvez envoyer jusqu’à 100 éléments à la fois. Les attributs de la clé ne peuvent pas être modifiés.</p></section>
+<p>Vous modifiez les éléments comme les lignes d’une <a href="editing.html">table</a>. Cliquez sur <b>Nouvel attribut…</b> pour ajouter un attribut. Pour en supprimer un, videz sa cellule.</p>
+<p class="note">Vous pouvez envoyer jusqu’à 100 éléments à la fois. Vous ne pouvez pas modifier les attributs de la clé.</p></section>
 <section id="console"><h2>Console</h2>
 <p>La console utilise PartiQL.</p>
 <pre><code><span class="frame"><span class="k">SELECT</span> * <span class="k">FROM</span> <span class="s">"orders"</span>
 <span class="k">WHERE</span> customer = <span class="s">'ada@example.com'</span>;<i class="caret"></i></span></code></pre>
-<p>Si la condition ne contient ni la clé de la table ni celle d’un index, DynamoDB lit toute la table. AWS facture toutes les données lues.</p>
-<p>La taille, les index et la capacité des tables sont affichés dans l’<a href="status.html">état du serveur</a>.</p></section>
+<p>Si la condition ne contient ni la clé de la table ni celle d’un index, DynamoDB lit toute la table, et AWS facture toutes les données lues.</p>
+<p>L’<a href="status.html">état du serveur</a> indique la taille, les index et la capacité des tables.</p></section>
 <footer><a href="redis.html" rel="prev">Redis</a><a href="window.html" rel="next">Fenêtres, onglets et panneaux</a></footer>
 </main>
 </body>

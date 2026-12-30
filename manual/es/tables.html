@@ -57,31 +57,31 @@
 <section id="filter"><h2>Filtrar y ordenar</h2>
 <p>Escriba una condición SQL en el campo <code>WHERE</code>. ripgrip sugiere nombres de columnas y de funciones. El botón del reloj muestra las 20 últimas condiciones usadas en la tabla.</p>
 <picture><source srcset="images/table-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-filter.webp" width="660" height="256" alt="El campo WHERE con sugerencias" loading="lazy"></picture>
-<p>Haga clic en el nombre de una columna para ordenar por ella. Con otro clic se invierte el orden. Para ordenar por varias columnas, mantenga pulsada la tecla <kbd class="mac">⇧</kbd><kbd class="pc">Shift</kbd> y haga clic en la columna siguiente.</p>
+<p>Haga clic en el nombre de una columna para ordenar por ella, y otra vez para invertir el orden. Para ordenar por varias columnas, mantenga pulsada la tecla <kbd class="mac">⇧</kbd><kbd class="pc">Shift</kbd> y haga clic en la columna siguiente.</p>
 <p>También puede filtrar con el menú contextual:</p>
 <ul><li>Para mostrar solo las filas con el mismo valor, haga clic con el botón derecho en una celda y elija <b>Filtrar por</b>.</li><li>Para elegir valores de una lista, haga clic con el botón derecho en el nombre de una columna y elija <b>Filtrar</b>.</li></ul>
 <picture><source srcset="images/table-values-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-values.webp" width="420" height="485" alt="Los valores de una columna con el número de filas" loading="lazy"></picture>
 <p>Los resultados de las consultas también tienen un campo de filtro, que busca solo en las filas cargadas.</p></section>
 <section id="pages"><h2>Páginas</h2>
-<p>Para cambiar de página, use las flechas de la parte superior izquierda. Para contar todas las filas, haga clic en el número de filas. El número de filas por página se puede cambiar en <b>Configuración</b> &gt; <b>Datos</b>.</p></section>
+<p>Use las flechas de la parte superior izquierda para cambiar de página. Haga clic en el número de filas para contarlas todas. En <b>Configuración</b> &gt; <b>Datos</b> puede cambiar el número de filas por página.</p></section>
 <section id="follow"><h2>Seguir claves foráneas</h2><aside><p><kbd>F4</kbd> <kbd>F1</kbd></p></aside>
-<p><kbd>F1</kbd> muestra debajo de la celda la fila a la que hace referencia una clave foránea. <kbd>F4</kbd> abre esa fila en su tabla. Ambos comandos funcionan también en sentido contrario, por ejemplo de un cliente a sus pedidos.</p>
+<p><kbd>F1</kbd> abre debajo de la celda la fila a la que hace referencia una clave foránea. <kbd>F4</kbd> abre esa fila en su tabla. Ambos atajos funcionan también en sentido contrario, por ejemplo de un cliente a sus pedidos.</p>
 <picture><source srcset="images/table-peek-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-peek.webp" width="660" height="420" alt="El cliente de un pedido, debajo de la celda" loading="lazy"></picture>
-<p>Si la base de datos no tiene claves foráneas, haga clic con el botón derecho en la tabla del explorador y elija <b>Agregar clave foránea virtual</b>. Las claves foráneas virtuales se guardan solo en ripgrip. Las sugerencias del editor y los diagramas también las usan.</p></section>
+<p>Si la base de datos no tiene claves foráneas, haga clic con el botón derecho en la tabla del explorador y elija <b>Agregar clave foránea virtual</b>. Las claves foráneas virtuales existen solo en ripgrip y no modifican la base de datos. Las sugerencias del editor y los diagramas también las usan.</p></section>
 <section id="panels"><h2>Panel de valor y vista de registro</h2>
-<p>Con los botones de la parte superior derecha se abren dos paneles. <b>Mostrar panel de valor</b> presenta el valor completo de la celda seleccionada, con formato si es JSON y como imagen si contiene una. <b>Mostrar registro</b> presenta la fila seleccionada en vertical.</p>
+<p>Con los botones de la parte superior derecha puede abrir dos paneles. <b>Mostrar panel de valor</b> presenta el valor completo de la celda seleccionada, da formato al JSON y muestra las imágenes. <b>Mostrar registro</b> presenta las columnas de la fila seleccionada una debajo de otra.</p>
 <picture><source srcset="images/table-record-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-record.webp" width="660" height="286" alt="El registro de la segunda fila" loading="lazy"></picture>
 <p><b>Transponer</b> intercambia las filas y las columnas de la tabla.</p></section>
 <section id="columns"><h2>Columnas</h2>
-<p>Para mover una columna, arrastre su nombre. Para cambiar el ancho, arrastre el borde de la columna. Si hace doble clic en el borde, el ancho se ajusta al contenido. Para anclar u ocultar una columna, haga clic con el botón derecho en su nombre. Esta configuración se guarda para cada tabla.</p></section>
+<p>Arrastre el nombre de una columna para moverla, o su borde para cambiar el ancho. Si hace doble clic en el borde, el ancho se ajusta al contenido. Para anclar u ocultar una columna, haga clic con el botón derecho en su nombre. ripgrip guarda esta configuración para cada tabla.</p></section>
 <section id="colors"><h2>Colores de fila</h2>
 <p>Haga clic con el botón derecho en una celda y elija <b>Color de fila</b> para colorear todas las filas que tienen el mismo valor.</p>
 <picture><source srcset="images/table-colors-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-colors.webp" width="1060" height="400" alt="Pedidos con un color para cada estado y cuatro celdas seleccionadas" loading="lazy"></picture>
 <p>Para colorear los números según su magnitud, haga clic en el botón del ojo y elija <b>Colorear números según su valor</b>.</p></section>
 <section id="totals"><h2>Totales</h2>
-<p>Al seleccionar varias celdas, la barra de herramientas muestra el número de celdas, la suma, el promedio, el mínimo y el máximo.</p></section>
+<p>Seleccione varias celdas para ver en la barra de herramientas el número de celdas, la suma, el promedio, el mínimo y el máximo.</p></section>
 <section id="reload"><h2>Recargar</h2><aside><p><kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd></p></aside>
-<p>Para recargar la tabla periódicamente, haga clic en el botón del ojo y elija un intervalo en <b>Actualizar automáticamente</b>. La tabla no se recarga mientras contenga cambios sin enviar.</p></section>
+<p>Para recargar la tabla a intervalos regulares, haga clic en el botón del ojo y elija el intervalo en <b>Actualizar automáticamente</b>. ripgrip no recarga la tabla mientras contenga cambios sin enviar.</p></section>
 <footer><a href="debugger.html" rel="prev">Depurador</a><a href="editing.html" rel="next">Editar datos</a></footer>
 </main>
 </body>

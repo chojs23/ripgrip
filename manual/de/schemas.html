@@ -55,16 +55,16 @@
 <section><h1>Tabellen und Schemas</h1>
 </section>
 <section id="modify"><h2>Tabelle ändern</h2><aside><p>Rechtsklick auf eine Tabelle <i>›</i> Tabelle ändern</p><p><kbd class="mac">⌘F6</kbd><kbd class="pc">Ctrl+F6</kbd></p></aside>
-<p>Spalten, Indizes und Fremdschlüssel ändern Sie auf getrennten Tabs. Unten wird das SQL für die Änderungen angezeigt. Um eine Tabelle zu erstellen, klicken Sie mit der rechten Maustaste auf ein Schema und wählen Sie <b>Neue Tabelle</b>. Dafür wird derselbe Dialog verwendet.</p>
+<p>Der Dialog hat eigene Tabs für Spalten, Indizes und Fremdschlüssel. Unten sehen Sie das SQL für die Änderungen. Um eine Tabelle zu erstellen, klicken Sie mit der rechten Maustaste auf ein Schema und wählen Sie <b>Neue Tabelle</b>. Es öffnet sich derselbe Dialog.</p>
 <picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="632" alt="Eine neue Spalte und die Anweisung, die sie hinzufügt" loading="lazy"></picture>
-<p>SQLite kann nicht alle Teile einer vorhandenen Tabelle ändern. In diesem Fall erstellt ripgrip eine neue Tabelle, kopiert die Zeilen und ersetzt damit die alte Tabelle.</p></section>
+<p>SQLite kann nicht alle Teile einer vorhandenen Tabelle ändern. Wo das nicht geht, erstellt ripgrip eine neue Tabelle, kopiert die Zeilen und ersetzt die alte Tabelle.</p></section>
 <section id="drop"><h2>Objekte umbenennen, leeren und löschen</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
-<p>ripgrip zeigt das SQL an und fragt nach, bevor es ausgeführt wird. Um mehrere Objekte zu löschen, wählen Sie zuerst alle aus. Die Reihenfolge beim Löschen richtet sich nach den Fremdschlüsseln.</p></section>
+<p>ripgrip zeigt das SQL an und fragt vor dem Ausführen nach. Um mehrere Objekte zu löschen, wählen Sie zuerst alle aus. ripgrip löscht sie in der Reihenfolge, die die Fremdschlüssel erfordern.</p></section>
 <section id="routines"><h2>Views und Routinen</h2>
-<p><b>Neue View in Konsole</b> öffnet eine Konsole mit einer Anweisung, die eine View erstellt. <b>In Konsole aufrufen</b> erstellt eine Anweisung, die die Routine aufruft. Die Argumente geben Sie beim Ausführen ein.</p>
+<p><b>Neue View in Konsole</b> öffnet eine Konsole mit einer Anweisung, die eine View erstellt. <b>In Konsole aufrufen</b> erstellt eine Anweisung, die die Routine aufruft. Beim Ausführen fragt ripgrip nach den Argumenten.</p>
 <p>Um eine View oder Routine zu ändern, öffnen Sie mit <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> ihre DDL und wählen Sie <b>DDL in Konsole</b>. Bearbeiten Sie dann die Anweisung und führen Sie sie aus.</p></section>
 <section id="locks"><h2>Änderungen an großen Tabellen</h2>
-<p>Bevor eine Änderung ausgeführt wird, die andere Benutzer blockieren würde, zeigt ripgrip eine <a href="safe-changes.html#risky">Warnung</a> an.</p></section>
+<p>Würde eine Änderung andere Benutzer blockieren, zeigt ripgrip vor dem Ausführen eine <a href="safe-changes.html#risky">Warnung</a> an.</p></section>
 <footer><a href="test-data.html" rel="prev">Testdaten</a><a href="compare.html" rel="next">Vergleichen</a></footer>
 </main>
 </body>

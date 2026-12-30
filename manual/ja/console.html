@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>クエリコンソール – ripgripマニュアル</title>
-<meta name="description" content="コンソールは、SQLを作成して実行するための画面です。各コンソールは1つのデータソースに属します。入力した内容は自動的に保存されます。">
+<meta name="description" content="コンソールでは、SQLを作成して実行します。各コンソールは1つのデータソースに属します。入力した内容はripgripが保存します。">
 <link rel="alternate" hreflang="en" href="../console.html">
 <link rel="alternate" hreflang="de" href="../de/console.html">
 <link rel="alternate" hreflang="es" href="../es/console.html">
@@ -53,41 +53,41 @@
 </nav>
 <main id="main-text">
 <section><h1>クエリコンソール</h1>
-<p>コンソールは、SQLを作成して実行するための画面です。各コンソールは1つのデータソースに属します。入力した内容は自動的に保存されます。</p>
+<p>コンソールでは、SQLを作成して実行します。各コンソールは1つのデータソースに属します。入力した内容はripgripが保存します。</p>
 <picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="3つのSQL文を実行した後のコンソール (1つはエラー)" loading="lazy"></picture></section>
 <section id="run"><h2>SQL文の実行</h2><aside><p>実行 <i>›</i> 実行または反映</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
-<p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>キーを押すと、カーソル位置のSQL文、または選択したテキストが実行されます。実行の対象となるSQL文は、緑の枠で囲まれます。</p>
-<p>SQL文を実行すると、SQL文の前に状態が、後ろに所要時間が表示されます。エラーが発生した場合は、状態のアイコンにマウスポインターを合わせると、エラーの内容が表示されます。状態と所要時間は、SQL文を編集すると表示されなくなります。</p>
+<p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>キーを押すと、カーソル位置のSQL文、または選択したテキストを実行します。緑の枠は、実行の対象となるSQL文を示します。</p>
+<p>実行が終わると、SQL文の前に状態が、後ろに所要時間が表示されます。エラーの内容を確認するには、状態のアイコンにマウスポインターを合わせます。状態と所要時間は、SQL文を編集すると消えます。</p>
 <p>カーソルがサブクエリの中にある場合は、実行する範囲を選択します。</p>
 <picture><source srcset="images/console-choose-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-choose.webp" width="740" height="240" alt="サブクエリとSQL文全体の選択" loading="lazy"></picture>
 <p>常に同じ範囲を実行するには、<b>設定</b> &gt; <b>SQLエディター</b>で、SQL文全体、最も内側のクエリ、カーソルから末尾まで、テキスト全体のいずれかを選択します。</p>
 <p>クエリを中止するには、緑の矢印の横にある四角いボタンをクリックします。</p></section>
 <section id="results"><h2>結果</h2>
-<p>各クエリの結果は、コンソールの下のタブに表示されます。タブには、テーブルの名前が付きます。別の名前にするには、クエリの上にコメントを入力します。</p>
+<p>各クエリの結果は、コンソールの下のタブに開きます。タブ名はテーブルの名前です。別の名前を付けるには、クエリの上にコメントを入力します。</p>
 <pre><code><span class="c">-- 7月以降の優良顧客</span>
 <span class="frame"><span class="k">SELECT</span> customer_id, <span class="f">sum</span>(total)
 <span class="k">FROM</span> orders
 <span class="k">WHERE</span> created_at &gt;= <span class="s">'2026-07-01'</span>
 <span class="k">GROUP</span> <span class="k">BY</span> customer_id;<i class="caret"></i></span></code></pre>
-<p>クエリをもう一度実行すると、前の結果は新しい結果に置き換えられます。結果を残しておくには、タブを右クリックし、<b>タブを固定</b>を選択します。<b>新しいタブで開く</b>を選択すると結果が独立したタブに移動し、<b>選択して比較…</b>を選択すると別の結果と比較できます。</p>
-<p>1つのテーブルから読み取るクエリで、結果に主キーが含まれている場合は、行を<a href="editing.html">編集</a>できます。</p></section>
+<p>クエリをもう一度実行すると、前の結果は新しい結果に置き換わります。結果を残しておくには、タブを右クリックし、<b>タブを固定</b>を選択します。<b>新しいタブで開く</b>は結果を独立したタブに移動し、<b>選択して比較…</b>は別の結果と比較します。</p>
+<p>1つのテーブルから読み取った結果に主キーが含まれている場合は、行を<a href="editing.html">編集</a>できます。</p></section>
 <section id="below"><h2>SQL文の下への結果の表示</h2><aside><p>実行 <i>›</i> 結果をSQL文の下に表示</p></aside>
-<p>このオプションをオンにすると、各結果の最大10行が、SQL文のすぐ下に表示されます。結果をパネルに表示するには、結果の隅にあるボタンをクリックします。</p>
+<p>このオプションをオンにすると、各結果を最大10行までSQL文の下に表示します。パネルに表示するには、結果の隅にあるボタンをクリックします。</p>
 <picture><source srcset="images/console-below-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-below.webp" width="660" height="574" alt="2つのクエリと、それぞれの下に表示された結果" loading="lazy"></picture></section>
 <section id="transactions"><h2>トランザクション</h2>
-<p><b>コミット: 自動</b>では、SQL文を実行するたびにコミットされます。<b>コミット: 手動</b>では、チェックマークのボタンでコミットし、その横の矢印のボタンでロールバックします。トランザクションを開いたままにすると、通知が表示されます。</p></section>
+<p><b>コミット: 自動</b>では、SQL文を実行するたびにコミットします。<b>コミット: 手動</b>では、チェックマークのボタンでコミットし、その横の矢印のボタンでロールバックします。トランザクションを開いたままにしていると、ripgripが通知します。</p></section>
 <section id="session-and-schema"><h2>セッションとスキーマ</h2>
-<p>デフォルトのスキーマは、右上のリストで選択します。<code>USE</code>や<code>SET search_path</code>を実行した場合も変更されます。</p>
+<p>デフォルトのスキーマは、右上のリストで選択します。<code>USE</code>や<code>SET search_path</code>でも変更できます。</p>
 <p>データソース名をクリックすると、コンソールで使用するデータソースを変更したり、ほかのコンソールのセッションを使用したりできます。同じセッションを使用するコンソールは、一時テーブルとトランザクションを共有します。</p></section>
 <section id="parameters"><h2>パラメーター</h2>
-<p>クエリに<code>:name</code>、<code>?</code>、<code>$1</code>が含まれている場合は、実行時に値を入力します。入力欄には、前回の実行で使用した値が表示されます。</p>
+<p>クエリに<code>:name</code>、<code>?</code>、<code>$1</code>が含まれている場合は、実行時に値の入力画面が開きます。入力欄には、前回の値が入っています。</p>
 <picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="2つのパラメーターと、値を入力したクエリ" loading="lazy"></picture>
-<p>引用符は自動的に追加されます。<code>now()</code>などの式を入力する場合は、<b>SQL</b>にチェックを付けます。<code>${name}</code>などの別の形式を使用する場合は、設定でその形式の例を追加します。</p></section>
+<p>引用符はripgripが付けます。<code>now()</code>などの式を入力する場合は、<b>SQL</b>にチェックを付けます。<code>${name}</code>などの別の形式を使用する場合は、設定でその形式の例を追加します。</p></section>
 <section id="history"><h2>クエリ履歴</h2><aside><p>実行 <i>›</i> クエリ履歴</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
-<p>データソースで実行したすべてのクエリが、新しい順に表示されます。<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>キーを押すと、選択したクエリがコンソールに挿入されます。</p>
+<p>データソースで実行したクエリを、新しい順に表示します。選択したクエリをコンソールに挿入するには、<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>キーを押します。</p>
 <picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="過去のクエリと、選択したクエリのプレビュー" loading="lazy"></picture></section>
 <section id="output"><h2>出力</h2>
-<p><b>出力</b>タブには、実行したSQL文、所要時間、行数、サーバーからのメッセージが表示されます。ripgrip自体が送信したクエリを確認するには、<b>実行</b>メニューの<b>SQLログ</b>を開きます。</p></section>
+<p><b>出力</b>タブでは、実行したSQL文、所要時間、行数、サーバーからのメッセージを確認できます。ripgrip自体が送信したクエリは、<b>実行</b>メニューの<b>SQLログ</b>にあります。</p></section>
 <footer><a href="explorer.html" rel="prev">データベースエクスプローラー</a><a href="editor.html" rel="next">SQLエディター</a></footer>
 </main>
 </body>

@@ -60,10 +60,10 @@
 <p><b>Auto-Configure</b> works with Claude Code, Codex, Cursor and GitHub Copilot. For other tools, click <b>Copy Config</b> and paste the text into the settings of the tool.</p>
 <p>ripgrip must be running while you use the tool.</p></section>
 <section id="tools"><h2>Available functions</h2>
-<p>The tools can list data sources and tables, read the structure of tables, run queries and show query plans. A query returns up to 1,000 rows and is stopped after 30 seconds.</p>
-<p>Passwords are not sent. The rows that a query returns are sent to the provider of the AI tool.</p></section>
+<p>The tools can list data sources and tables, read the structure of tables, run queries and show query plans. A query returns up to 1,000 rows. ripgrip stops queries that take longer than 30 seconds.</p>
+<p>ripgrip does not send passwords. The AI tool sends the rows of a query to its provider.</p></section>
 <section id="write"><h2>Allow changes</h2>
-<p>Choose <b>Read and write</b> beside the data source. ripgrip shows each statement and runs it after you confirm. Pressing <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> does not run it. If you do not answer within 40 seconds, the statement is rejected.</p>
+<p>Choose <b>Read and write</b> beside the data source. ripgrip shows each statement and runs it after you confirm. Pressing <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> does not run it. If you do not answer within 40 seconds, ripgrip rejects the statement.</p>
 <p class="note">ripgrip checks the text of the statement, so it cannot detect changes that a function makes. To block all changes, use a database user without write permission.</p></section>
 <footer><a href="settings.html" rel="prev">Settings</a><a href="shortcuts.html" rel="next">Keyboard shortcuts</a></footer>
 </main>

@@ -55,12 +55,12 @@
 <section><h1>Planes de ejecución</h1>
 </section>
 <section id="explain"><h2>Mostrar un plan</h2><aside><p>Ejecutar <i>›</i> Plan de ejecución</p><p><kbd class="mac">⇧⌘E</kbd><kbd class="pc">Ctrl+Shift+E</kbd></p></aside>
-<p>Este comando muestra en forma de árbol el plan de la sentencia en la que está el cursor. La consulta no se ejecuta, por lo que todos los números son estimaciones.</p>
+<p>Este comando muestra en forma de árbol el plan de la sentencia en la que está el cursor. La base de datos no ejecuta la consulta, por lo que todos los números son estimaciones.</p>
 <picture><source srcset="images/plan-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/plan.webp" width="660" height="314" alt="El plan de una consulta en SQLite" loading="lazy"></picture>
 <p>Los pasos del nivel más profundo se ejecutan primero. En la mayoría de las bases de datos, el árbol muestra también el costo, el número de filas y la proporción del total de cada paso.</p></section>
 <section id="measure"><h2>Medir una consulta</h2>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server</p>
-<p>Haga clic en la flecha situada junto al botón del plan y elija <b>Ejecutar, medir y deshacer</b>. ripgrip ejecuta la sentencia, mide las filas y los tiempos reales y hace rollback. También se puede usar con <code>UPDATE</code> y <code>DELETE</code>.</p>
+<p>Haga clic en la flecha situada junto al botón del plan y elija <b>Ejecutar, medir y deshacer</b>. ripgrip ejecuta la sentencia, mide las filas y los tiempos reales y hace rollback. También puede usar este comando con <code>UPDATE</code> y <code>DELETE</code>.</p>
 <p class="note">El rollback no devuelve los valores de las secuencias ni deshace lo que una función ha hecho fuera de la base de datos.</p></section>
 <footer><a href="editor.html" rel="prev">Editor SQL</a><a href="safe-changes.html" rel="next">Confirmar y deshacer cambios</a></footer>
 </main>

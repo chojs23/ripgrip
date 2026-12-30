@@ -55,11 +55,11 @@
 <section><h1>Tables and schemas</h1>
 </section>
 <section id="modify"><h2>Modify a table</h2><aside><p>Right-click a table <i>›</i> Modify Table</p><p><kbd class="mac">⌘F6</kbd><kbd class="pc">Ctrl+F6</kbd></p></aside>
-<p>You can change columns, indexes and foreign keys on separate tabs. The SQL for the changes is shown at the bottom. To create a table, right-click a schema and choose <b>New Table</b>. The same dialog opens.</p>
+<p>The dialog has separate tabs for columns, indexes and foreign keys. At the bottom, you see the SQL for the changes. To create a table, right-click a schema and choose <b>New Table</b>. The same dialog opens.</p>
 <picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="632" alt="A new column, and the statement that adds it" loading="lazy"></picture>
-<p>SQLite cannot change every part of an existing table. In this case, ripgrip creates a new table, copies the rows and replaces the old table.</p></section>
+<p>SQLite cannot change every part of an existing table. For such changes, ripgrip creates a new table, copies the rows and replaces the old table.</p></section>
 <section id="drop"><h2>Rename, truncate and drop</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
-<p>ripgrip shows the SQL and asks before it runs. To drop several objects, select all of them first. They are dropped in the order that the foreign keys require.</p></section>
+<p>ripgrip shows the SQL and asks before it runs. To drop several objects, select all of them first. ripgrip drops them in the order that the foreign keys require.</p></section>
 <section id="routines"><h2>Views and routines</h2>
 <p><b>New View in Console</b> opens a console with a statement that creates a view. <b>Call in Console</b> creates a statement that calls the routine. ripgrip asks for the arguments when you run it.</p>
 <p>To change a view or routine, press <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> to open its DDL and choose <b>DDL to Console</b>. Then edit and run the statement.</p></section>

@@ -29,18 +29,16 @@ rows per page in **Settings** > **Data**.
 ## Follow foreign keys #follow
 key: data.follow data.peek
 
-{data.peek} shows the row that a foreign key refers to below the cell. {data.follow} opens the row in its table. This also
-works in the other direction, for example from a customer to the orders of the customer.
+{data.peek} opens the referenced row of a foreign key below the cell. {data.follow} opens the row in its table. Both also work in the other direction, for example from a customer to their orders.
 
 ![The customer of an order, below the cell](table-peek)
 
-If the database has no foreign keys, right-click the table in the explorer and choose **Add Virtual Foreign Key…**. Virtual
-foreign keys are saved only in ripgrip. Completion and diagrams use them too.
+If the database has no foreign keys, right-click the table in the explorer and choose **Add Virtual Foreign Key…**. ripgrip saves virtual foreign keys itself and does not change the database. Completion and diagrams use them too.
 
 ## Value panel and record view #panels
 
 You can open two panels with the buttons at the top right. **Show Value Panel** shows the full value of the selected cell.
-JSON is formatted, and images are displayed. **Show Record** shows the selected row vertically.
+It formats JSON and displays images. **Show Record** lists the columns of the selected row one below the other.
 
 ![The record of the second row](table-record)
 
@@ -49,7 +47,7 @@ JSON is formatted, and images are displayed. **Show Record** shows the selected 
 ## Columns
 
 Drag a column name to move the column. Drag its edge to change the width, or double-click the edge to fit the width to the
-content. To pin or hide a column, right-click its name. These settings are saved for each table.
+content. To pin or hide a column, right-click its name. ripgrip saves these settings for each table.
 
 ## Row colors #colors
 
@@ -61,10 +59,9 @@ To color numbers by size, click the eye button and choose **Color Numbers by Siz
 
 ## Totals
 
-When you select several cells, the toolbar shows their count, sum, average, minimum and maximum.
+Select several cells to see their count, sum, average, minimum and maximum in the toolbar.
 
 ## Reload
 key: reload
 
-To reload the table regularly, click the eye button and choose an interval in **Refresh Automatically**. The table is not
-reloaded while it has changes that you have not submitted.
+To reload the table at intervals, click the eye button and choose the interval in **Refresh Automatically**. ripgrip does not reload the table while it has changes that you have not submitted.

@@ -1,15 +1,15 @@
 # Editar datos
 
-Los cambios se guardan en la base de datos al enviarlos.
+ripgrip guarda los cambios en la base de datos cuando usted los envía.
 
 ![Una fila modificada, una eliminada y una nueva](edit-pending)
 
-Las celdas modificadas se muestran en azul, las filas eliminadas en gris y las filas nuevas en verde.
+Las celdas modificadas aparecen en azul, las filas eliminadas en gris y las filas nuevas en verde.
 
 ## Editar celdas
 
 Haga doble clic en una celda, o selecciónela y pulse {=enter}. Para pasar a la celda siguiente, pulse {=tab}. Si selecciona varias celdas
-y escribe un valor, este se introduce en todas ellas.
+y escribe un valor, ripgrip lo introduce en todas.
 
 | | |
 | --- | --- |
@@ -25,14 +25,14 @@ Con el menú contextual puede generar un UUID, guardar una celda en un archivo o
 
 ## Pegar desde una hoja de cálculo
 
-Copie las celdas en Excel o en otro programa y pulse {=secondary-v}. Los valores se pegan a partir de la celda seleccionada. Si no hay
-filas suficientes, se agregan filas nuevas.
+Copie las celdas en Excel o en otro programa y pulse {=secondary-v}. ripgrip rellena las celdas a partir de la seleccionada y agrega filas
+nuevas si no hay suficientes.
 
 ## Enviar cambios
 key: run
 
-Para revisar el SQL, haga clic en **Previsualizar cambios pendientes**. Para enviar los cambios, haga clic en la flecha verde o pulse
-{run}. Todos los cambios se envían en una sola transacción.
+Haga clic en **Previsualizar cambios pendientes** para revisar el SQL. Para enviar los cambios, haga clic en la flecha verde o pulse
+{run}. ripgrip los envía todos en una sola transacción.
 
 ![Las sentencias de los cambios anteriores](edit-preview)
 
@@ -40,14 +40,14 @@ Si otra persona ha modificado la misma celda después de que usted la cargara, r
 
 ![Una celda con dos valores nuevos](edit-newer)
 
-**Revertir cambios** descarta todos los cambios que no se han enviado.
+**Revertir cambios** descarta todos los cambios sin enviar.
 
 ## Limitaciones
 
-No se pueden editar:
+No puede editar:
 
 - las vistas y los resultados que leen de varias tablas
 - los resultados que no contienen la clave primaria de la tabla
 - las columnas calculadas
 
-Una tabla sin clave primaria se puede editar si ripgrip puede distinguir sus filas.
+Puede editar una tabla sin clave primaria siempre que ripgrip pueda distinguir sus filas.

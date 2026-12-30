@@ -54,11 +54,11 @@
 <main id="main-text">
 <section><h1>Datenbankprüfung</h1><aside><p>Rechtsklick auf eine Datenquelle oder Datenbank <i>›</i> Datenbank prüfen</p></aside>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite</p>
-<p>Die Prüfung findet häufige Probleme mit Indizes und Schlüsseln und erstellt das SQL, mit dem sie behoben werden.</p>
+<p>Die Prüfung findet häufige Probleme mit Indizes und Schlüsseln und erstellt das SQL, das sie behebt.</p>
 <picture><source srcset="images/checkup-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/checkup.webp" width="660" height="200" alt="Zwei Fremdschlüssel ohne Index" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>Liste</th><th>Problem</th></tr></thead><tbody><tr><td><b>Fehlende Indizes</b></td><td>Ein Fremdschlüssel hat keinen Index, sodass beim Löschen und bei Joins die ganze Tabelle gelesen wird</td></tr><tr><td><b>Unbenutzte Indizes</b></td><td>Der Index verlangsamt das Schreiben, wird aber von keiner Abfrage verwendet</td></tr><tr><td><b>Duplikate</b></td><td>Ein anderer Index beginnt mit denselben Spalten</td></tr><tr><td><b>Kein Primärschlüssel</b></td><td>Die Zeilen der Tabelle können nicht eindeutig bestimmt werden</td></tr></tbody></table></div>
-<p>Wählen Sie eine Zeile aus und klicken Sie auf <b>Index erstellen</b> oder <b>Index löschen</b>. ripgrip zeigt das SQL an, bevor es ausgeführt wird. Wenn Sie <b>Schreiben nicht blockieren</b> aktivieren, können andere Benutzer während der Ausführung in die Tabelle schreiben.</p>
-<p class="note">Die Verwendung der Indizes wird ab dem letzten Neustart des Servers gezählt, und zwar auf jedem Replikat getrennt. Wenn der Server erst vor Kurzem neu gestartet wurde, kann auch ein benötigter Index als unbenutzt aufgeführt sein.</p></section>
+<div class="table"><table><thead><tr><th>Liste</th><th>Problem</th></tr></thead><tbody><tr><td><b>Fehlende Indizes</b></td><td>Ein Fremdschlüssel hat keinen Index, deshalb lesen Löschvorgänge und Joins die ganze Tabelle</td></tr><tr><td><b>Unbenutzte Indizes</b></td><td>Der Index verlangsamt das Schreiben, aber keine Abfrage verwendet ihn</td></tr><tr><td><b>Duplikate</b></td><td>Ein anderer Index beginnt mit denselben Spalten</td></tr><tr><td><b>Kein Primärschlüssel</b></td><td>Die Tabelle hat keinen Schlüssel, der ihre Zeilen identifiziert</td></tr></tbody></table></div>
+<p>Wählen Sie eine Zeile aus und klicken Sie auf <b>Index erstellen</b> oder <b>Index löschen</b>. ripgrip zeigt das SQL vor dem Ausführen an. Wenn Sie <b>Schreiben nicht blockieren</b> aktivieren, können andere Benutzer in die Tabelle schreiben, während die Anweisung läuft.</p>
+<p class="note">Der Server zählt die Nutzung der Indizes ab dem Datum oben rechts, zum Beispiel „Seit 2026-12-01“. MySQL, MariaDB und SQL Server beginnen nach jedem Neustart von vorn. Liegt das Datum noch nicht lange zurück, kann die Liste der unbenutzten Indizes auch Indizes enthalten, die Sie brauchen. Jedes Replikat zählt für sich.</p></section>
 <footer><a href="status.html" rel="prev">Serverstatus</a><a href="mongodb.html" rel="next">MongoDB</a></footer>
 </main>
 </body>

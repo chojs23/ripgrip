@@ -8,11 +8,11 @@ Wählen Sie ein AWS-Profil und eine Region aus oder geben Sie einen Zugriffsschl
 
 Elemente können Sie wie die Zeilen einer [Tabelle](editing) bearbeiten. Um ein Attribut hinzuzufügen, klicken Sie auf **Neues Attribut**. Um ein Attribut zu entfernen, leeren Sie seine Zelle.
 
-: Sie können bis zu 100 Elemente auf einmal übernehmen. Schlüsselattribute können nicht geändert werden.
+: Sie können bis zu 100 Elemente auf einmal übernehmen. Schlüsselattribute können Sie nicht ändern.
 
 ## Konsole
 
-In der Konsole wird PartiQL verwendet.
+Die Konsole verwendet PartiQL.
 
 ```sql
 > SELECT * FROM "orders"
@@ -21,4 +21,4 @@ In der Konsole wird PartiQL verwendet.
 
 Wenn die Bedingung weder den Schlüssel der Tabelle noch den Schlüssel eines Index enthält, liest DynamoDB die ganze Tabelle. AWS stellt alle gelesenen Daten in Rechnung.
 
-Die Größe, die Indizes und die Kapazität der Tabellen finden Sie im [Serverstatus](status).
+Der [Serverstatus](status) zeigt die Größe, die Indizes und die Kapazität der Tabellen.

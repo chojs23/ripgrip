@@ -58,12 +58,12 @@
 <ol><li>Marque <b>Activar servidor MCP</b>.</li><li>Marque los orígenes de datos que pueden usar las herramientas. Las herramientas no ven los demás orígenes de datos.</li><li>Haga clic en <b>Autoconfigurar</b> junto a la herramienta que utiliza y reiníciela.</li></ol>
 <picture><source srcset="images/mcp-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mcp.webp" width="620" height="374" alt="La ventana del servidor MCP con un origen de datos marcado" loading="lazy"></picture>
 <p><b>Autoconfigurar</b> funciona con Claude Code, Codex, Cursor y GitHub Copilot. Para otras herramientas, haga clic en <b>Copiar configuración</b> y pegue el texto en la configuración de la herramienta.</p>
-<p>ripgrip debe estar abierto mientras se usa la herramienta.</p></section>
+<p>Mantenga ripgrip abierto mientras usa la herramienta.</p></section>
 <section id="tools"><h2>Funciones disponibles</h2>
-<p>Las herramientas pueden obtener la lista de orígenes de datos y de tablas, leer la estructura de las tablas, ejecutar consultas y mostrar planes de ejecución. Una consulta devuelve hasta 1000 filas y se detiene después de 30 segundos.</p>
-<p>Las contraseñas no se envían. Las filas que devuelve una consulta se envían al proveedor de la herramienta de IA.</p></section>
+<p>Las herramientas pueden obtener la lista de orígenes de datos y de tablas, leer la estructura de las tablas, ejecutar consultas y mostrar planes de ejecución. Una consulta devuelve hasta 1000 filas. ripgrip detiene las consultas que tardan más de 30 segundos.</p>
+<p>ripgrip no envía las contraseñas. La herramienta de IA envía a su proveedor las filas que devuelve una consulta.</p></section>
 <section id="write"><h2>Permitir cambios</h2>
-<p>Elija <b>Lectura y escritura</b> junto al origen de datos. ripgrip muestra cada sentencia y la ejecuta después de la confirmación. La tecla <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> no ejecuta la sentencia. Si no hay respuesta en 40 segundos, la sentencia se rechaza.</p>
+<p>Elija <b>Lectura y escritura</b> junto al origen de datos. ripgrip muestra cada sentencia y la ejecuta cuando usted la confirma. La tecla <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> no ejecuta la sentencia. Si no responde en 40 segundos, ripgrip rechaza la sentencia.</p>
 <p class="note">ripgrip comprueba el texto de la sentencia, por lo que no puede detectar los cambios que hace una función. Para bloquear todos los cambios, use un usuario de base de datos sin permisos de escritura.</p></section>
 <footer><a href="settings.html" rel="prev">Configuración</a><a href="shortcuts.html" rel="next">Atajos de teclado</a></footer>
 </main>

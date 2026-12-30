@@ -5,13 +5,13 @@ Con el depurador puede ejecutar funciones, procedimientos y triggers de PL/pgSQL
 ## Requisitos
 for: PostgreSQL
 
-El servidor necesita la extensión `pldbgapi`. Para instalarla suelen ser necesarios permisos de superusuario.
+El servidor necesita la extensión `pldbgapi`. Por lo general, usted necesita permisos de superusuario para instalarla.
 
 ```sql
 CREATE EXTENSION pldbgapi;
 ```
 
-La mayoría de los instaladores de PostgreSQL incluyen la extensión. La mayoría de las bases de datos en la nube no la admiten.
+La mayoría de los instaladores de PostgreSQL incluyen la extensión. En la nube, la mayoría de las bases de datos no la admiten.
 
 ## Depurar una rutina
 where: Clic derecho en una rutina > Depurar
@@ -21,8 +21,7 @@ key: debug.resume
 2. Revise el SQL que llama a la rutina y complete los argumentos. Para un trigger, escriba una sentencia que lo active.
 3. Pulse {debug.resume}.
 
-La rutina se detiene en el primer punto de interrupción. Debajo se muestran las variables y la pila de llamadas. Los valores de las variables
-se pueden cambiar.
+La rutina se detiene en el primer punto de interrupción. Debajo verá las variables, cuyos valores puede cambiar, y la pila de llamadas.
 
 | | |
 | --- | --- |
@@ -33,6 +32,6 @@ se pueden cambiar.
 | {debug.resume} | Ejecutar hasta el siguiente punto de interrupción |
 | {debug.stop} | Detener |
 
-Si marca **Deshacer los cambios al terminar**, se hace rollback de todos los cambios realizados por la rutina.
+Si marca **Deshacer los cambios al terminar**, ripgrip hace rollback de todos los cambios de la rutina.
 
-: Las variables de tipo record no se muestran. Los procedimientos que contienen `COMMIT` no se pueden ejecutar con la opción de deshacer.
+: El depurador no muestra las variables de tipo record. No puede ejecutar procedimientos que contienen `COMMIT` con la opción de deshacer.

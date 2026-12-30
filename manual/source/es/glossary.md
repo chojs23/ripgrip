@@ -4,13 +4,13 @@ Bloqueo #lock
 : Mecanismo que impide que otras sesiones modifiquen una tabla o una fila al mismo tiempo. Consulte [Bloqueos](status#locks).
 
 Cambios pendientes #pending-changes
-: Cambios en una tabla que todavía no se han [enviado](editing#submit).
+: Cambios en una tabla que usted todavía no ha [enviado](editing#submit).
 
 Carpeta agregada #attached-folder
-: Carpeta del equipo que se muestra en el panel [Archivos](files#folders).
+: Carpeta del equipo que aparece en el panel [Archivos](files#folders).
 
 Clave foránea virtual #virtual-foreign-key
-: Vínculo entre dos tablas que se guarda [solo en ripgrip](tables#follow).
+: Vínculo entre dos tablas que existe [solo en ripgrip](tables#follow).
 
 Consola #console
 : Texto guardado con SQL que pertenece a un origen de datos. Consulte [Consola de consultas](console).
@@ -37,7 +37,7 @@ Origen de datos combinado #joined-data-source
 : Origen de datos que lee de [varios orígenes de datos](data-sources#joined) en una sola consulta.
 
 Parámetro #parameter
-: Marcador de posición en una consulta, como `:name`. Su valor se escribe [al ejecutar la consulta](console#parameters).
+: Marcador de posición en una consulta, como `:name`. Usted escribe su valor [al ejecutar la consulta](console#parameters).
 
 Plan #plan
 : Pasos con los que el servidor ejecuta una consulta. Consulte [Planes de ejecución](plans).
@@ -52,4 +52,4 @@ Sesión #session
 : Conexión con el servidor que tiene su propia configuración, sus tablas temporales y su transacción.
 
 Transacción #transaction
-: Grupo de sentencias para las que se hace commit o rollback en conjunto.
+: Grupo de sentencias con un commit o un rollback común.

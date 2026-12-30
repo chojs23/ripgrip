@@ -57,14 +57,14 @@
 <section id="connect"><h2>Conectarse</h2>
 <p>Elija un perfil de AWS y una región, o indique una clave de acceso. Para DynamoDB Local, escriba el endpoint <code>http://localhost:8000</code>.</p></section>
 <section id="items"><h2>Elementos</h2>
-<p>Los elementos se editan como las filas de una <a href="editing.html">tabla</a>. Para agregar un atributo, haga clic en <b>Nuevo atributo</b>. Para quitar un atributo, vacíe su celda.</p>
-<p class="note">Se pueden enviar hasta 100 elementos a la vez. Los atributos de la clave no se pueden modificar.</p></section>
+<p>Puede editar los elementos como las filas de una <a href="editing.html">tabla</a>. Haga clic en <b>Nuevo atributo…</b> para agregar un atributo. Para quitar uno, vacíe su celda.</p>
+<p class="note">Puede enviar hasta 100 elementos a la vez. Los atributos de la clave no se pueden modificar.</p></section>
 <section id="console"><h2>Consola</h2>
 <p>La consola usa PartiQL.</p>
 <pre><code><span class="frame"><span class="k">SELECT</span> * <span class="k">FROM</span> <span class="s">"orders"</span>
 <span class="k">WHERE</span> customer = <span class="s">'ada@example.com'</span>;<i class="caret"></i></span></code></pre>
 <p>Si la condición no incluye la clave de la tabla o de un índice, DynamoDB lee la tabla completa. AWS cobra por todos los datos leídos.</p>
-<p>El tamaño, los índices y la capacidad de las tablas se muestran en el <a href="status.html">estado del servidor</a>.</p></section>
+<p>El <a href="status.html">estado del servidor</a> muestra el tamaño, los índices y la capacidad de las tablas.</p></section>
 <footer><a href="redis.html" rel="prev">Redis</a><a href="window.html" rel="next">Ventanas, pestañas y paneles</a></footer>
 </main>
 </body>

@@ -6,10 +6,10 @@ Elija un perfil de AWS y una región, o indique una clave de acceso. Para Dynamo
 
 ## Elementos
 
-Los elementos se editan como las filas de una [tabla](editing). Para agregar un atributo, haga clic en **Nuevo atributo…**. Para quitar un
-atributo, vacíe su celda.
+Puede editar los elementos como las filas de una [tabla](editing). Haga clic en **Nuevo atributo…** para agregar un atributo. Para quitar
+uno, vacíe su celda.
 
-: Se pueden enviar hasta 100 elementos a la vez. Los atributos de la clave no se pueden modificar.
+: Puede enviar hasta 100 elementos a la vez. Los atributos de la clave no se pueden modificar.
 
 ## Consola
 
@@ -22,4 +22,4 @@ La consola usa PartiQL.
 
 Si la condición no incluye la clave de la tabla o de un índice, DynamoDB lee la tabla completa. AWS cobra por todos los datos leídos.
 
-El tamaño, los índices y la capacidad de las tablas se muestran en el [estado del servidor](status).
+El [estado del servidor](status) muestra el tamaño, los índices y la capacidad de las tablas.

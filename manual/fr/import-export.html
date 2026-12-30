@@ -55,28 +55,28 @@
 <section><h1>Import et export</h1>
 </section>
 <section id="export"><h2>Export de lignes</h2><aside><p>Bouton avec une flèche, au-dessus d’une table ou d’un résultat</p></aside>
-<p>Choisissez un format et un fichier. Toutes les lignes de la requête sont exportées, et pas seulement les lignes chargées. Les formats disponibles sont CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML et XML.</p></section>
+<p>Choisissez un format et un fichier. ripgrip exporte toutes les lignes de la requête, y compris celles qu’il n’a pas encore chargées. Les formats sont CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML et XML.</p></section>
 <section id="copy"><h2>Copie de lignes</h2>
-<p><kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> copie les cellules sélectionnées dans un format qui peut être collé dans un tableur. Pour les autres formats, faites un clic droit et choisissez <b>Copier les lignes en</b>. <b>Copier pour IN</b> copie les valeurs sous forme de liste pour une condition <code>IN</code> :</p>
+<p><kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> copie les cellules sélectionnées dans un format que vous pouvez coller dans un tableur. Pour les autres formats, faites un clic droit et choisissez <b>Copier les lignes en</b>. <b>Copier pour IN</b> copie les valeurs sous forme de liste pour une condition <code>IN</code> :</p>
 <pre><code>(<span class="s">'Seoul'</span>, <span class="s">'Lyon'</span>, <span class="s">'Osaka'</span>)</code></pre></section>
 <section id="import"><h2>Import d’un fichier</h2><aside><p>Clic droit sur une table <i>›</i> Importer un fichier</p></aside>
-<p>Vous pouvez importer des fichiers CSV et des feuilles Excel ou LibreOffice. Les colonnes sont associées d’après leur nom, et vous pouvez associer les autres vous-même. En cas d’erreur, aucune ligne n’est importée et ripgrip indique la ligne qui contient l’erreur.</p>
+<p>Vous pouvez importer des fichiers CSV et des feuilles Excel ou LibreOffice. ripgrip associe les colonnes d’après leur nom, et vous associez les autres vous-même. Si une ligne contient une erreur, ripgrip vous l’indique et n’importe aucune ligne.</p>
 <picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="680" height="360" alt="Un fichier CSV, avec une colonne de la table pour chaque champ" loading="lazy"></picture>
-<p>Pour créer une table à partir d’un fichier, faites un clic droit sur un schéma et choisissez <b>Importer un fichier dans une nouvelle table</b>. Les noms et les types des colonnes sont déterminés d’après le fichier.</p></section>
+<p>Pour créer une table à partir d’un fichier, faites un clic droit sur un schéma et choisissez <b>Importer un fichier dans une nouvelle table</b>. ripgrip déduit du fichier les noms et les types des colonnes.</p></section>
 <section id="csv"><h2>Formats CSV</h2><aside><p>Fichier <i>›</i> Formats CSV</p></aside>
 <p>Vous pouvez créer des formats avec un autre délimiteur, d’autres guillemets ou un autre encodage. L’exemple montre le résultat des réglages actuels.</p>
 <picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="Un format avec des points-virgules" loading="lazy"></picture></section>
 <section id="copy-table"><h2>Copie d’une table vers une autre base de données</h2><aside><p>Clic droit sur une table <i>›</i> Copier la table vers</p></aside>
 <p>Les bases de données peuvent être de types différents, par exemple PostgreSQL et SQLite. Vous pouvez aussi faire glisser la table sur l’autre source de données.</p>
-<p>Les colonnes, la clé primaire et les index sont copiés. Les clés étrangères, les contraintes CHECK et les triggers ne sont pas copiés.</p>
+<p>ripgrip copie les colonnes, la clé primaire et les index. Il ne copie pas les clés étrangères, les contraintes CHECK ni les triggers.</p>
 <p>Pour copier le résultat d’une requête, ouvrez son menu d’export et choisissez <b>Table d’une source de données</b>.</p></section>
 <section id="dumps"><h2>Dumps</h2><aside><p>Clic droit sur un schéma ou une table <i>›</i> Dump vers un fichier SQL</p></aside>
-<p>Un dump enregistre la structure, les lignes ou les deux dans un fichier <code>.sql</code>. Si <code>pg_dump</code> ou <code>mysqldump</code> est installé, vous pouvez l’utiliser pour créer le dump. Pour restaurer un dump, choisissez <b>Restaurer une sauvegarde</b>. Pour exécuter d’autres scripts, choisissez <b>Exécuter un fichier SQL</b>.</p></section>
+<p>Un dump enregistre la structure, les lignes ou les deux dans un fichier <code>.sql</code>. Si vous avez installé <code>pg_dump</code> ou <code>mysqldump</code>, vous pouvez l’utiliser pour créer le dump. Choisissez <b>Restaurer une sauvegarde…</b> pour restaurer un dump et <b>Exécuter un fichier SQL…</b> pour exécuter un autre script.</p></section>
 <section id="related"><h2>Export avec les lignes liées</h2><aside><p>Clic droit sur une ligne <i>›</i> Exporter avec les lignes liées</p></aside>
-<p>Cette fonction exporte les lignes sélectionnées avec les lignes qui leur sont liées par des clés étrangères. Pour une commande client, il s’agit du client, des articles de la commande et des produits. Vous pouvez ainsi copier une petite partie d’une base de production dans une base de test.</p>
+<p>ripgrip exporte les lignes sélectionnées avec les lignes liées par des clés étrangères. Pour une commande client, il s’agit du client, des articles de la commande et des produits. Vous pouvez ainsi copier une petite partie d’une base de production dans une base de test.</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="Une commande, avec des lignes de trois autres tables" loading="lazy"></picture>
-<p>Les tables dont la coche est pâle sont obligatoires, car d’autres lignes y font référence. Vous pouvez choisir les autres tables. Si vous choisissez des colonnes dans <b>Anonymiser les valeurs</b>, leurs valeurs sont remplacées par des noms, des adresses e-mail ou d’autres données fictives.</p>
-<p class="note">Cette fonction est disponible pour PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server et SQLite. Seules les clés étrangères sont prises en compte.</p></section>
+<p>Vous ne pouvez pas exclure les tables dont la coche est pâle, car d’autres lignes y font référence. Les autres tables sont au choix. Dans les colonnes que vous cochez sous <b>Anonymiser les valeurs</b>, ripgrip remplace les valeurs par des noms, des adresses e-mail ou d’autres données fictives.</p>
+<p class="note">Cet export fonctionne avec PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server et SQLite. ripgrip ne suit que les clés étrangères.</p></section>
 <footer><a href="charts.html" rel="prev">Graphiques, cartes et résumé de colonne</a><a href="test-data.html" rel="next">Données de test</a></footer>
 </main>
 </body>

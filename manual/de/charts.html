@@ -55,19 +55,19 @@
 <section><h1>Diagramme, Karten und Spaltenübersicht</h1>
 </section>
 <section id="chart"><h2>Diagramm</h2><aside><p>Balkensymbol über einer Tabelle oder einem Ergebnis</p></aside>
-<p>Wählen Sie die Spalten für X und Y aus. Zeilen mit demselben X-Wert werden als Summe, Durchschnitt oder Anzahl zusammengefasst. Datumsangaben können Sie nach Tag, Woche, Monat oder Jahr gruppieren. Wenn Sie unter <b>Aufteilen nach</b> eine Spalte auswählen, enthält das Diagramm für jeden Wert dieser Spalte eine eigene Linie.</p>
+<p>Wählen Sie die Spalten für X und Y aus. ripgrip fasst Zeilen mit demselben X-Wert als Summe, Durchschnitt oder Anzahl zusammen. Datumsangaben können Sie nach Tag, Woche, Monat oder Jahr gruppieren. Wenn Sie unter <b>Aufteilen nach</b> eine Spalte auswählen, enthält das Diagramm für jeden Wert dieser Spalte eine eigene Linie.</p>
 <picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="314" alt="Bestellungen mit einer Linie für jeden Status" loading="lazy"></picture>
-<p>Die Daten können als Balken, Linien oder Punkte dargestellt werden. Für ein Histogramm wählen Sie bei X <b>Bereiche (Histogramm)</b> aus.</p>
+<p>Zur Auswahl stehen Balken, Linien und Punkte. Für ein Histogramm wählen Sie bei X <b>Bereiche (Histogramm)</b> aus.</p>
 <p>Über die Schaltfläche rechts können Sie das Diagramm als PNG oder SVG speichern oder in die Zwischenablage kopieren.</p>
-<p class="note">Das Diagramm zeigt nur die geladenen Zeilen. Es enthält höchstens 8 Linien, und die übrigen Werte werden als „Andere“ zusammengefasst. Unter Linux wird das Kopieren nicht unterstützt.</p></section>
+<p class="note">Das Diagramm zeigt nur die geladenen Zeilen. Es enthält höchstens 8 Linien und fasst die übrigen Werte als „Andere“ zusammen. Unter Linux können Sie Diagramme nicht kopieren.</p></section>
 <section id="map"><h2>Karte</h2><aside><p>Kartensymbol über einer Tabelle oder einem Ergebnis</p></aside>
-<p>Das Symbol wird angezeigt, wenn die Tabelle eine Spalte mit Ortsangaben enthält. Unterstützt werden Geometrien aus PostGIS und MySQL, GeoJSON, WKT sowie Breiten- und Längengrad in zwei Spalten. Klicken Sie auf einen Punkt, um seine Zeile auszuwählen.</p>
+<p>Das Symbol erscheint, wenn die Tabelle eine Spalte mit Ortsangaben enthält. ripgrip unterstützt Geometrien aus PostGIS und MySQL, GeoJSON, WKT sowie Breiten- und Längengrad in zwei Spalten. Klicken Sie auf einen Punkt, um seine Zeile auszuwählen.</p>
 <picture><source srcset="images/map-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/map.webp" width="660" height="612" alt="Neun Filialen auf der Karte" loading="lazy"></picture>
-<p>Die Karte zeigt Küsten, Grenzen und Städte, aber keine Straßen. Eine Internetverbindung ist nicht erforderlich.</p></section>
+<p>Die Karte zeigt Küsten, Grenzen und Städte, aber keine Straßen. Sie funktioniert ohne Internetverbindung.</p></section>
 <section id="column-summary"><h2>Spaltenübersicht</h2><aside><p>Rechtsklick auf einen Spaltennamen <i>›</i> Spaltenübersicht</p></aside>
-<p>Die Übersicht zeigt die Anzahl der leeren und der verschiedenen Werte, das Minimum und Maximum sowie die Verteilung. Bei Textspalten werden die häufigsten Werte angezeigt. Klicken Sie auf einen Wert, um danach zu filtern.</p>
+<p>Die Übersicht zeigt die Anzahl der leeren und der verschiedenen Werte, das Minimum und Maximum sowie die Verteilung. Bei Textspalten zeigt sie die häufigsten Werte. Klicken Sie auf einen Wert, um danach zu filtern.</p>
 <picture><source srcset="images/summary-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/summary.webp" width="460" height="410" alt="Die Übersicht einer Spalte mit Zahlen" loading="lazy"></picture>
-<p class="note">Bei einer Tabelle werden bis zu 1.000.000 Zeilen gelesen. Um auch die übrigen Zeilen zu lesen, klicken Sie auf <b>Alle Zeilen lesen</b>.</p></section>
+<p class="note">Bei einer Tabelle liest ripgrip bis zu 1.000.000 Zeilen. Mit <b>Alle Zeilen lesen</b> liest es auch die übrigen.</p></section>
 <footer><a href="editing.html" rel="prev">Daten bearbeiten</a><a href="import-export.html" rel="next">Import und Export</a></footer>
 </main>
 </body>

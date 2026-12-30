@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>表 – ripgrip 手册</title>
-<meta name="description" content="在资源管理器中双击表即可打开。每页显示 500 行。">
+<meta name="description" content="要打开表，在资源管理器中双击它。每页显示 500 行。">
 <link rel="alternate" hreflang="en" href="../tables.html">
 <link rel="alternate" hreflang="de" href="../de/tables.html">
 <link rel="alternate" hreflang="es" href="../es/tables.html">
@@ -53,35 +53,35 @@
 </nav>
 <main id="main-text">
 <section><h1>表</h1>
-<p>在资源管理器中双击表即可打开。每页显示 500 行。</p></section>
+<p>要打开表，在资源管理器中双击它。每页显示 500 行。</p></section>
 <section id="filter"><h2>筛选和排序</h2>
-<p>在 <code>WHERE</code> 输入框中输入 SQL 条件，ripgrip 会补全列和函数的名称。单击时钟按钮可查看此表最近使用的 20 个条件。</p>
+<p>在 <code>WHERE</code> 输入框中输入 SQL 条件，ripgrip 会补全列和函数的名称。时钟按钮显示此表最近的 20 个条件。</p>
 <picture><source srcset="images/table-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-filter.webp" width="660" height="256" alt="WHERE 输入框和建议" loading="lazy"></picture>
-<p>单击列名可按该列排序，再次单击可反转顺序。如需按多列排序，请按住 <kbd class="mac">⇧</kbd><kbd class="pc">Shift</kbd> 并单击下一列。</p>
-<p>也可以使用右键菜单筛选：</p>
-<ul><li>如需只显示具有相同值的行，请右键单击单元格并选择<b>按此值筛选</b>。</li><li>如需从值列表中选择，请右键单击列名并选择<b>筛选</b>。</li></ul>
+<p>单击列名按该列排序，再次单击反转顺序。要按多列排序，按住 <kbd class="mac">⇧</kbd><kbd class="pc">Shift</kbd> 单击下一列。</p>
+<p>右键菜单也可以筛选：</p>
+<ul><li>要只显示值相同的行，右键单击单元格，选择<b>按此值筛选</b>。</li><li>要从值列表中选择，右键单击列名，选择<b>筛选</b>。</li></ul>
 <picture><source srcset="images/table-values-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-values.webp" width="420" height="485" alt="列中的值和对应的行数" loading="lazy"></picture>
 <p>查询结果也有筛选框，但只搜索已加载的行。</p></section>
 <section id="pages"><h2>分页</h2>
-<p>使用左上角的箭头翻页。单击行数可统计总行数。每页的行数可以在<b>设置</b> &gt; <b>数据</b>中更改。</p></section>
+<p>用左上角的箭头翻页。单击行数可以统计总行数。每页的行数在<b>设置</b> &gt; <b>数据</b>中更改。</p></section>
 <section id="follow"><h2>查看外键关联的行</h2><aside><p><kbd>F4</kbd> <kbd>F1</kbd></p></aside>
-<p>按 <kbd>F1</kbd> 可在单元格下方显示外键引用的行，按 <kbd>F4</kbd> 可在所属的表中打开该行。也可以反向查看，例如从客户查看该客户的订单。</p>
+<p><kbd>F1</kbd> 在单元格下方显示外键引用的行，<kbd>F4</kbd> 在所属的表中打开该行。两者也可以反向使用，例如从客户查看其订单。</p>
 <picture><source srcset="images/table-peek-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-peek.webp" width="660" height="420" alt="单元格下方显示的订单客户" loading="lazy"></picture>
-<p>如果数据库没有外键，请在资源管理器中右键单击表并选择<b>添加虚拟外键</b>。虚拟外键只保存在 ripgrip 中，代码补全和关系图也会使用虚拟外键。</p></section>
+<p>如果数据库没有外键，在资源管理器中右键单击表，选择<b>添加虚拟外键</b>。虚拟外键由 ripgrip 保存，不会更改数据库。代码补全和关系图也会用到它们。</p></section>
 <section id="panels"><h2>值面板和单行详情</h2>
-<p>使用右上角的按钮可以打开两个面板。<b>显示值面板</b>用于查看选中单元格的完整值，其中 JSON 会格式化，图片会直接显示。<b>显示单行详情</b>用于纵向显示选中的行。</p>
+<p>右上角的两个按钮各打开一个面板。<b>显示值面板</b>显示选中单元格的完整值，包括格式化后的 JSON 和图片。<b>显示单行详情</b>从上到下列出选中行的各列。</p>
 <picture><source srcset="images/table-record-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-record.webp" width="660" height="286" alt="第二行的详情" loading="lazy"></picture>
-<p><b>转置</b>用于互换表的行和列。</p></section>
+<p><b>转置</b>互换表的行和列。</p></section>
 <section id="columns"><h2>列</h2>
-<p>拖动列名可移动列。拖动列的边缘可调整宽度，双击边缘可使宽度适应内容。如需固定或隐藏列，请右键单击列名。这些设置按表保存。</p></section>
+<p>拖动列名可以移动列。拖动列的边缘调整宽度，双击边缘则让宽度适应内容。要固定或隐藏列，右键单击列名。ripgrip 为每张表保存这些设置。</p></section>
 <section id="colors"><h2>行颜色</h2>
-<p>右键单击单元格并选择<b>行颜色</b>，可为具有相同值的所有行设置颜色。</p>
+<p>右键单击单元格，选择<b>行颜色</b>，为值相同的行着色。</p>
 <picture><source srcset="images/table-colors-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-colors.webp" width="1060" height="400" alt="按状态设置颜色的订单，以及四个选中的单元格" loading="lazy"></picture>
-<p>如需按数值大小着色，请单击眼睛按钮并选择<b>按大小为数字着色</b>。</p></section>
+<p>要用颜色表示数字的大小，单击眼睛按钮，选择<b>按大小为数字着色</b>。</p></section>
 <section id="totals"><h2>合计</h2>
-<p>选中多个单元格后，工具栏显示单元格的数量、总和、平均值、最小值和最大值。</p></section>
+<p>选中多个单元格后，工具栏显示它们的数量、总和、平均值、最小值和最大值。</p></section>
 <section id="reload"><h2>重新加载</h2><aside><p><kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd></p></aside>
-<p>如需定时重新加载表，请单击眼睛按钮，然后在<b>自动刷新</b>中选择时间间隔。表中有未写入的更改时，不会重新加载。</p></section>
+<p>要定时重新加载表，单击眼睛按钮，在<b>自动刷新</b>中选择间隔。表中有未写入的更改时，ripgrip 不会重新加载。</p></section>
 <footer><a href="debugger.html" rel="prev">调试器</a><a href="editing.html" rel="next">编辑数据</a></footer>
 </main>
 </body>

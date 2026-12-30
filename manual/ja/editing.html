@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>データの編集 – ripgripマニュアル</title>
-<meta name="description" content="変更した内容は、反映するとデータベースに保存されます。">
+<meta name="description" content="変更は、反映した時点でデータベースに保存されます。">
 <link rel="alternate" hreflang="en" href="../editing.html">
 <link rel="alternate" hreflang="de" href="../de/editing.html">
 <link rel="alternate" hreflang="es" href="../es/editing.html">
@@ -53,17 +53,17 @@
 </nav>
 <main id="main-text">
 <section><h1>データの編集</h1>
-<p>変更した内容は、反映するとデータベースに保存されます。</p>
+<p>変更は、反映した時点でデータベースに保存されます。</p>
 <picture><source srcset="images/edit-pending-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-pending.webp" width="660" height="446" alt="変更した行、削除した行、新しい行" loading="lazy"></picture>
-<p>変更したセルは青、削除した行は灰色、新しい行は緑で表示されます。</p></section>
+<p>変更したセルは青、削除した行は灰色、新しい行は緑です。</p></section>
 <section id="cells"><h2>セルの編集</h2>
-<p>セルをダブルクリックするか、セルを選択して<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>キーを押します。次のセルに移動するには、<kbd>Tab</kbd>キーを押します。複数のセルを選択して値を入力すると、選択したすべてのセルに同じ値が入力されます。</p>
+<p>セルをダブルクリックするか、セルを選択して<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>キーを押します。次のセルに移動するには、<kbd>Tab</kbd>キーを押します。複数のセルを選択して値を入力すると、選択したすべてのセルに同じ値が入ります。</p>
 <div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌥⌘N</kbd><kbd class="pc">Ctrl+Alt+N</kbd></td><td>NULLに設定</td></tr><tr><td><kbd class="mac">⌥⌘D</kbd><kbd class="pc">Ctrl+Alt+D</kbd></td><td>列のデフォルト値に設定</td></tr><tr><td><kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>一覧から選択 (外部キー、enum、真偽値)</td></tr><tr><td><kbd class="mac">⇧F2</kbd><kbd class="pc">Shift+F2</kbd></td><td><code>now()</code>などのSQL式を入力</td></tr><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>行を複製</td></tr><tr><td><kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></td><td>選択した行を削除</td></tr><tr><td><kbd class="mac">⌘Z</kbd><kbd class="pc">Ctrl+Z</kbd></td><td>直前の変更を元に戻す</td></tr></tbody></table></div>
 <p>右クリックメニューでは、UUIDを生成したり、セルの値をファイルに保存したり、ファイルから読み込んだりできます。</p></section>
 <section id="paste"><h2>表計算ソフトからの貼り付け</h2>
-<p>Excelなどでセルをコピーし、<kbd class="mac">⌘V</kbd><kbd class="pc">Ctrl+V</kbd>キーを押します。選択したセルを起点として値が貼り付けられます。行が足りない場合は、新しい行が追加されます。</p></section>
+<p>Excelなどでセルをコピーし、<kbd class="mac">⌘V</kbd><kbd class="pc">Ctrl+V</kbd>キーを押します。ripgripは、選択したセルを起点に値を貼り付け、行が足りない場合は新しい行を追加します。</p></section>
 <section id="submit"><h2>変更の反映</h2><aside><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
-<p><b>未反映の変更をプレビュー</b>をクリックすると、実行されるSQLを確認できます。変更を反映するには、緑の矢印をクリックするか、<kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>キーを押します。すべての変更が1つのトランザクションで反映されます。</p>
+<p>実行するSQLを確認するには、<b>未反映の変更をプレビュー</b>をクリックします。変更を反映するには、緑の矢印をクリックするか、<kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>キーを押します。ripgripは、すべての変更を1つのトランザクションで反映します。</p>
 <picture><source srcset="images/edit-preview-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-preview.webp" width="640" height="150" alt="上の変更を反映するSQL文" loading="lazy"></picture>
 <p>データを読み込んだ後にほかのユーザーが同じセルを変更していた場合は、どちらの値を残すかを選択します。</p>
 <picture><source srcset="images/edit-newer-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-newer.webp" width="640" height="155" alt="新しい値が2つあるセル" loading="lazy"></picture>

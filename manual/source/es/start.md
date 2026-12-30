@@ -26,25 +26,25 @@ key: sources
 
 Para abrir un archivo SQLite, arrástrelo a la ventana o ábralo con ripgrip. No es necesario agregar antes un origen de datos.
 
-: Las opciones de SSH y TLS, entre otras, se describen en [Orígenes de datos](data-sources).
+: Encontrará las opciones de SSH y TLS, entre otras, en [Orígenes de datos](data-sources).
 
 ## Abrir una tabla
 
-Expanda el origen de datos en el explorador y haga doble clic en una tabla. Para ordenar las filas por una columna, haga clic en el
-nombre de la columna. Para editar una celda, haga doble clic en ella. Los cambios se guardan en la base de datos al
-[enviarlos](editing#submit).
+Expanda el origen de datos en el explorador y haga doble clic en una tabla. Haga clic en el nombre de una columna para ordenar las filas
+por ella, o doble clic en una celda para editarla. ripgrip guarda los cambios en la base de datos cuando usted los
+[envía](editing#submit).
 
 ## Ejecutar una consulta
 menu: Ejecutar > Ejecutar o enviar
 key: run
 
-Pulse {console.new} para abrir una consola, escriba una consulta y pulse {run}. Se ejecuta la sentencia en la que está el cursor, y
-el resultado se abre debajo de la consola.
+Pulse {console.new} para abrir una consola, escriba una consulta y pulse {run}. ripgrip ejecuta la sentencia en la que está el cursor y
+muestra el resultado debajo de la consola.
 
 ![Una consola con una consulta y su resultado](overview)
 
 ## Buscar una tabla o un comando
 key: go-to commands
 
-Para buscar una tabla, una columna, una consola o un archivo, pulse {go-to} y escriba una parte del nombre. Para buscar un comando o
-un ajuste, pulse {commands}.
+Pulse {go-to} y escriba una parte del nombre para buscar una tabla, una columna, una consola o un archivo. Con {commands} puede buscar
+comandos y ajustes.

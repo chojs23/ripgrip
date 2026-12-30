@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>対応データベース – ripgripマニュアル</title>
-<meta name="description" content="データの閲覧と編集、クエリ、グラフ、エクスポートは、対応しているすべてのデータベースで使用できます。その他の機能の対応状況は、次の表のとおりです。MongoDB、Redis、DynamoDBについては、それぞれのページを参照してください。">
+<meta name="description" content="データの閲覧と編集、クエリ、グラフ、エクスポートは、対応しているすべてのデータベースで使用できます。その他の機能を使用できるデータベースは、次の表で確認できます。MongoDB、Redis、DynamoDBについては、各ページを参照してください。">
 <link rel="alternate" hreflang="en" href="../databases.html">
 <link rel="alternate" hreflang="de" href="../de/databases.html">
 <link rel="alternate" hreflang="es" href="../es/databases.html">
@@ -53,11 +53,11 @@
 </nav>
 <main id="main-text">
 <section><h1>対応データベース</h1>
-<p>データの閲覧と編集、クエリ、グラフ、エクスポートは、対応しているすべてのデータベースで使用できます。その他の機能の対応状況は、次の表のとおりです。<a href="mongodb.html">MongoDB</a>、<a href="redis.html">Redis</a>、<a href="dynamodb.html">DynamoDB</a>については、それぞれのページを参照してください。</p>
+<p>データの閲覧と編集、クエリ、グラフ、エクスポートは、対応しているすべてのデータベースで使用できます。その他の機能を使用できるデータベースは、次の表で確認できます。<a href="mongodb.html">MongoDB</a>、<a href="redis.html">Redis</a>、<a href="dynamodb.html">DynamoDB</a>については、各ページを参照してください。</p>
 <div class="table"><table><thead><tr><th></th><th>PostgreSQL</th><th>CockroachDB</th><th>Redshift</th><th>MySQL、MariaDB</th><th>SQLite</th><th>SQL Server</th></tr></thead><tbody><tr><td><a href="safe-changes.html#undo">実行済みの変更の取り消し</a></td><td>○</td><td>○</td><td></td><td>○</td><td>○</td><td>○</td></tr><tr><td><a href="plans.html#measure">クエリの計測</a></td><td>○</td><td>○</td><td></td><td>○</td><td></td><td>○</td></tr><tr><td><a href="debugger.html">デバッガー</a></td><td>○</td><td></td><td></td><td></td><td></td><td></td></tr><tr><td><a href="schemas.html">ダイアログでのテーブルの変更</a></td><td>○</td><td>○</td><td>一部</td><td>○</td><td>○</td><td>○</td></tr><tr><td><a href="diagrams.html">ER図</a></td><td>○</td><td>○</td><td>○</td><td>○</td><td>○</td><td>○</td></tr><tr><td><a href="compare.html#structure">構造の比較</a></td><td>○</td><td>○</td><td></td><td>○</td><td>○</td><td>○</td></tr><tr><td><a href="import-export.html#dumps">ダンプ</a></td><td>○</td><td>○</td><td></td><td>○</td><td>○</td><td>○</td></tr><tr><td><a href="test-data.html">テストデータ</a></td><td>○</td><td>○</td><td></td><td>○</td><td>○</td><td>○</td></tr><tr><td><a href="search.html#in-data">テーブル内の値の検索</a></td><td>○</td><td>○</td><td>○</td><td>○</td><td>○</td><td>○</td></tr><tr><td><a href="check.html">データベースの診断</a></td><td>○</td><td>○</td><td></td><td>○</td><td>○</td><td>○</td></tr><tr><td><a href="permissions.html">ユーザーと権限</a></td><td>○</td><td>○</td><td></td><td>○</td><td></td><td>○</td></tr><tr><td><a href="status.html#locks">ロック</a></td><td>○</td><td>○</td><td>○</td><td>○</td><td></td><td>○</td></tr><tr><td><a href="data-sources.html#joined">複数のデータソースに対するクエリ</a></td><td>○</td><td>○</td><td>○</td><td>○</td><td>○</td><td>○</td></tr></tbody></table></div></section>
 <section id="versions"><h2>動作確認済みのバージョン</h2>
 <p>PostgreSQL 17、CockroachDB 25.4、MySQL 8.4、MariaDB 10.6と11.8、SQL Server 2022、MongoDB 8、Redis 5～8、DynamoDB Localで動作を確認しています。</p>
-<p>Redshiftには、Redshiftのドキュメントに基づいて対応しています。実際のクラスターでの動作確認は、まだ行っていません。</p></section>
+<p>Redshiftへの対応は、Redshiftのドキュメントをもとに開発したもので、実際のクラスターではまだ動作を確認していません。</p></section>
 <section id="sign-in"><h2>認証方式</h2>
 <p>ユーザー名とパスワードでログインします。サーバーが対応している場合は、証明書も使用できます。SSH接続は、すべてのデータベースで使用できます。Windows認証、Kerberos認証、Microsoft Entra、およびRDSとRedshiftのIAM認証には対応していません。</p></section>
 <footer><a href="shortcuts.html" rel="prev">キーボードショートカット</a><a href="glossary.html" rel="next">用語集</a></footer>

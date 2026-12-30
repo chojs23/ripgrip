@@ -55,21 +55,21 @@
 <section><h1>窗口、标签页和面板</h1>
 </section>
 <section id="tabs"><h2>标签页</h2><aside><p><kbd class="mac">⇧⌘]</kbd><kbd class="pc">Ctrl+Page Down</kbd> <kbd class="mac">⇧⌘[</kbd><kbd class="pc">Ctrl+Page Up</kbd> <kbd class="mac">⌃ Tab</kbd><kbd class="pc">Ctrl+Tab</kbd></p></aside>
-<p>拖动标签页可调整其位置。如需在关闭其他标签页时保留某个标签页，请右键单击该标签页并将其固定。按 <kbd class="mac">⇧⌘T</kbd><kbd class="pc">Ctrl+Shift+T</kbd> 可重新打开最近关闭的标签页。</p>
-<p>按 <kbd class="mac">⌃ Tab</kbd><kbd class="pc">Ctrl+Tab</kbd> 可在最近使用的标签页之间切换。</p>
+<p>拖动标签页可以调整顺序。如果在关闭其他标签页时要保留某个标签页，先右键单击它并将其固定。<kbd class="mac">⇧⌘T</kbd><kbd class="pc">Ctrl+Shift+T</kbd> 重新打开最近关闭的标签页。</p>
+<p>按 <kbd class="mac">⌃ Tab</kbd><kbd class="pc">Ctrl+Tab</kbd> 在最近使用的标签页之间切换。</p>
 <picture><source srcset="images/switcher-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/switcher.webp" width="680" height="190" alt="标签页切换列表，其中有三张表" loading="lazy"></picture>
-<p>启动 ripgrip 时，会恢复上次打开的标签页。</p></section>
+<p>下次启动时，ripgrip 会重新打开上次的标签页。</p></section>
 <section id="splits"><h2>拆分窗口</h2><aside><p>窗口 <i>›</i> 拆分</p></aside>
-<p>将标签页拖到窗口边缘，可在该位置拆分窗口。<b>向右拆分</b>会在左右两侧显示同一个标签页。</p>
+<p>将标签页拖到窗口边缘，ripgrip 会在该处拆分窗口。<b>向右拆分</b>在左右两侧显示同一个标签页。</p>
 <picture><source srcset="images/split-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/split.webp" width="1212" height="420" alt="并排显示的控制台和表" loading="lazy"></picture></section>
 <section id="windows"><h2>在新窗口中打开标签页</h2><aside><p>窗口 <i>›</i> 在新窗口中打开标签页</p><p><kbd class="mac">⇧F4</kbd><kbd class="pc">Shift+F4</kbd></p></aside>
-<p>将标签页拖出窗口，即可在新窗口中打开该标签页。</p></section>
+<p>将标签页拖出窗口，ripgrip 会在新窗口中打开它。</p></section>
 <section id="panels"><h2>面板</h2><aside><p><kbd class="mac">⌘1</kbd><kbd class="pc">Ctrl+1</kbd> <kbd class="mac">⌘2</kbd><kbd class="pc">Ctrl+2</kbd> <kbd class="mac">⌘6</kbd><kbd class="pc">Ctrl+6</kbd> <kbd class="mac">⌘7</kbd><kbd class="pc">Ctrl+7</kbd> <kbd class="mac">⌘8</kbd><kbd class="pc">Ctrl+8</kbd></p></aside>
-<p>使用窗口左右边缘的按钮可打开面板。按 <kbd class="mac">⇧⌘F12</kbd><kbd class="pc">Ctrl+Shift+F12</kbd> 可隐藏所有面板，再按一次可重新显示。</p>
+<p>用窗口左右边缘的按钮打开面板。按 <kbd class="mac">⇧⌘F12</kbd><kbd class="pc">Ctrl+Shift+F12</kbd> 隐藏全部面板，再按一次恢复显示。</p>
 <div class="table"><table><thead><tr><th>面板</th><th>内容</th></tr></thead><tbody><tr><td><b>数据库资源管理器</b></td><td>数据源和表</td></tr><tr><td><b>文件列表</b></td><td>已添加的文件夹</td></tr><tr><td><b>书签</b></td><td>已添加书签的行和标签页</td></tr><tr><td><b>问题</b></td><td>当前脚本中的问题</td></tr><tr><td><b>结构</b></td><td>脚本中的语句，或表的列</td></tr><tr><td><b>数据库输出</b></td><td>输出和查询结果</td></tr><tr><td><b>通知</b></td><td>历史消息</td></tr></tbody></table></div></section>
 <section id="focus"><h2>专注模式和缩放</h2><aside><p>查看 <i>›</i> 专注模式</p></aside>
-<p>在<b>专注模式</b>下，ripgrip 全屏显示，并且只显示标签页。<b>演示模式</b>还会放大所有内容。</p>
-<p>按 <kbd class="mac">⌃⌥=</kbd><kbd class="pc">Alt+Shift+=</kbd> 和 <kbd class="mac">⌃⌥-</kbd><kbd class="pc">Alt+Shift+-</kbd> 可调整整个窗口的显示大小。按 <kbd class="mac">⌃⇧.</kbd><kbd class="pc">Ctrl+Shift+.</kbd> 和 <kbd class="mac">⌃⇧,</kbd><kbd class="pc">Ctrl+Shift+,</kbd> 只调整 SQL 和数据的字号。</p></section>
+<p><b>专注模式</b>只显示标签页，并占满整个屏幕。<b>演示模式</b>在此基础上放大整个界面。</p>
+<p><kbd class="mac">⌃⌥=</kbd><kbd class="pc">Alt+Shift+=</kbd> 和 <kbd class="mac">⌃⌥-</kbd><kbd class="pc">Alt+Shift+-</kbd> 调整整个窗口的显示大小，<kbd class="mac">⌃⇧.</kbd><kbd class="pc">Ctrl+Shift+.</kbd> 和 <kbd class="mac">⌃⇧,</kbd><kbd class="pc">Ctrl+Shift+,</kbd> 只调整 SQL 和数据的字号。</p></section>
 <footer><a href="dynamodb.html" rel="prev">DynamoDB</a><a href="search.html" rel="next">查找</a></footer>
 </main>
 </body>

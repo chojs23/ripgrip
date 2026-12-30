@@ -1,15 +1,15 @@
 # Modification des données
 
-Les modifications sont enregistrées dans la base de données lorsque vous les envoyez.
+ripgrip enregistre vos modifications dans la base de données lorsque vous les envoyez.
 
 ![Une ligne modifiée, une ligne supprimée et une nouvelle ligne](edit-pending)
 
-Les cellules modifiées sont affichées en bleu, les lignes supprimées en gris et les nouvelles lignes en vert.
+Les cellules modifiées sont bleues, les lignes supprimées grises et les nouvelles lignes vertes.
 
 ## Modification des cellules
 
 Double-cliquez sur une cellule, ou sélectionnez-la et appuyez sur {=enter}. Appuyez sur {=tab} pour passer à la cellule suivante. Si vous sélectionnez
-plusieurs cellules et saisissez une valeur, celle-ci est appliquée à toutes les cellules sélectionnées.
+plusieurs cellules et saisissez une valeur, ripgrip l’inscrit dans toutes ces cellules.
 
 | | |
 | --- | --- |
@@ -21,18 +21,18 @@ plusieurs cellules et saisissez une valeur, celle-ci est appliquée à toutes le
 | {data.delete} | Supprimer les lignes sélectionnées |
 | {=secondary-z} | Annuler la dernière modification |
 
-Le menu contextuel permet de générer un UUID, d’enregistrer une cellule dans un fichier ou de la charger depuis un fichier.
+Avec le menu contextuel, vous pouvez générer un UUID, enregistrer une cellule dans un fichier ou la charger depuis un fichier.
 
 ## Collage depuis un tableur
 
-Copiez des cellules dans Excel ou dans un autre programme et appuyez sur {=secondary-v}. Les valeurs sont collées à partir de la cellule sélectionnée.
-S’il n’y a pas assez de lignes, de nouvelles lignes sont ajoutées.
+Copiez des cellules dans Excel ou dans un autre programme et appuyez sur {=secondary-v}. ripgrip remplit la table à partir de la cellule sélectionnée
+et ajoute des lignes s’il en manque.
 
 ## Envoi des modifications
 key: run
 
-Cliquez sur **Aperçu des modifications en attente** pour vérifier le SQL. Cliquez sur la flèche verte ou appuyez sur {run} pour envoyer les
-modifications. Elles sont toutes envoyées dans une seule transaction.
+Cliquez sur **Aperçu des modifications en attente** pour vérifier le SQL. Pour envoyer les modifications, cliquez sur la flèche verte ou appuyez sur
+{run}. ripgrip les envoie toutes dans une seule transaction.
 
 ![Les instructions qui correspondent aux modifications ci-dessus](edit-preview)
 
@@ -50,4 +50,4 @@ Vous ne pouvez pas modifier :
 - les résultats sans la clé primaire de la table
 - les colonnes calculées
 
-Une table sans clé primaire peut être modifiée si ripgrip est en mesure de distinguer ses lignes.
+Vous pouvez modifier une table sans clé primaire si ripgrip peut distinguer ses lignes.

@@ -29,13 +29,13 @@ Si escribe mientras el árbol tiene el foco, la selección pasa al siguiente ele
 ## Elegir bases de datos y esquemas
 where: Clic derecho > Elegir esquemas
 
-El número que aparece junto a una base de datos, por ejemplo “3 de 6”, indica cuántos de sus esquemas se muestran. Haga clic en él para
-elegir los esquemas. Los esquemas del sistema, como `pg_catalog`, `mysql` y `sys`, están en la lista, pero no se muestran de forma
-predeterminada.
+El número que aparece junto a una base de datos, por ejemplo “3 de 6”, indica cuántos de sus esquemas contiene el árbol. Haga clic en él
+para elegir los esquemas. Los esquemas del sistema, como `pg_catalog`, `mysql` y `sys`, están en la lista, pero el árbol no los muestra de
+forma predeterminada.
 
 ![La lista de esquemas de una base de datos](schemas)
 
-Los esquemas que no se muestran tampoco aparecen en [Ir a](search#go-to). Las sugerencias del editor sí los incluyen.
+[Ir a](search#go-to) no encuentra los esquemas ocultos. Las sugerencias del editor sí los incluyen.
 
 ## Opciones de vista
 
@@ -45,5 +45,5 @@ También puede ordenar las columnas por nombre.
 ## Actualizar
 key: reload
 
-ripgrip carga la estructura una vez y la actualiza después de los cambios que se hacen en ripgrip. Para cargar los cambios hechos con
+ripgrip carga la estructura una vez y la actualiza después de los cambios que usted hace en ripgrip. Para cargar los cambios hechos con
 otros programas, haga clic en el explorador y pulse {reload}.

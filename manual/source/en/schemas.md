@@ -4,19 +4,18 @@
 where: Right-click a table > Modify Table
 key: explorer.modify
 
-You can change columns, indexes and foreign keys on separate tabs. The SQL for the changes is shown at the bottom. To create
+The dialog has separate tabs for columns, indexes and foreign keys. At the bottom, you see the SQL for the changes. To create
 a table, right-click a schema and choose **New Table…**. The same dialog opens.
 
 ![A new column, and the statement that adds it](modify-table)
 
-SQLite cannot change every part of an existing table. In this case, ripgrip creates a new table, copies the rows and replaces
+SQLite cannot change every part of an existing table. For such changes, ripgrip creates a new table, copies the rows and replaces
 the old table.
 
 ## Rename, truncate and drop #drop
 key: explorer.rename explorer.drop
 
-ripgrip shows the SQL and asks before it runs. To drop several objects, select all of them first. They are dropped in the
-order that the foreign keys require.
+ripgrip shows the SQL and asks before it runs. To drop several objects, select all of them first. ripgrip drops them in the order that the foreign keys require.
 
 ## Views and routines #routines
 

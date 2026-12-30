@@ -55,12 +55,12 @@
 <section><h1>执行计划</h1>
 </section>
 <section id="explain"><h2>查看执行计划</h2><aside><p>运行 <i>›</i> 查看执行计划</p><p><kbd class="mac">⇧⌘E</kbd><kbd class="pc">Ctrl+Shift+E</kbd></p></aside>
-<p>此命令以树形结构显示光标处语句的执行计划。查询不会执行，因此所有数字都是估算值。</p>
+<p>此命令以树形结构显示光标处语句的执行计划。数据库不会执行查询，因此这些数字都是估算值。</p>
 <picture><source srcset="images/plan-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/plan.webp" width="660" height="314" alt="SQLite 中一条查询的执行计划" loading="lazy"></picture>
-<p>层级最深的步骤最先执行。对于大多数数据库，树中还会显示每个步骤的成本、行数和占比。</p></section>
+<p>层级最深的步骤最先执行。对于大多数数据库，树中还有每个步骤的成本、行数和占比。</p></section>
 <section id="measure"><h2>测量查询</h2>
 <p class="for">PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server</p>
-<p>单击执行计划按钮旁边的箭头，选择<b>运行并测量，然后撤销</b>。ripgrip 会运行语句，测量实际的行数和用时，然后回滚。此功能也可用于 <code>UPDATE</code> 和 <code>DELETE</code>。</p>
+<p>单击执行计划按钮旁边的箭头，选择<b>运行并测量，然后撤销</b>。ripgrip 运行语句，测量行数和用时，最后回滚。<code>UPDATE</code> 和 <code>DELETE</code> 也可以这样测量。</p>
 <p class="note">回滚不会退回已分配的序列值，也不会撤销函数在数据库之外执行的操作。</p></section>
 <footer><a href="editor.html" rel="prev">SQL 编辑器</a><a href="safe-changes.html" rel="next">确认和撤销更改</a></footer>
 </main>

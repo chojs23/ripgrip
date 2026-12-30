@@ -1,6 +1,6 @@
 # Query console
 
-You write and run SQL in a console. Each console belongs to a data source. The text is saved automatically.
+You write and run SQL in a console. Each console belongs to a data source. ripgrip saves the text automatically.
 
 ![A console after three statements, one of them with an error](console-ran)
 
@@ -10,7 +10,7 @@ key: run
 
 {run} runs the statement at the caret, or the selected text. The statement that will run has a green frame.
 
-After the statement has run, its status is shown in front of it and the elapsed time after it. If a statement fails, hover
+After a run, the status appears in front of the statement and the elapsed time after it. If a statement fails, hover
 over the status icon to read the error. The status and the time disappear when you edit the statement.
 
 If the caret is in a subquery, ripgrip asks which part to run.
@@ -24,8 +24,7 @@ To stop a query, click the square button beside the green arrow.
 
 ## Results
 
-The result of each query opens in a tab below the console. The tab is named after the table. To use another name, write a
-comment above the query.
+The result of each query opens in a tab below the console. The tab has the name of the table. To use another name, write a comment above the query.
 
 ```sql
 -- Best customers since July
@@ -35,7 +34,7 @@ comment above the query.
 > GROUP BY customer_id;|>
 ```
 
-When you run the query again, the result is replaced. To keep a result, right-click its tab and choose **Pin Tab**. **Open in
+Running the query again replaces the result. To keep a result, right-click its tab and choose **Pin Tab**. **Open in
 New Tab** moves the result to its own tab, and **Compare With…** compares it with another result.
 
 If a query reads from one table and the result includes the primary key, you can [edit](editing) the rows.
@@ -43,14 +42,14 @@ If a query reads from one table and the result includes the primary key, you can
 ## Results below statements #below
 menu: Run > Results Below Their Statements
 
-With this option, up to 10 rows of each result are shown directly below the statement. To show the result in the panel
+With this option, ripgrip shows up to 10 rows of each result below the statement. To show the result in the panel
 instead, click the button in its corner.
 
 ![Two queries, each with its result below it](console-below)
 
 ## Transactions
 
-With **Tx: Auto**, each statement is committed immediately. With **Tx: Manual**, you commit with the check mark button and
+With **Tx: Auto**, ripgrip commits each statement after it runs. With **Tx: Manual**, you commit with the check mark button and
 roll back with the arrow button beside it. If you leave a transaction open, ripgrip shows a reminder.
 
 ## Session and schema
@@ -62,19 +61,18 @@ Consoles with the same session share temporary tables and transactions.
 
 ## Parameters
 
-If a query contains `:name`, `?` or `$1`, ripgrip asks for the values when you run it. The values from the last run are
-filled in.
+If a query contains `:name`, `?` or `$1`, ripgrip asks for the values when you run it. It fills in the values from the last run.
 
 ![Two parameters, and the query with their values](console-parameters)
 
-Quotes are added automatically. To enter an expression such as `now()`, tick **SQL**. If you use another format such as
+ripgrip adds the quotes. To enter an expression such as `now()`, tick **SQL**. If you use another format such as
 `${name}`, add an example of it in the settings.
 
 ## History
 menu: Run > Query History
 key: history
 
-The history lists all queries that were run on the data source, with the latest first. Press {=enter} to insert a query into
+The history lists the queries that you ran on the data source, latest first. Press {=enter} to insert a query into
 the console.
 
 ![Earlier queries, and a preview of the selected one](console-history)

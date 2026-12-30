@@ -4,17 +4,17 @@
 menu: Archivo > Abrir archivo SQL
 key: file.open file.save
 
-Puede arrastrar un archivo a la ventana o abrirlo desde la línea de comandos o el administrador de archivos. El origen de datos del archivo
-se elige en la parte superior derecha.
+Puede arrastrar un archivo a la ventana o abrirlo desde la línea de comandos o el administrador de archivos. Elija el origen de datos del
+archivo en la parte superior derecha.
 
 Si otro programa modifica el archivo, ripgrip lo recarga. Si usted también lo ha modificado, ripgrip pregunta qué versión desea conservar.
 
-La codificación y los saltos de línea se muestran en la barra de estado. Haga clic en ellos para cambiarlos.
+La barra de estado muestra la codificación y los saltos de línea. Haga clic en ellos para cambiarlos.
 
 ## Carpetas
 menu: Archivo > Agregar carpeta
 
-Las carpetas agregadas se muestran en el panel **Archivos**. En él puede crear, renombrar y eliminar archivos.
+Las carpetas agregadas aparecen en el panel **Archivos**. Allí puede crear, renombrar y eliminar archivos.
 
 ## Versiones anteriores
 menu: Editar > Versiones anteriores

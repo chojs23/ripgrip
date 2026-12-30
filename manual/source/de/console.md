@@ -1,6 +1,6 @@
 # Abfragekonsole
 
-In einer Konsole schreiben Sie SQL und führen es aus. Jede Konsole gehört zu einer Datenquelle. Der Text wird automatisch gespeichert.
+In einer Konsole schreiben Sie SQL und führen es aus. Jede Konsole gehört zu einer Datenquelle. ripgrip speichert den Text automatisch.
 
 ![Eine Konsole nach drei Anweisungen, eine davon mit Fehler](console-ran)
 
@@ -8,21 +8,21 @@ In einer Konsole schreiben Sie SQL und führen es aus. Jede Konsole gehört zu e
 menu: Ausführen > Ausführen oder übernehmen
 key: run
 
-{run} führt die Anweisung am Cursor oder den ausgewählten Text aus. Die Anweisung, die ausgeführt wird, ist grün umrahmt.
+{run} führt die Anweisung am Cursor oder den ausgewählten Text aus. Ein grüner Rahmen zeigt vorher, welche Anweisung das ist.
 
-Nach der Ausführung wird vor der Anweisung ihr Status und dahinter die Ausführungszeit angezeigt. Wenn eine Anweisung fehlgeschlagen ist, zeigen Sie mit der Maus auf das Statussymbol, um die Fehlermeldung zu lesen. Sobald Sie die Anweisung bearbeiten, werden Status und Ausführungszeit ausgeblendet.
+Nach der Ausführung steht der Status vor der Anweisung und die Ausführungszeit dahinter. Ist eine Anweisung fehlgeschlagen, zeigen Sie mit der Maus auf das Statussymbol, um den Fehler zu lesen. Status und Zeit verschwinden, sobald Sie die Anweisung bearbeiten.
 
-Steht der Cursor in einer Unterabfrage, können Sie auswählen, welcher Teil ausgeführt wird.
+Steht der Cursor in einer Unterabfrage, fragt ripgrip, welchen Teil es ausführen soll.
 
 ![Auswahl zwischen der Unterabfrage und der ganzen Anweisung](console-choose)
 
-Wenn immer derselbe Teil ausgeführt werden soll, legen Sie ihn unter **Einstellungen** > **SQL-Editor** fest. Zur Auswahl stehen die ganze Anweisung, die innerste Abfrage, alles ab dem Cursor und der ganze Text.
+Unter **Einstellungen** > **SQL-Editor** können Sie festlegen, dass ripgrip immer denselben Teil ausführt: die ganze Anweisung, die innerste Abfrage, alles ab dem Cursor oder den ganzen Text.
 
 Um eine Abfrage zu stoppen, klicken Sie auf die quadratische Schaltfläche neben dem grünen Pfeil.
 
 ## Ergebnisse
 
-Das Ergebnis jeder Abfrage wird in einem Tab unter der Konsole geöffnet. Der Tab trägt den Namen der Tabelle. Wenn Sie einen anderen Namen verwenden möchten, schreiben Sie einen Kommentar über die Abfrage.
+Jedes Ergebnis erscheint in einem eigenen Tab unter der Konsole. Der Tab trägt den Namen der Tabelle. Für einen anderen Namen schreiben Sie einen Kommentar über die Abfrage.
 
 ```sql
 -- Beste Kunden seit Juli
@@ -32,40 +32,40 @@ Das Ergebnis jeder Abfrage wird in einem Tab unter der Konsole geöffnet. Der Ta
 > GROUP BY customer_id;|>
 ```
 
-Wenn Sie die Abfrage erneut ausführen, wird das Ergebnis ersetzt. Um ein Ergebnis zu behalten, klicken Sie mit der rechten Maustaste auf seinen Tab und wählen Sie **Tab anheften**. **In neuem Tab öffnen** verschiebt das Ergebnis in einen eigenen Tab, und **Vergleichen mit** vergleicht es mit einem anderen Ergebnis.
+Wenn Sie die Abfrage erneut ausführen, ersetzt das neue Ergebnis das alte. Um ein Ergebnis zu behalten, klicken Sie mit der rechten Maustaste auf seinen Tab und wählen Sie **Tab anheften**. **In neuem Tab öffnen** verschiebt das Ergebnis in einen eigenen Tab, und **Vergleichen mit** vergleicht es mit einem anderen Ergebnis.
 
 Liest eine Abfrage nur aus einer Tabelle und enthält das Ergebnis den Primärschlüssel, können Sie die Zeilen [bearbeiten](editing).
 
 ## Ergebnisse unter den Anweisungen
 menu: Ausführen > Ergebnisse unter den Anweisungen
 
-Mit dieser Option werden bis zu 10 Zeilen jedes Ergebnisses direkt unter der Anweisung angezeigt. Um das Ergebnis stattdessen im Panel anzuzeigen, klicken Sie auf die Schaltfläche in der Ecke des Ergebnisses.
+Mit dieser Option zeigt ripgrip bis zu 10 Zeilen jedes Ergebnisses unter der Anweisung an. Die Schaltfläche in der Ecke öffnet das Ergebnis stattdessen im Panel.
 
 ![Zwei Abfragen, jeweils mit dem Ergebnis darunter](console-below)
 
 ## Transaktionen
 
-Bei **Tx: Auto** wird jede Anweisung sofort committet. Bei **Tx: Manuell** führen Sie den Commit mit dem Häkchensymbol und das Rollback mit dem Pfeilsymbol daneben aus. Wenn eine Transaktion offen bleibt, zeigt ripgrip eine Erinnerung an.
+Bei **Tx: Auto** committet ripgrip jede Anweisung nach der Ausführung. Bei **Tx: Manuell** committen Sie mit dem Häkchensymbol und rollen mit dem Pfeilsymbol daneben zurück. Wenn Sie eine Transaktion offen lassen, erinnert ripgrip Sie daran.
 
 ## Sitzung und Schema
 
-Das Standardschema wählen Sie in der Liste oben rechts aus. Es kann auch mit `USE` und `SET search_path` geändert werden.
+Das Standardschema wählen Sie in der Liste oben rechts aus. `USE` und `SET search_path` ändern es ebenfalls.
 
-Klicken Sie auf den Namen der Datenquelle, um die Konsole mit einer anderen Datenquelle oder mit der Sitzung einer anderen Konsole zu verwenden. Konsolen mit derselben Sitzung nutzen dieselben temporären Tabellen und Transaktionen.
+Klicken Sie auf den Namen der Datenquelle, um die Konsole mit einer anderen Datenquelle oder mit der Sitzung einer anderen Konsole zu verwenden. Konsolen mit derselben Sitzung teilen sich temporäre Tabellen und Transaktionen.
 
 ## Parameter
 
-Wenn eine Abfrage `:name`, `?` oder `$1` enthält, geben Sie die Werte beim Ausführen ein. Die Werte der letzten Ausführung sind bereits eingetragen.
+Enthält eine Abfrage `:name`, `?` oder `$1`, fragt ripgrip beim Ausführen nach den Werten. Die Werte der letzten Ausführung sind schon eingetragen.
 
 ![Zwei Parameter und die Abfrage mit den eingesetzten Werten](console-parameters)
 
-Anführungszeichen werden automatisch hinzugefügt. Um einen Ausdruck wie `now()` einzugeben, aktivieren Sie **SQL**. Wenn Sie eine andere Schreibweise wie `${name}` verwenden, fügen Sie in den Einstellungen ein Beispiel dafür hinzu.
+ripgrip setzt die Anführungszeichen selbst. Um einen Ausdruck wie `now()` einzugeben, aktivieren Sie **SQL**. Wenn Sie eine andere Schreibweise wie `${name}` verwenden, fügen Sie in den Einstellungen ein Beispiel dafür hinzu.
 
 ## Abfrageverlauf
 menu: Ausführen > Abfrageverlauf
 key: history
 
-Der Verlauf enthält alle Abfragen, die auf der Datenquelle ausgeführt wurden. Die neuesten stehen am Anfang der Liste. Mit {=enter} fügen Sie eine Abfrage in die Konsole ein.
+Der Verlauf listet die Abfragen auf, die Sie auf der Datenquelle ausgeführt haben, die neueste zuerst. Mit {=enter} fügen Sie eine Abfrage in die Konsole ein.
 
 ![Frühere Abfragen und eine Vorschau der ausgewählten Abfrage](console-history)
 

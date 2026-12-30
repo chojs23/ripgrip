@@ -63,8 +63,8 @@
 <p>コンソールでは、PartiQLを使用します。</p>
 <pre><code><span class="frame"><span class="k">SELECT</span> * <span class="k">FROM</span> <span class="s">"orders"</span>
 <span class="k">WHERE</span> customer = <span class="s">'ada@example.com'</span>;<i class="caret"></i></span></code></pre>
-<p>条件にテーブルまたはインデックスのキーが含まれていない場合は、テーブル全体が読み取られます。AWSの料金は、読み取られたすべてのデータに対して発生します。</p>
-<p>テーブルのサイズ、インデックス、キャパシティは、<a href="status.html">サーバーの状態</a>に表示されます。</p></section>
+<p>条件にテーブルまたはインデックスのキーがない場合、DynamoDBはテーブル全体を読み取ります。AWSの料金は、読み取ったすべてのデータに対して発生します。</p>
+<p>テーブルのサイズ、インデックス、キャパシティは、<a href="status.html">サーバーの状態</a>で確認できます。</p></section>
 <footer><a href="redis.html" rel="prev">Redis</a><a href="window.html" rel="next">ウィンドウ、タブ、パネル</a></footer>
 </main>
 </body>

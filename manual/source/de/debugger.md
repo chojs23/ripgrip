@@ -5,13 +5,13 @@ Mit dem Debugger können Sie Funktionen, Prozeduren und Trigger in PL/pgSQL zeil
 ## Voraussetzungen
 for: PostgreSQL
 
-Auf dem Server muss die Erweiterung `pldbgapi` installiert sein. Für die Installation sind in der Regel Superuser-Rechte erforderlich.
+Der Server braucht die Erweiterung `pldbgapi`. Auf den meisten Servern benötigen Sie Superuser-Rechte, um sie zu installieren.
 
 ```sql
 CREATE EXTENSION pldbgapi;
 ```
 
-Die Erweiterung ist in den meisten Installationsprogrammen für PostgreSQL enthalten. Die meisten Cloud-Datenbanken unterstützen sie nicht.
+Die meisten Installationsprogramme für PostgreSQL enthalten die Erweiterung. Cloud-Datenbanken unterstützen sie meist nicht.
 
 ## Routine debuggen
 where: Rechtsklick auf eine Routine > Debuggen
@@ -21,7 +21,7 @@ key: debug.resume
 2. Prüfen Sie das SQL, das die Routine aufruft, und tragen Sie die Argumente ein. Bei einem Trigger geben Sie eine Anweisung ein, die ihn auslöst.
 3. Drücken Sie {debug.resume}.
 
-Die Routine hält am ersten Haltepunkt an. Unten werden die Variablen und die Aufrufliste angezeigt. Die Werte der Variablen können Sie ändern.
+Die Routine hält am ersten Haltepunkt an. Unter dem Code sehen Sie die Variablen und die Aufrufliste. Die Werte der Variablen können Sie ändern.
 
 | | |
 | --- | --- |
@@ -32,6 +32,6 @@ Die Routine hält am ersten Haltepunkt an. Unten werden die Variablen und die Au
 | {debug.resume} | Bis zum nächsten Haltepunkt ausführen |
 | {debug.stop} | Debugging stoppen |
 
-Wenn Sie **Änderungen am Ende zurückrollen** aktivieren, werden alle Änderungen der Routine zurückgerollt.
+Wenn Sie **Änderungen am Ende zurückrollen** aktivieren, rollt ripgrip alle Änderungen der Routine zurück.
 
-: Record-Variablen werden nicht angezeigt. Prozeduren, die `COMMIT` enthalten, können mit dieser Option nicht ausgeführt werden.
+: Record-Variablen zeigt der Debugger nicht an. Prozeduren, die `COMMIT` enthalten, können Sie mit dieser Option nicht ausführen.

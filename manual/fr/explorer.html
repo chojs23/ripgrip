@@ -56,22 +56,22 @@
 <p>L’explorateur affiche les tables, les colonnes, les clés, les index et les routines de chaque source de données sous forme d’arborescence.</p>
 <picture><source srcset="images/explorer-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/explorer.webp" width="294" height="560" alt="Une table et ses colonnes dans l’explorateur" loading="lazy"></picture></section>
 <section id="open-objects"><h2>Ouverture des objets</h2><aside><p><kbd class="mac">⌘1</kbd><kbd class="pc">Ctrl+1</kbd></p></aside>
-<p>Double-cliquez sur une table ou appuyez sur <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> pour ouvrir ses données. Appuyez sur <kbd class="mac">⇧↩</kbd><kbd class="pc">Shift+Enter</kbd> pour l’ouvrir à côté de l’onglet actuel, ou sur <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> pour afficher le SQL qui la crée.</p>
-<p>Toutes les autres commandes se trouvent dans le menu contextuel.</p>
+<p>Double-cliquez sur une table ou appuyez sur <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> pour ouvrir ses données. Avec <kbd class="mac">⇧↩</kbd><kbd class="pc">Shift+Enter</kbd>, la table s’ouvre à côté de l’onglet actuel. <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> affiche le SQL qui la crée.</p>
+<p>Les autres commandes se trouvent dans le menu contextuel.</p>
 <picture><source srcset="images/table-menu-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-menu.webp" width="440" height="640" alt="Le menu contextuel d’une table" loading="lazy"></picture>
 <p><b>Nouvelle instruction</b> crée une instruction <code>SELECT</code>, <code>INSERT</code> ou <code>UPDATE</code> avec toutes les colonnes. Vous pouvez aussi faire glisser des tables et des colonnes dans une console pour y insérer leur nom.</p></section>
 <section id="filter"><h2>Filtre</h2><aside><p><kbd class="mac">⌘F</kbd><kbd class="pc">Ctrl+F</kbd></p></aside>
 <p>Appuyez sur <kbd class="mac">⌘F</kbd><kbd class="pc">Ctrl+F</kbd> et saisissez une partie d’un nom. L’arborescence n’affiche que les éléments correspondants.</p>
 <picture><source srcset="images/explorer-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/explorer-filter.webp" width="294" height="180" alt="Le filtre avec le texte cust" loading="lazy"></picture>
-<p>Si vous tapez du texte lorsque l’arborescence a le focus, la sélection passe à l’élément correspondant suivant sans que l’arborescence soit filtrée.</p></section>
+<p>Si vous tapez du texte lorsque l’arborescence a le focus, ripgrip sélectionne l’élément correspondant suivant sans filtrer l’arborescence.</p></section>
 <section id="choose-schemas"><h2>Choix des bases de données et des schémas</h2><aside><p>Clic droit <i>›</i> Choisir les schémas</p></aside>
-<p>Le nombre affiché à côté d’une base de données, par exemple « 3 sur 6 », indique combien de ses schémas sont affichés. Cliquez dessus pour choisir les schémas. Les schémas système tels que <code>pg_catalog</code>, <code>mysql</code> et <code>sys</code> figurent dans la liste, mais ne sont pas affichés par défaut.</p>
+<p>À côté d’une base de données, un nombre tel que « 3 sur 6 » indique combien de ses schémas figurent dans l’arborescence. Cliquez dessus pour choisir les schémas. La liste contient aussi les schémas système tels que <code>pg_catalog</code>, <code>mysql</code> et <code>sys</code>, que l’arborescence n’affiche pas par défaut.</p>
 <picture><source srcset="images/schemas-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/schemas.webp" width="440" height="344" alt="La liste des schémas d’une base de données" loading="lazy"></picture>
-<p>Les schémas masqués n’apparaissent pas non plus dans <a href="search.html#go-to">Aller à</a>. La complétion continue de les proposer.</p></section>
+<p><a href="search.html#go-to">Aller à</a> ne trouve pas les schémas que vous masquez. La complétion continue de les proposer.</p></section>
 <section id="view-options"><h2>Options d’affichage</h2>
 <p>Cliquez sur le bouton en forme d’œil pour afficher ou masquer les dossiers des tables et des colonnes, les dossiers vides, les types et les commentaires, ou pour trier les colonnes par nom.</p></section>
 <section id="refresh"><h2>Actualisation</h2><aside><p><kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd></p></aside>
-<p>ripgrip charge la structure une fois et la met à jour après les modifications que vous effectuez dans ripgrip. Pour charger les modifications effectuées ailleurs, cliquez dans l’explorateur et appuyez sur <kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd>.</p></section>
+<p>ripgrip charge la structure une fois, puis la met à jour lorsque vous la modifiez dans ripgrip. Pour charger les modifications faites ailleurs, cliquez dans l’explorateur et appuyez sur <kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd>.</p></section>
 <footer><a href="data-sources.html" rel="prev">Sources de données</a><a href="console.html" rel="next">Console de requêtes</a></footer>
 </main>
 </body>

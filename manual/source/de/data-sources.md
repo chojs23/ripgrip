@@ -8,11 +8,11 @@ Eine Datenquelle ist eine gespeicherte Verbindung zu einer Datenbank.
 menu: Datei > Datenquellen
 key: sources
 
-Klicken Sie auf **+** und wählen Sie den Datenbanktyp aus. Wenn Sie eine Verbindungs-URL haben, fügen Sie sie in das Feld **URL** ein. Die übrigen Felder werden dann automatisch ausgefüllt. JDBC-URLs und `mongodb+srv`-URLs werden ebenfalls unterstützt.
+Klicken Sie auf **+** und wählen Sie den Datenbanktyp aus. Wenn Sie eine Verbindungs-URL haben, fügen Sie sie in das Feld **URL** ein, und ripgrip füllt die übrigen Felder aus. Das funktioniert auch mit JDBC-URLs und `mongodb+srv`-URLs.
 
-Passwörter werden im Schlüsselbund des Systems gespeichert. Unter macOS ist das der Schlüsselbund, unter Windows die Anmeldeinformationsverwaltung und unter Linux GNOME Keyring oder KWallet. Wenn Sie **Passwörter im Schlüsselbund des Systems speichern** deaktivieren, müssen Sie das Passwort nach jedem Start erneut eingeben.
+ripgrip speichert Passwörter im Schlüsselbund des Systems. Unter Windows ist das die Anmeldeinformationsverwaltung, unter Linux GNOME Keyring oder KWallet. Wenn Sie **Passwörter im Schlüsselbund des Systems speichern** deaktivieren, fragt ripgrip das Passwort nach jedem Start ab.
 
-Jeder Datenquelle können Sie eine Farbe zuweisen. Damit wird alles gekennzeichnet, was zu der Datenquelle gehört. Sie können beispielsweise Rot für Produktionsdatenbanken verwenden.
+Sie können jeder Datenquelle eine Farbe geben. Alles, was zu der Datenquelle gehört, trägt diese Farbe. Für Produktionsdatenbanken können Sie zum Beispiel Rot verwenden.
 
 ## SSH und TLS
 
@@ -20,13 +20,13 @@ Wenn die Datenbank nur über einen anderen Server erreichbar ist, geben Sie dies
 
 ![Die Seite „SSH/TLS“](source-ssh)
 
-Wenn Sie die Felder für den SSH-Port und den lokalen Port leer lassen, werden die Ports automatisch gewählt.
+Wenn Sie den SSH-Port oder den lokalen Port leer lassen, wählt ripgrip einen Port.
 
-Unter **TLS** legen Sie fest, wie die Verbindung verschlüsselt und ob das Zertifikat des Servers geprüft wird. Außerdem können Sie ein CA-Zertifikat, ein Clientzertifikat und einen Clientschlüssel angeben. Schlüssel mit Passphrase werden nicht unterstützt.
+Unter **TLS** wählen Sie die Art der Verschlüsselung und ob ripgrip das Zertifikat des Servers prüft. Sie können auch ein CA-Zertifikat, ein Clientzertifikat und einen Clientschlüssel angeben. Schlüssel mit Passphrase unterstützt ripgrip nicht.
 
 ## Optionen
 
-Die Optionen gelten jeweils für eine einzelne Datenquelle.
+Die Optionen gelten für eine einzelne Datenquelle.
 
 ![Die Seite „Optionen“](source-options)
 
@@ -34,25 +34,25 @@ Die Optionen gelten jeweils für eine einzelne Datenquelle.
 | --- | --- |
 | **Schreibgeschützt** | Blockiert alle Anweisungen, die Daten oder die Struktur ändern |
 | **Vor Änderungen fragen** | Zeigt jede Änderung an und führt sie erst nach Ihrer Bestätigung aus |
-| **Transaktionen** | Legt fest, ob Anweisungen automatisch oder manuell committet werden |
-| **Zeitlimit für Verbindung** | Legt fest, wie lange auf einen Server gewartet wird, der nicht antwortet |
-| **Zeitlimit** | Stoppt Abfragen, die länger dauern. Gilt nicht für Exporte und Importe |
+| **Transaktionen** | Legt fest, ob ripgrip jede Anweisung committet oder Sie selbst committen |
+| **Zeitlimit für Verbindung** | Zeit, die ripgrip auf einen Server wartet, der nicht antwortet |
+| **Zeitlimit** | Stoppt Abfragen, die länger dauern. Für Exporte und Importe gilt es nicht |
 | **Verbindung halten** | Sendet in regelmäßigen Abständen eine Abfrage, damit Firewalls die Verbindung nicht trennen |
-| **Automatisch trennen** | Trennt die Verbindung, wenn sie für die eingestellte Zeit nicht verwendet wurde |
-| **Zeitzone** | Legt fest, in welcher Zeitzone Zeiten angezeigt werden |
-| **Start-SQL** | Wird zu Beginn jeder Sitzung ausgeführt, zum Beispiel `SET ROLE reader` |
+| **Automatisch trennen** | Trennt die Verbindung nach der eingestellten Zeit ohne Nutzung |
+| **Zeitzone** | Zeitzone für die Anzeige von Zeiten |
+| **Start-SQL** | SQL, das zu Beginn jeder Sitzung läuft, zum Beispiel `SET ROLE reader` |
 
-: Der Schreibschutz verhindert versehentliche Änderungen. Um Änderungen vollständig auszuschließen, verwenden Sie einen Datenbankbenutzer ohne Schreibrechte. Start-SQL wird unverschlüsselt gespeichert. Geben Sie dort keine Passwörter ein.
+: Der Schreibschutz verhindert versehentliche Änderungen. Um alle Änderungen zu blockieren, verwenden Sie einen Datenbankbenutzer ohne Schreibrechte. ripgrip speichert Start-SQL unverschlüsselt. Geben Sie dort keine Passwörter ein.
 
 ## Mehrere Datenbanken auf einem Server
 
-Wenn ein Server mit PostgreSQL oder SQL Server mehrere Datenbanken enthält, benötigen Sie dafür nur eine Datenquelle. Welche Datenbanken angezeigt werden, wählen Sie [im Explorer](explorer#choose-schemas) aus.
+Für einen Server mit PostgreSQL oder SQL Server brauchen Sie nur eine Datenquelle, auch wenn er mehrere Datenbanken enthält. Welche davon Sie sehen möchten, wählen Sie [im Explorer](explorer#choose-schemas) aus.
 
 ## Mehrere Datenquellen gemeinsam abfragen
 where: + > Mehrere Datenquellen
 for: SQL-Datenbanken, nur Lesezugriff
 
-Eine verbundene Datenquelle liest aus anderen Datenquellen. In einer Abfrage können Sie dadurch Tabellen aus allen diesen Datenquellen verwenden.
+Eine verbundene Datenquelle liest aus anderen Datenquellen. So kann eine Abfrage Tabellen aus allen verwenden.
 
 ```sql
 > SELECT c.name, l.level
@@ -62,17 +62,17 @@ Eine verbundene Datenquelle liest aus anderen Datenquellen. In einer Abfrage kö
 
 ![Eine verbundene Datenquelle namens „all“ und eine Abfrage über zwei Datenbanken](joined)
 
-Geben Sie vor dem Namen der Tabelle den Namen der Datenquelle an. Wenn für eine MySQL-Datenquelle keine Datenbank festgelegt ist, schreiben Sie `crm.db.table`.
+Schreiben Sie den Namen der Datenquelle vor den Namen der Tabelle. Hat eine MySQL-Datenquelle keine festgelegte Datenbank, schreiben Sie `crm.db.table`.
 
-: Bedingungen, die sich nur auf eine Tabelle beziehen, werden auf deren Server ausgewertet. Aus jeder Tabelle werden höchstens 2.000.000 Zeilen geladen. Dezimalzahlen werden in Gleitkommazahlen umgewandelt.
+: Bedingungen, die nur eine Tabelle betreffen, wertet der Server dieser Tabelle aus. ripgrip lädt aus jeder Tabelle höchstens 2.000.000 Zeilen und wandelt Dezimalzahlen in Gleitkommazahlen um.
 
 ## Datenbanken in AWS
 where: + > In AWS-Konto suchen
 
-Wählen Sie ein AWS-Profil und die Regionen aus, die durchsucht werden sollen. ripgrip listet die gefundenen Datenbanken von RDS, Aurora, ElastiCache und DynamoDB auf und fügt die ausgewählten als Datenquellen hinzu. Passwörter und SSH-Server stellt AWS nicht bereit. Geben Sie diese selbst ein.
+Wählen Sie ein AWS-Profil und die Regionen für die Suche aus. ripgrip listet die gefundenen Datenbanken von RDS, Aurora, ElastiCache und DynamoDB auf und fügt die ausgewählten als Datenquellen hinzu. Passwörter und SSH-Server liefert AWS nicht. Diese geben Sie selbst ein.
 
 ## Ordner und Reihenfolge
 
-Mit der Schaltfläche **+** im Explorer können Sie auch Ordner erstellen. Ziehen Sie eine Datenquelle in einen Ordner, oder ziehen Sie sie nach oben oder unten, um die Reihenfolge zu ändern.
+Ordner erstellen Sie mit der Schaltfläche **+** im Explorer. Ziehen Sie eine Datenquelle in einen Ordner, oder ziehen Sie sie nach oben oder unten, um die Reihenfolge zu ändern.
 
-Um eine Datenquelle weiterzugeben, wählen Sie sie aus und drücken Sie {=secondary-c}. Die andere Person kann den kopierten Text in ihren Explorer einfügen. Das Passwort ist in dem Text nicht enthalten.
+Um eine Datenquelle weiterzugeben, wählen Sie sie aus und drücken Sie {=secondary-c}. Die andere Person kann den kopierten Text in ihren Explorer einfügen. Der Text enthält kein Passwort.

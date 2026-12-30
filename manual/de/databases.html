@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Unterstützte Datenbanken – ripgrip-Handbuch</title>
-<meta name="description" content="Daten können Sie bei allen unterstützten Datenbanken anzeigen, abfragen, bearbeiten, als Diagramm darstellen und exportieren. Die Tabelle zeigt, für welche Datenbanken die übrigen Funktionen verfügbar sind. MongoDB, Redis und DynamoDB werden auf eigenen Seiten beschrieben.">
+<meta name="description" content="Daten können Sie bei allen unterstützten Datenbanken anzeigen, abfragen, bearbeiten, als Diagramm darstellen und exportieren. Die Tabelle zeigt, für welche Datenbanken die übrigen Funktionen verfügbar sind. MongoDB, Redis und DynamoDB haben eigene Seiten.">
 <link rel="alternate" hreflang="en" href="../databases.html">
 <link rel="alternate" hreflang="es" href="../es/databases.html">
 <link rel="alternate" hreflang="fr" href="../fr/databases.html">
@@ -53,13 +53,13 @@
 </nav>
 <main id="main-text">
 <section><h1>Unterstützte Datenbanken</h1>
-<p>Daten können Sie bei allen unterstützten Datenbanken anzeigen, abfragen, bearbeiten, als Diagramm darstellen und exportieren. Die Tabelle zeigt, für welche Datenbanken die übrigen Funktionen verfügbar sind. <a href="mongodb.html">MongoDB</a>, <a href="redis.html">Redis</a> und <a href="dynamodb.html">DynamoDB</a> werden auf eigenen Seiten beschrieben.</p>
+<p>Daten können Sie bei allen unterstützten Datenbanken anzeigen, abfragen, bearbeiten, als Diagramm darstellen und exportieren. Die Tabelle zeigt, für welche Datenbanken die übrigen Funktionen verfügbar sind. <a href="mongodb.html">MongoDB</a>, <a href="redis.html">Redis</a> und <a href="dynamodb.html">DynamoDB</a> haben eigene Seiten.</p>
 <div class="table"><table><thead><tr><th></th><th>PostgreSQL</th><th>CockroachDB</th><th>Redshift</th><th>MySQL, MariaDB</th><th>SQLite</th><th>SQL Server</th></tr></thead><tbody><tr><td><a href="safe-changes.html#undo">Ausgeführte Änderungen zurücknehmen</a></td><td>ja</td><td>ja</td><td></td><td>ja</td><td>ja</td><td>ja</td></tr><tr><td><a href="plans.html#measure">Gemessene Ausführungspläne</a></td><td>ja</td><td>ja</td><td></td><td>ja</td><td></td><td>ja</td></tr><tr><td><a href="debugger.html">Debugger</a></td><td>ja</td><td></td><td></td><td></td><td></td><td></td></tr><tr><td><a href="schemas.html">Tabellen im Dialog ändern</a></td><td>ja</td><td>ja</td><td>teilweise</td><td>ja</td><td>ja</td><td>ja</td></tr><tr><td><a href="diagrams.html">ER-Diagramme</a></td><td>ja</td><td>ja</td><td>ja</td><td>ja</td><td>ja</td><td>ja</td></tr><tr><td><a href="compare.html#structure">Struktur vergleichen</a></td><td>ja</td><td>ja</td><td></td><td>ja</td><td>ja</td><td>ja</td></tr><tr><td><a href="import-export.html#dumps">Dumps</a></td><td>ja</td><td>ja</td><td></td><td>ja</td><td>ja</td><td>ja</td></tr><tr><td><a href="test-data.html">Testdaten</a></td><td>ja</td><td>ja</td><td></td><td>ja</td><td>ja</td><td>ja</td></tr><tr><td><a href="search.html#in-data">In Daten suchen</a></td><td>ja</td><td>ja</td><td>ja</td><td>ja</td><td>ja</td><td>ja</td></tr><tr><td><a href="check.html">Datenbankprüfung</a></td><td>ja</td><td>ja</td><td></td><td>ja</td><td>ja</td><td>ja</td></tr><tr><td><a href="permissions.html">Benutzer und Berechtigungen</a></td><td>ja</td><td>ja</td><td></td><td>ja</td><td></td><td>ja</td></tr><tr><td><a href="status.html#locks">Sperren</a></td><td>ja</td><td>ja</td><td>ja</td><td>ja</td><td></td><td>ja</td></tr><tr><td><a href="data-sources.html#joined">Verbundene Datenquellen</a></td><td>ja</td><td>ja</td><td>ja</td><td>ja</td><td>ja</td><td>ja</td></tr></tbody></table></div></section>
 <section id="versions"><h2>Getestete Versionen</h2>
-<p>ripgrip wird mit PostgreSQL 17, CockroachDB 25.4, MySQL 8.4, MariaDB 10.6 und 11.8, SQL Server 2022, MongoDB 8, Redis 5 bis 8 und DynamoDB Local getestet.</p>
-<p>Die Unterstützung für Redshift basiert auf der Redshift-Dokumentation. Sie wurde noch nicht mit einem echten Cluster getestet.</p></section>
+<p>Wir testen ripgrip mit PostgreSQL 17, CockroachDB 25.4, MySQL 8.4, MariaDB 10.6 und 11.8, SQL Server 2022, MongoDB 8, Redis 5 bis 8 und DynamoDB Local.</p>
+<p>Die Unterstützung für Redshift haben wir nach der Redshift-Dokumentation entwickelt und noch nicht mit einem echten Cluster getestet.</p></section>
 <section id="sign-in"><h2>Authentifizierung</h2>
-<p>Sie können sich mit Benutzer und Passwort anmelden oder, sofern der Server dies unterstützt, mit einem Zertifikat. SSH kann mit allen Datenbanken verwendet werden. Nicht unterstützt werden die Anmeldung über Windows, Kerberos und Microsoft Entra sowie IAM für RDS und Redshift.</p></section>
+<p>Sie können sich mit Benutzer und Passwort anmelden oder, wenn der Server es unterstützt, mit einem Zertifikat. SSH funktioniert mit allen Datenbanken. Die Anmeldung über Windows, Kerberos oder Microsoft Entra sowie IAM für RDS und Redshift unterstützt ripgrip nicht.</p></section>
 <footer><a href="shortcuts.html" rel="prev">Tastenkürzel</a><a href="glossary.html" rel="next">Glossar</a></footer>
 </main>
 </body>

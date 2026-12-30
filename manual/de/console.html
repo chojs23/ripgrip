@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Abfragekonsole – ripgrip-Handbuch</title>
-<meta name="description" content="In einer Konsole schreiben Sie SQL und führen es aus. Jede Konsole gehört zu einer Datenquelle. Der Text wird automatisch gespeichert.">
+<meta name="description" content="In einer Konsole schreiben Sie SQL und führen es aus. Jede Konsole gehört zu einer Datenquelle. ripgrip speichert den Text automatisch.">
 <link rel="alternate" hreflang="en" href="../console.html">
 <link rel="alternate" hreflang="es" href="../es/console.html">
 <link rel="alternate" hreflang="fr" href="../fr/console.html">
@@ -53,38 +53,38 @@
 </nav>
 <main id="main-text">
 <section><h1>Abfragekonsole</h1>
-<p>In einer Konsole schreiben Sie SQL und führen es aus. Jede Konsole gehört zu einer Datenquelle. Der Text wird automatisch gespeichert.</p>
+<p>In einer Konsole schreiben Sie SQL und führen es aus. Jede Konsole gehört zu einer Datenquelle. ripgrip speichert den Text automatisch.</p>
 <picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="Eine Konsole nach drei Anweisungen, eine davon mit Fehler" loading="lazy"></picture></section>
 <section id="run"><h2>Anweisungen ausführen</h2><aside><p>Ausführen <i>›</i> Ausführen oder übernehmen</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
-<p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> führt die Anweisung am Cursor oder den ausgewählten Text aus. Die Anweisung, die ausgeführt wird, ist grün umrahmt.</p>
-<p>Nach der Ausführung wird vor der Anweisung ihr Status und dahinter die Ausführungszeit angezeigt. Wenn eine Anweisung fehlgeschlagen ist, zeigen Sie mit der Maus auf das Statussymbol, um die Fehlermeldung zu lesen. Sobald Sie die Anweisung bearbeiten, werden Status und Ausführungszeit ausgeblendet.</p>
-<p>Steht der Cursor in einer Unterabfrage, können Sie auswählen, welcher Teil ausgeführt wird.</p>
+<p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> führt die Anweisung am Cursor oder den ausgewählten Text aus. Ein grüner Rahmen zeigt vorher, welche Anweisung das ist.</p>
+<p>Nach der Ausführung steht der Status vor der Anweisung und die Ausführungszeit dahinter. Ist eine Anweisung fehlgeschlagen, zeigen Sie mit der Maus auf das Statussymbol, um den Fehler zu lesen. Status und Zeit verschwinden, sobald Sie die Anweisung bearbeiten.</p>
+<p>Steht der Cursor in einer Unterabfrage, fragt ripgrip, welchen Teil es ausführen soll.</p>
 <picture><source srcset="images/console-choose-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-choose.webp" width="740" height="240" alt="Auswahl zwischen der Unterabfrage und der ganzen Anweisung" loading="lazy"></picture>
-<p>Wenn immer derselbe Teil ausgeführt werden soll, legen Sie ihn unter <b>Einstellungen</b> &gt; <b>SQL-Editor</b> fest. Zur Auswahl stehen die ganze Anweisung, die innerste Abfrage, alles ab dem Cursor und der ganze Text.</p>
+<p>Unter <b>Einstellungen</b> &gt; <b>SQL-Editor</b> können Sie festlegen, dass ripgrip immer denselben Teil ausführt: die ganze Anweisung, die innerste Abfrage, alles ab dem Cursor oder den ganzen Text.</p>
 <p>Um eine Abfrage zu stoppen, klicken Sie auf die quadratische Schaltfläche neben dem grünen Pfeil.</p></section>
 <section id="results"><h2>Ergebnisse</h2>
-<p>Das Ergebnis jeder Abfrage wird in einem Tab unter der Konsole geöffnet. Der Tab trägt den Namen der Tabelle. Wenn Sie einen anderen Namen verwenden möchten, schreiben Sie einen Kommentar über die Abfrage.</p>
+<p>Jedes Ergebnis erscheint in einem eigenen Tab unter der Konsole. Der Tab trägt den Namen der Tabelle. Für einen anderen Namen schreiben Sie einen Kommentar über die Abfrage.</p>
 <pre><code><span class="c">-- Beste Kunden seit Juli</span>
 <span class="frame"><span class="k">SELECT</span> customer_id, <span class="f">sum</span>(total)
 <span class="k">FROM</span> orders
 <span class="k">WHERE</span> created_at &gt;= <span class="s">'2026-07-01'</span>
 <span class="k">GROUP</span> <span class="k">BY</span> customer_id;<i class="caret"></i></span></code></pre>
-<p>Wenn Sie die Abfrage erneut ausführen, wird das Ergebnis ersetzt. Um ein Ergebnis zu behalten, klicken Sie mit der rechten Maustaste auf seinen Tab und wählen Sie <b>Tab anheften</b>. <b>In neuem Tab öffnen</b> verschiebt das Ergebnis in einen eigenen Tab, und <b>Vergleichen mit</b> vergleicht es mit einem anderen Ergebnis.</p>
+<p>Wenn Sie die Abfrage erneut ausführen, ersetzt das neue Ergebnis das alte. Um ein Ergebnis zu behalten, klicken Sie mit der rechten Maustaste auf seinen Tab und wählen Sie <b>Tab anheften</b>. <b>In neuem Tab öffnen</b> verschiebt das Ergebnis in einen eigenen Tab, und <b>Vergleichen mit</b> vergleicht es mit einem anderen Ergebnis.</p>
 <p>Liest eine Abfrage nur aus einer Tabelle und enthält das Ergebnis den Primärschlüssel, können Sie die Zeilen <a href="editing.html">bearbeiten</a>.</p></section>
 <section id="below"><h2>Ergebnisse unter den Anweisungen</h2><aside><p>Ausführen <i>›</i> Ergebnisse unter den Anweisungen</p></aside>
-<p>Mit dieser Option werden bis zu 10 Zeilen jedes Ergebnisses direkt unter der Anweisung angezeigt. Um das Ergebnis stattdessen im Panel anzuzeigen, klicken Sie auf die Schaltfläche in der Ecke des Ergebnisses.</p>
+<p>Mit dieser Option zeigt ripgrip bis zu 10 Zeilen jedes Ergebnisses unter der Anweisung an. Die Schaltfläche in der Ecke öffnet das Ergebnis stattdessen im Panel.</p>
 <picture><source srcset="images/console-below-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-below.webp" width="660" height="574" alt="Zwei Abfragen, jeweils mit dem Ergebnis darunter" loading="lazy"></picture></section>
 <section id="transactions"><h2>Transaktionen</h2>
-<p>Bei <b>Tx: Auto</b> wird jede Anweisung sofort committet. Bei <b>Tx: Manuell</b> führen Sie den Commit mit dem Häkchensymbol und das Rollback mit dem Pfeilsymbol daneben aus. Wenn eine Transaktion offen bleibt, zeigt ripgrip eine Erinnerung an.</p></section>
+<p>Bei <b>Tx: Auto</b> committet ripgrip jede Anweisung nach der Ausführung. Bei <b>Tx: Manuell</b> committen Sie mit dem Häkchensymbol und rollen mit dem Pfeilsymbol daneben zurück. Wenn Sie eine Transaktion offen lassen, erinnert ripgrip Sie daran.</p></section>
 <section id="session-and-schema"><h2>Sitzung und Schema</h2>
-<p>Das Standardschema wählen Sie in der Liste oben rechts aus. Es kann auch mit <code>USE</code> und <code>SET search_path</code> geändert werden.</p>
-<p>Klicken Sie auf den Namen der Datenquelle, um die Konsole mit einer anderen Datenquelle oder mit der Sitzung einer anderen Konsole zu verwenden. Konsolen mit derselben Sitzung nutzen dieselben temporären Tabellen und Transaktionen.</p></section>
+<p>Das Standardschema wählen Sie in der Liste oben rechts aus. <code>USE</code> und <code>SET search_path</code> ändern es ebenfalls.</p>
+<p>Klicken Sie auf den Namen der Datenquelle, um die Konsole mit einer anderen Datenquelle oder mit der Sitzung einer anderen Konsole zu verwenden. Konsolen mit derselben Sitzung teilen sich temporäre Tabellen und Transaktionen.</p></section>
 <section id="parameters"><h2>Parameter</h2>
-<p>Wenn eine Abfrage <code>:name</code>, <code>?</code> oder <code>$1</code> enthält, geben Sie die Werte beim Ausführen ein. Die Werte der letzten Ausführung sind bereits eingetragen.</p>
+<p>Enthält eine Abfrage <code>:name</code>, <code>?</code> oder <code>$1</code>, fragt ripgrip beim Ausführen nach den Werten. Die Werte der letzten Ausführung sind schon eingetragen.</p>
 <picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="Zwei Parameter und die Abfrage mit den eingesetzten Werten" loading="lazy"></picture>
-<p>Anführungszeichen werden automatisch hinzugefügt. Um einen Ausdruck wie <code>now()</code> einzugeben, aktivieren Sie <b>SQL</b>. Wenn Sie eine andere Schreibweise wie <code>${name}</code> verwenden, fügen Sie in den Einstellungen ein Beispiel dafür hinzu.</p></section>
+<p>ripgrip setzt die Anführungszeichen selbst. Um einen Ausdruck wie <code>now()</code> einzugeben, aktivieren Sie <b>SQL</b>. Wenn Sie eine andere Schreibweise wie <code>${name}</code> verwenden, fügen Sie in den Einstellungen ein Beispiel dafür hinzu.</p></section>
 <section id="history"><h2>Abfrageverlauf</h2><aside><p>Ausführen <i>›</i> Abfrageverlauf</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
-<p>Der Verlauf enthält alle Abfragen, die auf der Datenquelle ausgeführt wurden. Die neuesten stehen am Anfang der Liste. Mit <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> fügen Sie eine Abfrage in die Konsole ein.</p>
+<p>Der Verlauf listet die Abfragen auf, die Sie auf der Datenquelle ausgeführt haben, die neueste zuerst. Mit <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> fügen Sie eine Abfrage in die Konsole ein.</p>
 <picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="Frühere Abfragen und eine Vorschau der ausgewählten Abfrage" loading="lazy"></picture></section>
 <section id="output"><h2>Ausgabe</h2>
 <p>Der Tab <b>Ausgabe</b> listet die ausgeführten Anweisungen mit der Ausführungszeit, der Anzahl der Zeilen und den Meldungen des Servers auf. Abfragen, die ripgrip selbst sendet, finden Sie im Menü <b>Ausführen</b> unter <b>SQL-Protokoll</b>.</p></section>

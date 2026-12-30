@@ -29,12 +29,12 @@ If you type while the tree is focused, the selection moves to the next matching 
 ## Choose databases and schemas #choose-schemas
 where: Right-click > Choose Schemas
 
-The number beside a database, for example “3 of 6”, shows how many of its schemas are displayed. Click it to choose the
-schemas. System schemas such as `pg_catalog`, `mysql` and `sys` are in the list, but they are not displayed by default.
+The number beside a database, for example “3 of 6”, shows how many of its schemas the tree contains. Click it to choose the
+schemas. System schemas such as `pg_catalog`, `mysql` and `sys` are in the list, but the tree leaves them out by default.
 
 ![The list of schemas of a database](schemas)
 
-Schemas that are not displayed are also left out of [Go to](search#go-to). Completion still includes them.
+[Go to](search#go-to) does not find schemas that you leave out. Completion still includes them.
 
 ## View options
 

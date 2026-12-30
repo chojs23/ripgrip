@@ -65,23 +65,23 @@
 <section id="pages"><h2>Pages</h2>
 <p>Use the arrows at the top left to change the page. Click the number of rows to count all rows. You can change the number of rows per page in <b>Settings</b> &gt; <b>Data</b>.</p></section>
 <section id="follow"><h2>Follow foreign keys</h2><aside><p><kbd>F4</kbd> <kbd>F1</kbd></p></aside>
-<p><kbd>F1</kbd> shows the row that a foreign key refers to below the cell. <kbd>F4</kbd> opens the row in its table. This also works in the other direction, for example from a customer to the orders of the customer.</p>
+<p><kbd>F1</kbd> opens the referenced row of a foreign key below the cell. <kbd>F4</kbd> opens the row in its table. Both also work in the other direction, for example from a customer to their orders.</p>
 <picture><source srcset="images/table-peek-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-peek.webp" width="660" height="420" alt="The customer of an order, below the cell" loading="lazy"></picture>
-<p>If the database has no foreign keys, right-click the table in the explorer and choose <b>Add Virtual Foreign Key</b>. Virtual foreign keys are saved only in ripgrip. Completion and diagrams use them too.</p></section>
+<p>If the database has no foreign keys, right-click the table in the explorer and choose <b>Add Virtual Foreign Key</b>. ripgrip saves virtual foreign keys itself and does not change the database. Completion and diagrams use them too.</p></section>
 <section id="panels"><h2>Value panel and record view</h2>
-<p>You can open two panels with the buttons at the top right. <b>Show Value Panel</b> shows the full value of the selected cell. JSON is formatted, and images are displayed. <b>Show Record</b> shows the selected row vertically.</p>
+<p>You can open two panels with the buttons at the top right. <b>Show Value Panel</b> shows the full value of the selected cell. It formats JSON and displays images. <b>Show Record</b> lists the columns of the selected row one below the other.</p>
 <picture><source srcset="images/table-record-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-record.webp" width="660" height="286" alt="The record of the second row" loading="lazy"></picture>
 <p><b>Transpose</b> swaps the rows and columns of the table.</p></section>
 <section id="columns"><h2>Columns</h2>
-<p>Drag a column name to move the column. Drag its edge to change the width, or double-click the edge to fit the width to the content. To pin or hide a column, right-click its name. These settings are saved for each table.</p></section>
+<p>Drag a column name to move the column. Drag its edge to change the width, or double-click the edge to fit the width to the content. To pin or hide a column, right-click its name. ripgrip saves these settings for each table.</p></section>
 <section id="colors"><h2>Row colors</h2>
 <p>Right-click a cell and choose <b>Row Color</b> to color all rows with the same value.</p>
 <picture><source srcset="images/table-colors-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-colors.webp" width="1060" height="400" alt="Orders with a color for each status, and four selected cells" loading="lazy"></picture>
 <p>To color numbers by size, click the eye button and choose <b>Color Numbers by Size</b>.</p></section>
 <section id="totals"><h2>Totals</h2>
-<p>When you select several cells, the toolbar shows their count, sum, average, minimum and maximum.</p></section>
+<p>Select several cells to see their count, sum, average, minimum and maximum in the toolbar.</p></section>
 <section id="reload"><h2>Reload</h2><aside><p><kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd></p></aside>
-<p>To reload the table regularly, click the eye button and choose an interval in <b>Refresh Automatically</b>. The table is not reloaded while it has changes that you have not submitted.</p></section>
+<p>To reload the table at intervals, click the eye button and choose the interval in <b>Refresh Automatically</b>. ripgrip does not reload the table while it has changes that you have not submitted.</p></section>
 <footer><a href="debugger.html" rel="prev">Debugger</a><a href="editing.html" rel="next">Editing data</a></footer>
 </main>
 </body>

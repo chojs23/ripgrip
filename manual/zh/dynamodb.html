@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DynamoDB – ripgrip 手册</title>
-<meta name="description" content="选择 AWS 配置文件和区域，或输入访问密钥。对于 DynamoDB Local，请输入端点 http://localhost:8000。">
+<meta name="description" content="选择 AWS 配置文件和区域，或输入访问密钥。使用 DynamoDB Local 时，输入端点 http://localhost:8000。">
 <link rel="alternate" hreflang="en" href="../dynamodb.html">
 <link rel="alternate" hreflang="de" href="../de/dynamodb.html">
 <link rel="alternate" hreflang="es" href="../es/dynamodb.html">
@@ -55,16 +55,16 @@
 <section><h1>DynamoDB</h1>
 </section>
 <section id="connect"><h2>连接</h2>
-<p>选择 AWS 配置文件和区域，或输入访问密钥。对于 DynamoDB Local，请输入端点 <code>http://localhost:8000</code>。</p></section>
+<p>选择 AWS 配置文件和区域，或输入访问密钥。使用 DynamoDB Local 时，输入端点 <code>http://localhost:8000</code>。</p></section>
 <section id="items"><h2>项</h2>
-<p>编辑项的方式与编辑<a href="editing.html">表</a>中的行相同。单击<b>新建属性</b>可添加属性。如需移除属性，请清空其单元格。</p>
-<p class="note">一次最多可写入 100 项。键属性不能更改。</p></section>
+<p>编辑项的方法与编辑<a href="editing.html">表</a>中的行相同。单击<b>新建属性</b>添加属性。要移除属性，清空它的单元格。</p>
+<p class="note">一次最多写入 100 项。键属性不能更改。</p></section>
 <section id="console"><h2>控制台</h2>
 <p>控制台使用 PartiQL。</p>
 <pre><code><span class="frame"><span class="k">SELECT</span> * <span class="k">FROM</span> <span class="s">"orders"</span>
 <span class="k">WHERE</span> customer = <span class="s">'ada@example.com'</span>;<i class="caret"></i></span></code></pre>
-<p>如果条件中不包含表或索引的键，DynamoDB 会读取整张表。AWS 按读取的全部数据计费。</p>
-<p>表的大小、索引和容量显示在<a href="status.html">服务器状态</a>中。</p></section>
+<p>如果条件中没有表或索引的键，DynamoDB 会读取整张表。AWS 对读取的全部数据收费。</p>
+<p><a href="status.html">服务器状态</a>显示表的大小、索引和容量。</p></section>
 <footer><a href="redis.html" rel="prev">Redis</a><a href="window.html" rel="next">窗口、标签页和面板</a></footer>
 </main>
 </body>

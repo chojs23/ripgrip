@@ -13,7 +13,7 @@ We recommend turning on one of these options for production databases.
 ## Warnings before risky statements #risky
 menu: ripgrip > Settings
 
-ripgrip always asks before it runs these statements:
+ripgrip asks before it runs these statements, whatever you have set for the data source:
 
 - `UPDATE` and `DELETE` without `WHERE`
 - statements that delete data, such as `DROP` and `TRUNCATE`
@@ -31,15 +31,13 @@ There are no warnings when you run a whole `.sql` file.
 menu: Run > Undo Executed Changes
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite
 
-When you run an `UPDATE` or `DELETE` statement, ripgrip keeps the old rows for 7 days. Choose the statement in the list, check
+ripgrip keeps the old rows of an `UPDATE` or `DELETE` statement for 7 days. Choose the statement in the list, check
 the rows and undo the change.
 
 ![Three rows of an UPDATE that would get their old city back](undo)
 
-Rows that have changed again since then are not restored unless you tick the option for them.
+ripgrip does not restore rows that have changed again since then, unless you tick the option for them.
 
-: You can undo single statements on tables with a primary key, up to 10,000 rows or 32 MB. You cannot undo `TRUNCATE`, `DROP`
-and rows that were deleted through a foreign key. If the old rows could not be kept, the output shows a message.
+: You can undo single statements on tables with a primary key, up to 10,000 rows or 32 MB. You cannot undo `TRUNCATE`, `DROP` or the deletion of rows through a foreign key. If ripgrip could not keep the old rows, you see a message in the output.
 
-The old rows are saved in a file on your computer that only you can read. If you clear **Keep old rows for undo** in the
-settings, the saved rows are deleted.
+ripgrip saves the old rows in a file on your computer that only you can read. It deletes them if you clear **Keep old rows for undo** in the settings.

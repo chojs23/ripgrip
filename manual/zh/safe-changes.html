@@ -55,22 +55,22 @@
 <section><h1>确认和撤销更改</h1>
 </section>
 <section id="ask"><h2>只读和更改前询问</h2><aside><p>数据源 <i>›</i> 选项</p></aside>
-<p><b>只读</b>会阻止所有更改。<b>更改前询问</b>会显示每项更改，确认后才运行。按 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 不会运行更改。</p>
+<p><b>只读</b>阻止一切更改。<b>更改前询问</b>先显示每项更改，确认后才运行。按 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 不会运行更改。</p>
 <picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="560" height="124" alt="运行 UPDATE 之前的确认对话框" loading="lazy"></picture>
 <p>建议为生产数据库启用其中一个选项。</p></section>
 <section id="risky"><h2>风险语句警告</h2><aside><p class="mac">ripgrip <i>›</i> 设置</p><p class="pc">文件 <i>›</i> 设置</p></aside>
-<p>运行以下语句之前，ripgrip 始终会要求确认：</p>
+<p>无论数据源如何设置，ripgrip 在运行以下语句之前都会询问：</p>
 <ul><li>没有 <code>WHERE</code> 的 <code>UPDATE</code> 和 <code>DELETE</code></li><li>删除数据的语句，例如 <code>DROP</code> 和 <code>TRUNCATE</code></li><li>会锁定大表的结构更改</li></ul>
 <picture><source srcset="images/risk-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/risk.webp" width="400" height="124" alt="删除表之前的确认对话框" loading="lazy"></picture>
-<p>将鼠标悬停在 <b>?</b> 上，可查看详细信息和 <code>CREATE INDEX CONCURRENTLY</code> 等替代方法。如需关闭警告，请在设置中取消勾选<b>有风险的结构更改前询问</b>。</p>
-<p class="note">锁定警告适用于 PostgreSQL、MySQL 和 SQL Server。对于其他数据库，ripgrip 只对数据丢失发出警告。运行整个 <code>.sql</code> 文件时不显示警告。</p></section>
+<p>将鼠标悬停在 <b>?</b> 上，查看详细信息和替代方法，例如 <code>CREATE INDEX CONCURRENTLY</code>。要关闭警告，在设置中取消勾选<b>有风险的结构更改前询问</b>。</p>
+<p class="note">锁定警告适用于 PostgreSQL、MySQL 和 SQL Server。对于其他数据库，ripgrip 只警告数据丢失。运行整个 <code>.sql</code> 文件时没有警告。</p></section>
 <section id="undo"><h2>撤销已执行的更改</h2><aside><p>运行 <i>›</i> 撤销已执行的更改</p></aside>
 <p class="for">PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite</p>
-<p>运行 <code>UPDATE</code> 或 <code>DELETE</code> 语句时，ripgrip 会将旧行保留 7 天。在列表中选择语句，检查其中的行，然后撤销更改。</p>
+<p>ripgrip 将 <code>UPDATE</code> 或 <code>DELETE</code> 语句的旧行保留 7 天。在列表中选择语句，检查其中的行，然后撤销更改。</p>
 <picture><source srcset="images/undo-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/undo.webp" width="660" height="292" alt="一条 UPDATE 语句更改的三行，撤销后将恢复原来的城市" loading="lazy"></picture>
-<p>如果某些行在此之后又被更改，则不会恢复。如需恢复这些行，请勾选相应的选项。</p>
-<p class="note">只能撤销在有主键的表上运行的单条语句，最多 10,000 行或 32 MB。<code>TRUNCATE</code>、<code>DROP</code> 以及通过外键删除的行无法撤销。如果未能保留旧行，输出中会显示消息。</p>
-<p>旧行保存在本机的文件中，只有当前用户可以读取。如果在设置中取消勾选<b>保留旧行以便撤销</b>，已保存的旧行会被删除。</p></section>
+<p>对于在此之后又改过的行，只有勾选对应的选项，ripgrip 才会恢复。</p>
+<p class="note">可以撤销在有主键的表上运行的单条语句，最多 10,000 行或 32 MB。<code>TRUNCATE</code>、<code>DROP</code> 和通过外键删除的行无法撤销。如果 ripgrip 未能保留旧行，输出中会有一条消息。</p>
+<p>ripgrip 将旧行保存在本机的文件中，只有当前用户可以读取。在设置中取消勾选<b>保留旧行以便撤销</b>后，ripgrip 会删除这些旧行。</p></section>
 <footer><a href="plans.html" rel="prev">执行计划</a><a href="debugger.html" rel="next">调试器</a></footer>
 </main>
 </body>

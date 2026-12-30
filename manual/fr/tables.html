@@ -55,33 +55,33 @@
 <section><h1>Tables</h1>
 <p>Double-cliquez sur une table dans l’explorateur pour l’ouvrir. Chaque page affiche 500 lignes.</p></section>
 <section id="filter"><h2>Filtrage et tri</h2>
-<p>Saisissez une condition SQL dans le champ <code>WHERE</code>. ripgrip complète les noms des colonnes et des fonctions. Le bouton en forme d’horloge affiche les 20 dernières conditions utilisées pour cette table.</p>
+<p>Saisissez une condition SQL dans le champ <code>WHERE</code>. ripgrip complète les noms des colonnes et des fonctions. Le bouton en forme d’horloge affiche les 20 dernières conditions de cette table.</p>
 <picture><source srcset="images/table-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-filter.webp" width="660" height="256" alt="Le champ WHERE avec des suggestions" loading="lazy"></picture>
 <p>Cliquez sur le nom d’une colonne pour trier selon cette colonne, et cliquez de nouveau pour inverser l’ordre. Pour trier selon plusieurs colonnes, maintenez la touche <kbd class="mac">⇧</kbd><kbd class="pc">Shift</kbd> enfoncée et cliquez sur la colonne suivante.</p>
-<p>Vous pouvez aussi filtrer à l’aide du menu contextuel :</p>
+<p>Vous pouvez aussi filtrer avec le menu contextuel :</p>
 <ul><li>Pour n’afficher que les lignes qui ont la même valeur, faites un clic droit sur une cellule et choisissez <b>Filtrer par</b>.</li><li>Pour choisir dans une liste de valeurs, faites un clic droit sur le nom d’une colonne et choisissez <b>Filtrer</b>.</li></ul>
 <picture><source srcset="images/table-values-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-values.webp" width="420" height="485" alt="Les valeurs d’une colonne avec le nombre de lignes" loading="lazy"></picture>
-<p>Les résultats de requêtes ont également un champ de filtre, mais la recherche se limite aux lignes chargées.</p></section>
+<p>Les résultats de requêtes ont aussi un champ de filtre, qui ne cherche que dans les lignes chargées.</p></section>
 <section id="pages"><h2>Pages</h2>
-<p>Les flèches en haut à gauche permettent de changer de page. Cliquez sur le nombre de lignes pour compter toutes les lignes. Vous pouvez modifier le nombre de lignes par page dans <b>Réglages</b> &gt; <b>Données</b>.</p></section>
+<p>Changez de page avec les flèches en haut à gauche. Cliquez sur le nombre de lignes pour compter toutes les lignes. Le nombre de lignes par page se règle dans <b>Réglages</b> &gt; <b>Données</b>.</p></section>
 <section id="follow"><h2>Navigation par les clés étrangères</h2><aside><p><kbd>F4</kbd> <kbd>F1</kbd></p></aside>
-<p><kbd>F1</kbd> affiche sous la cellule la ligne à laquelle une clé étrangère fait référence. <kbd>F4</kbd> ouvre cette ligne dans sa table. Ces raccourcis fonctionnent aussi dans l’autre sens, par exemple pour passer d’un client à ses commandes.</p>
+<p><kbd>F1</kbd> ouvre sous la cellule la ligne à laquelle une clé étrangère fait référence. <kbd>F4</kbd> l’ouvre dans sa table. Les deux raccourcis fonctionnent aussi dans l’autre sens, par exemple d’un client vers ses commandes.</p>
 <picture><source srcset="images/table-peek-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-peek.webp" width="660" height="420" alt="Le client d’une commande, affiché sous la cellule" loading="lazy"></picture>
-<p>Si la base de données n’a pas de clés étrangères, faites un clic droit sur la table dans l’explorateur et choisissez <b>Ajouter une clé étrangère virtuelle</b>. Les clés étrangères virtuelles sont enregistrées uniquement dans ripgrip. La complétion et les diagrammes les utilisent également.</p></section>
+<p>Si la base de données n’a pas de clés étrangères, faites un clic droit sur la table dans l’explorateur et choisissez <b>Ajouter une clé étrangère virtuelle</b>. ripgrip enregistre lui-même les clés étrangères virtuelles et ne modifie pas la base de données. La complétion et les diagrammes les utilisent aussi.</p></section>
 <section id="panels"><h2>Panneau de valeur et enregistrement</h2>
-<p>Les boutons en haut à droite ouvrent deux panneaux. <b>Afficher le panneau de valeur</b> montre la valeur complète de la cellule sélectionnée. Le JSON est mis en forme et les images sont affichées. <b>Afficher l’enregistrement</b> présente la ligne sélectionnée verticalement.</p>
+<p>Les boutons en haut à droite ouvrent deux panneaux. <b>Afficher le panneau de valeur</b> montre la valeur complète de la cellule sélectionnée, met le JSON en forme et affiche les images. <b>Afficher l’enregistrement</b> présente les colonnes de la ligne sélectionnée les unes sous les autres.</p>
 <picture><source srcset="images/table-record-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-record.webp" width="660" height="286" alt="L’enregistrement de la deuxième ligne" loading="lazy"></picture>
 <p><b>Transposer</b> intervertit les lignes et les colonnes de la table.</p></section>
 <section id="columns"><h2>Colonnes</h2>
-<p>Pour déplacer une colonne, faites glisser son nom. Pour modifier sa largeur, faites glisser son bord, ou double-cliquez sur celui-ci pour adapter la largeur au contenu. Pour épingler ou masquer une colonne, faites un clic droit sur son nom. Cette disposition est enregistrée pour chaque table.</p></section>
+<p>Faites glisser le nom d’une colonne pour la déplacer, ou son bord pour changer sa largeur. Un double-clic sur le bord adapte la largeur au contenu. Pour épingler ou masquer une colonne, faites un clic droit sur son nom. ripgrip enregistre cette disposition pour chaque table.</p></section>
 <section id="colors"><h2>Couleur des lignes</h2>
 <p>Faites un clic droit sur une cellule et choisissez <b>Couleur de la ligne</b> pour colorer toutes les lignes qui ont la même valeur.</p>
 <picture><source srcset="images/table-colors-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-colors.webp" width="1060" height="400" alt="Des commandes avec une couleur par statut et quatre cellules sélectionnées" loading="lazy"></picture>
-<p>Pour que la couleur des nombres dépende de leur grandeur, cliquez sur le bouton en forme d’œil et choisissez <b>Colorer les nombres selon leur valeur</b>.</p></section>
+<p>Pour colorer les nombres, cliquez sur le bouton en forme d’œil et choisissez <b>Colorer les nombres selon leur valeur</b>.</p></section>
 <section id="totals"><h2>Totaux</h2>
-<p>Lorsque vous sélectionnez plusieurs cellules, la barre d’outils affiche leur nombre ainsi que la somme, la moyenne, le minimum et le maximum de leurs valeurs.</p></section>
+<p>Sélectionnez plusieurs cellules pour voir leur nombre, leur somme, leur moyenne, leur minimum et leur maximum dans la barre d’outils.</p></section>
 <section id="reload"><h2>Rechargement</h2><aside><p><kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd></p></aside>
-<p>Pour recharger la table à intervalles réguliers, cliquez sur le bouton en forme d’œil et choisissez un intervalle dans <b>Actualiser automatiquement</b>. La table n’est pas rechargée tant qu’elle contient des modifications que vous n’avez pas envoyées.</p></section>
+<p>Pour recharger la table à intervalles réguliers, cliquez sur le bouton en forme d’œil et choisissez l’intervalle dans <b>Actualiser automatiquement</b>. ripgrip ne recharge pas la table tant qu’elle contient des modifications que vous n’avez pas envoyées.</p></section>
 <footer><a href="debugger.html" rel="prev">Débogueur</a><a href="editing.html" rel="next">Modification des données</a></footer>
 </main>
 </body>

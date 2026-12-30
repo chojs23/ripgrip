@@ -3,18 +3,18 @@
 ## 标签页
 key: tab.next tab.previous switcher
 
-拖动标签页可调整其位置。如需在关闭其他标签页时保留某个标签页，请右键单击该标签页并将其固定。按 {tab.reopen} 可重新打开最近关闭的标签页。
+拖动标签页可以调整顺序。如果在关闭其他标签页时要保留某个标签页，先右键单击它并将其固定。{tab.reopen} 重新打开最近关闭的标签页。
 
-按 {switcher} 可在最近使用的标签页之间切换。
+按 {switcher} 在最近使用的标签页之间切换。
 
 ![标签页切换列表，其中有三张表](switcher)
 
-启动 ripgrip 时，会恢复上次打开的标签页。
+下次启动时，ripgrip 会重新打开上次的标签页。
 
 ## 拆分窗口
 menu: 窗口 > 拆分
 
-将标签页拖到窗口边缘，可在该位置拆分窗口。**向右拆分**会在左右两侧显示同一个标签页。
+将标签页拖到窗口边缘，ripgrip 会在该处拆分窗口。**向右拆分**在左右两侧显示同一个标签页。
 
 ![并排显示的控制台和表](split)
 
@@ -22,12 +22,12 @@ menu: 窗口 > 拆分
 menu: 窗口 > 在新窗口中打开标签页
 key: tab.window
 
-将标签页拖出窗口，即可在新窗口中打开该标签页。
+将标签页拖出窗口，ripgrip 会在新窗口中打开它。
 
 ## 面板
 key: explorer bookmarks problems structure output
 
-使用窗口左右边缘的按钮可打开面板。按 {panels.hide} 可隐藏所有面板，再按一次可重新显示。
+用窗口左右边缘的按钮打开面板。按 {panels.hide} 隐藏全部面板，再按一次恢复显示。
 
 | 面板 | 内容 |
 | --- | --- |
@@ -42,6 +42,6 @@ key: explorer bookmarks problems structure output
 ## 专注模式和缩放
 menu: 查看 > 专注模式
 
-在**专注模式**下，ripgrip 全屏显示，并且只显示标签页。**演示模式**还会放大所有内容。
+**专注模式**只显示标签页，并占满整个屏幕。**演示模式**在此基础上放大整个界面。
 
-按 {zoom.in} 和 {zoom.out} 可调整整个窗口的显示大小。按 {text.larger} 和 {text.smaller} 只调整 SQL 和数据的字号。
+{zoom.in} 和 {zoom.out} 调整整个窗口的显示大小，{text.larger} 和 {text.smaller} 只调整 SQL 和数据的字号。

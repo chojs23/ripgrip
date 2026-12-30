@@ -1,17 +1,17 @@
 # Débogueur
 
-Le débogueur permet d’exécuter ligne par ligne les fonctions, les procédures et les triggers PL/pgSQL et d’en vérifier les variables.
+Vous pouvez exécuter ligne par ligne les fonctions, les procédures et les triggers PL/pgSQL et vérifier leurs variables.
 
 ## Configuration requise
 for: PostgreSQL
 
-Le serveur doit disposer de l’extension `pldbgapi`. Son installation nécessite généralement les droits de superutilisateur.
+Le serveur doit disposer de l’extension `pldbgapi`. Sur la plupart des serveurs, vous devez être superutilisateur pour l’installer.
 
 ```sql
 CREATE EXTENSION pldbgapi;
 ```
 
-La plupart des programmes d’installation de PostgreSQL contiennent cette extension. La plupart des bases de données dans le cloud ne la prennent pas
+Les programmes d’installation de PostgreSQL contiennent en général cette extension. La plupart des bases de données dans le cloud ne la prennent pas
 en charge.
 
 ## Débogage d’une routine
@@ -22,7 +22,7 @@ key: debug.resume
 2. Vérifiez le SQL qui appelle la routine et renseignez les arguments. Pour un trigger, saisissez une instruction qui le déclenche.
 3. Appuyez sur {debug.resume}.
 
-La routine s’arrête au premier point d’arrêt. Les variables et la pile d’appels s’affichent en dessous. Vous pouvez modifier la valeur des variables.
+La routine s’arrête au premier point d’arrêt. En dessous, vous voyez la pile d’appels et les variables, dont vous pouvez modifier la valeur.
 
 | | |
 | --- | --- |
@@ -33,6 +33,7 @@ La routine s’arrête au premier point d’arrêt. Les variables et la pile d�
 | {debug.resume} | Exécuter jusqu’au point d’arrêt suivant |
 | {debug.stop} | Arrêter |
 
-Si vous cochez **Annuler les modifications à la fin**, toutes les modifications effectuées par la routine sont annulées.
+Si vous cochez **Annuler les modifications à la fin**, ripgrip annule toutes les modifications de la routine.
 
-: Les variables de type record ne sont pas affichées. Les procédures qui contiennent `COMMIT` ne peuvent pas être exécutées avec cette option.
+: Le débogueur n’affiche pas les variables de type record. Avec l’option d’annulation, vous ne pouvez pas exécuter les procédures qui contiennent
+`COMMIT`.

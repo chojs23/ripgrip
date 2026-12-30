@@ -55,12 +55,12 @@
 <section><h1>Server status</h1>
 </section>
 <section id="overview"><h2>Overview</h2><aside><p>Right-click a data source <i>›</i> Show Status</p></aside>
-<p>The status is refreshed every 5 seconds. Click the clock button to turn this off.</p>
+<p>ripgrip refreshes the status every 5 seconds. Click the clock button to turn this off.</p>
 <picture><source srcset="images/status-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/status.webp" width="660" height="446" alt="The status of a PostgreSQL server" loading="lazy"></picture>
 <div class="table"><table><thead><tr><th>Database</th><th>Contents</th></tr></thead><tbody><tr><td>PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server</td><td>Sessions, locks, slowest statements</td></tr><tr><td>Redis</td><td>Memory, clients, slow commands</td></tr><tr><td>MongoDB</td><td>Running operations</td></tr><tr><td>SQLite</td><td>File size and settings</td></tr><tr><td>DynamoDB</td><td>Tables, indexes and capacity</td></tr></tbody></table></div></section>
 <section id="stop"><h2>Stop a query or session</h2>
-<p>Select the session. The first button on the right stops the query, and the second button closes the connection. ripgrip shows the session and asks before it stops it.</p>
-<p class="note">This is not possible with a read-only data source. On SQL Server, you can only close the connection.</p></section>
+<p>Select the session. The first button on the right stops the query, and the second button closes the connection. ripgrip shows the session and asks you to confirm.</p>
+<p class="note">You cannot do this with a read-only data source. On SQL Server, you can only close the connection.</p></section>
 <section id="locks"><h2>Locks</h2>
 <p>The list shows the sessions that wait for a lock and the sessions that hold it. In the picture, the second session waits for the first, and the third session waits for the second.</p>
 <picture><source srcset="images/locks-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/locks.webp" width="660" height="446" alt="Who waits for whom" loading="lazy"></picture></section>

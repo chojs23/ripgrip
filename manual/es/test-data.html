@@ -57,8 +57,8 @@
 <p>Puede llenar una tabla con filas generadas que respetan los tipos y las restricciones de sus columnas.</p>
 <picture><source srcset="images/test-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/test-data.webp" width="940" height="384" alt="Valores para cada columna de una tabla" loading="lazy"></picture>
 <p>ripgrip elige el tipo de contenido según el nombre de la columna, por ejemplo nombres, correos electrónicos, ciudades o fechas. En cada columna puede cambiarlo y definir el porcentaje de valores NULL. Los nombres pueden ser ingleses o coreanos.</p>
-<p>Las claves foráneas usan valores de filas existentes, por lo que debe llenar primero la tabla a la que hacen referencia. En las columnas únicas no se repiten valores.</p>
-<p class="note">Se pueden agregar hasta 1 000 000 de filas en una transacción. Si una restricción <code>CHECK</code> o un trigger rechaza una fila, no se agrega ninguna.</p></section>
+<p>Las claves foráneas usan valores de filas existentes, por lo que debe llenar primero la tabla a la que hacen referencia. ripgrip no repite valores en las columnas únicas.</p>
+<p class="note">Puede agregar hasta 1 000 000 de filas en una transacción. Si una restricción <code>CHECK</code> o un trigger rechaza una fila, ripgrip no agrega ninguna.</p></section>
 <footer><a href="import-export.html" rel="prev">Importar y exportar</a><a href="schemas.html" rel="next">Tablas y esquemas</a></footer>
 </main>
 </body>

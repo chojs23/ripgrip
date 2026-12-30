@@ -26,7 +26,7 @@ to the next placeholder.
 To create a template, select the SQL and choose **Save as Template…** from the **Code** menu. Write placeholders as `${name}`.
 `${selected}` stands for the selected text.
 
-Some templates are typed after a name. `orders.from` becomes `SELECT * FROM orders`, and `total.between` becomes a condition
+You type some templates after a name. `orders.from` becomes `SELECT * FROM orders`, and `total.between` becomes a condition
 on `total`.
 
 | After | Templates |
@@ -37,7 +37,7 @@ on `total`.
 ## Checks and fixes #checks
 key: editor.changes editor.next-problem
 
-ripgrip underlines problems such as unknown names, `= NULL` and `DELETE` without `WHERE`. There are 38 checks. Press
+ripgrip underlines problems such as unknown names, `= NULL` and `DELETE` without `WHERE`. It has 38 checks. Press
 {editor.changes} to see the fixes, or {editor.next-problem} to go to the next problem.
 
 ![A wrong name, and the suggestion to change it](editor-fixes)
@@ -54,13 +54,13 @@ Hover over a name or press {editor.describe} to see the columns of a table, the 
 function. {editor.definition} goes to the definition, and {editor.data} opens the data of the table.
 
 {editor.next-usage} goes to the next occurrence of the name. {editor.rename} renames an alias, column or table in the
-statement. The database is not changed.
+statement. It does not change the database.
 
 ## Format SQL #format
 menu: Code > Format SQL
 key: editor.format
 
-This formats the selected statements, or the whole text if nothing is selected.
+This formats the selected statements, or the whole text if you have not selected anything.
 
 ```sql
 select id,total from orders where status='paid' and total>100
@@ -95,4 +95,4 @@ You can change the format in **Settings** > **SQL Format**. The page has 19 opti
 ## Long scripts
 
 {editor.statements} lists the statements of the script, and {editor.next-statement} goes to the next statement. To fold a
-statement, click the arrow beside the line. Lines between `-- region` and `-- endregion` can be folded together.
+statement, click the arrow beside the line. You can fold the lines between `-- region` and `-- endregion` together.

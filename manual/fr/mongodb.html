@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MongoDB – Manuel de ripgrip</title>
-<meta name="description" content="Une collection s’affiche sous forme de table. Saisissez un filtre et un ordre de tri dans les deux champs au-dessus de la table, avec la syntaxe de find et de sort. Vous pouvez modifier des cellules, ajouter et supprimer des champs, puis envoyer les modifications comme dans une table. Les objets et les listes s’ouvrent dans le panneau de valeur.">
+<meta name="description" content="Une collection s’ouvre comme une table. Saisissez un filtre et un ordre de tri dans les deux champs au-dessus de la table, avec la syntaxe de find et de sort. Vous pouvez modifier des cellules, ajouter et supprimer des champs, puis envoyer les modifications comme dans une table. Les objets et les listes s’ouvrent dans le panneau de valeur.">
 <link rel="alternate" hreflang="en" href="../mongodb.html">
 <link rel="alternate" hreflang="de" href="../de/mongodb.html">
 <link rel="alternate" hreflang="es" href="../es/mongodb.html">
@@ -55,11 +55,11 @@
 <section><h1>MongoDB</h1>
 </section>
 <section id="collections"><h2>Collections</h2>
-<p>Une collection s’affiche sous forme de table. Saisissez un filtre et un ordre de tri dans les deux champs au-dessus de la table, avec la syntaxe de <code>find</code> et de <code>sort</code>. Vous pouvez modifier des cellules, ajouter et supprimer des champs, puis envoyer les modifications comme dans une <a href="editing.html">table</a>. Les objets et les listes s’ouvrent dans le panneau de valeur.</p>
+<p>Une collection s’ouvre comme une table. Saisissez un filtre et un ordre de tri dans les deux champs au-dessus de la table, avec la syntaxe de <code>find</code> et de <code>sort</code>. Vous pouvez modifier des cellules, ajouter et supprimer des champs, puis envoyer les modifications comme dans une <a href="editing.html">table</a>. Les objets et les listes s’ouvrent dans le panneau de valeur.</p>
 <picture><source srcset="images/mongodb-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mongodb.webp" width="660" height="256" alt="Une collection avec un filtre et un tri" loading="lazy"></picture>
-<p class="note">MongoDB ne prend en charge les transactions que sur les replica sets. Sur les autres serveurs, les modifications sont enregistrées une par une.</p></section>
+<p class="note">MongoDB ne prend en charge les transactions que sur les replica sets. Sur les autres serveurs, ripgrip enregistre les modifications une par une.</p></section>
 <section id="console"><h2>Console</h2>
-<p>Vous pouvez exécuter des appels du shell Mongo tels que <code>db.orders.find({status: "new"}).sort({total: -1})</code>, ainsi que des commandes telles que <code>show collections</code> et <code>use store</code>. Les variables et les boucles JavaScript ne sont pas prises en charge.</p>
+<p>Vous pouvez exécuter des appels du shell Mongo tels que <code>db.orders.find({status: "new"}).sort({total: -1})</code>, ainsi que des commandes telles que <code>show collections</code> et <code>use store</code>. ripgrip ne prend pas en charge les variables et les boucles JavaScript.</p>
 <picture><source srcset="images/mongodb-console-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mongodb-console.webp" width="660" height="612" alt="Une agrégation et son résultat" loading="lazy"></picture></section>
 <section id="files"><h2>Import et export</h2>
 <p>Les fichiers JSON utilisent le format de <code>mongoexport</code>. Les dates et les identifiants conservent donc leur type.</p></section>

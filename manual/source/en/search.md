@@ -29,18 +29,17 @@ This searches the rows of all tables for a value.
 
 ![Three products with the word lamp](find-in-data)
 
-ripgrip runs one query for each table. The time and the number of rows per table are limited, so some matches in very large
-tables may be missing.
+ripgrip runs one query for each table. It limits the time and the number of rows per table, so it can miss matches in large tables.
 
-: This works only for SQL databases. Binary columns are not searched.
+: This works only for SQL databases and skips binary columns.
 
 ## Go back and forward #back
 key: back forward
 
-{back} returns to the previous position. {last-edit} goes to the position of the last edit.
+{back} returns to the previous position, and {forward} goes forward again. {last-edit} goes to the position of the last edit.
 
 ## Bookmarks
 menu: Navigate > Toggle Bookmark
 key: bookmark
 
-You can bookmark a line or a tab. The bookmarks are listed in the **Bookmarks** panel, where you can add notes to them.
+You can bookmark a line or a tab. The **Bookmarks** panel lists them, and you can add notes there.

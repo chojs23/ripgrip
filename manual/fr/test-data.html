@@ -57,8 +57,8 @@
 <p>Vous pouvez remplir une table avec des lignes générées qui respectent les types de ses colonnes et ses contraintes.</p>
 <picture><source srcset="images/test-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/test-data.webp" width="940" height="384" alt="Les valeurs pour chaque colonne d’une table" loading="lazy"></picture>
 <p>ripgrip choisit le type de valeur d’après le nom de la colonne, par exemple des noms, des adresses e-mail, des villes ou des dates. Vous pouvez modifier ce choix pour chaque colonne et définir le pourcentage de valeurs NULL. Les noms peuvent être anglais ou coréens.</p>
-<p>Les clés étrangères utilisent les valeurs de lignes existantes. Remplissez donc d’abord la table référencée. Les valeurs des colonnes uniques ne se répètent pas.</p>
-<p class="note">Vous pouvez ajouter jusqu’à 1 000 000 de lignes en une transaction. Si une contrainte <code>CHECK</code> ou un trigger refuse une ligne, aucune ligne n’est ajoutée.</p></section>
+<p>Les clés étrangères utilisent les valeurs de lignes existantes. Remplissez donc d’abord la table référencée. Dans les colonnes uniques, ripgrip ne répète aucune valeur.</p>
+<p class="note">Vous pouvez ajouter jusqu’à 1 000 000 de lignes en une transaction. Si une contrainte <code>CHECK</code> ou un trigger refuse une ligne, ripgrip n’ajoute aucune ligne.</p></section>
 <footer><a href="import-export.html" rel="prev">Import et export</a><a href="schemas.html" rel="next">Tables et schémas</a></footer>
 </main>
 </body>

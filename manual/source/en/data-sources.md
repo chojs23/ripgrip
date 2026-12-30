@@ -11,11 +11,9 @@ key: sources
 Click **+** and choose the database type. If you have a connection URL, paste it into **URL**, and ripgrip fills in the
 other fields. JDBC URLs and `mongodb+srv` URLs also work.
 
-Passwords are saved in the system keychain. This is Keychain on macOS, Credential Manager on Windows, and GNOME Keyring or
-KWallet on Linux. If you clear **Save passwords in the system keychain**, ripgrip asks for the password after each start.
+ripgrip saves passwords in the system keychain: Keychain on macOS, Credential Manager on Windows, GNOME Keyring or KWallet on Linux. If you clear **Save passwords in the system keychain**, ripgrip asks for the password after each start.
 
-You can give each data source a color. It is shown on everything that belongs to the data source, so you can use red for
-production databases, for example.
+You can give each data source a color. Everything that belongs to the data source shows this color. You can use red for production databases, for example.
 
 ## SSH and TLS #ssh
 
@@ -25,10 +23,9 @@ with `ssh` in a terminal.
 
 ![The page SSH/TLS](source-ssh)
 
-If you leave the SSH port and the local port empty, they are chosen automatically.
+If you leave the SSH port or the local port empty, ripgrip chooses one.
 
-**TLS** sets the encryption mode and whether the certificate of the server is checked. You can also set a CA certificate, a
-client certificate and a client key. Keys with a passphrase are not supported.
+Under **TLS**, choose the encryption mode and whether ripgrip checks the certificate of the server. You can also set a CA certificate, a client certificate and a client key. ripgrip does not support keys with a passphrase.
 
 ## Options
 
@@ -40,16 +37,15 @@ The options apply to one data source.
 | --- | --- |
 | **Read-only** | Blocks all statements that change data or structure |
 | **Ask before changes** | Shows each change and runs it after you confirm |
-| **Transactions** | Whether statements are committed automatically or by you |
+| **Transactions** | Whether ripgrip commits each statement or you commit yourself |
 | **Connect timeout** | How long to wait for a server that does not respond |
-| **Time limit** | Stops queries that take longer. Exports and imports are not limited |
+| **Time limit** | Stops queries that take longer. Exports and imports have no limit |
 | **Keep alive** | Sends a query at regular intervals so that firewalls do not close the connection |
-| **Auto-disconnect** | Closes the connection when it has not been used for the set time |
-| **Time zone** | The time zone in which times are shown |
+| **Auto-disconnect** | Closes the connection after the set time without use |
+| **Time zone** | The time zone for displaying times |
 | **Startup SQL** | SQL that runs at the start of each session, for example `SET ROLE reader` |
 
-: Read-only prevents accidental changes. To block changes completely, use a database user without write permission. Startup
-SQL is saved without encryption, so do not enter passwords in it.
+: Read-only prevents accidental changes. To block all changes, use a database user without write permission. ripgrip saves startup SQL without encryption, so do not enter passwords in it.
 
 ## Several databases on one server
 
@@ -70,11 +66,10 @@ This type of data source reads from other data sources, so one query can use tab
 
 ![A joined data source named all, and a query over two databases](joined)
 
-Write the name of the data source before the name of the table. If no database is set for a MySQL data source, write
+Write the name of the data source before the name of the table. If a MySQL data source has no database set, write
 `crm.db.table`.
 
-: Conditions on a single table are evaluated on its server. Up to 2,000,000 rows are loaded from each table. Decimals are
-converted to floating-point numbers.
+: The server of a table evaluates the conditions on that table alone. ripgrip loads up to 2,000,000 rows from each table and converts decimals to floating-point numbers.
 
 ## Databases in AWS #aws
 where: + > Find in AWS Account

@@ -4,8 +4,8 @@
 where: Clic droit sur une table > Modifier la table
 key: explorer.modify
 
-Les colonnes, les index et les clés étrangères se modifient dans des onglets distincts. Le SQL des modifications s’affiche en bas. Pour créer une
-table, faites un clic droit sur un schéma et choisissez **Nouvelle table…**. La même boîte de dialogue s’ouvre.
+La boîte de dialogue a des onglets séparés pour les colonnes, les index et les clés étrangères. En bas, vous voyez le SQL des modifications. Pour
+créer une table, faites un clic droit sur un schéma et choisissez **Nouvelle table…**. La même boîte de dialogue s’ouvre.
 
 ![Une nouvelle colonne et l’instruction qui l’ajoute](modify-table)
 
@@ -15,13 +15,13 @@ l’ancienne table.
 ## Renommage, vidage et suppression
 key: explorer.rename explorer.drop
 
-ripgrip affiche le SQL et demande une confirmation avant de l’exécuter. Pour supprimer plusieurs objets, sélectionnez-les tous d’abord. Ils sont
-supprimés dans l’ordre imposé par les clés étrangères.
+ripgrip affiche le SQL et demande une confirmation avant de l’exécuter. Pour supprimer plusieurs objets, sélectionnez-les tous d’abord. ripgrip les
+supprime dans l’ordre qu’imposent les clés étrangères.
 
 ## Vues et routines
 
 **Nouvelle vue dans la console** ouvre une console avec une instruction qui crée une vue. **Appeler dans la console** crée une instruction qui appelle
-la routine. ripgrip demande les arguments au moment de l’exécution.
+la routine. Lorsque vous exécutez cette instruction, ripgrip demande les arguments.
 
 Pour modifier une vue ou une routine, appuyez sur {explorer.ddl} afin d’ouvrir son DDL et choisissez **DDL vers la console**. Modifiez ensuite
 l’instruction et exécutez-la.

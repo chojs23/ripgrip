@@ -1,7 +1,7 @@
 # Supported databases
 
 Browsing, queries, editing, charts and export work with all supported databases. The table shows which databases the
-other features work with. [MongoDB](mongodb), [Redis](redis) and [DynamoDB](dynamodb) are described on their own pages.
+other features work with. [MongoDB](mongodb), [Redis](redis) and [DynamoDB](dynamodb) have their own pages.
 
 | | PostgreSQL | CockroachDB | Redshift | MySQL, MariaDB | SQLite | SQL Server |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -21,12 +21,12 @@ other features work with. [MongoDB](mongodb), [Redis](redis) and [DynamoDB](dyna
 
 ## Tested versions #versions
 
-ripgrip is tested with PostgreSQL 17, CockroachDB 25.4, MySQL 8.4, MariaDB 10.6 and 11.8, SQL Server 2022, MongoDB 8,
+We test ripgrip with PostgreSQL 17, CockroachDB 25.4, MySQL 8.4, MariaDB 10.6 and 11.8, SQL Server 2022, MongoDB 8,
 Redis 5 to 8 and DynamoDB Local.
 
-Redshift support is based on the Redshift documentation. It has not been tested with a real cluster yet.
+We built the Redshift support from the Redshift documentation and have not tested it with a real cluster yet.
 
 ## Authentication #sign-in
 
 You can sign in with a user and password, or with a certificate if the server supports it. SSH works with all databases.
-Windows and Kerberos logins, Microsoft Entra, and IAM for RDS and Redshift are not supported.
+ripgrip does not support Windows and Kerberos logins, Microsoft Entra, or IAM for RDS and Redshift.

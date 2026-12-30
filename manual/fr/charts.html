@@ -55,19 +55,19 @@
 <section><h1>Graphiques, cartes et résumé de colonne</h1>
 </section>
 <section id="chart"><h2>Graphique</h2><aside><p>Bouton avec des barres, au-dessus d’une table ou d’un résultat</p></aside>
-<p>Choisissez les colonnes pour X et Y. Les lignes qui ont la même valeur X sont regroupées sous forme de somme, de moyenne ou de nombre. Les dates peuvent être regroupées par jour, semaine, mois ou année. Si vous choisissez une colonne dans <b>Séparer par</b>, le graphique affiche une courbe pour chacune de ses valeurs.</p>
+<p>Choisissez les colonnes pour X et Y. ripgrip regroupe les lignes de même valeur X et calcule la somme, la moyenne ou le nombre. Vous pouvez regrouper les dates par jour, semaine, mois ou année. Si vous choisissez une colonne dans <b>Séparer par</b>, le graphique affiche une courbe pour chacune de ses valeurs.</p>
 <picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="314" alt="Les commandes, avec une courbe par statut" loading="lazy"></picture>
-<p>Le graphique peut être affiché sous forme de barres, de ligne ou de points. Pour un histogramme, choisissez <b>Intervalles (histogramme)</b> pour X.</p>
-<p>Le bouton de droite permet d’enregistrer le graphique au format PNG ou SVG, ou de le copier dans le presse-papiers.</p>
-<p class="note">Le graphique ne représente que les lignes chargées. Il contient au maximum 8 courbes, et les autres valeurs sont regroupées sous « Autres ». La copie n’est pas prise en charge sous Linux.</p></section>
+<p>Vous avez le choix entre des barres, une ligne et des points. Pour un histogramme, choisissez <b>Intervalles (histogramme)</b> pour X.</p>
+<p>Avec le bouton de droite, vous pouvez enregistrer le graphique au format PNG ou SVG, ou le copier dans le presse-papiers.</p>
+<p class="note">Le graphique ne représente que les lignes chargées. Il contient jusqu’à 8 courbes et réunit les autres valeurs sous « Autres ». Sous Linux, vous ne pouvez pas copier un graphique.</p></section>
 <section id="map"><h2>Carte</h2><aside><p>Bouton avec une carte, au-dessus d’une table ou d’un résultat</p></aside>
-<p>Le bouton s’affiche si la table contient une colonne avec des positions géographiques. Sont pris en charge les géométries de PostGIS et de MySQL, GeoJSON, WKT, ainsi que la latitude et la longitude dans deux colonnes. Cliquez sur un point pour sélectionner sa ligne.</p>
+<p>Le bouton apparaît si la table contient une colonne avec des positions géographiques. ripgrip prend en charge les géométries de PostGIS et de MySQL, GeoJSON, WKT, ainsi que la latitude et la longitude dans deux colonnes. Cliquez sur un point pour sélectionner sa ligne.</p>
 <picture><source srcset="images/map-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/map.webp" width="660" height="612" alt="Neuf magasins sur la carte" loading="lazy"></picture>
 <p>La carte affiche les côtes, les frontières et les villes, mais pas les rues. Elle fonctionne sans connexion Internet.</p></section>
 <section id="column-summary"><h2>Résumé d’une colonne</h2><aside><p>Clic droit sur un nom de colonne <i>›</i> Résumé de la colonne</p></aside>
 <p>Le résumé indique le nombre de valeurs vides et de valeurs distinctes, le minimum, le maximum et la distribution. Pour les colonnes de texte, il affiche les valeurs les plus fréquentes. Cliquez sur une valeur pour l’utiliser comme filtre.</p>
 <picture><source srcset="images/summary-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/summary.webp" width="460" height="410" alt="Le résumé d’une colonne de nombres" loading="lazy"></picture>
-<p class="note">Pour une table, 1 000 000 de lignes sont lues au maximum. Cliquez sur <b>Lire toutes les lignes</b> pour lire les lignes restantes.</p></section>
+<p class="note">Pour une table, ripgrip lit jusqu’à 1 000 000 de lignes. Cliquez sur <b>Lire toutes les lignes</b> pour lire les lignes restantes.</p></section>
 <footer><a href="editing.html" rel="prev">Modification des données</a><a href="import-export.html" rel="next">Import et export</a></footer>
 </main>
 </body>

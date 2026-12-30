@@ -1,6 +1,6 @@
 # Atajos de teclado
 
-Estos son los atajos predeterminados. Se pueden cambiar en la [configuración](settings#shortcuts).
+Estos son los atajos predeterminados. Puede cambiarlos en la [configuración](settings#shortcuts).
 
 ## General
 {{shortcuts app}}

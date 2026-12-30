@@ -3,23 +3,23 @@
 ## Graphique
 where: Bouton avec des barres, au-dessus d’une table ou d’un résultat
 
-Choisissez les colonnes pour X et Y. Les lignes qui ont la même valeur X sont regroupées sous forme de somme, de moyenne ou de nombre. Les dates
-peuvent être regroupées par jour, semaine, mois ou année. Si vous choisissez une colonne dans **Séparer par**, le graphique affiche une courbe pour
-chacune de ses valeurs.
+Choisissez les colonnes pour X et Y. ripgrip regroupe les lignes de même valeur X et calcule la somme, la moyenne ou le nombre. Vous pouvez regrouper
+les dates par jour, semaine, mois ou année. Si vous choisissez une colonne dans **Séparer par**, le graphique affiche une courbe pour chacune de ses
+valeurs.
 
 ![Les commandes, avec une courbe par statut](chart)
 
-Le graphique peut être affiché sous forme de barres, de ligne ou de points. Pour un histogramme, choisissez **Intervalles (histogramme)** pour X.
+Vous avez le choix entre des barres, une ligne et des points. Pour un histogramme, choisissez **Intervalles (histogramme)** pour X.
 
-Le bouton de droite permet d’enregistrer le graphique au format PNG ou SVG, ou de le copier dans le presse-papiers.
+Avec le bouton de droite, vous pouvez enregistrer le graphique au format PNG ou SVG, ou le copier dans le presse-papiers.
 
-: Le graphique ne représente que les lignes chargées. Il contient au maximum 8 courbes, et les autres valeurs sont regroupées sous « Autres ». La
-copie n’est pas prise en charge sous Linux.
+: Le graphique ne représente que les lignes chargées. Il contient jusqu’à 8 courbes et réunit les autres valeurs sous « Autres ». Sous Linux, vous ne
+pouvez pas copier un graphique.
 
 ## Carte
 where: Bouton avec une carte, au-dessus d’une table ou d’un résultat
 
-Le bouton s’affiche si la table contient une colonne avec des positions géographiques. Sont pris en charge les géométries de PostGIS et de MySQL,
+Le bouton apparaît si la table contient une colonne avec des positions géographiques. ripgrip prend en charge les géométries de PostGIS et de MySQL,
 GeoJSON, WKT, ainsi que la latitude et la longitude dans deux colonnes. Cliquez sur un point pour sélectionner sa ligne.
 
 ![Neuf magasins sur la carte](map)
@@ -34,4 +34,4 @@ affiche les valeurs les plus fréquentes. Cliquez sur une valeur pour l’utilis
 
 ![Le résumé d’une colonne de nombres](summary)
 
-: Pour une table, 1 000 000 de lignes sont lues au maximum. Cliquez sur **Lire toutes les lignes** pour lire les lignes restantes.
+: Pour une table, ripgrip lit jusqu’à 1 000 000 de lignes. Cliquez sur **Lire toutes les lignes** pour lire les lignes restantes.

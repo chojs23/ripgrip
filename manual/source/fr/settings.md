@@ -10,8 +10,8 @@ Saisissez un mot tel que « sombre » ou « police » dans le champ de reche
 
 ## Apparence
 
-Vous pouvez choisir un thème clair, un thème sombre ou le réglage du système. Les couleurs peuvent être modifiées pour chaque thème, et vous pouvez
-choisir les polices. ripgrip est disponible en anglais, allemand, espagnol, français, coréen, japonais et chinois.
+Choisissez un thème clair, un thème sombre ou le réglage du système. Vous pouvez modifier les couleurs de chaque thème et choisir les polices. ripgrip
+est disponible en anglais, allemand, espagnol, français, coréen, japonais et chinois.
 
 ## Raccourcis
 
@@ -24,13 +24,13 @@ Vous pouvez aussi utiliser les raccourcis de DataGrip ou de VS Code. Choisissez-
 
 ## Dates et nombres
 
-La page **Données** permet de choisir l’affichage des dates, des nombres et des valeurs NULL. La modification et la copie utilisent les valeurs
+Sur la page **Données**, vous choisissez comment ripgrip affiche les dates, les nombres et NULL. La modification et la copie utilisent les valeurs
 d’origine.
 
 ## Proxy
 
-La page **Réseau** permet de définir un proxy SOCKS5 ou HTTP pour toutes les connexions. Il n’est pas utilisé pour `localhost`. Les connexions SSH
-utilisent les réglages de `~/.ssh/config`.
+Sur la page **Réseau**, vous pouvez définir un proxy SOCKS5 ou HTTP pour toutes les connexions. ripgrip ne l’utilise pas pour `localhost`. Les
+connexions SSH utilisent les réglages de `~/.ssh/config`.
 
 ## Export des réglages
 menu: Fichier > Exporter les réglages
@@ -41,5 +41,5 @@ ordinateur. Le fichier ne contient pas de mots de passe.
 ## Rapport de diagnostic
 menu: Aide > Enregistrer un rapport de diagnostic
 
-Le rapport contient les versions de ripgrip et de votre système ainsi que les messages récents. Il ne contient ni SQL ni valeurs. Il est enregistré
-dans un fichier et n’est pas envoyé.
+Le rapport contient les versions de ripgrip et de votre système ainsi que les messages récents. Il ne contient ni SQL ni valeurs. ripgrip l’enregistre
+dans un fichier et ne l’envoie pas.

@@ -65,9 +65,9 @@
 <picture><source srcset="images/explorer-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/explorer-filter.webp" width="294" height="180" alt="The filter with the text cust" loading="lazy"></picture>
 <p>If you type while the tree is focused, the selection moves to the next matching item without filtering the tree.</p></section>
 <section id="choose-schemas"><h2>Choose databases and schemas</h2><aside><p>Right-click <i>›</i> Choose Schemas</p></aside>
-<p>The number beside a database, for example “3 of 6”, shows how many of its schemas are displayed. Click it to choose the schemas. System schemas such as <code>pg_catalog</code>, <code>mysql</code> and <code>sys</code> are in the list, but they are not displayed by default.</p>
+<p>The number beside a database, for example “3 of 6”, shows how many of its schemas the tree contains. Click it to choose the schemas. System schemas such as <code>pg_catalog</code>, <code>mysql</code> and <code>sys</code> are in the list, but the tree leaves them out by default.</p>
 <picture><source srcset="images/schemas-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/schemas.webp" width="440" height="344" alt="The list of schemas of a database" loading="lazy"></picture>
-<p>Schemas that are not displayed are also left out of <a href="search.html#go-to">Go to</a>. Completion still includes them.</p></section>
+<p><a href="search.html#go-to">Go to</a> does not find schemas that you leave out. Completion still includes them.</p></section>
 <section id="view-options"><h2>View options</h2>
 <p>Click the eye button to show or hide the folders for tables and columns, empty folders, types and comments, or to sort columns by name.</p></section>
 <section id="refresh"><h2>Refresh</h2><aside><p><kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd></p></aside>

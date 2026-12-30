@@ -9,8 +9,8 @@ Escriba una condición SQL en el campo `WHERE`. ripgrip sugiere nombres de colum
 
 ![El campo WHERE con sugerencias](table-filter)
 
-Haga clic en el nombre de una columna para ordenar por ella. Con otro clic se invierte el orden. Para ordenar por varias columnas,
-mantenga pulsada la tecla {=shift} y haga clic en la columna siguiente.
+Haga clic en el nombre de una columna para ordenar por ella, y otra vez para invertir el orden. Para ordenar por varias columnas, mantenga
+pulsada la tecla {=shift} y haga clic en la columna siguiente.
 
 También puede filtrar con el menú contextual:
 
@@ -23,24 +23,26 @@ Los resultados de las consultas también tienen un campo de filtro, que busca so
 
 ## Páginas
 
-Para cambiar de página, use las flechas de la parte superior izquierda. Para contar todas las filas, haga clic en el número de filas. El
-número de filas por página se puede cambiar en **Configuración** > **Datos**.
+Use las flechas de la parte superior izquierda para cambiar de página. Haga clic en el número de filas para contarlas todas. En
+**Configuración** > **Datos** puede cambiar el número de filas por página.
 
 ## Seguir claves foráneas
 key: data.follow data.peek
 
-{data.peek} muestra debajo de la celda la fila a la que hace referencia una clave foránea. {data.follow} abre esa fila en su tabla.
-Ambos comandos funcionan también en sentido contrario, por ejemplo de un cliente a sus pedidos.
+{data.peek} abre debajo de la celda la fila a la que hace referencia una clave foránea. {data.follow} abre esa fila en su tabla. Ambos
+atajos funcionan también en sentido contrario, por ejemplo de un cliente a sus pedidos.
 
 ![El cliente de un pedido, debajo de la celda](table-peek)
 
 Si la base de datos no tiene claves foráneas, haga clic con el botón derecho en la tabla del explorador y elija **Agregar clave foránea
-virtual…**. Las claves foráneas virtuales se guardan solo en ripgrip. Las sugerencias del editor y los diagramas también las usan.
+virtual…**. Las claves foráneas virtuales existen solo en ripgrip y no modifican la base de datos. Las sugerencias del editor y los
+diagramas también las usan.
 
 ## Panel de valor y vista de registro
 
-Con los botones de la parte superior derecha se abren dos paneles. **Mostrar panel de valor** presenta el valor completo de la celda
-seleccionada, con formato si es JSON y como imagen si contiene una. **Mostrar registro** presenta la fila seleccionada en vertical.
+Con los botones de la parte superior derecha puede abrir dos paneles. **Mostrar panel de valor** presenta el valor completo de la celda
+seleccionada, da formato al JSON y muestra las imágenes. **Mostrar registro** presenta las columnas de la fila seleccionada una debajo de
+otra.
 
 ![El registro de la segunda fila](table-record)
 
@@ -48,9 +50,9 @@ seleccionada, con formato si es JSON y como imagen si contiene una. **Mostrar re
 
 ## Columnas
 
-Para mover una columna, arrastre su nombre. Para cambiar el ancho, arrastre el borde de la columna. Si hace doble clic en el borde, el
-ancho se ajusta al contenido. Para anclar u ocultar una columna, haga clic con el botón derecho en su nombre. Esta configuración se
-guarda para cada tabla.
+Arrastre el nombre de una columna para moverla, o su borde para cambiar el ancho. Si hace doble clic en el borde, el ancho se ajusta al
+contenido. Para anclar u ocultar una columna, haga clic con el botón derecho en su nombre. ripgrip guarda esta configuración para cada
+tabla.
 
 ## Colores de fila
 
@@ -62,10 +64,10 @@ Para colorear los números según su magnitud, haga clic en el botón del ojo y 
 
 ## Totales
 
-Al seleccionar varias celdas, la barra de herramientas muestra el número de celdas, la suma, el promedio, el mínimo y el máximo.
+Seleccione varias celdas para ver en la barra de herramientas el número de celdas, la suma, el promedio, el mínimo y el máximo.
 
 ## Recargar
 key: reload
 
-Para recargar la tabla periódicamente, haga clic en el botón del ojo y elija un intervalo en **Actualizar automáticamente**. La tabla no se
-recarga mientras contenga cambios sin enviar.
+Para recargar la tabla a intervalos regulares, haga clic en el botón del ojo y elija el intervalo en **Actualizar automáticamente**.
+ripgrip no recarga la tabla mientras contenga cambios sin enviar.

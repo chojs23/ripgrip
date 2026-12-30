@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>테이블 – ripgrip 설명서</title>
-<meta name="description" content="탐색기에서 테이블을 더블클릭하면 데이터가 열립니다. 한 페이지에 500행씩 표시됩니다.">
+<meta name="description" content="탐색기에서 테이블을 더블클릭하면 데이터가 열립니다. 한 페이지는 500행입니다.">
 <link rel="alternate" hreflang="en" href="../tables.html">
 <link rel="alternate" hreflang="de" href="../de/tables.html">
 <link rel="alternate" hreflang="es" href="../es/tables.html">
@@ -53,9 +53,9 @@
 </nav>
 <main id="main-text">
 <section><h1>테이블</h1>
-<p>탐색기에서 테이블을 더블클릭하면 데이터가 열립니다. 한 페이지에 500행씩 표시됩니다.</p></section>
+<p>탐색기에서 테이블을 더블클릭하면 데이터가 열립니다. 한 페이지는 500행입니다.</p></section>
 <section id="filter"><h2>거르기와 정렬</h2>
-<p><code>WHERE</code> 칸에 SQL 조건을 입력합니다. 컬럼과 함수 이름은 자동 완성됩니다. 시계 버튼을 누르면 이 테이블에서 최근에 사용한 조건을 20개까지 볼 수 있습니다.</p>
+<p><code>WHERE</code> 칸에 SQL 조건을 입력합니다. 입력하는 동안 컬럼과 함수 이름을 제안합니다. 시계 버튼을 누르면 이 테이블에서 최근에 사용한 조건을 20개까지 볼 수 있습니다.</p>
 <picture><source srcset="images/table-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-filter.webp" width="660" height="256" alt="자동 완성 목록이 열린 WHERE 칸" loading="lazy"></picture>
 <p>컬럼 이름을 누르면 그 컬럼을 기준으로 정렬되고, 다시 누르면 정렬 순서가 바뀝니다. 여러 컬럼을 기준으로 정렬하려면 <kbd class="mac">⇧</kbd><kbd class="pc">Shift</kbd> 키를 누른 채 다음 컬럼을 누릅니다.</p>
 <p>우클릭 메뉴로도 행을 거를 수 있습니다.</p>
@@ -65,21 +65,21 @@
 <section id="pages"><h2>페이지</h2>
 <p>왼쪽 위의 화살표로 페이지를 이동합니다. 행 수를 누르면 전체 행 수를 계산합니다. 한 페이지에 표시할 행 수는 <b>설정</b> &gt; <b>데이터</b>에서 변경합니다.</p></section>
 <section id="follow"><h2>외래 키 따라가기</h2><aside><p><kbd>F4</kbd> <kbd>F1</kbd></p></aside>
-<p><kbd>F1</kbd> 키를 누르면 외래 키가 참조하는 행이 셀 아래에 표시되고, <kbd>F4</kbd> 키를 누르면 해당 테이블의 행으로 이동합니다. 고객에서 그 고객의 주문을 찾는 것처럼 반대 방향으로도 사용할 수 있습니다.</p>
+<p><kbd>F1</kbd> 키를 누르면 외래 키가 참조하는 행이 셀 아래에 열리고, <kbd>F4</kbd> 키를 누르면 해당 테이블의 행으로 이동합니다. 고객에서 그 고객의 주문을 찾는 것처럼 반대 방향으로도 사용할 수 있습니다.</p>
 <picture><source srcset="images/table-peek-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-peek.webp" width="660" height="420" alt="셀 아래에 표시된 주문의 고객" loading="lazy"></picture>
-<p>데이터베이스에 외래 키가 없으면 탐색기에서 테이블을 우클릭하고 <b>가상 외래 키 추가</b>를 선택합니다. 가상 외래 키는 ripgrip에만 저장되며, 자동 완성과 다이어그램에도 사용됩니다.</p></section>
+<p>데이터베이스에 외래 키가 없으면 탐색기에서 테이블을 우클릭하고 <b>가상 외래 키 추가</b>를 선택합니다. 가상 외래 키는 ripgrip에만 저장하며, 자동 완성과 다이어그램에서도 사용합니다.</p></section>
 <section id="panels"><h2>값 창과 행 세로 보기</h2>
-<p>오른쪽 위의 두 버튼으로 패널을 엽니다. <b>값 창 보기</b>를 누르면 선택한 셀의 전체 값이 표시됩니다. JSON은 줄을 나눠 정리하고, 이미지는 그림으로 보여 줍니다. <b>행을 세로로 보기</b>를 누르면 선택한 행의 컬럼이 세로로 나열됩니다.</p>
+<p>오른쪽 위의 두 버튼으로 패널을 엽니다. <b>값 창 보기</b>는 선택한 셀의 전체 값을 보여 줍니다. JSON은 줄을 나눠 정리하고, 이미지는 그림으로 엽니다. <b>행을 세로로 보기</b>는 선택한 행의 컬럼을 세로로 늘어놓습니다.</p>
 <picture><source srcset="images/table-record-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-record.webp" width="660" height="286" alt="두 번째 행을 세로로 표시한 화면" loading="lazy"></picture>
 <p><b>행과 열 바꾸기</b>를 선택하면 테이블 전체의 행과 열이 바뀝니다.</p></section>
 <section id="columns"><h2>컬럼</h2>
-<p>컬럼 이름을 끌면 순서가 바뀌고, 가장자리를 끌면 너비가 바뀝니다. 가장자리를 더블클릭하면 너비가 내용에 맞춰집니다. 컬럼을 고정하거나 숨기려면 이름을 우클릭합니다. 이 설정은 테이블마다 저장됩니다.</p></section>
+<p>컬럼 이름을 끌면 순서가 바뀌고, 가장자리를 끌면 너비가 바뀝니다. 가장자리를 더블클릭하면 너비가 내용에 맞춰집니다. 컬럼을 고정하거나 숨기려면 이름을 우클릭합니다. 이 설정은 테이블마다 따로 저장합니다.</p></section>
 <section id="colors"><h2>행 색</h2>
-<p>셀을 우클릭하고 <b>행 색</b>을 선택하면 값이 같은 모든 행에 색이 표시됩니다.</p>
+<p>셀을 우클릭하고 <b>행 색</b>을 선택하면 값이 같은 모든 행을 칠합니다.</p>
 <picture><source srcset="images/table-colors-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-colors.webp" width="1060" height="400" alt="상태별로 색을 지정한 주문과 선택한 셀 네 개" loading="lazy"></picture>
-<p>숫자를 크기에 따라 색으로 표시하려면 눈 모양 버튼을 누르고 <b>숫자를 크기에 따라 색칠하기</b>를 선택합니다.</p></section>
+<p>숫자를 크기에 따라 칠하려면 눈 모양 버튼을 누르고 <b>숫자를 크기에 따라 색칠하기</b>를 선택합니다.</p></section>
 <section id="totals"><h2>합계</h2>
-<p>셀을 여러 개 선택하면 개수, 합계, 평균, 최솟값, 최댓값이 도구 막대에 표시됩니다.</p></section>
+<p>셀을 여러 개 선택하면 개수, 합계, 평균, 최솟값, 최댓값이 도구 막대에 나옵니다.</p></section>
 <section id="reload"><h2>다시 불러오기</h2><aside><p><kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd></p></aside>
 <p>테이블을 주기적으로 다시 불러오려면 눈 모양 버튼을 누르고 <b>자동으로 새로고침</b>에서 간격을 선택합니다. 반영하지 않은 변경이 있으면 다시 불러오지 않습니다.</p></section>
 <footer><a href="debugger.html" rel="prev">디버거</a><a href="editing.html" rel="next">데이터 수정</a></footer>

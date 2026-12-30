@@ -55,28 +55,28 @@
 <section><h1>Import und Export</h1>
 </section>
 <section id="export"><h2>Zeilen exportieren</h2><aside><p>Pfeilsymbol über einer Tabelle oder einem Ergebnis</p></aside>
-<p>Wählen Sie ein Format und eine Datei aus. Es werden alle Zeilen der Abfrage exportiert, nicht nur die geladenen. Verfügbar sind die Formate CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML und XML.</p></section>
+<p>Wählen Sie ein Format und eine Datei aus. ripgrip exportiert alle Zeilen der Abfrage, auch die noch nicht geladenen. Die Formate sind CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML und XML.</p></section>
 <section id="copy"><h2>Zeilen kopieren</h2>
 <p><kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> kopiert die ausgewählten Zellen in einem Format, das Sie in eine Tabellenkalkulation einfügen können. Für andere Formate klicken Sie mit der rechten Maustaste und wählen Sie <b>Zeilen kopieren als</b>. <b>Für IN kopieren</b> kopiert die Werte als Liste für eine <code>IN</code>-Bedingung:</p>
 <pre><code>(<span class="s">'Seoul'</span>, <span class="s">'Lyon'</span>, <span class="s">'Osaka'</span>)</code></pre></section>
 <section id="import"><h2>Datei importieren</h2><aside><p>Rechtsklick auf eine Tabelle <i>›</i> Datei importieren</p></aside>
-<p>Sie können CSV-Dateien und Tabellenblätter aus Excel oder LibreOffice importieren. Spalten mit gleichem Namen werden automatisch zugeordnet. Die übrigen Spalten können Sie selbst zuordnen. Wenn ein Fehler auftritt, werden keine Zeilen importiert, und ripgrip zeigt die Zeile mit dem Fehler an.</p>
+<p>Sie können CSV-Dateien und Tabellenblätter aus Excel oder LibreOffice importieren. ripgrip ordnet Spalten mit gleichem Namen einander zu, die übrigen können Sie selbst zuordnen. Enthält eine Zeile einen Fehler, zeigt ripgrip sie an und importiert nichts.</p>
 <picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="680" height="360" alt="Eine CSV-Datei und die Zuordnung ihrer Felder zu den Spalten der Tabelle" loading="lazy"></picture>
-<p>Um aus einer Datei eine neue Tabelle zu erstellen, klicken Sie mit der rechten Maustaste auf ein Schema und wählen Sie <b>Datei als neue Tabelle importieren</b>. Die Namen und Typen der Spalten werden anhand der Datei bestimmt.</p></section>
+<p>Um aus einer Datei eine neue Tabelle zu erstellen, klicken Sie mit der rechten Maustaste auf ein Schema und wählen Sie <b>Datei als neue Tabelle importieren</b>. Die Namen und Typen der Spalten entnimmt ripgrip der Datei.</p></section>
 <section id="csv"><h2>CSV-Formate</h2><aside><p>Datei <i>›</i> CSV-Formate</p></aside>
 <p>Sie können Formate mit einem anderen Trennzeichen, anderen Anführungszeichen oder einer anderen Kodierung erstellen. Das Beispiel zeigt das Ergebnis der aktuellen Einstellungen.</p>
 <picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="Ein Format mit Semikolon als Trennzeichen" loading="lazy"></picture></section>
 <section id="copy-table"><h2>Tabelle in eine andere Datenbank kopieren</h2><aside><p>Rechtsklick auf eine Tabelle <i>›</i> Tabelle kopieren nach</p></aside>
 <p>Die Datenbanken können verschiedene Typen haben, zum Beispiel PostgreSQL und SQLite. Sie können die Tabelle auch auf die andere Datenquelle ziehen.</p>
-<p>Kopiert werden die Spalten, der Primärschlüssel und die Indizes. Fremdschlüssel, Check-Constraints und Trigger werden nicht kopiert.</p>
+<p>ripgrip kopiert die Spalten, den Primärschlüssel und die Indizes. Fremdschlüssel, Check-Constraints und Trigger kopiert es nicht.</p>
 <p>Um ein Abfrageergebnis zu kopieren, öffnen Sie sein Exportmenü und wählen Sie <b>Tabelle einer Datenquelle</b>.</p></section>
 <section id="dumps"><h2>Dumps</h2><aside><p>Rechtsklick auf ein Schema oder eine Tabelle <i>›</i> Dump in SQL-Datei</p></aside>
-<p>Ein Dump speichert die Struktur, die Zeilen oder beides in einer <code>.sql</code>-Datei. Wenn <code>pg_dump</code> oder <code>mysqldump</code> installiert ist, können Sie den Dump damit erstellen. Um einen Dump wiederherzustellen, wählen Sie <b>Backup wiederherstellen</b>. Andere Skripte führen Sie mit <b>SQL-Datei ausführen</b> aus.</p></section>
+<p>Ein Dump speichert die Struktur, die Zeilen oder beides in einer <code>.sql</code>-Datei. Wenn Sie <code>pg_dump</code> oder <code>mysqldump</code> installiert haben, können Sie den Dump damit erstellen. Um einen Dump wiederherzustellen, wählen Sie <b>Backup wiederherstellen</b>. Andere Skripte führen Sie mit <b>SQL-Datei ausführen</b> aus.</p></section>
 <section id="related"><h2>Mit verknüpften Zeilen exportieren</h2><aside><p>Rechtsklick auf eine Zeile <i>›</i> Mit verknüpften Zeilen exportieren</p></aside>
 <p>Der Befehl exportiert die ausgewählten Zeilen zusammen mit den Zeilen, die über Fremdschlüssel mit ihnen verknüpft sind. Bei einer Bestellung sind das der Kunde, die Bestellpositionen und die Produkte. Damit können Sie einen kleinen Teil einer Produktionsdatenbank in eine Testdatenbank kopieren.</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="Eine Bestellung mit Zeilen aus drei weiteren Tabellen" loading="lazy"></picture>
-<p>Tabellen mit einem blassen Häkchen sind erforderlich, weil andere Zeilen auf sie verweisen. Die übrigen Tabellen können Sie auswählen. Wenn Sie unter <b>Werte maskieren</b> Spalten auswählen, werden ihre Werte durch erfundene Namen, E-Mail-Adressen oder andere Daten ersetzt.</p>
-<p class="note">Die Funktion ist für PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server und SQLite verfügbar. Es werden nur Verknüpfungen über Fremdschlüssel berücksichtigt.</p></section>
+<p>Tabellen mit einem blassen Häkchen können Sie nicht weglassen, weil andere Zeilen auf sie verweisen. Die übrigen Tabellen können Sie auswählen. In den Spalten unter <b>Werte maskieren</b> ersetzt ripgrip die Werte durch erfundene Namen, E-Mail-Adressen oder andere Daten.</p>
+<p class="note">Die Funktion gibt es für PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server und SQLite. ripgrip folgt nur Fremdschlüsseln.</p></section>
 <footer><a href="charts.html" rel="prev">Diagramme, Karten und Spaltenübersicht</a><a href="test-data.html" rel="next">Testdaten</a></footer>
 </main>
 </body>

@@ -55,14 +55,14 @@
 <section><h1>Vergleichen</h1>
 </section>
 <section id="structure"><h2>Struktur vergleichen</h2><aside><p>Rechtsklick auf ein Schema <i>›</i> Struktur vergleichen</p></aside>
-<p>Wählen Sie aus, welches Schema geändert werden soll. Das SQL darunter enthält die Änderungen für alle ausgewählten Unterschiede. Unterschiede, bei denen Daten gelöscht würden, sind standardmäßig nicht ausgewählt.</p>
+<p>Wählen Sie das Schema aus, das Sie ändern möchten. Das SQL darunter enthält die Änderungen für alle ausgewählten Unterschiede. Unterschiede, die Daten löschen würden, wählt ripgrip anfangs nicht aus.</p>
 <picture><source srcset="images/compare-structure-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/compare-structure.webp" width="660" height="612" alt="Das Schema staging würde an shop angepasst" loading="lazy"></picture>
 <p>Klicken Sie auf <b>Anwenden</b>, um das SQL auszuführen, oder auf <b>In Konsole öffnen</b>, um es vorher zu bearbeiten.</p>
-<p class="note">Beide Schemas müssen denselben Datenbanktyp haben. Die Reihenfolge der Spalten wird nicht verglichen.</p></section>
+<p class="note">Beide Schemas müssen denselben Datenbanktyp haben. Die Reihenfolge der Spalten vergleicht ripgrip nicht.</p></section>
 <section id="data"><h2>Daten vergleichen</h2><aside><p>Rechtsklick auf eine Tabelle <i>›</i> Daten vergleichen</p></aside>
-<p>Die Zeilen werden anhand des Primärschlüssels zugeordnet. Neue Zeilen sind grün und gelöschte Zeilen grau markiert. Geänderte Zellen zeigen beide Werte. Das SQL können Sie wie <a href="editing.html#submit">beim Bearbeiten von Daten</a> in der Vorschau prüfen und übernehmen.</p>
+<p>ripgrip ordnet die Zeilen über den Primärschlüssel einander zu. Neue Zeilen sind grün und gelöschte Zeilen grau markiert. Geänderte Zellen zeigen beide Werte. Das SQL können Sie wie <a href="editing.html#submit">beim Bearbeiten von Daten</a> in der Vorschau prüfen und übernehmen.</p>
 <picture><source srcset="images/compare-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/compare-data.webp" width="660" height="320" alt="Die abweichenden Zeilen mit alten und neuen Werten" loading="lazy"></picture>
-<p>Um nur einen Teil der Zeilen zu vergleichen, geben Sie eine Bedingung ein. Es werden bis zu 10.000 Unterschiede angezeigt.</p></section>
+<p>Um nur einen Teil der Zeilen zu vergleichen, geben Sie eine Bedingung ein. Die Liste zeigt bis zu 10.000 Unterschiede.</p></section>
 <section id="results"><h2>Ergebnisse vergleichen</h2><aside><p>Rechtsklick auf den Tab eines Ergebnisses <i>›</i> Vergleichen mit</p></aside>
 <p>Der Befehl vergleicht die geladenen Zeilen von zwei Ergebnissen. Die Ergebnisse können aus verschiedenen Datenquellen stammen.</p></section>
 <section id="texts"><h2>Texte vergleichen</h2><aside><p>Bearbeiten <i>›</i> Vergleichen mit</p></aside>

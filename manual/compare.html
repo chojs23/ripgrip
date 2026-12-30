@@ -55,14 +55,14 @@
 <section><h1>Compare</h1>
 </section>
 <section id="structure"><h2>Compare structure</h2><aside><p>Right-click a schema <i>›</i> Compare Structure</p></aside>
-<p>Choose which schema to change. The SQL below contains the changes for all ticked differences. Differences that would delete data are not ticked by default.</p>
+<p>Choose which schema to change. The SQL below contains the changes for all ticked differences. Differences that would delete data start without a tick.</p>
 <picture><source srcset="images/compare-structure-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/compare-structure.webp" width="660" height="612" alt="Staging would be changed to match shop" loading="lazy"></picture>
 <p>Click <b>Apply…</b> to run the SQL, or <b>Open in Console</b> to edit it first.</p>
-<p class="note">Both schemas must be of the same database type. The order of columns is not compared.</p></section>
+<p class="note">Both schemas must be of the same database type. ripgrip does not compare the order of columns.</p></section>
 <section id="data"><h2>Compare data</h2><aside><p>Right-click a table <i>›</i> Compare Data</p></aside>
-<p>Rows are matched by the primary key. New rows are green and deleted rows are gray. Changed cells show both values. You can preview the SQL and submit it in the same way as <a href="editing.html#submit">edits</a>.</p>
+<p>ripgrip matches the rows by the primary key. New rows are green and deleted rows are gray. Changed cells show both values. You can preview the SQL and submit it in the same way as <a href="editing.html#submit">edits</a>.</p>
 <picture><source srcset="images/compare-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/compare-data.webp" width="660" height="320" alt="The rows that differ, with the old and new values" loading="lazy"></picture>
-<p>To compare only some of the rows, enter a condition. Up to 10,000 differences are shown.</p></section>
+<p>To compare only some of the rows, enter a condition. The list shows up to 10,000 differences.</p></section>
 <section id="results"><h2>Compare results</h2><aside><p>Right-click a tab of a result <i>›</i> Compare With</p></aside>
 <p>This compares the loaded rows of two results. The results can be from different data sources.</p></section>
 <section id="texts"><h2>Compare texts</h2><aside><p>Edit <i>›</i> Compare With</p></aside>

@@ -55,16 +55,16 @@
 <section><h1>テーブルとスキーマ</h1>
 </section>
 <section id="modify"><h2>テーブルの変更</h2><aside><p>テーブルを右クリック <i>›</i> テーブルを変更</p><p><kbd class="mac">⌘F6</kbd><kbd class="pc">Ctrl+F6</kbd></p></aside>
-<p>列、インデックス、外部キーを、それぞれのタブで変更できます。変更を行うSQLは、ダイアログの下部に表示されます。テーブルを作成するには、スキーマを右クリックして<b>新しいテーブル…</b>を選択します。同じダイアログが開きます。</p>
+<p>ダイアログには、列、インデックス、外部キーのタブがあります。変更を行うSQLは、下部で確認できます。テーブルを作成するには、スキーマを右クリックして<b>新しいテーブル…</b>を選択します。同じダイアログが開きます。</p>
 <picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="632" alt="新しい列と、列を追加するSQL文" loading="lazy"></picture>
-<p>SQLiteでは、既存のテーブルの一部の要素を変更できません。その場合は、ripgripが新しいテーブルを作成して行をコピーし、元のテーブルと置き換えます。</p></section>
+<p>SQLiteの既存のテーブルには、変更できない部分があります。その部分を変更する場合は、ripgripが新しいテーブルを作成して行をコピーし、元のテーブルと置き換えます。</p></section>
 <section id="drop"><h2>名前の変更、空にする操作、削除</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
-<p>これらの操作では、SQLが表示され、実行前に確認を求められます。複数のオブジェクトを削除する場合は、先にすべてを選択します。オブジェクトは、外部キーに応じた順序で削除されます。</p></section>
+<p>ripgripは、SQLを表示し、実行前に確認を求めます。複数のオブジェクトを削除する場合は、先にまとめて選択します。外部キーに合わせた順序で削除します。</p></section>
 <section id="routines"><h2>ビューとルーチン</h2>
-<p><b>コンソールでビューを作成</b>を選択すると、ビューを作成するSQL文が入力されたコンソールが開きます。<b>コンソールで呼び出す</b>を選択すると、ルーチンを呼び出すSQL文が作成されます。引数は、SQL文の実行時に入力します。</p>
+<p><b>コンソールでビューを作成</b>を選択すると、ビューを作成するSQL文の入ったコンソールが開きます。<b>コンソールで呼び出す</b>は、ルーチンを呼び出すSQL文を作成します。引数は実行時に入力します。</p>
 <p>ビューまたはルーチンを変更するには、<kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>キーを押してDDLを開き、<b>DDLをコンソールへ</b>を選択します。コンソールでSQL文を編集し、実行します。</p></section>
 <section id="locks"><h2>大きいテーブルの変更</h2>
-<p>ほかのユーザーの処理をブロックする変更を実行する場合は、事前に<a href="safe-changes.html#risky">警告</a>が表示されます。</p></section>
+<p>ほかのユーザーの処理をブロックする変更では、ripgripが実行前に<a href="safe-changes.html#risky">警告</a>します。</p></section>
 <footer><a href="test-data.html" rel="prev">テストデータ</a><a href="compare.html" rel="next">比較</a></footer>
 </main>
 </body>

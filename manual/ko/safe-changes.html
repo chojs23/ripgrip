@@ -55,22 +55,22 @@
 <section><h1>변경 확인과 되돌리기</h1>
 </section>
 <section id="ask"><h2>읽기 전용과 변경 전 확인</h2><aside><p>데이터 소스 <i>›</i> 옵션</p></aside>
-<p><b>읽기 전용</b>을 켜면 모든 변경이 차단됩니다. <b>변경 전에 묻기</b>를 켜면 변경할 내용이 먼저 표시되고, 확인한 다음에 실행됩니다. <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 키를 눌러도 실행되지 않습니다.</p>
+<p><b>읽기 전용</b>은 모든 변경을 차단합니다. <b>변경 전에 묻기</b>는 변경할 내용을 먼저 보여 주고, 확인을 받은 다음에 실행합니다. <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 키로는 실행할 수 없습니다.</p>
 <picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="560" height="124" alt="UPDATE를 실행하기 전 확인 창" loading="lazy"></picture>
-<p>운영 데이터베이스에는 두 옵션 중 하나를 켜는 것을 권장합니다.</p></section>
+<p>운영 데이터베이스에는 두 옵션 중 하나를 켜 두세요.</p></section>
 <section id="risky"><h2>위험한 문장 경고</h2><aside><p class="mac">ripgrip <i>›</i> 설정</p><p class="pc">파일 <i>›</i> 설정</p></aside>
 <p>다음 문장은 데이터 소스의 옵션과 관계없이 실행하기 전에 확인을 요청합니다.</p>
 <ul><li><code>WHERE</code>가 없는 <code>UPDATE</code>와 <code>DELETE</code></li><li><code>DROP</code>, <code>TRUNCATE</code>처럼 데이터를 삭제하는 문장</li><li>큰 테이블을 잠그는 구조 변경</li></ul>
 <picture><source srcset="images/risk-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/risk.webp" width="400" height="124" alt="테이블을 삭제하기 전 확인 창" loading="lazy"></picture>
-<p><b>?</b>에 마우스를 올리면 자세한 설명과 <code>CREATE INDEX CONCURRENTLY</code> 같은 대안이 표시됩니다. 경고를 끄려면 설정에서 <b>위험한 구조 변경은 실행 전에 확인</b>을 해제합니다.</p>
-<p class="note">잠금 경고는 PostgreSQL, MySQL, SQL Server에서만 지원합니다. 다른 데이터베이스에서는 데이터가 삭제되는 경우만 경고합니다. <code>.sql</code> 파일 전체를 실행할 때는 경고하지 않습니다.</p></section>
+<p><b>?</b>에 마우스를 올리면 자세한 설명과 <code>CREATE INDEX CONCURRENTLY</code> 같은 대안을 볼 수 있습니다. 경고를 끄려면 설정에서 <b>위험한 구조 변경은 실행 전에 확인</b>을 해제합니다.</p>
+<p class="note">잠금 경고는 PostgreSQL, MySQL, SQL Server에서만 지원합니다. 다른 데이터베이스에서는 데이터를 삭제할 때만 경고합니다. <code>.sql</code> 파일 전체를 실행할 때는 경고하지 않습니다.</p></section>
 <section id="undo"><h2>실행한 변경 되돌리기</h2><aside><p>실행 <i>›</i> 실행한 변경 되돌리기</p></aside>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite</p>
-<p><code>UPDATE</code>나 <code>DELETE</code>를 실행하면 변경 전의 행이 7일 동안 보관됩니다. 목록에서 문장을 선택하고 행을 확인한 다음 되돌립니다.</p>
+<p><code>UPDATE</code>나 <code>DELETE</code>를 실행하면 변경 전의 행을 7일 동안 보관합니다. 목록에서 문장을 선택하고 행을 확인한 다음 되돌립니다.</p>
 <picture><source srcset="images/undo-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/undo.webp" width="660" height="292" alt="도시를 이전 값으로 되돌릴 행 세 개" loading="lazy"></picture>
 <p>실행한 뒤에 다시 변경된 행은 되돌리지 않습니다. 이 행도 되돌리려면 해당 옵션을 체크합니다.</p>
-<p class="note">기본 키가 있는 테이블에서 실행한 단일 문장만 되돌릴 수 있으며, 최대 10,000행 또는 32MB까지 보관됩니다. <code>TRUNCATE</code>, <code>DROP</code>, 외래 키로 함께 삭제된 행은 되돌릴 수 없습니다. 행을 보관하지 못한 경우 출력에 표시됩니다.</p>
-<p>보관된 행은 컴퓨터에 파일로 저장되며, 현재 사용자만 읽을 수 있습니다. 설정에서 <b>되돌리기용으로 이전 행 저장</b>을 해제하면 보관된 행이 삭제됩니다.</p></section>
+<p class="note">기본 키가 있는 테이블에서 실행한 단일 문장만 되돌릴 수 있으며, 최대 10,000행 또는 32MB까지 보관합니다. <code>TRUNCATE</code>, <code>DROP</code>, 외래 키로 함께 삭제된 행은 되돌릴 수 없습니다. 행을 보관하지 못하면 출력에 메시지가 나옵니다.</p>
+<p>보관한 행은 컴퓨터에 파일로 저장하며, 현재 사용자만 읽을 수 있습니다. 설정에서 <b>되돌리기용으로 이전 행 저장</b>을 해제하면 보관한 행을 삭제합니다.</p></section>
 <footer><a href="plans.html" rel="prev">실행 계획</a><a href="debugger.html" rel="next">디버거</a></footer>
 </main>
 </body>

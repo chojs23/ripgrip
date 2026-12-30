@@ -56,21 +56,21 @@
 <p>数据源是已保存的数据库连接。</p>
 <picture><source srcset="images/source-general-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-general.webp" width="860" height="574" alt="数据源窗口的“常规”页，左侧列出所有数据源" loading="lazy"></picture></section>
 <section id="add-a-data-source"><h2>添加数据源</h2><aside><p>文件 <i>›</i> 数据源</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
-<p>单击 <b>+</b> 并选择数据库类型。如果有连接 URL，可将其粘贴到 <b>URL</b> 中，ripgrip 会自动填写其他字段。也支持 JDBC URL 和 <code>mongodb+srv</code> URL。</p>
-<p>密码保存在系统钥匙串中，即 macOS 的钥匙串、Windows 的凭据管理器，以及 Linux 的 GNOME Keyring 或 KWallet。如果取消勾选<b>将密码保存到系统钥匙串</b>，每次启动 ripgrip 后都需要重新输入密码。</p>
-<p>可以为每个数据源设置颜色。属于该数据源的所有内容都会显示这种颜色，例如可以用红色标识生产数据库。</p></section>
+<p>单击 <b>+</b>，选择数据库类型。如果有连接 URL，将其粘贴到 <b>URL</b> 中，ripgrip 会填写其他字段。JDBC URL 和 <code>mongodb+srv</code> URL 也适用。</p>
+<p>ripgrip 将密码保存在系统钥匙串中：macOS 上是钥匙串，Windows 上是凭据管理器，Linux 上是 GNOME Keyring 或 KWallet。取消勾选<b>将密码保存到系统钥匙串</b>后，ripgrip 在每次启动后都会询问密码。</p>
+<p>每个数据源可以设置一种颜色，属于该数据源的内容都会显示这种颜色。例如，可以将生产数据库设为红色。</p></section>
 <section id="ssh"><h2>SSH 和 TLS</h2>
-<p>如果数据库只能通过另一台服务器访问，请在 <b>SSH 服务器</b>中输入该服务器。ripgrip 使用的密钥、ssh-agent 和 <code>~/.ssh/config</code> 与 <code>ssh</code> 命令相同。该服务器必须在已知主机（known hosts）列表中。如果不在列表中，请先在终端中用 <code>ssh</code> 连接一次。</p>
+<p>如果只能通过另一台服务器访问数据库，在 <b>SSH 服务器</b>中填写这台服务器。ripgrip 与 <code>ssh</code> 命令使用相同的密钥、ssh-agent 和 <code>~/.ssh/config</code>。服务器必须在已知主机（known hosts）列表中。如果不在，先在终端中用 <code>ssh</code> 连接一次。</p>
 <picture><source srcset="images/source-ssh-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-ssh.webp" width="860" height="574" alt="“SSH/TLS”页" loading="lazy"></picture>
-<p>SSH 端口和本地端口留空时，由 ripgrip 自动选择。</p>
-<p>在 <b>TLS</b> 中可以设置加密模式，以及是否验证服务器的证书。还可以指定 CA 证书、客户端证书和客户端密钥。不支持带口令的密钥。</p></section>
+<p>如果 SSH 端口或本地端口留空，ripgrip 会选择一个端口。</p>
+<p>在 <b>TLS</b> 中选择加密模式，以及 ripgrip 是否验证服务器的证书。还可以指定 CA 证书、客户端证书和客户端密钥。ripgrip 不支持带口令的密钥。</p></section>
 <section id="options"><h2>选项</h2>
-<p>选项只对当前数据源生效。</p>
+<p>这些选项只对当前数据源生效。</p>
 <picture><source srcset="images/source-options-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-options.webp" width="860" height="574" alt="“选项”页" loading="lazy"></picture>
-<div class="table"><table><thead><tr><th>选项</th><th>说明</th></tr></thead><tbody><tr><td><b>只读</b></td><td>阻止所有更改数据或结构的语句</td></tr><tr><td><b>更改前询问</b></td><td>显示每项更改，确认后才运行</td></tr><tr><td><b>事务</b></td><td>语句自动提交，或由用户手动提交</td></tr><tr><td><b>连接超时</b></td><td>服务器无响应时的等待时间</td></tr><tr><td><b>时间限制</b></td><td>停止超过此时间的查询。导出和导入不受限制</td></tr><tr><td><b>保持连接</b></td><td>定期发送查询，避免防火墙关闭连接</td></tr><tr><td><b>自动断开</b></td><td>连接闲置达到设定时间后将其关闭</td></tr><tr><td><b>时区</b></td><td>显示时间所用的时区</td></tr><tr><td><b>启动 SQL</b></td><td>每次会话开始时运行的 SQL，例如 <code>SET ROLE reader</code></td></tr></tbody></table></div>
-<p class="note">“只读”用于防止意外更改。如需完全禁止更改，请使用没有写权限的数据库用户。启动 SQL 以未加密的形式保存，请勿在其中输入密码。</p></section>
+<div class="table"><table><thead><tr><th>选项</th><th>说明</th></tr></thead><tbody><tr><td><b>只读</b></td><td>阻止更改数据或结构的语句</td></tr><tr><td><b>更改前询问</b></td><td>显示每项更改，确认后才运行</td></tr><tr><td><b>事务</b></td><td>由 ripgrip 提交每条语句，或由用户自行提交</td></tr><tr><td><b>连接超时</b></td><td>服务器没有响应时的等待时间</td></tr><tr><td><b>时间限制</b></td><td>停止超过此时间的查询。导出和导入没有限制</td></tr><tr><td><b>保持连接</b></td><td>定期发送查询，避免防火墙关闭连接</td></tr><tr><td><b>自动断开</b></td><td>连接闲置达到设定时间后，关闭连接</td></tr><tr><td><b>时区</b></td><td>显示时间所用的时区</td></tr><tr><td><b>启动 SQL</b></td><td>每次会话开始时运行的 SQL，例如 <code>SET ROLE reader</code></td></tr></tbody></table></div>
+<p class="note">“只读”用于防止误更改。要禁止一切更改，请使用没有写权限的数据库用户。ripgrip 保存启动 SQL 时不加密，因此不要在其中输入密码。</p></section>
 <section id="several-databases-on-one-server"><h2>一台服务器上的多个数据库</h2>
-<p>PostgreSQL 或 SQL Server 服务器上有多个数据库时，只需添加一个数据源，然后<a href="explorer.html#choose-schemas">在资源管理器中</a>选择要显示的数据库。</p></section>
+<p>如果 PostgreSQL 或 SQL Server 服务器上有多个数据库，只需要一个数据源。<a href="explorer.html#choose-schemas">在资源管理器中</a>选择要显示的数据库。</p></section>
 <section id="joined"><h2>查询多个数据源</h2><aside><p>+ <i>›</i> 多个数据源</p></aside>
 <p class="for">SQL 数据库，只读</p>
 <p>联合数据源从其他数据源读取数据，因此一条查询可以使用多个数据源中的表。</p>
@@ -78,13 +78,13 @@
 <span class="k">FROM</span> shop.customers c
   <span class="k">JOIN</span> crm.levels l <span class="k">ON</span> l.customer = c.id;<i class="caret"></i></span></code></pre>
 <picture><source srcset="images/joined-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/joined.webp" width="972" height="480" alt="名为 all 的联合数据源，以及涉及两个数据库的查询" loading="lazy"></picture>
-<p>在表名前写上数据源的名称。如果 MySQL 数据源没有设置数据库，请写作 <code>crm.db.table</code>。</p>
-<p class="note">只涉及一张表的条件在该表所在的服务器上执行。每张表最多加载 2,000,000 行。DECIMAL 值会转换为浮点数。</p></section>
+<p>在表名前写上数据源的名称。如果 MySQL 数据源没有设置数据库，写作 <code>crm.db.table</code>。</p>
+<p class="note">只涉及一张表的条件由该表所在的服务器计算。ripgrip 从每张表最多加载 2,000,000 行，并将 DECIMAL 值转换为浮点数。</p></section>
 <section id="aws"><h2>AWS 中的数据库</h2><aside><p>+ <i>›</i> 在 AWS 账户中查找</p></aside>
-<p>选择 AWS 配置文件和要搜索的区域。ripgrip 会列出找到的 RDS、Aurora、ElastiCache 和 DynamoDB 数据库，并添加勾选的数据库。AWS 不提供密码和 SSH 服务器，需要手动输入。</p></section>
+<p>选择 AWS 配置文件和要搜索的区域。ripgrip 会列出找到的 RDS、Aurora、ElastiCache 和 DynamoDB 数据库，并添加勾选的数据库。AWS 不提供密码和 SSH 服务器，需要自行填写。</p></section>
 <section id="folders-and-order"><h2>文件夹和顺序</h2>
-<p>使用资源管理器的 <b>+</b> 按钮可以新建文件夹。可以将数据源拖入文件夹，也可以上下拖动数据源来调整顺序。</p>
-<p>如需共享数据源，请选中该数据源并按 <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>。对方可以将复制的文本粘贴到自己的资源管理器中。文本中不包含密码。</p></section>
+<p>用资源管理器的 <b>+</b> 按钮新建文件夹。数据源可以拖入文件夹，也可以上下拖动来调整顺序。</p>
+<p>要共享数据源，选中它并按 <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>。对方可以将复制的文本粘贴到自己的资源管理器中。文本中不含密码。</p></section>
 <footer><a href="start.html" rel="prev">快速入门</a><a href="explorer.html" rel="next">数据库资源管理器</a></footer>
 </main>
 </body>

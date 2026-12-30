@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Redis – ripgripマニュアル</title>
-<meta name="description" content="エクスプローラーでデータベースをダブルクリックすると、キーが表示されます。キーは、名前に含まれるコロンを区切りとしてフォルダーに分類されます。たとえば、user:adaはuserフォルダーに入ります。user:*などのパターンや、型でキーをフィルターできます。">
+<meta name="description" content="エクスプローラーでデータベースをダブルクリックすると、キーの一覧が開きます。ripgripは、名前に含まれるコロンを区切りとしてキーをフォルダーに分けます。たとえば、user:adaはuserフォルダーに入ります。キーは、user:*などのパターンや型でフィルターできます。">
 <link rel="alternate" hreflang="en" href="../redis.html">
 <link rel="alternate" hreflang="de" href="../de/redis.html">
 <link rel="alternate" hreflang="es" href="../es/redis.html">
@@ -55,18 +55,18 @@
 <section><h1>Redis</h1>
 </section>
 <section id="browse"><h2>キーの表示</h2>
-<p>エクスプローラーでデータベースをダブルクリックすると、キーが表示されます。キーは、名前に含まれるコロンを区切りとしてフォルダーに分類されます。たとえば、<code>user:ada</code>は<code>user</code>フォルダーに入ります。<code>user:*</code>などのパターンや、型でキーをフィルターできます。</p>
+<p>エクスプローラーでデータベースをダブルクリックすると、キーの一覧が開きます。ripgripは、名前に含まれるコロンを区切りとしてキーをフォルダーに分けます。たとえば、<code>user:ada</code>は<code>user</code>フォルダーに入ります。キーは、<code>user:*</code>などのパターンや型でフィルターできます。</p>
 <picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="972" height="480" alt="userで始まるキーと、1つのキーのフィールド" loading="lazy"></picture>
-<p>キーは<code>SCAN</code>で少しずつ読み取られるため、サーバーの処理はブロックされません。</p></section>
+<p>キーは<code>SCAN</code>で少しずつ読み取り、サーバーの処理をブロックしません。</p></section>
 <section id="edit"><h2>キーの編集</h2>
 <p>一覧の上のボタンで、キーの作成、有効期限の変更、キーの削除ができます。キーの名前の変更や複製を行うには、キーを右クリックします。有効期限は、<code>90s</code>、<code>15m</code>、<code>2h</code>、<code>7d</code>の形式で入力します。</p>
 <p>ハッシュのフィールド、セットのメンバー、リストの要素は、<a href="editing.html">テーブルの行</a>と同じように編集できます。</p>
 <p class="note">1 MiBを超える文字列は編集できません。ストリームのエントリは、追加と削除はできますが、変更はできません。</p></section>
 <section id="streams"><h2>ストリームとチャネル</h2>
-<p>ストリームの場合は、コンシューマーグループも表示されます。グループを作成したり、グループの位置を変更したりできます。保留中のエントリは、処理済みにするか、別のコンシューマーに引き継ぐことができます。</p>
+<p>ストリームでは、コンシューマーグループも確認できます。グループを作成したり、グループの位置を変更したりできます。保留中のエントリは、処理済みにするか、別のコンシューマーに引き継ぎます。</p>
 <p>チャネルの購読やメッセージの送信を行うには、データソースを右クリックして<b>チャネルを表示</b>を選択します。</p></section>
 <section id="memory"><h2>メモリの分析</h2><aside><p>データベースを右クリック <i>›</i> メモリを分析</p></aside>
-<p>サイズの大きいキーの一覧と、名前のパターン、型、有効期限ごとのメモリ使用量が表示されます。図の例では、キー<code>jobs</code>がメモリの70%を使用しています。</p>
+<p>サイズの大きいキーの一覧と、名前のパターン、型、有効期限ごとのメモリ使用量を表示します。図の例では、キー<code>jobs</code>がメモリの70%を使用しています。</p>
 <picture><source srcset="images/redis-memory-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis-memory.webp" width="660" height="260" alt="名前のパターンごとのメモリ使用量" loading="lazy"></picture>
 <p class="note">結果は、最大100,000個のキーに基づく推定値です。残りのキーも含めるには、<b>すべてのキーを読み取る</b>をクリックします。</p></section>
 <footer><a href="mongodb.html" rel="prev">MongoDB</a><a href="dynamodb.html" rel="next">DynamoDB</a></footer>

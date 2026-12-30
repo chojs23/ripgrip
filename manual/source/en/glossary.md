@@ -1,7 +1,7 @@
 # Glossary
 
 Attached folder
-: A folder on your computer that is shown in the [Files](files#folders) panel.
+: A folder on your computer that appears in the [Files](files#folders) panel.
 
 Console
 : A saved text with SQL that belongs to a data source. See [Query console](console).
@@ -49,7 +49,7 @@ Template
 : A piece of SQL with placeholders that you insert by [its name](editor#templates).
 
 Transaction
-: A group of statements that are committed or rolled back together.
+: A group of statements that you commit or roll back together.
 
 Virtual foreign key
-: A link between two tables that is saved [only in ripgrip](tables#follow).
+: A link between two tables that exists [only in ripgrip](tables#follow).

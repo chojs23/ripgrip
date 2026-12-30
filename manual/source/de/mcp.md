@@ -17,12 +17,12 @@ Während Sie das Tool verwenden, muss ripgrip geöffnet sein.
 
 ## Verfügbare Funktionen
 
-Die Tools können Datenquellen und Tabellen auflisten, die Struktur von Tabellen lesen, Abfragen ausführen und Ausführungspläne anzeigen. Eine Abfrage gibt höchstens 1.000 Zeilen zurück und wird nach 30 Sekunden gestoppt.
+Die Tools können Datenquellen und Tabellen auflisten, die Struktur von Tabellen lesen, Abfragen ausführen und Ausführungspläne anzeigen. Eine Abfrage gibt höchstens 1.000 Zeilen zurück. ripgrip stoppt Abfragen, die länger als 30 Sekunden dauern.
 
-Passwörter werden nicht gesendet. Die Zeilen, die eine Abfrage zurückgibt, werden an den Anbieter des KI-Tools gesendet.
+ripgrip sendet keine Passwörter. Das KI-Tool sendet die Zeilen einer Abfrage an seinen Anbieter.
 
 ## Änderungen zulassen
 
-Wählen Sie neben der Datenquelle **Lesen und schreiben** aus. ripgrip zeigt jede Anweisung an und führt sie erst nach Ihrer Bestätigung aus. Das Drücken von {=enter} gilt nicht als Bestätigung. Wenn Sie nicht innerhalb von 40 Sekunden antworten, wird die Anweisung abgelehnt.
+Wählen Sie neben der Datenquelle **Lesen und schreiben** aus. ripgrip zeigt jede Anweisung an und führt sie erst nach Ihrer Bestätigung aus. {=enter} gilt nicht als Bestätigung. Wenn Sie nicht innerhalb von 40 Sekunden antworten, lehnt ripgrip die Anweisung ab.
 
-: ripgrip prüft den Text der Anweisung und kann deshalb keine Änderungen erkennen, die eine Funktion vornimmt. Um alle Änderungen auszuschließen, verwenden Sie einen Datenbankbenutzer ohne Schreibrechte.
+: ripgrip prüft den Text der Anweisung und kann deshalb keine Änderungen erkennen, die eine Funktion vornimmt. Um alle Änderungen zu blockieren, verwenden Sie einen Datenbankbenutzer ohne Schreibrechte.

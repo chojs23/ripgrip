@@ -1,6 +1,6 @@
 # 支持的数据库
 
-浏览、查询、编辑、图表和导出适用于所有支持的数据库。下表列出其他功能适用的数据库。[MongoDB](mongodb)、[Redis](redis) 和 [DynamoDB](dynamodb) 在单独的页面中说明。
+浏览、查询、编辑、图表和导出适用于所有支持的数据库。下表列出其他功能适用的数据库。[MongoDB](mongodb)、[Redis](redis) 和 [DynamoDB](dynamodb) 有单独的页面。
 
 | | PostgreSQL | CockroachDB | Redshift | MySQL、MariaDB | SQLite | SQL Server |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -20,10 +20,10 @@
 
 ## 测试过的版本
 
-ripgrip 已在以下版本上测试：PostgreSQL 17、CockroachDB 25.4、MySQL 8.4、MariaDB 10.6 和 11.8、SQL Server 2022、MongoDB 8、Redis 5 至 8，以及 DynamoDB Local。
+我们用以下版本测试 ripgrip：PostgreSQL 17、CockroachDB 25.4、MySQL 8.4、MariaDB 10.6 和 11.8、SQL Server 2022、MongoDB 8、Redis 5 至 8，以及 DynamoDB Local。
 
-对 Redshift 的支持依据 Redshift 文档实现，尚未在实际集群上测试。
+Redshift 支持是我们根据 Redshift 文档开发的，尚未在实际集群上测试。
 
 ## 身份验证
 
-可以使用用户名和密码登录，如果服务器支持，也可以使用证书登录。所有数据库都支持 SSH。不支持 Windows 和 Kerberos 登录、Microsoft Entra，以及 RDS 和 Redshift 的 IAM。
+可以使用用户名和密码登录。如果服务器支持，也可以使用证书。SSH 适用于所有数据库。ripgrip 不支持 Windows 和 Kerberos 登录、Microsoft Entra，以及 RDS 和 Redshift 的 IAM。

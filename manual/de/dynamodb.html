@@ -58,13 +58,13 @@
 <p>Wählen Sie ein AWS-Profil und eine Region aus oder geben Sie einen Zugriffsschlüssel ein. Für DynamoDB Local geben Sie den Endpunkt <code>http://localhost:8000</code> ein.</p></section>
 <section id="items"><h2>Elemente</h2>
 <p>Elemente können Sie wie die Zeilen einer <a href="editing.html">Tabelle</a> bearbeiten. Um ein Attribut hinzuzufügen, klicken Sie auf <b>Neues Attribut</b>. Um ein Attribut zu entfernen, leeren Sie seine Zelle.</p>
-<p class="note">Sie können bis zu 100 Elemente auf einmal übernehmen. Schlüsselattribute können nicht geändert werden.</p></section>
+<p class="note">Sie können bis zu 100 Elemente auf einmal übernehmen. Schlüsselattribute können Sie nicht ändern.</p></section>
 <section id="console"><h2>Konsole</h2>
-<p>In der Konsole wird PartiQL verwendet.</p>
+<p>Die Konsole verwendet PartiQL.</p>
 <pre><code><span class="frame"><span class="k">SELECT</span> * <span class="k">FROM</span> <span class="s">"orders"</span>
 <span class="k">WHERE</span> customer = <span class="s">'ada@example.com'</span>;<i class="caret"></i></span></code></pre>
 <p>Wenn die Bedingung weder den Schlüssel der Tabelle noch den Schlüssel eines Index enthält, liest DynamoDB die ganze Tabelle. AWS stellt alle gelesenen Daten in Rechnung.</p>
-<p>Die Größe, die Indizes und die Kapazität der Tabellen finden Sie im <a href="status.html">Serverstatus</a>.</p></section>
+<p>Der <a href="status.html">Serverstatus</a> zeigt die Größe, die Indizes und die Kapazität der Tabellen.</p></section>
 <footer><a href="redis.html" rel="prev">Redis</a><a href="window.html" rel="next">Fenster, Tabs und Panels</a></footer>
 </main>
 </body>

@@ -1,8 +1,8 @@
 # Bases de données prises en charge
 
-L’exploration, les requêtes, la modification des données, les graphiques et l’export sont disponibles pour toutes les bases de données prises en
-charge. Le tableau indique les bases de données compatibles avec les autres fonctions. [MongoDB](mongodb), [Redis](redis) et [DynamoDB](dynamodb) sont
-décrits sur des pages distinctes.
+L’exploration, les requêtes, la modification des données, les graphiques et l’export fonctionnent avec toutes les bases de données prises en charge.
+Pour les autres fonctions, le tableau indique les bases de données compatibles. [MongoDB](mongodb), [Redis](redis) et [DynamoDB](dynamodb) ont leur
+propre page.
 
 | | PostgreSQL | CockroachDB | Redshift | MySQL, MariaDB | SQLite | SQL Server |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -22,11 +22,11 @@ décrits sur des pages distinctes.
 
 ## Versions testées
 
-ripgrip est testé avec PostgreSQL 17, CockroachDB 25.4, MySQL 8.4, MariaDB 10.6 et 11.8, SQL Server 2022, MongoDB 8, Redis 5 à 8 et DynamoDB Local.
+Nous testons ripgrip avec PostgreSQL 17, CockroachDB 25.4, MySQL 8.4, MariaDB 10.6 et 11.8, SQL Server 2022, MongoDB 8, Redis 5 à 8 et DynamoDB Local.
 
-La prise en charge de Redshift repose sur la documentation de Redshift. Elle n’a pas encore été testée sur un véritable cluster.
+Nous avons développé la prise en charge de Redshift d’après sa documentation et ne l’avons pas encore testée sur un véritable cluster.
 
 ## Authentification
 
-Vous pouvez vous connecter avec un nom d’utilisateur et un mot de passe, ou avec un certificat si le serveur le permet. SSH est disponible pour toutes
-les bases de données. L’authentification par Windows, Kerberos, Microsoft Entra ou IAM (pour RDS et Redshift) n’est pas prise en charge.
+Vous pouvez vous connecter avec un nom d’utilisateur et un mot de passe, ou avec un certificat si le serveur le permet. SSH fonctionne avec toutes les
+bases de données. ripgrip ne prend pas en charge l’authentification par Windows, Kerberos, Microsoft Entra ou IAM (pour RDS et Redshift).

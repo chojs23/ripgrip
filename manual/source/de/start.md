@@ -20,7 +20,7 @@ key: sources
 
 1. Klicken Sie auf **Neue Datenquelle**.
 2. Wählen Sie den Datenbanktyp aus und geben Sie Host, Benutzer und Passwort ein. Sie können auch eine Verbindungs-URL einfügen.
-3. Klicken Sie auf **Verbindung testen**. Wenn die Verbindung funktioniert, wird die Version des Servers angezeigt, andernfalls die Fehlermeldung.
+3. Klicken Sie auf **Verbindung testen**. ripgrip zeigt die Version des Servers an oder, wenn die Verbindung fehlschlägt, den Fehler.
 4. Klicken Sie auf **OK**.
 
 Für SQLite-Dateien müssen Sie vorher keine Datenquelle hinzufügen. Ziehen Sie die Datei in das Fenster oder öffnen Sie sie mit ripgrip.
@@ -29,15 +29,15 @@ Für SQLite-Dateien müssen Sie vorher keine Datenquelle hinzufügen. Ziehen Sie
 
 ## Tabelle öffnen
 
-Klappen Sie im Explorer die Datenquelle aus und doppelklicken Sie auf eine Tabelle. Wenn Sie auf einen Spaltennamen klicken, werden die Zeilen nach dieser Spalte sortiert.
+Klappen Sie im Explorer die Datenquelle aus und doppelklicken Sie auf eine Tabelle. Ein Klick auf einen Spaltennamen sortiert die Zeilen nach dieser Spalte.
 
-Um eine Zelle zu bearbeiten, doppelklicken Sie darauf. Änderungen werden erst in der Datenbank gespeichert, wenn Sie sie [übernehmen](editing#submit).
+Zum Bearbeiten doppelklicken Sie auf eine Zelle. ripgrip speichert Änderungen in der Datenbank, wenn Sie sie [übernehmen](editing#submit).
 
 ## Abfrage ausführen
 menu: Ausführen > Ausführen oder übernehmen
 key: run
 
-Öffnen Sie mit {console.new} eine Konsole, geben Sie eine Abfrage ein und drücken Sie {run}. Die Anweisung am Cursor wird ausgeführt und das Ergebnis unter der Konsole geöffnet.
+Öffnen Sie mit {console.new} eine Konsole, geben Sie eine Abfrage ein und drücken Sie {run}. ripgrip führt die Anweisung am Cursor aus und öffnet das Ergebnis unter der Konsole.
 
 ![Eine Konsole mit einer Abfrage und dem Ergebnis](overview)
 

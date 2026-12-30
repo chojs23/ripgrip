@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Débogueur – Manuel de ripgrip</title>
-<meta name="description" content="Le débogueur permet d’exécuter ligne par ligne les fonctions, les procédures et les triggers PL/pgSQL et d’en vérifier les variables.">
+<meta name="description" content="Vous pouvez exécuter ligne par ligne les fonctions, les procédures et les triggers PL/pgSQL et vérifier leurs variables.">
 <link rel="alternate" hreflang="en" href="../debugger.html">
 <link rel="alternate" hreflang="de" href="../de/debugger.html">
 <link rel="alternate" hreflang="es" href="../es/debugger.html">
@@ -53,18 +53,18 @@
 </nav>
 <main id="main-text">
 <section><h1>Débogueur</h1>
-<p>Le débogueur permet d’exécuter ligne par ligne les fonctions, les procédures et les triggers PL/pgSQL et d’en vérifier les variables.</p></section>
+<p>Vous pouvez exécuter ligne par ligne les fonctions, les procédures et les triggers PL/pgSQL et vérifier leurs variables.</p></section>
 <section id="prepare"><h2>Configuration requise</h2>
 <p class="for">PostgreSQL</p>
-<p>Le serveur doit disposer de l’extension <code>pldbgapi</code>. Son installation nécessite généralement les droits de superutilisateur.</p>
+<p>Le serveur doit disposer de l’extension <code>pldbgapi</code>. Sur la plupart des serveurs, vous devez être superutilisateur pour l’installer.</p>
 <pre><code><span class="k">CREATE</span> EXTENSION pldbgapi;</code></pre>
-<p>La plupart des programmes d’installation de PostgreSQL contiennent cette extension. La plupart des bases de données dans le cloud ne la prennent pas en charge.</p></section>
+<p>Les programmes d’installation de PostgreSQL contiennent en général cette extension. La plupart des bases de données dans le cloud ne la prennent pas en charge.</p></section>
 <section id="debug"><h2>Débogage d’une routine</h2><aside><p>Clic droit sur une routine <i>›</i> Déboguer</p><p><kbd>F9</kbd></p></aside>
 <ol><li>Cliquez à côté d’un numéro de ligne pour poser un point d’arrêt.</li><li>Vérifiez le SQL qui appelle la routine et renseignez les arguments. Pour un trigger, saisissez une instruction qui le déclenche.</li><li>Appuyez sur <kbd>F9</kbd>.</li></ol>
-<p>La routine s’arrête au premier point d’arrêt. Les variables et la pile d’appels s’affichent en dessous. Vous pouvez modifier la valeur des variables.</p>
+<p>La routine s’arrête au premier point d’arrêt. En dessous, vous voyez la pile d’appels et les variables, dont vous pouvez modifier la valeur.</p>
 <div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd>F8</kbd></td><td>Passer à la ligne suivante</td></tr><tr><td><kbd>F7</kbd></td><td>Entrer dans la routine appelée</td></tr><tr><td><kbd class="mac">⇧F8</kbd><kbd class="pc">Shift+F8</kbd></td><td>Sortir de la routine</td></tr><tr><td><kbd class="mac">⌥F9</kbd><kbd class="pc">Alt+F9</kbd></td><td>Exécuter jusqu’au curseur</td></tr><tr><td><kbd>F9</kbd></td><td>Exécuter jusqu’au point d’arrêt suivant</td></tr><tr><td><kbd class="mac">⌘F2</kbd><kbd class="pc">Shift+F5</kbd></td><td>Arrêter</td></tr></tbody></table></div>
-<p>Si vous cochez <b>Annuler les modifications à la fin</b>, toutes les modifications effectuées par la routine sont annulées.</p>
-<p class="note">Les variables de type record ne sont pas affichées. Les procédures qui contiennent <code>COMMIT</code> ne peuvent pas être exécutées avec cette option.</p></section>
+<p>Si vous cochez <b>Annuler les modifications à la fin</b>, ripgrip annule toutes les modifications de la routine.</p>
+<p class="note">Le débogueur n’affiche pas les variables de type record. Avec l’option d’annulation, vous ne pouvez pas exécuter les procédures qui contiennent <code>COMMIT</code>.</p></section>
 <footer><a href="safe-changes.html" rel="prev">Confirmation et annulation des modifications</a><a href="tables.html" rel="next">Tables</a></footer>
 </main>
 </body>

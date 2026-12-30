@@ -6,14 +6,14 @@ key: file.open file.save
 
 Sie können eine Datei in das Fenster ziehen oder sie aus einem Terminal oder Dateimanager öffnen. Die Datenquelle für die Datei wählen Sie oben rechts aus.
 
-Wenn ein anderes Programm die Datei ändert, lädt ripgrip sie neu. Haben Sie die Datei ebenfalls geändert, können Sie auswählen, welche Version Sie behalten möchten.
+Wenn ein anderes Programm die Datei ändert, lädt ripgrip sie neu. Haben Sie die Datei ebenfalls geändert, fragt ripgrip, welche Version Sie behalten möchten.
 
-Die Kodierung und die Zeilenenden werden in der Statusleiste angezeigt. Klicken Sie darauf, um sie zu ändern.
+Die Statusleiste zeigt die Kodierung und die Zeilenenden. Klicken Sie darauf, um sie zu ändern.
 
 ## Ordner
 menu: Datei > Ordner hinzufügen
 
-Hinzugefügte Ordner werden im Panel **Dateien** angezeigt. Dort können Sie Dateien erstellen, umbenennen und löschen.
+Hinzugefügte Ordner erscheinen im Panel **Dateien**. Dort können Sie Dateien erstellen, umbenennen und löschen.
 
 ## Frühere Versionen
 menu: Bearbeiten > Frühere Versionen

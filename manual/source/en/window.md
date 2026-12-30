@@ -10,7 +10,7 @@ opens the last closed tab again.
 
 ![The switcher with three tables](switcher)
 
-Open tabs are restored when you start ripgrip.
+At the next start, ripgrip opens the same tabs again.
 
 ## Split the window #splits
 menu: Window > Split

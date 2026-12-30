@@ -55,16 +55,16 @@
 <section><h1>Comparaison</h1>
 </section>
 <section id="structure"><h2>Comparaison de la structure</h2><aside><p>Clic droit sur un schéma <i>›</i> Comparer la structure</p></aside>
-<p>Choisissez le schéma à modifier. Le SQL affiché en dessous contient les modifications pour toutes les différences cochées. Les différences qui supprimeraient des données ne sont pas cochées par défaut.</p>
+<p>Choisissez le schéma à modifier. Le SQL en dessous contient les modifications pour toutes les différences cochées. Au départ, ripgrip ne coche pas les différences qui supprimeraient des données.</p>
 <picture><source srcset="images/compare-structure-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/compare-structure.webp" width="660" height="612" alt="Modification de staging d’après shop" loading="lazy"></picture>
 <p>Cliquez sur <b>Appliquer…</b> pour exécuter le SQL, ou sur <b>Ouvrir dans la console</b> pour le modifier au préalable.</p>
-<p class="note">Les deux schémas doivent appartenir au même type de base de données. L’ordre des colonnes n’est pas comparé.</p></section>
+<p class="note">Les deux schémas doivent appartenir au même type de base de données. ripgrip ne compare pas l’ordre des colonnes.</p></section>
 <section id="data"><h2>Comparaison des données</h2><aside><p>Clic droit sur une table <i>›</i> Comparer les données</p></aside>
-<p>Les lignes sont associées d’après la clé primaire. Les nouvelles lignes sont affichées en vert et les lignes supprimées en gris. Les cellules modifiées affichent les deux valeurs. L’aperçu et l’envoi du SQL fonctionnent comme pour la <a href="editing.html#submit">modification des données</a>.</p>
+<p>ripgrip associe les lignes d’après la clé primaire. Les nouvelles lignes sont vertes, les lignes supprimées grises. Dans les cellules modifiées, vous voyez les deux valeurs. Vérifiez le SQL et envoyez-le comme pour la <a href="editing.html#submit">modification des données</a>.</p>
 <picture><source srcset="images/compare-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/compare-data.webp" width="660" height="320" alt="Les lignes différentes, avec les anciennes et les nouvelles valeurs" loading="lazy"></picture>
-<p>Pour ne comparer qu’une partie des lignes, saisissez une condition. ripgrip affiche 10 000 différences au maximum.</p></section>
+<p>Pour ne comparer qu’une partie des lignes, saisissez une condition. La liste contient jusqu’à 10 000 différences.</p></section>
 <section id="results"><h2>Comparaison des résultats</h2><aside><p>Clic droit sur l’onglet d’un résultat <i>›</i> Comparer avec</p></aside>
-<p>Cette commande compare les lignes chargées de deux résultats. Les résultats peuvent provenir de sources de données différentes.</p></section>
+<p>Cette commande compare les lignes chargées de deux résultats, même s’ils proviennent de sources de données différentes.</p></section>
 <section id="texts"><h2>Comparaison des textes</h2><aside><p>Modifier <i>›</i> Comparer avec</p></aside>
 <p>Vous pouvez comparer une console ou un fichier avec une autre console, un autre fichier ou le presse-papiers. Cliquez sur une flèche pour copier une ligne de l’autre côté.</p>
 <picture><source srcset="images/compare-texts-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/compare-texts.webp" width="1008" height="196" alt="Une console et le presse-papiers" loading="lazy"></picture></section>

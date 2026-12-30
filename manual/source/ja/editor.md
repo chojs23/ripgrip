@@ -3,11 +3,11 @@
 ## 入力候補
 key: editor.complete
 
-入力中に候補の一覧が表示されます。矢印キー、または{=ctrl-n}キーと{=ctrl-p}キーで候補を選択し、{=enter}キーまたは{=tab}キーで挿入します。
+入力を始めると、候補の一覧が開きます。矢印キー、または{=ctrl-n}キーと{=ctrl-p}キーで候補を選択し、{=enter}キーまたは{=tab}キーで挿入します。
 
 ![JOINの後に表示された結合の候補](completion)
 
-名前とキーワードのほかに、次の候補が表示されます。
+名前とキーワードのほかに、次の候補があります。
 
 - 外部キーに基づく結合句の全体
 - 別名とドットの後では、すべての列
@@ -17,13 +17,13 @@ key: editor.complete
 ## テンプレート
 menu: コード > SQLテンプレート
 
-テンプレートは、名前を入力して挿入する定型のSQLです。たとえば、`sel`と入力すると`SELECT * FROM`が挿入されます。{=tab}キーを押すと、次のプレースホルダーに移動します。
+テンプレートは、名前を入力して挿入する定型のSQLです。たとえば、`sel`と入力すると`SELECT * FROM`が入ります。{=tab}キーを押すと、次のプレースホルダーに移動します。
 
 ![テンプレートの一覧](templates)
 
-テンプレートを作成するには、SQLを選択し、**コード**メニューの**テンプレートとして保存…**を選択します。プレースホルダーは`${name}`の形式で記述します。`${selected}`は、選択したテキストに置き換えられます。
+テンプレートを作成するには、SQLを選択し、**コード**メニューの**テンプレートとして保存…**を選択します。プレースホルダーは`${name}`の形式で記述します。`${selected}`の位置には、選択したテキストが入ります。
 
-名前の後に続けて入力するテンプレートもあります。`orders.from`は`SELECT * FROM orders`に、`total.between`は`total`の条件に置き換えられます。
+名前の後に続けて入力するテンプレートもあります。`orders.from`は`SELECT * FROM orders`に、`total.between`は`total`の条件になります。
 
 | 入力する位置 | テンプレート |
 | --- | --- |
@@ -33,20 +33,20 @@ menu: コード > SQLテンプレート
 ## SQLのチェックと修正
 key: editor.changes editor.next-problem
 
-存在しない名前、`= NULL`、`WHERE`のない`DELETE`などの問題には、下線が表示されます。チェック項目は38個です。{editor.changes}キーを押すと修正候補が表示され、{editor.next-problem}キーを押すと次の問題に移動します。
+ripgripは、存在しない名前、`= NULL`、`WHERE`のない`DELETE`などの問題に下線を付けます。チェック項目は38個です。修正候補を開くには{editor.changes}キーを、次の問題に移動するには{editor.next-problem}キーを押します。
 
 ![間違った名前と修正候補](editor-fixes)
 
 {editor.changes}キーでは、`*`をすべての列に置き換える、サブクエリを`WITH`に移動する、複数の`OR`条件を`IN`にまとめる、といった書き換えもできます。
 
-チェック項目は、**設定** > **SQLチェック**で個別にオフにできます。開いているタブの問題は、**問題**パネルに一覧表示されます。
+チェック項目は、**設定** > **SQLチェック**で1つずつオフにできます。**問題**パネルでは、開いているタブの問題を一覧で確認できます。
 
 ## 情報の表示と移動
 key: editor.describe editor.definition
 
-名前にマウスポインターを合わせるか、{editor.describe}キーを押すと、テーブルの列、列の型、関数の引数が表示されます。定義に移動するには{editor.definition}キーを、テーブルのデータを開くには{editor.data}キーを押します。
+名前にマウスポインターを合わせるか、{editor.describe}キーを押すと、テーブルの列、列の型、関数の引数を確認できます。定義に移動するには{editor.definition}キーを、テーブルのデータを開くには{editor.data}キーを押します。
 
-{editor.next-usage}キーを押すと、同じ名前の次の使用箇所に移動します。{editor.rename}キーを押すと、SQL文に含まれる別名、列、テーブルの名前を変更できます。データベースは変更されません。
+{editor.next-usage}キーを押すと、同じ名前の次の使用箇所に移動します。{editor.rename}キーを押すと、SQL文に含まれる別名、列、テーブルの名前を変更できます。データベースは変更しません。
 
 ## SQLの整形
 menu: コード > SQLを整形
@@ -58,7 +58,7 @@ key: editor.format
 select id,total from orders where status='paid' and total>100
 ```
 
-整形後のSQLは次のようになります。
+整形後:
 
 ```sql
 SELECT id, total
@@ -86,4 +86,4 @@ WHERE status = 'paid' AND total > 100
 
 ## 長いスクリプト
 
-{editor.statements}キーを押すと、スクリプト内のSQL文が一覧表示されます。{editor.next-statement}キーを押すと、次のSQL文に移動します。SQL文を折りたたむには、行の横の矢印をクリックします。`-- region`と`-- endregion`の間の行は、まとめて折りたたむことができます。
+{editor.statements}キーを押すと、スクリプト内のSQL文の一覧が開きます。次のSQL文に移動するには、{editor.next-statement}キーを押します。SQL文を折りたたむには、行の横の矢印をクリックします。`-- region`と`-- endregion`の間の行は、まとめて折りたためます。

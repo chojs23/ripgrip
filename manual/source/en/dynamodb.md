@@ -10,7 +10,7 @@ Choose an AWS profile and a region, or enter an access key. For DynamoDB Local, 
 You can edit items like the rows of a [table](editing). Click **New Attribute…** to add an attribute. To remove an attribute,
 clear its cell.
 
-: You can submit up to 100 items at once. Key attributes cannot be changed.
+: You can submit up to 100 items at once. You cannot change key attributes.
 
 ## Console
 
@@ -21,7 +21,6 @@ The console uses PartiQL.
 > WHERE customer = 'ada@example.com';|>
 ```
 
-If the condition does not include the key of the table or of an index, DynamoDB reads the whole table. AWS charges for all the
-data that is read.
+If the condition does not include the key of the table or of an index, DynamoDB reads the whole table. AWS charges for all the data it reads.
 
-The size, indexes and capacity of the tables are shown in the [server status](status).
+The [server status](status) shows the size, indexes and capacity of the tables.

@@ -55,19 +55,19 @@
 <section><h1>Charts, maps and column summary</h1>
 </section>
 <section id="chart"><h2>Chart</h2><aside><p>Button with bars, above a table or result</p></aside>
-<p>Choose the columns for X and Y. Rows with the same X value are combined as a sum, average or count. Dates can be grouped by day, week, month or year. If you choose a column in <b>Split by</b>, the chart shows one line for each of its values.</p>
+<p>Choose the columns for X and Y. ripgrip combines rows with the same X value as a sum, average or count. You can group dates by day, week, month or year. If you choose a column in <b>Split by</b>, the chart shows one line for each of its values.</p>
 <picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="314" alt="Orders as a line for each status" loading="lazy"></picture>
 <p>You can choose between bars, lines and points. For a histogram, set X to <b>Ranges (histogram)</b>.</p>
 <p>With the button on the right, you can save the chart as PNG or SVG, or copy it to the clipboard.</p>
-<p class="note">The chart shows only the loaded rows. It has up to 8 lines, and the other values are combined as “Others”. Copying is not supported on Linux.</p></section>
+<p class="note">The chart shows only the loaded rows. It has up to 8 lines and combines the other values as “Others”. You cannot copy a chart on Linux.</p></section>
 <section id="map"><h2>Map</h2><aside><p>Button with a map, above a table or result</p></aside>
-<p>The button is shown if the table has a column with locations. Supported are PostGIS and MySQL geometry, GeoJSON, WKT, and latitude and longitude in two columns. Click a point to select its row.</p>
+<p>The button appears if the table has a column with locations. ripgrip supports PostGIS and MySQL geometry, GeoJSON, WKT, and latitude and longitude in two columns. Click a point to select its row.</p>
 <picture><source srcset="images/map-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/map.webp" width="660" height="612" alt="Nine stores on the map" loading="lazy"></picture>
 <p>The map shows coastlines, borders and cities, but no streets. It works without an internet connection.</p></section>
 <section id="column-summary"><h2>Column summary</h2><aside><p>Right-click a column name <i>›</i> Column Summary</p></aside>
 <p>The summary shows the number of empty and distinct values, the minimum and maximum, and the distribution. For text columns, it shows the most frequent values. Click a value to filter by it.</p>
 <picture><source srcset="images/summary-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/summary.webp" width="460" height="410" alt="The summary of a column with numbers" loading="lazy"></picture>
-<p class="note">For a table, up to 1,000,000 rows are read. Click <b>Read All Rows</b> to read the remaining rows.</p></section>
+<p class="note">For a table, ripgrip reads up to 1,000,000 rows. Click <b>Read All Rows</b> to read the remaining rows.</p></section>
 <footer><a href="editing.html" rel="prev">Editing data</a><a href="import-export.html" rel="next">Import and export</a></footer>
 </main>
 </body>

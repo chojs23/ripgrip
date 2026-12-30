@@ -3,7 +3,7 @@
 ## Vista general
 where: Clic derecho en un origen de datos > Mostrar estado
 
-El estado se actualiza cada 5 segundos. Para desactivar la actualización, haga clic en el botón del reloj.
+ripgrip actualiza el estado cada 5 segundos. Para desactivar la actualización, haga clic en el botón del reloj.
 
 ![El estado de un servidor PostgreSQL](status)
 
@@ -20,7 +20,7 @@ El estado se actualiza cada 5 segundos. Para desactivar la actualización, haga 
 Seleccione la sesión. El primer botón de la derecha detiene la consulta, y el segundo cierra la conexión. ripgrip muestra la sesión y pide
 confirmación antes de detenerla.
 
-: Esta función no está disponible con un origen de datos de solo lectura. En SQL Server solo se puede cerrar la conexión.
+: Con un origen de datos de solo lectura no puede detener consultas ni sesiones. En SQL Server solo puede cerrar la conexión.
 
 ## Bloqueos
 

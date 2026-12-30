@@ -55,19 +55,19 @@
 <section><h1>Gráficos, mapas y resumen de columnas</h1>
 </section>
 <section id="chart"><h2>Gráfico</h2><aside><p>Botón con barras, encima de una tabla o un resultado</p></aside>
-<p>Elija las columnas para X e Y. Las filas con el mismo valor de X se combinan mediante la suma, el promedio o el recuento. Las fechas se pueden agrupar por día, semana, mes o año. Si elige una columna en <b>Separar por</b>, el gráfico muestra una línea para cada uno de sus valores.</p>
+<p>Elija las columnas para X e Y. ripgrip combina las filas con el mismo valor de X mediante la suma, el promedio o el recuento. Puede agrupar las fechas por día, semana, mes o año. Si elige una columna en <b>Separar por</b>, el gráfico muestra una línea para cada uno de sus valores.</p>
 <picture><source srcset="images/chart-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/chart.webp" width="660" height="314" alt="Pedidos con una línea para cada estado" loading="lazy"></picture>
 <p>Puede elegir entre barras, líneas y puntos. Para crear un histograma, elija <b>Rangos (histograma)</b> en X.</p>
 <p>Con el botón de la derecha puede guardar el gráfico como PNG o SVG, o copiarlo al portapapeles.</p>
-<p class="note">El gráfico muestra solo las filas cargadas. Tiene como máximo 8 líneas, y los demás valores se agrupan en “Otros”. En Linux no se puede copiar el gráfico.</p></section>
+<p class="note">El gráfico muestra solo las filas cargadas. Tiene hasta 8 líneas y agrupa los demás valores en “Otros”. En Linux no puede copiar el gráfico.</p></section>
 <section id="map"><h2>Mapa</h2><aside><p>Botón con un mapa, encima de una tabla o un resultado</p></aside>
-<p>El botón se muestra si la tabla tiene una columna con ubicaciones. Se admiten geometrías de PostGIS y MySQL, GeoJSON y WKT, así como la latitud y la longitud en dos columnas. Haga clic en un punto para seleccionar su fila.</p>
+<p>El botón aparece si la tabla tiene una columna con ubicaciones. ripgrip admite geometrías de PostGIS y MySQL, GeoJSON, WKT, y la latitud y la longitud en dos columnas. Haga clic en un punto para seleccionar su fila.</p>
 <picture><source srcset="images/map-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/map.webp" width="660" height="612" alt="Nueve tiendas en el mapa" loading="lazy"></picture>
 <p>El mapa muestra costas, fronteras y ciudades, pero no calles. Funciona sin conexión a internet.</p></section>
 <section id="column-summary"><h2>Resumen de la columna</h2><aside><p>Clic derecho en el nombre de una columna <i>›</i> Resumen de la columna</p></aside>
 <p>El resumen muestra el número de valores vacíos y de valores distintos, el mínimo, el máximo y la distribución. En las columnas de texto muestra los valores más frecuentes. Haga clic en un valor para filtrar por él.</p>
 <picture><source srcset="images/summary-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/summary.webp" width="460" height="410" alt="El resumen de una columna con números" loading="lazy"></picture>
-<p class="note">En una tabla se leen hasta 1 000 000 de filas. Haga clic en <b>Leer todas las filas</b> para leer las restantes.</p></section>
+<p class="note">En una tabla, ripgrip lee hasta 1 000 000 de filas. Haga clic en <b>Leer todas las filas</b> para leer las restantes.</p></section>
 <footer><a href="editing.html" rel="prev">Editar datos</a><a href="import-export.html" rel="next">Importar y exportar</a></footer>
 </main>
 </body>

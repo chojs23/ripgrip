@@ -55,28 +55,28 @@
 <section><h1>Import and export</h1>
 </section>
 <section id="export"><h2>Export rows</h2><aside><p>Button with an arrow, above a table or result</p></aside>
-<p>Choose a format and a file. All rows of the query are exported, not only the loaded rows. The formats are CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML and XML.</p></section>
+<p>Choose a format and a file. ripgrip exports all rows of the query, including the rows it has not loaded yet. The formats are CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML and XML.</p></section>
 <section id="copy"><h2>Copy rows</h2>
 <p><kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> copies the selected cells in a format that you can paste into a spreadsheet. For other formats, right-click and choose <b>Copy Rows As</b>. <b>Copy for IN</b> copies the values as a list for an <code>IN</code> condition:</p>
 <pre><code>(<span class="s">'Seoul'</span>, <span class="s">'Lyon'</span>, <span class="s">'Osaka'</span>)</code></pre></section>
 <section id="import"><h2>Import a file</h2><aside><p>Right-click a table <i>›</i> Import File</p></aside>
-<p>You can import CSV files and Excel or LibreOffice sheets. Columns are matched by name, and you can assign the others yourself. If there is an error, no rows are imported, and ripgrip shows the line with the error.</p>
+<p>You can import CSV files and Excel or LibreOffice sheets. ripgrip matches columns by name, and you can assign the others yourself. If a line has an error, ripgrip shows you the line and imports no rows.</p>
 <picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="680" height="360" alt="A CSV file, with a column of the table for each field" loading="lazy"></picture>
-<p>To create a new table from a file, right-click a schema and choose <b>Import File as New Table</b>. The column names and types are determined from the file.</p></section>
+<p>To create a new table from a file, right-click a schema and choose <b>Import File as New Table</b>. ripgrip takes the column names and types from the file.</p></section>
 <section id="csv"><h2>CSV formats</h2><aside><p>File <i>›</i> CSV Formats</p></aside>
 <p>You can create formats with a different delimiter, quote character or encoding. The example shows the result of the current settings.</p>
 <picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="A format with semicolons" loading="lazy"></picture></section>
 <section id="copy-table"><h2>Copy a table to another database</h2><aside><p>Right-click a table <i>›</i> Copy Table to</p></aside>
 <p>The databases can be of different types, for example PostgreSQL and SQLite. You can also drag the table to the other data source.</p>
-<p>Columns, the primary key and indexes are copied. Foreign keys, check constraints and triggers are not copied.</p>
+<p>ripgrip copies the columns, the primary key and the indexes. It does not copy foreign keys, check constraints or triggers.</p>
 <p>To copy a query result, open its export menu and choose <b>Table of a Data Source</b>.</p></section>
 <section id="dumps"><h2>Dumps</h2><aside><p>Right-click a schema or table <i>›</i> Dump to SQL File</p></aside>
-<p>A dump saves the structure, the rows or both as a <code>.sql</code> file. If <code>pg_dump</code> or <code>mysqldump</code> is installed, you can use it for the dump. To restore a dump, choose <b>Restore a Backup</b>. To run other scripts, choose <b>Run SQL File</b>.</p></section>
+<p>A dump saves the structure, the rows or both as a <code>.sql</code> file. If you have installed <code>pg_dump</code> or <code>mysqldump</code>, you can use it for the dump. To restore a dump, choose <b>Restore a Backup</b>. To run other scripts, choose <b>Run SQL File</b>.</p></section>
 <section id="related"><h2>Export with related rows</h2><aside><p>Right-click a row <i>›</i> Export with Related Rows</p></aside>
-<p>This exports the selected rows together with the rows that are linked to them by foreign keys. For an order, these are the customer, the order items and the products. You can use it to copy a small part of a production database to a test database.</p>
+<p>This exports the selected rows together with the rows that foreign keys link to them. For an order, these are the customer, the order items and the products. You can use it to copy a small part of a production database to a test database.</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="One order, with rows of three more tables" loading="lazy"></picture>
-<p>Tables with a pale tick are required because other rows refer to them. You can choose the other tables. If you choose columns in <b>Mask Values</b>, their values are replaced with made-up names, emails or other data.</p>
-<p class="note">This works for PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server and SQLite. Only foreign keys are followed.</p></section>
+<p>You cannot leave out tables with a pale tick, because other rows refer to them. You can choose the other tables. ripgrip replaces the values of the columns in <b>Mask Values</b> with made-up names, emails or other data.</p>
+<p class="note">This works for PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server and SQLite. ripgrip follows only foreign keys.</p></section>
 <footer><a href="charts.html" rel="prev">Charts, maps and column summary</a><a href="test-data.html" rel="next">Test data</a></footer>
 </main>
 </body>

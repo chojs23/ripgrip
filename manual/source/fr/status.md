@@ -3,7 +3,7 @@
 ## Vue d’ensemble
 where: Clic droit sur une source de données > Afficher l’état
 
-L’état est actualisé toutes les 5 secondes. Cliquez sur le bouton en forme de chronomètre pour désactiver cette actualisation.
+ripgrip actualise l’état toutes les 5 secondes. Cliquez sur le bouton en forme de chronomètre pour désactiver l’actualisation.
 
 ![L’état d’un serveur PostgreSQL](status)
 
@@ -20,7 +20,8 @@ L’état est actualisé toutes les 5 secondes. Cliquez sur le bouton en forme d
 Sélectionnez la session. Le premier bouton à droite arrête la requête, le second ferme la connexion. ripgrip affiche la session et demande une
 confirmation avant de l’arrêter.
 
-: Cette fonction n’est pas disponible pour une source de données en lecture seule. Avec SQL Server, vous pouvez uniquement fermer la connexion.
+: Si la source de données est en lecture seule, vous ne pouvez arrêter ni requête ni session. Avec SQL Server, vous pouvez seulement fermer la
+connexion.
 
 ## Verrous
 

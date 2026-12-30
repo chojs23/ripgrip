@@ -2,18 +2,18 @@
 
 ## Colecciones
 
-Las colecciones se muestran como tablas. Escriba un filtro y un orden en los dos campos situados encima, con la sintaxis de `find` y `sort`.
-Puede editar celdas, agregar y quitar campos y enviar los cambios como en una [tabla](editing). Los objetos y los arrays se abren en el panel
-de valor.
+Las colecciones se abren como tablas. Escriba un filtro y un orden en los dos campos situados encima, con la sintaxis de `find` y `sort`.
+Puede editar celdas, agregar y quitar campos y enviar los cambios como en una [tabla](editing). El panel de valor muestra los objetos y
+los arrays.
 
 ![Una colección con un filtro y un orden](mongodb)
 
-: MongoDB solo admite transacciones en replica sets. En los demás servidores, los cambios se guardan uno por uno.
+: MongoDB solo admite transacciones en replica sets. En los demás servidores, ripgrip guarda los cambios uno por uno.
 
 ## Consola
 
 Puede ejecutar llamadas del shell de Mongo, como `db.orders.find({status: "new"}).sort({total: -1})`, y comandos como `show collections` y
-`use store`. No se admiten variables ni bucles de JavaScript.
+`use store`. ripgrip no admite variables ni bucles de JavaScript.
 
 ![Una agregación y su resultado](mongodb-console)
 

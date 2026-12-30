@@ -60,11 +60,11 @@
 <p><b>Automatisch einrichten</b> ist für Claude Code, Codex, Cursor und GitHub Copilot verfügbar. Bei anderen Tools klicken Sie auf <b>Konfiguration kopieren</b> und fügen Sie den Text in die Einstellungen des Tools ein.</p>
 <p>Während Sie das Tool verwenden, muss ripgrip geöffnet sein.</p></section>
 <section id="tools"><h2>Verfügbare Funktionen</h2>
-<p>Die Tools können Datenquellen und Tabellen auflisten, die Struktur von Tabellen lesen, Abfragen ausführen und Ausführungspläne anzeigen. Eine Abfrage gibt höchstens 1.000 Zeilen zurück und wird nach 30 Sekunden gestoppt.</p>
-<p>Passwörter werden nicht gesendet. Die Zeilen, die eine Abfrage zurückgibt, werden an den Anbieter des KI-Tools gesendet.</p></section>
+<p>Die Tools können Datenquellen und Tabellen auflisten, die Struktur von Tabellen lesen, Abfragen ausführen und Ausführungspläne anzeigen. Eine Abfrage gibt höchstens 1.000 Zeilen zurück. ripgrip stoppt Abfragen, die länger als 30 Sekunden dauern.</p>
+<p>ripgrip sendet keine Passwörter. Das KI-Tool sendet die Zeilen einer Abfrage an seinen Anbieter.</p></section>
 <section id="write"><h2>Änderungen zulassen</h2>
-<p>Wählen Sie neben der Datenquelle <b>Lesen und schreiben</b> aus. ripgrip zeigt jede Anweisung an und führt sie erst nach Ihrer Bestätigung aus. Das Drücken von <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> gilt nicht als Bestätigung. Wenn Sie nicht innerhalb von 40 Sekunden antworten, wird die Anweisung abgelehnt.</p>
-<p class="note">ripgrip prüft den Text der Anweisung und kann deshalb keine Änderungen erkennen, die eine Funktion vornimmt. Um alle Änderungen auszuschließen, verwenden Sie einen Datenbankbenutzer ohne Schreibrechte.</p></section>
+<p>Wählen Sie neben der Datenquelle <b>Lesen und schreiben</b> aus. ripgrip zeigt jede Anweisung an und führt sie erst nach Ihrer Bestätigung aus. <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> gilt nicht als Bestätigung. Wenn Sie nicht innerhalb von 40 Sekunden antworten, lehnt ripgrip die Anweisung ab.</p>
+<p class="note">ripgrip prüft den Text der Anweisung und kann deshalb keine Änderungen erkennen, die eine Funktion vornimmt. Um alle Änderungen zu blockieren, verwenden Sie einen Datenbankbenutzer ohne Schreibrechte.</p></section>
 <footer><a href="settings.html" rel="prev">Einstellungen</a><a href="shortcuts.html" rel="next">Tastenkürzel</a></footer>
 </main>
 </body>

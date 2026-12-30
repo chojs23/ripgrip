@@ -55,28 +55,28 @@
 <section><h1>导入和导出</h1>
 </section>
 <section id="export"><h2>导出行</h2><aside><p>表或结果上方的箭头按钮</p></aside>
-<p>选择格式和文件。ripgrip 会导出查询的所有行，而不只是已加载的行。支持的格式包括 CSV、TSV、Excel、JSON、SQL INSERT、Markdown、HTML 和 XML。</p></section>
+<p>选择格式和文件。ripgrip 导出查询的全部行，包括尚未加载的行。格式有 CSV、TSV、Excel、JSON、SQL INSERT、Markdown、HTML 和 XML。</p></section>
 <section id="copy"><h2>复制行</h2>
-<p>按 <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> 可复制选中的单元格，复制的内容可以粘贴到电子表格中。如需使用其他格式，请右键单击并选择<b>将行复制为</b>。<b>复制为 IN 列表</b>会将值复制为可用于 <code>IN</code> 条件的列表：</p>
+<p><kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> 复制选中的单元格，复制的内容可以粘贴到电子表格中。要使用其他格式，右键单击并选择<b>将行复制为</b>。<b>复制为 IN 列表</b>将值复制为 <code>IN</code> 条件的列表：</p>
 <pre><code>(<span class="s">'Seoul'</span>, <span class="s">'Lyon'</span>, <span class="s">'Osaka'</span>)</code></pre></section>
 <section id="import"><h2>导入文件</h2><aside><p>右键单击表 <i>›</i> 导入文件</p></aside>
-<p>可以导入 CSV 文件，以及 Excel 或 LibreOffice 工作表。列按名称自动匹配，未匹配的列可以手动指定。如果出现错误，则不会导入任何行，ripgrip 会显示文件中出错的行。</p>
+<p>可以导入 CSV 文件，以及 Excel 或 LibreOffice 工作表。ripgrip 按名称匹配列，其余的列自行指定。如果文件中有一行出错，ripgrip 会显示这一行，并且不导入任何数据。</p>
 <picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="680" height="360" alt="CSV 文件，每个字段对应表中的一列" loading="lazy"></picture>
-<p>如需根据文件创建新表，请右键单击 Schema 并选择<b>将文件导入新表</b>。列名和类型根据文件内容确定。</p></section>
+<p>要根据文件创建新表，右键单击 Schema，选择<b>将文件导入新表</b>。ripgrip 从文件中获取列名和类型。</p></section>
 <section id="csv"><h2>CSV 格式</h2><aside><p>文件 <i>›</i> CSV 格式</p></aside>
-<p>可以创建使用其他分隔符、引号或编码的格式。示例显示当前设置的效果。</p>
+<p>可以创建使用其他分隔符、引号或编码的格式。示例显示当前设置的结果。</p>
 <picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="使用分号的格式" loading="lazy"></picture></section>
 <section id="copy-table"><h2>将表复制到另一个数据库</h2><aside><p>右键单击表 <i>›</i> 复制表到</p></aside>
-<p>两个数据库的类型可以不同，例如 PostgreSQL 和 SQLite。也可以将表拖到另一个数据源上。</p>
-<p>列、主键和索引会一起复制，外键、检查约束和触发器不会复制。</p>
-<p>如需复制查询结果，请打开结果的导出菜单并选择<b>数据源中的表</b>。</p></section>
+<p>两个数据库的类型可以不同，例如 PostgreSQL 和 SQLite。将表拖到另一个数据源上也可以复制。</p>
+<p>ripgrip 复制列、主键和索引，不复制外键、检查约束和触发器。</p>
+<p>要复制查询结果，打开结果的导出菜单，选择<b>数据源中的表</b>。</p></section>
 <section id="dumps"><h2>转储</h2><aside><p>右键单击 Schema 或表 <i>›</i> 转储到 SQL 文件</p></aside>
-<p>转储用于将结构、行或两者保存为 <code>.sql</code> 文件。如果已安装 <code>pg_dump</code> 或 <code>mysqldump</code>，可以使用这些工具进行转储。如需恢复转储，请选择<b>恢复备份</b>。如需运行其他脚本，请选择<b>运行 SQL 文件</b>。</p></section>
+<p>转储将结构、行或两者保存为 <code>.sql</code> 文件。如果安装了 <code>pg_dump</code> 或 <code>mysqldump</code>，可以用它们转储。要恢复转储，选择<b>恢复备份</b>。其他脚本用<b>运行 SQL 文件</b>运行。</p></section>
 <section id="related"><h2>连同关联的行导出</h2><aside><p>右键单击行 <i>›</i> 连同关联的行导出</p></aside>
-<p>此命令将选中的行和通过外键与其关联的行一起导出。例如，导出订单时，会同时导出对应的客户、订单明细和商品。可以用此命令将生产数据库中的少量数据复制到测试数据库。</p>
+<p>此命令导出选中的行，以及通过外键与它们关联的行。对于一个订单，关联的行是客户、订单明细和商品。可以用此命令将生产数据库的一小部分复制到测试数据库。</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="一个订单，以及另外三张表中的行" loading="lazy"></picture>
-<p>勾选标记颜色较浅的表被其他行引用，因此必须导出。其他表可以自行选择。在<b>数据脱敏</b>中选择列后，这些列的值会替换为虚构的姓名、电子邮箱或其他数据。</p>
-<p class="note">适用于 PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server 和 SQLite。只包含通过外键关联的行。</p></section>
+<p>勾选标记颜色较浅的表不能排除，因为其他行引用了它们。其他表可以自行选择。ripgrip 会将<b>数据脱敏</b>中所选列的值替换为虚构的姓名、电子邮箱或其他数据。</p>
+<p class="note">适用于 PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server 和 SQLite。ripgrip 只沿外键查找关联的行。</p></section>
 <footer><a href="charts.html" rel="prev">图表、地图和列统计</a><a href="test-data.html" rel="next">测试数据</a></footer>
 </main>
 </body>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>支持的数据库 – ripgrip 手册</title>
-<meta name="description" content="浏览、查询、编辑、图表和导出适用于所有支持的数据库。下表列出其他功能适用的数据库。MongoDB、Redis 和 DynamoDB 在单独的页面中说明。">
+<meta name="description" content="浏览、查询、编辑、图表和导出适用于所有支持的数据库。下表列出其他功能适用的数据库。MongoDB、Redis 和 DynamoDB 有单独的页面。">
 <link rel="alternate" hreflang="en" href="../databases.html">
 <link rel="alternate" hreflang="de" href="../de/databases.html">
 <link rel="alternate" hreflang="es" href="../es/databases.html">
@@ -53,13 +53,13 @@
 </nav>
 <main id="main-text">
 <section><h1>支持的数据库</h1>
-<p>浏览、查询、编辑、图表和导出适用于所有支持的数据库。下表列出其他功能适用的数据库。<a href="mongodb.html">MongoDB</a>、<a href="redis.html">Redis</a> 和 <a href="dynamodb.html">DynamoDB</a> 在单独的页面中说明。</p>
+<p>浏览、查询、编辑、图表和导出适用于所有支持的数据库。下表列出其他功能适用的数据库。<a href="mongodb.html">MongoDB</a>、<a href="redis.html">Redis</a> 和 <a href="dynamodb.html">DynamoDB</a> 有单独的页面。</p>
 <div class="table"><table><thead><tr><th></th><th>PostgreSQL</th><th>CockroachDB</th><th>Redshift</th><th>MySQL、MariaDB</th><th>SQLite</th><th>SQL Server</th></tr></thead><tbody><tr><td><a href="safe-changes.html#undo">撤销已执行的更改</a></td><td>支持</td><td>支持</td><td></td><td>支持</td><td>支持</td><td>支持</td></tr><tr><td><a href="plans.html#measure">测量查询</a></td><td>支持</td><td>支持</td><td></td><td>支持</td><td></td><td>支持</td></tr><tr><td><a href="debugger.html">调试器</a></td><td>支持</td><td></td><td></td><td></td><td></td><td></td></tr><tr><td><a href="schemas.html">在对话框中修改表</a></td><td>支持</td><td>支持</td><td>部分支持</td><td>支持</td><td>支持</td><td>支持</td></tr><tr><td><a href="diagrams.html">关系图</a></td><td>支持</td><td>支持</td><td>支持</td><td>支持</td><td>支持</td><td>支持</td></tr><tr><td><a href="compare.html#structure">对比结构</a></td><td>支持</td><td>支持</td><td></td><td>支持</td><td>支持</td><td>支持</td></tr><tr><td><a href="import-export.html#dumps">转储</a></td><td>支持</td><td>支持</td><td></td><td>支持</td><td>支持</td><td>支持</td></tr><tr><td><a href="test-data.html">测试数据</a></td><td>支持</td><td>支持</td><td></td><td>支持</td><td>支持</td><td>支持</td></tr><tr><td><a href="search.html#in-data">在数据中查找</a></td><td>支持</td><td>支持</td><td>支持</td><td>支持</td><td>支持</td><td>支持</td></tr><tr><td><a href="check.html">数据库检查</a></td><td>支持</td><td>支持</td><td></td><td>支持</td><td>支持</td><td>支持</td></tr><tr><td><a href="permissions.html">用户和权限</a></td><td>支持</td><td>支持</td><td></td><td>支持</td><td></td><td>支持</td></tr><tr><td><a href="status.html#locks">锁</a></td><td>支持</td><td>支持</td><td>支持</td><td>支持</td><td></td><td>支持</td></tr><tr><td><a href="data-sources.html#joined">联合数据源</a></td><td>支持</td><td>支持</td><td>支持</td><td>支持</td><td>支持</td><td>支持</td></tr></tbody></table></div></section>
 <section id="versions"><h2>测试过的版本</h2>
-<p>ripgrip 已在以下版本上测试：PostgreSQL 17、CockroachDB 25.4、MySQL 8.4、MariaDB 10.6 和 11.8、SQL Server 2022、MongoDB 8、Redis 5 至 8，以及 DynamoDB Local。</p>
-<p>对 Redshift 的支持依据 Redshift 文档实现，尚未在实际集群上测试。</p></section>
+<p>我们用以下版本测试 ripgrip：PostgreSQL 17、CockroachDB 25.4、MySQL 8.4、MariaDB 10.6 和 11.8、SQL Server 2022、MongoDB 8、Redis 5 至 8，以及 DynamoDB Local。</p>
+<p>Redshift 支持是我们根据 Redshift 文档开发的，尚未在实际集群上测试。</p></section>
 <section id="sign-in"><h2>身份验证</h2>
-<p>可以使用用户名和密码登录，如果服务器支持，也可以使用证书登录。所有数据库都支持 SSH。不支持 Windows 和 Kerberos 登录、Microsoft Entra，以及 RDS 和 Redshift 的 IAM。</p></section>
+<p>可以使用用户名和密码登录。如果服务器支持，也可以使用证书。SSH 适用于所有数据库。ripgrip 不支持 Windows 和 Kerberos 登录、Microsoft Entra，以及 RDS 和 Redshift 的 IAM。</p></section>
 <footer><a href="shortcuts.html" rel="prev">键盘快捷键</a><a href="glossary.html" rel="next">术语表</a></footer>
 </main>
 </body>

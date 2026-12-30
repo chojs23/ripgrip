@@ -18,7 +18,7 @@ Die Liste enthält alle Befehle von ripgrip, auch Befehle ohne Tastenkürzel ode
 menu: Bearbeiten > In Dateien suchen
 key: find-in-files
 
-Durchsucht werden Ihre Konsolen und die Ordner im Panel **Dateien**. Sie können reguläre Ausdrücke verwenden. {replace-in-files} öffnet dasselbe Fenster zum Ersetzen. ripgrip listet zuerst alle Treffer auf, und Sie können einzelne Treffer ausschließen.
+Der Befehl durchsucht Ihre Konsolen und die Ordner im Panel **Dateien**. Sie können reguläre Ausdrücke verwenden. {replace-in-files} öffnet dasselbe Fenster zum Ersetzen. ripgrip listet zuerst alle Treffer auf, und Sie können einzelne Treffer ausschließen.
 
 ## Werte in Tabellen suchen
 menu: Bearbeiten > In Daten suchen
@@ -28,17 +28,17 @@ Der Befehl sucht in den Zeilen aller Tabellen nach einem Wert.
 
 ![Drei Produkte mit dem Wort „lamp“](find-in-data)
 
-ripgrip führt für jede Tabelle eine Abfrage aus. Die Zeit und die Anzahl der Zeilen pro Tabelle sind begrenzt. Bei sehr großen Tabellen können deshalb Treffer fehlen.
+ripgrip führt für jede Tabelle eine Abfrage aus. Es begrenzt die Zeit und die Anzahl der Zeilen pro Tabelle und kann deshalb in großen Tabellen Treffer übersehen.
 
-: Die Suche ist nur für SQL-Datenbanken verfügbar. Binärspalten werden nicht durchsucht.
+: Die Suche funktioniert nur mit SQL-Datenbanken und überspringt Binärspalten.
 
 ## Zurück und vorwärts navigieren
 key: back forward
 
-{back} springt zur vorherigen Position und {last-edit} zur Position der letzten Änderung.
+{back} springt zur vorherigen Position und {forward} wieder vorwärts. {last-edit} springt zur Position der letzten Änderung.
 
 ## Lesezeichen
 menu: Navigation > Lesezeichen umschalten
 key: bookmark
 
-Sie können für eine Zeile oder einen Tab ein Lesezeichen setzen. Das Panel **Lesezeichen** listet alle Lesezeichen auf. Dort können Sie ihnen auch Notizen hinzufügen.
+Sie können für eine Zeile oder einen Tab ein Lesezeichen setzen. Das Panel **Lesezeichen** listet sie auf. Dort können Sie auch Notizen hinzufügen.

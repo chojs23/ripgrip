@@ -2,8 +2,8 @@
 
 ## Exploration des clés
 
-Double-cliquez sur une base de données dans l’explorateur pour afficher ses clés. Les clés sont regroupées d’après les deux-points contenus dans leur
-nom. Par exemple, `user:ada` se trouve dans le dossier `user`. Vous pouvez filtrer les clés par type et avec un motif tel que `user:*`.
+Double-cliquez sur une base de données dans l’explorateur pour afficher ses clés. ripgrip regroupe les clés d’après les deux-points de leur nom. La
+clé `user:ada` se trouve donc dans le dossier `user`. Vous pouvez filtrer les clés par type et avec un motif tel que `user:*`.
 
 ![Les clés qui commencent par user et les champs de l’une d’elles](redis)
 
@@ -11,17 +11,17 @@ ripgrip lit les clés par petites étapes avec `SCAN` afin de ne pas bloquer le 
 
 ## Modification des clés
 
-Les boutons au-dessus de la liste permettent de créer une clé, de modifier son expiration ou de la supprimer. Pour renommer ou copier une clé, faites
-un clic droit dessus. Saisissez l’expiration au format `90s`, `15m`, `2h` ou `7d`.
+Avec les boutons au-dessus de la liste, vous pouvez créer une clé, modifier son expiration ou la supprimer. Pour renommer ou copier une clé, faites un
+clic droit dessus. Saisissez l’expiration au format `90s`, `15m`, `2h` ou `7d`.
 
 Vous pouvez modifier les champs d’un hash, les membres d’un set et les entrées d’une liste [comme les lignes d’une table](editing).
 
-: Les chaînes de plus de 1 MiB ne peuvent pas être modifiées. Les entrées d’un stream peuvent être ajoutées et supprimées, mais pas modifiées.
+: Vous ne pouvez pas modifier les chaînes de plus de 1 MiB. Dans un stream, vous pouvez ajouter et supprimer des entrées, mais pas les modifier.
 
 ## Streams et canaux
 
-Pour un stream, ripgrip affiche également les groupes de consommateurs. Vous pouvez créer des groupes, modifier leur position, et acquitter des
-entrées en attente ou les transférer à un autre consommateur.
+Pour un stream, ripgrip affiche aussi les groupes de consommateurs. Vous pouvez créer des groupes, modifier leur position, et acquitter des entrées en
+attente ou les transférer à un autre consommateur.
 
 Pour écouter des canaux et envoyer des messages, faites un clic droit sur la source de données et choisissez **Afficher les canaux**.
 

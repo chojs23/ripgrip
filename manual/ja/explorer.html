@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>データベースエクスプローラー – ripgripマニュアル</title>
-<meta name="description" content="エクスプローラーには、各データソースのテーブル、列、キー、インデックス、ルーチンがツリー形式で表示されます。">
+<meta name="description" content="エクスプローラーは、各データソースのテーブル、列、キー、インデックス、ルーチンをツリー形式で表示します。">
 <link rel="alternate" hreflang="en" href="../explorer.html">
 <link rel="alternate" hreflang="de" href="../de/explorer.html">
 <link rel="alternate" hreflang="es" href="../es/explorer.html">
@@ -53,25 +53,25 @@
 </nav>
 <main id="main-text">
 <section><h1>データベースエクスプローラー</h1>
-<p>エクスプローラーには、各データソースのテーブル、列、キー、インデックス、ルーチンがツリー形式で表示されます。</p>
+<p>エクスプローラーは、各データソースのテーブル、列、キー、インデックス、ルーチンをツリー形式で表示します。</p>
 <picture><source srcset="images/explorer-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/explorer.webp" width="294" height="560" alt="エクスプローラーに表示されたテーブルと列" loading="lazy"></picture></section>
 <section id="open-objects"><h2>オブジェクトの表示</h2><aside><p><kbd class="mac">⌘1</kbd><kbd class="pc">Ctrl+1</kbd></p></aside>
-<p>テーブルをダブルクリックするか、選択して<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>キーを押すと、データが表示されます。現在のタブの横に開くには、<kbd class="mac">⇧↩</kbd><kbd class="pc">Shift+Enter</kbd>キーを押します。テーブルを作成するSQLを表示するには、<kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>キーを押します。</p>
-<p>その他のコマンドは、すべて右クリックメニューにあります。</p>
+<p>データを開くには、テーブルをダブルクリックするか、選択して<kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>キーを押します。現在のタブの横に開く場合は<kbd class="mac">⇧↩</kbd><kbd class="pc">Shift+Enter</kbd>キーを、テーブルを作成するSQLを確認する場合は<kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd>キーを押します。</p>
+<p>その他のコマンドは、右クリックメニューにあります。</p>
 <picture><source srcset="images/table-menu-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-menu.webp" width="440" height="640" alt="テーブルの右クリックメニュー" loading="lazy"></picture>
-<p><b>SQL文を作成</b>を選択すると、すべての列を含む<code>SELECT</code>文、<code>INSERT</code>文、<code>UPDATE</code>文を作成できます。テーブルや列をコンソールにドラッグして、名前を挿入することもできます。</p></section>
+<p><b>SQL文を作成</b>は、すべての列を含む<code>SELECT</code>文、<code>INSERT</code>文、<code>UPDATE</code>文を作成します。テーブルや列をコンソールにドラッグして、名前を挿入することもできます。</p></section>
 <section id="filter"><h2>フィルター</h2><aside><p><kbd class="mac">⌘F</kbd><kbd class="pc">Ctrl+F</kbd></p></aside>
-<p><kbd class="mac">⌘F</kbd><kbd class="pc">Ctrl+F</kbd>キーを押し、名前の一部を入力します。ツリーには、一致する項目だけが表示されます。</p>
+<p><kbd class="mac">⌘F</kbd><kbd class="pc">Ctrl+F</kbd>キーを押して名前の一部を入力すると、ツリーには一致する項目だけが残ります。</p>
 <picture><source srcset="images/explorer-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/explorer-filter.webp" width="294" height="180" alt="「cust」でフィルターしたツリー" loading="lazy"></picture>
-<p>ツリーにフォーカスがある状態で文字を入力した場合は、ツリーはフィルターされず、一致する次の項目に選択が移動します。</p></section>
+<p>ツリーにフォーカスがあるときに文字を入力すると、フィルターはかからず、一致する次の項目に選択が移動します。</p></section>
 <section id="choose-schemas"><h2>表示するデータベースとスキーマの選択</h2><aside><p>右クリック <i>›</i> スキーマを選択</p></aside>
-<p>データベースの横には、表示しているスキーマの数が「3/6」のように表示されます。この例では、6個のスキーマのうち3個が表示されています。数字をクリックすると、表示するスキーマを選択できます。<code>pg_catalog</code>、<code>mysql</code>、<code>sys</code>などのシステムスキーマも一覧に含まれますが、デフォルトでは表示されません。</p>
+<p>データベースの横の「3/6」は、6個のスキーマのうち3個がツリーにあることを示します。この数字をクリックして、表示するスキーマを選択します。<code>pg_catalog</code>、<code>mysql</code>、<code>sys</code>などのシステムスキーマも一覧にありますが、初期状態ではチェックが付いていません。</p>
 <picture><source srcset="images/schemas-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/schemas.webp" width="440" height="344" alt="データベースのスキーマの一覧" loading="lazy"></picture>
-<p>表示していないスキーマは、<a href="search.html#go-to">検索して移動</a>の対象からも除外されます。入力候補には表示されます。</p></section>
+<p>チェックの付いていないスキーマは、<a href="search.html#go-to">検索して移動</a>でも見つかりません。入力候補には表示されます。</p></section>
 <section id="view-options"><h2>表示オプション</h2>
-<p>目のボタンをクリックすると、テーブルや列のフォルダー、空のフォルダー、型、コメントの表示と非表示を切り替えることができます。列を名前順に並べ替えることもできます。</p></section>
+<p>目のボタンをクリックして、テーブルや列のフォルダー、空のフォルダー、型、コメントの表示と非表示を切り替えます。列を名前順に並べ替えることもできます。</p></section>
 <section id="refresh"><h2>更新</h2><aside><p><kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd></p></aside>
-<p>構造は一度だけ読み込まれ、その後はripgripで変更を行ったときに更新されます。ripgrip以外で行われた変更を読み込むには、エクスプローラーをクリックして<kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd>キーを押します。</p></section>
+<p>構造を読み込むのは一度だけで、その後はripgripで変更を行ったときに更新します。ripgrip以外で行った変更を読み込むには、エクスプローラーをクリックして<kbd class="mac">⌘R</kbd><kbd class="pc">Ctrl+R</kbd>キーを押します。</p></section>
 <footer><a href="data-sources.html" rel="prev">データソース</a><a href="console.html" rel="next">クエリコンソール</a></footer>
 </main>
 </body>

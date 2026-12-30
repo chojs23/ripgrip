@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Redis – Manual de ripgrip</title>
-<meta name="description" content="Haga doble clic en una base de datos del explorador para ver sus claves. Las claves se agrupan según los dos puntos que contienen sus nombres, de modo que user:ada está en la carpeta user. Las claves se pueden filtrar con un patrón, como user:*, y por tipo.">
+<meta name="description" content="Haga doble clic en una base de datos del explorador para ver sus claves. ripgrip agrupa las claves según los dos puntos de sus nombres, de modo que user:ada está en la carpeta user. Puede filtrarlas con un patrón, como user:*, y por tipo.">
 <link rel="alternate" hreflang="en" href="../redis.html">
 <link rel="alternate" hreflang="de" href="../de/redis.html">
 <link rel="alternate" hreflang="fr" href="../fr/redis.html">
@@ -55,15 +55,15 @@
 <section><h1>Redis</h1>
 </section>
 <section id="browse"><h2>Explorar claves</h2>
-<p>Haga doble clic en una base de datos del explorador para ver sus claves. Las claves se agrupan según los dos puntos que contienen sus nombres, de modo que <code>user:ada</code> está en la carpeta <code>user</code>. Las claves se pueden filtrar con un patrón, como <code>user:*</code>, y por tipo.</p>
+<p>Haga doble clic en una base de datos del explorador para ver sus claves. ripgrip agrupa las claves según los dos puntos de sus nombres, de modo que <code>user:ada</code> está en la carpeta <code>user</code>. Puede filtrarlas con un patrón, como <code>user:*</code>, y por tipo.</p>
 <picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="972" height="480" alt="Claves que empiezan por user y los campos de una de ellas" loading="lazy"></picture>
 <p>ripgrip lee las claves en pasos pequeños con <code>SCAN</code> para no bloquear el servidor.</p></section>
 <section id="edit"><h2>Editar claves</h2>
-<p>Con los botones situados encima de la lista puede crear una clave, cambiar su expiración o eliminarla. Para renombrar o duplicar una clave, haga clic en ella con el botón derecho. La expiración se escribe en el formato <code>90s</code>, <code>15m</code>, <code>2h</code> o <code>7d</code>.</p>
-<p>Los campos de un hash, los miembros de un set y los elementos de una lista se editan <a href="editing.html">como las filas de una tabla</a>.</p>
-<p class="note">Las cadenas de más de 1 MiB no se pueden editar. Las entradas de un stream se pueden agregar y eliminar, pero no modificar.</p></section>
+<p>Con los botones situados encima de la lista puede crear una clave, cambiar su expiración o eliminarla. Para renombrar o duplicar una clave, haga clic en ella con el botón derecho. Escriba la expiración en el formato <code>90s</code>, <code>15m</code>, <code>2h</code> o <code>7d</code>.</p>
+<p>Puede editar los campos de un hash, los miembros de un set y los elementos de una lista <a href="editing.html">como las filas de una tabla</a>.</p>
+<p class="note">No puede editar cadenas de más de 1 MiB. En un stream puede agregar y eliminar entradas, pero no modificarlas.</p></section>
 <section id="streams"><h2>Streams y canales</h2>
-<p>Para los streams, ripgrip muestra también los grupos de consumidores. Puede crear grupos, cambiar su posición, y confirmar entradas pendientes o transferirlas a otro consumidor.</p>
+<p>En los streams, ripgrip muestra también los grupos de consumidores. Puede crear grupos, cambiar su posición, y confirmar entradas pendientes o transferirlas a otro consumidor.</p>
 <p>Para suscribirse a canales y enviar mensajes, haga clic con el botón derecho en el origen de datos y elija <b>Mostrar canales</b>.</p></section>
 <section id="memory"><h2>Análisis de memoria</h2><aside><p>Clic derecho en una base de datos <i>›</i> Analizar memoria</p></aside>
 <p>El análisis muestra las claves más grandes y el uso de memoria por patrón de nombre, tipo y expiración. En la imagen, la clave <code>jobs</code> ocupa el 70 % de la memoria.</p>

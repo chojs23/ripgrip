@@ -30,7 +30,7 @@ To open a SQLite file, drag it onto the window or open it with ripgrip. You don'
 ## Open a table
 
 Expand the data source in the explorer and double-click a table. Click a column name to sort the rows by that column.
-Double-click a cell to edit it. Edits are saved in the database when you [submit](editing#submit) them.
+Double-click a cell to edit it. ripgrip saves edits in the database when you [submit](editing#submit) them.
 
 ## Run a query
 menu: Run > Execute or Submit

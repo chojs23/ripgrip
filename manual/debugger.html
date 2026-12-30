@@ -56,15 +56,15 @@
 <p>You can run PL/pgSQL functions, procedures and triggers line by line and check their variables.</p></section>
 <section id="prepare"><h2>Requirements</h2>
 <p class="for">PostgreSQL</p>
-<p>The server needs the <code>pldbgapi</code> extension. You usually need superuser rights to install it.</p>
+<p>The server needs the <code>pldbgapi</code> extension. On most servers, you need superuser rights to install it.</p>
 <pre><code><span class="k">CREATE</span> EXTENSION pldbgapi;</code></pre>
 <p>Most PostgreSQL installers include the extension. Most cloud databases do not support it.</p></section>
 <section id="debug"><h2>Debug a routine</h2><aside><p>Right-click a routine <i>›</i> Debug</p><p><kbd>F9</kbd></p></aside>
 <ol><li>Click beside a line number to set a breakpoint.</li><li>Check the SQL that calls the routine and fill in the arguments. For a trigger, enter a statement that fires it.</li><li>Press <kbd>F9</kbd>.</li></ol>
-<p>The routine stops at the first breakpoint. The variables and the call stack are shown below. You can change the values of the variables.</p>
+<p>The routine stops at the first breakpoint. The variables and the call stack appear below the code. You can change the values of the variables.</p>
 <div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd>F8</kbd></td><td>Go to the next line</td></tr><tr><td><kbd>F7</kbd></td><td>Step into the called routine</td></tr><tr><td><kbd class="mac">⇧F8</kbd><kbd class="pc">Shift+F8</kbd></td><td>Step out of the routine</td></tr><tr><td><kbd class="mac">⌥F9</kbd><kbd class="pc">Alt+F9</kbd></td><td>Run to the caret</td></tr><tr><td><kbd>F9</kbd></td><td>Run to the next breakpoint</td></tr><tr><td><kbd class="mac">⌘F2</kbd><kbd class="pc">Shift+F5</kbd></td><td>Stop</td></tr></tbody></table></div>
-<p>If you tick <b>Undo the changes at the end</b>, all changes made by the routine are rolled back.</p>
-<p class="note">Record variables are not shown. Procedures that contain <code>COMMIT</code> cannot be run with the undo option.</p></section>
+<p>If you tick <b>Undo the changes at the end</b>, ripgrip rolls back all changes of the routine.</p>
+<p class="note">The debugger does not show record variables. You cannot run procedures that contain <code>COMMIT</code> with the undo option.</p></section>
 <footer><a href="safe-changes.html" rel="prev">Confirming and undoing changes</a><a href="tables.html" rel="next">Tables</a></footer>
 </main>
 </body>

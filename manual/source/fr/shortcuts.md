@@ -1,6 +1,6 @@
 # Raccourcis clavier
 
-Cette page répertorie les raccourcis par défaut. Vous pouvez les modifier dans les [réglages](settings#shortcuts).
+Vous pouvez modifier ces raccourcis par défaut dans les [réglages](settings#shortcuts).
 
 ## Général
 {{shortcuts app}}

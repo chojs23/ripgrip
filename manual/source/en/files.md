@@ -9,12 +9,12 @@ top right.
 
 If another program changes the file, ripgrip reloads it. If you have changed it as well, ripgrip asks which version to keep.
 
-The encoding and line endings are shown in the status bar. Click them to change them.
+The status bar shows the encoding and line endings. Click one of them to change it.
 
 ## Folders
 menu: File > Attach Folder
 
-Attached folders are shown in the **Files** panel. You can create, rename and delete files there.
+Attached folders appear in the **Files** panel. You can create, rename and delete files there.
 
 ## Earlier versions #versions
 menu: Edit > Earlier Versions

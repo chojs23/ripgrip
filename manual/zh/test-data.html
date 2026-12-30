@@ -54,11 +54,11 @@
 <main id="main-text">
 <section><h1>测试数据</h1><aside><p>右键单击表 <i>›</i> 生成测试数据</p></aside>
 <p class="for">PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server、SQLite</p>
-<p>可以用生成的行填充表，生成的数据符合列的类型和约束。</p>
+<p>此命令用生成的行填充表，生成的数据符合列的类型和约束。</p>
 <picture><source srcset="images/test-data-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/test-data.webp" width="940" height="384" alt="表中各列的值" loading="lazy"></picture>
-<p>ripgrip 根据列名选择值的种类，例如姓名、电子邮箱、城市或日期。可以为每一列更改种类，并设置 NULL 值的百分比。姓名可以是英文或韩文。</p>
-<p>外键使用现有行中的值，因此请先填充被引用的表。唯一列中的值不会重复。</p>
-<p class="note">最多可在一个事务中添加 1,000,000 行。如果 <code>CHECK</code> 约束或触发器拒绝其中一行，则不会添加任何行。</p></section>
+<p>ripgrip 根据列名选择值的种类，例如姓名、电子邮箱、城市或日期。每一列的种类和 NULL 值的百分比都可以更改。姓名可以是英文或韩文。</p>
+<p>外键使用现有行中的值，因此先填充外键引用的表。唯一列中的值不会重复。</p>
+<p class="note">一个事务最多可以添加 1,000,000 行。如果 <code>CHECK</code> 约束或触发器拒绝了某一行，ripgrip 不会添加任何行。</p></section>
 <footer><a href="import-export.html" rel="prev">导入和导出</a><a href="schemas.html" rel="next">表和 Schema</a></footer>
 </main>
 </body>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Modification des données – Manuel de ripgrip</title>
-<meta name="description" content="Les modifications sont enregistrées dans la base de données lorsque vous les envoyez.">
+<meta name="description" content="ripgrip enregistre vos modifications dans la base de données lorsque vous les envoyez.">
 <link rel="alternate" hreflang="en" href="../editing.html">
 <link rel="alternate" hreflang="de" href="../de/editing.html">
 <link rel="alternate" hreflang="es" href="../es/editing.html">
@@ -53,17 +53,17 @@
 </nav>
 <main id="main-text">
 <section><h1>Modification des données</h1>
-<p>Les modifications sont enregistrées dans la base de données lorsque vous les envoyez.</p>
+<p>ripgrip enregistre vos modifications dans la base de données lorsque vous les envoyez.</p>
 <picture><source srcset="images/edit-pending-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-pending.webp" width="660" height="446" alt="Une ligne modifiée, une ligne supprimée et une nouvelle ligne" loading="lazy"></picture>
-<p>Les cellules modifiées sont affichées en bleu, les lignes supprimées en gris et les nouvelles lignes en vert.</p></section>
+<p>Les cellules modifiées sont bleues, les lignes supprimées grises et les nouvelles lignes vertes.</p></section>
 <section id="cells"><h2>Modification des cellules</h2>
-<p>Double-cliquez sur une cellule, ou sélectionnez-la et appuyez sur <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>. Appuyez sur <kbd>Tab</kbd> pour passer à la cellule suivante. Si vous sélectionnez plusieurs cellules et saisissez une valeur, celle-ci est appliquée à toutes les cellules sélectionnées.</p>
+<p>Double-cliquez sur une cellule, ou sélectionnez-la et appuyez sur <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd>. Appuyez sur <kbd>Tab</kbd> pour passer à la cellule suivante. Si vous sélectionnez plusieurs cellules et saisissez une valeur, ripgrip l’inscrit dans toutes ces cellules.</p>
 <div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌥⌘N</kbd><kbd class="pc">Ctrl+Alt+N</kbd></td><td>Mettre à NULL</td></tr><tr><td><kbd class="mac">⌥⌘D</kbd><kbd class="pc">Ctrl+Alt+D</kbd></td><td>Mettre à la valeur par défaut de la colonne</td></tr><tr><td><kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>Choisir dans une liste, pour les clés étrangères, les énumérations et les booléens</td></tr><tr><td><kbd class="mac">⇧F2</kbd><kbd class="pc">Shift+F2</kbd></td><td>Saisir une expression SQL telle que <code>now()</code></td></tr><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>Cloner la ligne</td></tr><tr><td><kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></td><td>Supprimer les lignes sélectionnées</td></tr><tr><td><kbd class="mac">⌘Z</kbd><kbd class="pc">Ctrl+Z</kbd></td><td>Annuler la dernière modification</td></tr></tbody></table></div>
-<p>Le menu contextuel permet de générer un UUID, d’enregistrer une cellule dans un fichier ou de la charger depuis un fichier.</p></section>
+<p>Avec le menu contextuel, vous pouvez générer un UUID, enregistrer une cellule dans un fichier ou la charger depuis un fichier.</p></section>
 <section id="paste"><h2>Collage depuis un tableur</h2>
-<p>Copiez des cellules dans Excel ou dans un autre programme et appuyez sur <kbd class="mac">⌘V</kbd><kbd class="pc">Ctrl+V</kbd>. Les valeurs sont collées à partir de la cellule sélectionnée. S’il n’y a pas assez de lignes, de nouvelles lignes sont ajoutées.</p></section>
+<p>Copiez des cellules dans Excel ou dans un autre programme et appuyez sur <kbd class="mac">⌘V</kbd><kbd class="pc">Ctrl+V</kbd>. ripgrip remplit la table à partir de la cellule sélectionnée et ajoute des lignes s’il en manque.</p></section>
 <section id="submit"><h2>Envoi des modifications</h2><aside><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
-<p>Cliquez sur <b>Aperçu des modifications en attente</b> pour vérifier le SQL. Cliquez sur la flèche verte ou appuyez sur <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> pour envoyer les modifications. Elles sont toutes envoyées dans une seule transaction.</p>
+<p>Cliquez sur <b>Aperçu des modifications en attente</b> pour vérifier le SQL. Pour envoyer les modifications, cliquez sur la flèche verte ou appuyez sur <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd>. ripgrip les envoie toutes dans une seule transaction.</p>
 <picture><source srcset="images/edit-preview-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-preview.webp" width="640" height="150" alt="Les instructions qui correspondent aux modifications ci-dessus" loading="lazy"></picture>
 <p>Si quelqu’un d’autre a modifié la même cellule depuis que vous l’avez chargée, ripgrip demande quelle valeur conserver.</p>
 <picture><source srcset="images/edit-newer-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-newer.webp" width="640" height="155" alt="Une cellule avec deux nouvelles valeurs" loading="lazy"></picture>
@@ -71,7 +71,7 @@
 <section id="limits"><h2>Limites</h2>
 <p>Vous ne pouvez pas modifier :</p>
 <ul><li>les vues, ainsi que les résultats issus de plusieurs tables</li><li>les résultats sans la clé primaire de la table</li><li>les colonnes calculées</li></ul>
-<p>Une table sans clé primaire peut être modifiée si ripgrip est en mesure de distinguer ses lignes.</p></section>
+<p>Vous pouvez modifier une table sans clé primaire si ripgrip peut distinguer ses lignes.</p></section>
 <footer><a href="tables.html" rel="prev">Tables</a><a href="charts.html" rel="next">Graphiques, cartes et résumé de colonne</a></footer>
 </main>
 </body>

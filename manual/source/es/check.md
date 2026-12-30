@@ -12,10 +12,9 @@ La revisión busca problemas frecuentes en los índices y las claves y genera el
 | **Índices que faltan** | Una clave foránea no tiene índice, por lo que las eliminaciones y los joins leen toda la tabla |
 | **Índices sin usar** | El índice hace más lenta la escritura, pero ninguna consulta lo usa |
 | **Duplicados** | Otro índice empieza con las mismas columnas |
-| **Sin clave primaria** | Las filas de la tabla no se pueden identificar |
+| **Sin clave primaria** | La tabla no tiene una clave que identifique sus filas |
 
 Seleccione una línea y haga clic en **Crear índice…** o **Eliminar índice…**. ripgrip muestra el SQL antes de ejecutarlo. Si marca **No bloquear
 la escritura**, otros usuarios pueden escribir en la tabla mientras se ejecuta la sentencia.
 
-: El uso de los índices se cuenta desde el último reinicio del servidor y por separado en cada réplica. Si el servidor se ha reiniciado hace
-poco, un índice necesario puede aparecer en la lista de índices sin usar.
+: Para **Índices sin usar**, el servidor cuenta el uso desde la fecha que aparece arriba a la derecha, por ejemplo “Desde 2026-12-01”. MySQL, MariaDB y SQL Server vuelven a empezar después de cada reinicio. Si la fecha es reciente, la lista puede contener índices que usted necesita. Cada réplica cuenta su propio uso.

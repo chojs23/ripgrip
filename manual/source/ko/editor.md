@@ -3,11 +3,11 @@
 ## 자동 완성
 key: editor.complete
 
-SQL을 입력하면 자동 완성 목록이 나타납니다. 화살표 키나 {=ctrl-n} {=ctrl-p} 키로 항목을 이동하고 {=enter} 또는 {=tab} 키로 입력합니다.
+SQL을 입력하면 자동 완성 목록이 나타납니다. 화살표 키나 {=ctrl-n} {=ctrl-p} 키로 항목을 고르고 {=enter} 또는 {=tab} 키로 입력합니다.
 
 ![JOIN 뒤에 나타난 조인 목록](completion)
 
-이름과 키워드 외에 다음 항목도 자동으로 완성됩니다.
+이름과 키워드 외에 다음 항목도 완성합니다.
 
 - 외래 키를 기준으로 만든 조인 구문
 - 별칭과 점 뒤에 입력할 모든 컬럼
@@ -17,7 +17,7 @@ SQL을 입력하면 자동 완성 목록이 나타납니다. 화살표 키나 {=
 ## 문장 틀
 menu: 코드 > 문장 틀
 
-문장 틀은 짧은 이름으로 입력하는 SQL 구문입니다. 예를 들어 `sel`을 입력하고 목록에서 선택하면 `SELECT * FROM`이 입력됩니다. {=tab} 키를 누르면 다음 빈칸으로 이동합니다.
+문장 틀은 짧은 이름으로 입력하는 SQL 구문입니다. 예를 들어 `sel`을 입력하고 목록에서 선택하면 `SELECT * FROM`이 들어갑니다. {=tab} 키를 누르면 다음 빈칸으로 이동합니다.
 
 ![문장 틀 목록](templates)
 
@@ -33,18 +33,18 @@ menu: 코드 > 문장 틀
 ## SQL 검사와 수정
 key: editor.changes editor.next-problem
 
-존재하지 않는 이름, `= NULL`, `WHERE` 없는 `DELETE` 같은 문제에 물결 밑줄이 표시됩니다. 검사 항목은 모두 38개입니다. {editor.changes} 키를 누르면 수정 방법을 선택할 수 있고, {editor.next-problem} 키를 누르면 다음 문제로 이동합니다.
+존재하지 않는 이름, `= NULL`, `WHERE` 없는 `DELETE` 같은 문제에 물결 밑줄을 긋습니다. 검사 항목은 38개입니다. {editor.changes} 키를 누르면 수정 방법을 선택할 수 있고, {editor.next-problem} 키를 누르면 다음 문제로 이동합니다.
 
 ![잘못된 이름과 수정 제안](editor-fixes)
 
 {editor.changes} 키로 `*`를 모든 컬럼으로 바꾸거나, 서브쿼리를 `WITH`로 옮기거나, 여러 `OR` 조건을 `IN`으로 합칠 수도 있습니다.
 
-사용하지 않을 검사는 **설정** > **SQL 검사**에서 끕니다. 열린 탭의 문제는 **문제** 패널에 모두 표시됩니다.
+사용하지 않을 검사는 **설정** > **SQL 검사**에서 끕니다. 열린 탭의 문제 목록은 **문제** 패널에 있습니다.
 
 ## 정보 보기와 이동
 key: editor.describe editor.definition
 
-이름에 마우스를 올리거나 {editor.describe} 키를 누르면 테이블의 컬럼, 컬럼의 타입, 함수의 인수가 표시됩니다. 정의로 이동하려면 {editor.definition} 키를, 테이블 데이터를 열려면 {editor.data} 키를 누릅니다.
+이름에 마우스를 올리거나 {editor.describe} 키를 누르면 테이블의 컬럼, 컬럼의 타입, 함수의 인수를 볼 수 있습니다. 정의로 이동하려면 {editor.definition} 키를, 테이블 데이터를 열려면 {editor.data} 키를 누릅니다.
 
 {editor.next-usage} 키를 누르면 같은 이름이 사용된 다음 위치로 이동합니다. {editor.rename} 키를 누르면 문장에 있는 별칭, 컬럼, 테이블의 이름을 한 번에 바꿀 수 있습니다. 데이터베이스에 있는 이름은 바뀌지 않습니다.
 
@@ -58,7 +58,7 @@ key: editor.format
 select id,total from orders where status='paid' and total>100
 ```
 
-정렬한 결과는 다음과 같습니다.
+정렬한 결과:
 
 ```sql
 SELECT id, total
@@ -86,4 +86,4 @@ WHERE status = 'paid' AND total > 100
 
 ## 긴 스크립트
 
-{editor.statements} 키를 누르면 스크립트의 문장 목록이 표시되고, {editor.next-statement} 키를 누르면 다음 문장으로 이동합니다. 줄 옆의 화살표를 누르면 문장을 접을 수 있습니다. `-- region`과 `-- endregion` 사이의 줄은 한 번에 접힙니다.
+{editor.statements} 키를 누르면 스크립트의 문장 목록이 열리고, {editor.next-statement} 키를 누르면 다음 문장으로 이동합니다. 줄 옆의 화살표를 누르면 문장을 접을 수 있습니다. `-- region`과 `-- endregion` 사이의 줄은 한 번에 접힙니다.

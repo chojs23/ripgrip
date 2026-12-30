@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>시작하기 – ripgrip 설명서</title>
-<meta name="description" content="소스에서 직접 빌드하려면 rustup을 설치하고 소스 폴더에서 다음 명령을 실행합니다.">
+<meta name="description" content="소스에서 빌드하려면 rustup을 설치하고 소스 폴더에서 다음 명령을 실행합니다.">
 <link rel="alternate" hreflang="en" href="../start.html">
 <link rel="alternate" hreflang="de" href="../de/start.html">
 <link rel="alternate" hreflang="es" href="../es/start.html">
@@ -56,16 +56,16 @@
 </section>
 <section id="install"><h2>설치</h2>
 <div class="table"><table><thead><tr><th>운영체제</th><th>파일</th><th></th></tr></thead><tbody><tr><td>macOS</td><td><code>.dmg</code></td><td>파일을 열고 ripgrip을 응용 프로그램 폴더로 옮깁니다</td></tr><tr><td>Windows</td><td><code>setup.exe</code></td><td>설치 프로그램을 실행합니다</td></tr><tr><td>Linux</td><td><code>.deb</code> 또는 <code>.AppImage</code></td><td>패키지를 설치하거나, AppImage 파일에 실행 권한을 준 다음 실행합니다</td></tr></tbody></table></div>
-<p>소스에서 직접 빌드하려면 <a href="https://rustup.rs">rustup</a>을 설치하고 소스 폴더에서 다음 명령을 실행합니다.</p>
+<p>소스에서 빌드하려면 <a href="https://rustup.rs">rustup</a>을 설치하고 소스 폴더에서 다음 명령을 실행합니다.</p>
 <pre><code>cargo run --release</code></pre></section>
 <section id="connect-to-a-database"><h2>데이터베이스 연결</h2><aside><p>파일 <i>›</i> 데이터 소스</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
-<ol><li><b>새 데이터 소스</b>를 누릅니다.</li><li>데이터베이스 종류를 선택하고 호스트, 사용자, 비밀번호를 입력합니다. 연결 URL을 붙여 넣어도 됩니다.</li><li><b>연결 테스트</b>를 누릅니다. 연결되면 서버 버전이, 연결되지 않으면 오류가 표시됩니다.</li><li><b>확인</b>을 누릅니다.</li></ol>
-<p>SQLite 파일은 데이터 소스를 추가하지 않아도 창으로 끌어다 놓거나 ripgrip으로 열면 바로 사용할 수 있습니다.</p>
+<ol><li><b>새 데이터 소스</b>를 누릅니다.</li><li>데이터베이스 종류를 선택하고 호스트, 사용자, 비밀번호를 입력합니다. 연결 URL을 붙여 넣어도 됩니다.</li><li><b>연결 테스트</b>를 누릅니다. 연결되면 서버 버전이, 실패하면 오류가 나옵니다.</li><li><b>확인</b>을 누릅니다.</li></ol>
+<p>SQLite 파일은 창으로 끌어다 놓거나 ripgrip으로 엽니다. 데이터 소스를 먼저 추가하지 않아도 됩니다.</p>
 <p class="note">SSH, TLS 등 다른 옵션은 <a href="data-sources.html">데이터 소스</a>를 참고하세요.</p></section>
 <section id="open-a-table"><h2>테이블 열기</h2>
-<p>탐색기에서 데이터 소스를 펼치고 테이블을 더블클릭합니다. 컬럼 이름을 누르면 그 컬럼을 기준으로 정렬됩니다. 셀을 더블클릭하면 값을 수정할 수 있으며, 수정한 내용은 <a href="editing.html#submit">반영</a>해야 데이터베이스에 저장됩니다.</p></section>
+<p>탐색기에서 데이터 소스를 펼치고 테이블을 더블클릭합니다. 컬럼 이름을 누르면 그 컬럼을 기준으로 정렬됩니다. 값을 수정하려면 셀을 더블클릭합니다. 수정한 내용은 <a href="editing.html#submit">반영</a>해야 데이터베이스에 저장됩니다.</p></section>
 <section id="run-a-query"><h2>쿼리 실행</h2><aside><p>실행 <i>›</i> 실행 또는 반영</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
-<p><kbd class="mac">⇧⌘L</kbd><kbd class="pc">Ctrl+Shift+L</kbd> 키로 콘솔을 열고 쿼리를 입력한 다음 <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> 키를 누릅니다. 커서가 있는 문장이 실행되고 결과가 콘솔 아래에 표시됩니다.</p>
+<p><kbd class="mac">⇧⌘L</kbd><kbd class="pc">Ctrl+Shift+L</kbd> 키로 콘솔을 열고 쿼리를 입력한 다음 <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> 키를 누릅니다. 커서가 있는 문장을 실행하고 결과를 콘솔 아래에 보여 줍니다.</p>
 <picture><source srcset="images/overview-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/overview.webp" width="1040" height="622" alt="콘솔의 쿼리와 실행 결과" loading="lazy"></picture></section>
 <section id="find-a-table-or-command"><h2>테이블과 명령 찾기</h2><aside><p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd> <kbd class="mac">⇧⌘A</kbd><kbd class="pc">Ctrl+Shift+A</kbd></p></aside>
 <p><kbd class="mac">⌘P</kbd><kbd class="pc">Ctrl+P</kbd> 키를 누르고 이름의 일부를 입력하면 테이블, 컬럼, 콘솔, 파일을 찾을 수 있습니다. 명령과 설정은 <kbd class="mac">⇧⌘A</kbd><kbd class="pc">Ctrl+Shift+A</kbd> 키로 찾습니다.</p></section>

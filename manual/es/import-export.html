@@ -55,28 +55,28 @@
 <section><h1>Importar y exportar</h1>
 </section>
 <section id="export"><h2>Exportar filas</h2><aside><p>Botón con una flecha, encima de una tabla o un resultado</p></aside>
-<p>Elija un formato y un archivo. Se exportan todas las filas de la consulta, no solo las cargadas. Los formatos disponibles son CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML y XML.</p></section>
+<p>Elija un formato y un archivo. ripgrip exporta todas las filas de la consulta, incluidas las que aún no ha cargado. Los formatos disponibles son CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML y XML.</p></section>
 <section id="copy"><h2>Copiar filas</h2>
-<p><kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> copia las celdas seleccionadas en un formato que se puede pegar en una hoja de cálculo. Para usar otro formato, haga clic con el botón derecho y elija <b>Copiar filas como</b>. <b>Copiar para IN</b> copia los valores como lista para una condición <code>IN</code>:</p>
+<p><kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> copia las celdas seleccionadas en un formato que puede pegar en una hoja de cálculo. Para usar otro formato, haga clic con el botón derecho y elija <b>Copiar filas como</b>. <b>Copiar para IN</b> copia los valores como lista para una condición <code>IN</code>:</p>
 <pre><code>(<span class="s">'Seoul'</span>, <span class="s">'Lyon'</span>, <span class="s">'Osaka'</span>)</code></pre></section>
 <section id="import"><h2>Importar un archivo</h2><aside><p>Clic derecho en una tabla <i>›</i> Importar archivo</p></aside>
-<p>Se pueden importar archivos CSV y hojas de Excel o LibreOffice. Las columnas se asignan por su nombre, y las restantes se pueden asignar manualmente. Si se produce un error, no se importa ninguna fila y ripgrip muestra la línea del error.</p>
+<p>Puede importar archivos CSV y hojas de Excel o LibreOffice. ripgrip asigna las columnas por su nombre, y usted puede asignar las demás. Si una línea contiene un error, ripgrip la muestra y no importa ninguna fila.</p>
 <picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="680" height="360" alt="Un archivo CSV con una columna de la tabla para cada campo" loading="lazy"></picture>
-<p>Para crear una tabla a partir de un archivo, haga clic con el botón derecho en un esquema y elija <b>Importar archivo como tabla nueva</b>. Los nombres y los tipos de las columnas se obtienen del archivo.</p></section>
+<p>Para crear una tabla a partir de un archivo, haga clic con el botón derecho en un esquema y elija <b>Importar archivo como tabla nueva</b>. ripgrip toma del archivo los nombres y los tipos de las columnas.</p></section>
 <section id="csv"><h2>Formatos CSV</h2><aside><p>Archivo <i>›</i> Formatos CSV</p></aside>
 <p>Puede crear formatos con otro delimitador, otro tipo de comillas u otra codificación. El ejemplo muestra el resultado de la configuración actual.</p>
 <picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="Un formato con punto y coma" loading="lazy"></picture></section>
 <section id="copy-table"><h2>Copiar una tabla a otra base de datos</h2><aside><p>Clic derecho en una tabla <i>›</i> Copiar tabla a</p></aside>
 <p>Las bases de datos pueden ser de tipos distintos, por ejemplo PostgreSQL y SQLite. También puede arrastrar la tabla al otro origen de datos.</p>
-<p>Se copian las columnas, la clave primaria y los índices. No se copian las claves foráneas, las restricciones CHECK ni los triggers.</p>
+<p>ripgrip copia las columnas, la clave primaria y los índices. No copia las claves foráneas, las restricciones CHECK ni los triggers.</p>
 <p>Para copiar el resultado de una consulta, abra su menú de exportación y elija <b>Tabla de un origen de datos</b>.</p></section>
 <section id="dumps"><h2>Volcados</h2><aside><p>Clic derecho en un esquema o una tabla <i>›</i> Volcar a archivo SQL</p></aside>
-<p>Un volcado guarda la estructura, las filas o ambas en un archivo <code>.sql</code>. Si <code>pg_dump</code> o <code>mysqldump</code> están instalados, puede usarlos para crear el volcado. Para restaurar un volcado, elija <b>Restaurar copia de seguridad</b>. Para ejecutar otros scripts, elija <b>Ejecutar archivo SQL</b>.</p></section>
+<p>Un volcado guarda la estructura, las filas o ambas en un archivo <code>.sql</code>. Si ha instalado <code>pg_dump</code> o <code>mysqldump</code>, puede crear el volcado con ese programa. Para restaurar un volcado, elija <b>Restaurar copia de seguridad</b>. Los demás scripts se ejecutan con <b>Ejecutar archivo SQL</b>.</p></section>
 <section id="related"><h2>Exportar con filas relacionadas</h2><aside><p>Clic derecho en una fila <i>›</i> Exportar con filas relacionadas</p></aside>
-<p>Este comando exporta las filas seleccionadas junto con las filas vinculadas a ellas mediante claves foráneas. En el caso de un pedido, son el cliente, los artículos del pedido y los productos. De este modo se puede copiar una pequeña parte de una base de datos de producción a una base de datos de prueba.</p>
+<p>Este comando exporta las filas seleccionadas y las que están vinculadas a ellas por claves foráneas. En el caso de un pedido, son el cliente, los artículos del pedido y los productos. Puede usarlo para copiar una pequeña parte de una base de datos de producción a una base de datos de prueba.</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="Un pedido con filas de otras tres tablas" loading="lazy"></picture>
-<p>Las tablas con una marca atenuada son necesarias porque otras filas hacen referencia a ellas. Las demás tablas se pueden elegir. Si selecciona columnas en <b>Enmascarar valores</b>, sus valores se reemplazan por nombres, correos electrónicos u otros datos ficticios.</p>
-<p class="note">Disponible para PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server y SQLite. Solo se siguen las claves foráneas.</p></section>
+<p>No puede excluir las tablas con una marca atenuada, porque otras filas hacen referencia a ellas. Las demás tablas son opcionales. ripgrip reemplaza los valores de las columnas elegidas en <b>Enmascarar valores</b> por nombres, correos electrónicos u otros datos ficticios.</p>
+<p class="note">La exportación funciona con PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server y SQLite. ripgrip sigue solo las claves foráneas.</p></section>
 <footer><a href="charts.html" rel="prev">Gráficos, mapas y resumen de columnas</a><a href="test-data.html" rel="next">Datos de prueba</a></footer>
 </main>
 </body>

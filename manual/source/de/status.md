@@ -3,7 +3,7 @@
 ## Übersicht
 where: Rechtsklick auf eine Datenquelle > Status anzeigen
 
-Der Status wird alle 5 Sekunden aktualisiert. Um die Aktualisierung auszuschalten, klicken Sie auf das Uhrsymbol.
+ripgrip aktualisiert den Status alle 5 Sekunden. Klicken Sie auf das Uhrsymbol, um das auszuschalten.
 
 ![Der Status eines PostgreSQL-Servers](status)
 
@@ -17,9 +17,9 @@ Der Status wird alle 5 Sekunden aktualisiert. Um die Aktualisierung auszuschalte
 
 ## Abfrage stoppen oder Sitzung trennen
 
-Wählen Sie die Sitzung aus. Mit der ersten Schaltfläche rechts stoppen Sie die Abfrage, mit der zweiten trennen Sie die Verbindung. Bevor der Befehl ausgeführt wird, zeigt ripgrip die Sitzung an und fragt nach.
+Wählen Sie die Sitzung aus. Mit der ersten Schaltfläche rechts stoppen Sie die Abfrage, mit der zweiten trennen Sie die Verbindung. ripgrip zeigt vorher die Sitzung an und fragt nach.
 
-: Bei schreibgeschützten Datenquellen ist das nicht möglich. Bei SQL Server können Sie nur die Verbindung trennen.
+: Bei einer schreibgeschützten Datenquelle können Sie das nicht. Bei SQL Server können Sie nur die Verbindung trennen.
 
 ## Sperren
 

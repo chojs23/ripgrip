@@ -5,7 +5,7 @@ You can run PL/pgSQL functions, procedures and triggers line by line and check t
 ## Requirements #prepare
 for: PostgreSQL
 
-The server needs the `pldbgapi` extension. You usually need superuser rights to install it.
+The server needs the `pldbgapi` extension. On most servers, you need superuser rights to install it.
 
 ```sql
 CREATE EXTENSION pldbgapi;
@@ -21,8 +21,7 @@ key: debug.resume
 2. Check the SQL that calls the routine and fill in the arguments. For a trigger, enter a statement that fires it.
 3. Press {debug.resume}.
 
-The routine stops at the first breakpoint. The variables and the call stack are shown below. You can change the values of
-the variables.
+The routine stops at the first breakpoint. The variables and the call stack appear below the code. You can change the values of the variables.
 
 | | |
 | --- | --- |
@@ -33,6 +32,6 @@ the variables.
 | {debug.resume} | Run to the next breakpoint |
 | {debug.stop} | Stop |
 
-If you tick **Undo the changes at the end**, all changes made by the routine are rolled back.
+If you tick **Undo the changes at the end**, ripgrip rolls back all changes of the routine.
 
-: Record variables are not shown. Procedures that contain `COMMIT` cannot be run with the undo option.
+: The debugger does not show record variables. You cannot run procedures that contain `COMMIT` with the undo option.

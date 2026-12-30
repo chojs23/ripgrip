@@ -1,6 +1,6 @@
 # Daten bearbeiten
 
-Änderungen werden erst in der Datenbank gespeichert, wenn Sie sie übernehmen.
+ripgrip speichert Ihre Änderungen in der Datenbank, wenn Sie sie übernehmen.
 
 ![Eine geänderte, eine gelöschte und eine neue Zeile](edit-pending)
 
@@ -8,7 +8,7 @@ Geänderte Zellen sind blau, gelöschte Zeilen grau und neue Zeilen grün markie
 
 ## Zellen bearbeiten
 
-Doppelklicken Sie auf eine Zelle, oder wählen Sie sie aus und drücken Sie {=enter}. Mit {=tab} wechseln Sie zur nächsten Zelle. Wenn Sie mehrere Zellen auswählen und einen Wert eingeben, wird er in alle ausgewählten Zellen eingetragen.
+Doppelklicken Sie auf eine Zelle, oder wählen Sie sie aus und drücken Sie {=enter}. Mit {=tab} wechseln Sie zur nächsten Zelle. Wenn Sie mehrere Zellen auswählen und einen Wert eingeben, trägt ripgrip ihn in alle ein.
 
 | | |
 | --- | --- |
@@ -24,16 +24,16 @@ Doppelklicken Sie auf eine Zelle, oder wählen Sie sie aus und drücken Sie {=en
 
 ## Aus einer Tabellenkalkulation einfügen
 
-Kopieren Sie Zellen in Excel oder einem anderen Programm und drücken Sie {=secondary-v}. Die Werte werden ab der ausgewählten Zelle eingefügt. Wenn nicht genügend Zeilen vorhanden sind, werden neue hinzugefügt.
+Kopieren Sie Zellen in Excel oder einem anderen Programm und drücken Sie {=secondary-v}. ripgrip füllt die Zellen ab der ausgewählten und fügt neue Zeilen hinzu, wenn die vorhandenen nicht ausreichen.
 
 ## Änderungen übernehmen
 key: run
 
-Klicken Sie auf **Vorschau offener Änderungen**, um das SQL zu prüfen. Um die Änderungen zu übernehmen, klicken Sie auf den grünen Pfeil oder drücken Sie {run}. Alle Änderungen werden in einer Transaktion übernommen.
+Klicken Sie auf **Vorschau offener Änderungen**, um das SQL zu prüfen. Mit dem grünen Pfeil oder {run} übernehmen Sie alle Änderungen in einer Transaktion.
 
 ![Die Anweisungen für die oben gezeigten Änderungen](edit-preview)
 
-Wenn eine Zelle seit dem Laden auch von einer anderen Person geändert wurde, fragt ripgrip, welcher Wert gespeichert werden soll.
+Hat jemand anderes dieselbe Zelle geändert, seit Sie sie geladen haben, fragt ripgrip, welchen Wert Sie behalten möchten.
 
 ![Eine Zelle mit zwei neuen Werten](edit-newer)
 
@@ -43,7 +43,7 @@ Wenn eine Zelle seit dem Laden auch von einer anderen Person geändert wurde, fr
 
 Folgendes können Sie nicht bearbeiten:
 
-- Views und Ergebnisse, die aus mehreren Tabellen lesen
+- alle Views sowie Ergebnisse, die aus mehreren Tabellen lesen
 - Ergebnisse ohne den Primärschlüssel der Tabelle
 - berechnete Spalten
 

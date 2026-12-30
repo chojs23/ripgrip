@@ -55,7 +55,7 @@
 <section><h1>Query plans</h1>
 </section>
 <section id="explain"><h2>Show a plan</h2><aside><p>Run <i>›</i> Explain Plan</p><p><kbd class="mac">⇧⌘E</kbd><kbd class="pc">Ctrl+Shift+E</kbd></p></aside>
-<p>This shows the plan of the statement at the caret as a tree. The query is not executed, so all numbers are estimates.</p>
+<p>This shows the plan of the statement at the caret as a tree. The database does not execute the query, so all numbers are estimates.</p>
 <picture><source srcset="images/plan-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/plan.webp" width="660" height="314" alt="The plan of a query in SQLite" loading="lazy"></picture>
 <p>The steps at the deepest level run first. For most databases, the tree also shows the cost, the number of rows and the share of the total for each step.</p></section>
 <section id="measure"><h2>Measure a query</h2>

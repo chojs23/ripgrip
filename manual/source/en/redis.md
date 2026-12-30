@@ -2,12 +2,12 @@
 
 ## Browse keys #browse
 
-Double-click a database in the explorer to see its keys. Keys are grouped by the colons in their names, so `user:ada` is in the
+Double-click a database in the explorer to see its keys. ripgrip groups the keys by the colons in their names, so `user:ada` is in the
 folder `user`. You can filter the keys with a pattern such as `user:*` and by type.
 
 ![Keys that start with user, and the fields of one](redis)
 
-ripgrip reads the keys in small steps with `SCAN`, so the server is not blocked.
+ripgrip reads the keys in small steps with `SCAN` and does not block the server.
 
 ## Edit keys #edit
 
@@ -16,7 +16,7 @@ the expiry in the format `90s`, `15m`, `2h` or `7d`.
 
 You can edit the fields of a hash, the members of a set and the entries of a list [like the rows of a table](editing).
 
-: Strings larger than 1 MiB cannot be edited. Stream entries can be added and deleted, but not changed.
+: You cannot edit strings larger than 1 MiB. You can add and delete stream entries, but you cannot change them.
 
 ## Streams and channels #streams
 
