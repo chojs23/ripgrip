@@ -40,6 +40,7 @@ pub mod code;
 pub mod compare;
 pub mod compare_results;
 pub mod compare_rows;
+mod compare_tables;
 pub mod complete;
 pub mod condition;
 pub mod copy;

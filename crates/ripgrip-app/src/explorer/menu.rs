@@ -32,6 +32,7 @@ use crate::{
     app::{FindInData, NewConsole, Reload},
     language::{self, tr},
     logos::logo,
+    place::{Place, TablePlace},
     settings,
     source_dialog::color_name,
     theme::{self, dp},
@@ -354,6 +355,7 @@ fn open_menu(
     let search = find_in_data(std::slice::from_ref(node), engine).filter(|_| !joins);
     let beside = opening(node).map(|action| item(tr!("Open in Right Split"), Action::OpenBeside(Box::new(action))));
     let virtual_key = virtual_key(std::slice::from_ref(node), engine);
+    let compare = compare_structure(std::slice::from_ref(node), known);
     let source = node.source;
     let root = known.source(source).map_or(source, DataSource::root);
     let is_connected = known.backend.is_connected(root);
@@ -429,11 +431,13 @@ fn open_menu(
                 menu.item(item(tr!("Show Diagram"), Action::ShowDiagram { source, schema, table: None }))
             })
             .when(engine.has_structure(), |menu| {
-                let schema = name.clone();
-                menu.item(item(tr!("Compare Structure…"), Action::CompareStructure { source, schema: schema.clone() }))
-                    .item(item(tr!("Dump to SQL File…"), Action::Dump { source, schema, tables: Vec::new() }))
+                menu.item(item(
+                    tr!("Dump to SQL File…"),
+                    Action::Dump { source, schema: name.clone(), tables: Vec::new() },
+                ))
             })
             .item(item(tr!("Export Data…"), Action::ExportTables { source, schema: name.clone(), tables: Vec::new() }))
+            .when_some(compare, |menu, compare| menu.item(item(tr!("Compare Structure…"), compare)))
             .item(item(tr!("Hide Schema"), Action::HideSchema { source, schema: name.clone() }))
             .separator()
             .item(item(tr!("Copy Name"), Action::Copy(name.clone()))),
@@ -474,6 +478,7 @@ fn open_menu(
                     menu.item(item(tr!("Show Diagram"), Action::ShowDiagram { source, schema, table }))
                         .item(item(tr!("Compare Data…"), Action::CompareRows { source, table: object.clone() }))
                 })
+                .when_some(compare, |menu, compare| menu.item(item(tr!("Compare Structure…"), compare)))
                 .map(|menu| into_files(menu, std::slice::from_ref(node), engine, &emit))
                 .when_some(virtual_key, |menu, add| menu.item(item(tr!("Add Virtual Foreign Key…"), add)))
                 .separator()
@@ -526,6 +531,7 @@ fn several_menu(
     });
     let engine = workspace.read(cx).source(nodes[0].source).map(|source| source.engine);
     let full_names = copy_full_names(nodes, workspace.read(cx), &emit);
+    let compare = compare_structure(nodes, workspace.read(cx));
     menu.min_w(px(180.))
         .when_some(all(opening), |menu, open| menu.item(item(tr!("Open"), open)))
         .when_some(refresh, |menu, refresh| menu.item(item(tr!("Refresh"), refresh)))
@@ -546,6 +552,7 @@ fn several_menu(
         .when_some(engine.and_then(|engine| find_in_data(nodes, engine)), |menu, search| {
             menu.item(item(tr!("Find in Data…"), vec![search]))
         })
+        .when_some(compare, |menu, compare| menu.item(item(tr!("Compare Structure…"), vec![compare])))
         .when_some(engine, |menu, engine| into_files(menu, nodes, engine, &emit))
         .when_some(engine.and_then(|engine| virtual_key(nodes, engine)), |menu, add| {
             menu.item(item(tr!("Add Virtual Foreign Key…"), vec![add]))
@@ -578,6 +585,29 @@ pub(super) fn disconnection(nodes: &[Node], workspace: &Workspace) -> Option<Act
     sources.sort_unstable();
     sources.dedup();
     (!sources.is_empty()).then_some(Action::Disconnect(sources))
+}
+
+/// For a schema or a table, or for two of them. The other ones cannot be compared.
+fn compare_structure(nodes: &[Node], workspace: &Workspace) -> Option<Action> {
+    let engine = |node: &Node| workspace.source(node.source).map(|source| source.engine);
+    let side = |node: &Node| {
+        let (schema, table) = match &node.target {
+            Target::Schema(name) => (name, None),
+            Target::Object(DbObject { schema, name, kind: ObjectKind::Table(TableKind::Table) }) => {
+                (schema, Some(name.clone()))
+            }
+            _ => return None,
+        };
+        Some(TablePlace { place: Place::new(node.source, schema), table })
+    };
+    let (first, second) = match nodes {
+        [first] => (first, None),
+        [first, second] if engine(first) == engine(second) => (first, Some(side(second)?)),
+        _ => return None,
+    };
+    let target = side(first).filter(|_| engine(first).is_some_and(Engine::has_structure))?;
+    let is_alike = second.as_ref().is_none_or(|second| second.table.is_some() == target.table.is_some());
+    is_alike.then(|| Action::CompareStructure(Box::new((target, second))))
 }
 
 fn find_in_data(nodes: &[Node], engine: Engine) -> Option<Action> {

@@ -277,6 +277,32 @@ fn several_tables_are_exported_into_a_folder() {
 }
 
 #[test]
+fn a_table_becomes_like_another_one_that_is_selected_too() {
+    let tables = "CREATE TABLE clients (id INTEGER PRIMARY KEY, fax TEXT);
+                  CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
+                  CREATE INDEX customers_by_name ON customers (name);
+                  INSERT INTO clients VALUES (7, '123');";
+    let mut app = Driver::open_files(&[("shop", tables)]);
+    app.open_tree_item("shop");
+    app.click_role(Role::TreeItem, "clients");
+    let secondary = app.act(|_, cx| Modifiers::secondary_key(cx));
+    app.click_with("customers", secondary);
+    app.choose_in_menu(Role::TreeItem, "customers", "Compare Structure…");
+    app.until_role(Role::Tab, "clients Compare");
+    // The names of the tables differ, and that of the index only because of them.
+    app.until_label("1 difference, 0 chosen");
+    app.click("Choose all differences");
+    app.until_label("1 difference, 1 chosen");
+    app.screenshot("compare two tables");
+    app.click("Apply…");
+    app.until_label("Data is deleted in clients.");
+    app.click("Apply");
+    app.until_label("Both have the same structure");
+    assert_eq!(app.scalar("SELECT id FROM clients WHERE name IS NULL"), "7");
+    assert_eq!(app.scalar("SELECT name FROM pragma_index_list('clients')"), "clients_by_name");
+}
+
+#[test]
 fn the_ddl_of_several_tables_goes_to_a_console_or_the_clipboard() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

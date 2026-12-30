@@ -207,7 +207,7 @@ fn mssql_rename(item: &Item, name: &str) -> Option<String> {
     Some(sp_rename(&old, name, what))
 }
 
-fn mssql_text(text: &str) -> String {
+pub(crate) fn mssql_text(text: &str) -> String {
     literal(Engine::SqlServer, &Value::Text(text.to_owned()))
 }
 

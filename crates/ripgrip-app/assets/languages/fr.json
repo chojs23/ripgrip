@@ -2276,6 +2276,7 @@
     "The permissions on {name} could not be kept: {problem}": "Les autorisations sur {name} n'ont pas pu être conservées : {problem}",
     "The isolation level cannot change inside a transaction": "Le niveau d'isolation ne peut pas être modifié pendant une transaction",
     "{table} was not exported: {problem}": "{table} n’a pas été exporté : {problem}",
-    "In {table}: {problem}": "Dans {table} : {problem}"
+    "In {table}: {problem}": "Dans {table} : {problem}",
+    "{name} is a partition of another table": "{name} est une partition d’une autre table"
   }
 }

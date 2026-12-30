@@ -1,9 +1,9 @@
-//! Chooses a schema in one of the data sources.
+//! Chooses a schema in one of the data sources, or a table in it.
 
 use std::rc::Rc;
 
 use gpui_kit::{App, Div, Entity, SharedString, Window, component::h_flex, prelude::*};
-use ripgrip_db::DataSource;
+use ripgrip_db::{DataSource, Table, edit::EditTarget};
 use uuid::Uuid;
 
 use crate::{language::tr, theme::dp, widgets::choice, workspace::Workspace};
@@ -35,6 +35,33 @@ impl Place {
             schemas => schemas.iter().find(|schema| Some(&schema.name) == other.schema.as_ref()),
         };
         self.schema = found.map(|schema| schema.name.clone());
+    }
+}
+
+/// A table, as far as the user has chosen it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TablePlace {
+    pub place: Place,
+    pub table: Option<String>,
+}
+
+impl TablePlace {
+    pub fn resolve<'a>(&self, workspace: &'a Workspace) -> Option<(DataSource, EditTarget, &'a Table)> {
+        let (source, schema) = self.place.resolve(workspace)?;
+        let table = workspace.table(source.id, &schema, self.table.as_ref()?)?;
+        let name = EditTarget { engine: source.engine, schema, table: table.name.clone() };
+        Some((source, name, table))
+    }
+
+    /// Takes the table with the same name as on the other side, and forgets one that is gone.
+    pub fn settle(&mut self, other: &Self, workspace: &Workspace) {
+        self.place.settle(&other.place, workspace);
+        let Place { source: Some(source), schema: Some(schema) } = &self.place else { return };
+        if workspace.catalog(*source).is_none() {
+            return;
+        }
+        let name = self.table.as_ref().or(other.table.as_ref().filter(|_| self.place != other.place));
+        self.table = name.filter(|name| workspace.table(*source, schema, name).is_some()).cloned();
     }
 }
 
@@ -84,4 +111,39 @@ pub fn place_picker(
         })
     });
     h_flex().gap(dp(4.)).child(source).children(schema)
+}
+
+/// The same with a third list, for the tables that `is_offered`.
+pub fn table_picker(
+    names: [&'static str; 3],
+    chosen: &TablePlace,
+    workspace: &Entity<Workspace>,
+    fits: impl Fn(&DataSource) -> bool,
+    is_offered: impl Fn(&Table) -> bool,
+    on_choose: impl Fn(TablePlace, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Div {
+    let on_choose = Rc::new(on_choose);
+    let choose = on_choose.clone();
+    let on_place = move |place, window: &mut Window, cx: &mut App| {
+        choose(TablePlace { place, table: None }, window, cx);
+    };
+    let place = place_picker([names[0], names[1]], &chosen.place, workspace, fits, on_place, cx);
+    let known = workspace.read(cx);
+    let schema = chosen.place.resolve(known).and_then(|(source, schema)| {
+        let catalog = known.catalog(source.id)?;
+        catalog.schemas.iter().find(|known| known.name == schema)
+    });
+    let tables = schema.map(|schema| {
+        let tables = schema.tables.iter().filter(|table| is_offered(table));
+        let tables: Vec<SharedString> = tables.map(|table| table.name.clone().into()).collect();
+        let current = tables.iter().position(|name| Some(&**name) == chosen.table.as_deref());
+        let (options, listed, place) = ((0..tables.len()).map(Some), tables.clone(), chosen.place.clone());
+        let label = move |index: Option<usize>| index.map_or(tr!("Choose a table").into(), |at| tables[at].clone());
+        choice(names[2], options, current, label, move |index, window, cx| {
+            let table = index.map(|index| listed[index].to_string());
+            on_choose(TablePlace { place: place.clone(), table }, window, cx);
+        })
+    });
+    h_flex().gap(dp(4.)).child(place).children(tables)
 }

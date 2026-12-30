@@ -38,47 +38,18 @@ use crate::{
     data_view::{DataEvent, DataView, notes, panel_toggles, review_buttons, totals, view_options},
     editor::{ClauseField, FieldEvent},
     language::{self, counted, tr},
-    place::{Place, place_picker},
+    place::{Place, TablePlace, table_picker},
     table_data::TableData,
     table_tab::read_only_mark,
     tasks::{LongTask, Origin},
     theme::{TEXT, code_font, dp, palette},
-    widgets::{
-        choice, error_bar, icon_button, long_menu, opens_menu, small_text, spinner, spoken, toolbar, toolbar_separator,
-    },
+    widgets::{error_bar, icon_button, long_menu, opens_menu, small_text, spinner, spoken, toolbar, toolbar_separator},
     workspace::Workspace,
 };
 
 /// The positions of both tables in arrays.
 const MODEL: usize = 0;
 const TARGET: usize = 1;
-
-/// A table, as far as the user has chosen it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct Side {
-    place: Place,
-    table: Option<String>,
-}
-
-impl Side {
-    fn resolve<'a>(&self, workspace: &'a Workspace) -> Option<(DataSource, EditTarget, &'a Table)> {
-        let (source, schema) = self.place.resolve(workspace)?;
-        let table = workspace.table(source.id, &schema, self.table.as_ref()?)?;
-        let name = EditTarget { engine: source.engine, schema, table: table.name.clone() };
-        Some((source, name, table))
-    }
-
-    /// Takes the table with the same name as on the other side, and forgets one that is gone.
-    fn settle(&mut self, other: &Side, workspace: &Workspace) {
-        self.place.settle(&other.place, workspace);
-        let Place { source: Some(source), schema: Some(schema) } = &self.place else { return };
-        if workspace.catalog(*source).is_none() {
-            return;
-        }
-        let name = self.table.as_ref().or(other.table.as_ref().filter(|_| self.place != other.place));
-        self.table = name.filter(|name| workspace.table(*source, schema, name).is_some()).cloned();
-    }
-}
 
 /// Both tables with their data sources. The names alone are often the same on two servers.
 type Tables = [(DataSource, EditTarget); 2];
@@ -92,7 +63,7 @@ enum Running {
 pub struct CompareRowsTab {
     /// The data source of the table that changes.
     pub source: DataSource,
-    sides: [Side; 2],
+    sides: [TablePlace; 2],
     workspace: Entity<Workspace>,
     /// Columns that may differ, such as the time of the last change.
     ignored: BTreeSet<String>,
@@ -167,11 +138,11 @@ impl CompareRowsTab {
             }),
             cx.observe(workspace, |tab, _, cx| tab.follow(cx)),
         ];
-        let target = Side { place: Place::new(source.id, table.schema.clone()), table: Some(table.name.clone()) };
+        let target = TablePlace { place: Place::new(source.id, table.schema.clone()), table: Some(table.name.clone()) };
         // A server can have the other table too, but a file seldom has the same one twice.
         let model = Place { source: (!source.engine.is_file()).then_some(source.id), schema: None };
         let mut tab = Self {
-            sides: [Side { place: model, table: None }, target],
+            sides: [TablePlace { place: model, table: None }, target],
             source,
             workspace: workspace.clone(),
             ignored: BTreeSet::new(),
@@ -195,7 +166,7 @@ impl CompareRowsTab {
         tr!("{name} Data Compare", name = self.sides[TARGET].table.as_deref().unwrap_or(&self.source.name))
     }
 
-    fn choose(&mut self, sides: [Side; 2], cx: &mut Context<Self>) {
+    fn choose(&mut self, sides: [TablePlace; 2], cx: &mut Context<Self>) {
         self.sides = sides;
         self.ignored.clear();
         let ids: Vec<Uuid> = self.sides.iter().filter_map(|side| side.place.source).collect();
@@ -416,44 +387,17 @@ impl CompareRowsTab {
     // ------------------------------------------------------------------------
 
     fn picker(&self, side: usize, names: [&'static str; 3], cx: &mut Context<Self>) -> Div {
-        let chosen = &self.sides[side];
         let this = cx.weak_entity();
-        let place = place_picker(
-            [names[0], names[1]],
-            &chosen.place,
-            &self.workspace,
-            |_| true,
-            move |place, _, cx| {
-                let _ = this.update(cx, |tab, cx| {
-                    let mut sides = tab.sides.clone();
-                    sides[side] = Side { place, table: None };
-                    tab.choose(sides, cx);
-                });
-            },
-            cx,
-        );
-        let workspace = self.workspace.read(cx);
-        let schema = chosen.place.resolve(workspace).and_then(|(source, schema)| {
-            let catalog = workspace.catalog(source.id)?;
-            catalog.schemas.iter().find(|known| known.name == schema)
-        });
-        let tables = schema.map(|schema| {
-            let tables = schema.tables.iter().filter(|table| side == MODEL || !table.kind.is_view());
-            let tables: Vec<SharedString> = tables.map(|table| table.name.clone().into()).collect();
-            let current = tables.iter().position(|name| Some(&**name) == chosen.table.as_deref());
-            let (options, this) = ((0..tables.len()).map(Some), cx.weak_entity());
-            let listed = tables.clone();
-            let label = move |index: Option<usize>| index.map_or(tr!("Choose a table").into(), |at| tables[at].clone());
-            choice(names[2], options, current, label, move |index, _, cx| {
-                let table = index.map(|index| listed[index].to_string());
-                let _ = this.update(cx, |tab, cx| {
-                    let mut sides = tab.sides.clone();
-                    sides[side].table = table;
-                    tab.choose(sides, cx);
-                });
-            })
-        });
-        h_flex().gap(dp(4.)).child(place).children(tables)
+        let on_choose = move |chosen, _: &mut Window, cx: &mut App| {
+            let _ = this.update(cx, |tab, cx| {
+                let mut sides = tab.sides.clone();
+                sides[side] = chosen;
+                tab.choose(sides, cx);
+            });
+        };
+        // The rows of a view can be a model, but not change.
+        let is_offered = |table: &Table| side == MODEL || !table.kind.is_view();
+        table_picker(names, &self.sides[side], &self.workspace, |_| true, is_offered, on_choose, cx)
     }
 
     /// The columns with a mark, which the user takes away from those that may differ.

@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::{
     data_search_tab::SearchScope,
     language::{number_signs, tenths},
-    place::Place,
+    place::{Place, TablePlace},
     tasks::Origin,
     workspace::Part,
 };
@@ -159,11 +159,8 @@ pub enum Action {
         keys: Vec<(DbObject, ForeignKey)>,
     },
     NewSchema(Uuid),
-    /// Opens a tab that shows what differs between this schema and another one.
-    CompareStructure {
-        source: Uuid,
-        schema: String,
-    },
+    /// Opens a tab that shows what differs between two schemas or tables. The first one is what can change.
+    CompareStructure(Box<(TablePlace, Option<TablePlace>)>),
     /// Opens a tab that runs a routine step by step.
     Debug {
         source: Uuid,

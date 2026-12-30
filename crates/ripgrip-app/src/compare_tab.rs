@@ -1,4 +1,4 @@
-//! Compares the structure of two schemas, and writes the SQL that makes one like the other.
+//! Compares the structure of two schemas or tables, and writes the SQL that makes one like the other.
 
 use std::ops::Range;
 
@@ -21,7 +21,7 @@ use gpui_kit::{
     px, uniform_list,
 };
 use ripgrip_db::{
-    DataSource,
+    DataSource, Engine, Table, TableKind,
     compare::{Change, Comparison, Difference},
 };
 use uuid::Uuid;
@@ -30,20 +30,22 @@ use crate::{
     action::Action,
     editor::SqlEditor,
     language::{self, counted, tr},
-    place::{Place, place_picker},
+    place::{Place, TablePlace, place_picker, table_picker},
     theme::{Palette, ROW_HEIGHT, dp, palette},
     widgets::{error_bar, icon_button, small_text, spinner, spoken, toolbar, toolbar_separator},
     workspace::Workspace,
 };
 
 pub struct CompareTab {
-    /// The data source of the schema that changes.
+    /// The data source of what changes.
     pub source: DataSource,
-    target: Place,
-    model: Place,
+    target: TablePlace,
+    model: TablePlace,
+    /// It is about two tables, and not about all of the schemas.
+    has_tables: bool,
     workspace: Entity<Workspace>,
-    /// What `comparison` is about, or will be once it is loaded: the schema that changes, and its model.
-    compared: Option<[Option<(DataSource, String)>; 2]>,
+    /// What `comparison` is about, or will be once it is loaded: what changes, and its model.
+    compared: Option<[Option<Compared>; 2]>,
     comparison: Option<Comparison>,
     chosen: Vec<bool>,
     lines: Vec<Line>,
@@ -54,6 +56,9 @@ pub struct CompareTab {
     scroll: UniformListScrollHandle,
     _workspace_changed: Subscription,
 }
+
+/// The table is `None` for a whole schema.
+type Compared = (DataSource, String, Option<String>);
 
 /// One row of the list.
 #[derive(Clone, Copy)]
@@ -76,17 +81,27 @@ impl CompareTab {
     pub fn new(
         workspace: &Entity<Workspace>,
         source: DataSource,
-        schema: String,
+        target: TablePlace,
+        model: Option<TablePlace>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let script = cx.new(|cx| SqlEditor::viewer(source.id, source.engine, workspace, window, cx));
         cx.subscribe(&script, |_, _, action: &Action, cx| cx.emit(action.clone())).detach();
-        // A server can have several schemas to compare, but a file only has this one.
-        let model = Place { source: (!source.engine.is_file()).then_some(source.id), schema: None };
-        Self {
-            target: Place::new(source.id, schema),
+        let has_tables = target.table.is_some();
+        let model = model.unwrap_or_else(|| {
+            // Another table is often in the same schema. A server can have several schemas to compare too, but a file
+            // only has this one.
+            let place = match has_tables {
+                true => target.place.clone(),
+                false => Place { source: (!source.engine.is_file()).then_some(source.id), schema: None },
+            };
+            TablePlace { place, table: None }
+        });
+        let mut tab = Self {
+            target,
             model,
+            has_tables,
             source,
             workspace: workspace.clone(),
             compared: None,
@@ -99,36 +114,52 @@ impl CompareTab {
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
             _workspace_changed: cx.observe_in(workspace, window, |tab, _, window, cx| tab.follow(window, cx)),
-        }
+        };
+        tab.follow(window, cx);
+        tab
     }
 
     pub fn title(&self) -> String {
-        tr!("{name} Compare", name = self.target.schema.as_deref().unwrap_or(&self.source.name))
+        let name = self.target.table.as_ref().or(self.target.place.schema.as_ref());
+        tr!("{name} Compare", name = name.unwrap_or(&self.source.name))
     }
 
     pub fn is_about(&self, source: Uuid) -> bool {
-        [&self.target, &self.model].iter().any(|place| place.source == Some(source))
+        [&self.target, &self.model].iter().any(|side| side.place.source == Some(source))
     }
 
-    fn choose(&mut self, target: Place, model: Place, window: &mut Window, cx: &mut Context<Self>) {
+    fn choose(&mut self, target: TablePlace, model: TablePlace, window: &mut Window, cx: &mut Context<Self>) {
         (self.target, self.model) = (target, model);
-        let ids: Vec<Uuid> = [&self.target, &self.model].into_iter().filter_map(|place| place.source).collect();
+        let ids: Vec<Uuid> = [&self.target, &self.model].into_iter().filter_map(|side| side.place.source).collect();
         self.workspace.update(cx, |workspace, cx| ids.into_iter().for_each(|id| workspace.ensure_loaded(id, cx)));
         self.follow(window, cx);
     }
 
-    /// Compares as soon as both schemas are known.
+    fn places_now(&self, workspace: &Workspace) -> [Option<Compared>; 2] {
+        [&self.target, &self.model].map(|side| {
+            let (source, schema) = side.place.resolve(workspace)?;
+            (side.table.is_some() || !self.has_tables).then(|| (source, schema, side.table.clone()))
+        })
+    }
+
+    /// Compares as soon as both sides are known.
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = self.workspace.read(cx);
         let (target, model) = (self.target.clone(), self.model.clone());
-        self.target.settle(&model, workspace);
-        self.model.settle(&target, workspace);
-        if let Some(source) = self.target.source.and_then(|id| workspace.source(id)).filter(|s| **s != self.source) {
+        if self.has_tables {
+            self.target.settle(&model, workspace);
+            self.model.settle(&target, workspace);
+        } else {
+            self.target.place.settle(&model.place, workspace);
+            self.model.place.settle(&target.place, workspace);
+        }
+        if let Some(source) =
+            self.target.place.source.and_then(|id| workspace.source(id)).filter(|s| **s != self.source)
+        {
             self.source = source.clone();
             self.script.update(cx, |script, cx| script.set_source(&self.source, cx));
         }
-        let workspace = self.workspace.read(cx);
-        let places = [&self.target, &self.model].map(|place| place.resolve(workspace));
+        let places = self.places_now(self.workspace.read(cx));
         if self.compared.as_ref() != Some(&places) {
             // Its SQL would run in the wrong schema.
             self.show(None, window, cx);
@@ -139,10 +170,10 @@ impl CompareTab {
 
     pub fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = self.workspace.read(cx);
-        let places = [&self.target, &self.model].map(|place| place.resolve(workspace));
+        let places = self.places_now(workspace);
         self.compared = Some(places.clone());
         self.error = None;
-        let [Some((target, to)), Some((model, from))] = places else {
+        let [Some((target, to, changed)), Some((model, from, wanted))] = places else {
             self.loading = None;
             return self.show(None, window, cx);
         };
@@ -167,10 +198,17 @@ impl CompareTab {
                 }
             }
             let [model, target] = structures.try_into().expect("there is one for each job");
-            let comparison = cx.background_spawn(async move { Comparison::new(model, target) }).await;
+            let comparison = cx.background_spawn(async move {
+                match (wanted, changed) {
+                    (Some(wanted), Some(changed)) => Comparison::of_tables(model, &wanted, target, &changed),
+                    _ => Ok(Comparison::new(model, target)),
+                }
+            });
+            let comparison = comparison.await;
             let _ = tab.update_in(cx, |tab, window, cx| {
                 tab.loading = None;
-                tab.show(Some(comparison), window, cx);
+                tab.error = comparison.as_ref().err().map(|error| language::message(&error.message).into_owned());
+                tab.show(comparison.ok(), window, cx);
             });
         }));
         cx.notify();
@@ -204,7 +242,7 @@ impl CompareTab {
 
     /// Asks the app to run the SQL. It shows it once more, with what will be lost.
     fn apply(&mut self, cx: &mut Context<Self>) {
-        let (Some(comparison), Some(schema)) = (&self.comparison, &self.target.schema) else { return };
+        let (Some(comparison), Some(schema)) = (&self.comparison, &self.target.place.schema) else { return };
         let statements = comparison.migration(|index| self.chosen[index]);
         let chosen = comparison.differences.iter().zip(&self.chosen).filter(|(_, chosen)| **chosen);
         let lost: Vec<&str> =
@@ -221,36 +259,42 @@ impl CompareTab {
         let colors = palette(cx);
         let engine = self.source.engine;
         let this = cx.weak_entity();
-        let on_target = move |place: Place, window: &mut Window, cx: &mut App| {
-            let _ = this.update(cx, |tab, cx| tab.choose(place, tab.model.clone(), window, cx));
+        let on_target = move |side: TablePlace, window: &mut Window, cx: &mut App| {
+            let _ = this.update(cx, |tab, cx| tab.choose(side, tab.model.clone(), window, cx));
         };
         let this = cx.weak_entity();
-        let on_model = move |place: Place, window: &mut Window, cx: &mut App| {
-            let _ = this.update(cx, |tab, cx| tab.choose(tab.target.clone(), place, window, cx));
+        let on_model = move |side: TablePlace, window: &mut Window, cx: &mut App| {
+            let _ = this.update(cx, |tab, cx| tab.choose(tab.target.clone(), side, window, cx));
         };
-        let fits = |source: &DataSource| source.engine == engine;
-        let target = place_picker(
-            [tr!("Data source to change"), tr!("Schema to change")],
-            &self.target,
-            &self.workspace,
-            fits,
-            on_target,
-            cx,
-        );
-        let model = place_picker(
-            [tr!("Data source to match"), tr!("Schema to match")],
-            &self.model,
-            &self.workspace,
-            fits,
-            on_model,
-            cx,
-        );
+        let target = [tr!("Data source to change"), tr!("Schema to change"), tr!("Table to change")];
+        let target = self.picker(target, &self.target, engine, on_target, cx);
+        let model = [tr!("Data source to match"), tr!("Schema to match"), tr!("Table to match")];
+        let model = self.picker(model, &self.model, engine, on_model, cx);
         h_flex()
             .gap(dp(8.))
             .child(small_text(tr!("Change"), colors.text_muted))
             .child(target)
             .child(small_text(tr!("to match"), colors.text_muted))
             .child(model)
+    }
+
+    fn picker(
+        &self,
+        names: [&'static str; 3],
+        side: &TablePlace,
+        engine: Engine,
+        on_choose: impl Fn(TablePlace, &mut Window, &mut App) + 'static,
+        cx: &App,
+    ) -> Div {
+        let fits = move |source: &DataSource| source.engine == engine;
+        if self.has_tables {
+            let is_offered = |table: &Table| table.kind == TableKind::Table;
+            return table_picker(names, side, &self.workspace, fits, is_offered, on_choose, cx);
+        }
+        let on_choose = move |place, window: &mut Window, cx: &mut App| {
+            on_choose(TablePlace { place, table: None }, window, cx);
+        };
+        place_picker([names[0], names[1]], &side.place, &self.workspace, fits, on_choose, cx)
     }
 
     fn summary(&self, comparison: &Comparison, cx: &mut Context<Self>) -> Div {
@@ -335,6 +379,7 @@ impl CompareTab {
     fn differences(&self, cx: &mut Context<Self>) -> Div {
         let Some(comparison) = &self.comparison else {
             let hint = match (&self.loading, &self.error) {
+                (None, None) if self.has_tables => tr!("Choose a table to compare with"),
                 (None, None) => tr!("Choose a schema to compare with"),
                 _ => "",
             };
@@ -398,10 +443,10 @@ fn change_color(change: Change, colors: &Palette) -> Hsla {
 
 impl Render for CompareTab {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let ready = self.compared.is_some() && self.target.schema.is_some() && self.model.schema.is_some();
+        let ready = self.compared.as_ref().is_some_and(|places| places.iter().all(Option::is_some));
         let reload = icon_button(IconName::RefreshCw, tr!("Reload"), ready, cx)
             .on_click(cx.listener(|tab, _, window, cx| tab.load(window, cx)));
-        let swap = icon_button(IconName::ArrowLeftRight, tr!("Swap"), self.model.source.is_some(), cx)
+        let swap = icon_button(IconName::ArrowLeftRight, tr!("Swap"), self.model.place.source.is_some(), cx)
             .on_click(cx.listener(|tab, _, window, cx| tab.choose(tab.model.clone(), tab.target.clone(), window, cx)));
         let bar = toolbar(cx)
             .child(reload)

@@ -2276,6 +2276,7 @@
     "The permissions on {name} could not be kept: {problem}": "无法保留 {name} 的权限：{problem}",
     "The isolation level cannot change inside a transaction": "事务进行中无法更改隔离级别",
     "{table} was not exported: {problem}": "未能导出 {table}：{problem}",
-    "In {table}: {problem}": "{table}：{problem}"
+    "In {table}: {problem}": "{table}：{problem}",
+    "{name} is a partition of another table": "{name} 是另一个表的分区"
   }
 }

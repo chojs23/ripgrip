@@ -2276,6 +2276,7 @@
     "The permissions on {name} could not be kept: {problem}": "{name}의 권한을 유지하지 못했습니다: {problem}",
     "The isolation level cannot change inside a transaction": "트랜잭션이 열려 있는 동안에는 격리 수준을 바꿀 수 없습니다",
     "{table} was not exported: {problem}": "{table}: 내보내지 못했습니다: {problem}",
-    "In {table}: {problem}": "{table}: {problem}"
+    "In {table}: {problem}": "{table}: {problem}",
+    "{name} is a partition of another table": "{name}은(는) 다른 테이블의 파티션입니다"
   }
 }
