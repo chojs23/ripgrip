@@ -8,7 +8,7 @@ use ripgrip_db::{Asked, Wish};
 use super::*;
 
 impl Driver {
-    fn open_path(&mut self, path: &Path) {
+    pub fn open_path(&mut self, path: &Path) {
         let (main, path) = (self.main.clone(), path.to_owned());
         self.act(|window, cx| main.update(cx, |main, cx| main.open_file(path, window, cx)));
     }

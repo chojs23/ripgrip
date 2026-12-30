@@ -1735,7 +1735,8 @@
     "vi modal keys emulation": "vi キー エミュレーション",
     "“{text}” was not found": "「{text}」は見つかりませんでした",
     "Unknown command: {line}": "不明なコマンド: {line}",
-    "Invalid pattern: {text}": "無効なパターン: {text}"
+    "Invalid pattern: {text}": "無効なパターン: {text}",
+    "Vim command": "Vim コマンド"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

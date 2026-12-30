@@ -1735,7 +1735,8 @@
     "vi modal keys emulation": "vi touches émulation",
     "“{text}” was not found": "« {text} » est introuvable",
     "Unknown command: {line}": "Commande inconnue : {line}",
-    "Invalid pattern: {text}": "Motif incorrect : {text}"
+    "Invalid pattern: {text}": "Motif incorrect : {text}",
+    "Vim command": "Commande Vim"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",

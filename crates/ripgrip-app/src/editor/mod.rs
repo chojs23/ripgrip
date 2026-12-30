@@ -1246,5 +1246,6 @@ impl Render for SqlEditor {
             .children(self.pinned(cx))
             .children(self.overview(cx))
             .children(self.problem_counts(cx))
+            .children(self.vim_line(cx))
     }
 }

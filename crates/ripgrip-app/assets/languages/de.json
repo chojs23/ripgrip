@@ -1735,7 +1735,8 @@
     "vi modal keys emulation": "vi Tasten Emulation",
     "“{text}” was not found": "„{text}“ wurde nicht gefunden",
     "Unknown command: {line}": "Unbekannter Befehl: {line}",
-    "Invalid pattern: {text}": "Ungültiges Muster: {text}"
+    "Invalid pattern: {text}": "Ungültiges Muster: {text}",
+    "Vim command": "Vim-Befehl"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",

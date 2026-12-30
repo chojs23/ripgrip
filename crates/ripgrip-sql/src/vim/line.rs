@@ -91,7 +91,8 @@ impl Vim {
 
     fn command(&mut self, line: &str, work: &mut Work) -> bool {
         let (lines, name) = self.lines(line.trim_start_matches(':').trim_start(), work);
-        let wish = match name {
+        // The editor asks before anything is lost, with and without the sign.
+        let wish = match name.strip_suffix('!').filter(|name| !name.is_empty()).unwrap_or(name) {
             "" => {
                 if let Some(lines) = lines {
                     self.marks.insert('\'', self.head);
@@ -103,7 +104,7 @@ impl Vim {
             "q" | "quit" | "clo" | "close" => Wish::Close,
             "wq" | "x" | "xit" | "exit" => Wish::SaveAndClose,
             "noh" | "nohl" | "nohls" | "nohlsearch" => Wish::HideFound,
-            name => {
+            _ => {
                 let line = line_of(&work.text, self.head);
                 return match self.substitution(name, work) {
                     Some(Ok(())) => self.substitute(lines.unwrap_or(line..=line), work),

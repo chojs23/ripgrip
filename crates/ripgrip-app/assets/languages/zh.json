@@ -1735,7 +1735,8 @@
     "vi modal keys emulation": "vi 按键 模拟",
     "“{text}” was not found": "未找到“{text}”",
     "Unknown command: {line}": "未知命令：{line}",
-    "Invalid pattern: {text}": "无效的模式：{text}"
+    "Invalid pattern: {text}": "无效的模式：{text}",
+    "Vim command": "Vim 命令"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

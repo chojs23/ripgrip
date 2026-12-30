@@ -107,3 +107,42 @@ fn a_definition_that_cannot_be_changed_is_read_with_the_keys_of_vim() {
     app.until_label("NORMAL");
     assert_eq!(app.clipboard(), "TABLE");
 }
+
+#[test]
+fn a_text_is_searched_from_the_line_at_the_bottom() {
+    let mut app = Driver::open_vim("|SELECT id FROM orders;\nSELECT id FROM customers;\nSELECT ID, total FROM orders;");
+    app.type_text("/id");
+    app.screenshot("vim-search");
+    app.key("enter");
+    app.type_text("nn");
+    app.screenshot("vim-found");
+    app.type_text("Ncwname");
+    app.key("escape");
+    app.type_text("ggd/from");
+    app.key("enter");
+    assert_eq!(app.vim_text(), "FROM orders;\nSELECT name FROM customers;\nSELECT ID, total FROM orders;");
+    app.type_text("/nowhere");
+    app.key("enter");
+    app.until_label("“nowhere” was not found");
+}
+
+#[test]
+fn a_file_is_changed_saved_and_closed_with_commands() {
+    let mut app = Driver::open_vim("|");
+    let path = app.folder.path().join("report.sql");
+    std::fs::write(&path, "SELECT id\nFROM orders;\nSELECT id, ID\nFROM customers;").unwrap();
+    app.open_path(&path);
+    app.until_role(Role::Tab, "report.sql");
+    app.type_text(":%s/id/name/gi");
+    app.screenshot("vim-command");
+    app.key("enter");
+    app.type_text(":2");
+    app.key("enter");
+    app.type_text("dd:sort");
+    app.key("enter");
+    app.until_label("Unknown command: sort");
+    app.type_text(":wq");
+    app.key("enter");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "SELECT name\nSELECT name, name\nFROM customers;");
+    assert_eq!(app.tabs(), ["console"]);
+}

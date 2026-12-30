@@ -1,6 +1,7 @@
 //! Brings the keys to Vim, and what comes of them to the text. What each key does is in [`ripgrip_sql::vim`].
 
 mod caret;
+mod line;
 mod replay;
 
 use std::{cell::RefCell, ops::Range, rc::Rc};
@@ -8,12 +9,15 @@ use std::{cell::RefCell, ops::Range, rc::Rc};
 use gpui_kit::{
     App, ClipboardItem, Context, EntityInputHandler as _, Focusable as _, Global, Keystroke, Pixels, Point,
     Subscription, Window,
-    component::input::{EditorState, GoToDefinition, InputEvent, RopeExt as _},
+    component::{
+        WindowExt as _,
+        input::{EditorState, GoToDefinition, InputEvent, RopeExt as _},
+    },
     point, px,
 };
 use ripgrip_sql::vim::{Key, Memory, Mode, Outcome, Problem, Selection, Shape, View, Vim, Wish};
 
-use self::replay::History;
+use self::{line::Line, replay::History};
 use super::{FoldAll, SqlEditor, UnfoldAll, folds::NEAR, format_part};
 use crate::{
     action::Action,
@@ -35,6 +39,7 @@ pub(super) struct VimKeys {
     vim: Vim,
     memory: Rc<RefCell<Memory>>,
     history: History,
+    line: Option<Line>,
     _subscriptions: [Subscription; 4],
 }
 
@@ -102,6 +107,22 @@ fn read_key(pressed: &Keystroke, wants_letter: bool) -> Pressed {
     if held.shift { Pressed::Other } else { Pressed::Vim(moves) }
 }
 
+/// Makes the place at the caret the current one of the search. It can only be reached step by step.
+fn mark_found(state: &mut EditorState, caret: Option<usize>, cx: &mut Context<EditorState>) {
+    let matcher = &state.search_session().matcher;
+    let (places, now) = (matcher.matched_ranges(), matcher.current_match_index());
+    let Some(wanted) = places.iter().position(|place| Some(place.start) == caret) else { return };
+    let on = (wanted + places.len() - now) % places.len();
+    let back = places.len() - on;
+    for _ in 0..on.min(back) {
+        if on <= back {
+            state.next_search_match(cx);
+        } else {
+            state.previous_search_match(cx);
+        }
+    }
+}
+
 /// Scrolls to a line, but not sideways.
 fn show_line(state: &mut EditorState, line: usize, scrolled: Point<Pixels>, cx: &mut Context<EditorState>) {
     let Some(height) = state.line_height() else { return };
@@ -148,13 +169,15 @@ impl SqlEditor {
                 keys.is_on = is_on;
                 keys.vim.stop();
                 keys.history = History::default();
+                keys.line = None;
                 editor.follow_vim(cx);
                 cx.notify();
             }
         });
         let memory = cx.default_global::<Shared>().0.clone();
         let (is_on, vim, history) = (settings(cx).vim_mode, Vim::default(), History::default());
-        self.vim = Some(VimKeys { is_on, vim, memory, history, _subscriptions: [keys, changed, moved, set] });
+        self.vim =
+            Some(VimKeys { is_on, vim, memory, history, line: None, _subscriptions: [keys, changed, moved, set] });
         self
     }
 
@@ -281,21 +304,26 @@ impl SqlEditor {
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
                 clips::remember_clipboard(cx);
             }
-            Wish::Ask(..) => {
-                if let Some(keys) = &mut self.vim {
-                    keys.vim.cancel();
-                }
+            Wish::Ask(prompt, text) => self.ask_for_vim_line(prompt, text, window, cx),
+            Wish::ShowFound(search) => {
+                let caret = self.vim().map(Vim::caret);
+                self.state.update(cx, |state, cx| {
+                    state.set_search_query(search.text, search.any_case, cx);
+                    state.set_search_whole_word(search.whole_word, cx);
+                    mark_found(state, caret, cx);
+                });
             }
-            Wish::ShowFound(search) => self.state.update(cx, |state, cx| {
-                state.set_search_query(search.text, search.any_case, cx);
-                state.set_search_whole_word(search.whole_word, cx);
-            }),
             Wish::HideFound => self.state.update(cx, |state, cx| state.close_search(cx)),
             Wish::Save => window.dispatch_action(Box::new(Save), cx),
             Wish::Close => window.dispatch_action(Box::new(CloseTab), cx),
             Wish::SaveAndClose => {
                 window.dispatch_action(Box::new(Save), cx);
-                window.dispatch_action(Box::new(CloseTab), cx);
+                window.defer(cx, |window, cx| {
+                    // Saving can end with a question.
+                    if !window.has_active_dialog(cx) {
+                        window.dispatch_action(Box::new(CloseTab), cx);
+                    }
+                });
             }
             Wish::Scroll(lines) => self.state.update(cx, |state, cx| {
                 let height = state.line_height().unwrap_or_default();
