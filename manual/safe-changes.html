@@ -58,7 +58,7 @@
 <p>To prevent accidental changes, you can set the following options for a data source. We recommend that you turn on one of them for production databases.</p>
 <ul><li><b>Read-only</b> blocks all changes.</li><li><b>Ask before changes</b> displays each change and runs it only after you confirm it.</li></ul>
 <picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="560" height="124" alt="The question before an UPDATE" loading="lazy"></picture>
-<p>Pressing <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> in the confirmation window does not run the statement.</p></section>
+<p>To run the statement, click <b>Run</b>. <b>Cancel</b> is selected by default so that you do not run it by accident.</p></section>
 <section id="risky"><h2>Warnings before risky statements</h2><aside><p class="mac">ripgrip <i>›</i> Settings</p><p class="pc">File <i>›</i> Settings</p></aside>
 <p>Regardless of the options of the data source, a confirmation window is displayed before the following statements are run:</p>
 <ul><li><code>UPDATE</code> and <code>DELETE</code> without <code>WHERE</code></li><li>Statements that delete data, such as <code>DROP</code> and <code>TRUNCATE</code></li><li>Structure changes that lock a large table</li></ul>

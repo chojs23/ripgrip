@@ -10,7 +10,7 @@ Sie können die Struktur einer Tabelle ändern, ohne SQL zu schreiben. Nehmen Si
 
 Um eine Tabelle zu erstellen, klicken Sie mit der rechten Maustaste auf ein Schema und wählen Sie **Neue Tabelle…** aus. Es wird das gleiche Fenster geöffnet wie beim Ändern einer Tabelle.
 
-In SQLite können einige Teile einer vorhandenen Tabelle nicht geändert werden. Wenn Sie einen dieser Teile ändern, erstellt ripgrip eine neue Tabelle, kopiert die Daten und ersetzt die alte Tabelle durch die neue.
+In SQLite lassen sich einige Teile einer vorhandenen Tabelle nicht direkt ändern. In diesem Fall erstellt ripgrip eine neue Tabelle mit den Änderungen, kopiert die Daten und ersetzt die alte Tabelle durch die neue.
 
 ## Objekte umbenennen, leeren und löschen
 key: explorer.rename explorer.drop

@@ -33,6 +33,6 @@ Las contraseñas no se transmiten a las herramientas de IA. Los datos que devuel
 
 De forma predeterminada, las herramientas de IA solo pueden leer datos. Para permitir también cambios, seleccione **Lectura y escritura** junto al origen de datos.
 
-Cuando una herramienta de IA intenta modificar datos, la sentencia se muestra en una ventana de confirmación y solo se ejecuta si la confirma. Si pulsa {=enter}, la sentencia no se ejecuta. Si no responde en 40 segundos, la solicitud se rechaza.
+Cuando una herramienta de IA intenta modificar datos, la sentencia se muestra en una ventana de confirmación. Para permitirla, haga clic en **Ejecutar**; de lo contrario, haga clic en **Rechazar**. Si no responde en 40 segundos, la solicitud se rechaza.
 
 : Solo se comprueba el texto de la sentencia, por lo que no se pueden detectar los cambios que se realizan dentro de una función. Para impedir los cambios por completo, conéctese con un usuario de base de datos que no tenga permiso de escritura.

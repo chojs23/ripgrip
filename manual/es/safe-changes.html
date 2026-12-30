@@ -58,7 +58,7 @@
 <p>Para evitar cambios accidentales, puede configurar las siguientes opciones en un origen de datos. Se recomienda activar una de ellas en las bases de datos de producción.</p>
 <ul><li><b>Solo lectura</b> bloquea todos los cambios.</li><li><b>Preguntar antes de cambiar</b> muestra cada cambio y solo lo ejecuta si lo confirma.</li></ul>
 <picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="560" height="124" alt="La confirmación antes de un UPDATE" loading="lazy"></picture>
-<p>Si pulsa <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> en la ventana de confirmación, la sentencia no se ejecuta.</p></section>
+<p>Para ejecutar la sentencia, haga clic en <b>Ejecutar</b>. El botón <b>Cancelar</b> está seleccionado de forma predeterminada para evitar que la ejecute por error.</p></section>
 <section id="risky"><h2>Avisos antes de sentencias peligrosas</h2><aside><p class="mac">ripgrip <i>›</i> Configuración</p><p class="pc">Archivo <i>›</i> Configuración</p></aside>
 <p>Independientemente de las opciones del origen de datos, se muestra una ventana de confirmación antes de ejecutar las siguientes sentencias:</p>
 <ul><li><code>UPDATE</code> y <code>DELETE</code> sin <code>WHERE</code></li><li>Sentencias que eliminan datos, como <code>DROP</code> y <code>TRUNCATE</code></li><li>Cambios de estructura que bloquean una tabla grande</li></ul>

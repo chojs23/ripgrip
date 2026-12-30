@@ -33,6 +33,6 @@ Les mots de passe ne sont pas transmis aux outils d’IA. Les données renvoyée
 
 Par défaut, les outils d’IA peuvent uniquement lire les données. Pour autoriser aussi les modifications, sélectionnez **Lecture et écriture** à côté de la source de données.
 
-Lorsqu’un outil d’IA tente de modifier des données, l’instruction s’affiche dans une boîte de dialogue et n’est exécutée qu’après votre confirmation. La touche {=enter} ne l’exécute pas. Si vous ne répondez pas dans les 40 secondes, la demande est refusée.
+Lorsqu’un outil d’IA tente de modifier des données, l’instruction s’affiche dans une boîte de dialogue. Pour l’autoriser, cliquez sur **Exécuter**, sinon sur **Refuser**. Si vous ne répondez pas dans les 40 secondes, la demande est refusée.
 
 : Seul le texte de l’instruction est vérifié. Les modifications effectuées à l’intérieur d’une fonction ne peuvent donc pas être détectées. Pour exclure toute modification, connectez-vous avec un utilisateur de base de données sans droit d’écriture.

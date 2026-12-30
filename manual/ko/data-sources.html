@@ -62,7 +62,7 @@
 <section id="ssh"><h2>SSH와 TLS</h2>
 <p>다른 서버를 거쳐야만 데이터베이스에 연결할 수 있는 경우 <b>SSH 서버</b>에 그 서버를 입력합니다. <code>ssh</code> 명령에서 사용하는 키, 에이전트, <code>~/.ssh/config</code> 설정이 그대로 사용됩니다. SSH 포트와 로컬 포트를 비워 두면 포트가 자동으로 선택됩니다.</p>
 <picture><source srcset="images/source-ssh-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-ssh.webp" width="860" height="574" alt="SSH/TLS 탭" loading="lazy"></picture>
-<p>SSH 서버의 호스트 키가 등록되어 있지 않으면 연결되지 않습니다. 이 경우 터미널에서 <code>ssh</code>로 한 번 접속해 호스트 키를 등록합니다.</p>
+<p>처음 사용하는 SSH 서버는 호스트 키를 먼저 등록해야 합니다. 터미널에서 <code>ssh</code>로 서버에 한 번 접속하면 등록됩니다.</p>
 <p><b>TLS</b>에서는 암호화 방식과 서버 인증서를 확인할지 여부를 선택합니다. 필요하면 CA 인증서, 클라이언트 인증서, 클라이언트 키를 지정할 수 있습니다. 암호가 설정된 클라이언트 키는 지원하지 않습니다.</p></section>
 <section id="options"><h2>옵션</h2>
 <p>옵션 탭에서 다음 항목을 데이터 소스별로 설정할 수 있습니다.</p>
@@ -85,8 +85,8 @@
 <ol><li>AWS 프로필과 검색할 리전을 선택합니다.</li><li>목록에서 추가할 데이터베이스를 체크합니다.</li></ol>
 <p>비밀번호와 SSH 서버 정보는 AWS에서 가져올 수 없으므로 직접 입력해야 합니다.</p></section>
 <section id="folders-and-order"><h2>폴더와 순서</h2>
-<p>데이터 소스를 폴더로 묶어 정리할 수 있습니다. 탐색기의 <b>+</b> 버튼을 클릭해 폴더를 만들고, 데이터 소스를 폴더로 끌어다 놓습니다. 데이터 소스를 위나 아래로 끌면 순서가 바뀝니다.</p>
-<p>데이터 소스 설정을 다른 사람과 공유하려면 데이터 소스를 선택하고 <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> 키를 눌러 복사합니다. 상대방이 복사한 텍스트를 탐색기에 붙여 넣으면 같은 데이터 소스가 추가됩니다. 비밀번호는 복사되지 않습니다.</p></section>
+<p>데이터 소스를 폴더로 묶어 정리할 수 있습니다. 탐색기의 <b>+</b> 버튼을 클릭해 폴더를 만들고, 데이터 소스를 폴더로 드래그합니다. 순서를 바꾸려면 데이터 소스를 위나 아래로 드래그합니다.</p>
+<p>데이터 소스 설정을 다른 사람과 공유하려면 데이터 소스를 선택하고 <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> 키를 눌러 복사합니다. 상대방이 복사한 텍스트를 탐색기에 붙여 넣으면 같은 데이터 소스가 추가됩니다. 비밀번호는 복사되지 않으므로 상대방이 직접 입력해야 합니다.</p></section>
 <footer><a href="start.html" rel="prev">시작하기</a><a href="explorer.html" rel="next">데이터베이스 탐색기</a></footer>
 </main>
 </body>

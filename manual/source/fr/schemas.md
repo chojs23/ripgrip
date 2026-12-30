@@ -10,7 +10,7 @@ Vous pouvez modifier la structure d’une table sans écrire de SQL. Effectuez v
 
 Pour créer une table, faites un clic droit sur un schéma et sélectionnez **Nouvelle table…**. La boîte de dialogue qui s’ouvre est la même que pour modifier une table.
 
-Dans SQLite, certains éléments d’une table existante ne peuvent pas être modifiés. Si vous modifiez l’un d’eux, ripgrip crée une nouvelle table, y copie les données et remplace l’ancienne table.
+SQLite ne permet pas de modifier directement certains éléments d’une table existante. Dans ce cas, ripgrip crée une nouvelle table avec les modifications, y copie les données et remplace l’ancienne table.
 
 ## Renommer, vider et supprimer des objets
 key: explorer.rename explorer.drop

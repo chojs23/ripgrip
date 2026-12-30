@@ -33,6 +33,6 @@ Passwords are not passed to AI tools. The data returned by a query is sent to th
 
 By default, AI tools can only read data. To allow changes as well, select **Read and write** beside the data source.
 
-When an AI tool tries to change data, the statement is displayed in a confirmation window and only runs after you confirm it. Pressing {=enter} does not run it. If you do not respond within 40 seconds, the request is rejected.
+When an AI tool tries to change data, the statement is displayed in a confirmation window. To allow it, click **Run**. Otherwise, click **Refuse**. If you do not respond within 40 seconds, the request is rejected.
 
 : Only the text of a statement is checked, so changes that are made inside a function cannot be detected. To rule out changes completely, connect as a database user without write permission.

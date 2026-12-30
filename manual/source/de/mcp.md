@@ -33,6 +33,6 @@ Passwörter werden nicht an KI-Tools weitergegeben. Die Daten, die eine Abfrage 
 
 Standardmäßig können KI-Tools Daten nur lesen. Um auch Änderungen zuzulassen, wählen Sie neben der Datenquelle **Lesen und schreiben** aus.
 
-Wenn ein KI-Tool versucht, Daten zu ändern, wird die Anweisung in einem Bestätigungsfenster angezeigt und erst nach Ihrer Bestätigung ausgeführt. Durch Drücken von {=enter} wird sie nicht ausgeführt. Wenn Sie nicht innerhalb von 40 Sekunden reagieren, wird die Anfrage abgelehnt.
+Wenn ein KI-Tool versucht, Daten zu ändern, wird die Anweisung in einem Bestätigungsfenster angezeigt. Um sie zuzulassen, klicken Sie auf **Ausführen**, andernfalls auf **Ablehnen**. Wenn Sie nicht innerhalb von 40 Sekunden reagieren, wird die Anfrage abgelehnt.
 
 : Geprüft wird nur der Text einer Anweisung. Änderungen, die innerhalb einer Funktion vorgenommen werden, können daher nicht erkannt werden. Wenn Sie Änderungen vollständig ausschließen möchten, melden Sie sich mit einem Datenbankbenutzer ohne Schreibrechte an.

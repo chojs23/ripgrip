@@ -53,4 +53,4 @@ Die folgenden Daten können nicht bearbeitet werden:
 - Ergebnisse, die den Primärschlüssel der Tabelle nicht enthalten
 - Berechnete Spalten
 
-Eine Tabelle ohne Primärschlüssel kann nur bearbeitet werden, wenn sich ihre Zeilen voneinander unterscheiden lassen.
+In einer Tabelle ohne Primärschlüssel können Sie Zeilen nicht bearbeiten, die in allen Spalten mit einer anderen Zeile übereinstimmen.

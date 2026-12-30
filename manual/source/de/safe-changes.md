@@ -10,7 +10,7 @@ Um versehentliche Änderungen zu verhindern, können Sie für eine Datenquelle d
 
 ![Die Rückfrage vor einem UPDATE](ask)
 
-Wenn Sie im Bestätigungsfenster {=enter} drücken, wird die Anweisung nicht ausgeführt.
+Um die Anweisung auszuführen, klicken Sie auf **Ausführen**. Standardmäßig ist **Abbrechen** ausgewählt, damit Sie sie nicht versehentlich ausführen.
 
 ## Warnungen vor riskanten Anweisungen
 menu: ripgrip > Einstellungen

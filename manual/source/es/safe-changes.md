@@ -10,7 +10,7 @@ Para evitar cambios accidentales, puede configurar las siguientes opciones en un
 
 ![La confirmación antes de un UPDATE](ask)
 
-Si pulsa {=enter} en la ventana de confirmación, la sentencia no se ejecuta.
+Para ejecutar la sentencia, haga clic en **Ejecutar**. El botón **Cancelar** está seleccionado de forma predeterminada para evitar que la ejecute por error.
 
 ## Avisos antes de sentencias peligrosas
 menu: ripgrip > Configuración

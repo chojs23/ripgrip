@@ -10,7 +10,7 @@ To prevent accidental changes, you can set the following options for a data sour
 
 ![The question before an UPDATE](ask)
 
-Pressing {=enter} in the confirmation window does not run the statement.
+To run the statement, click **Run**. **Cancel** is selected by default so that you do not run it by accident.
 
 ## Warnings before risky statements #risky
 menu: ripgrip > Settings

@@ -10,7 +10,7 @@ You can change the structure of a table without writing SQL. Make your changes o
 
 To create a table, right-click a schema and select **New Table…**. The same window opens as for modifying a table.
 
-In SQLite, some parts of an existing table cannot be changed. If you change one of them, ripgrip creates a new table, copies the data and replaces the old table with it.
+SQLite cannot change some parts of an existing table directly. In this case, ripgrip creates a new table with the changes, copies the data and replaces the old table with it.
 
 ## Rename, truncate and drop #drop
 key: explorer.rename explorer.drop

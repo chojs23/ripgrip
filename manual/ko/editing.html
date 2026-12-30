@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>데이터 수정 – ripgrip 설명서</title>
-<meta name="description" content="테이블이나 쿼리 결과에서 데이터를 직접 수정할 수 있습니다. 수정한 내용은 반영하기 전까지 데이터베이스에 저장되지 않습니다.">
+<meta name="description" content="테이블이나 쿼리 결과에서 데이터를 직접 수정할 수 있습니다. 수정한 내용은 반영해야 데이터베이스에 저장됩니다.">
 <link rel="alternate" hreflang="en" href="../editing.html">
 <link rel="alternate" hreflang="de" href="../de/editing.html">
 <link rel="alternate" hreflang="es" href="../es/editing.html">
@@ -53,7 +53,7 @@
 </nav>
 <main id="main-text">
 <section><h1>데이터 수정</h1>
-<p>테이블이나 쿼리 결과에서 데이터를 직접 수정할 수 있습니다. 수정한 내용은 반영하기 전까지 데이터베이스에 저장되지 않습니다.</p>
+<p>테이블이나 쿼리 결과에서 데이터를 직접 수정할 수 있습니다. 수정한 내용은 반영해야 데이터베이스에 저장됩니다.</p>
 <picture><source srcset="images/edit-pending-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/edit-pending.webp" width="660" height="446" alt="수정한 행, 삭제할 행, 새 행" loading="lazy"></picture>
 <p>수정한 셀은 파란색, 삭제할 행은 회색, 새 행은 초록색으로 표시됩니다.</p></section>
 <section id="cells"><h2>셀 수정</h2>
@@ -73,7 +73,7 @@
 <section id="limits"><h2>제한 사항</h2>
 <p>다음 데이터는 수정할 수 없습니다.</p>
 <ul><li>뷰</li><li>여러 테이블을 조회한 결과</li><li>테이블의 기본 키가 포함되지 않은 결과</li><li>계산된 컬럼</li></ul>
-<p>기본 키가 없는 테이블은 각 행을 구분할 수 있는 경우에만 수정할 수 있습니다.</p></section>
+<p>기본 키가 없는 테이블에서는 모든 컬럼의 값이 같은 행이 여러 개 있으면 그 행을 수정할 수 없습니다.</p></section>
 <footer><a href="tables.html" rel="prev">테이블</a><a href="charts.html" rel="next">차트, 지도, 컬럼 요약</a></footer>
 </main>
 </body>

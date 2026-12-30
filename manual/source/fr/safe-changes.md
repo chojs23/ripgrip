@@ -10,7 +10,7 @@ Pour éviter les modifications accidentelles, vous pouvez activer les options su
 
 ![La demande de confirmation avant un UPDATE](ask)
 
-Dans la boîte de dialogue de confirmation, la touche {=enter} n’exécute pas l’instruction.
+Pour exécuter l’instruction, cliquez sur **Exécuter**. Le bouton **Annuler** est sélectionné par défaut afin d’éviter une exécution accidentelle.
 
 ## Avertissements avant les instructions risquées
 menu: ripgrip > Réglages

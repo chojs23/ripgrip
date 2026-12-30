@@ -58,7 +58,7 @@
 <p>为防止意外更改，可以为数据源设置以下选项。建议为生产数据库启用其中一个选项。</p>
 <ul><li><b>只读</b>：阻止所有更改。</li><li><b>更改前询问</b>：显示每项更改，确认后才会运行。</li></ul>
 <picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="560" height="124" alt="运行 UPDATE 之前的确认对话框" loading="lazy"></picture>
-<p>在确认对话框中按 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 不会运行语句。</p></section>
+<p>要运行语句，请单击<b>运行</b>。为避免误操作，默认选中的是<b>取消</b>按钮。</p></section>
 <section id="risky"><h2>高风险语句警告</h2><aside><p class="mac">ripgrip <i>›</i> 设置</p><p class="pc">文件 <i>›</i> 设置</p></aside>
 <p>无论数据源的选项如何设置，运行以下语句之前都会显示确认对话框：</p>
 <ul><li>没有 <code>WHERE</code> 的 <code>UPDATE</code> 和 <code>DELETE</code></li><li>删除数据的语句，例如 <code>DROP</code> 和 <code>TRUNCATE</code></li><li>会锁定大表的结构更改</li></ul>

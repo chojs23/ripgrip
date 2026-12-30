@@ -53,4 +53,4 @@ No se pueden editar los siguientes datos:
 - Resultados que no incluyen la clave primaria de la tabla
 - Columnas calculadas
 
-Una tabla sin clave primaria solo se puede editar si es posible distinguir sus filas entre sí.
+En una tabla sin clave primaria no se pueden editar las filas cuyos valores coinciden en todas las columnas con los de otra fila.

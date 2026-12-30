@@ -53,4 +53,4 @@ Vous ne pouvez pas modifier les données suivantes :
 - Les résultats qui ne contiennent pas la clé primaire de la table
 - Les colonnes calculées
 
-Une table sans clé primaire n’est modifiable que si ses lignes peuvent être distinguées les unes des autres.
+Dans une table sans clé primaire, vous ne pouvez pas modifier les lignes dont toutes les valeurs sont identiques à celles d’une autre ligne.

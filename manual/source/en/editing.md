@@ -53,4 +53,4 @@ You cannot edit the following data:
 - Results that do not include the primary key of the table
 - Computed columns
 
-A table without a primary key can only be edited if its rows can be distinguished from each other.
+In a table without a primary key, you cannot edit rows that have the same values in all columns as another row.

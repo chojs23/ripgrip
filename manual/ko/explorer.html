@@ -59,7 +59,7 @@
 <p>테이블을 더블클릭하거나 <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> 키를 누르면 데이터가 표시됩니다. 현재 탭 옆에 나란히 열려면 <kbd class="mac">⇧↩</kbd><kbd class="pc">Shift+Enter</kbd> 키를 누릅니다. 테이블을 만드는 SQL(DDL)을 보려면 <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> 키를 누릅니다.</p>
 <p>테이블을 마우스 오른쪽 버튼으로 클릭하면 사용할 수 있는 다른 명령이 표시됩니다.</p>
 <picture><source srcset="images/table-menu-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/table-menu.webp" width="440" height="640" alt="테이블의 우클릭 메뉴" loading="lazy"></picture>
-<p><b>SQL 문 만들기</b>를 선택하면 모든 컬럼이 포함된 <code>SELECT</code>, <code>INSERT</code>, <code>UPDATE</code> 문을 만들 수 있습니다. 테이블이나 컬럼을 콘솔로 끌어다 놓으면 이름이 입력됩니다.</p></section>
+<p><b>SQL 문 만들기</b>를 선택하면 모든 컬럼이 포함된 <code>SELECT</code>, <code>INSERT</code>, <code>UPDATE</code> 문을 만들 수 있습니다. 테이블이나 컬럼을 콘솔로 드래그하면 이름이 입력됩니다.</p></section>
 <section id="filter"><h2>필터</h2><aside><p><kbd class="mac">⌘F</kbd><kbd class="pc">Ctrl+F</kbd></p></aside>
 <p>이름으로 필터링해 원하는 항목만 표시할 수 있습니다. <kbd class="mac">⌘F</kbd><kbd class="pc">Ctrl+F</kbd> 키를 누르고 이름의 일부를 입력합니다.</p>
 <picture><source srcset="images/explorer-filter-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/explorer-filter.webp" width="294" height="180" alt="cust로 필터링한 트리" loading="lazy"></picture>
@@ -67,8 +67,8 @@
 <section id="choose-schemas"><h2>표시할 데이터베이스와 스키마 선택</h2><aside><p>우클릭 <i>›</i> 스키마 선택</p></aside>
 <p>탐색기에 표시할 스키마를 선택할 수 있습니다. 데이터베이스 이름 옆의 숫자를 클릭하고 표시할 스키마를 선택합니다. “3/6”은 스키마 6개 중 3개가 표시되어 있다는 뜻입니다.</p>
 <picture><source srcset="images/schemas-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/schemas.webp" width="440" height="344" alt="데이터베이스의 스키마 목록" loading="lazy"></picture>
-<p><code>pg_catalog</code>, <code>mysql</code>, <code>sys</code> 같은 시스템 스키마는 기본적으로 표시되지 않습니다. 필요하면 목록에서 선택합니다.</p>
-<p>표시하지 않은 스키마는 <a href="search.html#go-to">찾아가기</a>의 검색 결과에서도 제외됩니다. 자동 완성에는 계속 표시됩니다.</p></section>
+<p><code>pg_catalog</code>, <code>mysql</code>, <code>sys</code> 같은 시스템 스키마는 기본적으로 숨겨져 있습니다. 표시하려면 목록에서 선택합니다.</p>
+<p>숨긴 스키마는 <a href="search.html#go-to">찾아가기</a>의 검색 결과에서도 제외되지만, 자동 완성에는 계속 표시됩니다.</p></section>
 <section id="view-options"><h2>보기 옵션</h2>
 <p>눈 모양 버튼을 클릭하면 다음 옵션을 변경할 수 있습니다.</p>
 <ul><li>테이블과 컬럼을 폴더로 묶어 표시</li><li>빈 폴더 표시</li><li>타입과 설명 표시</li><li>컬럼을 이름순으로 정렬</li></ul></section>
