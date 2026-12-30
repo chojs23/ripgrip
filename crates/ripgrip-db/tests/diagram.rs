@@ -19,6 +19,7 @@ fn table(name: &str, columns: usize, parents: &[&str]) -> Table {
         target_schema: "shop".into(),
         target_table: (*parent).into(),
         target_columns: vec!["id".into()],
+        ..ForeignKey::default()
     });
     let keys = parents.iter().map(|parent| column(format!("{parent}_id"), false));
     let others = (0..columns).map(|index| column(format!("column_{index}"), false));
@@ -27,6 +28,7 @@ fn table(name: &str, columns: usize, parents: &[&str]) -> Table {
         kind: TableKind::Table,
         comment: None,
         foreign_keys: foreign_keys.collect(),
+        checks: Vec::new(),
         virtual_keys: Vec::new(),
         columns: [column("id".into(), true)].into_iter().chain(keys).chain(others).collect(),
         indexes: Vec::new(),

@@ -768,7 +768,6 @@
     "Remove Column": "列を削除",
     "Index Columns {number}": "インデックスの列 {number}",
     "Index Name {number}": "インデックス名 {number}",
-    "Unique": "一意",
     "Remove Index": "インデックスを削除",
     "Key Columns {number}": "キーの列 {number}",
     "refers to": "参照先",
@@ -1627,7 +1626,25 @@
     "Copy Full Name": "完全名をコピー",
     "Copy Full Names": "完全名をコピー",
     "Unknown SSH Server": "初めて接続するSSHサーバー",
-    "Connect": "接続"
+    "Connect": "接続",
+    "Checks": "チェック制約",
+    "Add Check": "チェック制約を追加",
+    "Remove Check": "チェック制約を削除",
+    "Check Name {number}": "チェック制約の名前 {number}",
+    "Condition {number}": "条件 {number}",
+    "condition, such as: price > 0": "条件、例: price > 0",
+    "Unique Index": "ユニークインデックス",
+    "Unique Key": "ユニークキー",
+    "Kind of Index {number}": "インデックスの種類 {number}",
+    "Type of Index {number}": "インデックスのタイプ {number}",
+    "Options of Index {number}": "インデックスのオプション {number}",
+    "Included Columns {number}": "付加列 {number}",
+    "Index Condition {number}": "インデックスの条件 {number}",
+    "Index Comment {number}": "インデックスのコメント {number}",
+    "Key Name {number}": "キー名 {number}",
+    "Time of the Check {number}": "検査のタイミング {number}",
+    "Primary Key Name": "主キー名",
+    "Index": "インデックス"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",
@@ -2220,6 +2237,7 @@
     "{column} needs a value": "{column}には値が必要です",
     "The table {table} does not exist": "テーブル「{table}」は存在しません",
     "Disconnected": "切断しました",
-    "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH: {name} には初めて接続します。サーバーの鍵のフィンガープリント: {fingerprint}"
+    "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH: {name} には初めて接続します。サーバーの鍵のフィンガープリント: {fingerprint}",
+    "Write the condition of the check": "チェック制約の条件を入力してください"
   }
 }

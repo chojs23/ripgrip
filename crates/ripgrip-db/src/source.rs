@@ -4,7 +4,7 @@ use ripgrip_sql::Dialect;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{Canceller, ColumnInfo, DbError, ErrorKind, Result, Ssh};
+use crate::{Canceller, ColumnInfo, DbError, ErrorKind, OnChange, Result, Ssh};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -98,6 +98,60 @@ impl Engine {
 
     pub fn has_indexes(self) -> bool {
         self != Engine::Redshift
+    }
+
+    /// Whether `UNIQUE` is something else than a unique index.
+    pub fn has_unique_constraints(self) -> bool {
+        matches!(self, Engine::Postgres | Engine::Sqlite | Engine::SqlServer)
+    }
+
+    pub fn has_checks(self) -> bool {
+        self.is_relational() && self != Engine::Redshift
+    }
+
+    /// Whether the name of a primary key can be chosen and changed.
+    pub fn names_primary_keys(self) -> bool {
+        matches!(self, Engine::Postgres | Engine::Cockroach | Engine::SqlServer)
+    }
+
+    /// What a foreign key can do when the row that it refers to changes.
+    pub fn on_changes(self) -> &'static [OnChange] {
+        const ALL: &[OnChange] = &OnChange::ALL;
+        match self {
+            Engine::Postgres | Engine::Cockroach | Engine::Sqlite => ALL,
+            Engine::Mysql => &[OnChange::NoAction, OnChange::Restrict, OnChange::Cascade, OnChange::SetNull],
+            Engine::SqlServer => &[OnChange::NoAction, OnChange::Cascade, OnChange::SetNull, OnChange::SetDefault],
+            Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
+        }
+    }
+
+    /// Whether a foreign key can wait for the end of the transaction.
+    pub fn can_defer_keys(self) -> bool {
+        matches!(self, Engine::Postgres | Engine::Sqlite)
+    }
+
+    /// The kinds of indexes besides the usual one.
+    pub fn index_methods(self) -> &'static [&'static str] {
+        match self {
+            Engine::Postgres => &["hash", "gin", "gist", "spgist", "brin"],
+            Engine::Cockroach => &["INVERTED"],
+            Engine::Mysql => &["FULLTEXT", "SPATIAL"],
+            Engine::SqlServer => &["CLUSTERED"],
+            _ => &[],
+        }
+    }
+
+    /// Whether an index can hold columns that it is not sorted by.
+    pub fn can_include_columns(self) -> bool {
+        matches!(self, Engine::Postgres | Engine::Cockroach | Engine::SqlServer)
+    }
+
+    pub fn has_partial_indexes(self) -> bool {
+        self.is_relational() && !matches!(self, Engine::Mysql | Engine::Redshift)
+    }
+
+    pub fn has_index_comments(self) -> bool {
+        matches!(self, Engine::Postgres | Engine::Cockroach | Engine::Mysql)
     }
 
     /// Whether a session can choose the schema that names without one mean.

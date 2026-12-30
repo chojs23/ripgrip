@@ -10,12 +10,12 @@ use std::ops::Range;
 use ripgrip_sql::{Dialect, Token, TokenKind, unquote};
 
 use crate::{
-    ColumnInfo, Engine, ForeignKey, Index, Table, Value,
+    Check, ColumnInfo, Engine, ForeignKey, Index, Table, Value,
     change::{self, Item, path},
     complete::identifier,
-    design::{Design, DesignedColumn, definition, foreign_key},
+    design::{Design, DesignedColumn, check_sql, definition, foreign_key, is_constraint},
     edit::literal,
-    structure::{Object, PartKind, same_sql, words},
+    structure::{Object, PartKind, read_check, same_sql, words},
 };
 
 const ENGINE: Engine = Engine::Sqlite;
@@ -114,6 +114,8 @@ impl Design {
         let is_dropped = |name: &String| !self.columns.iter().any(|column| column.origin.as_ref() == Some(name));
         key(self) != key(&before)
             || self.foreign_keys != before.foreign_keys
+            || self.checks != before.checks
+            || self.indexes.iter().any(|index| is_constraint(ENGINE, index) && !before.indexes.contains(index))
             || !before
                 .indexes
                 .iter()
@@ -186,6 +188,22 @@ impl Design {
         for index in gone.iter().filter(|index| index.constraint) {
             create.drop_unique(&index.columns);
         }
+        for check in before.checks.iter().filter(|check| !self.checks.contains(check)) {
+            create.drop_check(check);
+        }
+        for index in self.indexes.iter().filter(|index| is_constraint(ENGINE, index) && !before.indexes.contains(index))
+        {
+            let columns = index.columns.iter().map(|name| match self.columns.iter().any(|c| c.info.name == *name) {
+                true => identifier(ENGINE, &old_name(name)),
+                false => name.clone(),
+            });
+            let columns = columns.collect();
+            create.clauses.push(Clause::new(self.unique(ENGINE, &Index { columns, ..index.clone() })));
+        }
+        for check in self.checks.iter().filter(|check| !before.checks.contains(check)) {
+            let condition = self.with_old_names(&check.condition);
+            create.clauses.push(Clause::new(check_sql(ENGINE, &Check { condition, ..check.clone() })));
+        }
         create.clauses.extend(added.iter().map(|key| Clause::new(foreign_key(ENGINE, &self.schema, key))));
         let create = create.write();
         check(&create, &middle)?;
@@ -206,7 +224,8 @@ impl Design {
         };
         let rest = Self { columns: self.columns.iter().map(named).collect(), ..self.clone() };
         statements.extend(rest.alter_columns(ENGINE, &middle, &path(ENGINE, &self.schema, &old.name))?);
-        for index in self.indexes.iter().filter(|index| !before.indexes.contains(index)) {
+        let is_new = |index: &&Index| !is_constraint(ENGINE, index) && !before.indexes.contains(index);
+        for index in self.indexes.iter().filter(is_new) {
             statements.push(self.create_index(ENGINE, &old.name, index));
         }
         if self.name != old.name {
@@ -214,6 +233,24 @@ impl Design {
         }
         statements.push(KEYS_ON.into());
         Ok(statements)
+    }
+
+    /// The condition as it reads before the columns get their new names.
+    fn with_old_names(&self, condition: &str) -> String {
+        let mut sql = condition.to_owned();
+        for token in words(condition, DIALECT).into_iter().rev() {
+            if !matches!(token.kind, TokenKind::Ident | TokenKind::QuotedIdent | TokenKind::Keyword) {
+                continue;
+            }
+            let name = unquote(&condition[token.range()]);
+            let column = self.columns.iter().find(|column| column.info.name.eq_ignore_ascii_case(&name));
+            let origin =
+                column.and_then(|column| column.origin.as_ref()).filter(|origin| !origin.eq_ignore_ascii_case(&name));
+            if let Some(origin) = origin {
+                sql.replace_range(token.range(), &identifier(ENGINE, origin));
+            }
+        }
+        sql
     }
 
     /// SQLite keeps the statements of indexes and triggers without the schema.
@@ -433,6 +470,24 @@ impl<'a> Create<'a> {
         }
     }
 
+    fn drop_check(&mut self, check: &Check) {
+        let is_it = |sql: &str| read_check(ENGINE, sql).as_ref() == Some(check);
+        if let Some(index) = self.clauses.iter().position(|clause| is_it(&clause.sql)) {
+            self.clauses.remove(index);
+            return;
+        }
+        for clause in &mut self.columns {
+            let column = ColumnText::read(&clause.sql);
+            let is_rule =
+                |(rule, place): &&(Rule, Range<usize>)| *rule == Rule::Check && is_it(&column.sql[place.clone()]);
+            if let Some((_, place)) = column.rules.iter().find(is_rule) {
+                let start = column.sql[..place.start].trim_end().len();
+                clause.sql.replace_range(start..place.end, "");
+                return;
+            }
+        }
+    }
+
     fn drop_unique(&mut self, columns: &[String]) {
         let is_unique = |clause: &Clause| {
             let start = clause.start();
@@ -450,6 +505,20 @@ impl<'a> Create<'a> {
     }
 }
 
+/// The conditions that a column has in its own definition.
+pub(crate) fn column_checks(sql: &str) -> Vec<String> {
+    let column = ColumnText::read(sql);
+    let checks = column.rules.iter().filter(|(rule, _)| *rule == Rule::Check);
+    checks.map(|(_, place)| sql[place.clone()].to_owned()).collect()
+}
+
+/// `REFERENCES …` in the definition of a column.
+pub(crate) fn column_reference(sql: &str) -> Option<String> {
+    let column = ColumnText::read(sql);
+    let (_, place) = column.rules.iter().find(|(rule, _)| *rule == Rule::References)?;
+    Some(sql[place.clone()].to_owned())
+}
+
 /// What can follow the type of a column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Rule {
@@ -458,6 +527,7 @@ enum Rule {
     Unique,
     Default,
     References,
+    Check,
     /// Those that never change here.
     Other,
 }
@@ -553,7 +623,11 @@ impl ColumnText {
                     index = conflict(index + 1);
                     Rule::Other
                 }
-                // `CHECK (…)`, `COLLATE name` and `GENERATED ALWAYS AS (…) STORED`.
+                "CHECK" => {
+                    index = group(index + 1);
+                    Rule::Check
+                }
+                // `COLLATE name` and `GENERATED ALWAYS AS (…) STORED`.
                 _ => {
                     index += 1;
                     while index < tokens.len() && !starts_rule(index) || word(index) == "AS" {

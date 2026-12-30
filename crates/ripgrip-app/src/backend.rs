@@ -55,7 +55,7 @@ use ripgrip_db::{
     script::Script,
     status::{ListedSession, ServerStatus, Stop},
     stream_groups::StreamGroups,
-    structure::Structure,
+    structure::{Details, Structure},
     summary::{Subject, Summary},
     undo::{Change, Keeper, Kept, Undo},
 };
@@ -283,6 +283,12 @@ impl Backend {
     pub fn structure(&self, source: &DataSource, schema: &str) -> Job<Result<Structure>> {
         let (source, schema, access) = (source.clone(), schema.to_owned(), self.access.clone());
         self.ask(async move { connect(&source, &access).await?.structure(&schema).await })
+    }
+
+    /// All that can be changed about a table.
+    pub fn details(&self, source: &DataSource, schema: &str, table: Table) -> Job<Result<Details>> {
+        let (source, schema, access) = (source.clone(), schema.to_owned(), self.access.clone());
+        self.ask(async move { connect(&source, &access).await?.details(&schema, table).await })
     }
 
     /// Looks in the AWS account that this data source for DynamoDB belongs to.

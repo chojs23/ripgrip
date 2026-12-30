@@ -12,8 +12,17 @@ fn column(name: &str, type_name: &str) -> ColumnInfo {
 }
 
 fn table(name: &str, columns: Vec<ColumnInfo>, foreign_keys: Vec<ForeignKey>) -> Table {
-    let (indexes, virtual_keys) = (Vec::new(), Vec::new());
-    Table { name: name.into(), kind: TableKind::Table, comment: None, columns, indexes, foreign_keys, virtual_keys }
+    let (indexes, checks, virtual_keys) = (Vec::new(), Vec::new(), Vec::new());
+    Table {
+        name: name.into(),
+        kind: TableKind::Table,
+        comment: None,
+        columns,
+        indexes,
+        foreign_keys,
+        checks,
+        virtual_keys,
+    }
 }
 
 /// Customers with orders.
@@ -25,6 +34,7 @@ fn shop() -> Catalog {
         target_schema: "public".into(),
         target_table: "customers".into(),
         target_columns: vec!["id".into()],
+        ..ForeignKey::default()
     };
     let customers = vec![id(), ColumnInfo { not_null: true, ..column("name", "text") }, column("city", "text")];
     let total = ColumnInfo { generated: true, ..column("total", "numeric") };
@@ -299,6 +309,7 @@ fn stock() -> Catalog {
         constraint: false,
         partial: false,
         columns: vec![column.into()],
+        ..Index::default()
     };
     let columns = vec![column("code", "varchar(5)"), column("price", "numeric"), column("made", "date")];
     let indexes = vec![index("stock_made", "made")];

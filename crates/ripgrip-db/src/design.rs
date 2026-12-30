@@ -1,9 +1,12 @@
 //! A table as somebody wants it to be, and the SQL that gets it there.
 
+use std::mem;
+
 use ripgrip_sql::{Token, TokenKind, tokenize, unquote};
 
 use crate::{
-    ColumnInfo, DbObject, Engine, ForeignKey, Index, ObjectKind, Table, TableKind, Value,
+    Check, ColumnInfo, DbObject, Deferral, Engine, ForeignKey, Index, IndexDetails, KeyRules, ObjectKind, OnChange,
+    Table, TableKind, Value,
     change::{self, Item, PartKind, mssql_comment, path},
     complete::identifier,
     copy::Family,
@@ -17,10 +20,13 @@ pub struct Design {
     pub name: String,
     pub comment: String,
     pub columns: Vec<DesignedColumn>,
+    /// The name of the primary key, for engines where it has one.
+    pub key_name: String,
     /// Those of the primary key are left out, as its columns say enough. The columns
     /// can also be expressions.
     pub indexes: Vec<Index>,
     pub foreign_keys: Vec<ForeignKey>,
+    pub checks: Vec<Check>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -44,7 +50,7 @@ fn primary_key(columns: &[ColumnInfo]) -> Vec<&str> {
 }
 
 /// The index behind the primary key, which has the name of the constraint.
-fn primary_index(table: &Table) -> Option<&Index> {
+pub(crate) fn primary_index(table: &Table) -> Option<&Index> {
     let mut key = primary_key(&table.columns);
     key.sort_unstable();
     table.indexes.iter().filter(|index| index.constraint).find(|index| {
@@ -68,8 +74,10 @@ impl Design {
             name: table.name.clone(),
             comment: table.comment.clone().unwrap_or_default(),
             columns: columns.collect(),
+            key_name: primary.map(|index| index.name.clone()).unwrap_or_default(),
             indexes: table.indexes.iter().filter(|index| Some(*index) != primary).cloned().collect(),
             foreign_keys: table.foreign_keys.clone(),
+            checks: table.checks.clone(),
         }
     }
 
@@ -95,6 +103,9 @@ impl Design {
         if self.foreign_keys.iter().any(|key| key.columns.is_empty() || key.target_table.is_empty()) {
             return Err("Name the columns of the foreign key, and the table that it refers to".into());
         }
+        if self.checks.iter().any(|check| check.condition.is_empty()) {
+            return Err("Write the condition of the check".into());
+        }
         Ok(())
     }
 
@@ -107,16 +118,20 @@ impl Design {
         self.check(engine)?;
         let infos = self.infos();
         let key = primary_key(&infos);
+        let has_name = !self.constraint_of_key(engine).is_empty();
         let mut lines: Vec<String> = infos
             .iter()
             .map(|info| {
-                let only_key = key == [info.name.as_str()];
+                let only_key = key == [info.name.as_str()] && !has_name;
                 definition(engine, info) + if only_key { " PRIMARY KEY" } else { "" }
             })
             .collect();
-        if key.len() > 1 {
-            lines.push(format!("PRIMARY KEY ({})", names(engine, &key)));
+        if key.len() > 1 || has_name && !key.is_empty() {
+            lines.push(self.primary_key(engine, &key));
         }
+        let (unique, indexes): (Vec<_>, Vec<_>) = self.indexes.iter().partition(|index| is_constraint(engine, index));
+        lines.extend(unique.iter().map(|index| self.unique(engine, index)));
+        lines.extend(self.checks.iter().map(|check| check_sql(engine, check)));
         lines.extend(self.foreign_keys.iter().map(|key| foreign_key(engine, &self.schema, key)));
         let table = path(engine, &self.schema, &self.name);
         let mut sql = format!("CREATE TABLE {table} (\n    {}\n)", lines.join(",\n    "));
@@ -125,8 +140,10 @@ impl Design {
         }
 
         let mut statements = vec![sql];
-        let indexes = self.indexes.iter().filter(|_| engine.has_indexes());
-        statements.extend(indexes.map(|index| self.create_index(engine, &self.name, index)));
+        for index in indexes.iter().filter(|_| engine.has_indexes()) {
+            statements.push(self.create_index(engine, &self.name, index));
+            statements.extend(self.comment_on_index(engine, &self.name, index).filter(|_| has_comment(index)));
+        }
         if engine.is_postgres_like() {
             let comments = infos.iter().filter_map(|info| Some((info, info.comment.as_deref()?)));
             let table_comment = Some(self.comment.as_str()).filter(|comment| !comment.is_empty());
@@ -168,21 +185,100 @@ impl Design {
                 .ok_or_else(|| format!("{} cannot drop {name} from an existing table", engine.label()))
         };
 
-        // What uses a column goes first, so that the column can go too.
-        let mut statements = Vec::new();
-        for key in before.foreign_keys.iter().filter(|key| !self.foreign_keys.contains(key)) {
-            statements.push(drop(&key.name, PartKind::ForeignKey)?);
+        // What uses a column goes first, so that the column can go too. `last` comes after the columns.
+        let (mut statements, mut last) = (Vec::new(), Vec::new());
+        let rename = |old: &str, new: &str, kind| {
+            let is_possible = !old.is_empty() && !new.is_empty();
+            change::rename(engine, &part(old, kind), new).filter(|_| is_possible)
+        };
+
+        let (gone, mut new) = differences(&before.foreign_keys, &self.foreign_keys);
+        for key in gone {
+            let is_same = |new: &&ForeignKey| ForeignKey { name: key.name.clone(), ..(*new).clone() } == *key;
+            let place = new.iter().position(is_same);
+            match place.and_then(|place| Some((place, rename(&key.name, &new[place].name, PartKind::ForeignKey)?))) {
+                Some((place, sql)) => {
+                    last.push(sql);
+                    new.remove(place);
+                }
+                None => statements.push(drop(&key.name, PartKind::ForeignKey)?),
+            }
         }
-        for index in before.indexes.iter().filter(|index| !self.indexes.contains(index)) {
+        let new_keys = new;
+
+        let (gone, mut new) = differences(&before.checks, &self.checks);
+        for check in gone {
+            let is_same = |new: &&Check| Check { name: check.name.clone(), ..(*new).clone() } == *check;
+            let place = new.iter().position(is_same);
+            match place.and_then(|place| Some((place, rename(&check.name, &new[place].name, PartKind::Constraint)?))) {
+                Some((place, sql)) => {
+                    last.push(sql);
+                    new.remove(place);
+                }
+                None => {
+                    statements.push(format!("ALTER TABLE {table} DROP CONSTRAINT {}", identifier(engine, &check.name)))
+                }
+            }
+        }
+        let new_checks = new;
+
+        let is_kept = |name: &String| self.columns.iter().any(|column| column.origin.as_ref() == Some(name));
+        let (gone, mut new) = differences(&before.indexes, &self.indexes);
+        for index in gone {
             let kind = if index.constraint && engine != Engine::Mysql { PartKind::Constraint } else { PartKind::Index };
+            // A large index takes a while to make, and a new name or comment does not need that.
+            let apart = |new: &Index| Index {
+                name: index.name.clone(),
+                details: IndexDetails {
+                    comment: match engine {
+                        Engine::Mysql => new.details.comment.clone(),
+                        _ => index.details.comment.clone(),
+                    },
+                    ..new.details.clone()
+                },
+                ..new.clone()
+            };
+            if let Some(place) = new.iter().position(|new| apart(new) == *index) {
+                let name = self.index_name(&old.name, new[place]);
+                let renamed = if name == index.name { Some(None) } else { rename(&index.name, &name, kind).map(Some) };
+                if let Some(renamed) = renamed {
+                    let new = new.remove(place);
+                    last.extend(renamed);
+                    let has_new_comment = new.details.comment != index.details.comment;
+                    last.extend(self.comment_on_index(engine, &old.name, new).filter(|_| has_new_comment));
+                    continue;
+                }
+            }
+            // A foreign key in MySQL always needs an index, so both changes have to be one there.
+            let same_name = new.iter().position(|new| engine == Engine::Mysql && new.name == index.name);
+            if let Some(place) = same_name.filter(|_| old_columns(index, old).all(is_kept)) {
+                let added = self.index_clause(engine, &old.name, new.remove(place));
+                last.push(format!("ALTER TABLE {table} DROP INDEX {}, ADD {added}", identifier(engine, &index.name)));
+                continue;
+            }
             statements.push(drop(&index.name, kind)?);
         }
         statements.extend(self.alter_columns(engine, old, &table)?);
-
-        for index in self.indexes.iter().filter(|index| !before.indexes.contains(index)) {
-            statements.push(self.create_index(engine, &old.name, index));
+        if self.key_name != before.key_name
+            && !primary_key(&self.infos()).is_empty()
+            && !self.has_new_key(old)
+            && !self.constraint_of_key(engine).is_empty()
+        {
+            statements.extend(rename(&before.key_name, &self.key_name, PartKind::Constraint));
         }
-        for key in self.foreign_keys.iter().filter(|key| !before.foreign_keys.contains(key)) {
+        statements.append(&mut last);
+
+        for index in new {
+            statements.push(match is_constraint(engine, index) {
+                true => format!("ALTER TABLE {table} ADD {}", self.unique(engine, index)),
+                false => self.create_index(engine, &old.name, index),
+            });
+            statements.extend(self.comment_on_index(engine, &old.name, index).filter(|_| has_comment(index)));
+        }
+        for check in new_checks {
+            statements.push(format!("ALTER TABLE {table} ADD {}", check_sql(engine, check)));
+        }
+        for key in new_keys {
             statements.push(format!("ALTER TABLE {table} ADD {}", foreign_key(engine, &self.schema, key)));
         }
         if self.comment != before.comment {
@@ -214,8 +310,7 @@ impl Design {
         let mut resizes = Vec::new();
 
         let (old_key, key) = (primary_key(&old.columns), primary_key(&infos));
-        let origins = self.columns.iter().filter(|column| column.info.primary_key).map(|c| c.origin.as_deref());
-        let key_changed = !origins.eq(old_key.iter().map(|name| Some(*name)));
+        let key_changed = self.has_new_key(old);
         if key_changed && !old_key.is_empty() {
             match (engine, primary_index(old)) {
                 (Engine::Cockroach, Some(_)) if key.is_empty() => {
@@ -309,7 +404,7 @@ impl Design {
         }
         if key_changed && !key.is_empty() {
             let drop = old_name.map(|name| format!("DROP CONSTRAINT {name}, ")).unwrap_or_default();
-            clauses.push(format!("{drop}ADD PRIMARY KEY ({})", names(engine, &key)));
+            clauses.push(format!("{drop}ADD {}", self.primary_key(engine, &key)));
         }
         clauses.append(&mut dropped);
 
@@ -322,20 +417,172 @@ impl Design {
         Ok(statements)
     }
 
-    pub(crate) fn create_index(&self, engine: Engine, table: &str, index: &Index) -> String {
-        let kind = if index.unique { "UNIQUE INDEX" } else { "INDEX" };
-        // A name gets quotes if it needs them. Anything else is SQL, such as `lower(email)`.
-        let find = |text: &str| self.columns.iter().find(|column| column.info.name.eq_ignore_ascii_case(text));
-        let (mut columns, mut name) = (Vec::new(), table.to_owned());
+    fn has_new_key(&self, old: &Table) -> bool {
+        let origins = self.columns.iter().filter(|column| column.info.primary_key).map(|c| c.origin.as_deref());
+        !origins.eq(primary_key(&old.columns).into_iter().map(Some))
+    }
+
+    /// `CONSTRAINT name `, or nothing where a primary key has no name of its own.
+    fn constraint_of_key(&self, engine: Engine) -> String {
+        let name = if engine.names_primary_keys() { self.key_name.as_str() } else { "" };
+        constraint(engine, name)
+    }
+
+    fn primary_key(&self, engine: Engine, columns: &[&str]) -> String {
+        format!("{}PRIMARY KEY ({})", self.constraint_of_key(engine), names(engine, columns))
+    }
+
+    fn column(&self, name: &str) -> Option<&str> {
+        let mut columns = self.columns.iter().map(|column| column.info.name.as_str());
+        columns.find(|column| column.eq_ignore_ascii_case(name))
+    }
+
+    /// A name gets quotes if it needs them. Anything else is SQL, such as `lower(email)`.
+    fn columns_sql(&self, engine: Engine, columns: &[String]) -> String {
+        let column = |text: &String| self.column(text).map_or_else(|| text.clone(), |name| identifier(engine, name));
+        columns.iter().map(column).collect::<Vec<_>>().join(", ")
+    }
+
+    fn index_name(&self, table: &str, index: &Index) -> String {
+        if !index.name.is_empty() {
+            return index.name.clone();
+        }
+        let mut name = table.to_owned();
         for text in &index.columns {
-            let column = find(text).map(|column| column.info.name.as_str());
-            columns.push(column.map_or_else(|| text.clone(), |column| identifier(engine, column)));
-            for word in column.unwrap_or(text).split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()) {
+            let words = self.column(text).unwrap_or(text).split(|c: char| !c.is_alphanumeric());
+            for word in words.filter(|word| !word.is_empty()) {
                 name = name + "_" + word;
             }
         }
-        let name = if index.name.is_empty() { name + "_idx" } else { index.name.clone() };
-        index_sql(engine, kind, &name, &self.schema, table, &columns)
+        name + "_idx"
+    }
+
+    /// `UNIQUE (…)`, which makes an index by itself.
+    pub(crate) fn unique(&self, engine: Engine, index: &Index) -> String {
+        // SQLite does not take the names back that it makes up.
+        let name = Some(index.name.as_str()).filter(|name| !name.starts_with("sqlite_autoindex_")).unwrap_or_default();
+        let method = spaced(&index.details.method);
+        let columns = self.columns_sql(engine, &index.columns);
+        let name = constraint(engine, name);
+        format!("{name}UNIQUE{method} ({columns}){}{}", self.include(engine, index), spaced(&index.details.options))
+    }
+
+    fn include(&self, engine: Engine, index: &Index) -> String {
+        match index.details.include.as_slice() {
+            [] => String::new(),
+            columns => format!(" INCLUDE ({})", self.columns_sql(engine, columns)),
+        }
+    }
+
+    pub(crate) fn create_index(&self, engine: Engine, table: &str, index: &Index) -> String {
+        let IndexText { kind, name, using, columns, rest } = self.index_text(engine, table, index);
+        index_sql(engine, &kind, &name, &self.schema, table, &using, &[columns]) + &rest
+    }
+
+    /// As in the `CREATE TABLE` of MySQL.
+    fn index_clause(&self, engine: Engine, table: &str, index: &Index) -> String {
+        let IndexText { kind, name, using, columns, rest } = self.index_text(engine, table, index);
+        format!("{kind} {} {using}({columns}){rest}", identifier(engine, &name))
+    }
+
+    fn index_text(&self, engine: Engine, table: &str, index: &Index) -> IndexText {
+        let details = &index.details;
+        let (mut kind, mut using) = (String::new(), String::new());
+        if index.unique {
+            kind += "UNIQUE ";
+        }
+        match details.method.as_str() {
+            "" => {}
+            method if is_access_method(engine, method) => using = format!("USING {method} "),
+            method => kind += &format!("{method} "),
+        }
+        let include = self.include(engine, index);
+        let options = spaced(&details.options);
+        let filter = if details.filter.is_empty() { String::new() } else { format!(" WHERE {}", details.filter) };
+        let rest = match engine {
+            // `CREATE INDEX` only takes the method behind the columns.
+            Engine::Mysql => {
+                let comment = format!(" COMMENT {}", text(engine, &details.comment));
+                let comment = if has_comment(index) { comment } else { String::new() };
+                format!("{}{options}{comment}", spaced(mem::take(&mut using).trim_end()))
+            }
+            Engine::SqlServer => include + &filter + &options,
+            _ => include + &options + &filter,
+        };
+        IndexText {
+            kind: kind + "INDEX",
+            name: self.index_name(table, index),
+            using,
+            columns: self.columns_sql(engine, &index.columns),
+            rest,
+        }
+    }
+
+    /// `None` where the index holds its comment, or can have none.
+    fn comment_on_index(&self, engine: Engine, table: &str, index: &Index) -> Option<String> {
+        let name = self.index_name(table, index);
+        let index_path = match engine {
+            Engine::Postgres => path(engine, &self.schema, &name),
+            Engine::Cockroach => format!("{}@{}", path(engine, &self.schema, table), identifier(engine, &name)),
+            _ => return None,
+        };
+        Some(format!("COMMENT ON INDEX {index_path} IS {}", comment_text(&index.details.comment)))
+    }
+}
+
+/// The pieces of `CREATE UNIQUE INDEX name ON table USING gin (columns) WHERE …`.
+struct IndexText {
+    kind: String,
+    name: String,
+    using: String,
+    columns: String,
+    rest: String,
+}
+
+/// What only one of the lists has.
+fn differences<'a, T: PartialEq>(old: &'a [T], new: &'a [T]) -> (Vec<&'a T>, Vec<&'a T>) {
+    let gone = old.iter().filter(|part| !new.contains(part)).collect();
+    (gone, new.iter().filter(|part| !old.contains(part)).collect())
+}
+
+/// Whether it is written as a constraint. In the others, a constraint and an index are the same.
+pub(crate) fn is_constraint(engine: Engine, index: &Index) -> bool {
+    index.constraint && engine.has_unique_constraints()
+}
+
+fn has_comment(index: &Index) -> bool {
+    !index.details.comment.is_empty()
+}
+
+fn old_columns<'a>(index: &'a Index, old: &'a Table) -> impl Iterator<Item = &'a String> {
+    let is_in = |name: &str| index.columns.iter().any(|text| text.split(['(', ' ']).next() == Some(name));
+    old.columns.iter().map(|column| &column.name).filter(move |name| is_in(name))
+}
+
+fn spaced(sql: &str) -> String {
+    if sql.is_empty() { String::new() } else { format!(" {sql}") }
+}
+
+/// `CONSTRAINT name `, or nothing without a name.
+fn constraint(engine: Engine, name: &str) -> String {
+    if name.is_empty() { String::new() } else { format!("CONSTRAINT {} ", identifier(engine, name)) }
+}
+
+/// Whether the method comes after `USING`. Others are part of what is created, as in `CREATE FULLTEXT INDEX`.
+fn is_access_method(engine: Engine, method: &str) -> bool {
+    match engine {
+        Engine::Postgres => true,
+        Engine::SqlServer => false,
+        _ => !["FULLTEXT", "SPATIAL", "VECTOR", "INVERTED"].contains(&method.to_uppercase().as_str()),
+    }
+}
+
+pub(crate) fn check_sql(engine: Engine, check: &Check) -> String {
+    let (name, options) = (constraint(engine, &check.name), spaced(&check.options));
+    match engine {
+        // `NOT FOR REPLICATION`
+        Engine::SqlServer => format!("{name}CHECK{options} ({})", check.condition),
+        _ => format!("{name}CHECK ({}){options}", check.condition),
     }
 }
 
@@ -346,6 +593,7 @@ pub(crate) fn index_sql(
     name: &str,
     schema: &str,
     table: &str,
+    using: &str,
     columns: &[String],
 ) -> String {
     let (name, table) = match engine {
@@ -353,7 +601,7 @@ pub(crate) fn index_sql(
         Engine::Sqlite => (path(engine, schema, name), identifier(engine, table)),
         _ => (identifier(engine, name), path(engine, schema, table)),
     };
-    format!("CREATE {kind} {name} ON {table} ({})", columns.join(", "))
+    format!("CREATE {kind} {name} ON {table} {using}({})", columns.join(", "))
 }
 
 pub(crate) fn alter_table(engine: Engine, table: &str, clauses: &[String]) -> Vec<String> {
@@ -541,10 +789,7 @@ pub(crate) fn postgres_changes(before: &ColumnInfo, info: &ColumnInfo) -> Vec<St
 pub(crate) fn foreign_key(engine: Engine, schema: &str, key: &ForeignKey) -> String {
     let columns: Vec<&str> = key.columns.iter().map(String::as_str).collect();
     let targets: Vec<&str> = key.target_columns.iter().map(String::as_str).collect();
-    let name = match key.name.as_str() {
-        "" => String::new(),
-        name => format!("CONSTRAINT {} ", identifier(engine, name)),
-    };
+    let name = constraint(engine, &key.name);
     let target = match engine {
         // There, a key always stays in its schema.
         Engine::Sqlite => identifier(engine, &key.target_table),
@@ -552,5 +797,22 @@ pub(crate) fn foreign_key(engine: Engine, schema: &str, key: &ForeignKey) -> Str
         _ => path(engine, &key.target_schema, &key.target_table),
     };
     let targets = if targets.is_empty() { String::new() } else { format!(" ({})", names(engine, &targets)) };
-    format!("{name}FOREIGN KEY ({}) REFERENCES {target}{targets}", names(engine, &columns))
+    format!("{name}FOREIGN KEY ({}) REFERENCES {target}{targets}{}", names(engine, &columns), rules(&key.rules))
+}
+
+fn rules(rules: &KeyRules) -> String {
+    // `MATCH FULL` comes before the others.
+    let is_match = rules.options.starts_with("MATCH ");
+    let end = rules.options.match_indices(' ').nth(1).map_or(rules.options.len(), |(place, _)| place);
+    let (first, rest) = rules.options.split_at(if is_match { end } else { 0 });
+    let on = |what: &str, change: OnChange| match change {
+        OnChange::NoAction => String::new(),
+        change => format!(" ON {what} {}", change.sql()),
+    };
+    let deferral = match rules.deferral {
+        Deferral::Never => "",
+        deferral => deferral.sql(),
+    };
+    let changes = on("DELETE", rules.on_delete) + &on("UPDATE", rules.on_update);
+    format!("{}{changes}{}{}", spaced(first), spaced(deferral), spaced(rest.trim()))
 }

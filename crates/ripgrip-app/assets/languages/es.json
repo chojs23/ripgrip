@@ -768,7 +768,6 @@
     "Remove Column": "Quitar columna",
     "Index Columns {number}": "Columnas del índice {number}",
     "Index Name {number}": "Nombre del índice {number}",
-    "Unique": "Único",
     "Remove Index": "Quitar índice",
     "Key Columns {number}": "Columnas de la clave {number}",
     "refers to": "referencia a",
@@ -1627,7 +1626,25 @@
     "Copy Full Name": "Copiar nombre completo",
     "Copy Full Names": "Copiar nombres completos",
     "Unknown SSH Server": "Servidor SSH desconocido",
-    "Connect": "Conectar"
+    "Connect": "Conectar",
+    "Checks": "Restricciones CHECK",
+    "Add Check": "Añadir restricción CHECK",
+    "Remove Check": "Quitar restricción CHECK",
+    "Check Name {number}": "Nombre de la restricción CHECK {number}",
+    "Condition {number}": "Condición {number}",
+    "condition, such as: price > 0": "condición, p. ej.: price > 0",
+    "Unique Index": "Índice único",
+    "Unique Key": "Clave única",
+    "Kind of Index {number}": "Clase de índice {number}",
+    "Type of Index {number}": "Tipo de índice {number}",
+    "Options of Index {number}": "Opciones del índice {number}",
+    "Included Columns {number}": "Columnas incluidas {number}",
+    "Index Condition {number}": "Condición del índice {number}",
+    "Index Comment {number}": "Comentario del índice {number}",
+    "Key Name {number}": "Nombre de la clave {number}",
+    "Time of the Check {number}": "Momento de la comprobación {number}",
+    "Primary Key Name": "Nombre de la clave primaria",
+    "Index": "Índice"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",
@@ -2220,6 +2237,7 @@
     "{column} needs a value": "{column} necesita un valor",
     "The table {table} does not exist": "La tabla {table} no existe",
     "Disconnected": "Desconectado",
-    "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH: {name} aún no es un servidor conocido. Huella de su clave: {fingerprint}"
+    "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH: {name} aún no es un servidor conocido. Huella de su clave: {fingerprint}",
+    "Write the condition of the check": "Escriba la condición de la restricción CHECK"
   }
 }

@@ -4,12 +4,16 @@
 //! [`enter`] goes inside. Owners and rights are left out: they belong to one server.
 
 mod cockroach;
+mod details;
 mod mssql;
 mod mysql;
 mod postgres;
 mod sqlite;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+
+pub use details::Details;
+pub(crate) use details::read_check;
 
 use ripgrip_sql::{Dialect, Token, TokenKind, tokenize, unquote};
 

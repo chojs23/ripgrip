@@ -32,6 +32,7 @@ fn catalog(engine: Engine) -> Catalog {
         columns,
         indexes: Vec::new(),
         foreign_keys: Vec::new(),
+        checks: Vec::new(),
         virtual_keys: Vec::new(),
     };
     let schema = Schema { name: "shop".into(), tables: vec![table], routines: Vec::new() };
@@ -202,6 +203,7 @@ fn knows_what_a_truncate_empties_as_well() {
             target_schema: "shop".into(),
             target_table: target.into(),
             target_columns: Vec::new(),
+            ..ForeignKey::default()
         };
         Table { name: name.into(), foreign_keys: vec![key], ..orders.clone() }
     };

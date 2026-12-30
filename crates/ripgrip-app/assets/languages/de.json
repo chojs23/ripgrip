@@ -768,7 +768,6 @@
     "Remove Column": "Spalte entfernen",
     "Index Columns {number}": "Indexspalten {number}",
     "Index Name {number}": "Indexname {number}",
-    "Unique": "Eindeutig",
     "Remove Index": "Index entfernen",
     "Key Columns {number}": "Schlüsselspalten {number}",
     "refers to": "verweist auf",
@@ -1627,7 +1626,25 @@
     "Copy Full Name": "Vollständigen Namen kopieren",
     "Copy Full Names": "Vollständige Namen kopieren",
     "Unknown SSH Server": "Unbekannter SSH-Server",
-    "Connect": "Verbinden"
+    "Connect": "Verbinden",
+    "Checks": "Prüfregeln",
+    "Add Check": "Prüfregel hinzufügen",
+    "Remove Check": "Prüfregel entfernen",
+    "Check Name {number}": "Name der Prüfregel {number}",
+    "Condition {number}": "Bedingung {number}",
+    "condition, such as: price > 0": "Bedingung, z. B. price > 0",
+    "Unique Index": "Eindeutiger Index",
+    "Unique Key": "Eindeutiger Schlüssel",
+    "Kind of Index {number}": "Art des Index {number}",
+    "Type of Index {number}": "Typ des Index {number}",
+    "Options of Index {number}": "Optionen des Index {number}",
+    "Included Columns {number}": "Zusätzliche Spalten {number}",
+    "Index Condition {number}": "Bedingung des Index {number}",
+    "Index Comment {number}": "Kommentar des Index {number}",
+    "Key Name {number}": "Name des Schlüssels {number}",
+    "Time of the Check {number}": "Zeitpunkt der Prüfung {number}",
+    "Primary Key Name": "Name des Primärschlüssels",
+    "Index": "Index"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",
@@ -2220,6 +2237,7 @@
     "{column} needs a value": "{column} braucht einen Wert",
     "The table {table} does not exist": "Es gibt keine Tabelle {table}",
     "Disconnected": "Getrennt",
-    "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH: {name} ist noch nicht bekannt. Fingerabdruck des Schlüssels: {fingerprint}"
+    "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH: {name} ist noch nicht bekannt. Fingerabdruck des Schlüssels: {fingerprint}",
+    "Write the condition of the check": "Geben Sie die Bedingung der Prüfregel ein"
   }
 }

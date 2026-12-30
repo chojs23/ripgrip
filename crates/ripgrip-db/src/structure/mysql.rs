@@ -95,7 +95,7 @@ fn default_of(clause: &str) -> Option<String> {
 }
 
 /// Foreign keys are taken out, as the other table may not be there yet.
-fn table(name: String, sql: &str) -> Object {
+pub(super) fn table(name: String, sql: &str) -> Object {
     let Some((clauses, options)) = take_apart(sql, DIALECT) else {
         return Object::new(Kind::Table, name, sql.to_owned());
     };
@@ -118,7 +118,7 @@ fn table(name: String, sql: &str) -> Object {
 
 /// MySQL writes what older versions do not know as `/*!50100 PARTITION BY … */`, and the
 /// lexer takes that for a comment.
-fn without_versions(sql: &str) -> String {
+pub(super) fn without_versions(sql: &str) -> String {
     let mut plain = String::new();
     for token in tokenize(sql, DIALECT) {
         let text = &sql[token.range()];

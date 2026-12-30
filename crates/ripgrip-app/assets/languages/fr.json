@@ -768,7 +768,6 @@
     "Remove Column": "Retirer la colonne",
     "Index Columns {number}": "Colonnes de l'index {number}",
     "Index Name {number}": "Nom de l'index {number}",
-    "Unique": "Unique",
     "Remove Index": "Retirer l'index",
     "Key Columns {number}": "Colonnes de la clé {number}",
     "refers to": "référence",
@@ -1627,7 +1626,25 @@
     "Copy Full Name": "Copier le nom complet",
     "Copy Full Names": "Copier les noms complets",
     "Unknown SSH Server": "Serveur SSH inconnu",
-    "Connect": "Se connecter"
+    "Connect": "Se connecter",
+    "Checks": "Contraintes CHECK",
+    "Add Check": "Ajouter une contrainte CHECK",
+    "Remove Check": "Retirer la contrainte CHECK",
+    "Check Name {number}": "Nom de la contrainte CHECK {number}",
+    "Condition {number}": "Condition {number}",
+    "condition, such as: price > 0": "condition, par ex. : price > 0",
+    "Unique Index": "Index unique",
+    "Unique Key": "Clé unique",
+    "Kind of Index {number}": "Genre d’index {number}",
+    "Type of Index {number}": "Type d’index {number}",
+    "Options of Index {number}": "Options de l’index {number}",
+    "Included Columns {number}": "Colonnes incluses {number}",
+    "Index Condition {number}": "Condition de l’index {number}",
+    "Index Comment {number}": "Commentaire de l’index {number}",
+    "Key Name {number}": "Nom de la clé {number}",
+    "Time of the Check {number}": "Moment du contrôle {number}",
+    "Primary Key Name": "Nom de la clé primaire",
+    "Index": "Index"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",
@@ -2220,6 +2237,7 @@
     "{column} needs a value": "{column} a besoin d'une valeur",
     "The table {table} does not exist": "La table {table} n'existe pas",
     "Disconnected": "Déconnecté",
-    "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH : {name} n'est pas encore connu. Empreinte de sa clé : {fingerprint}"
+    "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH : {name} n'est pas encore connu. Empreinte de sa clé : {fingerprint}",
+    "Write the condition of the check": "Saisissez la condition de la contrainte CHECK"
   }
 }

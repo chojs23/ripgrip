@@ -231,7 +231,7 @@ pub fn create_indexes(
             count += 1;
         };
         let columns: Vec<_> = columns.iter().map(|column| identifier(engine, column)).collect();
-        statements.push(index_sql(engine, kind, &name, schema, table, &columns));
+        statements.push(index_sql(engine, kind, &name, schema, table, "", &columns));
     }
     statements
 }

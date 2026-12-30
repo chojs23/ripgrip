@@ -13,9 +13,9 @@ use std::{
 
 use ripgrip_db::{
     Catalog, Charset, Collector, Column, ColumnInfo, Console, Credentials, CsvStyle, DataSource, DbError, DbObject,
-    Engine, ErrorKind, Finish, ForeignKey, Index, Language, LineBreak, ObjectKind, Outcome, Reader, ResultSet,
-    RoutineKind, Session, Settings, ShownSchemas, SqlLog, Ssh, Store, Submitted, TableKind, TextFormat, TlsFiles,
-    TlsMode, Tunnels, Value, ValueKind, VirtualKeys, Window,
+    Deferral, Engine, ErrorKind, Finish, ForeignKey, Index, KeyRules, Language, LineBreak, ObjectKind, OnChange,
+    Outcome, Reader, ResultSet, RoutineKind, Session, Settings, ShownSchemas, SqlLog, Ssh, Store, Submitted, TableKind,
+    TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind, VirtualKeys, Window,
     change::{self, Item, PartKind},
     checkup::{self, Check, Finding},
     choices::ChoicesFrom,
@@ -1220,6 +1220,7 @@ async fn a_virtual_foreign_key_leads_from_a_number_to_a_text() {
             target_schema: schema.clone(),
             target_table: "a".into(),
             target_columns: vec!["code".into()],
+            ..ForeignKey::default()
         };
         let keys = VirtualKeys::from([(schema, [("b".to_owned(), vec![key])].into())]);
         catalog.set_virtual_keys(&keys);
@@ -1661,21 +1662,15 @@ async fn creates_and_changes_a_table(server: Server) {
             state,
             column("Seen at", if engine == Engine::SqlServer { "datetime2" } else { "timestamp" }),
         ],
-        indexes: vec![Index {
-            name: String::new(),
-            unique: false,
-            constraint: false,
-            partial: false,
-            columns: vec!["state".into(), "seen at".into()],
-        }],
+        indexes: vec![Index { columns: vec!["state".into(), "seen at".into()], ..Index::default() }],
         foreign_keys: vec![ForeignKey {
             name: "visits_customer".into(),
             columns: vec!["customer_id".into()],
-            target_schema: String::new(),
             target_table: "customers".into(),
             target_columns: vec!["id".into()],
+            ..ForeignKey::default()
         }],
-        comment: String::new(),
+        ..Design::default()
     };
     session.execute(&design.create(engine).unwrap()).await.unwrap();
     run(&mut session, "INSERT INTO visits (customer_id) VALUES (1)").await;
@@ -1720,6 +1715,121 @@ async fn creates_and_changes_a_table(server: Server) {
 
     // Then there is nothing left to do.
     assert!(Design::of(&fixture.schema, &new).alter(engine, &new).is_err());
+}
+
+async fn changes_the_rules_of_a_table(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.shop().await;
+    let column = |name: &str, type_name: &str| DesignedColumn {
+        origin: None,
+        info: ColumnInfo { name: name.into(), type_name: type_name.into(), not_null: true, ..ColumnInfo::default() },
+    };
+    let index = |name: &str, columns: &[&str]| Index {
+        name: name.into(),
+        columns: columns.iter().map(|column| (*column).to_owned()).collect(),
+        ..Index::default()
+    };
+    let mut design = Design {
+        schema: fixture.schema.clone(),
+        name: "visits".into(),
+        columns: vec![column("id", "int"), column("customer_id", "int"), column("Code", "varchar(20)")],
+        key_name: "visits_key".into(),
+        indexes: vec![
+            index("by_customer", &["customer_id"]),
+            Index { unique: true, constraint: true, ..index("one_code", &["Code"]) },
+        ],
+        foreign_keys: vec![ForeignKey {
+            name: "visits_customer".into(),
+            columns: vec!["customer_id".into()],
+            target_table: "customers".into(),
+            target_columns: vec!["id".into()],
+            rules: KeyRules { on_delete: OnChange::Cascade, ..KeyRules::default() },
+            ..ForeignKey::default()
+        }],
+        checks: vec![ripgrip_db::Check { name: "real_id".into(), condition: "id > 0".into(), ..Default::default() }],
+        ..Design::default()
+    };
+    design.columns[0].info.primary_key = true;
+    session.execute(&design.create(engine).unwrap()).await.unwrap();
+
+    let read = async |session: &mut Session| {
+        let catalog = session.introspect().await.unwrap();
+        let table = catalog.table(Some(&fixture.schema), "visits").unwrap().1.clone();
+        session.details(&fixture.schema, table).await.unwrap()
+    };
+    let old = read(&mut session).await;
+    assert_eq!(old.fixed, [""; 0]);
+    let mut next = Design::of(&fixture.schema, &old.table);
+    assert!(next.alter(engine, &old.table).is_err_and(|error| error == "Nothing has changed yet"));
+    assert_eq!(next.foreign_keys[0].rules.on_delete, OnChange::Cascade);
+    // Each server lays out a condition in its own way.
+    let plain = |condition: &str| condition.replace([' ', '(', ')'], "");
+    assert!(plain(&next.checks[0].condition).starts_with("id>0"), "{:?}", next.checks);
+
+    if engine.names_primary_keys() {
+        assert_eq!(next.key_name, "visits_key");
+        next.key_name = "visits_id".into();
+    }
+    next.columns[2].info.name = "label".into();
+    let by_customer = next.indexes.iter_mut().find(|index| index.name == "by_customer").unwrap();
+    by_customer.columns = vec!["customer_id DESC".into(), "id".into()];
+    if engine.can_include_columns() {
+        by_customer.details.include = vec!["label".into()];
+    }
+    if engine.has_partial_indexes() {
+        by_customer.details.filter = "id > 1".into();
+    }
+    if engine.has_index_comments() {
+        by_customer.details.comment = "who's here".into();
+    }
+    let changed = by_customer.clone();
+    next.foreign_keys[0].rules =
+        KeyRules { on_delete: OnChange::NoAction, on_update: OnChange::Cascade, ..KeyRules::default() };
+    if engine.can_defer_keys() {
+        next.foreign_keys[0].rules.deferral = Deferral::Deferred;
+    }
+    next.checks[0].condition = "id > 10".into();
+    next.checks.push(ripgrip_db::Check {
+        name: "has_label".into(),
+        condition: "label <> ''".into(),
+        ..Default::default()
+    });
+    let statements = match next.needs_rebuild(&old.table) && engine == Engine::Sqlite {
+        true => next.rebuild(&old.table, old.stored.as_ref().unwrap()),
+        false => next.alter(engine, &old.table),
+    };
+    session.execute(&statements.unwrap()).await.unwrap();
+
+    let new = read(&mut session).await;
+    let found = Design::of(&fixture.schema, &new.table);
+    let by_customer = found.indexes.iter().find(|index| index.name == "by_customer").unwrap();
+    assert_eq!(by_customer.columns, changed.columns);
+    assert_eq!(by_customer.details.include, changed.details.include);
+    assert!(plain(&by_customer.details.filter).starts_with(&plain(&changed.details.filter)), "{by_customer:?}");
+    assert_eq!(by_customer.details.comment, changed.details.comment);
+    assert_eq!(found.key_name, next.key_name);
+    assert_eq!(found.foreign_keys[0].rules, next.foreign_keys[0].rules);
+    let one_code = found.indexes.iter().find(|index| index.name == "one_code").unwrap();
+    assert_eq!((one_code.unique, one_code.columns.as_slice()), (true, ["label".to_owned()].as_slice()));
+
+    let error = async |session: &mut Session, sql: &str| session.execute(&[sql.to_owned()]).await.is_err();
+    run(&mut session, "INSERT INTO visits VALUES (11, 1, 'a')").await;
+    assert!(error(&mut session, "INSERT INTO visits VALUES (9, 1, 'b')").await);
+    assert!(error(&mut session, "INSERT INTO visits VALUES (12, 1, '')").await);
+    assert!(error(&mut session, "INSERT INTO visits VALUES (13, 1, 'a')").await);
+
+    // All of them can go away again.
+    let mut last = found.clone();
+    last.indexes.clear();
+    last.foreign_keys.clear();
+    last.checks.clear();
+    let statements = match last.needs_rebuild(&new.table) && engine == Engine::Sqlite {
+        true => last.rebuild(&new.table, new.stored.as_ref().unwrap()),
+        false => last.alter(engine, &new.table),
+    };
+    session.execute(&statements.unwrap()).await.unwrap();
+    run(&mut session, "INSERT INTO visits VALUES (9, 77, '')").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -3654,6 +3764,7 @@ for_each_engine!(
     summarizes_the_values_of_a_column,
     offers_what_can_stand_in_a_column,
     creates_and_changes_a_table,
+    changes_the_rules_of_a_table,
     copies_a_table_to_another_database,
     copies_a_result_to_another_database,
     dumps_a_schema_and_restores_it,

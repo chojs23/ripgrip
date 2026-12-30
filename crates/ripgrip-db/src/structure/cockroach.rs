@@ -95,7 +95,7 @@ impl Session {
         Ok(statements)
     }
 
-    async fn created(&mut self, what: &str) -> Result<Option<String>> {
+    pub(super) async fn created(&mut self, what: &str) -> Result<Option<String>> {
         Ok(self.rows(&format!("SHOW CREATE {what}")).await?.first().map(|row| text(row, 1)))
     }
 
@@ -198,7 +198,7 @@ fn is_added(column: &Part) -> bool {
     is_hidden && (numbers_rows || column.name.starts_with("crdb_internal_"))
 }
 
-fn table(name: String, sql: &str) -> Object {
+pub(super) fn table(name: String, sql: &str) -> Object {
     let mut statements = split(sql, DIALECT).into_iter().map(|statement| &sql[statement.range]);
     let create = statements.next().unwrap_or_default();
     let Some((clauses, options)) = take_apart(create, DIALECT) else {

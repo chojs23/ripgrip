@@ -768,7 +768,6 @@
     "Remove Column": "移除列",
     "Index Columns {number}": "索引列 {number}",
     "Index Name {number}": "索引名称 {number}",
-    "Unique": "唯一",
     "Remove Index": "移除索引",
     "Key Columns {number}": "键列 {number}",
     "refers to": "引用",
@@ -1627,7 +1626,25 @@
     "Copy Full Name": "复制完整名称",
     "Copy Full Names": "复制完整名称",
     "Unknown SSH Server": "未知的 SSH 服务器",
-    "Connect": "连接"
+    "Connect": "连接",
+    "Checks": "检查约束",
+    "Add Check": "添加检查约束",
+    "Remove Check": "移除检查约束",
+    "Check Name {number}": "检查约束名称 {number}",
+    "Condition {number}": "条件 {number}",
+    "condition, such as: price > 0": "条件，例如：price > 0",
+    "Unique Index": "唯一索引",
+    "Unique Key": "唯一键",
+    "Kind of Index {number}": "索引类别 {number}",
+    "Type of Index {number}": "索引类型 {number}",
+    "Options of Index {number}": "索引选项 {number}",
+    "Included Columns {number}": "包含列 {number}",
+    "Index Condition {number}": "索引条件 {number}",
+    "Index Comment {number}": "索引注释 {number}",
+    "Key Name {number}": "键名称 {number}",
+    "Time of the Check {number}": "检查时机 {number}",
+    "Primary Key Name": "主键名称",
+    "Index": "索引"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
@@ -2220,6 +2237,7 @@
     "{column} needs a value": "{column} 需要一个值",
     "The table {table} does not exist": "表 {table} 不存在",
     "Disconnected": "已断开连接",
-    "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH：首次连接 {name}。服务器密钥的指纹：{fingerprint}"
+    "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH：首次连接 {name}。服务器密钥的指纹：{fingerprint}",
+    "Write the condition of the check": "请输入检查约束的条件"
   }
 }

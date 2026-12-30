@@ -35,6 +35,7 @@ mod row_colors;
 mod sources;
 mod splits;
 mod summary;
+mod table_rules;
 mod tasks;
 mod undo;
 mod virtual_keys;

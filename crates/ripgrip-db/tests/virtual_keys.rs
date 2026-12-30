@@ -33,6 +33,7 @@ fn latest_order() -> VirtualKeys {
         target_schema: "main".into(),
         target_table: "orders".into(),
         target_columns: vec!["id".into()],
+        ..ForeignKey::default()
     };
     VirtualKeys::from([("main".into(), [("people".into(), vec![key])].into())])
 }

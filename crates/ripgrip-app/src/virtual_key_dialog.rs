@@ -204,6 +204,7 @@ impl VirtualKeyDialog {
             target_schema: schema.name.clone(),
             target_table: target.name.clone(),
             target_columns,
+            ..ForeignKey::default()
         };
         match own.relations().any(|known| known.is_like(&key)) {
             true => Err(Some(tr!("This foreign key is there already").into())),

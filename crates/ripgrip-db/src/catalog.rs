@@ -56,6 +56,8 @@ pub struct Table {
     pub columns: Vec<ColumnInfo>,
     pub indexes: Vec<Index>,
     pub foreign_keys: Vec<ForeignKey>,
+    /// Empty in a catalog. See [`Session::details`](crate::Session::details).
+    pub checks: Vec<Check>,
     /// Those that only the user knows. The database does not have them, so nothing that writes or compares structure
     /// may use them. [`Self::relations`] is for everything that only reads.
     pub virtual_keys: Vec<ForeignKey>,
@@ -120,7 +122,7 @@ impl ColumnInfo {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Index {
     pub name: String,
     pub unique: bool,
@@ -129,15 +131,99 @@ pub struct Index {
     /// Only holds some of the rows, or only the start of a text.
     pub partial: bool,
     pub columns: Vec<String>,
+    /// Empty in a catalog. See [`Session::details`](crate::Session::details).
+    pub details: IndexDetails,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// What takes a look at the definition of an index.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct IndexDetails {
+    /// Such as `gin` or `CLUSTERED`. Empty for the usual kind.
+    pub method: String,
+    /// Columns whose values are only stored with the others.
+    pub include: Vec<String>,
+    /// Which rows are in it, as SQL.
+    pub filter: String,
+    /// The rest of its definition.
+    pub options: String,
+    pub comment: String,
+}
+
+/// A condition for every row.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Check {
+    pub name: String,
+    pub condition: String,
+    /// Such as `NOT VALID`.
+    pub options: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ForeignKey {
     pub name: String,
     pub columns: Vec<String>,
     pub target_schema: String,
     pub target_table: String,
     pub target_columns: Vec<String>,
+    /// The usual ones in a catalog. See [`Session::details`](crate::Session::details).
+    #[serde(skip)]
+    pub rules: KeyRules,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub struct KeyRules {
+    pub on_delete: OnChange,
+    pub on_update: OnChange,
+    pub deferral: Deferral,
+    /// The rest of its definition, such as `MATCH FULL`.
+    pub options: String,
+}
+
+/// What happens to a row when the one that it refers to goes away or gets another key.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum OnChange {
+    #[default]
+    NoAction,
+    Restrict,
+    Cascade,
+    SetNull,
+    SetDefault,
+}
+
+impl OnChange {
+    pub const ALL: [Self; 5] = [Self::NoAction, Self::Restrict, Self::Cascade, Self::SetNull, Self::SetDefault];
+
+    pub fn sql(self) -> &'static str {
+        match self {
+            Self::NoAction => "NO ACTION",
+            Self::Restrict => "RESTRICT",
+            Self::Cascade => "CASCADE",
+            Self::SetNull => "SET NULL",
+            Self::SetDefault => "SET DEFAULT",
+        }
+    }
+}
+
+/// When a foreign key is checked.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Deferral {
+    #[default]
+    Never,
+    /// With each statement, but a transaction can wait until it ends.
+    Immediate,
+    Deferred,
+}
+
+impl Deferral {
+    pub const ALL: [Self; 3] = [Self::Never, Self::Immediate, Self::Deferred];
+
+    pub fn sql(self) -> &'static str {
+        match self {
+            Self::Never => "NOT DEFERRABLE",
+            Self::Immediate => "DEFERRABLE",
+            Self::Deferred => "DEFERRABLE INITIALLY DEFERRED",
+        }
+    }
 }
 
 impl ForeignKey {
@@ -366,6 +452,7 @@ impl Assembler {
                 columns: Vec::new(),
                 indexes: Vec::new(),
                 foreign_keys: Vec::new(),
+                checks: Vec::new(),
                 virtual_keys: Vec::new(),
             });
         }
@@ -435,7 +522,7 @@ impl Assembler {
             // The rows of one index follow each other, one per column.
             if table.indexes.last().is_none_or(|i| i.name != name) {
                 let (unique, constraint) = (flag(row, 3), flag(row, 5));
-                table.indexes.push(Index { name, unique, constraint, partial: false, columns: Vec::new() });
+                table.indexes.push(Index { name, unique, constraint, ..Index::default() });
             }
             let index = table.indexes.last_mut().expect("just pushed");
             index.partial |= flag(row, 6);
@@ -450,10 +537,9 @@ impl Assembler {
             if table.foreign_keys.last().is_none_or(|k| k.name != name) {
                 table.foreign_keys.push(ForeignKey {
                     name,
-                    columns: Vec::new(),
                     target_schema: text(row, 4),
                     target_table: text(row, 5),
-                    target_columns: Vec::new(),
+                    ..ForeignKey::default()
                 });
             }
             let key = table.foreign_keys.last_mut().expect("just pushed");

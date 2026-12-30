@@ -36,7 +36,8 @@ use super::{
     maybe_saved, patience,
 };
 use crate::{
-    Catalog, ColumnInfo, DataSource, DbError, ErrorKind, Index, ProxyLogin, Result, Schema, Table, TableKind, Window,
+    Catalog, ColumnInfo, DataSource, DbError, ErrorKind, Index, IndexDetails, ProxyLogin, Result, Schema, Table,
+    TableKind, Window,
     aws::{self, failed},
 };
 
@@ -409,6 +410,7 @@ fn table(name: &str, found: &TableDescription) -> Table {
         constraint: false,
         partial: projection.and_then(Projection::projection_type).is_some_and(|kind| *kind != ProjectionType::All),
         columns: key_names(key),
+        details: IndexDetails::default(),
     };
     let global = found.global_secondary_indexes().iter();
     let local = found.local_secondary_indexes().iter();
@@ -422,6 +424,7 @@ fn table(name: &str, found: &TableDescription) -> Table {
             .chain(local.map(|found| index(found.index_name(), found.key_schema(), found.projection())))
             .collect(),
         foreign_keys: Vec::new(),
+        checks: Vec::new(),
         virtual_keys: Vec::new(),
     }
 }

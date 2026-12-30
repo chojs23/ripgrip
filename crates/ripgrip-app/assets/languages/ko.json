@@ -768,7 +768,6 @@
     "Remove Column": "컬럼 제거",
     "Index Columns {number}": "인덱스 컬럼 {number}",
     "Index Name {number}": "인덱스 이름 {number}",
-    "Unique": "고유",
     "Remove Index": "인덱스 제거",
     "Key Columns {number}": "키 컬럼 {number}",
     "refers to": "참조:",
@@ -1627,7 +1626,25 @@
     "Copy Full Name": "전체 이름 복사",
     "Copy Full Names": "전체 이름 복사",
     "Unknown SSH Server": "처음 연결하는 SSH 서버",
-    "Connect": "연결"
+    "Connect": "연결",
+    "Checks": "체크",
+    "Add Check": "체크 추가",
+    "Remove Check": "체크 삭제",
+    "Check Name {number}": "체크 이름 {number}",
+    "Condition {number}": "조건 {number}",
+    "condition, such as: price > 0": "조건, 예: price > 0",
+    "Unique Index": "고유 인덱스",
+    "Unique Key": "고유 키",
+    "Kind of Index {number}": "인덱스 종류 {number}",
+    "Type of Index {number}": "인덱스 유형 {number}",
+    "Options of Index {number}": "인덱스 옵션 {number}",
+    "Included Columns {number}": "포함 컬럼 {number}",
+    "Index Condition {number}": "인덱스 조건 {number}",
+    "Index Comment {number}": "인덱스 설명 {number}",
+    "Key Name {number}": "키 이름 {number}",
+    "Time of the Check {number}": "검사 시점 {number}",
+    "Primary Key Name": "기본 키 이름",
+    "Index": "인덱스"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
@@ -2220,6 +2237,7 @@
     "{column} needs a value": "{column}에 넣을 값을 입력하세요",
     "The table {table} does not exist": "{table} 테이블이 없습니다",
     "Disconnected": "연결을 끊었습니다",
-    "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH: {name} 서버는 처음 연결합니다. 서버 키의 지문: {fingerprint}"
+    "SSH: {name} is not known yet. The fingerprint of its key is {fingerprint}": "SSH: {name} 서버는 처음 연결합니다. 서버 키의 지문: {fingerprint}",
+    "Write the condition of the check": "체크의 조건을 입력하세요"
   }
 }

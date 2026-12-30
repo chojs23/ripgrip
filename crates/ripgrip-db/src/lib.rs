@@ -122,7 +122,10 @@ mod versions;
 
 pub use askpass::answer_ssh;
 pub use bookmarks::{Bookmark, MarkedLine, sort_bookmarks};
-pub use catalog::{Catalog, ColumnInfo, ForeignKey, Index, Routine, RoutineKind, Schema, Table, TableKind};
+pub use catalog::{
+    Catalog, Check, ColumnInfo, Deferral, ForeignKey, Index, IndexDetails, KeyRules, OnChange, Routine, RoutineKind,
+    Schema, Table, TableKind,
+};
 pub use csv_style::CsvStyle;
 pub use ddl::{DbObject, ObjectKind, as_script};
 pub use display::{Dates, Digits, Display, Nulls};

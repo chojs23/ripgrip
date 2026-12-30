@@ -40,6 +40,8 @@ impl TableCopy {
         let mut design = Design::of(&to.schema, table);
         design.name = to.table.clone();
         design.foreign_keys.clear();
+        design.checks.clear();
+        design.key_name.clear();
         let keys: Vec<String> =
             design.columns.iter().filter(|c| c.info.primary_key).map(|c| c.info.name.clone()).collect();
         let indexed: Vec<&String> = table.indexes.iter().flat_map(|index| &index.columns).collect();
@@ -60,6 +62,7 @@ impl TableCopy {
             if !same_names {
                 index.name.clear();
             }
+            index.constraint = false;
             let fits = |name: &String| {
                 let column = infos.iter().find(|info| info.name == *name);
                 // MySQL only indexes the start of a long text, and wants to know how much.

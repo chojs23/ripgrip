@@ -145,6 +145,7 @@ impl Connection {
                 columns,
                 indexes: indexes.iter().map(index_of).collect(),
                 foreign_keys: Vec::new(),
+                checks: Vec::new(),
                 virtual_keys: Vec::new(),
             };
             tables.push((index, database, table));
@@ -290,5 +291,6 @@ fn index_of(found: &Document) -> Index {
         partial: found.contains_key("partialFilterExpression") || found.get_bool("sparse").unwrap_or_default(),
         columns: found.get_document("key").map(|key| key.keys().cloned().collect()).unwrap_or_default(),
         name,
+        ..Index::default()
     }
 }
