@@ -23,9 +23,9 @@ use std::{
 use futures_util::FutureExt as _;
 use gpui_kit::{App, AppContext as _, Context, Entity, Task, Window as UiWindow};
 use ripgrip_db::{
-    Canceller, Catalog, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, LogEntry, LogStep,
-    MemorySecrets, Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog, Store,
-    Submitted, Table, Times, Tunnels, VirtualKeys, Wanted, Window,
+    Canceller, Catalog, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, Isolation, LogEntry,
+    LogStep, MemorySecrets, Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog,
+    Store, Submitted, Table, Times, Tunnels, VirtualKeys, Wanted, Window,
     change::ModuleText,
     channels::Heard,
     checkup::Checkup,
@@ -498,6 +498,7 @@ impl Backend {
             loss: None,
             reached: 0,
             manual: false,
+            isolation: source.isolation,
             schema: None,
             events: sender,
             writer: journal.read(cx).writer(source, stopper.clone()),
@@ -734,6 +735,8 @@ pub enum Command {
         path: PathBuf,
     },
     SetManual(bool),
+    /// How much the transactions see of others, and `None` for what the server does by itself.
+    SetIsolation(Option<Isolation>),
     SetTimes(Times),
     /// Chooses what names without a schema mean, also for the next connection. `None` is where a session starts.
     SetSchema(Option<String>),
@@ -1027,6 +1030,7 @@ struct Actor {
     /// The statement of the command that runs now, or that has run last.
     reached: usize,
     manual: bool,
+    isolation: Option<Isolation>,
     /// The one to enter after connecting.
     schema: Option<String>,
     stopper: Stopper,
@@ -1282,6 +1286,17 @@ impl Actor {
                     Some(session) => session.set_manual(manual).await,
                     None => Ok(()),
                 };
+                self.emit_transaction(result);
+            }
+            Command::SetIsolation(isolation) => {
+                let result = match &mut self.session {
+                    Some(session) => session.set_isolation(isolation).await,
+                    None => Ok(()),
+                };
+                // The next session would not start with one that the server refuses.
+                if !result.as_ref().is_err_and(|error| error.kind == ErrorKind::Query) {
+                    self.isolation = isolation;
+                }
                 self.emit_transaction(result);
             }
             Command::SetTimes(times) => self.source.times = times,
@@ -1702,6 +1717,9 @@ impl Actor {
                     self.emit(Event::Schema(Ok(None)));
                 }
                 return Err(error);
+            }
+            if self.isolation != self.source.isolation {
+                session.set_isolation(self.isolation).await?;
             }
             if self.manual {
                 session.set_manual(true).await?;

@@ -8,7 +8,7 @@
 
 use std::{borrow::Cow, cell::Cell, collections::HashMap, fmt::Display, sync::LazyLock};
 
-use ripgrip_db::Language;
+use ripgrip_db::{Isolation, Language};
 use serde::Deserialize;
 
 /// Between the word for one and the word for several.
@@ -158,6 +158,11 @@ pub fn fill(text: &str, values: &[(&str, &dyn Display)]) -> String {
         }
     }
     filled + rest
+}
+
+/// The levels have the names of SQL in every language.
+pub fn isolation_label(level: Option<Isolation>) -> &'static str {
+    level.map_or_else(|| tr!("Default"), Isolation::label)
 }
 
 /// "30 s", "5 min", "2 h", for times that the user has chosen.

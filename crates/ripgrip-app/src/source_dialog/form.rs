@@ -22,7 +22,7 @@ use super::{Confirmed, ask_about_key, color_name, row};
 use crate::{
     backend::{Backend, Tested},
     files::choose_file,
-    language::{self, time_span, tr},
+    language::{self, isolation_label, time_span, tr},
     theme::{self, SMALL_TEXT, TEXT, code_font, dp, palette},
     widgets::{choice, dialog_button, icon_label, spoken, tab, text_area, text_field, with_help},
 };
@@ -360,7 +360,9 @@ impl SourceForm {
     fn set_engine(&mut self, engine: Engine, window: &mut Window, cx: &mut Context<Self>) {
         if engine != self.source.engine {
             let DataSource { host, port, database, tls, .. } = DataSource::new(engine);
-            let source = DataSource { engine, host, port, database, tls, is_cluster: false, ..self.settings(cx) };
+            let isolation = self.source.isolation.filter(|level| engine.isolations().contains(level));
+            let (is_cluster, old) = (false, self.settings(cx));
+            let source = DataSource { engine, host, port, database, tls, isolation, is_cluster, ..old };
             self.fill(source, window, cx);
             self.changed(window, cx);
         }
@@ -644,6 +646,18 @@ JOIN crm.customers c ON c.id = o.customer_id";
         };
         let label = |manual| if manual { tr!("Tx: Manual").into() } else { tr!("Tx: Auto").into() };
         let mode = choice(tr!("Transactions"), [false, true], self.source.manual_commit, label, set_mode);
+        let set_isolation = {
+            let form = cx.weak_entity();
+            move |isolation, _: &mut Window, cx: &mut App| {
+                let _ = form.update(cx, |form, cx| {
+                    form.source.isolation = isolation;
+                    form.settle_options(cx);
+                });
+            }
+        };
+        let levels = std::iter::once(None).chain(engine.isolations().iter().copied().map(Some));
+        let label = |level| SharedString::from(isolation_label(level));
+        let isolation = choice(tr!("Isolation Level"), levels, self.source.isolation, label, set_isolation);
         let connect = Self::time_choice(
             tr!("Connect timeout"),
             &[5, 10, 20, 30, 60, 120, 300],
@@ -689,6 +703,7 @@ JOIN crm.customers c ON c.id = o.customer_id";
                 let explained = tr!("With Tx: Manual, changes only stay after a commit");
                 rows.child(row(tr!("Transactions"), with_help(mode, explained, cx)))
             })
+            .when(!engine.isolations().is_empty(), |rows| rows.child(row(tr!("Isolation Level"), isolation)))
             .when(!engine.is_file(), |rows| {
                 let explained =
                     tr!("By default 10 s to reach the server. PostgreSQL and DynamoDB have 30 s for the login.");

@@ -243,6 +243,37 @@ fn consoles_share_a_session_and_its_transaction() {
 }
 
 #[test]
+#[ignore = "needs the servers of compose.yaml"]
+fn a_console_chooses_how_much_its_transactions_see() {
+    let mut app = Driver::open_postgres();
+    app.open_tree_item("ripgrip");
+    app.choose_in_menu(Role::TreeItem, "postgres", "New Query Console");
+    app.click("Tx: Auto");
+    app.click_role(Role::MenuItem, "Tx: Manual");
+    app.click("Tx: Manual");
+    app.until_role(Role::MenuItem, "Serializable");
+    app.screenshot("isolation level");
+    app.click_role(Role::MenuItem, "Serializable");
+    app.type_text("SELECT current_setting('transaction_isolation') AS level");
+    app.key("secondary-enter");
+    app.until_ready("Commit");
+    assert_eq!(app.copy_cell("level", 0), "serializable");
+
+    // A mistake does not end the transaction.
+    app.click_role(Role::MultilineTextInput, "SQL");
+    app.key("secondary-a");
+    app.type_text("SELECT nothing");
+    app.key("secondary-enter");
+    app.until_label("[42703] ERROR: column \"nothing\" does not exist");
+    app.screenshot("transaction after a mistake");
+    app.key("secondary-a");
+    app.type_text("SELECT 42 AS answer");
+    app.key("secondary-enter");
+    app.until_role(Role::ColumnHeader, "answer");
+    assert_eq!(app.copy_cell("answer", 0), "42");
+}
+
+#[test]
 fn a_shared_transaction_stays_open_until_its_last_console_closes() {
     let mut app = Driver::open_editor("DELETE FROM customers WHERE id = 6|");
     app.click("Tx: Auto");

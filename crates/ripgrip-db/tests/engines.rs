@@ -13,9 +13,10 @@ use std::{
 
 use ripgrip_db::{
     Catalog, Charset, Collector, Column, ColumnInfo, Console, Credentials, CsvStyle, DataSource, DbError, DbObject,
-    Deferral, Engine, ErrorKind, Finish, ForeignKey, Index, KeyRules, Language, LineBreak, ObjectKind, OnChange,
-    OtherKind, Outcome, Reader, ResultSet, Routine, RoutineKind, Session, Settings, ShownSchemas, SqlLog, Ssh, Store,
-    Submitted, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind, VirtualKeys, Wanted, Window,
+    Deferral, Engine, ErrorKind, Finish, ForeignKey, Index, Isolation, KeyRules, Language, LineBreak, ObjectKind,
+    OnChange, OtherKind, Outcome, Reader, ResultSet, Routine, RoutineKind, Session, Settings, ShownSchemas, SqlLog,
+    Ssh, Store, Submitted, TableKind, TextFormat, TlsFiles, TlsMode, Tunnels, Value, ValueKind, VirtualKeys, Wanted,
+    Window,
     change::{self, Item, PartKind},
     checkup::{self, Check, Finding},
     choices::ChoicesFrom,
@@ -485,6 +486,55 @@ async fn rolls_back_a_manual_transaction(server: Server) {
     assert_eq!(rows(&mut session, "SELECT COUNT(*) FROM customers").await, [[Some("0".into())]]);
     session.rollback().await.unwrap();
     assert_eq!(rows(&mut session, "SELECT COUNT(*) FROM customers").await, [[Some("2".into())]]);
+}
+
+async fn a_manual_transaction_goes_on_after_an_error(server: Server) {
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.shop().await;
+    session.set_manual(true).await.unwrap();
+    run(&mut session, "DELETE FROM customers WHERE id = 1").await;
+    session.query("SELECT nothing FROM customers", Window::ALL).await.unwrap_err();
+    session.query("INSERT INTO customers (id) VALUES (2)", Window::ALL).await.unwrap_err();
+    run(&mut session, "UPDATE customers SET notes = 'kept' WHERE id = 2").await;
+    // Its own savepoints are for the user.
+    if server.engine().is_postgres_like() {
+        run(&mut session, "SAVEPOINT before").await;
+        run(&mut session, "DELETE FROM customers").await;
+        session.query("SELECT nothing FROM customers", Window::ALL).await.unwrap_err();
+        run(&mut session, "ROLLBACK TO SAVEPOINT before").await;
+    }
+    session.commit().await.unwrap();
+    assert_eq!(rows(&mut session, "SELECT id, notes FROM customers").await, [[Some("2".into()), Some("kept".into())]]);
+}
+
+async fn chooses_how_much_a_transaction_sees(server: Server) {
+    let engine = server.engine();
+    let fixture = Fixture::new(server).await;
+    let source = DataSource { isolation: engine.isolations().last().copied(), ..fixture.source.clone() };
+    let mut session = connect(&source).await;
+    let question = match server {
+        Server::Mysql => "SELECT @@transaction_isolation",
+        Server::Mariadb => "SELECT @@tx_isolation",
+        Server::Mssql => "SELECT transaction_isolation_level FROM sys.dm_exec_sessions WHERE session_id = @@SPID",
+        Server::Postgres | Server::Cockroach => "SHOW transaction_isolation",
+        _ => return,
+    };
+    let now = async |session: &mut Session| rows(session, question).await[0][0].clone().unwrap().to_lowercase();
+    let strict = if server == Server::Mssql { "4" } else { "serializable" };
+    assert_eq!(now(&mut session).await, strict);
+    session.set_isolation(Some(Isolation::ReadCommitted)).await.unwrap();
+    session.set_manual(true).await.unwrap();
+    let committed = if server == Server::Mssql { "2" } else { "read committed" };
+    assert_eq!(now(&mut session).await.replace('-', " "), committed);
+    session.rollback().await.unwrap();
+    session.set_isolation(None).await.unwrap();
+    let usual = match server {
+        Server::Mssql => "2",
+        Server::Mysql | Server::Mariadb => "repeatable read",
+        Server::Cockroach => "serializable",
+        _ => "read committed",
+    };
+    assert_eq!(now(&mut session).await.replace('-', " "), usual);
 }
 
 async fn finds_the_table_behind_a_query(server: Server) {
@@ -4020,6 +4070,8 @@ for_each_engine!(
     tells_which_cells_others_have_changed,
     saves_cells_with_sql,
     rolls_back_a_manual_transaction,
+    a_manual_transaction_goes_on_after_an_error,
+    chooses_how_much_a_transaction_sees,
     finds_the_table_behind_a_query,
     imports_a_file,
     keeps_values_that_are_easy_to_lose,
@@ -4199,7 +4251,7 @@ async fn a_commit_tells_that_an_error_has_undone_the_transaction() {
     for server in [Server::Postgres, Server::Cockroach] {
         let fixture = Fixture::new(server).await;
         let mut session = fixture.shop().await;
-        session.set_manual(true).await.unwrap();
+        run(&mut session, "BEGIN").await;
         run(&mut session, "DELETE FROM customers").await;
         session.query("SELECT 1 / 0", Window::ALL).await.unwrap_err();
         let error = session.commit().await.unwrap_err();

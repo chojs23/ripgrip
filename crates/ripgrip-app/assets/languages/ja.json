@@ -1659,7 +1659,8 @@
     "Load New Definition": "新しい定義を読み込む",
     "{name}: the new definition is not submitted.": "{name}: 変更した定義がまだ送信されていません。",
     "New in Console": "コンソールで新規作成",
-    "New Trigger in Console": "コンソールでトリガーを作成"
+    "New Trigger in Console": "コンソールでトリガーを作成",
+    "Isolation Level": "分離レベル"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",
@@ -2268,6 +2269,7 @@
     "With other parameters, this would be a second {name}": "パラメーターを変えると、別の {name} が作成されます",
     "With other parameters, this has become a second {name}": "パラメーターが異なるため、別の {name} が作成されました",
     "The old {name} is gone: {problem}": "元の {name} を復元できませんでした: {problem}",
-    "The permissions on {name} could not be kept: {problem}": "{name} の権限を維持できませんでした: {problem}"
+    "The permissions on {name} could not be kept: {problem}": "{name} の権限を維持できませんでした: {problem}",
+    "The isolation level cannot change inside a transaction": "トランザクションの途中で分離レベルは変更できません"
   }
 }

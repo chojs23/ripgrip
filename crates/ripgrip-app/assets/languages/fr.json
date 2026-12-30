@@ -1659,7 +1659,8 @@
     "Load New Definition": "Charger la nouvelle définition",
     "{name}: the new definition is not submitted.": "{name} : la nouvelle définition n'a pas été envoyée.",
     "New in Console": "Nouveau dans la console",
-    "New Trigger in Console": "Nouveau déclencheur dans la console"
+    "New Trigger in Console": "Nouveau déclencheur dans la console",
+    "Isolation Level": "Niveau d'isolation"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",
@@ -2268,6 +2269,7 @@
     "With other parameters, this would be a second {name}": "Avec d'autres paramètres, un second {name} serait créé",
     "With other parameters, this has become a second {name}": "Avec d'autres paramètres, un second {name} a été créé",
     "The old {name} is gone: {problem}": "L'ancien {name} n'a pas pu être restauré : {problem}",
-    "The permissions on {name} could not be kept: {problem}": "Les autorisations sur {name} n'ont pas pu être conservées : {problem}"
+    "The permissions on {name} could not be kept: {problem}": "Les autorisations sur {name} n'ont pas pu être conservées : {problem}",
+    "The isolation level cannot change inside a transaction": "Le niveau d'isolation ne peut pas être modifié pendant une transaction"
   }
 }

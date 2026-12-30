@@ -41,8 +41,8 @@ use self::patience::STOP_TIME;
 pub use traces::may_change_schema;
 
 use crate::{
-    Catalog, Collector, Column, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Plan, Result, ResultSet,
-    Secret, Value, Window,
+    Catalog, Collector, Column, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Isolation, Plan, Result,
+    ResultSet, Secret, Value, Window,
     catalog::{self, Assembler, CatalogQueries, Scope, Wanted, text},
     change,
     channels::Heard,
@@ -281,6 +281,9 @@ impl Session {
         let mut session = Self { _tunnel: tunnel, ..Self::over(driver, source) };
         if source.engine.has_time_zones() && !source.time_zone.is_empty() {
             session.use_time_zone(&source.time_zone).await?;
+        }
+        if source.isolation.is_some() {
+            session.set_isolation(source.isolation).await?;
         }
         if source.engine.is_relational() {
             session.start_with(&source.startup).await?;
@@ -525,6 +528,41 @@ impl Session {
         if manual { Ok(()) } else { self.commit().await }
     }
 
+    /// For the transactions from now on, and with `None` as the server does it by itself.
+    pub async fn set_isolation(&mut self, isolation: Option<Isolation>) -> Result<()> {
+        if !isolation.is_none_or(|level| self.engine.isolations().contains(&level)) {
+            return Ok(());
+        }
+        // PostgreSQL would forget it with a rollback.
+        if self.in_transaction {
+            return Err(DbError::query("The isolation level cannot change inside a transaction"));
+        }
+        let level = isolation.map(|level| level.label().to_uppercase());
+        let sql = match self.engine {
+            Engine::Postgres | Engine::Cockroach => match level {
+                Some(level) => format!("SET default_transaction_isolation = '{}'", level.to_lowercase()),
+                None => "RESET default_transaction_isolation".to_owned(),
+            },
+            Engine::Mysql => {
+                let level = match level {
+                    Some(level) => level,
+                    // Its name depends on the version.
+                    None => {
+                        let names = "('transaction_isolation', 'tx_isolation')";
+                        let rows = self.rows(&format!("SHOW GLOBAL VARIABLES WHERE Variable_name IN {names}")).await?;
+                        rows.first().map(|row| text(row, 1).replace('-', " ")).unwrap_or_default()
+                    }
+                };
+                format!("SET SESSION TRANSACTION ISOLATION LEVEL {level}")
+            }
+            Engine::SqlServer => {
+                format!("SET TRANSACTION ISOLATION LEVEL {}", level.as_deref().unwrap_or("READ COMMITTED"))
+            }
+            _ => return Ok(()),
+        };
+        self.exec(&sql).await
+    }
+
     pub async fn commit(&mut self) -> Result<()> {
         self.end_transaction("COMMIT").await
     }
@@ -674,11 +712,15 @@ impl Session {
         let undoes = matches!(&*word, "ROLLBACK" | "ABORT");
         let commits = control.is_some() && !undoes && !matches!(&*word, "BEGIN" | "START");
         let is_broken = commits && self.is_broken().await;
+        let guard = if control.is_none() { self.guard(sql).await? } else { None };
         let mut finish = self.fetch(sql, window, sink, true).await;
         let mut followed = Ok(());
         let is_other = control.is_none() && statement_kind(sql, self.engine.dialect()) == StatementKind::Other;
         if is_other {
             followed = self.follow_transaction().await;
+        }
+        if let Some([accept, undo]) = guard.filter(|_| self.in_transaction) {
+            self.end_guard(finish.is_ok(), &accept, &undo).await;
         }
         if let Some(open) = control.filter(|_| finish.is_ok()) {
             self.in_transaction = open;
@@ -709,6 +751,43 @@ impl Session {
             Finish::Affected(_) if statement_kind(sql, self.engine.dialect()) != StatementKind::Write => Finish::Done,
             finish => finish,
         })
+    }
+
+    /// After an error, PostgreSQL refuses everything until the transaction is rolled back. With a savepoint before each
+    /// statement, only that statement is undone. This returns how to keep and to undo it.
+    ///
+    /// A transaction that the user has begun in a script stays as the server does it: the `COMMIT` at its end
+    /// must not keep the half of it.
+    async fn guard(&mut self, sql: &str) -> Result<Option<[String; 2]>> {
+        let can_guard =
+            self.manual && self.in_transaction && matches!(self.engine, Engine::Postgres | Engine::Cockroach);
+        // A savepoint of the user would go with the one around it, and the server refuses to change the
+        // transaction after a savepoint.
+        let is_about_transaction = match &*first_word(sql, self.engine) {
+            "SAVEPOINT" | "RELEASE" => true,
+            "SET" => sql.to_ascii_uppercase().contains("TRANSACTION"),
+            _ => false,
+        };
+        if !can_guard || is_about_transaction {
+            return Ok(None);
+        }
+        let [begin, accept, undo] = self.savepoint("ripgrip_statement");
+        match self.quietly(async |session| session.exec(&begin).await).await {
+            Ok(()) => Ok(Some([accept, undo])),
+            // The transaction already waits for its end. The statement tells so.
+            Err(error) if error.kind == ErrorKind::Query => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// If this fails, the transaction is broken as it would be without a savepoint.
+    async fn end_guard(&mut self, has_worked: bool, accept: &str, undo: &str) {
+        self.quietly(async |session| {
+            if has_worked || session.exec(undo).await.is_ok() {
+                let _ = session.exec(accept).await;
+            }
+        })
+        .await;
     }
 
     /// Runs one statement and gathers its rows.

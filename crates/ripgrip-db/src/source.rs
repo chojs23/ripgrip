@@ -230,6 +230,20 @@ impl Engine {
         self.is_postgres_like() || self == Engine::Mysql
     }
 
+    /// What a session can ask for. Amazon Redshift has one setting for the whole database, and SQLite only knows the
+    /// strictest one.
+    pub fn isolations(self) -> &'static [Isolation] {
+        use Isolation::*;
+        match self {
+            // It takes "read uncommitted" too, and then does the same as for "read committed".
+            Engine::Postgres => &[ReadCommitted, RepeatableRead, Serializable],
+            Engine::Cockroach => &[ReadCommitted, Serializable],
+            Engine::Mysql => &[ReadUncommitted, ReadCommitted, RepeatableRead, Serializable],
+            Engine::SqlServer => &[ReadUncommitted, ReadCommitted, RepeatableRead, Snapshot, Serializable],
+            Engine::Sqlite | Engine::Redshift | Engine::Redis | Engine::DynamoDb | Engine::MongoDb => &[],
+        }
+    }
+
     /// What can be chosen for the encryption. Redis cannot say whether it wants any, so there
     /// is nothing to prefer.
     pub fn tls_modes(self) -> impl Iterator<Item = TlsMode> {
@@ -371,6 +385,9 @@ pub struct DataSource {
     /// change at once.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub manual_commit: bool,
+    /// For the transactions of its sessions, and `None` for what the server does by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub isolation: Option<Isolation>,
     #[serde(default, skip_serializing_if = "Times::is_default")]
     pub times: Times,
     #[serde(default)]
@@ -381,6 +398,28 @@ pub struct DataSource {
     /// Keep the password in the system keychain instead of only in memory.
     #[serde(default)]
     pub save_password: bool,
+}
+
+/// How much a transaction sees of what others do at the same time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Isolation {
+    ReadUncommitted,
+    ReadCommitted,
+    RepeatableRead,
+    Snapshot,
+    Serializable,
+}
+
+impl Isolation {
+    pub fn label(self) -> &'static str {
+        match self {
+            Isolation::ReadUncommitted => "Read Uncommitted",
+            Isolation::ReadCommitted => "Read Committed",
+            Isolation::RepeatableRead => "Repeatable Read",
+            Isolation::Snapshot => "Snapshot",
+            Isolation::Serializable => "Serializable",
+        }
+    }
 }
 
 /// How long the sessions of a data source work and wait, in seconds.
@@ -442,6 +481,7 @@ impl DataSource {
             time_zone: String::new(),
             startup: String::new(),
             manual_commit: false,
+            isolation: None,
             times: Times::default(),
             color: None,
             comment: String::new(),

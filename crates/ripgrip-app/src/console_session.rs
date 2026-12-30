@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use gpui_kit::{AnyWindowHandle, App, Context, Entity, EntityId, Global, Subscription, Task, WeakEntity, prelude::*};
-use ripgrip_db::DataSource;
+use ripgrip_db::{DataSource, Isolation};
 use uuid::Uuid;
 
 use crate::{
@@ -38,6 +38,7 @@ pub struct ConsoleSession {
     workspace: Entity<Workspace>,
     handle: SessionHandle,
     pub manual: bool,
+    pub isolation: Option<Isolation>,
     /// What names without a schema mean, if that is not the default one of the data source.
     schema: Option<String>,
     transaction: Option<OpenTransaction>,
@@ -74,6 +75,7 @@ impl ConsoleSession {
             workspace: workspace.clone(),
             handle: backend.session_of(cx.new(Journal::new), source, cx, Self::on_event),
             manual,
+            isolation: source.isolation,
             schema: schema.clone(),
             transaction: None,
             schema_changed: false,
@@ -146,9 +148,15 @@ impl ConsoleSession {
         if has_other_mode {
             self.manual = source.manual_commit;
         }
+        if old.isolation != source.isolation {
+            self.isolation = source.isolation;
+        }
         if connects_anew {
             let backend = self.workspace.read(cx).backend.clone();
             self.handle = backend.session_of(self.journal(), source, cx, Self::on_event);
+            if self.isolation != source.isolation {
+                self.handle.send(Command::SetIsolation(self.isolation));
+            }
             // Another database has its own schemas.
             self.schema.take_if(|_| old.database != source.database || old.engine != source.engine);
             if self.schema.is_some() {

@@ -23,8 +23,8 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
 };
 use ripgrip_db::{
-    Charset, Console, DataSource, DbError, Ended, Engine, ErrorKind, Finish, RunScope, SavedTab, Store, TabContent,
-    TextFormat, Window as RowWindow, Written, may_change, risks::Sizes, shell::collection_of,
+    Charset, Console, DataSource, DbError, Ended, Engine, ErrorKind, Finish, Isolation, RunScope, SavedTab, Store,
+    TabContent, TextFormat, Window as RowWindow, Written, may_change, risks::Sizes, shell::collection_of,
 };
 use ripgrip_sql::{Bound, StatementKind, completion_context, mongo, statement_kind, title_before, tokenize};
 use uuid::Uuid;
@@ -39,7 +39,7 @@ use crate::{
     editor::{Changed, Outcome, PlaceId, RunChoice, SqlEditor},
     files::SqlFile,
     journal::Journal,
-    language::{self, counted, tenths, time_span, tr},
+    language::{self, counted, isolation_label, tenths, time_span, tr},
     log_lines::LogKind,
     output::{Output, Pane},
     parameters::{Answers, ParameterDialog},
@@ -1580,7 +1580,9 @@ impl ConsoleTab {
 
     fn transaction_menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let mode = |manual| if manual { tr!("Tx: Manual") } else { tr!("Tx: Auto") };
-        let (tab, current) = (cx.weak_entity(), self.session.read(cx).manual);
+        let (tab, session) = (cx.weak_entity(), self.session.read(cx));
+        let (current, isolation, is_open) = (session.manual, session.isolation, session.in_transaction());
+        let levels = self.source.engine.isolations();
         let button = Button::new("transaction")
             .ghost()
             .with_size(Size::Small)
@@ -1588,14 +1590,34 @@ impl ConsoleTab {
             .dropdown_caret(true)
             .tooltip(tr!("Transaction Mode"));
         opens_menu(button, move |menu, _, _| {
-            [false, true].into_iter().fold(menu, |menu, manual| {
+            let menu = [false, true].into_iter().fold(menu, |menu, manual| {
                 let tab = tab.clone();
                 let choose = move |_: &_, _: &mut Window, cx: &mut App| {
                     let _ = tab.update(cx, |tab, cx| tab.set_manual(manual, cx));
                 };
                 menu.item(PopupMenuItem::new(mode(manual)).checked(manual == current).on_click(choose))
+            });
+            if levels.is_empty() {
+                return menu;
+            }
+            let menu = menu.separator().label(tr!("Isolation Level"));
+            std::iter::once(None).chain(levels.iter().copied().map(Some)).fold(menu, |menu, level| {
+                let tab = tab.clone();
+                let choose = move |_: &_, _: &mut Window, cx: &mut App| {
+                    let _ = tab.update(cx, |tab, cx| tab.set_isolation(level, cx));
+                };
+                let item = PopupMenuItem::new(isolation_label(level)).checked(level == isolation);
+                // It is for whole transactions.
+                menu.item(item.disabled(is_open).on_click(choose))
             })
         })
+    }
+
+    fn set_isolation(&mut self, isolation: Option<Isolation>, cx: &mut Context<Self>) {
+        if self.session.read(cx).isolation != isolation {
+            self.session.update(cx, |session, _| session.isolation = isolation);
+            self.tell(Command::SetIsolation(isolation), cx);
+        }
     }
 
     fn set_manual(&mut self, manual: bool, cx: &mut Context<Self>) {
