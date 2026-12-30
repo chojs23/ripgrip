@@ -2294,6 +2294,7 @@
     "In {table}: {problem}": "En {table}: {problem}",
     "{name} is a partition of another table": "{name} es una partición de otra tabla",
     "The password file {file} is not used, as others can read it. This helps: chmod 600 {file}": "El archivo de contraseñas {file} no se usa, porque otros pueden leerlo. Solución: chmod 600 {file}",
-    "The password is from the file {file}": "La contraseña procede del archivo {file}"
+    "The password is from the file {file}": "La contraseña procede del archivo {file}",
+    "Windows has no Unix sockets. Write the name of the host instead of a path.": "Windows no tiene sockets Unix. Escribir el nombre del host en lugar de una ruta."
   }
 }

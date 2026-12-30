@@ -1,4 +1,4 @@
-use std::{path::PathBuf, time::Duration};
+use std::{borrow::Cow, path::PathBuf, time::Duration};
 
 use ripgrip_sql::Dialect;
 use serde::{Deserialize, Serialize};
@@ -223,6 +223,11 @@ impl Engine {
     /// Whether sessions hold a connection to a server. DynamoDB answers each request by itself.
     pub fn stays_connected(self) -> bool {
         !matches!(self, Engine::Sqlite | Engine::DynamoDb)
+    }
+
+    /// Whether a server on this computer can be reached through a file, without the network.
+    pub fn has_sockets(self) -> bool {
+        matches!(self, Engine::Postgres | Engine::Cockroach | Engine::Mysql)
     }
 
     /// Whether the times that a session shows depend on its time zone.
@@ -556,7 +561,35 @@ impl DataSource {
 
     /// Where the server is, for somebody to read.
     pub fn address(&self) -> String {
-        if self.is_cluster { self.host.clone() } else { format!("{}:{}", self.host, self.port) }
+        match self.socket() {
+            Some(file) => file,
+            None if self.is_cluster => self.host.clone(),
+            None => format!("{}:{}", self.host, self.port),
+        }
+    }
+
+    /// The file that leads to a server on this computer, if the host is a path and not a name.
+    ///
+    /// For PostgreSQL the path is a folder, as for its own programs. Each server has a file with its port in there.
+    pub fn socket(&self) -> Option<String> {
+        let path = Some(&self.host).filter(|host| host.starts_with('/') && self.engine.has_sockets())?;
+        Some(match self.engine {
+            Engine::Mysql => path.clone(),
+            _ => format!("{}/.s.PGSQL.{}", path.trim_end_matches('/'), self.port),
+        })
+    }
+
+    /// The settings that count for a connection. Nobody can listen in on a socket, so there is no encryption
+    /// for it, and a tunnel leads elsewhere.
+    pub(crate) fn to_connect(&self) -> crate::Result<Cow<'_, Self>> {
+        if self.socket().is_none() {
+            return Ok(Cow::Borrowed(self));
+        }
+        if cfg!(not(unix)) {
+            let problem = "Windows has no Unix sockets. Write the name of the host instead of a path.";
+            return Err(DbError::new(ErrorKind::Connection, problem));
+        }
+        Ok(Cow::Owned(Self { tls: TlsMode::Disable, ssh: None, ..self.clone() }))
     }
 
     /// The host, and the name of one of several SQL Servers on it, as in `localhost\SQLEXPRESS`.
@@ -606,7 +639,8 @@ impl DataSource {
         if self.engine == Engine::DynamoDb {
             return self.aws_place();
         }
-        if self.database.is_empty() { self.host.clone() } else { format!("{}@{}", self.database, self.host) }
+        let host = if self.socket().is_some() { "localhost" } else { &self.host };
+        if self.database.is_empty() { host.to_owned() } else { format!("{}@{host}", self.database) }
     }
 }
 

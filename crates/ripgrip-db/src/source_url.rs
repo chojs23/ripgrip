@@ -19,9 +19,16 @@ impl DataSource {
     /// which has no such address.
     pub fn url(&self) -> String {
         let user = encode(&self.user, "");
-        let host = if self.host.contains(':') { format!("[{}]", self.host) } else { self.host.clone() };
+        let is_socket = self.socket().is_some();
+        let host = match self.host.contains(':') {
+            _ if is_socket && self.engine == Engine::Mysql => "localhost".into(),
+            _ if is_socket => encode(&self.host, ""),
+            true => format!("[{}]", self.host),
+            false => self.host.clone(),
+        };
         let place = |scheme: &str| {
-            let port = if self.is_cluster { String::new() } else { format!(":{}", self.port) };
+            let has_port = !self.is_cluster && !(is_socket && self.engine == Engine::Mysql);
+            let port = if has_port { format!(":{}", self.port) } else { String::new() };
             let user = if user.is_empty() { String::new() } else { format!("{user}@") };
             let database = if self.database.is_empty() { String::new() } else { "/".to_owned() + &self.database };
             format!("{scheme}://{user}{host}{port}{}", encode(&database, "/"))
@@ -29,6 +36,7 @@ impl DataSource {
         match self.engine {
             Engine::Postgres | Engine::Cockroach => place("postgresql"),
             Engine::Redshift => place("redshift"),
+            Engine::Mysql if is_socket => format!("{}?socket={}", place("mysql"), encode(&self.host, "/")),
             Engine::Mysql => place("mysql"),
             Engine::Redis => place(if self.tls.insists() { "rediss" } else { "redis" }),
             Engine::MongoDb => place(if self.is_cluster { "mongodb+srv" } else { "mongodb" }),
@@ -150,6 +158,14 @@ impl DataSource {
                 "user" | "username" => self.user.clone_from(value),
                 "password" => extras.password = Some(value.clone()),
                 "database" | "databasename" | "dbname" => self.database.clone_from(value),
+                // Nothing in front of the options can hold a path, so many write the folder of a socket here.
+                "host" if self.engine.is_postgres_like() => self.host.clone_from(value),
+                // The programs of MySQL, Python, MariaDB and Java each have a word of their own.
+                "socket" | "unix_socket" | "localsocket" | "junixsocket.file" if self.engine == Engine::Mysql => {
+                    self.host.clone_from(value);
+                }
+                "socketfactory" if value.contains("AFUNIX") => {}
+                "socketfactoryarg" if self.engine.is_postgres_like() => self.read_socket(value)?,
                 "sslrootcert" | "ssl-ca" | "tlscafile" => self.tls_files.ca.clone_from(value),
                 "sslcert" | "ssl-cert" => self.tls_files.certificate.clone_from(value),
                 "sslkey" | "ssl-key" => self.tls_files.key.clone_from(value),
@@ -161,6 +177,16 @@ impl DataSource {
         }
         self.tls = tls_mode(self.engine, &options).unwrap_or(self.tls);
         Ok(extras)
+    }
+
+    /// Reads the whole path of a socket of PostgreSQL, such as `/tmp/.s.PGSQL.5432`.
+    fn read_socket(&mut self, path: &str) -> Result<()> {
+        let (folder, port) = path.rsplit_once("/.s.PGSQL.").unwrap_or((path, ""));
+        self.host = if folder.is_empty() { "/".into() } else { folder.to_owned() };
+        if !port.is_empty() {
+            self.port = port.parse().map_err(|_| DbError::query(format!("{port} is not a port")))?;
+        }
+        Ok(())
     }
 }
 
@@ -353,6 +379,25 @@ mod tests {
             TlsMode::VerifyFull,
             "retryWrites",
         );
+        same(
+            "postgresql:///shop?host=/var/run/postgresql",
+            "Postgres   /var/run/postgresql:5432 shop",
+            TlsMode::Prefer,
+            "",
+        );
+        same(
+            "jdbc:postgresql://localhost/shop?socketFactory=org.newsclub.net.unix.AFUNIXSocketFactory$FactoryArg\
+             &socketFactoryArg=/tmp/.s.PGSQL.5433",
+            "Postgres   /tmp:5433 shop",
+            TlsMode::Prefer,
+            "",
+        );
+        same(
+            "jdbc:mariadb://localhost/shop?localSocket=/tmp/m.sock",
+            "Mysql   /tmp/m.sock:3306 shop",
+            TlsMode::Prefer,
+            "",
+        );
         same("jdbc:sqlite:/data/my%20shop.db", "Sqlite   :0 /data/my shop.db", TlsMode::Prefer, "");
         same("sqlite:///C:/data/shop.db", "Sqlite   :0 C:/data/shop.db", TlsMode::Prefer, "");
     }
@@ -364,6 +409,8 @@ mod tests {
             "postgresql://neo@db.example.com:26257/shop",
             "redshift://neo@db.example.com:5439/dev",
             "mysql://[::1]:3307",
+            "postgresql://neo@%2Fvar%2Frun%2Fpostgresql:5433/shop",
+            "mysql://neo@localhost/shop?socket=/tmp/mysql.sock",
             "redis://cache:6379/2",
             "mongodb://db:27017/가게",
             "mongodb+srv://neo@cluster0.abcde.mongodb.net/shop",

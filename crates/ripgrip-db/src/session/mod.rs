@@ -253,6 +253,8 @@ impl Session {
             let servers = cluster::servers(&source.host).await?;
             return Self::connect_to_one(servers, proxy, source, credentials, tunnels).await;
         }
+        let source = source.to_connect()?;
+        let source = &*source;
         let proxy = proxy.filter(|login| login.proxy.is_for(source));
         let tunnel = tunnels.way_to(source, credentials, proxy).await?;
         let password = credentials.get(Secret::Password);

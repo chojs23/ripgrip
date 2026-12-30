@@ -274,8 +274,8 @@ impl SourceForm {
             };
             let server = text(&self.fields.ssh_server).trim().to_owned();
             let key_file = text(&self.fields.ssh_key).trim().to_owned();
-            // The dialog of DynamoDB does not show what was typed there for another engine.
-            let has_ssh = !server.is_empty() && source.engine != Engine::DynamoDb;
+            // The dialog does not show what was typed there for another engine or host.
+            let has_ssh = !server.is_empty() && source.engine != Engine::DynamoDb && source.socket().is_none();
             let port = |field| text(field).trim().parse::<u16>().ok().filter(|port| *port > 0);
             let ssh = Ssh::at(&server, port(&self.fields.ssh_port));
             source.ssh = has_ssh.then(|| Ssh { key_file, local_port: port(&self.fields.ssh_local_port), ..ssh });
@@ -322,14 +322,23 @@ impl SourceForm {
         !place.trim().is_empty()
     }
 
+    /// Whether the host is a file of MySQL. There is just one server behind it, so it needs no port.
+    fn is_whole_socket(&self, cx: &App) -> bool {
+        self.source.engine == Engine::Mysql && self.has_socket(cx)
+    }
+
+    fn has_socket(&self, cx: &App) -> bool {
+        self.source.engine.has_sockets() && self.fields.host.read(cx).value().trim().starts_with('/')
+    }
+
     fn port_problem(&self, cx: &App) -> Option<String> {
         let has_port = self.source.engine.default_port() != 0 && !self.source.is_cluster;
-        has_port.then(|| Self::wrong_port(&self.fields.port, cx)).flatten()
+        (has_port && !self.is_whole_socket(cx)).then(|| Self::wrong_port(&self.fields.port, cx)).flatten()
     }
 
     fn ssh_port_problem(&self, cx: &App) -> Option<String> {
         let fields = &self.fields;
-        let has_ssh = self.pages().contains(&Page::Network) && !fields.ssh_server.read(cx).value().trim().is_empty();
+        let has_ssh = self.pages(cx).contains(&Page::Network) && !fields.ssh_server.read(cx).value().trim().is_empty();
         let mut ports = [&fields.ssh_port, &fields.ssh_local_port].into_iter().filter(|_| has_ssh);
         ports.find_map(|port| Self::wrong_port(port, cx))
     }
@@ -488,9 +497,10 @@ impl SourceForm {
     // Drawing
     // ------------------------------------------------------------------------
 
-    fn pages(&self) -> &'static [Page] {
+    fn pages(&self, cx: &App) -> &'static [Page] {
         match self.source.engine {
             _ if self.source.joins => &[Page::General],
+            _ if self.has_socket(cx) => &[Page::General, Page::Options],
             engine if engine.is_file() || engine == Engine::DynamoDb => &[Page::General, Page::Options],
             _ => &[Page::General, Page::Network, Page::Options],
         }
@@ -543,7 +553,8 @@ JOIN crm.customers c ON c.id = o.customer_id";
             _ => {
                 let is_cluster = self.source.is_cluster;
                 let host = text_field(&fields.host).aria_label(tr!("Host"));
-                let port = text_field(&fields.port).aria_label(tr!("Port")).disabled(is_cluster);
+                let port =
+                    text_field(&fields.port).aria_label(tr!("Port")).disabled(is_cluster || self.is_whole_socket(cx));
                 let cluster = Checkbox::new("cluster")
                     .label(tr!("The name of a cluster (mongodb+srv)"))
                     .checked(is_cluster)
@@ -822,7 +833,7 @@ JOIN crm.customers c ON c.id = o.customer_id";
 
 impl Render for SourceForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let pages = self.pages();
+        let pages = self.pages(cx);
         let page = if pages.contains(&self.page) { self.page } else { Page::General };
         let tabs = pages.iter().map(|other| self.tab(*other, page, cx).into_any_element()).collect::<Vec<_>>();
         let rows = match page {
@@ -880,6 +891,8 @@ fn host_hint(engine: Engine) -> &'static str {
     match engine {
         Engine::DynamoDb => tr!("AWS, or http://localhost:8000"),
         Engine::SqlServer => "localhost\\SQLEXPRESS",
+        Engine::Postgres | Engine::Cockroach if cfg!(unix) => "localhost, /tmp",
+        Engine::Mysql if cfg!(unix) => "localhost, /tmp/mysql.sock",
         _ => "",
     }
 }

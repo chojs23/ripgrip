@@ -2294,6 +2294,7 @@
     "In {table}: {problem}": "{table}: {problem}",
     "{name} is a partition of another table": "{name}は別のテーブルのパーティションです",
     "The password file {file} is not used, as others can read it. This helps: chmod 600 {file}": "他のユーザーも読めるため、パスワードファイル {file} は使われません。対処方法: chmod 600 {file}",
-    "The password is from the file {file}": "パスワードはファイル {file} のものです"
+    "The password is from the file {file}": "パスワードはファイル {file} のものです",
+    "Windows has no Unix sockets. Write the name of the host instead of a path.": "Windows に Unix ソケットはありません。パスの代わりにホスト名を入力してください。"
   }
 }

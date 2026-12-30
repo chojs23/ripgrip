@@ -127,6 +127,7 @@ impl Connection {
                 .pass(password)
                 .db_name(Some(&source.database).filter(|d| !d.is_empty()))
                 .prefer_socket(false)
+                .socket(source.socket())
                 .tcp_keepalive(Some(SILENCE))
                 // Report rows that an UPDATE matched, not only those whose values
                 // differ. Otherwise saving an unchanged value looks like a lost row.

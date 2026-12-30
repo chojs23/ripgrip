@@ -2294,6 +2294,7 @@
     "In {table}: {problem}": "{table}：{problem}",
     "{name} is a partition of another table": "{name} 是另一个表的分区",
     "The password file {file} is not used, as others can read it. This helps: chmod 600 {file}": "密码文件 {file} 可被其他用户读取，因此未使用。解决方法：chmod 600 {file}",
-    "The password is from the file {file}": "密码来自文件 {file}"
+    "The password is from the file {file}": "密码来自文件 {file}",
+    "Windows has no Unix sockets. Write the name of the host instead of a path.": "Windows 没有 Unix 套接字。请填写主机名，而不是路径。"
   }
 }

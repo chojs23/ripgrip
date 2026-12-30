@@ -84,13 +84,13 @@ impl PasswordPrompt {
 
 impl Render for PasswordPrompt {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let DataSource { engine, user, host, port, save_password, ssh, .. } = &self.source;
+        let DataSource { engine, user, save_password, ssh, .. } = &self.source;
         let place = match (self.secret, ssh) {
             (Secret::Ssh, Some(ssh)) if ssh.key_file.is_empty() => ssh.server.clone(),
             (Secret::Ssh, Some(ssh)) => tr!("Passphrase of the key {file}", file = ssh.key_file),
             _ if *engine == Engine::DynamoDb => tr!("The secret of the access key {key}", key = user),
-            _ if user.is_empty() => format!("{host}:{port}"),
-            _ => tr!("{user} on {address}", user, address = format!("{host}:{port}")),
+            _ if user.is_empty() => self.source.address(),
+            _ => tr!("{user} on {address}", user, address = self.source.address()),
         };
         let place = spoken(place).text_color(palette(cx).text_muted);
         let note = self.note.as_deref().map(|note| {

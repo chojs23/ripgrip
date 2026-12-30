@@ -351,6 +351,8 @@ impl ToolRun {
         tunnels: &Tunnels,
         mut progress: impl FnMut(usize) -> bool + Send,
     ) -> Result<Outcome> {
+        let source = source.to_connect()?;
+        let source = &*source;
         let tunnel = tunnels.way_to(source, credentials, proxy).await?;
         let port = tunnel.as_ref().map(|tunnel| tunnel.port);
         let password = credentials.get(Secret::Password).unwrap_or_default();
@@ -436,14 +438,11 @@ impl ToolRun {
     fn mysql_options(&self, source: &DataSource, password: &str, tunnel: Option<u16>) -> Result<NamedTempFile> {
         let host = if tunnel.is_some() { "127.0.0.1" } else { &source.host };
         let port = tunnel.unwrap_or(source.port).to_string();
-        let mut options: Vec<(&str, &str)> = vec![
-            ("host", host),
-            ("port", &port),
-            ("protocol", "TCP"),
-            ("user", &source.user),
-            ("password", password),
-            ("default-character-set", "utf8mb4"),
-        ];
+        let mut options: Vec<(&str, &str)> = match source.socket() {
+            Some(_) => vec![("protocol", "SOCKET"), ("socket", host)],
+            None => vec![("protocol", "TCP"), ("host", host), ("port", &port)],
+        };
+        options.extend([("user", &*source.user), ("password", password), ("default-character-set", "utf8mb4")]);
         let (is_mariadb, tls) = (self.program.is_mariadb, source.tls);
         // Both compare the name in the certificate with that of the host, which is this computer then.
         if tunnel.is_some() && (tls == TlsMode::VerifyFull || is_mariadb && tls.verifies()) {

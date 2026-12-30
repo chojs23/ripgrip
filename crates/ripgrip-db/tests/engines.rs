@@ -3859,7 +3859,7 @@ for argument; do
 done
 run='exec {name} "$@"'
 [ -z "$OPTIONS" ] || run='exec {name} --defaults-file=<(echo "$OPTIONS") "$@"'
-exec docker exec -i -e OPTIONS -e PGPASSWORD -e PGUSER -e PGDATABASE -e PGHOST=127.0.0.1 -e PGPORT={port} \
+exec docker exec -i -e OPTIONS -e PGPASSWORD -e PGUSER -e PGDATABASE -e PGHOST -e PGPORT={port} \
   ripgrip-test-{service}-1 bash -c "$run" {name} "$@" > "$out"
 "#
     );
@@ -3874,9 +3874,13 @@ exec docker exec -i -e OPTIONS -e PGPASSWORD -e PGUSER -e PGDATABASE -e PGHOST=1
 #[ignore = "needs docker compose up"]
 async fn backs_up_and_restores_with_the_programs_of_the_server() {
     let folder = tempfile::tempdir().unwrap();
-    for (server, is_archive) in
-        [(Server::Postgres, false), (Server::Postgres, true), (Server::Mysql, false), (Server::Mariadb, false)]
-    {
+    // The sockets are those in the containers.
+    for (server, is_archive, host) in [
+        (Server::Postgres, false, "127.0.0.1"),
+        (Server::Postgres, true, "/var/run/postgresql"),
+        (Server::Mysql, false, "/var/run/mysqld/mysqld.sock"),
+        (Server::Mariadb, false, "127.0.0.1"),
+    ] {
         let fixture = Fixture::new(server).await;
         let engine = fixture.source.engine;
         let mut session = fixture.shop().await;
@@ -3890,9 +3894,8 @@ async fn backs_up_and_restores_with_the_programs_of_the_server() {
             let program = Installed::ask(&tool_in_container(folder.path(), server, name)).await.unwrap();
             let (more, path) = (String::new(), path.to_owned());
             let run = ToolRun { tool, program, job, replaces: true, with_owners: true, more, path };
-            let done = run
-                .run(&fixture.source, &credentials(fixture.source.engine), None, &Tunnels::default(), |_| true)
-                .await;
+            let source = DataSource { host: host.into(), ..fixture.source.clone() };
+            let done = run.run(&source, &credentials(source.engine), None, &Tunnels::default(), |_| true).await;
             done.unwrap_or_else(|error| panic!("{error} {}", run.text()))
         };
 
@@ -4481,6 +4484,45 @@ async fn connects_through_an_ssh_server() {
     let beside = DataSource { host: "127.0.0.1".into(), port, ssh: None, ..source.clone() };
     let mut beside = Session::connect(&beside, &credentials(source.engine), &tunnels).await.unwrap();
     assert_eq!(rows(&mut beside, "SELECT 1").await, [[Some("1".to_owned())]]);
+}
+
+/// Docker cannot share a socket with macOS, so this one leads to the port of a server. That of CockroachDB takes
+/// nobody without encryption.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs docker compose up"]
+async fn connects_through_a_socket() {
+    for server in [Server::Postgres, Server::Mysql, Server::Mariadb] {
+        let fixture = Fixture::new(server).await;
+        let folder = tempfile::tempdir().unwrap();
+        let (file, host) = match server.engine() {
+            Engine::Mysql => (folder.path().join("mysql.sock"), folder.path().join("mysql.sock")),
+            _ => (folder.path().join(format!(".s.PGSQL.{}", fixture.source.port)), folder.path().to_owned()),
+        };
+        let listener = tokio::net::UnixListener::bind(file).unwrap();
+        let port = fixture.source.port;
+        tokio::spawn(async move {
+            while let Ok((mut client, _)) = listener.accept().await {
+                tokio::spawn(async move {
+                    let mut server = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+                    let _ = tokio::io::copy_bidirectional(&mut client, &mut server).await;
+                });
+            }
+        });
+        // What is chosen for the network does not matter here.
+        let ssh = Some(Ssh { server: "nowhere".into(), ..Ssh::default() });
+        let host = host.to_string_lossy().into_owned();
+        let source = DataSource { host, tls: TlsMode::VerifyFull, ssh, ..fixture.source.clone() };
+        let mut session = connect(&source).await;
+        assert_eq!(rows(&mut session, "SELECT 1").await, [[Some("1".to_owned())]], "{server:?}");
+        let canceller = session.canceller();
+        let sleep = if server.engine() == Engine::Mysql { "SELECT sleep(20)" } else { "SELECT pg_sleep(20)" };
+        let running = tokio::spawn(async move { session.query(sleep, Window::ALL).await });
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        canceller.cancel().await.unwrap();
+        let stopped = tokio::time::timeout(Duration::from_secs(10), running).await;
+        assert!(stopped.is_ok(), "{server:?}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

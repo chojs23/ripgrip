@@ -60,6 +60,25 @@ fn a_pasted_url_fills_in_a_data_source() {
 }
 
 #[test]
+fn a_socket_needs_no_port_and_no_way_through_the_network() {
+    let mut app = Driver::start(tempfile::tempdir().unwrap());
+    app.click("New Data Source");
+    app.click("MySQL / MariaDB");
+    app.until_label("SSH/TLS");
+    app.click_field("Host");
+    app.key("secondary-a");
+    app.type_text("/tmp/mysql.sock");
+    app.click_field("Database");
+    app.type_text("shop");
+    app.screenshot("sources socket");
+    assert!(app.act(|window, _| window.find_all_by_label("SSH/TLS").is_empty()));
+    app.click("OK");
+    app.until_role(Role::TreeItem, "shop@localhost");
+    let source = Store::new(app.folder.path()).load_sources().unwrap().remove(0);
+    assert_eq!(source.url(), "mysql://localhost/shop?socket=/tmp/mysql.sock");
+}
+
+#[test]
 fn the_url_of_a_cluster_stays_the_name_of_all_its_servers() {
     let mut app = Driver::start(tempfile::tempdir().unwrap());
     app.click("New Data Source");
