@@ -417,6 +417,56 @@ fn a_typed_password_works_while_the_keychain_is_locked() {
     app.until_role(Role::TreeItem, "ripgrip");
 }
 
+/// The folder of an app with a server of PostgreSQL, and with a password file.
+fn folder_with_password_file(source: DataSource, line: &str) -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    Store::new(folder.path()).save_sources(&[source]).unwrap();
+    let file = folder.path().join("pgpass");
+    std::fs::write(&file, line).unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
+    folder
+}
+
+/// The proxy of `compose.yaml` knows the server as `postgres`, and that is the name in the file.
+#[test]
+#[ignore = "needs docker compose up"]
+fn a_password_file_has_the_password_of_a_server_behind_a_proxy() {
+    let mut source = DataSource::new(Engine::Postgres);
+    (source.name, source.host) = ("server".into(), "postgres".into());
+    (source.user, source.database) = ("postgres".into(), "ripgrip".into());
+    let folder = folder_with_password_file(source.clone(), "postgres:5432:*:postgres:ripgrip\n");
+    let (host, user) = ("127.0.0.1".into(), "ada".into());
+    let proxy = ripgrip_db::Proxy { host, port: 51080, user, ..ripgrip_db::Proxy::default() };
+    let settings = ripgrip_db::Settings { proxy: Some(proxy), ..ripgrip_db::Settings::default() };
+    Store::new(folder.path()).save_settings(&settings).unwrap();
+    let secrets = SharedSecrets::default();
+    secrets.set(ripgrip_db::ProxyLogin::ID, Secret::Password, "ripgrip-proxy").unwrap();
+    let mut app = Driver::start_with(folder, secrets.clone());
+    app.open_tree_item("server");
+    app.until_role(Role::TreeItem, "ripgrip");
+    assert_eq!(secrets.get(source.id, Secret::Password).unwrap(), None);
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "needs docker compose up"]
+fn a_password_file_that_others_can_read_is_not_used() {
+    let mut source = DataSource::new(Engine::Postgres);
+    (source.name, source.host, source.port) = ("server".into(), "127.0.0.1".into(), 55432);
+    source.user = "postgres".into();
+    let folder = folder_with_password_file(source, "*:*:*:*:ripgrip\n");
+    let file = folder.path().join("pgpass");
+    std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o644)).unwrap();
+    let mut app = Driver::start(folder);
+    app.open_tree_item("server");
+    let file = file.display();
+    app.until_label(&format!(
+        "The password file {file} is not used, as others can read it. This helps: chmod 600 {file}"
+    ));
+    app.screenshot("password file");
+}
+
 #[test]
 fn the_ports_of_a_tunnel_are_automatic_or_chosen() {
     let folder = tempfile::tempdir().unwrap();

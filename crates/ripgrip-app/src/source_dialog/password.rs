@@ -2,6 +2,7 @@
 
 use gpui_kit::{
     App, Context, Entity, Focusable as _, SharedString, WeakEntity, Window,
+    assets::IconName,
     component::{WindowExt as _, input::InputState, v_flex},
     prelude::*,
 };
@@ -10,8 +11,8 @@ use ripgrip_db::{Credentials, DataSource, Engine, Secret};
 use super::{Confirmed, OnConfirm, form::keychain_checkbox};
 use crate::{
     language::{self, tr},
-    theme::{TEXT, dp, palette},
-    widgets::{Question, ask_unexpectedly, dialog_footer, plain, spoken, text_field},
+    theme::{SMALL_TEXT, TEXT, dp, palette},
+    widgets::{Question, ask_unexpectedly, dialog_footer, icon_label, plain, spoken, text_field},
 };
 
 /// Lets the user compare the fingerprint of an SSH server that `ssh` does not know.
@@ -30,6 +31,8 @@ pub fn ask_about_key(
 pub struct PasswordPrompt {
     source: DataSource,
     secret: Secret,
+    /// Why the user has to type what is in a file.
+    note: Option<String>,
     password: Entity<InputState>,
     on_confirm: OnConfirm,
 }
@@ -38,6 +41,7 @@ impl PasswordPrompt {
     pub fn open(
         source: DataSource,
         secret: Secret,
+        note: Option<String>,
         on_confirm: OnConfirm,
         window: &mut Window,
         cx: &mut App,
@@ -50,7 +54,7 @@ impl PasswordPrompt {
         let password = cx.new(|cx| InputState::new(window, cx).masked(true));
         let focus = password.focus_handle(cx);
         window.defer(cx, move |window, cx| focus.focus(window, cx));
-        let prompt = cx.new(|_| Self { source, secret, password, on_confirm });
+        let prompt = cx.new(|_| Self { source, secret, note, password, on_confirm });
         let opened = prompt.downgrade();
         window.open_dialog(cx, move |dialog, _, cx| {
             let (enter, click) = (prompt.clone(), prompt.clone());
@@ -89,6 +93,9 @@ impl Render for PasswordPrompt {
             _ => tr!("{user} on {address}", user, address = format!("{host}:{port}")),
         };
         let place = spoken(place).text_color(palette(cx).text_muted);
+        let note = self.note.as_deref().map(|note| {
+            icon_label(IconName::TriangleAlert, note.to_owned(), palette(cx).warning).text_size(SMALL_TEXT)
+        });
         let save = cx.listener(|prompt, save: &bool, _, cx| {
             prompt.source.save_password = *save;
             cx.notify();
@@ -97,6 +104,7 @@ impl Render for PasswordPrompt {
             .text_size(TEXT)
             .gap(dp(10.))
             .child(place)
+            .children(note)
             .child(text_field(&self.password).aria_label(tr!("Password")))
             .child(keychain_checkbox(*save_password).on_change(save))
     }

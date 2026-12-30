@@ -51,7 +51,7 @@ use gpui_kit::{
 };
 use ripgrip_db::{
     Console, Credentials, DataSource, DbError, DbObject, Ended, Engine, ErrorKind, ForeignKey, ListedSource, Look,
-    ObjectKind, Outcome, Panel, PanelLayout, RunScope, SavedTab, SecretStore, Settings, SourceChange, SourceStep,
+    ObjectKind, Outcome, Panel, PanelLayout, PasswordFile, RunScope, SavedTab, Secret, SecretStore, Settings, SourceChange, SourceStep,
     Store, TabContent, Table, TableKind, WindowState,
     change::Item,
     csv_table::is_csv,
@@ -212,6 +212,7 @@ pub type Opened = Task<gpui_kit::Result<(AnyWindowHandle, Entity<MainWindow>)>>;
 /// Opens the main window. The app ends when it is closed.
 pub fn open_window(store: Store, secrets: Arc<dyn SecretStore>, cx: &mut App) -> std::io::Result<Opened> {
     let backend = Backend::new(secrets)?;
+    backend.use_password_file(PasswordFile::usual());
     let saved = store.load_window();
     if let (Some(dark), Ok(settings)) = (saved.dark, store.load_settings()) {
         let look = if dark { Look::Dark } else { Look::Light };
@@ -977,7 +978,9 @@ impl MainWindow {
                 if self.password_prompt.upgrade().is_none()
                     && let Some(source) = source(id).and_then(|database| source(&database.root()))
                 {
-                    self.password_prompt = PasswordPrompt::open(source, *secret, self.on_confirm(cx), window, cx);
+                    let backend = &self.workspace.read(cx).backend;
+                    let note = backend.password_file_problem(&source).filter(|_| *secret == Secret::Password);
+                    self.password_prompt = PasswordPrompt::open(source, *secret, note, self.on_confirm(cx), window, cx);
                 }
             }
             Action::AskAboutKey { source: id, question, fingerprint } => {

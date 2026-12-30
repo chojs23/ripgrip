@@ -59,7 +59,8 @@ use gpui_kit::{
     test::{ElementSnapshot, TestInput, TestQueryExt as _, TestWindowExt as _},
 };
 use ripgrip_db::{
-    DataSource, DbError, DbObject, Engine, MemorySecrets, ObjectKind, Secret, SecretStore, Store, TableKind,
+    DataSource, DbError, DbObject, Engine, MemorySecrets, ObjectKind, PasswordFile, Secret, SecretStore, Store,
+    TableKind,
 };
 use uuid::Uuid;
 
@@ -245,6 +246,7 @@ impl Driver {
         let window = cx
             .open_window(size, |window, cx| {
                 let backend = Backend::new(Arc::new(secrets)).unwrap();
+                backend.use_password_file(Some(PasswordFile::new(folder.path().join("pgpass"))));
                 let view = cx.new(|cx| MainWindow::new(store, backend, window, cx));
                 main = Some(view.clone());
                 cx.new(|cx| Root::new(view, window, cx))

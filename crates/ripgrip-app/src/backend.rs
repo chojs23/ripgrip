@@ -24,8 +24,8 @@ use futures_util::FutureExt as _;
 use gpui_kit::{App, AppContext as _, Context, Entity, Task, Window as UiWindow};
 use ripgrip_db::{
     Canceller, Catalog, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, Isolation, LogEntry,
-    LogStep, MemorySecrets, Outcome, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore, Session, SqlLog,
-    Store, Submitted, Table, Times, Tunnels, VirtualKeys, Wanted, Window,
+    LogStep, MemorySecrets, Outcome, PasswordFile, Plan, Proxy, ProxyLogin, Result, ResultSet, Secret, SecretStore,
+    Session, SqlLog, Store, Submitted, Table, Times, Tunnels, VirtualKeys, Wanted, Window,
     change::ModuleText,
     channels::Heard,
     checkup::Checkup,
@@ -117,6 +117,8 @@ struct Access {
     originals: Mutex<HashMap<Uuid, Uuid>>,
     tunnels: Tunnels,
     proxy: Mutex<Option<Proxy>>,
+    /// For servers that nobody has typed a password for.
+    password_file: Mutex<Option<PasswordFile>>,
     /// All of them, for the queries that join their tables.
     sources: Mutex<Vec<DataSource>>,
     log: SqlLog,
@@ -174,6 +176,7 @@ impl Backend {
             originals: Mutex::default(),
             tunnels: Tunnels::default(),
             proxy: Mutex::default(),
+            password_file: Mutex::default(),
             sources: Mutex::default(),
             log: SqlLog::default(),
             links: Links::default(),
@@ -232,6 +235,17 @@ impl Backend {
     /// All connections from now on go through it.
     pub fn use_proxy(&self, proxy: Option<Proxy>) {
         *self.access.proxy.lock().unwrap() = proxy;
+    }
+
+    /// Nothing reads such a file before this is called, so tests never see the one of the user.
+    pub fn use_password_file(&self, file: Option<PasswordFile>) {
+        *self.access.password_file.lock().unwrap() = file;
+    }
+
+    /// Why the password file does not count for this data source.
+    pub fn password_file_problem(&self, source: &DataSource) -> Option<String> {
+        let file = self.access.password_file.lock().unwrap().clone();
+        file.filter(|_| source.engine.is_postgres_like())?.problem()
     }
 
     /// These are the data sources from now on.
@@ -540,6 +554,12 @@ async fn way_in(
             credentials.set(secret, known_password(source, secret, access).await?);
         }
     }
+    // This one is never kept, as the file can have another one tomorrow.
+    if credentials.password.as_deref().unwrap_or_default().is_empty()
+        && let Some(file) = access.password_file.lock().unwrap().as_ref()
+    {
+        credentials.password = file.password(source).or(credentials.password);
+    }
     let proxy = access.proxy.lock().unwrap().clone().filter(|proxy| proxy.is_for(source));
     let proxy = match proxy {
         Some(proxy) if proxy.user.is_empty() => Some(ProxyLogin { proxy, password: None }),
@@ -559,6 +579,10 @@ async fn connect_with(source: &DataSource, typed: Credentials, access: &Arc<Acce
     let (credentials, proxy) = way_in(source, typed, access).await?;
     let (name, started) = (format!("{} {}", source.engine.label(), source.title()), Instant::now());
     let session = Session::connect_through(proxy.as_ref(), source, &credentials, &access.tunnels).await;
+    let session = session.map_err(|error| match access.password_file.lock().unwrap().as_ref() {
+        Some(file) => file.explain(error, source, credentials.password.as_deref()),
+        None => error,
+    });
     match &session {
         Ok(_) => log::info!("{name}: connected in {} ms", started.elapsed().as_millis()),
         Err(error) => log::warn!("{name}: not connected: {}", error.message),
