@@ -133,6 +133,8 @@ enum RunKind {
     Script(Vec<Step>),
     /// Another page for a result, or the same one again.
     Page(Entity<ResultView>),
+    /// The number of all rows of a result.
+    Count(Entity<ResultView>),
     /// The same page, only because some time has passed.
     Refresh(Entity<ResultView>),
     /// Edits in the rows of a result.
@@ -150,7 +152,7 @@ impl RunKind {
     fn result(&self) -> Option<&Entity<ResultView>> {
         match self {
             Self::Page(view) | Self::Refresh(view) | Self::Submit(view) => Some(view),
-            Self::Script(_) | Self::Weigh { .. } | Self::Export => None,
+            Self::Script(_) | Self::Weigh { .. } | Self::Export | Self::Count(_) => None,
         }
     }
 }
@@ -1130,6 +1132,7 @@ impl ConsoleTab {
         let command = self.where_it_ran(view, command, cx);
         let kind = match request {
             ResultRequest::Page(_) => RunKind::Page(view.clone()),
+            ResultRequest::Count => RunKind::Count(view.clone()),
             ResultRequest::Refresh => RunKind::Refresh(view.clone()),
             ResultRequest::Submit(_) => {
                 view.update(cx, |view, cx| view.set_error(None, cx));
@@ -1209,8 +1212,14 @@ impl ConsoleTab {
                     LongTask::set_progress(&run.task, progress, cx);
                 }
             }
-            // Only table tabs count rows, and only a dialog imports them.
-            Event::Counted(_) | Event::Progress(_) | Event::WorkDone(_) | Event::Compared(_) | Event::UndoFound(_) => {}
+            Event::Counted(total) => {
+                let Some(Run { kind: RunKind::Count(view), .. }) = &self.run else { return };
+                let view = view.clone();
+                self.stop(window, cx);
+                view.update(cx, |view, cx| view.counted(total, cx));
+            }
+            // Only a dialog imports rows.
+            Event::Progress(_) | Event::WorkDone(_) | Event::Compared(_) | Event::UndoFound(_) => {}
             Event::Browsed { .. }
             | Event::KeyDescribed { .. }
             | Event::Folders(_)

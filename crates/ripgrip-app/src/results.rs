@@ -17,7 +17,7 @@ use gpui_kit::{
     px,
 };
 use ripgrip_db::{
-    Catalog, DataSource, Engine, Outcome, ResultSet, Window as RowWindow,
+    Catalog, DataSource, Engine, Outcome, ResultSet,
     compare_results::LoadedRows,
     edit::{self, Edits, OutdatedCell},
     export::{self, FileFormat, Format},
@@ -37,33 +37,13 @@ use crate::{
     files::choose_new_file,
     grid::GridModel as _,
     language::{self, counted, tr},
-    settings::{self, settings},
+    pages::{PageMove, Pages, page_label, pager},
+    settings,
     table_data::{Arrangement, TableData},
     theme::{dp, palette},
     widgets::{error_bar, icon_button, opens_menu, small_text, text_field, toolbar, toolbar_separator},
     workspace::Workspace,
 };
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PageMove {
-    First,
-    Previous,
-    Next,
-    Reload,
-}
-
-impl PageMove {
-    /// The offset of the page that this leads to.
-    pub fn from(self, page: &ResultSet, cx: &App) -> usize {
-        match self {
-            PageMove::First => 0,
-            PageMove::Previous => page.offset.saturating_sub(settings(cx).page_size),
-            // The user may have changed the size since this page was loaded.
-            PageMove::Next => page.offset + page.rows.len(),
-            PageMove::Reload => page.offset,
-        }
-    }
-}
 
 /// One result set of a console, or in a tab of its own.
 pub struct ResultView {
@@ -76,6 +56,7 @@ pub struct ResultView {
     /// export every row. Running an `INSERT ... RETURNING` again would add rows.
     pub repeatable: bool,
     has_pages: bool,
+    pages: Pages,
     /// The data source of the rows, once the console is on another one. Then nothing can be asked
     /// for any more.
     left: Option<Uuid>,
@@ -94,25 +75,21 @@ pub struct ResultView {
 /// What a result needs its owner for.
 #[derive(Clone)]
 pub enum ResultRequest {
-    Page(PageMove),
+    /// Loads the rows from this one on.
+    Page(usize),
+    /// Finds out how many rows there are.
+    Count,
     /// Loads the same page again, without a word about it.
     Refresh,
     /// Runs the query again and writes every row to the file.
-    ExportAll {
-        format: FileFormat,
-        path: PathBuf,
-    },
+    ExportAll { format: FileFormat, path: PathBuf },
     /// Puts the rows into a table. The data source is that of the rows, if it is not the one of the
     /// owner.
     Copy(Option<Uuid>, CopiedResult),
     /// Runs the statements as one transaction.
     Submit(Edits),
     /// Opens another table with the rows that match the filter.
-    Follow {
-        schema: String,
-        table: String,
-        filter: String,
-    },
+    Follow { schema: String, table: String, filter: String },
     /// Writes these rows into a file, with those of other tables that belong to them.
     ExportRelated(ChosenRows),
     /// Opens the list of what can stand in the current cell, and looks for this text.
@@ -152,11 +129,11 @@ impl ResultView {
         let Self { left, repeatable, engine, .. } = *old;
         let (title, sql, rows) = (old.title.clone(), old.sql.clone(), old.data.read(cx));
         let (data, look, old_schema) = (rows.data(cx).clone(), rows.look(cx), old.schema.clone());
-        let filter = data.arrangement().filter.clone();
+        let (filter, pages) = (data.arrangement().filter.clone(), old.pages.clone());
         let view = Self::with_data(title, sql, repeatable, engine, data, window, cx);
         view.filter.update(cx, |field, cx| field.set_value(filter, window, cx));
         view.data.update(cx, |data, cx| data.go_on_with(&look, cx));
-        Self { left, schema: old_schema, ..view }
+        Self { left, schema: old_schema, pages, ..view }
     }
 
     fn with_data(
@@ -214,6 +191,7 @@ impl ResultView {
             schema: None,
             repeatable,
             has_pages: true,
+            pages: Pages::default(),
             left: None,
             engine,
             busy: false,
@@ -311,6 +289,7 @@ impl ResultView {
             return None;
         }
         cx.emit(Action::info(tr!("Changes to {name} submitted", name = self.title)));
+        self.pages.total = None;
         self.data.update(cx, |view, cx| view.change(cx, TableData::accept));
         if self.asks_again(cx) {
             self.set_error(Some(not_refreshed()), cx);
@@ -371,7 +350,7 @@ impl ResultView {
 
     /// Reads the rows from this one on. `afresh` also reads those of other data sources again.
     fn page(&self, offset: usize, afresh: bool, cx: &App) -> Command {
-        let window = RowWindow { offset, limit: Some(settings(cx).page_size) };
+        let window = self.pages.window(offset, cx);
         // A statement that writes was kept when it ran, and is not run again for a page.
         Command::Run { statements: vec![self.sql.clone()], window, afresh, keeper: None }
     }
@@ -386,10 +365,28 @@ impl ResultView {
         self.data.update(cx, |data, cx| {
             data.before_loading(window, cx, move |window, cx| {
                 let _ = this.update(cx, |view, cx| {
-                    view.run_again(window, cx, move |_, cx| cx.emit(ResultRequest::Page(movement)));
+                    let shown = &view.data.read(cx).data(cx).result;
+                    let request = match view.pages.follow(movement, shown, cx) {
+                        Some(offset) => ResultRequest::Page(offset),
+                        None => ResultRequest::Count,
+                    };
+                    view.run_again(window, cx, move |_, cx| cx.emit(request.clone()));
                 });
             });
         });
+    }
+
+    /// The rows are counted. This leads to the last page, if the user has asked for that.
+    pub fn counted(&mut self, total: ripgrip_db::Result<String>, cx: &mut Context<Self>) {
+        match total {
+            Ok(total) => {
+                if let Some(last) = self.pages.counted(total, cx) {
+                    cx.emit(ResultRequest::Page(last));
+                }
+            }
+            Err(error) => self.error = Some(error.message),
+        }
+        cx.notify();
     }
 
     /// Whether the user has to agree each time that this query runs.
@@ -452,7 +449,8 @@ pub fn answer<T: EventEmitter<Action>>(
 ) -> Option<Command> {
     let result = view.read(cx);
     match request.clone() {
-        ResultRequest::Page(movement) => return Some(result.page(movement.from(result.result(cx), cx), false, cx)),
+        ResultRequest::Page(offset) => return Some(result.page(offset, false, cx)),
+        ResultRequest::Count => return Some(Command::CountRows(result.sql.clone())),
         ResultRequest::Refresh => return Some(result.page(result.offset(cx), true, cx)),
         ResultRequest::ExportAll { format, path } => {
             let (rows, table) = (Rows::OfQuery(result.sql.clone()), result.title.clone());
@@ -483,12 +481,15 @@ impl Render for ResultView {
         let colors = palette(cx);
         let result = self.result(cx);
         let view = cx.weak_entity();
-        let label = small_text(page_label(result, None), colors.text);
+        let (enabled, can_count) = (self.repeatable && !self.busy, self.repeatable && self.engine.can_sort());
         let pager = match self.has_pages {
-            true => pager(label, result, self.repeatable && !self.busy, cx, move |movement, window, cx| {
+            true => pager(&self.pages, result, enabled, can_count, cx, move |movement, window, cx| {
                 let _ = view.update(cx, |view, cx| view.load(movement, window, cx));
             }),
-            false => div().px(dp(4.)).child(label),
+            false => {
+                let label = small_text(page_label(result, None), colors.text);
+                div().px(dp(4.)).child(label).into_any_element()
+            }
         };
         let view = cx.weak_entity();
         let exports = export_menus(self.engine, self.has_pages, cx, move |target, window, cx| {
@@ -535,42 +536,6 @@ impl Render for ResultView {
             .children(error)
             .child(div().flex_1().min_h_0().w_full().child(self.data.clone()))
     }
-}
-
-/// Page buttons around a label.
-pub fn pager(
-    label: impl IntoElement,
-    result: &ResultSet,
-    enabled: bool,
-    cx: &App,
-    on_move: impl Fn(PageMove, &mut Window, &mut App) + Clone + 'static,
-) -> Div {
-    let button = |icon, name, enabled, movement| {
-        let on_move = on_move.clone();
-        icon_button(icon, name, enabled, cx).on_click(move |_, window, cx| on_move(movement, window, cx))
-    };
-    let back = enabled && result.offset > 0;
-    h_flex()
-        .gap(dp(4.))
-        .child(button(IconName::ChevronFirst, tr!("First Page"), back, PageMove::First))
-        .child(button(IconName::ChevronLeft, tr!("Previous Page"), back, PageMove::Previous))
-        .child(label)
-        .child(button(IconName::ChevronRight, tr!("Next Page"), enabled && result.has_more, PageMove::Next))
-        .child(button(IconName::RefreshCw, tr!("Reload Page"), enabled, PageMove::Reload))
-}
-
-/// "1-500 of 501+", or the exact number of rows once it is known.
-pub fn page_label(result: &ResultSet, total: Option<&str>) -> String {
-    let (offset, rows) = (result.offset, result.rows.len());
-    if rows == 0 {
-        return tr!("0 rows").into();
-    }
-    let of = match total {
-        Some(total) => total.to_owned(),
-        None if result.has_more => format!("{}+", offset + rows),
-        None => (offset + rows).to_string(),
-    };
-    tr!("{first}-{last} of {all}", first = offset + 1, last = offset + rows, all = of)
 }
 
 pub fn not_refreshed() -> String {

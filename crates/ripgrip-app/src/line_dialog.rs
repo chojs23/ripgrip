@@ -35,6 +35,21 @@ pub fn ask_for_line(
     ask(question, now, window, cx, on_ok);
 }
 
+/// Asks for a number of at least one.
+pub fn ask_for_number(
+    title: &'static str,
+    now: String,
+    window: &mut Window,
+    cx: &mut App,
+    on_ok: impl Fn(usize, &mut Window, &mut App) + 'static,
+) {
+    let question = Question { title, label: title, hint: None, button: tr!("OK") };
+    ask(question, now, window, cx, move |text, window, cx| {
+        let number = text.trim().parse().ok().filter(|number| *number > 0);
+        number.inspect(|number| on_ok(*number, window, cx)).is_some()
+    });
+}
+
 /// `now` is the text so far.
 pub fn ask_for_text(
     title: &'static str,

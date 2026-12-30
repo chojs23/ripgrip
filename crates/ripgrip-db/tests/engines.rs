@@ -334,6 +334,18 @@ async fn pages_through_a_query(server: Server) {
     assert_eq!(rows(&mut session, "SELECT 1").await, [[Some("1".into())]]);
 }
 
+async fn counts_the_rows_of_a_query(server: Server) {
+    let fixture = Fixture::new(server).await;
+    let mut session = fixture.shop().await;
+    // Not every server can count these in a query around them.
+    for sql in ["SELECT id, id FROM customers ORDER BY 1;", "WITH a AS (SELECT 1 AS n) SELECT n FROM customers, a"] {
+        assert_eq!(
+            session.count_rows(sql).await.unwrap(),
+            session.query(sql, Window::ALL).await.unwrap().0[0].rows.len() as u64
+        );
+    }
+}
+
 /// Submits statements that write over nothing that was loaded.
 async fn apply(session: &mut Session, statements: &[String]) -> Result<Submitted, DbError> {
     session.submit(&Edits { statements: statements.to_vec(), over: None }, None).await
@@ -3624,6 +3636,7 @@ for_each_engine!(
     loads_the_schemas_of_the_server_for_who_asks,
     completes_names_that_are_words_of_the_language,
     pages_through_a_query,
+    counts_the_rows_of_a_query,
     saves_grid_edits,
     tells_which_cells_others_have_changed,
     saves_cells_with_sql,

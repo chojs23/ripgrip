@@ -16,7 +16,7 @@ use gpui_kit::{
     px,
 };
 use ripgrip_db::{
-    DataSource, Engine, ResultSet, Value, Window as RowWindow,
+    DataSource, Engine, ResultSet, Value,
     keys::{Browse, KeyFacts, KeyKind, is_pattern, typeable},
 };
 
@@ -31,7 +31,8 @@ use crate::{
     key_dialogs::{DeleteForm, ExpiryForm, KeyNameForm, NewKeyForm},
     key_folders::{FolderChosen, KeyFolders},
     language::{self, counted, tr},
-    results::{PageMove, Target, copy_as, export_menus, exported, page_label, pager},
+    pages::{PageMove, Pages, pager},
+    results::{Target, copy_as, export_menus, exported},
     settings::{self, settings},
     table_data::TableData,
     table_tab::read_only_mark,
@@ -432,6 +433,7 @@ struct Pane {
     workspace: Entity<Workspace>,
     /// Look at the groups of streams, and not at their entries.
     show_groups: bool,
+    pages: Pages,
     /// Those of the stream that was shown last.
     groups: Option<(Entity<GroupsView>, Subscription)>,
     _subscriptions: [Subscription; 2],
@@ -508,6 +510,7 @@ impl Pane {
             facts: None,
             workspace: workspace.clone(),
             show_groups: false,
+            pages: Pages::default(),
             groups: None,
             _subscriptions: subscriptions,
         }
@@ -615,7 +618,7 @@ impl Pane {
             self.next = Some(page);
             return;
         }
-        let window = RowWindow { offset: page.offset, limit: Some(settings(cx).page_size) };
+        let window = self.pages.window(page.offset, cx);
         let browse = page.browse.clone();
         self.page = Some(page);
         self.send(Command::Browse { browse, window }, cx);
@@ -764,18 +767,18 @@ impl Pane {
             let on_click = cx.listener(|pane, _, window, cx| pane.before_loading(window, cx, Pane::reload));
             reload.on_click(on_click).into_any_element()
         } else {
-            let label = self.visible().map(|_| page_label(result, None)).unwrap_or_default();
             let pane = cx.weak_entity();
             let on_move = move |movement: PageMove, window: &mut Window, cx: &mut App| {
                 let _ = pane.update(cx, |pane, cx| {
-                    let offset = movement.from(&pane.data.read(cx).data(cx).result, cx);
-                    if let Some(Page { browse, .. }) = pane.page.clone() {
+                    let shown = &pane.data.read(cx).data(cx).result;
+                    let offset = pane.pages.follow(movement, shown, cx);
+                    if let Some((offset, Page { browse, .. })) = offset.zip(pane.page.clone()) {
                         let page = Page { browse, offset };
                         pane.before_loading(window, cx, move |pane, cx| pane.load(page.clone(), cx));
                     }
                 });
             };
-            pager(small_text(label, colors.text), result, !self.busy, cx, on_move).into_any_element()
+            pager(&self.pages, result, !self.busy, false, cx, on_move)
         };
         let pane = cx.weak_entity();
         let exports = export_menus(self.source.engine, true, cx, move |target, window, cx| {

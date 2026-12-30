@@ -66,6 +66,7 @@ mod object_dialogs;
 mod outdated_dialog;
 mod output;
 mod output_panel;
+mod pages;
 mod panel;
 mod parameters;
 mod peek;

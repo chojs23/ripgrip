@@ -711,11 +711,14 @@ pub fn count_query(engine: Engine, schema: &str, table: &str, filter: &str) -> S
         let method = if filter.trim().is_empty() { "estimatedDocumentCount" } else { "countDocuments" };
         return format!("{}.{method}({})", collection_path(schema, table), shell::document(filter));
     }
-    // The other one of SQL Server ends at two billion rows.
-    let count = if engine == Engine::SqlServer { "COUNT_BIG(*)" } else { "COUNT(*)" };
-    let mut sql = format!("SELECT {count} FROM {}", qualified(engine, schema, table));
+    let mut sql = format!("SELECT {} FROM {}", count_all(engine), qualified(engine, schema, table));
     push_clauses(&mut sql, filter, "");
     sql
+}
+
+pub(crate) fn count_all(engine: Engine) -> &'static str {
+    // The other one of SQL Server ends at two billion rows.
+    if engine == Engine::SqlServer { "COUNT_BIG(*)" } else { "COUNT(*)" }
 }
 
 pub(crate) fn push_clauses(sql: &mut String, filter: &str, order: &str) {

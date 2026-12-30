@@ -802,7 +802,6 @@
     "The condition could not be saved: {error}": "无法保存条件：{error}",
     "The color could not be saved: {error}": "无法保存颜色：{error}",
     "These rows are out of date. Reload them first.": "这些行已不是最新的。先重新加载。",
-    "Count all rows": "统计总行数",
     "Tab goes through the places written as ${}. ${orders} starts with that text, and places with the same text change together. Surround With puts the selected SQL into ${selected}.": "按 Tab 依次跳到写成 ${} 的位置。${orders} 以该文本作为初始内容，文本相同的位置会一起更改。“用模板包围”会把选中的 SQL 放入 ${selected}。",
     "Statement Templates": "语句模板",
     "Discard Changes": "放弃更改",
@@ -1621,7 +1620,10 @@
     "disconnected": "已断开连接",
     "Disconnect?": "断开连接？",
     "Running statements are stopped.": "正在运行的语句将停止。",
-    "Rename Console": "重命名控制台"
+    "Rename Console": "重命名控制台",
+    "Count All Rows": "统计总行数",
+    "Last Page": "最后一页",
+    "Other…": "其他…"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

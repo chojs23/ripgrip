@@ -802,7 +802,6 @@
     "The condition could not be saved: {error}": "No se pudo guardar la condición: {error}",
     "The color could not be saved: {error}": "No se pudo guardar el color: {error}",
     "These rows are out of date. Reload them first.": "Estas filas están desactualizadas. Recárguelas primero.",
-    "Count all rows": "Contar todas las filas",
     "Tab goes through the places written as ${}. ${orders} starts with that text, and places with the same text change together. Surround With puts the selected SQL into ${selected}.": "Tab recorre los lugares escritos como ${}. ${orders} empieza con ese texto, y los lugares con el mismo texto cambian juntos. “Rodear con” pone el SQL seleccionado en ${selected}.",
     "Statement Templates": "Plantillas de sentencias",
     "Discard Changes": "Descartar cambios",
@@ -1621,7 +1620,10 @@
     "disconnected": "desconectado",
     "Disconnect?": "¿Desconectar?",
     "Running statements are stopped.": "Las sentencias en ejecución se detienen.",
-    "Rename Console": "Renombrar consola"
+    "Rename Console": "Renombrar consola",
+    "Count All Rows": "Contar todas las filas",
+    "Last Page": "Última página",
+    "Other…": "Otro…"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",

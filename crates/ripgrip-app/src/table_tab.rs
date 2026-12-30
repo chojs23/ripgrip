@@ -10,7 +10,7 @@ use gpui_kit::{
     prelude::{FluentBuilder as _, *},
 };
 use ripgrip_db::{
-    DataSource, DbObject, Engine, ObjectKind, TabContent, Table, Value, ValueKind, Window as RowWindow,
+    DataSource, DbObject, Engine, ObjectKind, TabContent, Table, Value, ValueKind,
     complete::Clause,
     condition::{both, conditions},
     edit::{self, EditTarget},
@@ -29,13 +29,13 @@ use crate::{
     grid::GridModel as _,
     journal::Journal,
     language::{self, counted, tr},
-    results::{Target, copy_as, export_menus, exported, not_refreshed, page_label, pager},
-    settings::settings,
+    pages::{Pages, pager},
+    results::{Target, copy_as, export_menus, exported, not_refreshed},
     summary_dialog::{Summarized, SummaryDialog},
     table_data::{Destination, TableData, next_sort},
     tasks::{LongTask, Origin},
-    theme::{SMALL_TEXT, TEXT, code_font, dp, palette},
-    widgets::{error_bar, icon_button, spinner, text_button, tinted_icon_button, toolbar, toolbar_separator},
+    theme::{TEXT, code_font, dp, palette},
+    widgets::{error_bar, icon_button, spinner, tinted_icon_button, toolbar, toolbar_separator},
     workspace::Workspace,
 };
 
@@ -60,7 +60,7 @@ pub struct TableTab {
     shown: Option<Page>,
     /// Set by clicking headers, the most important column first. Typing an ORDER BY by hand clears it.
     sort: Vec<(String, bool)>,
-    total: Option<String>,
+    pages: Pages,
     /// What the session works on.
     task: Option<Entity<LongTask>>,
     error: Option<String>,
@@ -189,7 +189,7 @@ impl TableTab {
             requested: Page::default(),
             shown: None,
             sort: Vec::new(),
-            total: None,
+            pages: Pages::default(),
             task: None,
             error: None,
             _subscriptions: subscriptions,
@@ -372,10 +372,10 @@ impl TableTab {
             return;
         }
         if self.requested.filter != page.filter {
-            self.total = None;
+            self.pages.total = None;
         }
         let sql = self.query(&page);
-        let window = RowWindow { offset: page.offset, limit: Some(settings(cx).page_size) };
+        let window = self.pages.window(page.offset, cx);
         self.requested = page;
         self.send(Command::Run { statements: vec![sql], window, afresh: true, keeper: None }, cx);
     }
@@ -500,7 +500,7 @@ impl TableTab {
 
     /// Something else has added or deleted rows.
     pub fn rows_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.total = None;
+        self.pages.total = None;
         self.catch_up(window, cx);
     }
 
@@ -544,7 +544,7 @@ impl TableTab {
             Event::Applied(Ok(())) => {
                 cx.emit(Action::info(tr!("Changes to {name} submitted", name = self.table)));
                 cx.emit(Action::DataSaved);
-                self.total = None;
+                self.pages.total = None;
                 self.data.update(cx, |view, cx| view.change(cx, TableData::accept));
                 self.end_task(None, cx);
                 // Only the database knows defaults and what triggers have changed.
@@ -556,14 +556,14 @@ impl TableTab {
                 self.data.update(cx, |view, cx| view.ask_about(cells, window, cx));
             }
             Event::Counted(result) => {
-                let error = match result {
-                    Ok(total) => {
-                        self.total = Some(total);
-                        None
-                    }
-                    Err(error) => Some(error.message),
+                let (total, error) = match result {
+                    Ok(total) => (Some(total), None),
+                    Err(error) => (None, Some(error.message)),
                 };
                 self.done(error, window, cx);
+                if let Some(last) = total.and_then(|total| self.pages.counted(total, cx)) {
+                    self.request(self.page(last, cx), window, cx);
+                }
             }
             Event::Exported(result) => {
                 self.done(None, window, cx);
@@ -628,8 +628,7 @@ impl TableTab {
     }
 
     fn count(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // DynamoDB would have to read the whole table for that, which can cost a lot.
-        if !self.is_busy() && self.engine().can_sort() {
+        if !self.is_busy() {
             let sql = edit::count_query(self.engine(), &self.schema, &self.table, &self.requested.filter);
             self.agree(sql.clone(), window, cx, move |tab, _, cx| {
                 if !tab.is_busy() {
@@ -674,18 +673,16 @@ impl TableTab {
     fn controls(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let colors = palette(cx);
         let (data, idle) = (self.data(cx), !self.is_busy());
-        let label = text_button("count", page_label(&data.result, self.total.as_deref()), colors.text)
-            .text_size(SMALL_TEXT)
-            .whitespace_nowrap()
-            .when(self.engine().can_sort(), |label| {
-                label.tooltip(|window, cx| Tooltip::new(tr!("Count all rows")).build(window, cx))
-            })
-            .on_click(cx.listener(|tab, _, window, cx| tab.count(window, cx)));
         let tab = cx.weak_entity();
-        let pager = pager(label, &data.result, idle, cx, move |movement, window, cx| {
+        // DynamoDB would have to read the whole table to count its rows, which can cost a lot.
+        let can_count = self.engine().can_sort();
+        let pager = pager(&self.pages, &data.result, idle, can_count, cx, move |movement, window, cx| {
             let _ = tab.update(cx, |tab, cx| {
-                let offset = movement.from(&tab.data(cx).result, cx);
-                tab.request(tab.page(offset, cx), window, cx);
+                let shown = &tab.data.read(cx).data(cx).result;
+                match tab.pages.follow(movement, shown, cx) {
+                    Some(offset) => tab.request(tab.page(offset, cx), window, cx),
+                    None => tab.count(window, cx),
+                }
             });
         });
         let tab = cx.weak_entity();

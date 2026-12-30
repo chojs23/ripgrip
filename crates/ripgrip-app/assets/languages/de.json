@@ -802,7 +802,6 @@
     "The condition could not be saved: {error}": "Die Bedingung konnte nicht gespeichert werden: {error}",
     "The color could not be saved: {error}": "Die Farbe konnte nicht gespeichert werden: {error}",
     "These rows are out of date. Reload them first.": "Diese Zeilen sind veraltet. Zuerst neu laden.",
-    "Count all rows": "Alle Zeilen zählen",
     "Tab goes through the places written as ${}. ${orders} starts with that text, and places with the same text change together. Surround With puts the selected SQL into ${selected}.": "Tab springt durch die Stellen, die als ${} geschrieben sind. ${orders} beginnt mit diesem Text, und Stellen mit gleichem Text ändern sich gemeinsam. „Umschließen mit“ setzt das ausgewählte SQL in ${selected} ein.",
     "Statement Templates": "SQL-Vorlagen",
     "Discard Changes": "Änderungen verwerfen",
@@ -1621,7 +1620,10 @@
     "disconnected": "getrennt",
     "Disconnect?": "Verbindung trennen?",
     "Running statements are stopped.": "Laufende Anweisungen werden abgebrochen.",
-    "Rename Console": "Konsole umbenennen"
+    "Rename Console": "Konsole umbenennen",
+    "Count All Rows": "Alle Zeilen zählen",
+    "Last Page": "Letzte Seite",
+    "Other…": "Andere…"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",

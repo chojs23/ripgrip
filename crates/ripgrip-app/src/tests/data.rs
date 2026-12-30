@@ -34,6 +34,34 @@ fn rows_of_a_table_are_filtered_by_the_value_of_a_cell() {
 }
 
 #[test]
+fn the_last_page_is_found_in_tables_and_results() {
+    let mut app = Driver::open();
+    app.open_tree_item("shop");
+    app.open_tree_item("orders");
+    app.until_label("1-500 of 500+");
+    app.click("Last Page");
+    app.until_label("1001-1200 of 1200");
+    app.click("1001-1200 of 1200");
+    app.until_role(Role::MenuItem, "Count All Rows");
+    app.screenshot("page sizes");
+    app.click_role(Role::MenuItem, "100");
+    app.until_label("1001-1100 of 1200");
+
+    app.run_command("New Query Console");
+    app.until_role(Role::Tab, "console");
+    app.type_text("SELECT id, id FROM orders");
+    app.key("secondary-enter");
+    app.until_label("1-500 of 500+");
+    app.click("Last Page");
+    app.until_label("1001-1200 of 1200");
+    app.click("1001-1200 of 1200");
+    app.click_role(Role::MenuItem, "Other…");
+    app.type_text("700");
+    app.key("enter");
+    app.until_label("701-1200 of 1200");
+}
+
+#[test]
 fn a_filter_waits_for_enter_while_edits_are_submitted() {
     let mut app = Driver::open();
     app.open_tree_item("shop");

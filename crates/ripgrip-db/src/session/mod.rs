@@ -74,6 +74,20 @@ pub trait Sink: Send {
     fn row(&mut self, row: Vec<Value>) -> Result<Flow>;
 }
 
+/// Only counts the rows.
+struct Counter(u64);
+
+impl Sink for Counter {
+    fn begin(&mut self, _: Vec<Column>) -> Result<()> {
+        Ok(())
+    }
+
+    fn row(&mut self, _: Vec<Value>) -> Result<Flow> {
+        self.0 += 1;
+        Ok(Flow::Continue)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Flow {
     Continue,
@@ -703,6 +717,47 @@ impl Session {
         let mut collector = Collector::new(window);
         let finish = self.run(sql, window, &mut collector).await?;
         Ok((collector.results, finish))
+    }
+
+    /// How many rows a query has.
+    pub async fn count_rows(&mut self, sql: &str) -> Result<u64> {
+        if let Some(count) = self.counting(sql) {
+            match self.query(&count, Window::first(1)).await {
+                Ok((results, _)) => {
+                    let count = results.first().and_then(|result| result.rows.first()?.first()?.display());
+                    return Ok(count.and_then(|count| count.parse().ok()).unwrap_or_default());
+                }
+                // Not every query can stand in another one there, such as one that has two columns of the same name.
+                Err(error) if error.kind == ErrorKind::Query && self.counts_after_error() => {}
+                Err(error) => return Err(error),
+            }
+        }
+        let mut counter = Counter(0);
+        self.run(sql, Window::ALL, &mut counter).await?;
+        Ok(counter.0)
+    }
+
+    /// The SQL that lets the server count the rows of a query.
+    fn counting(&self, sql: &str) -> Option<String> {
+        let word = first_word(sql, self.engine);
+        // SQL Server only has `WITH` at the start of a statement.
+        let can_nest = match &*word {
+            "WITH" => self.engine != Engine::SqlServer,
+            "SELECT" | "VALUES" | "TABLE" => true,
+            _ => false,
+        };
+        if !self.engine.is_relational() || matches!(self.driver, Driver::Joined(_)) || !can_nest {
+            return None;
+        }
+        let tokens = tokenize(sql, self.engine.dialect());
+        let last = tokens.iter().rfind(|token| !token.is_trivia() && &sql[token.range()] != ";")?;
+        let count = edit::count_all(self.engine);
+        Some(format!("SELECT {count} FROM ({}) AS ripgrip_rows", &sql[..last.end]))
+    }
+
+    /// Whether an open transaction goes on after a statement that has failed.
+    fn counts_after_error(&self) -> bool {
+        matches!(self.engine, Engine::Mysql | Engine::SqlServer)
     }
 
     /// Like [`Self::query`], but stops a statement that takes longer than this.

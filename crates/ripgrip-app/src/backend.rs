@@ -635,6 +635,8 @@ pub enum Command {
     /// Changes the structure. This also ends with [`Event::Applied`].
     Execute(Vec<String>),
     Count(String),
+    /// Counts the rows of a query.
+    CountRows(String),
     /// Reads a page of the keys of Redis, or of a value.
     Browse {
         browse: Browse,
@@ -1177,6 +1179,11 @@ impl Actor {
                 self.drop_broken(&result);
                 self.emit(Event::Counted(result));
             }
+            Command::CountRows(sql) => {
+                let result = self.count_rows(&sql).await;
+                self.drop_broken(&result);
+                self.emit(Event::Counted(result));
+            }
             Command::Browse { browse, window } => {
                 let result = match self.session().await {
                     Ok(session) => session.browse(&browse, window).await,
@@ -1584,6 +1591,12 @@ impl Actor {
         let (results, _) = times.limit(session.canceller(), session.query(sql, Window::first(1))).await?;
         let cell = results.first().and_then(|r| r.rows.first()).and_then(|row| row.first());
         Ok(cell.and_then(ripgrip_db::Value::display).unwrap_or_default())
+    }
+
+    async fn count_rows(&mut self, sql: &str) -> Result<String> {
+        let times = self.source.times;
+        let session = self.session().await?;
+        times.limit(session.canceller(), session.count_rows(sql)).await.map(|count| count.to_string())
     }
 
     async fn export(&mut self, rows: &Rows, table: &str, format: FileFormat, path: &Path) -> Result<Outcome> {

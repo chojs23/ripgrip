@@ -802,7 +802,6 @@
     "The condition could not be saved: {error}": "条件を保存できませんでした: {error}",
     "The color could not be saved: {error}": "色を保存できませんでした: {error}",
     "These rows are out of date. Reload them first.": "行が最新ではありません。先に再読み込みしてください。",
-    "Count all rows": "全行数を数える",
     "Tab goes through the places written as ${}. ${orders} starts with that text, and places with the same text change together. Surround With puts the selected SQL into ${selected}.": "Tabキーで${}の位置を順に移動します。${orders}にはその文字列が最初から入り、同じ文字列の位置は一緒に変わります。「囲む」は選択したSQLを${selected}に入れます。",
     "Statement Templates": "SQLテンプレート",
     "Discard Changes": "変更を破棄",
@@ -1621,7 +1620,10 @@
     "disconnected": "切断しました",
     "Disconnect?": "切断しますか?",
     "Running statements are stopped.": "実行中のSQL文は停止されます。",
-    "Rename Console": "コンソール名を変更"
+    "Rename Console": "コンソール名を変更",
+    "Count All Rows": "全行数を数える",
+    "Last Page": "最後のページ",
+    "Other…": "その他…"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

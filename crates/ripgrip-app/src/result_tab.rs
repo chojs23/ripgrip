@@ -229,6 +229,10 @@ impl ResultTab {
                 self.done(window, cx);
                 cx.emit(exported(result));
             }
+            Event::Counted(total) => {
+                self.done(window, cx);
+                self.result.update(cx, |result, cx| result.counted(total, cx));
+            }
             Event::Loading { table, rows } => {
                 if let Some(task) = &self.task {
                     LongTask::set_progress(task, tr!("{table}: {rows}", table, rows = counted(rows, "row")), cx);
