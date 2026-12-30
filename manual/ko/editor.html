@@ -67,7 +67,7 @@
 <p>테이블이나 컬럼 이름 뒤에 점을 입력해 사용하는 템플릿도 있습니다. 예를 들어 <code>orders.from</code>은 <code>SELECT * FROM orders</code>로 바뀌고, <code>total.between</code>은 <code>total</code> 컬럼의 조건으로 바뀝니다.</p>
 <div class="table"><table><thead><tr><th>위치</th><th>템플릿</th></tr></thead><tbody><tr><td>테이블 이름 뒤</td><td><code>from</code> <code>cfrom</code> <code>afrom</code> <code>count</code> <code>where</code> <code>join</code> <code>insert</code> <code>update</code> <code>delete</code></td></tr><tr><td>컬럼 이름 뒤</td><td><code>cast</code> <code>coalesce</code> <code>isnull</code> <code>notnull</code> <code>in</code> <code>between</code> <code>count</code></td></tr></tbody></table></div></section>
 <section id="checks"><h2>SQL 검사와 수정</h2><aside><p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> <kbd>F2</kbd></p></aside>
-<p>SQL에 문제가 있으면 밑줄이 표시됩니다. 존재하지 않는 이름, <code>= NULL</code>, <code>WHERE</code>가 없는 <code>DELETE</code> 등 38가지 항목을 검사합니다.</p>
+<p>존재하지 않는 이름, <code>= NULL</code>, <code>WHERE</code>가 없는 <code>DELETE</code>처럼 문제가 있는 SQL에는 밑줄이 표시됩니다.</p>
 <ul><li>수정 방법을 보려면 <kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> 키를 누릅니다.</li><li>다음 문제로 이동하려면 <kbd>F2</kbd> 키를 누릅니다.</li></ul>
 <picture><source srcset="images/editor-fixes-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/editor-fixes.webp" width="660" height="200" alt="잘못된 이름과 수정 제안" loading="lazy"></picture>
 <p>문제가 없는 SQL에서도 <kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> 키로 다음과 같이 변경할 수 있습니다.</p>
@@ -85,7 +85,7 @@
 <span class="k">FROM</span> orders
 <span class="k">WHERE</span> status = <span class="s">'paid'</span> <span class="k">AND</span> total &gt; <span class="n">100</span></code></pre>
 <picture><source srcset="images/settings-format-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-format.webp" width="1000" height="622" alt="설정의 SQL 서식 페이지" loading="lazy"></picture>
-<p>형식은 <b>설정</b> &gt; <b>SQL 서식</b>에서 변경할 수 있습니다. 옵션은 19개이며, 변경한 결과가 예제에 표시됩니다.</p></section>
+<p>형식은 <b>설정</b> &gt; <b>SQL 서식</b>에서 변경할 수 있습니다.</p></section>
 <section id="lines"><h2>편집 단축키</h2>
 <div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>줄 또는 선택한 텍스트 복제</td></tr><tr><td><kbd class="mac">⇧⌘K</kbd><kbd class="pc">Ctrl+Shift+K</kbd></td><td>줄 삭제</td></tr><tr><td><kbd class="mac">⌥⇧↑</kbd><kbd class="pc">Alt+Shift+Up</kbd> <kbd class="mac">⌥⇧↓</kbd><kbd class="pc">Alt+Shift+Down</kbd></td><td>줄을 위나 아래로 이동</td></tr><tr><td><kbd class="mac">⌘/</kbd><kbd class="pc">Ctrl+/</kbd></td><td>주석 처리 또는 해제</td></tr><tr><td><kbd class="mac">⌃G</kbd><kbd class="pc">Alt+J</kbd></td><td>같은 단어를 다음 위치에서 추가로 선택</td></tr><tr><td><kbd class="mac">⇧⌘8</kbd><kbd class="pc">Alt+Shift+Insert</kbd></td><td>세로 블록 선택</td></tr><tr><td><kbd class="mac">⌥↑</kbd><kbd class="pc">Alt+Up</kbd> <kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>선택 범위 확장과 축소</td></tr><tr><td><kbd class="mac">⌥⌘T</kbd><kbd class="pc">Ctrl+Alt+T</kbd></td><td>선택한 텍스트를 <code>coalesce( )</code>, <code>CASE</code> 등으로 감싸기</td></tr><tr><td><kbd class="mac">⇧⌘V</kbd><kbd class="pc">Ctrl+Shift+V</kbd></td><td>이전에 복사한 내용 붙여넣기</td></tr></tbody></table></div></section>
 <section id="long-scripts"><h2>긴 스크립트</h2>

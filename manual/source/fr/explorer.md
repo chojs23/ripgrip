@@ -18,7 +18,7 @@ La commande **Nouvelle instruction** vous permet de créer une instruction `SELE
 ## Filtrer l’arborescence
 key: explorer.filter
 
-Vous pouvez filtrer l’arborescence par nom pour n’afficher que les éléments dont vous avez besoin. Appuyez sur {explorer.filter} et saisissez une partie d’un nom.
+Appuyez sur {explorer.filter} et saisissez une partie d’un nom.
 
 ![Le filtre avec le texte cust](explorer-filter)
 
@@ -27,7 +27,7 @@ Vous pouvez aussi trouver un élément sans filtrer l’arborescence. Cliquez da
 ## Choisir les bases de données et les schémas
 where: Clic droit > Choisir les schémas
 
-Vous pouvez choisir les schémas à afficher dans l’explorateur. Cliquez sur le nombre situé à côté du nom d’une base de données, puis sélectionnez les schémas voulus. Par exemple, « 3 sur 6 » signifie que 3 des 6 schémas sont affichés.
+Cliquez sur le nombre situé à côté du nom d’une base de données, puis sélectionnez les schémas voulus.
 
 ![La liste des schémas d’une base de données](schemas)
 

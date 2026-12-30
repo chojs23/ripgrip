@@ -16,7 +16,7 @@ ripgrip está disponible en inglés, alemán, español, francés, coreano, japon
 
 ## Atajos
 
-Para cambiar un atajo, haga clic en él y pulse las teclas nuevas. Puede asignar varios atajos a un comando. Si otro comando ya usa esas teclas, se muestra un mensaje.
+Para cambiar un atajo, haga clic en él y pulse las teclas nuevas. Puede asignar varios atajos a un comando.
 
 ![La página Atajos](settings-shortcuts)
 
@@ -38,4 +38,4 @@ Puede guardar la configuración en un archivo e importarla en otro equipo. El ar
 ## Informe de diagnóstico
 menu: Ayuda > Guardar informe de diagnóstico
 
-Puede guardar en un archivo información que ayuda a encontrar la causa de un problema. El informe contiene las versiones de ripgrip y del sistema operativo, así como los mensajes recientes. No se incluyen SQL ni valores de los datos. El informe no se envía a ningún sitio.
+Puede guardar en un archivo información que ayuda a encontrar la causa de un problema. El informe contiene las versiones de ripgrip y del sistema operativo, así como los mensajes recientes. No se incluyen SQL ni valores de los datos.

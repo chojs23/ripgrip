@@ -55,7 +55,7 @@
 <section><h1>MCP 服务器</h1>
 <p>通过 MCP 服务器，Claude Code 和 Cursor 等 AI 工具可以查询已添加到 ripgrip 中的数据库。MCP 服务器默认处于关闭状态。</p></section>
 <section id="on"><h2>启用服务器</h2><aside><p>文件 <i>›</i> MCP 服务器</p></aside>
-<ol><li>勾选<b>启用 MCP 服务器</b>。</li><li>勾选允许 AI 工具使用的数据源。其他数据源对这些工具不可见。</li><li>单击 AI 工具旁边的<b>自动配置</b>。</li><li>重启该 AI 工具。</li></ol>
+<ol><li>勾选<b>启用 MCP 服务器</b>。</li><li>勾选允许 AI 工具使用的数据源。</li><li>单击 AI 工具旁边的<b>自动配置</b>。</li><li>重启该 AI 工具。</li></ol>
 <picture><source srcset="images/mcp-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mcp.webp" width="620" height="374" alt="MCP 服务器窗口，其中勾选了一个数据源" loading="lazy"></picture>
 <p><b>自动配置</b>适用于 Claude Code、Codex、Cursor 和 GitHub Copilot。要连接其他工具，请单击<b>复制配置</b>，然后将复制的文本粘贴到该工具的设置中。</p>
 <p>使用 AI 工具期间，ripgrip 必须保持运行。</p></section>
@@ -66,7 +66,7 @@
 <p>密码不会传递给 AI 工具。查询返回的数据会发送给 AI 工具的提供商。</p></section>
 <section id="write"><h2>允许更改</h2>
 <p>默认情况下，AI 工具只能读取数据。如果还要允许更改，请在数据源旁边选择<b>读写</b>。</p>
-<p>当 AI 工具尝试更改数据时，确认对话框中会显示相应的语句。单击<b>运行</b>表示允许，单击<b>拒绝</b>表示不允许。如果在 40 秒内没有响应，请求会被拒绝。</p>
+<p>当 AI 工具尝试更改数据时，确认对话框中会显示相应的语句。如果在 40 秒内没有响应，请求会被拒绝。</p>
 <p class="note">由于只检查语句的文本，因此无法检测到在函数内部进行的更改。要完全杜绝更改，请使用没有写入权限的数据库用户进行连接。</p></section>
 <footer><a href="settings.html" rel="prev">设置</a><a href="shortcuts.html" rel="next">键盘快捷键</a></footer>
 </main>

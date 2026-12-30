@@ -57,7 +57,7 @@
 <picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="A console after three statements, one of them with an error" loading="lazy"></picture></section>
 <section id="run"><h2>Run statements</h2><aside><p>Run <i>›</i> Execute or Submit</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
 <p>Press <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> to run the statement at the caret. If you have selected text, only the selection runs. The statement that will run is marked with a green frame.</p>
-<p>After the statement has run, its status is displayed in front of it and the elapsed time after it. If an error occurred, hover over the status icon to see the error message. The status and the time disappear when you edit the statement.</p>
+<p>After the statement has run, its status is displayed in front of it and the elapsed time after it. If an error occurred, hover over the status icon to see the error message.</p>
 <p>If the caret is inside a subquery, you can choose whether to run the subquery or the whole statement.</p>
 <picture><source srcset="images/console-choose-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-choose.webp" width="740" height="240" alt="The choice between the subquery and the whole statement" loading="lazy"></picture>
 <p>To always run the same part, go to <b>Settings</b> &gt; <b>SQL Editor</b> and select one of the following:</p>
@@ -83,9 +83,9 @@
 <p>Select the default schema from the list at the top right. Running <code>USE</code> or <code>SET search_path</code> also changes the default schema.</p>
 <p>To use the console with another data source, click the name of the data source. You can also select the session of another console there. Consoles that use the same session share temporary tables and transactions.</p></section>
 <section id="parameters"><h2>Parameters</h2>
-<p>If a query contains parameters such as <code>:name</code>, <code>?</code> or <code>$1</code>, a window for entering the values opens when you run it. Values that you have entered before are filled in automatically.</p>
+<p>If a query contains parameters such as <code>:name</code>, <code>?</code> or <code>$1</code>, a window for entering the values opens when you run it.</p>
 <picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="Two parameters, and the query with their values" loading="lazy"></picture>
-<p>Quotes are added automatically, so you do not need to type them. To enter an SQL expression such as <code>now()</code>, select <b>SQL</b>. To use parameters in another format such as <code>${name}</code>, add an example of the format in the settings.</p></section>
+<p>Quotes are added automatically. To enter an SQL expression such as <code>now()</code>, select <b>SQL</b>. To use parameters in another format such as <code>${name}</code>, add an example of the format in the settings.</p></section>
 <section id="history"><h2>History</h2><aside><p>Run <i>›</i> Query History</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
 <p>You can view the queries that you have run on a data source, starting with the latest. Select a query and press <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> to insert it into the console.</p>
 <picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="Earlier queries, and a preview of the selected one" loading="lazy"></picture></section>

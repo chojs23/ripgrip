@@ -57,7 +57,7 @@
 <section id="browse"><h2>Explorar claves</h2>
 <p>Haga doble clic en una base de datos en el explorador para ver sus claves. Las claves se agrupan en carpetas según los dos puntos de sus nombres. Por ejemplo, <code>user:ada</code> se muestra en la carpeta <code>user</code>. Puede filtrar las claves por tipo y con un patrón como <code>user:*</code>.</p>
 <picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="972" height="480" alt="Claves que empiezan por user y los campos de una de ellas" loading="lazy"></picture>
-<p>Las claves se leen en pasos pequeños con el comando <code>SCAN</code>, por lo que no se bloquean otras operaciones del servidor.</p></section>
+<p>Las claves se leen con el comando <code>SCAN</code>.</p></section>
 <section id="edit"><h2>Editar claves</h2>
 <p>Con los botones situados encima de la lista puede agregar y eliminar claves, y cambiar su expiración. Introduzca la expiración con el formato <code>90s</code>, <code>15m</code>, <code>2h</code> o <code>7d</code>. Para renombrar o copiar una clave, haga clic en ella con el botón derecho.</p>
 <p>Los campos de un hash, los miembros de un set y los elementos de una lista se editan del mismo modo que las <a href="editing.html">filas de una tabla</a>.</p>
@@ -68,7 +68,6 @@
 <section id="memory"><h2>Análisis de memoria</h2><aside><p>Clic derecho en una base de datos <i>›</i> Analizar memoria</p></aside>
 <p>Puede averiguar qué claves usan más memoria. Se muestran las claves más grandes y el uso de memoria por patrón de nombre, tipo y expiración.</p>
 <picture><source srcset="images/redis-memory-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis-memory.webp" width="660" height="260" alt="La memoria por patrón de nombre" loading="lazy"></picture>
-<p>En este ejemplo, la clave <code>jobs</code> usa el 70 % de la memoria.</p>
 <p class="note">El resultado es una estimación basada en un máximo de 100 000 claves. Para incluir las claves restantes, haga clic en <b>Leer todas las claves</b>.</p></section>
 <footer><a href="mongodb.html" rel="prev">MongoDB</a><a href="dynamodb.html" rel="next">DynamoDB</a></footer>
 </main>

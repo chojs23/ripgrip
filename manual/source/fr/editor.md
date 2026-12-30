@@ -37,7 +37,7 @@ Certains modèles se saisissent après le nom d’une table ou d’une colonne s
 ## Vérifications et corrections
 key: editor.changes editor.next-problem
 
-Les problèmes détectés dans votre SQL sont soulignés. ripgrip effectue 38 vérifications, qui portent par exemple sur les noms inexistants, sur `= NULL` et sur `DELETE` sans `WHERE`.
+Les problèmes détectés dans votre SQL sont soulignés, par exemple les noms inexistants, `= NULL` et `DELETE` sans `WHERE`.
 
 - Pour afficher les corrections disponibles, appuyez sur {editor.changes}.
 - Pour passer au problème suivant, appuyez sur {editor.next-problem}.
@@ -85,7 +85,7 @@ WHERE status = 'paid' AND total > 100
 
 ![La page Format SQL des réglages](settings-format)
 
-Vous pouvez modifier le format dans **Réglages** > **Format SQL**. La page propose 19 options, et un exemple montre le résultat de vos réglages.
+Vous pouvez modifier le format dans **Réglages** > **Format SQL**.
 
 ## Raccourcis d’édition
 

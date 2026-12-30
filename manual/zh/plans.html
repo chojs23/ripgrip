@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>执行计划 – ripgrip 手册</title>
-<meta name="description" content="执行计划描述数据库处理查询的顺序和方法，可用于找出查询缓慢的原因。">
+<meta name="description" content="执行计划描述数据库处理查询的顺序和方法。">
 <link rel="alternate" hreflang="en" href="../plans.html">
 <link rel="alternate" hreflang="de" href="../de/plans.html">
 <link rel="alternate" hreflang="es" href="../es/plans.html">
@@ -53,14 +53,14 @@
 </nav>
 <main id="main-text">
 <section><h1>执行计划</h1>
-<p>执行计划描述数据库处理查询的顺序和方法，可用于找出查询缓慢的原因。</p></section>
+<p>执行计划描述数据库处理查询的顺序和方法。</p></section>
 <section id="explain"><h2>查看执行计划</h2><aside><p>运行 <i>›</i> 查看执行计划</p><p><kbd class="mac">⇧⌘E</kbd><kbd class="pc">Ctrl+Shift+E</kbd></p></aside>
 <p>光标处语句的执行计划会以树形结构显示。查询本身不会运行，因此所有数字都是估算值。</p>
 <picture><source srcset="images/plan-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/plan.webp" width="660" height="314" alt="SQLite 中一条查询的执行计划" loading="lazy"></picture>
 <p>树中最内层的步骤最先执行。对于大多数数据库，还会显示每个步骤的成本、行数以及在总量中的占比。</p></section>
 <section id="measure"><h2>测量查询</h2>
 <p class="for">PostgreSQL、CockroachDB、MySQL、MariaDB、SQL Server</p>
-<p>要查看实际的行数和用时，请单击执行计划按钮旁边的箭头，然后选择<b>运行并测量，然后撤销</b>。语句会在运行和测量之后回滚，因此此命令也可以用于 <code>UPDATE</code> 和 <code>DELETE</code>。</p>
+<p>要查看实际的行数和用时，请单击执行计划按钮旁边的箭头，然后选择<b>运行并测量，然后撤销</b>。</p>
 <p class="note">回滚不会重置序列值，也不会撤销函数在数据库外部执行的操作。</p></section>
 <footer><a href="editor.html" rel="prev">SQL 编辑器</a><a href="safe-changes.html" rel="next">确认和撤销更改</a></footer>
 </main>

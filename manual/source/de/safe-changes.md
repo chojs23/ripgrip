@@ -3,14 +3,12 @@
 ## Schreibschutz und Bestätigung
 where: Datenquelle > Optionen
 
-Um versehentliche Änderungen zu verhindern, können Sie für eine Datenquelle die folgenden Optionen aktivieren. Für Produktionsdatenbanken empfehlen wir, eine der beiden Optionen zu verwenden.
+Für eine Datenquelle können Sie die folgenden Optionen aktivieren.
 
 - **Schreibgeschützt** blockiert alle Änderungen.
 - **Vor Änderungen fragen** zeigt jede Änderung an und führt sie erst aus, nachdem Sie sie bestätigt haben.
 
 ![Die Rückfrage vor einem UPDATE](ask)
-
-Um die Anweisung auszuführen, klicken Sie auf **Ausführen**. Standardmäßig ist **Abbrechen** ausgewählt, damit Sie sie nicht versehentlich ausführen.
 
 ## Warnungen vor riskanten Anweisungen
 menu: ripgrip > Einstellungen

@@ -31,7 +31,7 @@ Para crear una tabla nueva a partir de un archivo, haga clic con el botón derec
 ## Formatos CSV
 menu: Archivo > Formatos CSV
 
-Puede agregar formatos CSV con un delimitador, un carácter de comillas y una codificación específicos. Un ejemplo muestra cómo se guarda un archivo con la configuración actual.
+Puede agregar formatos CSV con un delimitador, un carácter de comillas y una codificación específicos.
 
 ![Un formato con punto y coma](csv-formats)
 
@@ -54,7 +54,7 @@ Para restaurar un volcado, seleccione **Restaurar copia de seguridad…**. Para 
 ## Exportar con filas relacionadas
 where: Clic derecho en una fila > Exportar con filas relacionadas
 
-Al exportar las filas seleccionadas, puede incluir las filas de otras tablas que están vinculadas a ellas mediante claves foráneas. Por ejemplo, si selecciona un pedido, también se exportan su cliente, sus artículos y los productos. De este modo puede copiar una parte de una base de datos de producción a una base de datos de prueba.
+Al exportar las filas seleccionadas, puede incluir las filas de otras tablas que están vinculadas a ellas mediante claves foráneas. Por ejemplo, si selecciona un pedido, también se exportan su cliente, sus artículos y los productos.
 
 ![Un pedido con filas de otras tres tablas](related)
 

@@ -67,7 +67,7 @@
 <p>如果文件中有错误，则会显示出错的行号，并且不会添加任何行。</p>
 <p>要根据文件创建新表，请右键单击 Schema，然后选择<b>将文件导入新表</b>。列的名称和类型会根据文件内容确定。</p></section>
 <section id="csv"><h2>CSV 格式</h2><aside><p>文件 <i>›</i> CSV 格式</p></aside>
-<p>可以添加使用特定分隔符、引号字符和编码的 CSV 格式。示例会显示按当前设置保存的文件内容。</p>
+<p>可以添加使用特定分隔符、引号字符和编码的 CSV 格式。</p>
 <picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="使用分号的格式" loading="lazy"></picture></section>
 <section id="copy-table"><h2>将表复制到另一个数据库</h2><aside><p>右键单击表 <i>›</i> 复制表到</p></aside>
 <p>表可以复制到另一个数据库。两个数据库的类型可以不同，例如 PostgreSQL 和 SQLite。也可以在资源管理器中将表拖到另一个数据源上。</p>
@@ -77,7 +77,7 @@
 <p>可以将数据库的结构和数据保存为 <code>.sql</code> 文件，也可以只保存结构或只保存数据。如果安装了 <code>pg_dump</code> 或 <code>mysqldump</code>，可以使用它们创建转储。</p>
 <p>要恢复转储，请选择<b>恢复备份</b>。要运行其他 SQL 脚本，请选择<b>运行 SQL 文件</b>。</p></section>
 <section id="related"><h2>连同关联的行导出</h2><aside><p>右键单击行 <i>›</i> 连同关联的行导出</p></aside>
-<p>导出选中的行时，可以一并导出其他表中通过外键与之关联的行。例如，如果选择一个订单，则该订单的客户、订单明细和商品也会一起导出。此功能可用于将生产数据库的一部分复制到测试数据库。</p>
+<p>导出选中的行时，可以一并导出其他表中通过外键与之关联的行。例如，如果选择一个订单，则该订单的客户、订单明细和商品也会一起导出。</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="一个订单，以及另外三张表中的行" loading="lazy"></picture>
 <p>请在列表中选择要包含的表。勾选标记颜色较浅的表无法排除，因为有其他行引用了这些表。</p>
 <p>如果不想导出姓名或电子邮箱地址等值，请在<b>数据脱敏</b>中选择相应的列。这样，文件中保存的是虚构的值，而不是真实的值。</p>

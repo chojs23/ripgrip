@@ -35,7 +35,7 @@ Esto también funciona en sentido contrario. Por ejemplo, puede ver los pedidos 
 
 ![El cliente de un pedido, debajo de la celda](table-peek)
 
-Si la base de datos no tiene claves foráneas, puede agregar claves foráneas virtuales. En el explorador, haga clic con el botón derecho en la tabla y seleccione **Agregar clave foránea virtual…**. Las claves foráneas virtuales se guardan solo en ripgrip y no modifican la base de datos. También se usan en las sugerencias del editor y en los diagramas.
+Si la base de datos no tiene claves foráneas, puede agregar claves foráneas virtuales. En el explorador, haga clic con el botón derecho en la tabla y seleccione **Agregar clave foránea virtual…**. Las claves foráneas virtuales se guardan solo en ripgrip. También se usan en las sugerencias del editor y en los diagramas.
 
 ## Panel de valor y vista de registro
 

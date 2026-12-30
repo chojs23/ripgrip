@@ -67,7 +67,7 @@
 <p>テーブル名や列名の後に、ドットに続けて入力するテンプレートもあります。たとえば、<code>orders.from</code>は<code>SELECT * FROM orders</code>に、<code>total.between</code>は列<code>total</code>に対する条件に置き換えられます。</p>
 <div class="table"><table><thead><tr><th>入力する位置</th><th>テンプレート</th></tr></thead><tbody><tr><td>テーブル名の後</td><td><code>from</code> <code>cfrom</code> <code>afrom</code> <code>count</code> <code>where</code> <code>join</code> <code>insert</code> <code>update</code> <code>delete</code></td></tr><tr><td>列名の後</td><td><code>cast</code> <code>coalesce</code> <code>isnull</code> <code>notnull</code> <code>in</code> <code>between</code> <code>count</code></td></tr></tbody></table></div></section>
 <section id="checks"><h2>SQLのチェックと修正</h2><aside><p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> <kbd>F2</kbd></p></aside>
-<p>SQLに問題があると、その箇所に下線が表示されます。チェック項目は38個あり、存在しない名前、<code>= NULL</code>、<code>WHERE</code>のない<code>DELETE</code>などが検出されます。</p>
+<p>存在しない名前、<code>= NULL</code>、<code>WHERE</code>のない<code>DELETE</code>など、SQLに問題がある箇所には下線が表示されます。</p>
 <ul><li>修正候補を表示するには、<kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd>キーを押します。</li><li>次の問題に移動するには、<kbd>F2</kbd>キーを押します。</li></ul>
 <picture><source srcset="images/editor-fixes-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/editor-fixes.webp" width="660" height="200" alt="間違った名前と修正候補" loading="lazy"></picture>
 <p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd>キーは、問題のないSQLを書き換えるときにも使用できます。たとえば、次のような変更ができます。</p>
@@ -85,7 +85,7 @@
 <span class="k">FROM</span> orders
 <span class="k">WHERE</span> status = <span class="s">'paid'</span> <span class="k">AND</span> total &gt; <span class="n">100</span></code></pre>
 <picture><source srcset="images/settings-format-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-format.webp" width="1000" height="622" alt="設定の「SQL整形」ページ" loading="lazy"></picture>
-<p>整形の方法は、<b>設定</b> &gt; <b>SQL整形</b>で変更できます。オプションは19個あり、設定した結果を例で確認できます。</p></section>
+<p>整形の方法は、<b>設定</b> &gt; <b>SQL整形</b>で変更できます。</p></section>
 <section id="lines"><h2>編集のショートカット</h2>
 <div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>行または選択範囲を複製</td></tr><tr><td><kbd class="mac">⇧⌘K</kbd><kbd class="pc">Ctrl+Shift+K</kbd></td><td>行を削除</td></tr><tr><td><kbd class="mac">⌥⇧↑</kbd><kbd class="pc">Alt+Shift+Up</kbd> <kbd class="mac">⌥⇧↓</kbd><kbd class="pc">Alt+Shift+Down</kbd></td><td>行を上または下に移動</td></tr><tr><td><kbd class="mac">⌘/</kbd><kbd class="pc">Ctrl+/</kbd></td><td>行をコメント化、またはコメントを解除</td></tr><tr><td><kbd class="mac">⌃G</kbd><kbd class="pc">Alt+J</kbd></td><td>次にある同じ単語を選択範囲に追加</td></tr><tr><td><kbd class="mac">⇧⌘8</kbd><kbd class="pc">Alt+Shift+Insert</kbd></td><td>矩形選択</td></tr><tr><td><kbd class="mac">⌥↑</kbd><kbd class="pc">Alt+Up</kbd> <kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>選択範囲を拡大または縮小</td></tr><tr><td><kbd class="mac">⌥⌘T</kbd><kbd class="pc">Ctrl+Alt+T</kbd></td><td>選択範囲を<code>coalesce( )</code>や<code>CASE</code>などで囲む</td></tr><tr><td><kbd class="mac">⇧⌘V</kbd><kbd class="pc">Ctrl+Shift+V</kbd></td><td>以前にコピーしたテキストを貼り付け</td></tr></tbody></table></div></section>
 <section id="long-scripts"><h2>長いスクリプト</h2>

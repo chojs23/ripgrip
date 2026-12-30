@@ -6,7 +6,7 @@ Doppelklicken Sie im Explorer auf eine Datenbank, um ihre Schlüssel anzuzeigen.
 
 ![Schlüssel, die mit „user“ beginnen, und die Felder eines Schlüssels](redis)
 
-Die Schlüssel werden mit dem Befehl `SCAN` in kleinen Schritten gelesen, damit andere Vorgänge auf dem Server nicht blockiert werden.
+Die Schlüssel werden mit dem Befehl `SCAN` gelesen.
 
 ## Schlüssel bearbeiten
 
@@ -28,7 +28,5 @@ where: Rechtsklick auf eine Datenbank > Speicher analysieren
 Mit der Speicheranalyse finden Sie heraus, welche Schlüssel den meisten Speicher belegen. Aufgelistet werden die größten Schlüssel sowie der belegte Speicher nach Namensmuster, Typ und Ablaufzeit.
 
 ![Der belegte Speicher nach Namensmuster](redis-memory)
-
-In diesem Beispiel belegt der Schlüssel `jobs` 70 % des Speichers.
 
 : Das Ergebnis ist eine Schätzung auf der Grundlage von bis zu 100.000 Schlüsseln. Um auch die übrigen Schlüssel einzubeziehen, klicken Sie auf **Alle Schlüssel lesen**.

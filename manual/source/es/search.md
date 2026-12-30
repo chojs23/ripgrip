@@ -12,7 +12,7 @@ Puede buscar por nombre tablas, columnas, consolas, archivos recientes, comandos
 menu: Ayuda > Buscar comando
 key: commands
 
-Puede buscar cualquier comando de ripgrip por su nombre y ejecutarlo. La lista también contiene los comandos que no tienen atajo ni botón.
+Puede buscar cualquier comando de ripgrip por su nombre y ejecutarlo.
 
 ## Texto en archivos
 menu: Editar > Buscar en archivos

@@ -23,7 +23,7 @@ Um eine Verbindung zu einer Datenbank herzustellen, legen Sie die Verbindungsdat
 1. Klicken Sie auf **Neue Datenquelle**.
 2. Wählen Sie den Datenbanktyp aus.
 3. Geben Sie Host, Benutzer und Passwort ein. Wenn Sie eine Verbindungs-URL haben, können Sie diese stattdessen in das Feld **URL** einfügen.
-4. Klicken Sie auf **Verbindung testen**. Wenn die Verbindung funktioniert, wird die Version des Servers angezeigt. Andernfalls sehen Sie die Fehlermeldung.
+4. Klicken Sie auf **Verbindung testen**.
 5. Klicken Sie auf **OK**.
 
 SQLite-Dateien können Sie auch ohne Datenquelle öffnen. Ziehen Sie die Datei dazu in das Fenster oder öffnen Sie sie mit ripgrip.

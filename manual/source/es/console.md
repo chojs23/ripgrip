@@ -10,7 +10,7 @@ key: run
 
 Pulse {run} para ejecutar la sentencia en la que se encuentra el cursor. Si ha seleccionado texto, solo se ejecuta la selección. La sentencia que se va a ejecutar aparece dentro de un marco verde.
 
-Una vez ejecutada la sentencia, el estado se muestra delante de ella y el tiempo transcurrido, detrás. Si se ha producido un error, sitúe el puntero sobre el icono de estado para ver el mensaje. El estado y el tiempo desaparecen al editar la sentencia.
+Una vez ejecutada la sentencia, el estado se muestra delante de ella y el tiempo transcurrido, detrás. Si se ha producido un error, sitúe el puntero sobre el icono de estado para ver el mensaje.
 
 Si el cursor está dentro de una subconsulta, puede elegir entre ejecutar la subconsulta o la sentencia completa.
 
@@ -66,11 +66,11 @@ Para usar la consola con otro origen de datos, haga clic en el nombre del origen
 
 ## Parámetros
 
-Si una consulta contiene parámetros como `:name`, `?` o `$1`, al ejecutarla se abre una ventana para introducir los valores. Los valores que ya ha introducido en otras ocasiones se rellenan automáticamente.
+Si una consulta contiene parámetros como `:name`, `?` o `$1`, al ejecutarla se abre una ventana para introducir los valores.
 
 ![Dos parámetros y la consulta con sus valores](console-parameters)
 
-Las comillas se agregan automáticamente, por lo que no es necesario escribirlas. Para introducir una expresión SQL como `now()`, marque **SQL**. Si desea usar parámetros en otro formato, como `${name}`, agregue un ejemplo del formato en la configuración.
+Las comillas se agregan automáticamente. Para introducir una expresión SQL como `now()`, marque **SQL**. Si desea usar parámetros en otro formato, como `${name}`, agregue un ejemplo del formato en la configuración.
 
 ## Historial
 menu: Ejecutar > Historial de consultas

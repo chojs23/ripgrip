@@ -67,7 +67,7 @@
 <p>有些模板需要在表名或列名后输入，中间用点号分隔。例如，<code>orders.from</code> 会替换为 <code>SELECT * FROM orders</code>，<code>total.between</code> 会替换为针对 <code>total</code> 列的条件。</p>
 <div class="table"><table><thead><tr><th>位置</th><th>模板</th></tr></thead><tbody><tr><td>表名之后</td><td><code>from</code> <code>cfrom</code> <code>afrom</code> <code>count</code> <code>where</code> <code>join</code> <code>insert</code> <code>update</code> <code>delete</code></td></tr><tr><td>列名之后</td><td><code>cast</code> <code>coalesce</code> <code>isnull</code> <code>notnull</code> <code>in</code> <code>between</code> <code>count</code></td></tr></tbody></table></div></section>
 <section id="checks"><h2>检查和修复</h2><aside><p><kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> <kbd>F2</kbd></p></aside>
-<p>SQL 中的问题会以下划线标出。共有 38 个检查项，例如不存在的名称、<code>= NULL</code>，以及没有 <code>WHERE</code> 的 <code>DELETE</code>。</p>
+<p>SQL 中的问题会以下划线标出，例如不存在的名称、<code>= NULL</code>，以及没有 <code>WHERE</code> 的 <code>DELETE</code>。</p>
 <ul><li>要查看可用的修复方式，请按 <kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd>。</li><li>要转到下一个问题，请按 <kbd>F2</kbd>。</li></ul>
 <picture><source srcset="images/editor-fixes-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/editor-fixes.webp" width="660" height="200" alt="错误的名称和修改建议" loading="lazy"></picture>
 <p>即使 SQL 没有问题，也可以按 <kbd class="mac">⌥↩</kbd><kbd class="pc">Alt+Enter</kbd> 进行改写，例如：</p>
@@ -85,7 +85,7 @@
 <span class="k">FROM</span> orders
 <span class="k">WHERE</span> status = <span class="s">'paid'</span> <span class="k">AND</span> total &gt; <span class="n">100</span></code></pre>
 <picture><source srcset="images/settings-format-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/settings-format.webp" width="1000" height="622" alt="设置中的“SQL 格式”页" loading="lazy"></picture>
-<p>可以在<b>设置</b> &gt; <b>SQL 格式</b>中更改格式。该页提供 19 个选项，并通过示例显示当前设置的效果。</p></section>
+<p>可以在<b>设置</b> &gt; <b>SQL 格式</b>中更改格式。</p></section>
 <section id="lines"><h2>编辑快捷键</h2>
 <div class="table"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><kbd class="mac">⌘D</kbd><kbd class="pc">Ctrl+D</kbd></td><td>向下复制当前行或选区</td></tr><tr><td><kbd class="mac">⇧⌘K</kbd><kbd class="pc">Ctrl+Shift+K</kbd></td><td>删除当前行</td></tr><tr><td><kbd class="mac">⌥⇧↑</kbd><kbd class="pc">Alt+Shift+Up</kbd> <kbd class="mac">⌥⇧↓</kbd><kbd class="pc">Alt+Shift+Down</kbd></td><td>上移或下移当前行</td></tr><tr><td><kbd class="mac">⌘/</kbd><kbd class="pc">Ctrl+/</kbd></td><td>注释行或取消注释</td></tr><tr><td><kbd class="mac">⌃G</kbd><kbd class="pc">Alt+J</kbd></td><td>将该词的下一个匹配项添加到选区</td></tr><tr><td><kbd class="mac">⇧⌘8</kbd><kbd class="pc">Alt+Shift+Insert</kbd></td><td>列选择</td></tr><tr><td><kbd class="mac">⌥↑</kbd><kbd class="pc">Alt+Up</kbd> <kbd class="mac">⌥↓</kbd><kbd class="pc">Alt+Down</kbd></td><td>扩大或缩小选区</td></tr><tr><td><kbd class="mac">⌥⌘T</kbd><kbd class="pc">Ctrl+Alt+T</kbd></td><td>包围选区，例如使用 <code>coalesce( )</code> 或 <code>CASE</code></td></tr><tr><td><kbd class="mac">⇧⌘V</kbd><kbd class="pc">Ctrl+Shift+V</kbd></td><td>粘贴之前复制过的文本</td></tr></tbody></table></div></section>
 <section id="long-scripts"><h2>长脚本</h2>

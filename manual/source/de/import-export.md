@@ -31,7 +31,7 @@ Um aus einer Datei eine neue Tabelle zu erstellen, klicken Sie mit der rechten M
 ## CSV-Formate
 menu: Datei > CSV-Formate
 
-Sie können CSV-Formate hinzufügen und dafür das Trennzeichen, das Anführungszeichen und die Kodierung festlegen. Ein Beispiel zeigt, wie eine Datei mit den aktuellen Einstellungen gespeichert wird.
+Sie können CSV-Formate hinzufügen und dafür das Trennzeichen, das Anführungszeichen und die Kodierung festlegen.
 
 ![Ein Format mit Semikolon als Trennzeichen](csv-formats)
 
@@ -54,7 +54,7 @@ Um einen Dump wiederherzustellen, wählen Sie **Backup wiederherstellen…** aus
 ## Mit verknüpften Zeilen exportieren
 where: Rechtsklick auf eine Zeile > Mit verknüpften Zeilen exportieren
 
-Beim Exportieren ausgewählter Zeilen können Sie auch die Zeilen anderer Tabellen einbeziehen, die über Fremdschlüssel mit ihnen verknüpft sind. Wenn Sie zum Beispiel eine Bestellung auswählen, werden auch der Kunde, die Bestellpositionen und die Produkte exportiert. Auf diese Weise können Sie einen Teil einer Produktionsdatenbank in eine Testdatenbank kopieren.
+Beim Exportieren ausgewählter Zeilen können Sie auch die Zeilen anderer Tabellen einbeziehen, die über Fremdschlüssel mit ihnen verknüpft sind. Wenn Sie zum Beispiel eine Bestellung auswählen, werden auch der Kunde, die Bestellpositionen und die Produkte exportiert.
 
 ![Eine Bestellung mit Zeilen aus drei weiteren Tabellen](related)
 

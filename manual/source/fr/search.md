@@ -12,7 +12,7 @@ Vous pouvez rechercher par nom des tables, des colonnes, des consoles, des fichi
 menu: Aide > Rechercher une commande
 key: commands
 
-Vous pouvez rechercher par nom n’importe quelle commande de ripgrip et l’exécuter. La liste contient aussi les commandes sans raccourci ni bouton.
+Vous pouvez rechercher par nom n’importe quelle commande de ripgrip et l’exécuter.
 
 ## Texte dans les fichiers
 menu: Modifier > Rechercher dans les fichiers

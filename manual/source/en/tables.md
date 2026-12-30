@@ -35,7 +35,7 @@ This also works in the opposite direction. For example, you can view the orders 
 
 ![The customer of an order, below the cell](table-peek)
 
-If the database has no foreign keys, you can add virtual foreign keys. Right-click the table in the explorer and select **Add Virtual Foreign Key…**. Virtual foreign keys are only stored in ripgrip and do not change the database. They are also used in code completion and diagrams.
+If the database has no foreign keys, you can add virtual foreign keys. Right-click the table in the explorer and select **Add Virtual Foreign Key…**. Virtual foreign keys are only stored in ripgrip. They are also used in code completion and diagrams.
 
 ## Value panel and record view #panels
 

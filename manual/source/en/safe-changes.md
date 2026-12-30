@@ -3,14 +3,12 @@
 ## Read-only and confirmation #ask
 where: Data source > Options
 
-To prevent accidental changes, you can set the following options for a data source. We recommend that you turn on one of them for production databases.
+You can set the following options for a data source.
 
 - **Read-only** blocks all changes.
 - **Ask before changes** displays each change and runs it only after you confirm it.
 
 ![The question before an UPDATE](ask)
-
-To run the statement, click **Run**. **Cancel** is selected by default so that you do not run it by accident.
 
 ## Warnings before risky statements #risky
 menu: ripgrip > Settings

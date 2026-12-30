@@ -23,7 +23,7 @@ To connect to a database, add its connection details as a data source.
 1. Click **New Data Source**.
 2. Select the database type.
 3. Enter the host, user and password. If you have a connection URL, you can paste it into **URL** instead.
-4. Click **Test Connection**. If the connection works, the server version is displayed. Otherwise, you see the error message.
+4. Click **Test Connection**.
 5. Click **OK**.
 
 You can open SQLite files without adding a data source. Drag the file onto the window, or open it with ripgrip.

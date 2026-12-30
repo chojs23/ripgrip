@@ -10,7 +10,7 @@ key: run
 
 Press {run} to run the statement at the caret. If you have selected text, only the selection runs. The statement that will run is marked with a green frame.
 
-After the statement has run, its status is displayed in front of it and the elapsed time after it. If an error occurred, hover over the status icon to see the error message. The status and the time disappear when you edit the statement.
+After the statement has run, its status is displayed in front of it and the elapsed time after it. If an error occurred, hover over the status icon to see the error message.
 
 If the caret is inside a subquery, you can choose whether to run the subquery or the whole statement.
 
@@ -66,11 +66,11 @@ To use the console with another data source, click the name of the data source. 
 
 ## Parameters
 
-If a query contains parameters such as `:name`, `?` or `$1`, a window for entering the values opens when you run it. Values that you have entered before are filled in automatically.
+If a query contains parameters such as `:name`, `?` or `$1`, a window for entering the values opens when you run it.
 
 ![Two parameters, and the query with their values](console-parameters)
 
-Quotes are added automatically, so you do not need to type them. To enter an SQL expression such as `now()`, select **SQL**. To use parameters in another format such as `${name}`, add an example of the format in the settings.
+Quotes are added automatically. To enter an SQL expression such as `now()`, select **SQL**. To use parameters in another format such as `${name}`, add an example of the format in the settings.
 
 ## History
 menu: Run > Query History

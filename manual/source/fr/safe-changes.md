@@ -3,14 +3,12 @@
 ## Lecture seule et confirmation
 where: Source de données > Options
 
-Pour éviter les modifications accidentelles, vous pouvez activer les options suivantes pour une source de données. Nous vous recommandons d’activer l’une d’elles pour les bases de production.
+Vous pouvez activer les options suivantes pour une source de données.
 
 - **Lecture seule** bloque toutes les modifications.
 - **Demander avant de modifier** affiche chaque modification et ne l’exécute qu’après votre confirmation.
 
 ![La demande de confirmation avant un UPDATE](ask)
-
-Pour exécuter l’instruction, cliquez sur **Exécuter**. Le bouton **Annuler** est sélectionné par défaut afin d’éviter une exécution accidentelle.
 
 ## Avertissements avant les instructions risquées
 menu: ripgrip > Réglages

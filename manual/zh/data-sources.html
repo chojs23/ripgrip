@@ -58,7 +58,7 @@
 <section id="add-a-data-source"><h2>添加数据源</h2><aside><p>文件 <i>›</i> 数据源</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
 <ol><li>单击 <b>+</b>，然后选择数据库类型。</li><li>输入连接信息。如果将连接 URL 粘贴到 <b>URL</b> 中，其他字段会自动填写。也支持 JDBC URL 和 <code>mongodb+srv</code> URL。</li><li>单击<b>测试连接</b>检查连接，然后单击<b>确定</b>。</li></ol>
 <p>密码保存在操作系统的钥匙串中：macOS 上为“钥匙串”，Windows 上为凭据管理器，Linux 上为 GNOME Keyring 或 KWallet。如果取消勾选<b>将密码保存到系统钥匙串</b>，则每次启动 ripgrip 后都需要重新输入密码。</p>
-<p>可以为每个数据源指定一种颜色，属于该数据源的所有内容都会显示这种颜色。例如，可以将生产数据库设为红色，以便与测试数据库区分。</p></section>
+<p>可以为每个数据源指定一种颜色，属于该数据源的所有内容都会显示这种颜色。</p></section>
 <section id="ssh"><h2>SSH 和 TLS</h2>
 <p>如果只能通过另一台服务器访问数据库，请在 <b>SSH 服务器</b>中输入该服务器。连接时会使用 <code>ssh</code> 命令的密钥、ssh-agent 和 <code>~/.ssh/config</code> 文件。如果 SSH 端口或本地端口留空，则会自动选择端口。</p>
 <picture><source srcset="images/source-ssh-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-ssh.webp" width="860" height="574" alt="“SSH/TLS”页" loading="lazy"></picture>
@@ -68,7 +68,7 @@
 <p>在“选项”页上，可以为每个数据源配置以下设置。</p>
 <picture><source srcset="images/source-options-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-options.webp" width="860" height="574" alt="“选项”页" loading="lazy"></picture>
 <div class="table"><table><thead><tr><th>选项</th><th>说明</th></tr></thead><tbody><tr><td><b>只读</b></td><td>阻止所有更改数据或结构的语句</td></tr><tr><td><b>更改前询问</b></td><td>运行会产生更改的语句之前，先显示该语句并要求确认</td></tr><tr><td><b>事务</b></td><td>指定自动提交每条语句，还是手动提交</td></tr><tr><td><b>连接超时</b></td><td>服务器无响应时的等待时间</td></tr><tr><td><b>时间限制</b></td><td>查询超过此时间后会被停止。此限制不适用于导出和导入</td></tr><tr><td><b>保持连接</b></td><td>定期发送查询，避免防火墙关闭连接</td></tr><tr><td><b>自动断开</b></td><td>连接闲置达到此时间后会被关闭</td></tr><tr><td><b>时区</b></td><td>显示时间时使用的时区</td></tr><tr><td><b>启动 SQL</b></td><td>每个会话开始时运行的 SQL，例如 <code>SET ROLE reader</code></td></tr></tbody></table></div>
-<p class="note">“只读”选项用于防止意外更改。要完全杜绝更改，请使用没有写入权限的数据库用户进行连接。启动 SQL 以未加密的形式保存，因此请勿在其中输入密码。</p></section>
+<p class="note">要完全杜绝更改，请使用没有写入权限的数据库用户进行连接。启动 SQL 以未加密的形式保存，因此请勿在其中输入密码。</p></section>
 <section id="several-databases-on-one-server"><h2>一台服务器上的多个数据库</h2>
 <p>如果一台 PostgreSQL 或 SQL Server 服务器上有多个数据库，只需添加一个数据源。然后可以<a href="explorer.html#choose-schemas">选择要在资源管理器中显示的数据库</a>。</p></section>
 <section id="joined"><h2>查询多个数据源</h2><aside><p>+ <i>›</i> 多个数据源</p></aside>
@@ -83,7 +83,7 @@
 <section id="aws"><h2>AWS 中的数据库</h2><aside><p>+ <i>›</i> 在 AWS 账户中查找</p></aside>
 <p>可以在 AWS 账户中搜索 RDS、Aurora、ElastiCache 和 DynamoDB 数据库，并将其添加为数据源。</p>
 <ol><li>选择 AWS 配置文件和要搜索的区域。</li><li>在列表中选择要添加的数据库。</li></ol>
-<p>AWS 不提供密码和 SSH 服务器信息，因此需要手动输入。</p></section>
+<p>密码和 SSH 服务器需要手动输入。</p></section>
 <section id="folders-and-order"><h2>文件夹和顺序</h2>
 <p>可以用文件夹整理数据源。单击资源管理器中的 <b>+</b> 按钮新建文件夹，然后将数据源拖入其中。要更改顺序，请上下拖动数据源。</p>
 <p>要与他人共享数据源的设置，请选中该数据源并按 <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd>。对方将复制的文本粘贴到自己的资源管理器中，即可添加相同的数据源。复制的文本中不包含密码。</p></section>

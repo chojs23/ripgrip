@@ -57,7 +57,7 @@
 <section id="browse"><h2>浏览键</h2>
 <p>在资源管理器中双击数据库，即可查看其中的键。键会按照名称中的冒号分组到文件夹中。例如，<code>user:ada</code> 显示在文件夹 <code>user</code> 中。可以按类型筛选键，也可以按 <code>user:*</code> 这样的模式筛选。</p>
 <picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="972" height="480" alt="以 user 开头的键，以及其中一个键的字段" loading="lazy"></picture>
-<p>键通过 <code>SCAN</code> 命令分批读取，因此不会阻塞服务器上的其他操作。</p></section>
+<p>键通过 <code>SCAN</code> 命令读取。</p></section>
 <section id="edit"><h2>编辑键</h2>
 <p>使用列表上方的按钮，可以添加和删除键，以及更改键的过期时间。过期时间的输入格式为 <code>90s</code>、<code>15m</code>、<code>2h</code> 或 <code>7d</code>。要重命名或复制键，请右键单击该键。</p>
 <p>哈希的字段、集合的成员和列表的元素，其编辑方法与<a href="editing.html">表中的行</a>相同。</p>
@@ -68,7 +68,6 @@
 <section id="memory"><h2>内存分析</h2><aside><p>右键单击数据库 <i>›</i> 分析内存</p></aside>
 <p>可以查看哪些键占用的内存最多。除了最大的键，还会显示按名称模式、类型和过期时间统计的内存占用情况。</p>
 <picture><source srcset="images/redis-memory-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis-memory.webp" width="660" height="260" alt="按名称模式统计的内存占用" loading="lazy"></picture>
-<p>在此示例中，键 <code>jobs</code> 占用了 70% 的内存。</p>
 <p class="note">结果是基于最多 100,000 个键得出的估算值。要包含其余的键，请单击<b>读取所有键</b>。</p></section>
 <footer><a href="mongodb.html" rel="prev">MongoDB</a><a href="dynamodb.html" rel="next">DynamoDB</a></footer>
 </main>

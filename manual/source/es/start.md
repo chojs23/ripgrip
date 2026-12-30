@@ -23,7 +23,7 @@ Para conectarse a una base de datos, agregue sus datos de conexión como origen 
 1. Haga clic en **Nuevo origen de datos**.
 2. Seleccione el tipo de base de datos.
 3. Introduzca el host, el usuario y la contraseña. Si dispone de una URL de conexión, también puede pegarla en **URL**.
-4. Haga clic en **Probar conexión**. Si la conexión funciona, se muestra la versión del servidor. De lo contrario, aparece el mensaje de error.
+4. Haga clic en **Probar conexión**.
 5. Haga clic en **Aceptar**.
 
 Los archivos SQLite se pueden abrir sin agregar un origen de datos. Para ello, arrastre el archivo a la ventana o ábralo con ripgrip.

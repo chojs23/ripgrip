@@ -57,7 +57,7 @@
 <section id="browse"><h2>キーの表示</h2>
 <p>エクスプローラーでデータベースをダブルクリックすると、キーが表示されます。キーは、名前に含まれるコロンを区切りとしてフォルダーに分けられます。たとえば、<code>user:ada</code>は<code>user</code>フォルダーに表示されます。キーは、型や<code>user:*</code>などのパターンでフィルターできます。</p>
 <picture><source srcset="images/redis-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis.webp" width="972" height="480" alt="userで始まるキーと、1つのキーのフィールド" loading="lazy"></picture>
-<p>キーは<code>SCAN</code>コマンドで少しずつ読み取られるため、サーバーのほかの処理はブロックされません。</p></section>
+<p>キーは<code>SCAN</code>コマンドで読み取られます。</p></section>
 <section id="edit"><h2>キーの編集</h2>
 <p>一覧の上にあるボタンを使用して、キーの追加、削除、有効期限の変更ができます。有効期限は、<code>90s</code>、<code>15m</code>、<code>2h</code>、<code>7d</code>の形式で入力します。キーの名前を変更したり、キーをコピーしたりするには、キーを右クリックします。</p>
 <p>ハッシュのフィールド、セットのメンバー、リストの要素は、<a href="editing.html">テーブルの行</a>と同じ方法で編集できます。</p>
@@ -68,7 +68,6 @@
 <section id="memory"><h2>メモリの分析</h2><aside><p>データベースを右クリック <i>›</i> メモリを分析</p></aside>
 <p>どのキーが最も多くのメモリを使用しているかを確認できます。サイズの大きいキーの一覧と、名前のパターン、型、有効期限ごとのメモリ使用量が表示されます。</p>
 <picture><source srcset="images/redis-memory-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/redis-memory.webp" width="660" height="260" alt="名前のパターンごとのメモリ使用量" loading="lazy"></picture>
-<p>この例では、キー<code>jobs</code>がメモリの70%を使用しています。</p>
 <p class="note">結果は、最大100,000個のキーに基づく推定値です。残りのキーも含めるには、<b>すべてのキーを読み取る</b>をクリックします。</p></section>
 <footer><a href="mongodb.html" rel="prev">MongoDB</a><a href="dynamodb.html" rel="next">DynamoDB</a></footer>
 </main>

@@ -18,7 +18,7 @@ Con **Nueva sentencia** puede crear una sentencia `SELECT`, `INSERT` o `UPDATE` 
 ## Filtrar
 key: explorer.filter
 
-Puede filtrar el árbol por nombre para mostrar solo los elementos que necesita. Pulse {explorer.filter} y escriba parte de un nombre.
+Pulse {explorer.filter} y escriba parte de un nombre.
 
 ![El filtro con el texto cust](explorer-filter)
 
@@ -27,7 +27,7 @@ También puede buscar un elemento sin filtrar el árbol. Haga clic en el árbol 
 ## Elegir bases de datos y esquemas
 where: Clic derecho > Elegir esquemas
 
-Puede elegir qué esquemas se muestran en el explorador. Haga clic en el número que aparece junto al nombre de una base de datos y seleccione los esquemas que desea mostrar. Por ejemplo, “3 de 6” significa que se muestran 3 de los 6 esquemas.
+Haga clic en el número que aparece junto al nombre de una base de datos y seleccione los esquemas que desea mostrar.
 
 ![La lista de esquemas de una base de datos](schemas)
 

@@ -31,7 +31,7 @@ Pour créer une table à partir d’un fichier, faites un clic droit sur un sch�
 ## Formats CSV
 menu: Fichier > Formats CSV
 
-Vous pouvez ajouter des formats CSV avec un délimiteur, des guillemets et un encodage spécifiques. Un exemple montre comment un fichier est enregistré avec les réglages actuels.
+Vous pouvez ajouter des formats CSV avec un délimiteur, des guillemets et un encodage spécifiques.
 
 ![Un format avec des points-virgules](csv-formats)
 
@@ -54,7 +54,7 @@ Pour restaurer un dump, sélectionnez **Restaurer une sauvegarde…**. Pour exé
 ## Exporter avec les lignes liées
 where: Clic droit sur une ligne > Exporter avec les lignes liées
 
-Lorsque vous exportez des lignes sélectionnées, vous pouvez inclure les lignes d’autres tables qui leur sont liées par des clés étrangères. Par exemple, si vous sélectionnez une commande, le client, les articles de la commande et les produits correspondants sont également exportés. Vous pouvez ainsi copier une partie d’une base de production dans une base de test.
+Lorsque vous exportez des lignes sélectionnées, vous pouvez inclure les lignes d’autres tables qui leur sont liées par des clés étrangères. Par exemple, si vous sélectionnez une commande, le client, les articles de la commande et les produits correspondants sont également exportés.
 
 ![Une commande, avec des lignes de trois autres tables](related)
 

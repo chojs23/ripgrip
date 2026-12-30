@@ -55,10 +55,9 @@
 <section><h1>Änderungen bestätigen und zurücknehmen</h1>
 </section>
 <section id="ask"><h2>Schreibschutz und Bestätigung</h2><aside><p>Datenquelle <i>›</i> Optionen</p></aside>
-<p>Um versehentliche Änderungen zu verhindern, können Sie für eine Datenquelle die folgenden Optionen aktivieren. Für Produktionsdatenbanken empfehlen wir, eine der beiden Optionen zu verwenden.</p>
+<p>Für eine Datenquelle können Sie die folgenden Optionen aktivieren.</p>
 <ul><li><b>Schreibgeschützt</b> blockiert alle Änderungen.</li><li><b>Vor Änderungen fragen</b> zeigt jede Änderung an und führt sie erst aus, nachdem Sie sie bestätigt haben.</li></ul>
-<picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="560" height="124" alt="Die Rückfrage vor einem UPDATE" loading="lazy"></picture>
-<p>Um die Anweisung auszuführen, klicken Sie auf <b>Ausführen</b>. Standardmäßig ist <b>Abbrechen</b> ausgewählt, damit Sie sie nicht versehentlich ausführen.</p></section>
+<picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="560" height="124" alt="Die Rückfrage vor einem UPDATE" loading="lazy"></picture></section>
 <section id="risky"><h2>Warnungen vor riskanten Anweisungen</h2><aside><p class="mac">ripgrip <i>›</i> Einstellungen</p><p class="pc">Datei <i>›</i> Einstellungen</p></aside>
 <p>Unabhängig von den Optionen der Datenquelle wird vor dem Ausführen der folgenden Anweisungen ein Bestätigungsfenster angezeigt:</p>
 <ul><li><code>UPDATE</code> und <code>DELETE</code> ohne <code>WHERE</code></li><li>Anweisungen, die Daten löschen, zum Beispiel <code>DROP</code> und <code>TRUNCATE</code></li><li>Strukturänderungen, die eine große Tabelle sperren</li></ul>

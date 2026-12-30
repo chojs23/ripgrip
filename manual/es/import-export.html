@@ -67,7 +67,7 @@
 <p>Si el archivo contiene un error, se muestra el número de línea y no se agrega ninguna fila.</p>
 <p>Para crear una tabla nueva a partir de un archivo, haga clic con el botón derecho en un esquema y seleccione <b>Importar archivo como tabla nueva</b>. Los nombres y los tipos de las columnas se determinan a partir del contenido del archivo.</p></section>
 <section id="csv"><h2>Formatos CSV</h2><aside><p>Archivo <i>›</i> Formatos CSV</p></aside>
-<p>Puede agregar formatos CSV con un delimitador, un carácter de comillas y una codificación específicos. Un ejemplo muestra cómo se guarda un archivo con la configuración actual.</p>
+<p>Puede agregar formatos CSV con un delimitador, un carácter de comillas y una codificación específicos.</p>
 <picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="Un formato con punto y coma" loading="lazy"></picture></section>
 <section id="copy-table"><h2>Copiar una tabla a otra base de datos</h2><aside><p>Clic derecho en una tabla <i>›</i> Copiar tabla a</p></aside>
 <p>Puede copiar una tabla a otra base de datos. Las bases de datos pueden ser de tipos distintos, por ejemplo, PostgreSQL y SQLite. También puede arrastrar la tabla a otro origen de datos en el explorador.</p>
@@ -77,7 +77,7 @@
 <p>Puede guardar la estructura y los datos de una base de datos en un archivo <code>.sql</code>. También es posible guardar solo la estructura o solo los datos. Si <code>pg_dump</code> o <code>mysqldump</code> está instalado, puede usarlo para crear el volcado.</p>
 <p>Para restaurar un volcado, seleccione <b>Restaurar copia de seguridad</b>. Para ejecutar otros scripts SQL, seleccione <b>Ejecutar archivo SQL</b>.</p></section>
 <section id="related"><h2>Exportar con filas relacionadas</h2><aside><p>Clic derecho en una fila <i>›</i> Exportar con filas relacionadas</p></aside>
-<p>Al exportar las filas seleccionadas, puede incluir las filas de otras tablas que están vinculadas a ellas mediante claves foráneas. Por ejemplo, si selecciona un pedido, también se exportan su cliente, sus artículos y los productos. De este modo puede copiar una parte de una base de datos de producción a una base de datos de prueba.</p>
+<p>Al exportar las filas seleccionadas, puede incluir las filas de otras tablas que están vinculadas a ellas mediante claves foráneas. Por ejemplo, si selecciona un pedido, también se exportan su cliente, sus artículos y los productos.</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="Un pedido con filas de otras tres tablas" loading="lazy"></picture>
 <p>Seleccione en la lista las tablas que desea incluir. Las tablas con una marca de verificación atenuada no se pueden excluir, porque otras filas hacen referencia a ellas.</p>
 <p>Si no desea exportar valores como nombres o direcciones de correo electrónico, seleccione las columnas en <b>Enmascarar valores</b>. En ese caso, se guardan valores ficticios en lugar de los reales.</p>

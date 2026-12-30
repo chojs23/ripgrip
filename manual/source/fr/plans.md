@@ -1,6 +1,6 @@
 # Plans d’exécution
 
-Un plan d’exécution décrit dans quel ordre et par quelles méthodes la base de données traite une requête. Il vous aide à comprendre pourquoi une requête est lente.
+Un plan d’exécution décrit dans quel ordre et par quelles méthodes la base de données traite une requête.
 
 ## Afficher un plan
 menu: Exécuter > Plan d’exécution
@@ -15,6 +15,6 @@ Les étapes les plus profondes de l’arborescence sont exécutées en premier. 
 ## Mesurer une requête
 for: PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server
 
-Pour connaître le nombre réel de lignes et les durées réelles, cliquez sur la flèche à côté du bouton du plan et sélectionnez **Exécuter et mesurer, puis annuler**. L’instruction est exécutée, mesurée, puis annulée. Vous pouvez donc aussi utiliser cette commande pour `UPDATE` et `DELETE`.
+Pour connaître le nombre réel de lignes et les durées réelles, cliquez sur la flèche à côté du bouton du plan et sélectionnez **Exécuter et mesurer, puis annuler**.
 
 : L’annulation ne réinitialise pas les valeurs des séquences. Les actions qu’une fonction effectue en dehors de la base de données ne sont pas annulées non plus.

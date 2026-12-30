@@ -6,7 +6,7 @@ Haga doble clic en una base de datos en el explorador para ver sus claves. Las c
 
 ![Claves que empiezan por user y los campos de una de ellas](redis)
 
-Las claves se leen en pasos pequeños con el comando `SCAN`, por lo que no se bloquean otras operaciones del servidor.
+Las claves se leen con el comando `SCAN`.
 
 ## Editar claves
 
@@ -28,7 +28,5 @@ where: Clic derecho en una base de datos > Analizar memoria
 Puede averiguar qué claves usan más memoria. Se muestran las claves más grandes y el uso de memoria por patrón de nombre, tipo y expiración.
 
 ![La memoria por patrón de nombre](redis-memory)
-
-En este ejemplo, la clave `jobs` usa el 70 % de la memoria.
 
 : El resultado es una estimación basada en un máximo de 100 000 claves. Para incluir las claves restantes, haga clic en **Leer todas las claves**.

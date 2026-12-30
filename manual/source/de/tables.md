@@ -35,7 +35,7 @@ Das funktioniert auch in umgekehrter Richtung. So können Sie zum Beispiel von d
 
 ![Der Kunde einer Bestellung, unter der Zelle](table-peek)
 
-Wenn die Datenbank keine Fremdschlüssel enthält, können Sie virtuelle Fremdschlüssel hinzufügen. Klicken Sie dazu im Explorer mit der rechten Maustaste auf die Tabelle und wählen Sie **Virtueller Fremdschlüssel…** aus. Virtuelle Fremdschlüssel werden nur in ripgrip gespeichert, die Datenbank wird nicht geändert. Sie werden auch bei der Vervollständigung und in ER-Diagrammen berücksichtigt.
+Wenn die Datenbank keine Fremdschlüssel enthält, können Sie virtuelle Fremdschlüssel hinzufügen. Klicken Sie dazu im Explorer mit der rechten Maustaste auf die Tabelle und wählen Sie **Virtueller Fremdschlüssel…** aus. Virtuelle Fremdschlüssel werden nur in ripgrip gespeichert. Sie werden auch bei der Vervollständigung und in ER-Diagrammen berücksichtigt.
 
 ## Wert-Panel und Datensatz
 

@@ -37,7 +37,7 @@ menu: 代码 > 语句模板
 ## 检查和修复
 key: editor.changes editor.next-problem
 
-SQL 中的问题会以下划线标出。共有 38 个检查项，例如不存在的名称、`= NULL`，以及没有 `WHERE` 的 `DELETE`。
+SQL 中的问题会以下划线标出，例如不存在的名称、`= NULL`，以及没有 `WHERE` 的 `DELETE`。
 
 - 要查看可用的修复方式，请按 {editor.changes}。
 - 要转到下一个问题，请按 {editor.next-problem}。
@@ -85,7 +85,7 @@ WHERE status = 'paid' AND total > 100
 
 ![设置中的“SQL 格式”页](settings-format)
 
-可以在**设置** > **SQL 格式**中更改格式。该页提供 19 个选项，并通过示例显示当前设置的效果。
+可以在**设置** > **SQL 格式**中更改格式。
 
 ## 编辑快捷键
 

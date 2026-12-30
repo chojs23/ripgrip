@@ -55,7 +55,7 @@
 <section><h1>MCP server</h1>
 <p>With the MCP server, AI tools such as Claude Code and Cursor can query the databases that you have added to ripgrip. The MCP server is turned off by default.</p></section>
 <section id="on"><h2>Turn on the server</h2><aside><p>File <i>›</i> MCP Server</p></aside>
-<ol><li>Select <b>Enable MCP server</b>.</li><li>Select the data sources that AI tools may use. The other data sources are not visible to the tools.</li><li>Click <b>Auto-Configure</b> beside your AI tool.</li><li>Restart the AI tool.</li></ol>
+<ol><li>Select <b>Enable MCP server</b>.</li><li>Select the data sources that AI tools may use.</li><li>Click <b>Auto-Configure</b> beside your AI tool.</li><li>Restart the AI tool.</li></ol>
 <picture><source srcset="images/mcp-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mcp.webp" width="620" height="374" alt="The window of the MCP server, with one data source ticked" loading="lazy"></picture>
 <p><b>Auto-Configure</b> is available for Claude Code, Codex, Cursor and GitHub Copilot. To connect another tool, click <b>Copy Config</b> and paste the copied text into the settings of the tool.</p>
 <p>ripgrip must be running while you use the AI tool.</p></section>
@@ -66,7 +66,7 @@
 <p>Passwords are not passed to AI tools. The data returned by a query is sent to the provider of the AI tool.</p></section>
 <section id="write"><h2>Allow changes</h2>
 <p>By default, AI tools can only read data. To allow changes as well, select <b>Read and write</b> beside the data source.</p>
-<p>When an AI tool tries to change data, the statement is displayed in a confirmation window. To allow it, click <b>Run</b>. Otherwise, click <b>Refuse</b>. If you do not respond within 40 seconds, the request is rejected.</p>
+<p>When an AI tool tries to change data, the statement is displayed in a confirmation window. If you do not respond within 40 seconds, the request is rejected.</p>
 <p class="note">Only the text of a statement is checked, so changes that are made inside a function cannot be detected. To rule out changes completely, connect as a database user without write permission.</p></section>
 <footer><a href="settings.html" rel="prev">Settings</a><a href="shortcuts.html" rel="next">Keyboard shortcuts</a></footer>
 </main>

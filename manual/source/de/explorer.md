@@ -18,7 +18,7 @@ Mit **Neue Anweisung** können Sie eine `SELECT`-, `INSERT`- oder `UPDATE`-Anwei
 ## Explorer filtern
 key: explorer.filter
 
-Sie können die Baumstruktur nach Namen filtern, damit nur die benötigten Elemente angezeigt werden. Drücken Sie {explorer.filter} und geben Sie einen Teil des Namens ein.
+Drücken Sie {explorer.filter} und geben Sie einen Teil des Namens ein.
 
 ![Filter mit dem Text „cust“](explorer-filter)
 
@@ -27,7 +27,7 @@ Sie können ein Element auch suchen, ohne die Baumstruktur zu filtern. Klicken S
 ## Datenbanken und Schemas auswählen
 where: Rechtsklick > Schemas auswählen
 
-Sie können festlegen, welche Schemas im Explorer angezeigt werden. Klicken Sie auf die Zahl neben dem Namen einer Datenbank und wählen Sie die gewünschten Schemas aus. „3 von 6“ bedeutet zum Beispiel, dass 3 der 6 Schemas angezeigt werden.
+Klicken Sie auf die Zahl neben dem Namen einer Datenbank und wählen Sie die gewünschten Schemas aus.
 
 ![Liste der Schemas einer Datenbank](schemas)
 

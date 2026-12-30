@@ -3,14 +3,12 @@
 ## Solo lectura y confirmación
 where: Origen de datos > Opciones
 
-Para evitar cambios accidentales, puede configurar las siguientes opciones en un origen de datos. Se recomienda activar una de ellas en las bases de datos de producción.
+Puede configurar las siguientes opciones en un origen de datos.
 
 - **Solo lectura** bloquea todos los cambios.
 - **Preguntar antes de cambiar** muestra cada cambio y solo lo ejecuta si lo confirma.
 
 ![La confirmación antes de un UPDATE](ask)
-
-Para ejecutar la sentencia, haga clic en **Ejecutar**. El botón **Cancelar** está seleccionado de forma predeterminada para evitar que la ejecute por error.
 
 ## Avisos antes de sentencias peligrosas
 menu: ripgrip > Configuración

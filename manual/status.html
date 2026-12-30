@@ -55,17 +55,16 @@
 <section><h1>Server status</h1>
 </section>
 <section id="overview"><h2>Overview</h2><aside><p>Right-click a data source <i>›</i> Show Status</p></aside>
-<p>You can view the activity and usage of a server. The information depends on the database.</p>
+<p>You can view the activity and usage of a server.</p>
 <picture><source srcset="images/status-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/status.webp" width="660" height="446" alt="The status of a PostgreSQL server" loading="lazy"></picture>
 <div class="table"><table><thead><tr><th>Database</th><th>Contents</th></tr></thead><tbody><tr><td>PostgreSQL, CockroachDB, Redshift, MySQL, MariaDB, SQL Server</td><td>Sessions, locks, slowest statements</td></tr><tr><td>Redis</td><td>Memory, clients, slow commands</td></tr><tr><td>MongoDB</td><td>Running operations</td></tr><tr><td>SQLite</td><td>File size and settings</td></tr><tr><td>DynamoDB</td><td>Tables, indexes and capacity</td></tr></tbody></table></div>
 <p>The status is refreshed every 5 seconds. To turn off the automatic refresh, click the clock button.</p></section>
 <section id="stop"><h2>Stop a query or session</h2>
-<p>You can stop a running query or close the connection of a session. Select the session and click one of the buttons on the right. The first button stops the query, and the second button closes the connection. A confirmation window with information about the session is displayed first.</p>
+<p>You can stop a running query or close the connection of a session. Select the session and click one of the buttons on the right. The first button stops the query, and the second button closes the connection.</p>
 <p class="note">These commands are not available for read-only data sources. On SQL Server, you can only close the connection.</p></section>
 <section id="locks"><h2>Locks</h2>
-<p>You can check whether sessions are waiting for other sessions. The list contains the sessions that are waiting for a lock and the sessions that hold it.</p>
-<picture><source srcset="images/locks-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/locks.webp" width="660" height="446" alt="Who waits for whom" loading="lazy"></picture>
-<p>In this example, the second session is waiting for the first one, and the third session is waiting for the second one.</p></section>
+<p>The list contains the sessions that are waiting for a lock and the sessions that hold it.</p>
+<picture><source srcset="images/locks-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/locks.webp" width="660" height="446" alt="Who waits for whom" loading="lazy"></picture></section>
 <footer><a href="permissions.html" rel="prev">Users and permissions</a><a href="check.html" rel="next">Database check</a></footer>
 </main>
 </body>

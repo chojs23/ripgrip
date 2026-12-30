@@ -12,7 +12,7 @@ You can find tables, columns, consoles, recent files, commands and settings by n
 menu: Help > Find Command
 key: commands
 
-You can find any command of ripgrip by name and run it. The list also contains commands that have no shortcut or button.
+You can find any command of ripgrip by name and run it.
 
 ## Text in files #in-files
 menu: Edit > Find in Files

@@ -57,7 +57,7 @@
 <picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="Una consola después de tres sentencias, una de ellas con un error" loading="lazy"></picture></section>
 <section id="run"><h2>Ejecutar sentencias</h2><aside><p>Ejecutar <i>›</i> Ejecutar o enviar</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
 <p>Pulse <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> para ejecutar la sentencia en la que se encuentra el cursor. Si ha seleccionado texto, solo se ejecuta la selección. La sentencia que se va a ejecutar aparece dentro de un marco verde.</p>
-<p>Una vez ejecutada la sentencia, el estado se muestra delante de ella y el tiempo transcurrido, detrás. Si se ha producido un error, sitúe el puntero sobre el icono de estado para ver el mensaje. El estado y el tiempo desaparecen al editar la sentencia.</p>
+<p>Una vez ejecutada la sentencia, el estado se muestra delante de ella y el tiempo transcurrido, detrás. Si se ha producido un error, sitúe el puntero sobre el icono de estado para ver el mensaje.</p>
 <p>Si el cursor está dentro de una subconsulta, puede elegir entre ejecutar la subconsulta o la sentencia completa.</p>
 <picture><source srcset="images/console-choose-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-choose.webp" width="740" height="240" alt="La elección entre la subconsulta y la sentencia completa" loading="lazy"></picture>
 <p>Para ejecutar siempre la misma parte, vaya a <b>Configuración</b> &gt; <b>Editor SQL</b> y seleccione una de las siguientes opciones:</p>
@@ -83,9 +83,9 @@
 <p>Seleccione el esquema predeterminado en la lista de la parte superior derecha. El esquema predeterminado también cambia al ejecutar <code>USE</code> o <code>SET search_path</code>.</p>
 <p>Para usar la consola con otro origen de datos, haga clic en el nombre del origen de datos. Allí también puede seleccionar la sesión de otra consola. Las consolas que usan la misma sesión comparten las tablas temporales y las transacciones.</p></section>
 <section id="parameters"><h2>Parámetros</h2>
-<p>Si una consulta contiene parámetros como <code>:name</code>, <code>?</code> o <code>$1</code>, al ejecutarla se abre una ventana para introducir los valores. Los valores que ya ha introducido en otras ocasiones se rellenan automáticamente.</p>
+<p>Si una consulta contiene parámetros como <code>:name</code>, <code>?</code> o <code>$1</code>, al ejecutarla se abre una ventana para introducir los valores.</p>
 <picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="Dos parámetros y la consulta con sus valores" loading="lazy"></picture>
-<p>Las comillas se agregan automáticamente, por lo que no es necesario escribirlas. Para introducir una expresión SQL como <code>now()</code>, marque <b>SQL</b>. Si desea usar parámetros en otro formato, como <code>${name}</code>, agregue un ejemplo del formato en la configuración.</p></section>
+<p>Las comillas se agregan automáticamente. Para introducir una expresión SQL como <code>now()</code>, marque <b>SQL</b>. Si desea usar parámetros en otro formato, como <code>${name}</code>, agregue un ejemplo del formato en la configuración.</p></section>
 <section id="history"><h2>Historial</h2><aside><p>Ejecutar <i>›</i> Historial de consultas</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
 <p>Puede ver las consultas que ha ejecutado en un origen de datos, empezando por la más reciente. Seleccione una consulta y pulse <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> para insertarla en la consola.</p>
 <picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="Consultas anteriores y una vista previa de la seleccionada" loading="lazy"></picture></section>

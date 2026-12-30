@@ -10,7 +10,7 @@ key: run
 
 Appuyez sur {run} pour exécuter l’instruction sous le curseur. Si du texte est sélectionné, seule la sélection est exécutée. Un cadre vert indique l’instruction qui sera exécutée.
 
-Après l’exécution, l’état s’affiche devant l’instruction, et la durée après celle-ci. En cas d’erreur, placez le pointeur sur l’icône d’état pour voir le message d’erreur. L’état et la durée disparaissent lorsque vous modifiez l’instruction.
+Après l’exécution, l’état s’affiche devant l’instruction, et la durée après celle-ci. En cas d’erreur, placez le pointeur sur l’icône d’état pour voir le message d’erreur.
 
 Si le curseur se trouve dans une sous-requête, vous pouvez choisir d’exécuter la sous-requête ou l’instruction entière.
 
@@ -66,11 +66,11 @@ Pour utiliser la console avec une autre source de données, cliquez sur le nom d
 
 ## Paramètres
 
-Si une requête contient des paramètres tels que `:name`, `?` ou `$1`, une boîte de dialogue s’ouvre à l’exécution pour vous permettre de saisir les valeurs. Les champs sont préremplis avec les valeurs que vous avez déjà saisies.
+Si une requête contient des paramètres tels que `:name`, `?` ou `$1`, une boîte de dialogue s’ouvre à l’exécution pour vous permettre de saisir les valeurs.
 
 ![Deux paramètres et la requête avec leurs valeurs](console-parameters)
 
-Les guillemets sont ajoutés automatiquement, vous n’avez donc pas à les saisir. Pour saisir une expression SQL telle que `now()`, cochez **SQL**. Pour utiliser des paramètres dans un autre format, tel que `${name}`, ajoutez un exemple de ce format dans les réglages.
+Les guillemets sont ajoutés automatiquement. Pour saisir une expression SQL telle que `now()`, cochez **SQL**. Pour utiliser des paramètres dans un autre format, tel que `${name}`, ajoutez un exemple de ce format dans les réglages.
 
 ## Historique
 menu: Exécuter > Historique des requêtes

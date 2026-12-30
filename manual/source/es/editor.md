@@ -37,7 +37,7 @@ Algunas plantillas se escriben después del nombre de una tabla o de una columna
 ## Revisión y correcciones
 key: editor.changes editor.next-problem
 
-Los problemas del SQL aparecen subrayados. Hay 38 comprobaciones, por ejemplo, para nombres que no existen, para `= NULL` y para `DELETE` sin `WHERE`.
+Los problemas del SQL aparecen subrayados, por ejemplo, los nombres que no existen, `= NULL` y `DELETE` sin `WHERE`.
 
 - Para ver las correcciones disponibles, pulse {editor.changes}.
 - Para ir al problema siguiente, pulse {editor.next-problem}.
@@ -85,7 +85,7 @@ WHERE status = 'paid' AND total > 100
 
 ![La página Formato SQL de la configuración](settings-format)
 
-Puede cambiar el formato en **Configuración** > **Formato SQL**. Hay 19 opciones disponibles, y un ejemplo muestra el resultado de la configuración.
+Puede cambiar el formato en **Configuración** > **Formato SQL**.
 
 ## Atajos de edición
 

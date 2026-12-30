@@ -16,7 +16,7 @@ ripgrip ist auf Englisch, Deutsch, Spanisch, Französisch, Koreanisch, Japanisch
 
 ## Tastenkürzel
 
-Um ein Tastenkürzel zu ändern, klicken Sie darauf und drücken Sie die neuen Tasten. Einem Befehl können Sie mehrere Tastenkürzel zuweisen. Werden die Tasten bereits von einem anderen Befehl verwendet, wird eine Meldung angezeigt.
+Um ein Tastenkürzel zu ändern, klicken Sie darauf und drücken Sie die neuen Tasten. Einem Befehl können Sie mehrere Tastenkürzel zuweisen.
 
 ![Die Seite „Tastenkürzel“](settings-shortcuts)
 
@@ -38,4 +38,4 @@ Sie können Ihre Einstellungen in einer Datei speichern und auf einem anderen Co
 ## Diagnosebericht
 menu: Hilfe > Diagnosebericht speichern
 
-Sie können Informationen, die bei der Suche nach der Ursache eines Problems helfen, in einer Datei speichern. Der Bericht enthält die Versionen von ripgrip und des Betriebssystems sowie die letzten Meldungen. SQL und Datenwerte sind nicht enthalten. Der Bericht wird nicht versendet.
+Sie können Informationen, die bei der Suche nach der Ursache eines Problems helfen, in einer Datei speichern. Der Bericht enthält die Versionen von ripgrip und des Betriebssystems sowie die letzten Meldungen. SQL und Datenwerte sind nicht enthalten.

@@ -14,7 +14,7 @@ key: sources
 
 Les mots de passe sont enregistrés dans le trousseau du système d’exploitation : Trousseaux d’accès sous macOS, Gestionnaire d’identification sous Windows, GNOME Keyring ou KWallet sous Linux. Si vous décochez **Enregistrer les mots de passe dans le trousseau du système**, vous devez saisir le mot de passe à chaque démarrage de ripgrip.
 
-Vous pouvez attribuer une couleur à chaque source de données. Cette couleur apparaît sur tous les éléments qui appartiennent à la source de données. Par exemple, vous pouvez utiliser le rouge pour une base de production afin de la distinguer d’une base de test.
+Vous pouvez attribuer une couleur à chaque source de données. Cette couleur apparaît sur tous les éléments qui appartiennent à la source de données.
 
 ## SSH et TLS
 
@@ -44,7 +44,7 @@ La page Options vous permet de configurer les réglages suivants pour chaque sou
 | **Fuseau horaire** | Fuseau horaire dans lequel les heures sont affichées |
 | **SQL de démarrage** | SQL exécuté au début de chaque session, par exemple `SET ROLE reader` |
 
-: L’option de lecture seule évite les modifications accidentelles. Pour exclure toute modification, connectez-vous avec un utilisateur de base de données sans droit d’écriture. Le SQL de démarrage est enregistré sans chiffrement. N’y saisissez donc pas de mot de passe.
+: Pour exclure toute modification, connectez-vous avec un utilisateur de base de données sans droit d’écriture. Le SQL de démarrage est enregistré sans chiffrement. N’y saisissez donc pas de mot de passe.
 
 ## Plusieurs bases de données sur un même serveur
 
@@ -76,7 +76,7 @@ Vous pouvez rechercher des bases de données RDS, Aurora, ElastiCache et DynamoD
 1. Sélectionnez un profil AWS et les régions à parcourir.
 2. Dans la liste, sélectionnez les bases de données à ajouter.
 
-AWS ne fournit ni les mots de passe ni les serveurs SSH. Vous devez donc les saisir manuellement.
+Vous devez saisir manuellement les mots de passe et les serveurs SSH.
 
 ## Dossiers et ordre
 

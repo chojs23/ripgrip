@@ -55,10 +55,9 @@
 <section><h1>Confirmer et annuler des modifications</h1>
 </section>
 <section id="ask"><h2>Lecture seule et confirmation</h2><aside><p>Source de données <i>›</i> Options</p></aside>
-<p>Pour éviter les modifications accidentelles, vous pouvez activer les options suivantes pour une source de données. Nous vous recommandons d’activer l’une d’elles pour les bases de production.</p>
+<p>Vous pouvez activer les options suivantes pour une source de données.</p>
 <ul><li><b>Lecture seule</b> bloque toutes les modifications.</li><li><b>Demander avant de modifier</b> affiche chaque modification et ne l’exécute qu’après votre confirmation.</li></ul>
-<picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="560" height="124" alt="La demande de confirmation avant un UPDATE" loading="lazy"></picture>
-<p>Pour exécuter l’instruction, cliquez sur <b>Exécuter</b>. Le bouton <b>Annuler</b> est sélectionné par défaut afin d’éviter une exécution accidentelle.</p></section>
+<picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="560" height="124" alt="La demande de confirmation avant un UPDATE" loading="lazy"></picture></section>
 <section id="risky"><h2>Avertissements avant les instructions risquées</h2><aside><p class="mac">ripgrip <i>›</i> Réglages</p><p class="pc">Fichier <i>›</i> Réglages</p></aside>
 <p>Quelles que soient les options de la source de données, une demande de confirmation s’affiche avant l’exécution des instructions suivantes :</p>
 <ul><li><code>UPDATE</code> et <code>DELETE</code> sans <code>WHERE</code></li><li>Les instructions qui suppriment des données, telles que <code>DROP</code> et <code>TRUNCATE</code></li><li>Les modifications de la structure qui verrouillent une grande table</li></ul>

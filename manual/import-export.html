@@ -67,7 +67,7 @@
 <p>If the file contains an error, the line number is displayed and no rows are added.</p>
 <p>To create a new table from a file, right-click a schema and select <b>Import File as New Table</b>. The names and types of the columns are determined from the contents of the file.</p></section>
 <section id="csv"><h2>CSV formats</h2><aside><p>File <i>›</i> CSV Formats</p></aside>
-<p>You can add CSV formats with a specific delimiter, quote character and encoding. An example shows how a file is saved with the current settings.</p>
+<p>You can add CSV formats with a specific delimiter, quote character and encoding.</p>
 <picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="A format with semicolons" loading="lazy"></picture></section>
 <section id="copy-table"><h2>Copy a table to another database</h2><aside><p>Right-click a table <i>›</i> Copy Table to</p></aside>
 <p>You can copy a table to another database. The databases can be of different types, for example PostgreSQL and SQLite. You can also drag the table to another data source in the explorer.</p>
@@ -77,7 +77,7 @@
 <p>You can save the structure and data of a database as a <code>.sql</code> file. It is also possible to save only the structure or only the data. If <code>pg_dump</code> or <code>mysqldump</code> is installed, you can use it to create the dump.</p>
 <p>To restore a dump, select <b>Restore a Backup</b>. To run other SQL scripts, select <b>Run SQL File</b>.</p></section>
 <section id="related"><h2>Export with related rows</h2><aside><p>Right-click a row <i>›</i> Export with Related Rows</p></aside>
-<p>When you export selected rows, you can include the rows of other tables that are linked to them by foreign keys. For example, if you select an order, its customer, order items and products are exported as well. You can use this to copy part of a production database to a test database.</p>
+<p>When you export selected rows, you can include the rows of other tables that are linked to them by foreign keys. For example, if you select an order, its customer, order items and products are exported as well.</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="One order, with rows of three more tables" loading="lazy"></picture>
 <p>Select the tables to include from the list. Tables with a pale check mark cannot be excluded because other rows refer to them.</p>
 <p>If you do not want to export values such as names or email addresses, select the columns in <b>Mask Values</b>. Made-up values are then saved instead of the real ones.</p>

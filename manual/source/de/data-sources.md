@@ -14,7 +14,7 @@ key: sources
 
 Passwörter werden im Passwortspeicher des Betriebssystems abgelegt: unter macOS im Schlüsselbund, unter Windows in der Anmeldeinformationsverwaltung und unter Linux in GNOME Keyring oder KWallet. Wenn Sie **Passwörter im Schlüsselbund des Systems speichern** deaktivieren, müssen Sie das Passwort nach jedem Start von ripgrip neu eingeben.
 
-Sie können jeder Datenquelle eine Farbe zuweisen. Alle Elemente, die zu der Datenquelle gehören, werden mit dieser Farbe gekennzeichnet. So können Sie zum Beispiel Rot für eine Produktionsdatenbank verwenden, um sie von einer Testdatenbank zu unterscheiden.
+Sie können jeder Datenquelle eine Farbe zuweisen. Alle Elemente, die zu der Datenquelle gehören, werden mit dieser Farbe gekennzeichnet.
 
 ## SSH und TLS
 
@@ -44,7 +44,7 @@ Auf der Seite „Optionen“ können Sie für jede Datenquelle die folgenden Ein
 | **Zeitzone** | Zeitzone, in der Zeiten angezeigt werden |
 | **Start-SQL** | SQL, das zu Beginn jeder Sitzung ausgeführt wird, zum Beispiel `SET ROLE reader` |
 
-: Die Option „Schreibgeschützt“ verhindert versehentliche Änderungen. Wenn Sie Änderungen vollständig ausschließen möchten, melden Sie sich mit einem Datenbankbenutzer ohne Schreibrechte an. Das Start-SQL wird unverschlüsselt gespeichert. Geben Sie dort deshalb keine Passwörter ein.
+: Wenn Sie Änderungen vollständig ausschließen möchten, melden Sie sich mit einem Datenbankbenutzer ohne Schreibrechte an. Das Start-SQL wird unverschlüsselt gespeichert. Geben Sie dort deshalb keine Passwörter ein.
 
 ## Mehrere Datenbanken auf einem Server
 
@@ -76,7 +76,7 @@ Sie können Ihr AWS-Konto nach Datenbanken von RDS, Aurora, ElastiCache und Dyna
 1. Wählen Sie ein AWS-Profil und die Regionen aus, die durchsucht werden sollen.
 2. Wählen Sie in der Liste die Datenbanken aus, die Sie hinzufügen möchten.
 
-Passwörter und SSH-Server werden von AWS nicht bereitgestellt. Diese Angaben müssen Sie selbst eingeben.
+Passwörter und SSH-Server müssen Sie selbst eingeben.
 
 ## Ordner und Reihenfolge
 

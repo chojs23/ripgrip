@@ -10,7 +10,7 @@ key: run
 
 Drücken Sie {run}, um die Anweisung am Cursor auszuführen. Wenn Sie Text ausgewählt haben, wird nur die Auswahl ausgeführt. Die Anweisung, die ausgeführt wird, ist mit einem grünen Rahmen markiert.
 
-Nach der Ausführung wird vor der Anweisung der Status und dahinter die Ausführungszeit angezeigt. Ist ein Fehler aufgetreten, bewegen Sie den Mauszeiger auf das Statussymbol, um die Fehlermeldung zu lesen. Status und Zeit werden ausgeblendet, sobald Sie die Anweisung bearbeiten.
+Nach der Ausführung wird vor der Anweisung der Status und dahinter die Ausführungszeit angezeigt. Ist ein Fehler aufgetreten, bewegen Sie den Mauszeiger auf das Statussymbol, um die Fehlermeldung zu lesen.
 
 Befindet sich der Cursor in einer Unterabfrage, können Sie auswählen, ob die Unterabfrage oder die ganze Anweisung ausgeführt werden soll.
 
@@ -66,11 +66,11 @@ Um die Konsole mit einer anderen Datenquelle zu verwenden, klicken Sie auf den N
 
 ## Parameter
 
-Enthält eine Abfrage Parameter wie `:name`, `?` oder `$1`, wird beim Ausführen ein Fenster geöffnet, in dem Sie die Werte eingeben. Werte, die Sie bereits früher eingegeben haben, werden automatisch eingetragen.
+Enthält eine Abfrage Parameter wie `:name`, `?` oder `$1`, wird beim Ausführen ein Fenster geöffnet, in dem Sie die Werte eingeben.
 
 ![Zwei Parameter und die Abfrage mit den eingesetzten Werten](console-parameters)
 
-Anführungszeichen werden automatisch ergänzt und müssen nicht eingegeben werden. Wenn Sie einen SQL-Ausdruck wie `now()` eingeben möchten, aktivieren Sie **SQL**. Um Parameter in einem anderen Format wie `${name}` zu verwenden, fügen Sie in den Einstellungen ein Beispiel für das Format hinzu.
+Anführungszeichen werden automatisch ergänzt. Wenn Sie einen SQL-Ausdruck wie `now()` eingeben möchten, aktivieren Sie **SQL**. Um Parameter in einem anderen Format wie `${name}` zu verwenden, fügen Sie in den Einstellungen ein Beispiel für das Format hinzu.
 
 ## Abfrageverlauf
 menu: Ausführen > Abfrageverlauf

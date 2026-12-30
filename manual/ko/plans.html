@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>실행 계획 – ripgrip 설명서</title>
-<meta name="description" content="실행 계획에서는 데이터베이스가 쿼리를 어떤 순서와 방법으로 처리하는지 확인할 수 있습니다. 쿼리가 느린 원인을 찾을 때 사용합니다.">
+<meta name="description" content="실행 계획에서는 데이터베이스가 쿼리를 어떤 순서와 방법으로 처리하는지 확인할 수 있습니다.">
 <link rel="alternate" hreflang="en" href="../plans.html">
 <link rel="alternate" hreflang="de" href="../de/plans.html">
 <link rel="alternate" hreflang="es" href="../es/plans.html">
@@ -53,14 +53,14 @@
 </nav>
 <main id="main-text">
 <section><h1>실행 계획</h1>
-<p>실행 계획에서는 데이터베이스가 쿼리를 어떤 순서와 방법으로 처리하는지 확인할 수 있습니다. 쿼리가 느린 원인을 찾을 때 사용합니다.</p></section>
+<p>실행 계획에서는 데이터베이스가 쿼리를 어떤 순서와 방법으로 처리하는지 확인할 수 있습니다.</p></section>
 <section id="explain"><h2>실행 계획 보기</h2><aside><p>실행 <i>›</i> 실행 계획 보기</p><p><kbd class="mac">⇧⌘E</kbd><kbd class="pc">Ctrl+Shift+E</kbd></p></aside>
 <p>커서가 있는 SQL 문의 실행 계획이 트리로 표시됩니다. 쿼리는 실제로 실행되지 않으며, 표시되는 숫자는 모두 예상값입니다.</p>
 <picture><source srcset="images/plan-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/plan.webp" width="660" height="314" alt="SQLite 쿼리의 실행 계획" loading="lazy"></picture>
 <p>트리의 가장 안쪽 단계가 먼저 실행됩니다. 대부분의 데이터베이스에서는 단계별 비용과 행 수, 전체에서 차지하는 비율도 표시됩니다.</p></section>
 <section id="measure"><h2>실행 계획 측정</h2>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server</p>
-<p>실제 행 수와 실행 시간을 확인하려면 실행 계획 버튼 옆의 화살표를 클릭하고 <b>실행해서 측정한 뒤 되돌리기</b>를 선택합니다. SQL 문을 실행해 측정한 다음 롤백하므로 <code>UPDATE</code>와 <code>DELETE</code>에도 사용할 수 있습니다.</p>
+<p>실제 행 수와 실행 시간을 확인하려면 실행 계획 버튼 옆의 화살표를 클릭하고 <b>실행해서 측정한 뒤 되돌리기</b>를 선택합니다.</p>
 <p class="note">시퀀스 값은 롤백되지 않습니다. 함수가 데이터베이스 외부에서 수행한 작업도 롤백되지 않습니다.</p></section>
 <footer><a href="editor.html" rel="prev">SQL 편집기</a><a href="safe-changes.html" rel="next">변경 확인과 되돌리기</a></footer>
 </main>

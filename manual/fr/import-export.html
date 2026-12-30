@@ -67,7 +67,7 @@
 <p>Si le fichier contient une erreur, le numéro de la ligne s’affiche et aucune ligne n’est ajoutée.</p>
 <p>Pour créer une table à partir d’un fichier, faites un clic droit sur un schéma et sélectionnez <b>Importer un fichier dans une nouvelle table</b>. Les noms et les types des colonnes sont déterminés d’après le contenu du fichier.</p></section>
 <section id="csv"><h2>Formats CSV</h2><aside><p>Fichier <i>›</i> Formats CSV</p></aside>
-<p>Vous pouvez ajouter des formats CSV avec un délimiteur, des guillemets et un encodage spécifiques. Un exemple montre comment un fichier est enregistré avec les réglages actuels.</p>
+<p>Vous pouvez ajouter des formats CSV avec un délimiteur, des guillemets et un encodage spécifiques.</p>
 <picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="Un format avec des points-virgules" loading="lazy"></picture></section>
 <section id="copy-table"><h2>Copier une table vers une autre base de données</h2><aside><p>Clic droit sur une table <i>›</i> Copier la table vers</p></aside>
 <p>Vous pouvez copier une table vers une autre base de données. Les deux bases peuvent être de types différents, par exemple PostgreSQL et SQLite. Vous pouvez aussi faire glisser la table sur une autre source de données dans l’explorateur.</p>
@@ -77,7 +77,7 @@
 <p>Vous pouvez enregistrer la structure et les données d’une base de données dans un fichier <code>.sql</code>. Il est également possible d’enregistrer uniquement la structure ou uniquement les données. Si <code>pg_dump</code> ou <code>mysqldump</code> est installé, vous pouvez l’utiliser pour créer le dump.</p>
 <p>Pour restaurer un dump, sélectionnez <b>Restaurer une sauvegarde</b>. Pour exécuter d’autres scripts SQL, sélectionnez <b>Exécuter un fichier SQL</b>.</p></section>
 <section id="related"><h2>Exporter avec les lignes liées</h2><aside><p>Clic droit sur une ligne <i>›</i> Exporter avec les lignes liées</p></aside>
-<p>Lorsque vous exportez des lignes sélectionnées, vous pouvez inclure les lignes d’autres tables qui leur sont liées par des clés étrangères. Par exemple, si vous sélectionnez une commande, le client, les articles de la commande et les produits correspondants sont également exportés. Vous pouvez ainsi copier une partie d’une base de production dans une base de test.</p>
+<p>Lorsque vous exportez des lignes sélectionnées, vous pouvez inclure les lignes d’autres tables qui leur sont liées par des clés étrangères. Par exemple, si vous sélectionnez une commande, le client, les articles de la commande et les produits correspondants sont également exportés.</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="Une commande, avec des lignes de trois autres tables" loading="lazy"></picture>
 <p>Sélectionnez les tables à inclure dans la liste. Les tables dont la coche est pâle ne peuvent pas être exclues, car d’autres lignes y font référence.</p>
 <p>Si vous ne souhaitez pas exporter des valeurs telles que des noms ou des adresses e-mail, sélectionnez les colonnes concernées sous <b>Anonymiser les valeurs</b>. Des valeurs fictives sont alors enregistrées à la place des valeurs réelles.</p>

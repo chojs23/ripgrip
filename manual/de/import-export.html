@@ -67,7 +67,7 @@
 <p>Enthält die Datei einen Fehler, wird die Zeilennummer angezeigt. In diesem Fall werden keine Zeilen hinzugefügt.</p>
 <p>Um aus einer Datei eine neue Tabelle zu erstellen, klicken Sie mit der rechten Maustaste auf ein Schema und wählen Sie <b>Datei als neue Tabelle importieren…</b> aus. Die Namen und Typen der Spalten werden anhand des Dateiinhalts bestimmt.</p></section>
 <section id="csv"><h2>CSV-Formate</h2><aside><p>Datei <i>›</i> CSV-Formate</p></aside>
-<p>Sie können CSV-Formate hinzufügen und dafür das Trennzeichen, das Anführungszeichen und die Kodierung festlegen. Ein Beispiel zeigt, wie eine Datei mit den aktuellen Einstellungen gespeichert wird.</p>
+<p>Sie können CSV-Formate hinzufügen und dafür das Trennzeichen, das Anführungszeichen und die Kodierung festlegen.</p>
 <picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="Ein Format mit Semikolon als Trennzeichen" loading="lazy"></picture></section>
 <section id="copy-table"><h2>Tabelle in eine andere Datenbank kopieren</h2><aside><p>Rechtsklick auf eine Tabelle <i>›</i> Tabelle kopieren nach</p></aside>
 <p>Sie können eine Tabelle in eine andere Datenbank kopieren. Die Datenbanken können von unterschiedlichem Typ sein, zum Beispiel PostgreSQL und SQLite. Alternativ können Sie die Tabelle im Explorer auf eine andere Datenquelle ziehen.</p>
@@ -77,7 +77,7 @@
 <p>Sie können die Struktur und die Daten einer Datenbank in einer <code>.sql</code>-Datei speichern. Es ist auch möglich, nur die Struktur oder nur die Daten zu speichern. Wenn <code>pg_dump</code> oder <code>mysqldump</code> installiert ist, können Sie den Dump damit erstellen.</p>
 <p>Um einen Dump wiederherzustellen, wählen Sie <b>Backup wiederherstellen…</b> aus. Für andere SQL-Skripte verwenden Sie <b>SQL-Datei ausführen</b>.</p></section>
 <section id="related"><h2>Mit verknüpften Zeilen exportieren</h2><aside><p>Rechtsklick auf eine Zeile <i>›</i> Mit verknüpften Zeilen exportieren</p></aside>
-<p>Beim Exportieren ausgewählter Zeilen können Sie auch die Zeilen anderer Tabellen einbeziehen, die über Fremdschlüssel mit ihnen verknüpft sind. Wenn Sie zum Beispiel eine Bestellung auswählen, werden auch der Kunde, die Bestellpositionen und die Produkte exportiert. Auf diese Weise können Sie einen Teil einer Produktionsdatenbank in eine Testdatenbank kopieren.</p>
+<p>Beim Exportieren ausgewählter Zeilen können Sie auch die Zeilen anderer Tabellen einbeziehen, die über Fremdschlüssel mit ihnen verknüpft sind. Wenn Sie zum Beispiel eine Bestellung auswählen, werden auch der Kunde, die Bestellpositionen und die Produkte exportiert.</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="Eine Bestellung mit Zeilen aus drei weiteren Tabellen" loading="lazy"></picture>
 <p>Wählen Sie in der Liste die Tabellen aus, die einbezogen werden sollen. Tabellen mit einem blassen Häkchen können nicht ausgeschlossen werden, weil andere Zeilen auf sie verweisen.</p>
 <p>Wenn Sie Werte wie Namen oder E-Mail-Adressen nicht exportieren möchten, wählen Sie die Spalten unter <b>Werte maskieren</b> aus. Anstelle der echten Werte werden dann erfundene Werte gespeichert.</p>

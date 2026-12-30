@@ -8,7 +8,7 @@ Sie können die Struktur einer Tabelle ändern, ohne SQL zu schreiben. Nehmen Si
 
 ![Eine neue Spalte und die Anweisung, die sie hinzufügt](modify-table)
 
-Um eine Tabelle zu erstellen, klicken Sie mit der rechten Maustaste auf ein Schema und wählen Sie **Neue Tabelle…** aus. Es wird das gleiche Fenster geöffnet wie beim Ändern einer Tabelle.
+Um eine Tabelle zu erstellen, klicken Sie mit der rechten Maustaste auf ein Schema und wählen Sie **Neue Tabelle…** aus.
 
 In SQLite lassen sich einige Teile einer vorhandenen Tabelle nicht direkt ändern. In diesem Fall erstellt ripgrip eine neue Tabelle mit den Änderungen, kopiert die Daten und ersetzt die alte Tabelle durch die neue.
 

@@ -37,7 +37,7 @@ SQL 템플릿을 사용하면 자주 사용하는 SQL을 짧은 이름으로 입
 ## SQL 검사와 수정
 key: editor.changes editor.next-problem
 
-SQL에 문제가 있으면 밑줄이 표시됩니다. 존재하지 않는 이름, `= NULL`, `WHERE`가 없는 `DELETE` 등 38가지 항목을 검사합니다.
+존재하지 않는 이름, `= NULL`, `WHERE`가 없는 `DELETE`처럼 문제가 있는 SQL에는 밑줄이 표시됩니다.
 
 - 수정 방법을 보려면 {editor.changes} 키를 누릅니다.
 - 다음 문제로 이동하려면 {editor.next-problem} 키를 누릅니다.
@@ -85,7 +85,7 @@ WHERE status = 'paid' AND total > 100
 
 ![설정의 SQL 서식 페이지](settings-format)
 
-형식은 **설정** > **SQL 서식**에서 변경할 수 있습니다. 옵션은 19개이며, 변경한 결과가 예제에 표시됩니다.
+형식은 **설정** > **SQL 서식**에서 변경할 수 있습니다.
 
 ## 편집 단축키
 

@@ -37,7 +37,7 @@ Einige Vorlagen werden durch einen Punkt getrennt hinter dem Namen einer Tabelle
 ## Prüfungen und Korrekturen
 key: editor.changes editor.next-problem
 
-Probleme in Ihrem SQL werden unterstrichen. Es gibt 38 Prüfungen, zum Beispiel auf nicht vorhandene Namen, auf `= NULL` und auf `DELETE` ohne `WHERE`.
+Probleme in Ihrem SQL werden unterstrichen, zum Beispiel nicht vorhandene Namen, `= NULL` und `DELETE` ohne `WHERE`.
 
 - Um die verfügbaren Korrekturen anzuzeigen, drücken Sie {editor.changes}.
 - Um zum nächsten Problem zu wechseln, drücken Sie {editor.next-problem}.
@@ -85,7 +85,7 @@ WHERE status = 'paid' AND total > 100
 
 ![Die Seite „SQL-Format“ in den Einstellungen](settings-format)
 
-Das Format können Sie unter **Einstellungen** > **SQL-Format** anpassen. Dort stehen 19 Optionen zur Verfügung. Ein Beispiel zeigt, wie sich Ihre Einstellungen auswirken.
+Das Format können Sie unter **Einstellungen** > **SQL-Format** anpassen.
 
 ## Tastenkürzel zum Bearbeiten
 

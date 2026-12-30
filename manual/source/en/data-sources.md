@@ -14,7 +14,7 @@ key: sources
 
 Passwords are stored in the keychain of the operating system: Keychain on macOS, Credential Manager on Windows, and GNOME Keyring or KWallet on Linux. If you clear **Save passwords in the system keychain**, you have to enter the password each time you start ripgrip.
 
-You can assign a color to each data source. The color is displayed on everything that belongs to the data source. For example, you can use red for a production database to distinguish it from a test database.
+You can assign a color to each data source. The color is displayed on everything that belongs to the data source.
 
 ## SSH and TLS #ssh
 
@@ -44,7 +44,7 @@ On the Options page, you can configure the following settings for each data sour
 | **Time zone** | The time zone in which times are displayed |
 | **Startup SQL** | SQL that runs at the start of each session, for example `SET ROLE reader` |
 
-: The read-only option prevents accidental changes. To rule out changes completely, connect as a database user without write permission. The startup SQL is stored without encryption, so do not enter passwords in it.
+: To rule out changes completely, connect as a database user without write permission. The startup SQL is stored without encryption, so do not enter passwords in it.
 
 ## Several databases on one server
 
@@ -76,7 +76,7 @@ You can search your AWS account for RDS, Aurora, ElastiCache and DynamoDB databa
 1. Select an AWS profile and the regions to search.
 2. In the list, select the databases to add.
 
-AWS does not provide passwords or SSH servers, so you have to enter them manually.
+Enter the passwords and SSH servers manually.
 
 ## Folders and order
 

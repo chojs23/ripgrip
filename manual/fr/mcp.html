@@ -55,7 +55,7 @@
 <section><h1>Serveur MCP</h1>
 <p>Le serveur MCP permet à des outils d’IA tels que Claude Code et Cursor d’interroger les bases de données que vous avez ajoutées à ripgrip. Il est désactivé par défaut.</p></section>
 <section id="on"><h2>Activer le serveur</h2><aside><p>Fichier <i>›</i> Serveur MCP</p></aside>
-<ol><li>Cochez <b>Activer le serveur MCP</b>.</li><li>Cochez les sources de données que les outils d’IA peuvent utiliser. Les autres sources de données ne sont pas visibles pour ces outils.</li><li>Cliquez sur <b>Configurer</b> à côté de votre outil d’IA.</li><li>Redémarrez l’outil d’IA.</li></ol>
+<ol><li>Cochez <b>Activer le serveur MCP</b>.</li><li>Cochez les sources de données que les outils d’IA peuvent utiliser.</li><li>Cliquez sur <b>Configurer</b> à côté de votre outil d’IA.</li><li>Redémarrez l’outil d’IA.</li></ol>
 <picture><source srcset="images/mcp-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mcp.webp" width="620" height="374" alt="La boîte de dialogue du serveur MCP avec une source de données cochée" loading="lazy"></picture>
 <p>Le bouton <b>Configurer</b> est disponible pour Claude Code, Codex, Cursor et GitHub Copilot. Pour connecter un autre outil, cliquez sur <b>Copier la config</b> et collez le texte copié dans les réglages de l’outil.</p>
 <p>ripgrip doit être ouvert pendant que vous utilisez l’outil d’IA.</p></section>
@@ -66,7 +66,7 @@
 <p>Les mots de passe ne sont pas transmis aux outils d’IA. Les données renvoyées par une requête sont envoyées au fournisseur de l’outil d’IA.</p></section>
 <section id="write"><h2>Autoriser les modifications</h2>
 <p>Par défaut, les outils d’IA peuvent uniquement lire les données. Pour autoriser aussi les modifications, sélectionnez <b>Lecture et écriture</b> à côté de la source de données.</p>
-<p>Lorsqu’un outil d’IA tente de modifier des données, l’instruction s’affiche dans une boîte de dialogue. Pour l’autoriser, cliquez sur <b>Exécuter</b>, sinon sur <b>Refuser</b>. Si vous ne répondez pas dans les 40 secondes, la demande est refusée.</p>
+<p>Lorsqu’un outil d’IA tente de modifier des données, l’instruction s’affiche dans une boîte de dialogue. Si vous ne répondez pas dans les 40 secondes, la demande est refusée.</p>
 <p class="note">Seul le texte de l’instruction est vérifié. Les modifications effectuées à l’intérieur d’une fonction ne peuvent donc pas être détectées. Pour exclure toute modification, connectez-vous avec un utilisateur de base de données sans droit d’écriture.</p></section>
 <footer><a href="settings.html" rel="prev">Réglages</a><a href="shortcuts.html" rel="next">Raccourcis clavier</a></footer>
 </main>

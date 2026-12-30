@@ -6,7 +6,7 @@ With the MCP server, AI tools such as Claude Code and Cursor can query the datab
 menu: File > MCP Server
 
 1. Select **Enable MCP server**.
-2. Select the data sources that AI tools may use. The other data sources are not visible to the tools.
+2. Select the data sources that AI tools may use.
 3. Click **Auto-Configure** beside your AI tool.
 4. Restart the AI tool.
 
@@ -33,6 +33,6 @@ Passwords are not passed to AI tools. The data returned by a query is sent to th
 
 By default, AI tools can only read data. To allow changes as well, select **Read and write** beside the data source.
 
-When an AI tool tries to change data, the statement is displayed in a confirmation window. To allow it, click **Run**. Otherwise, click **Refuse**. If you do not respond within 40 seconds, the request is rejected.
+When an AI tool tries to change data, the statement is displayed in a confirmation window. If you do not respond within 40 seconds, the request is rejected.
 
 : Only the text of a statement is checked, so changes that are made inside a function cannot be detected. To rule out changes completely, connect as a database user without write permission.

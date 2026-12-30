@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Query plans – ripgrip manual</title>
-<meta name="description" content="A query plan describes the order and the methods in which the database processes a query. You can use it to find out why a query is slow.">
+<meta name="description" content="A query plan describes the order and the methods in which the database processes a query.">
 <link rel="alternate" hreflang="de" href="de/plans.html">
 <link rel="alternate" hreflang="es" href="es/plans.html">
 <link rel="alternate" hreflang="fr" href="fr/plans.html">
@@ -53,14 +53,14 @@
 </nav>
 <main id="main-text">
 <section><h1>Query plans</h1>
-<p>A query plan describes the order and the methods in which the database processes a query. You can use it to find out why a query is slow.</p></section>
+<p>A query plan describes the order and the methods in which the database processes a query.</p></section>
 <section id="explain"><h2>Show a plan</h2><aside><p>Run <i>›</i> Explain Plan</p><p><kbd class="mac">⇧⌘E</kbd><kbd class="pc">Ctrl+Shift+E</kbd></p></aside>
 <p>The plan of the statement at the caret is displayed as a tree. The query itself does not run, so all numbers are estimates.</p>
 <picture><source srcset="images/plan-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/plan.webp" width="660" height="314" alt="The plan of a query in SQLite" loading="lazy"></picture>
 <p>The innermost steps of the tree run first. For most databases, the cost, the number of rows and the share of the total are also displayed for each step.</p></section>
 <section id="measure"><h2>Measure a query</h2>
 <p class="for">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server</p>
-<p>To see the actual number of rows and the actual times, click the arrow beside the plan button and select <b>Run and Measure, Then Undo</b>. The statement is run, measured and then rolled back, so you can also use this command for <code>UPDATE</code> and <code>DELETE</code>.</p>
+<p>To see the actual number of rows and the actual times, click the arrow beside the plan button and select <b>Run and Measure, Then Undo</b>.</p>
 <p class="note">Sequence values are not reset by the rollback. Actions that a function performs outside the database are not undone either.</p></section>
 <footer><a href="editor.html" rel="prev">SQL editor</a><a href="safe-changes.html" rel="next">Confirming and undoing changes</a></footer>
 </main>

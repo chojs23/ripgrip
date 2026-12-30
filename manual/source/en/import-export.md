@@ -31,7 +31,7 @@ To create a new table from a file, right-click a schema and select **Import File
 ## CSV formats #csv
 menu: File > CSV Formats
 
-You can add CSV formats with a specific delimiter, quote character and encoding. An example shows how a file is saved with the current settings.
+You can add CSV formats with a specific delimiter, quote character and encoding.
 
 ![A format with semicolons](csv-formats)
 
@@ -54,7 +54,7 @@ To restore a dump, select **Restore a Backup…**. To run other SQL scripts, sel
 ## Export with related rows #related
 where: Right-click a row > Export with Related Rows
 
-When you export selected rows, you can include the rows of other tables that are linked to them by foreign keys. For example, if you select an order, its customer, order items and products are exported as well. You can use this to copy part of a production database to a test database.
+When you export selected rows, you can include the rows of other tables that are linked to them by foreign keys. For example, if you select an order, its customer, order items and products are exported as well.
 
 ![One order, with rows of three more tables](related)
 

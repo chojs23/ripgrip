@@ -16,7 +16,7 @@ ripgrip est disponible en anglais, allemand, espagnol, français, coréen, japon
 
 ## Raccourcis
 
-Pour modifier un raccourci, cliquez dessus et appuyez sur les nouvelles touches. Vous pouvez attribuer plusieurs raccourcis à une commande. Si les touches sont déjà utilisées par une autre commande, un message s’affiche.
+Pour modifier un raccourci, cliquez dessus et appuyez sur les nouvelles touches. Vous pouvez attribuer plusieurs raccourcis à une commande.
 
 ![La page Raccourcis](settings-shortcuts)
 
@@ -38,4 +38,4 @@ Vous pouvez enregistrer vos réglages dans un fichier et les importer sur un aut
 ## Rapport de diagnostic
 menu: Aide > Enregistrer un rapport de diagnostic
 
-Vous pouvez enregistrer dans un fichier des informations qui aident à trouver la cause d’un problème. Le rapport contient les versions de ripgrip et du système d’exploitation, ainsi que les messages récents. Il ne contient ni SQL ni valeurs de données. Le rapport n’est transmis à personne.
+Vous pouvez enregistrer dans un fichier des informations qui aident à trouver la cause d’un problème. Le rapport contient les versions de ripgrip et du système d’exploitation, ainsi que les messages récents. Il ne contient ni SQL ni valeurs de données.

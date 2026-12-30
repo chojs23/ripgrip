@@ -55,10 +55,9 @@
 <section><h1>変更の確認と取り消し</h1>
 </section>
 <section id="ask"><h2>読み取り専用と変更前の確認</h2><aside><p>データソース <i>›</i> オプション</p></aside>
-<p>誤操作による変更を防ぐために、データソースに次のオプションを設定できます。本番環境のデータベースでは、どちらかをオンにすることをお勧めします。</p>
+<p>データソースに次のオプションを設定できます。</p>
 <ul><li><b>読み取り専用</b>: すべての変更をブロックします。</li><li><b>変更前に確認</b>: 変更の内容を表示し、確認した場合にのみ実行します。</li></ul>
-<picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="560" height="124" alt="UPDATEの実行前に表示される確認画面" loading="lazy"></picture>
-<p>SQL文を実行するには、<b>実行</b>をクリックします。誤って実行しないように、デフォルトでは<b>キャンセル</b>が選択されています。</p></section>
+<picture><source srcset="images/ask-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/ask.webp" width="560" height="124" alt="UPDATEの実行前に表示される確認画面" loading="lazy"></picture></section>
 <section id="risky"><h2>危険なSQL文の警告</h2><aside><p class="mac">ripgrip <i>›</i> 設定</p><p class="pc">ファイル <i>›</i> 設定</p></aside>
 <p>次のSQL文を実行する前には、データソースのオプションにかかわらず、確認画面が表示されます。</p>
 <ul><li><code>WHERE</code>のない<code>UPDATE</code>と<code>DELETE</code></li><li><code>DROP</code>や<code>TRUNCATE</code>など、データを削除するSQL文</li><li>大きいテーブルをロックする構造の変更</li></ul>

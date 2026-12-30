@@ -23,7 +23,7 @@ Pour vous connecter à une base de données, enregistrez ses informations de con
 1. Cliquez sur **Nouvelle source de données**.
 2. Sélectionnez le type de base de données.
 3. Saisissez l’hôte, l’utilisateur et le mot de passe. Si vous disposez d’une URL de connexion, vous pouvez la coller dans le champ **URL** à la place.
-4. Cliquez sur **Tester la connexion**. Si la connexion fonctionne, la version du serveur s’affiche. Sinon, vous voyez le message d’erreur.
+4. Cliquez sur **Tester la connexion**.
 5. Cliquez sur **OK**.
 
 Vous pouvez ouvrir un fichier SQLite sans ajouter de source de données. Faites glisser le fichier sur la fenêtre, ou ouvrez-le avec ripgrip.

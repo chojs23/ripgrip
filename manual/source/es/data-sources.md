@@ -14,7 +14,7 @@ key: sources
 
 Las contraseñas se guardan en el llavero del sistema operativo: Acceso a Llaveros en macOS, el Administrador de credenciales en Windows, y GNOME Keyring o KWallet en Linux. Si desmarca **Guardar contraseñas en el llavero del sistema**, deberá introducir la contraseña cada vez que inicie ripgrip.
 
-Puede asignar un color a cada origen de datos. El color se muestra en todos los elementos que pertenecen al origen de datos. Por ejemplo, puede usar el rojo para una base de datos de producción y así distinguirla de una base de datos de prueba.
+Puede asignar un color a cada origen de datos. El color se muestra en todos los elementos que pertenecen al origen de datos.
 
 ## SSH y TLS
 
@@ -44,7 +44,7 @@ En la página Opciones puede configurar los siguientes ajustes para cada origen 
 | **Zona horaria** | Zona horaria en la que se muestran las horas |
 | **SQL de inicio** | SQL que se ejecuta al comienzo de cada sesión, por ejemplo, `SET ROLE reader` |
 
-: La opción de solo lectura evita cambios accidentales. Para impedir los cambios por completo, conéctese con un usuario de base de datos que no tenga permiso de escritura. El SQL de inicio se guarda sin cifrar, por lo que no debe incluir contraseñas en él.
+: Para impedir los cambios por completo, conéctese con un usuario de base de datos que no tenga permiso de escritura. El SQL de inicio se guarda sin cifrar, por lo que no debe incluir contraseñas en él.
 
 ## Varias bases de datos en un servidor
 
@@ -76,7 +76,7 @@ Puede buscar bases de datos de RDS, Aurora, ElastiCache y DynamoDB en su cuenta 
 1. Seleccione un perfil de AWS y las regiones en las que desea buscar.
 2. En la lista, seleccione las bases de datos que desea agregar.
 
-AWS no proporciona contraseñas ni servidores SSH, por lo que debe introducirlos manualmente.
+Las contraseñas y los servidores SSH se deben introducir manualmente.
 
 ## Carpetas y orden
 

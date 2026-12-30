@@ -12,7 +12,7 @@ Sie können Tabellen, Spalten, Konsolen, zuletzt verwendete Dateien, Befehle und
 menu: Hilfe > Befehl suchen
 key: commands
 
-Sie können jeden Befehl von ripgrip nach Namen suchen und ausführen. Die Liste enthält auch Befehle, für die es kein Tastenkürzel und keine Schaltfläche gibt.
+Sie können jeden Befehl von ripgrip nach Namen suchen und ausführen.
 
 ## Text in Dateien suchen
 menu: Bearbeiten > In Dateien suchen

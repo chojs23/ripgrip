@@ -37,7 +37,7 @@ Some templates are typed after the name of a table or column, separated by a dot
 ## Checks and fixes #checks
 key: editor.changes editor.next-problem
 
-Problems in your SQL are underlined. There are 38 checks, for example for names that do not exist, for `= NULL` and for `DELETE` without `WHERE`.
+Problems in your SQL are underlined, for example names that do not exist, `= NULL` and `DELETE` without `WHERE`.
 
 - To see the available fixes, press {editor.changes}.
 - To go to the next problem, press {editor.next-problem}.
@@ -85,7 +85,7 @@ WHERE status = 'paid' AND total > 100
 
 ![The page SQL Format in the settings](settings-format)
 
-You can change the format in **Settings** > **SQL Format**. There are 19 options, and an example shows the result of your settings.
+You can change the format in **Settings** > **SQL Format**.
 
 ## Editing shortcuts #lines
 

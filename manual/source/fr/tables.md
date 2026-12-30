@@ -35,7 +35,7 @@ Cela fonctionne aussi dans l’autre sens. Par exemple, vous pouvez afficher les
 
 ![Le client d’une commande, affiché sous la cellule](table-peek)
 
-Si la base de données ne contient pas de clés étrangères, vous pouvez ajouter des clés étrangères virtuelles. Faites un clic droit sur la table dans l’explorateur et sélectionnez **Ajouter une clé étrangère virtuelle…**. Les clés étrangères virtuelles sont enregistrées uniquement dans ripgrip et ne modifient pas la base de données. Elles sont également utilisées par la complétion et dans les diagrammes.
+Si la base de données ne contient pas de clés étrangères, vous pouvez ajouter des clés étrangères virtuelles. Faites un clic droit sur la table dans l’explorateur et sélectionnez **Ajouter une clé étrangère virtuelle…**. Les clés étrangères virtuelles sont enregistrées uniquement dans ripgrip. Elles sont également utilisées par la complétion et dans les diagrammes.
 
 ## Panneau de valeur et enregistrement
 

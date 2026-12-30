@@ -18,7 +18,7 @@ With **New Statement**, you can create a `SELECT`, `INSERT` or `UPDATE` statemen
 ## Filter
 key: explorer.filter
 
-You can filter the tree by name to show only the items you need. Press {explorer.filter} and type part of a name.
+Press {explorer.filter} and type part of a name.
 
 ![The filter with the text cust](explorer-filter)
 
@@ -27,7 +27,7 @@ You can also find an item without filtering the tree. Click the tree and type a 
 ## Choose databases and schemas #choose-schemas
 where: Right-click > Choose Schemas
 
-You can choose which schemas are displayed in the explorer. Click the number beside the name of a database and select the schemas to show. For example, “3 of 6” means that 3 of the 6 schemas are displayed.
+Click the number beside the name of a database and select the schemas to show.
 
 ![The list of schemas of a database](schemas)
 

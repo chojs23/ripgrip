@@ -55,7 +55,7 @@
 <section><h1>Servidor MCP</h1>
 <p>Con el servidor MCP, las herramientas de IA como Claude Code y Cursor pueden consultar las bases de datos que ha agregado a ripgrip. El servidor MCP está desactivado de forma predeterminada.</p></section>
 <section id="on"><h2>Activar el servidor</h2><aside><p>Archivo <i>›</i> Servidor MCP</p></aside>
-<ol><li>Marque <b>Activar servidor MCP</b>.</li><li>Marque los orígenes de datos que pueden usar las herramientas de IA. Los demás orígenes de datos no son visibles para las herramientas.</li><li>Haga clic en <b>Autoconfigurar</b> junto a su herramienta de IA.</li><li>Reinicie la herramienta de IA.</li></ol>
+<ol><li>Marque <b>Activar servidor MCP</b>.</li><li>Marque los orígenes de datos que pueden usar las herramientas de IA.</li><li>Haga clic en <b>Autoconfigurar</b> junto a su herramienta de IA.</li><li>Reinicie la herramienta de IA.</li></ol>
 <picture><source srcset="images/mcp-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mcp.webp" width="620" height="374" alt="La ventana del servidor MCP con un origen de datos marcado" loading="lazy"></picture>
 <p><b>Autoconfigurar</b> está disponible para Claude Code, Codex, Cursor y GitHub Copilot. Para conectar otra herramienta, haga clic en <b>Copiar configuración</b> y pegue el texto copiado en la configuración de la herramienta.</p>
 <p>ripgrip debe estar abierto mientras usa la herramienta de IA.</p></section>
@@ -66,7 +66,7 @@
 <p>Las contraseñas no se transmiten a las herramientas de IA. Los datos que devuelve una consulta se envían al proveedor de la herramienta de IA.</p></section>
 <section id="write"><h2>Permitir cambios</h2>
 <p>De forma predeterminada, las herramientas de IA solo pueden leer datos. Para permitir también cambios, seleccione <b>Lectura y escritura</b> junto al origen de datos.</p>
-<p>Cuando una herramienta de IA intenta modificar datos, la sentencia se muestra en una ventana de confirmación. Para permitirla, haga clic en <b>Ejecutar</b>; de lo contrario, haga clic en <b>Rechazar</b>. Si no responde en 40 segundos, la solicitud se rechaza.</p>
+<p>Cuando una herramienta de IA intenta modificar datos, la sentencia se muestra en una ventana de confirmación. Si no responde en 40 segundos, la solicitud se rechaza.</p>
 <p class="note">Solo se comprueba el texto de la sentencia, por lo que no se pueden detectar los cambios que se realizan dentro de una función. Para impedir los cambios por completo, conéctese con un usuario de base de datos que no tenga permiso de escritura.</p></section>
 <footer><a href="settings.html" rel="prev">Configuración</a><a href="shortcuts.html" rel="next">Atajos de teclado</a></footer>
 </main>

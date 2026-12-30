@@ -58,7 +58,7 @@
 <section id="add-a-data-source"><h2>데이터 소스 추가</h2><aside><p>파일 <i>›</i> 데이터 소스</p><p><kbd class="mac">⌘;</kbd><kbd class="pc">Ctrl+;</kbd></p></aside>
 <ol><li><b>+</b>를 클릭하고 데이터베이스 종류를 선택합니다.</li><li>연결 정보를 입력합니다. 연결 URL을 <b>URL</b>에 붙여 넣으면 나머지 항목이 자동으로 채워집니다. JDBC URL과 <code>mongodb+srv</code> URL도 사용할 수 있습니다.</li><li><b>연결 테스트</b>를 클릭해 연결을 확인한 다음 <b>확인</b>을 클릭합니다.</li></ol>
 <p>비밀번호는 운영체제의 키체인에 저장됩니다. macOS에서는 키체인, Windows에서는 자격 증명 관리자, Linux에서는 GNOME 키링이나 KWallet을 사용합니다. <b>비밀번호를 시스템 키체인에 저장</b>을 해제하면 ripgrip을 시작할 때마다 비밀번호를 입력해야 합니다.</p>
-<p>데이터 소스마다 색을 지정할 수 있으며, 지정한 색은 그 데이터 소스에 속한 모든 항목에 표시됩니다. 예를 들어 운영 데이터베이스를 빨간색으로 지정하면 테스트 데이터베이스와 구분하기 쉽습니다.</p></section>
+<p>데이터 소스마다 색을 지정할 수 있습니다. 색은 그 데이터 소스에 속한 모든 항목에 표시됩니다.</p></section>
 <section id="ssh"><h2>SSH와 TLS</h2>
 <p>다른 서버를 거쳐야만 데이터베이스에 연결할 수 있는 경우 <b>SSH 서버</b>에 그 서버를 입력합니다. <code>ssh</code> 명령에서 사용하는 키, 에이전트, <code>~/.ssh/config</code> 설정이 그대로 사용됩니다. SSH 포트와 로컬 포트를 비워 두면 포트가 자동으로 선택됩니다.</p>
 <picture><source srcset="images/source-ssh-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-ssh.webp" width="860" height="574" alt="SSH/TLS 탭" loading="lazy"></picture>
@@ -68,7 +68,7 @@
 <p>옵션 탭에서 다음 항목을 데이터 소스별로 설정할 수 있습니다.</p>
 <picture><source srcset="images/source-options-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/source-options.webp" width="860" height="574" alt="옵션 탭" loading="lazy"></picture>
 <div class="table"><table><thead><tr><th>옵션</th><th>설명</th></tr></thead><tbody><tr><td><b>읽기 전용</b></td><td>데이터나 구조를 변경하는 SQL 문을 모두 차단합니다</td></tr><tr><td><b>변경 전에 묻기</b></td><td>변경하는 SQL 문을 실행하기 전에 내용을 표시하고 확인을 받습니다</td></tr><tr><td><b>트랜잭션</b></td><td>SQL 문마다 자동으로 커밋할지, 직접 커밋할지 선택합니다</td></tr><tr><td><b>연결 대기 시간</b></td><td>응답하지 않는 서버를 기다리는 시간입니다</td></tr><tr><td><b>시간 제한</b></td><td>이 시간을 넘긴 쿼리는 중단됩니다. 내보내기와 가져오기에는 적용되지 않습니다</td></tr><tr><td><b>연결 유지</b></td><td>방화벽이 연결을 끊지 않도록 일정한 간격으로 쿼리를 보냅니다</td></tr><tr><td><b>자동 끊기</b></td><td>이 시간 동안 사용하지 않은 연결을 끊습니다</td></tr><tr><td><b>시간대</b></td><td>시각을 표시할 때 사용할 시간대입니다</td></tr><tr><td><b>시작 SQL</b></td><td>세션을 시작할 때마다 실행할 SQL입니다. 예: <code>SET ROLE reader</code></td></tr></tbody></table></div>
-<p class="note">읽기 전용은 실수로 데이터를 변경하는 것을 막기 위한 옵션입니다. 변경을 완전히 차단하려면 쓰기 권한이 없는 데이터베이스 사용자로 연결하세요. 시작 SQL은 암호화되지 않으므로 비밀번호를 입력하지 마세요.</p></section>
+<p class="note">변경을 완전히 차단하려면 쓰기 권한이 없는 데이터베이스 사용자로 연결하세요. 시작 SQL은 암호화되지 않으므로 비밀번호를 입력하지 마세요.</p></section>
 <section id="several-databases-on-one-server"><h2>한 서버의 여러 데이터베이스</h2>
 <p>PostgreSQL이나 SQL Server 서버에 데이터베이스가 여러 개 있어도 데이터 소스는 하나만 추가하면 됩니다. 탐색기에 표시할 데이터베이스는 <a href="explorer.html#choose-schemas">직접 선택</a>할 수 있습니다.</p></section>
 <section id="joined"><h2>여러 데이터 소스 조회</h2><aside><p>+ <i>›</i> 여러 데이터 소스</p></aside>
@@ -83,10 +83,10 @@
 <section id="aws"><h2>AWS 데이터베이스 찾기</h2><aside><p>+ <i>›</i> AWS 계정에서 찾기</p></aside>
 <p>AWS 계정에 있는 RDS, Aurora, ElastiCache, DynamoDB 데이터베이스를 찾아 데이터 소스로 추가할 수 있습니다.</p>
 <ol><li>AWS 프로필과 검색할 리전을 선택합니다.</li><li>목록에서 추가할 데이터베이스를 체크합니다.</li></ol>
-<p>비밀번호와 SSH 서버 정보는 AWS에서 가져올 수 없으므로 직접 입력해야 합니다.</p></section>
+<p>비밀번호와 SSH 서버는 직접 입력해야 합니다.</p></section>
 <section id="folders-and-order"><h2>폴더와 순서</h2>
 <p>데이터 소스를 폴더로 묶어 정리할 수 있습니다. 탐색기의 <b>+</b> 버튼을 클릭해 폴더를 만들고, 데이터 소스를 폴더로 드래그합니다. 순서를 바꾸려면 데이터 소스를 위나 아래로 드래그합니다.</p>
-<p>데이터 소스 설정을 다른 사람과 공유하려면 데이터 소스를 선택하고 <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> 키를 눌러 복사합니다. 상대방이 복사한 텍스트를 탐색기에 붙여 넣으면 같은 데이터 소스가 추가됩니다. 비밀번호는 복사되지 않으므로 상대방이 직접 입력해야 합니다.</p></section>
+<p>데이터 소스 설정을 다른 사람과 공유하려면 데이터 소스를 선택하고 <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> 키를 눌러 복사합니다. 상대방이 복사한 텍스트를 탐색기에 붙여 넣으면 같은 데이터 소스가 추가됩니다. 비밀번호는 복사되지 않습니다.</p></section>
 <footer><a href="start.html" rel="prev">시작하기</a><a href="explorer.html" rel="next">데이터베이스 탐색기</a></footer>
 </main>
 </body>

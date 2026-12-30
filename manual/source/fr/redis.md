@@ -6,7 +6,7 @@ Double-cliquez sur une base de données dans l’explorateur pour afficher ses c
 
 ![Les clés qui commencent par user et les champs de l’une d’elles](redis)
 
-Les clés sont lues par petites étapes avec la commande `SCAN`, ce qui évite de bloquer les autres opérations du serveur.
+Les clés sont lues avec la commande `SCAN`.
 
 ## Modifier des clés
 
@@ -28,7 +28,5 @@ where: Clic droit sur une base de données > Analyser la mémoire
 Vous pouvez identifier les clés qui occupent le plus de mémoire. Les clés les plus grandes sont répertoriées, ainsi que la mémoire occupée par motif de nom, par type et par expiration.
 
 ![La mémoire par motif de nom](redis-memory)
-
-Dans cet exemple, la clé `jobs` occupe 70 % de la mémoire.
 
 : Le résultat est une estimation qui repose sur 100 000 clés au maximum. Pour inclure les clés restantes, cliquez sur **Lire toutes les clés**.

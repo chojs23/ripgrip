@@ -6,7 +6,7 @@ Double-click a database in the explorer to view its keys. Keys are grouped into 
 
 ![Keys that start with user, and the fields of one](redis)
 
-The keys are read in small steps with the `SCAN` command, so other operations on the server are not blocked.
+The keys are read with the `SCAN` command.
 
 ## Edit keys #edit
 
@@ -28,7 +28,5 @@ where: Right-click a database > Analyze Memory
 You can find out which keys use the most memory. The largest keys are listed, along with the memory usage by name pattern, type and expiry.
 
 ![The memory by name pattern](redis-memory)
-
-In this example, the key `jobs` uses 70% of the memory.
 
 : The result is an estimate based on up to 100,000 keys. To include the remaining keys, click **Read All Keys**.

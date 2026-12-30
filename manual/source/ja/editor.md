@@ -37,7 +37,7 @@ menu: コード > SQLテンプレート
 ## SQLのチェックと修正
 key: editor.changes editor.next-problem
 
-SQLに問題があると、その箇所に下線が表示されます。チェック項目は38個あり、存在しない名前、`= NULL`、`WHERE`のない`DELETE`などが検出されます。
+存在しない名前、`= NULL`、`WHERE`のない`DELETE`など、SQLに問題がある箇所には下線が表示されます。
 
 - 修正候補を表示するには、{editor.changes}キーを押します。
 - 次の問題に移動するには、{editor.next-problem}キーを押します。
@@ -85,7 +85,7 @@ WHERE status = 'paid' AND total > 100
 
 ![設定の「SQL整形」ページ](settings-format)
 
-整形の方法は、**設定** > **SQL整形**で変更できます。オプションは19個あり、設定した結果を例で確認できます。
+整形の方法は、**設定** > **SQL整形**で変更できます。
 
 ## 編集のショートカット
 

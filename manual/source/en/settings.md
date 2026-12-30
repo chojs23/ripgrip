@@ -16,7 +16,7 @@ ripgrip is available in English, German, Spanish, French, Korean, Japanese and C
 
 ## Shortcuts
 
-To change a shortcut, click it and press the new keys. You can assign several shortcuts to a command. If the keys are already used by another command, a message is displayed.
+To change a shortcut, click it and press the new keys. You can assign several shortcuts to a command.
 
 ![The page Shortcuts](settings-shortcuts)
 
@@ -38,4 +38,4 @@ You can save your settings to a file and import them on another computer. The fi
 ## Diagnostic report #help
 menu: Help > Save Diagnostic Report
 
-You can save information that helps to find the cause of a problem to a file. The report contains the versions of ripgrip and the operating system, and recent messages. SQL and data values are not included. The report is not sent anywhere.
+You can save information that helps to find the cause of a problem to a file. The report contains the versions of ripgrip and the operating system, and recent messages. SQL and data values are not included.

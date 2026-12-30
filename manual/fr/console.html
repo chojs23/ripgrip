@@ -57,7 +57,7 @@
 <picture><source srcset="images/console-ran-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-ran.webp" width="660" height="612" alt="Une console après l’exécution de trois instructions, dont une en erreur" loading="lazy"></picture></section>
 <section id="run"><h2>Exécuter des instructions</h2><aside><p>Exécuter <i>›</i> Exécuter ou envoyer</p><p><kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd></p></aside>
 <p>Appuyez sur <kbd class="mac">⌘↩</kbd><kbd class="pc">Ctrl+Enter</kbd> pour exécuter l’instruction sous le curseur. Si du texte est sélectionné, seule la sélection est exécutée. Un cadre vert indique l’instruction qui sera exécutée.</p>
-<p>Après l’exécution, l’état s’affiche devant l’instruction, et la durée après celle-ci. En cas d’erreur, placez le pointeur sur l’icône d’état pour voir le message d’erreur. L’état et la durée disparaissent lorsque vous modifiez l’instruction.</p>
+<p>Après l’exécution, l’état s’affiche devant l’instruction, et la durée après celle-ci. En cas d’erreur, placez le pointeur sur l’icône d’état pour voir le message d’erreur.</p>
 <p>Si le curseur se trouve dans une sous-requête, vous pouvez choisir d’exécuter la sous-requête ou l’instruction entière.</p>
 <picture><source srcset="images/console-choose-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-choose.webp" width="740" height="240" alt="Le choix entre la sous-requête et l’instruction entière" loading="lazy"></picture>
 <p>Pour toujours exécuter la même partie, ouvrez <b>Réglages</b> &gt; <b>Éditeur SQL</b> et sélectionnez l’une des options suivantes :</p>
@@ -83,9 +83,9 @@
 <p>Sélectionnez le schéma par défaut dans la liste en haut à droite. Les instructions <code>USE</code> et <code>SET search_path</code> modifient aussi le schéma par défaut.</p>
 <p>Pour utiliser la console avec une autre source de données, cliquez sur le nom de la source de données. Vous pouvez également y sélectionner la session d’une autre console. Les consoles qui utilisent la même session partagent les tables temporaires et les transactions.</p></section>
 <section id="parameters"><h2>Paramètres</h2>
-<p>Si une requête contient des paramètres tels que <code>:name</code>, <code>?</code> ou <code>$1</code>, une boîte de dialogue s’ouvre à l’exécution pour vous permettre de saisir les valeurs. Les champs sont préremplis avec les valeurs que vous avez déjà saisies.</p>
+<p>Si une requête contient des paramètres tels que <code>:name</code>, <code>?</code> ou <code>$1</code>, une boîte de dialogue s’ouvre à l’exécution pour vous permettre de saisir les valeurs.</p>
 <picture><source srcset="images/console-parameters-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-parameters.webp" width="560" height="338" alt="Deux paramètres et la requête avec leurs valeurs" loading="lazy"></picture>
-<p>Les guillemets sont ajoutés automatiquement, vous n’avez donc pas à les saisir. Pour saisir une expression SQL telle que <code>now()</code>, cochez <b>SQL</b>. Pour utiliser des paramètres dans un autre format, tel que <code>${name}</code>, ajoutez un exemple de ce format dans les réglages.</p></section>
+<p>Les guillemets sont ajoutés automatiquement. Pour saisir une expression SQL telle que <code>now()</code>, cochez <b>SQL</b>. Pour utiliser des paramètres dans un autre format, tel que <code>${name}</code>, ajoutez un exemple de ce format dans les réglages.</p></section>
 <section id="history"><h2>Historique</h2><aside><p>Exécuter <i>›</i> Historique des requêtes</p><p><kbd class="mac">⌥⌘E</kbd><kbd class="pc">Ctrl+Alt+E</kbd></p></aside>
 <p>L’historique répertorie les requêtes que vous avez exécutées sur une source de données, en commençant par la plus récente. Sélectionnez une requête et appuyez sur <kbd class="mac">↩</kbd><kbd class="pc">Enter</kbd> pour l’insérer dans la console.</p>
 <picture><source srcset="images/console-history-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/console-history.webp" width="900" height="200" alt="Les requêtes précédentes et un aperçu de la requête sélectionnée" loading="lazy"></picture></section>

@@ -18,7 +18,7 @@ key: explorer
 ## 筛选
 key: explorer.filter
 
-可以按名称筛选树，只显示需要的项。按 {explorer.filter}，然后输入名称的一部分。
+按 {explorer.filter}，然后输入名称的一部分。
 
 ![用 cust 筛选的结果](explorer-filter)
 
@@ -27,7 +27,7 @@ key: explorer.filter
 ## 选择数据库和 Schema
 where: 右键单击 > 选择 Schema
 
-可以选择在资源管理器中显示哪些 Schema。单击数据库名称旁边的数字，然后选择要显示的 Schema。例如，“3/6”表示 6 个 Schema 中显示了 3 个。
+单击数据库名称旁边的数字，然后选择要显示的 Schema。
 
 ![数据库的 Schema 列表](schemas)
 
