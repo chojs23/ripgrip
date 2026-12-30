@@ -38,7 +38,7 @@ impl FileChange {
             false => (None, None),
         };
         if now != self.before {
-            let message = format!("{} has changed meanwhile", self.path.display());
+            let message = format!("The file {} has changed meanwhile", self.path.display());
             return Err(DbError::new(ErrorKind::Io, message));
         }
         let Some(after) = &self.after else { return std::fs::remove_file(&self.path).map_err(problem) };

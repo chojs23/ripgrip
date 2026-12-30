@@ -81,7 +81,7 @@ fn entry_without_key(
 
 pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone + 'static, cx: &App) -> PopupMenu {
     let is_dark = cx.theme().is_dark();
-    let (join, find) = (emit.clone(), emit.clone());
+    let (join, files, find) = (emit.clone(), emit.clone(), emit.clone());
     Engine::ALL
         .into_iter()
         .fold(menu.min_w(px(160.)), |menu, engine| {
@@ -94,6 +94,11 @@ pub fn new_source_menu(menu: PopupMenu, emit: impl Fn(Action, &mut App) + Clone 
             PopupMenuItem::new(tr!("Several Data Sources"))
                 .icon(Icon::new(IconName::Combine).size(dp(14.)))
                 .on_click(move |_, _, cx| join(Action::NewJoiningSource, cx)),
+        )
+        .item(
+            PopupMenuItem::new(tr!("DDL Data Source"))
+                .icon(Icon::new(IconName::FolderCode).size(dp(14.)))
+                .on_click(move |_, _, cx| files(Action::NewFilesSource, cx)),
         )
         .separator()
         .item(
@@ -258,6 +263,9 @@ pub(super) fn context_menu(
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
     let [node] = nodes else { return several_menu(menu, nodes, workspace, emit, window, cx) };
+    if workspace.read(cx).source(node.source).is_some_and(DataSource::is_written) {
+        return files_menu(menu, node, workspace, emit, window, cx);
+    }
     let menu = open_menu(menu, node, workspace, emit.clone(), window, cx);
     let workspace = workspace.read(cx);
     // It takes a connection to look at rights, so the password is known by then.
@@ -441,6 +449,10 @@ fn open_menu(
                     Action::Dump { source, schema: name.clone(), tables: Vec::new() },
                 ))
             })
+            .when(engine.has_structure() && !joins, |menu| {
+                let schema = name.clone();
+                menu.item(item(tr!("Dump to DDL Data Source…"), Action::DumpToFiles { source, schema }))
+            })
             .item(item(tr!("Export Data…"), Action::ExportTables { source, schema: name.clone(), tables: Vec::new() }))
             .when_some(compare, |menu, compare| menu.item(item(tr!("Compare Structure…"), compare)))
             .when(!joins, |menu| {
@@ -518,6 +530,70 @@ fn open_menu(
     }
 }
 
+/// For what stands in SQL files. Nothing can run there, and it only changes in the files.
+fn files_menu(
+    menu: PopupMenu,
+    node: &Node,
+    workspace: &Entity<Workspace>,
+    emit: impl Fn(Action, &mut App) + Clone + 'static,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let (known, source) = (workspace.read(cx), node.source);
+    let nodes = std::slice::from_ref(node);
+    let engine = known.source(source).map_or(Engine::Sqlite, |source| source.engine);
+    let item = |label: &'static str, action: Action| entry(label, action, emit.clone());
+    let compare = compare_structure(nodes, known).map(|compare| item(tr!("Compare Structure…"), compare));
+    let usages = usages_of(node, engine).map(|find| item(tr!("Find Usages"), find));
+    let full_name = copy_full_names(nodes, known, &emit);
+    let copy_name = |name: &str| entry_without_key(tr!("Copy Name"), Action::Copy(name.to_owned()), emit.clone());
+    let diagram =
+        |schema: &str, table| item(tr!("Show Diagram"), Action::ShowDiagram { source, schema: schema.into(), table });
+    let menu = menu.min_w(px(180.));
+    match &node.target {
+        Target::Source => {
+            let choose = item(tr!("Choose Schemas…"), Action::ChooseShown(source, Part::Schemas));
+            let arrangement = Arrangement::of(nodes, known);
+            let menu = menu
+                .item(item(tr!("Refresh"), Action::Refresh(source)))
+                .when(node.shown.is_some(), |menu| menu.item(choose))
+                .separator()
+                .item(item(tr!("Properties…"), Action::EditSource(source)))
+                .item(item(tr!("Copy"), Action::CopySources(vec![source])))
+                .item(item(tr!("Duplicate"), Action::DuplicateSource(source)));
+            match arrangement {
+                Some(arrangement) => arrangement.items(menu, emit.clone(), window, cx),
+                None => menu,
+            }
+            .item(item(tr!("Remove…"), Action::RemoveSources(vec![source])))
+            .separator()
+            .item(copy_name(&node.label))
+        }
+        Target::Schema(schema) => menu
+            .item(item(tr!("Refresh"), node.refresh()))
+            .item(diagram(schema, None))
+            .when_some(compare, PopupMenu::item)
+            .item(item(tr!("Hide Schema"), Action::HideSchema { source, schema: schema.clone() }))
+            .separator()
+            .item(copy_name(schema)),
+        Target::Object(object) => {
+            let is_table = object.kind == ObjectKind::Table(TableKind::Table);
+            menu.item(item(tr!("Open File"), open_object(source, object)))
+                .item(item(
+                    tr!("Copy DDL"),
+                    Action::TakeDdl { source, objects: vec![object.clone()], to: DdlPlace::Clipboard },
+                ))
+                .when_some(usages, PopupMenu::item)
+                .when(is_table, |menu| menu.item(diagram(&object.schema, Some(object.name.clone()))))
+                .when_some(compare, PopupMenu::item)
+                .separator()
+                .item(copy_name(&object.name))
+                .when_some(full_name, PopupMenu::item)
+        }
+        _ => open_menu(menu, node, workspace, emit, window, cx),
+    }
+}
+
 /// For several lines, with what makes sense for all of them.
 fn several_menu(
     menu: PopupMenu,
@@ -547,7 +623,8 @@ fn several_menu(
         }),
         _ => true,
     });
-    let engine = workspace.read(cx).source(nodes[0].source).map(|source| source.engine);
+    let engine =
+        workspace.read(cx).source(nodes[0].source).filter(|source| !source.is_written()).map(|source| source.engine);
     let full_names = copy_full_names(nodes, workspace.read(cx), &emit);
     let compare = compare_structure(nodes, workspace.read(cx));
     menu.min_w(px(180.))

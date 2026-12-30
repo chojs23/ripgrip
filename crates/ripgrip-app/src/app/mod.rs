@@ -5,6 +5,7 @@ mod commands;
 mod compare_results;
 mod compare_texts;
 mod ddl;
+mod ddl_files;
 mod find_in_files;
 mod groups;
 mod help;
@@ -399,6 +400,7 @@ impl MainWindow {
                         Windows::visited(&tab, cx);
                     }
                     app.follow_files(window, cx);
+                    app.workspace.update(cx, |workspace, cx| workspace.follow_files(cx));
                     app.files.update(cx, |files, cx| files.refresh(cx));
                 }
             }),
@@ -530,6 +532,13 @@ impl MainWindow {
                 let folder = self.explorer.read(cx).current_folder(cx);
                 let source = DataSource { folder, ..DataSource::joining("") };
                 self.show_sources(vec![source], None, window, cx);
+            }
+            Action::NewFilesSource => {
+                let explorer = self.explorer.read(cx);
+                let (folder, selected) = (explorer.current_folder(cx), explorer.current_source());
+                let engine = selected.as_ref().and_then(source).map(|source| source.engine);
+                let engine = engine.filter(|engine| engine.is_relational()).unwrap_or(Engine::Postgres);
+                self.show_sources(vec![DataSource { folder, ..DataSource::of_files(engine) }], None, window, cx);
             }
             Action::FindInCloud(id) => {
                 let account = id.as_ref().and_then(source).unwrap_or_else(|| DataSource::new(Engine::DynamoDb));
@@ -686,7 +695,18 @@ impl MainWindow {
             }
             Action::ShowSetting(id) => self.show_settings(Some(id), window, cx),
             Action::Jumped(from) => self.jumped(*from, cx),
+            Action::ShowInFile { source, object } => self.show_in_file(*source, object, true, window, cx),
+            Action::WriteFiles { source, changes } => self.write_files(*source, changes.clone(), window, cx),
+            Action::DumpToFiles { source, schema } => {
+                let (source, schema) = (*source, schema.clone());
+                choose_folder(window, cx, move |app, folder, window, cx| {
+                    app.dump_to_files(source, schema, folder, window, cx);
+                });
+            }
             Action::Preview(action) => {
+                if let Action::ShowInFile { source, object } = &**action {
+                    return self.show_in_file(*source, object, false, window, cx);
+                }
                 if let Some(wanted) = self.wanted(action, cx) {
                     self.open(SavedTab { preview: true, ..wanted }, window, cx);
                 }

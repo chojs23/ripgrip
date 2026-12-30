@@ -1708,7 +1708,22 @@
     "autocomplete suggest qualify qualified prefix": "入力候補 補完 修飾 接頭辞",
     "Only where needed": "必要な場合のみ",
     "Always": "常に",
-    "Not at all": "付けない"
+    "Not at all": "付けない",
+    "DDL data source": "DDLデータソース",
+    "DDL Data Source": "DDLデータソース",
+    "SQL files": "SQLファイル",
+    "Add Folder…": "フォルダーを追加…",
+    "Add Files…": "ファイルを追加…",
+    "Default schema": "デフォルトスキーマ",
+    "Update Files…": "ファイルを更新…",
+    "Update Files?": "ファイルを更新しますか?",
+    "Update": "更新",
+    "Open File": "ファイルを開く",
+    "Dump to DDL Data Source…": "DDLデータソースにダンプ…",
+    "The files do not create {name}": "ファイルに{name}を作成する文がありません",
+    "The files stay as they are": "変更するファイルはありません",
+    "Dumping {name}": "{name}をダンプ中",
+    "{files} updated": "{files}を更新しました"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",
@@ -2347,6 +2362,9 @@
     "This is only from {server}, one of {count} servers that share the keys.": "キーを分け合う{count}台のサーバーのうち、{server}だけの結果です。",
     "There is no server to connect to": "接続先のサーバーがありません",
     "Servers": "サーバー",
-    "Cluster": "クラスター"
+    "Cluster": "クラスター",
+    "There is no database behind SQL files. Choose another data source to run SQL.": "SQLファイルにはデータベースがありません。SQLを実行するには別のデータソースを選択してください。",
+    "There is no file or folder {path}": "ファイルまたはフォルダーがありません: {path}",
+    "The file {path} has changed meanwhile": "その間にファイルが変更されました: {path}"
   }
 }

@@ -9,6 +9,7 @@ mod cloud;
 mod cockroach;
 mod console;
 mod data;
+mod ddl_files;
 mod debugger;
 mod editor;
 mod explorer;

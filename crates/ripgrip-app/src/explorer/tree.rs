@@ -22,8 +22,7 @@ use crate::{
     app::Subject,
     data_search_tab::SearchScope,
     language::{counted, tr},
-    logos::logo,
-    source_dialog::kind_name,
+    source_dialog::{kind_name, source_icon},
     theme::{self, Palette},
     workspace::{Part, SourceState, Workspace},
 };
@@ -379,15 +378,12 @@ impl Tree<'_> {
     fn source_line(&mut self, source: &DataSource, workspace: &Workspace) {
         self.source = source.id;
         let state = workspace.state(source.id);
-        let (icon, tint) = match source.joins {
-            true => (IconName::Combine.into(), self.colors.link),
-            false => logo(source.engine, workspace.is_mariadb(source.id), self.is_dark),
-        };
+        let (icon, tint) = source_icon(source, workspace, self.is_dark, &self.colors);
         let has_databases = workspace.catalog(source.id).is_some_and(|catalog| !catalog.databases.is_empty());
         let comments = self.look.comments;
         let node = self.push(NodeId::source(source.id), 0, icon, tint, &source.name, Target::Source);
         node.mark = source.color.map(theme::source_color);
-        node.is_connected = workspace.backend.is_connected(source.id);
+        node.is_connected = workspace.backend.is_connected(source.id) && !source.is_written();
         node.kind = Some(kind_name(source));
         node.comment.clone_from(&source.comment);
         if comments {

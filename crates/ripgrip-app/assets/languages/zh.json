@@ -1708,7 +1708,22 @@
     "autocomplete suggest qualify qualified prefix": "自动补全 建议 限定 前缀",
     "Only where needed": "仅在需要时",
     "Always": "始终",
-    "Not at all": "不写"
+    "Not at all": "不写",
+    "DDL data source": "DDL 数据源",
+    "DDL Data Source": "DDL 数据源",
+    "SQL files": "SQL 文件",
+    "Add Folder…": "添加文件夹…",
+    "Add Files…": "添加文件…",
+    "Default schema": "默认 Schema",
+    "Update Files…": "更新文件…",
+    "Update Files?": "更新文件？",
+    "Update": "更新",
+    "Open File": "打开文件",
+    "Dump to DDL Data Source…": "转储到 DDL 数据源…",
+    "The files do not create {name}": "文件中没有创建 {name} 的语句",
+    "The files stay as they are": "没有需要更改的文件",
+    "Dumping {name}": "正在转储 {name}",
+    "{files} updated": "已更新 {files}"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
@@ -2347,6 +2362,9 @@
     "This is only from {server}, one of {count} servers that share the keys.": "这只是 {server} 的结果，共有 {count} 台服务器分担这些键。",
     "There is no server to connect to": "没有可连接的服务器",
     "Servers": "服务器",
-    "Cluster": "集群"
+    "Cluster": "集群",
+    "There is no database behind SQL files. Choose another data source to run SQL.": "SQL 文件没有对应的数据库。要执行 SQL,请选择其他数据源。",
+    "There is no file or folder {path}": "没有该文件或文件夹:{path}",
+    "The file {path} has changed meanwhile": "文件在此期间已更改:{path}"
   }
 }

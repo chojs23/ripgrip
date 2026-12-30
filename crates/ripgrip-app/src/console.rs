@@ -378,7 +378,7 @@ impl ConsoleTab {
 
     /// Whether there are transactions and plans.
     fn has_plans(&self) -> bool {
-        self.source.engine.is_relational() && !self.source.joins
+        self.source.engine.is_relational() && !self.source.joins && !self.source.is_written()
     }
 
     pub fn source(&self) -> &DataSource {
@@ -594,6 +594,7 @@ impl ConsoleTab {
             Ok(()) => Action::info(tr!("{name} saved", name = file.path.display())),
             Err(error) => Action::error(error.message),
         });
+        self.workspace.update(cx, |workspace, cx| workspace.follow_files(cx));
         cx.notify();
     }
 

@@ -15,7 +15,7 @@ impl Session {
     pub(super) fn of_files(source: &DataSource) -> Result<Self> {
         let is_missing = |path: &&PathBuf| !path.exists();
         if let Some(path) = source.files.iter().find(is_missing) {
-            return Err(DbError::new(ErrorKind::Io, format!("{} does not exist", path.display())));
+            return Err(DbError::new(ErrorKind::Io, format!("There is no file or folder {}", path.display())));
         }
         Ok(Self::over(Driver::Files(Box::new(source.clone())), source))
     }
@@ -111,8 +111,13 @@ fn spots_of(model: &Model, engine: crate::Engine, object: &DbObject) -> Vec<Spot
         }
         ObjectKind::Other { kind: OtherKind::Sequence, .. } => model.spots(schema, Kind::Sequence, name, ""),
         ObjectKind::Other { kind: OtherKind::Type, .. } => model.spots(schema, Kind::Type, name, ""),
-        // A trigger, a check and so on.
-        ObjectKind::Other { table, .. } => model.spots_of_table(schema, table),
+        // A trigger, a check and so on. Its own statement comes first.
+        ObjectKind::Other { table, .. } => {
+            let mut spots = model.spots_of_table(schema, table).to_vec();
+            let names_it = |spot: &Spot| texts(std::slice::from_ref(spot)).is_ok_and(|text| text[0].contains(name));
+            spots.sort_by_cached_key(|spot| !names_it(spot));
+            return spots;
+        }
     };
     spots.to_vec()
 }

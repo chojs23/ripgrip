@@ -56,8 +56,10 @@ impl DraggedNames {
         let explorer = self.explorer.upgrade()?;
         let workspace = explorer.read(cx).workspace.read(cx);
         let object = self.table(cx)?;
-        let is_fit =
-            |id: Uuid| workspace.source(id).is_some_and(|source| source.engine.is_relational() && !source.joins);
+        let is_fit = |id: Uuid| {
+            let source = workspace.source(id);
+            source.is_some_and(|source| source.engine.is_relational() && !source.joins && !source.is_written())
+        };
         if !is_fit(self.node.source) || !is_fit(to.source) || workspace.source(to.source)?.read_only {
             return None;
         }

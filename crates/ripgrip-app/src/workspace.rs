@@ -6,13 +6,14 @@ use std::{
     sync::Arc,
 };
 
-use gpui_kit::{App, Context, Entity, EventEmitter, Task};
+use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Task};
 use ripgrip_db::{
     Catalog, Console, Credentials, DATABASES, DataSource, DbError, DbObject, Engine, ForeignKey, ObjectKind, Result,
     RowColors, Schema, SchemaNames, Secret, Settings, ShownSchemas, SourceColor, Store, Table, TableNotes,
     VirtualColumn, VirtualKeys, VirtualViews, Wanted,
     change::Item,
     complete::object_name,
+    ddl_files::{Stamp, stamp},
     joined,
     portable::{Imported, Portable},
     rename_notes,
@@ -64,6 +65,8 @@ pub struct SourceState {
     loading_only: Option<BTreeSet<String>>,
     /// What somebody works with, so it is loaded even if the explorer hides it.
     needed: BTreeSet<String>,
+    /// How the SQL files were when they were read.
+    stamp: Stamp,
 }
 
 impl SourceState {
@@ -185,8 +188,15 @@ impl Workspace {
         }
     }
 
-    /// The same action for the data source that a table really is in, if this one only joins it.
+    /// The same action for the data source that a table really is in, if this one only joins it. An object of SQL files
+    /// is in one of them.
     pub fn at_origin(&self, action: &Action) -> Option<Action> {
+        if let Action::Preview(action) = action {
+            return self.at_origin(action).map(|action| Action::Preview(Box::new(action)));
+        }
+        if let Some(action) = self.in_files(action) {
+            return Some(action);
+        }
         let origin = |source: &Uuid, schema: &str| {
             self.source(*source).filter(|source| source.joins)?;
             joined::origin(self.structures(), schema).map(|(source, schema)| (source.id, schema))
@@ -202,6 +212,33 @@ impl Workspace {
                 Some(Action::ShowDdl { source, object, column: column.clone() })
             }
             _ => None,
+        }
+    }
+
+    fn in_files(&self, action: &Action) -> Option<Action> {
+        let (source, object) = match action {
+            Action::OpenTable { source, schema, table, .. } => {
+                let kind = ObjectKind::Table(self.table(*source, schema, table)?.kind);
+                (*source, DbObject { schema: schema.clone(), name: table.clone(), kind })
+            }
+            Action::ShowDdl { source, object, .. } => (*source, object.clone()),
+            _ => return None,
+        };
+        self.source(source)?.is_written().then_some(Action::ShowInFile { source, object })
+    }
+
+    /// Reads SQL files again if somebody has changed them.
+    pub fn follow_files(&mut self, cx: &mut Context<Self>) {
+        for source in self.sources.iter().filter(|source| source.is_written()) {
+            let Some(state) = self.states.get(&source.id) else { continue };
+            let (id, files, known) = (source.id, source.files.clone(), state.stamp.clone());
+            let now = cx.background_spawn(async move { stamp(&files) });
+            cx.spawn(async move |workspace, cx| {
+                if now.await != known {
+                    let _ = workspace.update(cx, |workspace, cx| workspace.refresh(id, cx));
+                }
+            })
+            .detach();
         }
     }
 
@@ -654,7 +691,8 @@ impl Workspace {
         if let Some(state) = self.states.get(&id) {
             hidden.retain(|name| !state.needed.contains(name));
         }
-        let job = self.backend.introspect(source, Wanted { more, hidden, only: only.clone() });
+        let (backend, own) = (self.backend.clone(), source.clone());
+        let wanted = Wanted { more, hidden, only: only.clone() };
         let row_colors = self.store.notes_of(source).unwrap_or_default();
         let virtual_columns = self.store.notes_of(source).unwrap_or_default();
         let virtual_views = self.store.notes_of(source).unwrap_or_default();
@@ -669,7 +707,13 @@ impl Workspace {
         (state.error, state.row_colors, state.loading_only) = (None, row_colors, only);
         (state.virtual_columns, state.virtual_views) = (virtual_columns, virtual_views);
         let loading = cx.spawn(async move |workspace, cx| {
-            if let Ok(result) = job.await {
+            if own.is_written() {
+                // In front of the reading, so that no change gets lost.
+                let files = own.files.clone();
+                let now = cx.background_spawn(async move { stamp(&files) }).await;
+                let _ = workspace.update(cx, |workspace, _| workspace.states.entry(id).or_default().stamp = now);
+            }
+            if let Ok(result) = backend.introspect(&own, wanted).await {
                 let _ = workspace.update(cx, |workspace, cx| workspace.loaded(id, result, cx));
             }
         });

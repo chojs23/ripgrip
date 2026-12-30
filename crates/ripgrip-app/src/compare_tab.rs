@@ -1,6 +1,6 @@
 //! Compares the structure of two schemas or tables, and writes the SQL that makes one like the other.
 
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, Hsla, SharedString, Subscription,
@@ -46,12 +46,14 @@ pub struct CompareTab {
     workspace: Entity<Workspace>,
     /// What `comparison` is about, or will be once it is loaded: what changes, and its model.
     compared: Option<[Option<Compared>; 2]>,
-    comparison: Option<Comparison>,
+    comparison: Option<Arc<Comparison>>,
     chosen: Vec<bool>,
     lines: Vec<Line>,
     script: Entity<SqlEditor>,
     error: Option<String>,
     loading: Option<Task<()>>,
+    /// Finds out how the SQL files change.
+    writing: Option<Task<()>>,
     focus: FocusHandle,
     scroll: UniformListScrollHandle,
     _workspace_changed: Subscription,
@@ -111,6 +113,7 @@ impl CompareTab {
             script,
             error: None,
             loading: None,
+            writing: None,
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
             _workspace_changed: cx.observe_in(workspace, window, |tab, _, window, cx| tab.follow(window, cx)),
@@ -224,7 +227,7 @@ impl CompareTab {
             [Line::Difference(index)].into_iter().chain(details).chain(problems)
         });
         self.lines = lines.collect();
-        self.comparison = comparison;
+        self.comparison = comparison.map(Arc::new);
         self.write_script(window, cx);
     }
 
@@ -249,6 +252,25 @@ impl CompareTab {
             chosen.filter(|(found, _)| found.loses_data()).map(|(found, _)| found.name.as_str()).collect();
         let warning = (!lost.is_empty()).then(|| tr!("Data is deleted in {names}.", names = lost.join(", ")));
         cx.emit(Action::Migrate { source: self.source.id, schema: schema.clone(), statements, warning });
+    }
+
+    /// Asks the app to write the files, with a list of them in front of that.
+    fn update_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(comparison) = self.comparison.clone() else { return };
+        let source = self.source.id;
+        let job = self.workspace.read(cx).backend.file_changes(&self.source, comparison, self.chosen.clone());
+        self.writing = Some(cx.spawn_in(window, async move |tab, cx| {
+            let Ok(result) = job.await else { return };
+            let _ = tab.update(cx, |tab, cx| {
+                tab.writing = None;
+                cx.emit(match result {
+                    Ok(changes) => Action::WriteFiles { source, changes },
+                    Err(error) => Action::error(error.message),
+                });
+                cx.notify();
+            });
+        }));
+        cx.notify();
     }
 
     // ------------------------------------------------------------------------
@@ -402,15 +424,20 @@ impl CompareTab {
                 cx.emit(Action::NewQuery { source: tab.source.id, sql });
             }),
         );
-        let apply = Button::new("apply").label(tr!("Apply…")).small().primary().disabled(!enabled);
-        let apply = apply.on_click(cx.listener(|tab, _, _, cx| tab.apply(cx)));
+        let is_written = self.source.is_written();
+        let label = if is_written { tr!("Update Files…") } else { tr!("Apply…") };
+        let apply = Button::new("apply").label(label).small().primary().disabled(!enabled || self.writing.is_some());
+        let apply = apply.on_click(cx.listener(move |tab, _, window, cx| match is_written {
+            true => tab.update_files(window, cx),
+            false => tab.apply(cx),
+        }));
         let bar = toolbar(cx)
             .pl(dp(12.))
             .gap(dp(8.))
             .border_t_1()
             .child(small_text(tr!("SQL for what is chosen"), colors.text_muted))
             .child(div().flex_1())
-            .child(console)
+            .when(!is_written, |bar| bar.child(console))
             .child(apply);
         v_flex().size_full().child(bar).child(div().flex_1().min_h_0().child(self.script.clone()))
     }

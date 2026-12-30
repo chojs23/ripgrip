@@ -1708,7 +1708,22 @@
     "autocomplete suggest qualify qualified prefix": "autocompletar sugerir calificar calificado prefijo",
     "Only where needed": "Solo donde haga falta",
     "Always": "Siempre",
-    "Not at all": "No escribirlo"
+    "Not at all": "No escribirlo",
+    "DDL data source": "origen de datos DDL",
+    "DDL Data Source": "Origen de datos DDL",
+    "SQL files": "Archivos SQL",
+    "Add Folder…": "Añadir carpeta…",
+    "Add Files…": "Añadir archivos…",
+    "Default schema": "Esquema predeterminado",
+    "Update Files…": "Actualizar archivos…",
+    "Update Files?": "¿Actualizar los archivos?",
+    "Update": "Actualizar",
+    "Open File": "Abrir archivo",
+    "Dump to DDL Data Source…": "Volcar a origen de datos DDL…",
+    "The files do not create {name}": "Los archivos no crean {name}",
+    "The files stay as they are": "No hay archivos que cambiar",
+    "Dumping {name}": "Volcando {name}",
+    "{files} updated": "{files} actualizados"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",
@@ -2347,6 +2362,9 @@
     "This is only from {server}, one of {count} servers that share the keys.": "Esto es solo de {server}, uno de los {count} servidores que se reparten las claves.",
     "There is no server to connect to": "No hay ningún servidor al que conectarse",
     "Servers": "Servidores",
-    "Cluster": "Clúster"
+    "Cluster": "Clúster",
+    "There is no database behind SQL files. Choose another data source to run SQL.": "No hay ninguna base de datos detrás de los archivos SQL. Elija otro origen de datos para ejecutar SQL.",
+    "There is no file or folder {path}": "No existe el archivo o la carpeta {path}",
+    "The file {path} has changed meanwhile": "El archivo {path} ha cambiado entretanto"
   }
 }

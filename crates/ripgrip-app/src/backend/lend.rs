@@ -70,9 +70,9 @@ impl Host for Lender {
     }
 }
 
-/// Not one that joins the others, as it also reaches those that the user does not lend.
+/// Not one that joins the others, as it also reaches those that the user does not lend. SQL files have no rows.
 pub fn can_be_lent(source: &DataSource) -> bool {
-    !source.joins
+    !source.joins && !source.is_written()
 }
 
 impl Backend {

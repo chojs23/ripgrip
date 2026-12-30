@@ -3,8 +3,8 @@ use std::{path::PathBuf, sync::Arc};
 use gpui_kit::EntityId;
 use ripgrip_db::{
     Bookmark, Console, DbError, DbObject, Engine, ForeignKey, Panel, ResultSet, SavedTab, Secret, SourceColor,
-    VirtualColumn, change::Item, grants::Securable, key_commands::span_text, keys::KeyKind, related::ChosenRows,
-    source_folders::Moved, undo::Change,
+    VirtualColumn, change::Item, ddl_files::FileChange, grants::Securable, key_commands::span_text, keys::KeyKind,
+    related::ChosenRows, source_folders::Moved, undo::Change,
 };
 use uuid::Uuid;
 
@@ -34,6 +34,8 @@ pub enum Action {
     NewSource(Engine),
     /// One that joins the tables of the others.
     NewJoiningSource,
+    /// One for what SQL files create.
+    NewFilesSource,
     /// Looks for more in an AWS account: that of this data source, or one that the user names.
     FindInCloud(Option<Uuid>),
     EditSource(Uuid),
@@ -88,6 +90,21 @@ pub enum Action {
     Preview(Box<Action>),
     /// Opens what another action asks for in the split on the right.
     OpenBeside(Box<Action>),
+    /// Goes to the statement in an SQL file that creates the object.
+    ShowInFile {
+        source: Uuid,
+        object: DbObject,
+    },
+    /// Writes these SQL files of the data source, after the user has seen which ones.
+    WriteFiles {
+        source: Uuid,
+        changes: Vec<FileChange>,
+    },
+    /// Writes a schema into SQL files, and adds a data source for them.
+    DumpToFiles {
+        source: Uuid,
+        schema: String,
+    },
     /// Opens a tab that was open before.
     OpenAgain(SavedTab),
     OpenBookmark(Bookmark),

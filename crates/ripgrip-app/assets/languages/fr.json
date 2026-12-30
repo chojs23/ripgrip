@@ -1708,7 +1708,22 @@
     "autocomplete suggest qualify qualified prefix": "autocomplétion suggérer qualifier qualifié préfixe",
     "Only where needed": "Seulement si nécessaire",
     "Always": "Toujours",
-    "Not at all": "Ne pas l’écrire"
+    "Not at all": "Ne pas l’écrire",
+    "DDL data source": "source de données DDL",
+    "DDL Data Source": "Source de données DDL",
+    "SQL files": "Fichiers SQL",
+    "Add Folder…": "Ajouter un dossier…",
+    "Add Files…": "Ajouter des fichiers…",
+    "Default schema": "Schéma par défaut",
+    "Update Files…": "Mettre à jour les fichiers…",
+    "Update Files?": "Mettre à jour les fichiers ?",
+    "Update": "Mettre à jour",
+    "Open File": "Ouvrir le fichier",
+    "Dump to DDL Data Source…": "Dump vers une source de données DDL…",
+    "The files do not create {name}": "Les fichiers ne créent pas {name}",
+    "The files stay as they are": "Aucun fichier à modifier",
+    "Dumping {name}": "Dump de {name}",
+    "{files} updated": "{files} mis à jour"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",
@@ -2347,6 +2362,9 @@
     "This is only from {server}, one of {count} servers that share the keys.": "Ce résultat vient seulement de {server}, un des {count} serveurs qui se partagent les clés.",
     "There is no server to connect to": "Il n'y a pas de serveur auquel se connecter",
     "Servers": "Serveurs",
-    "Cluster": "Cluster"
+    "Cluster": "Cluster",
+    "There is no database behind SQL files. Choose another data source to run SQL.": "Il n'y a pas de base de données derrière les fichiers SQL. Choisissez une autre source de données pour exécuter du SQL.",
+    "There is no file or folder {path}": "Le fichier ou dossier {path} n'existe pas",
+    "The file {path} has changed meanwhile": "Le fichier {path} a changé entre-temps"
   }
 }

@@ -38,7 +38,7 @@ struct Place {
 }
 
 fn can_join(source: &DataSource) -> bool {
-    source.engine.is_relational() && !source.joins
+    source.engine.is_relational() && !source.joins && !source.is_written()
 }
 
 /// `name` is without quotes, with a dot between its parts.

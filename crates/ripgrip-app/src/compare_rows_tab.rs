@@ -397,7 +397,15 @@ impl CompareRowsTab {
         };
         // The rows of a view can be a model, but not change.
         let is_offered = |table: &Table| side == MODEL || !table.kind.is_view();
-        table_picker(names, &self.sides[side], &self.workspace, |_| true, is_offered, on_choose, cx)
+        table_picker(
+            names,
+            &self.sides[side],
+            &self.workspace,
+            |source| !source.is_written(),
+            is_offered,
+            on_choose,
+            cx,
+        )
     }
 
     /// The columns with a mark, which the user takes away from those that may differ.

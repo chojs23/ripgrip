@@ -46,6 +46,7 @@ impl MainWindow {
         let connection = self.tabs.active().map(|tab| tab.source(cx)).map(|source| {
             let place = match source.engine.is_file() {
                 _ if source.joins => String::new(),
+                _ if source.is_written() => source.files_text().replace('\n', ", "),
                 true => source.database.clone(),
                 false if source.engine == Engine::DynamoDb => source.aws_place(),
                 false if source.user.is_empty() => source.address(),

@@ -1,5 +1,7 @@
 //! The settings of one data source, on a few pages.
 
+use std::path::PathBuf;
+
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, FocusHandle, Focusable as _, Role, SharedString, Subscription, Task, Window,
     assets::IconName,
@@ -24,7 +26,7 @@ use ripgrip_db::{
 use super::{Confirmed, ask_about_key, color_name, row};
 use crate::{
     backend::{Backend, Tested},
-    files::choose_file,
+    files::{choose_file, choose_files, choose_folder},
     language::{self, isolation_label, time_span, tr},
     theme::{self, SMALL_TEXT, TEXT, code_font, dp, palette},
     widgets::{choice, dialog_button, icon_label, spoken, tab, text_area, text_field, with_help},
@@ -55,6 +57,8 @@ pub struct SourceForm {
     pub page: Page,
     fields: Fields,
     comment: Entity<TextareaState>,
+    /// The SQL files that this stands for, one path in each line.
+    files: Entity<TextareaState>,
     /// Several lines, as a comment in SQL ends with its line.
     startup: Entity<TextareaState>,
     url: Entity<InputState>,
@@ -195,6 +199,7 @@ impl SourceForm {
             cx.new(|cx| TextareaState::new(window, cx).default_value(text))
         };
         let (comment, startup) = (lines(&source.comment), lines(&source.startup));
+        let files = lines(&source.files_text());
         let url_typed = cx.subscribe_in(&url, window, |form, _, event: &InputEvent, window, cx| match event {
             InputEvent::Change => form.url_typed(window, cx),
             // What cannot be read stays, so that the user can correct it.
@@ -211,6 +216,11 @@ impl SourceForm {
                 form.changed(window, cx);
             }
         });
+        let files_typed = cx.subscribe_in(&files, window, |form, _, event: &InputEvent, window, cx| {
+            if matches!(event, InputEvent::Change) {
+                form.changed(window, cx);
+            }
+        });
         let mut form = Self {
             backend,
             saved: source.clone(),
@@ -222,12 +232,13 @@ impl SourceForm {
             page: Page::General,
             fields,
             comment,
+            files,
             startup,
             url,
             url_length: 0,
             url_note: None,
             test: Test::None,
-            _subscriptions: typed.into_iter().chain([url_typed, comment_typed, startup_typed]).collect(),
+            _subscriptions: typed.into_iter().chain([url_typed, comment_typed, files_typed, startup_typed]).collect(),
         };
         form.show_hints(window, cx);
         form.changed(window, cx);
@@ -238,6 +249,7 @@ impl SourceForm {
     pub fn first_field(&self, cx: &App) -> FocusHandle {
         let field = match self.source.engine {
             _ if self.source.joins => &self.fields.name,
+            _ if self.source.is_written() => return self.files.focus_handle(cx),
             engine if engine.is_file() || engine == Engine::DynamoDb => &self.fields.database,
             _ => &self.fields.host,
         };
@@ -259,6 +271,9 @@ impl SourceForm {
         source.name = text(&self.fields.name);
         source.database = text(&self.fields.database);
         source.comment = self.comment.read(cx).value().trim_end().to_owned();
+        if source.is_written() {
+            source.set_files(&self.files.read(cx).value());
+        }
         if source.engine.is_relational() {
             source.startup = self.startup.read(cx).value().trim().to_owned();
         }
@@ -337,6 +352,7 @@ impl SourceForm {
             // AWS has one for everybody, and the profile can know the region.
             Engine::DynamoDb => return true,
             _ if source.joins => return true,
+            _ if source.is_written() => source.files_text(),
             engine if engine.is_file() => source.database,
             _ => source.host,
         };
@@ -391,7 +407,8 @@ impl SourceForm {
 
     fn set_engine(&mut self, engine: Engine, window: &mut Window, cx: &mut Context<Self>) {
         if engine != self.source.engine {
-            let DataSource { host, port, database, tls, .. } = DataSource::new(engine);
+            let new = if self.source.is_written() { DataSource::of_files(engine) } else { DataSource::new(engine) };
+            let DataSource { host, port, database, tls, .. } = new;
             let isolation = self.source.isolation.filter(|level| engine.isolations().contains(level));
             let (is_cluster, old) = (false, self.settings(cx));
             let mongo = MongoOptions::default();
@@ -442,10 +459,14 @@ impl SourceForm {
 
     fn show_hints(&self, window: &mut Window, cx: &mut Context<Self>) {
         let (fields, engine) = (&self.fields, self.source.engine);
+        let database = match self.source.is_written() {
+            true => DataSource::of_files(engine).first_schema(),
+            false => database_hint(engine).to_owned(),
+        };
         for (field, hint) in [
-            (&fields.host, host_hint(engine)),
-            (&fields.user, user_hint(engine)),
-            (&fields.database, database_hint(engine)),
+            (&fields.host, host_hint(engine).to_owned()),
+            (&fields.user, user_hint(engine).to_owned()),
+            (&fields.database, database),
         ] {
             field.update(cx, |field, cx| field.set_placeholder(hint, window, cx));
         }
@@ -494,6 +515,15 @@ impl SourceForm {
         self.settle(window, cx);
     }
 
+    /// Adds to the files that this stands for.
+    fn add_files(&mut self, paths: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        let mut source = self.settings(cx);
+        let new: Vec<_> = paths.iter().map(|path| path.to_string_lossy()).collect();
+        source.set_files(&format!("{}\n{}", source.files_text(), new.join("\n")));
+        self.files.update(cx, |files, cx| files.set_value(source.files_text(), window, cx));
+        self.changed(window, cx);
+    }
+
     /// Lets the user choose a file for one of the fields.
     fn browse(field: Entity<InputState>, window: &Window, cx: &mut Context<Self>) {
         choose_file(window, cx, move |form, path, window, cx| {
@@ -535,7 +565,7 @@ impl SourceForm {
 
     fn pages(&self, cx: &App) -> &'static [Page] {
         match self.source.engine {
-            _ if self.source.joins => &[Page::General],
+            _ if self.source.joins || self.source.is_written() => &[Page::General],
             _ if self.has_socket(cx) => &[Page::General, Page::Options],
             engine if engine.is_file() || engine == Engine::DynamoDb => &[Page::General, Page::Options],
             _ => &[Page::General, Page::Network, Page::Options],
@@ -562,7 +592,9 @@ JOIN crm.customers c ON c.id = o.customer_id";
             );
             return rows.child(comment).child(row(tr!("Example"), with_help(example, explained, cx)));
         }
-        let engine = choice(tr!("Database type"), Engine::ALL, self.source.engine, |engine| engine.label().into(), {
+        let is_written = self.source.is_written();
+        let engines = Engine::ALL.into_iter().filter(|engine| !is_written || engine.is_relational());
+        let engine = choice(tr!("Database type"), engines, self.source.engine, |engine| engine.label().into(), {
             let form = cx.weak_entity();
             move |engine, window, cx| {
                 let _ = form.update(cx, |form, cx| form.set_engine(engine, window, cx));
@@ -574,6 +606,13 @@ JOIN crm.customers c ON c.id = o.customer_id";
         });
         let save = row("", keychain_checkbox(self.source.save_password).on_change(save));
         let rows = rows.child(row(tr!("Database type"), engine));
+        if is_written {
+            let has_schemas = !self.source.engine.is_file();
+            return rows
+                .child(row(tr!("SQL files"), self.file_list(cx)))
+                .when(has_schemas, |rows| rows.child(input(tr!("Default schema"), &fields.database)))
+                .child(comment);
+        }
         let rows = match self.source.engine {
             engine if engine.is_file() => {
                 rows.child(self.file(tr!("File"), &fields.database, cx)).children(self.url_row(cx))
@@ -605,6 +644,23 @@ JOIN crm.customers c ON c.id = o.customer_id";
             }
         };
         rows.child(comment)
+    }
+
+    fn file_list(&self, cx: &mut Context<Self>) -> Div {
+        let form = cx.weak_entity();
+        let folder = dialog_button(Button::new("add-folder").label(tr!("Add Folder…")), move |window, cx| {
+            let _ = form.update(cx, |_, cx| {
+                choose_folder(window, cx, |form, folder, window, cx| form.add_files(&[folder], window, cx));
+            });
+        });
+        let form = cx.weak_entity();
+        let files = dialog_button(Button::new("add-files").label(tr!("Add Files…")), move |window, cx| {
+            let _ = form.update(cx, |_, cx| {
+                choose_files(window, cx, |form, files, window, cx| form.add_files(&files, window, cx));
+            });
+        });
+        let list = text_area(&self.files).aria_label(tr!("SQL files")).h(dp(90.)).text_size(TEXT);
+        v_flex().gap(dp(8.)).child(list).child(h_flex().gap(dp(8.)).child(folder).child(files))
     }
 
     fn url_row(&self, cx: &App) -> Vec<Div> {
@@ -947,7 +1003,7 @@ impl Render for SourceForm {
                     .py(dp(2.))
                     .child(rows),
             )
-            .when(!self.source.joins, |form| {
+            .when(!self.source.joins && !self.source.is_written(), |form| {
                 let result = div().flex_1().min_w_0().children(self.test_result(cx));
                 form.child(h_flex().flex_none().min_h(dp(34.)).gap(dp(12.)).child(test).child(result))
             })

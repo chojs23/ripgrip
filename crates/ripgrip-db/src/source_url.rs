@@ -15,9 +15,12 @@ pub struct UrlExtras {
 }
 
 impl DataSource {
-    /// Has no password, and says nothing about the tunnel and the encryption. Empty for DynamoDB,
-    /// which has no such address.
+    /// Has no password, and says nothing about the tunnel and the encryption. Empty for DynamoDB and SQL files,
+    /// which have no such address.
     pub fn url(&self) -> String {
+        if self.is_written() {
+            return String::new();
+        }
         let user = encode(&self.user, "");
         let is_socket = self.socket().is_some();
         let in_brackets = |host: &str| if host.contains(':') { format!("[{host}]") } else { host.to_owned() };

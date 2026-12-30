@@ -516,6 +516,29 @@ impl DataSource {
         Self { name: name.to_owned(), joins: true, read_only: true, ..Self::new(Engine::Sqlite) }
     }
 
+    /// What SQL files create, without a database. Nobody knows the files yet.
+    pub fn of_files(engine: Engine) -> Self {
+        Self { files: vec![PathBuf::new()], database: String::new(), read_only: true, ..Self::new(engine) }
+    }
+
+    /// Whether this stands for [SQL files](Self::files), so that there is nothing to connect to.
+    pub fn is_written(&self) -> bool {
+        !self.files.is_empty()
+    }
+
+    /// The paths of the files, one in each line.
+    pub fn files_text(&self) -> String {
+        self.files.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>().join("\n")
+    }
+
+    pub fn set_files(&mut self, text: &str) {
+        let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+        self.files = lines.map(expand).collect();
+        if self.files.is_empty() {
+            self.files.push(PathBuf::new());
+        }
+    }
+
     /// The schema of a name without one in the [files](Self::files).
     pub fn first_schema(&self) -> String {
         match self.engine {
@@ -680,6 +703,10 @@ impl DataSource {
     pub fn suggested_name(&self) -> String {
         if self.joins {
             return "all".into();
+        }
+        if self.is_written() {
+            let name = self.files[0].file_name();
+            return name.map_or_else(|| "DDL".into(), |name| name.to_string_lossy().into_owned());
         }
         if self.engine.is_file() {
             return std::path::Path::new(&self.database)

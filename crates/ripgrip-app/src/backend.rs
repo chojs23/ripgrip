@@ -32,9 +32,11 @@ use ripgrip_db::{
     choices::{Choices, ChoicesFrom},
     client_tools::{self, Installed, Tool, ToolRun},
     cloud::{self, Found},
+    compare::Comparison,
     compare_rows::{RowChanges, RowComparison, RowDifferences, compare_rows},
     copy::TableCopy,
     copy_result::ResultCopy,
+    ddl_files::{self, FileChange, Spot},
     documents::{self, DocumentImport},
     dump::Dump,
     edit::{Edits, OutdatedCell},
@@ -312,6 +314,36 @@ impl Backend {
         self.ask(async move { connect(&source, &access).await?.structure(&schema).await })
     }
 
+    /// Where the SQL files of this data source write about an object.
+    pub fn spots(&self, source: &DataSource, object: &DbObject) -> Job<Result<Vec<Spot>>> {
+        let (source, object, access) = (source.clone(), object.clone(), self.access.clone());
+        self.ask(async move { connect(&source, &access).await?.spots(&object).await })
+    }
+
+    /// How the SQL files of this data source have to change for the chosen differences.
+    pub fn file_changes(
+        &self,
+        source: &DataSource,
+        comparison: Arc<Comparison>,
+        chosen: Vec<bool>,
+    ) -> Job<Result<Vec<FileChange>>> {
+        let source = source.clone();
+        self.ask(async move {
+            let model = ddl_files::read(&source).await?;
+            ddl_files::changes(&source, &model, &comparison, |index| chosen[index])
+        })
+    }
+
+    /// The SQL files that create a schema, for a data source that stands for them.
+    pub fn files_of(&self, source: &DataSource, schema: &str, files: &DataSource) -> Job<Result<Vec<FileChange>>> {
+        let (source, files) = (source.clone(), files.clone());
+        let (schema, access) = (schema.to_owned(), self.access.clone());
+        self.ask(async move {
+            let structure = connect(&source, &access).await?.structure(&schema).await?;
+            ddl_files::export(&files, &structure)
+        })
+    }
+
     /// All that can be changed about a table.
     pub fn details(&self, source: &DataSource, schema: &str, table: Table) -> Job<Result<Details>> {
         let (source, schema, access) = (source.clone(), schema.to_owned(), self.access.clone());
@@ -575,6 +607,9 @@ async fn way_in(
 async fn connect_with(source: &DataSource, typed: Credentials, access: &Arc<Access>) -> Result<Session> {
     if source.joins {
         return reach::join(access, None);
+    }
+    if source.is_written() {
+        return Session::connect(source, &typed, &access.tunnels).await;
     }
     let (credentials, proxy) = way_in(source, typed, access).await?;
     let (name, started) = (format!("{} {}", source.engine.label(), source.title()), Instant::now());

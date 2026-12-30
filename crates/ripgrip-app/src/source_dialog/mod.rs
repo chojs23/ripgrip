@@ -9,7 +9,7 @@ mod password;
 use std::{ops::Range, rc::Rc};
 
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, ScrollStrategy, SharedString, Subscription,
+    AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Hsla, ScrollStrategy, SharedString, Subscription,
     UniformListScrollHandle, Window,
     assets::IconName,
     component::{
@@ -38,7 +38,7 @@ use crate::{
     language::{self, tr},
     logos::logo,
     search_list::{Key, SOURCES_CONTEXT, search_row},
-    theme::{self, ROW_HEIGHT, SMALL_TEXT, TEXT, dp, palette, pixels},
+    theme::{self, Palette, ROW_HEIGHT, SMALL_TEXT, TEXT, dp, palette, pixels},
     widgets::{ask_to_discard, dialog_button, icon_button, opens_menu, plain, spoken},
     workspace::Workspace,
 };
@@ -382,10 +382,7 @@ impl SourcesDialog {
             Line::Source { depth, source } => (*depth, source),
         };
         let (id, name) = (source.id, SharedString::from(&source.name));
-        let (icon, tint) = match source.joins {
-            true => (Icon::new(IconName::Combine), colors.link),
-            false => logo(source.engine, self.workspace.read(cx).is_mariadb(id), cx.theme().is_dark()),
-        };
+        let (icon, tint) = source_icon(source, self.workspace.read(cx), cx.theme().is_dark(), &colors);
         let entry = self.entries.iter().find(|entry| entry.id == id);
         let has_to_be_saved = entry.is_some_and(|entry| entry.has_to_be_saved(cx));
         let is_complete = entry.is_none_or(|entry| entry.is_complete(cx));
@@ -466,9 +463,23 @@ pub fn copy_of(source: &DataSource, backend: &Backend) -> DataSource {
     copy
 }
 
+/// The logo of the database, if there is one behind it.
+pub fn source_icon(source: &DataSource, workspace: &Workspace, is_dark: bool, colors: &Palette) -> (Icon, Hsla) {
+    let (logo, tint) = logo(source.engine, workspace.is_mariadb(source.id), is_dark);
+    match source {
+        source if source.joins => (Icon::new(IconName::Combine), colors.link),
+        source if source.is_written() => (Icon::new(IconName::FolderCode), tint),
+        _ => (logo, tint),
+    }
+}
+
 /// What kind of database it is.
 pub fn kind_name(source: &DataSource) -> &'static str {
-    if source.joins { tr!("several data sources") } else { source.engine.label() }
+    match source.engine {
+        _ if source.joins => tr!("several data sources"),
+        _ if source.is_written() => tr!("DDL data source"),
+        engine => engine.label(),
+    }
 }
 
 pub fn color_name(color: Option<SourceColor>) -> &'static str {
