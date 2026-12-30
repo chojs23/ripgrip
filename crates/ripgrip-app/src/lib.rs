@@ -18,6 +18,7 @@ mod checkup_tab;
 mod choice_list;
 mod clips;
 mod cloud_dialog;
+mod command_line;
 mod compare_results_tab;
 mod compare_rows_tab;
 mod compare_tab;
@@ -107,6 +108,7 @@ mod widgets;
 mod work_dialog;
 mod workspace;
 
-pub use app::{MainWindow, files_in_arguments, files_in_urls, init, open_files, open_window};
+pub use app::{MainWindow, files_in_urls, grant_wishes, init, open_window};
 pub use backend::Backend;
+pub use command_line::command;
 pub use diagnostics::start_log;

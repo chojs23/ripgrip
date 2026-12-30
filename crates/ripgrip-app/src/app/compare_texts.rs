@@ -1,6 +1,9 @@
 //! Compares the text of the tab in front with others.
 
-use std::{path::Path, rc::Rc};
+use std::{
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 
 use gpui_kit::{App, Context, SharedString, Window};
 use ripgrip_db::{Ended, TabContent, Version};
@@ -90,15 +93,28 @@ impl MainWindow {
 
     fn compare_with_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         choose_file(window, cx, |app, path, window, cx| {
-            let Some(own) = app.own_text(cx) else { return };
-            match SqlFile::open(path) {
-                Ok((file, text)) => {
-                    let other = Other { name: file.name().into(), note: "".into(), text: OtherText::Here(text) };
-                    app.compare(other, own, window, cx);
-                }
-                Err(error) => app.show(Err(error), cx),
+            if let Some(own) = app.own_text(cx) {
+                app.compare_file(path, own, window, cx);
             }
         });
+    }
+
+    /// The right one gets a tab, so that it can take over parts of the other.
+    pub(super) fn compare_files(&mut self, left: PathBuf, right: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_file(right.clone(), window, cx);
+        let is_open = self.tabs.active().is_some_and(|tab| self.path_of(tab, cx).as_ref() == Some(&right));
+        let Some(own) = self.own_text(cx).filter(|_| is_open) else { return };
+        self.compare_file(left, own, window, cx);
+    }
+
+    fn compare_file(&mut self, path: PathBuf, own: Own, window: &mut Window, cx: &mut Context<Self>) {
+        match SqlFile::open(path) {
+            Ok((file, text)) => {
+                let other = Other { name: file.name().into(), note: "".into(), text: OtherText::Here(text) };
+                self.compare(other, own, window, cx);
+            }
+            Err(error) => self.show(Err(error), cx),
+        }
     }
 
     pub(super) fn on_show_versions(&mut self, _: &ShowVersions, window: &mut Window, cx: &mut Context<Self>) {

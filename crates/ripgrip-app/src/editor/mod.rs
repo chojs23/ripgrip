@@ -888,6 +888,12 @@ impl SqlEditor {
         }
     }
 
+    /// The first line has the number 1.
+    pub fn show_line(&mut self, line: usize, cx: &mut Context<Self>) {
+        let offset = offset_of(&self.text(cx), line, 1);
+        self.jump(offset, cx);
+    }
+
     fn on_go_to_line(&mut self, _: &GoToLine, window: &mut Window, cx: &mut Context<Self>) {
         let state = self.state.read(cx);
         let (caret, last) = (state.cursor_position(), state.text().lines_len());

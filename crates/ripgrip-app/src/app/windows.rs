@@ -4,6 +4,8 @@
 //! editors belong to the window that they were made in. So it closes in one, and opens in the
 //! other from what is saved about it. A result of a query is made again from its rows.
 
+use std::path::PathBuf;
+
 use gpui_kit::{
     AnyWindowHandle, App, Bounds, Context, Entity, EntityId, Global, MouseUpEvent, Pixels, Point, Size, WeakEntity,
     Window, point, prelude::*, px, size,
@@ -11,7 +13,7 @@ use gpui_kit::{
 use ripgrip_db::{DataSource, Panel, SavedGroup, SavedLayout, SavedTab, SavedTabs, SavedWindow, Store, TabContent};
 
 use crate::{
-    app::{MainWindow, Shared, groups::OpenTab, tab::Tab, tab_area::Held, window_options},
+    app::{MainWindow, Shared, groups::OpenTab, paths::Waiting, tab::Tab, tab_area::Held, window_options},
     explorer::Spot,
     language::{self, tr},
     result_tab::ResultTab,
@@ -91,6 +93,17 @@ impl Windows {
         let mut windows = cx.try_global::<Self>()?.list.iter().filter(|window| window.handle != handle);
         let window = windows.find(|window| window.saved.layout.tabs().iter().any(|tab| tab.is_same_as(wanted)))?;
         Some((window.handle, window.app.clone()))
+    }
+
+    /// Those that have a tab in any window.
+    pub fn files(cx: &App) -> Vec<PathBuf> {
+        let windows = cx.try_global::<Self>().into_iter().flat_map(|windows| &windows.list);
+        let tabs = windows.flat_map(|window| window.saved.layout.tabs());
+        let files = tabs.into_iter().filter_map(|tab| match &tab.content {
+            TabContent::File(path) => Some(path.clone()),
+            _ => None,
+        });
+        files.collect()
     }
 
     pub fn recent(cx: &App) -> &[SavedTab] {
@@ -198,6 +211,7 @@ impl MainWindow {
         Windows::change(self.handle, cx, |saved| saved.layout = layout);
         let store = self.workspace.read(cx).store.clone();
         Windows::save(&store, cx);
+        Waiting::check(cx);
     }
 
     pub(super) fn save_bounds(&self, bounds: Bounds<Pixels>, cx: &mut App) {

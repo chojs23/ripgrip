@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use gpui_kit::{ClipboardItem, ExternalPaths, FileDropEvent, http_client::Url, point};
+use ripgrip_db::{Asked, Wish};
 
 use super::*;
 
@@ -264,3 +265,22 @@ fn several_files_run_one_after_the_other() {
 }
 
 const NOTES: &str = "CREATE TABLE notes (id INTEGER);";
+
+#[test]
+fn a_terminal_opens_a_file_at_a_line_and_compares_two() {
+    let mut app = Driver::open_files(&[("shop", SHOP)]);
+    let path = |name: &str| app.folder.path().join(name);
+    let (old, new) = (path("old.sql"), path("new.sql"));
+    std::fs::write(&old, "SELECT 1;\nSELECT 2;\n").unwrap();
+    std::fs::write(&new, "SELECT 1;\nSELECT 3;\n").unwrap();
+    let main = app.main.clone();
+    let mut grant = |wish: Wish| {
+        app.act(|window, cx| main.update(cx, |main, cx| main.grant(Asked::new(wish), window, cx)));
+    };
+    grant(Wish::Open { files: vec![new.clone()], line: Some(2), waits: false });
+    grant(Wish::Compare([old, new]));
+    app.until_label("Compare new.sql with old.sql");
+    app.screenshot("compare files");
+    app.key("escape");
+    app.until_label("2:1");
+}

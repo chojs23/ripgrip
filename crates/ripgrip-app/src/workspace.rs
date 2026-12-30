@@ -474,6 +474,14 @@ impl Workspace {
         Ok(())
     }
 
+    /// Many can be changed at once. So only those that are in use connect again, and not because of another name or
+    /// colour.
+    pub fn connects_anew(&self, changed: &DataSource) -> bool {
+        let is_used = |state: &SourceState| state.catalog.is_some() || state.error.is_some() || state.is_loading();
+        let old = self.source(changed.id).filter(|_| self.state(changed.id).is_some_and(is_used));
+        old.is_some_and(|old| !old.connects_like(changed))
+    }
+
     /// Adds the source, or replaces the one with the same id.
     pub fn put(&mut self, source: DataSource, passwords: &Credentials, cx: &mut Context<Self>) -> Result<()> {
         let old = self.sources.iter_mut().find(|s| s.id == source.id);
@@ -569,8 +577,7 @@ impl Workspace {
             Some(source) => self.backend.forget_passwords(source, Secret::ALL),
             None => Ok(()),
         };
-        let forgotten = self.store.forget_history(id).and(self.store.forget_table_notes(id)).and(forgotten);
-        let forgotten = self.store.forget_changes(Some(id)).and(forgotten);
+        let forgotten = self.store.forget_source(id).and(forgotten);
         let mut lines = self.lines();
         lines.retain(|line| line.source != Some(id));
         self.sources.retain(|s| s.id != id);
@@ -580,15 +587,9 @@ impl Workspace {
         }
         self.sources_changed();
         cx.notify();
-        let forgotten = match self.mariadb.remove(&id) {
-            true => self.store.save_mariadb(&self.mariadb).and(forgotten),
-            false => forgotten,
-        };
-        let (hidden, added) = (self.shown.hidden.remove(&id), self.shown.added.remove(&id));
-        let forgotten = match hidden.is_some() || added.is_some() {
-            true => self.store.save_shown_schemas(&self.shown).and(forgotten),
-            false => forgotten,
-        };
+        self.mariadb.remove(&id);
+        self.shown.hidden.remove(&id);
+        self.shown.added.remove(&id);
         self.save_sources().and(forgotten)
     }
 

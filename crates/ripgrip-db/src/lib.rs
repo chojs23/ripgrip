@@ -101,6 +101,7 @@ mod settings;
 pub mod sheet;
 pub mod shell;
 mod source;
+mod source_changes;
 pub mod source_folders;
 mod source_url;
 mod sql_log;
@@ -135,7 +136,7 @@ pub use csv_style::CsvStyle;
 pub use ddl::{DbObject, ObjectKind, as_script};
 pub use display::{Dates, Digits, Display, Nulls};
 pub use error::{DbError, ErrorKind, Result};
-pub use handover::takes_files;
+pub use handover::{Asked, Caller, Wish, change_sources, has_to_start};
 pub use history::HistoryEntry;
 pub use log_file::LogFile;
 pub use mcp::McpAccess;
@@ -152,6 +153,7 @@ pub use settings::{
     Settings,
 };
 pub use source::{DataSource, Engine, Isolation, SourceColor, Times, TlsFiles, TlsMode};
+pub use source_changes::{ListedSource, SourceChange, SourceStep};
 pub use source_url::UrlExtras;
 pub use sql_log::{Answer, LogEntry, LogStep, OnStep, SqlLog, exact_time, local_time, loggable};
 pub use store::{Console, DATABASES, SchemaNames, ShownSchemas, Store, WindowState, Written};

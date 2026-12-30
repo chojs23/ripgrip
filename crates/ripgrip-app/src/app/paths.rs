@@ -1,17 +1,17 @@
 //! Files from outside, and where those of the tabs are.
 
 use std::{
-    env,
     fs::File,
     io::Read as _,
-    path::{self, Path, PathBuf},
+    path::{Path, PathBuf},
+    time::Duration,
 };
 
 use gpui_kit::{
-    App, Context, Entity, ExternalPaths, MouseButton, MouseMoveEvent, PlatformInput, Window, div, http_client::Url,
-    prelude::*,
+    App, Context, Entity, ExternalPaths, Global, MouseButton, MouseMoveEvent, PlatformInput, Window, div,
+    http_client::Url, prelude::*,
 };
-use ripgrip_db::{Console, DataSource, DbError, Engine, Panel, Result, SavedTab, TabContent};
+use ripgrip_db::{Asked, Caller, Console, DataSource, DbError, Engine, Panel, Result, SavedTab, TabContent, Wish};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::{
@@ -34,35 +34,56 @@ use crate::{
 /// What the file of an SQLite database is usually called.
 const DATABASES: [&str; 5] = ["db", "db3", "sqlite", "sqlite3", "s3db"];
 
-/// Windows and Linux start the app with the files that the user has opened with it.
-pub fn files_in_arguments() -> Vec<PathBuf> {
-    let files = env::args_os().skip(1).filter(|argument| !argument.as_encoded_bytes().starts_with(b"-"));
-    files.filter_map(|file| path::absolute(file).ok()).collect()
-}
-
-/// macOS tells the app about them as `file://` URLs. It takes Korean letters apart in there, and
+/// macOS tells the app about files to open as `file://` URLs. It takes Korean letters apart in there, and
 /// only the name on the disk is the one that the rest of the app knows.
 pub fn files_in_urls(urls: &[String]) -> Vec<PathBuf> {
     let files = urls.iter().filter_map(|url| Url::parse(url).ok()?.to_file_path().ok());
     files.map(|file| file.canonicalize().unwrap_or(file)).collect()
 }
 
-/// Opens the files that come in for as long as the app runs.
-pub fn open_files(window: Opened, mut inbox: UnboundedReceiver<Vec<PathBuf>>, cx: &mut App) {
+/// Does what comes in for as long as the app runs.
+pub fn grant_wishes(window: Opened, mut inbox: UnboundedReceiver<Asked>, cx: &mut App) {
     cx.spawn(async move |cx| {
         let (window, app) = window.await.expect("a window can be opened");
-        while let Some(files) = inbox.recv().await {
-            let opened = window.update(cx, |_, window, cx| {
-                cx.activate(true);
-                window.activate_window();
-                app.update(cx, |app, cx| app.open_paths(&files, window, cx));
+        while let Some(asked) = inbox.recv().await {
+            let granted = window.update(cx, |_, window, cx| {
+                // A script that changes the data sources is no reason to disturb the user.
+                if !matches!(asked.wish, Wish::Change(_)) {
+                    cx.activate(true);
+                    window.activate_window();
+                }
+                app.update(cx, |app, cx| app.grant(asked, window, cx));
             });
-            if opened.is_err() {
+            if granted.is_err() {
                 return;
             }
         }
     })
     .detach();
+}
+
+/// Processes that wait until none of these files has a tab any more.
+#[derive(Default)]
+pub struct Waiting(Vec<(Vec<PathBuf>, Caller)>);
+
+impl Global for Waiting {}
+
+impl Waiting {
+    /// To be called when tabs have changed.
+    pub fn check(cx: &mut App) {
+        if cx.try_global::<Self>().is_none_or(|waiting| waiting.0.is_empty()) {
+            return;
+        }
+        cx.spawn(async move |cx| {
+            // On its way to another window, a tab is in none for a moment.
+            cx.background_executor().timer(Duration::from_millis(300)).await;
+            cx.update(|cx| {
+                let open = Windows::files(cx);
+                cx.default_global::<Self>().0.retain(|(files, _)| files.iter().any(|file| open.contains(file)));
+            });
+        })
+        .detach();
+    }
 }
 
 /// Some programs give their databases another name, or none at all.
@@ -76,6 +97,37 @@ fn is_database(path: &Path) -> bool {
 }
 
 impl MainWindow {
+    pub fn grant(&mut self, asked: Asked, window: &mut Window, cx: &mut Context<Self>) {
+        let Asked { wish, caller } = asked;
+        match wish {
+            Wish::Open { files, line, waits } => {
+                self.open_paths(&files, window, cx);
+                if let Some(line) = line {
+                    let files = files.clone();
+                    self.in_all_windows(window, cx, move |app, _, cx| app.go_to_line_of(&files, line, cx));
+                }
+                if waits {
+                    cx.default_global::<Waiting>().0.push((files, caller));
+                    Waiting::check(cx);
+                }
+            }
+            Wish::Compare([left, right]) => self.compare_files(left, right, window, cx),
+            Wish::Change(change) => {
+                let changed = self.change_source(&change, window, cx).map_err(|error| error.message);
+                caller.answer(&serde_json::to_string(&changed).expect("it has only texts"));
+            }
+        }
+    }
+
+    fn go_to_line_of(&mut self, files: &[PathBuf], line: usize, cx: &mut Context<Self>) {
+        for console in self.tabs.consoles(cx) {
+            let content = console.read(cx).content();
+            if matches!(&content, TabContent::File(path) if files.contains(path)) {
+                console.read(cx).editor.clone().update(cx, |editor, cx| editor.show_line(line, cx));
+            }
+        }
+    }
+
     /// Lies above everything while the user drags something, and shows that the window takes files.
     /// What comes from within the app goes through it.
     pub(super) fn file_drop_zone(window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {

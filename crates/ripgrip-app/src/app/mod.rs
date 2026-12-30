@@ -43,8 +43,9 @@ use gpui_kit::{
     px, size,
 };
 use ripgrip_db::{
-    Console, DataSource, DbError, DbObject, Ended, Engine, ErrorKind, ForeignKey, Look, ObjectKind, Outcome, Panel,
-    PanelLayout, RunScope, SavedTab, SecretStore, Settings, Store, TabContent, Table, TableKind, WindowState,
+    Console, Credentials, DataSource, DbError, DbObject, Ended, Engine, ErrorKind, ForeignKey, ListedSource, Look,
+    ObjectKind, Outcome, Panel, PanelLayout, RunScope, SavedTab, SecretStore, Settings, SourceChange, SourceStep,
+    Store, TabContent, Table, TableKind, WindowState,
     change::Item,
     export::{FileFormat, Format},
     export_tables::TablesExport,
@@ -54,7 +55,7 @@ use ripgrip_db::{
 use uuid::Uuid;
 
 pub use commands::{Back, Explain, FindInData, NewConsole, OpenCsvFormats, OpenMcpServer, Reload, ShowProblems};
-pub use paths::{files_in_arguments, files_in_urls, open_files};
+pub use paths::{files_in_urls, grant_wishes};
 pub use windows::Windows;
 
 use crate::{
@@ -1460,12 +1461,7 @@ impl MainWindow {
             let (id, workspace) = (source.id, app.workspace.read(cx));
             let has_password = passwords.password.is_some() || passwords.ssh.is_some();
             let is_new = workspace.source(id).is_none();
-            // Many can be changed at once. So only those that are in use connect again, and not
-            // because of another name or colour.
-            let is_used = workspace
-                .state(id)
-                .is_some_and(|state| state.catalog.is_some() || state.error.is_some() || state.is_loading());
-            let connects_anew = workspace.source(id).is_some_and(|old| is_used && !old.connects_like(source));
+            let connects_anew = workspace.connects_anew(source);
             let saved = app.workspace.update(cx, |workspace, cx| workspace.put(source.clone(), passwords, cx));
             app.show(saved, cx);
             if is_new || has_password || connects_anew {
@@ -1473,6 +1469,34 @@ impl MainWindow {
                 app.workspace.update(cx, |workspace, cx| workspace.refresh_all(id, cx));
             }
         }))
+    }
+
+    /// For a script. The app connects only where it is connected already.
+    fn change_source(
+        &mut self,
+        change: &SourceChange,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> ripgrip_db::Result<ListedSource> {
+        let workspace = self.workspace.read(cx);
+        match change.step(workspace.sources())? {
+            SourceStep::Put(source) => {
+                let connects_anew = workspace.connects_anew(&source);
+                self.workspace.update(cx, |workspace, cx| {
+                    workspace.put((*source).clone(), &Credentials::default(), cx)?;
+                    if connects_anew {
+                        workspace.refresh_all(source.id, cx);
+                    }
+                    Ok(ListedSource::from(&*source))
+                })
+            }
+            SourceStep::Remove(id) => {
+                let source = workspace.source(id).expect("it is from this list");
+                let listed = ListedSource::from(source);
+                self.remove_source(id, window, cx);
+                Ok(listed)
+            }
+        }
     }
 
     fn remove_source(&mut self, id: Uuid, window: &mut Window, cx: &mut Context<Self>) {
