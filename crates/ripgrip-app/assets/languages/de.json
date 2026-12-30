@@ -1790,7 +1790,9 @@
     "Modify {kind} {name}": "{kind} {name} ändern",
     "Reading the comments of {name}…": "Kommentare zu {name} werden gelesen…",
     "Comment of {name}": "Kommentar zu {name}",
-    "Comments of Columns": "Spaltenkommentare"
+    "Comments of Columns": "Spaltenkommentare",
+    "Sort suggestions by name": "Vorschläge nach Namen sortieren",
+    "Add parentheses to functions": "Funktionen Klammern hinzufügen"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",

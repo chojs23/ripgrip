@@ -1790,7 +1790,9 @@
     "Modify {kind} {name}": "{kind}「{name}」を変更",
     "Reading the comments of {name}…": "{name}のコメントを読み込み中…",
     "Comment of {name}": "{name}のコメント",
-    "Comments of Columns": "列のコメント"
+    "Comments of Columns": "列のコメント",
+    "Sort suggestions by name": "候補を名前順に並べ替える",
+    "Add parentheses to functions": "関数に括弧を追加"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

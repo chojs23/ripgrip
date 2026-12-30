@@ -1790,7 +1790,9 @@
     "Modify {kind} {name}": "Modificar: {kind} {name}",
     "Reading the comments of {name}…": "Leyendo los comentarios de {name}…",
     "Comment of {name}": "Comentario de {name}",
-    "Comments of Columns": "Comentarios de columnas"
+    "Comments of Columns": "Comentarios de columnas",
+    "Sort suggestions by name": "Ordenar las sugerencias por nombre",
+    "Add parentheses to functions": "Agregar paréntesis a las funciones"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",

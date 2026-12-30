@@ -250,7 +250,7 @@ fn complete_with(
         found.splice(after..after, variables);
     }
     // Columns of the statement come before functions, and those before keywords.
-    let mut candidates = best(found, typed, wishes.names.match_case);
+    let mut candidates = best(found, typed, wishes.names);
     // Only now, as there can be thousands of tables.
     for candidate in &mut candidates {
         let is_table = matches!(candidate.kind, CandidateKind::Table | CandidateKind::View);
@@ -410,7 +410,15 @@ impl Case {
 }
 
 /// The candidates that fit. Within a rank they keep their order.
-fn best(found: Vec<Candidate>, typed: &str, match_case: bool) -> Vec<Candidate> {
+fn best(mut found: Vec<Candidate>, typed: &str, names: Completing) -> Vec<Candidate> {
+    if !names.parentheses {
+        for function in found.iter_mut().filter(|candidate| candidate.kind == CandidateKind::Function) {
+            if function.insert.ends_with("()") {
+                function.insert.truncate(function.insert.len() - "()".len());
+                function.stops.clear();
+            }
+        }
+    }
     let prefix = typed.to_lowercase();
     let is_name = |c: &Candidate| match c.kind {
         CandidateKind::Keyword | CandidateKind::Function => false,
@@ -419,7 +427,7 @@ fn best(found: Vec<Candidate>, typed: &str, match_case: bool) -> Vec<Candidate> 
         CandidateKind::Condition => !c.label.get(..3).is_some_and(|start| start.eq_ignore_ascii_case("ON ")),
         _ => true,
     };
-    let fits = |c: &Candidate| match match_case && is_name(c) {
+    let fits = |c: &Candidate| match names.match_case && is_name(c) {
         true => rank_in_case(&c.label, typed),
         false => rank(&c.label, &prefix),
     };
@@ -432,6 +440,9 @@ fn best(found: Vec<Candidate>, typed: &str, match_case: bool) -> Vec<Candidate> 
     let mut seen = HashSet::new();
     ranked.retain(|(_, c)| seen.insert((c.insert.to_lowercase(), c.start)));
     ranked.truncate(LIMIT);
+    if names.by_name {
+        ranked.sort_by_cached_key(|(_, candidate)| candidate.label.to_lowercase());
+    }
     ranked.into_iter().map(|(_, candidate)| candidate).collect()
 }
 
@@ -445,7 +456,7 @@ fn redis_commands(text: &str, offset: usize) -> Completion {
         .iter()
         .map(|command| Candidate::new(command.name, command.name, CandidateKind::Keyword).detail(command.arguments));
     let is_name = !typed.starts_with('#') && typed.split_ascii_whitespace().count() <= 2;
-    let candidates = if is_name { best(candidates.collect(), typed, false) } else { Vec::new() };
+    let candidates = if is_name { best(candidates.collect(), typed, Completing::default()) } else { Vec::new() };
     Completion { replace: start..offset, candidates, letters: 1 }
 }
 

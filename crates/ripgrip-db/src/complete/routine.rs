@@ -109,7 +109,7 @@ impl Caret<'_> {
 
     fn ranked(&self, found: Vec<Candidate>, letters: usize) -> Completion {
         let typed = unquote(&self.text[self.prefix.clone()]);
-        let candidates = best(found, typed.trim_start_matches(['"', '`']), self.wishes.names.match_case);
+        let candidates = best(found, typed.trim_start_matches(['"', '`']), self.wishes.names);
         Completion { replace: self.prefix.clone(), candidates, letters }
     }
 

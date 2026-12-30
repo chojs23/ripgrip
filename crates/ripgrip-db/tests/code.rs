@@ -1081,6 +1081,20 @@ fn finds_names_only_in_their_own_case_if_it_is_set() {
 }
 
 #[test]
+fn candidates_are_sorted_and_written_as_it_is_set() {
+    let (text, offset) = at_caret("select | from orders");
+    let names = Completing { by_name: true, ..Completing::default() };
+    let found = complete(Some(&shop()), Wishes { names, ..Wishes::default() }, Engine::Postgres, &text, offset);
+    let labels: Vec<_> = found.candidates.iter().map(|candidate| candidate.label.to_lowercase()).collect();
+    assert!(labels.contains(&"customer_id".to_owned()) && labels.is_sorted(), "{labels:?}");
+
+    let names = Completing { parentheses: false, ..Completing::default() };
+    let first = |text: &str| offered_with(names, &two_schemas(), Engine::Postgres, text);
+    assert_eq!(first("select tax|"), "tax_of");
+    assert_eq!(first("select coal|"), "coalesce");
+}
+
+#[test]
 fn offers_short_names_behind_a_table() {
     assert_eq!(offered("select * from customers |")[..3], ["c", "cus", "join"]);
     assert_eq!(offered("select * from customers as |"), ["c", "cus"]);

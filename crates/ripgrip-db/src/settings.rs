@@ -266,6 +266,10 @@ pub struct Completing {
     pub all_schemas: bool,
     /// A table comes with a short name behind it, such as `customers c`.
     pub table_aliases: bool,
+    /// Otherwise the most likely one is the first.
+    pub by_name: bool,
+    /// A function comes with parentheses behind it.
+    pub parentheses: bool,
 }
 
 impl Default for Completing {
@@ -276,6 +280,8 @@ impl Default for Completing {
             qualify: Qualify::default(),
             all_schemas: true,
             table_aliases: false,
+            by_name: false,
+            parentheses: true,
         }
     }
 }

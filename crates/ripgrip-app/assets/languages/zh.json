@@ -1790,7 +1790,9 @@
     "Modify {kind} {name}": "修改{kind} {name}",
     "Reading the comments of {name}…": "正在读取 {name} 的注释…",
     "Comment of {name}": "{name} 的注释",
-    "Comments of Columns": "列注释"
+    "Comments of Columns": "列注释",
+    "Sort suggestions by name": "按名称对建议排序",
+    "Add parentheses to functions": "为函数添加括号"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

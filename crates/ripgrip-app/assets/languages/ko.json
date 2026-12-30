@@ -1790,7 +1790,9 @@
     "Modify {kind} {name}": "{name} {kind} 수정",
     "Reading the comments of {name}…": "{name}의 설명을 읽는 중…",
     "Comment of {name}": "{name} 설명",
-    "Comments of Columns": "컬럼 설명"
+    "Comments of Columns": "컬럼 설명",
+    "Sort suggestions by name": "제안을 이름순으로 정렬",
+    "Add parentheses to functions": "함수에 괄호 추가"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",

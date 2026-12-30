@@ -292,7 +292,7 @@ pub fn complete(catalog: Option<&Catalog>, wishes: Wishes, text: &str, offset: u
             place.inside(&mut found, known, method, (call, commas), in_text);
         }
     }
-    let candidates = best(found, &text[typed..offset], wishes.names.match_case);
+    let candidates = best(found, &text[typed..offset], wishes.names);
     Completion { replace: typed..offset, candidates, letters }
 }
 

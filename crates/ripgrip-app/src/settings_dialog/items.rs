@@ -108,7 +108,7 @@ pub static ITEMS: LazyLock<Vec<Item>> = LazyLock::new(|| {
     OTHERS.into_iter().chain(format::ITEMS).chain(checks).chain(colors).collect()
 });
 
-const OTHERS: [Item; 39] = [
+const OTHERS: [Item; 41] = [
     Item {
         id: "language",
         page: Page::Appearance,
@@ -336,6 +336,26 @@ const OTHERS: [Item; 39] = [
                 |settings, on| settings.completing.table_aliases = on,
                 cx,
             )
+        },
+    },
+    Item {
+        id: "complete-by-name",
+        page: Page::Editor,
+        group: "Completion",
+        label: "Sort suggestions by name",
+        words: "autocomplete suggest alphabetically order",
+        control: |_, label, cx| {
+            check(label, settings(cx).completing.by_name, |settings, on| settings.completing.by_name = on, cx)
+        },
+    },
+    Item {
+        id: "complete-parentheses",
+        page: Page::Editor,
+        group: "Completion",
+        label: "Add parentheses to functions",
+        words: "autocomplete suggest brackets call",
+        control: |_, label, cx| {
+            check(label, settings(cx).completing.parentheses, |settings, on| settings.completing.parentheses = on, cx)
         },
     },
     Item {
