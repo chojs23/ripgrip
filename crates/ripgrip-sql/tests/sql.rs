@@ -633,6 +633,261 @@ select   2";
 }
 
 #[test]
+fn formats_changes_of_a_table_and_other_definitions() {
+    let sql = "alter table orders add column note text default 'x', drop column old;\n\
+               create unique index if not exists orders_customer_idx on orders(customer_id, created_at desc) where total>0 \
+               and note is null;\n\
+               create type mood as enum('sad','happy');\n\
+               grant select,insert on orders to reader;";
+    let expected = "\
+ALTER TABLE orders
+    ADD COLUMN note text DEFAULT 'x',
+    DROP COLUMN old;
+CREATE UNIQUE INDEX IF NOT EXISTS orders_customer_idx
+    ON orders (customer_id, created_at DESC)
+    WHERE total > 0 AND note IS NULL;
+CREATE TYPE mood AS ENUM ('sad', 'happy');
+GRANT SELECT, INSERT ON orders TO reader";
+    assert_eq!(formatted(sql, Dialect::Postgres), expected);
+}
+
+#[test]
+fn formats_a_function_of_postgres() {
+    let sql = "create function total(customer int) returns numeric language plpgsql as $$ declare line record; sum numeric:=0; \
+               begin for line in select price from items i where i.customer_id=customer loop\n\n-- a gift\n\
+               continue when line.price=0; sum:=sum+line.price; end loop; if sum>100 then return sum*0.9; else return sum; \
+               end if; exception when others then raise notice 'no total for %',customer; return null; end $$";
+    let expected = "\
+CREATE FUNCTION total(customer int) RETURNS numeric LANGUAGE plpgsql AS $$
+DECLARE
+    line record;
+    sum numeric := 0;
+BEGIN
+    FOR line IN SELECT price FROM items i WHERE i.customer_id = customer LOOP
+        -- a gift
+        CONTINUE WHEN line.price = 0;
+        sum := sum + line.price;
+    END LOOP;
+    IF sum > 100 THEN
+        RETURN sum * 0.9;
+    ELSE
+        RETURN sum;
+    END IF;
+EXCEPTION
+    WHEN others THEN
+        RAISE NOTICE 'no total for %', customer;
+        RETURN NULL;
+END
+$$";
+    assert_eq!(formatted(sql, Dialect::Postgres), expected);
+}
+
+#[test]
+fn formats_a_procedure_of_mysql() {
+    let sql = "create procedure close_day(in p_day date) begin declare id int; declare done int default 0; \
+               declare c cursor for select o.id from orders o; declare continue handler for not found set done=1; open c; \
+               walk: loop fetch c into id; if done then leave walk; end if; update orders set closed=1; end loop walk; end";
+    let expected = "\
+CREATE PROCEDURE close_day(IN p_day date)
+BEGIN
+    DECLARE id int;
+    DECLARE done int DEFAULT 0;
+    DECLARE c CURSOR FOR SELECT o.id FROM orders o;
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = 1;
+    OPEN c;
+    walk: LOOP
+        FETCH c INTO id;
+        IF done THEN
+            LEAVE walk;
+        END IF;
+        UPDATE orders
+        SET closed = 1;
+    END LOOP walk;
+END";
+    assert_eq!(formatted(sql, Dialect::Mysql), expected);
+}
+
+#[test]
+fn formats_a_procedure_of_sql_server() {
+    let sql = "create procedure dbo.close_day @day date as set nocount on begin try if @day is null print 'no day' \
+               else begin update dbo.orders set closed=1 where day=@day end commit end try begin catch throw; end catch";
+    let expected = "\
+CREATE PROCEDURE dbo.close_day @day date
+AS
+SET NOCOUNT ON
+BEGIN TRY
+    IF @day IS NULL
+        PRINT 'no day'
+    ELSE
+    BEGIN
+        UPDATE dbo.orders
+        SET closed = 1
+        WHERE day = @day
+    END
+    COMMIT
+END TRY
+BEGIN CATCH
+    THROW;
+END CATCH";
+    assert_eq!(formatted(sql, Dialect::TSql), expected);
+}
+
+/// Names have capitals in the middle, so that a changed one is found. Some of them are words of SQL.
+const MANY_STATEMENTS: &[(Dialect, &str)] = &[
+    (
+        Dialect::Postgres,
+        "alter table only shop.Orders add column noTe text default 'x', drop column if exists oFfset cascade, \
+         alter column Total type numeric(10,2) using Total::numeric, add constraint Fk foreign key(cId) \
+         references Customers(iD) on delete cascade on update set null, rename to eVent",
+    ),
+    (
+        Dialect::Postgres,
+        "create unique index concurrently if not exists Orders_i on shop.Orders using btree(lower(eMail), \
+         createdAt desc nulls last) include(Total) with(fillfactor=70) where Total>-1 and noTe is not null",
+    ),
+    (
+        Dialect::Postgres,
+        "create sequence if not exists shop.S as bigint increment by -5 minvalue 1 no cycle owned by A.b",
+    ),
+    (Dialect::Postgres, "create type shop.Mood as enum('sad','ok'); create type Place as(xX int, yY numeric(4,1)[])"),
+    (
+        Dialect::Postgres,
+        "grant select(aA,bB),insert on table shop.Orders,\"Items\" to Reader,\"Writer\" with grant option",
+    ),
+    (
+        Dialect::Postgres,
+        "create constraint trigger Touch after insert or update of Total,noTe on Orders deferrable initially deferred \
+         for each row when(new.Total is distinct from old.Total) execute function Touch('a','b')",
+    ),
+    (
+        Dialect::Postgres,
+        "create or replace function shop.Totals(pId int, out Total numeric, variadic rEst text[] default '{}') \
+         returns numeric language plpgsql stable set search_path=shop as $body$ <<oUter>> declare rOw record; \
+         rOws int:=0; vName Customers.Name%type; cUr cursor(k int) for select 1 from A where b=k;\n\n begin \
+         for rOw in select A.iD from A join B on B.x=A.x where A.y=pId loop continue when rOw.iD is null; \
+         update A set x=case when y=1 then 2 else 3 end where iD=rOw.iD; end loop; \
+         if rOws=0 and Total is null then return 0; elsif rOws>1 then raise notice 'n: % %',rOws,-1; \
+         else for i in reverse 10..1 loop perform F(i); end loop; end if; \
+         case rOws when 1,2 then null; else rOws:=rOws- -1; end case; \
+         begin insert into Log(aA) values(1); exception when unique_violation or others then raise; end; \
+         while rOws>0 loop exit oUter when rOws=5; end loop; execute format('select %I','a') into strict Total using pId; \
+         create temp table T(aA int,fIlter text) on commit drop; return query select 1; end oUter; $body$ cost 5",
+    ),
+    (
+        Dialect::Postgres,
+        "do $$ begin perform 1; end $$; create function Add(aA int) returns int as 'select aA+1' language sql",
+    ),
+    (
+        Dialect::Mysql,
+        "alter table Orders add column noTe varchar(20) character set utf8mb4 comment 'n' after Total, \
+         change cOmment aFter text first, add key K(noTe(10),oFfset), algorithm=inplace, rename to eVent",
+    ),
+    (
+        Dialect::Mysql,
+        "create definer=`Root`@`%` procedure Shop.closeDay(in pDay date, out cLosed int) reads sql data \
+         sql security invoker comment 'c' begin declare dOne, X int default 0; declare C cursor for select iD from \
+         Orders where Day=pDay; declare continue handler for not found set dOne=true; declare exit handler for \
+         sqlexception, sqlstate '23000' begin rollback; resignal; end; start transaction; open C; \
+         lInes: loop fetch C into X; if dOne then leave lInes; elseif X=2 then update Orders o set o.cLosed=1 \
+         where iD=X; else delete from T where iD=-1; end if; end loop lInes; repeat set X=X+1; until X>5 end repeat; \
+         while X>0 do set X=X-1, @aB:=2; end while; case X when 1 then select if(X,1,2) from T; else begin end; end case; \
+         call Other(1,X); commit; end",
+    ),
+    (
+        Dialect::Mysql,
+        "create trigger T before insert on Orders for each row follows U set new.aA=1, new.bB=if(new.x,1,2)",
+    ),
+    (Dialect::Mysql, "create event E on schedule every 1 day starts '2026-01-01' do begin delete from Log; end"),
+    (
+        Dialect::Mysql,
+        "create function F(aA int) returns varchar(20) charset utf8mb4 deterministic return concat(aA,'x')",
+    ),
+    (
+        Dialect::Sqlite,
+        "create trigger if not exists T after update of aA on Orders when new.aA>1 begin insert into Log(aA) \
+         select new.aA from B; update Orders set aA=1 where iD=new.iD; end",
+    ),
+    (
+        Dialect::TSql,
+        "create or alter procedure dbo.closeDay @Day date, @Force bit=0, @Closed int output with recompile as \
+         set nocount on; declare @iD int, @Name nvarchar(5)=N'x' declare @T table(iD int, naMe nvarchar(10)); \
+         begin try begin tran while @iD<3 begin if @iD=1 and exists(select 1 from T) print 'big' else if @iD=2 begin \
+         select 1 end else delete from T where iD=@iD update o set o.aA=1 from Orders o where o.iD=@iD end \
+         ;with aA as(select 1 as xX) select * from aA merge into T using S on T.iD=S.iD when matched then update \
+         set T.aA=S.aA when not matched then insert(iD) values(S.iD); exec @iD=dbo.Other @aA=1, @bB=@Name output \
+         commit end try begin catch if @@trancount>0 rollback; throw; end catch\n rEtry: goto rEtry return 0",
+    ),
+    (
+        Dialect::TSql,
+        "create function dbo.F(@aA int) returns @R table(iD int) as begin insert @R select @aA-1 return end",
+    ),
+    (
+        Dialect::TSql,
+        "create trigger dbo.T on dbo.Orders after insert,update as if update(Total) select 1 else select 2",
+    ),
+    (Dialect::TSql, "declare @aA int=1 if @aA>-1 begin select @aA end else begin select 2; end print 'x'"),
+    (
+        Dialect::TSql,
+        "alter table dbo.Orders with check add constraint Fk foreign key(cId) references dbo.Customers(iD) on delete \
+         cascade\ncreate nonclustered index I on dbo.Orders(cId asc) include(Total)\ngrant select on schema::Dbo to Bob",
+    ),
+];
+
+#[test]
+fn formatting_changes_only_blanks_and_the_letters_of_keywords() {
+    /// All but the blanks, also of what is in the body of a function. A comma can move to the other side of a comment.
+    fn read(text: &str, dialect: Dialect) -> [Vec<String>; 2] {
+        let mut parts = [Vec::new(), Vec::new()];
+        for token in tokenize(text, dialect).into_iter().filter(|token| token.kind != TokenKind::Whitespace) {
+            let part = &text[token.range()];
+            let is_name = part.chars().skip(1).any(char::is_uppercase) && part.chars().any(char::is_lowercase);
+            match token.kind {
+                TokenKind::String if part.starts_with('$') && part.matches('$').count() > 3 => {
+                    let inside = part.split_once('$').and_then(|(_, rest)| rest.split_once('$')).unwrap().1;
+                    let inside = inside.rsplitn(3, '$').last().unwrap();
+                    parts.iter_mut().zip(read(inside, dialect)).for_each(|(all, inner)| all.extend(inner));
+                }
+                TokenKind::String if part.starts_with('\'') && part.to_lowercase().contains("select") => {
+                    parts[0].extend(read(part.trim_matches('\''), dialect)[0].clone());
+                }
+                TokenKind::Comment => parts[1].push(part.trim_end().to_owned()),
+                TokenKind::Keyword | TokenKind::Ident if !is_name => parts[0].push(part.to_uppercase()),
+                _ => parts[0].push(part.to_owned()),
+            }
+        }
+        parts
+    }
+    let styles = [
+        Style::default(),
+        Style { width: 30, commas_first: true, operators_last: true, starts_below: true, ..Style::default() },
+        Style { width: 50, lists: Lines::Always, types: Letters::Upper, functions: Letters::Upper, ..Style::default() },
+    ];
+    let mut styles = styles.iter().cycle();
+    let mut check = |text: &str, dialect: Dialect| {
+        let style = *styles.next().unwrap();
+        let run = |text: &str| match format(text, 0..0, dialect, style) {
+            Some(edit) => format!("{}{}{}", &text[..edit.range.start], edit.text, &text[edit.range.end..]),
+            None => text.to_owned(),
+        };
+        let new = run(text);
+        assert_eq!(read(&new, dialect), read(text, dialect), "{text}\n\nbecame\n\n{new}");
+        assert_eq!(run(&new), new, "the second time, from\n\n{text}");
+        new != text
+    };
+    for (dialect, sql) in MANY_STATEMENTS {
+        // It would also change nothing if it did nothing.
+        assert!((0..3).all(|_| check(sql, *dialect)), "{sql}");
+        // With a comment or a line break at each place in turn, and cut off there.
+        for (at, _) in sql.match_indices(' ') {
+            for gap in ["\n", " /* c */ ", " -- c\n", "\n\n-- c\n"] {
+                check(&format!("{}{gap}{}", &sql[..at], &sql[at + 1..]), *dialect);
+            }
+            check(&sql[..at], *dialect);
+        }
+    }
+}
+
+#[test]
 fn formatting_keeps_the_end_of_a_statement_that_is_half_typed() {
     let sql = "select id -- the key\n, ; select 1";
     assert_eq!(formatted(sql, Dialect::Postgres), "select id -- the key\n, ; SELECT 1");

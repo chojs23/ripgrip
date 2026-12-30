@@ -303,7 +303,7 @@ const STARTS: &[&str] = &[
 ];
 
 /// After these, a statement goes on in any case.
-const GOES_ON: &[&str] = &[
+pub(crate) const GOES_ON: &[&str] = &[
     "ALL",
     "AND",
     "AFTER",

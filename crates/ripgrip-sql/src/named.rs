@@ -96,7 +96,7 @@ impl Words<'_> {
             && !is(&times)
             && !(follows(&["FROM"]) && after(1, &["("]));
         let is_key = is(&["KEY"]) && !follows(&["PRIMARY", "FOREIGN", "UNIQUE", "DUPLICATE", "NO", "FOR"]);
-        let creates = ["CREATE", "REPLACE", "TEMP", "TEMPORARY", "MATERIALIZED", "RECURSIVE", "INTO"];
+        let creates = ["CREATE", "ALTER", "REPLACE", "TEMP", "TEMPORARY", "MATERIALIZED", "RECURSIVE", "INTO"];
         let is_object = is(&["TEMP", "TEMPORARY", "VIEW"]) && !follows(&creates);
         // No clause starts there, as in `SELECT offset` or `offset > 1`.
         let starts_value = ["SELECT", "DISTINCT", "BY", "WHERE", "HAVING", "AND", "OR", "NOT", "SET", ",", "("];

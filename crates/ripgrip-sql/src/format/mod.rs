@@ -3,10 +3,14 @@
 //! The tokens decide the layout, so this also works for SQL that a parser would
 //! reject. Only blank space, the case of some words, and the order of a comma and the comment
 //! next to it change. The result is compared with the input, and a statement that would come
-//! out different stays as it was.
+//! out different stays as it was. So does one that this does not know.
 
 mod clauses;
+mod definitions;
 mod pieces;
+mod routines;
+mod steps;
+mod words;
 mod writer;
 
 use std::ops::Range;
@@ -15,7 +19,8 @@ use serde::{Deserialize, Serialize};
 
 use self::{
     clauses::{Node, QUERY_STARTS, clauses, tree},
-    pieces::{Piece, is_movable, pieces},
+    pieces::{Manner, Piece, dress, is_movable, pieces},
+    steps::Steps,
     writer::Writer,
 };
 use crate::{Dialect, Edit, TokenKind, split, tokenize};
@@ -179,32 +184,81 @@ fn kept_parts(text: &str, dialect: Dialect) -> Vec<Range<usize>> {
 }
 
 fn format_statement(sql: &str, dialect: Dialect, style: Style) -> String {
-    let pieces = pieces(sql, dialect, &style);
-    // PostgreSQL joins two strings only if there is a line break between them.
-    if pieces.windows(2).any(|pair| pair.iter().all(|p| p.kind == TokenKind::String) && pair[1].starts_line) {
-        return sql.to_owned();
-    }
+    // The body is a string for all that follows.
+    let with_body = routines::with_body(sql, dialect, style);
+    let sql = with_body.as_deref().unwrap_or(sql);
     let layout = || {
-        let table = match Opening::of(&pieces)? {
-            Opening::Query => false,
-            Opening::CreateTable => true,
-        };
-        let nodes = tree(pieces.clone())?;
-        let mut writer = Writer::new(style);
-        match nodes.iter().position(|node| matches!(node, Node::Group { .. })) {
-            Some(columns) if table && clauses(&nodes[..columns]).len() == 1 => writer.create_table(&nodes, columns),
-            _ => writer.query(&nodes, 0),
+        let pieces = pieces(sql, dialect);
+        if has_split_string(&pieces) {
+            return None;
         }
+        let writer = match Opening::of(&pieces, dialect)? {
+            Opening::Routine => routines::routine(pieces, dialect, style)?,
+            Opening::Steps => Steps::new(pieces, 0, Writer::new(style), dialect, style).body()?,
+            _ => {
+                let mut writer = Writer::new(style);
+                lay_out(&mut writer, pieces, 0, None, dialect, style)?;
+                writer
+            }
+        };
         Some(writer.finish())
     };
     // A comma goes in front of a comment. At the end of what is half typed, the comment would then
     // swallow the `;` behind it.
     let ends_with_comment =
         |sql: &str| tokenize(sql, dialect).last().is_some_and(|token| token.kind == TokenKind::Comment);
+    // Alone on its line, a name such as `go` would be the end of the batch in SQL Server.
+    let batches = |sql: &str| match dialect {
+        Dialect::TSql => sql.lines().filter(|line| line.trim().eq_ignore_ascii_case("GO")).count(),
+        _ => 0,
+    };
     let is_same = |formatted: &String| {
-        same_tokens(sql, formatted, dialect) && ends_with_comment(formatted) == ends_with_comment(sql)
+        same_tokens(sql, formatted, dialect)
+            && ends_with_comment(formatted) == ends_with_comment(sql)
+            && batches(formatted) == batches(sql)
     };
     layout().filter(is_same).unwrap_or_else(|| sql.to_owned())
+}
+
+/// PostgreSQL joins two strings only if there is a line break between them.
+fn has_split_string(pieces: &[Piece]) -> bool {
+    pieces.windows(2).any(|pair| pair.iter().all(|p| p.kind == TokenKind::String) && pair[1].starts_line)
+}
+
+/// Writes a statement that is no routine. Inside of one, it can also be a step such as `RAISE`, and use the variables
+/// `names`.
+fn lay_out(
+    writer: &mut Writer,
+    mut pieces: Vec<Piece>,
+    at: usize,
+    names: Option<&[String]>,
+    dialect: Dialect,
+    style: Style,
+) -> Option<()> {
+    let opening = Opening::of(&pieces, dialect);
+    let manner = match opening {
+        Some(Opening::Query | Opening::CreateTable) if names.is_none() => Manner::Query,
+        Some(Opening::Definition | Opening::QuotedRoutine) => Manner::Definition,
+        Some(Opening::Routine) => return None,
+        _ if names.is_some() => Manner::Step,
+        _ => return None,
+    };
+    dress(&mut pieces, manner, names.unwrap_or_default(), dialect, &style);
+    let nodes = tree(pieces)?;
+    let group = nodes.iter().position(|node| matches!(node, Node::Group { .. }));
+    match opening {
+        Some(Opening::QuotedRoutine) => writer.quoted_routine(&nodes),
+        Some(Opening::Definition) => writer.definition(&nodes, at),
+        Some(Opening::CreateTable)
+            if let Some(columns) = group
+                && clauses(&nodes[..columns]).len() == 1 =>
+        {
+            writer.create_table(&nodes, columns, at);
+        }
+        Some(Opening::Query | Opening::CreateTable) => writer.query(&nodes, at),
+        _ => writer.step(&nodes, at),
+    }
+    Some(())
 }
 
 fn same_tokens(a: &str, b: &str, dialect: Dialect) -> bool {
@@ -217,7 +271,8 @@ fn same_tokens(a: &str, b: &str, dialect: Dialect) -> bool {
             match token.kind {
                 TokenKind::Keyword | TokenKind::Ident => texts.push(text.to_ascii_uppercase()),
                 _ if text == "," => texts.insert(texts.len() - comments, text.to_owned()),
-                _ => texts.push(text.trim_end().to_owned()),
+                TokenKind::Comment => texts.push(text.trim_end().to_owned()),
+                _ => texts.push(text.to_owned()),
             }
             comments = if token.kind == TokenKind::Comment && is_movable(text) { comments + 1 } else { 0 };
         }
@@ -226,28 +281,45 @@ fn same_tokens(a: &str, b: &str, dialect: Dialect) -> bool {
     texts(a) == texts(b)
 }
 
-/// The statements with a layout. The rest, such as routines, stays as it is.
+/// The statements with a layout. The rest stays as it is.
 enum Opening {
     Query,
     CreateTable,
+    /// Such as `ALTER TABLE` and `GRANT`
+    Definition,
+    /// A function of PostgreSQL, which has its body in quotes.
+    QuotedRoutine,
+    /// A routine or a trigger that has its steps in the open.
+    Routine,
+    /// Steps without a routine around them, which SQL Server runs too.
+    Steps,
 }
 
 impl Opening {
-    fn of(pieces: &[Piece]) -> Option<Self> {
-        let mut words = pieces.iter().filter(|p| p.kind != TokenKind::Comment);
+    fn of(pieces: &[Piece], dialect: Dialect) -> Option<Self> {
+        let mut words = pieces.iter().filter(|p| !p.is_comment());
         let first = words.next()?;
-        if first.is("CREATE") {
-            let modifiers = ["OR", "REPLACE", "TEMP", "TEMPORARY", "UNLOGGED", "MATERIALIZED", "RECURSIVE"];
-            let object = words.find(|word| !word.is_any(&modifiers))?;
-            return match () {
-                _ if object.is("TABLE") => Some(Opening::CreateTable),
-                _ if object.is("VIEW") => Some(Opening::Query),
-                _ => None,
-            };
+        if first.is_any(&QUERY_STARTS)
+            || first.is_any(&["(", "INSERT", "UPDATE", "DELETE", "MERGE", "REPLACE", "EXPLAIN"])
+        {
+            return Some(Opening::Query);
         }
-        let query = first.is_any(&QUERY_STARTS)
-            || first.is_any(&["(", "INSERT", "UPDATE", "DELETE", "MERGE", "REPLACE", "EXPLAIN"]);
-        query.then_some(Opening::Query)
+        if first.is_any(&["CREATE", "ALTER"]) {
+            let modifiers = ["OR", "REPLACE", "ALTER", "TEMP", "TEMPORARY", "UNLOGGED", "MATERIALIZED", "RECURSIVE"];
+            let object = words.find(|word| !word.is_any(&modifiers))?;
+            if first.is("CREATE") && object.is("TABLE") {
+                return Some(Opening::CreateTable);
+            }
+            if object.is("VIEW") && (first.is("CREATE") || definitions::has_query(pieces)) {
+                return Some(Opening::Query);
+            }
+        }
+        match () {
+            () if routines::has_steps(pieces, dialect) => Some(Opening::Routine),
+            () if dialect.is_postgres_like() && routines::is_quoted(pieces) => Some(Opening::QuotedRoutine),
+            () if dialect == Dialect::TSql && steps::starts_steps(pieces) => Some(Opening::Steps),
+            () => definitions::is_known(pieces).then_some(Opening::Definition),
+        }
     }
 }
 

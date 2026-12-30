@@ -5,19 +5,20 @@ use crate::TokenKind;
 use super::{
     Lines, Style,
     clauses::{Clause, ClauseKind, Node, clauses, split_commas, split_conditions},
+    definitions::with_space,
     pieces::{Piece, SPACED_OPERATORS},
 };
 
 #[derive(Default)]
 pub(super) struct Writer {
-    style: Style,
+    pub style: Style,
     out: String,
     line_start: usize,
     last: Option<Piece>,
     /// `last` is a sign, as in `-1`, and no operator between two values.
     sign: bool,
     /// Where lines continue after a break that nothing else decides.
-    indent: usize,
+    pub indent: usize,
     /// The last piece was a line comment, so the line cannot go on.
     must_break: bool,
 }
@@ -31,7 +32,7 @@ const CONSTRAINTS: [&str; 10] =
 
 /// A space belongs between these and a parenthesis. After other words it stays as it
 /// was, because `left(a, 1)` is a call and `count (*)` is an error in MySQL.
-const SPACE_BEFORE_PAREN: [&str; 33] = [
+const SPACE_BEFORE_PAREN: [&str; 35] = [
     "ALL",
     "AND",
     "ANY",
@@ -41,12 +42,14 @@ const SPACE_BEFORE_PAREN: [&str; 33] = [
     "CASE",
     "CONFLICT",
     "ELSE",
+    "ENUM",
     "EXCEPT",
     "EXISTS",
     "FILTER",
     "FROM",
     "HAVING",
     "IN",
+    "INCLUDE",
     "INTERSECT",
     "IS",
     "JOIN",
@@ -76,11 +79,15 @@ impl Writer {
         self.out
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.out.is_empty()
+    }
+
     fn column(&self) -> usize {
         self.out[self.line_start..].chars().count()
     }
 
-    fn newline(&mut self, indent: usize) {
+    pub fn newline(&mut self, indent: usize) {
         while self.out.ends_with(' ') {
             self.out.pop();
         }
@@ -90,7 +97,7 @@ impl Writer {
         self.must_break = false;
     }
 
-    fn piece(&mut self, piece: &Piece) {
+    pub fn piece(&mut self, piece: &Piece) {
         let at_line_start = self.out[self.line_start..].trim().is_empty();
         if self.must_break || piece.starts_line && piece.kind == TokenKind::Comment && !at_line_start {
             self.newline(self.indent);
@@ -133,7 +140,7 @@ impl Writer {
         !next.glued || last.is(")") && word
     }
 
-    fn inline(&mut self, nodes: &[Node]) {
+    pub fn inline(&mut self, nodes: &[Node]) {
         for node in nodes {
             match node {
                 Node::Leaf(piece) => self.piece(piece),
@@ -147,7 +154,7 @@ impl Writer {
     }
 
     /// Whether the nodes fit in the rest of the line, and may stand there.
-    fn fits(&self, nodes: &[Node]) -> bool {
+    pub fn fits(&self, nodes: &[Node]) -> bool {
         if self.wants_lines(nodes) {
             return false;
         }
@@ -305,7 +312,7 @@ impl Writer {
     }
 
     /// Writes the items of a list, each on its line. The first one goes on the current line.
-    fn items(&mut self, items: &[&[Node]], indent: usize, stops: &[Stop]) {
+    pub fn items(&mut self, items: &[&[Node]], indent: usize, stops: &[Stop]) {
         for (index, item) in items.iter().enumerate() {
             self.indent = indent;
             if index > 0 {
@@ -325,7 +332,7 @@ impl Writer {
     }
 
     /// The first item goes on the current line, and each other on its own.
-    fn lines(&mut self, items: &[&[Node]], indent: usize) {
+    pub fn lines(&mut self, items: &[&[Node]], indent: usize) {
         for (index, item) in items.iter().enumerate() {
             if index > 0 {
                 self.indent = indent;
@@ -336,7 +343,7 @@ impl Writer {
     }
 
     /// Breaks inside of parentheses and `CASE` where the line is too short.
-    fn expression(&mut self, nodes: &[Node]) {
+    pub fn expression(&mut self, nodes: &[Node]) {
         if self.fits(nodes) {
             return self.inline(nodes);
         }
@@ -402,23 +409,28 @@ impl Writer {
         self.piece(close);
     }
 
-    /// A line for each column and constraint.
-    pub fn create_table(&mut self, nodes: &[Node], columns: usize) {
+    pub fn create_table(&mut self, nodes: &[Node], columns: usize, at: usize) {
         self.inline(&nodes[..columns]);
-        if let Node::Group { open, inner, close } = &nodes[columns] {
-            self.piece(&Piece { glued: false, ..open.clone() });
-            self.newline(self.style.indent);
+        self.columns(&with_space(&nodes[columns]), at);
+        self.query(&nodes[columns + 1..], at);
+    }
+
+    /// A line for each column and constraint, or for each parameter of a routine.
+    pub fn columns(&mut self, group: &Node, at: usize) {
+        let inside = at + self.style.indent;
+        if let Node::Group { open, inner, close } = group {
+            self.piece(open);
+            self.newline(inside);
             let items = split_commas(inner, self.style.commas_first);
             let stops = match self.style.align_types {
                 true => self.stops(&items, type_of_column),
                 false => Vec::new(),
             };
-            self.items(&items, self.style.indent, &stops);
-            self.newline(0);
-            self.indent = 0;
+            self.items(&items, inside, &stops);
+            self.newline(at);
+            self.indent = at;
             self.piece(close);
         }
-        self.query(&nodes[columns + 1..], 0);
     }
 }
 
