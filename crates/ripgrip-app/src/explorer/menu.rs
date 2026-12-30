@@ -50,7 +50,9 @@ fn entry(label: impl Into<SharedString>, action: Action, emit: impl Fn(Action, &
         Action::TakeDdl { to: DdlPlace::Clipboard, .. } => Some(Box::new(Key::CopyDdl)),
         Action::TakeDdl { to: DdlPlace::Console, .. } => Some(Box::new(Key::DdlToConsole)),
         Action::EditTable { table: Some(_), .. } => Some(Box::new(Key::Modify)),
-        Action::Rename { .. } | Action::EditSource(_) | Action::RenameSourceFolder(_) => Some(Box::new(Key::Rename)),
+        Action::Rename { .. } | Action::EditSource(_) | Action::RenameSourceFolder(_) | Action::RenameConsole(_) => {
+            Some(Box::new(Key::Rename))
+        }
         Action::ShiftSources { up: true, .. } => Some(Box::new(Key::MoveUp)),
         Action::ShiftSources { up: false, .. } => Some(Box::new(Key::MoveDown)),
         Action::Drop { .. }
@@ -396,6 +398,7 @@ fn open_menu(
         Target::Console(console) => menu
             .item(item(tr!("Open"), Action::OpenConsole(console.clone())))
             .when_some(beside, PopupMenu::item)
+            .item(item(tr!("Rename…"), Action::RenameConsole(console.clone())))
             .item(item(tr!("Delete…"), Action::DeleteConsoles(vec![console.clone()]))),
         Target::Object(object) => {
             let is_table = matches!(object.kind, ObjectKind::Table(_));

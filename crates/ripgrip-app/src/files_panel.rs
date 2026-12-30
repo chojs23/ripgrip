@@ -26,7 +26,7 @@ use ripgrip_db::{Ended, Panel, Store};
 
 use crate::{
     action::Action,
-    files::{SqlFile, choose_folder},
+    files::{SqlFile, choose_folder, is_file_name},
     keys::bind,
     language::tr,
     line_dialog::ask_for_text,
@@ -354,10 +354,10 @@ impl FilesPanel {
         ask_for_text(title, tr!("Name"), now, window, cx, move |name, _, cx| {
             let name = name.trim();
             let _ = panel.update(cx, |panel, cx| {
-                // Such a name would lead to another folder.
-                let is_name = !name.is_empty() && !name.contains(['/', '\\']) && name != "..";
-                let done =
-                    if is_name { act(panel, name, cx) } else { Err(tr!("This is not a name for a file").into()) };
+                let done = match is_file_name(name) {
+                    true => act(panel, name, cx),
+                    false => Err(tr!("This is not a name for a file").into()),
+                };
                 if let Err(problem) = done {
                     cx.emit(Action::error(problem));
                 }

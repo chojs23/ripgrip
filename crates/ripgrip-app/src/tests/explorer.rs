@@ -547,3 +547,26 @@ fn a_table_is_dragged_to_another_data_source() {
     let count = archive.query_row("SELECT count(*) FROM orders", [], |row| row.get::<_, i64>(0)).unwrap();
     assert_eq!(count, 1200);
 }
+
+#[test]
+fn a_console_keeps_its_text_with_another_name() {
+    let mut app = Driver::open();
+    app.choose_in_menu(Role::TreeItem, "shop", "New Query Console");
+    app.until_role(Role::Tab, "console");
+    app.type_text("SELECT 1");
+    app.open_tree_item("consoles");
+    app.choose_in_menu(Role::TreeItem, "console", "Rename…");
+    app.until_label("Rename Console");
+    app.type_text("sales");
+    app.key("enter");
+    app.until_role(Role::TreeItem, "sales");
+    app.click_role(Role::Tab, "sales");
+    app.type_text("23");
+    app.screenshot("renamed console");
+    let folder = std::fs::read_dir(app.folder.path().join("consoles")).unwrap().next().unwrap().unwrap().path();
+    app.cx.advance_clock(Duration::from_secs(2));
+    app.until("the text", |_| {
+        let text = std::fs::read_to_string(folder.join("sales.sql")).unwrap();
+        (text == "SELECT 123" && !folder.join("console.sql").exists()).then_some(())
+    });
+}

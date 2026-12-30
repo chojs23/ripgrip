@@ -373,6 +373,10 @@ impl Tabs {
         self.closed.drain(..too_many);
     }
 
+    pub fn change_closed(&mut self, change: impl Fn(&mut SavedTab)) {
+        self.closed.iter_mut().for_each(|(_, _, saved)| change(saved));
+    }
+
     pub fn has_closed(&self) -> bool {
         !self.closed.is_empty()
     }

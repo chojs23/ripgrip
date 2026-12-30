@@ -103,6 +103,11 @@ pub fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |name| name.to_string_lossy().into_owned())
 }
 
+/// Whether this can be the name of a file. Some would lead to another folder.
+pub fn is_file_name(name: &str) -> bool {
+    !name.is_empty() && !name.contains(['/', '\\']) && name != ".."
+}
+
 /// Asks for an existing file, and continues once there is one.
 pub fn choose_file<T: 'static>(
     window: &Window,

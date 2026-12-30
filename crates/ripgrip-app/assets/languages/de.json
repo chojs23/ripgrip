@@ -1620,7 +1620,8 @@
     "{one}, {other}": "{one}, {other}",
     "disconnected": "getrennt",
     "Disconnect?": "Verbindung trennen?",
-    "Running statements are stopped.": "Laufende Anweisungen werden abgebrochen."
+    "Running statements are stopped.": "Laufende Anweisungen werden abgebrochen.",
+    "Rename Console": "Konsole umbenennen"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Es gibt kein Schema {name}, oder das Recht dafür fehlt",

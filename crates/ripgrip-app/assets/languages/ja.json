@@ -1620,7 +1620,8 @@
     "{one}, {other}": "{one}、{other}",
     "disconnected": "切断しました",
     "Disconnect?": "切断しますか?",
-    "Running statements are stopped.": "実行中のSQL文は停止されます。"
+    "Running statements are stopped.": "実行中のSQL文は停止されます。",
+    "Rename Console": "コンソール名を変更"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",

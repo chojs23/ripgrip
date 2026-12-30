@@ -1620,7 +1620,8 @@
     "{one}, {other}": "{one}，{other}",
     "disconnected": "已断开连接",
     "Disconnect?": "断开连接？",
-    "Running statements are stopped.": "正在运行的语句将停止。"
+    "Running statements are stopped.": "正在运行的语句将停止。",
+    "Rename Console": "重命名控制台"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",

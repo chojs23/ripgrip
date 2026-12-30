@@ -1620,7 +1620,8 @@
     "{one}, {other}": "{one}, {other}",
     "disconnected": "연결을 끊었습니다",
     "Disconnect?": "연결을 끊을까요?",
-    "Running statements are stopped.": "실행 중인 SQL 문이 중지됩니다."
+    "Running statements are stopped.": "실행 중인 SQL 문이 중지됩니다.",
+    "Rename Console": "콘솔 이름 바꾸기"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",

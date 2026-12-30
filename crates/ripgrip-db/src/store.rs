@@ -222,6 +222,15 @@ impl Store {
         write_beside(&self.console_path(console), text, |file| file.sync_all())
     }
 
+    /// Changes that are not saved yet would go to the old file.
+    pub fn rename_console(&self, console: &Console, name: &str) -> Result<Console> {
+        let renamed = Console { name: name.to_owned(), ..console.clone() };
+        fs::rename(self.console_path(console), self.console_path(&renamed))?;
+        self.save_console_place(&Console { database: None, schema: None, ..console.clone() })?;
+        self.save_console_place(&renamed)?;
+        Ok(renamed)
+    }
+
     pub fn delete_console(&self, console: &Console) -> Result<()> {
         fs::remove_file(self.console_path(console))?;
         self.save_console_place(&Console { database: None, schema: None, ..console.clone() })

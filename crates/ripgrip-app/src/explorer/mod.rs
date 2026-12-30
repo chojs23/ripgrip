@@ -473,6 +473,7 @@ impl Explorer {
                 (_, Some(item)) => cx.emit(Action::Rename { source: node.source, item }),
                 (Target::Source, _) => cx.emit(Action::EditSource(node.source)),
                 (Target::SourceFolder(path), _) => cx.emit(Action::RenameSourceFolder(path.clone())),
+                (Target::Console(console), _) => cx.emit(Action::RenameConsole(console.clone())),
                 _ => {}
             },
             (Key::MoveUp | Key::MoveDown, _) => {

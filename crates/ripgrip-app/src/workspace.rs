@@ -647,6 +647,19 @@ impl Workspace {
         self.load_consoles(console.source)
     }
 
+    pub fn rename_console(&mut self, console: &Console, name: &str, cx: &mut Context<Self>) -> Result<()> {
+        // Some systems see no difference between capital and small letters.
+        let is_same = |other: &Console, name: &str| other.name.to_lowercase() == name.to_lowercase();
+        let state = self.states.entry(console.source).or_default();
+        if state.consoles.iter().any(|other| other.name != console.name && is_same(other, name)) {
+            return Err(DbError::query(tr!("{file} exists already", file = name)));
+        }
+        let renamed = self.store.rename_console(console, name);
+        cx.notify();
+        self.load_consoles(console.source)?;
+        renamed.map(drop)
+    }
+
     pub fn delete_console(&mut self, console: &Console, cx: &mut Context<Self>) -> Result<()> {
         let deleted = self.store.delete_console(console);
         cx.notify();

@@ -1620,7 +1620,8 @@
     "{one}, {other}": "{one}, {other}",
     "disconnected": "déconnecté",
     "Disconnect?": "Déconnecter ?",
-    "Running statements are stopped.": "Les instructions en cours sont interrompues."
+    "Running statements are stopped.": "Les instructions en cours sont interrompues.",
+    "Rename Console": "Renommer la console"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",

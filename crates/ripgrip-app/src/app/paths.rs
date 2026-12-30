@@ -8,9 +8,10 @@ use std::{
 };
 
 use gpui_kit::{
-    App, Context, ExternalPaths, MouseButton, MouseMoveEvent, PlatformInput, Window, div, http_client::Url, prelude::*,
+    App, Context, Entity, ExternalPaths, MouseButton, MouseMoveEvent, PlatformInput, Window, div, http_client::Url,
+    prelude::*,
 };
-use ripgrip_db::{DataSource, Engine, Panel, SavedTab, TabContent};
+use ripgrip_db::{Console, DataSource, DbError, Engine, Panel, Result, SavedTab, TabContent};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::{
@@ -22,8 +23,11 @@ use crate::{
         windows::Windows,
     },
     clips,
+    console::ConsoleTab,
     explorer::Spot,
-    files::choose_folder,
+    files::{choose_folder, is_file_name},
+    language::tr,
+    line_dialog::ask_for_text,
     theme::palette,
 };
 
@@ -192,37 +196,91 @@ impl MainWindow {
                 Some(if rest.as_os_str().is_empty() { to.clone() } else { to.join(rest) })
             }
         };
-        let change = |content: &mut TabContent| {
-            if let TabContent::File(path) = content
+        let kept = self.workspace.read(cx).store.move_versions(&moved);
+        self.show(kept, cx);
+        let change = move |tab: &mut SavedTab| {
+            if let TabContent::File(path) = &mut tab.content
                 && let Some(to) = moved(path)
             {
                 *path = to;
             }
         };
-        let changed = Bookmarks::change(cx, |list| list.iter_mut().for_each(|b| change(&mut b.tab.content)));
+        self.change_tabs(change, window, cx);
+    }
+
+    pub(super) fn rename_console(&mut self, console: &Console, window: &mut Window, cx: &mut Context<Self>) {
+        let (app, console, now) = (cx.weak_entity(), console.clone(), console.name.clone());
+        ask_for_text(tr!("Rename Console"), tr!("Name"), now, window, cx, move |name, window, cx| {
+            let name = name.trim();
+            if name != console.name {
+                let _ = app.update(cx, |app, cx| {
+                    let renamed = app.move_console(&console, name, window, cx);
+                    app.show(renamed, cx);
+                });
+            }
+        });
+    }
+
+    fn move_console(
+        &mut self,
+        console: &Console,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
+        if !is_file_name(name) {
+            return Err(DbError::query(tr!("This is not a name for a file")));
+        }
+        let content = TabContent::Console(console.name.clone());
+        for open in self.consoles_everywhere(cx) {
+            open.update(cx, |open, cx| if open.content() == content { open.save_console(cx) } else { Ok(()) })?;
+        }
+        let (source, to) = (console.source, name.to_owned());
+        self.workspace.update(cx, |workspace, cx| workspace.rename_console(console, name, cx))?;
+        let store = self.workspace.read(cx).store.clone();
+        let [old, new] =
+            [&console.name, &to].map(|name| store.console_path(&Console { name: name.clone(), ..console.clone() }));
+        let kept = store.move_versions(|path| (path == old).then(|| new.clone()));
+        let change = move |tab: &mut SavedTab| {
+            if (tab.source, &tab.content) == (source, &content) {
+                tab.content = TabContent::Console(to.clone());
+            }
+        };
+        self.change_tabs(change, window, cx);
+        if let Some(source) = self.workspace.read(cx).source(source).cloned() {
+            let spot = Spot::Console(name.to_owned());
+            self.explorer.update(cx, |explorer, cx| explorer.reveal(&source, &spot, window, cx));
+        }
+        kept
+    }
+
+    fn consoles_everywhere(&self, cx: &App) -> Vec<Entity<ConsoleTab>> {
+        let others = Windows::others(self.handle, cx).into_iter().filter_map(|(_, app)| app.upgrade());
+        let others = others.flat_map(|app| app.read(cx).tabs.consoles(cx));
+        self.tabs.consoles(cx).into_iter().chain(others).collect()
+    }
+
+    /// Something that tabs are about has another name now.
+    fn change_tabs(&mut self, change: impl Fn(&mut SavedTab) + 'static, window: &mut Window, cx: &mut Context<Self>) {
+        let changed = Bookmarks::change(cx, |list| list.iter_mut().for_each(|b| change(&mut b.tab)));
         self.show(changed, cx);
-        let kept = self.workspace.read(cx).store.move_versions(&moved);
-        self.show(kept, cx);
-        Windows::change_recent(cx, |tab| change(&mut tab.content));
+        Windows::change_recent(cx, &change);
         self.in_all_windows(window, cx, move |app, _, cx| {
             for console in app.tabs.consoles(cx) {
                 console.update(cx, |console, cx| {
-                    if let Some(to) = console.path().and_then(&moved) {
-                        console.follow_path(to, cx);
+                    let mut tab = console.to_save();
+                    change(&mut tab);
+                    if tab.content != console.content() {
+                        console.follow_name(tab.content, cx);
                     }
                 });
             }
             for tab in app.tabs.iter() {
                 if let Tab::Waiting(tab) = tab {
-                    tab.update(cx, |tab, _| {
-                        if let TabContent::File(path) = &mut tab.saved.content
-                            && let Some(to) = moved(path)
-                        {
-                            *path = to;
-                        }
-                    });
+                    tab.update(cx, |tab, _| change(&mut tab.saved));
                 }
             }
+            app.tabs.change_closed(&change);
         });
     }
 }

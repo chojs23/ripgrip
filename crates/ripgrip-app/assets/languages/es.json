@@ -1620,7 +1620,8 @@
     "{one}, {other}": "{one}, {other}",
     "disconnected": "desconectado",
     "Disconnect?": "¿Desconectar?",
-    "Running statements are stopped.": "Las sentencias en ejecución se detienen."
+    "Running statements are stopped.": "Las sentencias en ejecución se detienen.",
+    "Rename Console": "Renombrar consola"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",

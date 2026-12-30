@@ -600,6 +600,7 @@ impl MainWindow {
                     Err(error) => self.show(Err(error), cx),
                 }
             }
+            Action::RenameConsole(console) => self.rename_console(console, window, cx),
             Action::DeleteConsoles(consoles) => {
                 let (title, message) = match &consoles[..] {
                     [console] => {

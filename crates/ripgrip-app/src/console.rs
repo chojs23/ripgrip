@@ -602,11 +602,13 @@ impl ConsoleTab {
     }
 
     /// The file has another name now.
-    pub fn follow_path(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        if let Document::File(file) = &mut self.document {
-            file.path = path;
-            cx.notify();
+    pub fn follow_name(&mut self, content: TabContent, cx: &mut Context<Self>) {
+        match (&mut self.document, content) {
+            (Document::File(file), TabContent::File(path)) => file.path = path,
+            (Document::Console(console), TabContent::Console(name)) => console.name = name,
+            _ => return,
         }
+        cx.notify();
     }
 
     /// Reads the file again if another program has changed it. Unsaved changes win, and

@@ -94,6 +94,7 @@ pub enum Action {
     ShowSetting(&'static str),
     /// The caret has gone far from this place in the text of the tab.
     Jumped(usize),
+    RenameConsole(Console),
     DeleteConsoles(Vec<Console>),
     OpenTable {
         source: Uuid,
