@@ -4475,6 +4475,21 @@ async fn connects_through_an_ssh_server() {
         assert_eq!(rows(&mut session, statement).await, [[Some("1".to_owned())]]);
     }
 
+    // The addresses that these servers have for each other lead nowhere from there, but the names do. Any of them
+    // can be the one that takes the change.
+    let host = "mongo-replicas,mongo-replicas:57019,mongo-replicas:57020".into();
+    let ssh = Some(Ssh { server: "bastion".into(), ..Ssh::default() });
+    let source = DataSource {
+        host,
+        port: 57018,
+        user: "root".into(),
+        database: "tunnel".into(),
+        ssh,
+        ..DataSource::new(Engine::MongoDb)
+    };
+    let mut session = Session::connect(&source, &credentials(source.engine), &tunnels).await.unwrap();
+    run(&mut session, "db.ways.insertOne({})").await;
+
     // Other programs can use a tunnel whose port the user has chosen.
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let ssh = Some(Ssh { server: "bastion".into(), local_port: Some(port), ..Ssh::default() });

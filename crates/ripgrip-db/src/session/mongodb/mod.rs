@@ -9,24 +9,34 @@ mod status;
 mod structure;
 pub(crate) mod types;
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
-use bson::{Bson, Document, Uuid, doc};
+use bson::{Bson, Document, Timestamp, Uuid, doc};
 use ripgrip_sql::{Dialect, StatementKind, statement_kind};
 use tokio::sync::Notify;
 
 pub use self::commands::after;
-use self::server::{Server, Stream, accepted};
+use self::server::{Need, Server, Stream, accepted, is_no_primary};
 use super::{Finish, Sink};
 use crate::{
-    DataSource, DbError, ErrorKind, Result, Window,
+    DataSource, DbError, ErrorKind, ReadsFrom, Result, Window,
     shell::{self, Call, Statement},
+    ways::{Place, Ways},
 };
 
 pub struct Connection {
     server: Arc<Server>,
     /// `None` after a command was cancelled, as its reply may still come.
     stream: Option<Stream>,
+    /// Goes to the primary, if `stream` leads to another server with the same data.
+    writer: Option<Stream>,
+    /// The last change. Others only get it a bit later, and what is read next should have it.
+    changed_at: Option<ChangedAt>,
+    /// Where a command runs now, or did so last.
+    at: Arc<Mutex<Option<Place>>>,
     /// What the server knows this connection by. Everything that runs for it can be stopped with that.
     session: Uuid,
     /// How many transactions there were.
@@ -42,9 +52,16 @@ pub struct Connection {
     notices: Vec<String>,
 }
 
+/// A time in the words of the servers, which they sign.
+struct ChangedAt {
+    operation: Timestamp,
+    cluster: Document,
+}
+
 #[derive(Clone)]
 pub struct Canceller {
     server: Arc<Server>,
+    at: Arc<Mutex<Option<Place>>>,
     session: Uuid,
     cancelled: Arc<Notify>,
 }
@@ -53,7 +70,8 @@ impl Canceller {
     pub async fn cancel(&self) -> Result<()> {
         self.cancelled.notify_waiters();
         // Without this, a server works on until it has something to say and finds nobody there.
-        let mut stream = self.server.connect().await?;
+        let Some(place) = self.at.lock().unwrap().clone() else { return Ok(()) };
+        let mut stream = self.server.connect_to(place).await?;
         if stream.has_sessions {
             stream.exchange(&doc! { "killSessions": [{ "id": self.session }], "$db": "admin" }).await?;
         }
@@ -67,14 +85,16 @@ fn is_internal(database: &str) -> bool {
 }
 
 impl Connection {
-    /// `tunnel` is the local port that leads to the server, if there is one.
-    pub async fn open(source: &DataSource, password: Option<&str>, tunnel: Option<u16>) -> Result<Self> {
-        let server = Arc::new(Server::new(source, password, tunnel).await?);
-        let stream = Some(server.connect().await?);
+    pub async fn open(source: &DataSource, password: Option<&str>, ways: Ways) -> Result<Self> {
+        let server = Arc::new(Server::new(source, password, ways).await?);
+        let stream = Some(server.connect(Need::Reads).await?);
         let only = Some(source.database.trim().to_owned()).filter(|name| !name.is_empty());
         let mut connection = Self {
             server,
             stream,
+            writer: None,
+            changed_at: None,
+            at: Arc::default(),
             session: Uuid::new(),
             transactions: 0,
             transaction: Document::new(),
@@ -96,13 +116,13 @@ impl Connection {
         Ok(connection)
     }
 
-    /// Whether this is one of the servers of a cluster that do not take changes.
-    pub fn only_reads(&self) -> bool {
-        self.stream.as_ref().is_some_and(|stream| stream.is_secondary)
-    }
-
     pub fn canceller(&self) -> Canceller {
-        Canceller { server: self.server.clone(), session: self.session, cancelled: self.cancelled.clone() }
+        Canceller {
+            server: self.server.clone(),
+            at: self.at.clone(),
+            session: self.session,
+            cancelled: self.cancelled.clone(),
+        }
     }
 
     pub async fn ping(&mut self) -> Result<()> {
@@ -141,36 +161,83 @@ impl Connection {
     /// nothing gets around the check for read-only data sources.
     ///
     /// `patience` is for how long this still waits for the reply after it was cancelled.
-    async fn send(&mut self, database: &str, mut command: Document, patience: Duration) -> Result<Document> {
-        if self.read_only && !only_reads(&command) {
-            let name = command.keys().next().cloned().unwrap_or_default();
+    async fn send(&mut self, database: &str, command: Document, patience: Duration) -> Result<Document> {
+        let only_reads = only_reads(&command);
+        let name = command.keys().next().cloned().unwrap_or_default();
+        if self.read_only && !only_reads {
             return Err(DbError::query(format!("{name} can change data, and this data source is read-only")));
         }
-        // It stays away if this does not come to its end.
-        let mut stream = match self.stream.take() {
-            Some(stream) => stream,
-            None => self.server.connect().await?,
-        };
-        command.insert("$db", database);
-        if stream.has_sessions {
-            command.insert("lsid", doc! { "id": self.session });
+        // The list of what runs is that of the server that is read from.
+        let is_change = !self.transaction.is_empty() || !only_reads && name != "killOp";
+        let is_whole = self.transaction.is_empty() || self.transaction.contains_key("startTransaction");
+        let mut can_repeat = is_whole && !self.server.is_direct();
+        loop {
+            // It stays away if this does not come to its end.
+            let mut stream = self.stream_for(is_change).await?;
+            *self.at.lock().unwrap() = Some(stream.place.clone());
+            let mut command = command.clone();
+            command.insert("$db", database);
+            if stream.has_sessions {
+                command.insert("lsid", doc! { "id": self.session });
+            }
+            if !stream.takes_changes || stream.is_router && only_reads && !self.server.reads_from_primary() {
+                let mode = match self.server.reads_from() {
+                    // It is the only one that is there.
+                    ReadsFrom::Primary => ReadsFrom::PrimaryPreferred,
+                    chosen => chosen,
+                };
+                command.insert("$readPreference", doc! { "mode": mode.mode() });
+            }
+            if !is_change && matches!(&*name, "find" | "aggregate" | "count" | "distinct") {
+                self.changed_at.iter().for_each(|changed_at| changed_at.wait_for(&mut command));
+            }
+            command.extend(self.transaction.clone());
+            let mut exchange = Box::pin(stream.exchange(&command));
+            let reply = tokio::select! {
+                reply = &mut exchange => reply?,
+                () = self.cancelled.notified() => tokio::time::timeout(patience, &mut exchange)
+                    .await
+                    .map_err(|_| cancelled())??,
+            };
+            drop(exchange);
+            // Another one is the primary now. This one has done nothing.
+            if is_no_primary(&reply) && can_repeat {
+                can_repeat = false;
+                continue;
+            }
+            // Only the first command of a transaction starts it.
+            self.transaction.remove("startTransaction");
+            if is_change && !self.server.reads_from_primary() {
+                self.changed_at = ChangedAt::of(&reply);
+            }
+            self.keep(stream, is_change);
+            return Ok(reply);
         }
-        if stream.is_secondary {
-            command.insert("$readPreference", doc! { "mode": "primaryPreferred" });
+    }
+
+    /// Takes the connection for a command out of here, or makes a new one.
+    async fn stream_for(&mut self, is_change: bool) -> Result<Stream> {
+        if let Some(stream) = self.stream.take_if(|stream| !is_change || stream.takes_changes) {
+            return Ok(stream);
         }
-        command.extend(self.transaction.clone());
-        // Only the first command of a transaction starts it.
-        self.transaction.remove("startTransaction");
-        let mut exchange = Box::pin(stream.exchange(&command));
-        let reply = tokio::select! {
-            reply = &mut exchange => reply?,
-            () = self.cancelled.notified() => tokio::time::timeout(patience, &mut exchange)
-                .await
-                .map_err(|_| DbError::new(ErrorKind::Cancelled, "Cancelled"))??,
+        if let Some(stream) = self.writer.take_if(|_| is_change) {
+            return Ok(stream);
+        }
+        tokio::select! {
+            stream = self.server.connect(if is_change { Need::Changes } else { Need::Reads }) => stream,
+            () = self.cancelled.notified() => Err(cancelled()),
+        }
+    }
+
+    fn keep(&mut self, stream: Stream, is_change: bool) {
+        let does_for_both = match self.server.fits(Need::Reads, &stream) {
+            Some(false) => self.stream.is_none(),
+            fits => fits.is_some(),
         };
-        drop(exchange);
-        self.stream = Some(stream);
-        Ok(reply)
+        match is_change && !does_for_both {
+            true => self.writer = Some(stream),
+            false => self.stream = Some(stream),
+        }
     }
 
     async fn databases(&mut self) -> Result<Vec<String>> {
@@ -179,6 +246,25 @@ impl Connection {
         let name = |found: &bson::Bson| Some(found.as_document()?.get_str("name").ok()?.to_owned());
         Ok(found.iter().filter_map(name).collect())
     }
+}
+
+impl ChangedAt {
+    fn of(reply: &Document) -> Option<Self> {
+        let cluster = reply.get_document("$clusterTime").ok()?.clone();
+        Some(Self { operation: reply.get_timestamp("operationTime").ok()?, cluster })
+    }
+
+    /// Lets a server only answer once it has the change.
+    fn wait_for(&self, command: &mut Document) {
+        let mut concern = command.get_document("readConcern").cloned().unwrap_or_default();
+        concern.insert("afterClusterTime", self.operation);
+        command.insert("readConcern", concern);
+        command.insert("$clusterTime", self.cluster.clone());
+    }
+}
+
+fn cancelled() -> DbError {
+    DbError::new(ErrorKind::Cancelled, "Cancelled")
 }
 
 /// Whether a statement can change something on the server.

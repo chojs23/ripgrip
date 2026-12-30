@@ -4,7 +4,7 @@
 //! another database tool. Each of them has its own habits, so reading one is lenient. The form of
 //! JDBC is known too, as DataGrip and many servers written in Java use it.
 
-use crate::{DataSource, DbError, Engine, Result, TlsMode};
+use crate::{DataSource, DbError, Engine, MongoLogin, MongoOptions, ReadsFrom, Result, TlsMode};
 
 /// What a URL says that is not part of a data source.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -20,14 +20,20 @@ impl DataSource {
     pub fn url(&self) -> String {
         let user = encode(&self.user, "");
         let is_socket = self.socket().is_some();
-        let host = match self.host.contains(':') {
-            _ if is_socket && self.engine == Engine::Mysql => "localhost".into(),
-            _ if is_socket => encode(&self.host, ""),
-            true => format!("[{}]", self.host),
-            false => self.host.clone(),
+        let in_brackets = |host: &str| if host.contains(':') { format!("[{host}]") } else { host.to_owned() };
+        let several = self.has_several_hosts().then(|| self.hosts().ok()).flatten().map(|hosts| {
+            let hosts = hosts.iter().map(|(host, port)| format!("{}:{port}", in_brackets(host)));
+            hosts.collect::<Vec<_>>().join(",")
+        });
+        let has_ports = several.is_some();
+        let host = match several {
+            Some(hosts) => hosts,
+            None if is_socket && self.engine == Engine::Mysql => "localhost".into(),
+            None if is_socket => encode(&self.host, ""),
+            None => in_brackets(&self.host),
         };
         let place = |scheme: &str| {
-            let has_port = !self.is_cluster && !(is_socket && self.engine == Engine::Mysql);
+            let has_port = !has_ports && !self.is_cluster && !(is_socket && self.engine == Engine::Mysql);
             let port = if has_port { format!(":{}", self.port) } else { String::new() };
             let user = if user.is_empty() { String::new() } else { format!("{user}@") };
             let database = if self.database.is_empty() { String::new() } else { "/".to_owned() + &self.database };
@@ -39,7 +45,14 @@ impl DataSource {
             Engine::Mysql if is_socket => format!("{}?socket={}", place("mysql"), encode(&self.host, "/")),
             Engine::Mysql => place("mysql"),
             Engine::Redis => place(if self.tls.insists() { "rediss" } else { "redis" }),
-            Engine::MongoDb => place(if self.is_cluster { "mongodb+srv" } else { "mongodb" }),
+            Engine::MongoDb => {
+                let place = place(if self.is_cluster { "mongodb+srv" } else { "mongodb" });
+                match self.mongo.for_url() {
+                    options if options.is_empty() => place,
+                    options if self.database.is_empty() => format!("{place}/?{options}"),
+                    options => format!("{place}?{options}"),
+                }
+            }
             Engine::SqlServer => {
                 let option = |name: &str, value: &str| match value {
                     "" => String::new(),
@@ -88,6 +101,8 @@ impl DataSource {
             read.tls = engine.default_tls();
         }
         read.is_cluster = scheme == "mongodb+srv";
+        // Its options are all in the URL, so one that is not there has its default.
+        read.mongo = MongoOptions::default();
         // This also stands for encryption, if no option says something else.
         if read.is_cluster && !self.is_cluster && !read.tls.insists() {
             read.tls = TlsMode::VerifyFull;
@@ -138,12 +153,29 @@ impl DataSource {
         extras.password = password.map(decode);
         let mut hosts = hosts.split(',');
         let (host, port) = host_and_port(hosts.next().unwrap_or_default());
-        extras.unused.extend(hosts.map(str::to_owned));
+        let others: Vec<&str> = hosts.filter(|host| !host.is_empty()).collect();
         self.port = match port {
             Some(port) => port.parse().map_err(|_| DbError::query(format!("{port} is not a port")))?,
             None => self.engine.default_port(),
         };
         (self.host, self.user, self.database) = (decode(host), decode(user), decode(database));
+        match self.engine.has_several_hosts() {
+            true if !others.is_empty() => {
+                // Those without a port have the usual one, which is not always that of the first.
+                let usual = self.engine.default_port();
+                let other = |place: &&str| match host_and_port(place) {
+                    (_, None) if self.port != usual => format!("{place}:{usual}"),
+                    (_, Some(port)) if port == self.port.to_string() => {
+                        place[..place.len() - port.len() - 1].to_owned()
+                    }
+                    _ => (*place).to_owned(),
+                };
+                let first = if self.host.contains(':') { format!("[{}]", self.host) } else { self.host.clone() };
+                self.host = std::iter::once(first).chain(others.iter().map(other)).collect::<Vec<_>>().join(",");
+            }
+            true => {}
+            false => extras.unused.extend(others.into_iter().map(str::to_owned)),
+        }
 
         let options: Vec<(&str, String)> = match is_own_form {
             true => options_of_sql_server(options),
@@ -169,8 +201,10 @@ impl DataSource {
                 "sslrootcert" | "ssl-ca" | "tlscafile" => self.tls_files.ca.clone_from(value),
                 "sslcert" | "ssl-cert" => self.tls_files.certificate.clone_from(value),
                 "sslkey" | "ssl-key" => self.tls_files.key.clone_from(value),
-                // Those who log in are looked for there anyway.
-                "authsource" if *value == "admin" || *value == self.database => {}
+                "tlscertificatekeyfile" if self.engine == Engine::MongoDb => {
+                    (self.tls_files.certificate, self.tls_files.key) = (value.clone(), value.clone());
+                }
+                option if self.engine == Engine::MongoDb && self.mongo.read_option(option, value) => {}
                 option if says_tls(self.engine, option) => {}
                 _ => extras.unused.push((*name).to_owned()),
             }
@@ -187,6 +221,46 @@ impl DataSource {
             self.port = port.parse().map_err(|_| DbError::query(format!("{port} is not a port")))?;
         }
         Ok(())
+    }
+}
+
+impl MongoOptions {
+    fn for_url(&self) -> String {
+        let login_database = match self.login_database.as_str() {
+            "" if self.login.mechanism().is_some() => "$external",
+            database => database,
+        };
+        let reads_from = Some(self.reads_from).filter(|reads_from| *reads_from != ReadsFrom::default());
+        let options = [
+            ("authMechanism", self.login.mechanism().unwrap_or_default()),
+            ("authSource", login_database),
+            ("replicaSet", &self.replica_set),
+            ("readPreference", reads_from.map(ReadsFrom::mode).unwrap_or_default()),
+            ("directConnection", if self.is_direct { "true" } else { "" }),
+        ];
+        let options = options.iter().filter(|(_, value)| !value.is_empty());
+        options.map(|(name, value)| format!("{name}={}", encode(value, ""))).collect::<Vec<_>>().join("&")
+    }
+
+    /// Returns whether this knows the option, whose name is in lower case.
+    fn read_option(&mut self, option: &str, value: &str) -> bool {
+        match option {
+            // This is no database, and says that the server does not know the password.
+            "authsource" if value == "$external" => {}
+            "authsource" => self.login_database = value.to_owned(),
+            "replicaset" => self.replica_set = value.to_owned(),
+            "directconnection" => self.is_direct = value == "true",
+            "authmechanism" => match MongoLogin::ALL.into_iter().find(|login| login.mechanism() == Some(value)) {
+                Some(login) => self.login = login,
+                None => return value.starts_with("SCRAM-") || value == "DEFAULT",
+            },
+            "readpreference" => match ReadsFrom::ALL.into_iter().find(|mode| mode.mode().eq_ignore_ascii_case(value)) {
+                Some(mode) => self.reads_from = mode,
+                None => return false,
+            },
+            _ => return false,
+        }
+        true
     }
 }
 
@@ -280,7 +354,7 @@ fn tls_mode(engine: Engine, options: &[(&str, String)]) -> Option<TlsMode> {
 }
 
 /// An address of the sixth version of IP is in brackets, as it has colons of its own.
-fn host_and_port(text: &str) -> (&str, Option<&str>) {
+pub(crate) fn host_and_port(text: &str) -> (&str, Option<&str>) {
     let (host, rest) = match text.strip_prefix('[').and_then(|text| text.split_once(']')) {
         Some(parts) => parts,
         None => text.split_at(text.find(':').unwrap_or(text.len())),
@@ -369,9 +443,9 @@ mod tests {
         );
         same(
             "mongodb://neo:x@one:27018,two:27018/shop?authSource=admin&replicaSet=rs&tls=true",
-            "MongoDb neo x one:27018 shop",
+            "MongoDb neo x one,two:27018 shop",
             TlsMode::VerifyFull,
-            "two:27018 replicaSet",
+            "",
         );
         same(
             "mongodb+srv://neo:x@cluster0.abcde.mongodb.net/shop?retryWrites=true",
@@ -414,6 +488,9 @@ mod tests {
             "redis://cache:6379/2",
             "mongodb://db:27017/가게",
             "mongodb+srv://neo@cluster0.abcde.mongodb.net/shop",
+            "mongodb://neo@one:27018,[::1]:27018,two:27017/shop?authSource=people&replicaSet=rs",
+            "mongodb://db:27017/?authMechanism=MONGODB-X509&authSource=%24external&readPreference=nearest",
+            "mongodb://neo@db:27017/shop?authMechanism=PLAIN&authSource=%24external&directConnection=true",
             "sqlserver://db:1433;databaseName=shop;user=sa",
             "sqlserver://db:1433;databaseName=R&D 100%;user={a;b}}c}",
             "sqlite:///data/shop.db",

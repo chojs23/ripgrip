@@ -1679,7 +1679,15 @@
     "Edit as Text": "Modifier comme texte",
     "Edit as Table": "Modifier comme tableau",
     "Column {number}": "Colonne {number}",
-    "The file is too large to edit as a table, which takes up to 100 MB": "Le fichier est trop volumineux pour être modifié comme tableau (100 Mo au maximum)"
+    "The file is too large to edit as a table, which takes up to 100 MB": "Le fichier est trop volumineux pour être modifié comme tableau (100 Mo au maximum)",
+    "Login": "Connexion",
+    "Login database": "Base de connexion",
+    "Replica set": "Jeu de réplicas",
+    "Read from": "Lire depuis",
+    "Changes always go to the primary.": "Les modifications vont toujours au serveur primaire.",
+    "Only connect to this host": "Se connecter uniquement à cet hôte",
+    "Otherwise, the server can name others of its replica set, and the primary is used.": "Sinon, le serveur peut en indiquer d'autres de son jeu de réplicas, et le serveur primaire est utilisé.",
+    "Without TLS, everybody on the way to the server can read the password.": "Sans TLS, n'importe qui sur le chemin vers le serveur peut lire le mot de passe."
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "Il n'y a pas de schéma {name}, ou pas de droit de l'utiliser",
@@ -2293,8 +2301,22 @@
     "{table} was not exported: {problem}": "{table} n’a pas été exporté : {problem}",
     "In {table}: {problem}": "Dans {table} : {problem}",
     "{name} is a partition of another table": "{name} est une partition d’une autre table",
-    "The password file {file} is not used, as others can read it. This helps: chmod 600 {file}": "Le fichier de mots de passe {file} n’est pas utilisé, car d’autres peuvent le lire. Solution : chmod 600 {file}",
+    "The password file {file} is not used, as others can read it. This helps: chmod 600 {file}": "Le fichier de mots de passe {file} n'est pas utilisé, car d'autres peuvent le lire. Solution : chmod 600 {file}",
     "The password is from the file {file}": "Le mot de passe provient du fichier {file}",
-    "Windows has no Unix sockets. Write the name of the host instead of a path.": "Windows n’a pas de sockets Unix. Saisir le nom de l’hôte au lieu d’un chemin."
+    "Windows has no Unix sockets. Write the name of the host instead of a path.": "Windows n'a pas de sockets Unix. Saisir le nom de l'hôte au lieu d'un chemin.",
+    "Password": "Mot de passe",
+    "Client certificate": "Certificat client",
+    "LDAP": "LDAP",
+    "Only the primary": "Seulement le primaire",
+    "The primary, if it is there": "Le primaire, s'il est là",
+    "Only a secondary": "Seulement un secondaire",
+    "A secondary, if one is there": "Un secondaire, s'il y en a un",
+    "The first that answers": "Le premier qui répond",
+    "None of the servers is a secondary": "Aucun des serveurs n'est secondaire",
+    "None of the servers takes changes now": "Aucun des serveurs n'accepte de modifications pour le moment",
+    "{name}:{port} does not belong to the replica set {set}": "{name}:{port} ne fait pas partie du jeu de réplicas {set}",
+    "The login with a client certificate needs TLS, and the files of the certificate and its key": "La connexion avec un certificat client nécessite TLS, ainsi que les fichiers du certificat et de sa clé",
+    "The server has no user for this client certificate, or does not trust it": "Le serveur n'a pas d'utilisateur pour ce certificat client, ou ne lui fait pas confiance",
+    "The server has no encryption, and a login with LDAP would show the password to everybody on the way": "Le serveur n'a pas de chiffrement, et une connexion avec LDAP montrerait le mot de passe à tous sur le chemin"
   }
 }

@@ -64,6 +64,10 @@ impl Proxy {
         if source.engine.is_file() || source.ssh.is_some() {
             return false;
         }
+        if source.has_several_hosts() {
+            let is_for = |(host, port)| self.is_for(&DataSource { host, port, ..source.clone() });
+            return source.hosts().is_ok_and(|hosts| hosts.into_iter().any(is_for));
+        }
         let host = match source.engine {
             // That of AWS itself, whose name depends on the region.
             Engine::DynamoDb if source.host.is_empty() => "amazonaws.com",

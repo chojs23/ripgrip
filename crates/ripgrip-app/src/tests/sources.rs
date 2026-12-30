@@ -79,6 +79,29 @@ fn a_socket_needs_no_port_and_no_way_through_the_network() {
 }
 
 #[test]
+fn the_options_of_a_replica_set_are_chosen_or_pasted() {
+    let mut app = Driver::start(tempfile::tempdir().unwrap());
+    app.click("New Data Source");
+    app.click("MongoDB");
+    app.click_field("URL");
+    app.key("secondary-a");
+    app.type_text("mongodb://ada@one:27018,two:27018/shop?replicaSet=rs1&authSource=people");
+    app.click("Options");
+    app.until_label("Replica set");
+    app.click("Read from");
+    app.click("A secondary, if one is there");
+    app.click("Login");
+    app.click("LDAP");
+    app.screenshot("sources replica set");
+    app.click("OK");
+    app.until_role(Role::TreeItem, "shop@one,two");
+    let source = Store::new(app.folder.path()).load_sources().unwrap().remove(0);
+    let options = "authMechanism=PLAIN&authSource=people&replicaSet=rs1&readPreference=secondaryPreferred";
+    assert_eq!(source.url(), format!("mongodb://ada@one:27018,two:27018/shop?{options}"));
+    assert_eq!(source.tls, ripgrip_db::TlsMode::VerifyFull);
+}
+
+#[test]
 fn the_url_of_a_cluster_stays_the_name_of_all_its_servers() {
     let mut app = Driver::start(tempfile::tempdir().unwrap());
     app.click("New Data Source");

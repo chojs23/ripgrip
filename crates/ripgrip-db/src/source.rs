@@ -4,7 +4,10 @@ use ripgrip_sql::Dialect;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{Canceller, ColumnInfo, DbError, ErrorKind, OnChange, Result, Ssh};
+use crate::{
+    Canceller, ColumnInfo, DbError, ErrorKind, MongoOptions, OnChange, Result, Ssh, mongo_options::is_default,
+    source_url::host_and_port,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -230,6 +233,11 @@ impl Engine {
         matches!(self, Engine::Postgres | Engine::Cockroach | Engine::Mysql)
     }
 
+    /// Whether several servers can belong together, and one of them leads to the others.
+    pub fn has_several_hosts(self) -> bool {
+        self == Engine::MongoDb
+    }
+
     /// Whether the times that a session shows depend on its time zone.
     pub fn has_time_zones(self) -> bool {
         self.is_postgres_like() || self == Engine::Mysql
@@ -345,7 +353,7 @@ pub struct DataSource {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub folder: String,
     pub engine: Engine,
-    /// For DynamoDB the URL, or nothing for that of AWS.
+    /// For DynamoDB the URL, or nothing for that of AWS. It can have [several](Self::hosts) names.
     #[serde(default)]
     pub host: String,
     #[serde(default)]
@@ -354,6 +362,8 @@ pub struct DataSource {
     /// then, as each server behind the name has its own.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_cluster: bool,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub mongo: MongoOptions,
     /// For DynamoDB the id of an access key, whose secret is the password.
     #[serde(default)]
     pub user: String,
@@ -474,6 +484,7 @@ impl DataSource {
             host: if engine.is_file() || engine == Engine::DynamoDb { String::new() } else { "localhost".into() },
             port: engine.default_port(),
             is_cluster: false,
+            mongo: MongoOptions::default(),
             user: String::new(),
             aws_profile: String::new(),
             database: String::new(),
@@ -563,9 +574,30 @@ impl DataSource {
     pub fn address(&self) -> String {
         match self.socket() {
             Some(file) => file,
-            None if self.is_cluster => self.host.clone(),
+            None if self.is_cluster || self.has_several_hosts() => self.host.clone(),
             None => format!("{}:{}", self.host, self.port),
         }
+    }
+
+    /// The servers that the host names. For MongoDB that can be several, as in `one,two:27018`, so that it does not
+    /// matter which of them is away. Those without a port have that of the data source.
+    pub fn hosts(&self) -> Result<Vec<(String, u16)>> {
+        if !self.has_several_hosts() {
+            return Ok(vec![(self.host.clone(), self.port)]);
+        }
+        let hosts = self.host.split(',').map(str::trim).filter(|host| !host.is_empty());
+        let place = |host| match host_and_port(host) {
+            (host, None) => Ok((host.to_owned(), self.port)),
+            (host, Some(port)) => {
+                let number = port.parse().ok().filter(|port| *port > 0);
+                Ok((host.to_owned(), number.ok_or_else(|| DbError::query(format!("{port} is not a port")))?))
+            }
+        };
+        hosts.map(place).collect()
+    }
+
+    pub fn has_several_hosts(&self) -> bool {
+        self.engine.has_several_hosts() && !self.is_cluster && self.host.contains(',')
     }
 
     /// The file that leads to a server on this computer, if the host is a path and not a name.

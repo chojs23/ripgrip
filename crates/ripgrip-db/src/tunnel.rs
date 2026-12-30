@@ -118,13 +118,13 @@ impl Ssh {
 
 /// The open tunnels. All sessions on a server share one, and it ends with the last of
 /// them.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Tunnels {
     config_file: Option<PathBuf>,
     askpass: Option<PathBuf>,
-    slots: Mutex<HashMap<Route, Arc<Slot>>>,
+    slots: Arc<Mutex<HashMap<Route, Arc<Slot>>>>,
     /// The fingerprints of new servers that the user has accepted. `ssh` keeps the keys in its known hosts.
-    accepted: Mutex<HashSet<String>>,
+    accepted: Arc<Mutex<HashSet<String>>>,
 }
 
 /// The SSH server, and the database server behind it.
@@ -189,7 +189,7 @@ impl Tunnels {
         let password = password.filter(|password| !password.is_empty());
         let asked = Instant::now();
         let mut last = slot.lock().await;
-        if let Some(tunnel) = last.tunnel.upgrade().filter(|tunnel| !tunnel.worker.is_finished()) {
+        if let Some(tunnel) = last.tunnel.upgrade().filter(|tunnel| tunnel.is_open()) {
             return Ok(Some(tunnel));
         }
         // The login failed while this session was waiting for it. Many servers block a computer
@@ -375,6 +375,10 @@ impl Tunnel {
             #[cfg(windows)]
             _job: None,
         })
+    }
+
+    pub fn is_open(&self) -> bool {
+        !self.worker.is_finished()
     }
 
     /// Adds what `ssh` or the proxy reports to the error of a database driver, which only sees that

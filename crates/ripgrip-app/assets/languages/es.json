@@ -1679,7 +1679,15 @@
     "Edit as Text": "Editar como texto",
     "Edit as Table": "Editar como tabla",
     "Column {number}": "Columna {number}",
-    "The file is too large to edit as a table, which takes up to 100 MB": "El archivo es demasiado grande para editarlo como tabla (máximo 100 MB)"
+    "The file is too large to edit as a table, which takes up to 100 MB": "El archivo es demasiado grande para editarlo como tabla (máximo 100 MB)",
+    "Login": "Inicio de sesión",
+    "Login database": "Base de datos de inicio de sesión",
+    "Replica set": "Conjunto de réplicas",
+    "Read from": "Leer de",
+    "Changes always go to the primary.": "Los cambios siempre van al servidor primario.",
+    "Only connect to this host": "Conectar solo con este host",
+    "Otherwise, the server can name others of its replica set, and the primary is used.": "Si no, el servidor puede indicar otros de su conjunto de réplicas, y se usa el primario.",
+    "Without TLS, everybody on the way to the server can read the password.": "Sin TLS, cualquiera en el camino al servidor puede leer la contraseña."
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "No existe el esquema {name}, o falta el permiso para usarlo",
@@ -2295,6 +2303,20 @@
     "{name} is a partition of another table": "{name} es una partición de otra tabla",
     "The password file {file} is not used, as others can read it. This helps: chmod 600 {file}": "El archivo de contraseñas {file} no se usa, porque otros pueden leerlo. Solución: chmod 600 {file}",
     "The password is from the file {file}": "La contraseña procede del archivo {file}",
-    "Windows has no Unix sockets. Write the name of the host instead of a path.": "Windows no tiene sockets Unix. Escribir el nombre del host en lugar de una ruta."
+    "Windows has no Unix sockets. Write the name of the host instead of a path.": "Windows no tiene sockets Unix. Escribir el nombre del host en lugar de una ruta.",
+    "Password": "Contraseña",
+    "Client certificate": "Certificado de cliente",
+    "LDAP": "LDAP",
+    "Only the primary": "Solo el primario",
+    "The primary, if it is there": "El primario, si está disponible",
+    "Only a secondary": "Solo un secundario",
+    "A secondary, if one is there": "Un secundario, si hay alguno",
+    "The first that answers": "El primero que responda",
+    "None of the servers is a secondary": "Ninguno de los servidores es secundario",
+    "None of the servers takes changes now": "Ninguno de los servidores acepta cambios ahora",
+    "{name}:{port} does not belong to the replica set {set}": "{name}:{port} no pertenece al conjunto de réplicas {set}",
+    "The login with a client certificate needs TLS, and the files of the certificate and its key": "El inicio de sesión con un certificado de cliente necesita TLS y los archivos del certificado y de su clave",
+    "The server has no user for this client certificate, or does not trust it": "El servidor no tiene ningún usuario para este certificado de cliente o no confía en él",
+    "The server has no encryption, and a login with LDAP would show the password to everybody on the way": "El servidor no tiene cifrado, y un inicio de sesión con LDAP mostraría la contraseña a cualquiera en el camino"
   }
 }

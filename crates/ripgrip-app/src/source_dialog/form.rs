@@ -16,7 +16,10 @@ use gpui_kit::{
     div,
     prelude::{FluentBuilder as _, *},
 };
-use ripgrip_db::{Credentials, DataSource, Engine, Result, SourceColor, Ssh, Times, TlsFiles, TlsMode, UrlExtras};
+use ripgrip_db::{
+    Credentials, DataSource, Engine, MongoLogin, MongoOptions, ReadsFrom, Result, SourceColor, Ssh, Times, TlsFiles,
+    TlsMode, UrlExtras,
+};
 
 use super::{Confirmed, ask_about_key, color_name, row};
 use crate::{
@@ -72,6 +75,8 @@ struct Fields {
     time_zone: Entity<InputState>,
     /// The name of the database, or its file, number or region.
     database: Entity<InputState>,
+    login_database: Entity<InputState>,
+    replica_set: Entity<InputState>,
     tls_ca: Entity<InputState>,
     tls_certificate: Entity<InputState>,
     tls_key: Entity<InputState>,
@@ -119,6 +124,8 @@ impl SourceForm {
             aws_profile: field(&source.aws_profile),
             time_zone: field(&source.time_zone),
             database: field(&source.database),
+            login_database: field(&source.mongo.login_database),
+            replica_set: field(&source.mongo.replica_set),
             tls_ca: field(&source.tls_files.ca),
             tls_certificate: field(&source.tls_files.certificate),
             tls_key: field(&source.tls_files.key),
@@ -131,6 +138,8 @@ impl SourceForm {
         for (field, hint) in [
             (&fields.aws_profile, tr!("Default profile")),
             (&fields.time_zone, tr!("Time zone of the server")),
+            (&fields.login_database, tr!("Auto")),
+            (&fields.replica_set, tr!("Optional")),
             (&fields.tls_ca, tr!("Certificates of the system")),
             (&fields.tls_certificate, tr!("Optional")),
             (&fields.ssh_server, "user@host"),
@@ -155,6 +164,8 @@ impl SourceForm {
             &fields.aws_profile,
             &fields.time_zone,
             &fields.database,
+            &fields.login_database,
+            &fields.replica_set,
             &fields.tls_ca,
             &fields.tls_certificate,
             &fields.tls_key,
@@ -262,6 +273,7 @@ impl SourceForm {
             let host = text(&self.fields.host).trim().to_owned();
             // The URL of an IPv6 address needs the brackets, but the name of a server has none.
             let address = host.strip_prefix('[').and_then(|host| host.strip_suffix(']'));
+            let address = address.filter(|address| !address.contains(','));
             source.host = address.map(str::to_owned).unwrap_or(host);
             source.port = text(&self.fields.port).trim().parse().unwrap_or(source.engine.default_port());
             source.user = text(&self.fields.user);
@@ -280,6 +292,15 @@ impl SourceForm {
             let ssh = Ssh::at(&server, port(&self.fields.ssh_port));
             source.ssh = has_ssh.then(|| Ssh { key_file, local_port: port(&self.fields.ssh_local_port), ..ssh });
         }
+        source.mongo = match source.engine {
+            Engine::MongoDb => MongoOptions {
+                login_database: text(&self.fields.login_database).trim().to_owned(),
+                replica_set: text(&self.fields.replica_set).trim().to_owned(),
+                is_direct: source.mongo.is_direct && !source.is_cluster && !source.has_several_hosts(),
+                ..source.mongo
+            },
+            _ => MongoOptions::default(),
+        };
         if source.name.trim().is_empty() || !self.named {
             source.name = source.suggested_name();
         }
@@ -333,7 +354,9 @@ impl SourceForm {
 
     fn port_problem(&self, cx: &App) -> Option<String> {
         let has_port = self.source.engine.default_port() != 0 && !self.source.is_cluster;
-        (has_port && !self.is_whole_socket(cx)).then(|| Self::wrong_port(&self.fields.port, cx)).flatten()
+        let wrong = (has_port && !self.is_whole_socket(cx)).then(|| Self::wrong_port(&self.fields.port, cx)).flatten();
+        // One of several hosts can have a port of its own.
+        wrong.or_else(|| self.settings(cx).hosts().err().map(|error| error.message))
     }
 
     fn ssh_port_problem(&self, cx: &App) -> Option<String> {
@@ -371,7 +394,8 @@ impl SourceForm {
             let DataSource { host, port, database, tls, .. } = DataSource::new(engine);
             let isolation = self.source.isolation.filter(|level| engine.isolations().contains(level));
             let (is_cluster, old) = (false, self.settings(cx));
-            let source = DataSource { engine, host, port, database, tls, isolation, is_cluster, ..old };
+            let mongo = MongoOptions::default();
+            let source = DataSource { engine, host, port, database, tls, isolation, is_cluster, mongo, ..old };
             self.fill(source, window, cx);
             self.changed(window, cx);
         }
@@ -380,10 +404,20 @@ impl SourceForm {
     fn set_cluster(&mut self, is_cluster: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.source.is_cluster = is_cluster;
         // Nobody runs such a cluster without encryption.
-        if is_cluster && !self.source.tls.insists() {
+        self.wants_tls(is_cluster);
+        self.changed(window, cx);
+    }
+
+    fn set_login(&mut self, login: MongoLogin, window: &mut Window, cx: &mut Context<Self>) {
+        self.source.mongo.login = login;
+        self.wants_tls(login.wants_tls());
+        self.changed(window, cx);
+    }
+
+    fn wants_tls(&mut self, is_needed: bool) {
+        if is_needed && !self.source.tls.insists() {
             self.source.tls = TlsMode::VerifyFull;
         }
-        self.changed(window, cx);
     }
 
     /// Shows another place, but keeps the name and the options.
@@ -394,6 +428,8 @@ impl SourceForm {
             (&fields.port, source.port.to_string()),
             (&fields.user, source.user.clone()),
             (&fields.database, source.database.clone()),
+            (&fields.login_database, source.mongo.login_database.clone()),
+            (&fields.replica_set, source.mongo.replica_set.clone()),
             (&fields.tls_ca, source.tls_files.ca.clone()),
             (&fields.tls_certificate, source.tls_files.certificate.clone()),
             (&fields.tls_key, source.tls_files.key.clone()),
@@ -559,11 +595,11 @@ JOIN crm.customers c ON c.id = o.customer_id";
                     .label(tr!("The name of a cluster (mongodb+srv)"))
                     .checked(is_cluster)
                     .on_change(cx.listener(|form, on: &bool, window, cx| form.set_cluster(*on, window, cx)));
+                let has_password = self.source.mongo.login != MongoLogin::X509;
                 rows.child(row(tr!("Host"), with_port(host, port)))
                     .when(self.source.engine == Engine::MongoDb, |rows| rows.child(row("", cluster)))
                     .child(input(tr!("User"), &fields.user))
-                    .child(input(tr!("Password"), &fields.password))
-                    .child(save)
+                    .when(has_password, |rows| rows.child(input(tr!("Password"), &fields.password)).child(save))
                     .child(input(tr!("Database"), &fields.database))
                     .children(self.url_row(cx))
             }
@@ -710,6 +746,7 @@ JOIN crm.customers c ON c.id = o.customer_id";
             .gap(dp(8.))
             .child(row("", read_only))
             .when(!self.source.read_only, |rows| rows.child(row("", asks)))
+            .when(engine == Engine::MongoDb, |rows| rows.children(self.mongo_options(cx)))
             .when(engine.is_relational(), |rows| {
                 let explained = tr!("With Tx: Manual, changes only stay after a commit");
                 rows.child(row(tr!("Transactions"), with_help(mode, explained, cx)))
@@ -728,6 +765,53 @@ JOIN crm.customers c ON c.id = o.customer_id";
             })
             .when(engine.has_time_zones(), |rows| rows.child(input(tr!("Time zone"), &fields.time_zone)))
             .when(engine.is_relational(), |rows| rows.child(lines(tr!("Startup SQL"), &self.startup)))
+    }
+
+    fn mongo_options(&self, cx: &Context<Self>) -> Vec<Div> {
+        let (fields, options) = (&self.fields, &self.source.mongo);
+        let set_login = {
+            let form = cx.weak_entity();
+            move |login, window: &mut Window, cx: &mut App| {
+                let _ = form.update(cx, |form, cx| form.set_login(login, window, cx));
+            }
+        };
+        let label = |login: MongoLogin| language::message(login.label()).into_owned().into();
+        let login = choice(tr!("Login"), MongoLogin::ALL, options.login, label, set_login);
+        let set_reads_from = {
+            let form = cx.weak_entity();
+            move |reads_from, window: &mut Window, cx: &mut App| {
+                let _ = form.update(cx, |form, cx| {
+                    form.source.mongo.reads_from = reads_from;
+                    form.changed(window, cx);
+                });
+            }
+        };
+        let label = |reads_from: ReadsFrom| language::message(reads_from.label()).into_owned().into();
+        let reads_from = choice(tr!("Read from"), ReadsFrom::ALL, options.reads_from, label, set_reads_from);
+        let direct = Checkbox::new("direct").label(tr!("Only connect to this host")).checked(options.is_direct);
+        let direct = direct.on_change(cx.listener(|form, direct: &bool, window, cx| {
+            form.source.mongo.is_direct = *direct;
+            form.changed(window, cx);
+        }));
+
+        let mut rows = vec![row(tr!("Login"), login)];
+        if options.login == MongoLogin::Ldap && !self.source.tls.insists() {
+            let warning = tr!("Without TLS, everybody on the way to the server can read the password.");
+            let warning = icon_label(IconName::TriangleAlert, warning, palette(cx).warning);
+            rows.push(row("", div().text_size(SMALL_TEXT).child(warning)));
+        }
+        if options.login != MongoLogin::X509 {
+            rows.push(input(tr!("Login database"), &fields.login_database));
+        }
+        rows.push(input(tr!("Replica set"), &fields.replica_set));
+        let explained = tr!("Changes always go to the primary.");
+        rows.push(row(tr!("Read from"), with_help(reads_from, explained, cx)));
+        let settings = self.settings(cx);
+        if !settings.is_cluster && !settings.has_several_hosts() {
+            let explained = tr!("Otherwise, the server can name others of its replica set, and the primary is used.");
+            rows.push(row("", with_help(direct, explained, cx)));
+        }
+        rows
     }
 
     /// One of the [`Times`]. `None` is always there.
@@ -893,6 +977,7 @@ fn host_hint(engine: Engine) -> &'static str {
         Engine::SqlServer => "localhost\\SQLEXPRESS",
         Engine::Postgres | Engine::Cockroach if cfg!(unix) => "localhost, /tmp",
         Engine::Mysql if cfg!(unix) => "localhost, /tmp/mysql.sock",
+        Engine::MongoDb => "db1.example.com,db2.example.com",
         _ => "",
     }
 }

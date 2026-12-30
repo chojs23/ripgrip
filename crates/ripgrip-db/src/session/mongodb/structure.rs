@@ -1,5 +1,7 @@
 //! The databases, their collections, and what the documents in those look like.
 
+use std::sync::Arc;
+
 use bson::{Bson, Document, doc};
 use futures_util::{StreamExt as _, stream};
 
@@ -97,6 +99,9 @@ impl Connection {
         Self {
             server: self.server.clone(),
             stream: None,
+            writer: None,
+            changed_at: None,
+            at: Arc::default(),
             session: bson::Uuid::new(),
             transactions: 0,
             transaction: Document::new(),

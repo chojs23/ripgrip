@@ -1679,7 +1679,15 @@
     "Edit as Text": "텍스트로 편집",
     "Edit as Table": "표로 편집",
     "Column {number}": "컬럼 {number}",
-    "The file is too large to edit as a table, which takes up to 100 MB": "표로 편집하기에는 파일이 너무 큽니다 (최대 100 MB)"
+    "The file is too large to edit as a table, which takes up to 100 MB": "표로 편집하기에는 파일이 너무 큽니다 (최대 100 MB)",
+    "Login": "로그인 방법",
+    "Login database": "로그인 데이터베이스",
+    "Replica set": "복제본 세트",
+    "Read from": "읽을 서버",
+    "Changes always go to the primary.": "변경 사항은 항상 기본 서버로 갑니다.",
+    "Only connect to this host": "이 호스트에만 연결",
+    "Otherwise, the server can name others of its replica set, and the primary is used.": "끄면 서버가 알려 주는 같은 복제본 세트의 서버 중 기본 서버를 사용합니다.",
+    "Without TLS, everybody on the way to the server can read the password.": "TLS가 없으면 서버까지 가는 길에서 누구나 비밀번호를 읽을 수 있습니다."
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "{name} 스키마가 없거나 사용할 권한이 없습니다",
@@ -2295,6 +2303,20 @@
     "{name} is a partition of another table": "{name}은(는) 다른 테이블의 파티션입니다",
     "The password file {file} is not used, as others can read it. This helps: chmod 600 {file}": "다른 사용자도 읽을 수 있어서 비밀번호 파일 {file}을(를) 사용하지 않습니다. 해결 방법: chmod 600 {file}",
     "The password is from the file {file}": "비밀번호는 {file} 파일에서 가져왔습니다",
-    "Windows has no Unix sockets. Write the name of the host instead of a path.": "Windows에는 Unix 소켓이 없습니다. 경로 대신 호스트 이름을 입력하세요."
+    "Windows has no Unix sockets. Write the name of the host instead of a path.": "Windows에는 Unix 소켓이 없습니다. 경로 대신 호스트 이름을 입력하세요.",
+    "Password": "비밀번호",
+    "Client certificate": "클라이언트 인증서",
+    "LDAP": "LDAP",
+    "Only the primary": "기본 서버만",
+    "The primary, if it is there": "기본 서버 (없으면 보조 서버)",
+    "Only a secondary": "보조 서버만",
+    "A secondary, if one is there": "보조 서버 (없으면 기본 서버)",
+    "The first that answers": "먼저 응답하는 서버",
+    "None of the servers is a secondary": "보조 서버가 없습니다",
+    "None of the servers takes changes now": "지금 변경을 받는 서버가 없습니다",
+    "{name}:{port} does not belong to the replica set {set}": "{name}:{port}은(는) 복제본 세트 {set}에 속한 서버가 아닙니다",
+    "The login with a client certificate needs TLS, and the files of the certificate and its key": "클라이언트 인증서로 로그인하려면 TLS와 인증서 파일, 키 파일이 필요합니다",
+    "The server has no user for this client certificate, or does not trust it": "서버에 이 클라이언트 인증서에 해당하는 사용자가 없거나, 서버가 인증서를 신뢰하지 않습니다",
+    "The server has no encryption, and a login with LDAP would show the password to everybody on the way": "서버에 암호화가 없어서, LDAP로 로그인하면 중간에서 누구나 비밀번호를 볼 수 있습니다"
   }
 }

@@ -46,7 +46,7 @@ use crate::{
     catalog::{self, Assembler, CatalogQueries, Scope, Wanted, text},
     change,
     channels::Heard,
-    cluster, design,
+    design,
     documents::DocumentImport,
     edit::{self, Edits, OutdatedCell},
     import::{self, BATCH_BYTES, BATCH_ROWS, Import},
@@ -64,6 +64,7 @@ use crate::{
     stream_groups::StreamGroups,
     tls,
     tunnel::{Tunnel, Tunnels},
+    ways::Ways,
 };
 
 /// Receives the rows of a statement as they arrive.
@@ -249,14 +250,15 @@ impl Session {
         credentials: &Credentials,
         tunnels: &Tunnels,
     ) -> Result<Self> {
-        if source.is_cluster {
-            let servers = cluster::servers(&source.host).await?;
-            return Self::connect_to_one(servers, proxy, source, credentials, tunnels).await;
-        }
         let source = source.to_connect()?;
         let source = &*source;
+        let ways = Ways::new(source, credentials, proxy, tunnels);
         let proxy = proxy.filter(|login| login.proxy.is_for(source));
-        let tunnel = tunnels.way_to(source, credentials, proxy).await?;
+        let tunnel = match source.engine.has_several_hosts() {
+            // Each server gets its own once it is known.
+            true => None,
+            false => tunnels.way_to(source, credentials, proxy).await?,
+        };
         let password = credentials.get(Secret::Password);
         let port = tunnel.as_ref().map(|tunnel| tunnel.port);
         let driver = match source.engine {
@@ -273,7 +275,7 @@ impl Session {
                 mssql::Connection::open(source, password, port).await.map(Box::new).map(Driver::SqlServer)
             }
             Engine::MongoDb => {
-                mongodb::Connection::open(source, password, port).await.map(Box::new).map(Driver::MongoDb)
+                mongodb::Connection::open(source, password, ways).await.map(Box::new).map(Driver::MongoDb)
             }
         };
         let driver = match (driver.map_err(|error| tls::explain(error, source)), &tunnel) {
@@ -295,33 +297,6 @@ impl Session {
         }
         session.home_schema = session.first_schema(source).await?;
         Ok(session)
-    }
-
-    /// Connects to the server of a cluster that takes changes, or to another one if that is not there.
-    async fn connect_to_one(
-        servers: Vec<(String, u16)>,
-        proxy: Option<&ProxyLogin>,
-        source: &DataSource,
-        credentials: &Credentials,
-        tunnels: &Tunnels,
-    ) -> Result<Self> {
-        let (mut reader, mut problem) = (None, None);
-        for (host, port) in servers {
-            let server = DataSource { host, port, is_cluster: false, ..source.clone() };
-            match Box::pin(Self::connect_through(proxy, &server, credentials, tunnels)).await {
-                Ok(session) if matches!(&session.driver, Driver::MongoDb(connection) if connection.only_reads()) => {
-                    reader.get_or_insert(session);
-                }
-                Ok(session) => return Ok(session),
-                // The others have the same users, and too many wrong passwords can lock one out.
-                Err(error) if error.kind == ErrorKind::Auth => return Err(error),
-                Err(error) => {
-                    problem.get_or_insert(error);
-                }
-            }
-        }
-        let nobody = || DbError::new(ErrorKind::Connection, format!("The cluster {} has no servers", source.host));
-        reader.ok_or_else(|| problem.unwrap_or_else(nobody))
     }
 
     /// For queries over the tables of several data sources.

@@ -2,11 +2,20 @@
 //!
 //! Every message is a document with a command, and one comes back. There is a library for all of
 //! this, but it keeps many connections in the background, and none of them can be told to stop.
+//!
+//! Several servers can have the same data, as a replica set. One of them takes the changes, the primary. If it is
+//! gone, the others choose a new one, so each connection looks for the right one again.
 
-use std::{io, sync::Arc, time::Duration};
+use std::{
+    collections::{HashSet, VecDeque},
+    io,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use base64::prelude::{BASE64_STANDARD, Engine as _};
 use bson::{Bson, Document, doc, spec::BinarySubtype};
+use futures_util::{StreamExt as _, stream::FuturesUnordered};
 use md5::{Digest as _, Md5};
 use ring::{
     digest, hmac, pbkdf2,
@@ -16,53 +25,90 @@ use rustls::{ClientConfig, pki_types::ServerName};
 use tokio::{
     io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _, BufReader},
     net::TcpStream,
-    time::timeout,
+    time::{Instant, sleep, timeout},
 };
 use tokio_rustls::TlsConnector;
 
 use super::super::{connection_error, patience};
-use crate::{DataSource, DbError, ErrorKind, Result, TlsMode, tls::Tls};
+use crate::{
+    DataSource, DbError, ErrorKind, MongoLogin, MongoOptions, ReadsFrom, Result, TlsMode, cluster,
+    tls::Tls,
+    ways::{Place, Way, Ways},
+};
 
 /// The number of the only kind of message that is left.
 const OP_MSG: i32 = 2013;
 const HEADER: usize = 16;
 /// A document has up to 16 MB, and a reply can have a few more bytes around it.
 const LARGEST_MESSAGE: usize = 64 << 20;
+/// A server that is gone may never answer. After this time, the next one is asked as well.
+const HEAD_START: Duration = Duration::from_millis(500);
+/// So long, one that is better than nothing waits for a better one.
+const SPARE_TIME: Duration = Duration::from_secs(3);
+/// The servers need up to 10 s to notice that the primary is gone, and a moment to choose a new one.
+const ELECTION: Duration = Duration::from_secs(15);
 
-/// What it takes to connect again.
+/// What it takes to connect again, to the same server or to another one with the same data.
 pub struct Server {
-    host: String,
-    port: u16,
+    ways: Ways,
+    /// Those that the user has named.
+    seeds: Vec<Place>,
+    /// Those that the servers have named. The one that was good the last time is the first.
+    known: Mutex<Vec<Place>>,
     tls: Option<TlsConnector>,
     /// A server without encryption is fine too.
     can_be_plain: bool,
     user: String,
     password: String,
-    /// The database that knows the user, if it is not `admin`.
+    /// The database that can know the user as well, if `admin` does not.
     database: String,
-    /// Whether other servers can be reached by the names that they have for each other.
-    follows: bool,
+    options: MongoOptions,
     time_to_connect: Duration,
+}
+
+/// What a connection is for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Need {
+    Reads,
+    Changes,
 }
 
 /// A server that somebody is logged in to.
 pub struct Stream {
     wire: BufReader<Box<dyn Wire>>,
     messages: i32,
-    /// It is one of several with the same data, and not the one that takes changes. Reading from it has
-    /// to be asked for.
-    pub is_secondary: bool,
+    pub place: Place,
+    is_encrypted: bool,
+    /// All others only have a copy, and reading from them has to be asked for.
+    pub takes_changes: bool,
+    is_secondary: bool,
+    /// It belongs to no others, or passes everything on to the right one.
+    is_alone: bool,
+    pub is_router: bool,
+    /// Those that it belongs to, with the primary as the first.
+    others: Vec<Place>,
     /// Only servers that belong together have them, also if there is just one.
     pub has_transactions: bool,
     pub has_sessions: bool,
+}
+
+/// What came out when all servers were asked.
+enum Search {
+    Found(Stream),
+    /// They answer, but none of them does now.
+    Nobody(DbError),
 }
 
 trait Wire: AsyncRead + AsyncWrite + Unpin + Send + Sync {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send + Sync> Wire for T {}
 
 impl Server {
-    /// `tunnel` is the local port that leads to the server, if there is one.
-    pub async fn new(source: &DataSource, password: Option<&str>, tunnel: Option<u16>) -> Result<Self> {
+    pub async fn new(source: &DataSource, password: Option<&str>, ways: Ways) -> Result<Self> {
+        let options = source.mongo.clone();
+        if options.login == MongoLogin::X509 && !(source.tls.insists() && has_certificate(source)) {
+            let problem = "The login with a client certificate needs TLS, and the files of the certificate and its key";
+            return Err(connection_error(problem));
+        }
         let tls = match source.tls {
             TlsMode::Disable => None,
             _ => {
@@ -70,62 +116,169 @@ impl Server {
                 Some(TlsConnector::from(Arc::new(config)))
             }
         };
+        let seeds = if source.is_cluster { cluster::servers(&source.host).await? } else { source.hosts()? };
+        if seeds.is_empty() {
+            return Err(connection_error(format!("The cluster {} has no servers", source.host)));
+        }
         Ok(Self {
-            host: source.host.clone(),
-            port: tunnel.unwrap_or(source.port),
+            ways,
+            seeds,
+            known: Mutex::default(),
             tls,
             can_be_plain: matches!(source.tls, TlsMode::Prefer | TlsMode::Disable),
             user: source.user.clone(),
             password: password.unwrap_or_default().to_owned(),
             database: source.database.clone(),
-            follows: tunnel.is_none(),
+            options,
             time_to_connect: source.times.to_connect(patience::ANSWER_TIME),
         })
     }
 
-    /// The address to connect to, which is another one behind a tunnel.
-    fn address(&self) -> &str {
-        if self.follows { &self.host } else { "127.0.0.1" }
+    pub fn reads_from(&self) -> ReadsFrom {
+        self.options.reads_from
     }
 
-    pub async fn connect(&self) -> Result<Stream> {
-        let (stream, primary) = self.connect_to(self.address(), &self.host, self.port).await?;
-        // Any of the servers can be the one that takes changes, and that can be another one tomorrow.
-        let Some((host, port)) = primary.filter(|_| self.follows) else { return Ok(stream) };
-        // They may have names for each other that mean nothing here. To read, this one is good enough.
-        Ok(self.connect_to(&host, &host, port).await.map_or(stream, |(primary, _)| primary))
+    /// Whether everything stays with one server.
+    pub fn is_direct(&self) -> bool {
+        self.options.is_direct
     }
 
-    /// Also returns where the server is that takes changes, if this one does not.
-    async fn connect_to(&self, address: &str, name: &str, port: u16) -> Result<(Stream, Option<(String, u16)>)> {
-        let connecting = async {
-            let (mut stream, hello) = match self.greet(address, name, port, self.tls.as_ref()).await {
-                Err(_) if self.tls.is_some() && self.can_be_plain => self.greet(address, name, port, None).await?,
-                greeted => greeted?,
-            };
-            if !self.user.is_empty() {
-                self.log_in(&mut stream, &hello).await?;
+    /// Whether what is read comes from the server that also takes the changes, if that is there.
+    pub fn reads_from_primary(&self) -> bool {
+        self.is_direct() || matches!(self.reads_from(), ReadsFrom::Primary | ReadsFrom::PrimaryPreferred)
+    }
+
+    /// Finds the right server and logs in. For changes, this waits while the servers choose a new primary.
+    pub async fn connect(&self, need: Need) -> Result<Stream> {
+        let start = Instant::now();
+        loop {
+            match self.search(need).await? {
+                Search::Found(mut stream) => {
+                    self.log_in(&mut stream).await?;
+                    let mut known = vec![stream.place.clone()];
+                    known.append(&mut stream.others);
+                    *self.known.lock().unwrap() = known;
+                    return Ok(stream);
+                }
+                Search::Nobody(problem) if need == Need::Reads || start.elapsed() > ELECTION => return Err(problem),
+                Search::Nobody(_) => sleep(HEAD_START).await,
             }
-            let primary = hello.get_str("primary").ok().filter(|_| stream.is_secondary);
-            let primary = primary.and_then(|primary| {
-                let (host, port) = primary.rsplit_once(':')?;
-                Some((host.to_owned(), port.parse().ok()?))
-            });
-            Ok((stream, primary))
-        };
-        timeout(self.time_to_connect, connecting)
-            .await
-            .unwrap_or_else(|_| Err(connection_error(format!("{name}:{port} does not answer"))))
+        }
     }
 
-    async fn greet(
-        &self,
-        address: &str,
-        name: &str,
-        port: u16,
-        tls: Option<&TlsConnector>,
-    ) -> Result<(Stream, Document)> {
-        let socket = TcpStream::connect((address, port)).await.map_err(|error| {
+    /// Connects to one server, whatever it is.
+    pub async fn connect_to(&self, place: Place) -> Result<Stream> {
+        let mut stream = self.ask(place).await?;
+        self.log_in(&mut stream).await?;
+        Ok(stream)
+    }
+
+    /// Asks one server after the other. Each can name more of them, and which one is the primary.
+    async fn search(&self, need: Need) -> Result<Search> {
+        let known = self.known.lock().unwrap().clone();
+        let mut waiting: VecDeque<Place> = known.into_iter().chain(self.seeds.iter().cloned()).collect();
+        if self.is_direct() {
+            waiting = self.seeds.first().cloned().into_iter().collect();
+        }
+        let mut asked = HashSet::new();
+        let mut asking = FuturesUnordered::new();
+        let (mut spare, mut answers, mut problem) = (None, 0, None);
+        let start = Instant::now();
+        if need == Need::Reads && self.reads_from() == ReadsFrom::Nearest {
+            asked.extend(waiting.iter().cloned());
+            asking.extend(waiting.drain(..).map(|place| self.ask(place)));
+        }
+        loop {
+            let mut next = || std::iter::from_fn(|| waiting.pop_front()).find(|place| asked.insert(place.clone()));
+            if asking.is_empty() {
+                let Some(place) = next() else { break };
+                asking.push(self.ask(place));
+            }
+            let answer = tokio::select! {
+                Some(answer) = asking.next() => answer,
+                () = sleep(HEAD_START) => {
+                    if spare.is_some() && start.elapsed() > SPARE_TIME {
+                        break;
+                    }
+                    asking.extend(next().map(|place| self.ask(place)));
+                    continue;
+                }
+            };
+            match answer {
+                Ok(stream) => {
+                    answers += 1;
+                    if !self.is_direct() {
+                        stream.others.iter().rev().for_each(|other| waiting.push_front(other.clone()));
+                    }
+                    match self.fits(need, &stream) {
+                        Some(true) => return Ok(Search::Found(stream)),
+                        Some(false) => {
+                            spare.get_or_insert(stream);
+                        }
+                        None => {}
+                    }
+                }
+                // The way to the others has the same login, and too many wrong passwords can lock somebody out.
+                Err(error) if matches!(error.kind, ErrorKind::SshAuth | ErrorKind::SshHost) => return Err(error),
+                Err(error) => {
+                    problem.get_or_insert(error);
+                }
+            }
+        }
+        if let Some(spare) = spare {
+            return Ok(Search::Found(spare));
+        }
+        let missing = match need {
+            Need::Reads if self.reads_from() == ReadsFrom::Secondary => "None of the servers is a secondary",
+            _ => "None of the servers takes changes now",
+        };
+        match problem {
+            Some(problem) if answers == 0 => Err(problem),
+            Some(problem) => Ok(Search::Nobody(connection_error(format!("{missing}\n{}", problem.message)))),
+            None => Ok(Search::Nobody(connection_error(missing))),
+        }
+    }
+
+    /// Whether a server is the right one. `Some(false)` stands for one that is better than nothing.
+    pub fn fits(&self, need: Need, stream: &Stream) -> Option<bool> {
+        if self.is_direct() || stream.is_alone {
+            return Some(true);
+        }
+        let (primary, secondary) = match (need, self.reads_from()) {
+            (Need::Changes, _) | (_, ReadsFrom::Primary) => (Some(true), None),
+            (_, ReadsFrom::PrimaryPreferred) => (Some(true), Some(false)),
+            (_, ReadsFrom::SecondaryPreferred) => (Some(false), Some(true)),
+            (_, ReadsFrom::Secondary) => (None, Some(true)),
+            (_, ReadsFrom::Nearest) => (Some(true), Some(true)),
+        };
+        match (stream.takes_changes, stream.is_secondary) {
+            (true, _) => primary,
+            (_, true) => secondary,
+            // It only votes, or it is still starting.
+            _ => None,
+        }
+    }
+
+    async fn ask(&self, place: Place) -> Result<Stream> {
+        // A tunnel has a time limit of its own, as somebody may have to touch a key for it.
+        let way = self.ways.to(&place).await?;
+        let asking = async {
+            let stream = match self.greet(&way, &place, self.tls.as_ref()).await {
+                Err(_) if self.tls.is_some() && self.can_be_plain => self.greet(&way, &place, None).await,
+                greeted => greeted,
+            };
+            match stream {
+                Err(error) => Err(way.explain(error).await),
+                stream => stream,
+            }
+        };
+        let silence = || Err(connection_error(format!("{}:{} does not answer", place.0, place.1)));
+        timeout(self.time_to_connect, asking).await.unwrap_or_else(|_| silence())
+    }
+
+    async fn greet(&self, way: &Way, place: &Place, tls: Option<&TlsConnector>) -> Result<Stream> {
+        let name = &place.0;
+        let socket = TcpStream::connect((way.address.as_str(), way.port)).await.map_err(|error| {
             // Such a name is only good for a question to the name server, and not for a connection.
             let is_cluster = name.ends_with(".mongodb.net") && !name.contains("-shard-");
             match error.kind() {
@@ -140,16 +293,21 @@ impl Server {
         patience::watch(&socket);
         let wire: Box<dyn Wire> = match tls {
             Some(connector) => {
-                let host = name;
-                let name = ServerName::try_from(host.to_owned()).map_err(connection_error)?;
-                Box::new(connector.connect(name, socket).await.map_err(|error| no_way_in(host, &error))?)
+                let host = ServerName::try_from(name.to_owned()).map_err(connection_error)?;
+                Box::new(connector.connect(host, socket).await.map_err(|error| no_way_in(name, &error))?)
             }
             None => Box::new(socket),
         };
         let mut stream = Stream {
             wire: BufReader::new(wire),
             messages: 0,
+            place: place.clone(),
+            is_encrypted: tls.is_some(),
+            takes_changes: false,
             is_secondary: false,
+            is_alone: false,
+            is_router: false,
+            others: Vec::new(),
             has_transactions: false,
             has_sessions: false,
         };
@@ -158,10 +316,7 @@ impl Server {
             "driver": { "name": "ripgrip", "version": env!("CARGO_PKG_VERSION") },
             "os": { "type": std::env::consts::OS },
         };
-        let mut hello = doc! { "hello": 1, "client": client.clone(), "$db": "admin" };
-        if !self.user.is_empty() {
-            hello.insert("saslSupportedMechs", format!("admin.{}", self.user));
-        }
+        let hello = doc! { "hello": 1, "client": client.clone(), "$db": "admin" };
         let mut found = stream.exchange(&hello).await?;
         // The word is newer than some servers.
         if found.get_str("codeName").is_ok_and(|code| code == "CommandNotFound") {
@@ -169,24 +324,53 @@ impl Server {
         }
         let found = accepted(found)?;
         let is = |name: &str| found.get_bool(name).unwrap_or_default();
-        let is_router = found.get_str("msg").is_ok_and(|text| text == "isdbgrid");
-        stream.is_secondary = !is("isWritablePrimary") && !is("ismaster");
+        let set = found.get_str("setName").ok();
+        let wanted = self.options.replica_set.as_str();
+        if !wanted.is_empty() && set != Some(wanted) {
+            let (name, port) = place;
+            return Err(connection_error(format!("{name}:{port} does not belong to the replica set {wanted}")));
+        }
+        stream.takes_changes = is("isWritablePrimary") || is("ismaster");
+        stream.is_secondary = is("secondary");
+        stream.is_router = found.get_str("msg").is_ok_and(|text| text == "isdbgrid");
+        stream.is_alone = stream.is_router || set.is_none();
         stream.has_sessions = found.contains_key("logicalSessionTimeoutMinutes");
-        stream.has_transactions = stream.has_sessions && (is_router || found.contains_key("setName"));
-        Ok((stream, found))
+        stream.has_transactions = stream.has_sessions && (stream.is_router || set.is_some());
+        let others = ["hosts", "passives"].iter().filter_map(|list| found.get_array(*list).ok()).flatten();
+        let others = found.get("primary").into_iter().chain(others).filter_map(|place| {
+            let (host, port) = place.as_str()?.rsplit_once(':')?;
+            Some((host.trim_matches(['[', ']']).to_owned(), port.parse().ok()?))
+        });
+        stream.others = others.collect();
+        Ok(stream)
     }
 
-    async fn log_in(&self, stream: &mut Stream, hello: &Document) -> Result<()> {
-        let knows = |name: &str| {
-            let known = hello.get_array("saslSupportedMechs");
-            known.is_ok_and(|known| known.iter().any(|known| known.as_str() == Some(name)))
+    async fn log_in(&self, stream: &mut Stream) -> Result<()> {
+        let logging_in = async {
+            match self.options.login {
+                MongoLogin::Password if self.user.is_empty() => Ok(()),
+                MongoLogin::Password => self.log_in_with_password(stream).await,
+                MongoLogin::X509 => self.show_certificate(stream).await,
+                MongoLogin::Ldap => self.send_password(stream).await,
+            }
         };
+        let silence = || Err(connection_error("The server does not answer any more"));
+        timeout(self.time_to_connect, logging_in).await.unwrap_or_else(|_| silence())
+    }
+
+    async fn log_in_with_password(&self, stream: &mut Stream) -> Result<()> {
+        let wanted = self.options.login_database.as_str();
+        let database = if wanted.is_empty() { "admin" } else { wanted };
+        let known = doc! { "hello": 1, "saslSupportedMechs": format!("{database}.{}", self.user), "$db": "admin" };
+        let known = stream.exchange(&known).await?;
+        let known = known.get_array("saslSupportedMechs").cloned().unwrap_or_default();
         // A server says nothing about users that it does not know, and older ones never do.
-        let hash = if knows("SCRAM-SHA-256") { Hash::Sha256 } else { Hash::Sha1 };
-        let first = self.prove(stream, "admin", hash).await;
+        let is_new = known.iter().any(|known| known.as_str() == Some("SCRAM-SHA-256"));
+        let first = self.prove(stream, database, if is_new { Hash::Sha256 } else { Hash::Sha1 }).await;
         // A user can also belong to the database that it is for.
         let refused = |error: &DbError| error.kind == ErrorKind::Auth;
-        if first.as_ref().is_err_and(refused) && !matches!(self.database.as_str(), "" | "admin") {
+        let has_other = wanted.is_empty() && !matches!(self.database.as_str(), "" | "admin");
+        if first.as_ref().is_err_and(refused) && has_other {
             for hash in [Hash::Sha256, Hash::Sha1] {
                 if self.prove(stream, &self.database, hash).await.is_ok() {
                     return Ok(());
@@ -194,6 +378,40 @@ impl Server {
             }
         }
         first
+    }
+
+    /// The server has seen the certificate already. This only says that it is meant as a login.
+    async fn show_certificate(&self, stream: &mut Stream) -> Result<()> {
+        let mut login = doc! { "authenticate": 1, "mechanism": "MONGODB-X509", "$db": "$external" };
+        if !self.user.is_empty() {
+            login.insert("user", &self.user);
+        }
+        let refused = |error: DbError| match error.kind {
+            // Another password would not help.
+            ErrorKind::Auth => connection_error(format!(
+                "The server has no user for this client certificate, or does not trust it\n{}",
+                error.message
+            )),
+            _ => error,
+        };
+        accepted(stream.exchange(&login).await?).map(|_| ()).map_err(refused)
+    }
+
+    async fn send_password(&self, stream: &mut Stream) -> Result<()> {
+        // Whoever has not switched off the encryption does not expect this.
+        if self.tls.is_some() && !stream.is_encrypted {
+            return Err(connection_error(
+                "The server has no encryption, and a login with LDAP would show the password to everybody on the way",
+            ));
+        }
+        let wanted = self.options.login_database.as_str();
+        let start = doc! {
+            "saslStart": 1,
+            "mechanism": "PLAIN",
+            "payload": binary(format!("\0{}\0{}", self.user, self.password)),
+            "$db": if wanted.is_empty() { "$external" } else { wanted },
+        };
+        accepted(stream.exchange(&start).await?).map(|_| ())
     }
 
     /// Both sides show that they know the password, without sending it.
@@ -250,6 +468,16 @@ impl Server {
         }
         Ok(())
     }
+}
+
+fn has_certificate(source: &DataSource) -> bool {
+    !source.tls_files.certificate.trim().is_empty()
+}
+
+/// Whether the server refused a command because it is not the primary, or not any more. Then it has done nothing.
+pub fn is_no_primary(reply: &Document) -> bool {
+    // NotWritablePrimary, NotPrimaryNoSecondaryOk and NotPrimaryOrSecondary
+    matches!(reply.get_i32("code"), Ok(10107 | 13435 | 13436))
 }
 
 /// Atlas greets strangers with an error that says nothing.

@@ -6,8 +6,9 @@
 use std::time::{Duration, Instant};
 
 use ripgrip_db::{
-    Collector, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, ObjectKind, Reader, ResultSet,
-    Session, Submitted, TableKind, TlsMode, Tunnels, Value, Wanted, Window, change,
+    Collector, Credentials, DataSource, DbError, DbObject, Engine, ErrorKind, Finish, MongoLogin, MongoOptions,
+    ObjectKind, Reader, ReadsFrom, ResultSet, Session, Submitted, TableKind, TlsMode, Tunnels, Value, Wanted, Window,
+    change,
     complete::complete,
     condition::{both, conditions},
     documents::{Content, DocumentImport, Empty, Field, json_documents},
@@ -763,4 +764,108 @@ async fn a_submit_without_an_answer_says_that_it_may_be_saved() {
         let hint = "The changes may already be saved. Reload before you try again.";
         assert!(error.message.ends_with(hint), "{command}: {error}");
     }
+}
+
+/// Three servers with the same data, of which one takes the changes. No test should lose the primary of another one.
+static REPLICAS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn replicas(options: MongoOptions) -> DataSource {
+    let host = "127.0.0.1,127.0.0.1:57019,127.0.0.1:57020".into();
+    DataSource { host, port: 57018, mongo: options, ..source("replicas") }
+}
+
+async fn first_text(session: &mut Session, text: &str) -> String {
+    rows(session, text, Window::ALL).await.rows[0][0].display().unwrap()
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn follows_the_primary_of_a_replica_set() {
+    let _alone = REPLICAS.lock().await;
+    let mut session = connect(&replicas(MongoOptions { replica_set: "rs1".into(), ..MongoOptions::default() })).await;
+    run(&mut session, "db.moves.deleteMany({})").await;
+    for id in 0..2 {
+        run(&mut session, &format!("db.moves.insertOne({{_id: {id}}})")).await;
+        run(&mut session, "db.adminCommand({replSetStepDown: 5, force: true})").await;
+    }
+    apply(&mut session, &["db.moves.insertOne({_id: 2})".into(), "db.moves.insertOne({_id: 3})".into()]).await.unwrap();
+    assert_eq!(first_text(&mut session, "db.moves.countDocuments({})").await, "4");
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn reads_from_a_secondary_and_finds_its_own_changes_there() {
+    let _alone = REPLICAS.lock().await;
+    let options = MongoOptions { reads_from: ReadsFrom::Secondary, ..MongoOptions::default() };
+    let mut session = connect(&replicas(options)).await;
+    run(&mut session, "db.reads.deleteMany({})").await;
+    let role = run(&mut session, "db.runCommand({hello: 1})").await.remove(0);
+    let role = role.columns.iter().zip(&role.rows[0]).find(|(column, _)| column.name == "secondary");
+    assert_eq!(role.unwrap().1.display().unwrap(), "true");
+    for count in 1..=20 {
+        run(&mut session, "db.reads.insertOne({})").await;
+        assert_eq!(first_text(&mut session, "db.reads.countDocuments({})").await, count.to_string());
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn logs_in_with_a_client_certificate() {
+    let mut session = connect(&DataSource { database: "certs".into(), ..replicas(MongoOptions::default()) }).await;
+    let folder = tempfile::tempdir().unwrap();
+    let mut files = Vec::new();
+    for name in ["ca.pem", "client.pem"] {
+        let text = first_text(&mut session, &format!("db.files.find({{_id: '{name}'}}, {{_id: 0}})")).await;
+        let path = folder.path().join(name);
+        std::fs::write(&path, text).unwrap();
+        files.push(path.to_string_lossy().into_owned());
+    }
+    let (ca, client) = (files[0].clone(), files[1].clone());
+    let mut source = DataSource::new(Engine::MongoDb);
+    let url = format!(
+        "mongodb://127.0.0.1:57018/replicas?authMechanism=MONGODB-X509&tls=true&tlsCAFile={ca}\
+         &tlsCertificateKeyFile={client}"
+    );
+    source.read_url(&url).unwrap();
+    let mut session = Session::connect(&source, &Credentials::default(), &Tunnels::default()).await.unwrap();
+    let status = run(&mut session, "db.runCommand({connectionStatus: 1})").await.remove(0);
+    let status = format!("{:?}", status.rows);
+    assert!(status.contains("CN=client"), "{status}");
+}
+
+#[tokio::test]
+#[ignore = "needs docker compose up"]
+async fn finds_a_user_in_the_database_of_the_login() {
+    let options = MongoOptions { login_database: "accounts".into(), ..MongoOptions::default() };
+    let mut session = connect(&DataSource { user: "ada".into(), ..replicas(options) }).await;
+    run(&mut session, "db.people.findOne()").await;
+}
+
+/// The free edition of the server knows no LDAP, so this one only looks at what arrives.
+#[tokio::test]
+async fn sends_the_password_for_ldap() {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let login = tokio::spawn(async move {
+        let (mut client, _) = listener.accept().await.unwrap();
+        loop {
+            let mut header = [0; 21];
+            client.read_exact(&mut header).await.unwrap();
+            let mut command = vec![0; u32::from_le_bytes(header[..4].try_into().unwrap()) as usize - 21];
+            client.read_exact(&mut command).await.unwrap();
+            let command = bson::Document::from_reader(&command[..]).unwrap();
+            let reply = bson::doc! { "ok": 1, "isWritablePrimary": true }.to_vec().unwrap();
+            header[..4].copy_from_slice(&(21 + reply.len() as u32).to_le_bytes());
+            client.write_all(&[&header[..], &reply].concat()).await.unwrap();
+            if command.contains_key("saslStart") {
+                return command;
+            }
+        }
+    });
+    let options = MongoOptions { login: MongoLogin::Ldap, ..MongoOptions::default() };
+    let source = DataSource { port, tls: TlsMode::Disable, mongo: options, user: "ada".into(), ..source("shop") };
+    connect(&source).await;
+    let login = login.await.unwrap();
+    assert_eq!([login.get_str("mechanism").unwrap(), login.get_str("$db").unwrap()], ["PLAIN", "$external"]);
+    assert_eq!(login.get_binary_generic("payload").unwrap(), b"\0ada\0ripgrip");
 }

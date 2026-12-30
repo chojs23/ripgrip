@@ -1679,7 +1679,15 @@
     "Edit as Text": "テキストとして編集",
     "Edit as Table": "テーブルとして編集",
     "Column {number}": "列{number}",
-    "The file is too large to edit as a table, which takes up to 100 MB": "テーブルとして編集するにはファイルが大きすぎます（最大100 MB）"
+    "The file is too large to edit as a table, which takes up to 100 MB": "テーブルとして編集するにはファイルが大きすぎます（最大100 MB）",
+    "Login": "ログイン方法",
+    "Login database": "ログイン用データベース",
+    "Replica set": "レプリカセット",
+    "Read from": "読み取り元",
+    "Changes always go to the primary.": "変更は常にプライマリに送られます。",
+    "Only connect to this host": "このホストにのみ接続",
+    "Otherwise, the server can name others of its replica set, and the primary is used.": "オフの場合、サーバーが知らせる同じレプリカセットの中からプライマリを使います。",
+    "Without TLS, everybody on the way to the server can read the password.": "TLSがないと、サーバーまでの経路上の誰でもパスワードを読めます。"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "スキーマ「{name}」が存在しないか、使用する権限がありません",
@@ -2293,8 +2301,22 @@
     "{table} was not exported: {problem}": "{table}をエクスポートできませんでした: {problem}",
     "In {table}: {problem}": "{table}: {problem}",
     "{name} is a partition of another table": "{name}は別のテーブルのパーティションです",
-    "The password file {file} is not used, as others can read it. This helps: chmod 600 {file}": "他のユーザーも読めるため、パスワードファイル {file} は使われません。対処方法: chmod 600 {file}",
-    "The password is from the file {file}": "パスワードはファイル {file} のものです",
-    "Windows has no Unix sockets. Write the name of the host instead of a path.": "Windows に Unix ソケットはありません。パスの代わりにホスト名を入力してください。"
+    "The password file {file} is not used, as others can read it. This helps: chmod 600 {file}": "他のユーザーも読めるため、パスワードファイル{file}は使われません。対処方法: chmod 600 {file}",
+    "The password is from the file {file}": "パスワードはファイル{file}のものです",
+    "Windows has no Unix sockets. Write the name of the host instead of a path.": "WindowsにUnixソケットはありません。パスの代わりにホスト名を入力してください。",
+    "Password": "パスワード",
+    "Client certificate": "クライアント証明書",
+    "LDAP": "LDAP",
+    "Only the primary": "プライマリのみ",
+    "The primary, if it is there": "プライマリ (なければセカンダリ)",
+    "Only a secondary": "セカンダリのみ",
+    "A secondary, if one is there": "セカンダリ (なければプライマリ)",
+    "The first that answers": "最初に応答したサーバー",
+    "None of the servers is a secondary": "セカンダリのサーバーがありません",
+    "None of the servers takes changes now": "現在、変更を受け付けるサーバーがありません",
+    "{name}:{port} does not belong to the replica set {set}": "{name}:{port}はレプリカセット{set}のサーバーではありません",
+    "The login with a client certificate needs TLS, and the files of the certificate and its key": "クライアント証明書でのログインには、TLSと証明書および鍵のファイルが必要です",
+    "The server has no user for this client certificate, or does not trust it": "このクライアント証明書のユーザーがサーバーにないか、サーバーが証明書を信頼していません",
+    "The server has no encryption, and a login with LDAP would show the password to everybody on the way": "サーバーに暗号化がないため、LDAPでログインすると経路上の誰にでもパスワードが見えてしまいます"
   }
 }

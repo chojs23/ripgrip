@@ -13,10 +13,9 @@ impl Connection {
     /// Runs statements that [`crate::edit`] has written. Each of them is for one document.
     pub async fn apply(&mut self, statements: &[String]) -> Result<()> {
         // A single change is never saved in part, and this may be a server without transactions.
-        if self.stream.is_none() {
-            self.stream = Some(self.server.connect().await?);
-        }
-        let has_transactions = self.stream.as_ref().is_some_and(|stream| stream.has_transactions);
+        let stream = self.stream_for(true).await?;
+        let has_transactions = stream.has_transactions;
+        self.keep(stream, true);
         if statements.len() < 2 || !has_transactions {
             for (index, statement) in statements.iter().enumerate() {
                 self.apply_one(statement).await.map_err(|error| after(index, maybe_saved(error)))?;

@@ -1679,7 +1679,15 @@
     "Edit as Text": "作为文本编辑",
     "Edit as Table": "作为表格编辑",
     "Column {number}": "列 {number}",
-    "The file is too large to edit as a table, which takes up to 100 MB": "文件太大，无法作为表格编辑（最大 100 MB）"
+    "The file is too large to edit as a table, which takes up to 100 MB": "文件太大，无法作为表格编辑（最大 100 MB）",
+    "Login": "登录方式",
+    "Login database": "登录数据库",
+    "Replica set": "副本集",
+    "Read from": "读取自",
+    "Changes always go to the primary.": "更改始终发送到主节点。",
+    "Only connect to this host": "仅连接此主机",
+    "Otherwise, the server can name others of its replica set, and the primary is used.": "否则，服务器可以给出其副本集中的其他服务器，并使用主节点。",
+    "Without TLS, everybody on the way to the server can read the password.": "没有 TLS，通往服务器途中的任何人都能读取密码。"
   },
   "messages": {
     "There is no schema {name}, or no right to use it": "没有 Schema {name}，或无权使用它",
@@ -2295,6 +2303,20 @@
     "{name} is a partition of another table": "{name} 是另一个表的分区",
     "The password file {file} is not used, as others can read it. This helps: chmod 600 {file}": "密码文件 {file} 可被其他用户读取，因此未使用。解决方法：chmod 600 {file}",
     "The password is from the file {file}": "密码来自文件 {file}",
-    "Windows has no Unix sockets. Write the name of the host instead of a path.": "Windows 没有 Unix 套接字。请填写主机名，而不是路径。"
+    "Windows has no Unix sockets. Write the name of the host instead of a path.": "Windows 没有 Unix 套接字。请填写主机名，而不是路径。",
+    "Password": "密码",
+    "Client certificate": "客户端证书",
+    "LDAP": "LDAP",
+    "Only the primary": "仅主节点",
+    "The primary, if it is there": "主节点（没有时用从节点）",
+    "Only a secondary": "仅从节点",
+    "A secondary, if one is there": "从节点（没有时用主节点）",
+    "The first that answers": "最先响应的服务器",
+    "None of the servers is a secondary": "没有从节点",
+    "None of the servers takes changes now": "目前没有服务器接受更改",
+    "{name}:{port} does not belong to the replica set {set}": "{name}:{port} 不属于副本集 {set}",
+    "The login with a client certificate needs TLS, and the files of the certificate and its key": "使用客户端证书登录需要 TLS，以及证书和密钥文件",
+    "The server has no user for this client certificate, or does not trust it": "服务器没有此客户端证书对应的用户，或者不信任该证书",
+    "The server has no encryption, and a login with LDAP would show the password to everybody on the way": "服务器没有加密，使用 LDAP 登录会让途中的任何人看到密码"
   }
 }

@@ -129,6 +129,59 @@ services:
       interval: 2s
       timeout: 20s
       retries: 60
+  # Three servers with the same data. They call each other by the addresses that they also have out here, so
+  # both sides use the same ports. With certificates, which the tests read as documents.
+  mongo-replicas:
+    image: mongo:8
+    entrypoint:
+      - bash
+      - -ec
+      - |
+        mkdir -p /certs && cd /certs
+        openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=authority -keyout ca.key -out ca.pem
+        for name in server client; do
+          openssl ecparam -genkey -name prime256v1 -noout -out $$name.key
+          openssl req -new -key $$name.key -subj /CN=$$name -addext subjectAltName=IP:127.0.0.1 -out $$name.csr
+          openssl x509 -req -in $$name.csr -CA ca.pem -CAkey ca.key -days 3650 -copy_extensions copy -out $$name.pem
+          cat $$name.key >> $$name.pem
+        done
+        echo cmlwZ3JpcA== > key && chmod 400 key
+        for port in 57018 57019 57020; do
+          mkdir -p /data/$$port
+          mongod --port $$port --dbpath /data/$$port --replSet rs1 --keyFile key --bind_ip_all --quiet \
+            --wiredTigerCacheSizeGB 0.25 --tlsMode preferTLS --tlsCertificateKeyFile server.pem --tlsCAFile ca.pem \
+            --tlsAllowConnectionsWithoutCertificates --setParameter enableTestCommands=0 \
+            --setParameter authenticationMechanisms=SCRAM-SHA-1,SCRAM-SHA-256,MONGODB-X509 > /data/$$port.log &
+        done
+        cat > /tmp/start.js <<END
+        const members = [57018, 57019, 57020].map((port, id) => ({_id: id, host: "127.0.0.1:" + port}));
+        rs.initiate({_id: "rs1", members, settings: {electionTimeoutMillis: 2000}});
+        while (!db.hello().isWritablePrimary) sleep(100);
+        const login = (name, password, roles) => ({user: name, pwd: password, roles});
+        db.getSiblingDB("admin").createUser(login("root", "ripgrip", ["root"]));
+        END
+        cat > /tmp/fill.js <<END
+        const shop = role => [{role, db: "replicas"}];
+        db.getSiblingDB("\$$external").createUser({user: "CN=client", roles: shop("readWrite")});
+        db.getSiblingDB("accounts").createUser({user: "ada", pwd: "ripgrip", roles: shop("readWrite")});
+        const files = ["ca.pem", "client.pem"].map(name => ({_id: name, text: fs.readFileSync(name, "utf8")}));
+        db.getSiblingDB("certs").files.insertMany(files, {writeConcern: {w: 3}});
+        END
+        until mongosh --quiet --port 57018 /tmp/start.js; do sleep 0.5; done
+        mongosh --quiet "mongodb://root:ripgrip@127.0.0.1:57018,127.0.0.1:57019,127.0.0.1:57020/?replicaSet=rs1" /tmp/fill.js
+        wait
+    ports: ["127.0.0.1:57018:57018", "127.0.0.1:57019:57019", "127.0.0.1:57020:57020"]
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - mongodb://root:ripgrip@127.0.0.1:57018,127.0.0.1:57019,127.0.0.1:57020/?replicaSet=rs1
+        - --eval
+        - if (!db.getSiblingDB("certs").files.countDocuments()) quit(1)
+      interval: 2s
+      timeout: 20s
+      retries: 60
   redis:
     image: redis:8-alpine
     # With certificates, which the tests read as keys. The encrypted port asks clients for one.
