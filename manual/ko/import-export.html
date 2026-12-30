@@ -55,28 +55,33 @@
 <section><h1>가져오기와 내보내기</h1>
 </section>
 <section id="export"><h2>행 내보내기</h2><aside><p>테이블이나 결과 위의 화살표 버튼</p></aside>
-<p>형식과 저장할 파일을 선택합니다. 아직 불러오지 않은 행까지 쿼리의 모든 행을 내보냅니다. CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML, XML 형식을 지원합니다.</p></section>
+<p>테이블이나 쿼리 결과를 파일로 저장할 수 있습니다. 형식과 저장할 파일을 선택하면 모든 행을 내보냅니다. 화면에 아직 불러오지 않은 행도 포함됩니다.</p>
+<p>CSV, TSV, Excel, JSON, SQL INSERT, Markdown, HTML, XML 형식을 지원합니다.</p></section>
 <section id="copy"><h2>행 복사</h2>
-<p><kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> 키를 누르면 선택한 셀을 스프레드시트에 붙여 넣을 수 있는 형식으로 복사합니다. 다른 형식으로 복사하려면 우클릭하고 <b>행을 다른 형식으로 복사</b>를 선택합니다. <b>IN 목록으로 복사</b>는 값을 <code>IN</code> 조건에 쓸 목록으로 만듭니다.</p>
+<p>셀을 선택하고 <kbd class="mac">⌘C</kbd><kbd class="pc">Ctrl+C</kbd> 키를 누르면 스프레드시트에 붙여 넣을 수 있는 형식으로 복사됩니다. 다른 형식으로 복사하려면 마우스 오른쪽 버튼으로 클릭하고 <b>행을 다른 형식으로 복사</b>를 선택합니다.</p>
+<p><b>IN 목록으로 복사</b>를 선택하면 <code>IN</code> 조건에 사용할 수 있는 목록으로 복사됩니다.</p>
 <pre><code>(<span class="s">'Seoul'</span>, <span class="s">'Lyon'</span>, <span class="s">'Osaka'</span>)</code></pre></section>
 <section id="import"><h2>파일 가져오기</h2><aside><p>테이블 우클릭 <i>›</i> 파일 가져오기</p></aside>
-<p>CSV 파일과 Excel, LibreOffice 시트를 가져올 수 있습니다. 이름이 같은 컬럼은 ripgrip이 연결하고, 나머지 컬럼은 직접 지정합니다. 오류가 있는 줄이 나오면 줄 번호를 알려 주고 행을 하나도 가져오지 않습니다.</p>
+<p>CSV 파일이나 Excel, LibreOffice 시트의 데이터를 테이블에 추가할 수 있습니다. 이름이 같은 컬럼은 자동으로 연결됩니다. 나머지 컬럼은 직접 선택해 연결합니다.</p>
 <picture><source srcset="images/import-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/import.webp" width="680" height="360" alt="CSV 필드와 테이블 컬럼 연결" loading="lazy"></picture>
-<p>파일로 새 테이블을 만들려면 스키마를 우클릭하고 <b>파일을 새 테이블로 가져오기</b>를 선택합니다. 컬럼 이름과 타입은 파일 내용에 따라 정해집니다.</p></section>
+<p>파일에 오류가 있으면 해당 줄 번호가 표시되고, 행은 하나도 추가되지 않습니다.</p>
+<p>파일로 새 테이블을 만들려면 스키마를 마우스 오른쪽 버튼으로 클릭하고 <b>파일을 새 테이블로 가져오기</b>를 선택합니다. 컬럼의 이름과 타입은 파일의 내용에 따라 자동으로 지정됩니다.</p></section>
 <section id="csv"><h2>CSV 형식</h2><aside><p>파일 <i>›</i> CSV 형식</p></aside>
-<p>구분 문자, 따옴표, 인코딩을 지정해 CSV 형식을 만들 수 있습니다. 예제에서 현재 설정의 결과를 볼 수 있습니다.</p>
+<p>구분 문자, 따옴표, 인코딩을 지정해 CSV 형식을 추가할 수 있습니다. 설정에 따라 파일이 어떻게 저장되는지 예제에서 확인할 수 있습니다.</p>
 <picture><source srcset="images/csv-formats-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/csv-formats.webp" width="780" height="522" alt="세미콜론을 사용하는 형식" loading="lazy"></picture></section>
 <section id="copy-table"><h2>다른 데이터베이스로 테이블 복사</h2><aside><p>테이블 우클릭 <i>›</i> 테이블 복사</p></aside>
-<p>PostgreSQL에서 SQLite로 복사하는 것처럼 데이터베이스 종류가 달라도 됩니다. 테이블을 다른 데이터 소스로 끌어다 놓아도 복사됩니다.</p>
-<p>컬럼, 기본 키, 인덱스를 복사합니다. 외래 키, 체크 제약, 트리거는 복사하지 않습니다.</p>
-<p>쿼리 결과를 복사하려면 결과의 내보내기 메뉴에서 <b>데이터 소스의 테이블</b>을 선택합니다.</p></section>
+<p>테이블을 다른 데이터베이스로 복사할 수 있습니다. PostgreSQL에서 SQLite로 복사하는 것처럼 데이터베이스 종류가 달라도 됩니다. 탐색기에서 테이블을 다른 데이터 소스로 끌어다 놓아도 됩니다.</p>
+<p>컬럼, 기본 키, 인덱스가 데이터와 함께 복사됩니다. 외래 키, 체크 제약 조건, 트리거는 복사되지 않습니다.</p>
+<p>쿼리 결과를 다른 데이터베이스로 복사하려면 결과의 내보내기 메뉴에서 <b>데이터 소스의 테이블</b>을 선택합니다.</p></section>
 <section id="dumps"><h2>덤프</h2><aside><p>스키마나 테이블 우클릭 <i>›</i> SQL 파일로 덤프</p></aside>
-<p>구조, 행, 또는 둘 다를 <code>.sql</code> 파일로 저장합니다. <code>pg_dump</code>나 <code>mysqldump</code>가 설치되어 있으면 덤프에 사용할 수 있습니다. 덤프를 복원하려면 <b>백업 복원</b>을, 다른 스크립트를 실행하려면 <b>SQL 파일 실행</b>을 선택합니다.</p></section>
+<p>데이터베이스의 구조와 데이터를 <code>.sql</code> 파일로 저장할 수 있습니다. 구조나 데이터 중 하나만 저장할 수도 있습니다. <code>pg_dump</code>나 <code>mysqldump</code>가 설치되어 있으면 이 프로그램을 사용해 덤프할 수 있습니다.</p>
+<p>덤프를 복원하려면 <b>백업 복원</b>을 선택합니다. 다른 SQL 스크립트를 실행하려면 <b>SQL 파일 실행</b>을 선택합니다.</p></section>
 <section id="related"><h2>연결된 행까지 내보내기</h2><aside><p>행 우클릭 <i>›</i> 연결된 행까지 내보내기</p></aside>
-<p>선택한 행과 외래 키로 연결된 행을 함께 내보냅니다. 주문을 선택하면 고객, 주문 항목, 상품까지 저장합니다. 운영 데이터베이스의 일부 데이터를 테스트 데이터베이스로 옮길 때 사용할 수 있습니다.</p>
+<p>선택한 행을 내보낼 때 외래 키로 연결된 다른 테이블의 행도 함께 내보낼 수 있습니다. 예를 들어 주문을 선택하면 그 주문의 고객, 주문 항목, 상품도 함께 저장됩니다. 운영 데이터베이스의 데이터 일부를 테스트 데이터베이스로 옮길 때 사용할 수 있습니다.</p>
 <picture><source srcset="images/related-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/related.webp" width="640" height="432" alt="주문 하나와 다른 테이블 세 개의 행" loading="lazy"></picture>
-<p>체크 표시가 흐린 테이블은 다른 행이 참조하고 있어서 제외할 수 없습니다. 나머지 테이블은 선택할 수 있습니다. <b>값 가리기</b>에서 컬럼을 선택하면 실제 값 대신 지어낸 이름이나 이메일 등을 저장합니다.</p>
-<p class="note">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite를 지원합니다. 외래 키로 연결된 행만 포함합니다.</p></section>
+<p>함께 내보낼 테이블은 목록에서 선택합니다. 체크 표시가 흐린 테이블은 다른 행이 참조하고 있으므로 제외할 수 없습니다.</p>
+<p>이름이나 이메일 같은 값을 그대로 내보내지 않으려면 <b>값 가리기</b>에서 해당 컬럼을 선택합니다. 실제 값 대신 임의로 만든 값이 저장됩니다.</p>
+<p class="note">PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, SQLite에서 사용할 수 있습니다. 외래 키로 연결된 행만 포함됩니다.</p></section>
 <footer><a href="charts.html" rel="prev">차트, 지도, 컬럼 요약</a><a href="test-data.html" rel="next">테스트 데이터</a></footer>
 </main>
 </body>

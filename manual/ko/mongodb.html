@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MongoDB – ripgrip 설명서</title>
-<meta name="description" content="컬렉션은 테이블 형태로 열립니다. 위쪽의 두 칸에 find와 sort 문법으로 조건과 정렬 순서를 입력합니다. 셀을 수정하고 필드를 추가하거나 삭제한 다음 테이블과 같은 방법으로 반영합니다. 객체와 배열은 값 창에서 열립니다.">
+<meta name="description" content="컬렉션은 테이블 형태로 표시됩니다. 위쪽의 두 칸에 조건과 정렬 순서를 입력할 수 있으며, find와 sort의 문법을 사용합니다.">
 <link rel="alternate" hreflang="en" href="../mongodb.html">
 <link rel="alternate" hreflang="de" href="../de/mongodb.html">
 <link rel="alternate" hreflang="es" href="../es/mongodb.html">
@@ -55,14 +55,17 @@
 <section><h1>MongoDB</h1>
 </section>
 <section id="collections"><h2>컬렉션</h2>
-<p>컬렉션은 테이블 형태로 열립니다. 위쪽의 두 칸에 <code>find</code>와 <code>sort</code> 문법으로 조건과 정렬 순서를 입력합니다. 셀을 수정하고 필드를 추가하거나 삭제한 다음 <a href="editing.html">테이블</a>과 같은 방법으로 반영합니다. 객체와 배열은 값 창에서 열립니다.</p>
+<p>컬렉션은 테이블 형태로 표시됩니다. 위쪽의 두 칸에 조건과 정렬 순서를 입력할 수 있으며, <code>find</code>와 <code>sort</code>의 문법을 사용합니다.</p>
+<p>셀을 수정하고 필드를 추가하거나 삭제할 수 있습니다. 변경한 내용은 <a href="editing.html">테이블</a>과 같은 방법으로 반영합니다. 객체와 배열은 값 창에서 열립니다.</p>
 <picture><source srcset="images/mongodb-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mongodb.webp" width="660" height="256" alt="조건과 정렬 순서를 지정한 컬렉션" loading="lazy"></picture>
-<p class="note">MongoDB는 레플리카 세트에서만 트랜잭션을 지원합니다. 다른 서버에서는 변경 내용을 하나씩 저장합니다.</p></section>
+<p class="note">MongoDB에서는 레플리카 세트에서만 트랜잭션을 사용할 수 있습니다. 다른 서버에서는 변경 내용이 하나씩 저장됩니다.</p></section>
 <section id="console"><h2>콘솔</h2>
-<p><code>db.orders.find({status: "new"}).sort({total: -1})</code> 같은 Mongo 셸 명령과 <code>show collections</code>, <code>use store</code> 같은 명령을 실행할 수 있습니다. JavaScript의 변수와 반복문은 지원하지 않습니다.</p>
+<p>콘솔에서 다음과 같은 Mongo 셸 명령을 실행할 수 있습니다.</p>
+<ul><li><code>db.orders.find({status: "new"}).sort({total: -1})</code></li><li><code>show collections</code></li><li><code>use store</code></li></ul>
+<p>JavaScript의 변수와 반복문은 지원하지 않습니다.</p>
 <picture><source srcset="images/mongodb-console-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/mongodb-console.webp" width="660" height="612" alt="집계 명령과 결과" loading="lazy"></picture></section>
 <section id="files"><h2>가져오기와 내보내기</h2>
-<p>JSON 파일은 <code>mongoexport</code>와 같은 형식을 사용하므로 날짜와 id의 타입이 유지됩니다.</p></section>
+<p>JSON 파일은 <code>mongoexport</code>와 같은 형식을 사용합니다. 따라서 날짜와 ID의 타입이 유지됩니다.</p></section>
 <footer><a href="check.html" rel="prev">데이터베이스 점검</a><a href="redis.html" rel="next">Redis</a></footer>
 </main>
 </body>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DynamoDB – ripgrip 설명서</title>
-<meta name="description" content="AWS 프로필과 리전을 선택하거나 액세스 키를 입력합니다. DynamoDB Local의 엔드포인트는 http://localhost:8000입니다.">
+<meta name="description" content="AWS 프로필과 리전을 선택하거나 액세스 키를 입력합니다. DynamoDB Local에 연결하려면 엔드포인트에 http://localhost:8000을 입력합니다.">
 <link rel="alternate" hreflang="en" href="../dynamodb.html">
 <link rel="alternate" hreflang="de" href="../de/dynamodb.html">
 <link rel="alternate" hreflang="es" href="../es/dynamodb.html">
@@ -55,15 +55,15 @@
 <section><h1>DynamoDB</h1>
 </section>
 <section id="connect"><h2>연결</h2>
-<p>AWS 프로필과 리전을 선택하거나 액세스 키를 입력합니다. DynamoDB Local의 엔드포인트는 <code>http://localhost:8000</code>입니다.</p></section>
+<p>AWS 프로필과 리전을 선택하거나 액세스 키를 입력합니다. DynamoDB Local에 연결하려면 엔드포인트에 <code>http://localhost:8000</code>을 입력합니다.</p></section>
 <section id="items"><h2>항목</h2>
-<p>항목은 <a href="editing.html">테이블</a>의 행과 같은 방법으로 수정합니다. 속성을 추가하려면 <b>새 속성</b>을 누르고, 속성을 삭제하려면 셀을 비웁니다.</p>
-<p class="note">한 번에 최대 100개 항목을 반영할 수 있습니다. 키 속성은 변경할 수 없습니다.</p></section>
+<p>항목은 <a href="editing.html">테이블</a>의 행과 같은 방법으로 수정할 수 있습니다. 속성을 추가하려면 <b>새 속성</b>을 클릭합니다. 속성을 삭제하려면 셀을 비웁니다.</p>
+<p class="note">한 번에 최대 100개의 항목을 반영할 수 있습니다. 키 속성은 변경할 수 없습니다.</p></section>
 <section id="console"><h2>콘솔</h2>
-<p>콘솔에서는 PartiQL을 사용합니다.</p>
+<p>콘솔에서는 PartiQL로 쿼리를 작성합니다.</p>
 <pre><code><span class="frame"><span class="k">SELECT</span> * <span class="k">FROM</span> <span class="s">"orders"</span>
 <span class="k">WHERE</span> customer = <span class="s">'ada@example.com'</span>;<i class="caret"></i></span></code></pre>
-<p>조건에 테이블이나 인덱스의 키가 없으면 DynamoDB가 테이블 전체를 읽으며, AWS는 읽은 데이터만큼 요금을 청구합니다.</p>
+<p>조건에 테이블이나 인덱스의 키가 없으면 DynamoDB가 테이블 전체를 읽습니다. 이 경우 읽은 데이터 전체에 대해 AWS 요금이 부과됩니다.</p>
 <p>테이블의 크기, 인덱스, 용량은 <a href="status.html">서버 상태</a>에서 확인할 수 있습니다.</p></section>
 <footer><a href="redis.html" rel="prev">Redis</a><a href="window.html" rel="next">창, 탭, 패널</a></footer>
 </main>

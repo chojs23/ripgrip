@@ -55,16 +55,19 @@
 <section><h1>테이블과 스키마</h1>
 </section>
 <section id="modify"><h2>테이블 수정</h2><aside><p>테이블 우클릭 <i>›</i> 테이블 수정</p><p><kbd class="mac">⌘F6</kbd><kbd class="pc">Ctrl+F6</kbd></p></aside>
-<p>컬럼, 인덱스, 외래 키를 각 탭에서 수정합니다. 실행할 SQL은 아래에서 확인합니다. 새 테이블을 만들려면 스키마를 우클릭하고 <b>새 테이블</b>을 선택합니다. 같은 창이 열립니다.</p>
+<p>SQL을 작성하지 않고 테이블의 구조를 변경할 수 있습니다. 컬럼, 인덱스, 외래 키 탭에서 내용을 수정하면 실행될 SQL이 아래에 표시됩니다.</p>
 <picture><source srcset="images/modify-table-dark.webp" media="(prefers-color-scheme: dark)"><img src="images/modify-table.webp" width="900" height="632" alt="새 컬럼과 컬럼을 추가하는 SQL" loading="lazy"></picture>
-<p>SQLite는 기존 테이블에서 변경할 수 없는 항목이 있습니다. 이런 항목을 변경하면 ripgrip이 새 테이블을 만들고 행을 복사한 다음 기존 테이블과 교체합니다.</p></section>
+<p>새 테이블을 만들려면 스키마를 마우스 오른쪽 버튼으로 클릭하고 <b>새 테이블</b>을 선택합니다. 테이블을 수정할 때와 같은 창이 열립니다.</p>
+<p>SQLite에서는 기존 테이블의 일부 항목을 변경할 수 없습니다. 이러한 항목을 변경하면 ripgrip이 새 테이블을 만들어 데이터를 복사한 다음 기존 테이블과 교체합니다.</p></section>
 <section id="drop"><h2>이름 변경, 비우기, 삭제</h2><aside><p><kbd class="mac">⇧F6</kbd><kbd class="pc">Shift+F6</kbd> <kbd class="mac">⌘⌫</kbd><kbd class="pc">Ctrl+Backspace</kbd></p></aside>
-<p>실행하기 전에 SQL을 보여 주고 확인을 요청합니다. 여러 개체를 삭제하려면 모두 선택한 다음 삭제합니다. 삭제 순서는 ripgrip이 외래 키에 맞춰 정합니다.</p></section>
+<p>테이블 등의 개체에 대해 이름 변경, 비우기, 삭제를 선택하면 실행될 SQL과 함께 확인 창이 표시됩니다.</p>
+<p>여러 개체를 선택해 한 번에 삭제할 수도 있습니다. 이 경우 외래 키에 맞는 순서로 삭제됩니다.</p></section>
 <section id="routines"><h2>뷰와 루틴</h2>
-<p><b>콘솔에서 새 뷰 만들기</b>는 뷰를 만드는 문장을 콘솔에 엽니다. <b>콘솔에서 호출</b>은 루틴을 호출하는 문장을 만들며, 인수는 실행할 때 입력합니다.</p>
-<p>뷰나 루틴을 수정하려면 <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> 키로 DDL을 열고 <b>DDL을 콘솔로</b>를 선택한 다음, 문장을 수정해서 실행합니다.</p></section>
+<p>뷰와 루틴은 콘솔에서 SQL로 작성합니다. 탐색기에서 마우스 오른쪽 버튼으로 클릭하면 다음 명령을 사용할 수 있습니다.</p>
+<ul><li><b>콘솔에서 새 뷰 만들기</b>: 뷰를 만드는 SQL 문이 콘솔에 입력됩니다.</li><li><b>콘솔에서 호출</b>: 루틴을 호출하는 SQL 문이 콘솔에 입력됩니다. 인수는 실행할 때 입력합니다.</li></ul>
+<p>기존 뷰나 루틴을 수정하려면 <kbd class="mac">⌘B</kbd><kbd class="pc">Ctrl+B</kbd> 키를 눌러 DDL을 열고 <b>DDL을 콘솔로</b>를 선택합니다. 콘솔에서 SQL을 수정한 다음 실행합니다.</p></section>
 <section id="locks"><h2>큰 테이블 변경</h2>
-<p>ripgrip은 다른 사용자의 작업을 막을 수 있는 변경을 실행하기 전에 <a href="safe-changes.html#risky">경고</a>합니다.</p></section>
+<p>큰 테이블의 구조를 변경하면 작업이 끝날 때까지 다른 사용자가 테이블을 사용하지 못할 수 있습니다. 이러한 변경을 실행하기 전에는 <a href="safe-changes.html#risky">경고</a>가 표시됩니다.</p></section>
 <footer><a href="test-data.html" rel="prev">테스트 데이터</a><a href="compare.html" rel="next">비교</a></footer>
 </main>
 </body>

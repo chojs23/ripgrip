@@ -1,6 +1,6 @@
 # 지원하는 데이터베이스
 
-데이터 조회와 수정, 쿼리, 차트, 내보내기는 지원하는 모든 데이터베이스에서 사용할 수 있습니다. 그 밖의 기능은 데이터베이스에 따라 다릅니다. [MongoDB](mongodb), [Redis](redis), [DynamoDB](dynamodb)는 각 페이지를 참고하세요.
+데이터 조회와 수정, 쿼리 실행, 차트, 내보내기는 지원하는 모든 데이터베이스에서 사용할 수 있습니다. 그 밖의 기능은 다음 표와 같이 데이터베이스마다 다릅니다. [MongoDB](mongodb), [Redis](redis), [DynamoDB](dynamodb)의 기능은 각 페이지를 참고하세요.
 
 | | PostgreSQL | CockroachDB | Redshift | MySQL, MariaDB | SQLite | SQL Server |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -20,10 +20,17 @@
 
 ## 테스트한 버전
 
-PostgreSQL 17, CockroachDB 25.4, MySQL 8.4, MariaDB 10.6과 11.8, SQL Server 2022, MongoDB 8, Redis 5~8, DynamoDB Local에서 테스트했습니다.
+ripgrip은 PostgreSQL 17, CockroachDB 25.4, MySQL 8.4, MariaDB 10.6과 11.8, SQL Server 2022, MongoDB 8, Redis 5~8, DynamoDB Local에서 테스트했습니다.
 
-Redshift는 공식 문서를 기준으로 구현했으며, 실제 클러스터에서는 아직 테스트하지 않았습니다.
+Redshift는 공식 문서를 기준으로 개발했으며, 실제 클러스터에서는 아직 테스트하지 않았습니다.
 
 ## 인증 방식
 
-사용자와 비밀번호로 로그인합니다. 서버가 지원하면 인증서도 사용할 수 있으며, SSH 연결은 모든 데이터베이스에서 지원합니다. Windows 로그인, Kerberos, Microsoft Entra, RDS와 Redshift의 IAM 인증은 지원하지 않습니다.
+사용자 이름과 비밀번호로 로그인합니다. 서버에서 지원하는 경우 인증서로도 로그인할 수 있습니다. SSH를 통한 연결은 모든 데이터베이스에서 사용할 수 있습니다.
+
+다음 인증 방식은 지원하지 않습니다.
+
+- Windows 인증
+- Kerberos
+- Microsoft Entra
+- RDS와 Redshift의 IAM 인증

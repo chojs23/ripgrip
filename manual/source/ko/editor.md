@@ -3,62 +3,79 @@
 ## 자동 완성
 key: editor.complete
 
-SQL을 입력하면 자동 완성 목록이 나타납니다. 화살표 키나 {=ctrl-n} {=ctrl-p} 키로 항목을 고르고 {=enter} 또는 {=tab} 키로 입력합니다.
+SQL을 입력하면 자동 완성 목록이 표시됩니다. 화살표 키나 {=ctrl-n} {=ctrl-p} 키로 항목을 선택하고 {=enter} 또는 {=tab} 키를 누르면 입력됩니다.
 
 ![JOIN 뒤에 나타난 조인 목록](completion)
 
-이름과 키워드 외에 다음 항목도 완성합니다.
+테이블과 컬럼 이름, 키워드 외에 다음 항목도 자동으로 완성할 수 있습니다.
 
-- 외래 키를 기준으로 만든 조인 구문
-- 별칭과 점 뒤에 입력할 모든 컬럼
-- `INSERT INTO customers` 뒤에 입력할 행
-- `USE` 뒤에 입력할 데이터베이스 이름
+- 외래 키를 기준으로 한 조인 구문 전체
+- 별칭과 점을 입력한 뒤: 모든 컬럼
+- `INSERT INTO customers`를 입력한 뒤: 한 행의 값 전체
+- `USE`를 입력한 뒤: 데이터베이스 이름
 
 ## 문장 틀
 menu: 코드 > 문장 틀
 
-문장 틀은 짧은 이름으로 입력하는 SQL 구문입니다. 예를 들어 `sel`을 입력하고 목록에서 선택하면 `SELECT * FROM`이 들어갑니다. {=tab} 키를 누르면 다음 빈칸으로 이동합니다.
+문장 틀은 자주 사용하는 SQL을 짧은 이름으로 입력할 수 있는 템플릿입니다. 예를 들어 `sel`을 입력하고 목록에서 선택하면 `SELECT * FROM`이 입력됩니다. 채워야 할 빈칸이 있으면 {=tab} 키를 눌러 다음 빈칸으로 이동합니다.
 
 ![문장 틀 목록](templates)
 
-문장 틀을 만들려면 SQL을 선택하고 **코드** 메뉴에서 **문장 틀로 저장**을 선택합니다. 빈칸은 `${name}` 형식으로 쓰고, 선택한 텍스트가 들어갈 위치는 `${selected}`로 씁니다.
+문장 틀을 직접 만들 수도 있습니다.
 
-이름 뒤에 점을 찍고 사용하는 문장 틀도 있습니다. `orders.from`은 `SELECT * FROM orders`로, `total.between`은 `total` 컬럼의 조건으로 바뀝니다.
+1. 문장 틀로 만들 SQL을 선택합니다.
+2. **코드** 메뉴에서 **문장 틀로 저장**을 선택합니다.
+3. 값을 입력할 빈칸은 `${name}` 형식으로 작성합니다. `${selected}`에는 문장 틀을 사용할 때 선택한 텍스트가 들어갑니다.
+
+테이블이나 컬럼 이름 뒤에 점을 입력해 사용하는 문장 틀도 있습니다. 예를 들어 `orders.from`은 `SELECT * FROM orders`로 바뀌고, `total.between`은 `total` 컬럼의 조건으로 바뀝니다.
 
 | 위치 | 문장 틀 |
 | --- | --- |
-| 테이블 뒤 | `from` `cfrom` `afrom` `count` `where` `join` `insert` `update` `delete` |
-| 컬럼 뒤 | `cast` `coalesce` `isnull` `notnull` `in` `between` `count` |
+| 테이블 이름 뒤 | `from` `cfrom` `afrom` `count` `where` `join` `insert` `update` `delete` |
+| 컬럼 이름 뒤 | `cast` `coalesce` `isnull` `notnull` `in` `between` `count` |
 
 ## SQL 검사와 수정
 key: editor.changes editor.next-problem
 
-존재하지 않는 이름, `= NULL`, `WHERE` 없는 `DELETE` 같은 문제에 물결 밑줄을 긋습니다. 검사 항목은 38개입니다. {editor.changes} 키를 누르면 수정 방법을 선택할 수 있고, {editor.next-problem} 키를 누르면 다음 문제로 이동합니다.
+SQL에 문제가 있으면 밑줄이 표시됩니다. 존재하지 않는 이름, `= NULL`, `WHERE`가 없는 `DELETE` 등 38가지 항목을 검사합니다.
+
+- 수정 방법을 보려면 {editor.changes} 키를 누릅니다.
+- 다음 문제로 이동하려면 {editor.next-problem} 키를 누릅니다.
 
 ![잘못된 이름과 수정 제안](editor-fixes)
 
-{editor.changes} 키로 `*`를 모든 컬럼으로 바꾸거나, 서브쿼리를 `WITH`로 옮기거나, 여러 `OR` 조건을 `IN`으로 합칠 수도 있습니다.
+문제가 없는 SQL에서도 {editor.changes} 키로 다음과 같이 변경할 수 있습니다.
 
-사용하지 않을 검사는 **설정** > **SQL 검사**에서 끕니다. 열린 탭의 문제 목록은 **문제** 패널에 있습니다.
+- `*`를 모든 컬럼 이름으로 바꾸기
+- 서브쿼리를 `WITH`로 옮기기
+- 여러 `OR` 조건을 `IN`으로 합치기
+
+검사 항목은 **설정** > **SQL 검사**에서 하나씩 끌 수 있습니다. 열려 있는 탭의 문제는 **문제** 패널에 목록으로 표시됩니다.
 
 ## 정보 보기와 이동
 key: editor.describe editor.definition
 
-이름에 마우스를 올리거나 {editor.describe} 키를 누르면 테이블의 컬럼, 컬럼의 타입, 함수의 인수를 볼 수 있습니다. 정의로 이동하려면 {editor.definition} 키를, 테이블 데이터를 열려면 {editor.data} 키를 누릅니다.
+이름에 마우스를 올리면 테이블의 컬럼, 컬럼의 타입, 함수의 인수가 표시됩니다. 커서가 있는 이름에는 다음 단축키를 사용할 수 있습니다.
 
-{editor.next-usage} 키를 누르면 같은 이름이 사용된 다음 위치로 이동합니다. {editor.rename} 키를 누르면 문장에 있는 별칭, 컬럼, 테이블의 이름을 한 번에 바꿀 수 있습니다. 데이터베이스에 있는 이름은 바뀌지 않습니다.
+- {editor.describe}: 정보 보기
+- {editor.definition}: 정의로 이동
+- {editor.data}: 테이블 데이터 열기
+- {editor.next-usage}: 같은 이름이 사용된 다음 위치로 이동
+- {editor.rename}: 이름 바꾸기
+
+이름 바꾸기는 SQL 문에 있는 별칭, 컬럼, 테이블 이름을 한 번에 변경합니다. 데이터베이스의 실제 이름은 변경되지 않습니다.
 
 ## SQL 정렬
 menu: 코드 > SQL 정렬
 key: editor.format
 
-선택한 문장의 줄바꿈과 들여쓰기를 정리합니다. 선택한 문장이 없으면 전체 텍스트를 정렬합니다.
+SQL의 줄바꿈과 들여쓰기를 일정한 형식으로 정리합니다. SQL 문을 선택한 경우 선택한 SQL 문만, 선택하지 않은 경우 전체 텍스트를 정리합니다.
 
 ```sql
 select id,total from orders where status='paid' and total>100
 ```
 
-정렬한 결과:
+위의 SQL은 다음과 같이 바뀝니다.
 
 ```sql
 SELECT id, total
@@ -68,7 +85,7 @@ WHERE status = 'paid' AND total > 100
 
 ![설정의 SQL 정렬 방식 페이지](settings-format)
 
-정렬 방식은 **설정** > **SQL 정렬 방식**에서 변경합니다. 옵션은 19개이며, 변경한 결과를 예제에서 확인할 수 있습니다.
+형식은 **설정** > **SQL 정렬 방식**에서 변경할 수 있습니다. 옵션은 19개이며, 변경한 결과가 예제에 표시됩니다.
 
 ## 편집 단축키
 
@@ -86,4 +103,6 @@ WHERE status = 'paid' AND total > 100
 
 ## 긴 스크립트
 
-{editor.statements} 키를 누르면 스크립트의 문장 목록이 열리고, {editor.next-statement} 키를 누르면 다음 문장으로 이동합니다. 줄 옆의 화살표를 누르면 문장을 접을 수 있습니다. `-- region`과 `-- endregion` 사이의 줄은 한 번에 접힙니다.
+SQL 문이 많은 스크립트에서는 {editor.statements} 키를 눌러 SQL 문 목록을 열 수 있습니다. 다음 SQL 문으로 이동하려면 {editor.next-statement} 키를 누릅니다.
+
+SQL 문을 접으려면 줄 옆의 화살표를 클릭합니다. `-- region`과 `-- endregion` 사이의 줄은 하나로 묶어 접을 수 있습니다.
